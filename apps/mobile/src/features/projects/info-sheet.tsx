@@ -48,18 +48,29 @@ const STAGE_OPTIONS = [
 ] as const;
 
 /** What this viewer may do. The server decides in the end; this only hides what it would refuse. */
-export function projectPermissions(project: ProjectDto, user: { id: string; role: RoleName } | null) {
+export function projectPermissions(
+  project: ProjectDto,
+  user: { id: string; role: RoleName; isLead?: boolean } | null,
+) {
   const role = user?.role;
   const isAdmin = role === 'ADMIN';
+  const isMember =
+    project.myAccess === 'MEMBER' ||
+    project.myAccess === 'ADMIN' ||
+    (!!user && project.members.some((m) => m.id === user.id && !m.waiting));
+  const isDesigner = !!user && project.designer?.id === user.id;
   return {
     isAdmin,
+    isMember,
     isStaff: !!role && role !== 'CUSTOMER',
+    seesTeam: isAdmin || isMember,
     /** Route allows ADMIN + DESIGNER; the use case then needs Admin or this project's own designer. */
-    canChangeDesignStage: isAdmin || (role === 'DESIGNER' && project.designer?.id === user?.id),
+    canChangeDesignStage: isAdmin || (role === 'DESIGNER' && isDesigner),
     canChangeStage: isAdmin,
     canClose: isAdmin,
     canInvite: role === 'ADMIN' || role === 'SALES',
     canSeeJourney: !!project.leadId && (role === 'ADMIN' || role === 'SALES' || role === 'OFFICE'),
+    sendToProduction: isAdmin || (role === 'DESIGNER' && (isDesigner || !!user?.isLead)),
   };
 }
 

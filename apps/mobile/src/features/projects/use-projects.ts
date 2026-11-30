@@ -4,13 +4,21 @@ import { useFocusEffect } from 'expo-router';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type {
   ComplaintDto,
+  CompleteStageBodyDto,
   CreateCommentBodyDto,
   CreateFolderBodyDto,
   CreatePostBodyDto,
   CreateProjectBodyDto,
   CreateTodoBodyDto,
   DesignStage,
+  OpsItemKey,
+  OpsProjectDto,
+  OpsStageKey,
   ProjectStage,
+  RaiseRequirementBodyDto,
+  RecordPaymentBodyDto,
+  SetForecastBodyDto,
+  SetItemBodyDto,
   SetMembersBodyDto,
   TimelineItemDto,
   UpdateFileBodyDto,
@@ -20,6 +28,18 @@ import type {
   UpdateTodoListBodyDto,
 } from '@vastu/contracts';
 import { listComplaints } from '@/lib/api/endpoints/complaints';
+import {
+  completeOpsStage,
+  getOpsJob,
+  raiseOpsRequirement,
+  recordOpsPayment,
+  removeOpsPayment,
+  resolveOpsRequirement,
+  setOpsForecast,
+  setOpsItem,
+  setOpsOrderValue,
+  startOps,
+} from '@/lib/api/endpoints/operations';
 import {
   createProjectFolder,
   deleteFile,
@@ -396,3 +416,69 @@ export const useChangeDesignStage = (id: string) =>
   useProjectChange(id, (s: DesignStage) => changeDesignStage(id, s));
 export const useCloseProject = (id: string) => useProjectChange(id, () => closeProject(id));
 export const useInviteCustomer = () => useMutation({ mutationFn: (customerId: string) => inviteCustomer(customerId) });
+
+/* ── Production / Operations (online-only) ─────────────────────────────────── */
+
+export const useOpsJob = (projectId: string) =>
+  useQuery({
+    queryKey: ['operations', 'job', projectId],
+    queryFn: ({ signal }) => getOpsJob(projectId, signal),
+    retry: false,
+  });
+
+function useOpsJobMutation<V>(projectId: string, call: (v: V) => Promise<OpsProjectDto>) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: call,
+    onSuccess: (job) => {
+      qc.setQueryData(['operations', 'job', projectId], job);
+      void qc.invalidateQueries({ queryKey: ['operations', 'list'] });
+      void qc.invalidateQueries({ queryKey: ['projects'] });
+    },
+  });
+}
+
+export const useStartOps = (projectId: string) =>
+  useOpsJobMutation(projectId, () => startOps(projectId));
+
+export const useSetOpsForecast = (projectId: string) =>
+  useOpsJobMutation(projectId, (v: { stage: OpsStageKey; body: SetForecastBodyDto }) =>
+    setOpsForecast(projectId, v.stage, v.body),
+  );
+
+export const useSetOpsItem = (projectId: string) =>
+  useOpsJobMutation(
+    projectId,
+    (v: { stage: OpsStageKey; item: OpsItemKey; body: SetItemBodyDto }) =>
+      setOpsItem(projectId, v.stage, v.item, v.body),
+  );
+
+export const useCompleteOpsStage = (projectId: string) =>
+  useOpsJobMutation(projectId, (v: { stage: OpsStageKey; body?: CompleteStageBodyDto }) =>
+    completeOpsStage(projectId, v.stage, v.body),
+  );
+
+export const useRaiseOpsRequirement = (projectId: string) =>
+  useOpsJobMutation(projectId, (body: RaiseRequirementBodyDto) =>
+    raiseOpsRequirement(projectId, body),
+  );
+
+export const useResolveOpsRequirement = (projectId: string) =>
+  useOpsJobMutation(projectId, (v: { id: string; resolution?: string }) =>
+    resolveOpsRequirement(projectId, v.id, v.resolution),
+  );
+
+export const useRecordOpsPayment = (projectId: string) =>
+  useOpsJobMutation(projectId, (body: RecordPaymentBodyDto) =>
+    recordOpsPayment(projectId, body),
+  );
+
+export const useRemoveOpsPayment = (projectId: string) =>
+  useOpsJobMutation(projectId, (paymentId: string) =>
+    removeOpsPayment(projectId, paymentId),
+  );
+
+export const useSetOpsOrderValue = (projectId: string) =>
+  useOpsJobMutation(projectId, (orderValue: number) =>
+    setOpsOrderValue(projectId, orderValue),
+  );

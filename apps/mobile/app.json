@@ -25,7 +25,7 @@
           "data": [
             {
               "scheme": "https",
-              "host": "REPLACE_WITH_WEB_HOST",
+              "host": "rebootdemo.click",
               "pathPrefix": "/invite/"
             }
           ],
@@ -40,7 +40,7 @@
           "data": [
             {
               "scheme": "https",
-              "host": "REPLACE_WITH_WEB_HOST",
+              "host": "rebootdemo.click",
               "pathPrefix": "/p/"
             }
           ],

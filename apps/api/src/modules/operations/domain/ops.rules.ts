@@ -13,7 +13,7 @@ import type { OpsItem, OpsRecord, OpsStage } from './ops.entity.js';
  * The pure rules of the operations flow. No I/O: every use case loads the record, applies one of
  * these, then saves.
  *
- *   PRODUCTION_LISTS ─┬─(cut list + hardware BOQ)→ MATERIAL ─┐
+ *   FINAL_ESTIMATE → PRODUCTION_LISTS ─┬─(cut list + hardware BOQ)→ MATERIAL ─┐
  *                     └──────────(all four lists)────────────┴→ FACTORY → PAYMENT → DISPATCH
  *                                                                     → INSTALLATION → HANDOVER
  *
@@ -22,7 +22,7 @@ import type { OpsItem, OpsRecord, OpsStage } from './ops.entity.js';
  */
 
 const itemsFor = (key: OpsStageKey): readonly OpsItemKey[] =>
-  key === 'PRODUCTION_LISTS' || key === 'FACTORY' ? OPS_ITEMS[key] : [];
+  key === 'FINAL_ESTIMATE' || key === 'PRODUCTION_LISTS' || key === 'FACTORY' ? OPS_ITEMS[key] : [];
 
 const blankItem = (key: OpsItemKey): OpsItem => ({
   key,
@@ -32,14 +32,37 @@ const blankItem = (key: OpsItemKey): OpsItem => ({
   files: [],
 });
 
-export function newStages(now: Date): OpsStage[] {
-  return OPS_STAGES.map((key) => ({
+/** A stage as a job started before it existed would have had it: already done. */
+export function legacyDoneStage(key: OpsStageKey, at: Date): OpsStage {
+  return {
     key,
-    status: key === 'PRODUCTION_LISTS' ? 'ACTIVE' : 'LOCKED',
+    status: 'DONE',
     ownerId: null,
     forecastOn: null,
     forecastChanges: [],
-    startedAt: key === 'PRODUCTION_LISTS' ? now : null,
+    startedAt: at,
+    doneAt: at,
+    doneById: null,
+    note: null,
+    items: itemsFor(key).map((k) => ({
+      key: k,
+      done: true,
+      doneAt: at,
+      doneById: null,
+      files: [],
+    })),
+    payment: null,
+  };
+}
+
+export function newStages(now: Date): OpsStage[] {
+  return OPS_STAGES.map((key) => ({
+    key,
+    status: key === 'FINAL_ESTIMATE' ? 'ACTIVE' : 'LOCKED',
+    ownerId: null,
+    forecastOn: null,
+    forecastChanges: [],
+    startedAt: key === 'FINAL_ESTIMATE' ? now : null,
     doneAt: null,
     doneById: null,
     note: null,
@@ -61,8 +84,10 @@ const itemDone = (r: OpsRecord, stage: OpsStageKey, item: OpsItemKey) =>
 /** May this stage be worked on yet (its prerequisites are met)? */
 export function isUnlocked(r: OpsRecord, key: OpsStageKey): boolean {
   switch (key) {
-    case 'PRODUCTION_LISTS':
+    case 'FINAL_ESTIMATE':
       return true;
+    case 'PRODUCTION_LISTS':
+      return done(r, 'FINAL_ESTIMATE');
     case 'MATERIAL':
       return MATERIAL_NEEDS.every((i) => itemDone(r, 'PRODUCTION_LISTS', i));
     case 'FACTORY':

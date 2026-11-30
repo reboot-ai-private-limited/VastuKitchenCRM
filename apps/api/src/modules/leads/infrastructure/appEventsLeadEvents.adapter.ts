@@ -4,6 +4,7 @@ import type {
   LeadCreatedEvent,
   LeadDesignCompletedEvent,
   LeadEstimateDoneEvent,
+  LeadEstimatorsAssignedEvent,
   LeadMeasurementDoneEvent,
   LeadWonEvent,
 } from '@/shared/events/appEvents.js';
@@ -34,5 +35,9 @@ export class AppEventsLeadEvents implements LeadEventsPort {
 
   leadEstimateDone(event: LeadEstimateDoneEvent): void {
     this.bus.emit('lead.estimateDone', event);
+  }
+
+  leadEstimatorsAssigned(event: LeadEstimatorsAssignedEvent): void {
+    this.bus.emit('lead.estimatorsAssigned', event);
   }
 }

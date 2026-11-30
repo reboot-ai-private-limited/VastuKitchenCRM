@@ -1,5 +1,10 @@
 import { AppError } from '@/shared/errors/AppError.js';
-import type { LeadAssignedEvent, LeadCreatedEvent, LeadWonEvent } from '@/shared/events/appEvents.js';
+import type {
+  LeadAssignedEvent,
+  LeadCreatedEvent,
+  LeadEstimatorsAssignedEvent,
+  LeadWonEvent,
+} from '@/shared/events/appEvents.js';
 import type { CallRecord, CallStat, NewCallRecord } from '../../domain/call.entity.js';
 import type { CallRepositoryPort } from '../../domain/call.repository.port.js';
 import type { Lead, LeadListFilter, LeadPatch, NewLead } from '../../domain/lead.entity.js';
@@ -56,6 +61,8 @@ export class FakeLeads implements LeadRepositoryPort {
       lastContactedAt: lead.lastContactedAt ?? null,
       nextFollowUpAt: lead.nextFollowUpAt ?? null,
       nextAction: lead.nextAction ?? null,
+      estimatorIds: lead.estimatorIds ?? [],
+      estimatorLeadId: lead.estimatorLeadId ?? null,
       id: `l${++this.seq}`,
       createdAt: new Date(),
     };
@@ -74,6 +81,7 @@ export class FakeLeads implements LeadRepositoryPort {
     const items = this.rows.filter(
       (l) =>
         (filter.assignedToId === undefined || l.assignedToId === filter.assignedToId) &&
+        (filter.estimatorId === undefined || l.estimatorIds.includes(filter.estimatorId)) &&
         (!filter.customersOnly || l.customerId !== null) &&
         (!filter.source ||
           (typeof filter.source === 'string'
@@ -153,6 +161,8 @@ export class FakeDirectory implements UserDirectoryPort {
     { id: 'sales2', name: 'Asha', role: 'SALES' },
     { id: 'office1', name: 'Rita', role: 'OFFICE' },
     { id: 'designer1', name: 'Dev', role: 'DESIGNER' },
+    { id: 'est1', name: 'Ankita', role: 'ESTIMATION' },
+    { id: 'est2', name: 'Bina', role: 'ESTIMATION' },
   ];
   customersCreated: Array<{ name: string; phone: string }> = [];
   async find(ids: string[]) {
@@ -176,6 +186,10 @@ export class FakeEvents implements LeadEventsPort {
   assigned: LeadAssignedEvent[] = [];
   leadAssigned(event: LeadAssignedEvent) {
     this.assigned.push(event);
+  }
+  estimators: LeadEstimatorsAssignedEvent[] = [];
+  leadEstimatorsAssigned(event: LeadEstimatorsAssignedEvent) {
+    this.estimators.push(event);
   }
 }
 

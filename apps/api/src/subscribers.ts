@@ -126,4 +126,21 @@ export function registerSubscribers({
         ),
     );
   });
+
+  events.on('lead.estimatorsAssigned', async (e) => {
+    await Promise.all(
+      e.userIds
+        .filter((userId) => userId !== e.byUserId)
+        .map((userId) =>
+          notifications.contract.notify({
+            userId,
+            type: 'LEAD_ASSIGNED',
+            title: 'You are estimating a new lead',
+            body: `${e.leadName}: prepare the estimate / BOQ.`,
+            ref: { kind: 'LEAD', id: e.leadId },
+            dedupeKey: `lead-estimator:${e.leadId}:${userId}`,
+          }),
+        ),
+    );
+  });
 }

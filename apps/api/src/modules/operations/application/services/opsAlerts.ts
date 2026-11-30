@@ -27,11 +27,11 @@ export class OpsAlerts {
   ) {}
 
   async started(project: ProjectBasics, record: OpsRecord, byId: string): Promise<void> {
-    const to = await this.stagePeople(project, record, stageOf(record, 'PRODUCTION_LISTS'));
+    const to = await this.stagePeople(project, record, stageOf(record, 'FINAL_ESTIMATE'));
     await this.send([...to, ...project.memberIds], byId, {
       type: 'OPS_STARTED',
       title: 'Sent to production',
-      body: `${project.name} is in production. Next: cut list, hardware BOQ, appliances and stone lists.`,
+      body: `${project.name} is in production. First: the final estimate / BOQ, then the production lists.`,
       ref: ref(project.id),
       dedupeKey: `ops-started:${project.id}`,
     });

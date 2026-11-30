@@ -10,6 +10,7 @@ import type { RoleName } from './auth.js';
 /* ── vocabulary ───────────────────────────────────────────────────────────── */
 
 export const OPS_STAGES = [
+  'FINAL_ESTIMATE',
   'PRODUCTION_LISTS',
   'MATERIAL',
   'FACTORY',
@@ -23,6 +24,7 @@ export type OpsStageKey = z.infer<typeof opsStageKeySchema>;
 
 /** The department that works each stage (an Admin can always act too). */
 export const OPS_STAGE_ROLE: Record<OpsStageKey, RoleName> = {
+  FINAL_ESTIMATE: 'ESTIMATION',
   PRODUCTION_LISTS: 'PRODUCTION',
   MATERIAL: 'OFFICE',
   FACTORY: 'FACTORY',
@@ -33,6 +35,7 @@ export const OPS_STAGE_ROLE: Record<OpsStageKey, RoleName> = {
 };
 
 export const OPS_STAGE_LABEL: Record<OpsStageKey, string> = {
+  FINAL_ESTIMATE: 'Final estimate',
   PRODUCTION_LISTS: 'Production lists',
   MATERIAL: 'Material ready',
   FACTORY: 'Factory',
@@ -44,14 +47,20 @@ export const OPS_STAGE_LABEL: Record<OpsStageKey, string> = {
 
 /** Ticked items inside a stage. Production lists carry files; factory steps are ticked in order. */
 export const OPS_ITEMS = {
+  FINAL_ESTIMATE: ['FINAL_BOQ'],
   PRODUCTION_LISTS: ['CUT_LIST', 'HARDWARE_BOQ', 'APPLIANCES_LIST', 'STONE_LIST'],
   FACTORY: ['PASTING', 'CUTTING', 'EDGE_BINDING', 'BORING', 'PACKING'],
 } as const;
-export const OPS_ITEM_KEYS = [...OPS_ITEMS.PRODUCTION_LISTS, ...OPS_ITEMS.FACTORY] as const;
+export const OPS_ITEM_KEYS = [
+  ...OPS_ITEMS.FINAL_ESTIMATE,
+  ...OPS_ITEMS.PRODUCTION_LISTS,
+  ...OPS_ITEMS.FACTORY,
+] as const;
 export const opsItemKeySchema = z.enum(OPS_ITEM_KEYS);
 export type OpsItemKey = z.infer<typeof opsItemKeySchema>;
 
 export const OPS_ITEM_LABEL: Record<OpsItemKey, string> = {
+  FINAL_BOQ: 'Final BOQ / costing',
   CUT_LIST: 'Cut list',
   HARDWARE_BOQ: 'Hardware BOQ',
   APPLIANCES_LIST: 'Appliances list',

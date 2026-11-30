@@ -118,4 +118,6 @@ export interface LeadsPublicContract {
   ): Promise<{ lead: CustomerLead; outcome: 'created' | 'linked' | 'existing' }>;
   /** Puts an existing customer's lead back into the pipeline for a new project. */
   startNewProject(actor: LeadActor, customerId: string): Promise<CustomerLead>;
+  /** The lead's Estimation team, to carry onto the project when it is won. */
+  estimatorsOf(leadId: string): Promise<{ userIds: string[]; leadId: string | null }>;
 }

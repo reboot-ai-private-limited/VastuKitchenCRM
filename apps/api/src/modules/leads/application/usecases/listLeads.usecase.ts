@@ -20,8 +20,10 @@ export class ListLeadsUseCase {
     query: ListLeadsQueryDto,
   ): Promise<{ items: LeadView[]; total: number }> {
     // Designers see leads from measurement-done onwards (not scoped by sales assignee).
-    const isDesigner = actor.role === 'DESIGNER';
-    const scoped = !isDesigner && scopeFor(actor, 'leads') === 'assigned';
+    // The Estimation head sees the design pipeline like a designer; an estimator their own leads.
+    const isEstimator = actor.role === 'ESTIMATION';
+    const isDesigner = actor.role === 'DESIGNER' || (isEstimator && actor.isLead === true);
+    const scoped = !isDesigner && !isEstimator && scopeFor(actor, 'leads') === 'assigned';
     let assignedToId: string | null | undefined;
     if (scoped || query.assignedTo === 'me') assignedToId = actor.id;
     else if (query.assignedTo === 'unassigned') assignedToId = null;
@@ -40,6 +42,7 @@ export class ListLeadsUseCase {
       source: query.source,
       product: query.product,
       assignedToId,
+      estimatorId: isEstimator && !actor.isLead ? actor.id : undefined,
       stuckBefore:
         query.stuck === true
           ? new Date(this.now().getTime() - (await this.stuckDays()) * 86_400_000)

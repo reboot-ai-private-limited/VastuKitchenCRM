@@ -6,6 +6,7 @@ export interface LeadView {
   lead: Lead;
   assigneeName: string | null;
   isStuck: boolean;
+  estimators: Array<{ id: string; name: string; lead: boolean }>;
 }
 
 /** Adds the assignee's name and the computed `isStuck` flag to leads. */
@@ -19,7 +20,11 @@ export class LeadViewBuilder {
 
   async build(leads: Lead[]): Promise<LeadView[]> {
     const ids = [
-      ...new Set(leads.map((l) => l.assignedToId).filter((id): id is string => id !== null)),
+      ...new Set(
+        leads
+          .flatMap((l) => [l.assignedToId, ...l.estimatorIds])
+          .filter((id): id is string => id !== null),
+      ),
     ];
     const names = new Map((await this.directory.find(ids)).map((u) => [u.id, u.name]));
     const now = this.now();
@@ -28,6 +33,10 @@ export class LeadViewBuilder {
       lead,
       assigneeName: lead.assignedToId ? (names.get(lead.assignedToId) ?? null) : null,
       isStuck: isStuck(lead, stuckDays, now),
+      estimators: lead.estimatorIds
+        .filter((id) => names.has(id))
+        .map((id) => ({ id, name: names.get(id)!, lead: id === lead.estimatorLeadId }))
+        .sort((a, b) => Number(b.lead) - Number(a.lead)),
     }));
   }
 }

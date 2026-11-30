@@ -3,6 +3,7 @@ import type {
   LeadCreatedEvent,
   LeadDesignCompletedEvent,
   LeadEstimateDoneEvent,
+  LeadEstimatorsAssignedEvent,
   LeadMeasurementDoneEvent,
   LeadWonEvent,
 } from '@/shared/events/appEvents.js';
@@ -15,4 +16,5 @@ export interface LeadEventsPort {
   leadMeasurementDone?(event: LeadMeasurementDoneEvent): void;
   leadDesignCompleted?(event: LeadDesignCompletedEvent): void;
   leadEstimateDone?(event: LeadEstimateDoneEvent): void;
+  leadEstimatorsAssigned?(event: LeadEstimatorsAssignedEvent): void;
 }

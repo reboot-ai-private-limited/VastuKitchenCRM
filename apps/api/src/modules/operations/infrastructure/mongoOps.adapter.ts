@@ -1,5 +1,7 @@
 import type { HydratedDocument } from 'mongoose';
+import { OPS_STAGES } from '@vastu/contracts';
 import { AppError } from '@/shared/errors/AppError.js';
+import { legacyDoneStage } from '../domain/ops.rules.js';
 import { isDuplicateKey } from '@/shared/db/mongoErrors.js';
 import type { NewOpsRecord, OpsRecord } from '../domain/ops.entity.js';
 import type { OpsRepositoryPort } from '../domain/ports.js';
@@ -7,6 +9,9 @@ import { OpsModel, type OpsDoc } from './ops.schema.js';
 
 function toEntity(doc: HydratedDocument<OpsDoc>): OpsRecord {
   const o = doc.toObject();
+  // Jobs started before a stage existed get it back as already done, in its place.
+  const stored = new Map(o.stages.map((s) => [s.key, s]));
+  o.stages = OPS_STAGES.map((key) => stored.get(key) ?? legacyDoneStage(key, o.startedAt));
   return {
     id: doc.id as string,
     projectId: o.projectId,

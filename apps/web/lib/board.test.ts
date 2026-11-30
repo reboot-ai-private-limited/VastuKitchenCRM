@@ -28,6 +28,7 @@ const lead = (id: string): LeadDto => ({
   lastContactedAt: null,
   nextFollowUpAt: null,
   nextAction: null,
+  estimators: [],
   createdAt: '2026-01-01T00:00:00Z',
 });
 const data = (...ids: string[]): BoardData => ({

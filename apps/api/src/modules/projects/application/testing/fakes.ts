@@ -203,6 +203,10 @@ export class FakeActivities implements ActivityRepositoryPort {
 /** lead1 belongs to sales1. The Admin sees every lead; anyone else gets NOT FOUND, like the real module. */
 export class FakeLeadsGateway implements LeadsGatewayPort {
   owners = new Map<string, string>([['lead1', 'sales1']]);
+  estimators = new Map<string, { userIds: string[]; leadId: string | null }>();
+  async estimatorsOf(leadId: string) {
+    return this.estimators.get(leadId) ?? { userIds: [], leadId: null };
+  }
   events: Array<{ leadId: string; type: string; projectName: string; byUserId: string | null }> =
     [];
   private allowed(actor: ActorRef, leadId: string) {

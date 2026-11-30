@@ -13,7 +13,7 @@ import type { ActivityView } from '../application/usecases/timeline.usecase.js';
 import type { VisitView } from '../application/usecases/visits.usecase.js';
 import type { LeadView } from '../application/services/leadViews.js';
 
-export const toLeadDto = ({ lead, assigneeName, isStuck }: LeadView): LeadDto => ({
+export const toLeadDto = ({ lead, assigneeName, isStuck, estimators }: LeadView): LeadDto => ({
   id: lead.id,
   name: lead.name,
   phone: lead.phone,
@@ -33,6 +33,7 @@ export const toLeadDto = ({ lead, assigneeName, isStuck }: LeadView): LeadDto =>
   lastContactedAt: lead.lastContactedAt?.toISOString() ?? null,
   nextFollowUpAt: lead.nextFollowUpAt?.toISOString() ?? null,
   nextAction: lead.nextAction,
+  estimators,
   createdAt: lead.createdAt.toISOString(),
 });
 
@@ -57,8 +58,7 @@ export const toVisitDto = ({ visit, userName }: VisitView, storage: StoragePort)
   note: visit.note,
   photoUrl: visit.photoUrl,
   media: visit.media.map((m) => {
-    const urls =
-      m.kind === 'VIDEO' ? storage.videoUrls(m.publicId) : storage.imageUrls(m.publicId);
+    const urls = m.kind === 'VIDEO' ? storage.videoUrls(m.publicId) : storage.imageUrls(m.publicId);
     return {
       kind: m.kind,
       publicId: m.publicId,

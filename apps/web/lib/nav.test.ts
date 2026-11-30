@@ -54,17 +54,19 @@ describe('navigation per role (docs/05-design/layout-and-navigation.md)', () => 
   });
 
   it('operations teams and estimation work from Projects (production is a tab inside each project)', () => {
-    for (const role of [
-      'ESTIMATION',
-      'PRODUCTION',
-      'FACTORY',
-      'DISPATCH',
-      'ACCOUNTS',
-      'INSTALLATION',
-    ] as const) {
+    for (const role of ['PRODUCTION', 'FACTORY', 'DISPATCH', 'ACCOUNTS', 'INSTALLATION'] as const) {
       expect(labels(role)).toEqual(['Projects', 'To-dos', 'Complaints', 'Attendance']);
       expect(landingFor(role)).toBe('/projects');
     }
+    // Estimation works on leads (the estimate) and on projects (the final BOQ).
+    expect(labels('ESTIMATION')).toEqual([
+      'Leads',
+      'Projects',
+      'To-dos',
+      'Complaints',
+      'Attendance',
+    ]);
+    expect(landingFor('ESTIMATION')).toBe('/leads');
   });
 
   it('a customer sees only their project and complaints (no to-dos, no staff pages)', () => {

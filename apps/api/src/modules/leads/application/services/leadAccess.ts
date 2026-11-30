@@ -21,6 +21,13 @@ export class LeadAccess {
   async load(id: string, actor: Actor): Promise<Lead> {
     const lead = await this.leads.findById(id);
     if (!lead) throw AppError.notFound('Lead not found.');
+    if (actor.role === 'ESTIMATION') {
+      // Their own estimates; the Estimation head sees every lead from measurement onwards.
+      const head = actor.isLead === true && DESIGN_VISIBLE_LEAD_STATUSES.includes(lead.status);
+      if (!lead.estimatorIds.includes(actor.id) && !head)
+        throw AppError.notFound('Lead not found.');
+      return lead;
+    }
     if (actor.role === 'DESIGNER') {
       if (!DESIGN_VISIBLE_LEAD_STATUSES.includes(lead.status)) {
         throw AppError.notFound('Lead not found.');

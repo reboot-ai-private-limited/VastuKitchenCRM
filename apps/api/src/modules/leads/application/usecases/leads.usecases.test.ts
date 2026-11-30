@@ -14,7 +14,12 @@ describe('ListLeadsUseCase scope', () => {
     const w = world();
     await addLead(w, { assignedToId: 'sales1' });
     await addLead(w, { phone: '9876500002', assignedToId: 'sales2' });
-    const list = new ListLeadsUseCase(w.leads, w.views, async () => 2, createBusinessClock('Asia/Kolkata'));
+    const list = new ListLeadsUseCase(
+      w.leads,
+      w.views,
+      async () => 2,
+      createBusinessClock('Asia/Kolkata'),
+    );
 
     const asSales = await list.execute(sales1, { ...query, assignedTo: 'sales2' });
     expect(asSales.items.map((i) => i.lead.assignedToId)).toEqual(['sales1']);
@@ -24,7 +29,12 @@ describe('ListLeadsUseCase scope', () => {
     const w = world();
     await addLead(w, { assignedToId: 'sales1' });
     await addLead(w, { phone: '9876500002', assignedToId: null });
-    const list = new ListLeadsUseCase(w.leads, w.views, async () => 2, createBusinessClock('Asia/Kolkata'));
+    const list = new ListLeadsUseCase(
+      w.leads,
+      w.views,
+      async () => 2,
+      createBusinessClock('Asia/Kolkata'),
+    );
     expect((await list.execute(admin, query)).total).toBe(2);
     expect((await list.execute(office, query)).total).toBe(2);
     expect((await list.execute(admin, { ...query, assignedTo: 'unassigned' })).items).toHaveLength(
@@ -189,7 +199,11 @@ describe('follow-ups', () => {
     const lead = await addLead(w);
     const record = new RecordCallUseCase(w.access, w.calls, w.leads, w.activities, w.directory);
     const call = (iso: string, answered: boolean) =>
-      record.execute(admin, lead.id, { startedAt: new Date(iso), durationSec: answered ? 60 : 0, answered });
+      record.execute(admin, lead.id, {
+        startedAt: new Date(iso),
+        durationSec: answered ? 60 : 0,
+        answered,
+      });
 
     await call('2026-11-10T10:00:00Z', false);
     expect(lead.lastContactedAt).toBeNull();

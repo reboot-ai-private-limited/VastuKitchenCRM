@@ -23,6 +23,7 @@ const DISPATCH = actor('dispatch', 'DISPATCH');
 const INSTALL = actor('install', 'INSTALLATION');
 const SALES = actor('sales', 'SALES');
 const DESIGNER = actor('designer', 'DESIGNER');
+const EST = actor('est', 'ESTIMATION');
 
 function setup(today?: string) {
   const w = world(today);
@@ -42,9 +43,16 @@ function setup(today?: string) {
       (p, item) => p.then(() => uc.item.execute(who, 'p1', stage, item, { done: true })),
       Promise.resolve() as Promise<unknown>,
     );
+  /** Sends to production and finishes the final estimate, so the production lists are open. */
+  async function startAndEstimate() {
+    await uc.start.execute(ADMIN, 'p1');
+    await uc.item.execute(EST, 'p1', 'FINAL_ESTIMATE', 'FINAL_BOQ', { done: true });
+    await uc.complete.execute(EST, 'p1', 'FINAL_ESTIMATE', {});
+  }
   /** Runs the job up to (not including) `upTo`. */
   async function advance(upTo: OpsStageKey) {
     const order: OpsStageKey[] = [
+      'FINAL_ESTIMATE',
       'PRODUCTION_LISTS',
       'MATERIAL',
       'FACTORY',
@@ -55,11 +63,13 @@ function setup(today?: string) {
     await uc.start.execute(DESIGNER, 'p1');
     for (const s of order) {
       if (s === upTo) return;
+      if (s === 'FINAL_ESTIMATE') await tick(EST, s, ['FINAL_BOQ']);
       if (s === 'PRODUCTION_LISTS')
         await tick(PROD, s, ['CUT_LIST', 'HARDWARE_BOQ', 'APPLIANCES_LIST', 'STONE_LIST']);
       if (s === 'FACTORY')
         await tick(FACTORY, s, ['PASTING', 'CUTTING', 'EDGE_BINDING', 'BORING', 'PACKING']);
       const who = {
+        FINAL_ESTIMATE: EST,
         PRODUCTION_LISTS: PROD,
         MATERIAL: PURCHASE,
         FACTORY,
@@ -76,7 +86,7 @@ function setup(today?: string) {
       );
     }
   }
-  return { w, uc, tick, advance };
+  return { w, uc, tick, advance, startAndEstimate };
 }
 
 const status = (dto: { stages: Array<{ key: string; status: string }> }, key: string) =>
@@ -90,10 +100,10 @@ describe('StartOperationsUseCase', () => {
     w.projects.rows[0]!.designStage = 'APPROVED';
 
     const dto = await uc.start.execute(DESIGNER, 'p1');
-    expect(status(dto, 'PRODUCTION_LISTS')).toBe('ACTIVE');
-    expect(status(dto, 'MATERIAL')).toBe('LOCKED');
+    expect(status(dto, 'FINAL_ESTIMATE')).toBe('ACTIVE');
+    expect(status(dto, 'PRODUCTION_LISTS')).toBe('LOCKED');
     expect(w.projects.rows[0]!.stage).toBe('PRODUCTION');
-    expect(w.sender.to('OPS_STARTED')).toEqual(expect.arrayContaining(['prod', 'sales']));
+    expect(w.sender.to('OPS_STARTED')).toEqual(expect.arrayContaining(['est', 'sales']));
     await expect(uc.start.execute(ADMIN, 'p1')).rejects.toMatchObject({ statusCode: 409 });
   });
 
@@ -106,8 +116,9 @@ describe('StartOperationsUseCase', () => {
 
 describe('stage order', () => {
   it('opens Material once the cut list and hardware BOQ are in, and alerts purchase', async () => {
-    const { w, uc, tick } = setup();
-    await uc.start.execute(ADMIN, 'p1');
+    const { w, uc, tick, startAndEstimate } = setup();
+    await startAndEstimate();
+    expect(w.sender.to('OPS_STAGE_READY')).toContain('prod');
     await tick(PROD, 'PRODUCTION_LISTS', ['CUT_LIST']);
     expect(status(await uc.get.execute(ADMIN, 'p1'), 'MATERIAL')).toBe('LOCKED');
     await tick(PROD, 'PRODUCTION_LISTS', ['HARDWARE_BOQ']);
@@ -183,8 +194,8 @@ describe('stage order', () => {
   });
 
   it('rejects files from another folder', async () => {
-    const { uc } = setup();
-    await uc.start.execute(ADMIN, 'p1');
+    const { uc, startAndEstimate } = setup();
+    await startAndEstimate();
     await expect(
       uc.item.execute(PROD, 'p1', 'PRODUCTION_LISTS', 'CUT_LIST', {
         done: true,
@@ -195,7 +206,7 @@ describe('stage order', () => {
       done: true,
       files: [{ kind: 'FILE', publicId: 'test/projects/p1/ops/cut', fileName: 'cut.xlsx' }],
     });
-    expect(ok.stages[0]!.items[0]!.files[0]).toMatchObject({
+    expect(ok.stages[1]!.items[0]!.files[0]).toMatchObject({
       fileName: 'cut.xlsx',
       downloadUrl: 'dl:test/projects/p1/ops/cut',
     });
@@ -217,7 +228,7 @@ describe('forecasts', () => {
       forecastOn: '2026-12-08',
       reason: 'Client changed tall unit',
     });
-    const stage = dto.stages[0]!;
+    const stage = dto.stages.find((x) => x.key === 'PRODUCTION_LISTS')!;
     expect(stage.slips).toBe(1);
     expect(stage.forecastChanges.map((c) => [c.from, c.to])).toEqual([
       [null, '2026-12-05'],
@@ -270,20 +281,23 @@ describe('forecasts', () => {
     expect(w.sender.to('OPS_OVERDUE')).toContain('prod2');
     expect(w.sender.to('OPS_OVERDUE')).not.toContain('prod');
     const dto = await uc.get.execute(PROD, 'p1');
-    expect(dto.stages[0]!.owner?.id).toBe('prod2');
-    expect(dto.stages[0]!.team.map((m) => [m.id, m.lead])).toEqual([
+    const lists = dto.stages.find((x) => x.key === 'PRODUCTION_LISTS')!;
+    expect(lists.owner?.id).toBe('prod2');
+    expect(lists.team.map((m) => [m.id, m.lead])).toEqual([
       ['prod2', true],
       ['prod', false],
     ]);
   });
 
   it('nobody assigned: the department head and Admins are told it is unstaffed', async () => {
-    const { w, uc, tick } = setup();
+    const { w, uc, tick, startAndEstimate } = setup();
     w.directory.add('purchaseHead', 'OFFICE', { isLead: true });
     w.projects.rows[0]!.memberIds = w.projects.rows[0]!.memberIds.filter((m) => m !== 'purchase');
-    await uc.start.execute(ADMIN, 'p1');
+    await startAndEstimate();
     await tick(PROD, 'PRODUCTION_LISTS', ['CUT_LIST', 'HARDWARE_BOQ']);
-    const ready = w.sender.sent.find((s) => s.alert.type === 'OPS_STAGE_READY');
+    const ready = w.sender.sent.find(
+      (s) => s.alert.type === 'OPS_STAGE_READY' && s.alert.title.startsWith('Material'),
+    );
     expect(ready?.alert.title).toMatch(/nobody is assigned/);
     expect(ready?.userIds).toEqual(expect.arrayContaining(['purchaseHead', 'admin']));
     expect(ready?.userIds).not.toContain('purchase');
@@ -347,5 +361,21 @@ describe('payment visibility', () => {
       'p1',
     ]);
     expect(await uc.list.execute(FACTORY, { view: 'mine' })).toEqual([]);
+  });
+});
+
+describe('final estimate', () => {
+  it('comes first: production lists open only once the estimator finishes the final BOQ', async () => {
+    const { uc } = setup();
+    await uc.start.execute(ADMIN, 'p1');
+    await expect(
+      uc.item.execute(PROD, 'p1', 'PRODUCTION_LISTS', 'CUT_LIST', { done: true }),
+    ).rejects.toMatchObject({ statusCode: 409 });
+    await expect(uc.complete.execute(EST, 'p1', 'FINAL_ESTIMATE', {})).rejects.toMatchObject({
+      statusCode: 409,
+    });
+    await uc.item.execute(EST, 'p1', 'FINAL_ESTIMATE', 'FINAL_BOQ', { done: true });
+    const dto = await uc.complete.execute(EST, 'p1', 'FINAL_ESTIMATE', {});
+    expect(status(dto, 'PRODUCTION_LISTS')).toBe('ACTIVE');
   });
 });

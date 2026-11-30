@@ -69,6 +69,10 @@ export function leadPermissions(role: RoleName | undefined) {
   };
 }
 
+/** Admin, the Sales leader or the Estimation head put estimators on a lead (the API checks). */
+export const canSetEstimators = (role: RoleName | undefined, isLead: boolean | undefined) =>
+  role === 'ADMIN' || (!!isLead && (role === 'SALES' || role === 'ESTIMATION'));
+
 export interface LeadFilters {
   search: string;
   status: LeadStatus | null;

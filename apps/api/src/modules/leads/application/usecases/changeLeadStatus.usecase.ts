@@ -37,6 +37,13 @@ export class ChangeLeadStatusUseCase {
     ) {
       throw AppError.forbidden('Designers can only update measurement & design estimate stages.');
     }
+    if (
+      actor.role === 'ESTIMATION' &&
+      input.status !== 'DESIGN_ESTIMATE_SCHEDULED' &&
+      input.status !== 'DESIGN_ESTIMATE_DONE'
+    ) {
+      throw AppError.forbidden('Estimators can only update the estimate stages.');
+    }
     // A won lead has a customer account and a project behind it. Only someone who sees every lead
     // (the Admin) may move it back; the project is NOT deleted when they do.
     if (lead.status === 'WON' && scopeFor(actor, 'leads') === 'assigned') {

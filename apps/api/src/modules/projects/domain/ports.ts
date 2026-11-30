@@ -85,6 +85,8 @@ export interface LeadsGatewayPort {
   ): Promise<void>;
   /** The lead's story, oldest first. NOT FOUND if `actor` may not access the lead. */
   journey(actor: ActorRef, leadId: string): Promise<JourneyEntry[]>;
+  /** The lead's Estimation team (they join the project when it is won). */
+  estimatorsOf(leadId: string): Promise<{ userIds: string[]; leadId: string | null }>;
 }
 
 /** What projects needs from proposals. */

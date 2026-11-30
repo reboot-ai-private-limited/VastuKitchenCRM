@@ -124,6 +124,24 @@ export function useAssignLead() {
   });
 }
 
+export const useEstimatorCandidates = (enabled: boolean) =>
+  useQuery({
+    queryKey: ['leads', 'estimator-candidates'],
+    queryFn: ({ signal }) =>
+      api<Array<{ id: string; name: string }>>('/leads/estimator-candidates', { signal }),
+    enabled,
+    staleTime: 60_000,
+  });
+
+export function useSetEstimators() {
+  const invalidate = useInvalidate();
+  return useMutation({
+    mutationFn: ({ id, ...body }: { id: string; userIds: string[]; leadId: string | null }) =>
+      api<LeadDto>(`/leads/${id}/estimators`, { method: 'PUT', body }),
+    onSuccess: invalidate,
+  });
+}
+
 export const useLeadCalls = (id: string, enabled: boolean) =>
   useQuery({
     queryKey: ['leads', 'calls', id],

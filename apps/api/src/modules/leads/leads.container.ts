@@ -7,6 +7,10 @@ import type { StoragePort } from '@/shared/storage/storage.port.js';
 import { LeadAccess } from './application/services/leadAccess.js';
 import { LeadViewBuilder } from './application/services/leadViews.js';
 import { AssignLeadUseCase } from './application/usecases/assignLead.usecase.js';
+import {
+  EstimatorCandidatesUseCase,
+  SetEstimatorsUseCase,
+} from './application/usecases/estimators.usecase.js';
 import { ChangeLeadStatusUseCase } from './application/usecases/changeLeadStatus.usecase.js';
 import {
   GetCallStatsUseCase,
@@ -55,6 +59,8 @@ import { MongoLeadRepository } from './infrastructure/mongoLead.adapter.js';
 import { MongoVisitRepository } from './infrastructure/mongoVisit.adapter.js';
 import {
   makeAssignLeadController,
+  makeSetEstimatorsController,
+  makeEstimatorCandidatesController,
   makeCallStatsController,
   makeChangeStatusController,
   makeCompleteLeadDesignController,
@@ -119,6 +125,7 @@ export function buildLeadsContainer({
   );
   const updateLead = new UpdateLeadUseCase(access, leads, views);
   const assignLead = new AssignLeadUseCase(leads, activities, directory, leadEvents, views);
+  const setEstimators = new SetEstimatorsUseCase(access, leads, directory, leadEvents, views);
   const changeStatus = new ChangeLeadStatusUseCase(
     access,
     leads,
@@ -188,6 +195,12 @@ export function buildLeadsContainer({
       findCustomerLead: (actor, customerId) => findCustomerLead.execute(actor, customerId),
       addCustomerLead: (actor, input) => addCustomerLead.execute(actor, input),
       startNewProject: (actor, customerId) => startNewProject.execute(actor, customerId),
+      estimatorsOf: async (leadId) => {
+        const lead = await leads.findById(leadId);
+        return lead
+          ? { userIds: lead.estimatorIds, leadId: lead.estimatorLeadId }
+          : { userIds: [], leadId: null };
+      },
     },
     buildRouter: () =>
       buildLeadsRouter({
@@ -198,6 +211,10 @@ export function buildLeadsContainer({
         get: makeGetLeadController(getLead),
         update: makeUpdateLeadController(updateLead),
         assign: makeAssignLeadController(assignLead),
+        setEstimators: makeSetEstimatorsController(setEstimators),
+        estimatorCandidates: makeEstimatorCandidatesController(
+          new EstimatorCandidatesUseCase(directory),
+        ),
         changeStatus: makeChangeStatusController(changeStatus),
         timeline: makeTimelineController(timeline),
         recordCall: makeRecordCallController(recordCall),

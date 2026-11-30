@@ -30,6 +30,8 @@ function toEntity(doc: HydratedDocument<LeadDoc>): Lead {
     lastContactedAt: doc.lastContactedAt ?? null,
     nextFollowUpAt: doc.nextFollowUpAt ?? null,
     nextAction: doc.nextAction ?? null,
+    estimatorIds: (doc.estimatorIds ?? []).map((e) => e.toString()),
+    estimatorLeadId: idOrNull(doc.estimatorLeadId ?? null),
     createdAt: doc.createdAt,
   };
 }
@@ -108,6 +110,10 @@ export class MongoLeadRepository implements LeadRepositoryPort {
     }
     if (filter.customersOnly) query['customerId'] = { $ne: null };
 
+    if (filter.estimatorId !== undefined) {
+      if (!isValidObjectId(filter.estimatorId)) return { items: [], total: 0 };
+      query['estimatorIds'] = filter.estimatorId;
+    }
     if (filter.assignedToId !== undefined) {
       // An id that is not even a valid ObjectId can match nothing.
       if (filter.assignedToId !== null && !isValidObjectId(filter.assignedToId)) {

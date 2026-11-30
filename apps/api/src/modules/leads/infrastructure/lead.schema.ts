@@ -20,6 +20,8 @@ export interface LeadDoc {
   lastContactedAt: Date | null;
   nextFollowUpAt: Date | null;
   nextAction: string | null;
+  estimatorIds: Types.ObjectId[];
+  estimatorLeadId: Types.ObjectId | null;
   createdAt: Date;
 }
 
@@ -43,6 +45,8 @@ const schema = new Schema<LeadDoc>(
     lastContactedAt: { type: Date, default: null },
     nextFollowUpAt: { type: Date, default: null },
     nextAction: { type: String, default: null },
+    estimatorIds: { type: [Schema.Types.ObjectId], default: [], index: true },
+    estimatorLeadId: { type: Schema.Types.ObjectId, default: null },
   },
   { timestamps: true },
 );

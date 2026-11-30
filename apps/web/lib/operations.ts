@@ -33,6 +33,7 @@ export const PAYMENT_MODE_LABEL: Record<PaymentMode, string> = {
 
 /** What each stage asks of the person working it, shown under its title. */
 export const STAGE_HINT: Record<OpsStageKey, string> = {
+  FINAL_ESTIMATE: 'Upload the final BOQ / costing from the approved design.',
   PRODUCTION_LISTS: 'Upload the cut list, hardware BOQ, appliances list and stone list.',
   MATERIAL: 'Buy and receive everything on the lists.',
   FACTORY: 'Pasting → cutting → edge binding → boring → packing.',
@@ -83,6 +84,7 @@ export const needsReason = (current: string | null, next: string): boolean =>
 
 /** What finishing each stage means, as the button and banner say it. */
 export const STAGE_ACTION: Record<OpsStageKey, string> = {
+  FINAL_ESTIMATE: 'Mark estimate final',
   PRODUCTION_LISTS: 'Mark lists done',
   MATERIAL: 'Mark material ready',
   FACTORY: 'Mark factory work done',
@@ -134,6 +136,7 @@ export function nextStep(stages: StageLike[]): NextStep {
     let todo: string;
     if (open.length === 0) todo = STAGE_ACTION[mine.key];
     else if (mine.key === 'FACTORY') todo = `Tick ${OPS_ITEM_LABEL[open[0]!.key]} next`;
+    else if (mine.key === 'FINAL_ESTIMATE') todo = 'Upload the final BOQ / costing';
     else
       todo =
         open.length === 1

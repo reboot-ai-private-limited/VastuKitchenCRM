@@ -159,6 +159,7 @@ export function world(today = '2026-12-01') {
     ['admin', 'ADMIN'],
     ['sales', 'SALES'],
     ['designer', 'DESIGNER'],
+    ['est', 'ESTIMATION'],
     ['prod', 'PRODUCTION'],
     ['purchase', 'OFFICE'],
     ['factory', 'FACTORY'],
@@ -172,7 +173,7 @@ export function world(today = '2026-12-01') {
     id: 'p1',
     name: 'Sharma Kitchen',
     // The project team: one person per department (Dispatch / Installation wait for payment).
-    memberIds: ['sales', 'designer', 'prod', 'purchase', 'factory', 'accounts'],
+    memberIds: ['sales', 'designer', 'est', 'prod', 'purchase', 'factory', 'accounts'],
     customerId: 'cust',
     stage: 'DESIGN',
     designStage: 'APPROVED',

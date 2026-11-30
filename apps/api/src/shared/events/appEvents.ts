@@ -70,6 +70,14 @@ export interface LeadEstimateDoneEvent {
   byUserId: string;
 }
 
+export interface LeadEstimatorsAssignedEvent {
+  leadId: string;
+  leadName: string;
+  /** Newly added estimators. */
+  userIds: string[];
+  byUserId: string;
+}
+
 export interface AppEventMap {
   'lead.created': LeadCreatedEvent;
   'lead.won': LeadWonEvent;
@@ -77,6 +85,7 @@ export interface AppEventMap {
   'lead.measurementDone': LeadMeasurementDoneEvent;
   'lead.designCompleted': LeadDesignCompletedEvent;
   'lead.estimateDone': LeadEstimateDoneEvent;
+  'lead.estimatorsAssigned': LeadEstimatorsAssignedEvent;
   'proposal.seen': ProposalSeenEvent;
 }
 

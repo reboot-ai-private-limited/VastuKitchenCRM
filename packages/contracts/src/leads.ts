@@ -115,9 +115,20 @@ export const leadSchema = z.object({
   lastContactedAt: z.string().nullable().default(null),
   nextFollowUpAt: z.string().nullable().default(null),
   nextAction: z.string().nullable().default(null),
+  /** The Estimation team on this lead (★ `lead` gets the alerts). */
+  estimators: z
+    .array(z.object({ id: z.string(), name: z.string(), lead: z.boolean() }))
+    .default([]),
   createdAt: z.string(),
 });
 export type LeadDto = z.infer<typeof leadSchema>;
+
+/** Puts estimators on a lead (Admin, Sales leader, Estimation head). `leadId` defaults to the first. */
+export const setEstimatorsBodySchema = z.object({
+  userIds: z.array(z.string().min(1)).max(10),
+  leadId: z.string().min(1).nullable().optional(),
+});
+export type SetEstimatorsBodyDto = z.infer<typeof setEstimatorsBodySchema>;
 
 export const leadIdParamsSchema = z.object({ id: z.string().min(1) });
 
@@ -172,9 +183,7 @@ export type ChangeLeadStatusBodyDto = z.infer<typeof changeLeadStatusBodySchema>
 const csvEnum = <T extends z.ZodTypeAny>(item: T) =>
   z
     .union([z.string(), z.array(z.string())])
-    .transform((v) =>
-      (Array.isArray(v) ? v : v.split(',')).map((s) => s.trim()).filter(Boolean),
-    )
+    .transform((v) => (Array.isArray(v) ? v : v.split(',')).map((s) => s.trim()).filter(Boolean))
     .pipe(z.array(item).min(1))
     .optional();
 

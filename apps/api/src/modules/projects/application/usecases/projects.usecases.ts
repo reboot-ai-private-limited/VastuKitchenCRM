@@ -112,6 +112,9 @@ export class CreateProjectFromWonLeadUseCase {
       );
       return;
     }
+    // The lead's estimators carry over: they prepare the final estimate / BOQ on the project.
+    const est = await this.leads.estimatorsOf(event.leadId);
+    const team = { memberIds: est.userIds, leadIds: est.leadId ? [est.leadId] : [] };
     if (event.again) {
       const earlier = await this.projects.findByCustomerIds([event.customerId]);
       const project = await this.projects.create({
@@ -124,7 +127,7 @@ export class CreateProjectFromWonLeadUseCase {
         stage: 'DESIGN',
         designStage: 'NOT_STARTED',
         designerId: null,
-        memberIds: [],
+        ...team,
         createdById: event.byUserId,
         closedAt: null,
       });
@@ -146,7 +149,7 @@ export class CreateProjectFromWonLeadUseCase {
       stage: 'DESIGN',
       designStage: 'NOT_STARTED',
       designerId: null,
-      memberIds: [],
+      ...team,
       createdById: event.byUserId,
       closedAt: null,
     });

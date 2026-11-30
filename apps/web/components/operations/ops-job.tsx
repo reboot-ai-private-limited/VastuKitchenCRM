@@ -487,7 +487,8 @@ function ItemRow({
   const fileInput = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(false);
   const editable = stage.canAct && stage.status === 'ACTIVE';
-  const isList = stage.key === 'PRODUCTION_LISTS';
+  // Items that are files: the final BOQ and the production lists (factory steps are just ticks).
+  const isList = stage.key === 'PRODUCTION_LISTS' || stage.key === 'FINAL_ESTIMATE';
   const id = `item-${stage.key}-${item.key}`;
 
   const save = (done: boolean, files?: Awaited<ReturnType<typeof uploadOpsFile>>[]) =>

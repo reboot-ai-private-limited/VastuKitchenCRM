@@ -23,6 +23,10 @@ import type {
 export class LeadsGateway implements LeadsGatewayPort {
   constructor(private readonly leads: LeadsPublicContract) {}
 
+  estimatorsOf(leadId: string) {
+    return this.leads.estimatorsOf(leadId);
+  }
+
   async getLead(actor: ActorRef, leadId: string): Promise<LeadInfo> {
     const lead = await this.leads.getLeadForProposal(actor, leadId);
     return { id: lead.id, name: lead.name, phone: lead.phone, city: lead.city };

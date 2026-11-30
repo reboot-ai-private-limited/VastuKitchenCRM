@@ -62,7 +62,7 @@ export const NAV: readonly NavItem[] = [
     href: '/leads',
     label: 'Leads',
     icon: Users,
-    roles: ['ADMIN', 'SALES', 'DESIGNER', 'OFFICE'],
+    roles: ['ADMIN', 'SALES', 'DESIGNER', 'OFFICE', 'ESTIMATION'],
     group: 'Sales',
   },
   {
@@ -141,6 +141,7 @@ export function landingFor(role: RoleName): string {
     case 'HR': // the dashboard IS HR's attendance overview
       return '/';
     case 'SALES':
+    case 'ESTIMATION':
       return '/leads';
     case 'TECHNICIAN':
       return '/complaints';

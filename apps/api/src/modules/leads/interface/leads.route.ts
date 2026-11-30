@@ -18,6 +18,7 @@ import {
   listLeadsQuerySchema,
   recordCallBodySchema,
   recordVisitBodySchema,
+  setEstimatorsBodySchema,
   updateLeadBodySchema,
   uploadTicketSchema,
   visitSchema,
@@ -204,6 +205,8 @@ export interface LeadsControllers {
   signDesignMedia: RequestHandler;
   completeDesign: RequestHandler;
   listDesigns: RequestHandler;
+  setEstimators: RequestHandler;
+  estimatorCandidates: RequestHandler;
 }
 
 export function buildLeadsRouter(c: LeadsControllers): Router {
@@ -213,7 +216,7 @@ export function buildLeadsRouter(c: LeadsControllers): Router {
   // Fixed paths first, so `/import` and `/call-stats` are never read as an `:id`.
   router.get(
     '/',
-    requireRole('ADMIN', 'SALES', 'DESIGNER', 'OFFICE'),
+    requireRole('ADMIN', 'SALES', 'DESIGNER', 'OFFICE', 'ESTIMATION'),
     validate({ query: listLeadsQuerySchema }),
     c.list,
   );
@@ -230,6 +233,11 @@ export function buildLeadsRouter(c: LeadsControllers): Router {
     c.importLeads,
   );
   router.get(
+    '/estimator-candidates',
+    requireRole('ADMIN', 'SALES', 'ESTIMATION'),
+    c.estimatorCandidates,
+  );
+  router.get(
     '/call-stats',
     requireRole('ADMIN'),
     validate({ query: callStatsQuerySchema }),
@@ -237,8 +245,13 @@ export function buildLeadsRouter(c: LeadsControllers): Router {
   );
 
   const id = validate({ params: leadIdParamsSchema });
-  router.get('/:id', requireRole('ADMIN', 'SALES', 'DESIGNER', 'OFFICE'), id, c.get);
-  router.get('/:id/timeline', requireRole('ADMIN', 'SALES', 'DESIGNER', 'OFFICE'), id, c.timeline);
+  router.get('/:id', requireRole('ADMIN', 'SALES', 'DESIGNER', 'OFFICE', 'ESTIMATION'), id, c.get);
+  router.get(
+    '/:id/timeline',
+    requireRole('ADMIN', 'SALES', 'DESIGNER', 'OFFICE', 'ESTIMATION'),
+    id,
+    c.timeline,
+  );
   router.patch(
     '/:id',
     requireRole('ADMIN', 'SALES'),
@@ -253,7 +266,7 @@ export function buildLeadsRouter(c: LeadsControllers): Router {
   );
   router.post(
     '/:id/status',
-    requireRole('ADMIN', 'SALES', 'DESIGNER'),
+    requireRole('ADMIN', 'SALES', 'DESIGNER', 'ESTIMATION'),
     validate({ params: leadIdParamsSchema, body: changeLeadStatusBodySchema }),
     c.changeStatus,
   );
@@ -264,19 +277,26 @@ export function buildLeadsRouter(c: LeadsControllers): Router {
     c.recordCall,
   );
   router.get('/:id/calls', requireRole('ADMIN', 'SALES'), id, c.listCalls);
-  router.post(
-    '/:id/visits/media-upload/sign',
-    requireRole('ADMIN', 'SALES'),
-    id,
-    c.signVisitMedia,
-  );
+  router.post('/:id/visits/media-upload/sign', requireRole('ADMIN', 'SALES'), id, c.signVisitMedia);
   router.post(
     '/:id/visits',
     requireRole('ADMIN', 'SALES'),
     validate({ params: leadIdParamsSchema, body: recordVisitBodySchema }),
     c.recordVisit,
   );
-  router.get('/:id/visits', requireRole('ADMIN', 'SALES', 'DESIGNER'), id, c.listVisits);
+  router.get(
+    '/:id/visits',
+    requireRole('ADMIN', 'SALES', 'DESIGNER', 'ESTIMATION'),
+    id,
+    c.listVisits,
+  );
+  // Who exactly may (Admin, Sales leader, Estimation head) is checked in the use case.
+  router.put(
+    '/:id/estimators',
+    requireRole('ADMIN', 'SALES', 'ESTIMATION'),
+    validate({ params: leadIdParamsSchema, body: setEstimatorsBodySchema }),
+    c.setEstimators,
+  );
   router.post(
     '/:id/design/media-upload/sign',
     requireRole('ADMIN', 'DESIGNER'),
@@ -291,7 +311,7 @@ export function buildLeadsRouter(c: LeadsControllers): Router {
   );
   router.get(
     '/:id/design',
-    requireRole('ADMIN', 'SALES', 'DESIGNER', 'OFFICE'),
+    requireRole('ADMIN', 'SALES', 'DESIGNER', 'OFFICE', 'ESTIMATION'),
     id,
     c.listDesigns,
   );

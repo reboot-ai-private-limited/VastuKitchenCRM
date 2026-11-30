@@ -43,12 +43,14 @@ import {
   PRODUCT_OF_INTEREST_LABEL,
   SOURCE_LABEL,
   formatPhone,
+  canSetEstimators,
   leadPermissions,
   telUrl,
   whatsappUrl,
 } from '@/lib/leads';
 import { CompleteDesignDialog } from './complete-design-dialog';
 import { EditLeadDialog } from './edit-lead-dialog';
+import { EstimatorsCard } from './estimators-card';
 import { AssignDialog, StatusDialog } from './lead-dialogs';
 import { RecordVisitDialog } from './record-visit-dialog';
 
@@ -64,7 +66,10 @@ export function LeadDetail({ id }: { id: string }) {
   const seesLogs = user?.role === 'ADMIN' || user?.role === 'SALES';
   const proposals = seesLogs;
   const canMarkEstimateDone =
-    user?.role === 'ADMIN' || user?.role === 'SALES' || user?.role === 'DESIGNER';
+    user?.role === 'ADMIN' ||
+    user?.role === 'SALES' ||
+    user?.role === 'DESIGNER' ||
+    user?.role === 'ESTIMATION';
 
   if (lead.isError && lead.error instanceof ApiError && lead.error.isNotFound)
     return <NotFoundView />;
@@ -153,6 +158,8 @@ export function LeadDetail({ id }: { id: string }) {
           </div>
         </div>
       </div>
+
+      <EstimatorsCard lead={l} canEdit={canSetEstimators(user?.role, user?.isLead) && !locked} />
 
       {l.status === 'DESIGN_ESTIMATE_SCHEDULED' && canMarkEstimateDone && (
         <div className="bg-violet-soft/60 border-violet/30 flex flex-wrap items-center justify-between gap-3 rounded-xl border px-4 py-2.5">

@@ -5,6 +5,10 @@ import { asyncHandler } from '@/shared/http/asyncHandler.js';
 import { sendSuccess } from '@/shared/http/response.util.js';
 import type { Actor } from '../application/services/leadAccess.js';
 import type { AssignLeadUseCase } from '../application/usecases/assignLead.usecase.js';
+import type {
+  EstimatorCandidatesUseCase,
+  SetEstimatorsUseCase,
+} from '../application/usecases/estimators.usecase.js';
 import type { ChangeLeadStatusUseCase } from '../application/usecases/changeLeadStatus.usecase.js';
 import type {
   GetCallStatsUseCase,
@@ -83,6 +87,25 @@ export function makeUpdateLeadController(useCase: UpdateLeadUseCase): RequestHan
       res,
       toLeadDto(await useCase.execute(actorOf(req), idOf(req), req.body)),
       'Lead updated.',
+    );
+  });
+}
+
+export function makeEstimatorCandidatesController(
+  useCase: EstimatorCandidatesUseCase,
+): RequestHandler {
+  return asyncHandler(async (req, res) => {
+    sendSuccess(req, res, await useCase.execute(actorOf(req)), 'OK');
+  });
+}
+
+export function makeSetEstimatorsController(useCase: SetEstimatorsUseCase): RequestHandler {
+  return asyncHandler(async (req, res) => {
+    sendSuccess(
+      req,
+      res,
+      toLeadDto(await useCase.execute(actorOf(req), idOf(req), req.body)),
+      'Estimators saved.',
     );
   });
 }

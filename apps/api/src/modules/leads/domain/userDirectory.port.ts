@@ -15,4 +15,6 @@ export interface UserDirectoryPort {
   find(ids: string[]): Promise<DirectoryUser[]>;
   /** Find-or-create the CUSTOMER account for a phone number. */
   ensureCustomer(input: { name: string; phone: string }): Promise<CustomerRef>;
+  /** Active staff of one role (e.g. who can be put on a lead as estimator). */
+  activeStaffWithRole?(role: RoleName): Promise<DirectoryUser[]>;
 }

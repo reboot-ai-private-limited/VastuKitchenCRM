@@ -33,6 +33,10 @@ export interface Lead {
   lastContactedAt: Date | null;
   nextFollowUpAt: Date | null;
   nextAction: string | null;
+  /** The Estimation team on this lead; they carry over to the project when it is won. */
+  estimatorIds: string[];
+  /** Their team lead (gets the alerts); one of `estimatorIds`. */
+  estimatorLeadId: string | null;
   createdAt: Date;
 }
 
@@ -42,7 +46,9 @@ type DefaultedLeadKeys =
   | 'productsOfInterest'
   | 'lastContactedAt'
   | 'nextFollowUpAt'
-  | 'nextAction';
+  | 'nextAction'
+  | 'estimatorIds'
+  | 'estimatorLeadId';
 export type NewLead = Omit<Lead, 'id' | 'createdAt' | DefaultedLeadKeys> &
   Partial<Pick<Lead, DefaultedLeadKeys>>;
 export type LeadPatch = Partial<Omit<Lead, 'id' | 'createdAt'>>;
@@ -68,6 +74,8 @@ export interface LeadListFilter {
   product?: LeadProductOfInterest | readonly LeadProductOfInterest[] | undefined;
   /** `undefined` = any assignee, `null` = unassigned, string = that user. */
   assignedToId?: string | null | undefined;
+  /** Only leads this person estimates. */
+  estimatorId?: string | undefined;
   /** Only leads that have a customer account (the Customers list). */
   customersOnly?: boolean | undefined;
   /** Only leads (not Won/Lost) whose status last changed before this moment. */

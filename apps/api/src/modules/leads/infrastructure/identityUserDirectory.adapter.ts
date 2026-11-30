@@ -18,6 +18,12 @@ export class IdentityUserDirectory implements UserDirectoryPort {
     }));
   }
 
+  async activeStaffWithRole(role: DirectoryUser['role']): Promise<DirectoryUser[]> {
+    return (await this.identity.getStaff())
+      .filter((u) => u.active && u.role === role)
+      .map((u) => ({ id: u.id, name: u.name, role: u.role }));
+  }
+
   async ensureCustomer(input: { name: string; phone: string }): Promise<CustomerRef> {
     const customer = await this.identity.createCustomer(input);
     return { id: customer.id };

@@ -64,6 +64,8 @@ T0 health, config, settings → T1 identity → T2 notifications → T3 leads, h
 
 Higher tiers react to lower ones via events (e.g. `LeadWon` → projects creates a project; `ProposalSeen` → notifications), registered in the composition root — never by a lower module importing a higher one. Changing a module's tier is a deliberate edit to `MODULE_TIERS`. See [ADR-0007](../adr/0007-module-tiers.md).
 
+Planned: **T8 `assistant`** sits above T7 to run read-only OpenAI tools and MongoDB Atlas hybrid RAG over lower-tier contracts; see [assistant-and-rag](assistant-and-rag.md) and [ADR-0012](../adr/0012-ai-assistant-openai-atlas-rag.md).
+
 ## Contracts: zod-first DTOs
 
 `packages/contracts` holds **zod schemas**; every DTO type is `z.infer<typeof schema>`. The API validates with the same schema (`validate({ body })`), registers it in OpenAPI, and web/mobile forms and clients import it — one definition, no drift. Domain entities stay separate and are mapped to DTOs in `interface/`. See [ADR-0008](../adr/0008-zod-first-contracts.md).

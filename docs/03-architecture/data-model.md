@@ -36,3 +36,4 @@ Keep it flat; refine during build.
 - Customers are `users` with role `CUSTOMER`, linked to a project by the projects module.
 - Index: `leads.phone` (unique), `proposals.token` (unique), `attendance(userId,date)`.
 - Photos stored as Cloudinary URLs; no binary data in Mongo.
+- Planned AI assistant collections (`ai_conversations`, `ai_messages`, `ai_runs`, `ai_knowledge_chunks`, `ai_audit_logs`) are specified in [assistant-and-rag](assistant-and-rag.md).

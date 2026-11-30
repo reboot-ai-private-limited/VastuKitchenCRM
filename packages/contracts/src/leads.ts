@@ -38,6 +38,9 @@ export const LEAD_STATUSES = [
   'VISIT',
   'MEASUREMENT_SCHEDULED',
   'MEASUREMENT_DONE',
+  'DESIGN_IN_PROGRESS',
+  'DESIGN_DONE',
+  // Shown as "Estimate scheduled / done" (the names predate the design / estimate split).
   'DESIGN_ESTIMATE_SCHEDULED',
   'DESIGN_ESTIMATE_DONE',
   'PROPOSAL_SENT',
@@ -54,6 +57,8 @@ export const CLOSED_LEAD_STATUSES: readonly LeadStatus[] = ['WON', 'LOST', 'INVA
 /** Statuses visible to the Designer team (from measurement done onwards). */
 export const DESIGN_VISIBLE_LEAD_STATUSES: readonly LeadStatus[] = [
   'MEASUREMENT_DONE',
+  'DESIGN_IN_PROGRESS',
+  'DESIGN_DONE',
   'DESIGN_ESTIMATE_SCHEDULED',
   'DESIGN_ESTIMATE_DONE',
   'PROPOSAL_SENT',

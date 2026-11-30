@@ -32,6 +32,7 @@ import {
 } from '@/components/ui/dialog';
 import { PhoneInput } from '@/components/ui/phone-input';
 import { Skeleton } from '@/components/ui/skeleton';
+import { NewProjectDialog } from '@/components/projects/new-project-dialog';
 import { ApiError } from '@/lib/api/client';
 import {
   useAddCustomerPhone,
@@ -53,6 +54,8 @@ export function CustomerDetail({ id }: { id: string }) {
   const router = useRouter();
   const start = useStartNewProject(id);
   const [confirm, setConfirm] = useState(false);
+  // "Create project now": the project at once, without taking the lead back through the pipeline.
+  const [creating, setCreating] = useState(false);
   const [newPhone, setNewPhone] = useState('');
   const [phoneErr, setPhoneErr] = useState<string | null>(null);
   const canEditPhones = user?.role === 'ADMIN' || user?.role === 'SALES';
@@ -112,12 +115,27 @@ export function CustomerDetail({ id }: { id: string }) {
             <Link href={`/leads/${c.leadId}`}>Open lead</Link>
           </Button>
           {!inProgress && (
-            <Button onClick={() => setConfirm(true)}>
+            <Button
+              variant={user?.role === 'ADMIN' ? 'outline' : 'default'}
+              onClick={() => setConfirm(true)}
+            >
               <Rocket /> Start new project
+            </Button>
+          )}
+          {user?.role === 'ADMIN' && (
+            <Button onClick={() => setCreating(true)}>
+              <Plus /> Create project now
             </Button>
           )}
         </div>
       </header>
+      {creating && (
+        <NewProjectDialog
+          open
+          onOpenChange={(o) => !o && setCreating(false)}
+          initial={{ kind: 'customer', customer: { id: c.id, name: c.name, phone: c.phone } }}
+        />
+      )}
 
       {inProgress && (
         <div className="border-warning/30 bg-warning-soft/30 flex flex-wrap items-center gap-3 rounded-xl border p-4 text-sm">
@@ -138,8 +156,7 @@ export function CustomerDetail({ id }: { id: string }) {
         <div className="flex items-center justify-between gap-2">
           <h2 className="text-sm font-semibold">Login numbers</h2>
           <span className="text-muted-foreground tabular text-xs">
-            {(phones.data?.additionalPhones.length ?? 0) + 1} /{' '}
-            {MAX_CUSTOMER_ADDITIONAL_PHONES + 1}
+            {(phones.data?.additionalPhones.length ?? 0) + 1} / {MAX_CUSTOMER_ADDITIONAL_PHONES + 1}
           </span>
         </div>
         <div className="bg-card shadow-card space-y-3 rounded-xl border p-4">

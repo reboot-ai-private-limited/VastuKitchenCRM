@@ -11,6 +11,7 @@ export function registerSubscribers({
   notifications,
   projects,
   identity,
+  leads,
 }: AppContainers): void {
   // A lead was won → create its project. Idempotent (one per won lead), so a replay is harmless.
   events.on('lead.won', async (e) => {
@@ -70,29 +71,39 @@ export function registerSubscribers({
     );
   });
 
-  // Measurement done → notify active Designer team members (incl. Designer Team Leader).
+  // Measurement done → the design team lead(s), who hand it out; every designer if there is none.
   events.on('lead.measurementDone', async (e) => {
-    const staff = await identity.contract.getStaff();
-    const designers = staff
-      .filter((u) => u.active && u.role === 'DESIGNER' && u.id !== e.byUserId)
-      .map((u) => u.id);
+    const staff = (await identity.contract.getStaff()).filter(
+      (u) => u.active && u.role === 'DESIGNER',
+    );
+    const teamLeads = staff.filter((u) => u.isLead);
+    const designers = (teamLeads.length > 0 ? teamLeads : staff)
+      .map((u) => u.id)
+      .filter((id) => id !== e.byUserId);
     await Promise.all(
       designers.map((userId) =>
         notifications.contract.notify({
           userId,
           type: 'LEAD_ASSIGNED',
           title: 'Measurement done — ready for design',
-          body: `${e.leadName} is ready for design & estimate.`,
+          body: `${e.leadName} is ready for design.`,
           ref: { kind: 'LEAD', id: e.leadId },
         }),
       ),
     );
   });
 
-  // Design completed → notify the Sales owner (or Admins if unassigned).
+  // Design done → the lead's estimators (else the Estimation heads) and the Sales owner (or Admins).
   events.on('lead.designCompleted', async (e) => {
-    const recipients =
+    const { userIds: estimators } = await leads.contract.estimatorsOf(e.leadId);
+    const estimationHeads = (await identity.contract.getStaff())
+      .filter((u) => u.active && u.role === 'ESTIMATION' && u.isLead)
+      .map((u) => u.id);
+    const owner =
       e.assignedToId !== null ? [e.assignedToId] : await identity.contract.getActiveAdminIds();
+    const recipients = [
+      ...new Set([...(estimators.length > 0 ? estimators : estimationHeads), ...owner]),
+    ];
     await Promise.all(
       recipients
         .filter((userId) => userId !== e.byUserId)

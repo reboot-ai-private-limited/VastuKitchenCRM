@@ -16,58 +16,62 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
 import { ApiError } from '@/lib/api/client';
+import { useCustomers } from '@/lib/api/customers';
 import { useLeads } from '@/lib/api/leads';
-import { DEFAULT_PROJECT_FILTERS } from '@/lib/projects';
-import { useCreateProject, useProjects } from '@/lib/api/projects';
+import { useCreateProject } from '@/lib/api/projects';
 import { DEFAULT_FILTERS, STATUS_LABEL, formatPhone } from '@/lib/leads';
 import { cn } from '@/lib/utils';
 
 type Mode = 'lead' | 'customer';
 
-/** Admin: a project for a lead (its customer is found or created) or for a customer who already has one. */
+/** Who the project is for, when opened from a lead or customer page. */
+export type NewProjectFor =
+  | { kind: 'lead'; lead: LeadDto }
+  | { kind: 'customer'; customer: { id: string; name: string; phone: string } };
+
+/** Admin: a project for a lead (its customer is found or created) or for any existing customer. */
 export function NewProjectDialog({
   open,
   onOpenChange,
+  initial,
 }: {
   open: boolean;
   onOpenChange: (o: boolean) => void;
+  /** Opened from a lead or customer page: that one is already chosen. */
+  initial?: NewProjectFor;
 }) {
   const router = useRouter();
-  const [mode, setMode] = useState<Mode>('lead');
+  const [mode, setMode] = useState<Mode>(initial?.kind ?? 'lead');
   const [search, setSearch] = useState('');
-  const [lead, setLead] = useState<LeadDto | null>(null);
-  const [customerId, setCustomerId] = useState('');
-  const [name, setName] = useState('');
+  const [lead, setLead] = useState<LeadDto | null>(initial?.kind === 'lead' ? initial.lead : null);
+  const [customer, setCustomer] = useState<{ id: string; name: string; phone: string } | null>(
+    initial?.kind === 'customer' ? initial.customer : null,
+  );
+  const customerId = customer?.id ?? '';
+  const [name, setName] = useState(
+    initial
+      ? `${initial.kind === 'lead' ? initial.lead.name : initial.customer.name}’s project`
+      : '',
+  );
   const [site, setSite] = useState('');
   const [value, setValue] = useState('');
   const [error, setError] = useState<string | null>(null);
   const create = useCreateProject();
 
   const term = search.trim();
-  const leadFilters = useMemo(() => ({ ...DEFAULT_FILTERS, search: term }), [term]);
+  // Won and lost leads too: a repeat job can start from any of them.
+  const leadFilters = useMemo(() => ({ ...DEFAULT_FILTERS, search: term, showLost: true }), [term]);
   const leads = useLeads(leadFilters, open && mode === 'lead' && !lead);
-  // There is no customer list endpoint: repeat customers come from the projects the Admin already sees.
-  const existing = useProjects({ ...DEFAULT_PROJECT_FILTERS }, open && mode === 'customer');
-  const customers = useMemo(() => {
-    const m = new Map<string, { id: string; name: string; phone: string }>();
-    for (const p of existing.data?.items ?? []) m.set(p.customer.id, p.customer);
-    return [...m.values()];
-  }, [existing.data]);
+  // Every customer account (not only those who already have a project).
+  const customers = useCustomers(open && mode === 'customer' && !customer ? term : '', 1);
 
   function reset() {
     setMode('lead');
     setSearch('');
     setLead(null);
-    setCustomerId('');
+    setCustomer(null);
     setName('');
     setSite('');
     setValue('');
@@ -198,24 +202,65 @@ export function NewProjectDialog({
               </ul>
             </div>
           )
+        ) : customer ? (
+          <div className="bg-secondary flex items-center justify-between gap-3 rounded-lg p-3 text-sm">
+            <span>
+              <span className="font-semibold">{customer.name}</span>{' '}
+              <span className="text-muted-foreground tabular">· {formatPhone(customer.phone)}</span>
+            </span>
+            <Button variant="ghost" size="sm" onClick={() => setCustomer(null)}>
+              Change
+            </Button>
+          </div>
         ) : (
-          <div className="space-y-1.5">
-            <Label htmlFor="np-customer">Customer</Label>
-            <Select value={customerId} onValueChange={setCustomerId} disabled={existing.isPending}>
-              <SelectTrigger id="np-customer" className="w-full">
-                <SelectValue placeholder={existing.isPending ? 'Loading…' : 'Choose a customer'} />
-              </SelectTrigger>
-              <SelectContent>
-                {customers.map((c) => (
-                  <SelectItem key={c.id} value={c.id}>
-                    {c.name} · {formatPhone(c.phone)}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            <p className="text-muted-foreground text-xs">
-              Lists customers who already have a project.
-            </p>
+          <div className="space-y-2">
+            <div className="relative">
+              <Search
+                className="text-muted-foreground pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2"
+                aria-hidden
+              />
+              <Input
+                aria-label="Search customers"
+                placeholder="Search customers by name or phone"
+                className="pl-8"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+              />
+            </div>
+            <ul className="max-h-56 divide-y overflow-y-auto rounded-lg border">
+              {customers.isPending ? (
+                <li className="p-3">
+                  <Skeleton className="h-8 w-full" />
+                </li>
+              ) : (customers.data?.items.length ?? 0) === 0 ? (
+                <li className="text-muted-foreground p-4 text-center text-sm">
+                  No customers found.
+                </li>
+              ) : (
+                customers.data!.items.map((c) => (
+                  <li key={c.id}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setCustomer({ id: c.id, name: c.name, phone: c.phone });
+                        if (!name) setName(`${c.name}’s project`);
+                      }}
+                      className="hover:bg-primary-soft/50 focus-visible:bg-primary-soft/50 flex w-full items-center justify-between gap-3 px-3 py-2.5 text-left outline-none"
+                    >
+                      <span className="min-w-0">
+                        <span className="block truncate font-semibold">{c.name}</span>
+                        <span className="tabular text-muted-foreground text-xs">
+                          {formatPhone(c.phone)}
+                        </span>
+                      </span>
+                      <span className="text-muted-foreground shrink-0 text-xs">
+                        {c.projects.length} project{c.projects.length === 1 ? '' : 's'}
+                      </span>
+                    </button>
+                  </li>
+                ))
+              )}
+            </ul>
           </div>
         )}
 

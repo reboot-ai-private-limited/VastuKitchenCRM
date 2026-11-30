@@ -41,8 +41,10 @@ export const STATUS_LABEL: Record<LeadStatus, string> = {
   VISIT: 'Visit',
   MEASUREMENT_SCHEDULED: 'Measurement scheduled',
   MEASUREMENT_DONE: 'Measurement done',
-  DESIGN_ESTIMATE_SCHEDULED: 'Design estimate scheduled',
-  DESIGN_ESTIMATE_DONE: 'Design estimate done',
+  DESIGN_IN_PROGRESS: 'Design in progress',
+  DESIGN_DONE: 'Design done',
+  DESIGN_ESTIMATE_SCHEDULED: 'Estimate scheduled',
+  DESIGN_ESTIMATE_DONE: 'Estimate done',
   PROPOSAL_SENT: 'Proposal sent',
   FOLLOW_UP: 'Follow-up',
   WON: 'Won',
@@ -50,7 +52,7 @@ export const STATUS_LABEL: Record<LeadStatus, string> = {
 };
 
 /** What the signed-in role may do on leads. Cosmetic: the API is the real gate. */
-export function leadPermissions(role: RoleName | undefined) {
+export function leadPermissions(role: RoleName | undefined, isLead = false) {
   return {
     add: role === 'ADMIN' || role === 'SALES' || role === 'OFFICE',
     edit: role === 'ADMIN' || role === 'SALES',
@@ -61,8 +63,8 @@ export function leadPermissions(role: RoleName | undefined) {
     filterByAssignee: role === 'ADMIN',
     /** Sales only see their own leads, so the "assigned to" filter makes no sense for them. */
     importCsv: role === 'ADMIN' || role === 'OFFICE',
-    /** Designer team leader & Admin can upload design deliverables and mark design completed. */
-    completeDesign: role === 'ADMIN' || role === 'DESIGNER',
+    /** The design team lead & Admin upload design deliverables and mark the design done. */
+    completeDesign: role === 'ADMIN' || (role === 'DESIGNER' && isLead),
     /** Admin, Sales, and Designer (to inspect measurement photos/videos) can view visits. */
     viewVisits: role === 'ADMIN' || role === 'SALES' || role === 'DESIGNER',
     logVisit: role === 'ADMIN' || role === 'SALES',

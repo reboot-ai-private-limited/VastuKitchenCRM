@@ -38,8 +38,9 @@ export class SignLeadDesignUploadUseCase {
 }
 
 /**
- * Designer Team Leader (or Admin) uploads design deliverables (images, videos, drawings/PDFs)
- * and marks the lead's design completed (`DESIGN_ESTIMATE_DONE`).
+ * The design team lead (or Admin) uploads design deliverables (images, videos, drawings/PDFs)
+ * and marks the design done (`DESIGN_DONE`). The estimators are told next. Doing it again after an
+ * estimate (a revision) brings the lead back to Design done.
  */
 export class CompleteLeadDesignUseCase {
   constructor(
@@ -60,6 +61,9 @@ export class CompleteLeadDesignUseCase {
     input: CompleteLeadDesignBodyDto,
   ): Promise<LeadDesignView> {
     const lead = await this.access.load(leadId, actor);
+    if (!(actor.role === 'ADMIN' || (actor.role === 'DESIGNER' && actor.isLead === true))) {
+      throw AppError.forbidden('Only the design team lead marks a design done.');
+    }
     if ((input.media?.length ?? 0) > this.maxMedia) {
       throw AppError.badRequest(
         `At most ${this.maxMedia} design files can be attached per submission.`,
@@ -93,10 +97,8 @@ export class CompleteLeadDesignUseCase {
       media,
     });
 
-    // Any open lead moves to DESIGN_ESTIMATE_SCHEDULED so design/estimate revisions can repeat.
-    const nextStatus = CLOSED_LEAD_STATUSES.includes(lead.status)
-      ? lead.status
-      : 'DESIGN_ESTIMATE_SCHEDULED';
+    // Any open lead moves to DESIGN_DONE, so design / estimate revisions can repeat.
+    const nextStatus = CLOSED_LEAD_STATUSES.includes(lead.status) ? lead.status : 'DESIGN_DONE';
     if (nextStatus !== lead.status) {
       await this.leads.update(leadId, {
         status: nextStatus,

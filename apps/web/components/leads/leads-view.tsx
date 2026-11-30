@@ -64,7 +64,7 @@ export function LeadsView() {
   const router = useRouter();
   const params = useSearchParams();
   const { user } = useAuth();
-  const can = leadPermissions(user?.role);
+  const can = leadPermissions(user?.role, user?.isLead);
   const filters = useMemo(() => parseFilters(params), [params]);
   const [adding, setAdding] = useState(false);
   const [importing, setImporting] = useState(false);

@@ -6,6 +6,7 @@ import {
   Clock,
   Download,
   FileText,
+  FolderPlus,
   MapPin,
   MessageCircle,
   Palette,
@@ -50,18 +51,20 @@ import {
 } from '@/lib/leads';
 import { CompleteDesignDialog } from './complete-design-dialog';
 import { EditLeadDialog } from './edit-lead-dialog';
+import { NewProjectDialog } from '@/components/projects/new-project-dialog';
 import { EstimatorsCard } from './estimators-card';
 import { AssignDialog, StatusDialog } from './lead-dialogs';
 import { RecordVisitDialog } from './record-visit-dialog';
 
 export function LeadDetail({ id }: { id: string }) {
   const { user } = useAuth();
-  const can = leadPermissions(user?.role);
+  const can = leadPermissions(user?.role, user?.isLead);
   const lead = useLead(id);
   const changeStatus = useChangeLeadStatus();
   const projects = useLeadProjects(id, lead.data?.status === 'WON');
   const [dialog, setDialog] = useState<'status' | 'assign' | 'edit' | null>(null);
   const [tab, setTab] = useState('timeline');
+  const [creatingProject, setCreatingProject] = useState(false);
   // Office has no call or visit log access; those tabs are for Admin and Sales.
   const seesLogs = user?.role === 'ADMIN' || user?.role === 'SALES';
   const proposals = seesLogs;
@@ -136,6 +139,11 @@ export function LeadDetail({ id }: { id: string }) {
             {can.completeDesign && !locked && (
               <Button onClick={() => setTab('design')}>
                 <CheckCircle2 /> Upload design
+              </Button>
+            )}
+            {user?.role === 'ADMIN' && (
+              <Button variant="outline" onClick={() => setCreatingProject(true)}>
+                <FolderPlus /> Create project
               </Button>
             )}
             {proposals && (
@@ -301,6 +309,13 @@ export function LeadDetail({ id }: { id: string }) {
       </div>
 
       {dialog === 'status' && <StatusDialog lead={l} onClose={() => setDialog(null)} />}
+      {creatingProject && (
+        <NewProjectDialog
+          open
+          onOpenChange={(o) => !o && setCreatingProject(false)}
+          initial={{ kind: 'lead', lead: l }}
+        />
+      )}
       {dialog === 'edit' && <EditLeadDialog lead={l} onClose={() => setDialog(null)} />}
       {dialog === 'assign' && <AssignDialog lead={l} onClose={() => setDialog(null)} />}
     </PageBody>

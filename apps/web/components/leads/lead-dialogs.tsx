@@ -91,6 +91,14 @@ export function StatusDialog({
               </SelectContent>
             </Select>
           </div>
+          {!unchanged &&
+            LEAD_STATUSES.indexOf(status) < LEAD_STATUSES.indexOf(lead.status) &&
+            status !== 'LOST' && (
+              <p className="bg-warning-soft text-warning rounded-md p-3 text-sm">
+                Moving back to <strong>{STATUS_LABEL[status]}</strong>. That step is redone; the
+                history keeps every change.
+              </p>
+            )}
           {lost && (
             <div className="space-y-1.5">
               <Label htmlFor="lost-reason">Why was this lost?</Label>

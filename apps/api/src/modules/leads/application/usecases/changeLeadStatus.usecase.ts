@@ -1,4 +1,4 @@
-import type { ChangeLeadStatusBodyDto } from '@vastu/contracts';
+import type { ChangeLeadStatusBodyDto, LeadStatus } from '@vastu/contracts';
 import { AppError } from '@/shared/errors/AppError.js';
 import { scopeFor } from '@/shared/access/scope.js';
 import type { LeadPatch } from '../../domain/lead.entity.js';
@@ -16,6 +16,20 @@ import type { LeadView, LeadViewBuilder } from '../services/leadViews.js';
  * again for a new project (`newProjectRequested`), so moving a Won lead away and back never makes a
  * second project by accident.
  */
+/** What a designer / an estimator may set (anyone else: any status). */
+const OWN_STATUSES: Partial<Record<Actor['role'], readonly LeadStatus[]>> = {
+  DESIGNER: [
+    'MEASUREMENT_SCHEDULED',
+    'MEASUREMENT_DONE',
+    'DESIGN_IN_PROGRESS',
+    'DESIGN_DONE',
+    // Where there is no Estimation team, the designers estimate too.
+    'DESIGN_ESTIMATE_SCHEDULED',
+    'DESIGN_ESTIMATE_DONE',
+  ],
+  ESTIMATION: ['DESIGN_DONE', 'DESIGN_ESTIMATE_SCHEDULED', 'DESIGN_ESTIMATE_DONE'],
+};
+
 export class ChangeLeadStatusUseCase {
   constructor(
     private readonly access: LeadAccess,
@@ -29,20 +43,17 @@ export class ChangeLeadStatusUseCase {
 
   async execute(actor: Actor, id: string, input: ChangeLeadStatusBodyDto): Promise<LeadView> {
     const lead = await this.access.load(id, actor);
-    if (
-      actor.role === 'DESIGNER' &&
-      input.status !== 'MEASUREMENT_DONE' &&
-      input.status !== 'DESIGN_ESTIMATE_SCHEDULED' &&
-      input.status !== 'DESIGN_ESTIMATE_DONE'
-    ) {
-      throw AppError.forbidden('Designers can only update measurement & design estimate stages.');
+    // Each team moves only its own part of the pipeline, forwards or back (a step can be redone).
+    const own = OWN_STATUSES[actor.role];
+    if (own && !own.includes(input.status)) {
+      throw AppError.forbidden(
+        actor.role === 'DESIGNER'
+          ? 'Designers update measurement and design stages only.'
+          : 'Estimators update the estimate stages only.',
+      );
     }
-    if (
-      actor.role === 'ESTIMATION' &&
-      input.status !== 'DESIGN_ESTIMATE_SCHEDULED' &&
-      input.status !== 'DESIGN_ESTIMATE_DONE'
-    ) {
-      throw AppError.forbidden('Estimators can only update the estimate stages.');
+    if (input.status === 'DESIGN_DONE' && actor.role === 'DESIGNER' && !actor.isLead) {
+      throw AppError.forbidden('Only the design team lead marks a design done.');
     }
     // A won lead has a customer account and a project behind it. Only someone who sees every lead
     // (the Admin) may move it back; the project is NOT deleted when they do.

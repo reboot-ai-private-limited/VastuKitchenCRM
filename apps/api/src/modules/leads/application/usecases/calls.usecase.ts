@@ -60,6 +60,10 @@ export class RecordCallUseCase {
         at: input.startedAt,
         data: { answered: call.answered, durationSec: call.durationSec, outcome: call.outcome },
       });
+      // Calls can arrive late and out of order (offline queue), so only move the date forward.
+      if (call.answered && (!lead.lastContactedAt || call.startedAt > lead.lastContactedAt)) {
+        await this.leads.update(leadId, { lastContactedAt: call.startedAt });
+      }
       if (lead.status === 'NEW') {
         await this.leads.update(leadId, { status: 'CONTACTED', statusChangedAt: now });
         await this.activities.add({

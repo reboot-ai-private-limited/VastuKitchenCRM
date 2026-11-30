@@ -15,6 +15,7 @@ import { PhoneField } from '@/components/ui/phone-field';
 import { PressableScale } from '@/components/ui/pressable-scale';
 import { Text } from '@/components/ui/text';
 import { colors, font, radius, space } from '@/constants/theme';
+import { addDays, businessDate, formatDay } from '@/lib/format';
 import { PRODUCT_LABEL, STATUS_LABEL } from './lead-meta';
 import { useAssignLead, useChangeLeadStatus, useSalesUsers, useUpdateLead } from './use-leads';
 
@@ -136,10 +137,21 @@ export function AssignSheet({ lead, visible, onClose }: { lead: LeadDto; visible
   );
 }
 
+const FOLLOW_UP_CHOICES = [
+  { label: 'Today', days: 0 },
+  { label: 'Tomorrow', days: 1 },
+  { label: 'In 3 days', days: 3 },
+  { label: 'In a week', days: 7 },
+] as const;
+
+/** 10 am India time on the day `days` from today. */
+const followUpAt = (days: number) => new Date(`${addDays(businessDate(), days)}T10:00:00+05:30`).toISOString();
+
 /** Edit contact details. Only changed fields are sent; an emptied optional field is cleared. Online only. */
 export function EditLeadSheet({ lead, visible, onClose }: { lead: LeadDto; visible: boolean; onClose: () => void }) {
   const update = useUpdateLead(lead.id);
-  const [f, setF] = useState({ name: '', phone: '', altPhone: '', email: '', city: '', notes: '' });
+  const [f, setF] = useState({ name: '', phone: '', altPhone: '', email: '', city: '', notes: '', nextAction: '' });
+  const [followUp, setFollowUp] = useState<string | null>(null);
   const [products, setProducts] = useState<LeadProductOfInterest[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [prevVisible, setPrevVisible] = useState(false);
@@ -154,7 +166,9 @@ export function EditLeadSheet({ lead, visible, onClose }: { lead: LeadDto; visib
         email: lead.email ?? '',
         city: lead.city ?? '',
         notes: lead.notes ?? '',
+        nextAction: lead.nextAction ?? '',
       });
+      setFollowUp(lead.nextFollowUpAt ?? null);
       setProducts(lead.productsOfInterest);
     }
   }
@@ -165,10 +179,11 @@ export function EditLeadSheet({ lead, visible, onClose }: { lead: LeadDto; visib
     const phone = f.phone.trim();
     if (name !== lead.name) body.name = name;
     if (phone !== lead.phone) body.phone = phone;
-    (['altPhone', 'email', 'city', 'notes'] as const).forEach((k) => {
+    (['altPhone', 'email', 'city', 'notes', 'nextAction'] as const).forEach((k) => {
       const v = f[k].trim() || null;
       if (v !== (lead[k] ?? null)) body[k] = v;
     });
+    if (followUp !== (lead.nextFollowUpAt ?? null)) body.nextFollowUpAt = followUp;
     const prevKey = [...lead.productsOfInterest].sort().join(',');
     const nextKey = [...products].sort().join(',');
     if (prevKey !== nextKey) body.productsOfInterest = products;
@@ -257,6 +272,46 @@ export function EditLeadSheet({ lead, visible, onClose }: { lead: LeadDto; visib
                 </PressableScale>
               );
             })}
+          </View>
+        </View>
+        {field('nextAction', 'Next action', false, { placeholder: 'e.g. Call about the quote', maxLength: 200 })}
+        <View style={{ gap: 6 }}>
+          <Text variant="caption" muted>
+            Follow-up date{followUp ? `: ${formatDay(businessDate(followUp))}` : ''}
+          </Text>
+          <View style={styles.productWrap}>
+            {FOLLOW_UP_CHOICES.map((c) => {
+              const active = followUp !== null && businessDate(followUp) === addDays(businessDate(), c.days);
+              return (
+                <PressableScale
+                  key={c.days}
+                  accessibilityRole="radio"
+                  accessibilityState={{ checked: active }}
+                  onPress={() => setFollowUp(followUpAt(c.days))}
+                  style={[styles.productPill, active && styles.productPillActive]}
+                >
+                  <Text
+                    variant="caption"
+                    color={active ? colors.primaryPressed : colors.inkMuted}
+                    style={active ? { fontFamily: font.semibold } : undefined}
+                  >
+                    {c.label}
+                  </Text>
+                </PressableScale>
+              );
+            })}
+            {followUp ? (
+              <PressableScale
+                accessibilityRole="button"
+                accessibilityLabel="Remove follow-up date"
+                onPress={() => setFollowUp(null)}
+                style={styles.productPill}
+              >
+                <Text variant="caption" color={colors.destructive}>
+                  Remove
+                </Text>
+              </PressableScale>
+            ) : null}
           </View>
         </View>
         {field('notes', 'Notes', true)}

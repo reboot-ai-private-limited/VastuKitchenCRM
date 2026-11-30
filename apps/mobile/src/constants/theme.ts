@@ -34,6 +34,31 @@ export const tone = {
 } as const;
 export type Tone = keyof typeof tone;
 
+/** Leads screen palette. `muted` and the badge text colours are dark enough for small text. */
+export const crm = {
+  background: '#f7f8f7',
+  surface: '#ffffff',
+  primary: '#138a72',
+  primaryDark: '#106b59',
+  heading: '#172b25',
+  body: '#46564f',
+  muted: '#66716b',
+  border: '#e5eae7',
+  danger: '#b23a3a',
+  dangerSoft: '#faeeee',
+  neutral: '#eef2ef',
+} as const;
+
+export const stageTone = {
+  neutral: { fg: '#46564f', bg: '#eef2ef' },
+  contact: { fg: '#3f5666', bg: '#e8eef2' },
+  site: { fg: '#574784', bg: '#efebf6' },
+  proposal: { fg: '#805718', bg: '#f8f0e1' },
+  won: { fg: '#1c5e40', bg: '#e2f1e9' },
+  closed: { fg: '#5c6762', bg: '#eef0ef' },
+} as const;
+export type StageTone = keyof typeof stageTone;
+
 export const radius = { sm: 6, md: 8, lg: 10, xl: 14, '2xl': 18, '3xl': 22, full: 9999 } as const;
 export const space = { 1: 4, 2: 8, 3: 12, 4: 16, 5: 20, 6: 24, 8: 32, 10: 40, 12: 48, 16: 64 } as const;
 export const hit = 48;

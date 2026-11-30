@@ -1,8 +1,8 @@
 import { useState } from 'react';
-import { Modal, Pressable, StyleSheet, View } from 'react-native';
-import { Feather } from '@expo/vector-icons';
+import { View } from 'react-native';
 import { Image } from 'expo-image';
-import { colors, hit, radius, space } from '@/constants/theme';
+import { colors, radius } from '@/constants/theme';
+import { PhotoViewer } from '@/features/projects/photo-viewer';
 import { PressableScale } from './pressable-scale';
 
 type Img = {
@@ -18,9 +18,9 @@ function ratioOf(img: Img): number {
   return Math.min(2, Math.max(0.5, img.width / img.height));
 }
 
-/** Big proportional thumbnails (full-width for 1 photo, 2-column grid for multiple) that open full-size in a viewer. */
+/** Big proportional thumbnails (full-width for 1 photo, 2-column grid for multiple) that open in the zoomable photo viewer. */
 export function PhotoGrid({ images, label = 'Photo' }: { images: Img[]; label?: string }) {
-  const [open, setOpen] = useState<Img | null>(null);
+  const [openAt, setOpenAt] = useState<number | null>(null);
   if (images.length === 0) return null;
   const shown = images.slice(0, 6);
   const single = shown.length === 1;
@@ -30,7 +30,7 @@ export function PhotoGrid({ images, label = 'Photo' }: { images: Img[]; label?: 
         {shown.map((img, i) => (
           <PressableScale
             key={img.publicId}
-            onPress={() => setOpen(img)}
+            onPress={() => setOpenAt(i)}
             accessibilityLabel={`${label} ${i + 1} of ${images.length}, open full size`}
             style={{
               width: single ? '100%' : '49%',
@@ -51,36 +51,9 @@ export function PhotoGrid({ images, label = 'Photo' }: { images: Img[]; label?: 
           </PressableScale>
         ))}
       </View>
-      <Modal visible={!!open} transparent animationType="fade" onRequestClose={() => setOpen(null)} statusBarTranslucent>
-        <View style={styles.backdrop} accessibilityViewIsModal>
-          {open ? (
-            <Image source={{ uri: open.url }} style={StyleSheet.absoluteFill} contentFit="contain" accessibilityLabel={label} />
-          ) : null}
-          <Pressable
-            onPress={() => setOpen(null)}
-            accessibilityRole="button"
-            accessibilityLabel="Close photo"
-            style={styles.close}
-          >
-            <Feather name="x" size={24} color={colors.primaryForeground} />
-          </Pressable>
-        </View>
-      </Modal>
+      {openAt !== null ? (
+        <PhotoViewer photos={images} startIndex={openAt} onClose={() => setOpenAt(null)} label={label} />
+      ) : null}
     </>
   );
 }
-
-const styles = StyleSheet.create({
-  backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.92)' },
-  close: {
-    position: 'absolute',
-    top: 48,
-    right: space[3],
-    width: hit,
-    height: hit,
-    borderRadius: radius.full,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: 'rgba(0,0,0,0.5)',
-  },
-});

@@ -73,6 +73,7 @@ import {
   makeUpdateLeadController,
 } from './interface/leads.controller.js';
 import { buildLeadsRouter } from './interface/leads.route.js';
+import { createBusinessClock } from '@/shared/time/businessClock.js';
 import type { LeadsPublicContract } from './leads.public.js';
 
 export interface LeadsContainer {
@@ -110,7 +111,12 @@ export function buildLeadsContainer({
   const views = new LeadViewBuilder(directory, stuckDays);
   const getLead = new GetLeadUseCase(access, views);
   const createLead = new CreateLeadUseCase(leads, activities, undefined, leadEvents);
-  const listLeads = new ListLeadsUseCase(leads, views, stuckDays);
+  const listLeads = new ListLeadsUseCase(
+    leads,
+    views,
+    stuckDays,
+    createBusinessClock(env.BUSINESS_TIMEZONE),
+  );
   const updateLead = new UpdateLeadUseCase(access, leads, views);
   const assignLead = new AssignLeadUseCase(leads, activities, directory, leadEvents, views);
   const changeStatus = new ChangeLeadStatusUseCase(

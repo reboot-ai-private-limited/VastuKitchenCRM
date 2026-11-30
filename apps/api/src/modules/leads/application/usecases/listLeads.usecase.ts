@@ -1,5 +1,7 @@
 import { DESIGN_VISIBLE_LEAD_STATUSES, type ListLeadsQueryDto } from '@vastu/contracts';
 import { scopeFor } from '@/shared/access/scope.js';
+import type { BusinessClock } from '@/shared/time/businessClock.js';
+import { addDays } from '@/shared/time/businessDate.js';
 import type { LeadRepositoryPort } from '../../domain/lead.repository.port.js';
 import type { Actor } from '../services/leadAccess.js';
 import type { LeadView, LeadViewBuilder } from '../services/leadViews.js';
@@ -9,6 +11,7 @@ export class ListLeadsUseCase {
     private readonly leads: LeadRepositoryPort,
     private readonly views: LeadViewBuilder,
     private readonly stuckDays: () => Promise<number>,
+    private readonly clock: BusinessClock,
     private readonly now: () => Date = () => new Date(),
   ) {}
 
@@ -42,6 +45,11 @@ export class ListLeadsUseCase {
           ? new Date(this.now().getTime() - (await this.stuckDays()) * 86_400_000)
           : undefined,
       excludeLost: query.excludeLost === true && !query.status ? true : undefined,
+      // Due means any time up to the end of today where the business is.
+      followUpBefore:
+        query.followUpDue === true
+          ? this.clock.at(addDays(this.clock.dateOf(this.now()), 1), '00:00')
+          : undefined,
     });
     return { items: await this.views.build(items), total };
   }

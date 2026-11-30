@@ -17,6 +17,9 @@ export interface LeadDoc {
   customerId: Types.ObjectId | null;
   newProjectRequested: boolean;
   createdById: Types.ObjectId | null;
+  lastContactedAt: Date | null;
+  nextFollowUpAt: Date | null;
+  nextAction: string | null;
   createdAt: Date;
 }
 
@@ -37,6 +40,9 @@ const schema = new Schema<LeadDoc>(
     customerId: { type: Schema.Types.ObjectId, default: null },
     newProjectRequested: { type: Boolean, default: false },
     createdById: { type: Schema.Types.ObjectId, default: null },
+    lastContactedAt: { type: Date, default: null },
+    nextFollowUpAt: { type: Date, default: null },
+    nextAction: { type: String, default: null },
   },
   { timestamps: true },
 );
@@ -45,6 +51,7 @@ schema.index({ status: 1, statusChangedAt: 1 });
 schema.index({ createdAt: -1 });
 schema.index({ customerId: 1 });
 schema.index({ productsOfInterest: 1 });
+schema.index({ nextFollowUpAt: 1 });
 
 export const LeadModel: Model<LeadDoc> =
   (mongoose.models['Lead'] as Model<LeadDoc>) ?? mongoose.model<LeadDoc>('Lead', schema);

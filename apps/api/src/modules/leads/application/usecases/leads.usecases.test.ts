@@ -4,6 +4,8 @@ import { ImportLeadsUseCase } from './importLeads.usecase.js';
 import { ListLeadsUseCase } from './listLeads.usecase.js';
 import { addLead, admin, office, sales1, sales2, world } from '../testing/fakes.js';
 import { isStuck } from '../../domain/lead.entity.js';
+import { RecordCallUseCase } from './calls.usecase.js';
+import { createBusinessClock } from '@/shared/time/businessClock.js';
 
 const query = { page: 1, pageSize: 20 };
 
@@ -12,7 +14,7 @@ describe('ListLeadsUseCase scope', () => {
     const w = world();
     await addLead(w, { assignedToId: 'sales1' });
     await addLead(w, { phone: '9876500002', assignedToId: 'sales2' });
-    const list = new ListLeadsUseCase(w.leads, w.views, async () => 2);
+    const list = new ListLeadsUseCase(w.leads, w.views, async () => 2, createBusinessClock('Asia/Kolkata'));
 
     const asSales = await list.execute(sales1, { ...query, assignedTo: 'sales2' });
     expect(asSales.items.map((i) => i.lead.assignedToId)).toEqual(['sales1']);
@@ -22,7 +24,7 @@ describe('ListLeadsUseCase scope', () => {
     const w = world();
     await addLead(w, { assignedToId: 'sales1' });
     await addLead(w, { phone: '9876500002', assignedToId: null });
-    const list = new ListLeadsUseCase(w.leads, w.views, async () => 2);
+    const list = new ListLeadsUseCase(w.leads, w.views, async () => 2, createBusinessClock('Asia/Kolkata'));
     expect((await list.execute(admin, query)).total).toBe(2);
     expect((await list.execute(office, query)).total).toBe(2);
     expect((await list.execute(admin, { ...query, assignedTo: 'unassigned' })).items).toHaveLength(
@@ -161,5 +163,38 @@ describe('proposal hooks', () => {
     const { lead, get } = await setup('NEW');
     await expect(get.execute(sales2, lead.id)).rejects.toMatchObject({ statusCode: 404 });
     await expect(get.execute(sales1, lead.id)).resolves.toMatchObject({ phone: '9876500001' });
+  });
+});
+
+describe('follow-ups', () => {
+  it('counts anything up to the end of the business day as due', async () => {
+    const w = world();
+    // 20:00 UTC on the 14th is already the 15th in India, so "today" ends at the 15th's midnight.
+    const now = () => new Date('2026-11-14T20:00:00Z');
+    const list = new ListLeadsUseCase(
+      w.leads,
+      w.views,
+      async () => 2,
+      createBusinessClock('Asia/Kolkata'),
+      now,
+    );
+    await list.execute(admin, { page: 1, pageSize: 20, followUpDue: true });
+    expect(w.leads.lastFilter?.followUpBefore?.toISOString()).toBe('2026-11-15T18:30:00.000Z');
+    await list.execute(admin, { page: 1, pageSize: 20 });
+    expect(w.leads.lastFilter?.followUpBefore).toBeUndefined();
+  });
+
+  it('records the latest answered call as the last contact', async () => {
+    const w = world();
+    const lead = await addLead(w);
+    const record = new RecordCallUseCase(w.access, w.calls, w.leads, w.activities, w.directory);
+    const call = (iso: string, answered: boolean) =>
+      record.execute(admin, lead.id, { startedAt: new Date(iso), durationSec: answered ? 60 : 0, answered });
+
+    await call('2026-11-10T10:00:00Z', false);
+    expect(lead.lastContactedAt).toBeNull();
+    await call('2026-11-12T10:00:00Z', true);
+    await call('2026-11-11T10:00:00Z', true); // synced late
+    expect(lead.lastContactedAt?.toISOString()).toBe('2026-11-12T10:00:00.000Z');
   });
 });

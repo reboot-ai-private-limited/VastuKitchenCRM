@@ -30,6 +30,9 @@ export const toLeadDto = ({ lead, assigneeName, isStuck }: LeadView): LeadDto =>
     lead.assignedToId && assigneeName ? { id: lead.assignedToId, name: assigneeName } : null,
   lostReason: lead.lostReason,
   customerId: lead.customerId,
+  lastContactedAt: lead.lastContactedAt?.toISOString() ?? null,
+  nextFollowUpAt: lead.nextFollowUpAt?.toISOString() ?? null,
+  nextAction: lead.nextAction,
   createdAt: lead.createdAt.toISOString(),
 });
 

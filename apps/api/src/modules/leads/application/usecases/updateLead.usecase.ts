@@ -41,6 +41,8 @@ export class UpdateLeadUseCase {
     if (input.notes !== undefined) patch.notes = input.notes;
     if (input.productsOfInterest !== undefined) patch.productsOfInterest = input.productsOfInterest;
     if (input.source !== undefined) patch.source = input.source;
+    if (input.nextFollowUpAt !== undefined) patch.nextFollowUpAt = input.nextFollowUpAt;
+    if (input.nextAction !== undefined) patch.nextAction = input.nextAction;
 
     const updated = await this.leads.update(id, patch);
     if (!updated) throw AppError.notFound('Lead not found.');

@@ -1,5 +1,6 @@
 import type { LeadActivityDto, LeadProductOfInterest, LeadSource, LeadStatus } from '@vastu/contracts';
 import type { StageTone, Tone } from '@/constants/theme';
+import { businessDate, formatDay } from '@/lib/format';
 
 export const PRODUCT_LABEL: Record<LeadProductOfInterest, string> = {
   MODULAR_KITCHEN: 'Modular kitchen',
@@ -78,6 +79,16 @@ export function daysInStage(statusChangedAt: string): number | null {
   const ms = Date.parse(statusChangedAt);
   if (Number.isNaN(ms)) return null;
   return Math.max(0, Math.floor((Date.now() - ms) / 86_400_000));
+}
+
+/** When a follow-up falls, by business calendar day: overdue, today or later. */
+export function followUpDue(iso: string): { label: string; state: 'overdue' | 'today' | 'later' } {
+  const due = businessDate(iso);
+  const today = businessDate();
+  if (due === today) return { label: 'Due today', state: 'today' };
+  if (due > today) return { label: `Due ${formatDay(due)}`, state: 'later' };
+  const late = Math.round((Date.parse(today) - Date.parse(due)) / 86_400_000);
+  return { label: `Overdue ${late}d`, state: 'overdue' };
 }
 
 export const OUTCOME_LABEL: Record<string, string> = {

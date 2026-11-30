@@ -170,7 +170,7 @@ export function useSetMembers(id: string) {
 export function useChangeStage(id: string) {
   const inv = useInvalidate();
   return useMutation({
-    mutationFn: (stage: 'DESIGN' | 'SITE') =>
+    mutationFn: (stage: 'DESIGN' | 'PRODUCTION' | 'SITE') =>
       api<ProjectDto>(`/projects/${id}/stage`, { method: 'POST', body: { stage } }),
     onSuccess: () => inv(id),
   });

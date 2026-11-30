@@ -59,6 +59,7 @@ import { TodosTab } from '@/components/todos/todos-tab';
 import { canRaiseComplaint } from '@/lib/complaints';
 import { ComplaintsTab } from './complaints-tab';
 import { ComingSoon } from './coming-soon';
+import { OpsJob } from '@/components/operations/ops-job';
 import { WorkspaceNav, type WorkspaceSection } from './workspace-nav';
 import { DesignStageChip } from './design-stage-chip';
 import { Feed, FeedViewToggle } from './feed';
@@ -73,6 +74,7 @@ const BACK_LINKS = [
 const SECTIONS: readonly WorkspaceSection[] = [
   'feed',
   'todos',
+  'production',
   'complaints',
   'docs',
   'announcements',
@@ -116,8 +118,10 @@ export function ProjectDetail({ id }: { id: string }) {
     );
 
   const p = q.data;
-  const can = projectPermissions(user?.role, user?.id, p);
-  const allowed = SECTIONS.filter((t) => (t === 'todos' ? can.seesTeam : true));
+  const can = projectPermissions(user?.role, user?.id, p, user?.isLead);
+  const allowed = SECTIONS.filter((t) =>
+    t === 'todos' || t === 'production' ? can.seesTeam : true,
+  );
   // Chat is what opens by default.
   const tab: WorkspaceSection = allowed.find((t) => t === wanted) ?? 'feed';
   const setTab = (t: string) =>
@@ -231,6 +235,18 @@ export function ProjectDetail({ id }: { id: string }) {
                 onTodoChange={(id) => setParams({ tab: 'todos', todo: id })}
               />
             )}
+            {tab === 'production' && can.seesTeam && (
+              <OpsJob
+                projectId={p.id}
+                embedded
+                startable={can.sendToProduction && !closed}
+                startBlocked={
+                  p.designStage !== 'APPROVED'
+                    ? 'The design has to be approved before it can go to production.'
+                    : undefined
+                }
+              />
+            )}
             {tab === 'complaints' && (
               <ComplaintsTab
                 projectId={p.id}
@@ -333,7 +349,7 @@ function Rail({
                   value={p.stage}
                   disabled={stage.isPending}
                   onValueChange={(v) =>
-                    stage.mutate(v as 'DESIGN' | 'SITE', {
+                    stage.mutate(v as 'DESIGN' | 'PRODUCTION' | 'SITE', {
                       onSuccess: () => toast.success('Stage updated'),
                       onError,
                     })
@@ -344,6 +360,7 @@ function Rail({
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="DESIGN">Design</SelectItem>
+                    <SelectItem value="PRODUCTION">Production</SelectItem>
                     <SelectItem value="SITE">Site</SelectItem>
                   </SelectContent>
                 </Select>

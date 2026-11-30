@@ -22,6 +22,8 @@ export function refHref(ref: NotificationRefDto | null): string {
         : '/todos';
     case 'COMPLAINT':
       return `/complaints/${ref.id}`;
+    case 'OPS':
+      return `/operations/${ref.id}`;
     default:
       return '/';
   }
@@ -31,7 +33,7 @@ export type NotificationGroup = 'lead' | 'proposal' | 'project' | 'todo' | 'file
 
 export function groupOf(type: string): NotificationGroup {
   if (type.startsWith('PROPOSAL_')) return 'proposal';
-  if (type.startsWith('PROJECT_')) return 'project';
+  if (type.startsWith('PROJECT_') || type.startsWith('OPS_')) return 'project';
   if (type.startsWith('TODO_')) return 'todo';
   if (type.startsWith('FILE_')) return 'file';
   if (type.startsWith('COMPLAINT_')) return 'complaint';

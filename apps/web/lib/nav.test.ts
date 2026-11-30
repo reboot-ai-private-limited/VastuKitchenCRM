@@ -14,6 +14,7 @@ describe('navigation per role (docs/05-design/layout-and-navigation.md)', () => 
       'Customers',
       'WhatsApp',
       'Projects',
+      'Production',
       'To-dos',
       'Complaints',
       'Stocks',
@@ -35,6 +36,7 @@ describe('navigation per role (docs/05-design/layout-and-navigation.md)', () => 
       'Customers',
       'WhatsApp',
       'Projects',
+      'Production',
       'To-dos',
       'Complaints',
       'Attendance',
@@ -44,13 +46,28 @@ describe('navigation per role (docs/05-design/layout-and-navigation.md)', () => 
       'Customers',
       'WhatsApp',
       'Projects',
+      'Production',
       'To-dos',
       'Complaints',
       'Stocks',
       'Attendance',
     ]);
-    expect(labels('DESIGNER')).toEqual(['Leads', 'Projects', 'To-dos', 'Complaints', 'Attendance']);
+    expect(labels('DESIGNER')).toEqual([
+      'Leads',
+      'Projects',
+      'Production',
+      'To-dos',
+      'Complaints',
+      'Attendance',
+    ]);
     expect(labels('TECHNICIAN')).toEqual(['Projects', 'To-dos', 'Complaints', 'Attendance']);
+  });
+
+  it('operations departments land on Production and see attendance', () => {
+    for (const role of ['PRODUCTION', 'FACTORY', 'DISPATCH', 'ACCOUNTS', 'INSTALLATION'] as const) {
+      expect(labels(role)).toEqual(['Production', 'Attendance']);
+      expect(landingFor(role)).toBe('/operations');
+    }
   });
 
   it('a customer sees only their project and complaints (no to-dos, no staff pages)', () => {
@@ -85,6 +102,7 @@ describe('notification deep links (docs/05-design/api-map.md §10)', () => {
     expect(refHref({ kind: 'PROPOSAL', id: 'p1' })).toBe('/proposals/p1');
     expect(refHref({ kind: 'COMPLAINT', id: 'c1', projectId: 'pr' })).toBe('/complaints/c1');
     expect(refHref({ kind: 'PROJECT', id: 'pr1' })).toBe('/projects/pr1');
+    expect(refHref({ kind: 'OPS', id: 'pr1' })).toBe('/operations/pr1');
     expect(refHref({ kind: 'PROJECT', id: 'pr1', postId: 'po1' })).toBe('/projects/pr1?post=po1');
     expect(refHref({ kind: 'PROJECT', id: 'pr1', fileId: 'f1' })).toBe(
       '/projects/pr1?file=f1&tab=docs',

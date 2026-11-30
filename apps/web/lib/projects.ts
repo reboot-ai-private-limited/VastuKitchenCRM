@@ -71,6 +71,7 @@ export function projectPermissions(
   role: RoleName | undefined,
   userId: string | undefined,
   p?: ProjectDto,
+  lead?: boolean,
 ) {
   const isAdmin = role === 'ADMIN';
   const isCustomer = role === 'CUSTOMER';
@@ -89,6 +90,8 @@ export function projectPermissions(
     changeDesignStage: isAdmin || isDesigner,
     invite: isAdmin || role === 'SALES',
     seesTeam: isAdmin || isMember,
+    /** Admin, the Design head, or the project's own designer (the API checks the design is approved). */
+    sendToProduction: isAdmin || (role === 'DESIGNER' && (isDesigner || !!lead)),
   };
 }
 

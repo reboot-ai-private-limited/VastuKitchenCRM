@@ -3,6 +3,7 @@ import {
   CalendarCheck,
   FileText,
   FolderKanban,
+  Factory,
   LayoutDashboard,
   Boxes,
   Contact,
@@ -29,10 +30,34 @@ export interface NavItem {
 }
 
 const STAFF_EXCEPT_HR: readonly RoleName[] = ['ADMIN', 'SALES', 'DESIGNER', 'TECHNICIAN', 'OFFICE'];
+/** The operations departments (production → installation). */
+const OPS_DEPTS: readonly RoleName[] = [
+  'PRODUCTION',
+  'FACTORY',
+  'DISPATCH',
+  'ACCOUNTS',
+  'INSTALLATION',
+];
+const ALL_STAFF: readonly RoleName[] = [
+  'ADMIN',
+  'HR',
+  'SALES',
+  'DESIGNER',
+  'TECHNICIAN',
+  'OFFICE',
+  'ESTIMATION',
+  ...OPS_DEPTS,
+];
 
 /** What each role sees in the sidebar (docs/05-design/layout-and-navigation.md). Cosmetic only: the API enforces access. */
 export const NAV: readonly NavItem[] = [
-  { href: '/', label: 'Dashboard', icon: LayoutDashboard, roles: ['ADMIN', 'HR'], group: 'Overview' },
+  {
+    href: '/',
+    label: 'Dashboard',
+    icon: LayoutDashboard,
+    roles: ['ADMIN', 'HR'],
+    group: 'Overview',
+  },
   {
     href: '/leads',
     label: 'Leads',
@@ -68,7 +93,20 @@ export const NAV: readonly NavItem[] = [
     roles: ['ADMIN', 'SALES', 'DESIGNER', 'TECHNICIAN', 'OFFICE', 'CUSTOMER'],
     group: 'Operations',
   },
-  { href: '/todos', label: 'To-dos', icon: ListChecks, roles: STAFF_EXCEPT_HR, group: 'Operations' },
+  {
+    href: '/operations',
+    label: 'Production',
+    icon: Factory,
+    roles: ['ADMIN', 'SALES', 'DESIGNER', 'OFFICE', ...OPS_DEPTS],
+    group: 'Operations',
+  },
+  {
+    href: '/todos',
+    label: 'To-dos',
+    icon: ListChecks,
+    roles: STAFF_EXCEPT_HR,
+    group: 'Operations',
+  },
   {
     href: '/complaints',
     label: 'Complaints',
@@ -76,12 +114,18 @@ export const NAV: readonly NavItem[] = [
     roles: ['ADMIN', 'SALES', 'DESIGNER', 'TECHNICIAN', 'OFFICE', 'CUSTOMER'],
     group: 'Operations',
   },
-  { href: '/stocks', label: 'Stocks', icon: Boxes, roles: ['ADMIN', 'OFFICE'], group: 'Operations' },
+  {
+    href: '/stocks',
+    label: 'Stocks',
+    icon: Boxes,
+    roles: ['ADMIN', 'OFFICE'],
+    group: 'Operations',
+  },
   {
     href: '/attendance',
     label: 'Attendance',
     icon: CalendarCheck,
-    roles: ['ADMIN', 'HR', 'SALES', 'DESIGNER', 'TECHNICIAN', 'OFFICE'],
+    roles: ALL_STAFF,
     group: 'HR',
   },
   {
@@ -107,6 +151,14 @@ export function landingFor(role: RoleName): string {
       return '/leads';
     case 'TECHNICIAN':
       return '/complaints';
+    case 'PRODUCTION':
+    case 'FACTORY':
+    case 'DISPATCH':
+    case 'ACCOUNTS':
+    case 'INSTALLATION':
+      return '/operations';
+    case 'ESTIMATION':
+      return '/attendance';
     default:
       return '/projects'; // designer, office, customer
   }

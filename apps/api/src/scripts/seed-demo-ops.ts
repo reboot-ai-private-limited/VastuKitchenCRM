@@ -53,6 +53,13 @@ interface StaffDef {
   /** Team leader / department head. */
   head?: boolean;
 }
+
+/** HR demo: installers are day-rate contractors, the second factory hand a fixed-month contractor. */
+const PAY: Record<string, Record<string, unknown>> = {
+  install: { employmentType: 'CONTRACTUAL', payBasis: 'DAILY', dailyRate: 900 },
+  install2: { employmentType: 'CONTRACTUAL', payBasis: 'DAILY', dailyRate: 800, weeklyOff: 'TUE' },
+  factory2: { employmentType: 'CONTRACTUAL', payBasis: 'MONTHLY', fixedSalary: 16000 },
+};
 const STAFF: StaffDef[] = [
   {
     key: 'est',
@@ -272,9 +279,18 @@ async function main() {
       user = await call('PATCH', `/identity/users/${user.id}`, admin, { isLead: !!s.head });
       console.warn(`  ~ ${s.name} is ${s.head ? 'now a team head' : 'no longer a head'}`);
     }
+    if (PAY[s.key]) await call('PATCH', `/identity/users/${user.id}`, admin, PAY[s.key]);
     ids[s.key] = user.id;
     tokens[s.key] = await login(s.phone, PASSWORD);
   }
+  // The factory works Sundays and rests on Mondays.
+  const rules = await call('GET', '/attendance/weekly-off-rules', admin);
+  await call('PUT', '/attendance/weekly-off-rules', admin, {
+    byRole: { ...rules.byRole, FACTORY: 'MON' },
+  });
+  console.warn(
+    '  ~ HR: two day-rate installers, one fixed-month contractor, factory off on Mondays',
+  );
 
   const staff = (await call('GET', '/identity/users?pageSize=100&active=true', admin))
     .items as any[];
@@ -305,17 +321,33 @@ async function main() {
       name: job.customer,
       phone: job.phone,
     });
+    const value = 350000 + Math.round(Math.random() * 30) * 10000;
     const p = await call('POST', '/projects', admin, {
       customerId: customer.id,
       name: job.name,
       siteAddress: 'Siliguri',
-      value: 350000 + Math.round(Math.random() * 30) * 10000,
+      value,
     });
     await staffProject(p.id);
     await call('PATCH', `/projects/${p.id}/design-stage`, admin, { designStage: 'APPROVED' });
     await call('POST', `/operations/${p.id}/start`, admin);
     const ops = (who: string, m: string, path: string, body?: unknown) =>
       call(m, `/operations/${p.id}${path}`, who === 'admin' ? admin : tokens[who], body);
+    // A 40% advance by bank transfer when the job goes to production.
+    const advance = Math.round((value * 0.4) / 1000) * 1000;
+    await ops('accounts', 'POST', '/payments', {
+      amount: advance,
+      mode: 'BANK_TRANSFER',
+      paidOn: day(-20),
+      reference: 'NEFT advance',
+    });
+    if (job.upTo === 'PAYMENT')
+      // Part of the balance is in; Accounts has not cleared it yet.
+      await ops('accounts', 'POST', '/payments', {
+        amount: Math.round((value * 0.3) / 1000) * 1000,
+        mode: 'UPI',
+        paidOn: day(-1),
+      });
 
     for (const stage of ORDER) {
       const who = WORKER[stage]!;
@@ -349,8 +381,17 @@ async function main() {
       await ops('admin', 'PUT', `/stages/${stage}/forecast`, { forecastOn: day(-3) });
       for (const item of ITEMS[stage] ?? [])
         await ops(who, 'PUT', `/stages/${stage}/items/${item}`, { done: true });
+      if (stage === 'PAYMENT') {
+        // The balance less 10% kept for handover, by cheque; then cleared for dispatch.
+        await ops(who, 'POST', '/payments', {
+          amount: Math.round((value * 0.5) / 1000) * 1000,
+          mode: 'CHEQUE',
+          paidOn: day(-4),
+          reference: 'Chq 004512',
+        });
+      }
       await ops(who, 'POST', `/stages/${stage}/complete`, {
-        ...(stage === 'PAYMENT' ? { payment: { amount: 200000, mode: 'UPI' } } : {}),
+        ...(stage === 'PAYMENT' ? { note: '10% balance at handover' } : {}),
       });
     }
     console.warn(`  + ${job.name} → at ${job.upTo}`);
@@ -368,13 +409,35 @@ async function main() {
       source: 'WALK_IN',
     });
     await call('POST', `/leads/${lead.id}/status`, admin, { status: 'MEASUREMENT_DONE' });
+    await call('POST', `/leads/${lead.id}/status`, admin, { status: 'DESIGN_DONE' });
     await call('POST', `/leads/${lead.id}/status`, admin, { status: 'DESIGN_ESTIMATE_SCHEDULED' });
+    // A file-based proposal with a quoted amount (files are added from the app).
+    await call('POST', '/proposals', admin, {
+      leadId: lead.id,
+      kind: 'FILES',
+      title: 'Kitchen design — option A',
+      quotedAmount: 412000,
+    });
   }
   await call('PUT', `/leads/${lead.id}/estimators`, admin, {
     userIds: [ids['est'], ids['est2']],
     leadId: ids['est'],
   });
-  console.warn('  + Demo — Mrs Chakraborty: lead with two estimators');
+  console.warn('  + Demo — Mrs Chakraborty: lead with two estimators and a draft proposal');
+
+  // ── a lead whose design is in progress ───────────────────────────────────
+  const designPhone = '9000000302';
+  if (((await call('GET', `/leads?search=${designPhone}`, admin)).items as any[]).length === 0) {
+    const l = await call('POST', '/leads', admin, {
+      name: 'Demo — Mr Sarkar',
+      phone: designPhone,
+      city: 'Siliguri',
+      source: 'WALK_IN',
+    });
+    await call('POST', `/leads/${l.id}/status`, admin, { status: 'MEASUREMENT_DONE' });
+    await call('POST', `/leads/${l.id}/status`, admin, { status: 'DESIGN_IN_PROGRESS' });
+  }
+  console.warn('  + Demo — Mr Sarkar: lead with design in progress');
 
   console.warn(
     `\nDone. Every demo account signs in with password "${PASSWORD}":\n` +

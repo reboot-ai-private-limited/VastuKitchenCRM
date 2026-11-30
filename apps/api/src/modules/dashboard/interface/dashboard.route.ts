@@ -1,7 +1,7 @@
 import { Router, type RequestHandler } from 'express';
 import { dashboardQuerySchema, dashboardSchema } from '@vastu/contracts';
 import { authenticate } from '@/shared/http/authenticate.middleware.js';
-import { requireRole } from '@/shared/http/authorize.middleware.js';
+import { requireSection } from '@/shared/access/permissions.js';
 import { errorResponse, okResponse, openApiRegistry } from '@/shared/http/swagger.util.js';
 import { validate } from '@/shared/http/validate.middleware.js';
 
@@ -24,7 +24,7 @@ openApiRegistry.registerPath({
 
 export function buildDashboardRouter(get: RequestHandler): Router {
   const router = Router();
-  router.use(authenticate, requireRole('ADMIN', 'HR'));
+  router.use(authenticate, requireSection('dashboard'));
   router.get('/', validate({ query: dashboardQuerySchema }), get);
   return router;
 }

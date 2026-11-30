@@ -1,14 +1,14 @@
 'use client';
 
 import { useParams } from 'next/navigation';
-import { RoleGate } from '@/components/common/role-gate';
+import { SectionGate } from '@/components/common/section-gate';
 import { ProposalScreen } from '@/components/proposals/proposal-screen';
 
 export default function ProposalPage() {
   const { id } = useParams<{ id: string }>();
   return (
-    <RoleGate roles={['ADMIN', 'SALES']}>
+    <SectionGate section="proposals">
       <ProposalScreen id={id} />
-    </RoleGate>
+    </SectionGate>
   );
 }

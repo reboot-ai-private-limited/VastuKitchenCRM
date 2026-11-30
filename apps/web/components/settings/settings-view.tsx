@@ -5,6 +5,8 @@ import { useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { ErrorState } from '@/components/common/error-state';
 import { PageBody, PageHeader } from '@/components/common/page-header';
+import { useAuth } from '@/lib/auth';
+import { PermissionsGrid } from './permissions-grid';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { ApiError } from '@/lib/api/client';
@@ -34,6 +36,9 @@ function focusField(key: string) {
 }
 
 export function SettingsView() {
+  const { user } = useAuth();
+  // The matrix is the Admin's alone, even if Settings is opened up to others.
+  const isAdmin = user?.role === 'ADMIN';
   const q = useSettings();
   const save = useSaveSettings();
   const reset = useResetSetting();
@@ -178,6 +183,7 @@ export function SettingsView() {
           </section>
         ))
       )}
+      {isAdmin && <PermissionsGrid />}
     </PageBody>
   );
 }

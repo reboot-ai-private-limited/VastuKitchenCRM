@@ -1,14 +1,14 @@
 import { Suspense } from 'react';
-import { RoleGate } from '@/components/common/role-gate';
+import { SectionGate } from '@/components/common/section-gate';
 import { CustomersView } from '@/components/customers/customers-view';
 
 /** Customers: people with an account and their projects. Admin, Sales and Office (matches the sidebar). */
 export default function CustomersPage() {
   return (
-    <RoleGate roles={['ADMIN', 'SALES', 'OFFICE']}>
+    <SectionGate section="customers">
       <Suspense>
         <CustomersView />
       </Suspense>
-    </RoleGate>
+    </SectionGate>
   );
 }

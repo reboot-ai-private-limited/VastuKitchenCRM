@@ -9,6 +9,7 @@ import {
 } from '@vastu/contracts';
 import { authenticate } from '@/shared/http/authenticate.middleware.js';
 import { requireRole } from '@/shared/http/authorize.middleware.js';
+import { requireSection } from '@/shared/access/permissions.js';
 import { errorResponse, okResponse, openApiRegistry } from '@/shared/http/swagger.util.js';
 import { validate } from '@/shared/http/validate.middleware.js';
 import type { TemplateControllers } from './templates.controller.js';
@@ -86,7 +87,7 @@ export function buildTemplatesRouter(c: TemplateControllers): Router {
   const router = Router();
   router.use(authenticate);
   const key = validate({ params: proposalTemplateKeyParamsSchema });
-  const staff = requireRole('ADMIN', 'SALES');
+  const staff = requireSection('proposals');
   const admin = requireRole('ADMIN');
   router.get('/', staff, c.list);
   router.get('/:key', staff, key, c.get);
@@ -101,7 +102,10 @@ export function buildTemplatesRouter(c: TemplateControllers): Router {
   router.post(
     '/:key/duplicate',
     admin,
-    validate({ params: proposalTemplateKeyParamsSchema, body: duplicateProposalTemplateBodySchema }),
+    validate({
+      params: proposalTemplateKeyParamsSchema,
+      body: duplicateProposalTemplateBodySchema,
+    }),
     c.duplicate,
   );
   return router;

@@ -15,7 +15,8 @@ export function Providers({ children }: { children: ReactNode }) {
             staleTime: 20_000,
             refetchOnWindowFocus: true,
             // A 4xx is an answer, not a glitch: do not hammer the API. One retry for network blips.
-            retry: (count, err) => !(err instanceof ApiError && err.status >= 400 && err.status < 500) && count < 1,
+            retry: (count, err) =>
+              !(err instanceof ApiError && err.status >= 400 && err.status < 500) && count < 1,
           },
         },
       }),

@@ -1,0 +1,160 @@
+import { z } from 'zod';
+import type { RoleName } from './auth.js';
+import { STAFF_ROLES, type StaffRole } from './identity.js';
+
+/**
+ * Roles & permissions master (ADR-0009 rev. 3). The roles stay the fixed departments; WHICH SECTION
+ * each role may open, and how far, is a matrix the Admin edits. Fine-grained rules (a stage is
+ * worked by its own team, a designer edits their own project's design stage…) stay in code.
+ */
+
+export const SECTIONS = [
+  'dashboard',
+  'leads',
+  'proposals',
+  'customers',
+  'whatsapp',
+  'projects',
+  'production',
+  'todos',
+  'complaints',
+  'stocks',
+  'attendance',
+  'employees',
+  'salary',
+  'settings',
+  'payments',
+] as const;
+export const sectionSchema = z.enum(SECTIONS);
+export type Section = z.infer<typeof sectionSchema>;
+
+export const SECTION_META: Record<Section, { label: string; description: string }> = {
+  dashboard: { label: 'Dashboard', description: 'Company numbers and today’s overview' },
+  leads: { label: 'Leads', description: 'Enquiries, calls, visits, measurement, estimate' },
+  proposals: { label: 'Proposals', description: 'Quotes sent to customers' },
+  customers: { label: 'Customers', description: 'Customer accounts and their projects' },
+  whatsapp: { label: 'WhatsApp', description: 'WhatsApp inbox' },
+  projects: { label: 'Projects', description: 'Project chat, docs and team' },
+  production: { label: 'Production', description: 'Production tab: stages, dates, lists' },
+  todos: { label: 'To-dos', description: 'Tasks on projects' },
+  complaints: { label: 'Complaints', description: 'After-sales complaints' },
+  stocks: { label: 'Stocks', description: 'Inventory and purchase' },
+  attendance: { label: 'Attendance', description: 'Check-in and the attendance board' },
+  employees: { label: 'Employees', description: 'Staff accounts and roles' },
+  salary: { label: 'Salary', description: 'Salary sheets and figures' },
+  settings: { label: 'Settings', description: 'Company settings, templates, this matrix' },
+  payments: {
+    label: 'Money',
+    description:
+      'Project value, payment status and amounts. Off = never sees whether a customer paid',
+  },
+};
+
+/** NONE: cannot open it. VIEW: can look. EDIT: can change things there. */
+export const ACCESS_LEVELS = ['NONE', 'VIEW', 'EDIT'] as const;
+export const accessLevelSchema = z.enum(ACCESS_LEVELS);
+export type AccessLevel = z.infer<typeof accessLevelSchema>;
+
+/** OWN: only records assigned to them (or their team). ALL: every record. */
+export const ACCESS_SCOPES = ['OWN', 'ALL'] as const;
+export const accessScopeSchema = z.enum(ACCESS_SCOPES);
+export type AccessScope = z.infer<typeof accessScopeSchema>;
+
+export const permissionSchema = z.object({ level: accessLevelSchema, scope: accessScopeSchema });
+export type Permission = z.infer<typeof permissionSchema>;
+
+export type PermissionRow = Record<Section, Permission>;
+export type PermissionMatrix = Record<StaffRole, PermissionRow>;
+
+export const permissionRowSchema = z.object(
+  Object.fromEntries(SECTIONS.map((s) => [s, permissionSchema])) as Record<
+    Section,
+    typeof permissionSchema
+  >,
+);
+export const permissionMatrixSchema = z.object(
+  Object.fromEntries(STAFF_ROLES.map((r) => [r, permissionRowSchema])) as Record<
+    StaffRole,
+    typeof permissionRowSchema
+  >,
+);
+
+const NONE: Permission = { level: 'NONE', scope: 'OWN' };
+const own = (level: AccessLevel): Permission => ({ level, scope: 'OWN' });
+const all = (level: AccessLevel): Permission => ({ level, scope: 'ALL' });
+
+const row = (grants: Partial<PermissionRow>): PermissionRow =>
+  Object.fromEntries(SECTIONS.map((s) => [s, grants[s] ?? NONE])) as PermissionRow;
+
+/** Work on projects: chat, to-dos, complaints, the production tab. Records are their own projects. */
+const PROJECT_WORK: Partial<PermissionRow> = {
+  projects: own('EDIT'),
+  production: own('EDIT'),
+  todos: own('EDIT'),
+  complaints: own('EDIT'),
+  attendance: own('VIEW'),
+};
+
+/** Exactly how access worked before the matrix existed. Admin is always everything. */
+export const DEFAULT_MATRIX: PermissionMatrix = {
+  ADMIN: row(Object.fromEntries(SECTIONS.map((s) => [s, all('EDIT')]))),
+  HR: row({
+    dashboard: all('VIEW'),
+    attendance: all('EDIT'),
+    employees: all('EDIT'),
+    salary: all('EDIT'),
+  }),
+  SALES: row({
+    ...PROJECT_WORK,
+    leads: own('EDIT'),
+    proposals: own('EDIT'),
+    customers: own('EDIT'),
+    whatsapp: own('EDIT'),
+    payments: own('VIEW'),
+  }),
+  DESIGNER: row({ ...PROJECT_WORK, leads: own('EDIT') }),
+  TECHNICIAN: row(PROJECT_WORK),
+  OFFICE: row({
+    ...PROJECT_WORK,
+    leads: all('EDIT'),
+    customers: own('EDIT'),
+    whatsapp: own('EDIT'),
+    complaints: all('EDIT'),
+    stocks: all('EDIT'),
+  }),
+  ESTIMATION: row({ ...PROJECT_WORK, leads: own('EDIT') }),
+  PRODUCTION: row(PROJECT_WORK),
+  FACTORY: row(PROJECT_WORK),
+  ACCOUNTS: row({ ...PROJECT_WORK, payments: all('EDIT') }),
+  DISPATCH: row(PROJECT_WORK),
+  INSTALLATION: row(PROJECT_WORK),
+};
+
+/** What `role` has on `section` in `matrix`. Admin always everything; a customer never (staff UI). */
+export function permissionOf(
+  matrix: PermissionMatrix,
+  role: RoleName,
+  section: Section,
+): Permission {
+  if (role === 'ADMIN') return { level: 'EDIT', scope: 'ALL' };
+  if (role === 'CUSTOMER') return NONE;
+  return matrix[role]?.[section] ?? NONE;
+}
+
+export const atLeast = (have: AccessLevel, need: AccessLevel): boolean =>
+  ACCESS_LEVELS.indexOf(have) >= ACCESS_LEVELS.indexOf(need);
+
+/** The matrix as the Admin screen gets it, with who changed it last. */
+export const accessMatrixSchema = z.object({
+  matrix: permissionMatrixSchema,
+  updatedAt: z.string().nullable(),
+  updatedBy: z.object({ id: z.string(), name: z.string() }).nullable(),
+});
+export type AccessMatrixDto = z.infer<typeof accessMatrixSchema>;
+
+export const saveAccessMatrixBodySchema = z.object({ matrix: permissionMatrixSchema });
+export type SaveAccessMatrixBodyDto = z.infer<typeof saveAccessMatrixBodySchema>;
+
+/** The caller's own row: drives their menu. */
+export const myPermissionsSchema = permissionRowSchema;
+export type MyPermissionsDto = PermissionRow;

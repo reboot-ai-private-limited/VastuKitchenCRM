@@ -38,16 +38,6 @@ const person = z.object({ id: z.string(), name: z.string() });
  */
 export const AFTER_CLEARANCE_ROLES: readonly RoleName[] = ['DISPATCH', 'INSTALLATION'];
 
-/** Roles that never see money on a project (its value, payments). */
-export const MONEY_HIDDEN_ROLES: readonly RoleName[] = [
-  'TECHNICIAN',
-  'OFFICE',
-  'PRODUCTION',
-  'FACTORY',
-  'DISPATCH',
-  'INSTALLATION',
-];
-
 /**
  * Department heads (`isLead`) of these roles oversee every project past design, so they can staff
  * it and follow it without being added one project at a time.

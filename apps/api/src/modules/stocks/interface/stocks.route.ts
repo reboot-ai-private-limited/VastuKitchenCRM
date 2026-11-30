@@ -14,7 +14,7 @@ import {
   updateStockItemBodySchema,
 } from '@vastu/contracts';
 import { authenticate } from '@/shared/http/authenticate.middleware.js';
-import { requireRole } from '@/shared/http/authorize.middleware.js';
+import { requireSection } from '@/shared/access/permissions.js';
 import { errorResponse, okResponse, openApiRegistry } from '@/shared/http/swagger.util.js';
 import { validate } from '@/shared/http/validate.middleware.js';
 
@@ -115,7 +115,7 @@ export interface StocksControllers {
 export function buildStocksRouter(c: StocksControllers): Router {
   const router = Router();
   // Stock is Admin/Office only, for every route of the module.
-  router.use(authenticate, requireRole('ADMIN', 'OFFICE'));
+  router.use(authenticate, requireSection('stocks'));
   const p = validate({ params: stockItemParamsSchema });
 
   router.get('/summary', c.summary);

@@ -14,7 +14,7 @@ import {
   Wallet,
   type LucideIcon,
 } from 'lucide-react';
-import type { RoleName } from '@vastu/contracts';
+import type { PermissionRow, RoleName, Section } from '@vastu/contracts';
 
 /** Sidebar sections, in display order. 'Overview' has no heading. */
 export const NAV_GROUPS = ['Overview', 'Sales', 'Operations', 'HR', 'Admin'] as const;
@@ -132,7 +132,35 @@ export const NAV: readonly NavItem[] = [
   { href: '/settings', label: 'Settings', icon: Settings, roles: ['ADMIN'], group: 'Admin' },
 ];
 
-export const navFor = (role: RoleName): NavItem[] => NAV.filter((i) => i.roles.includes(role));
+/** Which section of the roles & permissions matrix each page belongs to. */
+const SECTION_OF: Record<string, Section> = {
+  '/': 'dashboard',
+  '/leads': 'leads',
+  '/proposals': 'proposals',
+  '/customers': 'customers',
+  '/whatsapp': 'whatsapp',
+  '/projects': 'projects',
+  '/todos': 'todos',
+  '/complaints': 'complaints',
+  '/stocks': 'stocks',
+  '/attendance': 'attendance',
+  '/employees': 'employees',
+  '/salary': 'salary',
+  '/settings': 'settings',
+};
+
+/**
+ * The menu for `role`. With the caller's permissions (their matrix row), a page shows when its
+ * section is not NONE; without them (still loading) the built-in defaults apply. A customer's menu
+ * is fixed (they are not in the staff matrix).
+ */
+export const navFor = (role: RoleName, perms?: PermissionRow | null): NavItem[] =>
+  NAV.filter((i) => {
+    if (role === 'CUSTOMER' || !perms) return i.roles.includes(role);
+    if (role === 'ADMIN') return true;
+    const section = SECTION_OF[i.href];
+    return section ? perms[section].level !== 'NONE' : i.roles.includes(role);
+  });
 
 /** Where each role lands after signing in. */
 export function landingFor(role: RoleName): string {

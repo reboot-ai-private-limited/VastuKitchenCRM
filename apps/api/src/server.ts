@@ -17,8 +17,11 @@ async function start() {
   logger.info('connected to MongoDB');
 
   const jobs: IntervalJob[] = [];
+  let ready: Promise<void> = Promise.resolve();
   const app = createApp({
-    onContainers: ({ reminders }) => {
+    onContainers: ({ reminders, access }) => {
+      // The Admin's roles & permissions matrix, before the first request is served.
+      ready = access.load();
       // Scheduled jobs run on ONE instance only (ENABLE_CRON); see docs/03-architecture/deployment.md.
       if (env.ENABLE_CRON) {
         jobs.push(
@@ -31,6 +34,12 @@ async function start() {
       }
     },
   });
+
+  try {
+    await ready;
+  } catch (cause) {
+    logger.error({ err: String(cause) }, 'could not load the permissions matrix; using defaults');
+  }
 
   const server = app.listen(env.PORT, () => {
     logger.info({ port: env.PORT, env: env.NODE_ENV }, 'Vastu API listening');

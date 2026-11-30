@@ -25,6 +25,7 @@ import {
 } from '@vastu/contracts';
 import { authenticate } from '@/shared/http/authenticate.middleware.js';
 import { requireRole } from '@/shared/http/authorize.middleware.js';
+import { requireSection } from '@/shared/access/permissions.js';
 import { errorResponse, okResponse, openApiRegistry } from '@/shared/http/swagger.util.js';
 import { validate } from '@/shared/http/validate.middleware.js';
 
@@ -214,12 +215,7 @@ export function buildLeadsRouter(c: LeadsControllers): Router {
   router.use(authenticate);
 
   // Fixed paths first, so `/import` and `/call-stats` are never read as an `:id`.
-  router.get(
-    '/',
-    requireRole('ADMIN', 'SALES', 'DESIGNER', 'OFFICE', 'ESTIMATION'),
-    validate({ query: listLeadsQuerySchema }),
-    c.list,
-  );
+  router.get('/', requireSection('leads'), validate({ query: listLeadsQuerySchema }), c.list);
   router.post(
     '/',
     requireRole('ADMIN', 'SALES', 'OFFICE'),
@@ -245,13 +241,8 @@ export function buildLeadsRouter(c: LeadsControllers): Router {
   );
 
   const id = validate({ params: leadIdParamsSchema });
-  router.get('/:id', requireRole('ADMIN', 'SALES', 'DESIGNER', 'OFFICE', 'ESTIMATION'), id, c.get);
-  router.get(
-    '/:id/timeline',
-    requireRole('ADMIN', 'SALES', 'DESIGNER', 'OFFICE', 'ESTIMATION'),
-    id,
-    c.timeline,
-  );
+  router.get('/:id', requireSection('leads'), id, c.get);
+  router.get('/:id/timeline', requireSection('leads'), id, c.timeline);
   router.patch(
     '/:id',
     requireRole('ADMIN', 'SALES'),
@@ -309,11 +300,6 @@ export function buildLeadsRouter(c: LeadsControllers): Router {
     validate({ params: leadIdParamsSchema, body: completeLeadDesignBodySchema }),
     c.completeDesign,
   );
-  router.get(
-    '/:id/design',
-    requireRole('ADMIN', 'SALES', 'DESIGNER', 'OFFICE', 'ESTIMATION'),
-    id,
-    c.listDesigns,
-  );
+  router.get('/:id/design', requireSection('leads'), id, c.listDesigns);
   return router;
 }

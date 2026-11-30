@@ -156,8 +156,14 @@ describe('attendanceHref', () => {
 describe('date ranges', () => {
   const today = '2026-11-11';
   it('accepts a valid range and clamps the end to today', () => {
-    expect(parseRange('2026-11-04', '2026-11-10', today)).toEqual({ from: '2026-11-04', to: '2026-11-10' });
-    expect(parseRange('2026-11-04', '2026-12-30', today)).toEqual({ from: '2026-11-04', to: today });
+    expect(parseRange('2026-11-04', '2026-11-10', today)).toEqual({
+      from: '2026-11-04',
+      to: '2026-11-10',
+    });
+    expect(parseRange('2026-11-04', '2026-12-30', today)).toEqual({
+      from: '2026-11-04',
+      to: today,
+    });
   });
   it('rejects bad, backwards, future-only and over-long ranges', () => {
     expect(parseRange(null, '2026-11-10', today)).toBeNull();

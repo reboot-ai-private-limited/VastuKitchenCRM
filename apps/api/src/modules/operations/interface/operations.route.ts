@@ -15,6 +15,7 @@ import {
   setItemBodySchema,
   uploadTicketSchema,
 } from '@vastu/contracts';
+import { requireSection } from '@/shared/access/permissions.js';
 import { authenticate } from '@/shared/http/authenticate.middleware.js';
 import { errorResponse, okResponse, openApiRegistry } from '@/shared/http/swagger.util.js';
 import { validate } from '@/shared/http/validate.middleware.js';
@@ -131,6 +132,8 @@ export interface OperationsControllers {
 /** Mounted at `/api/operations`. */
 export function buildOperationsRouter(c: OperationsControllers): Router {
   const r = Router();
+  // The Production tab: whoever the matrix allows (every project role by default).
+  r.use(authenticate, requireSection('production'));
   const project = validate({ params: opsProjectParamsSchema });
   r.get('/', authenticate, validate({ query: listOpsQuerySchema }), c.list);
   r.get('/:projectId', authenticate, project, c.get);

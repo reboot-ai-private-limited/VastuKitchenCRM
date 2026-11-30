@@ -1,13 +1,13 @@
 import { Suspense } from 'react';
-import { RoleGate } from '@/components/common/role-gate';
+import { SectionGate } from '@/components/common/section-gate';
 import { LeadsView } from '@/components/leads/leads-view';
 
 export default function LeadsPage() {
   return (
-    <RoleGate roles={['ADMIN', 'SALES', 'OFFICE']}>
+    <SectionGate section="leads">
       <Suspense>
         <LeadsView />
       </Suspense>
-    </RoleGate>
+    </SectionGate>
   );
 }

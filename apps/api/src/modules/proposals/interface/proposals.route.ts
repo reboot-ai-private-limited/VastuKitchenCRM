@@ -16,7 +16,7 @@ import {
 } from '@vastu/contracts';
 import { optionalAuthenticate } from '@/shared/http/optionalAuthenticate.middleware.js';
 import { authenticate } from '@/shared/http/authenticate.middleware.js';
-import { requireRole } from '@/shared/http/authorize.middleware.js';
+import { requireSection } from '@/shared/access/permissions.js';
 import { buildErrorBody } from '@/shared/http/response.util.js';
 import { errorResponse, okResponse, openApiRegistry } from '@/shared/http/swagger.util.js';
 import { validate } from '@/shared/http/validate.middleware.js';
@@ -166,7 +166,7 @@ export interface ProposalsControllers {
 
 export function buildProposalsRouter(c: ProposalsControllers): Router {
   const router = Router();
-  router.use(authenticate, requireRole('ADMIN', 'SALES'));
+  router.use(authenticate, requireSection('proposals'));
   const id = validate({ params: proposalIdParamsSchema });
   router.post('/', validate({ body: createProposalBodySchema }), c.create);
   router.get('/', validate({ query: listProposalsQuerySchema }), c.list);

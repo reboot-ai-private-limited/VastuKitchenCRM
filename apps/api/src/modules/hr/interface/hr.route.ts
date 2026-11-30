@@ -23,7 +23,7 @@ import {
   updateSalaryBodySchema,
 } from '@vastu/contracts';
 import { authenticate } from '@/shared/http/authenticate.middleware.js';
-import { requireRole } from '@/shared/http/authorize.middleware.js';
+import { requireSection } from '@/shared/access/permissions.js';
 import { errorResponse, okResponse, openApiRegistry } from '@/shared/http/swagger.util.js';
 import { validate } from '@/shared/http/validate.middleware.js';
 
@@ -236,7 +236,8 @@ export interface AttendanceControllers {
 export function buildAttendanceRouter(c: AttendanceControllers): Router {
   const router = Router();
   router.use(authenticate);
-  const hr = requireRole('ADMIN', 'HR');
+  // Managing everyone's attendance (the board, corrections): who has attendance EDIT.
+  const hr = requireSection('attendance', 'EDIT');
 
   router.post('/check-in', validate({ body: checkInBodySchema }), c.checkIn);
   router.post('/check-out', validate({ body: checkInBodySchema }), c.checkOut);
@@ -274,8 +275,8 @@ export interface SalaryControllers {
 
 export function buildSalaryRouter(c: SalaryControllers): Router {
   const router = Router();
-  // Salary is Admin/HR only, for every route of the module.
-  router.use(authenticate, requireRole('ADMIN', 'HR'));
+  // Salary: whoever the roles & permissions matrix allows (Admin and HR by default).
+  router.use(authenticate, requireSection('salary'));
   const m = validate({ params: salaryMonthParamsSchema });
 
   router.get('/:month', m, c.get);
@@ -314,7 +315,7 @@ doc(
 
 export function buildTargetsRouter(c: TargetControllers): Router {
   const router = Router();
-  router.use(authenticate, requireRole('ADMIN', 'HR'));
+  router.use(authenticate, requireSection('salary'));
   router.get('/:month', validate({ params: salaryMonthParamsSchema }), c.get);
   router.put(
     '/:month/users/:userId',

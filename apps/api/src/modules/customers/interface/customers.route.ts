@@ -10,7 +10,7 @@ import {
   listCustomersQuerySchema,
 } from '@vastu/contracts';
 import { authenticate } from '@/shared/http/authenticate.middleware.js';
-import { requireRole } from '@/shared/http/authorize.middleware.js';
+import { requireSection } from '@/shared/access/permissions.js';
 import { errorResponse, okResponse, openApiRegistry } from '@/shared/http/swagger.util.js';
 import { validate } from '@/shared/http/validate.middleware.js';
 
@@ -93,7 +93,7 @@ export interface CustomersControllers {
 
 export function buildCustomersRouter(c: CustomersControllers): Router {
   const router = Router();
-  router.use(authenticate, requireRole('ADMIN', 'SALES', 'OFFICE'));
+  router.use(authenticate, requireSection('customers'));
   const p = validate({ params: customerIdParamsSchema });
   // Fixed paths first, so `/import` is never read as a customer id.
   router.post('/import', validate({ body: importCustomersBodySchema }), c.importCustomers);

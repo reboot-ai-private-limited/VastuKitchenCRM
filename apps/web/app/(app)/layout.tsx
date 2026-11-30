@@ -15,7 +15,8 @@ export default function AppLayout({ children }: { children: ReactNode }) {
   const pathname = usePathname();
 
   useEffect(() => {
-    if (status === 'anonymous') router.replace(pathname === '/' ? '/login' : `/login?next=${encodeURIComponent(pathname)}`);
+    if (status === 'anonymous')
+      router.replace(pathname === '/' ? '/login' : `/login?next=${encodeURIComponent(pathname)}`);
   }, [status, pathname, router]);
 
   if (status !== 'authenticated' || !user) {
@@ -31,5 +32,9 @@ export default function AppLayout({ children }: { children: ReactNode }) {
       </div>
     );
   }
-  return user.role === 'CUSTOMER' ? <CustomerShell user={user}>{children}</CustomerShell> : <AppShell user={user}>{children}</AppShell>;
+  return user.role === 'CUSTOMER' ? (
+    <CustomerShell user={user}>{children}</CustomerShell>
+  ) : (
+    <AppShell user={user}>{children}</AppShell>
+  );
 }

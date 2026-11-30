@@ -7,6 +7,7 @@ import { useState } from 'react';
 import type { RoleName } from '@vastu/contracts';
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { isActive, navFor } from '@/lib/nav';
+import { useMyPermissions } from '@/lib/api/access';
 import { cn } from '@/lib/utils';
 import { SidebarNav } from './sidebar-nav';
 
@@ -14,7 +15,8 @@ import { SidebarNav } from './sidebar-nav';
 export function BottomTabs({ role }: { role: RoleName }) {
   const pathname = usePathname();
   const [more, setMore] = useState(false);
-  const items = navFor(role);
+  const perms = useMyPermissions();
+  const items = navFor(role, perms.data);
   const needsMore = items.length > 5;
   const tabs = needsMore ? items.slice(0, 4) : items;
 

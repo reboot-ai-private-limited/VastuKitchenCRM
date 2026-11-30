@@ -1,0 +1,50 @@
+import type { RequestHandler } from 'express';
+import {
+  DEFAULT_MATRIX,
+  atLeast,
+  permissionOf,
+  type AccessLevel,
+  type Permission,
+  type PermissionMatrix,
+  type RoleName,
+  type Section,
+} from '@vastu/contracts';
+import { AppError } from '@/shared/errors/AppError.js';
+
+/**
+ * The roles & permissions matrix, held in memory for request-time checks (it is tiny and read on
+ * every request). The `access` module loads it at start-up and replaces it whenever the Admin
+ * saves; until then — and in tests — the defaults apply, which are exactly the old fixed rules.
+ */
+let current: PermissionMatrix = DEFAULT_MATRIX;
+
+export function useMatrix(matrix: PermissionMatrix): void {
+  current = matrix;
+}
+
+export function currentMatrix(): PermissionMatrix {
+  return current;
+}
+
+export function permission(role: RoleName, section: Section): Permission {
+  return permissionOf(current, role, section);
+}
+
+export function can(role: RoleName, section: Section, level: AccessLevel = 'VIEW'): boolean {
+  return atLeast(permission(role, section).level, level);
+}
+
+/** Never sees money: project value, payment status and amounts. */
+export const hidesMoney = (role: RoleName): boolean => !can(role, 'payments', 'VIEW');
+
+/**
+ * Route gate by section, used in ROUTE files (like `requireRole`). Put it after `authenticate`.
+ * Read-only routes ask for VIEW, changes for EDIT.
+ */
+export function requireSection(section: Section, level: AccessLevel = 'VIEW'): RequestHandler {
+  return (req, _res, next) => {
+    if (!req.user) return next(AppError.unauthenticated());
+    if (!can(req.user.role, section, level)) return next(AppError.forbidden());
+    next();
+  };
+}

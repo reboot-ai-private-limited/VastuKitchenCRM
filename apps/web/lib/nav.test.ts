@@ -95,6 +95,24 @@ describe('navigation per role (docs/05-design/layout-and-navigation.md)', () => 
   });
 });
 
+describe('menu from the roles & permissions matrix', () => {
+  it('with the default matrix, every role sees exactly the built-in menu', async () => {
+    const { DEFAULT_MATRIX, STAFF_ROLES } = await import('@vastu/contracts');
+    for (const role of STAFF_ROLES) {
+      expect(navFor(role, DEFAULT_MATRIX[role]).map((i) => i.label)).toEqual(labels(role));
+    }
+  });
+  it('an Admin edit shows or hides pages', async () => {
+    const { DEFAULT_MATRIX } = await import('@vastu/contracts');
+    const row = structuredClone(DEFAULT_MATRIX.PRODUCTION);
+    row.stocks = { level: 'VIEW', scope: 'ALL' };
+    row.complaints = { level: 'NONE', scope: 'OWN' };
+    const menu = navFor('PRODUCTION', row).map((i) => i.label);
+    expect(menu).toContain('Stocks');
+    expect(menu).not.toContain('Complaints');
+  });
+});
+
 describe('notification deep links (docs/05-design/api-map.md §10)', () => {
   it('routes every kind of reference', () => {
     expect(refHref({ kind: 'LEAD', id: 'l1' })).toBe('/leads/l1');

@@ -1,10 +1,10 @@
-import { RoleGate } from '@/components/common/role-gate';
+import { SectionGate } from '@/components/common/section-gate';
 import { SettingsView } from '@/components/settings/settings-view';
 
 export default function SettingsPage() {
   return (
-    <RoleGate roles={['ADMIN']}>
+    <SectionGate section="settings">
       <SettingsView />
-    </RoleGate>
+    </SectionGate>
   );
 }

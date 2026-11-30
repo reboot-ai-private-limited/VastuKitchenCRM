@@ -1,14 +1,14 @@
 'use client';
 
 import { useParams } from 'next/navigation';
-import { RoleGate } from '@/components/common/role-gate';
+import { SectionGate } from '@/components/common/section-gate';
 import { LeadDetail } from '@/components/leads/lead-detail';
 
 export default function LeadPage() {
   const { id } = useParams<{ id: string }>();
   return (
-    <RoleGate roles={['ADMIN', 'SALES', 'OFFICE']}>
+    <SectionGate section="leads">
       <LeadDetail id={id} />
-    </RoleGate>
+    </SectionGate>
   );
 }

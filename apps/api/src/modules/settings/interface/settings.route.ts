@@ -2,7 +2,7 @@ import { Router, type RequestHandler } from 'express';
 import { z } from 'zod';
 import { settingKeyParamsSchema, settingSchema, updateSettingsBodySchema } from '@vastu/contracts';
 import { authenticate } from '@/shared/http/authenticate.middleware.js';
-import { requireRole } from '@/shared/http/authorize.middleware.js';
+import { requireSection } from '@/shared/access/permissions.js';
 import { errorResponse, okResponse, openApiRegistry } from '@/shared/http/swagger.util.js';
 import { validate } from '@/shared/http/validate.middleware.js';
 
@@ -53,7 +53,7 @@ export interface SettingsControllers {
 export function buildSettingsRouter(c: SettingsControllers): Router {
   const router = Router();
   // Only the Admin reads or changes settings. Other modules read them through the public contract.
-  router.use(authenticate, requireRole('ADMIN'));
+  router.use(authenticate, requireSection('settings'));
   router.get('/', c.list);
   router.patch('/', validate({ body: updateSettingsBodySchema }), c.update);
   router.delete('/:key', validate({ params: settingKeyParamsSchema }), c.reset);

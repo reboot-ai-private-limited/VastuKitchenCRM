@@ -1,4 +1,4 @@
-import { MONEY_HIDDEN_ROLES } from '@vastu/contracts';
+import { hidesMoney } from '@/shared/access/permissions.js';
 import { viewerOf } from '../application/services/projectAccess.js';
 import type { ActorRef } from '../domain/ports.js';
 import type { Project } from '../domain/project.entity.js';
@@ -20,7 +20,7 @@ import type { TimelineEntry } from '../application/usecases/timeline.usecases.js
 import type { ProjectView } from '../application/services/projectViews.js';
 import type { JourneyEntry } from '../domain/ports.js';
 
-/** Roles that never see money get no `value` (MONEY_HIDDEN_ROLES). */
+/** Roles without the Money permission get no `value`. The customer sees their own project's value. */
 export const toProjectDto = (
   { project: p, customer, designer, members }: ProjectView,
   viewer?: ActorRef,
@@ -30,7 +30,7 @@ export const toProjectDto = (
   customer,
   leadId: p.leadId,
   siteAddress: p.siteAddress,
-  value: viewer && MONEY_HIDDEN_ROLES.includes(viewer.role) ? null : p.value,
+  value: viewer && viewer.role !== 'CUSTOMER' && hidesMoney(viewer.role) ? null : p.value,
   stage: p.stage,
   designStage: p.designStage,
   designer,

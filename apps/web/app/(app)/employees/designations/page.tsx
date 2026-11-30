@@ -1,10 +1,10 @@
-import { RoleGate } from '@/components/common/role-gate';
+import { SectionGate } from '@/components/common/section-gate';
 import { DesignationsView } from '@/components/hr/designations-view';
 
 export default function DesignationsPage() {
   return (
-    <RoleGate roles={['ADMIN', 'HR']}>
+    <SectionGate section="employees">
       <DesignationsView />
-    </RoleGate>
+    </SectionGate>
   );
 }

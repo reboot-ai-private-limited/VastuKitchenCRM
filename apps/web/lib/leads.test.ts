@@ -1,11 +1,30 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_FILTERS, filtersToSearch, formatPhone, leadPermissions, leadRowActions, parseFilters, telUrl, whatsappUrl } from './leads';
+import {
+  DEFAULT_FILTERS,
+  filtersToSearch,
+  formatPhone,
+  leadPermissions,
+  leadRowActions,
+  parseFilters,
+  telUrl,
+  whatsappUrl,
+} from './leads';
 
 const params = (q: string) => new URLSearchParams(q);
 
 describe('lead filters in the URL', () => {
   it('round-trips', () => {
-    const f = { ...DEFAULT_FILTERS, search: 'sharma', status: 'VISIT' as const, source: 'JUSTDIAL' as const, product: 'MODULAR_KITCHEN' as const, assignedTo: 'me', stuck: true, page: 3, view: 'board' as const };
+    const f = {
+      ...DEFAULT_FILTERS,
+      search: 'sharma',
+      status: 'VISIT' as const,
+      source: 'JUSTDIAL' as const,
+      product: 'MODULAR_KITCHEN' as const,
+      assignedTo: 'me',
+      stuck: true,
+      page: 3,
+      view: 'board' as const,
+    };
     expect(parseFilters(params(filtersToSearch(f)))).toEqual(f);
   });
   it('omits defaults', () => {
@@ -39,7 +58,11 @@ describe('lead permissions', () => {
 
 describe('the row actions', () => {
   it('Admin: status, assign, proposal; Sales: status, proposal; Office: none', () => {
-    expect(leadRowActions(leadPermissions('ADMIN'), 'NEW')).toEqual(['status', 'assign', 'proposal']);
+    expect(leadRowActions(leadPermissions('ADMIN'), 'NEW')).toEqual([
+      'status',
+      'assign',
+      'proposal',
+    ]);
     expect(leadRowActions(leadPermissions('SALES'), 'NEW')).toEqual(['status', 'proposal']);
     expect(leadRowActions(leadPermissions('OFFICE'), 'NEW')).toEqual([]);
   });

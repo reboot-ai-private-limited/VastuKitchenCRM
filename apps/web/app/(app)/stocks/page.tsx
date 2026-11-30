@@ -1,14 +1,14 @@
 import { Suspense } from 'react';
-import { RoleGate } from '@/components/common/role-gate';
+import { SectionGate } from '@/components/common/section-gate';
 import { StocksView } from '@/components/stocks/stocks-view';
 
 /** Stock is for Admin and Office. Cosmetic gate: the API refuses everyone else. */
 export default function StocksPage() {
   return (
-    <RoleGate roles={['ADMIN', 'OFFICE']}>
+    <SectionGate section="stocks">
       <Suspense>
         <StocksView />
       </Suspense>
-    </RoleGate>
+    </SectionGate>
   );
 }

@@ -25,7 +25,6 @@ export async function openRelay(xhr: XMLHttpRequest, ticketUrl: string): Promise
   xhr.setRequestHeader('X-Client', 'web');
 }
 
-
 /** Why a file can't be attached, or null if it can. Checked before any upload starts. */
 export function imageProblem(file: Pick<File, 'type' | 'size' | 'name'>): string | null {
   if (!file.type.startsWith('image/')) return `${file.name} isn’t a photo.`;
@@ -55,7 +54,10 @@ export function uploadToTicket(
       if (xhr.status < 200 || xhr.status >= 300) {
         let reason = 'The photo couldn’t be uploaded. Try again.';
         try {
-          const j = JSON.parse(xhr.responseText) as { message?: string; error?: { message?: string } };
+          const j = JSON.parse(xhr.responseText) as {
+            message?: string;
+            error?: { message?: string };
+          };
           reason = j.message ?? j.error?.message ?? reason;
         } catch {
           /* not JSON */

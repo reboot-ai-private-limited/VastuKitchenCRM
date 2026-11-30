@@ -23,7 +23,11 @@ export default function InvitePage() {
     redeemInvite(token)
       .then((user) => router.replace(landingFor(user.role)))
       .catch((err: unknown) =>
-        setFailed(err instanceof ApiError && err.status === 429 ? err.message : 'This link has expired or was already used.'),
+        setFailed(
+          err instanceof ApiError && err.status === 429
+            ? err.message
+            : 'This link has expired or was already used.',
+        ),
       );
   }, [token, status, redeemInvite, router]);
 
@@ -39,7 +43,10 @@ export default function InvitePage() {
             <h1 className="text-xl font-semibold tracking-tight">We couldn’t open that link</h1>
             <p className="text-muted-foreground">{failed} Ask Vaastu Kitchen for a new one.</p>
             {phone && (
-              <a className="text-primary font-medium underline-offset-4 hover:underline" href={`tel:${phone}`}>
+              <a
+                className="text-primary font-medium underline-offset-4 hover:underline"
+                href={`tel:${phone}`}
+              >
                 {phone}
               </a>
             )}

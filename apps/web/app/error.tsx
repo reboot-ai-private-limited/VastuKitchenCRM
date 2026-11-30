@@ -2,7 +2,12 @@
 
 import { Button } from '@/components/ui/button';
 
-export default function GlobalError({ reset }: { error: Error & { digest?: string }; reset: () => void }) {
+export default function GlobalError({
+  reset,
+}: {
+  error: Error & { digest?: string };
+  reset: () => void;
+}) {
   return (
     <main className="grid min-h-dvh place-items-center p-4">
       <div className="max-w-sm space-y-3 text-center" role="alert">

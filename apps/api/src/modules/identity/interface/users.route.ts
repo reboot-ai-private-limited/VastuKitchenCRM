@@ -10,7 +10,7 @@ import {
   userSchema,
 } from '@vastu/contracts';
 import { authenticate } from '@/shared/http/authenticate.middleware.js';
-import { requireRole } from '@/shared/http/authorize.middleware.js';
+import { requireSection } from '@/shared/access/permissions.js';
 import { errorResponse, okResponse, openApiRegistry } from '@/shared/http/swagger.util.js';
 import { validate } from '@/shared/http/validate.middleware.js';
 
@@ -90,7 +90,7 @@ export interface UsersControllers {
 export function buildUsersRouter(c: UsersControllers): Router {
   const router = Router();
   // HR and Admin only. What each may do to WHICH account is decided in the use cases' policy.
-  router.use(authenticate, requireRole('ADMIN', 'HR'));
+  router.use(authenticate, requireSection('employees'));
   router.get('/', validate({ query: listUsersQuerySchema }), c.list);
   router.post('/', validate({ body: createUserBodySchema }), c.create);
   router.get('/:id', validate({ params: userIdParamsSchema }), c.get);

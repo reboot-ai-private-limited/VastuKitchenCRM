@@ -4,11 +4,13 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import type { RoleName } from '@vastu/contracts';
 import { NAV, NAV_GROUPS, isActive, navFor } from '@/lib/nav';
+import { useMyPermissions } from '@/lib/api/access';
 import { cn } from '@/lib/utils';
 
 export function SidebarNav({ role, onNavigate }: { role: RoleName; onNavigate?: () => void }) {
   const pathname = usePathname();
-  const items = navFor(role);
+  const perms = useMyPermissions();
+  const items = navFor(role, perms.data);
   return (
     <nav aria-label="Main" className="space-y-5 p-3">
       {NAV_GROUPS.map((group) => {

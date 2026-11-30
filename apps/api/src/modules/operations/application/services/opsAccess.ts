@@ -1,9 +1,5 @@
-import {
-  AFTER_CLEARANCE_ROLES,
-  OPS_STAGE_ROLE,
-  type OpsStageKey,
-  type RoleName,
-} from '@vastu/contracts';
+import { AFTER_CLEARANCE_ROLES, OPS_STAGE_ROLE, type OpsStageKey } from '@vastu/contracts';
+import { hidesMoney } from '@/shared/access/permissions.js';
 import { AppError } from '@/shared/errors/AppError.js';
 import type { OpsRecord } from '../../domain/ops.entity.js';
 import { stageOf } from '../../domain/ops.rules.js';
@@ -15,10 +11,11 @@ import type { ActorRef, ProjectBasics } from '../../domain/ports.js';
  * department table in contracts, so use cases never branch on role names themselves.
  */
 
-/** Roles that may see money: amounts, payment mode, even whether a customer has paid. */
-const PAYMENT_VISIBLE_TO: readonly RoleName[] = ['ADMIN', 'ACCOUNTS', 'SALES'];
-
-export const canSeePayment = (actor: ActorRef): boolean => PAYMENT_VISIBLE_TO.includes(actor.role);
+/**
+ * May see money: amounts, payment mode, even whether a customer has paid. The "Money" row of the
+ * roles & permissions matrix (Admin, Accounts and Sales by default).
+ */
+export const canSeePayment = (actor: ActorRef): boolean => !hidesMoney(actor.role);
 
 const isAdmin = (actor: ActorRef) => actor.role === 'ADMIN';
 const paid = (record: OpsRecord) => stageOf(record, 'PAYMENT').status === 'DONE';

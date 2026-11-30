@@ -1,11 +1,11 @@
-import { RoleGate } from '@/components/common/role-gate';
+import { SectionGate } from '@/components/common/section-gate';
 import { MyTodosView } from '@/components/todos/my-todos-view';
 
 /** "My assignments": everyone on staff except HR (matches the sidebar in lib/nav.ts). */
 export default function TodosPage() {
   return (
-    <RoleGate roles={['ADMIN', 'SALES', 'DESIGNER', 'TECHNICIAN', 'OFFICE']}>
+    <SectionGate section="todos">
       <MyTodosView />
-    </RoleGate>
+    </SectionGate>
   );
 }

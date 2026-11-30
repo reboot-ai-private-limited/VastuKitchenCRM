@@ -12,6 +12,7 @@ import { buildStocksContainer } from '@/modules/stocks/stocks.container.js';
 import { buildHrContainer } from '@/modules/hr/hr.container.js';
 import { buildDocsContainer } from '@/modules/docs/docs.container.js';
 import { buildTodosContainer } from '@/modules/todos/todos.container.js';
+import { buildAccessContainer } from '@/modules/access/access.container.js';
 import { buildOperationsContainer } from '@/modules/operations/operations.container.js';
 import { buildRemindersContainer } from '@/modules/reminders/reminders.container.js';
 import { createEventBus, type EventBus } from '@/shared/events/appEvents.js';
@@ -34,6 +35,7 @@ export interface AppContainers {
   stocks: ReturnType<typeof buildStocksContainer>;
   dashboard: ReturnType<typeof buildDashboardContainer>;
   operations: ReturnType<typeof buildOperationsContainer>;
+  access: ReturnType<typeof buildAccessContainer>;
   reminders: ReturnType<typeof buildRemindersContainer>;
   /** In-process bus; modules above subscribe to what modules below announce. */
   events: EventBus;
@@ -136,6 +138,7 @@ export function buildContainers(): AppContainers {
     stocks,
     dashboard,
     operations,
+    access: buildAccessContainer({ identity: identity.contract }),
     reminders,
     events,
   };

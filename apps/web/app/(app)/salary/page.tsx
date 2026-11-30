@@ -1,13 +1,13 @@
 import { Suspense } from 'react';
-import { RoleGate } from '@/components/common/role-gate';
+import { SectionGate } from '@/components/common/section-gate';
 import { SalaryView } from '@/components/hr/salary-view';
 
 export default function SalaryPage() {
   return (
-    <RoleGate roles={['ADMIN', 'HR']}>
+    <SectionGate section="salary">
       <Suspense>
         <SalaryView />
       </Suspense>
-    </RoleGate>
+    </SectionGate>
   );
 }

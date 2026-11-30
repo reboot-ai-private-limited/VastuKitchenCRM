@@ -2,7 +2,7 @@
 
 import { useSearchParams } from 'next/navigation';
 import { Suspense } from 'react';
-import { RoleGate } from '@/components/common/role-gate';
+import { SectionGate } from '@/components/common/section-gate';
 import { NewProposalScreen } from '@/components/proposals/proposal-screen';
 
 function Inner() {
@@ -11,10 +11,10 @@ function Inner() {
 
 export default function NewProposalPage() {
   return (
-    <RoleGate roles={['ADMIN', 'SALES']}>
+    <SectionGate section="proposals">
       <Suspense>
         <Inner />
       </Suspense>
-    </RoleGate>
+    </SectionGate>
   );
 }

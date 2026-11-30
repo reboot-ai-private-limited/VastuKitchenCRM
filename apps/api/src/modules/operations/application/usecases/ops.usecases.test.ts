@@ -379,3 +379,14 @@ describe('final estimate', () => {
     expect(status(dto, 'PRODUCTION_LISTS')).toBe('ACTIVE');
   });
 });
+
+describe('repair clearances', () => {
+  it('marks every paid job cleared (jobs paid before clearance was recorded)', async () => {
+    const { w, advance } = setup();
+    await advance('DISPATCH');
+    w.projects.cleared = [];
+    const { RepairClearancesUseCase } = await import('./ops.usecases.js');
+    expect(await new RepairClearancesUseCase(w.ctx).execute()).toBe(1);
+    expect(w.projects.cleared).toEqual(['p1']);
+  });
+});

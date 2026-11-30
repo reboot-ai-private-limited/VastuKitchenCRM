@@ -13,6 +13,7 @@ import {
   GetOperationsUseCase,
   ListOperationsUseCase,
   OpsContext,
+  RepairClearancesUseCase,
   RaiseRequirementUseCase,
   ResolveRequirementUseCase,
   SetForecastUseCase,
@@ -55,7 +56,10 @@ export function buildOperationsContainer(deps: OperationsDeps): OperationsContai
   const overdue = new AlertOverdueUseCase(ctx, today);
 
   return {
-    contract: { alertOverdue: () => overdue.execute() },
+    contract: {
+      alertOverdue: () => overdue.execute(),
+      repairClearances: () => new RepairClearancesUseCase(ctx).execute(),
+    },
     buildRouter: () =>
       buildOperationsRouter({
         list: c.makeList(new ListOperationsUseCase(ctx, today)),

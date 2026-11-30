@@ -19,9 +19,14 @@ async function start() {
   const jobs: IntervalJob[] = [];
   let ready: Promise<void> = Promise.resolve();
   const app = createApp({
-    onContainers: ({ reminders, access }) => {
+    onContainers: ({ reminders, access, operations }) => {
       // The Admin's roles & permissions matrix, before the first request is served.
       ready = access.load();
+      operations.contract
+        .repairClearances()
+        .catch((cause: unknown) =>
+          logger.error({ err: String(cause) }, 'could not repair payment clearances'),
+        );
       // Scheduled jobs run on ONE instance only (ENABLE_CRON); see docs/03-architecture/deployment.md.
       if (env.ENABLE_CRON) {
         jobs.push(

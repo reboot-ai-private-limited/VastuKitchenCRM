@@ -423,3 +423,22 @@ export class AlertOverdueUseCase {
     return sent;
   }
 }
+
+/**
+ * Jobs paid before projects recorded the clearance (or whose clearance write failed): mark them
+ * cleared, so their Dispatch / Installation people get in. Safe to run on every start: a project
+ * already cleared is left as it is.
+ */
+export class RepairClearancesUseCase {
+  constructor(private readonly c: OpsContext) {}
+
+  async execute(): Promise<number> {
+    let n = 0;
+    for (const record of await this.c.ops.listAll()) {
+      if (stageOf(record, 'PAYMENT').status !== 'DONE') continue;
+      await this.c.projects.markPaymentCleared(record.projectId);
+      n++;
+    }
+    return n;
+  }
+}

@@ -5,4 +5,6 @@ export interface OperationsPublicContract {
    * per stage per day. Returns how many alerts went out.
    */
   alertOverdue(): Promise<number>;
+  /** At start-up: lets Dispatch / Installation into every job whose payment is already done. */
+  repairClearances(): Promise<number>;
 }

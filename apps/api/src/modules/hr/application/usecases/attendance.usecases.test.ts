@@ -162,7 +162,13 @@ describe('attendance over a date range', () => {
     const r = await w.range.execute('2026-11-08', '2026-11-11');
     expect(r.workingDays).toBe(3); // Mon, Tue, Wed; the Sunday is off
     const ravi = r.items.find((i) => i.userId === ID.bio)!;
-    expect(ravi).toMatchObject({ present: 2, absent: 1, off: 1, missingOut: 1, workedMinutes: 540 });
+    expect(ravi).toMatchObject({
+      present: 2,
+      absent: 1,
+      off: 1,
+      missingOut: 1,
+      workedMinutes: 540,
+    });
     const anil = r.items.find((i) => i.userId === ID.gps)!;
     expect(anil).toMatchObject({ present: 0, absent: 3, off: 1, workedMinutes: 0 });
   });

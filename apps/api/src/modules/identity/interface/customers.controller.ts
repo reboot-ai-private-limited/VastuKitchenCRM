@@ -30,9 +30,7 @@ export function makeCreateInviteController(useCase: CreateCustomerInviteUseCase)
   });
 }
 
-export function makeGetCustomerPhonesController(
-  useCase: GetCustomerPhonesUseCase,
-): RequestHandler {
+export function makeGetCustomerPhonesController(useCase: GetCustomerPhonesUseCase): RequestHandler {
   return asyncHandler(async (req, res) => {
     sendSuccess(req, res, await useCase.execute(String(req.params['id'])), 'OK');
   });

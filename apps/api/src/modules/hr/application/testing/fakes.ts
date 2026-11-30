@@ -190,8 +190,15 @@ export class FakeStaff implements StaffDirectoryPort {
 
 export class FakeSettings implements HrSettingsPort {
   weeklyOffText = 'SUN';
+  byRole: Record<string, string | null> = {};
   async weeklyOff() {
     return this.weeklyOffText;
+  }
+  async roleWeeklyOff() {
+    return this.byRole;
+  }
+  async saveRoleWeeklyOff(byRole: Record<string, string | null>) {
+    this.byRole = byRole;
   }
 }
 
@@ -213,6 +220,10 @@ export const staff = (
   designation: 'Executive',
   attendanceType: 'GPS',
   fixedSalary: 25_000,
+  employmentType: 'SALARIED',
+  payBasis: null,
+  dailyRate: 0,
+  weeklyOff: null,
   active: true,
   ...over,
 });

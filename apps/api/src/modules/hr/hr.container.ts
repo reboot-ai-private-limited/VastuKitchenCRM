@@ -1,3 +1,6 @@
+import { asyncHandler } from '@/shared/http/asyncHandler.js';
+import { sendSuccess } from '@/shared/http/response.util.js';
+import { WeeklyOffRulesUseCases } from './application/usecases/weeklyOff.usecases.js';
 import type { Router } from 'express';
 import { env } from '@/config/env.js';
 import type { IdentityPublicContract } from '@/modules/identity/identity.public.js';
@@ -66,6 +69,7 @@ export function buildHrContainer(deps: HrDeps): HrContainer {
   const clock = createBusinessClock(env.BUSINESS_TIMEZONE);
 
   const board = new BoardUseCase(staff, attendance, settings, clock);
+  const weeklyOff = new WeeklyOffRulesUseCases(settings);
   return {
     contract: {
       async dayCounts(date) {
@@ -98,6 +102,12 @@ export function buildHrContainer(deps: HrDeps): HrContainer {
     },
     buildAttendanceRouter: () =>
       buildAttendanceRouter({
+        weeklyOffRules: asyncHandler(async (req, res) =>
+          sendSuccess(req, res, await weeklyOff.get(), 'OK'),
+        ),
+        saveWeeklyOffRules: asyncHandler(async (req, res) =>
+          sendSuccess(req, res, await weeklyOff.save(req.body.byRole), 'Weekly offs saved.'),
+        ),
         checkIn: c.makeCheckIn(new CheckInUseCase(staff, attendance, settings, clock)),
         checkOut: c.makeCheckOut(new CheckOutUseCase(staff, attendance, settings, clock)),
         myMonth: c.makeMyMonth(new MyMonthUseCase(staff, attendance, settings, clock)),

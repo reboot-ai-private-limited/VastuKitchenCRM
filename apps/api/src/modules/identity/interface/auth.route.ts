@@ -134,7 +134,10 @@ openApiRegistry.registerPath({
   description:
     'Always answers 200 with the same message, whether or not the number has an account. The code lasts 5 minutes; one every 30 seconds.',
   request: { body: { content: { 'application/json': { schema: otpRequestBodySchema } } } },
-  responses: { 200: okResponse('Acknowledged', z.object({})), 429: errorResponse('Too many requests') },
+  responses: {
+    200: okResponse('Acknowledged', z.object({})),
+    429: errorResponse('Too many requests'),
+  },
 });
 openApiRegistry.registerPath({
   method: 'post',
@@ -195,12 +198,7 @@ export function buildAuthRouter(c: AuthControllers): Router {
     otpByPhone,
     c.requestOtp,
   );
-  router.post(
-    '/otp/verify',
-    attemptsLimiter,
-    validate({ body: otpVerifyBodySchema }),
-    c.verifyOtp,
-  );
+  router.post('/otp/verify', attemptsLimiter, validate({ body: otpVerifyBodySchema }), c.verifyOtp);
   router.post('/refresh', c.refresh);
   router.post('/logout', c.logout);
   router.get('/me', authenticate, c.me);

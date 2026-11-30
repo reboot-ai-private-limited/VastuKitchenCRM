@@ -10,6 +10,10 @@ export interface UserDoc {
   designation: string | null;
   attendanceType: (typeof ATTENDANCE_TYPES)[number] | null;
   fixedSalary: number;
+  employmentType: 'SALARIED' | 'CONTRACTUAL';
+  payBasis: 'DAILY' | 'MONTHLY' | null;
+  dailyRate: number;
+  weeklyOff: string | null;
   passwordHash: string | null;
   active: boolean;
   createdAt: Date;
@@ -26,6 +30,10 @@ const schema = new Schema<UserDoc>(
     designation: { type: String, default: null },
     attendanceType: { type: String, enum: [...ATTENDANCE_TYPES, null], default: null },
     fixedSalary: { type: Number, default: 0, min: 0 },
+    employmentType: { type: String, enum: ['SALARIED', 'CONTRACTUAL'], default: 'SALARIED' },
+    payBasis: { type: String, enum: ['DAILY', 'MONTHLY', null], default: null },
+    dailyRate: { type: Number, default: 0, min: 0 },
+    weeklyOff: { type: String, default: null },
     passwordHash: { type: String, default: null },
     active: { type: Boolean, default: true },
   },

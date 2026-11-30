@@ -1,4 +1,4 @@
-import type { AttendanceType, RoleName } from '@vastu/contracts';
+import type { AttendanceType, EmploymentType, PayBasis, RoleName } from '@vastu/contracts';
 
 export interface User {
   id: string;
@@ -14,17 +14,38 @@ export interface User {
   designation: string | null;
   /** Null for customers. */
   attendanceType: AttendanceType | null;
-  /** Rupees per month. */
+  /** Rupees per month (salaried; or contractual on a fixed monthly amount). */
   fixedSalary: number;
+  employmentType: EmploymentType;
+  /** Contractual only: by the day or a fixed monthly amount. */
+  payBasis: PayBasis | null;
+  /** Rupees per day present (contractual, daily). */
+  dailyRate: number;
+  /** Own weekly-off rule, or null for their role's / the company's. */
+  weeklyOff: string | null;
   /** Null means this person cannot log in (e.g. floor staff tracked by biometric only). */
   passwordHash: string | null;
   active: boolean;
   createdAt: Date;
 }
 
-export type NewUser = Omit<User, 'id' | 'createdAt' | 'additionalPhones' | 'isLead'> & {
+export type NewUser = Omit<
+  User,
+  | 'id'
+  | 'createdAt'
+  | 'additionalPhones'
+  | 'isLead'
+  | 'employmentType'
+  | 'payBasis'
+  | 'dailyRate'
+  | 'weeklyOff'
+> & {
   additionalPhones?: string[];
   isLead?: boolean;
+  employmentType?: EmploymentType;
+  payBasis?: PayBasis | null;
+  dailyRate?: number;
+  weeklyOff?: string | null;
 };
 
 /** A staff member as HR needs them: how they are tracked and what they are paid. */
@@ -38,6 +59,10 @@ export interface StaffMember {
   attendanceType: AttendanceType | null;
   /** Rupees per month. */
   fixedSalary: number;
+  employmentType: EmploymentType;
+  payBasis: PayBasis | null;
+  dailyRate: number;
+  weeklyOff: string | null;
   active: boolean;
 }
 

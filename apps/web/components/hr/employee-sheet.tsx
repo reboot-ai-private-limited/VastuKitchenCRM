@@ -42,6 +42,10 @@ interface Form {
   designation: string;
   attendanceType: AttendanceType | '';
   salary: string;
+  employmentType: 'SALARIED' | 'CONTRACTUAL';
+  payBasis: 'DAILY' | 'MONTHLY';
+  dailyRate: string;
+  weeklyOff: string;
   createLogin: boolean;
   password: string;
 }
@@ -54,6 +58,10 @@ const blank = (): Form => ({
   designation: '',
   attendanceType: '',
   salary: '',
+  employmentType: 'SALARIED',
+  payBasis: 'DAILY',
+  dailyRate: '',
+  weeklyOff: '',
   createLogin: true,
   password: '',
 });
@@ -65,6 +73,10 @@ const fromUser = (u: UserDto): Form => ({
   designation: u.designation ?? '',
   attendanceType: u.attendanceType ?? '',
   salary: u.fixedSalary !== undefined ? String(u.fixedSalary) : '',
+  employmentType: u.employmentType,
+  payBasis: u.payBasis ?? 'DAILY',
+  dailyRate: u.dailyRate ? String(u.dailyRate) : '',
+  weeklyOff: u.weeklyOff ?? '',
   createLogin: false,
   password: '',
 });
@@ -117,6 +129,8 @@ export function EmployeeSheet({
     setBanner(null);
     const salary = parseRupees(form.salary, { allowEmpty: true });
     if (!salary.ok) return setErrors({ fixedSalary: salary.error });
+    const rate = parseRupees(form.dailyRate, { allowEmpty: true });
+    if (!rate.ok) return setErrors({ dailyRate: rate.error });
     const onError = (err: unknown) => {
       if (err instanceof ApiError && err.status === 409)
         setErrors({ phone: 'An account with this phone number already exists.' });
@@ -138,6 +152,13 @@ export function EmployeeSheet({
         next['attendanceType'] = form.attendanceType;
       if (user.fixedSalary !== undefined && salary.value !== user.fixedSalary)
         next['fixedSalary'] = salary.value;
+      if (form.employmentType !== user.employmentType) next['employmentType'] = form.employmentType;
+      if (form.employmentType === 'CONTRACTUAL' && form.payBasis !== (user.payBasis ?? 'DAILY'))
+        next['payBasis'] = form.payBasis;
+      if (user.dailyRate !== undefined && rate.value !== user.dailyRate)
+        next['dailyRate'] = rate.value;
+      if ((form.weeklyOff.trim() || null) !== user.weeklyOff)
+        next['weeklyOff'] = form.weeklyOff.trim() || null;
       if (form.name.trim() === '') return setErrors({ name: FRIENDLY['name']! });
       if (Object.keys(next).length === 0) return onOpenChange(false);
       setErrors({});
@@ -158,6 +179,10 @@ export function EmployeeSheet({
       designation: form.designation || undefined,
       attendanceType: form.attendanceType || undefined,
       fixedSalary: salary.value,
+      employmentType: form.employmentType,
+      payBasis: form.employmentType === 'CONTRACTUAL' ? form.payBasis : null,
+      dailyRate: rate.value,
+      weeklyOff: form.weeklyOff.trim() || null,
       ...(form.createLogin && form.password ? { password: form.password } : {}),
     });
     if (!parsed.success) {
@@ -323,19 +348,81 @@ export function EmployeeSheet({
               </p>
             </div>
             {(!editing || user.fixedSalary !== undefined) && (
-              <div>
-                <Label htmlFor="emp-salary">Fixed monthly salary (₹)</Label>
-                <Input
-                  id="emp-salary"
-                  inputMode="numeric"
-                  placeholder="0"
-                  value={form.salary}
-                  aria-invalid={!!errors['fixedSalary']}
-                  onChange={(e) => set('salary', e.target.value)}
-                />
-                {err('fixedSalary')}
+              <div className="space-y-3 rounded-lg border p-3">
+                <div>
+                  <p className="mb-1.5 text-sm font-medium">Employment</p>
+                  <Segmented
+                    label="Employment"
+                    value={form.employmentType}
+                    options={[
+                      ['SALARIED', 'Salaried'],
+                      ['CONTRACTUAL', 'Contractual'],
+                    ]}
+                    onChange={(v) => set('employmentType', v)}
+                  />
+                </div>
+                {form.employmentType === 'CONTRACTUAL' && (
+                  <div>
+                    <p className="mb-1.5 text-sm font-medium">Paid</p>
+                    <Segmented
+                      label="Pay basis"
+                      value={form.payBasis}
+                      options={[
+                        ['DAILY', 'By the day'],
+                        ['MONTHLY', 'Fixed per month'],
+                      ]}
+                      onChange={(v) => set('payBasis', v)}
+                    />
+                  </div>
+                )}
+                {form.employmentType === 'CONTRACTUAL' && form.payBasis === 'DAILY' ? (
+                  <div>
+                    <Label htmlFor="emp-rate">Daily rate (₹ per day present)</Label>
+                    <Input
+                      id="emp-rate"
+                      inputMode="numeric"
+                      placeholder="0"
+                      value={form.dailyRate}
+                      aria-invalid={!!errors['dailyRate']}
+                      onChange={(e) => set('dailyRate', e.target.value)}
+                    />
+                    {err('dailyRate')}
+                  </div>
+                ) : (
+                  <div>
+                    <Label htmlFor="emp-salary">
+                      {form.employmentType === 'CONTRACTUAL'
+                        ? 'Fixed amount per month (₹, whatever the attendance)'
+                        : 'Monthly salary (₹, prorated by days present)'}
+                    </Label>
+                    <Input
+                      id="emp-salary"
+                      inputMode="numeric"
+                      placeholder="0"
+                      value={form.salary}
+                      aria-invalid={!!errors['fixedSalary']}
+                      onChange={(e) => set('salary', e.target.value)}
+                    />
+                    {err('fixedSalary')}
+                  </div>
+                )}
               </div>
             )}
+            <div>
+              <Label htmlFor="emp-off">Weekly off (optional)</Label>
+              <Input
+                id="emp-off"
+                placeholder="Leave empty for the role / company rule"
+                value={form.weeklyOff}
+                aria-invalid={!!errors['weeklyOff']}
+                onChange={(e) => set('weeklyOff', e.target.value)}
+              />
+              {err('weeklyOff')}
+              <p className="text-muted-foreground mt-1 text-xs">
+                Only if this person’s day off differs. Examples: SUN, MON, SAT:1,3 (1st and 3rd
+                Saturday), SUN; SAT:2,4.
+              </p>
+            </div>
             {!editing && (
               <div className="space-y-3 rounded-lg border p-3">
                 <div className="flex items-center gap-2">
@@ -382,5 +469,42 @@ export function EmployeeSheet({
         </form>
       </SheetContent>
     </Sheet>
+  );
+}
+
+function Segmented<T extends string>({
+  label,
+  value,
+  options,
+  onChange,
+}: {
+  label: string;
+  value: T;
+  options: Array<[T, string]>;
+  onChange: (v: T) => void;
+}) {
+  return (
+    <div
+      role="radiogroup"
+      aria-label={label}
+      className="bg-secondary inline-flex rounded-lg p-0.5 text-sm"
+    >
+      {options.map(([v, text]) => (
+        <button
+          key={v}
+          type="button"
+          role="radio"
+          aria-checked={value === v}
+          onClick={() => onChange(v)}
+          className={
+            value === v
+              ? 'bg-card shadow-card rounded-md px-3 py-1 font-medium'
+              : 'text-muted-foreground hover:text-foreground rounded-md px-3 py-1 font-medium'
+          }
+        >
+          {text}
+        </button>
+      ))}
+    </div>
   );
 }

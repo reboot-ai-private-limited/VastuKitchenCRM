@@ -41,6 +41,10 @@ const body = (over: Partial<CreateUserBodyDto> = {}): CreateUserBodyDto => ({
   attendanceType: 'BIOMETRIC',
   fixedSalary: 15000,
   isLead: false,
+  employmentType: 'SALARIED' as const,
+  payBasis: null,
+  dailyRate: 0,
+  weeklyOff: null,
   ...over,
 });
 

@@ -13,7 +13,12 @@ export function toUserDto(user: User, viewerRole: RoleName): UserDto {
     isLead: user.isLead,
     designation: user.designation,
     attendanceType: user.attendanceType,
-    ...(SALARY_VISIBLE_TO.includes(viewerRole) ? { fixedSalary: user.fixedSalary } : {}),
+    ...(SALARY_VISIBLE_TO.includes(viewerRole)
+      ? { fixedSalary: user.fixedSalary, dailyRate: user.dailyRate }
+      : {}),
+    employmentType: user.employmentType,
+    payBasis: user.payBasis,
+    weeklyOff: user.weeklyOff,
     active: user.active,
     canLogin: user.passwordHash !== null,
     createdAt: user.createdAt.toISOString(),

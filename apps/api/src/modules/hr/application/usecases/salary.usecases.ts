@@ -8,7 +8,7 @@ import type {
   SalaryRepositoryPort,
   StaffDirectoryPort,
 } from '../../domain/ports.js';
-import { computePayable, loadCalendar } from '../services/attendanceCalendar.js';
+import { computePayable, loadCalendars, payBasisOf } from '../services/attendanceCalendar.js';
 import type { BusinessClock } from '../services/clock.js';
 
 export function toSheet(month: string, rows: SalaryRow[]): SalarySheetDto {
@@ -28,6 +28,9 @@ export function toSheet(month: string, rows: SalaryRow[]): SalarySheetDto {
       name: r.name,
       designation: r.designation,
       fixedSalary: r.fixedSalary,
+      basis: r.basis,
+      dailyRate: r.dailyRate,
+      weeklyOff: r.weeklyOff,
       presentDays: r.presentDays,
       workingDays: r.workingDays,
       computedPayable: r.computedPayable,
@@ -69,8 +72,7 @@ export class GenerateSalarySheetUseCase {
     const existing = await this.salary.listMonth(month);
     if (existing.some((r) => r.finalizedAt)) throw AppError.conflict('This month is finalized.');
 
-    const calendar = await loadCalendar(this.settings);
-    const workingDays = workingDatesOf(month, calendar.rules).length;
+    const calendars = await loadCalendars(this.settings);
     const present = new Map<string, number>();
     for (const r of await this.attendance.forMonth(month))
       present.set(r.userId, (present.get(r.userId) ?? 0) + 1);
@@ -81,16 +83,22 @@ export class GenerateSalarySheetUseCase {
     );
     await this.salary.upsertGenerated(
       people.map((p) => {
+        // Each person's own working days: their weekly off may differ (role or personal rule).
+        const calendar = calendars.of(p);
+        const workingDays = workingDatesOf(month, calendar.rules).length;
         const presentDays = present.get(p.id) ?? 0;
+        const basis = payBasisOf(p);
         return {
           month,
           userId: p.id,
           name: p.name,
           designation: p.designation,
           fixedSalary: p.fixedSalary,
+          basis,
+          dailyRate: basis === 'DAILY' ? p.dailyRate : null,
           presentDays,
           workingDays,
-          computedPayable: computePayable(p.fixedSalary, presentDays, workingDays),
+          computedPayable: computePayable(p, presentDays, workingDays),
           weeklyOff: calendar.text,
         };
       }),

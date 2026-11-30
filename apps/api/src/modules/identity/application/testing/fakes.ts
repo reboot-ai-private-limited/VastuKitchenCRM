@@ -37,6 +37,10 @@ export class FakeUsers implements UserRepositoryPort {
     const created: User = {
       ...user,
       isLead: user.isLead ?? false,
+      employmentType: user.employmentType ?? 'SALARIED',
+      payBasis: user.payBasis ?? null,
+      dailyRate: user.dailyRate ?? 0,
+      weeklyOff: user.weeklyOff ?? null,
       additionalPhones: user.additionalPhones ?? [],
       id: `u${++this.seq}`,
       createdAt: new Date(),

@@ -151,6 +151,12 @@ export const salaryRowSchema = z.object({
   name: z.string(),
   designation: z.string().nullable(),
   fixedSalary: z.number(),
+  /** How this row was worked out: salaried (prorated), contractual daily or monthly. */
+  basis: z.enum(['SALARIED', 'DAILY', 'MONTHLY']),
+  /** Contractual, daily: the rate used. */
+  dailyRate: z.number().nullable(),
+  /** The weekly-off rule this person's working days were counted with. */
+  weeklyOff: z.string().nullable(),
   presentDays: z.number().int(),
   workingDays: z.number().int(),
   /** fixedSalary × min(present, working) / working, to the rupee. */
@@ -208,3 +214,22 @@ export const targetsSheetSchema = z.object({
   rows: z.array(targetRowSchema),
 });
 export type TargetsSheetDto = z.infer<typeof targetsSheetSchema>;
+
+/* ── weekly off per role ─────────────────────────────────────────────────── */
+
+/**
+ * Who has which day off: a person's own rule, else their role's, else the company's (Settings →
+ * Weekly off). Role rules are optional.
+ */
+export const weeklyOffRulesSchema = z.object({
+  /** The company default (edited in Settings). */
+  company: z.string(),
+  /** Role overrides; null = the company default. */
+  byRole: z.record(z.string(), z.string().nullable()),
+});
+export type WeeklyOffRulesDto = z.infer<typeof weeklyOffRulesSchema>;
+
+export const saveWeeklyOffRulesBodySchema = z.object({
+  byRole: z.record(z.string(), z.string().trim().min(3).max(60).nullable()),
+});
+export type SaveWeeklyOffRulesBodyDto = z.infer<typeof saveWeeklyOffRulesBodySchema>;

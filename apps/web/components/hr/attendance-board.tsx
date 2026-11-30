@@ -16,6 +16,7 @@ import { toast } from 'sonner';
 import { EmptyState } from '@/components/common/empty-state';
 import { ErrorState } from '@/components/common/error-state';
 import { PageBody, PageHeader } from '@/components/common/page-header';
+import { WeeklyOffButton } from './weekly-off-dialog';
 import { StatusBadge } from '@/components/common/status-badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -69,27 +70,30 @@ export function AttendanceBoard({ date }: { date: string }) {
           data ? formatDay(data.date) + (data.date === today ? ' (today)' : '') : undefined
         }
         actions={
-          DEMO && (
-            <Button
-              variant="outline"
-              disabled={simulate.isPending}
-              title="Fills the last 14 days with believable attendance. Never overwrites an existing day."
-              onClick={() =>
-                simulate.mutate(14, {
-                  onSuccess: (r) =>
-                    toast.success(
-                      `Demo attendance: ${r.created} added, ${r.skipped} already there`,
-                    ),
-                  onError: (e) =>
-                    toast.error(
-                      e instanceof ApiError ? e.message : 'Couldn’t generate demo attendance.',
-                    ),
-                })
-              }
-            >
-              {simulate.isPending ? 'Generating…' : 'Generate demo attendance'}
-            </Button>
-          )
+          <>
+            <WeeklyOffButton />
+            {DEMO && (
+              <Button
+                variant="outline"
+                disabled={simulate.isPending}
+                title="Fills the last 14 days with believable attendance. Never overwrites an existing day."
+                onClick={() =>
+                  simulate.mutate(14, {
+                    onSuccess: (r) =>
+                      toast.success(
+                        `Demo attendance: ${r.created} added, ${r.skipped} already there`,
+                      ),
+                    onError: (e) =>
+                      toast.error(
+                        e instanceof ApiError ? e.message : 'Couldn’t generate demo attendance.',
+                      ),
+                  })
+                }
+              >
+                {simulate.isPending ? 'Generating…' : 'Generate demo attendance'}
+              </Button>
+            )}
+          </>
         }
       />
 

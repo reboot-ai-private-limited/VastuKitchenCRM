@@ -218,3 +218,36 @@ describe('CSV export', () => {
     await expect(w.exportCsv.execute(MONTH)).rejects.toMatchObject({ statusCode: 404 });
   });
 });
+
+describe('salaried or contractual; weekly off per role and per person', () => {
+  it('contractual by the day: rate × days present; by the month: the fixed amount', async () => {
+    const w = world();
+    const rita = w.directory.rows.find((r) => r.id === ID.bio)!;
+    Object.assign(rita, { employmentType: 'CONTRACTUAL', payBasis: 'DAILY', dailyRate: 900 });
+    const bimal = w.directory.rows.find((r) => r.id === ID.bio2)!;
+    Object.assign(bimal, {
+      employmentType: 'CONTRACTUAL',
+      payBasis: 'MONTHLY',
+      fixedSalary: 15000,
+    });
+    await present(w, ID.bio, 8);
+    await present(w, ID.bio2, 2);
+    const sheet = await w.generate.execute(MONTH);
+    const row = (id: string) => sheet.rows.find((r) => r.userId === id)!;
+    expect(row(ID.bio)).toMatchObject({ basis: 'DAILY', dailyRate: 900, computedPayable: 7200 });
+    expect(row(ID.bio2)).toMatchObject({ basis: 'MONTHLY', computedPayable: 15000 });
+    expect(row(ID.gps)).toMatchObject({ basis: 'SALARIED' });
+  });
+
+  it('working days follow the person’s own rule, else their role’s, else the company’s', async () => {
+    const w = world();
+    w.settings.byRole = { OFFICE: 'SUN; SAT' }; // the office also takes Saturdays off
+    const bimal = w.directory.rows.find((r) => r.id === ID.bio2)!;
+    bimal.weeklyOff = 'MON'; // but Bimal is off on Mondays only
+    const sheet = await w.generate.execute(MONTH);
+    const row = (id: string) => sheet.rows.find((r) => r.userId === id)!;
+    expect(row(ID.gps)).toMatchObject({ workingDays: 25, weeklyOff: 'SUN' }); // company
+    expect(row(ID.bio)).toMatchObject({ workingDays: 21, weeklyOff: 'SUN; SAT' }); // role
+    expect(row(ID.bio2)).toMatchObject({ workingDays: 25, weeklyOff: 'MON' }); // own
+  });
+});

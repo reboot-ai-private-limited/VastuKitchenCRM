@@ -31,6 +31,10 @@ export const staff = (
 ): StaffMember => ({
   role: 'SALES',
   isLead: false,
+  employmentType: 'SALARIED',
+  payBasis: null,
+  dailyRate: 0,
+  weeklyOff: null,
   designation: 'Executive',
   attendanceType: 'GPS',
   fixedSalary: 20_000,

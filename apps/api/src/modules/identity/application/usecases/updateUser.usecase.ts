@@ -6,6 +6,7 @@ import type { User } from '../../domain/user.entity.js';
 import type { UserRepositoryPort } from '../../domain/user.repository.port.js';
 import { canAssignRole, canManageUser, canSetLead } from '../../domain/userManagement.policy.js';
 import { managerOf, type ActingUser } from '../services/manager.js';
+import { checkWeeklyOff } from '../services/weeklyOffRule.js';
 
 export class UpdateUserUseCase {
   constructor(
@@ -44,6 +45,14 @@ export class UpdateUserUseCase {
     if (input.isLead !== undefined) patch.isLead = input.isLead;
     if (input.attendanceType !== undefined) patch.attendanceType = input.attendanceType;
     if (input.fixedSalary !== undefined) patch.fixedSalary = input.fixedSalary;
+    if (input.employmentType !== undefined) {
+      patch.employmentType = input.employmentType;
+      if (input.employmentType === 'SALARIED') patch.payBasis = null;
+      else if (input.payBasis === undefined && target.payBasis === null) patch.payBasis = 'DAILY';
+    }
+    if (input.payBasis !== undefined) patch.payBasis = input.payBasis;
+    if (input.dailyRate !== undefined) patch.dailyRate = input.dailyRate;
+    if (input.weeklyOff !== undefined) patch.weeklyOff = checkWeeklyOff(input.weeklyOff);
     if (input.active !== undefined) patch.active = input.active;
 
     if (input.designation !== undefined) {

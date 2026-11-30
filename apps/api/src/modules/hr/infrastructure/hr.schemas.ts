@@ -53,6 +53,8 @@ export interface SalaryDoc {
   name: string;
   designation: string | null;
   fixedSalary: number;
+  basis: 'SALARIED' | 'DAILY' | 'MONTHLY' | null;
+  dailyRate: number | null;
   presentDays: number;
   workingDays: number;
   computedPayable: number;
@@ -72,6 +74,8 @@ const salarySchema = new Schema<SalaryDoc>(
     name: { type: String, required: true },
     designation: { type: String, default: null },
     fixedSalary: { type: Number, required: true },
+    basis: { type: String, enum: ['SALARIED', 'DAILY', 'MONTHLY'], default: 'SALARIED' },
+    dailyRate: { type: Number, default: null },
     presentDays: { type: Number, required: true },
     workingDays: { type: Number, required: true },
     computedPayable: { type: Number, required: true },

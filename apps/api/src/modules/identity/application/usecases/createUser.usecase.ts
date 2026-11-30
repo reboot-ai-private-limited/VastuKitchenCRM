@@ -6,6 +6,7 @@ import type { User } from '../../domain/user.entity.js';
 import type { UserRepositoryPort } from '../../domain/user.repository.port.js';
 import { canAssignRole, canSetLead } from '../../domain/userManagement.policy.js';
 import { managerOf, type ActingUser } from '../services/manager.js';
+import { checkWeeklyOff } from '../services/weeklyOffRule.js';
 
 export class CreateUserUseCase {
   constructor(
@@ -42,6 +43,10 @@ export class CreateUserUseCase {
       designation: designation.name,
       attendanceType: input.attendanceType,
       fixedSalary: input.fixedSalary,
+      employmentType: input.employmentType,
+      payBasis: input.employmentType === 'CONTRACTUAL' ? (input.payBasis ?? 'DAILY') : null,
+      dailyRate: input.dailyRate,
+      weeklyOff: checkWeeklyOff(input.weeklyOff),
       passwordHash: input.password ? await this.hasher.hash(input.password) : null,
       active: true,
     });

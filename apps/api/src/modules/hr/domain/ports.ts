@@ -1,4 +1,11 @@
-import type { AttendanceMethod, AttendanceType, LocationDto, RoleName } from '@vastu/contracts';
+import type {
+  AttendanceMethod,
+  AttendanceType,
+  LocationDto,
+  RoleName,
+  EmploymentType,
+  PayBasis,
+} from '@vastu/contracts';
 import type {
   AttendanceRecord,
   GeneratedRow,
@@ -77,6 +84,11 @@ export interface StaffRecord {
   designation: string | null;
   attendanceType: AttendanceType | null;
   fixedSalary: number;
+  employmentType: EmploymentType;
+  payBasis: PayBasis | null;
+  dailyRate: number;
+  /** Own weekly-off rule, or null. */
+  weeklyOff: string | null;
   active: boolean;
 }
 
@@ -86,6 +98,9 @@ export interface StaffDirectoryPort {
 }
 
 export interface HrSettingsPort {
-  /** The weekly-off rule text, e.g. `SUN; SAT:1,3` (Admin-editable). */
+  /** The company weekly-off rule text, e.g. `SUN; SAT:1,3` (Admin-editable in Settings). */
   weeklyOff(): Promise<string>;
+  /** Weekly-off rules per role (absent / null = the company's). */
+  roleWeeklyOff(): Promise<Record<string, string | null>>;
+  saveRoleWeeklyOff(byRole: Record<string, string | null>): Promise<void>;
 }

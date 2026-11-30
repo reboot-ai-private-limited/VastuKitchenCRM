@@ -18,6 +18,7 @@ import type {
   UpdateSalaryBodyDto,
   UpdateUserBodyDto,
   UserDto,
+  WeeklyOffRulesDto,
 } from '@vastu/contracts';
 import type { EmployeeFilters } from '@/lib/hr';
 import { api, apiBlob } from './client';
@@ -246,5 +247,26 @@ export function useSetTarget(month: string, userId: string) {
     mutationFn: (body: SetTargetBodyDto) =>
       api<TargetsSheetDto>(`/targets/${month}/users/${userId}`, { method: 'PUT', body }),
     onSuccess: refresh,
+  });
+}
+
+/** Weekly off per role (Admin/HR); the company default is in Settings. */
+export const useWeeklyOffRules = (enabled: boolean) =>
+  useQuery({
+    queryKey: ['hr', 'weekly-off-rules'],
+    queryFn: ({ signal }) => api<WeeklyOffRulesDto>('/attendance/weekly-off-rules', { signal }),
+    enabled,
+  });
+
+export function useSaveWeeklyOffRules() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (byRole: Record<string, string | null>) =>
+      api<WeeklyOffRulesDto>('/attendance/weekly-off-rules', { method: 'PUT', body: { byRole } }),
+    onSuccess: (data) => {
+      qc.setQueryData(['hr', 'weekly-off-rules'], data);
+      void qc.invalidateQueries({ queryKey: ['attendance'] });
+      void qc.invalidateQueries({ queryKey: ['salary'] });
+    },
   });
 }

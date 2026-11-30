@@ -16,6 +16,19 @@ export const ATTENDANCE_TYPES = ['GPS', 'BIOMETRIC'] as const;
 export const attendanceTypeSchema = z.enum(ATTENDANCE_TYPES);
 export type AttendanceType = z.infer<typeof attendanceTypeSchema>;
 
+/** Salaried: monthly salary, prorated by days present. Contractual: paid by `payBasis`. */
+export const EMPLOYMENT_TYPES = ['SALARIED', 'CONTRACTUAL'] as const;
+export const employmentTypeSchema = z.enum(EMPLOYMENT_TYPES);
+export type EmploymentType = z.infer<typeof employmentTypeSchema>;
+
+/** Contractual pay: a daily rate × days present, or a fixed amount per month whatever the attendance. */
+export const PAY_BASES = ['DAILY', 'MONTHLY'] as const;
+export const payBasisSchema = z.enum(PAY_BASES);
+export type PayBasis = z.infer<typeof payBasisSchema>;
+
+/** A weekly-off rule: `SUN`, `SAT:1,3`, `SUN; SAT:1,3` (checked by the API). */
+export const weeklyOffRuleSchema = z.string().trim().min(3).max(60);
+
 /** Roles an account can have through the staff endpoints (customers are created separately). */
 export const STAFF_ROLES = [
   'ADMIN',
@@ -97,6 +110,13 @@ export const userSchema = z.object({
   attendanceType: attendanceTypeSchema.nullable(),
   /** Rupees. Present only for ADMIN and HR; omitted for everyone else. */
   fixedSalary: z.number().optional(),
+  employmentType: employmentTypeSchema,
+  /** Contractual only. */
+  payBasis: payBasisSchema.nullable(),
+  /** Rupees per day (contractual, daily). Present only for ADMIN and HR. */
+  dailyRate: z.number().optional(),
+  /** This person's own weekly off, or null for their role's / the company's. */
+  weeklyOff: z.string().nullable(),
   active: z.boolean(),
   /** False for staff tracked only by biometric: they cannot log in. */
   canLogin: z.boolean(),
@@ -116,6 +136,10 @@ export const createUserBodySchema = z.object({
   designation: z.string().trim().min(1),
   attendanceType: attendanceTypeSchema,
   fixedSalary: z.number().min(0).default(0),
+  employmentType: employmentTypeSchema.default('SALARIED'),
+  payBasis: payBasisSchema.nullable().default(null),
+  dailyRate: z.number().int().min(0).default(0),
+  weeklyOff: weeklyOffRuleSchema.nullable().default(null),
   /** Omit for a user who needs no app login. */
   password: passwordSchema.optional(),
 });
@@ -129,6 +153,10 @@ export const updateUserBodySchema = z
     designation: z.string().trim().min(1),
     attendanceType: attendanceTypeSchema,
     fixedSalary: z.number().min(0),
+    employmentType: employmentTypeSchema,
+    payBasis: payBasisSchema.nullable(),
+    dailyRate: z.number().int().min(0),
+    weeklyOff: weeklyOffRuleSchema.nullable(),
     active: z.boolean(),
   })
   .partial()

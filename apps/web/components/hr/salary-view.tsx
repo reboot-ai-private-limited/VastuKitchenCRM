@@ -216,7 +216,7 @@ function Sheet({
       <TableHeader>
         <TableRow>
           <TableHead>Person</TableHead>
-          <TableHead className="text-right">Fixed</TableHead>
+          <TableHead className="text-right">Pay basis</TableHead>
           <TableHead className="text-right">Present</TableHead>
           <TableHead className="hidden text-right md:table-cell">Computed</TableHead>
           <TableHead className="text-right">Payable</TableHead>
@@ -231,9 +231,26 @@ function Sheet({
           <TableRow key={r.userId}>
             <TableCell>
               <span className="font-semibold">{r.name}</span>
-              <span className="text-muted-foreground block text-xs">{r.designation ?? '—'}</span>
+              <span className="text-muted-foreground block text-xs">
+                {r.designation ?? '—'}
+                {r.weeklyOff && sheet.weeklyOff !== r.weeklyOff ? ` · off ${r.weeklyOff}` : ''}
+              </span>
             </TableCell>
-            <TableCell className="tabular text-right">{formatINR(r.fixedSalary)}</TableCell>
+            <TableCell className="tabular text-right">
+              {r.basis === 'DAILY' ? (
+                <>
+                  {formatINR(r.dailyRate ?? 0)}
+                  <span className="text-muted-foreground block text-xs">per day · contract</span>
+                </>
+              ) : (
+                <>
+                  {formatINR(r.fixedSalary)}
+                  <span className="text-muted-foreground block text-xs">
+                    {r.basis === 'MONTHLY' ? 'fixed month · contract' : 'monthly · salaried'}
+                  </span>
+                </>
+              )}
+            </TableCell>
             <TableCell className="tabular text-right">{presentOverWorking(r)}</TableCell>
             <TableCell className="tabular text-muted-foreground hidden text-right md:table-cell">
               {formatINR(r.computedPayable)}

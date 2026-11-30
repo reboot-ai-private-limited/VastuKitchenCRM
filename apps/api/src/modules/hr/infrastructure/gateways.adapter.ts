@@ -1,3 +1,4 @@
+import { WeeklyOffRulesModel } from './weeklyOffRules.schema.js';
 import type { IdentityPublicContract } from '@/modules/identity/identity.public.js';
 import type { SettingsPublicContract } from '@/modules/settings/settings.public.js';
 import type { HrSettingsPort, StaffDirectoryPort, StaffRecord } from '../domain/ports.js';
@@ -17,5 +18,13 @@ export class SettingsGateway implements HrSettingsPort {
 
   weeklyOff(): Promise<string> {
     return this.settings.get('hr.weeklyOff');
+  }
+
+  async roleWeeklyOff(): Promise<Record<string, string | null>> {
+    return (await WeeklyOffRulesModel.findOne({ key: 'roles' }).lean())?.byRole ?? {};
+  }
+
+  async saveRoleWeeklyOff(byRole: Record<string, string | null>): Promise<void> {
+    await WeeklyOffRulesModel.updateOne({ key: 'roles' }, { $set: { byRole } }, { upsert: true });
   }
 }

@@ -62,7 +62,10 @@ export class VerifyOtpUseCase {
     private readonly now: () => Date = () => new Date(),
   ) {}
 
-  async execute(input: { phone: string; code: string }, client: ClientKind): Promise<IssuedSession> {
+  async execute(
+    input: { phone: string; code: string },
+    client: ClientKind,
+  ): Promise<IssuedSession> {
     const user = await this.users.findByPhone(input.phone);
     if (!user || !user.active) throw invalid();
 

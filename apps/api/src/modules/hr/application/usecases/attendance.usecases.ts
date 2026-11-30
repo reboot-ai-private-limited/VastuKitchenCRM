@@ -16,7 +16,7 @@ import type {
   StaffDirectoryPort,
   StaffRecord,
 } from '../../domain/ports.js';
-import { dayView, loadCalendar } from '../services/attendanceCalendar.js';
+import { dayView, loadCalendars } from '../services/attendanceCalendar.js';
 import type { BusinessClock } from '../services/clock.js';
 
 export interface Viewer {
@@ -41,7 +41,7 @@ export async function buildMonth(
   settings: HrSettingsPort,
   clock: BusinessClock,
 ): Promise<AttendanceMonthDto> {
-  const calendar = await loadCalendar(settings);
+  const calendar = (await loadCalendars(settings)).of(member);
   const today = clock.dateOf(clock.now());
   const byDate = new Map(records.map((r) => [r.date, r]));
   const days = datesOfMonth(month).map((d) => dayView(d, byDate.get(d), calendar, today));
@@ -82,7 +82,7 @@ export class CheckInUseCase {
       inLocation: input.location ?? null,
       outLocation: null,
     });
-    return dayView(date, record, await loadCalendar(this.settings), date);
+    return dayView(date, record, (await loadCalendars(this.settings)).of(me), date);
   }
 }
 
@@ -100,7 +100,7 @@ export class CheckOutUseCase {
     const date = this.clock.dateOf(now);
     const record = await this.attendance.checkOut(me.id, date, now, input.location ?? null);
     if (!record) throw AppError.conflict('Check in first.');
-    return dayView(date, record, await loadCalendar(this.settings), date);
+    return dayView(date, record, (await loadCalendars(this.settings)).of(me), date);
   }
 }
 
@@ -171,7 +171,8 @@ export class BoardUseCase {
   async execute(date?: string): Promise<BoardDto> {
     const today = this.clock.dateOf(this.clock.now());
     const day = date ?? today;
-    const calendar = await loadCalendar(this.settings);
+    const calendars = await loadCalendars(this.settings);
+    const calendar = calendars.company;
     const records = new Map((await this.attendance.forDate(day)).map((r) => [r.userId, r]));
     const people = (await this.staff.all()).filter((s) => s.active && s.attendanceType !== null);
     const items = people.map((p) => ({
@@ -179,7 +180,7 @@ export class BoardUseCase {
       name: p.name,
       designation: p.designation,
       attendanceType: p.attendanceType!,
-      day: dayView(day, records.get(p.id), calendar, today),
+      day: dayView(day, records.get(p.id), calendars.of(p), today),
     }));
     return {
       date: day,
@@ -205,7 +206,8 @@ export class RangeUseCase {
 
   async execute(from: string, to: string): Promise<RangeDto> {
     const today = this.clock.dateOf(this.clock.now());
-    const calendar = await loadCalendar(this.settings);
+    const calendars = await loadCalendars(this.settings);
+    const calendar = calendars.company;
     const dates: string[] = [];
     for (let d = from; d <= to; d = addDays(d, 1)) dates.push(d);
     const byUser = new Map<string, Map<string, AttendanceRecord>>();
@@ -217,7 +219,7 @@ export class RangeUseCase {
     const people = (await this.staff.all()).filter((s) => s.active && s.attendanceType !== null);
     const items = people.map((p) => {
       const mine = byUser.get(p.id);
-      const days = dates.map((d) => dayView(d, mine?.get(d), calendar, today));
+      const days = dates.map((d) => dayView(d, mine?.get(d), calendars.of(p), today));
       const workedMinutes = days.reduce(
         (sum, d) =>
           d.inAt && d.outAt
@@ -288,7 +290,7 @@ export class SetDayUseCase {
       note: input.note ?? null,
       at: now,
     });
-    return dayView(date, record, await loadCalendar(this.settings), today);
+    return dayView(date, record, (await loadCalendars(this.settings)).of(member), today);
   }
 }
 
@@ -330,15 +332,15 @@ export class SimulateAttendanceUseCase {
   ) {}
 
   async execute(days: number): Promise<{ created: number; skipped: number }> {
-    const calendar = await loadCalendar(this.settings);
+    const calendars = await loadCalendars(this.settings);
     const today = this.clock.dateOf(this.clock.now());
     const people = (await this.staff.all()).filter((s) => s.active && s.attendanceType !== null);
 
     const records: NewAttendance[] = [];
     for (let back = 1; back <= days; back++) {
       const date = addDays(today, -back);
-      if (isWeeklyOff(date, calendar.rules)) continue;
       for (const p of people) {
+        if (isWeeklyOff(date, calendars.of(p).rules)) continue;
         const h = hash(`${p.id}:${date}`);
         if (h % 10 === 0) continue; // absent
         const inMin = 9 * 60 + ((h >>> 4) % 41) - 10; // 08:50 – 09:30

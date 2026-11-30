@@ -25,6 +25,10 @@ export interface SalaryRow {
   name: string;
   designation: string | null;
   fixedSalary: number;
+  /** How it was worked out: salaried (prorated), contractual by the day, or a fixed month. */
+  basis: 'SALARIED' | 'DAILY' | 'MONTHLY';
+  /** Contractual, daily: the rate used. */
+  dailyRate: number | null;
   presentDays: number;
   workingDays: number;
   computedPayable: number;
@@ -47,6 +51,8 @@ export type GeneratedRow = Pick<
   | 'name'
   | 'designation'
   | 'fixedSalary'
+  | 'basis'
+  | 'dailyRate'
   | 'presentDays'
   | 'workingDays'
   | 'computedPayable'

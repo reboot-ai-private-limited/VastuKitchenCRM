@@ -7,7 +7,6 @@ import type { PushMessage, PushResult, PushSenderPort } from '../domain/pushSend
 const DEAD_TOKEN_CODES = new Set([
   'messaging/registration-token-not-registered',
   'messaging/invalid-registration-token',
-  'messaging/invalid-argument',
 ]);
 /** FCM multicast accepts at most 500 tokens per call. */
 const BATCH = 500;
@@ -45,17 +44,9 @@ export class FcmPushSender implements PushSenderPort {
         if (r.success || token === undefined) return;
         const code = r.error?.code ?? '';
         if (DEAD_TOKEN_CODES.has(code)) invalidTokens.push(token);
-        else logger.warn({ code }, 'fcm send failed');
+        else logger.error({ code, message: r.error?.message }, 'fcm send failed (token kept)');
       });
     }
     return { invalidTokens };
-  }
-}
-
-/** Used when push is not configured (dev, tests): sends nothing, says so once per call at debug. */
-export class NoopPushSender implements PushSenderPort {
-  send(tokens: string[], message: PushMessage): Promise<PushResult> {
-    logger.debug({ tokens: tokens.length, title: message.title }, 'push disabled; not sent');
-    return Promise.resolve({ invalidTokens: [] });
   }
 }

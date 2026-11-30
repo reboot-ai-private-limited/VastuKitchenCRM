@@ -119,6 +119,20 @@ const schema = z.object({
     .default('true')
     .transform((value) => value === 'true'),
 
+  /**
+   * Push to iPhones, sent straight to Apple (APNs). iOS push is on only when the key, key id and
+   * team id are all set. APNS_KEY_P8 is the .p8 file: PEM on one line with literal \n, or base64.
+   * APNS_PRODUCTION=true for TestFlight / App Store builds, false for development builds (sandbox).
+   */
+  APNS_KEY_P8: blankAsUnset(z.string().min(1).optional()),
+  APNS_KEY_ID: blankAsUnset(z.string().trim().length(10).optional()),
+  APNS_TEAM_ID: blankAsUnset(z.string().trim().length(10).optional()),
+  APNS_BUNDLE_ID: z.string().trim().min(1).default('in.vastukitchen.app'),
+  APNS_PRODUCTION: z
+    .enum(['true', 'false'])
+    .default('true')
+    .transform((value) => value === 'true'),
+
   /** Run scheduled jobs in this process. True on exactly one instance. */
   ENABLE_CRON: z
     .enum(['true', 'false'])

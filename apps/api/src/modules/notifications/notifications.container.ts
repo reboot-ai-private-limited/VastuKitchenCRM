@@ -1,5 +1,6 @@
 import type { Router } from 'express';
 import { env } from '@/config/env.js';
+import { logger } from '@/shared/logging/logger.js';
 import {
   CountUnreadUseCase,
   ListNotificationsUseCase,
@@ -11,8 +12,9 @@ import {
   RegisterDeviceUseCase,
   RemoveDeviceUseCase,
 } from './application/usecases/devices.usecases.js';
-import { PushFanout } from './application/services/pushFanout.js';
-import { FcmPushSender, NoopPushSender } from './infrastructure/fcmPushSender.js';
+import { PushFanout, type PushSenders } from './application/services/pushFanout.js';
+import { ApnsPushSender } from './infrastructure/apnsPushSender.js';
+import { FcmPushSender } from './infrastructure/fcmPushSender.js';
 import { MongoDeviceRepository } from './infrastructure/mongoDevice.adapter.js';
 import { MongoNotificationRepository } from './infrastructure/mongoNotification.adapter.js';
 import {
@@ -37,11 +39,24 @@ export function buildNotificationsContainer(): NotificationsContainer {
   const notifications = new MongoNotificationRepository();
 
   const devices = new MongoDeviceRepository();
-  const sender =
-    env.PUSH_ENABLED && env.FIREBASE_SERVICE_ACCOUNT_JSON
-      ? new FcmPushSender(env.FIREBASE_SERVICE_ACCOUNT_JSON)
-      : new NoopPushSender();
-  const notify = new NotifyUseCase(notifications, new PushFanout(devices, sender));
+  const senders: PushSenders = {};
+  if (env.PUSH_ENABLED && env.FIREBASE_SERVICE_ACCOUNT_JSON) {
+    senders.fcm = new FcmPushSender(env.FIREBASE_SERVICE_ACCOUNT_JSON);
+  }
+  if (env.PUSH_ENABLED && env.APNS_KEY_P8 && env.APNS_KEY_ID && env.APNS_TEAM_ID) {
+    senders.apns = new ApnsPushSender({
+      keyP8: env.APNS_KEY_P8,
+      keyId: env.APNS_KEY_ID,
+      teamId: env.APNS_TEAM_ID,
+      bundleId: env.APNS_BUNDLE_ID,
+      production: env.APNS_PRODUCTION,
+    });
+  }
+  logger.info(
+    { fcm: Boolean(senders.fcm), apns: Boolean(senders.apns), apnsProduction: env.APNS_PRODUCTION },
+    'push providers',
+  );
+  const notify = new NotifyUseCase(notifications, new PushFanout(devices, senders));
   const registerDevice = new RegisterDeviceUseCase(devices);
   const removeDevice = new RemoveDeviceUseCase(devices);
   const list = new ListNotificationsUseCase(notifications);

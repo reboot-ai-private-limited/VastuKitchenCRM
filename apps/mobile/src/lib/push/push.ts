@@ -67,16 +67,17 @@ export async function askForPermission(userId: string): Promise<void> {
 export async function registerForPush(userId: string): Promise<void> {
   try {
     if (!Device.isDevice) return; // simulators and emulators cannot receive remote push
-    if (Platform.OS !== 'android') return; // iOS needs APNs configured in Firebase first
     await ensureChannel();
     const perm = await Notifications.getPermissionsAsync();
     if (!perm.granted) return;
-    // Native FCM registration token, issued by the Firebase SDK (google-services.json).
+    // Native token: on Android an FCM token (google-services.json); on iOS the APNs device token,
+    // which the API sends to Apple directly.
     const { data } = await Notifications.getDevicePushTokenAsync();
     const token = String(data);
+    const ios = Platform.OS === 'ios';
     const device = await registerDevice({
-      platform: 'android',
-      provider: 'fcm',
+      platform: ios ? 'ios' : 'android',
+      provider: ios ? 'apns' : 'fcm',
       pushToken: token,
       appVersion: Constants.expoConfig?.version,
       deviceName: Device.deviceName ?? undefined,

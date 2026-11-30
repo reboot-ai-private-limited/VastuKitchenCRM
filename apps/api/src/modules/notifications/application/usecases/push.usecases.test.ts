@@ -35,8 +35,10 @@ class FakeDevices implements DeviceRepositoryPort {
     this.rows = this.rows.filter((r) => !(r.id === id && r.userId === userId));
     return this.rows.length < before;
   }
-  async listFcmTokens(userId: string) {
-    return this.rows.filter((r) => r.userId === userId && r.provider === 'fcm').map((r) => r.token);
+  async listPushTargets(userId: string) {
+    return this.rows
+      .filter((r) => r.userId === userId && (r.provider === 'fcm' || r.provider === 'apns'))
+      .map((r) => ({ provider: r.provider as 'fcm' | 'apns', token: r.token }));
   }
   async removeTokens(tokens: string[]) {
     this.rows = this.rows.filter((r) => !tokens.includes(r.token));
@@ -72,9 +74,13 @@ const input = (over: Partial<NewNotification> = {}): NewNotification => ({
 function setup() {
   const devices = new FakeDevices();
   const sender = new FakeSender();
-  const notify = new NotifyUseCase(new FakeNotifications(), new PushFanout(devices, sender));
+  const apns = new FakeSender();
+  const notify = new NotifyUseCase(
+    new FakeNotifications(),
+    new PushFanout(devices, { fcm: sender, apns }),
+  );
   const register = new RegisterDeviceUseCase(devices);
-  return { devices, sender, notify, register };
+  return { devices, sender, apns, notify, register };
 }
 
 describe('push on notify', () => {
@@ -120,6 +126,42 @@ describe('push on notify', () => {
     sender.dead = ['fcm-token-aaaa'];
     await notify.execute(input());
     expect(devices.rows).toHaveLength(0);
+  });
+
+  it('sends iPhones through APNs and Android through FCM', async () => {
+    const { sender, apns, notify, register } = setup();
+    await register.execute('u1', { platform: 'android', pushToken: 'fcm-token-aaaa', provider: 'fcm' });
+    await register.execute('u1', { platform: 'ios', pushToken: 'abcdef0123456789abcdef0123456789', provider: 'apns' });
+    await notify.execute(input());
+    expect(sender.sent.map((s) => s.tokens)).toEqual([['fcm-token-aaaa']]);
+    expect(apns.sent.map((s) => s.tokens)).toEqual([['abcdef0123456789abcdef0123456789']]);
+    expect(apns.sent[0]!.message.data).toMatchObject({ refKind: 'LEAD', refId: 'l1' });
+  });
+
+  it('prunes dead APNs tokens and keeps Android going when APNs is down', async () => {
+    const { devices, sender, apns, notify, register } = setup();
+    await register.execute('u1', { platform: 'android', pushToken: 'fcm-token-aaaa', provider: 'fcm' });
+    await register.execute('u1', { platform: 'ios', pushToken: 'aaaa0123456789abcdef0123456789ff', provider: 'apns' });
+    apns.dead = ['aaaa0123456789abcdef0123456789ff'];
+    await notify.execute(input());
+    expect(devices.rows.map((r) => r.provider)).toEqual(['fcm']);
+
+    await register.execute('u1', { platform: 'ios', pushToken: 'bbbb0123456789abcdef0123456789ff', provider: 'apns' });
+    apns.fail = true;
+    await notify.execute(input());
+    expect(sender.sent).toHaveLength(2);
+  });
+
+  it('skips a provider that is not configured', async () => {
+    const devices = new FakeDevices();
+    const fcm = new FakeSender();
+    const notify = new NotifyUseCase(new FakeNotifications(), new PushFanout(devices, { fcm }));
+    const register = new RegisterDeviceUseCase(devices);
+    await register.execute('u1', { platform: 'ios', pushToken: 'abcdef0123456789abcdef0123456789', provider: 'apns' });
+    await register.execute('u1', { platform: 'android', pushToken: 'fcm-token-aaaa', provider: 'fcm' });
+    await expect(notify.execute(input())).resolves.toEqual({ created: true });
+    expect(fcm.sent.map((s) => s.tokens)).toEqual([['fcm-token-aaaa']]);
+    expect(devices.rows).toHaveLength(2);
   });
 
   it('never fails the notification when FCM is down', async () => {

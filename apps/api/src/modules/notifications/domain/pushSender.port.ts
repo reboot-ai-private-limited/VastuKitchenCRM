@@ -5,12 +5,12 @@ export interface PushMessage {
   data: Record<string, string>;
   /** Same-tag pushes replace each other on the phone (used to batch reminders). */
   collapseKey?: string;
-  /** Android notification channel; the app creates these. */
+  /** Android notification channel (the app creates these); on iOS it groups the notifications. */
   channelId: string;
 }
 
 export interface PushResult {
-  /** Tokens FCM rejected as unregistered/invalid: the caller deletes them. */
+  /** Tokens the provider rejected as unregistered/invalid: the caller deletes them. */
   invalidTokens: string[];
 }
 

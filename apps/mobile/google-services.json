@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "936657985927",
+    "project_id": "vastu-kitchen",
+    "storage_bucket": "vastu-kitchen.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:936657985927:android:df10656b0c8f985e057322",
+        "android_client_info": {
+          "package_name": "in.vastukitchen.app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBZj2eLxU-QItNftoeAMSeuEzbXM2SxaGA"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

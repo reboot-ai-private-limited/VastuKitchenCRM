@@ -15,6 +15,11 @@ export function projectFilesFolder(root: string, projectId: string): string {
   return `${root}/projects/${projectId}/files`;
 }
 
+/** Where a project's operations files live: production lists, site photos, voice notes. */
+export function projectOpsFolder(root: string, projectId: string): string {
+  return `${root}/projects/${projectId}/ops`;
+}
+
 /** Where a lead's visit photos and videos live. */
 export function leadVisitsFolder(root: string, leadId: string): string {
   return `${root}/leads/${leadId}/visits`;

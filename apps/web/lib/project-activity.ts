@@ -14,10 +14,16 @@ const VERB: Record<ProjectActivityType, string> = {
   COMPLAINT_RESOLVED: 'resolved a complaint',
   COMPLAINT_REOPENED: 'reopened a complaint',
   COMPLAINT_CLOSED: 'closed a complaint',
+  OPS_STARTED: 'sent the project to production',
+  OPS_STAGE_DONE: 'completed a production stage',
+  OPS_FORECAST_CHANGED: 'moved a forecast date',
+  OPS_ITEM_DONE: 'ticked off',
+  OPS_REQUIREMENT_RAISED: 'raised an additional requirement',
+  OPS_REQUIREMENT_RESOLVED: 'resolved an additional requirement',
 };
 
 /** `data` is loosely typed by the API: take the first readable title-ish field and never throw. */
-const KEYS = ['todoTitle', 'title', 'fileName', 'name', 'description'] as const;
+const KEYS = ['todoTitle', 'title', 'fileName', 'name', 'description', 'label'] as const;
 
 export function describeProjectActivity(a: ProjectActivityDto): {
   who: string;

@@ -114,7 +114,11 @@ export class GetDashboardUseCase {
       .reduce((sum, [, n]) => sum + n, 0);
     return {
       leads: { open, byStatus: leads.byStatus, newInRange: leads.createdInRange },
-      projects: { design: stages.DESIGN, site: stages.SITE, running: stages.DESIGN + stages.SITE },
+      projects: {
+        design: stages.DESIGN,
+        site: stages.SITE,
+        running: stages.DESIGN + stages.PRODUCTION + stages.SITE,
+      },
       complaints: {
         ...complaints,
         pending: complaints.OPEN + complaints.ASSIGNED + complaints.RESOLVED,

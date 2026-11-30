@@ -5,6 +5,7 @@ import type { NotificationsPublicContract } from '@/modules/notifications/notifi
 import type { ProposalsPublicContract } from '@/modules/proposals/proposals.public.js';
 import type { ComplaintsPublicContract } from '@/modules/complaints/complaints.public.js';
 import type { TodosPublicContract } from '@/modules/todos/todos.public.js';
+import type { OperationsPublicContract } from '@/modules/operations/operations.public.js';
 import type { SettingsPublicContract } from '@/modules/settings/settings.public.js';
 import { RunRemindersUseCase } from './application/usecases/runReminders.usecase.js';
 import {
@@ -30,6 +31,8 @@ export interface RemindersDeps {
   proposals: ProposalsPublicContract;
   todos: TodosPublicContract;
   complaints: ComplaintsPublicContract;
+  /** Owns its own overdue rule (forecast dates); reminders only triggers it on the same clock. */
+  operations: OperationsPublicContract;
   notifications: NotificationsPublicContract;
   identity: IdentityPublicContract;
   settings: SettingsPublicContract;
@@ -55,8 +58,13 @@ export function buildRemindersContainer(deps: RemindersDeps): RemindersContainer
     },
   );
 
+  const runAll = async () => {
+    const result = await run.execute();
+    return { ...result, opsOverdue: await deps.operations.alertOverdue() };
+  };
+
   return {
-    contract: { run: () => run.execute() },
-    buildRouter: () => buildRemindersRouter(makeRunController(run)),
+    contract: { run: runAll },
+    buildRouter: () => buildRemindersRouter(makeRunController({ execute: runAll })),
   };
 }

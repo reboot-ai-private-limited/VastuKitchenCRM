@@ -105,7 +105,7 @@ export function world(nowIso = NOW) {
       sentAt: Date;
       firstSeenAt: Date | null;
     }>,
-    stages: { DESIGN: 0, SITE: 0, CLOSED: 0 },
+    stages: { DESIGN: 0, PRODUCTION: 0, SITE: 0, CLOSED: 0 },
     feedActivity: [] as Array<{
       userId: string;
       posts: number;

@@ -1,0 +1,83 @@
+import type {
+  OpsItemKey,
+  OpsMediaKind,
+  OpsStageKey,
+  OpsStageStatus,
+  PaymentMode,
+  RequirementStatus,
+} from '@vastu/contracts';
+
+/** A file, photo, video or voice note stored with the storage provider. */
+export interface OpsMedia {
+  kind: OpsMediaKind;
+  publicId: string;
+  fileName: string | null;
+  bytes: number | null;
+  durationSec: number | null;
+  resourceType: 'image' | 'video' | 'raw' | null;
+  format: string | null;
+}
+
+export interface OpsItem {
+  key: OpsItemKey;
+  done: boolean;
+  doneAt: Date | null;
+  doneById: string | null;
+  files: OpsMedia[];
+}
+
+export interface ForecastChange {
+  /** `YYYY-MM-DD`; null the first time a forecast is set. */
+  from: string | null;
+  to: string;
+  reason: string | null;
+  byId: string;
+  at: Date;
+}
+
+export interface PaymentClearance {
+  amount: number;
+  mode: PaymentMode;
+  note: string | null;
+  byId: string;
+  at: Date;
+}
+
+export interface OpsStage {
+  key: OpsStageKey;
+  status: OpsStageStatus;
+  ownerId: string | null;
+  /** `YYYY-MM-DD` in the business calendar. */
+  forecastOn: string | null;
+  forecastChanges: ForecastChange[];
+  startedAt: Date | null;
+  doneAt: Date | null;
+  doneById: string | null;
+  note: string | null;
+  items: OpsItem[];
+  payment: PaymentClearance | null;
+}
+
+export interface OpsRequirement {
+  id: string;
+  text: string;
+  media: OpsMedia[];
+  status: RequirementStatus;
+  raisedById: string;
+  raisedAt: Date;
+  resolvedById: string | null;
+  resolvedAt: Date | null;
+  resolution: string | null;
+}
+
+/** One per project, created by "Send to production". */
+export interface OpsRecord {
+  id: string;
+  projectId: string;
+  stages: OpsStage[];
+  requirements: OpsRequirement[];
+  startedAt: Date;
+  startedById: string;
+}
+
+export type NewOpsRecord = Omit<OpsRecord, 'id'>;

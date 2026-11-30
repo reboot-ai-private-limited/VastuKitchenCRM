@@ -1,0 +1,57 @@
+import type { HydratedDocument } from 'mongoose';
+import { AppError } from '@/shared/errors/AppError.js';
+import { isDuplicateKey } from '@/shared/db/mongoErrors.js';
+import type { NewOpsRecord, OpsRecord } from '../domain/ops.entity.js';
+import type { OpsRepositoryPort } from '../domain/ports.js';
+import { OpsModel, type OpsDoc } from './ops.schema.js';
+
+function toEntity(doc: HydratedDocument<OpsDoc>): OpsRecord {
+  const o = doc.toObject();
+  return {
+    id: doc.id as string,
+    projectId: o.projectId,
+    stages: o.stages.map((s) => ({
+      ...s,
+      payment: s.payment ?? null,
+      items: s.items.map((i) => ({ ...i, files: [...i.files] })),
+      forecastChanges: [...s.forecastChanges],
+    })),
+    requirements: o.requirements.map((q) => ({ ...q, media: [...q.media] })),
+    startedAt: o.startedAt,
+    startedById: o.startedById,
+  };
+}
+
+export class MongoOpsRepository implements OpsRepositoryPort {
+  async findByProject(projectId: string): Promise<OpsRecord | null> {
+    const doc = await OpsModel.findOne({ projectId });
+    return doc ? toEntity(doc) : null;
+  }
+
+  async create(record: NewOpsRecord): Promise<OpsRecord> {
+    try {
+      return toEntity(await OpsModel.create(record));
+    } catch (err) {
+      if (isDuplicateKey(err)) throw AppError.conflict('This project is already in production.');
+      throw err;
+    }
+  }
+
+  async save(record: OpsRecord): Promise<void> {
+    const { id, ...rest } = record;
+    await OpsModel.updateOne({ _id: id }, { $set: rest });
+  }
+
+  async listAll(): Promise<OpsRecord[]> {
+    return (await OpsModel.find().sort({ startedAt: -1 }).limit(1000)).map(toEntity);
+  }
+
+  async findWithLateStages(today: string, limit: number): Promise<OpsRecord[]> {
+    const docs = await OpsModel.find({
+      stages: { $elemMatch: { status: { $ne: 'DONE' }, forecastOn: { $ne: null, $lt: today } } },
+    })
+      .sort({ startedAt: 1 })
+      .limit(limit);
+    return docs.map(toEntity);
+  }
+}

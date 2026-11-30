@@ -9,7 +9,7 @@ import {
 
 /* ── vocabularies ─────────────────────────────────────────────────────────── */
 
-export const PROJECT_STAGES = ['DESIGN', 'SITE', 'CLOSED'] as const;
+export const PROJECT_STAGES = ['DESIGN', 'PRODUCTION', 'SITE', 'CLOSED'] as const;
 export const projectStageSchema = z.enum(PROJECT_STAGES);
 export type ProjectStage = z.infer<typeof projectStageSchema>;
 
@@ -83,7 +83,7 @@ export const setMembersBodySchema = z.object({
 });
 export type SetMembersBodyDto = z.infer<typeof setMembersBodySchema>;
 
-export const changeStageBodySchema = z.object({ stage: z.enum(['DESIGN', 'SITE']) });
+export const changeStageBodySchema = z.object({ stage: z.enum(['DESIGN', 'PRODUCTION', 'SITE']) });
 export const changeDesignStageBodySchema = z.object({ designStage: designStageSchema });
 
 export const listProjectsQuerySchema = z.object({
@@ -206,6 +206,12 @@ export const PROJECT_ACTIVITY_TYPES = [
   'COMPLAINT_RESOLVED',
   'COMPLAINT_REOPENED',
   'COMPLAINT_CLOSED',
+  'OPS_STARTED',
+  'OPS_STAGE_DONE',
+  'OPS_FORECAST_CHANGED',
+  'OPS_ITEM_DONE',
+  'OPS_REQUIREMENT_RAISED',
+  'OPS_REQUIREMENT_RESOLVED',
 ] as const;
 export const projectActivityTypeSchema = z.enum(PROJECT_ACTIVITY_TYPES);
 export type ProjectActivityType = z.infer<typeof projectActivityTypeSchema>;

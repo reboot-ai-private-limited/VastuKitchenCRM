@@ -269,8 +269,12 @@ export class ChangeStageUseCase {
     private readonly views: ProjectViewBuilder,
   ) {}
 
-  /** DESIGN ↔ SITE. Also how a closed project is reopened: it clears `closedAt`. */
-  async execute(actor: ActorRef, id: string, stage: 'DESIGN' | 'SITE'): Promise<ProjectView> {
+  /** DESIGN / PRODUCTION / SITE by hand. Also how a closed project is reopened: it clears `closedAt`. */
+  async execute(
+    actor: ActorRef,
+    id: string,
+    stage: 'DESIGN' | 'PRODUCTION' | 'SITE',
+  ): Promise<ProjectView> {
     await this.access.loadAsMember(id, actor);
     const updated = await this.projects.update(id, { stage, closedAt: null });
     if (!updated) throw AppError.notFound('Project not found.');

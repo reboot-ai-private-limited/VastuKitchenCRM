@@ -9,6 +9,7 @@ import {
 
 export const STAGE_LABEL: Record<ProjectStage, string> = {
   DESIGN: 'Design',
+  PRODUCTION: 'Production',
   SITE: 'Site',
   CLOSED: 'Closed',
 };

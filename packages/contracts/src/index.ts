@@ -31,3 +31,4 @@ export * from './complaints.js';
 export * from './hr.js';
 export * from './dashboard.js';
 export * from './stocks.js';
+export * from './operations.js';

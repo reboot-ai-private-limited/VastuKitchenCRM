@@ -6,7 +6,8 @@ import type { PushSenderPort } from '../../domain/pushSender.port.js';
 /** Android channel per notification family; the app creates the channels with these ids. */
 export function channelFor(type: Notification['type']): string {
   if (type.startsWith('LEAD_') || type.startsWith('PROPOSAL_')) return 'sales';
-  if (type.startsWith('PROJECT_') || type.startsWith('FILE_')) return 'projects';
+  if (type.startsWith('PROJECT_') || type.startsWith('FILE_') || type.startsWith('OPS_'))
+    return 'projects';
   return 'general';
 }
 

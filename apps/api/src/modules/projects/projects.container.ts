@@ -85,6 +85,14 @@ export function buildProjectsContainer(deps: ProjectsDeps): ProjectsContainer {
   const feedViews = new FeedViewBuilder(directory, comments, deps.storage);
 
   const contractUseCases = new ProjectContractUseCases(access, projects, activities);
+  const closeProject = new CloseProjectUseCase(
+    access,
+    projects,
+    posts,
+    leads,
+    alerts,
+    projectViews,
+  );
   const fromWonLead = new CreateProjectFromWonLeadUseCase(
     projects,
     leads,
@@ -113,6 +121,10 @@ export function buildProjectsContainer(deps: ProjectsDeps): ProjectsContainer {
       getProjectNames: (ids) => contractUseCases.names(ids),
       recordActivity: (projectId, activity) => contractUseCases.recordActivity(projectId, activity),
       filterAccessible: (actor, ids) => contractUseCases.filterAccessible(actor, ids),
+      setStageFromOps: (projectId, stage) => contractUseCases.setStageFromOps(projectId, stage),
+      closeProject: async (actor, projectId) => {
+        await closeProject.execute(actor, projectId);
+      },
     },
     buildRouter: () =>
       buildProjectsRouter({
@@ -129,9 +141,7 @@ export function buildProjectsContainer(deps: ProjectsDeps): ProjectsContainer {
         changeDesignStage: c.makeChangeDesignStage(
           new ChangeDesignStageUseCase(access, projects, projectViews),
         ),
-        close: c.makeCloseProject(
-          new CloseProjectUseCase(access, projects, posts, leads, alerts, projectViews),
-        ),
+        close: c.makeCloseProject(closeProject),
         journey: c.makeJourney(new GetJourneyUseCase(access, leads)),
         signUpload: c.makeSignUpload(new SignUploadUseCase(access, deps.storage)),
         timeline: c.makeTimeline(

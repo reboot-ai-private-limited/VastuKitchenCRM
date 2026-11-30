@@ -55,6 +55,8 @@ export class RunRemindersUseCase {
       stagnant: 0,
       todoOverdue: 0,
       complaintOverdue: 0,
+      // Filled in by the container from the operations module (it owns those rules).
+      opsOverdue: 0,
     };
     const adminIds = lazy(() => this.admins.activeAdminIds());
 

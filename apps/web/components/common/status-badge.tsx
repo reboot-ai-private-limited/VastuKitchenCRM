@@ -32,6 +32,7 @@ const LEAD: Record<LeadStatus, [string, Tone]> = {
 };
 const PROJECT: Record<ProjectStage, [string, Tone]> = {
   DESIGN: ['Design', 'violet'],
+  PRODUCTION: ['Production', 'orange'],
   SITE: ['Site', 'info'],
   CLOSED: ['Closed', 'neutral'],
 };

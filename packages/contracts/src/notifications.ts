@@ -29,13 +29,28 @@ export const NOTIFICATION_TYPES = [
   'PROJECT_COMMENT',
   'PROJECT_APPROVED',
   'PROJECT_CLOSED',
+  'OPS_STARTED',
+  'OPS_STAGE_READY',
+  'OPS_FORECAST_CHANGED',
+  'OPS_OVERDUE',
+  'OPS_READY_FOR_PAYMENT',
+  'OPS_PAYMENT_CLEARED',
+  'OPS_REQUIREMENT',
   'ACCOUNT_DELETION_REQUESTED',
 ] as const;
 export const notificationTypeSchema = z.enum(NOTIFICATION_TYPES);
 export type NotificationType = z.infer<typeof notificationTypeSchema>;
 
 /** What a notification points at, so the app can open the right screen. */
-export const NOTIFICATION_REF_KINDS = ['LEAD', 'PROPOSAL', 'PROJECT', 'TODO', 'COMPLAINT'] as const;
+export const NOTIFICATION_REF_KINDS = [
+  'LEAD',
+  'PROPOSAL',
+  'PROJECT',
+  'TODO',
+  'COMPLAINT',
+  /** A project's operations page (production → handover); `id` is the project id. */
+  'OPS',
+] as const;
 export const notificationRefSchema = z.object({
   kind: z.enum(NOTIFICATION_REF_KINDS),
   id: z.string(),
@@ -87,5 +102,7 @@ export const reminderRunResultSchema = z.object({
   todoOverdue: z.number().int(),
   /** Complaints still unresolved after the allowed days. */
   complaintOverdue: z.number().int(),
+  /** Operations stages past their forecast date and not done. */
+  opsOverdue: z.number().int(),
 });
 export type ReminderRunResultDto = z.infer<typeof reminderRunResultSchema>;

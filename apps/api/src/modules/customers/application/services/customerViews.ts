@@ -6,7 +6,7 @@ export interface CustomerView {
   projects: Array<{
     id: string;
     name: string;
-    stage: 'DESIGN' | 'SITE' | 'CLOSED';
+    stage: 'DESIGN' | 'PRODUCTION' | 'SITE' | 'CLOSED';
     createdAt: Date;
   }>;
   lastActivityAt: Date;

@@ -12,6 +12,7 @@ const COLLAPSING_TYPES = new Set<Notification['type']>([
   'PROPOSAL_NO_ACTION',
   'TODO_OVERDUE',
   'COMPLAINT_OVERDUE',
+  'OPS_OVERDUE',
 ]);
 
 export class NotifyUseCase {

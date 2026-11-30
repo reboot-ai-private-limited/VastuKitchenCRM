@@ -37,7 +37,7 @@ export interface ProjectSummary {
   id: string;
   name: string;
   customerId: string;
-  stage: 'DESIGN' | 'SITE' | 'CLOSED';
+  stage: 'DESIGN' | 'PRODUCTION' | 'SITE' | 'CLOSED';
   createdAt: Date;
 }
 

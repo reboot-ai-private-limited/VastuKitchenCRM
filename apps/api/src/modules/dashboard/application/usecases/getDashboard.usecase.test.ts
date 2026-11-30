@@ -51,7 +51,7 @@ describe('counters', () => {
       LOST: 6,
     });
     w.data.leadsCreated = 7;
-    w.data.stages = { DESIGN: 3, SITE: 2, CLOSED: 10 };
+    w.data.stages = { DESIGN: 3, PRODUCTION: 0, SITE: 2, CLOSED: 10 };
     w.data.complaintCounts = { OPEN: 2, ASSIGNED: 1, RESOLVED: 3, CLOSED: 20 };
     const c = (await w.run.execute(ADMIN, {})).counters!;
     expect(c.leads).toMatchObject({ open: 15, newInRange: 7 }); // Won and Lost are not open

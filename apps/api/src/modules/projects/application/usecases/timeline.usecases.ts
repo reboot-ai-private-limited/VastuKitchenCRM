@@ -155,8 +155,18 @@ export class ProjectContractUseCases {
           memberIds: p.memberIds,
           customerId: p.customerId,
           stage: p.stage,
+          designStage: p.designStage,
+          designerId: p.designerId,
+          siteAddress: p.siteAddress,
         }
       : null;
+  }
+
+  /** Operations moves the project along: PRODUCTION when it starts, SITE once dispatched. */
+  async setStageFromOps(projectId: string, stage: 'PRODUCTION' | 'SITE'): Promise<void> {
+    const p = await this.projects.findById(projectId);
+    if (!p || p.stage === 'CLOSED') return;
+    await this.projects.update(projectId, { stage, closedAt: null });
   }
 
   async names(projectIds: string[]): Promise<Array<{ id: string; name: string }>> {

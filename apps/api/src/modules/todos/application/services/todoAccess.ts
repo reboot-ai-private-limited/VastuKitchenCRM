@@ -28,7 +28,7 @@ export class TodoAccessService {
   ) {}
 
   isAdmin(actor: ActorRef): boolean {
-    return scopeFor(actor.role, 'projects') === 'all';
+    return scopeFor(actor, 'projects') === 'all';
   }
 
   forProject(projectId: string, actor: ActorRef): Promise<Membership> {

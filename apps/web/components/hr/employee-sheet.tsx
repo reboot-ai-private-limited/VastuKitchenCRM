@@ -38,6 +38,7 @@ interface Form {
   name: string;
   phone: string;
   role: StaffRole | '';
+  isLead: boolean;
   designation: string;
   attendanceType: AttendanceType | '';
   salary: string;
@@ -49,6 +50,7 @@ const blank = (): Form => ({
   name: '',
   phone: '',
   role: '',
+  isLead: false,
   designation: '',
   attendanceType: '',
   salary: '',
@@ -59,6 +61,7 @@ const fromUser = (u: UserDto): Form => ({
   name: u.name,
   phone: u.phone,
   role: u.role === 'CUSTOMER' ? '' : u.role,
+  isLead: u.isLead,
   designation: u.designation ?? '',
   attendanceType: u.attendanceType ?? '',
   salary: u.fixedSalary !== undefined ? String(u.fixedSalary) : '',
@@ -128,6 +131,7 @@ export function EmployeeSheet({
       const next: Record<string, unknown> = {};
       if (form.name.trim() !== user.name) next['name'] = form.name.trim();
       if (form.role && form.role !== user.role) next['role'] = form.role;
+      if (form.isLead !== user.isLead) next['isLead'] = form.isLead;
       if (form.designation && form.designation !== user.designation)
         next['designation'] = form.designation;
       if (form.attendanceType && form.attendanceType !== user.attendanceType)
@@ -150,6 +154,7 @@ export function EmployeeSheet({
       name: form.name,
       phone: form.phone,
       role: form.role || undefined,
+      isLead: form.isLead,
       designation: form.designation || undefined,
       attendanceType: form.attendanceType || undefined,
       fixedSalary: salary.value,
@@ -243,6 +248,25 @@ export function EmployeeSheet({
                 <p className="text-muted-foreground mt-1 text-xs">
                   Admin and HR accounts can only be managed by an Admin.
                 </p>
+              )}
+              {form.role && (form.role !== 'ADMIN' || me?.isLead) && (
+                <div className="mt-3 flex items-start gap-2">
+                  <Checkbox
+                    id="emp-lead"
+                    checked={form.isLead}
+                    onCheckedChange={(c) => set('isLead', c === true)}
+                  />
+                  <div>
+                    <Label htmlFor="emp-lead">
+                      {form.role === 'ADMIN' ? 'Super admin' : 'Team leader / head'}
+                    </Label>
+                    <p className="text-muted-foreground text-xs">
+                      {form.role === 'ADMIN'
+                        ? 'Can add, edit and remove other Admins.'
+                        : 'Sees the whole team’s work, not only their own.'}
+                    </p>
+                  </div>
+                </div>
               )}
             </div>
             <div>

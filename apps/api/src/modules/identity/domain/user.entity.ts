@@ -8,6 +8,8 @@ export interface User {
   /** Extra login phone numbers for CUSTOMER accounts (e.g. spouse, family, architect). */
   additionalPhones: string[];
   role: RoleName;
+  /** Team leader / department head. On an ADMIN it means Super admin. */
+  isLead: boolean;
   /** Text copied from the designations master list (not a reference). Null for customers. */
   designation: string | null;
   /** Null for customers. */
@@ -20,8 +22,9 @@ export interface User {
   createdAt: Date;
 }
 
-export type NewUser = Omit<User, 'id' | 'createdAt' | 'additionalPhones'> & {
+export type NewUser = Omit<User, 'id' | 'createdAt' | 'additionalPhones' | 'isLead'> & {
   additionalPhones?: string[];
+  isLead?: boolean;
 };
 
 /** A staff member as HR needs them: how they are tracked and what they are paid. */

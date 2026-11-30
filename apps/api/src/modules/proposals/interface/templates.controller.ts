@@ -14,7 +14,7 @@ import type {
 
 function actorOf(req: Request): ActorRef {
   if (!req.user) throw AppError.unauthenticated();
-  return { id: req.user.sub, role: req.user.role };
+  return { id: req.user.sub, role: req.user.role, isLead: req.user.isLead };
 }
 const keyOf = (req: Request): string => String(req.params['key']);
 
@@ -34,7 +34,13 @@ export function makeTemplateControllers(uc: {
       sendSuccess(req, res, await uc.get.execute(keyOf(req)), 'OK');
     }) as RequestHandler,
     create: asyncHandler(async (req, res) => {
-      sendSuccess(req, res, await uc.create.execute(actorOf(req), req.body), 'Template created.', 201);
+      sendSuccess(
+        req,
+        res,
+        await uc.create.execute(actorOf(req), req.body),
+        'Template created.',
+        201,
+      );
     }) as RequestHandler,
     update: asyncHandler(async (req, res) => {
       sendSuccess(

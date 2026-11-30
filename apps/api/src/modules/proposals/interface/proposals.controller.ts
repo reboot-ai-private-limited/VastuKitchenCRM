@@ -31,7 +31,7 @@ import { toProposalDto, toPublicProposalDto } from './proposal.mapper.js';
 
 function actorOf(req: Request): ActorRef {
   if (!req.user) throw AppError.unauthenticated();
-  return { id: req.user.sub, role: req.user.role };
+  return { id: req.user.sub, role: req.user.role, isLead: req.user.isLead };
 }
 const idOf = (req: Request): string => String(req.params['id']);
 const tokenOf = (req: Request): string => String(req.params['token']);

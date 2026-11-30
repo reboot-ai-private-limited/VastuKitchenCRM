@@ -12,7 +12,7 @@ import { toUserDto } from './user.mapper.js';
 
 function actorOf(req: Parameters<RequestHandler>[0]) {
   if (!req.user) throw AppError.unauthenticated();
-  return { id: req.user.sub, role: req.user.role };
+  return { id: req.user.sub, role: req.user.role, isLead: req.user.isLead };
 }
 
 export function makeListUsersController(useCase: ListUsersUseCase): RequestHandler {
@@ -42,7 +42,7 @@ export function makeGetUserController(useCase: GetUserUseCase): RequestHandler {
 export function makeCreateUserController(useCase: CreateUserUseCase): RequestHandler {
   return asyncHandler(async (req, res) => {
     const actor = actorOf(req);
-    const user = await useCase.execute(actor.role, req.body);
+    const user = await useCase.execute(actor, req.body);
     sendSuccess(req, res, toUserDto(user, actor.role), 'User created.', 201);
   });
 }
@@ -58,7 +58,7 @@ export function makeUpdateUserController(useCase: UpdateUserUseCase): RequestHan
 export function makeSetUserPasswordController(useCase: SetUserPasswordUseCase): RequestHandler {
   return asyncHandler(async (req, res) => {
     const actor = actorOf(req);
-    await useCase.execute(actor.role, String(req.params['id']), req.body.password);
+    await useCase.execute(actor, String(req.params['id']), req.body.password);
     sendSuccess(req, res, {}, 'Password set.');
   });
 }

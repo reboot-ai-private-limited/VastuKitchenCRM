@@ -17,6 +17,8 @@ export interface UserRepositoryPort {
   /** Everyone except customers (staff, active or not), for HR's attendance and salary. */
   findStaff(): Promise<User[]>;
   hasActiveAdmin(): Promise<boolean>;
+  /** Is there an active ADMIN with the lead flag (a Super admin)? */
+  hasActiveSuperAdmin(): Promise<boolean>;
   /** Ids of active users with this role (e.g. every active Admin, for alerts that need someone). */
   findActiveIdsByRole(role: RoleName): Promise<string[]>;
 }

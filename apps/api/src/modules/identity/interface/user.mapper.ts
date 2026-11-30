@@ -10,6 +10,7 @@ export function toUserDto(user: User, viewerRole: RoleName): UserDto {
     name: user.name,
     phone: user.phone,
     role: user.role,
+    isLead: user.isLead,
     designation: user.designation,
     attendanceType: user.attendanceType,
     ...(SALARY_VISIBLE_TO.includes(viewerRole) ? { fixedSalary: user.fixedSalary } : {}),

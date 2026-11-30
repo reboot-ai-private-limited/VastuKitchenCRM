@@ -34,7 +34,7 @@ const toCustomerLead = (l: Lead): CustomerLead => ({
 });
 
 const sees = (actor: Actor, lead: Lead): boolean =>
-  scopeFor(actor.role, 'leads') !== 'assigned' || lead.assignedToId === actor.id;
+  scopeFor(actor, 'leads') !== 'assigned' || lead.assignedToId === actor.id;
 
 /** The Customers list: leads with an account, narrowed like every lead list (a Sales person sees their own). */
 export class ListCustomerLeadsUseCase {
@@ -44,7 +44,7 @@ export class ListCustomerLeadsUseCase {
     actor: Actor,
     q: { search?: string; page: number; pageSize: number },
   ): Promise<{ items: CustomerLead[]; total: number }> {
-    const assigned = scopeFor(actor.role, 'leads') === 'assigned';
+    const assigned = scopeFor(actor, 'leads') === 'assigned';
     const { items, total } = await this.leads.list({
       page: q.page,
       pageSize: q.pageSize,

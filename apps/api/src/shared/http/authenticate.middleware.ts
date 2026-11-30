@@ -8,6 +8,6 @@ export const authenticate: RequestHandler = (req, _res, next) => {
   const token = header?.startsWith('Bearer ') ? header.slice(7).trim() : undefined;
   const payload = token ? verifyAccessToken(token) : null;
   if (!payload) return next(AppError.unauthenticated());
-  req.user = { sub: payload.sub, role: payload.role };
+  req.user = { sub: payload.sub, role: payload.role, isLead: payload.lead ?? false };
   next();
 };

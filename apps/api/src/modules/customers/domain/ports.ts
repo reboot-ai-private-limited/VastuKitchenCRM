@@ -3,6 +3,8 @@ import type { LeadStatus, RoleName } from '@vastu/contracts';
 export interface Actor {
   id: string;
   role: RoleName;
+  /** Team leader / department head (ADR-0009 rev. 2). */
+  isLead?: boolean | undefined;
 }
 
 export interface CustomerLead {

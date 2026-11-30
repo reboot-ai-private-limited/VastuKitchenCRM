@@ -168,7 +168,7 @@ export class ListProjectsUseCase {
     actor: ActorRef,
     query: ListProjectsQueryDto,
   ): Promise<{ items: ProjectView[]; total: number }> {
-    const isAdmin = scopeFor(actor.role, 'projects') === 'all';
+    const isAdmin = scopeFor(actor, 'projects') === 'all';
     // Someone who may access the lead (the Admin, the Sales person who owns it) can list that
     // lead's projects as a summary. Everyone else sees only projects they belong to.
     const viaLead = query.leadId ? await this.leads.canAccess(actor, query.leadId) : false;

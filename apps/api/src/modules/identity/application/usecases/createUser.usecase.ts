@@ -1,10 +1,11 @@
-import type { CreateUserBodyDto, RoleName } from '@vastu/contracts';
+import type { CreateUserBodyDto } from '@vastu/contracts';
 import { AppError } from '@/shared/errors/AppError.js';
 import type { DesignationRepositoryPort } from '../../domain/designation.repository.port.js';
 import type { PasswordHasherPort } from '../../domain/passwordHasher.port.js';
 import type { User } from '../../domain/user.entity.js';
 import type { UserRepositoryPort } from '../../domain/user.repository.port.js';
-import { canAssignRole } from '../../domain/userManagement.policy.js';
+import { canAssignRole, canSetLead } from '../../domain/userManagement.policy.js';
+import { managerOf, type ActingUser } from '../services/manager.js';
 
 export class CreateUserUseCase {
   constructor(
@@ -13,9 +14,13 @@ export class CreateUserUseCase {
     private readonly hasher: PasswordHasherPort,
   ) {}
 
-  async execute(actorRole: RoleName, input: CreateUserBodyDto): Promise<User> {
-    if (!canAssignRole(actorRole, input.role)) {
+  async execute(actor: ActingUser, input: CreateUserBodyDto): Promise<User> {
+    const manager = await managerOf(this.users, actor);
+    if (!canAssignRole(manager, input.role)) {
       throw AppError.forbidden('You cannot create an account with this role.');
+    }
+    if (input.isLead && !canSetLead(manager, input.role)) {
+      throw AppError.forbidden('Only a Super admin can make another Super admin.');
     }
 
     const designation = await this.designations.findByName(input.designation);
@@ -32,6 +37,7 @@ export class CreateUserUseCase {
       name: input.name,
       phone: input.phone,
       role: input.role,
+      isLead: input.isLead,
       // The master list's own spelling, so casing stays consistent across users.
       designation: designation.name,
       attendanceType: input.attendanceType,

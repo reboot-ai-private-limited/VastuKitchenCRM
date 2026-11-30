@@ -22,7 +22,7 @@ export class ComplaintAccess {
   constructor(private readonly complaints: ComplaintRepositoryPort) {}
 
   seesAll(viewer: Viewer): boolean {
-    return scopeFor(viewer.role, 'complaints') === 'all';
+    return scopeFor(viewer, 'complaints') === 'all';
   }
 
   /** The filter that limits a list to what `viewer` may see. */

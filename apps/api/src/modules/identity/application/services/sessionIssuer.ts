@@ -40,7 +40,7 @@ export class SessionIssuer {
       client,
       expiresAt: refreshExpiresAt,
     });
-    const access = this.signer.sign(user.id, user.role);
+    const access = this.signer.sign(user.id, user.role, user.isLead);
 
     return {
       accessToken: access.token,

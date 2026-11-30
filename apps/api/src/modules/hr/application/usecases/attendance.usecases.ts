@@ -22,6 +22,7 @@ import type { BusinessClock } from '../services/clock.js';
 export interface Viewer {
   id: string;
   role: 'ADMIN' | 'HR' | string;
+  isLead?: boolean | undefined;
 }
 const isHr = (v: Viewer) => v.role === 'ADMIN' || v.role === 'HR';
 

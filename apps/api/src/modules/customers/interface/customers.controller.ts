@@ -14,7 +14,7 @@ import { toCustomerDto } from './customers.mapper.js';
 
 const actorOf = (req: Request): Actor => {
   if (!req.user) throw AppError.unauthenticated();
-  return { id: req.user.sub, role: req.user.role };
+  return { id: req.user.sub, role: req.user.role, isLead: req.user.isLead };
 };
 const customerId = (req: Request) => String(req.params['customerId']);
 

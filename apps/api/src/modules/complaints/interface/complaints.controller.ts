@@ -22,7 +22,7 @@ import { toComplaintDto } from './complaints.mapper.js';
 
 function actorOf(req: Request): Viewer {
   if (!req.user) throw AppError.unauthenticated();
-  return { id: req.user.sub, role: req.user.role };
+  return { id: req.user.sub, role: req.user.role, isLead: req.user.isLead };
 }
 const id = (req: Request): string => String(req.params['complaintId']);
 

@@ -124,7 +124,7 @@ export const METHOD_LABEL = {
 /* ── employees ──────────────────────────────────────────────────────────────── */
 
 /** HR may not create or edit Admin or HR accounts (mirrors the API's policy; the API is the real gate). */
-const HR_MANAGEABLE: readonly RoleName[] = ['SALES', 'DESIGNER', 'TECHNICIAN', 'OFFICE'];
+const HR_MANAGEABLE: readonly RoleName[] = STAFF_ROLES.filter((r) => r !== 'ADMIN' && r !== 'HR');
 export const assignableRoles = (actor: RoleName | undefined): readonly StaffRole[] =>
   actor === 'ADMIN'
     ? STAFF_ROLES
@@ -139,8 +139,14 @@ export const ROLE_LABEL: Record<RoleName, string> = {
   HR: 'HR',
   SALES: 'Sales',
   DESIGNER: 'Designer',
-  TECHNICIAN: 'Technician',
-  OFFICE: 'Office',
+  TECHNICIAN: 'Field executive',
+  OFFICE: 'Back office / Purchase',
+  ESTIMATION: 'Estimation',
+  PRODUCTION: 'Production',
+  FACTORY: 'Factory GM',
+  DISPATCH: 'Dispatch',
+  ACCOUNTS: 'Accounts',
+  INSTALLATION: 'Installation',
   CUSTOMER: 'Customer',
 };
 export const ATTENDANCE_LABEL = { GPS: 'GPS', BIOMETRIC: 'Biometric' } as const;

@@ -21,7 +21,7 @@ export class ListLeadsUseCase {
   ): Promise<{ items: LeadView[]; total: number }> {
     // Designers see leads from measurement-done onwards (not scoped by sales assignee).
     const isDesigner = actor.role === 'DESIGNER';
-    const scoped = !isDesigner && scopeFor(actor.role, 'leads') === 'assigned';
+    const scoped = !isDesigner && scopeFor(actor, 'leads') === 'assigned';
     let assignedToId: string | null | undefined;
     if (scoped || query.assignedTo === 'me') assignedToId = actor.id;
     else if (query.assignedTo === 'unassigned') assignedToId = null;

@@ -26,7 +26,7 @@ export interface Access {
 export function viewerOf(project: Project, actor: ActorRef): Viewer {
   return {
     actor,
-    isAdmin: scopeFor(actor.role, 'projects') === 'all',
+    isAdmin: scopeFor(actor, 'projects') === 'all',
     isCustomer: actor.id === project.customerId,
     isMember: project.memberIds.includes(actor.id),
   };

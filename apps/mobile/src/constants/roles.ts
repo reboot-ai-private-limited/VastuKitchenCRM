@@ -4,14 +4,7 @@ import type { RoleName, StaffRole, UserDto } from '@vastu/contracts';
 import type { Tone } from './theme';
 
 export type StaffTabKey =
-  | 'home'
-  | 'projects'
-  | 'leads'
-  | 'customers'
-  | 'todos'
-  | 'complaints'
-  | 'team'
-  | 'alerts';
+  'home' | 'projects' | 'leads' | 'customers' | 'todos' | 'complaints' | 'team' | 'alerts';
 
 export type MoreItem = {
   key: string;
@@ -33,19 +26,34 @@ export const ROLE_LABEL: Record<RoleName, string> = {
   HR: 'HR',
   SALES: 'Sales',
   DESIGNER: 'Designer',
-  TECHNICIAN: 'Technician',
-  OFFICE: 'Office',
+  TECHNICIAN: 'Field executive',
+  OFFICE: 'Back office / Purchase',
+  ESTIMATION: 'Estimation',
+  PRODUCTION: 'Production',
+  FACTORY: 'Factory GM',
+  DISPATCH: 'Dispatch',
+  ACCOUNTS: 'Accounts',
+  INSTALLATION: 'Installation',
   CUSTOMER: 'Customer',
 };
 
 /** Home tab label per staff role (01-personas-and-navigation.md §1). */
-export const HOME_TAB_META: Record<StaffRole, { title: string; icon: keyof typeof Feather.glyphMap }> = {
+export const HOME_TAB_META: Record<
+  StaffRole,
+  { title: string; icon: keyof typeof Feather.glyphMap }
+> = {
   ADMIN: { title: 'Home', icon: 'home' },
   HR: { title: 'Board', icon: 'calendar' },
   SALES: { title: 'Today', icon: 'sun' },
   DESIGNER: { title: 'Today', icon: 'sun' },
   TECHNICIAN: { title: 'Today', icon: 'sun' },
   OFFICE: { title: 'Today', icon: 'sun' },
+  ESTIMATION: { title: 'Today', icon: 'sun' },
+  PRODUCTION: { title: 'Today', icon: 'sun' },
+  FACTORY: { title: 'Today', icon: 'sun' },
+  DISPATCH: { title: 'Today', icon: 'sun' },
+  ACCOUNTS: { title: 'Today', icon: 'sun' },
+  INSTALLATION: { title: 'Today', icon: 'sun' },
 };
 
 /** Primary bottom tabs per staff role (max 4; 'More' is added as slot 5). */
@@ -56,6 +64,12 @@ export const STAFF_PRIMARY_TABS: Record<StaffRole, StaffTabKey[]> = {
   DESIGNER: ['home', 'projects', 'todos', 'alerts'],
   TECHNICIAN: ['home', 'projects', 'complaints', 'alerts'],
   OFFICE: ['home', 'leads', 'customers', 'alerts'],
+  ESTIMATION: ['home', 'leads', 'todos', 'alerts'],
+  PRODUCTION: ['home', 'projects', 'todos', 'alerts'],
+  FACTORY: ['home', 'projects', 'todos', 'alerts'],
+  DISPATCH: ['home', 'projects', 'todos', 'alerts'],
+  ACCOUNTS: ['home', 'projects', 'todos', 'alerts'],
+  INSTALLATION: ['home', 'projects', 'complaints', 'alerts'],
 };
 
 export function isStaffRole(role: RoleName): role is StaffRole {

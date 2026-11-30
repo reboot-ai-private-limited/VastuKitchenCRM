@@ -39,7 +39,7 @@ export class ChangeLeadStatusUseCase {
     }
     // A won lead has a customer account and a project behind it. Only someone who sees every lead
     // (the Admin) may move it back; the project is NOT deleted when they do.
-    if (lead.status === 'WON' && scopeFor(actor.role, 'leads') === 'assigned') {
+    if (lead.status === 'WON' && scopeFor(actor, 'leads') === 'assigned') {
       throw AppError.forbidden('This lead is won. Ask an admin if its status needs to change.');
     }
     if (lead.status === input.status) {

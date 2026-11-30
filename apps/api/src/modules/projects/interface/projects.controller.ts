@@ -44,7 +44,7 @@ import {
 
 function actorOf(req: Request): ActorRef {
   if (!req.user) throw AppError.unauthenticated();
-  return { id: req.user.sub, role: req.user.role };
+  return { id: req.user.sub, role: req.user.role, isLead: req.user.isLead };
 }
 const p = (req: Request, name: string): string => String(req.params[name]);
 

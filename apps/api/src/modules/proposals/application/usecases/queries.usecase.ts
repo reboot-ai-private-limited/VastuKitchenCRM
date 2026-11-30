@@ -42,7 +42,7 @@ export class ListProposalsUseCase {
       status: query.status,
       // Without a lead filter, someone limited to "assigned" sees only the proposals they made.
       createdById:
-        !query.leadId && scopeFor(actor.role, 'proposals') === 'assigned' ? actor.id : undefined,
+        !query.leadId && scopeFor(actor, 'proposals') === 'assigned' ? actor.id : undefined,
     });
     return { items: await this.views.build(items), total };
   }

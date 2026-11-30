@@ -7,6 +7,8 @@ import type { LeadRepositoryPort } from '../../domain/lead.repository.port.js';
 export interface Actor {
   id: string;
   role: RoleName;
+  /** Team leader / department head (ADR-0009 rev. 2). */
+  isLead?: boolean | undefined;
 }
 
 /**
@@ -25,7 +27,7 @@ export class LeadAccess {
       }
       return lead;
     }
-    if (scopeFor(actor.role, 'leads') === 'assigned' && lead.assignedToId !== actor.id) {
+    if (scopeFor(actor, 'leads') === 'assigned' && lead.assignedToId !== actor.id) {
       throw AppError.notFound('Lead not found.');
     }
     return lead;

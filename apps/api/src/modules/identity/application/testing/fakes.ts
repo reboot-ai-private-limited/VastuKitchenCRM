@@ -36,6 +36,7 @@ export class FakeUsers implements UserRepositoryPort {
       throw AppError.conflict('dup');
     const created: User = {
       ...user,
+      isLead: user.isLead ?? false,
       additionalPhones: user.additionalPhones ?? [],
       id: `u${++this.seq}`,
       createdAt: new Date(),
@@ -69,6 +70,9 @@ export class FakeUsers implements UserRepositoryPort {
   }
   async hasActiveAdmin() {
     return this.rows.some((u) => u.role === 'ADMIN' && u.active);
+  }
+  async hasActiveSuperAdmin() {
+    return this.rows.some((u) => u.role === 'ADMIN' && u.active && u.isLead);
   }
 }
 
@@ -183,7 +187,7 @@ export class FakeTokens implements TokenGeneratorPort {
 }
 
 export const fakeSigner: AccessTokenSignerPort = {
-  sign: (userId, role) => ({ token: `access:${userId}:${role}`, expiresIn: 900 }),
+  sign: (userId, role, _isLead) => ({ token: `access:${userId}:${role}`, expiresIn: 900 }),
 };
 
 export function makeIssuer(
@@ -229,9 +233,8 @@ export class FakeOtps implements OtpRepositoryPort {
   }
   async findLive(userId: string, now: Date) {
     return (
-      [...this.rows]
-        .reverse()
-        .find((r) => r.userId === userId && !r.usedAt && r.expiresAt > now) ?? null
+      [...this.rows].reverse().find((r) => r.userId === userId && !r.usedAt && r.expiresAt > now) ??
+      null
     );
   }
   async recordFailure(id: string) {

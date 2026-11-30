@@ -14,3 +14,11 @@ There is no separate design-team board; "Design" is a filtered project list.
 + Small, fast, easy to explain and test.
 + Role checks are centralised in route files, so a later move to permissions touches only those.
 − Client cannot create roles themselves; a new role is a code change.
+
+## Revision 2 (2026-11-30): departments and a lead flag
+The client's org chart grew to include operations departments, team leaders and a Super admin. The fixed-role approach stays; it is extended:
+
+- **New roles** (one per department): `ESTIMATION, PRODUCTION, FACTORY` (Factory GM), `DISPATCH, ACCOUNTS, INSTALLATION`. `TECHNICIAN` is shown as "Field executive" and `OFFICE` as "Back office / Purchase"; their stored names do not change.
+- **`isLead` on the user** (and the `lead` claim in the access token): Sales leader, Design head, and so on. A lead sees their whole department's records. That rule lives in `scopeFor(actor, module)` (`LEAD_SEES_ALL`), still the one place scope is decided.
+- **Super admin = `ADMIN` + `isLead`**, with no separate role, so the many existing `role === 'ADMIN'` checks keep working. Only a Super admin creates, edits or promotes Admins. While no active Super admin exists, every Admin counts as one, so existing installs are not locked out (`identity/application/services/manager.ts`).
+- **Field hiding** stays per-role in mappers (salary in `user.mapper.ts`; payment details in the operations mapper).

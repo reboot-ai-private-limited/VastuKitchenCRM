@@ -17,7 +17,20 @@ export const attendanceTypeSchema = z.enum(ATTENDANCE_TYPES);
 export type AttendanceType = z.infer<typeof attendanceTypeSchema>;
 
 /** Roles an account can have through the staff endpoints (customers are created separately). */
-export const STAFF_ROLES = ['ADMIN', 'HR', 'SALES', 'DESIGNER', 'TECHNICIAN', 'OFFICE'] as const;
+export const STAFF_ROLES = [
+  'ADMIN',
+  'HR',
+  'SALES',
+  'DESIGNER',
+  'TECHNICIAN',
+  'OFFICE',
+  'ESTIMATION',
+  'PRODUCTION',
+  'FACTORY',
+  'DISPATCH',
+  'ACCOUNTS',
+  'INSTALLATION',
+] as const;
 export const staffRoleSchema = z.enum(STAFF_ROLES);
 export type StaffRole = z.infer<typeof staffRoleSchema>;
 
@@ -77,6 +90,8 @@ export const userSchema = z.object({
   name: z.string(),
   phone: phoneSchema,
   role: roleSchema,
+  /** Team leader / department head (Sales leader, Design head…). On an ADMIN: Super admin. */
+  isLead: z.boolean(),
   designation: z.string().nullable(),
   /** Null for customers. */
   attendanceType: attendanceTypeSchema.nullable(),
@@ -96,6 +111,7 @@ export const createUserBodySchema = z.object({
   name: z.string().trim().min(1),
   phone: phoneSchema,
   role: staffRoleSchema,
+  isLead: z.boolean().default(false),
   /** Must match an ACTIVE entry in the designations master list. */
   designation: z.string().trim().min(1),
   attendanceType: attendanceTypeSchema,
@@ -109,6 +125,7 @@ export const updateUserBodySchema = z
   .object({
     name: z.string().trim().min(1),
     role: staffRoleSchema,
+    isLead: z.boolean(),
     designation: z.string().trim().min(1),
     attendanceType: attendanceTypeSchema,
     fixedSalary: z.number().min(0),

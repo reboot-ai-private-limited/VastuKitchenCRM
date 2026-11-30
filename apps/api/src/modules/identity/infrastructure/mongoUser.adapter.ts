@@ -13,6 +13,7 @@ function toEntity(doc: HydratedDocument<UserDoc>): User {
     phone: doc.phone,
     additionalPhones: doc.additionalPhones ?? [],
     role: doc.role,
+    isLead: doc.isLead ?? false,
     designation: doc.designation,
     attendanceType: doc.attendanceType,
     fixedSalary: doc.fixedSalary,
@@ -93,5 +94,9 @@ export class MongoUserRepository implements UserRepositoryPort {
 
   async hasActiveAdmin(): Promise<boolean> {
     return (await UserModel.exists({ role: 'ADMIN', active: true })) !== null;
+  }
+
+  async hasActiveSuperAdmin(): Promise<boolean> {
+    return (await UserModel.exists({ role: 'ADMIN', active: true, isLead: true })) !== null;
   }
 }

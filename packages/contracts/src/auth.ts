@@ -11,6 +11,12 @@ export const ROLE_NAMES = [
   'DESIGNER',
   'TECHNICIAN',
   'OFFICE',
+  'ESTIMATION',
+  'PRODUCTION',
+  'FACTORY',
+  'DISPATCH',
+  'ACCOUNTS',
+  'INSTALLATION',
   'CUSTOMER',
 ] as const;
 export const roleSchema = z.enum(ROLE_NAMES);
@@ -21,6 +27,8 @@ export const accessTokenPayloadSchema = z.object({
   /** `User.id`. */
   sub: z.string(),
   role: roleSchema,
+  /** Team leader / department head. On an ADMIN it means Super admin. Absent = false. */
+  lead: z.boolean().optional(),
   iat: z.number(),
   exp: z.number(),
 });

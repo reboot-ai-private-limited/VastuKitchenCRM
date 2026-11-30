@@ -1,10 +1,11 @@
-import type { RoleName, UpdateUserBodyDto } from '@vastu/contracts';
+import type { UpdateUserBodyDto } from '@vastu/contracts';
 import { AppError } from '@/shared/errors/AppError.js';
 import type { DesignationRepositoryPort } from '../../domain/designation.repository.port.js';
 import type { SessionRepositoryPort } from '../../domain/session.repository.port.js';
 import type { User } from '../../domain/user.entity.js';
 import type { UserRepositoryPort } from '../../domain/user.repository.port.js';
-import { canAssignRole, canManageUser } from '../../domain/userManagement.policy.js';
+import { canAssignRole, canManageUser, canSetLead } from '../../domain/userManagement.policy.js';
+import { managerOf, type ActingUser } from '../services/manager.js';
 
 export class UpdateUserUseCase {
   constructor(
@@ -14,25 +15,33 @@ export class UpdateUserUseCase {
   ) {}
 
   async execute(
-    actor: { id: string; role: RoleName },
+    actor: ActingUser & { id: string },
     targetId: string,
     input: UpdateUserBodyDto,
   ): Promise<User> {
     const target = await this.users.findById(targetId);
     if (!target) throw AppError.notFound('User not found.');
-    if (!canManageUser(actor.role, target.role)) throw AppError.forbidden();
+    const manager = await managerOf(this.users, actor);
+    if (!canManageUser(manager, target.role)) throw AppError.forbidden();
 
     // Nobody can demote or deactivate themselves — keeps at least the acting admin in place.
-    if (actor.id === target.id && (input.role !== undefined || input.active === false)) {
+    if (
+      actor.id === target.id &&
+      (input.role !== undefined || input.active === false || input.isLead === false)
+    ) {
       throw AppError.forbidden('You cannot change your own role or deactivate yourself.');
     }
-    if (input.role !== undefined && !canAssignRole(actor.role, input.role)) {
+    if (input.role !== undefined && !canAssignRole(manager, input.role)) {
       throw AppError.forbidden('You cannot give an account this role.');
+    }
+    if (input.isLead !== undefined && !canSetLead(manager, input.role ?? target.role)) {
+      throw AppError.forbidden('Only a Super admin can change Super admin access.');
     }
 
     const patch: Parameters<UserRepositoryPort['update']>[1] = {};
     if (input.name !== undefined) patch.name = input.name;
     if (input.role !== undefined) patch.role = input.role;
+    if (input.isLead !== undefined) patch.isLead = input.isLead;
     if (input.attendanceType !== undefined) patch.attendanceType = input.attendanceType;
     if (input.fixedSalary !== undefined) patch.fixedSalary = input.fixedSalary;
     if (input.active !== undefined) patch.active = input.active;
@@ -53,7 +62,7 @@ export class UpdateUserUseCase {
     if (!updated) throw AppError.notFound('User not found.');
     // A deactivated or re-roled account must sign in again; an already-issued access token lives
     // until it expires (<= JWT_ACCESS_TTL_SECONDS).
-    if (input.active === false || input.role !== undefined)
+    if (input.active === false || input.role !== undefined || input.isLead !== undefined)
       await this.sessions.revokeAllForUser(targetId);
     return updated;
   }

@@ -29,6 +29,10 @@ async function setup() {
     setPassword: new SetUserPasswordUseCase(users, hasher, sessions),
   };
 }
+const HR = { role: 'HR' as const, isLead: false };
+const ADMIN = { role: 'ADMIN' as const, isLead: false };
+const SUPER = { role: 'ADMIN' as const, isLead: true };
+
 const body = (over: Partial<CreateUserBodyDto> = {}): CreateUserBodyDto => ({
   name: 'Asha',
   phone: '9876500001',
@@ -36,49 +40,50 @@ const body = (over: Partial<CreateUserBodyDto> = {}): CreateUserBodyDto => ({
   designation: 'telecaller',
   attendanceType: 'BIOMETRIC',
   fixedSalary: 15000,
+  isLead: false,
   ...over,
 });
 
 describe('CreateUserUseCase', () => {
   it('copies the master list spelling of the designation onto the user', async () => {
     const { create } = await setup();
-    const user = await create.execute('HR', body());
+    const user = await create.execute(HR, body());
     expect(user.designation).toBe('Telecaller');
   });
 
   it('creates a user with no password (cannot log in)', async () => {
     const { create } = await setup();
-    const user = await create.execute('HR', body({ designation: 'Receptionist', role: 'OFFICE' }));
+    const user = await create.execute(HR, body({ designation: 'Receptionist', role: 'OFFICE' }));
     expect(user.passwordHash).toBeNull();
   });
 
   it('rejects unknown and inactive designations', async () => {
     const { create } = await setup();
-    await expect(create.execute('ADMIN', body({ designation: 'Wizard' }))).rejects.toMatchObject({
+    await expect(create.execute(ADMIN, body({ designation: 'Wizard' }))).rejects.toMatchObject({
       statusCode: 400,
     });
-    await expect(create.execute('ADMIN', body({ designation: 'Old Title' }))).rejects.toMatchObject(
-      { statusCode: 400 },
-    );
+    await expect(create.execute(ADMIN, body({ designation: 'Old Title' }))).rejects.toMatchObject({
+      statusCode: 400,
+    });
   });
 
   it('lets HR create operational roles but not ADMIN or HR', async () => {
     const { create } = await setup();
-    await expect(create.execute('HR', body({ role: 'ADMIN' }))).rejects.toMatchObject({
+    await expect(create.execute(HR, body({ role: 'ADMIN' }))).rejects.toMatchObject({
       statusCode: 403,
     });
-    await expect(create.execute('HR', body({ role: 'HR' }))).rejects.toMatchObject({
+    await expect(create.execute(HR, body({ role: 'HR' }))).rejects.toMatchObject({
       statusCode: 403,
     });
-    await expect(create.execute('ADMIN', body({ role: 'HR' }))).resolves.toMatchObject({
+    await expect(create.execute(ADMIN, body({ role: 'HR' }))).resolves.toMatchObject({
       role: 'HR',
     });
   });
 
   it('rejects a duplicate phone number', async () => {
     const { create } = await setup();
-    await create.execute('ADMIN', body());
-    await expect(create.execute('ADMIN', body())).rejects.toMatchObject({ statusCode: 409 });
+    await create.execute(ADMIN, body());
+    await expect(create.execute(ADMIN, body())).rejects.toMatchObject({ statusCode: 409 });
   });
 });
 
@@ -87,7 +92,7 @@ describe('UpdateUserUseCase', () => {
     const { users, update } = await setup();
     const admin = await addUser(users, { role: 'ADMIN', phone: '9000000001' });
     const sales = await addUser(users, { phone: '9000000002' });
-    const hr = { id: 'hr1', role: 'HR' as const };
+    const hr = { id: 'hr1', role: 'HR' as const, isLead: false };
     await expect(update.execute(hr, admin.id, { name: 'x' })).rejects.toMatchObject({
       statusCode: 403,
     });
@@ -99,7 +104,7 @@ describe('UpdateUserUseCase', () => {
   it('stops anyone changing their own role or deactivating themselves', async () => {
     const { users, update } = await setup();
     const admin = await addUser(users, { role: 'ADMIN', phone: '9000000001' });
-    const actor = { id: admin.id, role: 'ADMIN' as const };
+    const actor = { id: admin.id, role: 'ADMIN' as const, isLead: false };
     await expect(update.execute(actor, admin.id, { active: false })).rejects.toMatchObject({
       statusCode: 403,
     });
@@ -117,14 +122,16 @@ describe('UpdateUserUseCase', () => {
       client: 'mobile',
       expiresAt: new Date(Date.now() + 1e9),
     });
-    await update.execute({ id: 'admin', role: 'ADMIN' }, sales.id, { active: false });
+    await update.execute({ id: 'admin', role: 'ADMIN', isLead: false }, sales.id, {
+      active: false,
+    });
     expect(sessions.rows[0]?.revokedAt).not.toBeNull();
   });
 
   it('lets a user keep a designation that was deactivated since, but not pick one', async () => {
     const { users, update } = await setup();
     const u = await addUser(users, { phone: '9000000002', designation: 'Old Title' });
-    const actor = { id: 'admin', role: 'ADMIN' as const };
+    const actor = { id: 'admin', role: 'ADMIN' as const, isLead: false };
     await expect(
       update.execute(actor, u.id, { designation: 'Old Title', name: 'Same' }),
     ).resolves.toBeDefined();
@@ -139,15 +146,53 @@ describe('SetUserPasswordUseCase', () => {
   it('gives a no-login employee a login and revokes their old sessions', async () => {
     const { users, setPassword } = await setup();
     const u = await addUser(users, { phone: '9000000002', passwordHash: null });
-    await setPassword.execute('HR', u.id, 'brand-new-pass');
+    await setPassword.execute(HR, u.id, 'brand-new-pass');
     expect(u.passwordHash).toBe('h:brand-new-pass');
   });
 
   it('blocks HR from resetting an Admin password', async () => {
     const { users, setPassword } = await setup();
     const admin = await addUser(users, { role: 'ADMIN', phone: '9000000001' });
-    await expect(setPassword.execute('HR', admin.id, 'brand-new-pass')).rejects.toMatchObject({
+    await expect(setPassword.execute(HR, admin.id, 'brand-new-pass')).rejects.toMatchObject({
       statusCode: 403,
     });
+  });
+});
+
+describe('Super admin (ADMIN + lead flag)', () => {
+  it('lets any Admin manage Admins while no Super admin exists', async () => {
+    const { create } = await setup();
+    await expect(create.execute(ADMIN, body({ role: 'ADMIN' }))).resolves.toMatchObject({
+      role: 'ADMIN',
+    });
+  });
+
+  it('once a Super admin exists, only they create Admins or grant Super admin', async () => {
+    const { users, create } = await setup();
+    await addUser(users, { role: 'ADMIN', isLead: true, phone: '9000000009' });
+    await expect(create.execute(ADMIN, body({ role: 'ADMIN' }))).rejects.toMatchObject({
+      statusCode: 403,
+    });
+    await expect(
+      create.execute(SUPER, body({ role: 'ADMIN', isLead: true })),
+    ).resolves.toMatchObject({ role: 'ADMIN', isLead: true });
+  });
+
+  it('lets HR make a Sales leader but not a Super admin', async () => {
+    const { users, create, update } = await setup();
+    await expect(create.execute(HR, body({ isLead: true }))).resolves.toMatchObject({
+      isLead: true,
+    });
+    const admin = await addUser(users, { role: 'ADMIN', phone: '9000000001' });
+    await expect(
+      update.execute({ id: 'hr', ...HR }, admin.id, { isLead: true }),
+    ).rejects.toMatchObject({ statusCode: 403 });
+  });
+
+  it('lets HR create the new operations roles', async () => {
+    const { create } = await setup();
+    await expect(
+      create.execute(HR, body({ role: 'DISPATCH', phone: '9876500002' })),
+    ).resolves.toMatchObject({ role: 'DISPATCH' });
   });
 });

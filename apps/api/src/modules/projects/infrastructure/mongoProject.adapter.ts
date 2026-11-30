@@ -21,6 +21,10 @@ function toEntity(doc: HydratedDocument<ProjectDoc>): Project {
     siteAddress: doc.siteAddress,
     value: doc.value,
     stage: doc.stage,
+    // Projects from before steps existed: closed = handed over, otherwise still in design until
+    // operations says otherwise.
+    step: doc.step ?? (doc.stage === 'CLOSED' ? 'HANDED_OVER' : 'DESIGN'),
+    stepLate: doc.stepLate ?? false,
     designStage: doc.designStage,
     designerId: idOrNull(doc.designerId),
     memberIds: doc.memberIds.map((m) => m.toString()),
@@ -86,6 +90,12 @@ export class MongoProjectRepository implements ProjectRepositoryPort {
       query[key] = value;
     }
     if (filter.stage) query['stage'] = filter.stage;
+    if (filter.step === 'DESIGN')
+      query['$and'] = [{ $or: [{ step: 'DESIGN' }, { step: null, stage: { $ne: 'CLOSED' } }] }];
+    else if (filter.step === 'HANDED_OVER')
+      query['$and'] = [{ $or: [{ step: 'HANDED_OVER' }, { step: null, stage: 'CLOSED' }] }];
+    else if (filter.step) query['step'] = filter.step;
+    if (filter.late) query['stepLate'] = true;
     if (filter.designStage) query['designStage'] = filter.designStage;
     if (filter.search) query['name'] = new RegExp(escapeRegex(filter.search), 'i');
     if (filter.visibleTo !== undefined) {

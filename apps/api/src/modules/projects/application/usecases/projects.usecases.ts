@@ -277,6 +277,8 @@ export class ListProjectsUseCase {
       pageSize: query.pageSize,
       search: query.search,
       stage: query.stage,
+      step: query.step,
+      late: query.late,
       designStage: query.designStage,
       designerId: query.designerId,
       customerId: query.customerId,
@@ -374,14 +376,23 @@ export class ChangeStageUseCase {
     private readonly views: ProjectViewBuilder,
   ) {}
 
-  /** DESIGN / PRODUCTION / SITE by hand. Also how a closed project is reopened: it clears `closedAt`. */
+  /**
+   * Reopens a closed project (the status is otherwise set automatically). Operations corrects the
+   * exact step on its next change.
+   */
   async execute(
     actor: ActorRef,
     id: string,
     stage: 'DESIGN' | 'PRODUCTION' | 'SITE',
   ): Promise<ProjectView> {
     await this.access.loadAsMember(id, actor);
-    const updated = await this.projects.update(id, { stage, closedAt: null });
+    const step = stage === 'DESIGN' ? 'DESIGN' : stage === 'SITE' ? 'INSTALLATION' : 'FACTORY';
+    const updated = await this.projects.update(id, {
+      stage,
+      step,
+      stepLate: false,
+      closedAt: null,
+    });
     if (!updated) throw AppError.notFound('Project not found.');
     return one(this.views, updated);
   }
@@ -427,7 +438,12 @@ export class CloseProjectUseCase {
       throw AppError.conflict('Add a Final Delivery post with photos before closing the project.');
     }
 
-    const updated = await this.projects.update(id, { stage: 'CLOSED', closedAt: this.now() });
+    const updated = await this.projects.update(id, {
+      stage: 'CLOSED',
+      step: 'HANDED_OVER',
+      stepLate: false,
+      closedAt: this.now(),
+    });
     if (!updated) throw AppError.notFound('Project not found.');
     if (updated.leadId) {
       await this.leads.recordEvent(updated.leadId, {

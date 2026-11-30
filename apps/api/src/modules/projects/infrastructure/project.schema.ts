@@ -1,5 +1,5 @@
 import mongoose, { Schema, type Model, type Types } from 'mongoose';
-import { DESIGN_STAGES, PROJECT_STAGES } from '@vastu/contracts';
+import { DESIGN_STAGES, PROJECT_STAGES, PROJECT_STEPS } from '@vastu/contracts';
 
 export interface ProjectDoc {
   name: string;
@@ -9,6 +9,8 @@ export interface ProjectDoc {
   siteAddress: string | null;
   value: number | null;
   stage: (typeof PROJECT_STAGES)[number];
+  step: (typeof PROJECT_STEPS)[number] | null;
+  stepLate: boolean;
   designStage: (typeof DESIGN_STAGES)[number];
   designerId: Types.ObjectId | null;
   memberIds: Types.ObjectId[];
@@ -29,6 +31,8 @@ const schema = new Schema<ProjectDoc>(
     siteAddress: { type: String, default: null },
     value: { type: Number, default: null, min: 0 },
     stage: { type: String, enum: PROJECT_STAGES, required: true, default: 'DESIGN' },
+    step: { type: String, enum: [...PROJECT_STEPS, null], default: null },
+    stepLate: { type: Boolean, default: false },
     designStage: { type: String, enum: DESIGN_STAGES, required: true, default: 'NOT_STARTED' },
     designerId: { type: Schema.Types.ObjectId, default: null, index: true },
     memberIds: { type: [Schema.Types.ObjectId], default: [], index: true },

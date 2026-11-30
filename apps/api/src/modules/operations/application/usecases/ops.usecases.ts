@@ -47,7 +47,24 @@ export class OpsContext {
     readonly alerts: OpsAlerts,
     readonly storage: StoragePort,
     readonly now: () => Date = () => new Date(),
+    /** The business calendar's today (`YYYY-MM-DD`), for "late". */
+    readonly today: () => string = () => new Date().toISOString().slice(0, 10),
   ) {}
+
+  /** Saves the record and keeps the project's status (current step, late or not) in step. */
+  async save(record: OpsRecord): Promise<void> {
+    await this.ops.save(record);
+    await this.syncStep(record);
+  }
+
+  async syncStep(record: OpsRecord): Promise<void> {
+    const cur = currentStage(record);
+    await this.projects.setStep(
+      record.projectId,
+      cur?.key ?? 'HANDED_OVER',
+      cur ? healthOf(cur, this.today()) === 'LATE' : false,
+    );
+  }
 
   async load(
     actor: ActorRef,
@@ -115,6 +132,7 @@ export class StartOperationsUseCase {
       startedById: actor.id,
     });
     await this.c.projects.setStage(projectId, 'PRODUCTION');
+    await this.c.syncStep(record);
     await this.c.projects.recordActivity(projectId, {
       type: 'OPS_STARTED',
       actorId: actor.id,
@@ -201,7 +219,7 @@ export class SetForecastUseCase {
       byId: actor.id,
       at: this.c.now(),
     });
-    await this.c.ops.save(record);
+    await this.c.save(record);
 
     if (from !== null) {
       await this.c.projects.recordActivity(projectId, {
@@ -248,7 +266,7 @@ export class SetItemUseCase {
 
     // Material can open as soon as the cut list and hardware BOQ are in.
     const opened = unlock(record, now);
-    await this.c.ops.save(record);
+    await this.c.save(record);
 
     if (input.done && !wasDone) {
       await this.c.projects.recordActivity(projectId, {
@@ -303,7 +321,7 @@ export class CompleteStageUseCase {
     stage.doneById = actor.id;
     stage.note = input.note ?? null;
     const opened = unlock(record, now);
-    await this.c.ops.save(record);
+    await this.c.save(record);
 
     if (key === 'DISPATCH') await this.c.projects.setStage(projectId, 'SITE');
     // Payment cleared: Dispatch / Installation people waiting on it join the project now, so the
@@ -349,7 +367,7 @@ export class RaiseRequirementUseCase {
       resolvedAt: null,
       resolution: null,
     });
-    await this.c.ops.save(record);
+    await this.c.save(record);
     await this.c.projects.recordActivity(projectId, {
       type: 'OPS_REQUIREMENT_RAISED',
       actorId: actor.id,
@@ -381,7 +399,7 @@ export class ResolveRequirementUseCase {
     q.resolvedById = actor.id;
     q.resolvedAt = this.c.now();
     q.resolution = input.resolution ?? null;
-    await this.c.ops.save(record);
+    await this.c.save(record);
     await this.c.projects.recordActivity(projectId, {
       type: 'OPS_REQUIREMENT_RESOLVED',
       actorId: actor.id,
@@ -410,6 +428,8 @@ export class AlertOverdueUseCase {
 
   async execute(): Promise<number> {
     const today = this.today();
+    // Every job's "late" flag can flip with the date alone: refresh them all.
+    for (const r of await this.c.ops.listAll()) await this.c.syncStep(r);
     const records = await this.c.ops.findWithLateStages(today, 200);
     let sent = 0;
     for (const record of records) {
@@ -435,6 +455,7 @@ export class RepairClearancesUseCase {
   async execute(): Promise<number> {
     let n = 0;
     for (const record of await this.c.ops.listAll()) {
+      await this.c.syncStep(record);
       if (stageOf(record, 'PAYMENT').status !== 'DONE') continue;
       await this.c.projects.markPaymentCleared(record.projectId);
       n++;

@@ -1,4 +1,10 @@
-import type { DesignStage, ProjectActivityType, ProjectStage, RoleName } from '@vastu/contracts';
+import type {
+  DesignStage,
+  ProjectActivityType,
+  ProjectStage,
+  ProjectStep,
+  RoleName,
+} from '@vastu/contracts';
 
 /** The only thing another module may import from `projects/`. */
 export interface ProjectUserFeedActivity {
@@ -95,6 +101,8 @@ export interface ProjectsPublicContract {
   markPaymentCleared(projectId: string): Promise<void>;
   /** Operations moves the project's stage (never touches a CLOSED project). */
   setStageFromOps(projectId: string, stage: 'PRODUCTION' | 'SITE'): Promise<void>;
+  /** Operations sets the project's status: its current production step and whether it is late. */
+  setStep(projectId: string, step: ProjectStep, late: boolean): Promise<void>;
   /**
    * Handover: closes the project exactly like the Close button (needs the Final Delivery post),
    * as `actor`, who must be the Admin or a member.

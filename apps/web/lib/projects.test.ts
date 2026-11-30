@@ -15,6 +15,8 @@ const p = (over: Partial<ProjectDto> = {}): ProjectDto => ({
   siteAddress: null,
   value: null,
   stage: 'DESIGN',
+  step: 'DESIGN',
+  stepLate: false,
   designStage: 'IN_DESIGN',
   designer: { id: 'd1', name: 'D' },
   members: [

@@ -390,3 +390,24 @@ describe('repair clearances', () => {
     expect(w.projects.cleared).toEqual(['p1']);
   });
 });
+
+describe('project status follows production', () => {
+  it('sets the step on every change, flags it late, and ends handed over', async () => {
+    const { w, uc, advance } = setup('2026-12-10');
+    const last = () => w.projects.steps[w.projects.steps.length - 1];
+    await uc.start.execute(ADMIN, 'p1');
+    expect(last()).toMatchObject({ step: 'FINAL_ESTIMATE', late: false });
+    await uc.forecast.execute(EST, 'p1', 'FINAL_ESTIMATE', { forecastOn: '2026-12-05' });
+    expect(last()).toMatchObject({ step: 'FINAL_ESTIMATE', late: true });
+    w.projects.steps = [];
+    await uc.overdue.execute();
+    expect(last()).toMatchObject({ step: 'FINAL_ESTIMATE', late: true });
+
+    const { w: w2, uc: uc2, advance: adv2 } = setup();
+    await adv2('HANDOVER');
+    expect(w2.projects.steps.at(-1)).toMatchObject({ step: 'HANDOVER' });
+    await uc2.complete.execute(SALES, 'p1', 'HANDOVER', {});
+    expect(w2.projects.steps.at(-1)).toMatchObject({ step: 'HANDED_OVER' });
+    void advance;
+  });
+});

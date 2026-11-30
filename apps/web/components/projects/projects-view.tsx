@@ -1,26 +1,35 @@
 'use client';
 
-import type { OpsCardDto, ProjectDto } from '@vastu/contracts';
-import { Eye, EyeOff, FolderKanban, Plus, Search } from 'lucide-react';
+import {
+  PROJECT_STEPS,
+  PROJECT_STEP_LABEL,
+  type ProjectDto,
+  type ProjectStep,
+} from '@vastu/contracts';
+import { Clock, Eye, EyeOff, FolderKanban, Plus, Search } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useState } from 'react';
 import { EmptyState } from '@/components/common/empty-state';
 import { ErrorState } from '@/components/common/error-state';
 import { PageBody, PageHeader } from '@/components/common/page-header';
-import { StatusBadge } from '@/components/common/status-badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
-import { useOpsList } from '@/lib/api/operations';
 import { useProjectGrid } from '@/lib/api/projects';
 import { useAuth } from '@/lib/auth';
 import { formatINRShort, relativeAge } from '@/lib/format';
-import { OPS_STAGE_LABEL, shortDate } from '@/lib/operations';
 import { projectPermissions } from '@/lib/projects';
 import { cn } from '@/lib/utils';
-import { HealthChip } from '@/components/operations/health-chip';
 import { DesignStageChip } from './design-stage-chip';
+import { StepBadge } from './step-badge';
 import { NewProjectDialog } from './new-project-dialog';
 
 /** Admin and sales choose between many projects; everyone else usually has just one. */
@@ -36,7 +45,8 @@ export function ProjectsView() {
   const [showClosed, setShowClosed] = useState(false);
   const [text, setText] = useState('');
   const [search, setSearch] = useState('');
-  const [focus, setFocus] = useState<'all' | 'mine' | 'late'>('all');
+  const [step, setStep] = useState<ProjectStep | 'ALL'>('ALL');
+  const [lateOnly, setLateOnly] = useState(false);
 
   useEffect(() => {
     const t = setTimeout(() => setSearch(text.trim()), 300);
@@ -44,26 +54,16 @@ export function ProjectsView() {
   }, [text]);
 
   const q = useProjectGrid(search);
-  // Production state for every job I can see: stage, who has it, on time or not.
-  const ops = useOpsList({ view: 'all' });
-  const opsById = useMemo(() => new Map((ops.data ?? []).map((c) => [c.projectId, c])), [ops.data]);
   const items = q.data?.items;
   const { ongoing, closed } = useMemo(() => {
-    const keep = (p: ProjectDto) => {
-      const c = opsById.get(p.id);
-      if (focus === 'mine') return !!c?.mine;
-      if (focus === 'late') return c?.health === 'LATE';
-      return true;
-    };
+    const keep = (p: ProjectDto) =>
+      (step === 'ALL' || p.step === step) && (!lateOnly || p.stepLate);
     return {
       ongoing: (items ?? []).filter((p) => p.stage !== 'CLOSED' && keep(p)).sort(byNewest),
       closed: (items ?? []).filter((p) => p.stage === 'CLOSED' && keep(p)).sort(byNewest),
     };
-  }, [items, opsById, focus]);
-  const counts = {
-    mine: (ops.data ?? []).filter((c) => c.mine).length,
-    late: (ops.data ?? []).filter((c) => c.health === 'LATE').length,
-  };
+  }, [items, step, lateOnly]);
+  const late = (items ?? []).filter((p) => p.stage !== 'CLOSED' && p.stepLate).length;
 
   // One project and nothing to choose: open it directly, like a chat app.
   const only = !search && items?.length === 1 ? items[0] : null;
@@ -107,36 +107,28 @@ export function ProjectsView() {
             onChange={(e) => setText(e.target.value)}
           />
         </div>
-        {(ops.data?.length ?? 0) > 0 && (
-          <div
-            role="group"
-            aria-label="Show"
-            className="bg-secondary inline-flex rounded-lg p-0.5 text-sm"
-          >
-            {(
-              [
-                ['all', 'All'],
-                ['mine', `Needs me${counts.mine ? ` (${counts.mine})` : ''}`],
-                ['late', `Late${counts.late ? ` (${counts.late})` : ''}`],
-              ] as const
-            ).map(([v, label]) => (
-              <button
-                key={v}
-                type="button"
-                aria-pressed={focus === v}
-                onClick={() => setFocus(v)}
-                className={cn(
-                  'rounded-md px-3 py-1 font-medium transition-colors',
-                  focus === v
-                    ? 'bg-card shadow-card'
-                    : 'text-muted-foreground hover:text-foreground',
-                  v === 'late' && counts.late > 0 && focus !== v && 'text-danger',
-                )}
-              >
-                {label}
-              </button>
+        <Select value={step} onValueChange={(v) => setStep(v as ProjectStep | 'ALL')}>
+          <SelectTrigger aria-label="Status" className="w-44">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="ALL">All statuses</SelectItem>
+            {PROJECT_STEPS.map((st) => (
+              <SelectItem key={st} value={st}>
+                {PROJECT_STEP_LABEL[st]}
+              </SelectItem>
             ))}
-          </div>
+          </SelectContent>
+        </Select>
+        {(late > 0 || lateOnly) && (
+          <Button
+            variant={lateOnly ? 'secondary' : 'ghost'}
+            aria-pressed={lateOnly}
+            className={cn(!lateOnly && 'text-danger')}
+            onClick={() => setLateOnly((v) => !v)}
+          >
+            <Clock /> Late ({late})
+          </Button>
         )}
         {closed.length > 0 && (
           <Button
@@ -178,7 +170,7 @@ export function ProjectsView() {
         <div className={cn('space-y-6', q.isPlaceholderData && 'opacity-60 transition-opacity')}>
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
             {ongoing.map((p) => (
-              <ProjectCard key={p.id} p={p} ops={opsById.get(p.id)} />
+              <ProjectCard key={p.id} p={p} />
             ))}
           </div>
           {showClosed && closed.length > 0 && (
@@ -200,7 +192,7 @@ export function ProjectsView() {
   );
 }
 
-function ProjectCard({ p, ops }: { p: ProjectDto; ops?: OpsCardDto | undefined }) {
+function ProjectCard({ p }: { p: ProjectDto }) {
   const closed = p.stage === 'CLOSED';
   return (
     <Link
@@ -218,36 +210,10 @@ function ProjectCard({ p, ops }: { p: ProjectDto; ops?: OpsCardDto | undefined }
           <h2 className={cn('truncate font-semibold', !closed && 'text-foreground')}>{p.name}</h2>
           <p className="truncate text-xs">{p.customer.name}</p>
         </div>
-        <StatusBadge kind="project" value={p.stage} />
+        <StepBadge step={p.step} late={p.stepLate} />
       </div>
-      {ops?.currentStage && !closed && (
-        <div
-          className={cn(
-            'mt-3 rounded-lg px-2.5 py-1.5 text-xs',
-            ops.mine ? 'bg-primary-soft' : 'bg-muted/60',
-          )}
-        >
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-foreground font-semibold">
-              {ops.mine ? 'Your turn · ' : ''}
-              {OPS_STAGE_LABEL[ops.currentStage]}
-              {ops.itemsTotal > 0 && (
-                <span className="text-muted-foreground font-normal">
-                  {' '}
-                  · {ops.itemsDone}/{ops.itemsTotal}
-                </span>
-              )}
-            </span>
-            <HealthChip health={ops.health} slips={ops.slips} />
-          </div>
-          <p className="text-muted-foreground mt-0.5 truncate">
-            {ops.owner?.name ?? 'Nobody assigned'}
-            {ops.forecastOn ? ` · planned ${shortDate(ops.forecastOn)}` : ''}
-          </p>
-        </div>
-      )}
       <div className="mt-3 flex flex-wrap items-center gap-2">
-        {!ops && <DesignStageChip value={p.designStage} />}
+        {p.step === 'DESIGN' && <DesignStageChip value={p.designStage} />}
         {p.value != null && !closed && (
           <span className="tabular text-foreground text-sm font-semibold">
             {formatINRShort(p.value)}

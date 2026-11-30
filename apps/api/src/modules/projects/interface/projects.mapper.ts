@@ -32,6 +32,8 @@ export const toProjectDto = (
   siteAddress: p.siteAddress,
   value: viewer && viewer.role !== 'CUSTOMER' && hidesMoney(viewer.role) ? null : p.value,
   stage: p.stage,
+  step: p.step,
+  stepLate: p.stepLate,
   designStage: p.designStage,
   designer,
   members,

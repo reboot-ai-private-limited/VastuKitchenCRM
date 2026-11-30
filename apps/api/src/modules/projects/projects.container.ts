@@ -125,6 +125,7 @@ export function buildProjectsContainer(deps: ProjectsDeps): ProjectsContainer {
       filterAccessible: (actor, ids) => contractUseCases.filterAccessible(actor, ids),
       setStageFromOps: (projectId, stage) => contractUseCases.setStageFromOps(projectId, stage),
       markPaymentCleared: (projectId) => contractUseCases.markPaymentCleared(projectId),
+      setStep: (projectId, step, late) => contractUseCases.setStep(projectId, step, late),
       closeProject: async (actor, projectId) => {
         await closeProject.execute(actor, projectId);
       },

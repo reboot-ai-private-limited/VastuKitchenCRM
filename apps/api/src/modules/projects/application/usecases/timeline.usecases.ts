@@ -1,4 +1,4 @@
-import type { ListTimelineQueryDto } from '@vastu/contracts';
+import type { ListTimelineQueryDto, ProjectStep } from '@vastu/contracts';
 import { viewerOf } from '../services/projectAccess.js';
 import { AppError } from '@/shared/errors/AppError.js';
 import type { NewProjectActivity, ProjectActivity } from '../../domain/activity.entity.js';
@@ -181,6 +181,13 @@ export class ProjectContractUseCases {
     const p = await this.projects.findById(projectId);
     if (!p || p.stage === 'CLOSED') return;
     await this.projects.update(projectId, { stage, closedAt: null });
+  }
+
+  /** Operations keeps the project's status in step with its current stage (and whether it is late). */
+  async setStep(projectId: string, step: ProjectStep, late: boolean): Promise<void> {
+    const p = await this.projects.findById(projectId);
+    if (!p || p.stage === 'CLOSED' || (p.step === step && p.stepLate === late)) return;
+    await this.projects.update(projectId, { step, stepLate: late });
   }
 
   async names(projectIds: string[]): Promise<Array<{ id: string; name: string }>> {

@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { leadActivitySchema } from './leads.js';
 import { roleSchema, type RoleName } from './auth.js';
 import { staffRoleSchema } from './identity.js';
+import { OPS_STAGES, OPS_STAGE_LABEL } from './operations.js';
 import {
   MAX_IMAGES_PER_COMMENT,
   MAX_IMAGES_PER_POST,
@@ -29,6 +30,36 @@ export const postKindSchema = z.enum(POST_KINDS);
 export type PostKind = z.infer<typeof postKindSchema>;
 
 const person = z.object({ id: z.string(), name: z.string() });
+
+/* ── project status (the one step a project is at) ───────────────────────── */
+
+/**
+ * Where a project is, start to finish: designing, then each production step, then handed over.
+ * Set automatically (by design work and operations), never picked by hand.
+ */
+export const PROJECT_STEPS = ['DESIGN', ...OPS_STAGES, 'HANDED_OVER'] as const;
+export const projectStepSchema = z.enum(PROJECT_STEPS);
+export type ProjectStep = z.infer<typeof projectStepSchema>;
+
+export const PROJECT_STEP_LABEL: Record<ProjectStep, string> = {
+  DESIGN: 'Design',
+  ...OPS_STAGE_LABEL,
+  HANDED_OVER: 'Handed over',
+};
+
+/** One line per step, shown as a tooltip on the status. */
+export const PROJECT_STEP_HELP: Record<ProjectStep, string> = {
+  DESIGN: 'Designing with the customer, until they approve the design',
+  FINAL_ESTIMATE: 'Estimation prepares the final BOQ / costing from the approved design',
+  PRODUCTION_LISTS: 'Production prepares the cut list, hardware BOQ, appliances and stone lists',
+  MATERIAL: 'Purchase buys and receives the material on the lists',
+  FACTORY: 'Factory: pasting, cutting, edge binding, boring and packing',
+  PAYMENT: 'Packed: waiting for Accounts to clear the job for dispatch',
+  DISPATCH: 'Cleared: waiting to be loaded and sent to site',
+  INSTALLATION: 'Fitting on site',
+  HANDOVER: 'Installed: handing over to the customer',
+  HANDED_OVER: 'Handed over to the customer. Done',
+};
 
 /* ── project teams ────────────────────────────────────────────────────────── */
 
@@ -93,6 +124,10 @@ export const projectSchema = z.object({
   /** Rupees. Null for roles that never see money. */
   value: z.number().int().nullable(),
   stage: projectStageSchema,
+  /** The one step the project is at (the status everyone sees). */
+  step: projectStepSchema,
+  /** That step is past its planned date. */
+  stepLate: z.boolean(),
   designStage: designStageSchema,
   designer: person.nullable(),
   /** Staff on the project (includes the designer), with their department and team-lead flag. */
@@ -149,6 +184,11 @@ export const listProjectsQuerySchema = z.object({
   pageSize: z.coerce.number().int().min(1).max(100).default(20),
   search: z.string().trim().min(1).optional(),
   stage: projectStageSchema.optional(),
+  step: projectStepSchema.optional(),
+  late: z
+    .enum(['true', 'false'])
+    .transform((v) => v === 'true')
+    .optional(),
   designStage: designStageSchema.optional(),
   designerId: z.string().min(1).optional(),
   customerId: z.string().min(1).optional(),

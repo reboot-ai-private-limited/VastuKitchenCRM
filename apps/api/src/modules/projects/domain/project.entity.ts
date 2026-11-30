@@ -1,4 +1,4 @@
-import type { DesignStage, ProjectStage } from '@vastu/contracts';
+import type { DesignStage, ProjectStage, ProjectStep } from '@vastu/contracts';
 
 export interface Project {
   id: string;
@@ -13,6 +13,10 @@ export interface Project {
   /** Rupees. */
   value: number | null;
   stage: ProjectStage;
+  /** The one step it is at (set by design work and operations). */
+  step: ProjectStep;
+  /** That step is past its planned date. */
+  stepLate: boolean;
   designStage: DesignStage;
   /** The primary designer (the "design view" filters on it). Always also in `memberIds`. */
   designerId: string | null;
@@ -37,8 +41,10 @@ export interface Project {
 
 export type NewProject = Omit<
   Project,
-  'id' | 'createdAt' | 'leadIds' | 'pendingMemberIds' | 'paymentClearedAt'
+  'id' | 'createdAt' | 'leadIds' | 'pendingMemberIds' | 'paymentClearedAt' | 'step' | 'stepLate'
 > & {
+  step?: ProjectStep;
+  stepLate?: boolean;
   leadIds?: string[];
   pendingMemberIds?: string[];
   paymentClearedAt?: Date | null;
@@ -50,6 +56,8 @@ export type ProjectPatch = Partial<
     | 'siteAddress'
     | 'value'
     | 'stage'
+    | 'step'
+    | 'stepLate'
     | 'designStage'
     | 'designerId'
     | 'memberIds'
@@ -65,6 +73,9 @@ export interface ProjectListFilter {
   pageSize: number;
   search?: string | undefined;
   stage?: ProjectStage | undefined;
+  step?: ProjectStep | undefined;
+  /** Only projects whose current step is past its planned date. */
+  late?: boolean | undefined;
   designStage?: DesignStage | undefined;
   designerId?: string | undefined;
   customerId?: string | undefined;

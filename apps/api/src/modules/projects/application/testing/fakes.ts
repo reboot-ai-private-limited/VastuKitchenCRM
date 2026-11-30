@@ -49,6 +49,8 @@ export class FakeProjects implements ProjectRepositoryPort {
       leadIds: [],
       pendingMemberIds: [],
       paymentClearedAt: null,
+      step: p.stage === 'CLOSED' ? 'HANDED_OVER' : 'DESIGN',
+      stepLate: false,
       ...p,
       id: `proj${++this.seq}`,
       createdAt: new Date(),
@@ -87,7 +89,9 @@ export class FakeProjects implements ProjectRepositoryPort {
         (!f.leadId || p.leadId === f.leadId) &&
         (!f.customerId || p.customerId === f.customerId) &&
         (!f.designerId || p.designerId === f.designerId) &&
-        (!f.stage || p.stage === f.stage),
+        (!f.stage || p.stage === f.stage) &&
+        (!f.step || p.step === f.step) &&
+        (!f.late || p.stepLate),
     );
     return { items, total: items.length };
   }

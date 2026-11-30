@@ -52,7 +52,7 @@ export function buildOperationsContainer(deps: OperationsDeps): OperationsContai
   const today = () => todayIn(env.BUSINESS_TIMEZONE, new Date());
   const views = new OpsViewBuilder(directory, deps.storage, today);
   const alerts = new OpsAlerts(sender, directory);
-  const ctx = new OpsContext(ops, projects, views, alerts, deps.storage);
+  const ctx = new OpsContext(ops, projects, views, alerts, deps.storage, undefined, today);
   const overdue = new AlertOverdueUseCase(ctx, today);
 
   return {

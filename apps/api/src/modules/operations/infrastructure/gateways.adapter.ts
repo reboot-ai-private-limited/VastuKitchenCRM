@@ -1,4 +1,4 @@
-import type { RoleName } from '@vastu/contracts';
+import type { ProjectStep, RoleName } from '@vastu/contracts';
 import { logger } from '@/shared/logging/logger.js';
 import type { IdentityPublicContract } from '@/modules/identity/identity.public.js';
 import type { NotificationsPublicContract } from '@/modules/notifications/notifications.public.js';
@@ -29,6 +29,10 @@ export class ProjectsGateway implements ProjectsGatewayPort {
 
   setStage(projectId: string, stage: 'PRODUCTION' | 'SITE'): Promise<void> {
     return this.projects.setStageFromOps(projectId, stage);
+  }
+
+  setStep(projectId: string, step: ProjectStep, late: boolean): Promise<void> {
+    return this.projects.setStep(projectId, step, late);
   }
 
   markPaymentCleared(projectId: string): Promise<void> {

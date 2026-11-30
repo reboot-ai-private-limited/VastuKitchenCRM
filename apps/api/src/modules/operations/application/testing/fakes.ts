@@ -1,4 +1,4 @@
-import type { RoleName } from '@vastu/contracts';
+import type { ProjectStep, RoleName } from '@vastu/contracts';
 import { AppError } from '@/shared/errors/AppError.js';
 import type { StoragePort } from '@/shared/storage/storage.port.js';
 import type { NewOpsRecord, OpsRecord } from '../../domain/ops.entity.js';
@@ -65,6 +65,10 @@ export class FakeProjects implements ProjectsGatewayPort {
   async setStage(id: string, stage: 'PRODUCTION' | 'SITE') {
     const p = this.rows.find((x) => x.id === id);
     if (p) p.stage = stage;
+  }
+  steps: Array<{ id: string; step: string; late: boolean }> = [];
+  async setStep(id: string, step: ProjectStep, late: boolean) {
+    this.steps.push({ id, step, late });
   }
   async markPaymentCleared(id: string) {
     this.cleared.push(id);
@@ -185,7 +189,15 @@ export function world(today = '2026-12-01') {
   let clock = new Date('2026-12-01T10:00:00Z');
   const views = new OpsViewBuilder(directory, fakeStorage, () => today);
   const alerts = new OpsAlerts(sender, directory);
-  const ctx = new OpsContext(ops, projects, views, alerts, fakeStorage, () => clock);
+  const ctx = new OpsContext(
+    ops,
+    projects,
+    views,
+    alerts,
+    fakeStorage,
+    () => clock,
+    () => today,
+  );
   return {
     ops,
     projects,

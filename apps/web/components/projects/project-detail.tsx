@@ -1,5 +1,6 @@
 'use client';
 
+import { PROJECT_STEP_HELP } from '@vastu/contracts';
 import {
   DESIGN_STAGES,
   type DesignStage,
@@ -22,7 +23,6 @@ import { useState } from 'react';
 import { toast } from 'sonner';
 import { ErrorState } from '@/components/common/error-state';
 import { NotFoundView } from '@/components/common/not-found-view';
-import { StatusBadge } from '@/components/common/status-badge';
 import { Button } from '@/components/ui/button';
 import {
   Select,
@@ -60,6 +60,7 @@ import { ComplaintsTab } from './complaints-tab';
 import { ComingSoon } from './coming-soon';
 import { ROLE_LABEL } from '@/lib/hr';
 import { OpsJob } from '@/components/operations/ops-job';
+import { StepBadge } from './step-badge';
 import { WorkspaceNav, type WorkspaceSection } from './workspace-nav';
 import { DesignStageChip } from './design-stage-chip';
 import { Feed, FeedViewToggle } from './feed';
@@ -159,7 +160,7 @@ export function ProjectDetail({ id }: { id: string }) {
           <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2.5 gap-y-1">
             <h1 className="max-w-full truncate text-base font-semibold">{p.name}</h1>
             <span className="text-muted-foreground truncate text-sm">{p.customer.name}</span>
-            <StatusBadge kind="project" value={p.stage} />
+            <StepBadge step={p.step} late={p.stepLate} />
             <DesignStageChip value={p.designStage} />
           </div>
           <div className="flex items-center gap-2">
@@ -320,12 +321,17 @@ function Rail({
     toast.error(e instanceof ApiError ? e.message : 'Couldn’t change that.');
   return (
     <div className="space-y-4 text-sm">
-      {(can.changeStage || can.changeDesignStage) && (
+      <div className="space-y-1.5">
+        <p className="text-muted-foreground text-xs font-semibold">Status</p>
+        <StepBadge step={p.step} late={p.stepLate} />
+        <p className="text-muted-foreground text-xs">{PROJECT_STEP_HELP[p.step]}</p>
+      </div>
+      {((can.changeStage && closed) || can.changeDesignStage) && (
         <div className="space-y-3">
-          {can.changeStage && (
+          {can.changeStage && closed && (
             <div className="space-y-1.5">
-              <p className="text-muted-foreground text-xs font-semibold">Stage</p>
-              {closed ? (
+              <p className="text-muted-foreground text-xs font-semibold">Reopen</p>
+              {closed && (
                 <div className="flex flex-wrap gap-2">
                   {(['SITE', 'DESIGN'] as const).map((s) => (
                     <Button
@@ -344,26 +350,6 @@ function Rail({
                     </Button>
                   ))}
                 </div>
-              ) : (
-                <Select
-                  value={p.stage}
-                  disabled={stage.isPending}
-                  onValueChange={(v) =>
-                    stage.mutate(v as 'DESIGN' | 'PRODUCTION' | 'SITE', {
-                      onSuccess: () => toast.success('Stage updated'),
-                      onError,
-                    })
-                  }
-                >
-                  <SelectTrigger aria-label="Stage" className="w-full">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="DESIGN">Design</SelectItem>
-                    <SelectItem value="PRODUCTION">Production</SelectItem>
-                    <SelectItem value="SITE">Site</SelectItem>
-                  </SelectContent>
-                </Select>
               )}
             </div>
           )}

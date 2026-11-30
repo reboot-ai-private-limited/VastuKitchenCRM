@@ -5,6 +5,7 @@ import type {
   OpsStageKey,
   ProjectActivityType,
   ProjectStage,
+  ProjectStep,
   RoleName,
 } from '@vastu/contracts';
 import type { NewOpsRecord, OpsRecord } from './ops.entity.js';
@@ -44,6 +45,8 @@ export interface ProjectsGatewayPort {
   basics(projectId: string): Promise<ProjectBasics | null>;
   manyBasics(projectIds: string[]): Promise<ProjectBasics[]>;
   setStage(projectId: string, stage: 'PRODUCTION' | 'SITE'): Promise<void>;
+  /** The project's status: its current production step and whether that step is late. */
+  setStep(projectId: string, step: ProjectStep, late: boolean): Promise<void>;
   /** Lets the waiting Dispatch / Installation people into the project. */
   markPaymentCleared(projectId: string): Promise<void>;
   close(actor: ActorRef, projectId: string): Promise<void>;

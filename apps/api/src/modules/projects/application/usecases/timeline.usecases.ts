@@ -160,8 +160,14 @@ export class ProjectContractUseCases {
           designerId: p.designerId,
           siteAddress: p.siteAddress,
           leadIds: p.leadIds,
+          value: p.value,
         }
       : null;
+  }
+
+  /** Accounts / Admin correct the order value from the payment panel. */
+  async setValue(projectId: string, value: number): Promise<void> {
+    await this.projects.update(projectId, { value });
   }
 
   /** Payment cleared by operations: Dispatch and Installation members may now see the project. */

@@ -2,6 +2,7 @@ import { OPS_STAGE_ROLE } from '@vastu/contracts';
 import type {
   OpsCardDto,
   OpsMediaDto,
+  OpsMoneyDto,
   OpsProjectDto,
   OpsStageDto,
   OpsStageKey,
@@ -15,7 +16,7 @@ import type {
   ProjectBasics,
   UserDirectoryPort,
 } from '../../domain/ports.js';
-import { canActOn, canSeePayment } from './opsAccess.js';
+import { canActOn, canRemoveFile, canRemoveRequirementMedia, canSeePayment } from './opsAccess.js';
 
 type Person = { id: string; name: string } | null;
 
@@ -77,22 +78,14 @@ export class OpsViewBuilder {
           by: who(c.byId),
           at: c.at.toISOString(),
         })),
-        payment:
-          money && s.payment
-            ? {
-                amount: s.payment.amount,
-                mode: s.payment.mode,
-                note: s.payment.note,
-                by: who(s.payment.byId),
-                at: s.payment.at.toISOString(),
-              }
-            : null,
         canAct: canActOn(actor, record, project, s.key),
       })),
       requirements: record.requirements.map((q) => ({
         id: q.id,
         text: q.text,
-        media: q.media.map((m) => this.media(m)),
+        media: q.media.map((m) =>
+          this.media(m, canRemoveRequirementMedia(actor, record, project, q.raisedById, m.byId)),
+        ),
         status: q.status,
         raisedBy: who(q.raisedById),
         raisedAt: q.raisedAt.toISOString(),
@@ -100,8 +93,39 @@ export class OpsViewBuilder {
         resolvedAt: q.resolvedAt?.toISOString() ?? null,
         resolution: q.resolution,
       })),
+      money: money ? this.money(actor, record, project, who) : null,
       startedAt: record.startedAt.toISOString(),
       startedBy: who(record.startedById),
+    };
+  }
+
+  private money(
+    actor: ActorRef,
+    record: OpsRecord,
+    project: ProjectBasics,
+    who: (id: string | null) => Person,
+  ): OpsMoneyDto {
+    const paid = record.payments.reduce((sum, p) => sum + p.amount, 0);
+    const pay = record.stages.find((s) => s.key === 'PAYMENT');
+    return {
+      orderValue: project.value,
+      paid,
+      balance: project.value === null ? null : project.value - paid,
+      payments: record.payments.map((p) => ({
+        id: p.id,
+        amount: p.amount,
+        mode: p.mode,
+        paidOn: p.paidOn,
+        reference: p.reference,
+        note: p.note,
+        by: who(p.byId),
+        at: p.at.toISOString(),
+      })),
+      clearedForDispatch:
+        pay?.status === 'DONE' && pay.doneAt
+          ? { by: who(pay.doneById), at: pay.doneAt.toISOString(), note: pay.note }
+          : null,
+      canEdit: canActOn(actor, record, project, 'PAYMENT'),
     };
   }
 
@@ -134,7 +158,11 @@ export class OpsViewBuilder {
     });
   }
 
-  media(m: OpsMedia): OpsMediaDto {
+  media(m: OpsMedia, canRemove = false): OpsMediaDto {
+    return { ...this.urls(m), canRemove };
+  }
+
+  private urls(m: OpsMedia): OpsMediaDto {
     if (m.kind === 'IMAGE') {
       const u = this.storage.imageUrls(m.publicId);
       return {
@@ -190,6 +218,7 @@ function teamFor(
 }
 
 const base = (m: OpsMedia) => ({
+  canRemove: false,
   kind: m.kind,
   publicId: m.publicId,
   fileName: m.fileName,
@@ -218,10 +247,10 @@ function peopleIn(records: OpsRecord[]): string[] {
     ids.push(r.startedById);
     for (const s of r.stages) {
       if (s.doneById) ids.push(s.doneById);
-      if (s.payment) ids.push(s.payment.byId);
       for (const c of s.forecastChanges) ids.push(c.byId);
       for (const i of s.items) if (i.doneById) ids.push(i.doneById);
     }
+    for (const p of r.payments) ids.push(p.byId);
     for (const q of r.requirements) {
       ids.push(q.raisedById);
       if (q.resolvedById) ids.push(q.resolvedById);

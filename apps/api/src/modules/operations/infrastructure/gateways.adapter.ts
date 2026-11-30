@@ -35,6 +35,10 @@ export class ProjectsGateway implements ProjectsGatewayPort {
     return this.projects.setStep(projectId, step, late);
   }
 
+  setValue(projectId: string, value: number): Promise<void> {
+    return this.projects.setValue(projectId, value);
+  }
+
   markPaymentCleared(projectId: string): Promise<void> {
     return this.projects.markPaymentCleared(projectId);
   }

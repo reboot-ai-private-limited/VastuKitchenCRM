@@ -51,7 +51,6 @@ export function legacyDoneStage(key: OpsStageKey, at: Date): OpsStage {
       doneById: null,
       files: [],
     })),
-    payment: null,
   };
 }
 
@@ -67,7 +66,6 @@ export function newStages(now: Date): OpsStage[] {
     doneById: null,
     note: null,
     items: itemsFor(key).map(blankItem),
-    payment: null,
   }));
 }
 

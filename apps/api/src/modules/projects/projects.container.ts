@@ -126,6 +126,7 @@ export function buildProjectsContainer(deps: ProjectsDeps): ProjectsContainer {
       setStageFromOps: (projectId, stage) => contractUseCases.setStageFromOps(projectId, stage),
       markPaymentCleared: (projectId) => contractUseCases.markPaymentCleared(projectId),
       setStep: (projectId, step, late) => contractUseCases.setStep(projectId, step, late),
+      setValue: (projectId, value) => contractUseCases.setValue(projectId, value),
       closeProject: async (actor, projectId) => {
         await closeProject.execute(actor, projectId);
       },

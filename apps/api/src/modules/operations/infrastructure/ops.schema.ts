@@ -10,7 +10,20 @@ import {
 import type { OpsRecord } from '../domain/ops.entity.js';
 
 /** One document per project; stages and requirements are small embedded arrays. Ids are strings. */
-export type OpsDoc = Omit<OpsRecord, 'id'> & { createdAt: Date; updatedAt: Date };
+export type OpsDoc = Omit<OpsRecord, 'id' | 'stages'> & {
+  /** `payment` is the single payment of jobs from before the ledger; read into `payments`. */
+  stages: Array<OpsRecord['stages'][number] & { payment?: LegacyPayment | null }>;
+  createdAt: Date;
+  updatedAt: Date;
+};
+
+interface LegacyPayment {
+  amount: number;
+  mode: OpsRecord['payments'][number]['mode'];
+  note: string | null;
+  byId: string;
+  at: Date;
+}
 
 const media = new Schema(
   {
@@ -21,6 +34,21 @@ const media = new Schema(
     durationSec: { type: Number, default: null },
     resourceType: { type: String, enum: ['image', 'video', 'raw', null], default: null },
     format: { type: String, default: null },
+    byId: { type: String, default: null },
+  },
+  { _id: false },
+);
+
+const payment = new Schema(
+  {
+    id: { type: String, required: true },
+    amount: { type: Number, required: true, min: 1 },
+    mode: { type: String, enum: PAYMENT_MODES, required: true },
+    paidOn: { type: String, required: true },
+    reference: { type: String, default: null },
+    note: { type: String, default: null },
+    byId: { type: String, required: true },
+    at: { type: Date, required: true },
   },
   { _id: false },
 );
@@ -96,6 +124,7 @@ const schema = new Schema<OpsDoc>(
     projectId: { type: String, required: true, unique: true },
     stages: { type: [stage], default: [] },
     requirements: { type: [requirement], default: [] },
+    payments: { type: [payment], default: [] },
     startedAt: { type: Date, required: true },
     startedById: { type: String, required: true },
   },

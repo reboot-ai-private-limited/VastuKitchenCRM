@@ -9,6 +9,7 @@ import type {
   OpsProjectDto,
   OpsStageKey,
   RaiseRequirementBodyDto,
+  RecordPaymentBodyDto,
   SetForecastBodyDto,
   SetItemBodyDto,
   UploadTicketDto,
@@ -96,3 +97,34 @@ export const useResolveRequirement = (projectId: string) =>
 
 export const signOpsUpload = (projectId: string) =>
   api<UploadTicketDto>(`${base(projectId)}/uploads/sign`, { method: 'POST' });
+
+export const useRecordPayment = (projectId: string) =>
+  useJobMutation(projectId, (body: RecordPaymentBodyDto) =>
+    api<OpsProjectDto>(`${base(projectId)}/payments`, { method: 'POST', body }),
+  );
+
+export const useRemovePayment = (projectId: string) =>
+  useJobMutation(projectId, (paymentId: string) =>
+    api<OpsProjectDto>(`${base(projectId)}/payments/${paymentId}`, { method: 'DELETE' }),
+  );
+
+export const useSetOrderValue = (projectId: string) =>
+  useJobMutation(projectId, (orderValue: number) =>
+    api<OpsProjectDto>(`${base(projectId)}/order-value`, { method: 'PATCH', body: { orderValue } }),
+  );
+
+export const useRemoveItemFile = (projectId: string) =>
+  useJobMutation(projectId, (v: { stage: OpsStageKey; item: OpsItemKey; publicId: string }) =>
+    api<OpsProjectDto>(`${base(projectId)}/stages/${v.stage}/items/${v.item}/files`, {
+      method: 'DELETE',
+      query: { publicId: v.publicId },
+    }),
+  );
+
+export const useRemoveRequirementMedia = (projectId: string) =>
+  useJobMutation(projectId, (v: { requirementId: string; publicId: string }) =>
+    api<OpsProjectDto>(`${base(projectId)}/requirements/${v.requirementId}/media`, {
+      method: 'DELETE',
+      query: { publicId: v.publicId },
+    }),
+  );

@@ -39,6 +39,8 @@ export interface ProjectBasics {
   siteAddress: string | null;
   /** One team lead per department on this project. */
   leadIds: string[];
+  /** Order value (₹). */
+  value: number | null;
 }
 
 export interface ProjectsGatewayPort {
@@ -47,6 +49,7 @@ export interface ProjectsGatewayPort {
   setStage(projectId: string, stage: 'PRODUCTION' | 'SITE'): Promise<void>;
   /** The project's status: its current production step and whether that step is late. */
   setStep(projectId: string, step: ProjectStep, late: boolean): Promise<void>;
+  setValue(projectId: string, value: number): Promise<void>;
   /** Lets the waiting Dispatch / Installation people into the project. */
   markPaymentCleared(projectId: string): Promise<void>;
   close(actor: ActorRef, projectId: string): Promise<void>;

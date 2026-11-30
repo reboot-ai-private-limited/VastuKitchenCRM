@@ -92,10 +92,24 @@ export class OpsAlerts {
       byId,
       {
         type: 'OPS_PAYMENT_CLEARED',
-        title: 'Payment recorded',
-        body: `Payment for ${project.name} is recorded. It can be dispatched now.`,
+        title: 'Cleared for dispatch',
+        body: `${project.name} is cleared for dispatch by Accounts.`,
         ref: ref(project.id),
         dedupeKey: `ops-paid:${project.id}`,
+      },
+    );
+  }
+
+  /** A receipt was recorded: the Admins and the salesperson (money roles only) hear the figures. */
+  async paymentReceived(project: ProjectBasics, summary: string, byId: string): Promise<void> {
+    await this.send(
+      [...(await this.salesMembers(project)), ...(await this.directory.activeAdminIds())],
+      byId,
+      {
+        type: 'OPS_PAYMENT_RECEIVED',
+        title: 'Payment received',
+        body: `${project.name}: ${summary}`,
+        ref: ref(project.id),
       },
     );
   }

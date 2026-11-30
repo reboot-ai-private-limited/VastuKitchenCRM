@@ -1,7 +1,9 @@
 'use client';
 
 import type { OpsMediaDto } from '@vastu/contracts';
-import { FileSpreadsheet, FileText, Play } from 'lucide-react';
+import { FileSpreadsheet, FileText, Play, Trash2, X } from 'lucide-react';
+import { ConfirmButton } from '@/components/common/confirm-button';
+import { Button } from '@/components/ui/button';
 import { useState } from 'react';
 import { MediaViewer, type ViewerItem } from '@/components/common/media-viewer';
 import { VoicePlayer } from '@/components/common/voice-player';
@@ -23,7 +25,16 @@ const viewerKind = (m: OpsMediaDto): ViewerItem['kind'] =>
  * other files. Any tile opens the full-screen viewer (zoom, next/previous, download). Voice notes
  * play inline with a waveform.
  */
-export function MediaGrid({ media, size = 'md' }: { media: OpsMediaDto[]; size?: 'sm' | 'md' }) {
+export function MediaGrid({
+  media,
+  size = 'md',
+  onRemove,
+}: {
+  media: OpsMediaDto[];
+  size?: 'sm' | 'md';
+  /** Shown on files the viewer may remove (`canRemove`), after a confirmation. */
+  onRemove?: (publicId: string) => void;
+}) {
   const [open, setOpen] = useState<number | null>(null);
   const audio = media.filter((m) => m.kind === 'AUDIO');
   const visual = media.filter((m) => m.kind !== 'AUDIO');
@@ -41,7 +52,7 @@ export function MediaGrid({ media, size = 'md' }: { media: OpsMediaDto[]; size?:
       {visual.length > 0 && (
         <ul className="flex flex-wrap gap-2">
           {visual.map((m, i) => (
-            <li key={m.publicId}>
+            <li key={m.publicId} className="relative">
               <button
                 type="button"
                 onClick={() => setOpen(i)}
@@ -79,16 +90,69 @@ export function MediaGrid({ media, size = 'md' }: { media: OpsMediaDto[]; size?:
                   </span>
                 )}
               </button>
+              {onRemove && m.canRemove && (
+                <RemoveFile name={m.fileName} onConfirm={() => onRemove(m.publicId)}>
+                  <button
+                    type="button"
+                    aria-label={`Remove ${m.fileName ?? 'file'}`}
+                    className="bg-background/90 hover:bg-danger hover:text-white absolute -top-1.5 -right-1.5 flex size-5 items-center justify-center rounded-full border shadow-sm"
+                  >
+                    <X className="size-3" />
+                  </button>
+                </RemoveFile>
+              )}
             </li>
           ))}
         </ul>
       )}
       {audio.map((m) => (
-        <VoicePlayer key={m.publicId} url={m.url} durationSec={m.durationSec} />
+        <div key={m.publicId} className="flex items-center gap-1">
+          <VoicePlayer url={m.url} durationSec={m.durationSec} />
+          {onRemove && m.canRemove && (
+            <RemoveFile name="this voice note" onConfirm={() => onRemove(m.publicId)}>
+              <Button size="icon-sm" variant="ghost" aria-label="Remove voice note">
+                <Trash2 />
+              </Button>
+            </RemoveFile>
+          )}
+        </div>
       ))}
       {open !== null && (
-        <MediaViewer items={items} index={open} onIndex={setOpen} onClose={() => setOpen(null)} />
+        <MediaViewer
+          items={items}
+          index={open}
+          onIndex={setOpen}
+          onClose={() => setOpen(null)}
+          {...(onRemove && visual[open]?.canRemove
+            ? {
+                onRemove: () => {
+                  onRemove(visual[open]!.publicId);
+                  setOpen(null);
+                },
+              }
+            : {})}
+        />
       )}
     </div>
+  );
+}
+
+function RemoveFile({
+  name,
+  onConfirm,
+  children,
+}: {
+  name: string | null;
+  onConfirm: () => void;
+  children: React.ReactNode;
+}) {
+  return (
+    <ConfirmButton
+      title={`Remove ${name ?? 'this file'}?`}
+      description="It is deleted for everyone and cannot be brought back."
+      onConfirm={onConfirm}
+    >
+      {children}
+    </ConfirmButton>
   );
 }

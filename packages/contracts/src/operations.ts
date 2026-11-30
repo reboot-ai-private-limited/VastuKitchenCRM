@@ -117,6 +117,8 @@ export const opsMediaSchema = z.object({
   fileName: z.string().nullable(),
   url: z.string(),
   thumbUrl: z.string().nullable(),
+  /** The viewer may remove it (the uploader, that stage's team, or the Admin). */
+  canRemove: z.boolean(),
   /** A large picture for a viewer: the photo, or a PDF's first page. Null for other files. */
   previewUrl: z.string().nullable(),
   downloadUrl: z.string(),
@@ -144,14 +146,37 @@ export const forecastChangeSchema = z.object({
 });
 export type ForecastChangeDto = z.infer<typeof forecastChangeSchema>;
 
-export const paymentClearanceSchema = z.object({
-  amount: z.number().int().nonnegative(),
+/** One receipt: part or all of what the customer owes, in any mode. */
+export const opsPaymentSchema = z.object({
+  id: z.string(),
+  amount: z.number().int().positive(),
   mode: paymentModeSchema,
+  /** The day it was received (`YYYY-MM-DD`). */
+  paidOn: dateOnly,
+  /** UTR, cheque number, transaction id… */
+  reference: z.string().nullable(),
   note: z.string().nullable(),
   by: person.nullable(),
   at: z.string(),
 });
-export type PaymentClearanceDto = z.infer<typeof paymentClearanceSchema>;
+export type OpsPaymentDto = z.infer<typeof opsPaymentSchema>;
+
+/** Money on the job, for roles that may see it (null for everyone else). */
+export const opsMoneySchema = z.object({
+  /** What the customer owes in total (the project's order value); null until set. */
+  orderValue: z.number().int().nullable(),
+  paid: z.number().int(),
+  /** Null while the order value is unknown. */
+  balance: z.number().int().nullable(),
+  payments: z.array(opsPaymentSchema),
+  /** Accounts cleared the job for dispatch (a balance may remain, e.g. due at handover). */
+  clearedForDispatch: z
+    .object({ by: person.nullable(), at: z.string(), note: z.string().nullable() })
+    .nullable(),
+  /** The viewer may record / remove payments and change the order value. */
+  canEdit: z.boolean(),
+});
+export type OpsMoneyDto = z.infer<typeof opsMoneySchema>;
 
 export const opsStageSchema = z.object({
   key: opsStageKeySchema,
@@ -171,8 +196,6 @@ export const opsStageSchema = z.object({
   items: z.array(opsItemSchema),
   /** Oldest first. */
   forecastChanges: z.array(forecastChangeSchema),
-  /** PAYMENT only, and only for those allowed to see money. */
-  payment: paymentClearanceSchema.nullable(),
   /** What the viewer may do on this stage. */
   canAct: z.boolean(),
 });
@@ -210,6 +233,8 @@ export const opsProjectSchema = z.object({
    */
   stages: z.array(opsStageSchema),
   requirements: z.array(opsRequirementSchema),
+  /** Order value, receipts, balance and clearance. Null for roles that may not see money. */
+  money: opsMoneySchema.nullable(),
   startedAt: z.string(),
   startedBy: person.nullable(),
 });
@@ -277,15 +302,8 @@ export const setItemBodySchema = z.object({
 export type SetItemBodyDto = z.infer<typeof setItemBodySchema>;
 
 export const completeStageBodySchema = z.object({
+  /** PAYMENT ("Clear for dispatch"): required when no payment has been recorded, to say why. */
   note: z.string().trim().max(1000).optional(),
-  /** PAYMENT only. */
-  payment: z
-    .object({
-      amount: z.number().int().nonnegative(),
-      mode: paymentModeSchema,
-      note: z.string().trim().max(500).optional(),
-    })
-    .optional(),
 });
 export type CompleteStageBodyDto = z.infer<typeof completeStageBodySchema>;
 
@@ -301,3 +319,28 @@ export const resolveRequirementBodySchema = z.object({
   resolution: z.string().trim().max(1000).optional(),
 });
 export type ResolveRequirementBodyDto = z.infer<typeof resolveRequirementBodySchema>;
+
+/* ── payments ─────────────────────────────────────────────────────────────── */
+
+export const recordPaymentBodySchema = z.object({
+  amount: z.number().int().positive().max(1_000_000_000),
+  mode: paymentModeSchema,
+  /** Defaults to today. */
+  paidOn: dateOnly.optional(),
+  reference: z.string().trim().min(1).max(100).optional(),
+  note: z.string().trim().min(1).max(500).optional(),
+});
+export type RecordPaymentBodyDto = z.infer<typeof recordPaymentBodySchema>;
+
+export const setOrderValueBodySchema = z.object({
+  orderValue: z.number().int().min(0).max(10_000_000_000),
+});
+export type SetOrderValueBodyDto = z.infer<typeof setOrderValueBodySchema>;
+
+export const opsPaymentParamsSchema = z.object({
+  projectId: z.string().min(1),
+  paymentId: z.string().min(1),
+});
+
+/** Which uploaded file to remove (its storage id has slashes, so it travels as a query value). */
+export const removeFileQuerySchema = z.object({ publicId: z.string().min(1).max(300) });

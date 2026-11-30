@@ -11,6 +11,11 @@ import {
   SetForecastUseCase,
   SetItemUseCase,
   StartOperationsUseCase,
+  RecordPaymentUseCase,
+  RemovePaymentUseCase,
+  SetOrderValueUseCase,
+  RemoveItemFileUseCase,
+  RemoveRequirementMediaUseCase,
 } from './ops.usecases.js';
 import { actor, world } from '../testing/fakes.js';
 
@@ -37,6 +42,11 @@ function setup(today?: string) {
     raise: new RaiseRequirementUseCase(w.ctx),
     resolve: new ResolveRequirementUseCase(w.ctx),
     overdue: new AlertOverdueUseCase(w.ctx, w.today),
+    pay: new RecordPaymentUseCase(w.ctx),
+    unpay: new RemovePaymentUseCase(w.ctx),
+    orderValue: new SetOrderValueUseCase(w.ctx),
+    removeFile: new RemoveItemFileUseCase(w.ctx),
+    removeMedia: new RemoveRequirementMediaUseCase(w.ctx),
   };
   const tick = (who: typeof ADMIN, stage: OpsStageKey, items: OpsItemKey[]) =>
     items.reduce(
@@ -78,12 +88,8 @@ function setup(today?: string) {
         INSTALLATION: INSTALL,
         HANDOVER: SALES,
       }[s];
-      await uc.complete.execute(
-        who,
-        'p1',
-        s,
-        s === 'PAYMENT' ? { payment: { amount: 250000, mode: 'UPI' } } : {},
-      );
+      if (s === 'PAYMENT') await uc.pay.execute(ACCOUNTS, 'p1', { amount: 250000, mode: 'UPI' });
+      await uc.complete.execute(who, 'p1', s, {});
     }
   }
   return { w, uc, tick, advance, startAndEstimate };
@@ -162,9 +168,8 @@ describe('stage order', () => {
     await expect(uc.complete.execute(ACCOUNTS, 'p1', 'PAYMENT', {})).rejects.toMatchObject({
       statusCode: 400,
     });
-    await uc.complete.execute(ACCOUNTS, 'p1', 'PAYMENT', {
-      payment: { amount: 100, mode: 'CASH' },
-    });
+    await uc.pay.execute(ACCOUNTS, 'p1', { amount: 100, mode: 'CASH' });
+    await uc.complete.execute(ACCOUNTS, 'p1', 'PAYMENT', {});
     expect(w.sender.to('OPS_STAGE_READY')).toContain('dispatch');
     await uc.complete.execute(DISPATCH, 'p1', 'DISPATCH', {});
     expect(w.projects.rows[0]!.stage).toBe('SITE');
@@ -325,7 +330,9 @@ describe('payment visibility', () => {
     });
     expect(await uc.list.execute(DISPATCH, { view: 'mine' })).toEqual([]);
     expect(w.sender.sent.flatMap((s) => s.userIds)).not.toContain('dispatch');
-    await uc.complete.execute(ACCOUNTS, 'p1', 'PAYMENT', { payment: { amount: 5, mode: 'CASH' } });
+    await uc.pay.execute(ACCOUNTS, 'p1', { amount: 5, mode: 'CASH' });
+    expect(w.sender.sent.flatMap((x) => x.userIds)).not.toContain('dispatch');
+    await uc.complete.execute(ACCOUNTS, 'p1', 'PAYMENT', {});
     expect(w.projects.cleared).toEqual(['p1']);
     expect(w.sender.to('OPS_STAGE_READY')).toContain('dispatch');
     const cards = await uc.list.execute(DISPATCH, { view: 'mine' });
@@ -340,11 +347,12 @@ describe('payment visibility', () => {
       expect(dto.stages.map((s) => s.key)).not.toContain('PAYMENT');
       expect(JSON.stringify(dto)).not.toContain('250000');
     }
+    for (const who of [DISPATCH, FACTORY, PROD, INSTALL, DESIGNER]) {
+      expect((await uc.get.execute(who, 'p1')).money).toBeNull();
+    }
     const acc = await uc.get.execute(ACCOUNTS, 'p1');
-    expect(acc.stages.find((s) => s.key === 'PAYMENT')?.payment).toMatchObject({
-      amount: 250000,
-      mode: 'UPI',
-    });
+    expect(acc.money).toMatchObject({ orderValue: 300000, paid: 250000, balance: 50000 });
+    expect(acc.money?.payments[0]).toMatchObject({ amount: 250000, mode: 'UPI' });
   });
 
   it('a factory person sees a job waiting on payment as waiting on Dispatch', async () => {
@@ -409,5 +417,92 @@ describe('project status follows production', () => {
     await uc2.complete.execute(SALES, 'p1', 'HANDOVER', {});
     expect(w2.projects.steps.at(-1)).toMatchObject({ step: 'HANDED_OVER' });
     void advance;
+  });
+});
+
+describe('payment ledger', () => {
+  it('takes part payments in any mode, shows paid and balance, and clears with a balance left', async () => {
+    const { w, uc, advance } = setup();
+    await uc.start.execute(ADMIN, 'p1');
+    // An advance, before the factory is done.
+    let dto = await uc.pay.execute(ACCOUNTS, 'p1', {
+      amount: 120000,
+      mode: 'BANK_TRANSFER',
+      reference: 'UTR123',
+    });
+    expect(dto.money).toMatchObject({ paid: 120000, balance: 180000, clearedForDispatch: null });
+    expect(w.sender.to('OPS_PAYMENT_RECEIVED')).toEqual(expect.arrayContaining(['sales', 'admin']));
+    expect(w.sender.to('OPS_PAYMENT_RECEIVED')).not.toContain('dispatch');
+    expect(JSON.stringify(w.projects.activity)).not.toContain('120000');
+
+    await expect(uc.pay.execute(FACTORY, 'p1', { amount: 1, mode: 'CASH' })).rejects.toMatchObject({
+      statusCode: 403,
+    });
+    dto = await uc.pay.execute(ACCOUNTS, 'p1', { amount: 150000, mode: 'CHEQUE' });
+    expect(dto.money?.balance).toBe(30000);
+    const mistake = dto.money!.payments[1]!.id;
+    dto = await uc.unpay.execute(ACCOUNTS, 'p1', mistake);
+    expect(dto.money?.paid).toBe(120000);
+    dto = await uc.orderValue.execute(ACCOUNTS, 'p1', 280000);
+    expect(dto.money?.balance).toBe(160000);
+    void advance;
+  });
+
+  it('clearing needs a payment or a note saying why, and lets Dispatch in', async () => {
+    const { w, uc, advance } = setup();
+    await advance('PAYMENT'); // packed, nothing paid yet
+    await expect(uc.complete.execute(ACCOUNTS, 'p1', 'PAYMENT', {})).rejects.toMatchObject({
+      statusCode: 400,
+    });
+    const dto = await uc.complete.execute(ACCOUNTS, 'p1', 'PAYMENT', {
+      note: 'Owner approved: full payment on handover',
+    });
+    expect(dto.money?.clearedForDispatch?.note).toBe('Owner approved: full payment on handover');
+    expect(w.projects.cleared).toEqual(['p1']);
+  });
+});
+
+describe('removing files', () => {
+  it('the uploader or the stage team removes a list file; the last one unticks the list', async () => {
+    const { w, uc, startAndEstimate } = setup();
+    w.directory.add('prod2', 'PRODUCTION');
+    await startAndEstimate();
+    await uc.item.execute(PROD, 'p1', 'PRODUCTION_LISTS', 'CUT_LIST', {
+      done: true,
+      files: [{ kind: 'FILE', publicId: 'test/projects/p1/ops/cut', fileName: 'cut.xlsx' }],
+    });
+    // Factory is not the production team and did not upload it.
+    await expect(
+      uc.removeFile.execute(
+        FACTORY,
+        'p1',
+        'PRODUCTION_LISTS',
+        'CUT_LIST',
+        'test/projects/p1/ops/cut',
+      ),
+    ).rejects.toMatchObject({ statusCode: 403 });
+    const dto = await uc.removeFile.execute(
+      PROD,
+      'p1',
+      'PRODUCTION_LISTS',
+      'CUT_LIST',
+      'test/projects/p1/ops/cut',
+    );
+    const item = dto.stages.find((s) => s.key === 'PRODUCTION_LISTS')!.items[0]!;
+    expect(item.files).toEqual([]);
+    expect(item.done).toBe(false);
+  });
+
+  it('a requirement photo can be removed by whoever raised it', async () => {
+    const { uc, advance } = setup();
+    await advance('INSTALLATION');
+    const dto = await uc.raise.execute(INSTALL, 'p1', {
+      text: 'Loft',
+      media: [{ kind: 'IMAGE', publicId: 'test/projects/p1/ops/photo' }],
+    });
+    const id = dto.requirements[0]!.id;
+    expect(dto.requirements[0]!.media[0]!.canRemove).toBe(true);
+    const after = await uc.removeMedia.execute(INSTALL, 'p1', id, 'test/projects/p1/ops/photo');
+    expect(after.requirements[0]!.media).toEqual([]);
   });
 });

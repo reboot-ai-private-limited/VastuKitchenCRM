@@ -70,6 +70,10 @@ export class FakeProjects implements ProjectsGatewayPort {
   async setStep(id: string, step: ProjectStep, late: boolean) {
     this.steps.push({ id, step, late });
   }
+  async setValue(id: string, value: number) {
+    const p = this.rows.find((x) => x.id === id);
+    if (p) p.value = value;
+  }
   async markPaymentCleared(id: string) {
     this.cleared.push(id);
     const p = this.rows.find((x) => x.id === id);
@@ -184,6 +188,7 @@ export function world(today = '2026-12-01') {
     designerId: 'designer',
     siteAddress: 'Siliguri',
     leadIds: [],
+    value: 300000,
   });
   projects.pending.set('p1', ['dispatch', 'install']);
   let clock = new Date('2026-12-01T10:00:00Z');

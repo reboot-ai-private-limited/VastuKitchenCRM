@@ -16,6 +16,8 @@ export interface OpsMedia {
   durationSec: number | null;
   resourceType: 'image' | 'video' | 'raw' | null;
   format: string | null;
+  /** Who uploaded it (null for files from before this was kept). */
+  byId: string | null;
 }
 
 export interface OpsItem {
@@ -35,9 +37,14 @@ export interface ForecastChange {
   at: Date;
 }
 
-export interface PaymentClearance {
+/** One receipt: part or all of what the customer owes. */
+export interface OpsPayment {
+  id: string;
   amount: number;
   mode: PaymentMode;
+  /** `YYYY-MM-DD`. */
+  paidOn: string;
+  reference: string | null;
   note: string | null;
   byId: string;
   at: Date;
@@ -55,7 +62,6 @@ export interface OpsStage {
   doneById: string | null;
   note: string | null;
   items: OpsItem[];
-  payment: PaymentClearance | null;
 }
 
 export interface OpsRequirement {
@@ -76,6 +82,8 @@ export interface OpsRecord {
   projectId: string;
   stages: OpsStage[];
   requirements: OpsRequirement[];
+  /** Receipts, oldest first. Recorded any time after "Send to production". */
+  payments: OpsPayment[];
   startedAt: Date;
   startedById: string;
 }

@@ -15,13 +15,32 @@ function toEntity(doc: HydratedDocument<OpsDoc>): OpsRecord {
   return {
     id: doc.id as string,
     projectId: o.projectId,
-    stages: o.stages.map((s) => ({
+    stages: o.stages.map(({ payment: _legacy, ...s }) => ({
       ...s,
-      payment: s.payment ?? null,
       items: s.items.map((i) => ({ ...i, files: [...i.files] })),
       forecastChanges: [...s.forecastChanges],
     })),
     requirements: o.requirements.map((q) => ({ ...q, media: [...q.media] })),
+    payments: [
+      ...(o.payments ?? []),
+      // A job paid before the ledger: its single payment becomes the first receipt.
+      ...o.stages.flatMap((s) =>
+        s.key === 'PAYMENT' && s.payment && !(o.payments ?? []).length
+          ? [
+              {
+                id: `legacy-${doc.id as string}`,
+                amount: s.payment.amount,
+                mode: s.payment.mode,
+                paidOn: s.payment.at.toISOString().slice(0, 10),
+                reference: null,
+                note: s.payment.note,
+                byId: s.payment.byId,
+                at: s.payment.at,
+              },
+            ]
+          : [],
+      ),
+    ],
     startedAt: o.startedAt,
     startedById: o.startedById,
   };

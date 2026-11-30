@@ -96,7 +96,11 @@ export interface ProjectsPublicContract {
     siteAddress: string | null;
     /** One team lead per department. */
     leadIds: string[];
+    /** The order value (₹), what the customer owes in total. */
+    value: number | null;
   } | null>;
+  /** Sets the order value (from the payment panel). */
+  setValue(projectId: string, value: number): Promise<void>;
   /** Operations cleared the payment: Dispatch / Installation people waiting on it join now. */
   markPaymentCleared(projectId: string): Promise<void>;
   /** Operations moves the project's stage (never touches a CLOSED project). */

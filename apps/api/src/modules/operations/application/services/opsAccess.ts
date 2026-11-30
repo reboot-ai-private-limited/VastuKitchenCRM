@@ -64,3 +64,31 @@ export function canStart(actor: ActorRef, project: ProjectBasics): boolean {
 export function assertCanSee(actor: ActorRef, record: OpsRecord, project: ProjectBasics): void {
   if (!canSeeJob(actor, record, project)) throw AppError.notFound('Project not found.');
 }
+
+/** Remove a file from a stage's list: who uploaded it, that stage's team, or the Admin. */
+export function canRemoveFile(
+  actor: ActorRef,
+  record: OpsRecord,
+  project: ProjectBasics,
+  key: OpsStageKey,
+  uploadedById: string | null,
+): boolean {
+  if (stageOf(record, key).status === 'DONE' && !isAdmin(actor)) return false;
+  return isAdmin(actor) || uploadedById === actor.id || canActOn(actor, record, project, key);
+}
+
+/** Remove a photo / video / voice note from a requirement: its uploader, who raised it, the site team, Admin. */
+export function canRemoveRequirementMedia(
+  actor: ActorRef,
+  record: OpsRecord,
+  project: ProjectBasics,
+  raisedById: string,
+  uploadedById: string | null,
+): boolean {
+  return (
+    isAdmin(actor) ||
+    uploadedById === actor.id ||
+    raisedById === actor.id ||
+    canActOn(actor, record, project, 'INSTALLATION')
+  );
+}

@@ -8,7 +8,9 @@ import {
   Minus,
   Plus,
   RotateCcw,
+  Trash2,
 } from 'lucide-react';
+import { ConfirmButton } from './confirm-button';
 import { useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
@@ -34,11 +36,14 @@ export function MediaViewer({
   index,
   onIndex,
   onClose,
+  onRemove,
 }: {
   items: ViewerItem[];
   index: number;
   onIndex: (i: number) => void;
   onClose: () => void;
+  /** Removes the item being shown (asks first). Absent when the viewer may not. */
+  onRemove?: () => void;
 }) {
   const item = items[index];
   const [scale, setScale] = useState(1);
@@ -126,6 +131,17 @@ export function MediaViewer({
               <Download /> Download
             </a>
           </Button>
+          {onRemove && (
+            <ConfirmButton
+              title={`Remove ${item.fileName ?? 'this file'}?`}
+              description="It is deleted for everyone and cannot be brought back."
+              onConfirm={onRemove}
+            >
+              <Button size="sm" variant="destructive">
+                <Trash2 /> Remove
+              </Button>
+            </ConfirmButton>
+          )}
         </div>
 
         <div

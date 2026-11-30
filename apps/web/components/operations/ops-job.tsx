@@ -23,12 +23,17 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { Skeleton } from '@/components/ui/skeleton';
 import { ApiError } from '@/lib/api/client';
-import { useOpsJob, useResolveRequirement, useSetItem, useStartOps } from '@/lib/api/operations';
-import { formatINR } from '@/lib/format';
+import {
+  useOpsJob,
+  useRemoveItemFile,
+  useRemoveRequirementMedia,
+  useResolveRequirement,
+  useSetItem,
+  useStartOps,
+} from '@/lib/api/operations';
 import {
   OPS_ITEM_LABEL,
   OPS_STAGE_LABEL,
-  PAYMENT_MODE_LABEL,
   STAGE_ACTION,
   STAGE_HINT,
   nextStep,
@@ -38,6 +43,7 @@ import {
 import { cn } from '@/lib/utils';
 import { HealthChip } from './health-chip';
 import { MediaGrid } from './media-grid';
+import { PaymentPanel } from './payment-panel';
 import { CompleteDialog, ForecastDialog, RequirementDialog } from './ops-dialogs';
 import { uploadOpsFile } from './ops-upload';
 
@@ -110,6 +116,7 @@ export function OpsJob({
     );
 
   const job = q.data;
+  const payStage = job.stages.find((s) => s.key === 'PAYMENT');
   const isOpen = (s: OpsStageDto) => s.status === 'ACTIVE' || expanded.has(s.key);
   const toggle = (key: string) =>
     setExpanded((cur) => {
@@ -131,6 +138,14 @@ export function OpsJob({
     <div className="space-y-4 p-4">
       <NextStepBanner job={job} onDialog={setDialog} onJump={jump} />
       <Tracker job={job} onJump={jump} />
+      {job.money && (
+        <PaymentPanel
+          projectId={projectId}
+          money={job.money}
+          canClear={payStage?.status === 'ACTIVE' && payStage.canAct}
+          onClear={() => payStage && setDialog({ kind: 'complete', stage: payStage })}
+        />
+      )}
 
       <ol className="space-y-2">
         {job.stages.map((s) => (
@@ -158,6 +173,7 @@ export function OpsJob({
         <CompleteDialog
           projectId={projectId}
           stage={dialog.stage}
+          money={job.money}
           onClose={() => setDialog(null)}
         />
       )}
@@ -391,12 +407,6 @@ function StageCard({
           </div>
           {!done && <p className="text-muted-foreground text-sm">{STAGE_HINT[s.key]}</p>}
 
-          {s.payment && (
-            <p className="bg-success-soft text-success rounded-md px-3 py-2 text-sm">
-              Received {formatINR(s.payment.amount)} by {PAYMENT_MODE_LABEL[s.payment.mode]}
-              {s.payment.by ? ` · recorded by ${s.payment.by.name}` : ''}
-            </p>
-          )}
           {s.note && <p className="bg-muted rounded-md px-3 py-2 text-sm">“{s.note}”</p>}
 
           {s.items.length > 0 && (
@@ -484,6 +494,7 @@ function ItemRow({
   isNext: boolean;
 }) {
   const set = useSetItem(job.projectId);
+  const removeFile = useRemoveItemFile(job.projectId);
   const fileInput = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(false);
   const editable = stage.canAct && stage.status === 'ACTIVE';
@@ -561,7 +572,19 @@ function ItemRow({
       </div>
       {item.files.length > 0 && (
         <div className="pl-7">
-          <MediaGrid media={item.files} size="sm" />
+          <MediaGrid
+            media={item.files}
+            size="sm"
+            onRemove={(publicId) =>
+              removeFile.mutate(
+                { stage: stage.key, item: item.key, publicId },
+                {
+                  onSuccess: () => toast.success('File removed'),
+                  onError: (e) => toast.error(message(e)),
+                },
+              )
+            }
+          />
         </div>
       )}
     </li>
@@ -572,6 +595,7 @@ function ItemRow({
 
 function Requirements({ job, onRaise }: { job: OpsProjectDto; onRaise: () => void }) {
   const resolve = useResolveRequirement(job.projectId);
+  const removeMedia = useRemoveRequirementMedia(job.projectId);
   const canResolve = job.stages.some(
     (s) => (s.key === 'INSTALLATION' || s.key === 'HANDOVER') && s.canAct,
   );
@@ -630,7 +654,21 @@ function Requirements({ job, onRaise }: { job: OpsProjectDto; onRaise: () => voi
                   <StatusBadge kind="tone" tone="warning" label="Open" />
                 )}
               </div>
-              {r.media.length > 0 && <MediaGrid media={r.media} size="sm" />}
+              {r.media.length > 0 && (
+                <MediaGrid
+                  media={r.media}
+                  size="sm"
+                  onRemove={(publicId) =>
+                    removeMedia.mutate(
+                      { requirementId: r.id, publicId },
+                      {
+                        onSuccess: () => toast.success('File removed'),
+                        onError: (e) => toast.error(message(e)),
+                      },
+                    )
+                  }
+                />
+              )}
               {r.resolution && (
                 <p className="text-muted-foreground text-xs">Resolution: {r.resolution}</p>
               )}

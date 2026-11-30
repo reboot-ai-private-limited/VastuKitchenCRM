@@ -1,11 +1,6 @@
 'use client';
 
-import {
-  PAYMENT_MODES,
-  type OpsMediaInputDto,
-  type OpsStageDto,
-  type PaymentMode,
-} from '@vastu/contracts';
+import type { OpsMediaInputDto, OpsMoneyDto, OpsStageDto } from '@vastu/contracts';
 import { Paperclip, TriangleAlert, X } from 'lucide-react';
 import { useState } from 'react';
 import { toast } from 'sonner';
@@ -20,24 +15,11 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import { ApiError } from '@/lib/api/client';
 import { useCompleteStage, useRaiseRequirement, useSetForecast } from '@/lib/api/operations';
-import { parseRupees } from '@/lib/hr';
-import {
-  OPS_STAGE_LABEL,
-  PAYMENT_MODE_LABEL,
-  needsReason,
-  shortDate,
-  todayIso,
-} from '@/lib/operations';
+import { formatINR } from '@/lib/format';
+import { OPS_STAGE_LABEL, STAGE_ACTION, needsReason, shortDate, todayIso } from '@/lib/operations';
 import { uploadOpsFile } from './ops-upload';
 import { VoicePlayer } from '@/components/common/voice-player';
 import { VoiceRecorder } from './voice-recorder';
@@ -137,46 +119,37 @@ export function ForecastDialog({
   );
 }
 
-/** Mark a stage done. Payment asks for the amount and mode; handover warns that it closes the project. */
+/**
+ * Mark a stage done. For PAYMENT this is "Clear for dispatch": it shows paid and balance, and asks
+ * why when nothing has been recorded. Handover warns that it closes the project.
+ */
 export function CompleteDialog({
   projectId,
   stage,
+  money,
   onClose,
 }: {
   projectId: string;
   stage: OpsStageDto;
+  money?: OpsMoneyDto | null;
   onClose: () => void;
 }) {
   const complete = useCompleteStage(projectId);
   const [note, setNote] = useState('');
-  const [amount, setAmount] = useState('');
-  const [mode, setMode] = useState<PaymentMode | ''>('');
   const [error, setError] = useState<string | null>(null);
   const isPayment = stage.key === 'PAYMENT';
+  const nothingPaid = isPayment && (money?.payments.length ?? 0) === 0;
 
   function submit(e: React.FormEvent) {
     e.preventDefault();
-    let payment: { amount: number; mode: PaymentMode } | undefined;
-    if (isPayment) {
-      const parsed = parseRupees(amount);
-      if (!parsed.ok) return setError(parsed.error);
-      if (!mode) return setError('Choose how it was paid.');
-      payment = { amount: parsed.value, mode };
-    }
+    if (nothingPaid && !note.trim())
+      return setError('No payment is recorded. Say why it can go anyway.');
     setError(null);
     complete.mutate(
-      {
-        stage: stage.key,
-        body: {
-          ...(note.trim() ? { note: note.trim() } : {}),
-          ...(payment
-            ? { payment: { ...payment, ...(note.trim() ? { note: note.trim() } : {}) } }
-            : {}),
-        },
-      },
+      { stage: stage.key, body: note.trim() ? { note: note.trim() } : {} },
       {
         onSuccess: () => {
-          toast.success(`${OPS_STAGE_LABEL[stage.key]} done`);
+          toast.success(isPayment ? 'Cleared for dispatch' : `${OPS_STAGE_LABEL[stage.key]} done`);
           onClose();
         },
         onError: (err) => setError(message(err)),
@@ -190,52 +163,45 @@ export function CompleteDialog({
         <form onSubmit={submit} className="space-y-4">
           <DialogHeader>
             <DialogTitle>
-              {isPayment
-                ? 'Record payment'
-                : `Mark ${OPS_STAGE_LABEL[stage.key].toLowerCase()} done`}
+              {isPayment ? 'Clear for dispatch' : `${STAGE_ACTION[stage.key]}`}
             </DialogTitle>
             <DialogDescription>
               {isPayment
-                ? 'Clears this job for dispatch. Dispatch is told it is ready, never about the payment.'
+                ? 'Dispatch and Installation join the job and are told it is ready, never anything about money.'
                 : stage.key === 'HANDOVER'
                   ? 'This closes the project. It needs the Final Delivery post with photos.'
                   : 'The next team is told the job is ready for them.'}
             </DialogDescription>
           </DialogHeader>
-          {isPayment && (
-            <div className="grid gap-3 sm:grid-cols-2">
-              <div className="space-y-1.5">
-                <Label htmlFor="pay-amount">Amount received (₹) *</Label>
-                <Input
-                  id="pay-amount"
-                  inputMode="numeric"
-                  value={amount}
-                  onChange={(e) => setAmount(e.target.value)}
-                />
+          {isPayment && money && (
+            <dl className="bg-muted grid grid-cols-3 gap-2 rounded-lg p-3 text-sm">
+              <div>
+                <dt className="text-muted-foreground text-xs">Order value</dt>
+                <dd className="tabular font-semibold">
+                  {money.orderValue === null ? '—' : formatINR(money.orderValue)}
+                </dd>
               </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="pay-mode">Paid by *</Label>
-                <Select value={mode} onValueChange={(v) => setMode(v as PaymentMode)}>
-                  <SelectTrigger id="pay-mode" className="w-full">
-                    <SelectValue placeholder="Choose" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {PAYMENT_MODES.map((m) => (
-                      <SelectItem key={m} value={m}>
-                        {PAYMENT_MODE_LABEL[m]}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+              <div>
+                <dt className="text-muted-foreground text-xs">Received</dt>
+                <dd className="tabular text-success font-semibold">{formatINR(money.paid)}</dd>
               </div>
-            </div>
+              <div>
+                <dt className="text-muted-foreground text-xs">Balance</dt>
+                <dd className="tabular font-semibold">
+                  {money.balance === null ? '—' : formatINR(money.balance)}
+                </dd>
+              </div>
+            </dl>
           )}
           <div className="space-y-1.5">
-            <Label htmlFor="done-note">Note</Label>
+            <Label htmlFor="done-note">
+              {nothingPaid ? 'Why it can go without payment *' : 'Note'}
+            </Label>
             <Textarea
               id="done-note"
               rows={2}
               maxLength={500}
+              placeholder={isPayment ? 'e.g. Balance 10% due on handover' : undefined}
               value={note}
               onChange={(e) => setNote(e.target.value)}
             />
@@ -246,7 +212,7 @@ export function CompleteDialog({
               Cancel
             </Button>
             <Button type="submit" disabled={complete.isPending}>
-              {complete.isPending ? 'Saving…' : isPayment ? 'Clear for dispatch' : 'Mark done'}
+              {complete.isPending ? 'Saving…' : STAGE_ACTION[stage.key]}
             </Button>
           </DialogFooter>
         </form>

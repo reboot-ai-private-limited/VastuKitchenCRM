@@ -18,6 +18,11 @@ import {
   ResolveRequirementUseCase,
   SetForecastUseCase,
   SetItemUseCase,
+  RecordPaymentUseCase,
+  RemoveItemFileUseCase,
+  RemovePaymentUseCase,
+  RemoveRequirementMediaUseCase,
+  SetOrderValueUseCase,
   SignOpsUploadUseCase,
   StartOperationsUseCase,
 } from './application/usecases/ops.usecases.js';
@@ -71,6 +76,13 @@ export function buildOperationsContainer(deps: OperationsDeps): OperationsContai
         raise: c.makeRaise(new RaiseRequirementUseCase(ctx)),
         resolve: c.makeResolve(new ResolveRequirementUseCase(ctx)),
         signUpload: c.makeSignUpload(new SignOpsUploadUseCase(ctx)),
+        recordPayment: c.makeRecordPayment(new RecordPaymentUseCase(ctx)),
+        removePayment: c.makeRemovePayment(new RemovePaymentUseCase(ctx)),
+        setOrderValue: c.makeSetOrderValue(new SetOrderValueUseCase(ctx)),
+        removeItemFile: c.makeRemoveItemFile(new RemoveItemFileUseCase(ctx)),
+        removeRequirementMedia: c.makeRemoveRequirementMedia(
+          new RemoveRequirementMediaUseCase(ctx),
+        ),
       }),
   };
 }

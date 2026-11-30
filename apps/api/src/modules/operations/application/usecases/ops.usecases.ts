@@ -10,6 +10,7 @@ import {
   type OpsProjectDto,
   type OpsStageKey,
   type RaiseRequirementBodyDto,
+  type RecordPaymentBodyDto,
   type ResolveRequirementBodyDto,
   type SetForecastBodyDto,
   type SetItemBodyDto,
@@ -34,7 +35,14 @@ import type {
   ProjectBasics,
   ProjectsGatewayPort,
 } from '../../domain/ports.js';
-import { assertCanSee, canActOn, canSeeJob, canStart } from '../services/opsAccess.js';
+import {
+  assertCanSee,
+  canActOn,
+  canRemoveFile,
+  canRemoveRequirementMedia,
+  canSeeJob,
+  canStart,
+} from '../services/opsAccess.js';
 import type { OpsAlerts } from '../services/opsAlerts.js';
 import type { OpsViewBuilder } from '../services/opsViews.js';
 
@@ -88,7 +96,7 @@ export class OpsContext {
   }
 
   /** Every uploaded file must sit in this project's ops folder: no borrowing someone else's. */
-  media(projectId: string, input: OpsMediaInputDto[]): OpsMedia[] {
+  media(projectId: string, input: OpsMediaInputDto[], byId: string): OpsMedia[] {
     const folder = projectOpsFolder(this.storage.rootFolder, projectId);
     return input.map((m) => {
       if (!isInFolder(m.publicId, folder)) {
@@ -104,6 +112,7 @@ export class OpsContext {
         durationSec: m.durationSec ?? null,
         resourceType: m.resourceType ?? null,
         format: m.format ?? null,
+        byId,
       };
     });
   }
@@ -128,6 +137,7 @@ export class StartOperationsUseCase {
       projectId,
       stages: newStages(now),
       requirements: [],
+      payments: [],
       startedAt: now,
       startedById: actor.id,
     });
@@ -256,7 +266,7 @@ export class SetItemUseCase {
     if (why) throw AppError.conflict(why);
 
     const item = stageOf(record, key).items.find((i) => i.key === itemKey)!;
-    const files = this.c.media(projectId, input.files ?? []);
+    const files = this.c.media(projectId, input.files ?? [], actor.id);
     const wasDone = item.done;
     const now = this.c.now();
     item.files.push(...files);
@@ -299,19 +309,12 @@ export class CompleteStageUseCase {
     const stage = stageOf(record, key);
     const now = this.c.now();
 
-    if (key === 'PAYMENT') {
-      if (!input.payment) {
-        throw AppError.badRequest('Enter the amount received and how it was paid.', [
-          { path: ['payment'], message: 'Required to clear payment' },
-        ]);
-      }
-      stage.payment = {
-        amount: input.payment.amount,
-        mode: input.payment.mode,
-        note: input.payment.note ?? null,
-        byId: actor.id,
-        at: now,
-      };
+    // "Clear for dispatch": on the strength of the payments recorded, or a note saying why not.
+    if (key === 'PAYMENT' && record.payments.length === 0 && !input.note) {
+      throw AppError.badRequest(
+        'Record the payment received, or add a note saying why it can go.',
+        [{ path: ['note'], message: 'No payment recorded yet' }],
+      );
     }
     // Close first: if the Final Delivery post is missing, nothing here changes.
     if (key === 'HANDOVER') await this.c.projects.close(actor, projectId);
@@ -355,7 +358,7 @@ export class RaiseRequirementUseCase {
     const { record, project } = await this.c.load(actor, projectId);
     if (stageOf(record, 'HANDOVER').status === 'DONE')
       throw AppError.conflict('This project has been handed over.');
-    const media = this.c.media(projectId, input.media);
+    const media = this.c.media(projectId, input.media, actor.id);
     record.requirements.push({
       id: randomUUID(),
       text: input.text,
@@ -461,5 +464,119 @@ export class RepairClearancesUseCase {
       n++;
     }
     return n;
+  }
+}
+
+/* ── payments ─────────────────────────────────────────────────────────────── */
+
+const rupees = (n: number) => `₹${n.toLocaleString('en-IN')}`;
+
+/**
+ * Records a receipt (part or all of what is owed, any mode). Accounts and Admin, any time after
+ * "Send to production" (advances included). The team timeline says a payment was recorded but
+ * never the amount; the Admins and the salesperson are told the amount and the balance.
+ */
+export class RecordPaymentUseCase {
+  constructor(private readonly c: OpsContext) {}
+
+  async execute(actor: ActorRef, projectId: string, input: RecordPaymentBodyDto) {
+    const { record, project } = await this.c.loadToAct(actor, projectId, 'PAYMENT');
+    const now = this.c.now();
+    record.payments.push({
+      id: randomUUID(),
+      amount: input.amount,
+      mode: input.mode,
+      paidOn: input.paidOn ?? this.c.today(),
+      reference: input.reference ?? null,
+      note: input.note ?? null,
+      byId: actor.id,
+      at: now,
+    });
+    await this.c.save(record);
+    const paid = record.payments.reduce((sum, p) => sum + p.amount, 0);
+    const balance = project.value === null ? null : project.value - paid;
+    await this.c.alerts.paymentReceived(
+      project,
+      `${rupees(input.amount)} received${balance === null ? '' : ` · balance ${rupees(balance)}`}`,
+      actor.id,
+    );
+    return this.c.view(actor, record, project);
+  }
+}
+
+/** Removes a receipt entered by mistake (Accounts, Admin). */
+export class RemovePaymentUseCase {
+  constructor(private readonly c: OpsContext) {}
+
+  async execute(actor: ActorRef, projectId: string, paymentId: string) {
+    const { record, project } = await this.c.loadToAct(actor, projectId, 'PAYMENT');
+    const before = record.payments.length;
+    record.payments = record.payments.filter((p) => p.id !== paymentId);
+    if (record.payments.length === before) throw AppError.notFound('Payment not found.');
+    await this.c.save(record);
+    return this.c.view(actor, record, project);
+  }
+}
+
+/** Corrects the order value (what the customer owes in total). Accounts, Admin. */
+export class SetOrderValueUseCase {
+  constructor(private readonly c: OpsContext) {}
+
+  async execute(actor: ActorRef, projectId: string, orderValue: number) {
+    const { record, project } = await this.c.loadToAct(actor, projectId, 'PAYMENT');
+    await this.c.projects.setValue(projectId, orderValue);
+    return this.c.view(actor, record, { ...project, value: orderValue });
+  }
+}
+
+/* ── removing files ──────────────────────────────────────────────────────── */
+
+/**
+ * Removes a file from a stage's list (the uploader, that stage's team, or the Admin). Removing the
+ * last file of a list unticks it: the list is no longer there.
+ */
+export class RemoveItemFileUseCase {
+  constructor(private readonly c: OpsContext) {}
+
+  async execute(
+    actor: ActorRef,
+    projectId: string,
+    key: OpsStageKey,
+    itemKey: OpsItemKey,
+    publicId: string,
+  ) {
+    const { record, project } = await this.c.load(actor, projectId);
+    const stage = stageOf(record, key);
+    const item = stage.items.find((i) => i.key === itemKey);
+    const file = item?.files.find((f) => f.publicId === publicId);
+    if (!item || !file) throw AppError.notFound('File not found.');
+    if (!canRemoveFile(actor, record, project, key, file.byId)) throw AppError.forbidden();
+    item.files = item.files.filter((f) => f.publicId !== publicId);
+    if (item.files.length === 0 && item.done && stage.status !== 'DONE') {
+      item.done = false;
+      item.doneAt = null;
+      item.doneById = null;
+    }
+    await this.c.save(record);
+    await this.c.storage.deleteAsset(publicId).catch(() => undefined);
+    return this.c.view(actor, record, project);
+  }
+}
+
+/** Removes a photo / video / voice note from an additional requirement. */
+export class RemoveRequirementMediaUseCase {
+  constructor(private readonly c: OpsContext) {}
+
+  async execute(actor: ActorRef, projectId: string, requirementId: string, publicId: string) {
+    const { record, project } = await this.c.load(actor, projectId);
+    const q = record.requirements.find((r) => r.id === requirementId);
+    const m = q?.media.find((x) => x.publicId === publicId);
+    if (!q || !m) throw AppError.notFound('File not found.');
+    if (!canRemoveRequirementMedia(actor, record, project, q.raisedById, m.byId))
+      throw AppError.forbidden();
+    q.media = q.media.filter((x) => x.publicId !== publicId);
+    await this.c.save(record);
+    await this.c.storage.deleteAsset(publicId).catch(() => undefined);
+    return this.c.view(actor, record, project);
   }
 }

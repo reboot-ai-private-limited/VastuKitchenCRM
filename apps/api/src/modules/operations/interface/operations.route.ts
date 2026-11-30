@@ -4,6 +4,10 @@ import {
   completeStageBodySchema,
   listOpsQuerySchema,
   opsCardSchema,
+  opsPaymentParamsSchema,
+  recordPaymentBodySchema,
+  removeFileQuerySchema,
+  setOrderValueBodySchema,
   opsItemParamsSchema,
   opsProjectParamsSchema,
   opsProjectSchema,
@@ -117,6 +121,21 @@ doc(
   ok(uploadTicketSchema),
 );
 
+doc(
+  'post',
+  `${base}/{projectId}/payments`,
+  'Record a payment (part or full, any mode) — Accounts/Admin',
+  { params: opsProjectParamsSchema, body: json(recordPaymentBodySchema) },
+  { 201: okResponse('Recorded', opsProjectSchema) },
+);
+doc(
+  'patch',
+  `${base}/{projectId}/order-value`,
+  'Set the order value (what the customer owes)',
+  { params: opsProjectParamsSchema, body: json(setOrderValueBodySchema) },
+  ok(opsProjectSchema),
+);
+
 export interface OperationsControllers {
   list: RequestHandler;
   get: RequestHandler;
@@ -127,6 +146,11 @@ export interface OperationsControllers {
   raise: RequestHandler;
   resolve: RequestHandler;
   signUpload: RequestHandler;
+  recordPayment: RequestHandler;
+  removePayment: RequestHandler;
+  setOrderValue: RequestHandler;
+  removeItemFile: RequestHandler;
+  removeRequirementMedia: RequestHandler;
 }
 
 /** Mounted at `/api/operations`. */
@@ -169,5 +193,31 @@ export function buildOperationsRouter(c: OperationsControllers): Router {
     c.resolve,
   );
   r.post('/:projectId/uploads/sign', authenticate, project, c.signUpload);
+  // Money: Accounts and Admin (checked in the use cases), never shown to roles without it.
+  r.post(
+    '/:projectId/payments',
+    validate({ params: opsProjectParamsSchema, body: recordPaymentBodySchema }),
+    c.recordPayment,
+  );
+  r.delete(
+    '/:projectId/payments/:paymentId',
+    validate({ params: opsPaymentParamsSchema }),
+    c.removePayment,
+  );
+  r.patch(
+    '/:projectId/order-value',
+    validate({ params: opsProjectParamsSchema, body: setOrderValueBodySchema }),
+    c.setOrderValue,
+  );
+  r.delete(
+    '/:projectId/stages/:stage/items/:item/files',
+    validate({ params: opsItemParamsSchema, query: removeFileQuerySchema }),
+    c.removeItemFile,
+  );
+  r.delete(
+    '/:projectId/requirements/:requirementId/media',
+    validate({ params: opsRequirementParamsSchema, query: removeFileQuerySchema }),
+    c.removeRequirementMedia,
+  );
   return r;
 }

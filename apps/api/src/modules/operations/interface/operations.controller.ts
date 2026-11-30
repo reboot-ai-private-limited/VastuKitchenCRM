@@ -12,6 +12,11 @@ import type {
   ResolveRequirementUseCase,
   SetForecastUseCase,
   SetItemUseCase,
+  RecordPaymentUseCase,
+  RemoveItemFileUseCase,
+  RemovePaymentUseCase,
+  RemoveRequirementMediaUseCase,
+  SetOrderValueUseCase,
   SignOpsUploadUseCase,
   StartOperationsUseCase,
 } from '../application/usecases/ops.usecases.js';
@@ -109,4 +114,63 @@ export const makeResolve = (uc: ResolveRequirementUseCase): RequestHandler =>
 export const makeSignUpload = (uc: SignOpsUploadUseCase): RequestHandler =>
   asyncHandler(async (req, res) => {
     sendSuccess(req, res, await uc.execute(actorOf(req), p(req, 'projectId')), 'OK');
+  });
+
+export const makeRecordPayment = (uc: RecordPaymentUseCase): RequestHandler =>
+  asyncHandler(async (req, res) => {
+    sendSuccess(
+      req,
+      res,
+      await uc.execute(actorOf(req), p(req, 'projectId'), req.body),
+      'Payment recorded.',
+      201,
+    );
+  });
+
+export const makeRemovePayment = (uc: RemovePaymentUseCase): RequestHandler =>
+  asyncHandler(async (req, res) => {
+    sendSuccess(
+      req,
+      res,
+      await uc.execute(actorOf(req), p(req, 'projectId'), p(req, 'paymentId')),
+      'Payment removed.',
+    );
+  });
+
+export const makeSetOrderValue = (uc: SetOrderValueUseCase): RequestHandler =>
+  asyncHandler(async (req, res) => {
+    sendSuccess(
+      req,
+      res,
+      await uc.execute(actorOf(req), p(req, 'projectId'), req.body.orderValue),
+      'Order value saved.',
+    );
+  });
+
+const publicIdOf = (req: Request) => String((req.query as { publicId: string }).publicId);
+
+export const makeRemoveItemFile = (uc: RemoveItemFileUseCase): RequestHandler =>
+  asyncHandler(async (req, res) => {
+    sendSuccess(
+      req,
+      res,
+      await uc.execute(
+        actorOf(req),
+        p(req, 'projectId'),
+        stage(req),
+        p(req, 'item') as OpsItemKey,
+        publicIdOf(req),
+      ),
+      'File removed.',
+    );
+  });
+
+export const makeRemoveRequirementMedia = (uc: RemoveRequirementMediaUseCase): RequestHandler =>
+  asyncHandler(async (req, res) => {
+    sendSuccess(
+      req,
+      res,
+      await uc.execute(actorOf(req), p(req, 'projectId'), p(req, 'requirementId'), publicIdOf(req)),
+      'File removed.',
+    );
   });

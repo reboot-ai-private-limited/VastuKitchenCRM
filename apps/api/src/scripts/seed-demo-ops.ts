@@ -2,17 +2,19 @@
 import { env } from '@/config/env.js';
 
 /**
- * DEMO DATA for the Production (operations) flow — never for production.
+ * DEMO DATA for the Production flow and project teams — never for production.
  *
- * Adds one person per operations department (plus a Sales leader) and six "Demo —" jobs, each
- * stopped at a different stage, with forecast dates that are on track, at risk, late and moved.
- * Existing projects and people are never changed.
+ * Adds people for every department (two estimators, two installers, team leads and the Factory GM
+ * as head), six "Demo —" jobs each stopped at a different stage with on-track / at-risk / late /
+ * moved dates, staffs every demo job by department, and one demo lead with estimators. Existing
+ * projects and people outside the demo are never changed.
  *
  *   1. start the API (pnpm dev:api)
  *   2. pnpm --filter @vastu/api seed:ops
  *
  * Signs in as the demo owner (9000000001 / demo-admin-123) unless DEMO_ADMIN_PHONE and
- * DEMO_ADMIN_PASSWORD are set. Safe to run twice: staff are reused, existing demo jobs skipped.
+ * DEMO_ADMIN_PASSWORD are set. Safe to run again: people are reused, existing jobs are only
+ * re-staffed.
  */
 
 const API = process.env['DEMO_API_URL'] ?? `http://localhost:${env.PORT}/api`;
@@ -42,7 +44,25 @@ const login = async (phone: string, password: string): Promise<string> =>
 /** `YYYY-MM-DD`, `days` from today (negative = in the past). */
 const day = (days: number) => new Date(Date.now() + days * DAY).toISOString().slice(0, 10);
 
-const STAFF = [
+interface StaffDef {
+  key: string;
+  name: string;
+  phone: string;
+  role: string;
+  desig: string;
+  /** Team leader / department head. */
+  head?: boolean;
+}
+const STAFF: StaffDef[] = [
+  {
+    key: 'est',
+    name: 'Ankita Paul',
+    phone: '9000000037',
+    role: 'ESTIMATION',
+    desig: 'Estimator',
+    head: true,
+  },
+  { key: 'est2', name: 'Ritu Das', phone: '9000000039', role: 'ESTIMATION', desig: 'Estimator' },
   {
     key: 'prod',
     name: 'Priya Basak',
@@ -63,6 +83,14 @@ const STAFF = [
     phone: '9000000033',
     role: 'FACTORY',
     desig: 'Factory GM',
+    head: true,
+  },
+  {
+    key: 'factory2',
+    name: 'Raju Sarkar',
+    phone: '9000000040',
+    role: 'FACTORY',
+    desig: 'Factory Supervisor',
   },
   {
     key: 'accounts',
@@ -86,11 +114,11 @@ const STAFF = [
     desig: 'Installation Lead',
   },
   {
-    key: 'estimation',
-    name: 'Ankita Paul',
-    phone: '9000000037',
-    role: 'ESTIMATION',
-    desig: 'Estimator',
+    key: 'install2',
+    name: 'Sanjay Roy',
+    phone: '9000000041',
+    role: 'INSTALLATION',
+    desig: 'Installer',
   },
   {
     key: 'salesLead',
@@ -98,16 +126,48 @@ const STAFF = [
     phone: '9000000038',
     role: 'SALES',
     desig: 'Sales Manager',
-    isLead: true,
+    head: true,
   },
-] as const;
-type Key = (typeof STAFF)[number]['key'];
+];
 
-const LISTS = ['CUT_LIST', 'HARDWARE_BOQ', 'APPLIANCES_LIST', 'STONE_LIST'];
-const STEPS = ['PASTING', 'CUTTING', 'EDGE_BINDING', 'BORING', 'PACKING'];
+/** Who goes on every demo job, per department; the first is the team lead. */
+const TEAMS: Record<string, string[]> = {
+  ESTIMATION: ['est', 'est2'],
+  PRODUCTION: ['prod'],
+  OFFICE: ['purchase'],
+  FACTORY: ['factory2', 'factory'],
+  ACCOUNTS: ['accounts'],
+  DISPATCH: ['dispatch'],
+  INSTALLATION: ['install', 'install2'],
+};
 
+const ITEMS: Record<string, string[]> = {
+  FINAL_ESTIMATE: ['FINAL_BOQ'],
+  PRODUCTION_LISTS: ['CUT_LIST', 'HARDWARE_BOQ', 'APPLIANCES_LIST', 'STONE_LIST'],
+  FACTORY: ['PASTING', 'CUTTING', 'EDGE_BINDING', 'BORING', 'PACKING'],
+};
+
+interface JobDef {
+  name: string;
+  phone: string;
+  customer: string;
+  upTo: string;
+  ticks?: number;
+  /** Days from today the current stage is planned for. */
+  forecast: number;
+  moved?: string;
+  movedTwice?: string;
+  requirement?: string;
+}
 /** Where each demo job stops, and the story its dates tell. */
-const JOBS = [
+const JOBS: JobDef[] = [
+  {
+    name: 'Demo — Kundu Kitchen',
+    phone: '9000000207',
+    customer: 'Mrs Kundu',
+    upTo: 'FINAL_ESTIMATE',
+    forecast: 3,
+  },
   {
     name: 'Demo — Bose Kitchen',
     phone: '9000000201',
@@ -156,12 +216,21 @@ const JOBS = [
     forecast: -1,
     requirement: 'Customer wants an extra loft shutter above the fridge',
   },
-] as const;
-const ORDER = ['PRODUCTION_LISTS', 'MATERIAL', 'FACTORY', 'PAYMENT', 'DISPATCH', 'INSTALLATION'];
-const WORKER: Record<string, Key> = {
+];
+const ORDER = [
+  'FINAL_ESTIMATE',
+  'PRODUCTION_LISTS',
+  'MATERIAL',
+  'FACTORY',
+  'PAYMENT',
+  'DISPATCH',
+  'INSTALLATION',
+];
+const WORKER: Record<string, string> = {
+  FINAL_ESTIMATE: 'est',
   PRODUCTION_LISTS: 'prod',
   MATERIAL: 'purchase',
-  FACTORY: 'factory',
+  FACTORY: 'factory2',
   PAYMENT: 'accounts',
   DISPATCH: 'dispatch',
   INSTALLATION: 'install',
@@ -174,45 +243,62 @@ async function main() {
     process.env['DEMO_ADMIN_PASSWORD'] ?? 'demo-admin-123',
   );
 
-  // ── designations and staff ───────────────────────────────────────────────
+  // ── designations and people ──────────────────────────────────────────────
   const have = new Set(
     ((await call('GET', '/identity/designations?includeInactive=true', admin)) as any[]).map(
       (d) => d.name,
     ),
   );
-  for (const s of STAFF)
-    if (!have.has(s.desig)) await call('POST', '/identity/designations', admin, { name: s.desig });
+  for (const desig of new Set(STAFF.map((s) => s.desig)))
+    if (!have.has(desig)) await call('POST', '/identity/designations', admin, { name: desig });
 
-  const tokens = {} as Record<Key, string>;
+  const ids: Record<string, string> = {};
+  const tokens: Record<string, string> = {};
   for (const s of STAFF) {
     const found = (await call('GET', `/identity/users?search=${s.phone}`, admin)).items as any[];
-    if (found.length === 0) {
-      await call('POST', '/identity/users', admin, {
+    let user = found[0];
+    if (!user) {
+      user = await call('POST', '/identity/users', admin, {
         name: s.name,
         phone: s.phone,
         role: s.role,
-        isLead: 'isLead' in s ? s.isLead : false,
+        isLead: s.head ?? false,
         designation: s.desig,
         attendanceType: 'GPS',
         password: PASSWORD,
       });
-      console.warn(`  + ${s.name} (${s.role}${'isLead' in s ? ', leader' : ''}) ${s.phone}`);
+      console.warn(`  + ${s.name} (${s.role}${s.head ? ', head' : ''}) ${s.phone}`);
+    } else if (!!s.head !== !!user.isLead) {
+      user = await call('PATCH', `/identity/users/${user.id}`, admin, { isLead: !!s.head });
+      console.warn(`  ~ ${s.name} is ${s.head ? 'now a team head' : 'no longer a head'}`);
     }
+    ids[s.key] = user.id;
     tokens[s.key] = await login(s.phone, PASSWORD);
   }
 
-  // The project team on every demo job: a salesperson and a designer from the existing demo staff.
   const staff = (await call('GET', '/identity/users?pageSize=100&active=true', admin))
     .items as any[];
   const sales = staff.find((u) => u.role === 'SALES' && !u.isLead);
   const designer = staff.find((u) => u.role === 'DESIGNER');
   if (!sales || !designer) throw new Error('Needs at least one Sales and one Designer account.');
 
+  const staffProject = async (projectId: string) => {
+    await call('PUT', `/projects/${projectId}/team/SALES`, admin, { userIds: [sales.id] });
+    await call('PUT', `/projects/${projectId}/team/DESIGNER`, admin, { userIds: [designer.id] });
+    for (const [dept, keys] of Object.entries(TEAMS))
+      await call('PUT', `/projects/${projectId}/team/${dept}`, admin, {
+        userIds: keys.map((k) => ids[k]),
+        leadId: ids[keys[0]!],
+      });
+  };
+
   // ── demo jobs ────────────────────────────────────────────────────────────
   const existing = (await call('GET', '/projects?pageSize=100&search=Demo', admin)).items as any[];
   for (const job of JOBS) {
-    if (existing.some((p) => p.name === job.name)) {
-      console.warn(`  = ${job.name} already there`);
+    const already = existing.find((p) => p.name === job.name);
+    if (already) {
+      await staffProject(already.id);
+      console.warn(`  = ${job.name} already there (team refreshed)`);
       continue;
     }
     const customer = await call('POST', '/identity/customers', admin, {
@@ -225,39 +311,33 @@ async function main() {
       siteAddress: 'Siliguri',
       value: 350000 + Math.round(Math.random() * 30) * 10000,
     });
-    await call('PUT', `/projects/${p.id}/members`, admin, {
-      memberIds: [sales.id],
-      designerId: designer.id,
-    });
+    await staffProject(p.id);
     await call('PATCH', `/projects/${p.id}/design-stage`, admin, { designStage: 'APPROVED' });
     await call('POST', `/operations/${p.id}/start`, admin);
-    const ops = (who: Key | 'admin', m: string, path: string, body?: unknown) =>
+    const ops = (who: string, m: string, path: string, body?: unknown) =>
       call(m, `/operations/${p.id}${path}`, who === 'admin' ? admin : tokens[who], body);
 
     for (const stage of ORDER) {
       const who = WORKER[stage]!;
-      const isLast = stage === job.upTo;
-      if (isLast) {
+      if (stage === job.upTo) {
         // The stage the job is at: its dates and partial progress tell the story.
-        const first = 'moved' in job ? job.forecast - 4 : job.forecast;
+        const first = job.moved ? job.forecast - 4 : job.forecast;
         await ops(who, 'PUT', `/stages/${stage}/forecast`, { forecastOn: day(first) });
-        if ('movedTwice' in job)
+        if (job.movedTwice)
           await ops(who, 'PUT', `/stages/${stage}/forecast`, {
             forecastOn: day(job.forecast - 2),
             reason: job.moved,
           });
-        if ('moved' in job)
+        if (job.moved)
           await ops(who, 'PUT', `/stages/${stage}/forecast`, {
             forecastOn: day(job.forecast),
-            reason: 'movedTwice' in job ? job.movedTwice : job.moved,
+            reason: job.movedTwice ?? job.moved,
           });
-        const items = stage === 'PRODUCTION_LISTS' ? LISTS : stage === 'FACTORY' ? STEPS : [];
-        const ticks = 'ticks' in job ? job.ticks : 0;
-        for (const item of items.slice(0, ticks))
+        for (const item of (ITEMS[stage] ?? []).slice(0, job.ticks ?? 0))
           await ops(who, 'PUT', `/stages/${stage}/items/${item}`, { done: true });
-        if ('requirement' in job)
+        if (job.requirement)
           await ops(who, 'POST', '/requirements', { text: job.requirement, media: [] });
-        // Plan the next stage ahead, so the board shows dates further along too.
+        // Plan the next stage ahead, so later dates show too.
         const next = ORDER[ORDER.indexOf(stage) + 1];
         if (next && next !== 'PAYMENT')
           await ops('admin', 'PUT', `/stages/${next}/forecast`, {
@@ -265,14 +345,10 @@ async function main() {
           });
         break;
       }
-      // Earlier stages: done, with a forecast that was met.
+      // Earlier stages: done, against a plan that was met.
       await ops('admin', 'PUT', `/stages/${stage}/forecast`, { forecastOn: day(-3) });
-      if (stage === 'PRODUCTION_LISTS')
-        for (const item of LISTS)
-          await ops(who, 'PUT', `/stages/${stage}/items/${item}`, { done: true });
-      if (stage === 'FACTORY')
-        for (const item of STEPS)
-          await ops(who, 'PUT', `/stages/${stage}/items/${item}`, { done: true });
+      for (const item of ITEMS[stage] ?? [])
+        await ops(who, 'PUT', `/stages/${stage}/items/${item}`, { done: true });
       await ops(who, 'POST', `/stages/${stage}/complete`, {
         ...(stage === 'PAYMENT' ? { payment: { amount: 200000, mode: 'UPI' } } : {}),
       });
@@ -280,10 +356,30 @@ async function main() {
     console.warn(`  + ${job.name} → at ${job.upTo}`);
   }
 
+  // ── a lead being estimated ───────────────────────────────────────────────
+  const leadPhone = '9000000301';
+  const leads = (await call('GET', `/leads?search=${leadPhone}`, admin)).items as any[];
+  let lead = leads[0];
+  if (!lead) {
+    lead = await call('POST', '/leads', admin, {
+      name: 'Demo — Mrs Chakraborty',
+      phone: leadPhone,
+      city: 'Siliguri',
+      source: 'WALK_IN',
+    });
+    await call('POST', `/leads/${lead.id}/status`, admin, { status: 'MEASUREMENT_DONE' });
+    await call('POST', `/leads/${lead.id}/status`, admin, { status: 'DESIGN_ESTIMATE_SCHEDULED' });
+  }
+  await call('PUT', `/leads/${lead.id}/estimators`, admin, {
+    userIds: [ids['est'], ids['est2']],
+    leadId: ids['est'],
+  });
+  console.warn('  + Demo — Mrs Chakraborty: lead with two estimators');
+
   console.warn(
-    `\nDone. Every new account signs in with password "${PASSWORD}":\n` +
+    `\nDone. Every demo account signs in with password "${PASSWORD}":\n` +
       STAFF.map(
-        (s) => `  ${s.phone}  ${s.name.padEnd(13)} ${s.role}${'isLead' in s ? ' (leader)' : ''}`,
+        (s) => `  ${s.phone}  ${s.name.padEnd(13)} ${s.role}${s.head ? ' (team head)' : ''}`,
       ).join('\n'),
   );
 }

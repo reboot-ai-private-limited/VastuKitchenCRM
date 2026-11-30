@@ -411,14 +411,18 @@ async function main() {
     await call('POST', `/leads/${lead.id}/status`, admin, { status: 'MEASUREMENT_DONE' });
     await call('POST', `/leads/${lead.id}/status`, admin, { status: 'DESIGN_DONE' });
     await call('POST', `/leads/${lead.id}/status`, admin, { status: 'DESIGN_ESTIMATE_SCHEDULED' });
-    // A file-based proposal with a quoted amount (files are added from the app).
+  }
+  // A file-based proposal with a quoted amount (files are added from the app).
+  const hasProposal =
+    ((await call('GET', `/proposals?kind=FILES&leadId=${lead.id}`, admin)).items as any[]).length >
+    0;
+  if (!hasProposal)
     await call('POST', '/proposals', admin, {
       leadId: lead.id,
       kind: 'FILES',
       title: 'Kitchen design — option A',
       quotedAmount: 412000,
     });
-  }
   await call('PUT', `/leads/${lead.id}/estimators`, admin, {
     userIds: [ids['est'], ids['est2']],
     leadId: ids['est'],

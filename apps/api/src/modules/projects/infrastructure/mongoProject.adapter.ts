@@ -24,6 +24,9 @@ function toEntity(doc: HydratedDocument<ProjectDoc>): Project {
     designStage: doc.designStage,
     designerId: idOrNull(doc.designerId),
     memberIds: doc.memberIds.map((m) => m.toString()),
+    leadIds: (doc.leadIds ?? []).map((m) => m.toString()),
+    pendingMemberIds: (doc.pendingMemberIds ?? []).map((m) => m.toString()),
+    paymentClearedAt: doc.paymentClearedAt ?? null,
     createdById: idOrNull(doc.createdById),
     closedAt: doc.closedAt,
     createdAt: doc.createdAt,
@@ -87,8 +90,13 @@ export class MongoProjectRepository implements ProjectRepositoryPort {
     if (filter.search) query['name'] = new RegExp(escapeRegex(filter.search), 'i');
     if (filter.visibleTo !== undefined) {
       if (!isValidObjectId(filter.visibleTo)) return { items: [], total: 0 };
-      query['$or'] = [{ customerId: filter.visibleTo }, { memberIds: filter.visibleTo }];
+      query['$or'] = [
+        { customerId: filter.visibleTo },
+        { memberIds: filter.visibleTo },
+        ...(filter.orInStages?.length ? [{ stage: { $in: filter.orInStages } }] : []),
+      ];
     }
+    if (filter.clearedOnly) query['paymentClearedAt'] = { $ne: null };
 
     const [docs, total] = await Promise.all([
       ProjectModel.find(query)

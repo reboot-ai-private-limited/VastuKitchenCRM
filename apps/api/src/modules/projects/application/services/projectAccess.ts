@@ -1,4 +1,9 @@
-import type { PostVisibility } from '@vastu/contracts';
+import {
+  AFTER_CLEARANCE_ROLES,
+  OVERSEEING_HEAD_ROLES,
+  type PostVisibility,
+  type ProjectStage,
+} from '@vastu/contracts';
 import { AppError } from '@/shared/errors/AppError.js';
 import { scopeFor } from '@/shared/access/scope.js';
 import type { ActorRef, LeadsGatewayPort, ProjectRepositoryPort } from '../../domain/ports.js';
@@ -23,12 +28,28 @@ export interface Access {
   viewer: Viewer;
 }
 
+/** Stages a department head oversees: everything past design. */
+export const OVERSEEN_STAGES: ProjectStage[] = ['PRODUCTION', 'SITE', 'CLOSED'];
+
+/** Dispatch / Installation before the payment is cleared: the project is not theirs yet. */
+export const waitsForClearance = (project: Project, actor: ActorRef): boolean =>
+  AFTER_CLEARANCE_ROLES.includes(actor.role) && project.paymentClearedAt === null;
+
+/** A department head (Factory GM, Accounts head…) overseeing a project past design. */
+export const isOverseeingHead = (project: Project, actor: ActorRef): boolean =>
+  actor.isLead === true &&
+  OVERSEEING_HEAD_ROLES.includes(actor.role) &&
+  OVERSEEN_STAGES.includes(project.stage);
+
 export function viewerOf(project: Project, actor: ActorRef): Viewer {
+  // Pending Dispatch/Installation people are not in `memberIds` until clearance, so only a
+  // department head needs the clearance check here.
+  const head = isOverseeingHead(project, actor) && !waitsForClearance(project, actor);
   return {
     actor,
     isAdmin: scopeFor(actor, 'projects') === 'all',
     isCustomer: actor.id === project.customerId,
-    isMember: project.memberIds.includes(actor.id),
+    isMember: project.memberIds.includes(actor.id) || head,
   };
 }
 

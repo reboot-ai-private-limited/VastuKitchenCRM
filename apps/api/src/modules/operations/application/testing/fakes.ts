@@ -48,6 +48,9 @@ export class FakeOps implements OpsRepositoryPort {
 
 export class FakeProjects implements ProjectsGatewayPort {
   rows: ProjectBasics[] = [];
+  /** Dispatch / Installation people waiting for clearance, per project (projects module's job). */
+  pending = new Map<string, string[]>();
+  cleared: string[] = [];
   closed: string[] = [];
   activity: Array<{ projectId: string; type: string; data: Record<string, unknown> }> = [];
   /** Set to make `close` fail like the real one does without a Final Delivery post. */
@@ -62,6 +65,12 @@ export class FakeProjects implements ProjectsGatewayPort {
   async setStage(id: string, stage: 'PRODUCTION' | 'SITE') {
     const p = this.rows.find((x) => x.id === id);
     if (p) p.stage = stage;
+  }
+  async markPaymentCleared(id: string) {
+    this.cleared.push(id);
+    const p = this.rows.find((x) => x.id === id);
+    if (p) p.memberIds = [...p.memberIds, ...(this.pending.get(id) ?? [])];
+    this.pending.delete(id);
   }
   async close(_actor: ActorRef, id: string) {
     if (this.closeError) throw this.closeError;
@@ -79,8 +88,14 @@ export class FakeProjects implements ProjectsGatewayPort {
 
 export class FakeDirectory implements UserDirectoryPort {
   users: DirectoryUser[] = [];
-  add(id: string, role: RoleName, active = true) {
-    this.users.push({ id, name: id, role, active });
+  add(id: string, role: RoleName, opts: { active?: boolean; isLead?: boolean } = {}) {
+    this.users.push({
+      id,
+      name: id,
+      role,
+      active: opts.active ?? true,
+      isLead: opts.isLead ?? false,
+    });
   }
   async find(ids: string[]) {
     return this.users.filter((u) => ids.includes(u.id));
@@ -90,6 +105,9 @@ export class FakeDirectory implements UserDirectoryPort {
   }
   async activeAdminIds() {
     return this.activeIdsByRole('ADMIN');
+  }
+  async activeHeadIds(role: RoleName) {
+    return this.users.filter((u) => u.active && u.isLead && u.role === role).map((u) => u.id);
   }
 }
 
@@ -153,13 +171,16 @@ export function world(today = '2026-12-01') {
   projects.rows.push({
     id: 'p1',
     name: 'Sharma Kitchen',
-    memberIds: ['sales', 'designer'],
+    // The project team: one person per department (Dispatch / Installation wait for payment).
+    memberIds: ['sales', 'designer', 'prod', 'purchase', 'factory', 'accounts'],
     customerId: 'cust',
     stage: 'DESIGN',
     designStage: 'APPROVED',
     designerId: 'designer',
     siteAddress: 'Siliguri',
+    leadIds: [],
   });
+  projects.pending.set('p1', ['dispatch', 'install']);
   let clock = new Date('2026-12-01T10:00:00Z');
   const views = new OpsViewBuilder(directory, fakeStorage, () => today);
   const alerts = new OpsAlerts(sender, directory);

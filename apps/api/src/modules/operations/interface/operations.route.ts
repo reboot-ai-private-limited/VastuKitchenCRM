@@ -13,7 +13,6 @@ import {
   resolveRequirementBodySchema,
   setForecastBodySchema,
   setItemBodySchema,
-  setOwnerBodySchema,
   uploadTicketSchema,
 } from '@vastu/contracts';
 import { authenticate } from '@/shared/http/authenticate.middleware.js';
@@ -49,7 +48,7 @@ const base = '/api/operations';
 doc(
   'get',
   base,
-  'Board (`view=all`, Admin and leads) or my queue (`view=mine`)',
+  'Jobs I can see (`view=all`) or only those whose current stage I work (`view=mine`)',
   { query: listOpsQuerySchema },
   ok(z.array(opsCardSchema)),
   'Late first, then by forecast date.',
@@ -79,13 +78,6 @@ doc(
   { params: opsStageParamsSchema, body: json(setForecastBodySchema) },
   ok(opsProjectSchema),
   'Moving a date needs a reason and alerts the Admins.',
-);
-doc(
-  'put',
-  `${base}/{projectId}/stages/{stage}/owner`,
-  'Assign a stage',
-  { params: opsStageParamsSchema, body: json(setOwnerBodySchema) },
-  ok(opsProjectSchema),
 );
 doc(
   'put',
@@ -129,7 +121,6 @@ export interface OperationsControllers {
   get: RequestHandler;
   start: RequestHandler;
   setForecast: RequestHandler;
-  setOwner: RequestHandler;
   setItem: RequestHandler;
   complete: RequestHandler;
   raise: RequestHandler;
@@ -149,12 +140,6 @@ export function buildOperationsRouter(c: OperationsControllers): Router {
     authenticate,
     validate({ params: opsStageParamsSchema, body: setForecastBodySchema }),
     c.setForecast,
-  );
-  r.put(
-    '/:projectId/stages/:stage/owner',
-    authenticate,
-    validate({ params: opsStageParamsSchema, body: setOwnerBodySchema }),
-    c.setOwner,
   );
   r.put(
     '/:projectId/stages/:stage/items/:item',

@@ -23,7 +23,6 @@ import { toast } from 'sonner';
 import { ErrorState } from '@/components/common/error-state';
 import { NotFoundView } from '@/components/common/not-found-view';
 import { StatusBadge } from '@/components/common/status-badge';
-import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import {
   Select,
@@ -50,7 +49,7 @@ import {
 import { ApiError } from '@/lib/api/client';
 import { useChangeDesignStage, useChangeStage, useJourney, useProject } from '@/lib/api/projects';
 import { useAuth } from '@/lib/auth';
-import { formatDate, formatINR, initials, relativeAge } from '@/lib/format';
+import { formatDate, formatINR, relativeAge } from '@/lib/format';
 import { describeActivity } from '@/lib/lead-activity';
 import { DESIGN_STAGE_LABEL, projectPermissions } from '@/lib/projects';
 import { RaiseDialog } from '@/components/complaints/raise-dialog';
@@ -59,11 +58,13 @@ import { TodosTab } from '@/components/todos/todos-tab';
 import { canRaiseComplaint } from '@/lib/complaints';
 import { ComplaintsTab } from './complaints-tab';
 import { ComingSoon } from './coming-soon';
+import { ROLE_LABEL } from '@/lib/hr';
 import { OpsJob } from '@/components/operations/ops-job';
 import { WorkspaceNav, type WorkspaceSection } from './workspace-nav';
 import { DesignStageChip } from './design-stage-chip';
 import { Feed, FeedViewToggle } from './feed';
-import { CloseDialog, EditProjectDialog, InviteDialog, MembersDialog } from './project-dialogs';
+import { CloseDialog, EditProjectDialog, InviteDialog } from './project-dialogs';
+import { TEAM_ORDER, TeamDialog, TeamNames } from './team-dialog';
 
 type Dialog = 'edit' | 'members' | 'close' | 'invite' | 'complaint' | null;
 /** Pages that may send you into a project; the back link returns to them. */
@@ -131,7 +132,7 @@ export function ProjectDetail({ id }: { id: string }) {
 
   const hasMenu =
     can.editProject ||
-    can.manageMembers ||
+    can.manageTeam ||
     (can.invite && !can.isCustomer) ||
     (can.isAdmin && !closed);
 
@@ -186,7 +187,7 @@ export function ProjectDetail({ id }: { id: string }) {
                       <Pencil /> Edit project
                     </DropdownMenuItem>
                   )}
-                  {can.manageMembers && (
+                  {can.manageTeam && (
                     <DropdownMenuItem onSelect={() => setDialog('members')}>
                       <Users /> Team
                     </DropdownMenuItem>
@@ -238,7 +239,6 @@ export function ProjectDetail({ id }: { id: string }) {
             {tab === 'production' && can.seesTeam && (
               <OpsJob
                 projectId={p.id}
-                embedded
                 startable={can.sendToProduction && !closed}
                 startBlocked={
                   p.designStage !== 'APPROVED'
@@ -284,7 +284,7 @@ export function ProjectDetail({ id }: { id: string }) {
       </Sheet>
 
       {dialog === 'edit' && <EditProjectDialog project={p} onClose={() => setDialog(null)} />}
-      {dialog === 'members' && <MembersDialog project={p} onClose={() => setDialog(null)} />}
+      {dialog === 'members' && <TeamDialog project={p} onClose={() => setDialog(null)} />}
       <RaiseDialog
         open={dialog === 'complaint'}
         onOpenChange={(o) => setDialog(o ? 'complaint' : null)}
@@ -402,17 +402,10 @@ function Rail({
           <p className="text-muted-foreground text-xs">No staff added yet.</p>
         ) : (
           <ul className="space-y-2">
-            {p.members.map((m) => (
-              <li key={m.id} className="flex items-center gap-2">
-                <Avatar className="size-7">
-                  <AvatarFallback className="text-[10px]">{initials(m.name)}</AvatarFallback>
-                </Avatar>
-                <span className="min-w-0 flex-1 truncate">
-                  {m.name}
-                  {p.designer?.id === m.id && (
-                    <span className="text-violet ml-1 text-xs font-medium">Designer</span>
-                  )}
-                </span>
+            {TEAM_ORDER.filter((d) => p.members.some((m) => m.role === d)).map((d) => (
+              <li key={d}>
+                <p className="text-muted-foreground text-[11px] font-medium">{ROLE_LABEL[d]}</p>
+                <TeamNames project={p} dept={d} />
               </li>
             ))}
           </ul>

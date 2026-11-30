@@ -39,6 +39,7 @@ import {
   todayIso,
 } from '@/lib/operations';
 import { uploadOpsFile } from './ops-upload';
+import { VoicePlayer } from '@/components/common/voice-player';
 import { VoiceRecorder } from './voice-recorder';
 
 const message = (e: unknown) =>
@@ -257,7 +258,15 @@ export function CompleteDialog({
 interface Pending {
   file: File;
   seconds?: number;
+  /** A local URL to preview it before upload (photos, video, voice notes). */
+  preview: string;
 }
+
+const pending = (file: File, seconds?: number): Pending => ({
+  file,
+  preview: URL.createObjectURL(file),
+  ...(seconds !== undefined ? { seconds } : {}),
+});
 
 /** Something more the site needs: a note plus photos, videos, files or a voice note. */
 export function RequirementDialog({
@@ -328,7 +337,7 @@ export function RequirementDialog({
                   accept="image/*,video/*,audio/*,.pdf,.xlsx,.xls,.csv,.doc,.docx"
                   className="sr-only"
                   onChange={(e) => {
-                    const picked = [...(e.target.files ?? [])].map((file) => ({ file }));
+                    const picked = [...(e.target.files ?? [])].map((file) => pending(file));
                     setFiles((cur) => [...cur, ...picked].slice(0, 20));
                     e.target.value = '';
                   }}
@@ -337,25 +346,35 @@ export function RequirementDialog({
             </Button>
             <VoiceRecorder
               disabled={busy}
-              onRecorded={(file, seconds) => setFiles((cur) => [...cur, { file, seconds }])}
+              onRecorded={(file, seconds) => setFiles((cur) => [...cur, pending(file, seconds)])}
             />
           </div>
           {files.length > 0 && (
             <ul className="space-y-1 text-sm">
               {files.map((f, i) => (
                 <li
-                  key={i}
-                  className="flex items-center justify-between gap-2 rounded-md border px-2 py-1"
+                  key={f.preview}
+                  className="flex items-center justify-between gap-2 rounded-md border p-1.5"
                 >
-                  <span className="truncate">
-                    {f.file.name}
-                    {f.seconds ? ` · ${f.seconds}s` : ''}
-                  </span>
+                  {f.file.type.startsWith('audio/') ? (
+                    <VoicePlayer url={f.preview} durationSec={f.seconds ?? null} />
+                  ) : (
+                    <span className="flex min-w-0 items-center gap-2">
+                      {f.file.type.startsWith('image/') && (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img src={f.preview} alt="" className="size-10 rounded object-cover" />
+                      )}
+                      <span className="truncate">{f.file.name}</span>
+                    </span>
+                  )}
                   <button
                     type="button"
                     aria-label={`Remove ${f.file.name}`}
                     className="text-muted-foreground hover:text-foreground"
-                    onClick={() => setFiles((cur) => cur.filter((_, j) => j !== i))}
+                    onClick={() => {
+                      URL.revokeObjectURL(f.preview);
+                      setFiles((cur) => cur.filter((_, j) => j !== i));
+                    }}
                   >
                     <X className="size-4" />
                   </button>

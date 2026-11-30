@@ -1,5 +1,7 @@
 import { z } from 'zod';
 import { leadActivitySchema } from './leads.js';
+import { roleSchema, type RoleName } from './auth.js';
+import { staffRoleSchema } from './identity.js';
 import {
   MAX_IMAGES_PER_COMMENT,
   MAX_IMAGES_PER_POST,
@@ -28,6 +30,67 @@ export type PostKind = z.infer<typeof postKindSchema>;
 
 const person = z.object({ id: z.string(), name: z.string() });
 
+/* ── project teams ────────────────────────────────────────────────────────── */
+
+/**
+ * Roles that join a project only once its payment is cleared: they must never learn whether a
+ * customer has paid, so until then the project does not exist for them.
+ */
+export const AFTER_CLEARANCE_ROLES: readonly RoleName[] = ['DISPATCH', 'INSTALLATION'];
+
+/** Roles that never see money on a project (its value, payments). */
+export const MONEY_HIDDEN_ROLES: readonly RoleName[] = [
+  'TECHNICIAN',
+  'OFFICE',
+  'PRODUCTION',
+  'FACTORY',
+  'DISPATCH',
+  'INSTALLATION',
+];
+
+/**
+ * Department heads (`isLead`) of these roles oversee every project past design, so they can staff
+ * it and follow it without being added one project at a time.
+ */
+export const OVERSEEING_HEAD_ROLES: readonly RoleName[] = [
+  'ESTIMATION',
+  'OFFICE',
+  'PRODUCTION',
+  'FACTORY',
+  'ACCOUNTS',
+  'DISPATCH',
+  'INSTALLATION',
+];
+
+export const projectMemberSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  designation: z.string().nullable(),
+  /** Their department. */
+  role: roleSchema,
+  /** The team lead for their department on this project: gets the alerts, shown as owner. */
+  teamLead: z.boolean(),
+  /** Assigned, but joins only once payment is cleared (Dispatch, Installation). */
+  waiting: z.boolean(),
+});
+export type ProjectMemberDto = z.infer<typeof projectMemberSchema>;
+
+export const teamParamsSchema = z.object({ id: z.string().min(1), dept: staffRoleSchema });
+
+/** Replaces ONE department's people on a project. `leadId` must be one of them (default: the first). */
+export const setTeamBodySchema = z.object({
+  userIds: z.array(z.string().min(1)).max(30),
+  leadId: z.string().min(1).nullable().optional(),
+});
+export type SetTeamBodyDto = z.infer<typeof setTeamBodySchema>;
+
+export const teamCandidateSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  designation: z.string().nullable(),
+});
+export type TeamCandidateDto = z.infer<typeof teamCandidateSchema>;
+
 /* ── projects ─────────────────────────────────────────────────────────────── */
 
 export const projectSchema = z.object({
@@ -37,13 +100,18 @@ export const projectSchema = z.object({
   /** The lead this project came from, if any (a repeat customer's new project has none). */
   leadId: z.string().nullable(),
   siteAddress: z.string().nullable(),
-  /** Rupees. */
+  /** Rupees. Null for roles that never see money. */
   value: z.number().int().nullable(),
   stage: projectStageSchema,
   designStage: designStageSchema,
   designer: person.nullable(),
-  /** Staff with access to the project (includes the designer). */
-  members: z.array(person.extend({ designation: z.string().nullable() })),
+  /** Staff on the project (includes the designer), with their department and team-lead flag. */
+  members: z.array(projectMemberSchema),
+  /**
+   * What the CALLER is on this project: ADMIN (sees all), MEMBER (on the team, or a department
+   * head overseeing it), CUSTOMER, or SUMMARY (e.g. the salesperson who owns the lead).
+   */
+  myAccess: z.enum(['ADMIN', 'MEMBER', 'CUSTOMER', 'SUMMARY']),
   createdAt: z.string(),
   closedAt: z.string().nullable(),
 });

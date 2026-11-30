@@ -3,7 +3,6 @@ import {
   CalendarCheck,
   FileText,
   FolderKanban,
-  Factory,
   LayoutDashboard,
   Boxes,
   Contact,
@@ -29,7 +28,6 @@ export interface NavItem {
   group: NavGroup;
 }
 
-const STAFF_EXCEPT_HR: readonly RoleName[] = ['ADMIN', 'SALES', 'DESIGNER', 'TECHNICIAN', 'OFFICE'];
 /** The operations departments (production → installation). */
 const OPS_DEPTS: readonly RoleName[] = [
   'PRODUCTION',
@@ -38,9 +36,9 @@ const OPS_DEPTS: readonly RoleName[] = [
   'ACCOUNTS',
   'INSTALLATION',
 ];
-const ALL_STAFF: readonly RoleName[] = [
+/** Everyone who works on projects (all staff but HR). Production lives inside each project. */
+const PROJECT_STAFF: readonly RoleName[] = [
   'ADMIN',
-  'HR',
   'SALES',
   'DESIGNER',
   'TECHNICIAN',
@@ -48,6 +46,8 @@ const ALL_STAFF: readonly RoleName[] = [
   'ESTIMATION',
   ...OPS_DEPTS,
 ];
+const STAFF_EXCEPT_HR = PROJECT_STAFF;
+const ALL_STAFF: readonly RoleName[] = ['HR', ...PROJECT_STAFF];
 
 /** What each role sees in the sidebar (docs/05-design/layout-and-navigation.md). Cosmetic only: the API enforces access. */
 export const NAV: readonly NavItem[] = [
@@ -90,14 +90,7 @@ export const NAV: readonly NavItem[] = [
     href: '/projects',
     label: 'Projects',
     icon: FolderKanban,
-    roles: ['ADMIN', 'SALES', 'DESIGNER', 'TECHNICIAN', 'OFFICE', 'CUSTOMER'],
-    group: 'Operations',
-  },
-  {
-    href: '/operations',
-    label: 'Production',
-    icon: Factory,
-    roles: ['ADMIN', 'SALES', 'DESIGNER', 'OFFICE', ...OPS_DEPTS],
+    roles: [...PROJECT_STAFF, 'CUSTOMER'],
     group: 'Operations',
   },
   {
@@ -111,7 +104,7 @@ export const NAV: readonly NavItem[] = [
     href: '/complaints',
     label: 'Complaints',
     icon: LifeBuoy,
-    roles: ['ADMIN', 'SALES', 'DESIGNER', 'TECHNICIAN', 'OFFICE', 'CUSTOMER'],
+    roles: [...PROJECT_STAFF, 'CUSTOMER'],
     group: 'Operations',
   },
   {
@@ -151,14 +144,6 @@ export function landingFor(role: RoleName): string {
       return '/leads';
     case 'TECHNICIAN':
       return '/complaints';
-    case 'PRODUCTION':
-    case 'FACTORY':
-    case 'DISPATCH':
-    case 'ACCOUNTS':
-    case 'INSTALLATION':
-      return '/operations';
-    case 'ESTIMATION':
-      return '/attendance';
     default:
       return '/projects'; // designer, office, customer
   }

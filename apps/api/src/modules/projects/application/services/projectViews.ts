@@ -5,7 +5,14 @@ export interface ProjectView {
   project: Project;
   customer: { id: string; name: string; phone: string };
   designer: { id: string; name: string } | null;
-  members: Array<{ id: string; name: string; designation: string | null }>;
+  members: Array<{
+    id: string;
+    name: string;
+    designation: string | null;
+    role: DirectoryUser['role'];
+    teamLead: boolean;
+    waiting: boolean;
+  }>;
 }
 
 /** Adds the names people expect to see (customer, designer, members) to projects. */
@@ -18,6 +25,7 @@ export class ProjectViewBuilder {
       ids.add(p.customerId);
       if (p.designerId) ids.add(p.designerId);
       p.memberIds.forEach((m) => ids.add(m));
+      p.pendingMemberIds.forEach((m) => ids.add(m));
     }
     const users = new Map<string, DirectoryUser>(
       (await this.directory.find([...ids])).map((u) => [u.id, u]),
@@ -34,10 +42,19 @@ export class ProjectViewBuilder {
           phone: customer?.phone ?? '',
         },
         designer: designer ? { id: designer.id, name: designer.name } : null,
-        members: project.memberIds
+        members: [...project.memberIds, ...project.pendingMemberIds]
           .map((id) => users.get(id))
           .filter((u): u is DirectoryUser => u !== undefined)
-          .map((u) => ({ id: u.id, name: u.name, designation: u.designation })),
+          .map((u) => ({
+            id: u.id,
+            name: u.name,
+            designation: u.designation,
+            role: u.role,
+            teamLead:
+              project.leadIds.includes(u.id) ||
+              (u.role === 'DESIGNER' && project.designerId === u.id),
+            waiting: project.pendingMemberIds.includes(u.id),
+          })),
       };
     });
   }

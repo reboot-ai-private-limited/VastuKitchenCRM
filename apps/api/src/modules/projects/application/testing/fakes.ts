@@ -45,7 +45,14 @@ export class FakeProjects implements ProjectRepositoryPort {
   rows: Project[] = [];
   private seq = 0;
   async create(p: NewProject) {
-    const created: Project = { ...p, id: `proj${++this.seq}`, createdAt: new Date() };
+    const created: Project = {
+      leadIds: [],
+      pendingMemberIds: [],
+      paymentClearedAt: null,
+      ...p,
+      id: `proj${++this.seq}`,
+      createdAt: new Date(),
+    };
     this.rows.push(created);
     return created;
   }
@@ -72,7 +79,11 @@ export class FakeProjects implements ProjectRepositoryPort {
   async list(f: ProjectListFilter) {
     const items = this.rows.filter(
       (p) =>
-        (!f.visibleTo || p.customerId === f.visibleTo || p.memberIds.includes(f.visibleTo)) &&
+        (!f.visibleTo ||
+          p.customerId === f.visibleTo ||
+          p.memberIds.includes(f.visibleTo) ||
+          (f.orInStages ?? []).includes(p.stage)) &&
+        (!f.clearedOnly || p.paymentClearedAt !== null) &&
         (!f.leadId || p.leadId === f.leadId) &&
         (!f.customerId || p.customerId === f.customerId) &&
         (!f.designerId || p.designerId === f.designerId) &&
@@ -334,6 +345,9 @@ export class FakeDirectory implements UserDirectoryPort {
   }
   async activeAdminIds() {
     return this.users.filter((u) => u.role === 'ADMIN' && u.active).map((u) => u.id);
+  }
+  async activeStaffWithRole(role: DirectoryUser['role']) {
+    return this.users.filter((u) => u.role === role && u.active);
   }
 }
 

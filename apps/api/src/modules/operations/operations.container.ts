@@ -17,7 +17,6 @@ import {
   ResolveRequirementUseCase,
   SetForecastUseCase,
   SetItemUseCase,
-  SetOwnerUseCase,
   SignOpsUploadUseCase,
   StartOperationsUseCase,
 } from './application/usecases/ops.usecases.js';
@@ -63,7 +62,6 @@ export function buildOperationsContainer(deps: OperationsDeps): OperationsContai
         get: c.makeGet(new GetOperationsUseCase(ctx)),
         start: c.makeStart(new StartOperationsUseCase(ctx)),
         setForecast: c.makeSetForecast(new SetForecastUseCase(ctx)),
-        setOwner: c.makeSetOwner(new SetOwnerUseCase(ctx, directory)),
         setItem: c.makeSetItem(new SetItemUseCase(ctx)),
         complete: c.makeComplete(new CompleteStageUseCase(ctx)),
         raise: c.makeRaise(new RaiseRequirementUseCase(ctx)),

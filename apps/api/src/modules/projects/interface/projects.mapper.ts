@@ -1,3 +1,13 @@
+import { MONEY_HIDDEN_ROLES } from '@vastu/contracts';
+import { viewerOf } from '../application/services/projectAccess.js';
+import type { ActorRef } from '../domain/ports.js';
+import type { Project } from '../domain/project.entity.js';
+
+function accessOf(p: Project, actor?: ActorRef): ProjectDto['myAccess'] {
+  if (!actor) return 'SUMMARY';
+  const v = viewerOf(p, actor);
+  return v.isAdmin ? 'ADMIN' : v.isCustomer ? 'CUSTOMER' : v.isMember ? 'MEMBER' : 'SUMMARY';
+}
 import type {
   CommentDto,
   LeadActivityDto,
@@ -10,22 +20,22 @@ import type { TimelineEntry } from '../application/usecases/timeline.usecases.js
 import type { ProjectView } from '../application/services/projectViews.js';
 import type { JourneyEntry } from '../domain/ports.js';
 
-export const toProjectDto = ({
-  project: p,
-  customer,
-  designer,
-  members,
-}: ProjectView): ProjectDto => ({
+/** Roles that never see money get no `value` (MONEY_HIDDEN_ROLES). */
+export const toProjectDto = (
+  { project: p, customer, designer, members }: ProjectView,
+  viewer?: ActorRef,
+): ProjectDto => ({
   id: p.id,
   name: p.name,
   customer,
   leadId: p.leadId,
   siteAddress: p.siteAddress,
-  value: p.value,
+  value: viewer && MONEY_HIDDEN_ROLES.includes(viewer.role) ? null : p.value,
   stage: p.stage,
   designStage: p.designStage,
   designer,
   members,
+  myAccess: accessOf(p, viewer),
   createdAt: p.createdAt.toISOString(),
   closedAt: p.closedAt ? p.closedAt.toISOString() : null,
 });

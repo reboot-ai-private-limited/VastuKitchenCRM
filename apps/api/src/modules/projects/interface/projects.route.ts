@@ -20,6 +20,9 @@ import {
   projectIdParamsSchema,
   projectSchema,
   setMembersBodySchema,
+  setTeamBodySchema,
+  teamCandidateSchema,
+  teamParamsSchema,
   updateProjectBodySchema,
   uploadTicketSchema,
 } from '@vastu/contracts';
@@ -225,12 +228,38 @@ doc(
   { 200: okResponse('Deleted', z.object({})), 403: errorResponse('Not yours') },
 );
 
+openApiRegistry.registerPath({
+  method: 'put',
+  path: '/api/projects/{id}/team/{dept}',
+  tags: ['Projects'],
+  security: [{ bearerAuth: [] }],
+  summary: "Set one department's people and team lead (Admin, or that department's head)",
+  description:
+    'Dispatch / Installation people added before payment is cleared wait and join on clearance.',
+  request: {
+    params: teamParamsSchema,
+    body: { content: { 'application/json': { schema: setTeamBodySchema } } },
+  },
+  responses: { 200: okResponse('Updated', projectSchema), 403: errorResponse('Not allowed') },
+} as never);
+openApiRegistry.registerPath({
+  method: 'get',
+  path: '/api/projects/{id}/team/{dept}/candidates',
+  tags: ['Projects'],
+  security: [{ bearerAuth: [] }],
+  summary: 'Active staff of one department, to pick a project team from',
+  request: { params: teamParamsSchema },
+  responses: { 200: okResponse('People', z.array(teamCandidateSchema)) },
+} as never);
+
 export interface ProjectsControllers {
   create: RequestHandler;
   list: RequestHandler;
   get: RequestHandler;
   update: RequestHandler;
   setMembers: RequestHandler;
+  setTeam: RequestHandler;
+  teamCandidates: RequestHandler;
   changeStage: RequestHandler;
   changeDesignStage: RequestHandler;
   close: RequestHandler;
@@ -267,6 +296,17 @@ export function buildProjectsRouter(c: ProjectsControllers): Router {
     requireRole('ADMIN'),
     validate({ params: projectIdParamsSchema, body: setMembersBodySchema }),
     c.setMembers,
+  );
+  // Who may staff a department is decided in the use case (the Admin, or that department's head).
+  router.put(
+    '/:id/team/:dept',
+    validate({ params: teamParamsSchema, body: setTeamBodySchema }),
+    c.setTeam,
+  );
+  router.get(
+    '/:id/team/:dept/candidates',
+    validate({ params: teamParamsSchema }),
+    c.teamCandidates,
   );
   router.post(
     '/:id/stage',

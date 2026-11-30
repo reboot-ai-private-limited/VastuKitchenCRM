@@ -36,12 +36,16 @@ export interface ProjectBasics {
   designStage: DesignStage;
   designerId: string | null;
   siteAddress: string | null;
+  /** One team lead per department on this project. */
+  leadIds: string[];
 }
 
 export interface ProjectsGatewayPort {
   basics(projectId: string): Promise<ProjectBasics | null>;
   manyBasics(projectIds: string[]): Promise<ProjectBasics[]>;
   setStage(projectId: string, stage: 'PRODUCTION' | 'SITE'): Promise<void>;
+  /** Lets the waiting Dispatch / Installation people into the project. */
+  markPaymentCleared(projectId: string): Promise<void>;
   close(actor: ActorRef, projectId: string): Promise<void>;
   recordActivity(
     projectId: string,
@@ -54,6 +58,7 @@ export interface DirectoryUser {
   name: string;
   role: RoleName;
   active: boolean;
+  isLead: boolean;
 }
 
 export interface UserDirectoryPort {
@@ -61,6 +66,8 @@ export interface UserDirectoryPort {
   /** Active staff with this role: the department to alert when a stage has no owner. */
   activeIdsByRole(role: RoleName): Promise<string[]>;
   activeAdminIds(): Promise<string[]>;
+  /** Active team leaders / heads of a department. */
+  activeHeadIds(role: RoleName): Promise<string[]>;
 }
 
 export interface Alert {

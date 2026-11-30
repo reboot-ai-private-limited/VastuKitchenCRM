@@ -10,7 +10,6 @@ import {
   ResolveRequirementUseCase,
   SetForecastUseCase,
   SetItemUseCase,
-  SetOwnerUseCase,
   StartOperationsUseCase,
 } from './ops.usecases.js';
 import { actor, world } from '../testing/fakes.js';
@@ -32,7 +31,6 @@ function setup(today?: string) {
     get: new GetOperationsUseCase(w.ctx),
     list: new ListOperationsUseCase(w.ctx, w.today),
     forecast: new SetForecastUseCase(w.ctx),
-    owner: new SetOwnerUseCase(w.ctx, w.directory),
     item: new SetItemUseCase(w.ctx),
     complete: new CompleteStageUseCase(w.ctx),
     raise: new RaiseRequirementUseCase(w.ctx),
@@ -261,28 +259,61 @@ describe('forecasts', () => {
     );
   });
 
-  it('an owner gets the alerts instead of the whole department', async () => {
+  it('the team lead gets the alerts instead of the whole team', async () => {
     const { w, uc } = setup('2026-12-10');
     w.directory.add('prod2', 'PRODUCTION');
+    w.projects.rows[0]!.memberIds.push('prod2');
+    w.projects.rows[0]!.leadIds = ['prod2'];
     await uc.start.execute(ADMIN, 'p1');
-    await uc.owner.execute(PROD, 'p1', 'PRODUCTION_LISTS', 'prod');
     await uc.forecast.execute(PROD, 'p1', 'PRODUCTION_LISTS', { forecastOn: '2026-12-05' });
     await uc.overdue.execute();
-    expect(w.sender.to('OPS_OVERDUE')).not.toContain('prod2');
-    // A plain department member may take a stage but not hand it to someone else.
-    await expect(uc.owner.execute(PROD, 'p1', 'PRODUCTION_LISTS', 'prod2')).rejects.toMatchObject({
-      statusCode: 403,
+    expect(w.sender.to('OPS_OVERDUE')).toContain('prod2');
+    expect(w.sender.to('OPS_OVERDUE')).not.toContain('prod');
+    const dto = await uc.get.execute(PROD, 'p1');
+    expect(dto.stages[0]!.owner?.id).toBe('prod2');
+    expect(dto.stages[0]!.team.map((m) => [m.id, m.lead])).toEqual([
+      ['prod2', true],
+      ['prod', false],
+    ]);
+  });
+
+  it('nobody assigned: the department head and Admins are told it is unstaffed', async () => {
+    const { w, uc, tick } = setup();
+    w.directory.add('purchaseHead', 'OFFICE', { isLead: true });
+    w.projects.rows[0]!.memberIds = w.projects.rows[0]!.memberIds.filter((m) => m !== 'purchase');
+    await uc.start.execute(ADMIN, 'p1');
+    await tick(PROD, 'PRODUCTION_LISTS', ['CUT_LIST', 'HARDWARE_BOQ']);
+    const ready = w.sender.sent.find((s) => s.alert.type === 'OPS_STAGE_READY');
+    expect(ready?.alert.title).toMatch(/nobody is assigned/);
+    expect(ready?.userIds).toEqual(expect.arrayContaining(['purchaseHead', 'admin']));
+    expect(ready?.userIds).not.toContain('purchase');
+  });
+
+  it('only the people on the project act: someone of the right role but not on it cannot', async () => {
+    const { w, uc } = setup();
+    w.directory.add('factory2', 'FACTORY');
+    await uc.start.execute(ADMIN, 'p1');
+    await expect(uc.get.execute(actor('factory2', 'FACTORY'), 'p1')).rejects.toMatchObject({
+      statusCode: 404,
     });
+    // The Factory GM (head) oversees every job without being added.
+    await expect(uc.get.execute(actor('gm', 'FACTORY', true), 'p1')).resolves.toBeDefined();
   });
 });
 
 describe('payment visibility', () => {
-  it('Dispatch and Installation do not see the job until payment is cleared', async () => {
-    const { uc, advance } = setup();
+  it('Dispatch and Installation do not see the job until payment is cleared, then join', async () => {
+    const { w, uc, advance } = setup();
     await advance('PAYMENT');
     await expect(uc.get.execute(DISPATCH, 'p1')).rejects.toMatchObject({ statusCode: 404 });
+    await expect(uc.get.execute(actor('dhead', 'DISPATCH', true), 'p1')).rejects.toMatchObject({
+      statusCode: 404,
+    });
     expect(await uc.list.execute(DISPATCH, { view: 'mine' })).toEqual([]);
+    expect(w.sender.sent.flatMap((s) => s.userIds)).not.toContain('dispatch');
     await uc.complete.execute(ACCOUNTS, 'p1', 'PAYMENT', { payment: { amount: 5, mode: 'CASH' } });
+    expect(w.projects.cleared).toEqual(['p1']);
+    expect(w.sender.to('OPS_STAGE_READY')).toContain('dispatch');
     const cards = await uc.list.execute(DISPATCH, { view: 'mine' });
     expect(cards.map((c) => c.currentStage)).toEqual(['DISPATCH']);
   });
@@ -305,10 +336,8 @@ describe('payment visibility', () => {
   it('a factory person sees a job waiting on payment as waiting on Dispatch', async () => {
     const { uc, advance } = setup();
     await advance('PAYMENT');
-    const [card] = await uc.list.execute(FACTORY, { view: 'all' }).catch(() => [undefined]);
-    expect(card).toBeUndefined(); // the board is for Admin and leads
-    const [led] = await uc.list.execute(actor('factory', 'FACTORY', true), { view: 'all' });
-    expect(led?.currentStage).toBe('DISPATCH');
+    const [card] = await uc.list.execute(FACTORY, { view: 'all' });
+    expect(card?.currentStage).toBe('DISPATCH');
   });
 
   it('my queue holds only jobs whose open stage I work', async () => {

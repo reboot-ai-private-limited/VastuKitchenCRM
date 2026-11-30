@@ -174,11 +174,13 @@ export function buildIdentityContainer(): IdentityContainer {
     role: RoleName;
     designation: string | null;
     active: boolean;
+    isLead?: boolean;
   }) => ({
     id: u.id,
     name: u.name,
     phone: u.phone,
     role: u.role,
+    isLead: u.isLead ?? false,
     designation: u.designation,
     active: u.active,
   });
@@ -191,6 +193,7 @@ export function buildIdentityContainer(): IdentityContainer {
           id: u.id,
           name: u.name,
           role: u.role,
+          isLead: u.isLead,
           designation: u.designation,
           attendanceType: u.attendanceType,
           fixedSalary: u.fixedSalary,

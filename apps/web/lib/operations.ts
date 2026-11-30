@@ -80,3 +80,70 @@ export function mediaKindOf(file: File): OpsMediaKind {
 /** Every forecast move needs a reason; the first date does not. */
 export const needsReason = (current: string | null, next: string): boolean =>
   current !== null && current !== next;
+
+/** What finishing each stage means, as the button and banner say it. */
+export const STAGE_ACTION: Record<OpsStageKey, string> = {
+  PRODUCTION_LISTS: 'Mark lists done',
+  MATERIAL: 'Mark material ready',
+  FACTORY: 'Mark factory work done',
+  PAYMENT: 'Record payment',
+  DISPATCH: 'Mark dispatched',
+  INSTALLATION: 'Mark installed',
+  HANDOVER: 'Hand over',
+};
+
+/** Whole days from `a` to `b` (`YYYY-MM-DD` or ISO); positive when `b` is later. */
+export function daysBetween(a: string, b: string): number {
+  const d = (x: string) => Date.parse(`${x.slice(0, 10)}T00:00:00Z`);
+  return Math.round((d(b) - d(a)) / 86_400_000);
+}
+
+/** "on time", "2 days late", "1 day early": a finished stage against its plan. */
+export function punctuality(forecastOn: string | null, doneAt: string | null): string | null {
+  if (!forecastOn || !doneAt) return null;
+  const late = daysBetween(forecastOn, doneAt);
+  if (late === 0) return 'on time';
+  const n = Math.abs(late);
+  return `${n} day${n === 1 ? '' : 's'} ${late > 0 ? 'late' : 'early'}`;
+}
+
+type StageLike = {
+  key: OpsStageKey;
+  status: 'LOCKED' | 'ACTIVE' | 'DONE';
+  canAct: boolean;
+  forecastOn: string | null;
+  doneAt: string | null;
+  owner: { name: string } | null;
+  items: Array<{ key: keyof typeof OPS_ITEM_LABEL; done: boolean }>;
+};
+
+export type NextStep =
+  | { kind: 'yours'; stage: StageLike; todo: string }
+  | { kind: 'waiting'; stage: StageLike }
+  | { kind: 'done'; stage: StageLike | null };
+
+/**
+ * The one thing this person should know: their own open stage and what to do in it, or which
+ * stage (and whom) the job is waiting on, or that it is handed over.
+ */
+export function nextStep(stages: StageLike[]): NextStep {
+  const active = stages.filter((s) => s.status === 'ACTIVE');
+  const mine = active.find((s) => s.canAct);
+  if (mine) {
+    const open = mine.items.filter((i) => !i.done);
+    let todo: string;
+    if (open.length === 0) todo = STAGE_ACTION[mine.key];
+    else if (mine.key === 'FACTORY') todo = `Tick ${OPS_ITEM_LABEL[open[0]!.key]} next`;
+    else
+      todo =
+        open.length === 1
+          ? `Upload the ${OPS_ITEM_LABEL[open[0]!.key].toLowerCase()}`
+          : `Upload ${open.length} lists: ${open.map((i) => OPS_ITEM_LABEL[i.key].toLowerCase()).join(', ')}`;
+    if (!mine.forecastOn)
+      todo = `Plan a date, then ${todo.charAt(0).toLowerCase()}${todo.slice(1)}`;
+    return { kind: 'yours', stage: mine, todo };
+  }
+  if (active[0]) return { kind: 'waiting', stage: active[0] };
+  const last = [...stages].reverse().find((s) => s.status === 'DONE') ?? null;
+  return { kind: 'done', stage: last };
+}

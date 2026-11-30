@@ -33,16 +33,8 @@ import type {
   OpsRepositoryPort,
   ProjectBasics,
   ProjectsGatewayPort,
-  UserDirectoryPort,
 } from '../../domain/ports.js';
-import {
-  assertCanSee,
-  canActOn,
-  canSeeBoard,
-  canSeeJob,
-  canSetOwner,
-  canStart,
-} from '../services/opsAccess.js';
+import { assertCanSee, canActOn, canSeeJob, canStart } from '../services/opsAccess.js';
 import type { OpsAlerts } from '../services/opsAlerts.js';
 import type { OpsViewBuilder } from '../services/opsViews.js';
 
@@ -150,7 +142,6 @@ export class ListOperationsUseCase {
   ) {}
 
   async execute(actor: ActorRef, query: ListOpsQueryDto): Promise<OpsCardDto[]> {
-    if (query.view === 'all' && !canSeeBoard(actor)) throw AppError.forbidden();
     const records = await this.c.ops.listAll();
     const basics = await this.c.projects.manyBasics(records.map((r) => r.projectId));
     const byId = new Map(basics.map((p) => [p.id, p]));
@@ -227,31 +218,6 @@ export class SetForecastUseCase {
         actor.id,
       );
     }
-    return this.c.view(actor, record, project);
-  }
-}
-
-export class SetOwnerUseCase {
-  constructor(
-    private readonly c: OpsContext,
-    private readonly directory: UserDirectoryPort,
-  ) {}
-
-  async execute(
-    actor: ActorRef,
-    projectId: string,
-    key: OpsStageKey,
-    ownerId: string | null,
-  ): Promise<OpsProjectDto> {
-    const { record, project } = await this.c.load(actor, projectId);
-    if (!canSetOwner(actor, key, ownerId)) throw AppError.forbidden();
-    if (ownerId) {
-      const [user] = await this.directory.find([ownerId]);
-      if (!user || !user.active || user.role === 'CUSTOMER')
-        throw AppError.badRequest('Choose an active staff member.');
-    }
-    stageOf(record, key).ownerId = ownerId;
-    await this.c.ops.save(record);
     return this.c.view(actor, record, project);
   }
 }
@@ -340,15 +306,22 @@ export class CompleteStageUseCase {
     await this.c.ops.save(record);
 
     if (key === 'DISPATCH') await this.c.projects.setStage(projectId, 'SITE');
+    // Payment cleared: Dispatch / Installation people waiting on it join the project now, so the
+    // "ready to dispatch" alert below reaches them.
+    let team = project;
+    if (key === 'PAYMENT') {
+      await this.c.projects.markPaymentCleared(projectId);
+      team = (await this.c.projects.basics(projectId)) ?? project;
+    }
     await this.c.projects.recordActivity(projectId, {
       type: 'OPS_STAGE_DONE',
       actorId: actor.id,
       // The team timeline is visible to every member, so it never carries money.
       data: { label: OPS_STAGE_LABEL[key], stage: key },
     });
-    if (key === 'PAYMENT') await this.c.alerts.paymentCleared(project, actor.id);
-    if (opened.length > 0) await this.c.alerts.stagesOpened(project, record, opened, actor.id);
-    return this.c.view(actor, record, project);
+    if (key === 'PAYMENT') await this.c.alerts.paymentCleared(team, actor.id);
+    if (opened.length > 0) await this.c.alerts.stagesOpened(team, record, opened, actor.id);
+    return this.c.view(actor, record, team);
   }
 }
 

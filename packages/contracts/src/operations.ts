@@ -108,7 +108,11 @@ export const opsMediaSchema = z.object({
   fileName: z.string().nullable(),
   url: z.string(),
   thumbUrl: z.string().nullable(),
+  /** A large picture for a viewer: the photo, or a PDF's first page. Null for other files. */
+  previewUrl: z.string().nullable(),
   downloadUrl: z.string(),
+  /** File extension (`pdf`, `xlsx`…), for the file-type tile. */
+  format: z.string().nullable(),
   durationSec: z.number().nullable(),
 });
 export type OpsMediaDto = z.infer<typeof opsMediaSchema>;
@@ -143,7 +147,10 @@ export type PaymentClearanceDto = z.infer<typeof paymentClearanceSchema>;
 export const opsStageSchema = z.object({
   key: opsStageKeySchema,
   status: opsStageStatusSchema,
+  /** The team lead of this stage's department on the project (gets the alerts). */
   owner: person.nullable(),
+  /** Everyone from this stage's department on the project. */
+  team: z.array(person.extend({ lead: z.boolean() })),
   forecastOn: dateOnly.nullable(),
   /** How many times the forecast was MOVED (setting it the first time does not count). */
   slips: z.number().int(),
@@ -252,9 +259,6 @@ export const setForecastBodySchema = z.object({
   reason: z.string().trim().min(3).max(500).optional(),
 });
 export type SetForecastBodyDto = z.infer<typeof setForecastBodySchema>;
-
-export const setOwnerBodySchema = z.object({ ownerId: z.string().min(1).nullable() });
-export type SetOwnerBodyDto = z.infer<typeof setOwnerBodySchema>;
 
 export const setItemBodySchema = z.object({
   done: z.boolean(),

@@ -18,12 +18,31 @@ export interface Project {
   designerId: string | null;
   /** Staff with access to the project. The customer is separate (`customerId`). */
   memberIds: string[];
+  /** One team lead per department (a member whose role is that department). */
+  leadIds: string[];
+  /**
+   * Dispatch / Installation people assigned before the payment is cleared. They are NOT members
+   * (so nothing reaches them: no feed, alerts, to-dos) until clearance moves them into `memberIds`.
+   */
+  pendingMemberIds: string[];
+  /**
+   * When operations cleared the payment. Until then Dispatch and Installation members are kept out
+   * (they must never learn payment status).
+   */
+  paymentClearedAt: Date | null;
   createdById: string | null;
   closedAt: Date | null;
   createdAt: Date;
 }
 
-export type NewProject = Omit<Project, 'id' | 'createdAt'>;
+export type NewProject = Omit<
+  Project,
+  'id' | 'createdAt' | 'leadIds' | 'pendingMemberIds' | 'paymentClearedAt'
+> & {
+  leadIds?: string[];
+  pendingMemberIds?: string[];
+  paymentClearedAt?: Date | null;
+};
 export type ProjectPatch = Partial<
   Pick<
     Project,
@@ -34,6 +53,9 @@ export type ProjectPatch = Partial<
     | 'designStage'
     | 'designerId'
     | 'memberIds'
+    | 'leadIds'
+    | 'pendingMemberIds'
+    | 'paymentClearedAt'
     | 'closedAt'
   >
 >;
@@ -49,4 +71,8 @@ export interface ProjectListFilter {
   leadId?: string | undefined;
   /** Only projects this person belongs to (as a member or as the customer). Unset = no restriction. */
   visibleTo?: string | undefined;
+  /** With `visibleTo`: ALSO every project in these stages (a department head's oversight). */
+  orInStages?: ProjectStage[] | undefined;
+  /** Only projects whose payment is cleared (Dispatch / Installation). */
+  clearedOnly?: boolean | undefined;
 }

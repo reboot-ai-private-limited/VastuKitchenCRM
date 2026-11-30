@@ -23,7 +23,7 @@ export function refHref(ref: NotificationRefDto | null): string {
     case 'COMPLAINT':
       return `/complaints/${ref.id}`;
     case 'OPS':
-      return `/operations/${ref.id}`;
+      return `/projects/${ref.id}?tab=production`;
     default:
       return '/';
   }

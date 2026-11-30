@@ -32,6 +32,7 @@ export interface StaffMember {
   id: string;
   name: string;
   role: RoleName;
+  isLead: boolean;
   designation: string | null;
   /** Null when never set (e.g. the owner's account). */
   attendanceType: AttendanceType | null;
@@ -47,6 +48,8 @@ export interface UserSummary {
   /** 10 digits. */
   phone: string;
   role: RoleName;
+  /** Team leader / department head. */
+  isLead: boolean;
   designation: string | null;
   /** False for a deactivated account (e.g. someone who must not be added to a project). */
   active: boolean;

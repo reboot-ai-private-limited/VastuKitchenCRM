@@ -20,6 +20,8 @@ import type {
   PostVisibility,
   ProjectDto,
   SetMembersBodyDto,
+  StaffRole,
+  TeamCandidateDto,
   TimelinePageDto,
   UpdateProjectBodyDto,
   UploadTicketDto,
@@ -257,6 +259,33 @@ export function useDeleteComment(id: string, postId: string) {
     onSuccess: async () => {
       await qc.invalidateQueries({ queryKey: ['projects', 'comments', id, postId] });
       await refresh();
+    },
+  });
+}
+
+/** Active staff of one department, to put on a project (Admin, or that department's head). */
+export const useTeamCandidates = (projectId: string, dept: StaffRole, enabled: boolean) =>
+  useQuery({
+    queryKey: ['projects', 'team-candidates', projectId, dept],
+    queryFn: ({ signal }) =>
+      api<TeamCandidateDto[]>(`/projects/${projectId}/team/${dept}/candidates`, { signal }),
+    enabled,
+    staleTime: 60_000,
+  });
+
+/** Replaces one department's people on the project and names their team lead. */
+export function useSetTeam(projectId: string) {
+  const inv = useInvalidate();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (v: { dept: StaffRole; userIds: string[]; leadId: string | null }) =>
+      api<ProjectDto>(`/projects/${projectId}/team/${v.dept}`, {
+        method: 'PUT',
+        body: { userIds: v.userIds, leadId: v.leadId },
+      }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ['operations'] });
+      return inv(projectId);
     },
   });
 }

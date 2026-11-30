@@ -28,6 +28,7 @@ export const staff = (
   over: Partial<StaffMember> & Pick<StaffMember, 'id' | 'name'>,
 ): StaffMember => ({
   role: 'SALES',
+  isLead: false,
   designation: 'Executive',
   attendanceType: 'GPS',
   fixedSalary: 20_000,
@@ -263,6 +264,7 @@ export function world(nowIso = NOW) {
                 {
                   id,
                   name: data.users.get(id)!,
+                  isLead: false,
                   phone: '9000000000',
                   role: 'CUSTOMER' as const,
                   designation: null,

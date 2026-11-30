@@ -24,11 +24,15 @@ export class ProjectsGateway implements ProjectsGatewayPort {
 
   async manyBasics(projectIds: string[]): Promise<ProjectBasics[]> {
     const found = await Promise.all(projectIds.map((id) => this.projects.getProjectBasics(id)));
-    return found.filter((p): p is ProjectBasics => p !== null);
+    return found.filter((p) => p !== null);
   }
 
   setStage(projectId: string, stage: 'PRODUCTION' | 'SITE'): Promise<void> {
     return this.projects.setStageFromOps(projectId, stage);
+  }
+
+  markPaymentCleared(projectId: string): Promise<void> {
+    return this.projects.markPaymentCleared(projectId);
   }
 
   close(actor: ActorRef, projectId: string): Promise<void> {
@@ -59,6 +63,12 @@ export class IdentityUserDirectory implements UserDirectoryPort {
 
   activeAdminIds(): Promise<string[]> {
     return this.identity.getActiveAdminIds();
+  }
+
+  async activeHeadIds(role: RoleName): Promise<string[]> {
+    return (await this.identity.getStaff())
+      .filter((u) => u.active && u.isLead && u.role === role)
+      .map((u) => u.id);
   }
 }
 

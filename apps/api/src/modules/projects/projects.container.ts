@@ -33,6 +33,8 @@ import {
   GetProjectUseCase,
   ListProjectsUseCase,
   SetMembersUseCase,
+  SetTeamUseCase,
+  TeamCandidatesUseCase,
   UpdateProjectUseCase,
 } from './application/usecases/projects.usecases.js';
 import {
@@ -122,6 +124,7 @@ export function buildProjectsContainer(deps: ProjectsDeps): ProjectsContainer {
       recordActivity: (projectId, activity) => contractUseCases.recordActivity(projectId, activity),
       filterAccessible: (actor, ids) => contractUseCases.filterAccessible(actor, ids),
       setStageFromOps: (projectId, stage) => contractUseCases.setStageFromOps(projectId, stage),
+      markPaymentCleared: (projectId) => contractUseCases.markPaymentCleared(projectId),
       closeProject: async (actor, projectId) => {
         await closeProject.execute(actor, projectId);
       },
@@ -134,6 +137,8 @@ export function buildProjectsContainer(deps: ProjectsDeps): ProjectsContainer {
         list: c.makeListProjects(new ListProjectsUseCase(projects, leads, projectViews)),
         get: c.makeGetProject(new GetProjectUseCase(access, projectViews)),
         update: c.makeUpdateProject(new UpdateProjectUseCase(access, projects, projectViews)),
+        setTeam: c.makeSetTeam(new SetTeamUseCase(projects, directory, alerts, projectViews)),
+        teamCandidates: c.makeTeamCandidates(new TeamCandidatesUseCase(directory)),
         setMembers: c.makeSetMembers(
           new SetMembersUseCase(access, projects, directory, alerts, projectViews),
         ),

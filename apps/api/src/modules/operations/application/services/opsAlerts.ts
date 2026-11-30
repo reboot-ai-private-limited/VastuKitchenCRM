@@ -1,9 +1,9 @@
 import {
+  AFTER_CLEARANCE_ROLES,
   OPS_STAGE_LABEL,
   OPS_STAGE_ROLE,
   OPS_STAGES,
   type OpsStageKey,
-  type RoleName,
 } from '@vastu/contracts';
 import type { OpsRecord, OpsStage } from '../../domain/ops.entity.js';
 import { slipsOf, stageOf } from '../../domain/ops.rules.js';
@@ -13,8 +13,6 @@ import type {
   ProjectBasics,
   UserDirectoryPort,
 } from '../../domain/ports.js';
-
-const AFTER_CLEARANCE: readonly RoleName[] = ['DISPATCH', 'INSTALLATION'];
 
 const ref = (projectId: string) => ({ kind: 'OPS' as const, id: projectId });
 
@@ -29,7 +27,7 @@ export class OpsAlerts {
   ) {}
 
   async started(project: ProjectBasics, record: OpsRecord, byId: string): Promise<void> {
-    const to = await this.stagePeople(record, stageOf(record, 'PRODUCTION_LISTS'));
+    const to = await this.stagePeople(project, record, stageOf(record, 'PRODUCTION_LISTS'));
     await this.send([...to, ...project.memberIds], byId, {
       type: 'OPS_STARTED',
       title: 'Sent to production',
@@ -48,7 +46,7 @@ export class OpsAlerts {
   ): Promise<void> {
     for (const key of keys) {
       const stage = stageOf(record, key);
-      const people = await this.stagePeople(record, stage);
+      const people = await this.stagePeople(project, record, stage);
       if (key === 'PAYMENT') {
         // Factory packed it: the salesperson collects, Accounts records it.
         const sales = await this.salesMembers(project);
@@ -62,17 +60,30 @@ export class OpsAlerts {
         continue;
       }
       const extra = key === 'HANDOVER' ? project.memberIds : [];
-      await this.send([...people, ...extra], byId, {
-        type: 'OPS_STAGE_READY',
-        title: `${OPS_STAGE_LABEL[key]}: ready to start`,
-        body:
-          key === 'DISPATCH'
-            ? `${project.name} is ready to dispatch.`
-            : `${project.name} is ready for ${OPS_STAGE_LABEL[key].toLowerCase()}.`,
-        ref: ref(project.id),
-        dedupeKey: `ops-ready:${project.id}:${key}`,
-      });
+      // Nobody from that team on the project yet: the heads were told above; Admins hear too.
+      const unstaffed = !(await this.hasTeam(project, key));
+      await this.send(
+        [...people, ...extra, ...(unstaffed ? await this.directory.activeAdminIds() : [])],
+        byId,
+        {
+          type: 'OPS_STAGE_READY',
+          title: unstaffed
+            ? `${OPS_STAGE_LABEL[key]}: ready, but nobody is assigned`
+            : `${OPS_STAGE_LABEL[key]}: ready to start`,
+          body:
+            key === 'DISPATCH'
+              ? `${project.name} is ready to dispatch.`
+              : `${project.name} is ready for ${OPS_STAGE_LABEL[key].toLowerCase()}.`,
+          ref: ref(project.id),
+          dedupeKey: `ops-ready:${project.id}:${key}`,
+        },
+      );
     }
+  }
+
+  private async hasTeam(project: ProjectBasics, key: OpsStageKey): Promise<boolean> {
+    const role = OPS_STAGE_ROLE[key];
+    return (await this.directory.find(project.memberIds)).some((u) => u.active && u.role === role);
   }
 
   async paymentCleared(project: ProjectBasics, byId: string): Promise<void> {
@@ -101,8 +112,8 @@ export class OpsAlerts {
     const next = nextStage(record, stage.key);
     const to = [
       ...(await this.directory.activeAdminIds()),
-      ...(await this.stagePeople(record, stage)),
-      ...(next ? await this.stagePeople(record, next) : []),
+      ...(await this.stagePeople(project, record, stage)),
+      ...(next ? await this.stagePeople(project, record, next) : []),
     ];
     const n = slipsOf(stage);
     await this.send(to, byId, {
@@ -122,9 +133,11 @@ export class OpsAlerts {
     today: string,
   ): Promise<number> {
     const to = [
-      ...(await this.stagePeople(record, stage)),
+      ...(await this.stagePeople(project, record, stage)),
       ...(await this.directory.activeAdminIds()),
-      ...project.memberIds,
+      // The people the customer deals with: the salesperson and the designer.
+      ...(await this.salesMembers(project)),
+      ...(project.designerId ? [project.designerId] : []),
     ];
     return this.send(to, null, {
       type: 'OPS_OVERDUE',
@@ -141,12 +154,9 @@ export class OpsAlerts {
     text: string,
     byId: string,
   ): Promise<void> {
-    const install = stageOf(record, 'INSTALLATION');
-    const to = [
-      ...(await this.directory.activeAdminIds()),
-      ...project.memberIds,
-      ...(install.ownerId ? [install.ownerId] : []),
-    ];
+    // Members already include the installation team (they joined when payment cleared).
+    void record;
+    const to = [...(await this.directory.activeAdminIds()), ...project.memberIds];
     await this.send(to, byId, {
       type: 'OPS_REQUIREMENT',
       title: 'Additional requirement',
@@ -156,15 +166,26 @@ export class OpsAlerts {
   }
 
   /**
-   * The stage's owner, or else everyone in its department. Dispatch and Installation hear nothing
-   * about a job until its payment is cleared: even "dispatch date moved" would tell them it is
-   * waiting on money.
+   * Who works this stage on this project: its team lead, else everyone of that department on the
+   * team, else (nobody assigned yet) the department's heads, who staff it. Dispatch and
+   * Installation hear nothing about a job before payment: even "dispatch date moved" would tell
+   * them it is waiting on money.
    */
-  private async stagePeople(record: OpsRecord, stage: OpsStage): Promise<string[]> {
+  private async stagePeople(
+    project: ProjectBasics,
+    record: OpsRecord,
+    stage: OpsStage,
+  ): Promise<string[]> {
     const role = OPS_STAGE_ROLE[stage.key];
-    if (AFTER_CLEARANCE.includes(role) && stageOf(record, 'PAYMENT').status !== 'DONE') return [];
-    if (stage.ownerId) return [stage.ownerId];
-    return this.directory.activeIdsByRole(role);
+    if (AFTER_CLEARANCE_ROLES.includes(role) && stageOf(record, 'PAYMENT').status !== 'DONE')
+      return [];
+    const team = (await this.directory.find(project.memberIds)).filter(
+      (u) => u.active && u.role === role,
+    );
+    const lead = team.find((u) => project.leadIds.includes(u.id));
+    if (lead) return [lead.id];
+    if (team.length > 0) return team.map((u) => u.id);
+    return this.directory.activeHeadIds(role);
   }
 
   private async salesMembers(project: ProjectBasics): Promise<string[]> {

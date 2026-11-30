@@ -1,3 +1,4 @@
+import type { RoleName } from '@vastu/contracts';
 import { logger } from '@/shared/logging/logger.js';
 import type { IdentityPublicContract } from '@/modules/identity/identity.public.js';
 import type { LeadsPublicContract } from '@/modules/leads/leads.public.js';
@@ -76,6 +77,13 @@ export class IdentityUserDirectory implements UserDirectoryPort {
 
   activeAdminIds(): Promise<string[]> {
     return this.identity.getActiveAdminIds();
+  }
+
+  async activeStaffWithRole(role: RoleName): Promise<DirectoryUser[]> {
+    const ids = (await this.identity.getStaff())
+      .filter((u) => u.active && u.role === role)
+      .map((u) => u.id);
+    return this.find(ids);
   }
 }
 

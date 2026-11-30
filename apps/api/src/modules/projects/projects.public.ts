@@ -88,7 +88,11 @@ export interface ProjectsPublicContract {
     designStage: DesignStage;
     designerId: string | null;
     siteAddress: string | null;
+    /** One team lead per department. */
+    leadIds: string[];
   } | null>;
+  /** Operations cleared the payment: Dispatch / Installation people waiting on it join now. */
+  markPaymentCleared(projectId: string): Promise<void>;
   /** Operations moves the project's stage (never touches a CLOSED project). */
   setStageFromOps(projectId: string, stage: 'PRODUCTION' | 'SITE'): Promise<void>;
   /**

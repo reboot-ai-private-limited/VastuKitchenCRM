@@ -12,7 +12,6 @@ import type {
   ResolveRequirementUseCase,
   SetForecastUseCase,
   SetItemUseCase,
-  SetOwnerUseCase,
   SignOpsUploadUseCase,
   StartOperationsUseCase,
 } from '../application/usecases/ops.usecases.js';
@@ -57,16 +56,6 @@ export const makeSetForecast = (uc: SetForecastUseCase): RequestHandler =>
       res,
       await uc.execute(actorOf(req), p(req, 'projectId'), stage(req), req.body),
       'Forecast saved.',
-    );
-  });
-
-export const makeSetOwner = (uc: SetOwnerUseCase): RequestHandler =>
-  asyncHandler(async (req, res) => {
-    sendSuccess(
-      req,
-      res,
-      await uc.execute(actorOf(req), p(req, 'projectId'), stage(req), req.body.ownerId),
-      'Owner saved.',
     );
   });
 

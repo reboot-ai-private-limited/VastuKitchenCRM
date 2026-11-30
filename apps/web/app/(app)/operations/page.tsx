@@ -1,26 +1,6 @@
-import { Suspense } from 'react';
-import { RoleGate } from '@/components/common/role-gate';
-import { OpsQueueView } from '@/components/operations/ops-queue-view';
+import { redirect } from 'next/navigation';
 
-/** Production queue / board. The API narrows what each person sees (lib/nav.ts lists the roles). */
+/** Production lives inside each project now (its Production tab). Old links land on Projects. */
 export default function OperationsPage() {
-  return (
-    <RoleGate
-      roles={[
-        'ADMIN',
-        'SALES',
-        'DESIGNER',
-        'OFFICE',
-        'PRODUCTION',
-        'FACTORY',
-        'DISPATCH',
-        'ACCOUNTS',
-        'INSTALLATION',
-      ]}
-    >
-      <Suspense>
-        <OpsQueueView />
-      </Suspense>
-    </RoleGate>
-  );
+  redirect('/projects');
 }

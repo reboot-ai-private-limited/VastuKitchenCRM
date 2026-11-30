@@ -1,3 +1,4 @@
+import { OPS_STAGE_ROLE } from '@vastu/contracts';
 import type {
   OpsCardDto,
   OpsMediaDto,
@@ -8,7 +9,12 @@ import type {
 import type { StoragePort } from '@/shared/storage/storage.port.js';
 import type { OpsMedia, OpsRecord, OpsStage } from '../../domain/ops.entity.js';
 import { currentStage, healthOf, overallHealth, slipsOf } from '../../domain/ops.rules.js';
-import type { ActorRef, ProjectBasics, UserDirectoryPort } from '../../domain/ports.js';
+import type {
+  ActorRef,
+  DirectoryUser,
+  ProjectBasics,
+  UserDirectoryPort,
+} from '../../domain/ports.js';
 import { canActOn, canSeePayment } from './opsAccess.js';
 
 type Person = { id: string; name: string } | null;
@@ -26,9 +32,13 @@ export class OpsViewBuilder {
     record: OpsRecord,
     project: ProjectBasics,
   ): Promise<OpsProjectDto> {
-    const names = await this.names(peopleIn([record]).concat(project.customerId));
+    const users = await this.users(
+      peopleIn([record]).concat(project.customerId, project.memberIds),
+    );
+    const names = new Map([...users].map(([id, u]) => [id, u.name]));
     const who = (id: string | null): Person =>
       id ? { id, name: names.get(id) ?? 'Someone' } : null;
+    const teamOf = (key: OpsStageKey) => teamFor(project, users, key);
     const today = this.today();
     const money = canSeePayment(actor);
     const visible = visibleStages(record, money);
@@ -44,7 +54,8 @@ export class OpsViewBuilder {
       stages: visible.map((s): OpsStageDto => ({
         key: s.key,
         status: s.status,
-        owner: who(s.ownerId),
+        owner: teamOf(s.key).find((m) => m.lead) ?? null,
+        team: teamOf(s.key),
         forecastOn: s.forecastOn,
         slips: slipsOf(s),
         health: healthOf(s, today),
@@ -98,12 +109,10 @@ export class OpsViewBuilder {
     actor: ActorRef,
     rows: Array<{ record: OpsRecord; project: ProjectBasics }>,
   ): Promise<OpsCardDto[]> {
-    const names = await this.names(
-      rows.flatMap(({ record, project }) => [
-        project.customerId,
-        ...record.stages.map((s) => s.ownerId).filter((x): x is string => x !== null),
-      ]),
+    const users = await this.users(
+      rows.flatMap(({ project }) => [project.customerId, ...project.memberIds]),
     );
+    const names = new Map([...users].map(([id, u]) => [id, u.name]));
     const today = this.today();
     const money = canSeePayment(actor);
     return rows.map(({ record, project }) => {
@@ -113,7 +122,7 @@ export class OpsViewBuilder {
         projectName: project.name,
         customerName: names.get(project.customerId) ?? 'Customer',
         currentStage: cur?.key ?? null,
-        owner: cur?.ownerId ? { id: cur.ownerId, name: names.get(cur.ownerId) ?? 'Someone' } : null,
+        owner: cur ? (teamFor(project, users, cur.key).find((m) => m.lead) ?? null) : null,
         forecastOn: cur?.forecastOn ?? null,
         slips: cur ? slipsOf(cur) : 0,
         health: cur ? healthOf(cur, today) : 'DONE',
@@ -128,7 +137,13 @@ export class OpsViewBuilder {
   media(m: OpsMedia): OpsMediaDto {
     if (m.kind === 'IMAGE') {
       const u = this.storage.imageUrls(m.publicId);
-      return { ...base(m), url: u.url, thumbUrl: u.thumbUrl, downloadUrl: u.url };
+      return {
+        ...base(m),
+        url: u.url,
+        thumbUrl: u.thumbUrl,
+        previewUrl: u.url,
+        downloadUrl: u.url,
+      };
     }
     if (m.kind === 'VIDEO' || m.kind === 'AUDIO') {
       const u = this.storage.videoUrls(m.publicId);
@@ -136,6 +151,7 @@ export class OpsViewBuilder {
         ...base(m),
         url: u.url,
         thumbUrl: m.kind === 'VIDEO' ? u.thumbUrl : null,
+        previewUrl: null,
         downloadUrl: u.url,
       };
     }
@@ -143,20 +159,41 @@ export class OpsViewBuilder {
       resourceType: m.resourceType === 'video' ? null : m.resourceType,
       format: m.format,
     });
-    return { ...base(m), url: u.url, thumbUrl: u.thumbUrl, downloadUrl: u.downloadUrl };
+    return {
+      ...base(m),
+      url: u.url,
+      thumbUrl: u.thumbUrl,
+      previewUrl: u.previewUrl ?? null,
+      downloadUrl: u.downloadUrl,
+    };
   }
 
-  private async names(ids: string[]): Promise<Map<string, string>> {
+  private async users(ids: string[]): Promise<Map<string, DirectoryUser>> {
     const unique = [...new Set(ids)];
     if (unique.length === 0) return new Map();
-    return new Map((await this.directory.find(unique)).map((u) => [u.id, u.name]));
+    return new Map((await this.directory.find(unique)).map((u) => [u.id, u]));
   }
+}
+
+/** The project's people from this stage's department, lead first. Handover is the sales team's. */
+function teamFor(
+  project: ProjectBasics,
+  users: Map<string, DirectoryUser>,
+  key: OpsStageKey,
+): Array<{ id: string; name: string; lead: boolean }> {
+  const role = OPS_STAGE_ROLE[key];
+  return project.memberIds
+    .map((id) => users.get(id))
+    .filter((u): u is DirectoryUser => u !== undefined && u.role === role)
+    .map((u) => ({ id: u.id, name: u.name, lead: project.leadIds.includes(u.id) }))
+    .sort((a, b) => Number(b.lead) - Number(a.lead));
 }
 
 const base = (m: OpsMedia) => ({
   kind: m.kind,
   publicId: m.publicId,
   fileName: m.fileName,
+  format: m.format ?? m.fileName?.split('.').pop()?.toLowerCase() ?? null,
   durationSec: m.durationSec,
 });
 
@@ -180,7 +217,6 @@ function peopleIn(records: OpsRecord[]): string[] {
   for (const r of records) {
     ids.push(r.startedById);
     for (const s of r.stages) {
-      if (s.ownerId) ids.push(s.ownerId);
       if (s.doneById) ids.push(s.doneById);
       if (s.payment) ids.push(s.payment.byId);
       for (const c of s.forecastChanges) ids.push(c.byId);

@@ -107,6 +107,8 @@ export interface UserDirectoryPort {
   /** Find-or-create the CUSTOMER account for a phone number. */
   ensureCustomer(input: { name: string; phone: string }): Promise<{ id: string }>;
   activeAdminIds(): Promise<string[]>;
+  /** Active staff with this role: who can be put on a project for that department. */
+  activeStaffWithRole(role: RoleName): Promise<DirectoryUser[]>;
 }
 
 export interface Alert {

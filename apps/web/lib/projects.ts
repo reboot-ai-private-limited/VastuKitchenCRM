@@ -75,7 +75,12 @@ export function projectPermissions(
 ) {
   const isAdmin = role === 'ADMIN';
   const isCustomer = role === 'CUSTOMER';
-  const isMember = !!p && !!userId && p.members.some((m) => m.id === userId);
+  // The API says what the caller is (a department head overseeing the project counts as a member).
+  const isMember =
+    !!p &&
+    (p.myAccess === 'MEMBER' ||
+      p.myAccess === 'ADMIN' ||
+      (!!userId && p.members.some((m) => m.id === userId && !m.waiting)));
   const isDesigner = !!p && !!userId && p.designer?.id === userId;
   return {
     isAdmin,
@@ -86,6 +91,8 @@ export function projectPermissions(
     createProject: isAdmin,
     editProject: isAdmin,
     manageMembers: isAdmin,
+    /** Staff a department: the Admin any; a team leader / head their own department. */
+    manageTeam: isAdmin || (!!lead && !!role && role !== 'CUSTOMER' && role !== 'HR'),
     changeStage: isAdmin,
     changeDesignStage: isAdmin || isDesigner,
     invite: isAdmin || role === 'SALES',

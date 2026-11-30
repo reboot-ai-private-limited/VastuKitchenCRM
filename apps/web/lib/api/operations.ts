@@ -65,14 +65,6 @@ export const useSetForecast = (projectId: string) =>
     }),
   );
 
-export const useSetOwner = (projectId: string) =>
-  useJobMutation(projectId, (v: { stage: OpsStageKey; ownerId: string | null }) =>
-    api<OpsProjectDto>(`${base(projectId)}/stages/${v.stage}/owner`, {
-      method: 'PUT',
-      body: { ownerId: v.ownerId },
-    }),
-  );
-
 export const useSetItem = (projectId: string) =>
   useJobMutation(projectId, (v: { stage: OpsStageKey; item: OpsItemKey; body: SetItemBodyDto }) =>
     api<OpsProjectDto>(`${base(projectId)}/stages/${v.stage}/items/${v.item}`, {

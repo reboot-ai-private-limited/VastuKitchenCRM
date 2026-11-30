@@ -1,8 +1,12 @@
-import type {
-  CreateProjectBodyDto,
-  ListProjectsQueryDto,
-  SetMembersBodyDto,
-  UpdateProjectBodyDto,
+import {
+  AFTER_CLEARANCE_ROLES,
+  OVERSEEING_HEAD_ROLES,
+  type CreateProjectBodyDto,
+  type ListProjectsQueryDto,
+  type SetMembersBodyDto,
+  type SetTeamBodyDto,
+  type StaffRole,
+  type UpdateProjectBodyDto,
 } from '@vastu/contracts';
 import { AppError } from '@/shared/errors/AppError.js';
 import { scopeFor } from '@/shared/access/scope.js';
@@ -17,7 +21,7 @@ import type {
 } from '../../domain/ports.js';
 import type { Project } from '../../domain/project.entity.js';
 import type { ProjectAlerts } from '../services/projectAlerts.js';
-import type { ProjectAccess } from '../services/projectAccess.js';
+import { OVERSEEN_STAGES, type ProjectAccess } from '../services/projectAccess.js';
 import type { ProjectView, ProjectViewBuilder } from '../services/projectViews.js';
 
 const one = async (views: ProjectViewBuilder, project: Project): Promise<ProjectView> =>
@@ -157,6 +161,97 @@ export class CreateProjectFromWonLeadUseCase {
   }
 }
 
+/**
+ * Puts the people of ONE department on a project and names their team lead. The Admin manages any
+ * department; a department head manages their own (the Factory GM staffs the factory). Dispatch and
+ * Installation people added before the payment is cleared wait in `pendingMemberIds`.
+ */
+export class SetTeamUseCase {
+  constructor(
+    private readonly projects: ProjectRepositoryPort,
+    private readonly directory: UserDirectoryPort,
+    private readonly alerts: ProjectAlerts,
+    private readonly views: ProjectViewBuilder,
+  ) {}
+
+  async execute(
+    actor: ActorRef,
+    id: string,
+    dept: StaffRole,
+    input: SetTeamBodyDto,
+  ): Promise<ProjectView> {
+    if (!canManageTeam(actor, dept)) throw AppError.forbidden();
+    const project = await this.projects.findById(id);
+    if (!project) throw AppError.notFound('Project not found.');
+
+    const userIds = [...new Set(input.userIds)];
+    const users = await this.directory.find(userIds);
+    for (const userId of userIds) {
+      const u = users.find((x) => x.id === userId);
+      if (!u || !u.active || u.role !== dept) {
+        throw AppError.badRequest('Pick active people from this team.', [
+          { path: ['userIds'], message: `${userId} is not an active member of this team` },
+        ]);
+      }
+    }
+    const lead = input.leadId ?? userIds[0] ?? null;
+    if (lead && !userIds.includes(lead)) {
+      throw AppError.badRequest('The team lead must be one of the people chosen.', [
+        { path: ['leadId'], message: 'Not in the team' },
+      ]);
+    }
+
+    // Whoever is on the project for this department now (joined or waiting) is replaced.
+    const current = await this.directory.find([...project.memberIds, ...project.pendingMemberIds]);
+    const old = new Set(current.filter((u) => u.role === dept).map((u) => u.id));
+    const waiting = AFTER_CLEARANCE_ROLES.includes(dept) && project.paymentClearedAt === null;
+    const memberIds = [
+      ...project.memberIds.filter((m) => !old.has(m)),
+      ...(waiting ? [] : userIds),
+    ];
+    const pendingMemberIds = [
+      ...project.pendingMemberIds.filter((m) => !old.has(m)),
+      ...(waiting ? userIds : []),
+    ];
+    const updated = await this.projects.update(id, {
+      memberIds: [...new Set(memberIds)],
+      pendingMemberIds: [...new Set(pendingMemberIds)],
+      leadIds: [...project.leadIds.filter((l) => !old.has(l)), ...(lead ? [lead] : [])],
+      ...(dept === 'DESIGNER' ? { designerId: lead } : {}),
+    });
+    if (!updated) throw AppError.notFound('Project not found.');
+
+    // Waiting people hear nothing yet; they are told when the job is ready to dispatch.
+    if (!waiting) {
+      const before = new Set(project.memberIds);
+      await this.alerts.membersAdded(
+        updated,
+        userIds.filter((u) => !before.has(u)),
+        actor.id,
+      );
+    }
+    return one(this.views, updated);
+  }
+}
+
+/** Who can be put on a project for one department (same rule as managing that team). */
+export class TeamCandidatesUseCase {
+  constructor(private readonly directory: UserDirectoryPort) {}
+
+  async execute(actor: ActorRef, dept: StaffRole) {
+    if (!canManageTeam(actor, dept)) throw AppError.forbidden();
+    return (await this.directory.activeStaffWithRole(dept)).map((u) => ({
+      id: u.id,
+      name: u.name,
+      designation: u.designation,
+    }));
+  }
+}
+
+/** The Admin, or the head (team leader) of that very department. */
+export const canManageTeam = (actor: ActorRef, dept: StaffRole): boolean =>
+  actor.role === 'ADMIN' || (actor.isLead === true && actor.role === dept);
+
 export class ListProjectsUseCase {
   constructor(
     private readonly projects: ProjectRepositoryPort,
@@ -169,6 +264,7 @@ export class ListProjectsUseCase {
     query: ListProjectsQueryDto,
   ): Promise<{ items: ProjectView[]; total: number }> {
     const isAdmin = scopeFor(actor, 'projects') === 'all';
+    const head = actor.isLead === true && OVERSEEING_HEAD_ROLES.includes(actor.role);
     // Someone who may access the lead (the Admin, the Sales person who owns it) can list that
     // lead's projects as a summary. Everyone else sees only projects they belong to.
     const viaLead = query.leadId ? await this.leads.canAccess(actor, query.leadId) : false;
@@ -183,6 +279,10 @@ export class ListProjectsUseCase {
       customerId: query.customerId,
       leadId: query.leadId,
       visibleTo: isAdmin || viaLead ? undefined : actor.id,
+      // A department head also follows every project past design.
+      orInStages: head ? OVERSEEN_STAGES : undefined,
+      // Dispatch / Installation never see a project before its payment is cleared.
+      clearedOnly: AFTER_CLEARANCE_ROLES.includes(actor.role) || undefined,
     });
     return { items: await this.views.build(items), total };
   }
@@ -250,6 +350,8 @@ export class SetMembersUseCase {
     const updated = await this.projects.update(id, {
       memberIds: wanted,
       designerId: input.designerId,
+      // A team lead who is no longer on the project stops being one.
+      leadIds: project.leadIds.filter((l) => wanted.includes(l)),
     });
     if (!updated) throw AppError.notFound('Project not found.');
 

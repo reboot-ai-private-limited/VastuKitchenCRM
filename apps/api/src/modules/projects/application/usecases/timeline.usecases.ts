@@ -1,4 +1,5 @@
 import type { ListTimelineQueryDto } from '@vastu/contracts';
+import { viewerOf } from '../services/projectAccess.js';
 import { AppError } from '@/shared/errors/AppError.js';
 import type { NewProjectActivity, ProjectActivity } from '../../domain/activity.entity.js';
 import type {
@@ -158,8 +159,21 @@ export class ProjectContractUseCases {
           designStage: p.designStage,
           designerId: p.designerId,
           siteAddress: p.siteAddress,
+          leadIds: p.leadIds,
         }
       : null;
+  }
+
+  /** Payment cleared by operations: Dispatch and Installation members may now see the project. */
+  async markPaymentCleared(projectId: string): Promise<void> {
+    const p = await this.projects.findById(projectId);
+    if (!p || p.paymentClearedAt) return;
+    // The people waiting for clearance join now.
+    await this.projects.update(projectId, {
+      paymentClearedAt: new Date(),
+      memberIds: [...new Set([...p.memberIds, ...p.pendingMemberIds])],
+      pendingMemberIds: [],
+    });
   }
 
   /** Operations moves the project along: PRODUCTION when it starts, SITE once dispatched. */
@@ -183,8 +197,8 @@ export class ProjectContractUseCases {
     const found = await this.projects.findByIds(projectIds);
     const out: Array<{ id: string; name: string }> = [];
     for (const p of found) {
-      const isAdmin = actor.role === 'ADMIN';
-      if (isAdmin || p.memberIds.includes(actor.id)) out.push({ id: p.id, name: p.name });
+      const v = viewerOf(p, actor);
+      if (v.isAdmin || v.isMember) out.push({ id: p.id, name: p.name });
     }
     return out;
   }

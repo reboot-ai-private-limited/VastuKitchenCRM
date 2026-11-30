@@ -7,6 +7,7 @@ import type {
   PaginatedDto,
   PostPageDto,
   ProjectDto,
+  StaffRole,
 } from '@vastu/contracts';
 import { AppError } from '@/shared/errors/AppError.js';
 import { asyncHandler } from '@/shared/http/asyncHandler.js';
@@ -31,6 +32,8 @@ import type {
   GetProjectUseCase,
   ListProjectsUseCase,
   SetMembersUseCase,
+  SetTeamUseCase,
+  TeamCandidatesUseCase,
   UpdateProjectUseCase,
 } from '../application/usecases/projects.usecases.js';
 import type { GetTimelineUseCase } from '../application/usecases/timeline.usecases.js';
@@ -53,7 +56,7 @@ export const makeCreateProject = (uc: CreateProjectUseCase): RequestHandler =>
     sendSuccess(
       req,
       res,
-      toProjectDto(await uc.execute(actorOf(req), req.body)),
+      toProjectDto(await uc.execute(actorOf(req), req.body), actorOf(req)),
       'Project created.',
       201,
     );
@@ -64,7 +67,7 @@ export const makeListProjects = (uc: ListProjectsUseCase): RequestHandler =>
     const query = req.query as unknown as ListProjectsQueryDto;
     const { items, total } = await uc.execute(actorOf(req), query);
     const data: PaginatedDto<ProjectDto> = {
-      items: items.map(toProjectDto),
+      items: items.map((v) => toProjectDto(v, actorOf(req))),
       page: query.page,
       pageSize: query.pageSize,
       total,
@@ -75,7 +78,12 @@ export const makeListProjects = (uc: ListProjectsUseCase): RequestHandler =>
 
 export const makeGetProject = (uc: GetProjectUseCase): RequestHandler =>
   asyncHandler(async (req, res) => {
-    sendSuccess(req, res, toProjectDto(await uc.execute(actorOf(req), p(req, 'id'))), 'OK');
+    sendSuccess(
+      req,
+      res,
+      toProjectDto(await uc.execute(actorOf(req), p(req, 'id')), actorOf(req)),
+      'OK',
+    );
   });
 
 export const makeUpdateProject = (uc: UpdateProjectUseCase): RequestHandler =>
@@ -83,7 +91,7 @@ export const makeUpdateProject = (uc: UpdateProjectUseCase): RequestHandler =>
     sendSuccess(
       req,
       res,
-      toProjectDto(await uc.execute(actorOf(req), p(req, 'id'), req.body)),
+      toProjectDto(await uc.execute(actorOf(req), p(req, 'id'), req.body), actorOf(req)),
       'Project updated.',
     );
   });
@@ -93,9 +101,27 @@ export const makeSetMembers = (uc: SetMembersUseCase): RequestHandler =>
     sendSuccess(
       req,
       res,
-      toProjectDto(await uc.execute(actorOf(req), p(req, 'id'), req.body)),
+      toProjectDto(await uc.execute(actorOf(req), p(req, 'id'), req.body), actorOf(req)),
       'Members updated.',
     );
+  });
+
+export const makeSetTeam = (uc: SetTeamUseCase): RequestHandler =>
+  asyncHandler(async (req, res) => {
+    sendSuccess(
+      req,
+      res,
+      toProjectDto(
+        await uc.execute(actorOf(req), p(req, 'id'), p(req, 'dept') as StaffRole, req.body),
+        actorOf(req),
+      ),
+      'Team updated.',
+    );
+  });
+
+export const makeTeamCandidates = (uc: TeamCandidatesUseCase): RequestHandler =>
+  asyncHandler(async (req, res) => {
+    sendSuccess(req, res, await uc.execute(actorOf(req), p(req, 'dept') as StaffRole), 'OK');
   });
 
 export const makeChangeStage = (uc: ChangeStageUseCase): RequestHandler =>
@@ -103,7 +129,7 @@ export const makeChangeStage = (uc: ChangeStageUseCase): RequestHandler =>
     sendSuccess(
       req,
       res,
-      toProjectDto(await uc.execute(actorOf(req), p(req, 'id'), req.body.stage)),
+      toProjectDto(await uc.execute(actorOf(req), p(req, 'id'), req.body.stage), actorOf(req)),
       'Stage updated.',
     );
   });
@@ -113,7 +139,10 @@ export const makeChangeDesignStage = (uc: ChangeDesignStageUseCase): RequestHand
     sendSuccess(
       req,
       res,
-      toProjectDto(await uc.execute(actorOf(req), p(req, 'id'), req.body.designStage)),
+      toProjectDto(
+        await uc.execute(actorOf(req), p(req, 'id'), req.body.designStage),
+        actorOf(req),
+      ),
       'Design stage updated.',
     );
   });
@@ -123,7 +152,7 @@ export const makeCloseProject = (uc: CloseProjectUseCase): RequestHandler =>
     sendSuccess(
       req,
       res,
-      toProjectDto(await uc.execute(actorOf(req), p(req, 'id'))),
+      toProjectDto(await uc.execute(actorOf(req), p(req, 'id')), actorOf(req)),
       'Project closed.',
     );
   });

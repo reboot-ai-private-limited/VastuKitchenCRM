@@ -17,7 +17,10 @@ const p = (over: Partial<ProjectDto> = {}): ProjectDto => ({
   stage: 'DESIGN',
   designStage: 'IN_DESIGN',
   designer: { id: 'd1', name: 'D' },
-  members: [{ id: 'd1', name: 'D', designation: null }],
+  members: [
+    { id: 'd1', name: 'D', designation: null, role: 'DESIGNER', teamLead: true, waiting: false },
+  ],
+  myAccess: 'SUMMARY',
   createdAt: '2026-01-01T00:00:00Z',
   closedAt: null,
   ...over,

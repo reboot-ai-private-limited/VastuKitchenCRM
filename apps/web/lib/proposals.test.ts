@@ -3,8 +3,6 @@ import {
   buildBody,
   computeTotals,
   emptyForm,
-  newItem,
-  previewItems,
   proposalChip,
 } from './proposals';
 
@@ -33,30 +31,19 @@ describe('proposalChip', () => {
   });
 });
 
-describe('buildBody', () => {
-  const filled = () => ({
-    ...emptyForm(),
-    items: [newItem({ title: 'Kitchen', quantity: '1', unitPrice: '250000' })],
-  });
-  it('accepts a filled form', () => {
-    const r = buildBody(filled(), 'lead1');
+describe('buildBody (brochures carry no pricing)', () => {
+  it('a brochure has a title and template, never items or a discount', () => {
+    const r = buildBody({ ...emptyForm(), title: 'Our kitchens' }, 'lead1');
     expect(r.ok).toBe(true);
-    if (r.ok) expect(r.create?.items[0]).toMatchObject({ title: 'Kitchen', unitPrice: 250000 });
+    if (r.ok) {
+      expect(r.create).toMatchObject({ kind: 'BROCHURE', title: 'Our kitchens', items: [] });
+      expect(r.update).not.toHaveProperty('items');
+      expect(r.update).not.toHaveProperty('discount');
+    }
   });
-  it('points at the field that is wrong', () => {
-    const r = buildBody({ ...emptyForm() }, 'lead1');
+  it('needs a title', () => {
+    const r = buildBody({ ...emptyForm(), title: ' ' }, 'lead1');
     expect(r.ok).toBe(false);
-    if (!r.ok)
-      expect(Object.keys(r.errors)).toEqual(
-        expect.arrayContaining(['items.0.title', 'items.0.unitPrice']),
-      );
-  });
-  it('refuses a discount above the subtotal', () => {
-    const r = buildBody({ ...filled(), discount: '300000' }, null);
-    expect(r.ok).toBe(false);
-    if (!r.ok) expect(r.errors['discount']).toMatch(/subtotal/);
-  });
-  it('previews half-filled forms without NaN', () => {
-    expect(previewItems(emptyForm())[0]).toMatchObject({ quantity: 1, unitPrice: 0 });
+    if (!r.ok) expect(r.errors['title']).toBeDefined();
   });
 });

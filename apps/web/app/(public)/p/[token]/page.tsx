@@ -1,6 +1,7 @@
 import type { PublicProposalDto } from '@vastu/contracts';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
+import { PublicFilesProposal } from '@/components/proposals/public-files';
 import { TemplateDocument } from '@/components/proposals/render/template-document';
 import { playfair } from '@/lib/fonts';
 import { PrintButton } from './print-button';
@@ -10,7 +11,7 @@ const API_ORIGIN = process.env.API_ORIGIN ?? 'http://localhost:4000';
 
 export const dynamic = 'force-dynamic';
 export const metadata: Metadata = {
-  title: 'Your proposal',
+  title: 'From Vastu Kitchen',
   robots: { index: false, follow: false },
 };
 
@@ -42,28 +43,34 @@ export default async function PublicProposalPage({
       className={`${playfair.variable} bg-secondary/60 min-h-dvh px-3 py-6 sm:px-6 sm:py-10 print:bg-white print:p-0`}
     >
       <div className="mx-auto max-w-[794px] space-y-4">
-        <div className="flex justify-end print:hidden">
-          <PrintButton />
-        </div>
-        <TemplateDocument
-          template={p.template}
-          doc={{
-            number: p.number,
-            title: p.title,
-            issuedAt: p.issuedAt,
-            validUntil: p.validUntil,
-            isExpired: p.isExpired,
-            customer: p.customer,
-            items: p.items,
-            subtotal: p.subtotal,
-            discount: p.discount,
-            total: p.total,
-            notes: p.notes,
-            terms: p.terms,
-            company: p.company,
-            sentBy: p.sentBy?.name ?? null,
-          }}
-        />
+        {p.kind === 'FILES' ? (
+          <PublicFilesProposal p={p} />
+        ) : (
+          <>
+            <div className="flex justify-end print:hidden">
+              <PrintButton />
+            </div>
+            <TemplateDocument
+              template={p.template}
+              doc={{
+                number: p.number,
+                title: p.title,
+                issuedAt: p.issuedAt,
+                validUntil: p.validUntil,
+                isExpired: p.isExpired,
+                customer: p.customer,
+                items: p.items,
+                subtotal: p.subtotal,
+                discount: p.discount,
+                total: p.total,
+                notes: p.notes,
+                terms: p.terms,
+                company: p.company,
+                sentBy: p.sentBy?.name ?? null,
+              }}
+            />
+          </>
+        )}
       </div>
       <SeenPing token={token} />
     </main>

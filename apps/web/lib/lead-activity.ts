@@ -70,7 +70,11 @@ export function describeActivity(a: LeadActivityDto): { title: string; detail?: 
     }
     case 'PROPOSAL_SENT':
       return {
-        title: `Proposal ${str(d['number']) ?? ''} sent`.replace('  ', ' '),
+        title:
+          `${d['kind'] === 'BROCHURE' ? 'Brochure' : 'Proposal'} ${str(d['number']) ?? ''} sent`.replace(
+            '  ',
+            ' ',
+          ),
         detail: who ? `By ${who}` : undefined,
       };
     case 'PROPOSAL_SEEN':

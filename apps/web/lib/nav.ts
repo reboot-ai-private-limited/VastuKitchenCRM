@@ -1,5 +1,6 @@
 import {
   BadgeCheck,
+  BookOpen,
   CalendarCheck,
   FileText,
   FolderKanban,
@@ -63,6 +64,13 @@ export const NAV: readonly NavItem[] = [
     label: 'Leads',
     icon: Users,
     roles: ['ADMIN', 'SALES', 'DESIGNER', 'OFFICE', 'ESTIMATION'],
+    group: 'Sales',
+  },
+  {
+    href: '/brochures',
+    label: 'Brochures',
+    icon: BookOpen,
+    roles: ['ADMIN', 'SALES'],
     group: 'Sales',
   },
   {
@@ -136,6 +144,7 @@ export const NAV: readonly NavItem[] = [
 const SECTION_OF: Record<string, Section> = {
   '/': 'dashboard',
   '/leads': 'leads',
+  '/brochures': 'proposals',
   '/proposals': 'proposals',
   '/customers': 'customers',
   '/whatsapp': 'whatsapp',

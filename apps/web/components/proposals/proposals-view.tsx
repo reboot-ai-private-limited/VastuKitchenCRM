@@ -1,6 +1,6 @@
 'use client';
 
-import type { LeadDto, ProposalDto, ProposalStatus } from '@vastu/contracts';
+import type { LeadDto, ProposalDto, ProposalKind, ProposalStatus } from '@vastu/contracts';
 import { FileText, LayoutTemplate, Plus, Search } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -45,12 +45,19 @@ import { cn } from '@/lib/utils';
 
 const ALL = '__all__';
 
+/** Brochures (template, no pricing) and Proposals (files + quoted amount) share this list. */
+export const KIND_TEXT = {
+  BROCHURE: { one: 'brochure', many: 'brochures', title: 'Brochures', base: '/brochures' },
+  FILES: { one: 'proposal', many: 'proposals', title: 'Proposals', base: '/proposals' },
+} as const;
+
 export function ProposalChipBadge({ p }: { p: Pick<ProposalDto, 'status' | 'firstSeenAt'> }) {
   const c = proposalChip(p);
   return <StatusBadge kind="tone" tone={c.tone} label={c.label} />;
 }
 
-export function ProposalsView() {
+export function ProposalsView({ kind = 'FILES' }: { kind?: ProposalKind }) {
+  const T = KIND_TEXT[kind];
   const { user } = useAuth();
   const router = useRouter();
   const params = useSearchParams();
@@ -61,7 +68,7 @@ export function ProposalsView() {
   // Admin can delete anything (a sent one also disappears for the customer); the person who made a draft can delete it.
   const canDelete = (p: ProposalDto) =>
     user?.role === 'ADMIN' || (p.status === 'DRAFT' && p.createdBy?.id === user?.id);
-  const q = useProposals({ page, status });
+  const q = useProposals({ page, status, kind });
   const data = q.data;
 
   const go = (next: { status?: ProposalStatus | null; page?: number }) => {
@@ -69,19 +76,17 @@ export function ProposalsView() {
     const s = next.status === undefined ? status : next.status;
     if (s) p.set('status', s);
     if ((next.page ?? 1) > 1) p.set('page', String(next.page));
-    router.replace(`/proposals${p.size ? `?${p}` : ''}`, { scroll: false });
+    router.replace(`${T.base}${p.size ? `?${p}` : ''}`, { scroll: false });
   };
 
   return (
     <PageBody>
       <PageHeader
-        title="Proposals"
-        description={
-          data ? `${data.total} ${data.total === 1 ? 'proposal' : 'proposals'}` : undefined
-        }
+        title={T.title}
+        description={data ? `${data.total} ${data.total === 1 ? T.one : T.many}` : undefined}
         actions={
           <>
-            {user?.role === 'ADMIN' && (
+            {user?.role === 'ADMIN' && kind === 'BROCHURE' && (
               <Button asChild variant="outline">
                 <Link href="/proposals/templates">
                   <LayoutTemplate /> Templates
@@ -89,7 +94,7 @@ export function ProposalsView() {
               </Button>
             )}
             <Button onClick={() => setPicking(true)}>
-              <Plus /> New proposal
+              <Plus /> New {T.one}
             </Button>
           </>
         }
@@ -103,7 +108,7 @@ export function ProposalsView() {
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value={ALL}>All proposals</SelectItem>
+            <SelectItem value={ALL}>All {T.many}</SelectItem>
             <SelectItem value="DRAFT">Drafts</SelectItem>
             <SelectItem value="SENT">Sent</SelectItem>
           </SelectContent>
@@ -122,11 +127,15 @@ export function ProposalsView() {
         ) : data && data.items.length === 0 ? (
           <EmptyState
             icon={FileText}
-            title={status ? 'No proposals here' : 'No proposals yet'}
-            description="Create one from a lead, then send it on WhatsApp."
+            title={status ? `No ${T.many} here` : `No ${T.many} yet`}
+            description={
+              kind === 'FILES'
+                ? 'Make one from a lead: add the design images, videos and PDFs, then send it on WhatsApp.'
+                : 'Make one from a lead with a template, then send it on WhatsApp.'
+            }
             action={
               <Button onClick={() => setPicking(true)}>
-                <Plus /> New proposal
+                <Plus /> New {T.one}
               </Button>
             }
           />
@@ -135,8 +144,8 @@ export function ProposalsView() {
             <Table className={cn(q.isPlaceholderData && 'opacity-60 transition-opacity')}>
               <TableHeader>
                 <TableRow>
-                  <TableHead>Proposal</TableHead>
-                  <TableHead className="text-right">Total</TableHead>
+                  <TableHead className="capitalize">{T.one}</TableHead>
+                  {kind === 'FILES' && <TableHead className="text-right">Quoted</TableHead>}
                   <TableHead>Status</TableHead>
                   <TableHead className="hidden md:table-cell">Sent</TableHead>
                   <TableHead className="hidden lg:table-cell">Seen</TableHead>
@@ -163,9 +172,11 @@ export function ProposalsView() {
                       </Link>
                       <span className="text-muted-foreground block text-xs">{p.customer.name}</span>
                     </TableCell>
-                    <TableCell className="tabular text-right font-medium">
-                      {formatINR(p.total)}
-                    </TableCell>
+                    {kind === 'FILES' && (
+                      <TableCell className="tabular text-right font-medium">
+                        {p.quotedAmount === null ? '—' : formatINR(p.quotedAmount)}
+                      </TableCell>
+                    )}
                     <TableCell>
                       <ProposalChipBadge p={p} />
                     </TableCell>
@@ -226,7 +237,7 @@ export function ProposalsView() {
           </>
         ) : null}
       </div>
-      <LeadPicker open={picking} onOpenChange={setPicking} />
+      <LeadPicker kind={kind} open={picking} onOpenChange={setPicking} />
       {deleting && (
         <DeleteProposalDialog
           proposal={deleting}
@@ -239,7 +250,15 @@ export function ProposalsView() {
 }
 
 /** A proposal belongs to a lead, so "New proposal" starts by choosing one. */
-function LeadPicker({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boolean) => void }) {
+function LeadPicker({
+  open,
+  onOpenChange,
+  kind,
+}: {
+  open: boolean;
+  onOpenChange: (o: boolean) => void;
+  kind: ProposalKind;
+}) {
   const router = useRouter();
   const [text, setText] = useState('');
   const search = text.trim();
@@ -279,7 +298,7 @@ function LeadPicker({ open, onOpenChange }: { open: boolean; onOpenChange: (o: b
                 <button
                   type="button"
                   className="hover:bg-primary-soft/50 focus-visible:bg-primary-soft/50 flex w-full items-center justify-between gap-3 px-3 py-2.5 text-left outline-none"
-                  onClick={() => router.push(`/proposals/new?leadId=${l.id}`)}
+                  onClick={() => router.push(`${KIND_TEXT[kind].base}/new?leadId=${l.id}`)}
                 >
                   <span className="min-w-0">
                     <span className="block truncate font-semibold">{l.name}</span>

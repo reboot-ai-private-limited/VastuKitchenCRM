@@ -43,7 +43,7 @@ function setup() {
       w.tokens,
       w.now,
     ),
-    getPublic: new GetPublicProposalUseCase(w.proposals, w.directory, w.settings, w.now),
+    getPublic: new GetPublicProposalUseCase(w.proposals, w.directory, w.settings, w.storage, w.now),
     seen: new RecordProposalSeenUseCase(w.proposals, w.gateway, w.events, w.now),
     get: new GetProposalUseCase(w.access, w.views),
     list: new ListProposalsUseCase(w.proposals, w.gateway, w.views),
@@ -52,6 +52,7 @@ function setup() {
 const body = (over = {}) => ({
   leadId: 'lead1',
   title: 'Kitchen',
+  kind: 'BROCHURE' as const,
   discount: 0,
   items: [item()],
   ...over,
@@ -178,7 +179,7 @@ describe('SendProposalUseCase', () => {
     expect(r.whatsappUrl.startsWith('https://wa.me/919876500001?text=')).toBe(true);
     const text = decodeURIComponent(r.whatsappUrl.split('?text=')[1]!);
     expect(text).toBe(
-      `Namaste Mrs, here is your proposal VK-2026-0001 from Vaastu Kitchen: ${r.publicUrl}`,
+      `Namaste Mrs, here is your brochure VK-2026-0001 from Vaastu Kitchen: ${r.publicUrl}`,
     );
     expect(w.gateway.sent).toEqual([{ leadId: 'lead1', number: 'VK-2026-0001', by: 'sales1' }]);
   });
@@ -313,7 +314,13 @@ describe('public page and seen tracking', () => {
       w.settings,
       () => t,
     );
-    const getPublic = new GetPublicProposalUseCase(w.proposals, w.directory, w.settings, () => t);
+    const getPublic = new GetPublicProposalUseCase(
+      w.proposals,
+      w.directory,
+      w.settings,
+      w.storage,
+      () => t,
+    );
     const p = await create.execute(sales1, body({ validUntil: new Date('2026-11-12T00:00:00Z') }));
     await send.execute(sales1, p.id);
     expect((await getPublic.execute(p.token)).isExpired).toBe(false);
@@ -430,5 +437,54 @@ describe('sending on WhatsApp', () => {
     await expect(sendWhatsapp.execute(sales2, p.id, {})).rejects.toMatchObject({
       statusCode: 404,
     });
+  });
+});
+
+describe('brochures and file proposals', () => {
+  it('a proposal holds named files and a quoted amount; a brochure has no price', async () => {
+    const { w, create } = setup();
+    const files = new (await import('./proposalFiles.usecase.js')).ProposalFilesUseCases(
+      new (await import('../services/proposalSupport.js')).ProposalAccess(w.proposals, w.gateway),
+      w.proposals,
+      w.storage,
+      w.views,
+    );
+    const brochure = await create.execute(sales1, body({ items: [] }));
+    expect(brochure.kind).toBe('BROCHURE');
+    expect(brochure.total).toBe(0);
+    await expect(
+      files.add(sales1, brochure.id, {
+        name: 'x',
+        kind: 'IMAGE',
+        publicId: `test/proposals/${brochure.id}/x`,
+      }),
+    ).rejects.toMatchObject({ statusCode: 400 });
+
+    const p = await create.execute(sales1, {
+      leadId: 'lead1',
+      kind: 'FILES',
+      items: [],
+      discount: 0,
+      quotedAmount: 450000,
+    });
+    expect(p).toMatchObject({ kind: 'FILES', quotedAmount: 450000, title: 'Design proposal' });
+    await expect(
+      files.add(sales1, p.id, { name: 'x', kind: 'IMAGE', publicId: 'test/proposals/other/x' }),
+    ).rejects.toMatchObject({ statusCode: 400 });
+    let v = await files.add(sales1, p.id, {
+      name: 'Kitchen 3D view',
+      kind: 'IMAGE',
+      publicId: `test/proposals/${p.id}/a`,
+    });
+    v = await files.add(sales1, p.id, {
+      name: 'Quotation',
+      kind: 'PDF',
+      publicId: `test/proposals/${p.id}/b`,
+      format: 'pdf',
+    });
+    expect(v.files.map((f) => f.name)).toEqual(['Kitchen 3D view', 'Quotation']);
+    v = await files.rename(sales1, p.id, v.files[0]!.id, 'Kitchen render');
+    v = await files.remove(sales1, p.id, v.files[1]!.id);
+    expect(v.files.map((f) => f.name)).toEqual(['Kitchen render']);
   });
 });

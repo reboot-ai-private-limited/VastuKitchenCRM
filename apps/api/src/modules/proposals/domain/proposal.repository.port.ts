@@ -1,5 +1,5 @@
 import type { NewProposal, Proposal, ProposalPatch, WhatsappSend } from './proposal.entity.js';
-import type { ProposalStatus } from '@vastu/contracts';
+import type { ProposalKind, ProposalStatus } from '@vastu/contracts';
 
 export interface ReminderWindow {
   before: Date;
@@ -13,6 +13,7 @@ export interface ProposalListFilter {
   leadId?: string | undefined;
   status?: ProposalStatus | undefined;
   createdById?: string | undefined;
+  kind?: ProposalKind | undefined;
 }
 
 export interface ProposalRepositoryPort {
@@ -21,6 +22,8 @@ export interface ProposalRepositoryPort {
   findByToken(token: string): Promise<Proposal | null>;
   /** Changes a DRAFT only. Null when the proposal is missing or already sent. */
   updateDraft(id: string, patch: ProposalPatch): Promise<Proposal | null>;
+  /** Replaces a proposal's files, draft or sent (files can be added or removed after sending). */
+  setFiles(id: string, files: Proposal['files']): Promise<Proposal | null>;
   /** Deletes a DRAFT only. False when missing or already sent. */
   /** Removes the proposal in any status; its public link stops working with it. */
   deleteById(id: string): Promise<boolean>;
@@ -41,6 +44,6 @@ export interface ProposalRepositoryPort {
   /** SENT proposals whose `firstSeenAt` is in `(after, before)`. Oldest first, at most `limit`. */
   findSeen(query: ReminderWindow): Promise<Proposal[]>;
   /** The most recently SENT proposal of a lead, or null. (Its total seeds a new project's value.) */
-  findLatestSentByLead(leadId: string): Promise<Proposal | null>;
+  findLatestSentByLead(leadId: string, kind?: ProposalKind): Promise<Proposal | null>;
   list(filter: ProposalListFilter): Promise<{ items: Proposal[]; total: number }>;
 }

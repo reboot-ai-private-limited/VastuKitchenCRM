@@ -58,19 +58,15 @@ describe('fillTokens', () => {
 
 describe('planSheets', () => {
   const modern = BUILTIN_PROPOSAL_TEMPLATES[0]!;
-  it('keeps one sheet per page for a short quote', () => {
-    expect(planSheets(modern, doc(3))).toHaveLength(modern.pages.length);
-  });
-  it('splits a long price table and shows totals only on the last sheet', () => {
-    const n = FIRST_PAGE_ROWS + NEXT_PAGE_ROWS + 2;
-    const sheets = planSheets(modern, doc(n)).filter((s) => s.rows);
-    expect(sheets).toHaveLength(3);
-    expect(sheets.map((s) => s.rows!.showTotals)).toEqual([false, false, true]);
-    expect(sheets.reduce((sum, s) => sum + s.rows!.items.length, 0)).toBe(n);
-    expect(sheets.map((s) => s.rows!.offset)).toEqual([
-      0,
-      FIRST_PAGE_ROWS,
-      FIRST_PAGE_ROWS + NEXT_PAGE_ROWS,
-    ]);
+  it('brochures carry no pricing: price pages and price / payment blocks are left out', () => {
+    const sheets = planSheets(modern, doc(FIRST_PAGE_ROWS + NEXT_PAGE_ROWS + 2));
+    expect(sheets.some((s) => s.def.kind === 'pricing')).toBe(false);
+    expect(sheets.some((s) => s.rows)).toBe(false);
+    expect(
+      sheets.flatMap((s) => s.def.blocks).some(
+        (b) => b.type === 'pricingTable' || b.type === 'paymentSchedule',
+      ),
+    ).toBe(false);
+    expect(sheets).toHaveLength(modern.pages.filter((p) => p.kind !== 'pricing').length);
   });
 });

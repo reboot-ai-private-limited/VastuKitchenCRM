@@ -2,6 +2,7 @@
 
 import {
   ArrowLeft,
+  BookOpen,
   CheckCircle2,
   Clock,
   Download,
@@ -144,6 +145,13 @@ export function LeadDetail({ id }: { id: string }) {
             {user?.role === 'ADMIN' && (
               <Button variant="outline" onClick={() => setCreatingProject(true)}>
                 <FolderPlus /> Create project
+              </Button>
+            )}
+            {proposals && (
+              <Button variant="outline" asChild>
+                <Link href={`/brochures/new?leadId=${l.id}`}>
+                  <BookOpen /> Brochure
+                </Link>
               </Button>
             )}
             {proposals && (
@@ -656,7 +664,7 @@ function LeadProposals({ leadId, active }: { leadId: string; active: boolean }) 
     return (
       <EmptyState
         icon={FileText}
-        title="No proposals yet"
+        title="No brochures or proposals yet"
         action={
           <Button asChild>
             <Link href={`/proposals/new?leadId=${leadId}`}>
@@ -677,7 +685,12 @@ function LeadProposals({ leadId, active }: { leadId: string; active: boolean }) 
           >
             <span className="tabular font-semibold">{p.number}</span>
             <ProposalChipBadge p={p} />
-            <span className="tabular ml-auto font-medium">{formatINR(p.total)}</span>
+            <span className="text-muted-foreground text-xs">
+              {p.kind === 'BROCHURE' ? 'Brochure' : 'Proposal'}
+            </span>
+            <span className="tabular ml-auto font-medium">
+              {p.kind === 'FILES' && p.quotedAmount !== null ? formatINR(p.quotedAmount) : ''}
+            </span>
             <span className="text-muted-foreground hidden shrink-0 text-xs sm:inline">
               {p.firstSeenAt
                 ? `Seen ${relativeAge(p.firstSeenAt)}`

@@ -20,6 +20,7 @@ import type {
   GetPublicProposalUseCase,
   RecordProposalSeenUseCase,
 } from '../application/usecases/publicProposal.usecase.js';
+import type { ProposalFilesUseCases } from '../application/usecases/proposalFiles.usecase.js';
 import type { SendProposalUseCase } from '../application/usecases/sendProposal.usecase.js';
 import type { SendProposalWhatsappUseCase } from '../application/usecases/sendProposalWhatsapp.usecase.js';
 import type {
@@ -149,4 +150,39 @@ export function makePublicSeenController(useCase: RecordProposalSeenUseCase): Re
     res.setHeader('Cache-Control', 'no-store');
     sendSuccess(req, res, {}, 'OK');
   });
+}
+
+const fileIdOf = (req: Parameters<RequestHandler>[0]) => String(req.params['fileId']);
+
+export function makeProposalFileControllers(uc: ProposalFilesUseCases) {
+  return {
+    signFileUpload: asyncHandler(async (req, res) => {
+      sendSuccess(req, res, await uc.signUpload(actorOf(req), idOf(req)), 'OK');
+    }),
+    addFile: asyncHandler(async (req, res) => {
+      sendSuccess(
+        req,
+        res,
+        toProposalDto(await uc.add(actorOf(req), idOf(req), req.body)),
+        'File added.',
+        201,
+      );
+    }),
+    renameFile: asyncHandler(async (req, res) => {
+      sendSuccess(
+        req,
+        res,
+        toProposalDto(await uc.rename(actorOf(req), idOf(req), fileIdOf(req), req.body.name)),
+        'File renamed.',
+      );
+    }),
+    removeFile: asyncHandler(async (req, res) => {
+      sendSuccess(
+        req,
+        res,
+        toProposalDto(await uc.remove(actorOf(req), idOf(req), fileIdOf(req))),
+        'File removed.',
+      );
+    }),
+  } satisfies Record<string, RequestHandler>;
 }

@@ -57,9 +57,9 @@ export const newItem = (over: Partial<FormItem> = {}): FormItem => ({
 });
 
 export const emptyForm = (): ProposalForm => ({
-  title: 'Modular kitchen proposal',
+  title: 'Vastu Kitchen brochure',
   siteAddress: '',
-  items: [newItem()],
+  items: [],
   discount: '',
   notes: '',
   terms: '',
@@ -109,34 +109,13 @@ export function buildBody(
 ):
   | { ok: true; create: CreateProposalBodyDto | null; update: UpdateProposalBodyDto }
   | { ok: false; errors: FormErrors } {
+  // Brochures carry no pricing: no items, no discount.
   const errors: FormErrors = {};
-  const items = f.items.map((i, n) => {
-    const quantity = num(i.quantity);
-    const unitPrice = num(i.unitPrice);
-    if (!i.title.trim()) errors[`items.${n}.title`] = 'Enter what this line is.';
-    if (!Number.isFinite(quantity) || quantity <= 0)
-      errors[`items.${n}.quantity`] = 'Quantity must be more than 0.';
-    if (!Number.isFinite(unitPrice) || unitPrice < 0 || !Number.isInteger(unitPrice))
-      errors[`items.${n}.unitPrice`] = 'Enter a price in whole rupees.';
-    return {
-      title: i.title.trim(),
-      ...(i.description.trim() ? { description: i.description.trim() } : {}),
-      quantity,
-      unitPrice,
-    };
-  });
-  const discount = f.discount.trim() === '' ? 0 : num(f.discount);
-  if (!Number.isFinite(discount) || discount < 0 || !Number.isInteger(discount))
-    errors['discount'] = 'Enter the discount in whole rupees.';
-  else if (Object.keys(errors).length === 0 && discount > computeTotals(items, 0).subtotal)
-    errors['discount'] = 'The discount can’t be more than the subtotal.';
   if (!f.title.trim()) errors['title'] = 'Enter a title.';
   if (Object.keys(errors).length > 0) return { ok: false, errors };
 
   const common = {
     title: f.title.trim(),
-    items,
-    discount,
     templateKey: f.templateKey,
     ...(f.terms.trim() ? { terms: f.terms.trim() } : {}),
   };
@@ -151,6 +130,7 @@ export function buildBody(
   if (leadId) {
     const parsed = createProposalBodySchema.safeParse({
       leadId,
+      kind: 'BROCHURE',
       ...common,
       ...(f.siteAddress.trim() ? { siteAddress: f.siteAddress.trim() } : {}),
       ...(f.notes.trim() ? { notes: f.notes.trim() } : {}),

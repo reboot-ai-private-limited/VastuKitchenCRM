@@ -1,3 +1,4 @@
+import type { ProposalKind } from '@vastu/contracts';
 import { Types, isValidObjectId, type HydratedDocument } from 'mongoose';
 import {
   templateOrDefault,
@@ -17,6 +18,8 @@ function toEntity(doc: HydratedDocument<ProposalDoc>): Proposal {
   return {
     id: doc.id as string,
     number: doc.number,
+    // Documents from before the two kinds existed are all brochures.
+    kind: doc.kind ?? 'BROCHURE',
     leadId: doc.leadId.toString(),
     status: doc.status,
     customer: {
@@ -36,6 +39,8 @@ function toEntity(doc: HydratedDocument<ProposalDoc>): Proposal {
     subtotal: doc.subtotal,
     discount: doc.discount,
     total: doc.total,
+    quotedAmount: doc.quotedAmount ?? null,
+    files: (doc.files ?? []).map((f) => ({ ...f })),
     notes: doc.notes,
     terms: doc.terms,
     ...templateOrDefault(doc.templateKey, doc.template),
@@ -70,6 +75,16 @@ export class MongoProposalRepository implements ProposalRepositoryPort {
 
   async findByToken(token: string): Promise<Proposal | null> {
     const doc = await ProposalModel.findOne({ token });
+    return doc ? toEntity(doc) : null;
+  }
+
+  async setFiles(id: string, files: Proposal['files']): Promise<Proposal | null> {
+    if (!isValidObjectId(id)) return null;
+    const doc = await ProposalModel.findOneAndUpdate(
+      { _id: id },
+      { $set: { files } },
+      { new: true },
+    );
     return doc ? toEntity(doc) : null;
   }
 
@@ -161,9 +176,13 @@ export class MongoProposalRepository implements ProposalRepositoryPort {
     return docs.map(toEntity);
   }
 
-  async findLatestSentByLead(leadId: string): Promise<Proposal | null> {
+  async findLatestSentByLead(leadId: string, kind?: ProposalKind): Promise<Proposal | null> {
     if (!isValidObjectId(leadId)) return null;
-    const doc = await ProposalModel.findOne({ leadId, status: 'SENT' }).sort({ sentAt: -1 });
+    const doc = await ProposalModel.findOne({
+      leadId,
+      status: 'SENT',
+      ...(kind === 'FILES' ? { kind: 'FILES' } : {}),
+    }).sort({ sentAt: -1 });
     return doc ? toEntity(doc) : null;
   }
 
@@ -175,6 +194,8 @@ export class MongoProposalRepository implements ProposalRepositoryPort {
     }
     if (filter.status) query['status'] = filter.status;
     if (filter.createdById) query['createdById'] = filter.createdById;
+    if (filter.kind === 'FILES') query['kind'] = 'FILES';
+    else if (filter.kind === 'BROCHURE') query['kind'] = { $ne: 'FILES' };
 
     const [docs, total] = await Promise.all([
       ProposalModel.find(query)

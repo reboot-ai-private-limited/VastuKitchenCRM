@@ -1,3 +1,4 @@
+import type { StoragePort } from '@/shared/storage/storage.port.js';
 import { AppError } from '@/shared/errors/AppError.js';
 import type { ProposalSeenEvent } from '@/shared/events/appEvents.js';
 import type { ActorRef, LeadInfo, LeadsGatewayPort } from '../../domain/leadsGateway.port.js';
@@ -35,6 +36,7 @@ export class FakeProposals implements ProposalRepositoryPort {
   async create(p: NewProposal) {
     const created: Proposal = {
       ...p,
+      files: p.files ?? [],
       whatsappSends: p.whatsappSends ?? [],
       id: `p${++this.seq}`,
       createdAt: new Date(),
@@ -103,10 +105,19 @@ export class FakeProposals implements ProposalRepositoryPort {
       )
       .slice(0, q.limit);
   }
-  async findLatestSentByLead(leadId: string) {
+  async setFiles(id: string, files: Proposal['files']) {
+    const p = this.rows.find((x) => x.id === id);
+    if (!p) return null;
+    p.files = files;
+    return p;
+  }
+  async findLatestSentByLead(leadId: string, kind?: 'BROCHURE' | 'FILES') {
     return (
       this.rows
-        .filter((p) => p.leadId === leadId && p.status === 'SENT')
+        .filter(
+          (p) =>
+            p.leadId === leadId && p.status === 'SENT' && (kind !== 'FILES' || p.kind === 'FILES'),
+        )
         .sort((a, b) => (b.sentAt?.getTime() ?? 0) - (a.sentAt?.getTime() ?? 0))[0] ?? null
     );
   }
@@ -185,7 +196,7 @@ export class FakeGateway implements LeadsGatewayPort {
     }
     return { id: lead.id, name: lead.name, phone: lead.phone, city: lead.city };
   }
-  async recordSent(actor: ActorRef, leadId: string, number: string) {
+  async recordSent(actor: ActorRef, leadId: string, number: string, _kind?: 'BROCHURE' | 'FILES') {
     this.sent.push({ leadId, number, by: actor.id });
   }
   async recordSeen(leadId: string, number: string) {
@@ -242,8 +253,10 @@ export function world(now: () => Date = () => new Date('2026-11-10T10:00:00Z')) 
   const templateStore = new FakeTemplateStore();
   const templates = new TemplateResolver(templateStore);
   const access = new ProposalAccess(proposals, gateway);
-  const views = new ProposalViewBuilder(directory, links);
+  const storage = fakeStorage;
+  const views = new ProposalViewBuilder(directory, links, storage);
   return {
+    storage,
     proposals,
     gateway,
     directory,
@@ -285,3 +298,29 @@ export class FakeMessenger implements ProposalMessengerPort {
     return { messageId: `msg${this.sent.length}` };
   }
 }
+
+const deleted: string[] = [];
+export const fakeStorage = {
+  rootFolder: 'test',
+  signImageUpload: () => ({
+    url: 'u',
+    method: 'POST',
+    fileField: 'file',
+    fields: {},
+    expiresAt: '',
+  }),
+  signFileUpload: () => ({
+    url: 'u',
+    method: 'POST',
+    fileField: 'file',
+    fields: {},
+    expiresAt: '',
+  }),
+  imageUrls: (id: string) => ({ url: `img:${id}`, thumbUrl: `thumb:${id}` }),
+  videoUrls: (id: string) => ({ url: `vid:${id}`, thumbUrl: `poster:${id}` }),
+  fileUrls: (id: string) => ({ url: `file:${id}`, thumbUrl: null, downloadUrl: `dl:${id}` }),
+  deleted,
+  async deleteAsset(id: string) {
+    deleted.push(id);
+  },
+} as unknown as StoragePort & { deleted: string[] };

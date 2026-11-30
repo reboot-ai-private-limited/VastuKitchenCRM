@@ -3,12 +3,13 @@
 import { useSearchParams } from 'next/navigation';
 import { Suspense } from 'react';
 import { SectionGate } from '@/components/common/section-gate';
-import { NewProposalScreen } from '@/components/proposals/proposal-screen';
+import { NewFilesProposalScreen } from '@/components/proposals/proposal-screen';
 
 function Inner() {
-  return <NewProposalScreen leadId={useSearchParams().get('leadId')} />;
+  return <NewFilesProposalScreen leadId={useSearchParams().get('leadId')} />;
 }
 
+/** A new proposal (design files + quoted amount) for a lead. */
 export default function NewProposalPage() {
   return (
     <SectionGate section="proposals">

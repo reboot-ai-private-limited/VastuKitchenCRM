@@ -9,6 +9,54 @@ export type ProposalStatus = z.infer<typeof proposalStatusSchema>;
 
 export const MAX_PROPOSAL_ITEMS = 50;
 
+/**
+ * Two kinds of document share this module and its sending machinery (link, WhatsApp, seen):
+ *  - BROCHURE: the template-built company brochure. NO pricing. Sending it sets BROCHURE_SENT.
+ *  - FILES: the PROPOSAL — named files (design images, videos, PDFs, documents) plus an optional
+ *    quoted amount. Sending it sets PROPOSAL_SENT; when the lead is won, the quoted amount becomes
+ *    the project's order value.
+ */
+export const PROPOSAL_KINDS = ['BROCHURE', 'FILES'] as const;
+export const proposalKindSchema = z.enum(PROPOSAL_KINDS);
+export type ProposalKind = z.infer<typeof proposalKindSchema>;
+
+export const PROPOSAL_FILE_KINDS = ['IMAGE', 'VIDEO', 'PDF', 'DOC', 'FILE'] as const;
+export const proposalFileKindSchema = z.enum(PROPOSAL_FILE_KINDS);
+export type ProposalFileKind = z.infer<typeof proposalFileKindSchema>;
+export const MAX_PROPOSAL_FILES = 40;
+
+export const proposalFileSchema = z.object({
+  id: z.string(),
+  /** What the customer sees, e.g. "Kitchen 3D view". */
+  name: z.string(),
+  kind: proposalFileKindSchema,
+  publicId: z.string(),
+  format: z.string().nullable(),
+  bytes: z.number().int().nullable(),
+  url: z.string(),
+  thumbUrl: z.string().nullable(),
+  /** Large picture for a viewer: the photo, or a PDF's first page. */
+  previewUrl: z.string().nullable(),
+  downloadUrl: z.string(),
+});
+export type ProposalFileDto = z.infer<typeof proposalFileSchema>;
+
+export const addProposalFileBodySchema = z.object({
+  name: z.string().trim().min(1).max(120),
+  kind: proposalFileKindSchema,
+  publicId: z.string().min(1).max(300),
+  format: z.string().trim().toLowerCase().max(20).optional(),
+  bytes: z.number().int().positive().optional(),
+  resourceType: z.enum(['image', 'video', 'raw']).optional(),
+});
+export type AddProposalFileBodyDto = z.infer<typeof addProposalFileBodySchema>;
+
+export const renameProposalFileBodySchema = z.object({ name: z.string().trim().min(1).max(120) });
+export const proposalFileParamsSchema = z.object({
+  id: z.string().min(1),
+  fileId: z.string().min(1),
+});
+
 /** Whole rupees everywhere: no paise, so no floating-point rounding in totals. */
 const rupees = z.number().int().min(0).max(1_000_000_000);
 
@@ -33,7 +81,8 @@ export type ProposalItemDto = z.infer<typeof proposalItemSchema>;
 const proposalFields = {
   title: z.string().trim().min(1).max(200),
   siteAddress: z.string().trim().min(1).max(500),
-  items: z.array(proposalItemInputSchema).min(1).max(MAX_PROPOSAL_ITEMS),
+  /** Brochures carry no pricing: always empty for new documents. */
+  items: z.array(proposalItemInputSchema).max(MAX_PROPOSAL_ITEMS),
   /** A flat amount in rupees, not more than the subtotal. */
   discount: rupees,
   notes: z.string().trim().min(1).max(2000),
@@ -44,9 +93,13 @@ const proposalFields = {
 
 export const createProposalBodySchema = z.object({
   leadId: z.string().min(1),
-  title: proposalFields.title.default('Modular kitchen proposal'),
+  /** BROCHURE (default) or FILES (a proposal). */
+  kind: proposalKindSchema.default('BROCHURE'),
+  title: proposalFields.title.optional(),
   siteAddress: proposalFields.siteAddress.optional(),
-  items: proposalFields.items,
+  items: proposalFields.items.default([]),
+  /** FILES: the price quoted, in whole rupees (optional). */
+  quotedAmount: rupees.optional(),
   discount: proposalFields.discount.default(0),
   notes: proposalFields.notes.optional(),
   terms: proposalFields.terms.optional(),
@@ -63,6 +116,7 @@ export const updateProposalBodySchema = z
     siteAddress: proposalFields.siteAddress.nullable(),
     items: proposalFields.items,
     discount: proposalFields.discount,
+    quotedAmount: rupees.nullable(),
     notes: proposalFields.notes.nullable(),
     terms: proposalFields.terms,
     validUntil: proposalFields.validUntil.nullable(),
@@ -81,12 +135,14 @@ export const listProposalsQuerySchema = z.object({
   pageSize: z.coerce.number().int().min(1).max(100).default(20),
   leadId: z.string().min(1).optional(),
   status: proposalStatusSchema.optional(),
+  kind: proposalKindSchema.optional(),
 });
 export type ListProposalsQueryDto = z.infer<typeof listProposalsQuerySchema>;
 
 export const proposalSchema = z.object({
   id: z.string(),
   number: z.string(),
+  kind: proposalKindSchema,
   status: proposalStatusSchema,
   leadId: z.string(),
   customer: z.object({
@@ -100,6 +156,10 @@ export const proposalSchema = z.object({
   subtotal: z.number().int(),
   discount: z.number().int(),
   total: z.number().int(),
+  /** FILES: the quoted amount (₹), or null. */
+  quotedAmount: z.number().int().nullable(),
+  /** FILES: the files, in order. */
+  files: z.array(proposalFileSchema),
   notes: z.string().nullable(),
   terms: z.string(),
   /** The template this proposal was made with, and a snapshot of it: later edits to the template never change a sent proposal. */
@@ -155,6 +215,7 @@ export type SendProposalWhatsappResponseDto = z.infer<typeof sendProposalWhatsap
 /** What the customer's page shows. Deliberately small: nothing internal. */
 export const publicProposalSchema = z.object({
   number: z.string(),
+  kind: proposalKindSchema,
   title: z.string(),
   issuedAt: z.string(),
   validUntil: z.string().nullable(),
@@ -168,6 +229,8 @@ export const publicProposalSchema = z.object({
   subtotal: z.number().int(),
   discount: z.number().int(),
   total: z.number().int(),
+  quotedAmount: z.number().int().nullable(),
+  files: z.array(proposalFileSchema),
   notes: z.string().nullable(),
   terms: z.string(),
   template: proposalTemplateSchema,

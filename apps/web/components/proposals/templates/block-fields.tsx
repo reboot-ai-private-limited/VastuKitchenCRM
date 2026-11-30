@@ -25,7 +25,11 @@ export const BLOCK_LABELS: Record<ProposalBlockType, string> = {
   signature: 'Signature lines',
 };
 
-export const BLOCK_TYPES = Object.keys(BLOCK_LABELS) as ProposalBlockType[];
+/** Brochures carry no pricing: the price table and payment schedule are no longer offered. */
+const PRICE_BLOCKS: readonly ProposalBlockType[] = ['pricingTable', 'paymentSchedule'];
+export const BLOCK_TYPES = (Object.keys(BLOCK_LABELS) as ProposalBlockType[]).filter(
+  (t) => !PRICE_BLOCKS.includes(t),
+);
 
 /** A fresh block of a type, with a sensible starting text. */
 export function newBlock(type: ProposalBlockType): ProposalBlock {

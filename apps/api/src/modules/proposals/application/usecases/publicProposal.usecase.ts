@@ -1,3 +1,6 @@
+import type { ProposalFileDto } from '@vastu/contracts';
+import type { StoragePort } from '@/shared/storage/storage.port.js';
+import { proposalFileDto } from '../services/proposalSupport.js';
 import type { RoleName } from '@vastu/contracts';
 import { AppError } from '@/shared/errors/AppError.js';
 import { isExpired, type Proposal } from '../../domain/proposal.entity.js';
@@ -9,6 +12,7 @@ import type { UserDirectoryPort } from '../../domain/userDirectory.port.js';
 
 export interface PublicProposalView {
   proposal: Proposal;
+  files: ProposalFileDto[];
   isExpired: boolean;
   sentByName: string | null;
   /** The company details printed on the page, as set by the Admin right now. */
@@ -24,6 +28,7 @@ export class GetPublicProposalUseCase {
     private readonly proposals: ProposalRepositoryPort,
     private readonly directory: UserDirectoryPort,
     private readonly settings: ProposalSettingsPort,
+    private readonly storage: StoragePort,
     private readonly now: () => Date = () => new Date(),
   ) {}
 
@@ -33,6 +38,7 @@ export class GetPublicProposalUseCase {
     const [sender] = proposal.sentById ? await this.directory.find([proposal.sentById]) : [];
     return {
       proposal,
+      files: proposal.files.map((f) => proposalFileDto(this.storage, f)),
       isExpired: isExpired(proposal.validUntil, this.now()),
       sentByName: sender?.name ?? null,
       company: await this.settings.company(),

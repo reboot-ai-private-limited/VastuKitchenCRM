@@ -42,6 +42,8 @@ export class UpdateProposalUseCase {
       patch.customer = { ...current.customer, siteAddress: input.siteAddress };
     }
 
+    if (input.quotedAmount !== undefined && current.kind === 'FILES')
+      patch.quotedAmount = input.quotedAmount;
     // Items or discount changed: recompute the totals from the final values of both.
     if (input.items !== undefined || input.discount !== undefined) {
       const items = input.items !== undefined ? buildItems(input.items) : current.items;

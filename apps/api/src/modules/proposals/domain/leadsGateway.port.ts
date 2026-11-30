@@ -18,6 +18,12 @@ export interface LeadInfo {
 export interface LeadsGatewayPort {
   /** The lead if `actor` may access it; throws NOT FOUND otherwise. */
   getLead(actor: ActorRef, leadId: string): Promise<LeadInfo>;
-  recordSent(actor: ActorRef, leadId: string, number: string): Promise<void>;
+  /** A brochure moves the lead to BROCHURE_SENT, a proposal to PROPOSAL_SENT. */
+  recordSent(
+    actor: ActorRef,
+    leadId: string,
+    number: string,
+    kind: 'BROCHURE' | 'FILES',
+  ): Promise<void>;
   recordSeen(leadId: string, number: string): Promise<void>;
 }

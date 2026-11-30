@@ -5,6 +5,9 @@ import type {
   CreateProposalBodyDto,
   PaginatedDto,
   ProposalDto,
+  AddProposalFileBodyDto,
+  UploadTicketDto,
+  ProposalKind,
   ProposalStatus,
   SendProposalResponseDto,
   SendProposalWhatsappBodyDto,
@@ -19,12 +22,19 @@ export const useProposals = (f: {
   page: number;
   status: ProposalStatus | null;
   leadId?: string | null;
+  kind?: ProposalKind;
 }) =>
   useQuery({
     queryKey: ['proposals', 'list', f],
     queryFn: ({ signal }) =>
       api<PaginatedDto<ProposalDto>>('/proposals', {
-        query: { page: f.page, pageSize: PROPOSAL_PAGE_SIZE, status: f.status, leadId: f.leadId },
+        query: {
+          page: f.page,
+          pageSize: PROPOSAL_PAGE_SIZE,
+          status: f.status,
+          leadId: f.leadId,
+          kind: f.kind,
+        },
         signal,
       }),
     placeholderData: keepPreviousData,
@@ -106,3 +116,37 @@ export function useDeleteProposal() {
     onSuccess: invalidate,
   });
 }
+
+/* ── a proposal's files (kind FILES) ─────────────────────────────────────── */
+
+export const signProposalFileUpload = (id: string) =>
+  api<UploadTicketDto>(`/proposals/${id}/files/upload/sign`, { method: 'POST' });
+
+function useFileMutation<V>(id: string, call: (v: V) => Promise<ProposalDto>) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: call,
+    onSuccess: (p) => {
+      qc.setQueryData(['proposals', 'detail', id], p);
+      void qc.invalidateQueries({ queryKey: ['proposals', 'list'] });
+    },
+  });
+}
+
+export const useAddProposalFile = (id: string) =>
+  useFileMutation(id, (body: AddProposalFileBodyDto) =>
+    api<ProposalDto>(`/proposals/${id}/files`, { method: 'POST', body }),
+  );
+
+export const useRenameProposalFile = (id: string) =>
+  useFileMutation(id, (v: { fileId: string; name: string }) =>
+    api<ProposalDto>(`/proposals/${id}/files/${v.fileId}`, {
+      method: 'PATCH',
+      body: { name: v.name },
+    }),
+  );
+
+export const useRemoveProposalFile = (id: string) =>
+  useFileMutation(id, (fileId: string) =>
+    api<ProposalDto>(`/proposals/${id}/files/${fileId}`, { method: 'DELETE' }),
+  );

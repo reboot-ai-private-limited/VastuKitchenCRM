@@ -28,6 +28,7 @@ import { formatDate, formatTime, relativeAge } from '@/lib/format';
 import { DeleteProposalDialog } from './delete-proposal-dialog';
 import { ProposalBuilder } from './proposal-builder';
 import { TemplateDocument } from './render/template-document';
+import { FilesProposalScreen, NewFilesProposal } from './files-proposal';
 import { SendFlow, copyLink } from './send-flow';
 
 const Loading = () => (
@@ -37,7 +38,16 @@ const Loading = () => (
   </PageBody>
 );
 
-/** `/proposals/new?leadId=…`: the customer comes from the lead. */
+/** A new PROPOSAL (files) for a lead: title + quoted amount first, then the files. */
+export function NewFilesProposalScreen({ leadId }: { leadId: string | null }) {
+  const lead = useLead(leadId ?? '', !!leadId);
+  if (!leadId) return <NotFoundView />;
+  if (lead.isPending) return <Loading />;
+  if (lead.isError) return <ErrorState error={lead.error} onRetry={() => lead.refetch()} />;
+  return <NewFilesProposal lead={lead.data} />;
+}
+
+/** A new BROCHURE (template, no pricing) for a lead. */
 export function NewProposalScreen({ leadId }: { leadId: string | null }) {
   const lead = useLead(leadId ?? '', !!leadId);
   if (!leadId) return <NotFoundView />;
@@ -71,6 +81,13 @@ export function ProposalScreen({ id }: { id: string }) {
       <ErrorState error={q.error} onRetry={() => q.refetch()} />
     );
   const p = q.data;
+  if (p.kind === 'FILES')
+    return (
+      <>
+        <FilesProposalScreen proposal={p} onSend={() => setSending(true)} />
+        <SendFlow proposal={p} open={sending} onClose={() => setSending(false)} />
+      </>
+    );
   return (
     <>
       {p.status === 'DRAFT' ? (
@@ -95,10 +112,10 @@ function SentView({ proposal: p, onShare }: { proposal: ProposalDto; onShare: ()
     <PageBody>
       <div>
         <Link
-          href="/proposals"
+          href="/brochures"
           className="text-muted-foreground hover:text-foreground inline-flex items-center gap-1 text-xs"
         >
-          <ArrowLeft className="size-3.5" aria-hidden /> Proposals
+          <ArrowLeft className="size-3.5" aria-hidden /> Brochures
         </Link>
         <div className="mt-2 flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
@@ -219,7 +236,7 @@ function SentView({ proposal: p, onShare }: { proposal: ProposalDto; onShare: ()
         <DeleteProposalDialog
           proposal={p}
           onClose={() => setDeleting(false)}
-          onDeleted={() => router.replace('/proposals')}
+          onDeleted={() => router.replace('/brochures')}
         />
       )}
     </PageBody>

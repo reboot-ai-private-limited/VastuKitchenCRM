@@ -49,14 +49,24 @@ export class MongoProposalInsights {
     return [...by.values()];
   }
 
-  /** The total of each lead's most recently SENT proposal (leads with none are absent). */
+  /**
+   * The quoted amount of each lead's most recently SENT proposal (FILES kind; brochures carry no
+   * price). Leads with none are absent.
+   */
   async latestSentTotals(leadIds: string[]): Promise<Array<{ leadId: string; total: number }>> {
     const ids = leadIds.filter((i) => Types.ObjectId.isValid(i)).map((i) => new Types.ObjectId(i));
     if (ids.length === 0) return [];
     const rows = await ProposalModel.aggregate<{ _id: unknown; total: number }>([
-      { $match: { leadId: { $in: ids }, status: 'SENT' } },
+      {
+        $match: {
+          leadId: { $in: ids },
+          status: 'SENT',
+          kind: 'FILES',
+          quotedAmount: { $ne: null },
+        },
+      },
       { $sort: { sentAt: -1 } },
-      { $group: { _id: '$leadId', total: { $first: '$total' } } },
+      { $group: { _id: '$leadId', total: { $first: '$quotedAmount' } } },
     ]);
     return rows.map((r) => ({ leadId: String(r._id), total: r.total }));
   }

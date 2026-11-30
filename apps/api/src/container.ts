@@ -59,6 +59,7 @@ export function buildContainers(): AppContainers {
     identity: identity.contract,
     settings: settings.contract,
     events,
+    storage,
   });
   const projects = buildProjectsContainer({
     leads: leads.contract,

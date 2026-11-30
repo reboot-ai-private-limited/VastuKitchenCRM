@@ -14,6 +14,19 @@ export interface ProposalDoc {
     unitPrice: number;
     lineTotal: number;
   }>;
+  kind: 'BROCHURE' | 'FILES' | null;
+  quotedAmount: number | null;
+  files: Array<{
+    id: string;
+    name: string;
+    kind: 'IMAGE' | 'VIDEO' | 'PDF' | 'DOC' | 'FILE';
+    publicId: string;
+    format: string | null;
+    bytes: number | null;
+    resourceType: 'image' | 'video' | 'raw' | null;
+    byId: string;
+    at: Date;
+  }>;
   subtotal: number;
   discount: number;
   total: number;
@@ -68,7 +81,28 @@ const schema = new Schema<ProposalDoc>(
       required: true,
     },
     title: { type: String, required: true },
-    items: { type: [itemSchema], required: true },
+    items: { type: [itemSchema], default: [] },
+    kind: { type: String, enum: ['BROCHURE', 'FILES', null], default: 'BROCHURE' },
+    quotedAmount: { type: Number, default: null, min: 0 },
+    files: {
+      type: [
+        new Schema(
+          {
+            id: { type: String, required: true },
+            name: { type: String, required: true },
+            kind: { type: String, enum: ['IMAGE', 'VIDEO', 'PDF', 'DOC', 'FILE'], required: true },
+            publicId: { type: String, required: true },
+            format: { type: String, default: null },
+            bytes: { type: Number, default: null },
+            resourceType: { type: String, enum: ['image', 'video', 'raw', null], default: null },
+            byId: { type: String, required: true },
+            at: { type: Date, required: true },
+          },
+          { _id: false },
+        ),
+      ],
+      default: [],
+    },
     subtotal: { type: Number, required: true },
     discount: { type: Number, required: true },
     total: { type: Number, required: true },

@@ -1,7 +1,9 @@
 import {
   DEFAULT_PROPOSAL_TEMPLATE_KEY,
   findBuiltinTemplate,
+  type ProposalFileKind,
   type ProposalItemInputDto,
+  type ProposalKind,
   type ProposalStatus,
   type ProposalTemplate,
 } from '@vastu/contracts';
@@ -33,10 +35,25 @@ export interface WhatsappSend {
   messageId: string | null;
 }
 
+/** A named file on a FILES proposal (design image, video, PDF, document). */
+export interface ProposalFile {
+  id: string;
+  name: string;
+  kind: ProposalFileKind;
+  publicId: string;
+  format: string | null;
+  bytes: number | null;
+  resourceType: 'image' | 'video' | 'raw' | null;
+  byId: string;
+  at: Date;
+}
+
 export interface Proposal {
   id: string;
   /** `VK-2026-0001`. */
   number: string;
+  /** BROCHURE (template, no pricing) or FILES (the proposal: files + quoted amount). */
+  kind: ProposalKind;
   leadId: string;
   status: ProposalStatus;
   customer: CustomerSnapshot;
@@ -45,6 +62,9 @@ export interface Proposal {
   subtotal: number;
   discount: number;
   total: number;
+  /** FILES: the quoted amount (₹). */
+  quotedAmount: number | null;
+  files: ProposalFile[];
   notes: string | null;
   terms: string;
   /** The template chosen, and a frozen copy of it: editing or deleting the template never changes this proposal. */
@@ -64,8 +84,9 @@ export interface Proposal {
   createdAt: Date;
 }
 
-export type NewProposal = Omit<Proposal, 'id' | 'createdAt' | 'whatsappSends'> & {
+export type NewProposal = Omit<Proposal, 'id' | 'createdAt' | 'whatsappSends' | 'files'> & {
   whatsappSends?: WhatsappSend[];
+  files?: ProposalFile[];
 };
 
 export type ProposalPatch = Partial<
@@ -77,6 +98,8 @@ export type ProposalPatch = Partial<
     | 'subtotal'
     | 'discount'
     | 'total'
+    | 'quotedAmount'
+    | 'files'
     | 'notes'
     | 'terms'
     | 'validUntil'

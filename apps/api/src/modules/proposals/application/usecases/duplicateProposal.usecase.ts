@@ -28,6 +28,7 @@ export class DuplicateProposalUseCase {
 
     return this.proposals.create({
       number: formatNumber(year, await this.numbers.next(year)),
+      kind: source.kind,
       leadId: source.leadId,
       status: 'DRAFT',
       customer: {
@@ -41,6 +42,9 @@ export class DuplicateProposalUseCase {
       subtotal: source.subtotal,
       discount: source.discount,
       total: source.total,
+      quotedAmount: source.quotedAmount,
+      // Files are not copied: the copy gets its own uploads.
+      files: [],
       notes: source.notes,
       terms: source.terms,
       templateKey: source.templateKey,

@@ -2,7 +2,10 @@ import { Router, type RequestHandler } from 'express';
 import { rateLimit } from 'express-rate-limit';
 import { z } from 'zod';
 import {
+  addProposalFileBodySchema,
   createProposalBodySchema,
+  proposalFileParamsSchema,
+  renameProposalFileBodySchema,
   listProposalsQuerySchema,
   proposalIdParamsSchema,
   proposalPageSchema,
@@ -154,6 +157,10 @@ openApiRegistry.registerPath({
 });
 
 export interface ProposalsControllers {
+  signFileUpload: RequestHandler;
+  addFile: RequestHandler;
+  renameFile: RequestHandler;
+  removeFile: RequestHandler;
   create: RequestHandler;
   list: RequestHandler;
   get: RequestHandler;
@@ -179,6 +186,19 @@ export function buildProposalsRouter(c: ProposalsControllers): Router {
   router.delete('/:id', id, c.remove);
   router.post('/:id/duplicate', id, c.duplicate);
   router.post('/:id/send', id, c.send);
+  // A proposal's files (kind FILES): add, rename, remove, before or after sending.
+  router.post('/:id/files/upload/sign', id, c.signFileUpload);
+  router.post(
+    '/:id/files',
+    validate({ params: proposalIdParamsSchema, body: addProposalFileBodySchema }),
+    c.addFile,
+  );
+  router.patch(
+    '/:id/files/:fileId',
+    validate({ params: proposalFileParamsSchema, body: renameProposalFileBodySchema }),
+    c.renameFile,
+  );
+  router.delete('/:id/files/:fileId', validate({ params: proposalFileParamsSchema }), c.removeFile);
   router.post(
     '/:id/send-whatsapp',
     validate({ params: proposalIdParamsSchema, body: sendProposalWhatsappBodySchema }),

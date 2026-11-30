@@ -10,6 +10,7 @@ describe('navigation per role (docs/05-design/layout-and-navigation.md)', () => 
     expect(labels('ADMIN')).toEqual([
       'Dashboard',
       'Leads',
+      'Brochures',
       'Proposals',
       'Customers',
       'WhatsApp',
@@ -31,6 +32,7 @@ describe('navigation per role (docs/05-design/layout-and-navigation.md)', () => 
   it('Sales, Office, Designer, Technician', () => {
     expect(labels('SALES')).toEqual([
       'Leads',
+      'Brochures',
       'Proposals',
       'Customers',
       'WhatsApp',

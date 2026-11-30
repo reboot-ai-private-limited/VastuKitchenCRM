@@ -20,6 +20,11 @@ export function projectOpsFolder(root: string, projectId: string): string {
   return `${root}/projects/${projectId}/ops`;
 }
 
+/** Where a proposal's files live. */
+export function proposalFolder(root: string, proposalId: string): string {
+  return `${root}/proposals/${proposalId}`;
+}
+
 /** Where a lead's visit photos and videos live. */
 export function leadVisitsFolder(root: string, leadId: string): string {
   return `${root}/leads/${leadId}/visits`;

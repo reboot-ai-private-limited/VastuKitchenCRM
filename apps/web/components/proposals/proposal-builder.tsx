@@ -6,7 +6,7 @@ import {
   type LeadDto,
   type ProposalDto,
 } from '@vastu/contracts';
-import { ArrowDown, ArrowUp, Plus, Save, Send, Trash2 } from 'lucide-react';
+import { Save, Send, Trash2 } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
@@ -18,13 +18,11 @@ import { Textarea } from '@/components/ui/textarea';
 import { ApiError } from '@/lib/api/client';
 import { useProposalTemplate } from '@/lib/api/proposal-templates';
 import { useCreateProposal, useUpdateProposal } from '@/lib/api/proposals';
-import { formatINR } from '@/lib/format';
 import {
   buildBody,
   computeTotals,
   formFromProposal,
   emptyForm,
-  newItem,
   previewDiscount,
   previewItems,
   type FormErrors,
@@ -35,7 +33,6 @@ import { DeleteProposalDialog } from './delete-proposal-dialog';
 import { TemplatePicker } from './render/template-picker';
 import { TemplateDocument } from './render/template-document';
 
-const MAX_ITEMS = 50;
 const signature = (f: ProposalForm) =>
   JSON.stringify({
     ...f,
@@ -92,15 +89,6 @@ export function ProposalBuilder({
 
   const set = <K extends keyof ProposalForm>(k: K, v: ProposalForm[K]) =>
     setForm((f) => ({ ...f, [k]: v }));
-  const setItem = (key: string, patch: Partial<ProposalForm['items'][number]>) =>
-    setForm((f) => ({ ...f, items: f.items.map((i) => (i.key === key ? { ...i, ...patch } : i)) }));
-  const move = (n: number, by: -1 | 1) =>
-    setForm((f) => {
-      const items = [...f.items];
-      const [it] = items.splice(n, 1);
-      items.splice(n + by, 0, it!);
-      return { ...f, items };
-    });
 
   const totals = useMemo(() => {
     const items = previewItems(form);
@@ -157,7 +145,7 @@ export function ProposalBuilder({
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0">
           <h1 className="text-xl font-semibold tracking-tight">
-            {proposal ? `Draft ${proposal.number}` : 'New proposal'}
+            {proposal ? `Brochure draft ${proposal.number}` : 'New brochure'}
           </h1>
           <p className="text-muted-foreground text-sm" aria-live="polite">
             {customer ? `For ${customer.name}` : ''}
@@ -218,7 +206,7 @@ export function ProposalBuilder({
               </p>
             ) : null}
             <p className="text-muted-foreground text-xs">
-              Copied from the lead when the proposal was created. Later edits to the lead don’t
+              Copied from the lead when the brochure was created. Later edits to the lead don’t
               change it.
             </p>
           </Section>
@@ -246,143 +234,6 @@ export function ProposalBuilder({
               />
               {errText('siteAddress')}
             </div>
-          </Section>
-
-          <Section title="Items">
-            <ul className="space-y-3">
-              {form.items.map((it, n) => (
-                <li key={it.key} className="bg-muted/50 space-y-2 rounded-lg border p-3">
-                  <div className="flex items-start gap-2">
-                    <div className="min-w-0 flex-1">
-                      <Label htmlFor={`i-${it.key}-t`} className="sr-only">
-                        Item {n + 1} title
-                      </Label>
-                      <Input
-                        id={`i-${it.key}-t`}
-                        placeholder="e.g. L-shaped modular kitchen"
-                        value={it.title}
-                        maxLength={200}
-                        aria-invalid={!!err(`items.${n}.title`)}
-                        onChange={(e) => setItem(it.key, { title: e.target.value })}
-                      />
-                      {errText(`items.${n}.title`)}
-                    </div>
-                    <div className="flex shrink-0">
-                      <Button
-                        variant="ghost"
-                        size="icon-sm"
-                        aria-label={`Move item ${n + 1} up`}
-                        disabled={n === 0}
-                        onClick={() => move(n, -1)}
-                      >
-                        <ArrowUp />
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="icon-sm"
-                        aria-label={`Move item ${n + 1} down`}
-                        disabled={n === form.items.length - 1}
-                        onClick={() => move(n, 1)}
-                      >
-                        <ArrowDown />
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="icon-sm"
-                        aria-label={`Remove item ${n + 1}`}
-                        disabled={form.items.length === 1}
-                        onClick={() =>
-                          set(
-                            'items',
-                            form.items.filter((x) => x.key !== it.key),
-                          )
-                        }
-                      >
-                        <Trash2 />
-                      </Button>
-                    </div>
-                  </div>
-                  <Textarea
-                    aria-label={`Item ${n + 1} description`}
-                    placeholder="Description (optional)"
-                    rows={2}
-                    value={it.description}
-                    maxLength={1000}
-                    onChange={(e) => setItem(it.key, { description: e.target.value })}
-                  />
-                  <div className="grid grid-cols-[5rem_1fr_auto] items-start gap-2">
-                    <div>
-                      <Label htmlFor={`i-${it.key}-q`} className="text-xs">
-                        Qty
-                      </Label>
-                      <Input
-                        id={`i-${it.key}-q`}
-                        inputMode="decimal"
-                        value={it.quantity}
-                        aria-invalid={!!err(`items.${n}.quantity`)}
-                        onChange={(e) => setItem(it.key, { quantity: e.target.value })}
-                      />
-                    </div>
-                    <div>
-                      <Label htmlFor={`i-${it.key}-p`} className="text-xs">
-                        Price each (₹)
-                      </Label>
-                      <Input
-                        id={`i-${it.key}-p`}
-                        inputMode="numeric"
-                        placeholder="0"
-                        value={it.unitPrice}
-                        aria-invalid={!!err(`items.${n}.unitPrice`)}
-                        onChange={(e) => setItem(it.key, { unitPrice: e.target.value })}
-                      />
-                    </div>
-                    <div className="text-right">
-                      <p className="text-muted-foreground text-xs">Line total</p>
-                      <p className="tabular pt-2 text-sm font-semibold">
-                        {formatINR(totals.lines[n] ?? 0)}
-                      </p>
-                    </div>
-                  </div>
-                  {errText(`items.${n}.quantity`)}
-                  {errText(`items.${n}.unitPrice`)}
-                </li>
-              ))}
-            </ul>
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={form.items.length >= MAX_ITEMS}
-              onClick={() => set('items', [...form.items, newItem()])}
-            >
-              <Plus /> Add item
-            </Button>
-          </Section>
-
-          <Section title="Totals">
-            <div className="grid grid-cols-2 items-end gap-3">
-              <div>
-                <Label htmlFor="p-discount">Discount (₹, flat)</Label>
-                <Input
-                  id="p-discount"
-                  inputMode="numeric"
-                  placeholder="0"
-                  value={form.discount}
-                  aria-invalid={!!err('discount')}
-                  onChange={(e) => set('discount', e.target.value)}
-                />
-              </div>
-              <dl className="tabular space-y-0.5 text-right text-sm">
-                <div className="flex justify-between gap-3">
-                  <dt className="text-muted-foreground">Subtotal</dt>
-                  <dd>{formatINR(totals.subtotal)}</dd>
-                </div>
-                <div className="flex justify-between gap-3 font-semibold">
-                  <dt>Total</dt>
-                  <dd>{formatINR(totals.total)}</dd>
-                </div>
-              </dl>
-            </div>
-            {errText('discount')}
           </Section>
 
           <Section title="Notes, terms and validity">
@@ -432,7 +283,7 @@ export function ProposalBuilder({
               template={template}
               doc={{
                 number: proposal?.number,
-                title: form.title.trim() || 'Untitled proposal',
+                title: form.title.trim() || 'Untitled brochure',
                 issuedAt: proposal?.createdAt ?? null,
                 validUntil: form.validUntil || null,
                 customer: {
@@ -462,7 +313,7 @@ export function ProposalBuilder({
           onError={setBanner}
           onDeleted={() => {
             setSaved(signature(form)); // nothing left to lose: don't warn on the way out
-            router.replace('/proposals');
+            router.replace('/brochures');
           }}
         />
       )}

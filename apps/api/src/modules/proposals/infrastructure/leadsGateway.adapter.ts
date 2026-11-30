@@ -10,8 +10,13 @@ export class LeadsGateway implements LeadsGatewayPort {
     return { id: lead.id, name: lead.name, phone: lead.phone, city: lead.city };
   }
 
-  recordSent(actor: ActorRef, leadId: string, number: string): Promise<void> {
-    return this.leads.recordProposalSent(actor, leadId, { number });
+  recordSent(
+    actor: ActorRef,
+    leadId: string,
+    number: string,
+    kind: 'BROCHURE' | 'FILES',
+  ): Promise<void> {
+    return this.leads.recordProposalSent(actor, leadId, { number, kind });
   }
 
   recordSeen(leadId: string, number: string): Promise<void> {

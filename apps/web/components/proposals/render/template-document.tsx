@@ -20,9 +20,22 @@ export interface PlannedSheet {
  * sheet, so a pricing page with many items becomes several: the table splits across them and the
  * totals (plus any blocks after the table) land on the last.
  */
+/** Brochures carry no pricing: price pages and price / payment-schedule blocks are never shown. */
+export function withoutPricing(template: ProposalTemplate): ProposalTemplate {
+  return {
+    ...template,
+    pages: template.pages
+      .filter((p) => p.kind !== 'pricing')
+      .map((p) => ({
+        ...p,
+        blocks: p.blocks.filter((b) => b.type !== 'pricingTable' && b.type !== 'paymentSchedule'),
+      })),
+  };
+}
+
 export function planSheets(template: ProposalTemplate, doc: DocumentView): PlannedSheet[] {
   const out: PlannedSheet[] = [];
-  for (const def of template.pages) {
+  for (const def of withoutPricing(template).pages) {
     const at = def.blocks.findIndex((b) => b.type === 'pricingTable');
     if (def.kind !== 'pricing' || at < 0 || doc.items.length <= FIRST_PAGE_ROWS) {
       out.push({ def, continued: false });

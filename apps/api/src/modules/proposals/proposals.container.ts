@@ -1,3 +1,4 @@
+import type { StoragePort } from '@/shared/storage/storage.port.js';
 import type { Router } from 'express';
 import { env } from '@/config/env.js';
 import type { IdentityPublicContract } from '@/modules/identity/identity.public.js';
@@ -20,6 +21,7 @@ import {
   ListProposalsUseCase,
 } from './application/usecases/queries.usecase.js';
 import { ProposalReminderQueriesUseCase } from './application/usecases/reminderQueries.usecase.js';
+import { ProposalFilesUseCases } from './application/usecases/proposalFiles.usecase.js';
 import { SendProposalUseCase } from './application/usecases/sendProposal.usecase.js';
 import { SendProposalWhatsappUseCase } from './application/usecases/sendProposalWhatsapp.usecase.js';
 import {
@@ -54,6 +56,7 @@ import {
   makeDeleteController,
   makeDuplicateController,
   makeGetController,
+  makeProposalFileControllers,
   makeListController,
   makePublicGetController,
   makePublicSeenController,
@@ -82,6 +85,7 @@ export interface ProposalsDeps {
   identity: IdentityPublicContract;
   settings: SettingsPublicContract;
   events: EventBus;
+  storage: StoragePort;
 }
 
 export function buildProposalsContainer({
@@ -89,6 +93,7 @@ export function buildProposalsContainer({
   identity,
   settings,
   events,
+  storage,
 }: ProposalsDeps): ProposalsContainer {
   // 1. Adapters
   const proposals = new MongoProposalRepository();
@@ -103,7 +108,7 @@ export function buildProposalsContainer({
   // 2. Services and use cases, depending only on ports
   const links = new ProposalLinks(env.WEB_BASE_URL);
   const access = new ProposalAccess(proposals, gateway);
-  const views = new ProposalViewBuilder(directory, links);
+  const views = new ProposalViewBuilder(directory, links, storage);
   const templates = new TemplateResolver(templateStore);
 
   const create = new CreateProposalUseCase(
@@ -144,7 +149,7 @@ export function buildProposalsContainer({
     views,
   );
   const reminderQueries = new ProposalReminderQueriesUseCase(proposals);
-  const getPublic = new GetPublicProposalUseCase(proposals, directory, proposalSettings);
+  const getPublic = new GetPublicProposalUseCase(proposals, directory, proposalSettings, storage);
   const recordSeen = new RecordProposalSeenUseCase(proposals, gateway, proposalEvents);
 
   const templateControllers = makeTemplateControllers({
@@ -164,14 +169,18 @@ export function buildProposalsContainer({
       findSeen: (window) => reminderQueries.seen(window),
       activitySummary: (from, to) => insights.activityByUser(from, to),
       latestSentTotals: (leadIds) => insights.latestSentTotals(leadIds),
+      // A won lead's order value: the latest sent PROPOSAL's quoted amount (brochures have no price).
       getLatestSentTotal: async (leadId) =>
-        (await proposals.findLatestSentByLead(leadId))?.total ?? null,
+        (await proposals.findLatestSentByLead(leadId, 'FILES'))?.quotedAmount ?? null,
     },
     buildRouter: () =>
       buildProposalsRouter({
         create: makeCreateController(create, views),
         list: makeListController(list),
         get: makeGetController(get),
+        ...makeProposalFileControllers(
+          new ProposalFilesUseCases(access, proposals, storage, views),
+        ),
         update: makeUpdateController(update, views),
         remove: makeDeleteController(remove),
         duplicate: makeDuplicateController(duplicate, views),

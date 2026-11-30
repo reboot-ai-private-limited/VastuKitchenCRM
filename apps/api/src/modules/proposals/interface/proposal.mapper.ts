@@ -6,6 +6,7 @@ const iso = (d: Date | null): string | null => (d ? d.toISOString() : null);
 
 export function toProposalDto({
   proposal: p,
+  files,
   createdByName,
   publicUrl,
   userNames,
@@ -13,6 +14,7 @@ export function toProposalDto({
   return {
     id: p.id,
     number: p.number,
+    kind: p.kind,
     status: p.status,
     leadId: p.leadId,
     customer: p.customer,
@@ -21,6 +23,8 @@ export function toProposalDto({
     subtotal: p.subtotal,
     discount: p.discount,
     total: p.total,
+    quotedAmount: p.quotedAmount,
+    files,
     notes: p.notes,
     terms: p.terms,
     templateKey: p.templateKey,
@@ -44,12 +48,14 @@ export function toProposalDto({
 /** The customer-facing shape: nothing internal (no ids, no staff phone numbers). */
 export function toPublicProposalDto({
   proposal: p,
+  files,
   isExpired,
   sentByName,
   company,
 }: PublicProposalView): PublicProposalDto {
   return {
     number: p.number,
+    kind: p.kind,
     title: p.title,
     issuedAt: (p.sentAt ?? p.createdAt).toISOString(),
     validUntil: iso(p.validUntil),
@@ -59,6 +65,8 @@ export function toPublicProposalDto({
     subtotal: p.subtotal,
     discount: p.discount,
     total: p.total,
+    quotedAmount: p.quotedAmount,
+    files,
     notes: p.notes,
     terms: p.terms,
     template: p.template,

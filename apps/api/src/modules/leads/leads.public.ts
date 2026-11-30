@@ -88,7 +88,12 @@ export interface LeadsPublicContract {
   /** The lead if `actor` may access it; otherwise throws NOT FOUND. */
   getLeadForProposal(actor: LeadActor, leadId: string): Promise<LeadForProposal>;
   /** Logs a sent proposal on the timeline and moves the lead to PROPOSAL_SENT (unless Won/Lost). */
-  recordProposalSent(actor: LeadActor, leadId: string, info: { number: string }): Promise<void>;
+  /** A brochure (`kind` BROCHURE) moves the lead to BROCHURE_SENT, a proposal to PROPOSAL_SENT. */
+  recordProposalSent(
+    actor: LeadActor,
+    leadId: string,
+    info: { number: string; kind?: 'BROCHURE' | 'FILES' },
+  ): Promise<void>;
   /** Logs that the customer opened the proposal (no actor: it happened on the public page). */
   recordProposalSeen(leadId: string, info: { number: string }): Promise<void>;
 

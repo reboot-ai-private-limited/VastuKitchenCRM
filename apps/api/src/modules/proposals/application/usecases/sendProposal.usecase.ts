@@ -47,7 +47,7 @@ export class SendProposalUseCase {
       } else {
         proposal = sent;
         // Only the request that really flipped DRAFT → SENT touches the lead.
-        await this.leads.recordSent(actor, proposal.leadId, proposal.number);
+        await this.leads.recordSent(actor, proposal.leadId, proposal.number, proposal.kind);
       }
     }
 

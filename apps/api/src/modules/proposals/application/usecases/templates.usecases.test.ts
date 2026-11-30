@@ -68,12 +68,13 @@ function setup() {
       w.settings,
       w.now,
     ),
-    getPublic: new GetPublicProposalUseCase(w.proposals, w.directory, w.settings, w.now),
+    getPublic: new GetPublicProposalUseCase(w.proposals, w.directory, w.settings, w.storage, w.now),
   };
 }
 const body = (over = {}) => ({
   leadId: 'lead1',
   title: 'Kitchen',
+  kind: 'BROCHURE' as const,
   discount: 0,
   items: [item()],
   ...over,
@@ -164,9 +165,11 @@ describe('templates on proposals', () => {
 
   it('rejects an unknown template key', async () => {
     const t = setup();
-    await expect(t.create.execute(sales1, body({ templateKey: 'tpl_nope' }))).rejects.toMatchObject({
-      statusCode: 400,
-    });
+    await expect(t.create.execute(sales1, body({ templateKey: 'tpl_nope' }))).rejects.toMatchObject(
+      {
+        statusCode: 400,
+      },
+    );
   });
 
   it('re-snapshots when a draft changes template, and refuses once sent', async () => {

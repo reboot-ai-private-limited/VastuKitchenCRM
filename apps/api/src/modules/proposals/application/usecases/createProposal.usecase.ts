@@ -32,12 +32,15 @@ export class CreateProposalUseCase {
     const now = this.now();
     assertNotInPast(input.validUntil, now);
 
-    const chosen = await this.templates.resolve(input.templateKey);
-    const items = buildItems(input.items);
-    const { subtotal, total } = computeTotals(items, input.discount);
+    const files = input.kind === 'FILES';
+    const chosen = await this.templates.resolve(files ? undefined : input.templateKey);
+    // A brochure carries no pricing; a proposal's price is its quoted amount.
+    const items = files ? [] : buildItems(input.items);
+    const { subtotal, total } = computeTotals(items, files ? 0 : input.discount);
 
     return this.proposals.create({
       number: formatNumber(now.getFullYear(), await this.numbers.next(now.getFullYear())),
+      kind: input.kind,
       leadId: lead.id,
       status: 'DRAFT',
       customer: {
@@ -46,11 +49,12 @@ export class CreateProposalUseCase {
         city: lead.city,
         siteAddress: input.siteAddress ?? null,
       },
-      title: input.title,
+      title: input.title ?? (files ? 'Design proposal' : 'Vastu Kitchen brochure'),
       items,
       subtotal,
-      discount: input.discount,
+      discount: files ? 0 : input.discount,
       total,
+      quotedAmount: files ? (input.quotedAmount ?? null) : null,
       notes: input.notes ?? null,
       terms: input.terms ?? (await this.settings.defaultTerms()),
       templateKey: chosen.key,

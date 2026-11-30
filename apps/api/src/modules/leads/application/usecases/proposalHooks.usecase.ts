@@ -1,4 +1,4 @@
-import { CLOSED_LEAD_STATUSES } from '@vastu/contracts';
+import { CLOSED_LEAD_STATUSES, LEAD_STATUSES } from '@vastu/contracts';
 import type { LeadActivityRepositoryPort } from '../../domain/leadActivity.repository.port.js';
 import type { LeadRepositoryPort } from '../../domain/lead.repository.port.js';
 import type { Actor, LeadAccess } from '../services/leadAccess.js';
@@ -40,28 +40,37 @@ export class RecordProposalSentUseCase {
     private readonly now: () => Date = () => new Date(),
   ) {}
 
-  async execute(actor: Actor, leadId: string, info: { number: string }): Promise<void> {
+  async execute(
+    actor: Actor,
+    leadId: string,
+    info: { number: string; kind?: 'BROCHURE' | 'FILES' },
+  ): Promise<void> {
     const lead = await this.access.load(leadId, actor);
     const now = this.now();
     // Captured first: a repository may hand back a live object that the update below mutates.
     const previousStatus = lead.status;
+    const brochure = info.kind === 'BROCHURE';
+    const next = brochure ? 'BROCHURE_SENT' : 'PROPOSAL_SENT';
     await this.activities.add({
       leadId,
       type: 'PROPOSAL_SENT',
       byUserId: actor.id,
       at: now,
-      data: { number: info.number },
+      data: { number: info.number, kind: info.kind ?? 'FILES' },
     });
 
     if (CLOSED_LEAD_STATUSES.includes(previousStatus)) return;
-    await this.leads.update(leadId, { status: 'PROPOSAL_SENT', statusChangedAt: now });
-    if (previousStatus !== 'PROPOSAL_SENT') {
+    // A brochure never moves a lead back from further along (e.g. a proposal already sent).
+    if (brochure && LEAD_STATUSES.indexOf(previousStatus) > LEAD_STATUSES.indexOf('BROCHURE_SENT'))
+      return;
+    await this.leads.update(leadId, { status: next, statusChangedAt: now });
+    if (previousStatus !== next) {
       await this.activities.add({
         leadId,
         type: 'STATUS_CHANGED',
         byUserId: actor.id,
         at: now,
-        data: { from: previousStatus, to: 'PROPOSAL_SENT', auto: true },
+        data: { from: previousStatus, to: next, auto: true },
       });
     }
   }

@@ -36,6 +36,13 @@ export const indiaStatutorySchema = z.object({
   /** State code → slabs; `DEFAULT` applies to states without their own. */
   pt: z.record(z.string().regex(/^[A-Z]{2}$|^DEFAULT$/), ptStateRuleSchema),
   minWageShare: rate,
+  /** Labour Welfare Fund by state (2-letter code): amounts and the months (1–12) they are taken in. */
+  lwf: z
+    .record(
+      z.string().regex(/^[A-Z]{2}$/),
+      z.object({ employee: rupees, employer: rupees, months: z.array(z.number().int().min(1).max(12)).min(1).max(12) }),
+    )
+    .optional(),
   /** Most gratuity paid to one person (rupees). Missing = ₹20 lakh. */
   gratuityCap: rupees.optional(),
 });
@@ -92,9 +99,23 @@ export const leaveYearPolicySchema = z.object({
 });
 export type LeaveYearPolicyDto = z.infer<typeof leaveYearPolicySchema>;
 
+// ---- incomeTax ----
+
+export const incomeTaxPolicySchema = z.object({
+  /** Off: payroll takes no TDS (e.g. everyone below the tax limit). */
+  enabled: z.boolean(),
+  /** New regime slabs: each from a yearly income, at a rate 0–1. The first starts at 0. */
+  slabs: z.array(z.object({ from: z.number().min(0).max(1_00_00_00_000), rate })).min(1).max(15),
+  standardDeduction: rupees,
+  /** Taxable income up to this pays nothing (rebate). */
+  rebateLimit: z.number().min(0).max(1_00_00_00_000),
+  cess: rate,
+});
+export type IncomeTaxPolicyDto = z.infer<typeof incomeTaxPolicySchema>;
+
 // ---- registry ----
 
-export const HR_POLICY_TYPES = ['statutory.in', 'probation', 'payCycle', 'weeklyOff', 'attendance', 'leaveYear'] as const;
+export const HR_POLICY_TYPES = ['statutory.in', 'probation', 'payCycle', 'weeklyOff', 'attendance', 'leaveYear', 'incomeTax'] as const;
 export const hrPolicyTypeSchema = z.enum(HR_POLICY_TYPES);
 export type HrPolicyType = z.infer<typeof hrPolicyTypeSchema>;
 
@@ -105,6 +126,7 @@ export const HR_POLICY_PAYLOAD_SCHEMAS = {
   weeklyOff: weeklyOffPolicySchema,
   attendance: attendancePolicySchema,
   leaveYear: leaveYearPolicySchema,
+  incomeTax: incomeTaxPolicySchema,
 } as const satisfies Record<HrPolicyType, z.ZodTypeAny>;
 
 export type HrPolicyPayload<T extends HrPolicyType> = z.infer<(typeof HR_POLICY_PAYLOAD_SCHEMAS)[T]>;

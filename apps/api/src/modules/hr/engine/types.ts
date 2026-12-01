@@ -11,7 +11,7 @@ export type Paise = number;
 export const COMPONENT_KINDS = ['EARNING', 'DEDUCTION', 'EMPLOYER_CONTRIBUTION'] as const;
 export type ComponentKind = (typeof COMPONENT_KINDS)[number];
 
-export const STATUTORY_HANDLERS = ['EPF', 'EPF_EMPLOYER', 'ESI', 'ESI_EMPLOYER', 'PTAX'] as const;
+export const STATUTORY_HANDLERS = ['EPF', 'EPF_EMPLOYER', 'ESI', 'ESI_EMPLOYER', 'PTAX', 'LWF', 'LWF_EMPLOYER'] as const;
 export type StatutoryHandler = (typeof STATUTORY_HANDLERS)[number];
 
 export type ComponentCalc =
@@ -82,6 +82,8 @@ export interface IndiaStatutoryConfig {
   pt: Record<string, PtStateRule>;
   /** Code on Wages: wages must be at least this share of total pay, or the shortfall is added back. */
   minWageShare: number; // 0.5
+  /** Labour Welfare Fund by state: fixed amounts, charged only in the listed months. */
+  lwf?: Record<string, { employee: number; employer: number; months: number[] }> | undefined;
   /** Most gratuity paid to one person (rupees); missing = ₹20 lakh. */
   gratuityCap?: number | undefined;
 }

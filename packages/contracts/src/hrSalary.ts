@@ -10,7 +10,7 @@ const ymd = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'A date as YYYY-MM-DD');
 const objectId = z.string().regex(/^[a-f0-9]{24}$/);
 
 export const COMPONENT_KINDS = ['EARNING', 'DEDUCTION', 'EMPLOYER_CONTRIBUTION'] as const;
-export const STATUTORY_HANDLERS = ['EPF', 'EPF_EMPLOYER', 'ESI', 'ESI_EMPLOYER', 'PTAX'] as const;
+export const STATUTORY_HANDLERS = ['EPF', 'EPF_EMPLOYER', 'ESI', 'ESI_EMPLOYER', 'PTAX', 'LWF', 'LWF_EMPLOYER'] as const;
 export const ROUNDINGS = ['NEAREST_RUPEE', 'UP_RUPEE', 'DOWN_RUPEE', 'PAISE'] as const;
 
 const code = z

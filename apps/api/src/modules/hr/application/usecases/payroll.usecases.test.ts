@@ -12,6 +12,7 @@ import type {
   Payslip,
   SalaryRevision,
   SalaryRevisionRepositoryPort,
+  Loan,
   SettlementHooks,
   StoredLeaveEntry,
 } from '../../domain/ports.js';
@@ -76,7 +77,7 @@ const summary = (over: Partial<LedgerSummaryDto> = {}): LedgerSummaryDto => ({
   days: 30, workingDays: 25, present: 25, halfDays: 0, absent: 0, weeklyOffs: 5, holidays: 0, leave: 0, late: 0, lopDays: 0, paidDays: 30, ...over,
 });
 
-function setup(now = '2026-12-05T06:00:00Z', extra: { personDays?: LedgerDayDto[]; hooks?: SettlementHooks } = {}) {
+function setup(now = '2026-12-05T06:00:00Z', extra: { personDays?: LedgerDayDto[]; hooks?: SettlementHooks; loans?: Loan[] } = {}) {
   const w = world(now);
   const repo = new FakePayroll();
   const revisions: SalaryRevision[] = [rev('A', ID.gps, '2026-04-01', 300000)];
@@ -116,6 +117,7 @@ function setup(now = '2026-12-05T06:00:00Z', extra: { personDays?: LedgerDayDto[
     w.clock,
     async () => ({ name: 'Vastu Kitchen', address: 'Siliguri' }),
     extra.hooks ?? null,
+    extra.loans ? { list: async (f) => extra.loans!.filter((l) => l.userId === f.userId && (!f.status || l.status === f.status)), find: async () => null, create: async () => { throw new Error(''); }, update: async () => null } : null,
   );
   return { w, uc, repo, revisions, ledgerRows, leave, profiles };
 }
@@ -361,5 +363,63 @@ describe('full and final settlement', () => {
   it('needs an exit first', async () => {
     const { uc } = setup();
     await expect(uc.createSettlement(ID.hr, ID.bio)).rejects.toThrow('Start their exit first');
+  });
+});
+
+describe('loans and advances', () => {
+  const loan = (over: Partial<Loan> = {}): Loan => ({
+    id: 'L1', userId: ID.gps, kind: 'ADVANCE', amount: 5000, issuedOn: '2026-09-20', monthlyRecovery: 2000, startMonth: '2026-10', skipMonths: [], note: null, status: 'ACTIVE', closedNote: null, createdById: null, createdAt: new Date(), ...over,
+  });
+
+  it('recovers the monthly amount until it is paid back, skipping paused months', async () => {
+    const { uc } = setup('2027-01-05T06:00:00Z', { loans: [loan({ skipMonths: ['2026-11'] })] });
+    const rec = (d: Awaited<ReturnType<PayrollUseCases['detail']>>) => slip(d, ID.gps).adjustments.filter((a) => a.label === 'Advance recovery').map((a) => a.amount / 100);
+    const sep = await uc.create(ID.hr, '2026-09');
+    expect(rec(sep)).toEqual([]); // before its start month
+    const oct = await uc.create(ID.hr, '2026-10');
+    expect(rec(oct)).toEqual([2000]);
+    await uc.finalize(ID.hr, oct.id);
+    const nov = await uc.create(ID.hr, '2026-11');
+    expect(rec(nov)).toEqual([]); // paused
+    await uc.finalize(ID.hr, nov.id);
+    const dec = await uc.create(ID.hr, '2026-12');
+    expect(rec(dec)).toEqual([2000]);
+    expect(slip(dec, ID.gps).adjustments.find((a) => a.label === 'Advance recovery')!.note).toContain('₹1,000 left after this');
+    await uc.finalize(ID.hr, dec.id);
+    expect(rec(await uc.create(ID.hr, '2027-01'))).toEqual([1000]); // the rest
+  });
+
+  it('closed loans are not recovered', async () => {
+    const { uc } = setup('2026-12-05T06:00:00Z', { loans: [loan({ status: 'CLOSED' })] });
+    expect(slip(await uc.create(ID.hr, '2026-11'), ID.gps).adjustments).toEqual([]);
+  });
+});
+
+describe('income tax (TDS)', () => {
+  it('takes the projected year’s tax over the months left; contractual staff and small salaries pay none', async () => {
+    const { uc, revisions } = setup('2026-12-05T06:00:00Z');
+    revisions.length = 0;
+    revisions.push(rev('BIG', ID.gps, '2026-04-01', 2_100_000)); // ₹1.75 lakh a month
+    const nov = await uc.create(ID.hr, '2026-11');
+    const ravi = slip(nov, ID.gps);
+    const tds = ravi.adjustments.find((a) => a.label === 'Income tax (TDS)')!;
+    expect(tds.amount).toBeGreaterThan(0);
+    expect(tds.note).toContain('over 5 months');
+    expect(ravi.warnings.map((w) => w.code)).toContain('NO_PAN');
+    expect(slip(nov, ID.bio2).adjustments).toEqual([]); // contractual, by the day
+    expect(slip(nov, ID.bio).adjustments).toEqual([]); // ₹25,000 a month: under the rebate
+  });
+
+  it('a bonus raises this month’s TDS, removing it brings it back', async () => {
+    const { uc, revisions } = setup('2026-12-05T06:00:00Z');
+    revisions.length = 0;
+    revisions.push(rev('BIG', ID.gps, '2026-04-01', 2_100_000));
+    const nov = await uc.create(ID.hr, '2026-11');
+    const tdsOf = (d: Awaited<ReturnType<PayrollUseCases['detail']>>) => slip(d, ID.gps).adjustments.find((a) => a.label === 'Income tax (TDS)')!.amount;
+    const before = tdsOf(nov);
+    const withBonus = await uc.addAdjustment(ID.hr, nov.id, ID.gps, { label: 'Bonus', kind: 'EARNING', amount: 100000, note: null });
+    expect(tdsOf(withBonus)).toBeGreaterThan(before);
+    const bonus = slip(withBonus, ID.gps).adjustments.find((a) => a.label === 'Bonus')!;
+    expect(tdsOf(await uc.removeAdjustment(ID.hr, nov.id, ID.gps, bonus.id))).toBe(before);
   });
 });

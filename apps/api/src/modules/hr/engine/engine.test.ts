@@ -190,3 +190,18 @@ describe('professional tax', () => {
     expect(checkPtSlabs([{ from: 1, to: 10, amount: 1 }, { from: 12, to: null, amount: 2 }])).toContain('must start at ₹11');
   });
 });
+
+describe('labour welfare fund', () => {
+  const lwf: ComponentDef[] = [
+    { code: 'BASIC', name: 'Basic', kind: 'EARNING', calc: { type: 'BALANCE' } },
+    { code: 'LWF', name: 'LWF', kind: 'DEDUCTION', calc: { type: 'STATUTORY', handler: 'LWF' } },
+    { code: 'LWF_ER', name: 'LWF employer', kind: 'EMPLOYER_CONTRIBUTION', calc: { type: 'STATUTORY', handler: 'LWF_EMPLOYER' }, inCtc: false },
+  ];
+  const run = (state: string | undefined, month: number) =>
+    computeStructure({ ctcAnnual: 240000, components: lwf, statutory: IN, context: { state, month } }).lines.map((l) => [l.code, l.monthly / 100]);
+  it('only in its months, only where the state has it', () => {
+    expect(run('WB', 6)).toEqual([['BASIC', 20000], ['LWF', 3], ['LWF_ER', 15]]);
+    expect(run('WB', 7)).toEqual([['BASIC', 20000], ['LWF', 0], ['LWF_ER', 0]]);
+    expect(run('MH', 6)).toEqual([['BASIC', 20000], ['LWF', 0], ['LWF_ER', 0]]);
+  });
+});

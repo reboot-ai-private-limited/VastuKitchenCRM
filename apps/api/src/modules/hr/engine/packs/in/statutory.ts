@@ -21,6 +21,8 @@ export const INDIA_STATUTORY_DEFAULTS: IndiaStatutoryConfig = {
     },
   },
   minWageShare: 0.5,
+  // West Bengal: ₹3 from the employee and ₹15 from the employer, in June and December.
+  lwf: { WB: { employee: 3, employer: 15, months: [6, 12] } },
 };
 
 /** Values a statutory handler can read. All rupees a month. */
@@ -96,6 +98,14 @@ export function runStatutory(
       const rate = handler === 'ESI' ? cfg.esi.employeeRate : cfg.esi.employerRate;
       // ESIC rounds contributions up to the next rupee.
       return { amount: Math.ceil(inp.gross * rate), explain: `${pct(rate)} of gross ${inr(inp.gross)}, rounded up` };
+    }
+    case 'LWF':
+    case 'LWF_EMPLOYER': {
+      const rule = inp.state ? cfg.lwf?.[inp.state] : undefined;
+      if (!rule) return { amount: 0, explain: inp.state ? `No Labour Welfare Fund set for ${inp.state}` : 'No work state: no Labour Welfare Fund' };
+      if (!inp.month || !rule.months.includes(inp.month)) return { amount: 0, explain: `Labour Welfare Fund is taken in months ${rule.months.join(', ')} only` };
+      const amount = handler === 'LWF' ? rule.employee : rule.employer;
+      return { amount, explain: `Labour Welfare Fund (${inp.state}), ${handler === 'LWF' ? 'employee' : 'employer'} share` };
     }
     case 'PTAX': {
       const rule = (inp.state && cfg.pt[inp.state]) || cfg.pt['DEFAULT'];

@@ -35,6 +35,7 @@ export * from './hrAttendance.js';
 export * from './hrLeave.js';
 export * from './hrPayroll.js';
 export * from './hrLifecycle.js';
+export * from './hrLoan.js';
 export * from './dashboard.js';
 export * from './stocks.js';
 export * from './operations.js';

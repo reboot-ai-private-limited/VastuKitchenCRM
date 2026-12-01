@@ -118,7 +118,7 @@ export const reopenPayrollBodySchema = z.object({ reason: z.string().trim().min(
 export const markPaidBodySchema = z.object({ paidOn: ymd, reference: z.string().trim().max(80).nullable().default(null) });
 export type MarkPaidBodyDto = z.input<typeof markPaidBodySchema>;
 
-export const PAYROLL_EXPORTS = ['register', 'bank', 'ecr', 'esi', 'pt'] as const;
+export const PAYROLL_EXPORTS = ['register', 'bank', 'ecr', 'esi', 'pt', 'tds'] as const;
 export const payrollExportParamsSchema = z.object({ id: objectId, kind: z.enum(PAYROLL_EXPORTS) });
 
 export const myPayslipParamsSchema = z.object({ id: objectId });

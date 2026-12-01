@@ -101,7 +101,7 @@ describe('HR policies', () => {
   it('lists every type at its default before anything is saved', async () => {
     const { list } = setup();
     const all = await list.execute();
-    expect(all.map((p) => p.type)).toEqual(['statutory.in', 'probation', 'payCycle', 'weeklyOff', 'attendance', 'leaveYear']);
+    expect(all.map((p) => p.type)).toEqual(['statutory.in', 'probation', 'payCycle', 'weeklyOff', 'attendance', 'leaveYear', 'incomeTax']);
     expect(all.every((p) => p.isDefault && p.currentVersion === null && p.versions.length === 0)).toBe(true);
   });
 

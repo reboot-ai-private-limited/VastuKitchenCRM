@@ -64,6 +64,9 @@ import { addHrPayrollRoutes } from './interface/hrPayroll.route.js';
 import { addHrLifecycleRoutes } from './interface/hrLifecycle.route.js';
 import { LifecycleUseCases, SettlementCompletion } from './application/usecases/lifecycle.usecases.js';
 import { MongoLifecycleEventRepository } from './infrastructure/lifecycle.schema.js';
+import { MongoLoanRepository } from './infrastructure/loan.schema.js';
+import { LoanUseCases } from './application/usecases/loan.usecases.js';
+import { addHrLoanRoutes } from './interface/hrLoan.route.js';
 import { PayrollUseCases } from './application/usecases/payroll.usecases.js';
 import { MongoPayrollRepository } from './infrastructure/mongoPayroll.adapters.js';
 import type { PayrollLockPort } from './domain/ports.js';
@@ -152,6 +155,7 @@ export function buildHrContainer(deps: HrDeps): HrContainer {
   };
   const leaveLedger = new MongoLeaveLedgerRepository();
   const lifecycleEvents = new MongoLifecycleEventRepository();
+  const loanRepo = new MongoLoanRepository();
   const leave = new LeaveUseCases(
     new MongoLeaveTypeRepository(),
     leaveLedger,
@@ -191,7 +195,9 @@ export function buildHrContainer(deps: HrDeps): HrContainer {
           clock,
         ).completed(input),
     },
+    loanRepo,
   );
+  const loans = new LoanUseCases(loanRepo, payrollRepo, staff, people, audit, clock);
   const lifecycle = new LifecycleUseCases(profiles, lifecycleEvents, staff, policyReader, people, audit, clock, payroll);
   return {
     contract: {
@@ -284,6 +290,7 @@ export function buildHrContainer(deps: HrDeps): HrContainer {
       addHrLeaveRoutes(router, leave);
       addHrPayrollRoutes(router, payroll);
       addHrLifecycleRoutes(router, lifecycle, payroll);
+      addHrLoanRoutes(router, loans);
       return router;
     },
     buildTargetsRouter: () =>

@@ -15,7 +15,7 @@ import type {
   SalaryRow,
   SalesTarget,
 } from './hr.entity.js';
-import type { ComponentCalc, ComponentDef, LeaveEntry, LeaveTypeRules, PayslipLine, PayslipTotals, StructureResult } from '../engine/index.js';
+import type { ComponentCalc, ComponentDef, IncomeTaxConfig, LeaveEntry, LeaveTypeRules, PayslipLine, PayslipTotals, StructureResult } from '../engine/index.js';
 
 export interface AttendanceRepositoryPort {
   /** Idempotent: when the day already has an in-time, returns it untouched. */
@@ -384,6 +384,8 @@ export type AdjustmentSource =
   | { type: 'EXIT_ENCASH'; typeCode: string; days: number }
   | { type: 'GRATUITY' }
   | { type: 'NOTICE' }
+  | { type: 'LOAN'; loanId: string }
+  | { type: 'TDS' }
   | null;
 
 export interface PayslipAdjustment {
@@ -434,6 +436,8 @@ export interface Payslip {
   bank: { accountName: string | null; accountNumber: string | null; ifsc: string | null };
   ids: { uan: string | null; esiNumber: string | null; pan: string | null };
   workState: string | null;
+  /** For TDS: the financial year so far and the tax rules (salaried staff only). */
+  taxBasis?: { paidSoFar: number; tdsSoFar: number; monthlyGross: number; final: boolean; cfg: IncomeTaxConfig & { enabled: boolean } } | null | undefined;
 }
 
 export interface PayrollRepositoryPort {
@@ -486,4 +490,29 @@ export interface SettlementHooks {
   exitBalances(userId: string): Promise<Array<{ typeCode: string; name: string; days: number }>>;
   /** After the settlement is finalized: leave paid out, marked exited, login off. */
   completed(input: { userId: string; runId: string; lastWorkingDay: string; actorId: string; encashed: Array<{ typeCode: string; days: number }> }): Promise<void>;
+}
+
+// ---- loans and advances (Phase 6) ----
+
+export interface Loan {
+  id: string;
+  userId: string;
+  kind: 'ADVANCE' | 'LOAN';
+  amount: number;
+  issuedOn: string;
+  monthlyRecovery: number;
+  startMonth: string;
+  skipMonths: string[];
+  note: string | null;
+  status: 'ACTIVE' | 'CLOSED';
+  closedNote: string | null;
+  createdById: string | null;
+  createdAt: Date;
+}
+
+export interface LoanRepositoryPort {
+  list(filter: { userId?: string | undefined; status?: Loan['status'] | undefined }): Promise<Loan[]>;
+  find(id: string): Promise<Loan | null>;
+  create(l: Omit<Loan, 'id'>): Promise<Loan>;
+  update(id: string, patch: Partial<Omit<Loan, 'id' | 'userId'>>): Promise<Loan | null>;
 }

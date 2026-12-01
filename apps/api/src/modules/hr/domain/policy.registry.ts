@@ -1,6 +1,6 @@
 import type { HrPolicyPayload, HrPolicyType } from '@vastu/contracts';
 import { parseWeeklyOff } from '@/shared/time/weeklyOff.js';
-import { checkPtSlabs, DEFAULT_ATTENDANCE_RULES, INDIA_STATUTORY_DEFAULTS } from '../engine/index.js';
+import { checkPtSlabs, DEFAULT_ATTENDANCE_RULES, INCOME_TAX_DEFAULTS, INDIA_STATUTORY_DEFAULTS } from '../engine/index.js';
 
 /**
  * Every HR policy type: its words, its default and its extra rules beyond the Zod shape.
@@ -70,6 +70,18 @@ export const HR_POLICIES: HrPolicyRegistry = {
     default: DEFAULT_ATTENDANCE_RULES,
     check: (p) =>
       p.fullDayHours > 0 && p.halfDayHours > p.fullDayHours ? 'Hours for a half day cannot be more than for a full day' : null,
+  },
+  incomeTax: {
+    label: 'Income tax (TDS on salary)',
+    description:
+      'New-regime slabs, standard deduction, the rebate limit and cess. Each month payroll takes the year’s projected tax, less what was already taken, spread over the months left in the financial year. Salaried staff only.',
+    highImpact: true,
+    default: { enabled: true, ...INCOME_TAX_DEFAULTS },
+    check: (p) => {
+      if (p.slabs[0]?.from !== 0) return 'The first slab starts at ₹0';
+      for (let i = 1; i < p.slabs.length; i++) if (p.slabs[i]!.from <= p.slabs[i - 1]!.from) return 'Each slab starts above the one before';
+      return null;
+    },
   },
   leaveYear: {
     label: 'Leave year',

@@ -5,12 +5,15 @@ import {
   applyOverrides,
   dailyPay,
   esiApplies,
+  financialYear,
   gratuity,
+  monthlyTds,
   noticeShortfall,
   prorateSalary,
   prorationFactor,
   StructureError,
   type ComponentDef,
+  type IncomeTaxConfig,
   type IndiaStatutoryConfig,
   type PayslipLine,
   type ProrationBasis,
@@ -20,6 +23,7 @@ import type {
   EmployeeProfileRepositoryPort,
   HrAuditPort,
   LeaveLedgerRepositoryPort,
+  LoanRepositoryPort,
   PayrollLockPort,
   PayrollRepositoryPort,
   PayrollRun,
@@ -56,6 +60,7 @@ const lastDay = (month: string) => {
   return `${month}-${String(new Date(Date.UTC(y, m, 0)).getUTCDate()).padStart(2, '0')}`;
 };
 const daysInMonth = (month: string) => Number(lastDay(month).slice(8));
+const nextMonth = (m: string) => (m.endsWith('-12') ? `${Number(m.slice(0, 4)) + 1}-01` : `${m.slice(0, 5)}${String(Number(m.slice(5)) + 1).padStart(2, '0')}`);
 const monthLabel = (month: string) =>
   new Intl.DateTimeFormat('en-GB', { month: 'short', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${month}-01T00:00:00Z`));
 const rupees = (paise: number) => `₹${(paise / 100).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
@@ -79,6 +84,7 @@ export class PayrollUseCases implements PayrollLockPort {
     /** The letterhead on payslips. */
     private readonly company: () => Promise<{ name: string; address: string } | null> = async () => null,
     private readonly settlement: SettlementHooks | null = null,
+    private readonly loans: LoanRepositoryPort | null = null,
   ) {}
 
   private today() {
@@ -258,6 +264,49 @@ export class PayrollUseCases implements PayrollLockPort {
       adjustments.push({ id: randomUUID(), label: `Leave paid out: ${-e.days} days ${e.typeCode}`, kind: 'EARNING', amount, note: `${-e.days} × wages ${rupees(wagesFull * 100)} ÷ 26`, auto: true, source: { type: 'ENCASH', key }, byId: null });
     }
 
+    // Loans and advances: the monthly recovery (everything left, in a final settlement).
+    for (const loan of this.loans ? await this.loans.list({ userId: person.id, status: 'ACTIVE' }) : []) {
+      if (!cutoff && (loan.startMonth > month || loan.skipMonths.includes(month))) continue;
+      const recovered = earlier.flatMap((p) => p.adjustments).filter((a) => a.source?.type === 'LOAN' && a.source.loanId === loan.id).reduce((s, a) => s + a.amount, 0);
+      const outstanding = Math.round(loan.amount * 100) - recovered;
+      if (outstanding <= 0) continue;
+      const take = cutoff ? outstanding : Math.min(Math.round(loan.monthlyRecovery * 100), outstanding);
+      adjustments.push({
+        id: randomUUID(),
+        label: loan.kind === 'ADVANCE' ? 'Advance recovery' : 'Loan recovery',
+        kind: 'DEDUCTION',
+        amount: take,
+        note: `${rupees(take)} of ${rupees(loan.amount * 100)}; ${rupees(outstanding - take)} left after this`,
+        auto: true,
+        source: { type: 'LOAN', loanId: loan.id },
+        byId: null,
+      });
+    }
+
+    // TDS basis: salaried staff on a CTC or a fixed salary.
+    let taxBasis: Payslip['taxBasis'] = null;
+    if (person.employmentType === 'SALARIED' && (payBasis === 'STRUCTURE' || payBasis === 'FIXED')) {
+      const cfg = (await this.policies.on('incomeTax', end, who)) as IncomeTaxConfig & { enabled: boolean };
+      const fy = financialYear(month);
+      const inYear = earlier.filter((p) => p.month >= fy.firstMonth && p.month < month);
+      // Months of this financial year paid outside this system (before payroll started here): the
+      // salary in force then, from the joining date on. TDS for them is unknown, so it is caught up.
+      let outside = 0;
+      for (let m = fy.firstMonth; m < month; m = nextMonth(m)) {
+        if (inYear.some((p) => p.month === m)) continue;
+        if (profile?.joiningDate && lastDay(m) < profile.joiningDate) continue;
+        const then = revisionOn(revs, lastDay(m));
+        outside += then ? then.breakdown.monthly.gross : person.fixedSalary * 100;
+      }
+      taxBasis = {
+        paidSoFar: (inYear.reduce((s, p) => s + taxableGross(p), 0) + outside) / 100,
+        tdsSoFar: inYear.flatMap((p) => p.adjustments).filter((a) => a.source?.type === 'TDS').reduce((s, a) => s + a.amount, 0) / 100,
+        monthlyGross: rev ? rev.breakdown.monthly.gross / 100 : person.fixedSalary,
+        final: !!cutoff,
+        cfg,
+      };
+    }
+
     if (!profile?.bankAccountNumber) warnings.push({ code: 'NO_BANK', message: 'No bank account in the HR profile.' });
     const payslip: Computed = {
       month,
@@ -281,8 +330,9 @@ export class PayrollUseCases implements PayrollLockPort {
       bank: { accountName: profile?.bankAccountName ?? null, accountNumber: profile?.bankAccountNumber ?? null, ifsc: profile?.bankIfsc ?? null },
       ids: { uan: profile?.uan ?? null, esiNumber: profile?.esiNumber ?? null, pan: profile?.pan ?? null },
       workState: profile?.workState ?? null,
+      taxBasis,
     };
-    return { payslip: withTotals(payslip) };
+    return { payslip: applyTds(payslip) };
   }
 
   /** Every payslip of a month; manual adjustments of `keep` are carried over. */
@@ -309,7 +359,7 @@ export class PayrollUseCases implements PayrollLockPort {
         continue;
       }
       const manual = keep.find((k) => k.userId === p.id)?.adjustments.filter((a) => !a.auto) ?? [];
-      payslips.push(withTotals({ ...out.payslip, adjustments: [...out.payslip.adjustments, ...manual] }));
+      payslips.push(applyTds({ ...out.payslip, adjustments: [...out.payslip.adjustments, ...manual] }));
     }
     const notes: string[] = [];
     if (month >= this.today().slice(0, 7)) notes.push('The month is not over yet: days from today on are counted as paid. Recalculate after the month ends.');
@@ -458,7 +508,7 @@ export class PayrollUseCases implements PayrollLockPort {
     const run = await this.draft(runId);
     const slip = await this.slipOf(runId, userId);
     const adj: PayslipAdjustment = { id: randomUUID(), label: body.label, kind: body.kind, amount: Math.round(body.amount * 100), note: body.note, auto: false, source: null, byId: actorId };
-    await this.repo.savePayslip(withTotals({ ...slip, adjustments: [...slip.adjustments, adj] }));
+    await this.repo.savePayslip(applyTds({ ...slip, adjustments: [...slip.adjustments, adj] }));
     await this.refreshTotals(run);
     await this.audit.record({ at: this.clock.now(), actorId, entity: 'payslip', entityId: slip.id, action: 'ADJUST', before: null, after: { label: adj.label, kind: adj.kind, amount: adj.amount }, note: body.note });
     return this.detail(runId);
@@ -470,7 +520,7 @@ export class PayrollUseCases implements PayrollLockPort {
     const adj = slip.adjustments.find((a) => a.id === adjustmentId);
     if (!adj) throw AppError.notFound('No such adjustment.');
     if (adj.auto) throw AppError.badRequest('Arrears and leave paid out come from the records; change those and recalculate.');
-    await this.repo.savePayslip(withTotals({ ...slip, adjustments: slip.adjustments.filter((a) => a.id !== adjustmentId) }));
+    await this.repo.savePayslip(applyTds({ ...slip, adjustments: slip.adjustments.filter((a) => a.id !== adjustmentId) }));
     await this.refreshTotals(run);
     await this.audit.record({ at: this.clock.now(), actorId, entity: 'payslip', entityId: slip.id, action: 'REMOVE_ADJUSTMENT', before: { label: adj.label, amount: adj.amount }, after: null, note: null });
     return this.detail(runId);
@@ -584,7 +634,7 @@ export class PayrollUseCases implements PayrollLockPort {
     else if (profile.noticeWaived) notes.push('Notice period waived.');
 
     const manual = keep[0]?.adjustments.filter((a) => !a.auto) ?? [];
-    const payslip = withTotals({ ...slip, adjustments: [...slip.adjustments, ...auto, ...manual] });
+    const payslip = applyTds({ ...slip, adjustments: [...slip.adjustments, ...auto, ...manual] });
     if (lwd > this.today()) notes.push(`The last working day (${lwd}) is still ahead: recalculate after it.`);
     return { payslips: [payslip], skipped: [], notes };
   }
@@ -644,7 +694,7 @@ export class PayrollUseCases implements PayrollLockPort {
 
   // ---- exports ----
 
-  async export(id: string, kind: 'register' | 'bank' | 'ecr' | 'esi' | 'pt'): Promise<{ filename: string; contentType: string; body: string }> {
+  async export(id: string, kind: 'register' | 'bank' | 'ecr' | 'esi' | 'pt' | 'tds'): Promise<{ filename: string; contentType: string; body: string }> {
     const run = await this.repo.findRun(id);
     if (!run) throw AppError.notFound('No such payroll run.');
     const slips = (await this.repo.payslips(id)).sort((a, b) => a.name.localeCompare(b.name));
@@ -683,6 +733,14 @@ export class PayrollUseCases implements PayrollLockPort {
           contentType: 'text/csv',
           body: csv([['IP number', 'Name', 'Days paid', 'Gross wages', 'Employee 0.75%', 'Employer 3.25%'], ...slips.filter((s) => s.statutory.esiEmployee > 0).map((s) => [s.ids.esiNumber ?? 'MISSING', s.name, s.days.paidDays, s.statutory.esiGross.toFixed(2), s.statutory.esiEmployee.toFixed(2), s.statutory.esiEmployer.toFixed(2)])]),
         };
+      case 'tds': {
+        const tds = (x: Payslip) => x.adjustments.filter((a) => a.source?.type === 'TDS').reduce((t, a) => t + a.amount, 0);
+        return {
+          filename: `${base}-tds.csv`,
+          contentType: 'text/csv',
+          body: csv([['PAN', 'Name', 'Taxable salary this month', 'TDS'], ...slips.filter((s) => tds(s) > 0).map((s) => [s.ids.pan ?? 'MISSING', s.name, r(taxableGross(s)), r(tds(s))])]),
+        };
+      }
       case 'pt':
         return {
           filename: `${base}-professional-tax.csv`,
@@ -691,6 +749,38 @@ export class PayrollUseCases implements PayrollLockPort {
         };
     }
   }
+}
+
+/** Salary that counts for income tax: earnings and extra pay, less gratuity and leave paid out on exit (exempt). */
+function taxableGross(p: Pick<Payslip, 'lines' | 'adjustments'>): number {
+  const lines = p.lines.filter((l) => l.kind === 'EARNING').reduce((s, l) => s + l.amount, 0);
+  const extra = p.adjustments
+    .filter((a) => a.kind === 'EARNING' && a.source?.type !== 'GRATUITY' && a.source?.type !== 'EXIT_ENCASH')
+    .reduce((s, a) => s + a.amount, 0);
+  return lines + extra;
+}
+
+/** Works TDS out again from the payslip as it stands now (lines and every other adjustment), then the totals. */
+function applyTds<T extends Pick<Payslip, 'month' | 'lines' | 'adjustments' | 'totals' | 'warnings' | 'taxBasis' | 'ids'>>(p: T): T {
+  const adjustments = p.adjustments.filter((a) => a.source?.type !== 'TDS');
+  const warnings = p.warnings.filter((w) => w.code !== 'NO_PAN');
+  const b = p.taxBasis;
+  if (b?.cfg.enabled) {
+    const r = monthlyTds({
+      month: p.month,
+      paidSoFar: b.paidSoFar,
+      tdsSoFar: b.tdsSoFar,
+      thisMonthGross: taxableGross({ lines: p.lines, adjustments }) / 100,
+      monthlyGross: b.monthlyGross,
+      cfg: b.cfg,
+      final: b.final,
+    });
+    if (r.tds > 0) {
+      adjustments.push({ id: randomUUID(), label: 'Income tax (TDS)', kind: 'DEDUCTION', amount: r.tds * 100, note: r.explain, auto: true, source: { type: 'TDS' }, byId: null });
+      if (!p.ids.pan) warnings.push({ code: 'NO_PAN', message: 'TDS is taken but there is no PAN in the HR profile (the law asks for 20% without one).' });
+    }
+  }
+  return withTotals({ ...p, adjustments, warnings });
 }
 
 /** Totals from the lines and adjustments (adjustments sit outside EPF, ESI and PT). */

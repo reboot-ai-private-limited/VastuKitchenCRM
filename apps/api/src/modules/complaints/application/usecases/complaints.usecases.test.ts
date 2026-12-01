@@ -493,4 +493,19 @@ describe('the complaint conversation', () => {
     const after = await w.deleteComment.execute(A.customer, id, mid);
     expect(after.comments).toHaveLength(0);
   });
+
+  it('signs comment photo uploads for viewers on open complaints, and rejects closed or unrelated callers', async () => {
+    const { w, id } = await inState('ASSIGNED');
+    await expect(w.signComment.execute(A.customer, id)).resolves.toMatchObject({
+      fields: { folder: expect.any(String) },
+    });
+    await expect(w.signComment.execute(A.tech, id)).resolves.toMatchObject({
+      fields: { folder: expect.any(String) },
+    });
+    await expect(w.signComment.execute(A.customer2, id)).rejects.toMatchObject({ statusCode: 404 });
+
+    await w.resolve.execute(A.tech, id, { note: 'done' });
+    await w.close.execute(A.admin, id, {});
+    await expect(w.signComment.execute(A.customer, id)).rejects.toMatchObject({ statusCode: 409 });
+  });
 });

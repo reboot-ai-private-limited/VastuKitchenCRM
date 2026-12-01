@@ -349,6 +349,9 @@ describe('deleting a post', () => {
     const p = await seedProject(w);
     const v = await post.execute(designer, p.id, body({ text: 'oops' }));
     await expect(del.execute(tech, p.id, v.post.id)).rejects.toMatchObject({ statusCode: 403 });
+    await expect(
+      del.execute({ id: 'designerLead', role: 'DESIGNER', isLead: true }, p.id, v.post.id),
+    ).rejects.toMatchObject({ statusCode: 403 });
     await del.execute(designer, p.id, v.post.id);
     expect((await list.execute(admin, p.id, q)).items).toHaveLength(0);
     await expect(del.execute(admin, p.id, v.post.id)).rejects.toMatchObject({ statusCode: 404 });
@@ -405,5 +408,15 @@ describe('photos on comments', () => {
       images: [photo(a.id, 'c1'), photo(a.id, 'c2')],
     });
     expect(w.sender.ofType('PROJECT_COMMENT')[0]?.alert.body).toBe('Mrs Rao: sent 2 photos');
+  });
+
+  it('rejects new comments once a project is closed', async () => {
+    const { w, post, comment } = setup();
+    const p = await seedProject(w);
+    const v = await post.execute(designer, p.id, body({ text: 'Render', visibility: 'CLIENT' }));
+    w.projects.rows[0]!.stage = 'CLOSED';
+    await expect(
+      comment.execute(cust1, p.id, v.post.id, { text: 'Late comment', images: [] }),
+    ).rejects.toMatchObject({ statusCode: 409 });
   });
 });

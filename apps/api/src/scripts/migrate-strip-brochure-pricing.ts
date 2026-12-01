@@ -35,8 +35,10 @@ async function main() {
   const priced = brochures.filter(
     (b) => (b.items?.length ?? 0) > 0 || (b.total ?? 0) > 0 || hasPriceBlocks(b.template?.pages),
   );
-  const tpl = await templates.find({}, { projection: { pages: 1, name: 1 } }).toArray();
-  const pricedTpl = tpl.filter((t) => hasPriceBlocks(t.pages));
+  const tpl = await templates
+    .find({}, { projection: { 'template.pages': 1, name: 1 } })
+    .toArray();
+  const pricedTpl = tpl.filter((t) => hasPriceBlocks(t.template?.pages));
 
   console.warn(
     `Database: ${mongoose.connection.name}\n` +
@@ -62,7 +64,10 @@ async function main() {
     );
   }
   for (const t of pricedTpl)
-    await templates.updateOne({ _id: t._id }, { $set: { pages: stripPages(t.pages) } });
+    await templates.updateOne(
+      { _id: t._id },
+      { $set: { 'template.pages': stripPages(t.template?.pages) } },
+    );
   console.warn(`\nDone: ${priced.length} brochures and ${pricedTpl.length} templates cleaned.`);
 }
 

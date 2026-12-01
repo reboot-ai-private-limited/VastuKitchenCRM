@@ -1,11 +1,14 @@
 import { Suspense } from 'react';
+import { SectionGate } from '@/components/common/section-gate';
 import { AttendanceView } from '@/components/hr/attendance-view';
 
-/** Every staff role may open this: Admin/HR get the board, everyone else their own month. The API is the gate. */
+/** Every staff role with attendance access may open this: board/range when EDIT, own month otherwise. */
 export default function AttendancePage() {
   return (
-    <Suspense>
-      <AttendanceView />
-    </Suspense>
+    <SectionGate section="attendance">
+      <Suspense>
+        <AttendanceView />
+      </Suspense>
+    </SectionGate>
   );
 }

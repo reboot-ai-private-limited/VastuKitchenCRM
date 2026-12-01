@@ -60,7 +60,25 @@ function resolveMonth(month: string | undefined, clock: BusinessClock): string {
   return month ?? clock.dateOf(clock.now()).slice(0, 7);
 }
 
-/** GPS check-in from the app: the server's clock decides the time, never the client's. */
+const MAX_FUTURE_SKEW_MS = 5 * 60_000;
+const MAX_OFFLINE_AGE_MS = 36 * 60 * 60_000;
+
+function resolvePunchTime(now: Date, capturedAt?: string): Date {
+  if (!capturedAt) return now;
+  const parsed = new Date(capturedAt);
+  if (Number.isNaN(parsed.getTime())) {
+    throw AppError.badRequest('Invalid capture timestamp.');
+  }
+  if (parsed.getTime() > now.getTime() + MAX_FUTURE_SKEW_MS) {
+    throw AppError.badRequest('Punch time cannot be in the future.');
+  }
+  if (parsed.getTime() < now.getTime() - MAX_OFFLINE_AGE_MS) {
+    throw AppError.badRequest('Offline punch is older than 36 hours.');
+  }
+  return parsed;
+}
+
+/** GPS check-in from the app; accepts offline `capturedAt` within [-36h, +5m] of server clock. */
 export class CheckInUseCase {
   constructor(
     private readonly staff: StaffDirectoryPort,
@@ -72,17 +90,23 @@ export class CheckInUseCase {
   async execute(actor: Viewer, input: CheckInBodyDto): Promise<AttendanceDayDto> {
     const me = await mustBeGpsStaff(this.staff, actor.id);
     const now = this.clock.now();
-    const date = this.clock.dateOf(now);
+    const punchAt = resolvePunchTime(now, input.capturedAt);
+    const date = this.clock.dateOf(punchAt);
     const { record } = await this.attendance.checkIn({
       userId: me.id,
       date,
-      inAt: now,
+      inAt: punchAt,
       outAt: null,
       method: 'GPS',
       inLocation: input.location ?? null,
       outLocation: null,
     });
-    return dayView(date, record, (await loadCalendars(this.settings)).of(me), date);
+    return dayView(
+      date,
+      record,
+      (await loadCalendars(this.settings)).of(me),
+      this.clock.dateOf(now),
+    );
   }
 }
 
@@ -97,10 +121,16 @@ export class CheckOutUseCase {
   async execute(actor: Viewer, input: CheckInBodyDto): Promise<AttendanceDayDto> {
     const me = await mustBeGpsStaff(this.staff, actor.id);
     const now = this.clock.now();
-    const date = this.clock.dateOf(now);
-    const record = await this.attendance.checkOut(me.id, date, now, input.location ?? null);
+    const punchAt = resolvePunchTime(now, input.capturedAt);
+    const date = this.clock.dateOf(punchAt);
+    const record = await this.attendance.checkOut(me.id, date, punchAt, input.location ?? null);
     if (!record) throw AppError.conflict('Check in first.');
-    return dayView(date, record, (await loadCalendars(this.settings)).of(me), date);
+    return dayView(
+      date,
+      record,
+      (await loadCalendars(this.settings)).of(me),
+      this.clock.dateOf(now),
+    );
   }
 }
 

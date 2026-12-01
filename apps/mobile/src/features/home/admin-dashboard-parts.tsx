@@ -15,19 +15,6 @@ import { colors, font, radius, space, tone } from '@/constants/theme';
 import { routeFor } from '@/features/alerts/route-for';
 import { formatINRShort, formatTime, timeAgo } from '@/lib/format';
 
-/**
- * PLACEHOLDER DATA, same as the website dashboard: there is no meetings model yet, so these are stable
- * made-up numbers (derived from the user id so they don't jump on refresh). Replace with real API fields.
- */
-const hash = (s: string): number => {
-  let h = 0;
-  for (const c of s) h = (h * 31 + c.charCodeAt(0)) >>> 0;
-  return h;
-};
-const dummyMeets = (userId: string, days: number): number =>
-  (hash(`m${userId}`) % 3) + Math.max(0, Math.round(days * 0.6));
-const DUMMY_MEETINGS_TODAY = { total: 4, done: 2 };
-
 type Staff = NonNullable<DashboardDto['staff']>;
 
 function Kpi({
@@ -60,17 +47,18 @@ function Kpi({
   );
 }
 
-/** The four headline tiles, in the same order as the website: new leads, meetings, follow-ups, staff present. */
+/** The four headline tiles, in the same order as the website: new leads, running projects, follow-ups, staff present. */
 export function KpiRow({ counters, staff }: { counters: DashboardCountersDto; staff: Staff | null }) {
   const router = useRouter();
-  const upcoming = DUMMY_MEETINGS_TODAY.total - DUMMY_MEETINGS_TODAY.done;
+  const runningProjects = counters.projects.design + counters.projects.site;
   return (
     <View style={styles.kpiGrid}>
       <Kpi label="New leads" value={counters.leads.newInRange} sub="In this period" onPress={() => router.push('/leads' as Href)} />
       <Kpi
-        label="Today's meetings"
-        value={DUMMY_MEETINGS_TODAY.total}
-        sub={`${DUMMY_MEETINGS_TODAY.done} done · ${upcoming} upcoming`}
+        label="Running projects"
+        value={runningProjects}
+        sub={`${counters.projects.design} design · ${counters.projects.site} site`}
+        onPress={() => router.push('/projects' as Href)}
       />
       <Kpi
         label="Pending follow-ups"
@@ -98,7 +86,7 @@ const COLS: { key: string; label: string; w: number; right?: boolean }[] = [
   { key: 'out', label: 'Check-out', w: 76, right: true },
   { key: 'calls', label: 'Calls', w: 72, right: true },
   { key: 'leads', label: 'Leads', w: 58, right: true },
-  { key: 'meets', label: 'Meets', w: 58, right: true },
+  { key: 'activity', label: 'Last seen', w: 76, right: true },
   { key: 'props', label: 'Proposals', w: 84, right: true },
   { key: 'target', label: 'Target (₹)', w: 164 },
 ];
@@ -233,7 +221,7 @@ export function TeamCard({
       num('out', clock(a?.outAt)),
       num('calls', act ? `${act.calls}${act.calls > 0 ? ` (${act.answeredCalls})` : ''}` : null),
       num('leads', act?.leadsHandled),
-      num('meets', act ? dummyMeets(p.userId, days) : null),
+      num('activity', clock(act?.lastAt)),
       num('props', act?.proposalsGenerated),
       <TargetCell key="target" target={p.target} />,
     ];

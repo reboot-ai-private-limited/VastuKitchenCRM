@@ -1,6 +1,7 @@
 import type React from 'react';
 import { useState } from 'react';
 import { FlatList, RefreshControl, StyleSheet, View } from 'react-native';
+import { Feather } from '@expo/vector-icons';
 import { Stack, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { NotificationDto, RoleName } from '@vastu/contracts';
@@ -112,6 +113,7 @@ function AlertRow({ n, role }: { n: NotificationDto; role?: RoleName }) {
 
 export function AlertsScreen({ standalone = false }: { standalone?: boolean }) {
   const insets = useSafeAreaInsets();
+  const router = useRouter();
   const { user } = useSession();
   const [view, setView] = useState<'all' | 'read' | 'unread'>('all');
   const q = useNotifications(view);
@@ -170,6 +172,17 @@ export function AlertsScreen({ standalone = false }: { standalone?: boolean }) {
       {standalone ? <Stack.Screen options={{ headerShown: false }} /> : null}
       <View style={[styles.stickyHeader, { paddingTop: insets.top + space[4] }]}>
         <View style={styles.headerRow}>
+          {standalone && router.canGoBack() ? (
+            <PressableScale
+              onPress={() => router.back()}
+              accessibilityRole="button"
+              accessibilityLabel="Go back"
+              hitSlop={8}
+              style={styles.headerLeft}
+            >
+              <Feather name="arrow-left" size={20} color={colors.inkDeep} />
+            </PressableScale>
+          ) : null}
           <Text variant="title" color={colors.inkDeep} style={styles.heading}>
             {standalone ? 'Notifications' : 'Alerts'}
           </Text>
@@ -259,6 +272,13 @@ const styles = StyleSheet.create({
   },
   heading: {
     textAlign: 'center',
+  },
+  headerLeft: {
+    position: 'absolute',
+    left: 0,
+    minWidth: hit,
+    minHeight: 32,
+    justifyContent: 'center',
   },
   headerRight: {
     position: 'absolute',

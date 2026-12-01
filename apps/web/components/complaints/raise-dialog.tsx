@@ -143,6 +143,7 @@ export function RaiseDialog({
             items={up.items}
             problem={up.problem}
             max={MAX_COMPLAINT_IMAGES}
+            disabled={!projectId}
             onAdd={up.add}
             onRemove={up.remove}
             onRetry={up.retry}

@@ -2,6 +2,7 @@
 
 import { useSearchParams } from 'next/navigation';
 import { useMemo } from 'react';
+import { useMyPermissions } from '@/lib/api/access';
 import { useAuth } from '@/lib/auth';
 import { businessDate } from '@/lib/format';
 import {
@@ -24,8 +25,11 @@ import { AttendanceMonth } from './attendance-month';
  */
 export function AttendanceView() {
   const { user } = useAuth();
+  const perms = useMyPermissions();
   const params = useSearchParams();
-  const admin = user?.role === 'ADMIN' || user?.role === 'HR';
+  const admin =
+    user?.role === 'ADMIN' ||
+    (perms.data ? perms.data.attendance.level === 'EDIT' : user?.role === 'HR');
   const view = useMemo(() => {
     const m = params.get('month');
     const month = isMonth(m) && !isFutureMonth(m) ? m : currentMonth();

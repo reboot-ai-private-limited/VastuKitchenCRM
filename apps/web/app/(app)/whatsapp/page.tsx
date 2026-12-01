@@ -1,7 +1,7 @@
 import { SectionGate } from '@/components/common/section-gate';
 import { WhatsappView } from '@/components/whatsapp/whatsapp-view';
 
-/** DEMO: simulated WhatsApp chat. See lib/whatsapp-demo.ts. */
+/** WhatsApp inbox backed by /api/whatsapp. */
 export default function WhatsappPage() {
   return (
     <SectionGate section="whatsapp">

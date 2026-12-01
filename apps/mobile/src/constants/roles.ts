@@ -184,6 +184,21 @@ export function moreGroupsForUser(user: UserDto | null): MoreGroup[] {
     case 'OFFICE':
       work.push(ITEM_CATALOG.projects, ITEM_CATALOG.todos, ITEM_CATALOG.complaints);
       break;
+    case 'ESTIMATION':
+      work.push(
+        ITEM_CATALOG.projects,
+        ITEM_CATALOG.leads,
+        ITEM_CATALOG.todos,
+        ITEM_CATALOG.complaints,
+      );
+      break;
+    case 'PRODUCTION':
+    case 'FACTORY':
+    case 'DISPATCH':
+    case 'ACCOUNTS':
+    case 'INSTALLATION':
+      work.push(ITEM_CATALOG.projects, ITEM_CATALOG.todos, ITEM_CATALOG.complaints);
+      break;
   }
 
   if (hasAttendance) {

@@ -1,5 +1,5 @@
 import type { HydratedDocument } from 'mongoose';
-import type { NewOtpChallenge, OtpChallenge } from '../domain/otp.entity.js';
+import { OTP_MAX_ATTEMPTS, type NewOtpChallenge, type OtpChallenge } from '../domain/otp.entity.js';
 import type { OtpRepositoryPort } from '../domain/otp.repository.port.js';
 import { OtpChallengeModel, type OtpChallengeDoc } from './otp.schema.js';
 
@@ -47,7 +47,7 @@ export class MongoOtpRepository implements OtpRepositoryPort {
 
   async consume(id: string, now: Date): Promise<boolean> {
     const doc = await OtpChallengeModel.findOneAndUpdate(
-      { _id: id, usedAt: null, expiresAt: { $gt: now } },
+      { _id: id, usedAt: null, expiresAt: { $gt: now }, attempts: { $lt: OTP_MAX_ATTEMPTS } },
       { $set: { usedAt: now } },
     );
     return doc !== null;

@@ -1,42 +1,117 @@
 'use client';
 
 import { SendHorizontal } from 'lucide-react';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 
-/** Enter sends, Shift+Enter adds a line. */
-export function Composer({ onSend }: { onSend: (text: string) => void }) {
+export interface ComposerSendOutcome {
+  clearDraft: boolean;
+  error?: string | null;
+  notice?: string | null;
+}
+
+function makeRequestId(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  return `req-${Date.now()}-${Math.random().toString(36).slice(2, 12)}`;
+}
+
+/**
+ * Enter sends, Shift+Enter adds a line.
+ * Keeps a stable `clientRequestId` across accidental double-clicks; preserves the draft on a
+ * confirmed failure so staff can retry, and clears it on accepted/deduplicated/uncertain outcomes.
+ */
+export function Composer({
+  onSend,
+  disabled = false,
+  placeholder = 'Type a message',
+}: {
+  onSend: (text: string, clientRequestId: string) => Promise<ComposerSendOutcome>;
+  disabled?: boolean;
+  placeholder?: string;
+}) {
   const [text, setText] = useState('');
-  const submit = () => {
-    if (!text.trim()) return;
-    onSend(text);
-    setText('');
+  const [sending, setSending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const requestIdRef = useRef<string>(makeRequestId());
+  const inFlightRef = useRef(false);
+
+  const submit = async () => {
+    const trimmed = text.trim();
+    if (disabled || !trimmed || inFlightRef.current) return;
+
+    inFlightRef.current = true;
+    setSending(true);
+    setError(null);
+    setNotice(null);
+    const reqId = requestIdRef.current;
+
+    try {
+      const outcome = await onSend(trimmed, reqId);
+      if (outcome.clearDraft) {
+        setText('');
+        requestIdRef.current = makeRequestId();
+      } else {
+        // Confirmed failure: preserve draft text and mint a fresh request ID for the explicit retry.
+        requestIdRef.current = makeRequestId();
+      }
+      if (outcome.error) setError(outcome.error);
+      if (outcome.notice) setNotice(outcome.notice);
+    } finally {
+      inFlightRef.current = false;
+      setSending(false);
+    }
   };
+
   return (
-    <form
-      className="bg-muted/60 flex items-end gap-2 border-t p-2"
-      onSubmit={(e) => {
-        e.preventDefault();
-        submit();
-      }}
-    >
-      <textarea
-        value={text}
-        onChange={(e) => setText(e.target.value)}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter' && !e.shiftKey) {
-            e.preventDefault();
-            submit();
-          }
+    <div className="bg-background border-t">
+      {error && (
+        <p role="alert" className="text-destructive px-4 pt-2 text-xs">
+          {error}
+        </p>
+      )}
+      {notice && (
+        <p role="status" className="px-4 pt-2 text-xs text-amber-700">
+          {notice}
+        </p>
+      )}
+      <form
+        className="flex items-end gap-2 p-3 sm:px-5"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void submit();
         }}
-        rows={1}
-        placeholder="Type a message"
-        aria-label="Message"
-        className="bg-background max-h-32 min-h-10 flex-1 resize-none rounded-lg border px-3 py-2 text-sm outline-none focus-visible:ring-2"
-      />
-      <Button type="submit" size="icon" aria-label="Send" disabled={!text.trim()}>
-        <SendHorizontal />
-      </Button>
-    </form>
+      >
+        <textarea
+          value={text}
+          onChange={(e) => {
+            setText(e.target.value);
+            if (error) setError(null);
+          }}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+              e.preventDefault();
+              void submit();
+            }
+          }}
+          rows={1}
+          disabled={disabled || sending}
+          placeholder={placeholder}
+          aria-label="Message"
+          className="bg-background field-sizing-content max-h-32 min-h-11 min-w-0 flex-1 resize-none rounded-lg border px-3 py-2 text-sm outline-none focus-visible:ring-2 disabled:cursor-not-allowed disabled:opacity-60"
+        />
+        <Button
+          type="submit"
+          size="icon"
+          className="size-11 shrink-0"
+          aria-label="Send"
+          disabled={disabled || sending || !text.trim()}
+        >
+          <SendHorizontal />
+        </Button>
+      </form>
+    </div>
   );
 }

@@ -36,12 +36,12 @@
 const MODULE_TIERS = [
   ['health', 'config', 'settings'], //    Tier 0 — no dependencies (settings: Admin-editable values)
   ['identity'], //                        Tier 1 — users, roles, auth, customer magic link
-  ['notifications'], //                   Tier 2 — in-app notifications / push
-  ['leads', 'hr', 'stocks'], //                     Tier 3 — leads + calls + visits; employees, attendance, salary
+  ['notifications', 'access'], //         Tier 2 — in-app notifications / push; permissions matrix
+  ['leads', 'hr', 'stocks'], //           Tier 3 — leads + calls + visits; employees, attendance, salary
   ['proposals'], //                       Tier 4 — reads leads
-  ['projects'], //                       Tier 5 — projects, feed, timeline
-  ['todos', 'docs', 'complaints'], //   Tier 6 — to-dos, docs (read projects); complaints (reads projects, identity)
-  ['reminders', 'dashboard'], //           Tier 7 — cron rules (read leads, proposals, to-dos); read-only aggregates; top of the graph
+  ['projects'], //                        Tier 5 — projects, feed, timeline
+  ['todos', 'docs', 'complaints', 'customers', 'operations', 'whatsapp'], // Tier 6 — project modules, customers, ops, whatsapp inbox
+  ['reminders', 'dashboard'], //          Tier 7 — cron rules; read-only aggregates; top of the graph
 ];
 
 const layeringRules = MODULE_TIERS.map((tier, index) => {

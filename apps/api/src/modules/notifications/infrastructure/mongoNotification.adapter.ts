@@ -20,6 +20,7 @@ const toEntity = (doc: HydratedDocument<NotificationDoc>): Notification => ({
         id: doc.ref.id,
         ...(doc.ref.postId ? { postId: doc.ref.postId } : {}),
         ...(doc.ref.projectId ? { projectId: doc.ref.projectId } : {}),
+        ...(doc.ref.fileId ? { fileId: doc.ref.fileId } : {}),
       }
     : null,
   dedupeKey: doc.dedupeKey,

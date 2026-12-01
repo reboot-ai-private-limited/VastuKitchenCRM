@@ -13,7 +13,7 @@ export type PreviewData = {
   customerPhone?: string | null;
   city?: string | null;
   siteAddress?: string | null;
-  items: Array<{ title: string; description?: string | null; quantity: number; unitPrice: number }>;
+  items: { title: string; description?: string | null; quantity: number; unitPrice: number }[];
   discount: number;
   notes?: string | null;
   terms?: string | null;

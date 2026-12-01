@@ -11,7 +11,6 @@ import {
   importLeadsBodySchema,
   importResultSchema,
   leadActivitySchema,
-  leadDesignSchema,
   leadIdParamsSchema,
   leadPageSchema,
   leadSchema,

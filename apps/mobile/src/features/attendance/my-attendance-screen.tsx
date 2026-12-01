@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Linking, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
-import { Stack, useLocalSearchParams } from 'expo-router';
+import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { AttendanceDayDto } from '@vastu/contracts';
 import { Badge } from '@/components/ui/badge';
@@ -327,6 +327,7 @@ function MonthBody({
 
 export function MyAttendanceScreen() {
   const insets = useSafeAreaInsets();
+  const router = useRouter();
   const current = businessMonth();
   const [month, setMonth] = useState(current);
   const q = useMyAttendanceMonth(month, true);
@@ -350,9 +351,22 @@ export function MyAttendanceScreen() {
           />
         }
       >
-        <Text variant="title" color={colors.inkDeep} style={{ textAlign: 'center' }}>
-          My attendance
-        </Text>
+        <View style={{ justifyContent: 'center', alignItems: 'center', minHeight: 32 }}>
+          {router.canGoBack() ? (
+            <PressableScale
+              onPress={() => router.back()}
+              accessibilityRole="button"
+              accessibilityLabel="Go back"
+              hitSlop={8}
+              style={{ position: 'absolute', left: 0, minWidth: hit, minHeight: 32, justifyContent: 'center' }}
+            >
+              <Feather name="arrow-left" size={20} color={colors.inkDeep} />
+            </PressableScale>
+          ) : null}
+          <Text variant="title" color={colors.inkDeep} style={{ textAlign: 'center' }}>
+            My attendance
+          </Text>
+        </View>
         <MonthBody
           month={month}
           onPrev={() => setMonth((m) => addMonths(m, -1))}

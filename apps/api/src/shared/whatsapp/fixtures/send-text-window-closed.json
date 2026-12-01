@@ -1,0 +1,7 @@
+{
+  "error": {
+    "code": "SERVICE_WINDOW_CLOSED",
+    "message": "A text message requires the contact to have messaged within the last 24 hours.",
+    "request_id": "req_00000000-0000-4000-8000-000000000001"
+  }
+}

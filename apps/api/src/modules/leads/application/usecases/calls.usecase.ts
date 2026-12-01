@@ -1,5 +1,6 @@
 import type { CallStatsQueryDto, RecordCallBodyDto } from '@vastu/contracts';
 import { AppError } from '@/shared/errors/AppError.js';
+import { createBusinessClock, type BusinessClock } from '@/shared/time/businessClock.js';
 import type { CallRecord, CallStat } from '../../domain/call.entity.js';
 import type { CallRepositoryPort } from '../../domain/call.repository.port.js';
 import type { LeadActivityRepositoryPort } from '../../domain/leadActivity.repository.port.js';
@@ -110,12 +111,12 @@ export class GetCallStatsUseCase {
     private readonly calls: CallRepositoryPort,
     private readonly directory: UserDirectoryPort,
     private readonly now: () => Date = () => new Date(),
+    private readonly clock: BusinessClock = createBusinessClock('Asia/Kolkata'),
   ) {}
 
   async execute(query: CallStatsQueryDto): Promise<CallStatView[]> {
-    // Default window: today (server local time) up to the next midnight.
-    const startOfToday = new Date(this.now());
-    startOfToday.setHours(0, 0, 0, 0);
+    // Default window: today in business timezone (Asia/Kolkata) up to next midnight.
+    const startOfToday = this.clock.at(this.clock.dateOf(this.now()), '00:00');
     const from = query.from ?? startOfToday;
     const to = query.to ?? new Date(from.getTime() + 86_400_000);
     if (to <= from) throw AppError.badRequest('`to` must be after `from`.');

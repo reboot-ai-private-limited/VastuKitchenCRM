@@ -15,8 +15,20 @@ import { buildTodosContainer } from '@/modules/todos/todos.container.js';
 import { buildAccessContainer } from '@/modules/access/access.container.js';
 import { buildOperationsContainer } from '@/modules/operations/operations.container.js';
 import { buildRemindersContainer } from '@/modules/reminders/reminders.container.js';
+import { buildWhatsappContainer } from '@/modules/whatsapp/whatsapp.container.js';
+import { ComplaintModel } from '@/modules/complaints/infrastructure/complaint.schemas.js';
+import { DocFileModel } from '@/modules/docs/infrastructure/doc.schemas.js';
+import { LeadDesignModel } from '@/modules/leads/infrastructure/leadDesign.schema.js';
+import { LeadVisitModel } from '@/modules/leads/infrastructure/leadVisit.schema.js';
+import { OpsModel } from '@/modules/operations/infrastructure/ops.schema.js';
+import { ProjectCommentModel } from '@/modules/projects/infrastructure/projectComment.schema.js';
+import { ProjectPostModel } from '@/modules/projects/infrastructure/projectPost.schema.js';
+import { ProposalModel } from '@/modules/proposals/infrastructure/proposal.schema.js';
+import { TodoCommentModel, TodoModel } from '@/modules/todos/infrastructure/todo.schemas.js';
+import { can } from '@/shared/access/permissions.js';
 import { createEventBus, type EventBus } from '@/shared/events/appEvents.js';
 import { createStorage } from '@/shared/storage/createStorage.js';
+import type { UploadRelayDeps } from '@/shared/storage/uploadRelay.route.js';
 
 /** Top-level composition root. Add each new module's container here and in `AppContainers`. */
 export interface AppContainers {
@@ -37,6 +49,8 @@ export interface AppContainers {
   operations: ReturnType<typeof buildOperationsContainer>;
   access: ReturnType<typeof buildAccessContainer>;
   reminders: ReturnType<typeof buildRemindersContainer>;
+  whatsapp: ReturnType<typeof buildWhatsappContainer>;
+  uploadRelay: UploadRelayDeps;
   /** In-process bus; modules above subscribe to what modules below announce. */
   events: EventBus;
 }
@@ -123,6 +137,63 @@ export function buildContainers(): AppContainers {
     settings: settings.contract,
   });
 
+  const uploadRelay: UploadRelayDeps = {
+    async isInUse(publicId) {
+      const inImages = { 'images.publicId': publicId };
+      const hits = await Promise.all([
+        ProjectPostModel.exists(inImages),
+        ProjectCommentModel.exists(inImages),
+        TodoModel.exists(inImages),
+        TodoCommentModel.exists(inImages),
+        ComplaintModel.exists({
+          $or: [
+            inImages,
+            { 'resolutionImages.publicId': publicId },
+            { 'comments.images.publicId': publicId },
+          ],
+        }),
+        DocFileModel.exists({ publicId }),
+        LeadVisitModel.exists({ 'media.publicId': publicId }),
+        LeadDesignModel.exists({ 'media.publicId': publicId }),
+        OpsModel.exists({
+          $or: [
+            { 'stages.items.files.publicId': publicId },
+            { 'requirements.media.publicId': publicId },
+          ],
+        }),
+        ProposalModel.exists({ 'files.publicId': publicId }),
+      ]);
+      return hits.some(Boolean);
+    },
+    async canDelete(actor, publicId) {
+      if (actor.role === 'ADMIN') return true;
+      const prefix = `${storage.rootFolder}/`;
+      const rel = publicId.startsWith(prefix) ? publicId.slice(prefix.length) : '';
+      const proj = rel.match(/^projects\/([a-f0-9]{24})\//);
+      if (proj?.[1]) {
+        try {
+          await projects.contract.getProjectAccess(actor, proj[1]);
+          return true;
+        } catch {
+          return false;
+        }
+      }
+      const lead = rel.match(/^leads\/([a-f0-9]{24})\//);
+      if (lead?.[1]) {
+        try {
+          await leads.contract.getLeadForProposal(actor, lead[1]);
+          return true;
+        } catch {
+          return false;
+        }
+      }
+      if (rel.startsWith('proposals/')) {
+        return actor.role !== 'CUSTOMER' && can(actor.role, 'proposals', 'EDIT');
+      }
+      return false;
+    },
+  };
+
   return {
     health: buildHealthContainer(),
     settings,
@@ -141,6 +212,8 @@ export function buildContainers(): AppContainers {
     operations,
     access: buildAccessContainer({ identity: identity.contract }),
     reminders,
+    whatsapp: buildWhatsappContainer({ leads: leads.contract }),
+    uploadRelay,
     events,
   };
 }

@@ -347,6 +347,24 @@ describe('ListProposalsUseCase', () => {
     ).rejects.toMatchObject({ statusCode: 404 });
     expect((await list.execute(admin, { page: 1, pageSize: 20 })).total).toBe(2);
   });
+
+  it('forwards the kind filter (FILES vs BROCHURE)', async () => {
+    const { create, list } = setup();
+    await create.execute(sales1, body({ kind: 'BROCHURE' }));
+    await create.execute(sales1, {
+      leadId: 'lead1',
+      kind: 'FILES',
+      items: [],
+      discount: 0,
+      quotedAmount: 300000,
+    });
+    const filesOnly = await list.execute(sales1, { page: 1, pageSize: 20, kind: 'FILES' });
+    expect(filesOnly.total).toBe(1);
+    expect(filesOnly.items[0]?.proposal.kind).toBe('FILES');
+    const brochuresOnly = await list.execute(sales1, { page: 1, pageSize: 20, kind: 'BROCHURE' });
+    expect(brochuresOnly.total).toBe(1);
+    expect(brochuresOnly.items[0]?.proposal.kind).toBe('BROCHURE');
+  });
 });
 
 describe('sending on WhatsApp', () => {

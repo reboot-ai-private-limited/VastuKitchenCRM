@@ -33,3 +33,4 @@ export * from './dashboard.js';
 export * from './stocks.js';
 export * from './operations.js';
 export * from './permissions.js';
+export * from './whatsapp.js';

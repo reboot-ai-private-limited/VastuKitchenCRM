@@ -1,14 +1,42 @@
 import { Router } from 'express';
+import type { RoleName } from '@vastu/contracts';
 import type { AppContainers } from './container.js';
+import { permission } from './shared/access/permissions.js';
+import { buildAppConfigRouter } from './shared/http/appConfig.route.js';
 import { buildUploadRelayRouter } from './shared/storage/uploadRelay.route.js';
 
 /** Mounts every module's router under /api/<module>. */
 export function buildApiRouter(containers: AppContainers): Router {
   const router = Router();
   router.use('/health', containers.health.buildRouter());
-  router.use('/uploads', buildUploadRelayRouter());
+  router.use('/app', buildAppConfigRouter());
+  router.use('/uploads', buildUploadRelayRouter(containers.uploadRelay));
   router.use('/settings', containers.settings.buildRouter());
-  router.use('/identity', containers.identity.buildRouter());
+  router.use(
+    '/identity',
+    containers.identity.buildRouter({
+      canAccessCustomer: async (actor: { id: string; role: RoleName; isLead: boolean }, customerId: string) => {
+        if (actor.role === 'ADMIN' || permission(actor.role, 'customers').scope === 'ALL') {
+          return true;
+        }
+        try {
+          await containers.leads.contract.findCustomerLead(actor, customerId);
+          return true;
+        } catch {
+          const projs = await containers.projects.contract.getCustomerProjects([customerId]);
+          for (const p of projs) {
+            try {
+              await containers.projects.contract.getProjectAccess(actor, p.id);
+              return true;
+            } catch {
+              // continue checking other projects of this customer
+            }
+          }
+          return false;
+        }
+      },
+    }),
+  );
   router.use('/notifications', containers.notifications.buildRouter());
   router.use('/leads', containers.leads.buildRouter());
   router.use('/proposals', containers.proposals.buildRouter());
@@ -25,6 +53,7 @@ export function buildApiRouter(containers: AppContainers): Router {
   router.use('/operations', containers.operations.buildRouter());
   router.use('/access', containers.access.buildRouter());
   router.use('/reminders', containers.reminders.buildRouter());
+  router.use('/whatsapp', containers.whatsapp.buildRouter());
   // To-dos own full paths (/projects/:id/todos, /todos/:id …), so this router is mounted at the root
   // of /api — and LAST, so it can never sit in front of another module's routes.
   router.use('/', containers.todos.buildRouter());

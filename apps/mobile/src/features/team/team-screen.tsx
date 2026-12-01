@@ -59,7 +59,7 @@ import {
   useUpdateEmployee,
 } from './use-team';
 
-const HR_ROLES: StaffRole[] = ['SALES', 'DESIGNER', 'TECHNICIAN', 'OFFICE'];
+const HR_ROLES: StaffRole[] = STAFF_ROLES.filter((r) => r !== 'ADMIN' && r !== 'HR');
 const ATT_LABEL: Record<AttendanceType, string> = { GPS: 'GPS', BIOMETRIC: 'Biometric' };
 
 type ActiveFilter = 'active' | 'all' | 'inactive';

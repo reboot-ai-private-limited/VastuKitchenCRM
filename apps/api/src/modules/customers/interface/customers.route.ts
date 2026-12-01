@@ -95,11 +95,12 @@ export function buildCustomersRouter(c: CustomersControllers): Router {
   const router = Router();
   router.use(authenticate, requireSection('customers'));
   const p = validate({ params: customerIdParamsSchema });
+  const edit = requireSection('customers', 'EDIT');
   // Fixed paths first, so `/import` is never read as a customer id.
-  router.post('/import', validate({ body: importCustomersBodySchema }), c.importCustomers);
+  router.post('/import', edit, validate({ body: importCustomersBodySchema }), c.importCustomers);
   router.get('/', validate({ query: listCustomersQuerySchema }), c.list);
-  router.post('/', validate({ body: addCustomerBodySchema }), c.add);
+  router.post('/', edit, validate({ body: addCustomerBodySchema }), c.add);
   router.get('/:customerId', p, c.get);
-  router.post('/:customerId/new-project', p, c.startNewProject);
+  router.post('/:customerId/new-project', edit, p, c.startNewProject);
   return router;
 }

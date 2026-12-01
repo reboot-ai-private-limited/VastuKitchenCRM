@@ -79,8 +79,8 @@ describe('sorting staff activity', () => {
   it('by attendance, most days first, and people with none always last', () => {
     const ppl = [person('Rita', 0, null), person('Ravi', 1, null, '2026-11-11T04:00:00Z')];
     ppl[1]!.attendance!.daysPresent = 12;
-    expect(names(sortPeople(ppl, 'attendance', 'desc', 30))).toEqual(['Ravi', 'Rita']);
-    expect(names(sortPeople(ppl, 'attendance', 'asc', 30))).toEqual(['Ravi', 'Rita']);
+    expect(names(sortPeople(ppl, 'attendance', 'desc'))).toEqual(['Ravi', 'Rita']);
+    expect(names(sortPeople(ppl, 'attendance', 'asc'))).toEqual(['Ravi', 'Rita']);
   });
 
   it('by target, furthest along first; no target sinks to the bottom', () => {

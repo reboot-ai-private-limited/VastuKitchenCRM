@@ -138,6 +138,16 @@ doc(
   { 200: okResponse('The complaint with the new message', complaintSchema), 409: wrongStatus },
 );
 doc(
+  'post',
+  '/api/complaints/{complaintId}/comments/uploads/sign',
+  'Upload ticket for a photo on a complaint message',
+  { params: complaintIdParamsSchema },
+  {
+    200: okResponse('Upload ticket', uploadTicketSchema),
+    409: errorResponse('This complaint is closed'),
+  },
+);
+doc(
   'delete',
   '/api/complaints/{complaintId}/comments/{commentId}',
   'Remove a message — its author or an Admin',
@@ -148,6 +158,7 @@ doc(
 export interface ComplaintControllers {
   signRaise: RequestHandler;
   signResolve: RequestHandler;
+  signComment: RequestHandler;
   raise: RequestHandler;
   list: RequestHandler;
   counts: RequestHandler;
@@ -191,6 +202,11 @@ export function buildComplaintsRouter(c: ComplaintControllers): Router {
     '/:complaintId/close',
     validate({ params: complaintIdParamsSchema, body: closeComplaintBodySchema }),
     c.close,
+  );
+  router.post(
+    '/:complaintId/comments/uploads/sign',
+    p,
+    c.signComment,
   );
   router.post(
     '/:complaintId/comments',

@@ -242,7 +242,8 @@ export function OperationsSegment({
 
   const submitOrderValue = () => {
     if (sheet?.kind !== 'order-value' || !requireOnline()) return;
-    const n = Number.parseInt(orderValueText.trim(), 10);
+    const cleaned = orderValueText.trim().replace(/[,\s]/g, '');
+    const n = /^\d+$/.test(cleaned) ? Number.parseInt(cleaned, 10) : Number.NaN;
     if (!Number.isFinite(n) || n < 0) {
       setSheetError('Enter a valid non-negative whole rupee amount.');
       return;
@@ -256,7 +257,8 @@ export function OperationsSegment({
 
   const submitRecordPayment = () => {
     if (sheet?.kind !== 'record-payment' || !requireOnline()) return;
-    const amount = Number.parseInt(payAmountText.trim(), 10);
+    const cleaned = payAmountText.trim().replace(/[,\s]/g, '');
+    const amount = /^\d+$/.test(cleaned) ? Number.parseInt(cleaned, 10) : Number.NaN;
     if (!Number.isFinite(amount) || amount <= 0) {
       setSheetError('Enter a valid positive rupee amount.');
       return;

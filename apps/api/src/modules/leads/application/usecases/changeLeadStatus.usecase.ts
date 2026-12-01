@@ -1,6 +1,5 @@
 import type { ChangeLeadStatusBodyDto, LeadStatus } from '@vastu/contracts';
 import { AppError } from '@/shared/errors/AppError.js';
-import { scopeFor } from '@/shared/access/scope.js';
 import type { LeadPatch } from '../../domain/lead.entity.js';
 import type { LeadActivityRepositoryPort } from '../../domain/leadActivity.repository.port.js';
 import type { LeadEventsPort } from '../../domain/leadEvents.port.js';
@@ -55,9 +54,9 @@ export class ChangeLeadStatusUseCase {
     if (input.status === 'DESIGN_DONE' && actor.role === 'DESIGNER' && !actor.isLead) {
       throw AppError.forbidden('Only the design team lead marks a design done.');
     }
-    // A won lead has a customer account and a project behind it. Only someone who sees every lead
-    // (the Admin) may move it back; the project is NOT deleted when they do.
-    if (lead.status === 'WON' && scopeFor(actor, 'leads') === 'assigned') {
+    // A won lead has a customer account and a project behind it. Only Admin may move it back;
+    // the project is NOT deleted when they do.
+    if (lead.status === 'WON' && actor.role !== 'ADMIN') {
       throw AppError.forbidden('This lead is won. Ask an admin if its status needs to change.');
     }
     if (lead.status === input.status) {

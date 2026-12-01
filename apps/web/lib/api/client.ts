@@ -111,11 +111,12 @@ export async function api<T>(path: string, opts: RequestOptions = {}): Promise<T
     if (!fresh) throw new ApiError(401, 'UNAUTHENTICATED', 'Please sign in again.');
     try {
       res = await send(path, opts, fresh);
-    } catch {
+    } catch (err) {
+      if ((err as { name?: string }).name === 'AbortError') throw err;
       throw new ApiError(0, 'NETWORK', 'Connection lost. Check your internet and try again.');
     }
     if (res.status === 401) {
-      clearSession(true);
+      clearSession(true, 'expired');
       throw new ApiError(401, 'UNAUTHENTICATED', 'Please sign in again.');
     }
   }
@@ -130,7 +131,30 @@ export async function api<T>(path: string, opts: RequestOptions = {}): Promise<T
 export async function apiBlob(path: string, opts: RequestOptions = {}): Promise<Blob> {
   const token = hasFreshToken() ? getAccessToken() : await refreshAccessToken();
   if (!token) throw new ApiError(401, 'UNAUTHENTICATED', 'Please sign in to continue.');
-  const res = await send(path, opts, token);
+
+  let res: Response;
+  try {
+    res = await send(path, opts, token);
+  } catch (err) {
+    if ((err as { name?: string }).name === 'AbortError') throw err;
+    throw new ApiError(0, 'NETWORK', 'Connection lost. Check your internet and try again.');
+  }
+
+  if (res.status === 401) {
+    const fresh = await refreshAccessToken(token);
+    if (!fresh) throw new ApiError(401, 'UNAUTHENTICATED', 'Please sign in again.');
+    try {
+      res = await send(path, opts, fresh);
+    } catch (err) {
+      if ((err as { name?: string }).name === 'AbortError') throw err;
+      throw new ApiError(0, 'NETWORK', 'Connection lost. Check your internet and try again.');
+    }
+    if (res.status === 401) {
+      clearSession(true, 'expired');
+      throw new ApiError(401, 'UNAUTHENTICATED', 'Please sign in again.');
+    }
+  }
+
   if (!res.ok) throw await toError(res);
   return res.blob();
 }

@@ -32,9 +32,10 @@ export class SetEstimatorsUseCase {
     const userIds = [...new Set(input.userIds)];
     const users = await this.directory.find(userIds);
     for (const userId of userIds) {
-      if (users.find((u) => u.id === userId)?.role !== 'ESTIMATION') {
-        throw AppError.badRequest('Pick people from the Estimation team.', [
-          { path: ['userIds'], message: `${userId} is not an estimator` },
+      const u = users.find((x) => x.id === userId);
+      if (!u || u.role !== 'ESTIMATION' || u.active === false) {
+        throw AppError.badRequest('Pick active people from the Estimation team.', [
+          { path: ['userIds'], message: `${userId} is not an active estimator` },
         ]);
       }
     }

@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import type { RoleName } from '@vastu/contracts';
-import { env } from '@/config/env.js';
+import { env, isProduction } from '@/config/env.js';
+import { AppError } from '@/shared/errors/AppError.js';
 import { logger } from '@/shared/logging/logger.js';
 import { WaAgentClient } from '@/shared/whatsapp/waAgentClient.js';
 import { SessionIssuer } from './application/services/sessionIssuer.js';
@@ -62,7 +63,7 @@ import {
   makeGetCustomerPhonesController,
   makeRemoveCustomerPhoneController,
 } from './interface/customers.controller.js';
-import { buildCustomersRouter } from './interface/customers.route.js';
+import { buildCustomersRouter, type CustomerAccessCheck } from './interface/customers.route.js';
 import {
   makeCreateDesignationController,
   makeListDesignationsController,
@@ -79,9 +80,13 @@ import {
 import { buildUsersRouter } from './interface/users.route.js';
 import type { IdentityPublicContract } from './identity.public.js';
 
+export interface IdentityRouterOptions {
+  canAccessCustomer?: CustomerAccessCheck;
+}
+
 export interface IdentityContainer {
   contract: IdentityPublicContract;
-  buildRouter: () => Router;
+  buildRouter: (options?: IdentityRouterOptions) => Router;
   /** For the seed script (a second composition root); never used by the HTTP server. */
   bootstrap: {
     seedDesignations: SeedDesignationsUseCase;
@@ -106,9 +111,11 @@ export function buildIdentityContainer(): IdentityContainer {
       : null;
   if (!(env.WA_AGENT_API_KEY && env.WA_AGENT_PHONE_NUMBER_ID && otpTemplate)) {
     logger.warn(
-      env.OTP_DEV_MODE
-        ? 'WA AGENT is not configured: login codes print in this console and are always 123456'
-        : 'WA AGENT is not configured: login codes print in this console',
+      isProduction
+        ? 'WA AGENT is not configured in production: WhatsApp OTP sign-in is disabled'
+        : env.OTP_DEV_MODE
+          ? 'WA AGENT is not configured: login codes print in this console and are always 123456'
+          : 'WA AGENT is not configured: login codes print in this console',
     );
   }
   const otpSender =
@@ -121,7 +128,15 @@ export function buildIdentityContainer(): IdentityContainer {
           }),
           otpTemplate,
         )
-      : new ConsoleOtpSender();
+      : isProduction
+        ? {
+            send: async () => {
+              throw AppError.unavailable(
+                'WhatsApp login is not configured yet. Contact an admin.',
+              );
+            },
+          }
+        : new ConsoleOtpSender();
 
   // 2. Use cases, depending only on ports
   const issuer = new SessionIssuer(sessions, signer, tokens, {
@@ -211,7 +226,7 @@ export function buildIdentityContainer(): IdentityContainer {
       seedDesignations: new SeedDesignationsUseCase(designations),
       createAdmin: new BootstrapAdminUseCase(users, hasher),
     },
-    buildRouter: () => {
+    buildRouter: (options?: IdentityRouterOptions) => {
       const router = Router();
       router.use(
         '/auth',
@@ -246,13 +261,16 @@ export function buildIdentityContainer(): IdentityContainer {
       );
       router.use(
         '/customers',
-        buildCustomersRouter({
-          create: makeCreateCustomerController(createCustomer),
-          invite: makeCreateInviteController(createInvite),
-          getPhones: makeGetCustomerPhonesController(getCustomerPhones),
-          addPhone: makeAddCustomerPhoneController(addCustomerPhone),
-          removePhone: makeRemoveCustomerPhoneController(removeCustomerPhone),
-        }),
+        buildCustomersRouter(
+          {
+            create: makeCreateCustomerController(createCustomer),
+            invite: makeCreateInviteController(createInvite),
+            getPhones: makeGetCustomerPhonesController(getCustomerPhones),
+            addPhone: makeAddCustomerPhoneController(addCustomerPhone),
+            removePhone: makeRemoveCustomerPhoneController(removeCustomerPhone),
+          },
+          options?.canAccessCustomer,
+        ),
       );
       return router;
     },

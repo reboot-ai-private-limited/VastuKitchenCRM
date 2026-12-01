@@ -23,6 +23,7 @@ import {
   updateSalaryBodySchema,
   saveWeeklyOffRulesBodySchema,
 } from '@vastu/contracts';
+import { isProduction } from '@/config/env.js';
 import { authenticate } from '@/shared/http/authenticate.middleware.js';
 import { requireSection } from '@/shared/access/permissions.js';
 import { errorResponse, okResponse, openApiRegistry } from '@/shared/http/swagger.util.js';
@@ -240,21 +241,24 @@ export function buildAttendanceRouter(c: AttendanceControllers): Router {
   const router = Router();
   router.use(authenticate);
   // Managing everyone's attendance (the board, corrections): who has attendance EDIT.
+  const attView = requireSection('attendance');
   const hr = requireSection('attendance', 'EDIT');
 
   router.post('/check-in', validate({ body: checkInBodySchema }), c.checkIn);
   router.post('/check-out', validate({ body: checkInBodySchema }), c.checkOut);
   router.get('/me', validate({ query: monthQuerySchema }), c.myMonth);
-  router.get('/board', hr, validate({ query: dateQuerySchema }), c.board);
-  router.get('/weekly-off-rules', hr, c.weeklyOffRules);
+  router.get('/board', attView, validate({ query: dateQuerySchema }), c.board);
+  router.get('/weekly-off-rules', attView, c.weeklyOffRules);
   router.put(
     '/weekly-off-rules',
     hr,
     validate({ body: saveWeeklyOffRulesBodySchema }),
     c.saveWeeklyOffRules,
   );
-  router.get('/range', hr, validate({ query: rangeQuerySchema }), c.range);
-  router.post('/simulate', hr, validate({ body: simulateBodySchema }), c.simulate);
+  router.get('/range', attView, validate({ query: rangeQuerySchema }), c.range);
+  if (!isProduction) {
+    router.post('/simulate', hr, validate({ body: simulateBodySchema }), c.simulate);
+  }
   router.get(
     '/users/:userId',
     validate({ params: attendanceUserParamsSchema, query: monthQuerySchema }),
@@ -288,13 +292,15 @@ export function buildSalaryRouter(c: SalaryControllers): Router {
   // Salary: whoever the roles & permissions matrix allows (Admin and HR by default).
   router.use(authenticate, requireSection('salary'));
   const m = validate({ params: salaryMonthParamsSchema });
+  const edit = requireSection('salary', 'EDIT');
 
   router.get('/:month', m, c.get);
-  router.post('/:month/generate', m, c.generate);
-  router.post('/:month/finalize', m, c.finalize);
+  router.post('/:month/generate', edit, m, c.generate);
+  router.post('/:month/finalize', edit, m, c.finalize);
   router.get('/:month/export.csv', m, c.exportCsv);
   router.patch(
     '/:month/users/:userId',
+    edit,
     validate({ params: salaryRowParamsSchema, body: updateSalaryBodySchema }),
     c.edit,
   );
@@ -326,9 +332,11 @@ doc(
 export function buildTargetsRouter(c: TargetControllers): Router {
   const router = Router();
   router.use(authenticate, requireSection('salary'));
+  const edit = requireSection('salary', 'EDIT');
   router.get('/:month', validate({ params: salaryMonthParamsSchema }), c.get);
   router.put(
     '/:month/users/:userId',
+    edit,
     validate({ params: salaryRowParamsSchema, body: setTargetBodySchema }),
     c.set,
   );

@@ -8,6 +8,10 @@
         "EXPO_PUBLIC_SUPPORT_EMAIL": ""
       }
     },
+    "development": {
+      "developmentClient": true,
+      "distribution": "internal"
+    },
     "preview": {
       "extends": "base",
       "distribution": "internal",

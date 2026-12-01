@@ -29,10 +29,24 @@ export function createApp(options: CreateAppOptions = {}): Express {
     cors({
       origin: env.CORS_ORIGINS,
       credentials: true,
-      allowedHeaders: ['Content-Type', 'Authorization', 'X-Client', 'X-Request-Id'],
+      allowedHeaders: [
+        'Content-Type',
+        'Authorization',
+        'X-Client',
+        'X-Request-Id',
+        'X-App-Version',
+        'X-Platform',
+      ],
     }),
   );
-  app.use(express.json({ limit: '2mb' }));
+  app.use(
+    express.json({
+      limit: '2mb',
+      verify: (req, _res, buf) => {
+        (req as express.Request & { rawBody?: Buffer }).rawBody = buf;
+      },
+    }),
+  );
   app.use(cookieParser());
 
   // Containers, then routers (importing a route file registers its OpenAPI paths), THEN swagger.

@@ -1,15 +1,9 @@
-import { Readable } from 'node:stream';
+import { Readable, Transform } from 'node:stream';
 import { Router } from 'express';
+import type { RoleName } from '@vastu/contracts';
 import { env } from '@/config/env.js';
 import { AppError } from '@/shared/errors/AppError.js';
 import { authenticate } from '@/shared/http/authenticate.middleware.js';
-import { DocFileModel } from '@/modules/docs/infrastructure/doc.schemas.js';
-import { ComplaintModel } from '@/modules/complaints/infrastructure/complaint.schemas.js';
-import { LeadDesignModel } from '@/modules/leads/infrastructure/leadDesign.schema.js';
-import { LeadVisitModel } from '@/modules/leads/infrastructure/leadVisit.schema.js';
-import { ProjectCommentModel } from '@/modules/projects/infrastructure/projectComment.schema.js';
-import { ProjectPostModel } from '@/modules/projects/infrastructure/projectPost.schema.js';
-import { TodoCommentModel, TodoModel } from '@/modules/todos/infrastructure/todo.schemas.js';
 import { createStorage } from './createStorage.js';
 
 const MAX_RELAY_MB = Math.max(
@@ -18,6 +12,17 @@ const MAX_RELAY_MB = Math.max(
   env.UPLOAD_MAX_IMAGE_MB,
 );
 const MAX_RELAY_BYTES = MAX_RELAY_MB * 1024 * 1024;
+const RELAY_TIMEOUT_MS = 120_000;
+
+type FetchOptions = Parameters<typeof fetch>[1] & { duplex?: 'half' };
+
+export interface UploadRelayDeps {
+  isInUse: (publicId: string) => Promise<boolean>;
+  canDelete: (
+    actor: { id: string; role: RoleName; isLead: boolean },
+    publicId: string,
+  ) => Promise<boolean>;
+}
 
 /**
  * Server-side upload relay. The browser posts the signed multipart form here (same fields the
@@ -25,7 +30,7 @@ const MAX_RELAY_BYTES = MAX_RELAY_MB * 1024 * 1024;
  * The browser therefore never talks to Cloudinary directly. The signature still decides what is
  * allowed (folder, formats); we only check the target is OUR Cloudinary upload endpoint.
  */
-export function buildUploadRelayRouter(): Router {
+export function buildUploadRelayRouter(deps: UploadRelayDeps): Router {
   const router = Router();
 
   router.post('/relay', authenticate, async (req, res, next) => {
@@ -44,17 +49,39 @@ export function buildUploadRelayRouter(): Router {
       if (!contentType.startsWith('multipart/form-data')) {
         throw AppError.badRequest('Send the upload as multipart form data.');
       }
-      const length = Number(req.headers['content-length'] ?? 0);
-      if (length > MAX_RELAY_BYTES)
+      const rawLength = req.headers['content-length'];
+      const length = rawLength !== undefined ? Number(rawLength) : undefined;
+      if (length !== undefined && (!Number.isFinite(length) || length < 0)) {
+        throw AppError.badRequest('Invalid upload size.');
+      }
+      if (length !== undefined && length > MAX_RELAY_BYTES) {
         throw AppError.badRequest(`That file is too large (${MAX_RELAY_MB} MB max).`);
+      }
+
+      let seenBytes = 0;
+      const limiter = new Transform({
+        transform(chunk: Buffer, _encoding, cb) {
+          seenBytes += chunk.length;
+          if (seenBytes > MAX_RELAY_BYTES) {
+            cb(AppError.badRequest(`That file is too large (${MAX_RELAY_MB} MB max).`));
+            return;
+          }
+          cb(null, chunk);
+        },
+      });
+      const bodyStream = req.pipe(limiter);
+
+      const headers: Record<string, string> = { 'content-type': contentType };
+      if (length !== undefined && length > 0) headers['content-length'] = String(length);
 
       const upstream = await fetch(target, {
         method: 'POST',
-        headers: { 'content-type': contentType, 'content-length': String(length) },
-        body: Readable.toWeb(req) as unknown as ReadableStream,
+        headers,
+        body: Readable.toWeb(bodyStream) as unknown as ReadableStream,
         // Node needs this to stream a request body.
         duplex: 'half',
-      } as RequestInit);
+        signal: AbortSignal.timeout(RELAY_TIMEOUT_MS),
+      } as FetchOptions);
 
       res
         .status(upstream.status)
@@ -66,21 +93,26 @@ export function buildUploadRelayRouter(): Router {
   });
 
   /**
-   * Cancelling an upload removes the file. Only files inside a project's folders, and only while no
-   * post, comment, to-do, document or complaint uses them, so a real project photo can never be
-   * deleted this way.
+   * Cancelling an upload removes the file. Only files inside a known entity folder, only by an
+   * actor who can access that entity, and only while no record uses them.
    */
   router.delete('/', authenticate, async (req, res, next) => {
     try {
+      if (!req.user) throw AppError.unauthenticated();
       const storage = createStorage();
       const publicId = typeof req.query.publicId === 'string' ? req.query.publicId : '';
       const shape = new RegExp(
-        `^${escapeRegExp(storage.rootFolder)}/(projects/[a-f0-9]{24}/(files/)?|leads/[a-f0-9]{24}/(visits|design)/)[^/]+$`,
+        `^${escapeRegExp(storage.rootFolder)}/(projects/[a-f0-9]{24}/(files/|ops/)?|leads/[a-f0-9]{24}/(visits|design)/|proposals/[a-f0-9]{24}/)[^/]+$`,
       );
       if (!shape.test(publicId) || publicId.includes('..')) {
         throw AppError.badRequest('Unknown file.');
       }
-      if (await isInUse(publicId)) throw AppError.conflict('That file is already in use.');
+      const allowed = await deps.canDelete(
+        { id: req.user.sub, role: req.user.role, isLead: req.user.isLead },
+        publicId,
+      );
+      if (!allowed) throw AppError.notFound('Unknown file.');
+      if (await deps.isInUse(publicId)) throw AppError.conflict('That file is already in use.');
       await storage.deleteAsset(publicId);
       res.status(204).end();
     } catch (err) {
@@ -92,18 +124,3 @@ export function buildUploadRelayRouter(): Router {
 }
 
 const escapeRegExp = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-
-async function isInUse(publicId: string): Promise<boolean> {
-  const inImages = { 'images.publicId': publicId };
-  const hits = await Promise.all([
-    ProjectPostModel.exists(inImages),
-    ProjectCommentModel.exists(inImages),
-    TodoModel.exists(inImages),
-    TodoCommentModel.exists(inImages),
-    ComplaintModel.exists({ $or: [inImages, { 'resolutionImages.publicId': publicId }] }),
-    DocFileModel.exists({ publicId }),
-    LeadVisitModel.exists({ 'media.publicId': publicId }),
-    LeadDesignModel.exists({ 'media.publicId': publicId }),
-  ]);
-  return hits.some(Boolean);
-}

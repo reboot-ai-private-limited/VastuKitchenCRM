@@ -149,7 +149,6 @@ export function CompleteDesignDialog({
     const valid: File[] = [];
     for (const f of picked) {
       const isImg = f.type.startsWith('image/');
-      const isVid = f.type.startsWith('video/');
       if (isImg && f.size > MAX_IMAGE_BYTES) {
         setError(`${f.name} is over ${MAX_IMAGE_MB} MB.`);
         continue;

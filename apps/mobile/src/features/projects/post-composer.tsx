@@ -14,7 +14,7 @@ import { Button } from '@/components/ui/button';
 import { PressableScale } from '@/components/ui/pressable-scale';
 import { Text } from '@/components/ui/text';
 import { colors, font, radius, space, tone } from '@/constants/theme';
-import { AUDIENCE_LABEL, AUDIENCE_TONE } from './project-meta';
+import { AUDIENCE_LABEL } from './project-meta';
 import { ApiError, NetworkError } from '@/lib/api/client';
 import { softTick } from '@/lib/haptics';
 import { SheetRow } from './sheet-row';
@@ -110,18 +110,23 @@ export function PostComposer({
     if (problem) setError(problem);
   };
 
-  useEffect(() => {
-    if (!fixedClient && defaultVisibility) {
-      setVisibility(defaultVisibility);
-    }
-  }, [defaultVisibility, fixedClient]);
+  const [seenDefaultVis, setSeenDefaultVis] = useState(defaultVisibility);
+  if (!fixedClient && defaultVisibility && defaultVisibility !== seenDefaultVis) {
+    setSeenDefaultVis(defaultVisibility);
+    setVisibility(defaultVisibility);
+  }
+
+  const [seenReplyId, setSeenReplyId] = useState(replyTo?.id);
+  if (replyTo?.id !== seenReplyId) {
+    setSeenReplyId(replyTo?.id);
+    if (replyTo) setFinal(false);
+  }
 
   useEffect(() => {
     if (replyTo) {
-      setFinal(false);
       setTimeout(() => inputRef.current?.focus(), 60);
     }
-  }, [replyTo?.id]);
+  }, [replyTo]);
 
   const [seenRequest, setSeenRequest] = useState(finalDeliveryRequest ?? 0);
   if ((finalDeliveryRequest ?? 0) !== seenRequest) {

@@ -91,16 +91,19 @@ export function buildUsersRouter(c: UsersControllers): Router {
   const router = Router();
   // HR and Admin only. What each may do to WHICH account is decided in the use cases' policy.
   router.use(authenticate, requireSection('employees'));
+  const edit = requireSection('employees', 'EDIT');
   router.get('/', validate({ query: listUsersQuerySchema }), c.list);
-  router.post('/', validate({ body: createUserBodySchema }), c.create);
+  router.post('/', edit, validate({ body: createUserBodySchema }), c.create);
   router.get('/:id', validate({ params: userIdParamsSchema }), c.get);
   router.patch(
     '/:id',
+    edit,
     validate({ params: userIdParamsSchema, body: updateUserBodySchema }),
     c.update,
   );
   router.put(
     '/:id/password',
+    edit,
     validate({ params: userIdParamsSchema, body: setUserPasswordBodySchema }),
     c.setPassword,
   );

@@ -1,0 +1,12 @@
+# WhatsApp web inbox
+
+Deliver a two-way text conversation on the existing web inbox, using one business number. Start with new traffic from activation. Budget 7–12 engineer-days after provider access, assuming WA AGENT supports the required operations.
+
+1. Prove the provider path (1–2 days). With a test number and a consenting recipient, capture redacted inbound, outbound and status examples. Confirm webhook authentication, replay, retry, text eligibility, message identifiers and send idempotency. Gate further work on a successful round trip or an explicit provider decision.
+2. Receive and display one message (2–3 days). Add an API inbox module and shared contracts. Store conversations by business number and customer address, messages by provider identity. Verify callbacks before processing. Persist before acknowledging. Render authorized threads and paginated history on the existing page. Verify persistence after restart and duplicate callback handling.
+3. Enforce staff scope (1 day). Apply the WhatsApp permission and CRM ownership to list, history, reply and read operations. Default unmatched or ambiguous contacts to Admin review. Store each staff member’s last-read position. Prove an unassigned salesperson cannot access a thread by ID.
+4. Reply from the composer (1–2 days). Record the staff sender and a stable request ID before calling the provider. Check reply eligibility server-side. Reconcile ambiguous timeouts before resending. Show pending, accepted and failed outcomes and preserve a failed draft. Double-click and retry must result in one customer message.
+5. Finish the inbox behavior (1–2 days). Apply receipts monotonically, including receipts arriving before the send response. Poll while the page is open. Implement scoped search, unread counts and older-message loading. Render unsupported media as a labeled entry. Remove simulated chats, replies and timers after real API coverage passes.
+6. Rehearse and release (1–2 days). Test with two staff accounts and a customer phone, including reconnect, duplicates, closed reply window and provider outage. Regression-check OTP and proposal templates. Keep OTP contents out of history and logs. Enable for pilot staff, monitor callback errors and delayed sends, and allow outbound replies to be disabled while inbound capture continues.
+
+Defer mobile inbox, attachments, campaigns, bots and historical import. Decide separately whether proposal template messages should appear in chat. Provider approval and account provisioning can extend elapsed time.

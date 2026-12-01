@@ -206,6 +206,7 @@ export class CreateCommentUseCase {
     input: CreateCommentBodyDto,
   ): Promise<CommentView> {
     const { project, viewer } = await this.access.loadAsMember(projectId, actor);
+    if (project.stage === 'CLOSED') throw AppError.conflict('This project is closed.');
     const post = await loadVisiblePost(this.posts, project, viewer, postId);
 
     const comment = await this.comments.create({

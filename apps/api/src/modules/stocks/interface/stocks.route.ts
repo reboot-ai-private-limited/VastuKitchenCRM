@@ -118,16 +118,19 @@ export function buildStocksRouter(c: StocksControllers): Router {
   router.use(authenticate, requireSection('stocks'));
   const p = validate({ params: stockItemParamsSchema });
 
+  const edit = requireSection('stocks', 'EDIT');
   router.get('/summary', c.summary);
   router.get('/items', validate({ query: listStockItemsQuerySchema }), c.list);
-  router.post('/items', validate({ body: createStockItemBodySchema }), c.create);
+  router.post('/items', edit, validate({ body: createStockItemBodySchema }), c.create);
   router.patch(
     '/items/:itemId',
+    edit,
     validate({ params: stockItemParamsSchema, body: updateStockItemBodySchema }),
     c.update,
   );
   router.post(
     '/items/:itemId/movements',
+    edit,
     validate({ params: stockItemParamsSchema, body: stockMovementBodySchema }),
     c.record,
   );

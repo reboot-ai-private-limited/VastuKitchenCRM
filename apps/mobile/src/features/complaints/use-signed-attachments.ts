@@ -79,11 +79,15 @@ export function useSignedAttachments(sign: () => Promise<UploadTicketDto>, max: 
   }, [add, items.length, max]);
 
   const takePhoto = useCallback(async () => {
+    if (items.length >= max) {
+      setProblem(`You can attach up to ${max} photos.`);
+      return;
+    }
     const perm = await ImagePicker.requestCameraPermissionsAsync();
     if (!perm.granted) return setProblem('Allow camera access in Settings to take photos.');
     const res = await ImagePicker.launchCameraAsync({ mediaTypes: ['images'], quality: 0.6, exif: false });
     if (!res.canceled) add(res.assets);
-  }, [add]);
+  }, [add, items.length, max]);
 
   const remove = useCallback((key: string) => setItems((cur) => cur.filter((a) => a.key !== key)), []);
   const retry = useCallback(

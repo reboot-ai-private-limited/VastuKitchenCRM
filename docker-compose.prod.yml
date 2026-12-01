@@ -1,7 +1,7 @@
 # Production-style build of the API on the VPS (Docker option; PM2 is the alternative — see
 # docs/03-architecture/deployment.md).
 #
-#   cp apps/api/.env.prod.example apps/api/.env.prod   # then edit it
+#   cp apps/api/.env.example apps/api/.env.prod   # then edit it
 #   docker compose -f docker-compose.prod.yml up -d --build
 #
 # No mongo service: MongoDB is Atlas-hosted (allowlist the VPS IP). Nginx terminates TLS in front

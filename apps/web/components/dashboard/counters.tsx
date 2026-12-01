@@ -1,6 +1,5 @@
 import type { DashboardCountersDto, DashboardDto } from '@vastu/contracts';
 import { StatCard } from '@/components/common/stat-card';
-import { DUMMY_MEETINGS_TODAY } from '@/lib/dashboard-dummy';
 
 type Staff = NonNullable<DashboardDto['staff']>;
 
@@ -25,15 +24,15 @@ export function Counters({
   staff: Staff | null;
 }) {
   const c = counters;
-  const upcoming = DUMMY_MEETINGS_TODAY.total - DUMMY_MEETINGS_TODAY.done;
+  const runningProjects = c.projects.design + c.projects.site;
   return (
     <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
       <StatCard label="New leads" value={c.leads.newInRange} sub="In this period" href="/leads" />
-      {/* Placeholder until meetings are tracked. */}
       <StatCard
-        label="Today’s meetings"
-        value={DUMMY_MEETINGS_TODAY.total}
-        sub={`${DUMMY_MEETINGS_TODAY.done} done · ${upcoming} upcoming`}
+        label="Running projects"
+        value={runningProjects}
+        sub={`${c.projects.design} design · ${c.projects.site} site`}
+        href="/projects"
       />
       <StatCard
         label="Pending follow-ups"

@@ -38,6 +38,7 @@ export class ListProposalsUseCase {
     const { items, total } = await this.proposals.list({
       page: query.page,
       pageSize: query.pageSize,
+      kind: query.kind,
       leadId: query.leadId,
       status: query.status,
       // Without a lead filter, someone limited to "assigned" sees only the proposals they made.

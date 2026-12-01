@@ -21,7 +21,7 @@ import type {
 } from '../../domain/ports.js';
 import type { Project } from '../../domain/project.entity.js';
 import type { ProjectAlerts } from '../services/projectAlerts.js';
-import { OVERSEEN_STAGES, type ProjectAccess } from '../services/projectAccess.js';
+import { OVERSEEN_STAGES, viewerOf, waitsForClearance, type ProjectAccess } from '../services/projectAccess.js';
 import type { ProjectView, ProjectViewBuilder } from '../services/projectViews.js';
 
 const one = async (views: ProjectViewBuilder, project: Project): Promise<ProjectView> =>
@@ -186,6 +186,16 @@ export class SetTeamUseCase {
     if (!canManageTeam(actor, dept)) throw AppError.forbidden();
     const project = await this.projects.findById(id);
     if (!project) throw AppError.notFound('Project not found.');
+    const viewer = viewerOf(project, actor);
+    const designHeadOnDesign =
+      actor.role === 'DESIGNER' && actor.isLead === true && project.stage === 'DESIGN';
+    if (
+      waitsForClearance(project, actor) ||
+      (!viewer.isAdmin && !viewer.seesAll && !viewer.isMember && !designHeadOnDesign)
+    ) {
+      throw AppError.notFound('Project not found.');
+    }
+    if (project.stage === 'CLOSED') throw AppError.conflict('This project is closed.');
 
     const userIds = [...new Set(input.userIds)];
     const users = await this.directory.find(userIds);
@@ -411,8 +421,11 @@ export class ChangeDesignStageUseCase {
     designStage: Project['designStage'],
   ): Promise<ProjectView> {
     const { project, viewer } = await this.access.loadAsMember(id, actor);
-    // The Admin, or the project's own designer. Decided by the data, not by a role name.
-    if (!viewer.isAdmin && project.designerId !== actor.id) throw AppError.forbidden();
+    // The Admin, Design Team Lead, or the project's own designer.
+    const isDesignLead = actor.role === 'DESIGNER' && actor.isLead === true;
+    if (!viewer.isAdmin && !isDesignLead && project.designerId !== actor.id) {
+      throw AppError.forbidden();
+    }
     const updated = await this.projects.update(id, { designStage });
     if (!updated) throw AppError.notFound('Project not found.');
     return one(this.views, updated);

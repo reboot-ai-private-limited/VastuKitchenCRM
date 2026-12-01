@@ -1,4 +1,6 @@
 import { useEffect } from 'react';
+import { Image } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
 import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
@@ -57,7 +59,27 @@ export default function RootLayout() {
     if (ready) void SplashScreen.hideAsync();
   }, [ready]);
 
-  if (!ready) return null;
+  if (!ready) {
+    return (
+      <LinearGradient
+        colors={['#B1E8D9', '#EEF9F5', '#69CABB']}
+        locations={[0, 0.48, 1]}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 1 }}
+        style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}
+        onLayout={() => void SplashScreen.hideAsync()}
+      >
+        <StatusBar style="dark" />
+        <Image
+          source={require('../../assets/splash-logo.png')}
+          style={{ width: 192, height: 192 }}
+          resizeMode="contain"
+          accessible
+          accessibilityLabel="Vastu Kitchen"
+        />
+      </LinearGradient>
+    );
+  }
 
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>

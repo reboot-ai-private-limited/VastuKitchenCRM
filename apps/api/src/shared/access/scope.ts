@@ -7,7 +7,7 @@ import { permission } from './permissions.js';
  * scope (OWN / ALL) comes from the roles & permissions matrix the Admin edits.
  */
 export type Scope = 'all' | 'assigned';
-export type ScopedModule = 'leads' | 'proposals' | 'projects' | 'complaints';
+export type ScopedModule = 'leads' | 'proposals' | 'projects' | 'complaints' | 'whatsapp';
 
 /** A team leader / department head sees their whole department's records (ADR-0009 rev. 2). */
 const LEAD_SEES_ALL: Record<ScopedModule, readonly RoleName[]> = {
@@ -15,6 +15,7 @@ const LEAD_SEES_ALL: Record<ScopedModule, readonly RoleName[]> = {
   proposals: ['SALES'],
   projects: ['DESIGNER'],
   complaints: [],
+  whatsapp: ['SALES'],
 };
 
 export interface Scoped {

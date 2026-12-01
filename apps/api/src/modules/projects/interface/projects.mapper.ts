@@ -6,7 +6,7 @@ import type { Project } from '../domain/project.entity.js';
 function accessOf(p: Project, actor?: ActorRef): ProjectDto['myAccess'] {
   if (!actor) return 'SUMMARY';
   const v = viewerOf(p, actor);
-  return v.isAdmin ? 'ADMIN' : v.isCustomer ? 'CUSTOMER' : v.isMember ? 'MEMBER' : 'SUMMARY';
+  return v.isAdmin ? 'ADMIN' : v.isCustomer ? 'CUSTOMER' : v.isMember || v.seesAll ? 'MEMBER' : 'SUMMARY';
 }
 import type {
   CommentDto,

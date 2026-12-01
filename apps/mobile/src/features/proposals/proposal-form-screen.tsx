@@ -12,6 +12,7 @@ import {
   createProposalBodySchema,
   updateProposalBodySchema,
   type ProposalDto,
+  type ProposalKind,
 } from '@vastu/contracts';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -26,7 +27,7 @@ import { useDebouncedValue } from '@/hooks/use-debounced-value';
 import { ApiError, NetworkError } from '@/lib/api/client';
 import { getLead, listLeads } from '@/lib/api/endpoints/leads';
 import { useSession } from '@/lib/auth/session';
-import { formatINR, formatPhone } from '@/lib/format';
+import { addDays, businessDate, formatINR, formatPhone } from '@/lib/format';
 import { ProposalPreview } from './proposal-preview';
 import {
   useCreateProposal,
@@ -40,9 +41,7 @@ type ItemForm = { title: string; description: string; quantity: string; unitPric
 const blankItem = (): ItemForm => ({ title: '', description: '', quantity: '1', unitPrice: '' });
 
 function addDaysYmd(days: number): string {
-  const d = new Date();
-  d.setDate(d.getDate() + days);
-  return d.toISOString().slice(0, 10);
+  return addDays(businessDate(), days);
 }
 
 /** Create (?leadId, or pick a lead) or edit a DRAFT (/proposals/edit/[id]). */
@@ -180,10 +179,16 @@ function ProposalForm({ leadId, existing }: { leadId: string; existing?: Proposa
     enabled: !existing && !!leadId,
   });
 
+  const [kind, setKind] = useState<ProposalKind>(existing?.kind ?? 'FILES');
   const [templateKey, setTemplateKey] = useState(
     existing?.templateKey ?? DEFAULT_PROPOSAL_TEMPLATE_KEY,
   );
   const [title, setTitle] = useState(existing?.title ?? 'Modular kitchen proposal');
+  const [quotedAmount, setQuotedAmount] = useState(
+    existing?.quotedAmount !== null && existing?.quotedAmount !== undefined
+      ? String(existing.quotedAmount)
+      : '',
+  );
   const [siteAddress, setSiteAddress] = useState(existing?.customer.siteAddress ?? '');
   const [items, setItems] = useState<ItemForm[]>(
     existing
@@ -237,6 +242,9 @@ function ProposalForm({ leadId, existing }: { leadId: string; existing?: Proposa
   const discountN = Number(discount || '0');
   const shownDiscount = Number.isFinite(discountN) ? discountN : 0;
   const total = Math.max(0, subtotal - shownDiscount);
+  const cleanQuoted = quotedAmount.replace(/[,\s]/g, '').trim();
+  const parsedQuoted: number | null | 'invalid' =
+    cleanQuoted === '' ? null : /^\d+$/.test(cleanQuoted) ? Number(cleanQuoted) : 'invalid';
 
   const parsedValidUntil = (): string | null | 'invalid' => {
     const clean = validDate.trim();
@@ -253,7 +261,11 @@ function ProposalForm({ leadId, existing }: { leadId: string; existing?: Proposa
       setError('Valid until must be YYYY-MM-DD (or leave empty).');
       return;
     }
-    if (!Number.isFinite(discountN) || discountN > subtotal) {
+    if (kind === 'FILES' && parsedQuoted === 'invalid') {
+      setError('Quoted amount must be a whole rupee amount (or leave empty).');
+      return;
+    }
+    if (kind === 'BROCHURE' && (!Number.isFinite(discountN) || discountN > subtotal)) {
       setError('Discount cannot be more than the subtotal.');
       return;
     }
@@ -264,33 +276,60 @@ function ProposalForm({ leadId, existing }: { leadId: string; existing?: Proposa
       } as Href);
 
     if (existing) {
-      const r = updateProposalBodySchema.safeParse({
-        title: title.trim(),
-        templateKey,
-        items: parsedItems,
-        discount: discountN,
-        validUntil: validIso,
-        siteAddress: siteAddress.trim() || null,
-        notes: notes.trim() || null,
-        terms: terms.trim() || null,
-      });
+      const payload =
+        kind === 'FILES'
+          ? {
+              title: title.trim(),
+              quotedAmount: parsedQuoted === 'invalid' ? null : parsedQuoted,
+              validUntil: validIso,
+              siteAddress: siteAddress.trim() || null,
+              notes: notes.trim() || null,
+              terms: terms.trim() || null,
+            }
+          : {
+              title: title.trim(),
+              templateKey,
+              items: parsedItems,
+              discount: discountN,
+              validUntil: validIso,
+              siteAddress: siteAddress.trim() || null,
+              notes: notes.trim() || null,
+              terms: terms.trim() || null,
+            };
+      const r = updateProposalBodySchema.safeParse(payload);
       if (!r.success) {
         setError(r.error.issues[0]?.message ?? 'Check the form.');
         return;
       }
       update.mutate(r.data, { onSuccess: done });
     } else {
-      const r = createProposalBodySchema.safeParse({
-        leadId,
-        title: title.trim(),
-        templateKey,
-        items: parsedItems,
-        discount: discountN,
-        ...(validIso ? { validUntil: validIso } : {}),
-        ...(siteAddress.trim() ? { siteAddress: siteAddress.trim() } : {}),
-        ...(notes.trim() ? { notes: notes.trim() } : {}),
-        ...(terms.trim() ? { terms: terms.trim() } : {}),
-      });
+      const payload =
+        kind === 'FILES'
+          ? {
+              leadId,
+              kind: 'FILES' as const,
+              title: title.trim(),
+              ...(parsedQuoted !== null && parsedQuoted !== 'invalid'
+                ? { quotedAmount: parsedQuoted }
+                : {}),
+              ...(validIso ? { validUntil: validIso } : {}),
+              ...(siteAddress.trim() ? { siteAddress: siteAddress.trim() } : {}),
+              ...(notes.trim() ? { notes: notes.trim() } : {}),
+              ...(terms.trim() ? { terms: terms.trim() } : {}),
+            }
+          : {
+              leadId,
+              kind: 'BROCHURE' as const,
+              title: title.trim(),
+              templateKey,
+              items: parsedItems,
+              discount: discountN,
+              ...(validIso ? { validUntil: validIso } : {}),
+              ...(siteAddress.trim() ? { siteAddress: siteAddress.trim() } : {}),
+              ...(notes.trim() ? { notes: notes.trim() } : {}),
+              ...(terms.trim() ? { terms: terms.trim() } : {}),
+            };
+      const r = createProposalBodySchema.safeParse(payload);
       if (!r.success) {
         setError(r.error.issues[0]?.message ?? 'Check the form.');
         return;
@@ -355,7 +394,37 @@ function ProposalForm({ leadId, existing }: { leadId: string; existing?: Proposa
             </Card>
           ) : null}
 
-          {templates.length > 0 ? (
+          {!existing ? (
+            <Field label="Type">
+              <View style={{ flexDirection: 'row', gap: space[2] }}>
+                {(
+                  [
+                    { value: 'FILES', label: 'Proposal (Files)' },
+                    { value: 'BROCHURE', label: 'Brochure' },
+                  ] as const
+                ).map((opt) => {
+                  const active = kind === opt.value;
+                  return (
+                    <PressableScale
+                      key={opt.value}
+                      onPress={() => setKind(opt.value)}
+                      style={[styles.chip, active && styles.chipActive]}
+                    >
+                      <Text
+                        variant="caption"
+                        color={active ? colors.primaryForeground : colors.inkDeep}
+                        style={{ fontFamily: active ? font.semibold : font.medium }}
+                      >
+                        {opt.label}
+                      </Text>
+                    </PressableScale>
+                  );
+                })}
+              </View>
+            </Field>
+          ) : null}
+
+          {kind === 'BROCHURE' && templates.length > 0 ? (
             <Field label="Template">
               <ScrollView horizontal showsHorizontalScrollIndicator={false}>
                 <View style={{ flexDirection: 'row', gap: space[2] }}>
@@ -394,96 +463,112 @@ function ProposalForm({ leadId, existing }: { leadId: string; existing?: Proposa
             />
           </Field>
 
-          <Text variant="section">Items</Text>
-          {items.map((it, i) => {
-            const qty = Number(it.quantity);
-            const price = Number(it.unitPrice);
-            const lineTotal =
-              Number.isFinite(qty) && Number.isFinite(price) ? Math.round(qty * price) : 0;
-            return (
-              <Card key={i} style={{ gap: space[2] }}>
-                <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-                  <Text variant="caption" muted style={{ fontVariant: ['tabular-nums'] }}>
-                    Item {i + 1} · {formatINR(lineTotal)}
-                  </Text>
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-                    <PressableScale
-                      disabled={i === 0}
-                      onPress={() => moveItem(i, i - 1)}
-                      accessibilityLabel="Move item up"
-                      style={[styles.orderBtn, i === 0 && { opacity: 0.35 }]}
-                    >
-                      <Feather name="arrow-up" size={14} color={colors.inkDeep} />
-                    </PressableScale>
-                    <PressableScale
-                      disabled={i === items.length - 1}
-                      onPress={() => moveItem(i, i + 1)}
-                      accessibilityLabel="Move item down"
-                      style={[styles.orderBtn, i === items.length - 1 && { opacity: 0.35 }]}
-                    >
-                      <Feather name="arrow-down" size={14} color={colors.inkDeep} />
-                    </PressableScale>
-                  </View>
-                </View>
-                <TextInput
-                  value={it.title}
-                  onChangeText={(v) => setItem(i, { title: v })}
-                  placeholder="Item (e.g. Modular kitchen)"
-                  placeholderTextColor={colors.placeholder}
-                  style={styles.input}
-                  accessibilityLabel={`Item ${i + 1} title`}
-                />
-                <TextInput
-                  value={it.description}
-                  onChangeText={(v) => setItem(i, { description: v })}
-                  placeholder="Description (optional)"
-                  placeholderTextColor={colors.placeholder}
-                  style={styles.input}
-                  accessibilityLabel={`Item ${i + 1} description`}
-                />
-                <View style={{ flexDirection: 'row', gap: space[2] }}>
-                  <TextInput
-                    value={it.quantity}
-                    onChangeText={(v) => setItem(i, { quantity: v })}
-                    keyboardType="decimal-pad"
-                    placeholder="Qty"
-                    placeholderTextColor={colors.placeholder}
-                    style={[styles.input, { flex: 1 }]}
-                    accessibilityLabel={`Item ${i + 1} quantity`}
-                  />
-                  <TextInput
-                    value={it.unitPrice}
-                    onChangeText={(v) => setItem(i, { unitPrice: v.replace(/[^0-9]/g, '') })}
-                    keyboardType="number-pad"
-                    placeholder="Unit price (Rs)"
-                    placeholderTextColor={colors.placeholder}
-                    style={[styles.input, { flex: 2 }]}
-                    accessibilityLabel={`Item ${i + 1} unit price`}
-                  />
-                </View>
-                {items.length > 1 ? (
-                  <Button
-                    title="Remove item"
-                    variant="ghost"
-                    onPress={() => setItems((c) => c.filter((_, x) => x !== i))}
-                  />
-                ) : null}
-              </Card>
-            );
-          })}
-          {items.length < MAX_PROPOSAL_ITEMS ? (
-            <Button title="Add item" variant="outline" onPress={() => setItems((c) => [...c, blankItem()])} fullWidth />
-          ) : null}
+          {kind === 'FILES' ? (
+            <Field label="Quoted amount (Rs, optional)">
+              <TextInput
+                value={quotedAmount}
+                onChangeText={(v) => setQuotedAmount(v.replace(/[^0-9,\s]/g, ''))}
+                keyboardType="number-pad"
+                placeholder="e.g. 4,50,000"
+                placeholderTextColor={colors.placeholder}
+                style={styles.input}
+                accessibilityLabel="Quoted amount"
+              />
+            </Field>
+          ) : (
+            <>
+              <Text variant="section">Items</Text>
+              {items.map((it, i) => {
+                const qty = Number(it.quantity);
+                const price = Number(it.unitPrice);
+                const lineTotal =
+                  Number.isFinite(qty) && Number.isFinite(price) ? Math.round(qty * price) : 0;
+                return (
+                  <Card key={i} style={{ gap: space[2] }}>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+                      <Text variant="caption" muted style={{ fontVariant: ['tabular-nums'] }}>
+                        Item {i + 1} · {formatINR(lineTotal)}
+                      </Text>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                        <PressableScale
+                          disabled={i === 0}
+                          onPress={() => moveItem(i, i - 1)}
+                          accessibilityLabel="Move item up"
+                          style={[styles.orderBtn, i === 0 && { opacity: 0.35 }]}
+                        >
+                          <Feather name="arrow-up" size={14} color={colors.inkDeep} />
+                        </PressableScale>
+                        <PressableScale
+                          disabled={i === items.length - 1}
+                          onPress={() => moveItem(i, i + 1)}
+                          accessibilityLabel="Move item down"
+                          style={[styles.orderBtn, i === items.length - 1 && { opacity: 0.35 }]}
+                        >
+                          <Feather name="arrow-down" size={14} color={colors.inkDeep} />
+                        </PressableScale>
+                      </View>
+                    </View>
+                    <TextInput
+                      value={it.title}
+                      onChangeText={(v) => setItem(i, { title: v })}
+                      placeholder="Item (e.g. Modular kitchen)"
+                      placeholderTextColor={colors.placeholder}
+                      style={styles.input}
+                      accessibilityLabel={`Item ${i + 1} title`}
+                    />
+                    <TextInput
+                      value={it.description}
+                      onChangeText={(v) => setItem(i, { description: v })}
+                      placeholder="Description (optional)"
+                      placeholderTextColor={colors.placeholder}
+                      style={styles.input}
+                      accessibilityLabel={`Item ${i + 1} description`}
+                    />
+                    <View style={{ flexDirection: 'row', gap: space[2] }}>
+                      <TextInput
+                        value={it.quantity}
+                        onChangeText={(v) => setItem(i, { quantity: v })}
+                        keyboardType="decimal-pad"
+                        placeholder="Qty"
+                        placeholderTextColor={colors.placeholder}
+                        style={[styles.input, { flex: 1 }]}
+                        accessibilityLabel={`Item ${i + 1} quantity`}
+                      />
+                      <TextInput
+                        value={it.unitPrice}
+                        onChangeText={(v) => setItem(i, { unitPrice: v.replace(/[^0-9]/g, '') })}
+                        keyboardType="number-pad"
+                        placeholder="Unit price (Rs)"
+                        placeholderTextColor={colors.placeholder}
+                        style={[styles.input, { flex: 2 }]}
+                        accessibilityLabel={`Item ${i + 1} unit price`}
+                      />
+                    </View>
+                    {items.length > 1 ? (
+                      <Button
+                        title="Remove item"
+                        variant="ghost"
+                        onPress={() => setItems((c) => c.filter((_, x) => x !== i))}
+                      />
+                    ) : null}
+                  </Card>
+                );
+              })}
+              {items.length < MAX_PROPOSAL_ITEMS ? (
+                <Button title="Add item" variant="outline" onPress={() => setItems((c) => [...c, blankItem()])} fullWidth />
+              ) : null}
 
-          <Field label="Discount (Rs)">
-            <TextInput
-              value={discount}
-              onChangeText={(v) => setDiscount(v.replace(/[^0-9]/g, ''))}
-              keyboardType="number-pad"
-              style={styles.input}
-              accessibilityLabel="Discount"
-            />
-          </Field>
+              <Field label="Discount (Rs)">
+                <TextInput
+                  value={discount}
+                  onChangeText={(v) => setDiscount(v.replace(/[^0-9]/g, ''))}
+                  keyboardType="number-pad"
+                  style={styles.input}
+                  accessibilityLabel="Discount"
+                />
+              </Field>
+            </>
+          )}
           <Field label="Valid until (optional, YYYY-MM-DD)">
             <TextInput
               value={validDate}
@@ -537,11 +622,13 @@ function ProposalForm({ leadId, existing }: { leadId: string; existing?: Proposa
             />
           </Field>
 
-          <Card style={{ gap: space[1] }}>
-            <Row label="Subtotal" value={formatINR(subtotal)} />
-            <Row label="Discount" value={`- ${formatINR(shownDiscount)}`} />
-            <Row label="Total" value={formatINR(total)} bold />
-          </Card>
+          {kind === 'BROCHURE' ? (
+            <Card style={{ gap: space[1] }}>
+              <Row label="Subtotal" value={formatINR(subtotal)} />
+              <Row label="Discount" value={`- ${formatINR(shownDiscount)}`} />
+              <Row label="Total" value={formatINR(total)} bold />
+            </Card>
+          ) : null}
 
           {error || apiError ? (
             <Text variant="caption" color={colors.destructive} accessibilityRole="alert">
@@ -563,7 +650,9 @@ function ProposalForm({ leadId, existing }: { leadId: string; existing?: Proposa
             onPress={() => submit(false)}
             fullWidth
           />
-          <Button title="Preview" variant="ghost" onPress={() => setPreviewOpen(true)} fullWidth />
+          {kind === 'BROCHURE' ? (
+            <Button title="Preview" variant="ghost" onPress={() => setPreviewOpen(true)} fullWidth />
+          ) : null}
           {canDeleteDraft ? (
             <Button
               title="Delete draft"

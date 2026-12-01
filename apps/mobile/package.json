@@ -9,6 +9,7 @@
     "ios": "expo run:ios",
     "lint": "expo lint",
     "typecheck": "tsc --noEmit",
+    "test": "tsx --test \"src/**/*.test.ts\"",
     "doctor": "expo-doctor",
     "bundle-check": "expo export --platform android --output-dir .expo-export"
   },

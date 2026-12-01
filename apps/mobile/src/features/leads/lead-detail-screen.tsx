@@ -51,11 +51,12 @@ export function LeadDetailScreen() {
   const role = user?.role;
   const isAdmin = role === 'ADMIN';
   const isDesigner = role === 'DESIGNER';
-  const canWork = isAdmin || role === 'SALES'; // OFFICE & DESIGNER have no call/edit/assign actions
+  const isEstimation = role === 'ESTIMATION';
+  const canWork = isAdmin || role === 'SALES'; // OFFICE, DESIGNER & ESTIMATION have no call/edit/assign actions
   const canChangeStatus = canWork && (lead?.status !== 'WON' || isAdmin);
-  const canViewVisits = canWork || isDesigner;
+  const canViewVisits = canWork || isDesigner || isEstimation;
   const canCompleteDesign = (isAdmin || isDesigner) && lead?.status !== 'WON';
-  const canMarkEstimateDone = isAdmin || role === 'SALES' || isDesigner;
+  const canMarkEstimateDone = isAdmin || role === 'SALES' || isDesigner || isEstimation;
 
   const open = (url: string) => void Linking.openURL(url);
   const wa = (phone: string) => `https://wa.me/${toWaDigits(phone)}`;

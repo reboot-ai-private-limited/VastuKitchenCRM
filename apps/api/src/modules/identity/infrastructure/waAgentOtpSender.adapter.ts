@@ -20,6 +20,6 @@ export class WaAgentOtpSender implements OtpSenderPort {
 /** Development stand-in: prints the code in the API console instead of sending anything. */
 export class ConsoleOtpSender implements OtpSenderPort {
   async send(phone: string, code: string): Promise<void> {
-    logger.warn(`[dev] login code for ${phone}: ${code}`);
+    logger.warn({ last4: phone.slice(-4), code }, '[dev] login code');
   }
 }

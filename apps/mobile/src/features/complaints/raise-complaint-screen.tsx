@@ -134,7 +134,10 @@ export function RaiseComplaintScreen() {
                         key={p.id}
                         accessibilityLabel={`${p.name}, ${p.customer.name}`}
                         accessibilityState={{ selected }}
-                        onPress={() => setSelectedProjectId(p.id)}
+                        onPress={() => {
+                          if (p.id !== effectiveProjectId) photos.clear();
+                          setSelectedProjectId(p.id);
+                        }}
                         style={[
                           styles.projectOption,
                           selected && {

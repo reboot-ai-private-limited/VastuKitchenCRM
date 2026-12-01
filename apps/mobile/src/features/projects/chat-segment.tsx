@@ -18,7 +18,6 @@ import { useRouter } from 'expo-router';
 import { Image } from 'expo-image';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { CommentDto, ComplaintDto, PostDto, ProjectDto } from '@vastu/contracts';
-import { Badge } from '@/components/ui/badge';
 import { BottomSheet } from '@/components/ui/bottom-sheet';
 import { Button } from '@/components/ui/button';
 import { PressableScale } from '@/components/ui/pressable-scale';
@@ -316,7 +315,7 @@ export function ChatSegment({
 }: Props) {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const kb = useKeyboardAvoid();
+  const { ref: kbRef, pad: kbPad, open: kbOpen } = useKeyboardAvoid();
   const feed = useChatFeed(project.id, mode, active);
   const complaintsQ = useProjectComplaints(project.id, active);
   const sender = usePostSender(project.id);
@@ -726,7 +725,7 @@ export function ChatSegment({
 
 
   return (
-    <View ref={kb.ref} collapsable={false} style={{ flex: 1, paddingBottom: kb.pad }}>
+    <View ref={kbRef} collapsable={false} style={{ flex: 1, paddingBottom: kbPad }}>
       {pinnedPost ? (
         <View style={styles.pinnedBar}>
           <PressableScale
@@ -828,7 +827,7 @@ export function ChatSegment({
             </Text>
           </View>
         ) : (
-          <View style={[styles.composer, { paddingBottom: (kb.open ? 0 : insets.bottom) + space[2] }]}>
+          <View style={[styles.composer, { paddingBottom: (kbOpen ? 0 : insets.bottom) + space[2] }]}>
             <PostComposer
               projectId={project.id}
               kind="post"

@@ -54,7 +54,12 @@ export class RefreshSessionUseCase {
       if (session.expiresAt <= this.now()) throw invalid();
       // Atomic: of two concurrent refreshes with the same token, only one gets the session back.
       consumed = await this.sessions.consume(hash, this.now());
-      if (!consumed) throw invalid();
+      if (!consumed) {
+        const replay =
+          this.graceMs > 0 ? await this.sessions.claimGrace(hash, this.now(), this.graceMs) : null;
+        if (!replay) throw invalid();
+        consumed = replay;
+      }
     }
 
     const user = await this.users.findById(consumed.userId);

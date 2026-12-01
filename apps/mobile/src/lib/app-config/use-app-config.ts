@@ -56,8 +56,7 @@ export function useAppConfigBootstrap(): void {
         void refreshAppConfig();
       }
     });
-    const unsub = queryClient.getQueryCache().subscribe((event) => {
-      const err = event.query.state.error;
+    const handle426 = (err: unknown) => {
       if (err instanceof ApiError && err.status === 426) {
         const d = (err.data ?? {}) as {
           minVersion?: string;
@@ -70,10 +69,17 @@ export function useAppConfigBootstrap(): void {
           apkUrl: d.apkUrl ?? null,
         });
       }
+    };
+    const unsubQuery = queryClient.getQueryCache().subscribe((event) => {
+      handle426(event.query.state.error);
+    });
+    const unsubMutation = queryClient.getMutationCache().subscribe((event) => {
+      handle426(event.mutation?.state.error);
     });
     return () => {
       sub.remove();
-      unsub();
+      unsubQuery();
+      unsubMutation();
     };
   }, []);
 }

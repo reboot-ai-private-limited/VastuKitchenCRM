@@ -153,8 +153,13 @@ export function EmployeeSheet({
       if (user.fixedSalary !== undefined && salary.value !== user.fixedSalary)
         next['fixedSalary'] = salary.value;
       if (form.employmentType !== user.employmentType) next['employmentType'] = form.employmentType;
-      if (form.employmentType === 'CONTRACTUAL' && form.payBasis !== (user.payBasis ?? 'DAILY'))
-        next['payBasis'] = form.payBasis;
+      if (form.employmentType === 'CONTRACTUAL') {
+        if (form.employmentType !== user.employmentType || form.payBasis !== user.payBasis) {
+          next['payBasis'] = form.payBasis;
+        }
+      } else if (user.payBasis !== null) {
+        next['payBasis'] = null;
+      }
       if (user.dailyRate !== undefined && rate.value !== user.dailyRate)
         next['dailyRate'] = rate.value;
       if ((form.weeklyOff.trim() || null) !== user.weeklyOff)

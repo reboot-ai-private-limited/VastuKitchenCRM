@@ -13,10 +13,20 @@ import {
 } from 'lucide-react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useMemo, useState } from 'react';
+import { toast } from 'sonner';
 import { EmptyState } from '@/components/common/empty-state';
 import { ErrorState } from '@/components/common/error-state';
 import { PageBody, PageHeader } from '@/components/common/page-header';
 import { StatCard } from '@/components/common/stat-card';
+import {
+  AlertDialog,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import {
@@ -35,6 +45,7 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
+import { ApiError } from '@/lib/api/client';
 import { useStockItems, useStockSummary, useUpdateStockItem } from '@/lib/api/stocks';
 import {
   formatStock,
@@ -54,11 +65,17 @@ export function StocksView() {
   const params = useSearchParams();
   const filters = useMemo(() => parseStockFilters(params), [params]);
   const [typed, setTyped] = useState(filters.search);
+  const [prevSearch, setPrevSearch] = useState(filters.search);
+  if (prevSearch !== filters.search) {
+    setPrevSearch(filters.search);
+    setTyped(filters.search);
+  }
   const [editing, setEditing] = useState<StockItemDto | 'new' | null>(null);
   const [moving, setMoving] = useState<{ item: StockItemDto; type: StockMovementType } | null>(
     null,
   );
   const [history, setHistory] = useState<StockItemDto | null>(null);
+  const [archiving, setArchiving] = useState<StockItemDto | null>(null);
   const items = useStockItems(filters);
   const summary = useStockSummary();
   const update = useUpdateStockItem();
@@ -252,7 +269,7 @@ export function StocksView() {
                         variant="ghost"
                         aria-label={`Archive ${i.name}`}
                         disabled={update.isPending}
-                        onClick={() => update.mutate({ id: i.id, body: { archived: true } })}
+                        onClick={() => setArchiving(i)}
                       >
                         <Archive />
                       </Button>
@@ -307,6 +324,42 @@ export function StocksView() {
         />
       )}
       {history && <ItemHistory item={history} onClose={() => setHistory(null)} />}
+      <AlertDialog
+        open={archiving !== null}
+        onOpenChange={(o) => !o && !update.isPending && setArchiving(null)}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Archive {archiving?.name}?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Archived items are hidden from active stock lists while keeping their movement history.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={update.isPending}>Cancel</AlertDialogCancel>
+            <Button
+              variant="destructive"
+              disabled={update.isPending}
+              onClick={() => {
+                if (!archiving) return;
+                update.mutate(
+                  { id: archiving.id, body: { archived: true } },
+                  {
+                    onSuccess: () => {
+                      toast.success(`${archiving.name} archived`);
+                      setArchiving(null);
+                    },
+                    onError: (err) =>
+                      toast.error(err instanceof ApiError ? err.message : 'Could not archive item'),
+                  },
+                );
+              }}
+            >
+              {update.isPending ? 'Archiving…' : 'Archive'}
+            </Button>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </PageBody>
   );
 }

@@ -56,7 +56,10 @@ async function start() {
     }
   });
 
+  let shuttingDown = false;
   const shutdown = (signal: string) => {
+    if (shuttingDown) return;
+    shuttingDown = true;
     logger.info({ signal }, 'signal received, draining');
     const force = setTimeout(() => {
       logger.fatal('drain timed out, forcing exit');
@@ -77,6 +80,7 @@ async function start() {
           process.exit(0);
         });
     });
+    server.closeIdleConnections?.();
   };
 
   process.on('SIGTERM', () => shutdown('SIGTERM'));

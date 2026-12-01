@@ -125,6 +125,7 @@ export class FakeProposals implements ProposalRepositoryPort {
     this.lastFilter = filter;
     const items = this.rows.filter(
       (p) =>
+        (!filter.kind || p.kind === filter.kind) &&
         (!filter.leadId || p.leadId === filter.leadId) &&
         (!filter.createdById || p.createdById === filter.createdById),
     );

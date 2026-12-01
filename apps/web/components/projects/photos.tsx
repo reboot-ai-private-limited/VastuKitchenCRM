@@ -125,6 +125,7 @@ export function PhotoAttach({
   compact,
   thumbs = true,
   button = true,
+  disabled = false,
 }: {
   items: UploadItem[];
   problem: string | null;
@@ -137,6 +138,7 @@ export function PhotoAttach({
   thumbs?: boolean;
   /** Show the add button (default). Turn off to render only the previews and any problem message. */
   button?: boolean;
+  disabled?: boolean;
 }) {
   const input = useRef<HTMLInputElement>(null);
   return (
@@ -198,7 +200,7 @@ export function PhotoAttach({
             type="button"
             variant="ghost"
             size={compact ? 'icon-sm' : 'sm'}
-            disabled={items.length >= max}
+            disabled={disabled || items.length >= max}
             aria-label="Add photos"
             onClick={() => input.current?.click()}
           >

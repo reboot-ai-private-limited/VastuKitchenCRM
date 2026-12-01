@@ -31,8 +31,11 @@ export function uploadFileToTicket(
       if (xhr.status < 200 || xhr.status >= 300) {
         let reason = 'The file couldn’t be uploaded. Try again.';
         try {
-          const msg = (JSON.parse(xhr.responseText) as { error?: { message?: string } }).error
-            ?.message;
+          const parsed = JSON.parse(xhr.responseText) as {
+            message?: string;
+            error?: { message?: string };
+          };
+          const msg = parsed.error?.message || parsed.message;
           if (msg) reason = msg;
         } catch {
           /* not JSON */

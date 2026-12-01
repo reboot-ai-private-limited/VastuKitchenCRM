@@ -134,5 +134,22 @@ describe('RefreshSessionUseCase', () => {
         code: 'TOKEN_INVALID',
       });
     });
+
+    it('falls back to claimGrace when a concurrent refresh consumes the token mid-flight', async () => {
+      const { refresh, first, sessions } = await graceSetup();
+      const origConsume = sessions.consume.bind(sessions);
+      let racing = true;
+      sessions.consume = async (h, now) => {
+        if (racing) {
+          racing = false;
+          // Simulate another concurrent request winning the atomic consume right before ours.
+          await origConsume(h, now);
+          return null;
+        }
+        return origConsume(h, now);
+      };
+      const out = await refresh.execute(first.refreshToken, 'web');
+      expect(out.refreshToken).not.toBe(first.refreshToken);
+    });
   });
 });

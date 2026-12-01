@@ -34,6 +34,7 @@ export default function InviteScreen() {
   const { status } = useSession();
   const router = useRouter();
   const started = useRef(false);
+  const [redeemed, setRedeemed] = useState(false);
   const [problem, setProblem] = useState<Problem | null>(null);
   const t = Array.isArray(token) ? token[0] : token;
   const [attempt, setAttempt] = useState(0);
@@ -44,9 +45,13 @@ export default function InviteScreen() {
     started.current = true;
     if (!t) return;
     redeemInvite(t)
-      .then((res) => session.set(res))
+      .then((res) => {
+        setRedeemed(true);
+        session.set(res);
+        router.replace('/' as never);
+      })
       .catch((e: unknown) => setProblem(toProblem(e)));
-  }, [t, attempt, status]);
+  }, [t, attempt, status, router]);
 
   const retry = () => {
     started.current = false;
@@ -54,7 +59,7 @@ export default function InviteScreen() {
     setAttempt((n) => n + 1);
   };
 
-  if (status === 'signedIn') {
+  if (status === 'signedIn' && !redeemed) {
     return (
       <View style={styles.root}>
         <Text variant="section">You are already signed in</Text>

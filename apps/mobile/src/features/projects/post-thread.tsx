@@ -26,7 +26,7 @@ type Props = {
 /** Thread modal: original post at the top, chronological replies, and inherited-audience reply composer. */
 export function PostThread({ projectId, post, mine, hideAudience = false, closed, onClose, onOpenPhotos }: Props) {
   const insets = useSafeAreaInsets();
-  const kb = useKeyboardAvoid();
+  const { ref: kbRef, pad: kbPad, open: kbOpen } = useKeyboardAvoid();
   const comments = usePostComments(projectId, post?.id ?? null);
   const reply = useCreateComment(projectId, post?.id ?? '');
   const del = useDeleteComment(projectId, post?.id ?? '');
@@ -34,9 +34,9 @@ export function PostThread({ projectId, post, mine, hideAudience = false, closed
   return (
     <Modal visible={!!post} animationType="slide" onRequestClose={onClose}>
       <View
-        ref={kb.ref}
+        ref={kbRef}
         collapsable={false}
-        style={{ flex: 1, backgroundColor: colors.pageSoft, paddingBottom: kb.pad }}
+        style={{ flex: 1, backgroundColor: colors.pageSoft, paddingBottom: kbPad }}
       >
         {/* Teal behind the notch, like the project header it opens from. */}
         <View style={[styles.header, { paddingTop: insets.top }]}>
@@ -132,7 +132,7 @@ export function PostThread({ projectId, post, mine, hideAudience = false, closed
           )}
         </ScrollView>
         {!closed && post ? (
-          <View style={[styles.composer, { paddingBottom: (kb.open ? 0 : insets.bottom) + space[3] }]}>
+          <View style={[styles.composer, { paddingBottom: (kbOpen ? 0 : insets.bottom) + space[3] }]}>
             {!hideAudience ? (
               <View style={styles.inheritedRow}>
                 <AudienceChip v={post.visibility} />

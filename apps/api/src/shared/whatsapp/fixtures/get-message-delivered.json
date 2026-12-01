@@ -1,0 +1,14 @@
+{
+  "id": "wamid.HBgMOTE5ODc2NTQzMjEwFQIAERgSN0QxRjhCMzk2NkE1RDcyRTVFAA==",
+  "message_id": "66f3a1c2e4b0a1d2c3e4f5a6",
+  "status": "delivered",
+  "to": "+919876543210",
+  "type": "text",
+  "template_name": null,
+  "error": null,
+  "created_at": "2026-10-26T10:00:00.000Z",
+  "sent_at": "2026-10-26T10:00:02.000Z",
+  "delivered_at": "2026-10-26T10:00:05.000Z",
+  "read_at": null,
+  "failed_at": null
+}

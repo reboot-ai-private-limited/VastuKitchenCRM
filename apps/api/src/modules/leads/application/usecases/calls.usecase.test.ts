@@ -99,4 +99,33 @@ describe('GetCallStatsUseCase', () => {
       ['Asha', 1, 1, 300],
     ]);
   });
+
+  it('uses the IST business day window by default when from/to are omitted', async () => {
+    const { w } = setup();
+    const lead = await addLead(w, { assignedToId: 'sales1' });
+    const nowIst11 = new Date('2026-11-10T19:00:00Z'); // 00:30 IST on 2026-11-11
+    const recordAtIst = new RecordCallUseCase(
+      w.access,
+      w.calls,
+      w.leads,
+      w.activities,
+      w.directory,
+      () => nowIst11,
+    );
+    // 2026-11-10T18:30:00Z is 2026-11-11 00:00:00 IST. 18:20Z is still 2026-11-10 IST.
+    await recordAtIst.execute(
+      sales1,
+      lead.id,
+      call({ startedAt: new Date('2026-11-10T18:20:00Z'), durationSec: 30 }),
+    );
+    await recordAtIst.execute(
+      sales1,
+      lead.id,
+      call({ startedAt: new Date('2026-11-10T18:40:00Z'), durationSec: 45 }),
+    );
+
+    const stats = await new GetCallStatsUseCase(w.calls, w.directory, () => nowIst11).execute({});
+    expect(stats).toHaveLength(1);
+    expect(stats[0]?.stat).toMatchObject({ calls: 1, talkSeconds: 45 });
+  });
 });

@@ -13,6 +13,7 @@ import { Counters, CountersSkeleton, StaffCard } from './counters';
 import { PeopleBlock } from './people';
 import { ComplaintsCard } from './complaints';
 import { RangePicker, daysIn, type DateRange } from './range-picker';
+import { RecentBlock } from './recent';
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -152,6 +153,18 @@ export function DashboardView() {
                 )}
               </Card>
             </div>
+          )}
+
+          {!isHr && (
+            <Card title="Recent customer activity" subtitle="Latest">
+              {query.isPending ? (
+                <CardSkeleton rows={4} />
+              ) : failed('recent') || !d?.recent ? (
+                <ErrorState title="Couldn’t load customer activity" onRetry={retry} />
+              ) : (
+                <RecentBlock items={d.recent} />
+              )}
+            </Card>
           )}
         </>
       )}

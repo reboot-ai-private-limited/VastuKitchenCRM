@@ -1,0 +1,10 @@
+{
+  "messaging_product": "whatsapp",
+  "messages": [
+    {
+      "id": "wamid.HBgMOTE5ODc2NTQzMjEwFQIAERgSN0QxRjhCMzk2NkE1RDcyRTVFAA==",
+      "message_id": "66f3a1c2e4b0a1d2c3e4f5a6"
+    }
+  ],
+  "deduplicated": true
+}

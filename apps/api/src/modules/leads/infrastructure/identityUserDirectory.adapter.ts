@@ -15,13 +15,14 @@ export class IdentityUserDirectory implements UserDirectoryPort {
       id: u.id,
       name: u.name,
       role: u.role,
+      active: u.active,
     }));
   }
 
   async activeStaffWithRole(role: DirectoryUser['role']): Promise<DirectoryUser[]> {
     return (await this.identity.getStaff())
       .filter((u) => u.active && u.role === role)
-      .map((u) => ({ id: u.id, name: u.name, role: u.role }));
+      .map((u) => ({ id: u.id, name: u.name, role: u.role, active: true }));
   }
 
   async ensureCustomer(input: { name: string; phone: string }): Promise<CustomerRef> {

@@ -56,6 +56,31 @@ describe('GPS check-in and check-out', () => {
     gone.attendanceType = 'GPS';
     await expect(w.checkIn.execute(as(ID.gone), {})).rejects.toMatchObject({ statusCode: 403 });
   });
+
+  it('honours offline capturedAt within 36h on its IST business day and rejects stale or future punches', async () => {
+    const w = world('2026-11-11T09:00:00Z');
+    // Offline check-in & check-out from yesterday evening IST
+    const inYesterday = await w.checkIn.execute(as(ID.gps), {
+      capturedAt: '2026-11-10T04:00:00.000Z',
+    });
+    expect(inYesterday.date).toBe('2026-11-10');
+    expect(inYesterday.inAt).toBe('2026-11-10T04:00:00.000Z');
+    const outYesterday = await w.checkOut.execute(as(ID.gps), {
+      capturedAt: '2026-11-10T12:30:00.000Z',
+    });
+    expect(outYesterday.date).toBe('2026-11-10');
+    expect(outYesterday.outAt).toBe('2026-11-10T12:30:00.000Z');
+
+    // > 5m in the future -> 400
+    await expect(
+      w.checkIn.execute(as(ID.gps), { capturedAt: '2026-11-11T09:06:00.000Z' }),
+    ).rejects.toMatchObject({ statusCode: 400 });
+
+    // > 36h in the past -> 400
+    await expect(
+      w.checkIn.execute(as(ID.gps), { capturedAt: '2026-11-09T20:59:59.000Z' }),
+    ).rejects.toMatchObject({ statusCode: 400 });
+  });
 });
 
 describe('a month, day by day', () => {

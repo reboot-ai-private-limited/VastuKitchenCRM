@@ -65,8 +65,9 @@ export function leadPermissions(role: RoleName | undefined, isLead = false) {
     importCsv: role === 'ADMIN' || role === 'OFFICE',
     /** The design team lead & Admin upload design deliverables and mark the design done. */
     completeDesign: role === 'ADMIN' || (role === 'DESIGNER' && isLead),
-    /** Admin, Sales, and Designer (to inspect measurement photos/videos) can view visits. */
-    viewVisits: role === 'ADMIN' || role === 'SALES' || role === 'DESIGNER',
+    /** Admin, Sales, Designer, and Estimation (to inspect measurement photos/videos) can view visits. */
+    viewVisits:
+      role === 'ADMIN' || role === 'SALES' || role === 'DESIGNER' || role === 'ESTIMATION',
     logVisit: role === 'ADMIN' || role === 'SALES',
   };
 }

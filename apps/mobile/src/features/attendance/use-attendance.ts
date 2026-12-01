@@ -10,7 +10,7 @@ import {
   setAttendanceDay,
 } from '@/lib/api/endpoints/attendance';
 import { session } from '@/lib/auth/session';
-import { businessMonth } from '@/lib/format';
+import { businessDate, businessMonth } from '@/lib/format';
 import { enqueueOutbox, usePendingOutbox, type AttendancePayload } from '@/offline';
 import { getLocationFix, LocationUnavailableError } from './use-location-fix';
 
@@ -76,9 +76,12 @@ export type PunchInput = { kind: 'in' | 'out'; manual?: boolean };
 export function usePunchAttendance() {
   return useMutation({
     mutationFn: async ({ kind, manual }: PunchInput) => {
-      const fix = await getLocationFix();
-      if (!fix.ok && !manual) throw new LocationUnavailableError(fix.reason, fix.canAskAgain);
-      const payload: AttendancePayload = fix.ok ? { location: fix.location } : {};
+      let payload: AttendancePayload = {};
+      if (!manual) {
+        const fix = await getLocationFix();
+        if (!fix.ok) throw new LocationUnavailableError(fix.reason, fix.canAskAgain);
+        payload = { location: fix.location };
+      }
       return enqueueOutbox({
         type: kind === 'in' ? 'attendance.checkin' : 'attendance.checkout',
         entityKey: `attendance:${session.getState().user?.id ?? 'me'}`,
@@ -91,9 +94,12 @@ export function usePunchAttendance() {
   });
 }
 
-/** Unsent check-in / check-out, for the "Pending sync" view of the card. */
+/** Unsent check-in / check-out for today's IST date, for the "Pending sync" view of the card. */
 export function usePendingPunches() {
-  const pending = usePendingOutbox((i) => i.type.startsWith('attendance.'));
+  const today = businessDate();
+  const pending = usePendingOutbox(
+    (i) => i.type.startsWith('attendance.') && businessDate(new Date(i.capturedAt)) === today,
+  );
   return {
     pendingIn: pending.find((i) => i.type === 'attendance.checkin') ?? null,
     pendingOut: pending.find((i) => i.type === 'attendance.checkout') ?? null,

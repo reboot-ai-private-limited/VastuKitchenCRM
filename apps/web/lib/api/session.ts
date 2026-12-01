@@ -67,11 +67,12 @@ export function setSession(token: string, expiresInSeconds: number): void {
 }
 
 /** Forgets the session in this tab. `broadcast` tells the other tabs too (a deliberate sign-out). */
-export function clearSession(broadcast = false): void {
+export function clearSession(broadcast = false, notifyReason?: SessionLostReason): void {
   accessToken = null;
   expiresAt = 0;
   writeHint(false);
   if (broadcast) getChannel()?.postMessage({ type: 'signed-out' });
+  if (notifyReason) lostListeners.forEach((fn) => fn(notifyReason));
 }
 
 export function onSessionLost(fn: (reason: SessionLostReason) => void): () => void {
@@ -104,7 +105,14 @@ async function callRefresh(): Promise<string | null> {
     lostListeners.forEach((fn) => fn('expired'));
     return null;
   }
-  const body = (await res.json()) as RefreshEnvelope;
+  let body: RefreshEnvelope;
+  try {
+    body = (await res.json()) as RefreshEnvelope;
+  } catch {
+    clearSession();
+    lostListeners.forEach((fn) => fn('expired'));
+    return null;
+  }
   const token = body.data?.accessToken;
   if (!token) {
     clearSession();

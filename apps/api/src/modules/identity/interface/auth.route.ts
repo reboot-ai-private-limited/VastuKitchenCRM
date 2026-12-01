@@ -1,4 +1,4 @@
-import { Router, type RequestHandler } from 'express';
+import { Router, type RequestHandler, type Response } from 'express';
 import { rateLimit } from 'express-rate-limit';
 import { z } from 'zod';
 import {
@@ -159,7 +159,7 @@ const otpWindow = {
   windowMs: 10 * 60 * 1000,
   standardHeaders: true,
   legacyHeaders: false,
-  handler: (req: Parameters<typeof buildErrorBody>[0], res: import('express').Response) => {
+  handler: (req: Parameters<typeof buildErrorBody>[0], res: Response) => {
     res.status(429).json(
       buildErrorBody(req, {
         statusCode: 429,

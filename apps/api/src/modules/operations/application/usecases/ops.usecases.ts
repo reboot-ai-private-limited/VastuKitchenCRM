@@ -41,10 +41,11 @@ import {
   canRemoveFile,
   canRemoveRequirementMedia,
   canSeeJob,
+  canSeePayment,
   canStart,
 } from '../services/opsAccess.js';
 import type { OpsAlerts } from '../services/opsAlerts.js';
-import type { OpsViewBuilder } from '../services/opsViews.js';
+import { visibleCurrent, visibleStages, type OpsViewBuilder } from '../services/opsViews.js';
 
 /** Shared plumbing: load a project's record, check the viewer may see it, save + build the view. */
 export class OpsContext {
@@ -176,12 +177,14 @@ export class ListOperationsUseCase {
     const today = this.today();
 
     const rows: Array<{ record: OpsRecord; project: ProjectBasics }> = [];
+    const money = canSeePayment(actor);
     for (const record of records) {
       const project = byId.get(record.projectId);
       if (!project || !canSeeJob(actor, record, project)) continue;
-      const cur = currentStage(record);
+      const cur = visibleCurrent(record, money);
+      const visible = visibleStages(record, money);
       if (query.stage && cur?.key !== query.stage) continue;
-      if (query.lateOnly && !record.stages.some((s) => healthOf(s, today) === 'LATE')) continue;
+      if (query.lateOnly && !visible.some((s) => healthOf(s, today) === 'LATE')) continue;
       rows.push({ record, project });
     }
 
@@ -269,7 +272,8 @@ export class SetItemUseCase {
     const files = this.c.media(projectId, input.files ?? [], actor.id);
     const wasDone = item.done;
     const now = this.c.now();
-    item.files.push(...files);
+    const existingIds = new Set(item.files.map((f) => f.publicId));
+    item.files.push(...files.filter((f) => !existingIds.has(f.publicId)));
     item.done = input.done;
     item.doneAt = input.done ? (item.doneAt ?? now) : null;
     item.doneById = input.done ? (item.doneById ?? actor.id) : null;
@@ -551,8 +555,14 @@ export class RemoveItemFileUseCase {
     const file = item?.files.find((f) => f.publicId === publicId);
     if (!item || !file) throw AppError.notFound('File not found.');
     if (!canRemoveFile(actor, record, project, key, file.byId)) throw AppError.forbidden();
-    item.files = item.files.filter((f) => f.publicId !== publicId);
-    if (item.files.length === 0 && item.done && stage.status !== 'DONE') {
+    const remaining = item.files.filter((f) => f.publicId !== publicId);
+    const willUntick = remaining.length === 0 && item.done && stage.status !== 'DONE';
+    if (willUntick) {
+      const why = cannotTick(record, key, itemKey, false);
+      if (why) throw AppError.conflict(why);
+    }
+    item.files = remaining;
+    if (willUntick) {
       item.done = false;
       item.doneAt = null;
       item.doneById = null;

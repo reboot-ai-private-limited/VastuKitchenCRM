@@ -59,6 +59,17 @@ export function errorHandler(err: unknown, req: Request, res: Response, _next: N
     return;
   }
 
+  if (err instanceof Error && (err.name === 'CastError' || err.name === 'BSONError')) {
+    res.status(400).json(
+      buildErrorBody(req, {
+        statusCode: 400,
+        code: 'VALIDATION_FAILED',
+        message: 'Invalid identifier.',
+      }),
+    );
+    return;
+  }
+
   const stack = err instanceof Error ? err.stack : undefined;
   logger.error({ url: req.originalUrl, err: String(err), stack }, 'unhandled error');
   res.status(500).json(

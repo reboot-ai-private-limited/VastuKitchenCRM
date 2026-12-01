@@ -4,6 +4,7 @@ import { AdminGlanceHome } from './admin-glance-home';
 import { DesignerTodayHome } from './designer-today-home';
 import { HrBoardHome } from './hr-board-home';
 import { OfficeTodayHome } from './office-today-home';
+import { OpsTodayHome } from './ops-today-home';
 import { SalesTodayHome } from './sales-today-home';
 import { TechnicianTodayHome } from './technician-today-home';
 
@@ -31,5 +32,7 @@ export function HomeScreen() {
       return <OfficeTodayHome />;
     case 'CUSTOMER':
       return <Redirect href={'/project' as Href} />;
+    default:
+      return <OpsTodayHome />;
   }
 }

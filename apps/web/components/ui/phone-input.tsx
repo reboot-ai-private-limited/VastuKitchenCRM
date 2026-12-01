@@ -6,7 +6,7 @@ import {
   splitPhone,
   type PhoneDialCode,
 } from '@vastu/contracts';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Input } from '@/components/ui/input';
 import {
   Select,
@@ -42,11 +42,9 @@ export function PhoneInput({
   'aria-describedby': ariaDescribedBy,
 }: PhoneInputProps) {
   const parsed = splitPhone(value);
-  const [dial, setDial] = useState<PhoneDialCode>(parsed.dial);
-
-  useEffect(() => {
-    if (value.trim()) setDial(splitPhone(value).dial);
-  }, [value]);
+  const [pickedDial, setPickedDial] = useState<PhoneDialCode>(parsed.dial);
+  const dial = value.trim() ? parsed.dial : pickedDial;
+  const setDial = setPickedDial;
 
   const country = PHONE_COUNTRIES.find((c) => c.dial === dial) ?? PHONE_COUNTRIES[0];
   const local = value.trim() ? parsed.local : '';
@@ -90,7 +88,7 @@ export function PhoneInput({
         autoComplete={autoComplete}
         autoFocus={autoFocus}
         disabled={disabled}
-        maxLength={country.digits}
+        maxLength={country.digits + 6}
         placeholder={country.placeholder}
         value={local}
         onChange={(e) => handleLocalChange(e.target.value)}

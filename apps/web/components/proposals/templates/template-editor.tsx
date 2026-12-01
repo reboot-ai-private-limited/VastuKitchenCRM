@@ -315,11 +315,13 @@ export function TemplateEditor({
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    {(Object.keys(KIND_LABELS) as Array<ProposalPageDef['kind']>).map((k) => (
-                      <SelectItem key={k} value={k}>
-                        {KIND_LABELS[k]}
-                      </SelectItem>
-                    ))}
+                    {(Object.keys(KIND_LABELS) as Array<ProposalPageDef['kind']>)
+                      .filter((k) => k !== 'pricing' || k === page.kind)
+                      .map((k) => (
+                        <SelectItem key={k} value={k}>
+                          {KIND_LABELS[k]}
+                        </SelectItem>
+                      ))}
                   </SelectContent>
                 </Select>
               </div>

@@ -1,0 +1,16 @@
+{
+  "id": "status_wamid.HBgMOTE5ODc2NTQzMjEwFQIAERgS_read",
+  "type": "message.status",
+  "created_at": "2026-10-26T10:00:12.000Z",
+  "data": {
+    "message_id": "66f3a1c2e4b0a1d2c3e4f5a6",
+    "wamid": "wamid.HBgMOTE5ODc2NTQzMjEwFQIAERgSN0QxRjhCMzk2NkE1RDcyRTVFAA==",
+    "status": "read",
+    "timestamp": "2026-10-26T10:00:12.000Z",
+    "recipient": {
+      "phone": "+919876543210",
+      "user_id": null
+    },
+    "error": null
+  }
+}

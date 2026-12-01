@@ -265,8 +265,7 @@ export function useSaveWeeklyOffRules() {
       api<WeeklyOffRulesDto>('/attendance/weekly-off-rules', { method: 'PUT', body: { byRole } }),
     onSuccess: (data) => {
       qc.setQueryData(['hr', 'weekly-off-rules'], data);
-      void qc.invalidateQueries({ queryKey: ['attendance'] });
-      void qc.invalidateQueries({ queryKey: ['salary'] });
+      void qc.invalidateQueries({ queryKey: ['hr'] });
     },
   });
 }

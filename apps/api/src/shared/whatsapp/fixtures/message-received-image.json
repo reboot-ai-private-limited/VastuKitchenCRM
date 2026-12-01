@@ -1,0 +1,32 @@
+{
+  "id": "msg_in_65f1c0a2b7d4e83a9c1f0b22",
+  "type": "message.received",
+  "created_at": "2026-10-26T10:01:00.000Z",
+  "data": {
+    "message": {
+      "id": "65f1c0a2b7d4e83a9c1f0b22",
+      "wamid": "wamid.HBgMOTE5ODc2NTQzMjEwFQIAEhggUkVEQUNURURfSU1BR0U=",
+      "type": "image",
+      "text": "Is this layout okay?",
+      "timestamp": "2026-10-26T10:01:00.000Z",
+      "reply_to_wamid": null,
+      "location": null,
+      "contacts": null
+    },
+    "from": {
+      "phone": "+919876543210",
+      "user_id": null,
+      "name": "Test Customer"
+    },
+    "to": {
+      "phone_number_id": "1381511211718233"
+    },
+    "media": {
+      "id": "65f1c0a2b7d4e83a9c1f0b22",
+      "type": "image",
+      "mime_type": "image/jpeg",
+      "filename": null,
+      "url": "https://api.waagent.in/v1/media/65f1c0a2b7d4e83a9c1f0b22"
+    }
+  }
+}

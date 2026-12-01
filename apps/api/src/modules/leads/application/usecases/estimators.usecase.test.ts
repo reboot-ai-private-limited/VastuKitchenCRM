@@ -47,7 +47,22 @@ describe('lead estimators', () => {
     await expect(set.execute(admin, lead.id, { userIds: ['sales1'] })).rejects.toMatchObject({
       statusCode: 400,
     });
+    w.directory.users.push({ id: 'est-off', name: 'Inactive Est', role: 'ESTIMATION', active: false });
+    await expect(set.execute(admin, lead.id, { userIds: ['est-off'] })).rejects.toMatchObject({
+      statusCode: 400,
+    });
     await expect(set.execute(estHead, lead.id, { userIds: ['est1'] })).resolves.toBeDefined();
+  });
+
+  it('prevents non-admin roles including leads with scope all from reverting WON leads', async () => {
+    const { w, change } = setup();
+    const won = await addLead(w, { status: 'WON' });
+    await expect(change.execute(salesLead, won.id, { status: 'CONTACTED' })).rejects.toMatchObject({
+      statusCode: 403,
+    });
+    await expect(
+      change.execute(admin, won.id, { status: 'CONTACTED' }),
+    ).resolves.toBeDefined();
   });
 
   it('an estimator sees and lists only their leads, and may move only the estimate stages', async () => {

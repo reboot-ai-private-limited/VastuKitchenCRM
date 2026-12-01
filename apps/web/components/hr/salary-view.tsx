@@ -433,7 +433,7 @@ function EditDialog({
               {
                 userId: row.userId,
                 payable: parsed.value,
-                ...(note.trim() ? { note: note.trim() } : {}),
+                note: note.trim() || null,
               },
               {
                 onSuccess: () => {

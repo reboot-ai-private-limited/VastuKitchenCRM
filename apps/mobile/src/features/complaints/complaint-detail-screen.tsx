@@ -352,7 +352,11 @@ export function ComplaintDetailScreen() {
             canOpenProject ? (
               <PressableScale
                 onPress={() =>
-                  router.push({ pathname: '/projects/[id]', params: { id: c.projectId } } as Href)
+                  router.push(
+                    (user?.role === 'CUSTOMER'
+                      ? { pathname: '/project', params: { projectId: c.projectId } }
+                      : { pathname: '/projects/[id]', params: { id: c.projectId } }) as Href,
+                  )
                 }
                 accessibilityRole="button"
                 accessibilityLabel="Open project"

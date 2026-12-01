@@ -175,32 +175,37 @@ export function buildProposalsRouter(c: ProposalsControllers): Router {
   const router = Router();
   router.use(authenticate, requireSection('proposals'));
   const id = validate({ params: proposalIdParamsSchema });
-  router.post('/', validate({ body: createProposalBodySchema }), c.create);
+  const edit = requireSection('proposals', 'EDIT');
+  router.post('/', edit, validate({ body: createProposalBodySchema }), c.create);
   router.get('/', validate({ query: listProposalsQuerySchema }), c.list);
   router.get('/:id', id, c.get);
   router.patch(
     '/:id',
+    edit,
     validate({ params: proposalIdParamsSchema, body: updateProposalBodySchema }),
     c.update,
   );
-  router.delete('/:id', id, c.remove);
-  router.post('/:id/duplicate', id, c.duplicate);
-  router.post('/:id/send', id, c.send);
+  router.delete('/:id', edit, id, c.remove);
+  router.post('/:id/duplicate', edit, id, c.duplicate);
+  router.post('/:id/send', edit, id, c.send);
   // A proposal's files (kind FILES): add, rename, remove, before or after sending.
-  router.post('/:id/files/upload/sign', id, c.signFileUpload);
+  router.post('/:id/files/upload/sign', edit, id, c.signFileUpload);
   router.post(
     '/:id/files',
+    edit,
     validate({ params: proposalIdParamsSchema, body: addProposalFileBodySchema }),
     c.addFile,
   );
   router.patch(
     '/:id/files/:fileId',
+    edit,
     validate({ params: proposalFileParamsSchema, body: renameProposalFileBodySchema }),
     c.renameFile,
   );
-  router.delete('/:id/files/:fileId', validate({ params: proposalFileParamsSchema }), c.removeFile);
+  router.delete('/:id/files/:fileId', edit, validate({ params: proposalFileParamsSchema }), c.removeFile);
   router.post(
     '/:id/send-whatsapp',
+    edit,
     validate({ params: proposalIdParamsSchema, body: sendProposalWhatsappBodySchema }),
     c.sendWhatsapp,
   );

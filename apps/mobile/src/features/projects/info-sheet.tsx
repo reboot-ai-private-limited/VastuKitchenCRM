@@ -44,6 +44,7 @@ type SheetMode = 'overview' | 'edit' | 'team' | 'invite' | 'journey';
 const DESIGN_ORDER: DesignStage[] = ['NOT_STARTED', 'IN_DESIGN', 'SHARED', 'APPROVED'];
 const STAGE_OPTIONS = [
   { value: 'DESIGN', label: STAGE_LABEL.DESIGN, icon: 'pen-tool' },
+  { value: 'PRODUCTION', label: STAGE_LABEL.PRODUCTION, icon: 'layers' },
   { value: 'SITE', label: STAGE_LABEL.SITE, icon: 'tool' },
 ] as const;
 
@@ -725,7 +726,7 @@ export function InfoSheet({ project, user, visible, onClose, onNeedFinalDelivery
             {perms.canChangeStage && !closed ? (
               <SlidingSwitch
                 options={STAGE_OPTIONS}
-                value={project.stage === 'SITE' ? 'SITE' : 'DESIGN'}
+                value={project.stage === 'CLOSED' ? 'SITE' : project.stage}
                 disabled={stage.isPending}
                 onChange={(s) => stage.mutate(s, { onError: fail('Could not change the stage') })}
               />

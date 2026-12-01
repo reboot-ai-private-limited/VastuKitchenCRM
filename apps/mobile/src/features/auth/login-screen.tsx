@@ -2,7 +2,7 @@ import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { useEffect, useState } from 'react';
 import * as SecureStore from 'expo-secure-store';
 import { useNetInfo } from '@react-native-community/netinfo';
-import { StyleSheet, TextInput, View } from 'react-native';
+import { ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
 import { Feather } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
@@ -157,11 +157,18 @@ export function LoginScreen() {
   };
 
   return (
-    <KeyboardAvoidingView
-      behavior="padding"
-      style={[styles.root, { paddingTop: insets.top + space[10] }]}
-    >
-      <Reveal>
+    <KeyboardAvoidingView behavior="padding" style={styles.root}>
+      <ScrollView
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={{
+          flexGrow: 1,
+          paddingTop: insets.top + space[10],
+          paddingBottom: insets.bottom + space[6],
+          paddingHorizontal: space[4],
+          gap: space[6],
+        }}
+      >
+        <Reveal>
         <Text variant="title">Vastu Kitchen</Text>
         <Text muted>Sign in to your workspace or kitchen project</Text>
       </Reveal>
@@ -308,6 +315,7 @@ export function LoginScreen() {
           <Button title="I have an invite link" variant="ghost" onPress={() => setShowInvite(true)} fullWidth />
         )}
       </View>
+      </ScrollView>
     </KeyboardAvoidingView>
   );
 }
@@ -323,7 +331,7 @@ const styles = StyleSheet.create({
     borderColor: colors.destructive,
     backgroundColor: colors.destructiveSoft,
   },
-  root: { flex: 1, backgroundColor: colors.background, paddingHorizontal: space[4], gap: space[6] },
+  root: { flex: 1, backgroundColor: colors.background },
   segment: {
     flexDirection: 'row',
     padding: 4,

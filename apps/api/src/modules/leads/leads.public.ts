@@ -37,6 +37,7 @@ export interface LeadUserActivity {
 export interface LeadActor {
   id: string;
   role: RoleName;
+  isLead?: boolean | undefined;
 }
 
 export interface LeadForProposal {
@@ -45,6 +46,15 @@ export interface LeadForProposal {
   phone: string;
   city: string | null;
   assignedToId: string | null;
+}
+
+export interface LeadContactRecord {
+  id: string;
+  name: string;
+  phone: string;
+  altPhone: string | null;
+  assignedToId: string | null;
+  customerId: string | null;
 }
 
 /**
@@ -125,4 +135,8 @@ export interface LeadsPublicContract {
   startNewProject(actor: LeadActor, customerId: string): Promise<CustomerLead>;
   /** The lead's Estimation team, to carry onto the project when it is won. */
   estimatorsOf(leadId: string): Promise<{ userIds: string[]; leadId: string | null }>;
+  /** Matches normalized CRM phone numbers against both `phone` and `altPhone` (for WhatsApp inbox ownership). */
+  findContactsByPhones(phones: string[]): Promise<LeadContactRecord[]>;
+  /** Normalized phones (`phone` and `altPhone`) of leads assigned to `userId`. */
+  findAssignedContactPhones(userId: string): Promise<string[]>;
 }

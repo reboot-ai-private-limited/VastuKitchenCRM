@@ -1,5 +1,4 @@
 import { AppError } from '@/shared/errors/AppError.js';
-import { scopeFor } from '@/shared/access/scope.js';
 import type {
   ActorRef,
   Membership,
@@ -28,7 +27,7 @@ export class TodoAccessService {
   ) {}
 
   isAdmin(actor: ActorRef): boolean {
-    return scopeFor(actor, 'projects') === 'all';
+    return actor.role === 'ADMIN';
   }
 
   forProject(projectId: string, actor: ActorRef): Promise<Membership> {

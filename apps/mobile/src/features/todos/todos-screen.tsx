@@ -17,14 +17,12 @@ import { BottomBar } from '@/features/projects/bottom-bar';
 import { SlidingSwitch } from '@/features/projects/sliding-switch';
 import { NetworkError } from '@/lib/api/client';
 import { useSession } from '@/lib/auth/session';
-import { formatDay } from '@/lib/format';
+import { addDays, businessDate, formatDay } from '@/lib/format';
 import { softTick } from '@/lib/haptics';
 import { useMyTodos, usePendingTodoDone, useToggleTodo } from './use-todos';
 
 function tomorrowIso(): string {
-  const d = new Date();
-  d.setDate(d.getDate() + 1);
-  return d.toISOString().slice(0, 10);
+  return addDays(businessDate(), 1);
 }
 
 const BUCKET_META: Record<TodoBucket, { label: string; tone: Tone }> = {

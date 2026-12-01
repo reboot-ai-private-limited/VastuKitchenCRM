@@ -55,7 +55,7 @@ export function buildSettingsRouter(c: SettingsControllers): Router {
   // Only the Admin reads or changes settings. Other modules read them through the public contract.
   router.use(authenticate, requireSection('settings'));
   router.get('/', c.list);
-  router.patch('/', validate({ body: updateSettingsBodySchema }), c.update);
-  router.delete('/:key', validate({ params: settingKeyParamsSchema }), c.reset);
+  router.patch('/', requireSection('settings', 'EDIT'), validate({ body: updateSettingsBodySchema }), c.update);
+  router.delete('/:key', requireSection('settings', 'EDIT'), validate({ params: settingKeyParamsSchema }), c.reset);
   return router;
 }

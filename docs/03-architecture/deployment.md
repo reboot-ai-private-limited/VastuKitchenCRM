@@ -39,7 +39,7 @@ Reminder jobs run inside the API process ([notifications-and-cron](notifications
 
 ## Web & mobile
 
-- **Web:** Vercel, env `NEXT_PUBLIC_API_URL=https://api.<domain>`.
+- **Web:** Vercel, env `API_ORIGIN=https://api.<domain>`.
 - **Mobile:** APK built with the production API URL baked in via build config; distributed directly (no Play Store).
 
 ## Later (optional)

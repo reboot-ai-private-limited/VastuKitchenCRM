@@ -115,7 +115,11 @@ export const useProjectsList = (
   });
 
 export const useProjectDetail = (id: string) =>
-  useQuery({ queryKey: ['projects', 'detail', id], queryFn: ({ signal }) => getProject(id, signal) });
+  useQuery({
+    queryKey: ['projects', 'detail', id],
+    queryFn: ({ signal }) => getProject(id, signal),
+    enabled: Boolean(id),
+  });
 
 export const useProjectJourney = (id: string, enabled: boolean) =>
   useQuery({
@@ -411,7 +415,8 @@ export const useUpdateProject = (id: string) =>
   useProjectChange(id, (body: UpdateProjectBodyDto) => updateProject(id, body));
 export const useSetMembers = (id: string) =>
   useProjectChange(id, (body: SetMembersBodyDto) => setProjectMembers(id, body));
-export const useChangeStage = (id: string) => useProjectChange(id, (s: 'DESIGN' | 'SITE') => changeStage(id, s));
+export const useChangeStage = (id: string) =>
+  useProjectChange(id, (s: 'DESIGN' | 'PRODUCTION' | 'SITE') => changeStage(id, s));
 export const useChangeDesignStage = (id: string) =>
   useProjectChange(id, (s: DesignStage) => changeDesignStage(id, s));
 export const useCloseProject = (id: string) => useProjectChange(id, () => closeProject(id));

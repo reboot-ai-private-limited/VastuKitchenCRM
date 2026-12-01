@@ -89,6 +89,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setUser(null);
         setStatus('anonymous');
         queryClient.clear();
+        const path = typeof window !== 'undefined' ? window.location.pathname : '';
+        if (path.startsWith('/p/') || path.startsWith('/invite/') || path.startsWith('/login')) {
+          return;
+        }
         router.replace(`/login?reason=${LOST_MESSAGE[reason]}`);
       }),
     [queryClient, router],

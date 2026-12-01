@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "tsx watch src/server.ts",
-    "clean": "rm -rf dist",
+    "clean": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\"",
     "build": "pnpm clean && tsc --noEmit && node esbuild.config.mjs",
     "start": "node dist/server.js",
     "typecheck": "tsc --noEmit",
@@ -20,7 +20,8 @@
     "seed:ops": "tsx src/scripts/seed-demo-ops.ts",
     "migrate:strip-brochure-pricing": "tsx src/scripts/migrate-strip-brochure-pricing.ts",
     "check:storage": "tsx src/scripts/check-storage.ts",
-    "check:whatsapp": "tsx src/scripts/check-whatsapp.ts"
+    "check:whatsapp": "tsx src/scripts/check-whatsapp.ts",
+    "probe:whatsapp": "tsx src/scripts/probe-whatsapp-roundtrip.ts"
   },
   "dependencies": {
     "@asteasolutions/zod-to-openapi": "^7.3.4",

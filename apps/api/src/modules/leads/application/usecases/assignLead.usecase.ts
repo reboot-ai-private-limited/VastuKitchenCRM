@@ -24,9 +24,9 @@ export class AssignLeadUseCase {
     let assigneeName: string | null = null;
     if (input.userId !== null) {
       const [user] = await this.directory.find([input.userId]);
-      if (!user || user.role !== 'SALES') {
-        throw AppError.badRequest('Leads can only be assigned to a sales person.', [
-          { path: ['userId'], message: 'Not a sales user' },
+      if (!user || user.role !== 'SALES' || user.active === false) {
+        throw AppError.badRequest('Leads can only be assigned to an active sales person.', [
+          { path: ['userId'], message: 'Not an active sales user' },
         ]);
       }
       assigneeName = user.name;

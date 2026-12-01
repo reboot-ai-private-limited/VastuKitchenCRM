@@ -14,7 +14,7 @@ import { api } from './client';
 export const CUSTOMER_PAGE_SIZE = 24;
 export const CUSTOMER_IMPORT_BATCH = 500;
 
-export const useCustomers = (search: string, page: number) =>
+export const useCustomers = (search: string, page: number, enabled = true) =>
   useQuery({
     queryKey: ['customers', 'list', search, page],
     queryFn: ({ signal }) =>
@@ -22,6 +22,7 @@ export const useCustomers = (search: string, page: number) =>
         query: { search: search || undefined, page, pageSize: CUSTOMER_PAGE_SIZE },
         signal,
       }),
+    enabled,
     placeholderData: keepPreviousData,
   });
 

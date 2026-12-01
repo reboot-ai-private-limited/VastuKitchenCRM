@@ -67,6 +67,12 @@ describe('adding a customer by hand', () => {
       statusCode: 409,
     });
   });
+
+  it('refuses linking a phone whose existing lead belongs to another sales person', async () => {
+    const { w, add } = setup();
+    await addLead(w, { phone: person.phone, assignedToId: 'sales1', status: 'PROPOSAL_SENT' });
+    await expect(add.execute(sales2, person)).rejects.toMatchObject({ statusCode: 403 });
+  });
 });
 
 describe('the customer list', () => {

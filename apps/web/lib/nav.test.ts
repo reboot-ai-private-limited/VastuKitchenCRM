@@ -113,6 +113,17 @@ describe('menu from the roles & permissions matrix', () => {
     expect(menu).toContain('Stocks');
     expect(menu).not.toContain('Complaints');
   });
+
+  it('shows WhatsApp only when NEXT_PUBLIC_DEMO=1', () => {
+    const prev = process.env.NEXT_PUBLIC_DEMO;
+    try {
+      process.env.NEXT_PUBLIC_DEMO = '1';
+      expect(labels('SALES')).toContain('WhatsApp');
+    } finally {
+      if (prev === undefined) delete process.env.NEXT_PUBLIC_DEMO;
+      else process.env.NEXT_PUBLIC_DEMO = prev;
+    }
+  });
 });
 
 describe('notification deep links (docs/05-design/api-map.md §10)', () => {

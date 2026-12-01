@@ -57,7 +57,6 @@ import { DocsTab } from '@/components/docs/docs-tab';
 import { TodosTab } from '@/components/todos/todos-tab';
 import { canRaiseComplaint } from '@/lib/complaints';
 import { ComplaintsTab } from './complaints-tab';
-import { ComingSoon } from './coming-soon';
 import { ROLE_LABEL } from '@/lib/hr';
 import { OpsJob } from '@/components/operations/ops-job';
 import { StepBadge } from './step-badge';
@@ -79,8 +78,6 @@ const SECTIONS: readonly WorkspaceSection[] = [
   'production',
   'complaints',
   'docs',
-  'announcements',
-  'meetings',
 ];
 
 export function ProjectDetail({ id }: { id: string }) {
@@ -265,7 +262,6 @@ export function ProjectDetail({ id }: { id: string }) {
                 isCustomer={can.isCustomer}
               />
             )}
-            {(tab === 'announcements' || tab === 'meetings') && <ComingSoon kind={tab} />}
           </div>
         )}
       </section>

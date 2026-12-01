@@ -139,6 +139,8 @@ function useInvalidate() {
     Promise.all([
       qc.invalidateQueries({ queryKey: id ? ['projects', 'detail', id] : ['projects'] }),
       qc.invalidateQueries({ queryKey: ['projects', 'list'] }),
+      qc.invalidateQueries({ queryKey: ['projects', 'grid'] }),
+      qc.invalidateQueries({ queryKey: ['projects', 'lead'] }),
       qc.invalidateQueries({ queryKey: ['dashboard'] }),
       qc.invalidateQueries({ queryKey: ['projects', 'timeline'] }),
     ]);

@@ -20,7 +20,12 @@ const schema = z.object({
   CORS_ORIGINS: z
     .string()
     .default('http://localhost:3001')
-    .transform((value) => value.split(',').map((origin) => origin.trim())),
+    .transform((value) =>
+      value
+        .split(',')
+        .map((origin) => origin.trim())
+        .filter(Boolean),
+    ),
 
   /** Signs access tokens. Refresh tokens are opaque random values, so they need no secret. */
   JWT_ACCESS_SECRET: z.string().min(32),
@@ -67,6 +72,18 @@ const schema = z.object({
   WA_AGENT_PROPOSAL_TEMPLATE: blankAsUnset(z.string().min(1).optional()),
   WA_AGENT_PROPOSAL_LANGUAGE: z.string().min(1).default('en'),
   WA_AGENT_BASE_URL: z.string().url().default('https://api.waagent.in/v1'),
+  /** Signing secret from WA AGENT portal (API & Webhooks -> Webhooks) to verify webhook signatures. */
+  WA_AGENT_WEBHOOK_SECRET: blankAsUnset(z.string().min(1).optional()),
+  /** When true, restricts WhatsApp inbox routes to ADMIN accounts only (pilot gate). */
+  WHATSAPP_PILOT_ADMIN_ONLY: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((value) => value === 'true'),
+  /** Emergency kill-switch: set false to pause outbound inbox replies while keeping inbound capture active. */
+  WHATSAPP_OUTBOUND_ENABLED: z
+    .enum(['true', 'false'])
+    .default('true')
+    .transform((value) => value === 'true'),
   /** Demo only: every code is 123456. Refused in production. */
   OTP_DEV_MODE: z
     .enum(['true', 'false'])
@@ -138,6 +155,17 @@ const schema = z.object({
     .enum(['true', 'false'])
     .default('true')
     .transform((value) => value === 'true'),
+
+  /** Mobile app config defaults returned by `GET /api/app/config`. */
+  MOBILE_MIN_VERSION: blankAsUnset(z.string().min(1).default('0.0.1')),
+  MOBILE_RECOMMENDED_VERSION: blankAsUnset(z.string().min(1).default('0.1.0')),
+  MOBILE_APK_URL: blankAsUnset(z.string().min(1).optional()),
+  MOBILE_STORE_URL: blankAsUnset(z.string().min(1).optional()),
+  MOBILE_MAINTENANCE_ACTIVE: z
+    .enum(['true', 'false', '1', '0'])
+    .default('false')
+    .transform((value) => value === 'true' || value === '1'),
+  MOBILE_MAINTENANCE_MESSAGE: z.string().default(''),
 });
 
 const parsed = schema.safeParse(process.env);

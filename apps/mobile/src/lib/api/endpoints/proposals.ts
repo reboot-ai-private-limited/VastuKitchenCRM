@@ -1,14 +1,17 @@
 import type {
+  AddProposalFileBodyDto,
   CreateProposalBodyDto,
   UpdateProposalBodyDto,
   PaginatedDto,
   ProposalDto,
+  ProposalKind,
   ProposalStatus,
   ProposalTemplate,
   ProposalTemplateSummaryDto,
   SendProposalResponseDto,
   SendProposalWhatsappBodyDto,
   SendProposalWhatsappResponseDto,
+  UploadTicketDto,
 } from '@vastu/contracts';
 import { request } from '@/lib/api/client';
 
@@ -18,6 +21,7 @@ export type ProposalsQuery = {
   page: number;
   status?: ProposalStatus;
   leadId?: string;
+  kind?: ProposalKind;
 };
 
 function qs(params: Record<string, string | number | undefined>) {
@@ -30,7 +34,13 @@ function qs(params: Record<string, string | number | undefined>) {
 export const listProposals = (q: ProposalsQuery, signal?: AbortSignal) =>
   request<PaginatedDto<ProposalDto>>(
     'GET',
-    `/proposals${qs({ page: q.page, pageSize: PROPOSALS_PAGE_SIZE, status: q.status, leadId: q.leadId })}`,
+    `/proposals${qs({
+      page: q.page,
+      pageSize: PROPOSALS_PAGE_SIZE,
+      status: q.status,
+      leadId: q.leadId,
+      kind: q.kind,
+    })}`,
     undefined,
     { signal },
   );
@@ -61,6 +71,18 @@ export const updateProposal = (id: string, body: UpdateProposalBodyDto) =>
 
 export const deleteProposal = (id: string) =>
   request<unknown>('DELETE', `/proposals/${encodeURIComponent(id)}`);
+
+export const signProposalFileUpload = (id: string) =>
+  request<UploadTicketDto>('POST', `/proposals/${encodeURIComponent(id)}/files/upload/sign`, {});
+
+export const addProposalFile = (id: string, body: AddProposalFileBodyDto) =>
+  request<ProposalDto>('POST', `/proposals/${encodeURIComponent(id)}/files`, body);
+
+export const removeProposalFile = (id: string, fileId: string) =>
+  request<ProposalDto>(
+    'DELETE',
+    `/proposals/${encodeURIComponent(id)}/files/${encodeURIComponent(fileId)}`,
+  );
 
 export const listProposalTemplates = (signal?: AbortSignal) =>
   request<{ items: ProposalTemplateSummaryDto[] }>('GET', '/proposal-templates', undefined, {

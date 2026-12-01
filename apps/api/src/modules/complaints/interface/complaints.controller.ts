@@ -15,6 +15,7 @@ import type {
   RaiseComplaintUseCase,
   ReopenComplaintUseCase,
   ResolveComplaintUseCase,
+  SignCommentUploadUseCase,
   SignRaiseUploadUseCase,
   SignResolveUploadUseCase,
 } from '../application/usecases/complaints.usecases.js';
@@ -38,6 +39,12 @@ export const makeSignRaise = (uc: SignRaiseUploadUseCase): RequestHandler =>
   });
 
 export const makeSignResolve = (uc: SignResolveUploadUseCase): RequestHandler =>
+  asyncHandler(async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    sendSuccess(req, res, await uc.execute(actorOf(req), id(req)), 'Upload ticket ready.');
+  });
+
+export const makeSignComment = (uc: SignCommentUploadUseCase): RequestHandler =>
   asyncHandler(async (req, res) => {
     res.setHeader('Cache-Control', 'no-store');
     sendSuccess(req, res, await uc.execute(actorOf(req), id(req)), 'Upload ticket ready.');

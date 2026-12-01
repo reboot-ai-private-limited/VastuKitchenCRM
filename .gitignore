@@ -8,6 +8,7 @@ build/
 .next/
 .turbo/
 coverage/
+*.tsbuildinfo
 
 # Env & secrets
 .env
@@ -28,3 +29,6 @@ android/app/build/
 
 # Expo bundle-check output
 .expo-export/
+
+# Local WhatsApp live probe captures (never commit real phone captures)
+apps/api/src/shared/whatsapp/fixtures/captured/

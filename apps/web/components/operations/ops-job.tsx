@@ -502,10 +502,17 @@ function ItemRow({
   const isList = stage.key === 'PRODUCTION_LISTS' || stage.key === 'FINAL_ESTIMATE';
   const id = `item-${stage.key}-${item.key}`;
 
-  const save = (done: boolean, files?: Awaited<ReturnType<typeof uploadOpsFile>>[]) =>
+  const save = (
+    done: boolean,
+    files?: Awaited<ReturnType<typeof uploadOpsFile>>[],
+    onSaved?: () => void,
+  ) =>
     set.mutate(
       { stage: stage.key, item: item.key, body: { done, ...(files ? { files } : {}) } },
-      { onError: (e) => toast.error(message(e)) },
+      {
+        onSuccess: onSaved,
+        onError: (e) => toast.error(message(e)),
+      },
     );
 
   async function upload(list: FileList | null) {
@@ -514,8 +521,7 @@ function ItemRow({
     try {
       const files = await Promise.all([...list].map((f) => uploadOpsFile(job.projectId, f)));
       // Uploading the list is what "done" means for it.
-      save(true, files);
-      toast.success(`${OPS_ITEM_LABEL[item.key]} uploaded`);
+      save(true, files, () => toast.success(`${OPS_ITEM_LABEL[item.key]} uploaded`));
     } catch (e) {
       toast.error(e instanceof Error ? e.message : 'Upload failed.');
     } finally {

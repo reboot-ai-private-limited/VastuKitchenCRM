@@ -211,7 +211,7 @@ export class ProjectContractUseCases {
     const out: Array<{ id: string; name: string }> = [];
     for (const p of found) {
       const v = viewerOf(p, actor);
-      if (v.isAdmin || v.isMember) out.push({ id: p.id, name: p.name });
+      if (v.isAdmin || v.seesAll || v.isMember) out.push({ id: p.id, name: p.name });
     }
     return out;
   }

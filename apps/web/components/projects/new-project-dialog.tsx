@@ -65,7 +65,11 @@ export function NewProjectDialog({
   const leadFilters = useMemo(() => ({ ...DEFAULT_FILTERS, search: term, showLost: true }), [term]);
   const leads = useLeads(leadFilters, open && mode === 'lead' && !lead);
   // Every customer account (not only those who already have a project).
-  const customers = useCustomers(open && mode === 'customer' && !customer ? term : '', 1);
+  const customers = useCustomers(
+    open && mode === 'customer' && !customer ? term : '',
+    1,
+    open && mode === 'customer' && !customer,
+  );
 
   function reset() {
     setMode('lead');

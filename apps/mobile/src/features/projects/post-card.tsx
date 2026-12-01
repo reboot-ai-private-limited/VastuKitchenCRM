@@ -203,12 +203,12 @@ export function PostCard({ post, projectId, mine, highlighted, selected, pinned,
         .failOffsetY([-8, 8])
         .onUpdate((e) => {
           const x = Math.max(0, Math.min(e.translationX * 0.85, SWIPE_MAX));
-          dragX.value = x;
+          dragX.set(x);
           if (x >= SWIPE_THRESHOLD && !armed.value) {
-            armed.value = true;
+            armed.set(true);
             runOnJS(softTick)();
           } else if (x < SWIPE_THRESHOLD && armed.value) {
-            armed.value = false;
+            armed.set(false);
           }
         })
         .onEnd(() => {
@@ -217,8 +217,8 @@ export function PostCard({ post, projectId, mine, highlighted, selected, pinned,
           }
         })
         .onFinalize(() => {
-          armed.value = false;
-          dragX.value = withSpring(0, { damping: 24, stiffness: 280, mass: 0.85 });
+          armed.set(false);
+          dragX.set(withSpring(0, { damping: 24, stiffness: 280, mass: 0.85 }));
         }),
     [canSwipeReply, dragX, armed, triggerReply],
   );

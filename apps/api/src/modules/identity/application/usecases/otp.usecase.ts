@@ -2,6 +2,7 @@ import { randomInt, timingSafeEqual } from 'node:crypto';
 import type { ClientKind } from '@vastu/contracts';
 import { AppError } from '@/shared/errors/AppError.js';
 import type { OtpRepositoryPort } from '../../domain/otp.repository.port.js';
+import { OTP_MAX_ATTEMPTS } from '../../domain/otp.entity.js';
 import type { OtpSenderPort } from '../../domain/otpSender.port.js';
 import type { TokenGeneratorPort } from '../../domain/tokenGenerator.port.js';
 import type { UserRepositoryPort } from '../../domain/user.repository.port.js';
@@ -9,7 +10,7 @@ import type { IssuedSession, SessionIssuer } from '../services/sessionIssuer.js'
 
 export const OTP_TTL_MS = 5 * 60_000;
 export const OTP_RESEND_COOLDOWN_MS = 30_000;
-export const OTP_MAX_ATTEMPTS = 5;
+export { OTP_MAX_ATTEMPTS };
 export const DEV_OTP_CODE = '123456';
 
 const invalid = () =>
@@ -35,7 +36,8 @@ export class RequestOtpUseCase {
 
   async execute(phone: string): Promise<void> {
     const user = await this.users.findByPhone(phone);
-    if (!user || !user.active) return;
+    // Staff without a password are biometric-only (cannot log in by OTP either).
+    if (!user || !user.active || (user.role !== 'CUSTOMER' && !user.passwordHash)) return;
 
     const now = this.now();
     const last = await this.otps.latestForUser(user.id);
@@ -67,7 +69,9 @@ export class VerifyOtpUseCase {
     client: ClientKind,
   ): Promise<IssuedSession> {
     const user = await this.users.findByPhone(input.phone);
-    if (!user || !user.active) throw invalid();
+    if (!user || !user.active || (user.role !== 'CUSTOMER' && !user.passwordHash)) {
+      throw invalid();
+    }
 
     const now = this.now();
     const challenge = await this.otps.findLive(user.id, now);

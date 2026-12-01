@@ -4,6 +4,7 @@ export interface DirectoryUser {
   id: string;
   name: string;
   role: RoleName;
+  active?: boolean;
 }
 
 export interface CustomerRef {

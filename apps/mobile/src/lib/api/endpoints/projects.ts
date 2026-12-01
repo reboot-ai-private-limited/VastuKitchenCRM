@@ -122,7 +122,7 @@ export const deleteComment = (projectId: string, postId: string, commentId: stri
     `/projects/${encodeURIComponent(projectId)}/posts/${encodeURIComponent(postId)}/comments/${encodeURIComponent(commentId)}`,
   );
 
-export const changeStage = (id: string, stage: 'DESIGN' | 'SITE') =>
+export const changeStage = (id: string, stage: 'DESIGN' | 'PRODUCTION' | 'SITE') =>
   request<ProjectDto>('POST', `/projects/${encodeURIComponent(id)}/stage`, { stage });
 
 export const changeDesignStage = (id: string, designStage: DesignStage) =>

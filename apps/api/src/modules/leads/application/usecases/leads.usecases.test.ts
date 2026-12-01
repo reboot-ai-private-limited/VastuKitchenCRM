@@ -67,6 +67,10 @@ describe('AssignLeadUseCase', () => {
     });
     expect((await assign.execute(admin, lead.id, { userId: 'sales2' })).assigneeName).toBe('Asha');
     expect((await assign.execute(admin, lead.id, { userId: null })).lead.assignedToId).toBeNull();
+    w.directory.users.push({ id: 'sales-off', name: 'Off', role: 'SALES', active: false });
+    await expect(assign.execute(admin, lead.id, { userId: 'sales-off' })).rejects.toMatchObject({
+      statusCode: 400,
+    });
     expect(w.activities.types(lead.id).filter((t) => t === 'ASSIGNED')).toHaveLength(2);
   });
 

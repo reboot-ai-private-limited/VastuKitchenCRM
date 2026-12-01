@@ -1,5 +1,5 @@
 import { AFTER_CLEARANCE_ROLES, OPS_STAGE_ROLE, type OpsStageKey } from '@vastu/contracts';
-import { hidesMoney } from '@/shared/access/permissions.js';
+import { can, hidesMoney } from '@/shared/access/permissions.js';
 import { AppError } from '@/shared/errors/AppError.js';
 import type { OpsRecord } from '../../domain/ops.entity.js';
 import { stageOf } from '../../domain/ops.rules.js';
@@ -45,7 +45,7 @@ export function canActOn(
   key: OpsStageKey,
 ): boolean {
   if (isAdmin(actor)) return true;
-  if (key === 'PAYMENT' && !canSeePayment(actor)) return false;
+  if (key === 'PAYMENT' && !can(actor.role, 'payments', 'EDIT')) return false;
   if (!canSeeJob(actor, record, project)) return false;
   const dept = OPS_STAGE_ROLE[key];
   if (actor.role === dept) return isMember(actor, project) || actor.isLead === true;

@@ -7,13 +7,20 @@ import type { DashboardPersonDto } from '@vastu/contracts';
 import { EmptyState } from '@/components/common/empty-state';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { formatINRShort, formatTime, initials } from '@/lib/format';
-import { dummyMeets } from '@/lib/dashboard-dummy';
 import { attendanceHref, currentMonth, monthLabel } from '@/lib/hr';
 import { cn } from '@/lib/utils';
 
-type SortKey = 'name' | 'in' | 'attendance' | 'calls' | 'leads' | 'meets' | 'proposals' | 'target';
+type SortKey =
+  | 'name'
+  | 'in'
+  | 'attendance'
+  | 'calls'
+  | 'leads'
+  | 'lastAt'
+  | 'proposals'
+  | 'target';
 
-const value = (p: DashboardPersonDto, key: SortKey, days: number): number | string => {
+const value = (p: DashboardPersonDto, key: SortKey): number | string => {
   switch (key) {
     case 'name':
       return p.name.toLowerCase();
@@ -21,8 +28,8 @@ const value = (p: DashboardPersonDto, key: SortKey, days: number): number | stri
       return p.attendance?.inAt ?? '';
     case 'attendance':
       return p.attendance?.daysPresent ?? 0;
-    case 'meets':
-      return dummyMeets(p.userId, days);
+    case 'lastAt':
+      return p.activity?.lastAt ?? '';
     case 'target':
       return p.target && p.target.amount > 0 ? p.target.achieved / p.target.amount : 0;
     case 'calls':
@@ -38,12 +45,11 @@ export function sortPeople(
   people: DashboardPersonDto[],
   key: SortKey,
   dir: 'asc' | 'desc',
-  days = 1,
 ): DashboardPersonDto[] {
   const sign = dir === 'asc' ? 1 : -1;
   return [...people].sort((a, b) => {
-    const x = value(a, key, days);
-    const y = value(b, key, days);
+    const x = value(a, key);
+    const y = value(b, key);
     // People with nothing to sort on always sink to the bottom, whichever way it is sorted.
     const xe = x === '' || x === 0;
     const ye = y === '' || y === 0;
@@ -54,6 +60,14 @@ export function sortPeople(
 
 /** In / Out for a single day; across a range these are the earliest in and latest out. */
 const clock = (iso: string | null) => (iso ? formatTime(iso) : '—');
+
+function activityWindow(firstAt: string | null, lastAt: string | null): string {
+  if (!firstAt && !lastAt) return '—';
+  if (firstAt && lastAt && firstAt !== lastAt) {
+    return `${formatTime(firstAt)} – ${formatTime(lastAt)}`;
+  }
+  return formatTime(lastAt ?? firstAt!);
+}
 
 function Attendance({ p, days, offDay }: { p: DashboardPersonDto; days: number; offDay: boolean }) {
   const a = p.attendance;
@@ -145,7 +159,7 @@ export function PeopleBlock({
     key: 'name',
     dir: 'asc',
   });
-  const rows = useMemo(() => sortPeople(people, sort.key, sort.dir, days), [people, sort, days]);
+  const rows = useMemo(() => sortPeople(people, sort.key, sort.dir), [people, sort]);
   const onSort = (key: SortKey) =>
     setSort((s) =>
       s.key === key
@@ -203,7 +217,13 @@ export function PeopleBlock({
                 <>
                   <SortHeader label="Calls" k="calls" sort={sort} onSort={onSort} align="right" />
                   <SortHeader label="Leads" k="leads" sort={sort} onSort={onSort} align="right" />
-                  <SortHeader label="Meets" k="meets" sort={sort} onSort={onSort} align="right" />
+                  <SortHeader
+                    label="Activity"
+                    k="lastAt"
+                    sort={sort}
+                    onSort={onSort}
+                    align="right"
+                  />
                   <SortHeader
                     label="Proposals"
                     k="proposals"
@@ -242,7 +262,9 @@ export function PeopleBlock({
                       )}
                     </td>
                     <td className="tabular px-3 py-1.5 text-right">{p.activity.leadsHandled}</td>
-                    <td className="tabular px-3 py-1.5 text-right">{dummyMeets(p.userId, days)}</td>
+                    <td className="tabular text-muted-foreground px-3 py-1.5 text-right text-xs whitespace-nowrap">
+                      {activityWindow(p.activity.firstAt, p.activity.lastAt)}
+                    </td>
                     <td className="tabular px-3 py-1.5 text-right">
                       {p.activity.proposalsGenerated}
                       {p.activity.proposalsSent > 0 && (
@@ -282,8 +304,8 @@ export function PeopleBlock({
               <>
                 <p className="text-muted-foreground tabular text-xs">
                   Calls {p.activity.calls} ({p.activity.answeredCalls}) · Leads{' '}
-                  {p.activity.leadsHandled} · Meets {dummyMeets(p.userId, days)} · Proposals{' '}
-                  {p.activity.proposalsGenerated}
+                  {p.activity.leadsHandled} · Proposals {p.activity.proposalsGenerated} · Activity{' '}
+                  {activityWindow(p.activity.firstAt, p.activity.lastAt)}
                 </p>
                 <Target target={p.target} />
               </>

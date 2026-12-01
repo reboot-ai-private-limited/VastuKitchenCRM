@@ -14,7 +14,7 @@ import type {
 } from '../domain/proposal.repository.port.js';
 import { ProposalModel, type ProposalDoc } from './proposal.schema.js';
 
-function toEntity(doc: HydratedDocument<ProposalDoc>): Proposal {
+export function toEntity(doc: HydratedDocument<ProposalDoc>): Proposal {
   return {
     id: doc.id as string,
     number: doc.number,
@@ -40,7 +40,17 @@ function toEntity(doc: HydratedDocument<ProposalDoc>): Proposal {
     discount: doc.discount,
     total: doc.total,
     quotedAmount: doc.quotedAmount ?? null,
-    files: (doc.files ?? []).map((f) => ({ ...f })),
+    files: (doc.files ?? []).map((f) => ({
+      id: f.id,
+      name: f.name,
+      kind: f.kind,
+      publicId: f.publicId,
+      format: f.format ?? null,
+      bytes: f.bytes ?? null,
+      resourceType: f.resourceType ?? null,
+      byId: f.byId,
+      at: f.at,
+    })),
     notes: doc.notes,
     terms: doc.terms,
     ...templateOrDefault(doc.templateKey, doc.template),

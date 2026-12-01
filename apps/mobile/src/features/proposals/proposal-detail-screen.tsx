@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { Alert, Linking, RefreshControl, ScrollView, Share, StyleSheet, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import * as Clipboard from 'expo-clipboard';
+import * as DocumentPicker from 'expo-document-picker';
+import * as ImagePicker from 'expo-image-picker';
 import { Stack, useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Badge } from '@/components/ui/badge';
@@ -16,16 +18,27 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Text } from '@/components/ui/text';
 import { colors, font, hit, radius, space } from '@/constants/theme';
 import { ApiError } from '@/lib/api/client';
+import { signProposalFileUpload } from '@/lib/api/endpoints/proposals';
+import { imageProblem, postToTicket, type PickedImage } from '@/lib/api/upload';
 import { useSession } from '@/lib/auth/session';
 import { formatDate, formatINR, formatPhone, timeAgo } from '@/lib/format';
 import { softTick } from '@/lib/haptics';
 import { normalizePhone, openLink, whatsappUrlFor } from '@/lib/phone';
 import { newRequestId } from '@/lib/request-id';
+import {
+  classifyProposalFileKind,
+  extensionOf,
+  niceProposalFileName,
+  resourceTypeForProposalFile,
+  validateProposalDocument,
+} from './proposal-file-helpers';
 import { ProposalPreview } from './proposal-preview';
 import {
+  useAddProposalFile,
   useDeleteProposal,
   useDuplicateProposal,
   useProposalDetail,
+  useRemoveProposalFile,
   useSendProposal,
   useSendProposalWhatsapp,
 } from './use-proposals';
@@ -48,6 +61,8 @@ function ProposalDetail() {
   const sendWa = useSendProposalWhatsapp(id);
   const duplicate = useDuplicateProposal(id);
   const delMut = useDeleteProposal();
+  const addFile = useAddProposalFile(id);
+  const removeFile = useRemoveProposalFile(id);
   const p = q.data;
 
   const [previewOpen, setPreviewOpen] = useState(false);
@@ -58,6 +73,9 @@ function ProposalDetail() {
   const [manualResult, setManualResult] = useState<{ publicUrl: string; whatsappUrl?: string } | null>(null);
   const [copiedLink, setCopiedLink] = useState(false);
   const [shareConfirmOpen, setShareConfirmOpen] = useState(false);
+  const [attachingPhoto, setAttachingPhoto] = useState(false);
+  const [attachingDoc, setAttachingDoc] = useState(false);
+  const [fileError, setFileError] = useState<string | null>(null);
   const autoOpenedSend = useRef(false);
   const phoneOk = normalizePhone(phone) !== null;
 
@@ -184,6 +202,135 @@ function ProposalDetail() {
     });
   };
 
+  const attachPhoto = async () => {
+    if (!p || attachingPhoto) return;
+    const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (!perm.granted) {
+      setFileError('Allow photo access in Settings to attach photos.');
+      return;
+    }
+    const res = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ['images'],
+      quality: 0.7,
+      exif: false,
+    });
+    if (res.canceled || !res.assets[0]) return;
+    const asset = res.assets[0];
+    const image: PickedImage = {
+      uri: asset.uri,
+      name: asset.fileName ?? `photo-${Date.now()}.jpg`,
+      type: asset.mimeType ?? 'image/jpeg',
+      size: asset.fileSize,
+    };
+    const bad = imageProblem(image);
+    if (bad) {
+      setFileError(bad);
+      return;
+    }
+    setFileError(null);
+    setAttachingPhoto(true);
+    try {
+      const ticket = await signProposalFileUpload(p.id);
+      const uploaded = await postToTicket(ticket, image, () => undefined);
+      await addFile.mutateAsync({
+        name: image.name.replace(/\.[^.]+$/, '') || 'Proposal image',
+        kind: 'IMAGE',
+        publicId: uploaded.public_id,
+        ...(uploaded.format ? { format: uploaded.format } : {}),
+        ...(uploaded.bytes ? { bytes: uploaded.bytes } : {}),
+        resourceType: 'image',
+      });
+    } catch (e) {
+      setFileError(e instanceof Error ? e.message : 'Could not attach photo.');
+    } finally {
+      setAttachingPhoto(false);
+    }
+  };
+
+  const attachDocument = async () => {
+    if (!p || attachingDoc) return;
+    const res = await DocumentPicker.getDocumentAsync({
+      multiple: true,
+      copyToCacheDirectory: true,
+      type: '*/*',
+    });
+    if (res.canceled || res.assets.length === 0) return;
+
+    setFileError(null);
+    setAttachingDoc(true);
+    const problems: string[] = [];
+    try {
+      for (const asset of res.assets) {
+        const bad = validateProposalDocument({ name: asset.name, size: asset.size });
+        if (bad) {
+          problems.push(bad);
+          continue;
+        }
+        try {
+          const ticket = await signProposalFileUpload(p.id);
+          const uploaded = await postToTicket(
+            ticket,
+            {
+              uri: asset.uri,
+              name: asset.name,
+              type: asset.mimeType ?? 'application/octet-stream',
+            },
+            () => undefined,
+          );
+          const kind = classifyProposalFileKind({
+            name: asset.name,
+            mimeType: asset.mimeType,
+          });
+          const ext = extensionOf(asset.name) ?? uploaded.format?.toLowerCase();
+          await addFile.mutateAsync({
+            name: niceProposalFileName(asset.name, 'Proposal document'),
+            kind,
+            publicId: uploaded.public_id,
+            ...(ext ? { format: ext } : {}),
+            ...(uploaded.bytes || asset.size ? { bytes: uploaded.bytes ?? asset.size } : {}),
+            resourceType: resourceTypeForProposalFile(kind, uploaded.resource_type),
+          });
+        } catch (e) {
+          problems.push(`${asset.name}: ${e instanceof Error ? e.message : 'Could not attach file.'}`);
+        }
+      }
+      if (problems.length > 0) {
+        setFileError(problems.join('\n'));
+      }
+    } finally {
+      setAttachingDoc(false);
+    }
+  };
+
+  const confirmRemoveFile = (fileId: string, name: string) => {
+    Alert.alert(`Remove "${name}"?`, 'Customers will no longer see this file on the proposal link.', [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Remove',
+        style: 'destructive',
+        onPress: () =>
+          removeFile.mutate(fileId, {
+            onError: (err) => setFileError(err instanceof ApiError ? err.message : 'Could not remove file.'),
+          }),
+      },
+    ]);
+  };
+
+  const heroAmount = p
+    ? p.kind === 'FILES'
+      ? p.quotedAmount !== null
+        ? formatINR(p.quotedAmount)
+        : '—'
+      : formatINR(p.total)
+    : null;
+  const waAmountLabel = p
+    ? p.kind === 'FILES'
+      ? p.quotedAmount !== null
+        ? formatINR(p.quotedAmount)
+        : null
+      : formatINR(p.total)
+    : null;
+
   let body;
   if (q.isPending) {
     body = (
@@ -209,10 +356,12 @@ function ProposalDetail() {
           </Text>
           <Text variant="title">{p.title}</Text>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space[2], marginTop: space[2] }}>
+            <Badge label={p.kind === 'FILES' ? 'Proposal' : 'Brochure'} t="neutral" />
             <Badge
               label={p.status === 'DRAFT' ? 'Draft' : p.seenCount > 0 ? `Seen ${p.seenCount}x` : 'Sent'}
               t={p.status === 'DRAFT' ? 'neutral' : p.seenCount > 0 ? 'accent' : 'info'}
             />
+            {heroAmount && heroAmount !== '—' ? <Badge label={heroAmount} t="accent" /> : null}
             {p.validUntil ? <Badge label={`Valid till ${formatDate(p.validUntil)}`} t="neutral" /> : null}
           </View>
         </Reveal>
@@ -235,9 +384,11 @@ function ProposalDetail() {
                   fullWidth
                 />
               </View>
-              <View style={{ flex: 1 }}>
-                <Button title="Preview" variant="outline" onPress={() => setPreviewOpen(true)} fullWidth />
-              </View>
+              {p.kind !== 'FILES' ? (
+                <View style={{ flex: 1 }}>
+                  <Button title="Preview" variant="outline" onPress={() => setPreviewOpen(true)} fullWidth />
+                </View>
+              ) : null}
             </View>
             {p.publicUrl ? (
               <View style={{ flexDirection: 'row', gap: space[3] }}>
@@ -378,48 +529,122 @@ function ProposalDetail() {
         </Reveal>
 
         <Reveal index={3}>
-          <Card style={{ gap: space[3] }}>
-            <Text variant="section">Items</Text>
-            {p.items.map((item, idx) => (
-              <View key={`${item.title}-${idx}`} style={styles.itemRow}>
-                <View style={{ flex: 1, gap: 2 }}>
-                  <Text variant="label">{item.title}</Text>
-                  {item.description ? (
-                    <Text variant="caption" muted>
-                      {item.description}
+          {p.kind === 'FILES' ? (
+            <Card style={{ gap: space[3] }}>
+              <View style={styles.totalLine}>
+                <Text variant="section">Quoted amount</Text>
+                <Text variant="title" style={{ fontVariant: ['tabular-nums'] }}>
+                  {p.quotedAmount !== null ? formatINR(p.quotedAmount) : 'Not set'}
+                </Text>
+              </View>
+              <View style={styles.divider} />
+              <View style={styles.totalLine}>
+                <Text variant="section">Files ({p.files.length})</Text>
+              </View>
+              {p.files.length === 0 ? (
+                <Text muted>No files attached yet.</Text>
+              ) : (
+                p.files.map((f) => (
+                  <View key={f.id} style={[styles.itemRow, { alignItems: 'center' }]}>
+                    <PressableScale
+                      onPress={() => void Linking.openURL(f.url).catch(() => undefined)}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Open ${f.name}`}
+                      style={{ flex: 1, gap: 2, minHeight: hit, justifyContent: 'center' }}
+                    >
+                      <Text variant="label" numberOfLines={1} color={colors.primary}>
+                        {f.name}
+                      </Text>
+                      <Text variant="caption" muted>
+                        {f.kind}
+                        {f.format ? ` · ${f.format.toUpperCase()}` : ''} · Tap to open
+                      </Text>
+                    </PressableScale>
+                    <PressableScale
+                      onPress={() => confirmRemoveFile(f.id, f.name)}
+                      disabled={removeFile.isPending}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Remove ${f.name}`}
+                      hitSlop={8}
+                      style={{ padding: space[2] }}
+                    >
+                      <Feather name="trash-2" size={16} color={colors.destructive} />
+                    </PressableScale>
+                  </View>
+                ))
+              )}
+              {fileError ? (
+                <Text variant="caption" color={colors.destructive} accessibilityRole="alert">
+                  {fileError}
+                </Text>
+              ) : null}
+              <View style={{ flexDirection: 'row', gap: space[3] }}>
+                <View style={{ flex: 1 }}>
+                  <Button
+                    title="Attach photo"
+                    variant="outline"
+                    loading={attachingPhoto}
+                    disabled={attachingDoc}
+                    onPress={() => void attachPhoto()}
+                    fullWidth
+                  />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Button
+                    title="Attach PDF / doc"
+                    variant="outline"
+                    loading={attachingDoc}
+                    disabled={attachingPhoto}
+                    onPress={() => void attachDocument()}
+                    fullWidth
+                  />
+                </View>
+              </View>
+            </Card>
+          ) : (
+            <Card style={{ gap: space[3] }}>
+              <Text variant="section">Items</Text>
+              {p.items.map((item, idx) => (
+                <View key={`${item.title}-${idx}`} style={styles.itemRow}>
+                  <View style={{ flex: 1, gap: 2 }}>
+                    <Text variant="label">{item.title}</Text>
+                    {item.description ? (
+                      <Text variant="caption" muted>
+                        {item.description}
+                      </Text>
+                    ) : null}
+                    <Text variant="caption" muted style={{ fontVariant: ['tabular-nums'] }}>
+                      {item.quantity} × {formatINR(item.unitPrice)}
                     </Text>
-                  ) : null}
-                  <Text variant="caption" muted style={{ fontVariant: ['tabular-nums'] }}>
-                    {item.quantity} × {formatINR(item.unitPrice)}
+                  </View>
+                  <Text variant="label" style={{ fontVariant: ['tabular-nums'] }}>
+                    {formatINR(item.lineTotal)}
                   </Text>
                 </View>
-                <Text variant="label" style={{ fontVariant: ['tabular-nums'] }}>
-                  {formatINR(item.lineTotal)}
-                </Text>
-              </View>
-            ))}
+              ))}
 
-            <View style={styles.divider} />
+              <View style={styles.divider} />
 
-            <View style={styles.totalLine}>
-              <Text muted>Subtotal</Text>
-              <Text style={{ fontVariant: ['tabular-nums'] }}>{formatINR(p.subtotal)}</Text>
-            </View>
-            {p.discount > 0 ? (
               <View style={styles.totalLine}>
-                <Text muted>Discount</Text>
-                <Text color={colors.primary} style={{ fontVariant: ['tabular-nums'] }}>
-                  − {formatINR(p.discount)}
+                <Text muted>Subtotal</Text>
+                <Text style={{ fontVariant: ['tabular-nums'] }}>{formatINR(p.subtotal)}</Text>
+              </View>
+              {p.discount > 0 ? (
+                <View style={styles.totalLine}>
+                  <Text muted>Discount</Text>
+                  <Text color={colors.primary} style={{ fontVariant: ['tabular-nums'] }}>
+                    − {formatINR(p.discount)}
+                  </Text>
+                </View>
+              ) : null}
+              <View style={styles.totalLine}>
+                <Text variant="section">Total</Text>
+                <Text variant="title" style={{ fontVariant: ['tabular-nums'] }}>
+                  {formatINR(p.total)}
                 </Text>
               </View>
-            ) : null}
-            <View style={styles.totalLine}>
-              <Text variant="section">Total</Text>
-              <Text variant="title" style={{ fontVariant: ['tabular-nums'] }}>
-                {formatINR(p.total)}
-              </Text>
-            </View>
-          </Card>
+            </Card>
+          )}
         </Reveal>
 
         {p.whatsappSends.length > 0 ? (
@@ -567,8 +792,8 @@ function ProposalDetail() {
                   Message preview
                 </Text>
                 <Text variant="caption" color={colors.inkDeep}>
-                  Hi {p.customer.name.split(' ')[0]}, your proposal {p.number} ({formatINR(p.total)}) from
-                  Vastu Kitchen is ready. Tap “View proposal” to review it.
+                  Hi {p.customer.name.split(' ')[0]}, your proposal {p.number}
+                  {waAmountLabel ? ` (${waAmountLabel})` : ''} from Vastu Kitchen is ready. Tap “View proposal” to review it.
                 </Text>
               </View>
             ) : null}

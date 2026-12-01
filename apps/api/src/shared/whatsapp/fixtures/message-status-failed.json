@@ -1,0 +1,19 @@
+{
+  "id": "status_wamid.HBgMOTE5ODc2NTQzMjEwFQIAERgS_failed",
+  "type": "message.status",
+  "created_at": "2026-10-26T10:00:08.000Z",
+  "data": {
+    "message_id": "66f3a1c2e4b0a1d2c3e4f5a7",
+    "wamid": "wamid.HBgMOTE5ODc2NTQzMjEwFQIAERgSN0QxRjhCMzk2NkE1RDcyRkFJTA==",
+    "status": "failed",
+    "timestamp": "2026-10-26T10:00:08.000Z",
+    "recipient": {
+      "phone": "+919876543210",
+      "user_id": null
+    },
+    "error": {
+      "code": 131047,
+      "title": "Re-engagement message"
+    }
+  }
+}

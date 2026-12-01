@@ -11,6 +11,8 @@ WORKDIR /app
 FROM base AS deps
 COPY pnpm-lock.yaml pnpm-workspace.yaml package.json ./
 COPY apps/api/package.json           apps/api/
+COPY apps/web/package.json           apps/web/
+COPY apps/mobile/package.json        apps/mobile/
 COPY packages/config/package.json    packages/config/
 COPY packages/contracts/package.json packages/contracts/
 RUN pnpm install --frozen-lockfile
@@ -32,6 +34,7 @@ FROM node:22-alpine AS runtime
 WORKDIR /app
 ENV NODE_ENV=production
 COPY --from=build --chown=node:node /prod/api/node_modules ./node_modules
+COPY --from=build --chown=node:node /app/apps/api/package.json ./package.json
 COPY --from=build --chown=node:node /app/apps/api/dist     ./dist
 USER node
 EXPOSE 4000

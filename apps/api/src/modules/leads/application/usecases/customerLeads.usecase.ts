@@ -87,6 +87,9 @@ export class AddCustomerLeadUseCase {
   ): Promise<{ lead: CustomerLead; outcome: 'created' | 'linked' | 'existing' }> {
     const existing = await this.leads.findByPhone(input.phone);
     if (existing) {
+      if (!sees(actor, existing)) {
+        throw AppError.forbidden('You do not have access to this lead.');
+      }
       if (existing.customerId && existing.customerId !== input.customerId) {
         throw AppError.conflict('This phone number belongs to another customer.');
       }

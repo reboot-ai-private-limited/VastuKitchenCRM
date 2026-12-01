@@ -94,7 +94,7 @@ export function ProjectsScreen() {
   const router = useRouter();
   const { user } = useSession();
   const isAdmin = user?.role === 'ADMIN';
-  const isStaff = !!user && user.role !== 'CUSTOMER';
+  const canFilterDesigners = user?.role === 'ADMIN' || user?.role === 'HR';
 
   const [search, setSearch] = useState('');
   const [stage, setStage] = useState<ProjectStage | undefined>();
@@ -117,7 +117,7 @@ export function ProjectsScreen() {
   const designersQ = useQuery({
     queryKey: ['users', 'designers'],
     queryFn: ({ signal }) => listUsers({ role: 'DESIGNER', pageSize: 100 }, signal),
-    enabled: isStaff && (filtersOpen || !!designerId),
+    enabled: canFilterDesigners && (filtersOpen || !!designerId),
     staleTime: 60_000,
   });
   const designers = designersQ.data?.items ?? [];
@@ -414,7 +414,7 @@ export function ProjectsScreen() {
             </View>
           </View>
 
-          {isStaff ? (
+          {canFilterDesigners ? (
             <View style={{ gap: space[2] }}>
               <Text variant="label" color={colors.inkDeep}>
                 Designer

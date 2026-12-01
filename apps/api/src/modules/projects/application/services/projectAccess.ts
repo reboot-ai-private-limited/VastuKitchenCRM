@@ -16,8 +16,10 @@ import type { Project } from '../../domain/project.entity.js';
  */
 export interface Viewer {
   actor: ActorRef;
-  /** Sees every project (the Admin). */
+  /** True only for ADMIN (may delete anyone's posts/comments/docs). */
   isAdmin: boolean;
+  /** Sees every project (ADMIN or role granted `projects` scope ALL, e.g. Design Team Lead). */
+  seesAll: boolean;
   /** The project's customer: sees and writes the CLIENT tab only. */
   isCustomer: boolean;
   isMember: boolean;
@@ -47,7 +49,8 @@ export function viewerOf(project: Project, actor: ActorRef): Viewer {
   const head = isOverseeingHead(project, actor) && !waitsForClearance(project, actor);
   return {
     actor,
-    isAdmin: scopeFor(actor, 'projects') === 'all',
+    isAdmin: actor.role === 'ADMIN',
+    seesAll: scopeFor(actor, 'projects') === 'all',
     isCustomer: actor.id === project.customerId,
     isMember: project.memberIds.includes(actor.id) || head,
   };
@@ -64,12 +67,12 @@ export class ProjectAccess {
     private readonly leads: LeadsGatewayPort,
   ) {}
 
-  /** For the feed, comments, uploads: the Admin, a member, or the customer. Anyone else: NOT FOUND. */
+  /** For the feed, comments, uploads: the Admin, someone with all-project scope, a member, or the customer. Anyone else: NOT FOUND. */
   async loadAsMember(id: string, actor: ActorRef): Promise<Access> {
     const project = await this.projects.findById(id);
     if (!project) throw AppError.notFound('Project not found.');
     const viewer = viewerOf(project, actor);
-    if (!viewer.isAdmin && !viewer.isMember && !viewer.isCustomer) {
+    if (!viewer.isAdmin && !viewer.seesAll && !viewer.isMember && !viewer.isCustomer) {
       throw AppError.notFound('Project not found.');
     }
     return { project, viewer };
@@ -83,7 +86,9 @@ export class ProjectAccess {
     const project = await this.projects.findById(id);
     if (!project) throw AppError.notFound('Project not found.');
     const viewer = viewerOf(project, actor);
-    if (viewer.isAdmin || viewer.isMember || viewer.isCustomer) return { project, viewer };
+    if (viewer.isAdmin || viewer.seesAll || viewer.isMember || viewer.isCustomer) {
+      return { project, viewer };
+    }
     if (project.leadId && (await this.leads.canAccess(actor, project.leadId)))
       return { project, viewer };
     throw AppError.notFound('Project not found.');

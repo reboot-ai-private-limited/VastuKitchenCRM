@@ -44,6 +44,14 @@ function ProposalRow({
 }) {
   const router = useRouter();
   const badge = statusBadge(proposal);
+  const amountText =
+    proposal.kind === 'FILES'
+      ? proposal.quotedAmount !== null
+        ? formatINR(proposal.quotedAmount)
+        : '—'
+      : formatINR(proposal.total);
+  const kindLabel =
+    proposal.kind === 'FILES' ? `Files · ${proposal.files.length}` : 'Brochure';
 
   return (
     <PressableScale
@@ -52,7 +60,7 @@ function ProposalRow({
       }
       scaleTo={0.99}
       accessibilityRole="button"
-      accessibilityLabel={`${proposal.customer.name}, ${proposal.number}, ${formatINR(proposal.total)}, ${badge.label}`}
+      accessibilityLabel={`${proposal.customer.name}, ${proposal.number}, ${kindLabel}, ${amountText}, ${badge.label}`}
       style={styles.flatRow}
     >
       <View style={styles.row}>
@@ -60,11 +68,11 @@ function ProposalRow({
           {proposal.customer.name}
         </Text>
         <Text color={colors.inkDeep} style={styles.amount}>
-          {formatINR(proposal.total)}
+          {amountText}
         </Text>
       </View>
       <Text variant="caption" color={colors.inkMuted} numberOfLines={1}>
-        {proposal.number} · {proposal.title}
+        {proposal.number} · {kindLabel} · {proposal.title}
         {proposal.createdBy ? ` · ${proposal.createdBy.name}` : ''}
       </Text>
       <View style={styles.metaRow}>
@@ -173,9 +181,22 @@ function ProposalsList() {
       <Stack.Screen options={{ headerShown: false }} />
 
       <View style={[styles.stickyBar, { paddingTop: insets.top + space[4] }]}>
-        <Text variant="title" color={colors.inkDeep} style={styles.heading}>
-          Proposals
-        </Text>
+        <View style={{ justifyContent: 'center', alignItems: 'center', minHeight: 32 }}>
+          {router.canGoBack() ? (
+            <PressableScale
+              onPress={() => router.back()}
+              accessibilityRole="button"
+              accessibilityLabel="Go back"
+              hitSlop={8}
+              style={{ position: 'absolute', left: 0, minWidth: hit, minHeight: 32, justifyContent: 'center' }}
+            >
+              <Feather name="arrow-left" size={20} color={colors.inkDeep} />
+            </PressableScale>
+          ) : null}
+          <Text variant="title" color={colors.inkDeep} style={styles.heading}>
+            Proposals
+          </Text>
+        </View>
         <View style={styles.barRow}>
           <SlidingSwitch
             options={[

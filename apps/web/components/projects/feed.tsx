@@ -111,7 +111,7 @@ export function Feed({
 
   const loadOlder = () => {
     const el = scroller.current;
-    if (!el || !q.hasNextPage || q.isFetchingNextPage) return;
+    if (!el || !q.hasNextPage || q.isFetchingNextPage || q.isFetchNextPageError) return;
     heightBefore.current = el.scrollHeight;
     void q.fetchNextPage();
   };

@@ -33,7 +33,7 @@ import { usePhotoAttachments } from '@/features/projects/use-photo-attachments';
 import { useProjectDetail } from '@/features/projects/use-projects';
 import { ApiError } from '@/lib/api/client';
 import { useSession } from '@/lib/auth/session';
-import { businessDate, formatDay, formatTime } from '@/lib/format';
+import { addDays, businessDate, formatDay, formatTime } from '@/lib/format';
 import { PendingSyncBadge } from '@/offline';
 import {
   useAddTodoComment,
@@ -47,9 +47,7 @@ import {
 } from './use-todos';
 
 function addDaysIso(days: number): string {
-  const d = new Date();
-  d.setDate(d.getDate() + days);
-  return d.toISOString().slice(0, 10);
+  return addDays(businessDate(), days);
 }
 
 /** A titled line of people in the details card. */

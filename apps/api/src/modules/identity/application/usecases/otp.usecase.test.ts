@@ -69,6 +69,16 @@ describe('OTP sign-in', () => {
     expect(sender.sent).toHaveLength(0);
   });
 
+  it('refuses OTP login for biometric-only staff without a password', async () => {
+    const { users, sender, request, verify } = setup();
+    await addUser(users, { role: 'FACTORY', passwordHash: null });
+    await expect(request.execute(phone)).resolves.toBeUndefined();
+    expect(sender.sent).toHaveLength(0);
+    await expect(verify.execute({ phone, code: '123456' }, 'web')).rejects.toMatchObject({
+      code: 'INVALID_OTP',
+    });
+  });
+
   it('ignores a second request inside the resend cooldown, then allows one and voids the first code', async () => {
     const { users, sender, request, verify, advance } = setup();
     await addUser(users);

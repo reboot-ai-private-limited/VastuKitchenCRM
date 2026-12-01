@@ -1,6 +1,15 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { CreateProposalBodyDto, ProposalDto, ProposalStatus, UpdateProposalBodyDto, SendProposalWhatsappBodyDto } from '@vastu/contracts';
+import type {
+  AddProposalFileBodyDto,
+  CreateProposalBodyDto,
+  ProposalDto,
+  ProposalKind,
+  ProposalStatus,
+  UpdateProposalBodyDto,
+  SendProposalWhatsappBodyDto,
+} from '@vastu/contracts';
 import {
+  addProposalFile,
   createProposal,
   deleteProposal,
   deleteProposalTemplate,
@@ -9,15 +18,17 @@ import {
   getProposal,
   listProposals,
   listProposalTemplates,
+  removeProposalFile,
   sendProposal,
   sendProposalWhatsapp,
   updateProposal,
 } from '@/lib/api/endpoints/proposals';
 
-export const useProposalsList = (status?: ProposalStatus, leadId?: string) =>
+export const useProposalsList = (status?: ProposalStatus, leadId?: string, kind?: ProposalKind) =>
   useInfiniteQuery({
-    queryKey: ['proposals', 'list', { status, leadId }],
-    queryFn: ({ pageParam, signal }) => listProposals({ page: pageParam, status, leadId }, signal),
+    queryKey: ['proposals', 'list', { status, leadId, kind }],
+    queryFn: ({ pageParam, signal }) =>
+      listProposals({ page: pageParam, status, leadId, kind }, signal),
     initialPageParam: 1,
     getNextPageParam: (last) => (last.page < last.totalPages ? last.page + 1 : undefined),
     select: (d) => {
@@ -126,6 +137,28 @@ export function useUpdateProposal(id: string) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (body: UpdateProposalBodyDto) => updateProposal(id, body),
+    onSuccess: (p) => {
+      qc.setQueryData(['proposals', 'detail', id], p);
+      void qc.invalidateQueries({ queryKey: ['proposals', 'list'] });
+    },
+  });
+}
+
+export function useAddProposalFile(id: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: AddProposalFileBodyDto) => addProposalFile(id, body),
+    onSuccess: (p) => {
+      qc.setQueryData(['proposals', 'detail', id], p);
+      void qc.invalidateQueries({ queryKey: ['proposals', 'list'] });
+    },
+  });
+}
+
+export function useRemoveProposalFile(id: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (fileId: string) => removeProposalFile(id, fileId),
     onSuccess: (p) => {
       qc.setQueryData(['proposals', 'detail', id], p);
       void qc.invalidateQueries({ queryKey: ['proposals', 'list'] });

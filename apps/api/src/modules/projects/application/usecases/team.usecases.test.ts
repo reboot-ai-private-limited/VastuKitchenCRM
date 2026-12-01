@@ -93,4 +93,25 @@ describe('project teams', () => {
     const { items } = await list.execute(gm, { page: 1, pageSize: 20 } as never);
     expect(items.map((v) => v.project.name)).toEqual(['In production']);
   });
+
+  it('blocks team edits before stage visibility / payment clearance and on closed projects', async () => {
+    const { w, team } = setup();
+    const design = await seedProject(w, { stage: 'DESIGN' });
+    // Factory GM cannot staff a project still in DESIGN.
+    await expect(
+      team.execute(gm, design.id, 'FACTORY', { userIds: ['fac1'] }),
+    ).rejects.toMatchObject({ statusCode: 404 });
+
+    // Installation head cannot staff before payment clearance.
+    const prod = await seedProject(w, { stage: 'PRODUCTION' });
+    await expect(
+      team.execute(instHead, prod.id, 'INSTALLATION', { userIds: ['inst1'] }),
+    ).rejects.toMatchObject({ statusCode: 404 });
+
+    // Closed project cannot have its team changed.
+    const closed = await seedProject(w, { stage: 'CLOSED' });
+    await expect(
+      team.execute(admin, closed.id, 'FACTORY', { userIds: ['fac1'] }),
+    ).rejects.toMatchObject({ statusCode: 409 });
+  });
 });

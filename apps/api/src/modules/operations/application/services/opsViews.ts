@@ -69,7 +69,9 @@ export class OpsViewBuilder {
           done: i.done,
           doneAt: i.doneAt?.toISOString() ?? null,
           doneBy: who(i.doneById),
-          files: i.files.map((f) => this.media(f)),
+          files: i.files.map((f) =>
+            this.media(f, canRemoveFile(actor, record, project, s.key, f.byId)),
+          ),
         })),
         forecastChanges: s.forecastChanges.map((c) => ({
           from: c.from,
@@ -227,7 +229,7 @@ const base = (m: OpsMedia) => ({
 });
 
 /** Without money rights the PAYMENT stage is not there at all. */
-function visibleStages(record: OpsRecord, money: boolean): OpsStage[] {
+export function visibleStages(record: OpsRecord, money: boolean): OpsStage[] {
   return money ? record.stages : record.stages.filter((s) => s.key !== 'PAYMENT');
 }
 
@@ -235,7 +237,7 @@ function visibleStages(record: OpsRecord, money: boolean): OpsStage[] {
  * The stage the job is "at", as this viewer may know it. Someone who must not see money sees a
  * job waiting on payment as waiting on Dispatch.
  */
-function visibleCurrent(record: OpsRecord, money: boolean): OpsStage | null {
+export function visibleCurrent(record: OpsRecord, money: boolean): OpsStage | null {
   const cur = currentStage(record);
   if (!cur || money || cur.key !== 'PAYMENT') return cur;
   return record.stages.find((s) => s.key === ('DISPATCH' satisfies OpsStageKey)) ?? null;

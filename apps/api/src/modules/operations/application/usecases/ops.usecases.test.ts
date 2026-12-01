@@ -295,7 +295,7 @@ describe('forecasts', () => {
   });
 
   it('nobody assigned: the department head and Admins are told it is unstaffed', async () => {
-    const { w, uc, tick, startAndEstimate } = setup();
+    const { w, tick, startAndEstimate } = setup();
     w.directory.add('purchaseHead', 'OFFICE', { isLead: true });
     w.projects.rows[0]!.memberIds = w.projects.rows[0]!.memberIds.filter((m) => m !== 'purchase');
     await startAndEstimate();
@@ -504,5 +504,43 @@ describe('removing files', () => {
     expect(dto.requirements[0]!.media[0]!.canRemove).toBe(true);
     const after = await uc.removeMedia.execute(INSTALL, 'p1', id, 'test/projects/p1/ops/photo');
     expect(after.requirements[0]!.media).toEqual([]);
+  });
+
+  it('dedupes item files, blocks unticking locked factory order, and hides PAYMENT filters from non-money roles', async () => {
+    const { uc, startAndEstimate, advance } = setup('2026-12-10');
+    await startAndEstimate();
+    await uc.item.execute(PROD, 'p1', 'PRODUCTION_LISTS', 'CUT_LIST', {
+      done: true,
+      files: [{ kind: 'FILE', publicId: 'test/projects/p1/ops/cut', fileName: 'cut.xlsx' }],
+    });
+    const duped = await uc.item.execute(PROD, 'p1', 'PRODUCTION_LISTS', 'CUT_LIST', {
+      done: true,
+      files: [{ kind: 'FILE', publicId: 'test/projects/p1/ops/cut', fileName: 'cut.xlsx' }],
+    });
+    expect(duped.stages[1]!.items[0]!.files).toHaveLength(1);
+
+    // Move a second setup to PAYMENT with PAYMENT late and verify PRODUCTION role cannot filter stage=PAYMENT
+    const s2 = setup('2026-12-10');
+    await s2.advance('PAYMENT');
+    await s2.uc.forecast.execute(ACCOUNTS, 'p1', 'PAYMENT', { forecastOn: '2026-12-01' });
+    expect(
+      await s2.uc.list.execute(PROD, { view: 'all', stage: 'PAYMENT', lateOnly: false }),
+    ).toEqual([]);
+    expect(
+      await s2.uc.list.execute(PROD, { view: 'all', lateOnly: true }),
+    ).toEqual([]);
+
+    // Factory ordered unticking blocked when removing last file of step 1 while step 2 is done
+    const s3 = setup();
+    await s3.advance('FACTORY');
+    await s3.uc.item.execute(FACTORY, 'p1', 'FACTORY', 'PASTING', {
+      done: true,
+      files: [{ kind: 'FILE', publicId: 'test/projects/p1/ops/pasting' }],
+    });
+    await s3.uc.item.execute(FACTORY, 'p1', 'FACTORY', 'CUTTING', { done: true });
+    await expect(
+      s3.uc.removeFile.execute(FACTORY, 'p1', 'FACTORY', 'PASTING', 'test/projects/p1/ops/pasting'),
+    ).rejects.toMatchObject({ statusCode: 409 });
+    void advance;
   });
 });

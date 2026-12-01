@@ -56,6 +56,7 @@ import { MongoCallRepository } from './infrastructure/mongoCall.adapter.js';
 import { MongoLeadDesignRepository } from './infrastructure/mongoDesign.adapter.js';
 import { MongoLeadActivityRepository } from './infrastructure/mongoLeadActivity.adapter.js';
 import { MongoLeadRepository } from './infrastructure/mongoLead.adapter.js';
+import { LeadModel } from './infrastructure/lead.schema.js';
 import { MongoVisitRepository } from './infrastructure/mongoVisit.adapter.js';
 import {
   makeAssignLeadController,
@@ -112,17 +113,13 @@ export function buildLeadsContainer({
   const leadEvents = new AppEventsLeadEvents(events);
 
   // 2. Shared services and use cases, depending only on ports
+  const clock = createBusinessClock(env.BUSINESS_TIMEZONE);
   const access = new LeadAccess(leads);
   const stuckDays = () => settings.get('leads.stuckDays');
   const views = new LeadViewBuilder(directory, stuckDays);
   const getLead = new GetLeadUseCase(access, views);
   const createLead = new CreateLeadUseCase(leads, activities, undefined, leadEvents);
-  const listLeads = new ListLeadsUseCase(
-    leads,
-    views,
-    stuckDays,
-    createBusinessClock(env.BUSINESS_TIMEZONE),
-  );
+  const listLeads = new ListLeadsUseCase(leads, views, stuckDays, clock);
   const updateLead = new UpdateLeadUseCase(access, leads, views);
   const assignLead = new AssignLeadUseCase(leads, activities, directory, leadEvents, views);
   const setEstimators = new SetEstimatorsUseCase(access, leads, directory, leadEvents, views);
@@ -137,7 +134,7 @@ export function buildLeadsContainer({
   const timeline = new GetLeadTimelineUseCase(access, activities, directory);
   const recordCall = new RecordCallUseCase(access, calls, leads, activities, directory);
   const listCalls = new ListCallsUseCase(access, calls, directory);
-  const callStats = new GetCallStatsUseCase(calls, directory);
+  const callStats = new GetCallStatsUseCase(calls, directory, undefined, clock);
   const insights = new MongoLeadInsights();
   const signVisitMedia = new SignVisitMediaUploadUseCase(access, storage);
   const recordVisit = new RecordVisitUseCase(
@@ -200,6 +197,33 @@ export function buildLeadsContainer({
         return lead
           ? { userIds: lead.estimatorIds, leadId: lead.estimatorLeadId }
           : { userIds: [], leadId: null };
+      },
+      findContactsByPhones: async (phones) => {
+        if (phones.length === 0) return [];
+        const docs = await LeadModel.find({
+          $or: [{ phone: { $in: phones } }, { altPhone: { $in: phones } }],
+        })
+          .select('_id name phone altPhone assignedToId customerId')
+          .lean();
+        return docs.map((d) => ({
+          id: d._id.toString(),
+          name: d.name,
+          phone: d.phone,
+          altPhone: d.altPhone ?? null,
+          assignedToId: d.assignedToId ? d.assignedToId.toString() : null,
+          customerId: d.customerId ? d.customerId.toString() : null,
+        }));
+      },
+      findAssignedContactPhones: async (userId) => {
+        const docs = await LeadModel.find({ assignedToId: userId })
+          .select('phone altPhone')
+          .lean();
+        const phones = new Set<string>();
+        for (const d of docs) {
+          if (d.phone) phones.add(d.phone);
+          if (d.altPhone) phones.add(d.altPhone);
+        }
+        return [...phones];
       },
     },
     buildRouter: () =>

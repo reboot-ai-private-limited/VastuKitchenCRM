@@ -59,6 +59,13 @@ import {
   MongoRegularizationRepository,
 } from './infrastructure/mongoAttendanceExtras.adapters.js';
 import { addHrAttendanceRoutes } from './interface/hrAttendance.route.js';
+import { addHrLeaveRoutes } from './interface/hrLeave.route.js';
+import { LeaveUseCases } from './application/usecases/leave.usecases.js';
+import {
+  MongoLeaveLedgerRepository,
+  MongoLeaveRequestRepository,
+  MongoLeaveTypeRepository,
+} from './infrastructure/mongoLeave.adapters.js';
 import { SalaryStructureUseCases } from './application/usecases/salaryStructure.usecases.js';
 import {
   MongoSalaryRevisionRepository,
@@ -123,6 +130,18 @@ export function buildHrContainer(deps: HrDeps): HrContainer {
     new MongoSalaryRevisionRepository(),
     staff,
     profiles,
+    policyReader,
+    people,
+    audit,
+    clock,
+  );
+  const leave = new LeaveUseCases(
+    new MongoLeaveTypeRepository(),
+    new MongoLeaveLedgerRepository(),
+    new MongoLeaveRequestRepository(),
+    staff,
+    profiles,
+    settings,
     policyReader,
     people,
     audit,
@@ -205,7 +224,7 @@ export function buildHrContainer(deps: HrDeps): HrContainer {
       });
       addHrAttendanceRoutes(router, {
         holidays: new HolidayUseCases(new MongoHolidayRepository(), audit, clock),
-        ledger: new DayLedgerUseCases(staff, attendance, settings, policyReader, clock),
+        ledger: new DayLedgerUseCases(staff, attendance, settings, policyReader, clock, leave),
         regularizations: new RegularizationUseCases(
           new MongoRegularizationRepository(),
           staff,
@@ -216,6 +235,7 @@ export function buildHrContainer(deps: HrDeps): HrContainer {
           clock,
         ),
       });
+      addHrLeaveRoutes(router, leave);
       return router;
     },
     buildTargetsRouter: () =>

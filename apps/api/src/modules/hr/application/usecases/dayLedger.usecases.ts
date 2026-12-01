@@ -14,6 +14,7 @@ import type {
   HolidayRepositoryPort,
   HrAuditPort,
   HrSettingsPort,
+  LeaveDaysPort,
   PeopleNamesPort,
   Regularization,
   RegularizationRepositoryPort,
@@ -72,6 +73,8 @@ export class DayLedgerUseCases {
     private readonly settings: HrSettingsPort,
     private readonly policies: HrPolicyReader,
     private readonly clock: BusinessClock,
+    /** Approved leave by person and date; without it nobody is on leave. */
+    private readonly leave: LeaveDaysPort | null = null,
   ) {}
 
   private today(): string {
@@ -83,7 +86,13 @@ export class DayLedgerUseCases {
     return Math.round((instant.getTime() - this.clock.at(date, '00:00').getTime()) / 60_000);
   }
 
-  private async ledgerOf(person: StaffRecord, month: string, records: AttendanceRecord[], calendars: Calendars): Promise<LedgerDay[]> {
+  private async ledgerOf(
+    person: StaffRecord,
+    month: string,
+    records: AttendanceRecord[],
+    calendars: Calendars,
+    leave: Map<string, { type: string; fraction: 1 | 0.5; paid: boolean }> | undefined,
+  ): Promise<LedgerDay[]> {
     const today = this.today();
     const calendar = calendars.of(person);
     const byDate = new Map(records.map((r) => [r.date, r]));
@@ -101,6 +110,7 @@ export class DayLedgerUseCases {
         weeklyOff: calendar.isOff(date),
         holiday: calendar.holiday(date),
         punch: r ? { inMin: this.minutesOf(date, r.inAt), outMin: r.outAt ? this.minutesOf(date, r.outAt) : null } : null,
+        leave: leave?.get(date) ?? null,
       };
     });
     return buildLedger(inputs, rules, today);
@@ -110,24 +120,29 @@ export class DayLedgerUseCases {
     if (!viewer.canViewAll && viewer.id !== userId) throw AppError.forbidden();
     const person = (await this.staff.all()).find((s) => s.id === userId);
     if (!person) throw AppError.notFound('No such staff member.');
-    const [records, calendars] = await Promise.all([this.attendance.forUserMonth(userId, month), loadCalendars(this.settings, this.today())]);
-    const days = await this.ledgerOf(person, month, records, calendars);
+    const [records, calendars, leave] = await Promise.all([
+      this.attendance.forUserMonth(userId, month),
+      loadCalendars(this.settings, this.today()),
+      this.leave?.forMonth(month),
+    ]);
+    const days = await this.ledgerOf(person, month, records, calendars, leave?.get(userId));
     return { userId, name: person.name, month, days, summary: summarize(days) };
   }
 
   /** Everyone tracked, for one month (Admin/HR), and the input to payroll. */
   async forMonth(month: string): Promise<LedgerMonthDto> {
-    const [records, calendars, staff] = await Promise.all([
+    const [records, calendars, staff, leave] = await Promise.all([
       this.attendance.forMonth(month),
       loadCalendars(this.settings, this.today()),
       this.staff.all(),
+      this.leave?.forMonth(month),
     ]);
     const byUser = new Map<string, AttendanceRecord[]>();
     for (const r of records) byUser.set(r.userId, [...(byUser.get(r.userId) ?? []), r]);
     const people = staff.filter((s) => s.attendanceType !== null && (s.active || byUser.has(s.id)));
     const rows = [];
     for (const p of people.sort((a, b) => a.name.localeCompare(b.name)))
-      rows.push({ userId: p.id, name: p.name, summary: summarize(await this.ledgerOf(p, month, byUser.get(p.id) ?? [], calendars)) });
+      rows.push({ userId: p.id, name: p.name, summary: summarize(await this.ledgerOf(p, month, byUser.get(p.id) ?? [], calendars, leave?.get(p.id))) });
     return { month, rows };
   }
 }

@@ -71,6 +71,13 @@ export const HR_POLICIES: HrPolicyRegistry = {
     check: (p) =>
       p.fullDayHours > 0 && p.halfDayHours > p.fullDayHours ? 'Hours for a half day cannot be more than for a full day' : null,
   },
+  leaveYear: {
+    label: 'Leave year',
+    description:
+      'When the leave year starts: yearly leave is credited on its first day, and what does not carry over lapses (or is paid out) on its last.',
+    highImpact: false,
+    default: { startMonth: 1 },
+  },
 };
 
 /** Where a type's "always" value lives outside HR settings (older settings), when it does. */

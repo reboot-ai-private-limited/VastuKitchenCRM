@@ -15,7 +15,7 @@ import type {
   SalaryRow,
   SalesTarget,
 } from './hr.entity.js';
-import type { ComponentCalc, ComponentDef, StructureResult } from '../engine/index.js';
+import type { ComponentCalc, ComponentDef, LeaveEntry, LeaveTypeRules, StructureResult } from '../engine/index.js';
 
 export interface AttendanceRepositoryPort {
   /** Idempotent: when the day already has an in-time, returns it untouched. */
@@ -279,4 +279,69 @@ export interface RegularizationRepositoryPort {
   list(filter: { userIds?: string[] | undefined; status?: RegularizationStatus | undefined }): Promise<Regularization[]>;
   /** Only moves a PENDING one; null when it was no longer pending. */
   decide(id: string, status: Exclude<RegularizationStatus, 'PENDING'>, byId: string, at: Date, note: string | null): Promise<Regularization | null>;
+}
+
+// ---- leave (Phase 3) ----
+
+export interface LeaveType extends LeaveTypeRules {
+  id: string;
+  name: string;
+  halfDayAllowed: boolean;
+  countOffDays: boolean;
+  usableOnProbation: boolean;
+  allowNegative: boolean;
+  employmentTypes: string[];
+  active: boolean;
+}
+
+export interface LeaveTypeRepositoryPort {
+  all(): Promise<LeaveType[]>;
+  create(t: Omit<LeaveType, 'id'>): Promise<LeaveType>;
+  update(id: string, t: Omit<LeaveType, 'id'>): Promise<LeaveType | null>;
+}
+
+export interface StoredLeaveEntry extends LeaveEntry {
+  userId: string;
+  byId: string | null;
+  at: Date;
+}
+
+export interface LeaveLedgerRepositoryPort {
+  forUser(userId: string): Promise<StoredLeaveEntry[]>;
+  forUsers(userIds: string[]): Promise<StoredLeaveEntry[]>;
+  /** Inserts; an entry whose key already exists for that person and type is skipped. */
+  add(entries: StoredLeaveEntry[]): Promise<void>;
+}
+
+export type LeaveRequestStatus = 'PENDING' | 'APPROVED' | 'REJECTED' | 'CANCELLED';
+
+export interface LeaveRequest {
+  id: string;
+  userId: string;
+  typeCode: string;
+  from: string;
+  to: string;
+  halfDay: boolean;
+  /** The dates the leave covers (weekly offs and holidays left out unless the type counts them). */
+  dates: string[];
+  days: number;
+  reason: string;
+  status: LeaveRequestStatus;
+  decidedById: string | null;
+  decidedAt: Date | null;
+  decisionNote: string | null;
+  createdAt: Date;
+}
+
+export interface LeaveRequestRepositoryPort {
+  create(r: Omit<LeaveRequest, 'id'>): Promise<LeaveRequest>;
+  find(id: string): Promise<LeaveRequest | null>;
+  list(filter: { userIds?: string[] | undefined; statuses?: LeaveRequestStatus[] | undefined; overlaps?: { from: string; to: string } | undefined }): Promise<LeaveRequest[]>;
+  /** Moves it only from one of `from`; null when it was not in one of them. */
+  setStatus(id: string, from: LeaveRequestStatus[], to: LeaveRequestStatus, byId: string, at: Date, note: string | null): Promise<LeaveRequest | null>;
+}
+
+/** Leave taken on each date, per person, for the day ledger. */
+export interface LeaveDaysPort {
+  forMonth(month: string): Promise<Map<string, Map<string, { type: string; fraction: 1 | 0.5; paid: boolean }>>>;
 }

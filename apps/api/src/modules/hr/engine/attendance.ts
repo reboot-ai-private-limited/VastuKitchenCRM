@@ -83,6 +83,22 @@ export function resolveDay(d: DayInput, rules: AttendanceRules, today: string): 
     leaveType: null as string | null,
   };
 
+  // Half a day on leave: the other half is worked (a check-in) or lost.
+  if (d.leave && d.leave.fraction === 0.5 && !off) {
+    const leavePaid = d.leave.paid ? 0.5 : 0;
+    const workPaid = d.punch ? 0.5 : 0;
+    const paid = leavePaid + workPaid;
+    return {
+      ...base,
+      status: 'LEAVE',
+      paid,
+      lop: 1 - paid,
+      leaveType: d.leave.type,
+      workedMinutes: d.punch && d.punch.outMin !== null ? Math.max(0, d.punch.outMin - d.punch.inMin) : null,
+      reason: `Half day ${d.leave.paid ? 'paid' : 'unpaid'} leave (${d.leave.type}); other half ${d.punch ? 'worked' : 'absent'}`,
+    };
+  }
+
   if (d.punch) {
     const late = !off && d.punch.inMin > hm(rules.shiftStart) + rules.graceMinutes;
     const past = d.date < today;
@@ -110,14 +126,14 @@ export function resolveDay(d: DayInput, rules: AttendanceRules, today: string): 
   }
 
   if (d.leave && !off) {
-    const lop = d.leave.paid ? 0 : d.leave.fraction;
+    const lop = d.leave.paid ? 0 : 1;
     return {
       ...base,
       status: 'LEAVE',
       paid: 1 - lop,
       lop,
       leaveType: d.leave.type,
-      reason: `${d.leave.fraction === 0.5 ? 'Half day ' : ''}${d.leave.paid ? 'paid' : 'unpaid'} leave (${d.leave.type})`,
+      reason: `${d.leave.paid ? 'Paid' : 'Unpaid'} leave (${d.leave.type})`,
     };
   }
   if (d.holiday) return { ...base, status: 'HOLIDAY', paid: 1, lop: 0, reason: d.holiday };

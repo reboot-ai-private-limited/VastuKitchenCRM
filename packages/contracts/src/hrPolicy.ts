@@ -82,9 +82,17 @@ export const attendancePolicySchema = z.object({
 });
 export type AttendancePolicyDto = z.infer<typeof attendancePolicySchema>;
 
+// ---- leaveYear ----
+
+export const leaveYearPolicySchema = z.object({
+  /** 1 = January–December, 4 = April–March. */
+  startMonth: z.number().int().min(1).max(12),
+});
+export type LeaveYearPolicyDto = z.infer<typeof leaveYearPolicySchema>;
+
 // ---- registry ----
 
-export const HR_POLICY_TYPES = ['statutory.in', 'probation', 'payCycle', 'weeklyOff', 'attendance'] as const;
+export const HR_POLICY_TYPES = ['statutory.in', 'probation', 'payCycle', 'weeklyOff', 'attendance', 'leaveYear'] as const;
 export const hrPolicyTypeSchema = z.enum(HR_POLICY_TYPES);
 export type HrPolicyType = z.infer<typeof hrPolicyTypeSchema>;
 
@@ -94,6 +102,7 @@ export const HR_POLICY_PAYLOAD_SCHEMAS = {
   payCycle: payCyclePolicySchema,
   weeklyOff: weeklyOffPolicySchema,
   attendance: attendancePolicySchema,
+  leaveYear: leaveYearPolicySchema,
 } as const satisfies Record<HrPolicyType, z.ZodTypeAny>;
 
 export type HrPolicyPayload<T extends HrPolicyType> = z.infer<(typeof HR_POLICY_PAYLOAD_SCHEMAS)[T]>;

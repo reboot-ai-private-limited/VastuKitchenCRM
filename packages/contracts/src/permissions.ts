@@ -22,6 +22,7 @@ export const SECTIONS = [
   'attendance',
   'employees',
   'salary',
+  'leave',
   'hrSettings',
   'settings',
   'payments',
@@ -43,6 +44,7 @@ export const SECTION_META: Record<Section, { label: string; description: string 
   attendance: { label: 'Attendance', description: 'Check-in and the attendance board' },
   employees: { label: 'Employees', description: 'Staff accounts and roles' },
   salary: { label: 'Salary', description: 'Salary sheets and figures' },
+  leave: { label: 'Leave', description: 'Asking for leave, balances, approving' },
   hrSettings: {
     label: 'HR settings',
     description: 'Salary rules, statutory values (EPF, ESI, PT), probation, pay cycle',
@@ -98,6 +100,7 @@ const PROJECT_WORK: Partial<PermissionRow> = {
   todos: own('EDIT'),
   complaints: own('EDIT'),
   attendance: own('VIEW'),
+  leave: own('EDIT'),
 };
 
 /** Exactly how access worked before the matrix existed. Admin is always everything. */
@@ -108,6 +111,7 @@ export const DEFAULT_MATRIX: PermissionMatrix = {
     attendance: all('EDIT'),
     employees: all('EDIT'),
     salary: all('EDIT'),
+    leave: all('EDIT'),
     hrSettings: all('EDIT'),
   }),
   SALES: row({

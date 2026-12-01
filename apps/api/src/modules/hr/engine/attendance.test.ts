@@ -52,7 +52,10 @@ describe('resolveDay with stricter rules', () => {
   it('leave: paid costs nothing, unpaid is loss of pay; a punch wins over leave', () => {
     expect(resolveDay(day('2026-11-02', { leave: { type: 'CL', fraction: 1, paid: true } }), D, TODAY)).toMatchObject({ status: 'LEAVE', paid: 1, lop: 0 });
     expect(resolveDay(day('2026-11-02', { leave: { type: 'LWP', fraction: 1, paid: false } }), D, TODAY)).toMatchObject({ paid: 0, lop: 1 });
-    expect(resolveDay(day('2026-11-02', { leave: { type: 'LWP', fraction: 0.5, paid: false } }), D, TODAY)).toMatchObject({ paid: 0.5, lop: 0.5 });
+    // Half a day: the other half is worked or lost.
+    expect(resolveDay(day('2026-11-02', { leave: { type: 'CL', fraction: 0.5, paid: true } }), D, TODAY)).toMatchObject({ status: 'LEAVE', paid: 0.5, lop: 0.5 });
+    expect(resolveDay(day('2026-11-02', { punch: punch('14:00', '18:00'), leave: { type: 'CL', fraction: 0.5, paid: true } }), D, TODAY)).toMatchObject({ paid: 1, lop: 0 });
+    expect(resolveDay(day('2026-11-02', { punch: punch('14:00', '18:00'), leave: { type: 'LWP', fraction: 0.5, paid: false } }), D, TODAY)).toMatchObject({ paid: 0.5, lop: 0.5 });
     expect(resolveDay(day('2026-11-02', { punch: punch('10:00', '19:00'), leave: { type: 'CL', fraction: 1, paid: true } }), D, TODAY).status).toBe('PRESENT');
   });
 });

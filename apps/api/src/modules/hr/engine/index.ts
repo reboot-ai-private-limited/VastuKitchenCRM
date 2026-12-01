@@ -1,0 +1,14 @@
+/**
+ * The pure HR engine: no database, no clock, no app imports (enforced in .dependency-cruiser.cjs).
+ * See docs/adr/0013-hr-module.md for why, and for how it moves into its own package.
+ */
+export * from './types.js';
+export { compileFormula, FormulaError, type CompiledFormula } from './formula.js';
+export { computeStructure, validateStructure, StructureError, RESERVED_NAMES } from './structure.js';
+export { STRUCTURE_PRESETS, type StructurePreset } from './presets.js';
+export {
+  INDIA_STATUTORY_DEFAULTS,
+  checkPtSlabs,
+  esiApplies,
+  professionalTax,
+} from './packs/in/statutory.js';

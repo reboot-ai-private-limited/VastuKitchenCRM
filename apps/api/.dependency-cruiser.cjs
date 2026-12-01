@@ -192,6 +192,17 @@ module.exports = {
       to: { path: '^src/scripts/' },
     },
 
+    {
+      name: 'hr-engine-is-pure',
+      comment:
+        'modules/hr/engine/ is the reusable HR calculation core (salary structure, statutory ' +
+        'packs, leave and payroll maths). It may import only itself and @vastu/contracts, so it ' +
+        'can move into its own package for other products unchanged. See docs/adr/0013-hr-module.md.',
+      severity: 'error',
+      from: { path: '^src/modules/hr/engine/' },
+      to: { path: '^src/', pathNot: ['^src/modules/hr/engine/'] },
+    },
+
     ...layeringRules,
   ],
 };

@@ -31,6 +31,7 @@ import {
 import { ApiError } from '@/lib/api/client';
 import { EMPLOYEE_PAGE_SIZE, useEmployees, useTargets, useUpdateEmployee } from '@/lib/api/hr';
 import { useAuth } from '@/lib/auth';
+import { useMyPermissions } from '@/lib/api/access';
 import { formatINR, formatINRShort } from '@/lib/format';
 import {
   ATTENDANCE_LABEL,
@@ -47,16 +48,20 @@ import { cn } from '@/lib/utils';
 import { DeactivateDialog, PasswordDialog, TargetDialog } from './employee-dialogs';
 import { EmployeeSheet } from './employee-sheet';
 import { EmployeeHrProfileSheet } from './employee-hr-profile-sheet';
+import { EmployeeSalarySheet } from './salary/employee-salary-sheet';
 
 const ALL = '__all__';
 
 type Dialog =
-  { kind: 'edit' | 'password' | 'deactivate' | 'target' | 'profile'; user: UserDto } | { kind: 'add' } | null;
+  { kind: 'edit' | 'password' | 'deactivate' | 'target' | 'profile' | 'salary'; user: UserDto } | { kind: 'add' } | null;
 
 export function EmployeesView() {
   const router = useRouter();
   const params = useSearchParams();
   const { user: me } = useAuth();
+  const perms = useMyPermissions();
+  const canSeeSalary = me?.role === 'ADMIN' || (perms.data?.salary.level !== 'NONE' && perms.data?.salary.scope === 'ALL');
+  const canEditSalary = me?.role === 'ADMIN' || perms.data?.salary.level === 'EDIT';
   const filters = useMemo(() => parseEmployeeFilters(params), [params]);
   const [dialog, setDialog] = useState<Dialog>(null);
 
@@ -212,6 +217,7 @@ export function EmployeesView() {
                     u={u}
                     isMe={u.id === me?.id}
                     canManage={canManageUser(me?.role, u.role)}
+                    canSalary={canSeeSalary}
                     target={targetOf(u.id)?.amount ?? null}
                     onTarget={() => setDialog({ kind: 'target', user: u })}
                     onAction={(kind) => setDialog({ kind, user: u })}
@@ -264,6 +270,9 @@ export function EmployeesView() {
       {dialog?.kind === 'target' && (
         <TargetDialog user={dialog.user} initialMonth={month} onClose={() => setDialog(null)} />
       )}
+      {dialog?.kind === 'salary' && (
+        <EmployeeSalarySheet key={dialog.user.id} user={dialog.user} canEdit={canEditSalary} onClose={() => setDialog(null)} />
+      )}
       {dialog?.kind === 'profile' && (
         <EmployeeHrProfileSheet key={dialog.user.id} user={dialog.user} onClose={() => setDialog(null)} />
       )}
@@ -281,6 +290,7 @@ function EmployeeRow({
   u,
   isMe,
   canManage,
+  canSalary,
   target,
   onTarget,
   onAction,
@@ -291,7 +301,8 @@ function EmployeeRow({
   /** This month's target in rupees; null when none has been set. */
   target: number | null;
   onTarget: () => void;
-  onAction: (kind: 'edit' | 'password' | 'deactivate' | 'profile') => void;
+  onAction: (kind: 'edit' | 'password' | 'deactivate' | 'profile' | 'salary') => void;
+  canSalary: boolean;
 }) {
   const update = useUpdateEmployee(u.id);
   // You can't switch yourself off, and HR can't touch Admin or HR accounts.
@@ -304,6 +315,7 @@ function EmployeeRow({
           { label: u.canLogin ? 'Password' : 'Create login', onClick: () => onAction('password') },
         ]
       : []),
+    ...(canSalary ? [{ label: 'Salary', onClick: () => onAction('salary') }] : []),
     ...(u.attendanceType !== null ? [{ label: 'Target', onClick: onTarget }] : []),
   ];
   return (

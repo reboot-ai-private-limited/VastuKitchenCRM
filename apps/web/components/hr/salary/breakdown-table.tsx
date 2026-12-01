@@ -1,0 +1,72 @@
+'use client';
+
+import type { SalaryBreakdownDto } from '@vastu/contracts';
+import { Badge } from '@/components/ui/badge';
+import { KIND_LABEL, rupeesOf } from '@/lib/hr-salary';
+import { cn } from '@/lib/utils';
+
+/** A breakdown grouped as payslips are read: earnings, deductions, employer side, then totals. */
+export function BreakdownTable({ breakdown: b, dim = false }: { breakdown: SalaryBreakdownDto; dim?: boolean }) {
+  const groups = (['EARNING', 'DEDUCTION', 'EMPLOYER_CONTRIBUTION'] as const)
+    .map((k) => ({ kind: k, lines: b.lines.filter((l) => l.kind === k) }))
+    .filter((g) => g.lines.length > 0);
+
+  return (
+    <div className={cn('space-y-3 text-sm transition-opacity', dim && 'opacity-60')}>
+      {b.warnings.map((w) => (
+        <p key={w.code} className="bg-warning-soft text-warning rounded-md p-2 text-xs">
+          {w.message}
+        </p>
+      ))}
+      <table className="w-full">
+        <thead>
+          <tr className="text-muted-foreground text-xs">
+            <th className="py-1 text-left font-medium">Part</th>
+            <th className="py-1 text-right font-medium">A month</th>
+            <th className="py-1 text-right font-medium">A year</th>
+          </tr>
+        </thead>
+        {groups.map((g) => (
+          <tbody key={g.kind} className="border-t">
+            <tr>
+              <td colSpan={3} className="text-muted-foreground pt-2 text-xs font-semibold tracking-wide uppercase">
+                {g.kind === 'EMPLOYER_CONTRIBUTION' ? 'Employer contributions' : `${KIND_LABEL[g.kind]}s`}
+              </td>
+            </tr>
+            {g.lines.map((l) => (
+              <tr key={l.code} className="align-top">
+                <td className="py-1 pr-2">
+                  <span className="font-medium">{l.name}</span>
+                  {l.overridden && (
+                    <Badge variant="outline" className="ml-1.5">
+                      This person only
+                    </Badge>
+                  )}
+                  <span className="text-muted-foreground block text-xs">{l.explain}</span>
+                </td>
+                <td className="tabular py-1 text-right">{rupeesOf(l.monthly)}</td>
+                <td className="tabular text-muted-foreground py-1 text-right">{rupeesOf(l.annual)}</td>
+              </tr>
+            ))}
+          </tbody>
+        ))}
+        <tbody className="border-t font-medium">
+          <Total label="Gross" m={b.monthly.gross} y={b.annual.gross} />
+          <Total label="Deductions" m={-b.monthly.deductions} y={-b.annual.deductions} />
+          <Total label="Take-home" m={b.monthly.net} y={b.annual.net} strong />
+          <Total label="CTC" m={b.monthly.ctc} y={b.annual.ctc} muted />
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function Total({ label, m, y, strong, muted }: { label: string; m: number; y: number; strong?: boolean; muted?: boolean }) {
+  return (
+    <tr className={cn(strong && 'text-base font-semibold', muted && 'text-muted-foreground')}>
+      <td className="py-1">{label}</td>
+      <td className="tabular py-1 text-right">{m < 0 ? `− ${rupeesOf(-m)}` : rupeesOf(m)}</td>
+      <td className="tabular py-1 text-right">{y < 0 ? `− ${rupeesOf(-y)}` : rupeesOf(y)}</td>
+    </tr>
+  );
+}

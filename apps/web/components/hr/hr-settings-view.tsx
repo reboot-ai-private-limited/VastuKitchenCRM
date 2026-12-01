@@ -21,6 +21,8 @@ import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Switch } from '@/components/ui/switch';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { SalaryTemplates } from './salary/salary-templates';
 import { ApiError } from '@/lib/api/client';
 import { useMyPermissions } from '@/lib/api/access';
 import { useDeleteHrPolicyVersion, useHrPolicies, useResetHrPolicy, useSaveHrPolicy } from '@/lib/api/hr-settings';
@@ -37,6 +39,7 @@ export function HrSettingsView() {
   const { user } = useAuth();
   const perms = useMyPermissions();
   const canEdit = user?.role === 'ADMIN' || perms.data?.hrSettings.level === 'EDIT';
+  const canReapply = user?.role === 'ADMIN' || perms.data?.salary.level === 'EDIT';
 
   return (
     <PageBody>
@@ -44,20 +47,31 @@ export function HrSettingsView() {
         title="HR settings"
         description="Rules that differ from company to company. Each change starts on a date you choose; months already paid keep the rules they were paid under."
       />
-      {q.isPending ? (
-        <div className="space-y-4" aria-hidden>
-          <Skeleton className="h-48 w-full rounded-xl" />
-          <Skeleton className="h-32 w-full rounded-xl" />
-        </div>
-      ) : q.isError ? (
-        <ErrorState error={q.error} onRetry={() => q.refetch()} />
-      ) : (
-        <div className="space-y-4">
-          {q.data.map((p) => (
-            <PolicyCard key={p.type} policy={p} canEdit={canEdit} />
-          ))}
-        </div>
-      )}
+      <Tabs defaultValue="salary">
+        <TabsList>
+          <TabsTrigger value="salary">Salary structure</TabsTrigger>
+          <TabsTrigger value="rules">Rules</TabsTrigger>
+        </TabsList>
+        <TabsContent value="salary" className="pt-3">
+          <SalaryTemplates canEdit={canEdit} canReapply={canReapply} />
+        </TabsContent>
+        <TabsContent value="rules" className="pt-3">
+          {q.isPending ? (
+            <div className="space-y-4" aria-hidden>
+              <Skeleton className="h-48 w-full rounded-xl" />
+              <Skeleton className="h-32 w-full rounded-xl" />
+            </div>
+          ) : q.isError ? (
+            <ErrorState error={q.error} onRetry={() => q.refetch()} />
+          ) : (
+            <div className="space-y-4">
+              {q.data.map((p) => (
+                <PolicyCard key={p.type} policy={p} canEdit={canEdit} />
+              ))}
+            </div>
+          )}
+        </TabsContent>
+      </Tabs>
     </PageBody>
   );
 }

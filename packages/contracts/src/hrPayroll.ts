@@ -67,6 +67,8 @@ export const payslipSchema = z.object({
   bank: z.object({ accountName: z.string().nullable(), accountLast4: z.string().nullable(), ifsc: z.string().nullable() }),
   ids: z.object({ uan: z.string().nullable(), esiNumber: z.string().nullable(), pan: z.string().nullable() }),
   workState: z.string().nullable(),
+  /** For the printed payslip's letterhead. */
+  company: z.object({ name: z.string(), address: z.string() }).nullable(),
 });
 export type PayslipDto = z.infer<typeof payslipSchema>;
 

@@ -11,6 +11,7 @@ import {
   MessageCircle,
   ListChecks,
   Plane,
+  ReceiptText,
   Settings,
   Users,
   Wallet,
@@ -132,6 +133,7 @@ export const NAV: readonly NavItem[] = [
     group: 'HR',
   },
   { href: '/leave', label: 'Leave', icon: Plane, roles: ALL_STAFF, group: 'HR' },
+  { href: '/payslips', label: 'Payslips', icon: ReceiptText, roles: ALL_STAFF, group: 'HR' },
   {
     href: '/employees',
     label: 'Employees',
@@ -139,7 +141,7 @@ export const NAV: readonly NavItem[] = [
     roles: ['ADMIN', 'HR'],
     group: 'HR',
   },
-  { href: '/salary', label: 'Salary', icon: Wallet, roles: ['ADMIN', 'HR'], group: 'HR' },
+  { href: '/salary', label: 'Payroll', icon: Wallet, roles: ['ADMIN', 'HR'], group: 'HR' },
   {
     href: '/hr-settings',
     label: 'HR settings',

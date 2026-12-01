@@ -175,6 +175,7 @@ export function buildHrContainer(deps: HrDeps): HrContainer {
     people,
     audit,
     clock,
+    async () => ({ name: await deps.settings.get('company.name'), address: await deps.settings.get('company.address') }),
   );
   return {
     contract: {

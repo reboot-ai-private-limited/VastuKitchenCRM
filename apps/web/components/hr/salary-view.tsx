@@ -70,7 +70,8 @@ export function SalaryView() {
   const sheet = q.data;
   const finalized = !!sheet?.finalizedAt;
   const go = (m: string) =>
-    router.replace(m === now ? '/salary' : `/salary?month=${m}`, { scroll: false });
+    // Lives under /salary?legacy=1 now that /salary is payroll runs.
+    router.replace(m === now ? '/salary?legacy=1' : `/salary?legacy=1&month=${m}`, { scroll: false });
 
   async function exportCsv() {
     setExporting(true);
@@ -86,7 +87,7 @@ export function SalaryView() {
   return (
     <PageBody>
       <PageHeader
-        title="Salary"
+        title="Old salary sheets"
         description={monthLabel(month)}
         actions={
           <>

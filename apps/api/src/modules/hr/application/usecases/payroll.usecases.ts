@@ -71,6 +71,8 @@ export class PayrollUseCases implements PayrollLockPort {
     private readonly people: PeopleNamesPort,
     private readonly audit: HrAuditPort,
     private readonly clock: BusinessClock,
+    /** The letterhead on payslips. */
+    private readonly company: () => Promise<{ name: string; address: string } | null> = async () => null,
   ) {}
 
   private today() {
@@ -330,6 +332,7 @@ export class PayrollUseCases implements PayrollLockPort {
       bank: { accountName: p.bank.accountName, accountLast4: p.bank.accountNumber ? p.bank.accountNumber.slice(-4) : null, ifsc: p.bank.ifsc },
       ids: { uan: p.ids.uan, esiNumber: p.ids.esiNumber, pan: p.ids.pan ? `${p.ids.pan.slice(0, 2)}•••••${p.ids.pan.slice(-3)}` : null },
       workState: p.workState,
+      company: await this.company(),
     };
   }
 

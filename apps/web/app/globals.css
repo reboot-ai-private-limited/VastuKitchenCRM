@@ -357,3 +357,25 @@
   background-repeat: no-repeat;
   animation: soon-shimmer 2.8s ease-in-out infinite;
 }
+
+/* Printing a payslip: only the sheet, on a clean A4 page (the app shell stays on screen only). */
+@media print {
+  body:has(.payslip-sheet) * {
+    visibility: hidden;
+  }
+  body:has(.payslip-sheet) .payslip-sheet,
+  body:has(.payslip-sheet) .payslip-sheet * {
+    visibility: visible;
+  }
+  body:has(.payslip-sheet) .payslip-sheet {
+    position: absolute;
+    inset: 0 auto auto 0;
+    width: 100%;
+    box-shadow: none;
+    border: 0;
+  }
+  @page {
+    size: A4;
+    margin: 14mm;
+  }
+}

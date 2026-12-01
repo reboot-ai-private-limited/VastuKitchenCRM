@@ -20,15 +20,16 @@ describe('navigation per role (docs/05-design/layout-and-navigation.md)', () => 
       'Stocks',
       'Attendance',
       'Leave',
+      'Payslips',
       'Employees',
-      'Salary',
+      'Payroll',
       'HR settings',
       'Settings',
     ]);
   });
 
   it('HR sees the dashboard (attendance view), attendance, employees, salary and HR settings only', () => {
-    expect(labels('HR')).toEqual(['Dashboard', 'Attendance', 'Leave', 'Employees', 'Salary', 'HR settings']);
+    expect(labels('HR')).toEqual(['Dashboard', 'Attendance', 'Leave', 'Payslips', 'Employees', 'Payroll', 'HR settings']);
   });
 
   it('Sales, Office, Designer, Technician', () => {
@@ -43,6 +44,7 @@ describe('navigation per role (docs/05-design/layout-and-navigation.md)', () => 
       'Complaints',
       'Attendance',
       'Leave',
+      'Payslips',
     ]);
     expect(labels('OFFICE')).toEqual([
       'Leads',
@@ -54,14 +56,15 @@ describe('navigation per role (docs/05-design/layout-and-navigation.md)', () => 
       'Stocks',
       'Attendance',
       'Leave',
+      'Payslips',
     ]);
-    expect(labels('DESIGNER')).toEqual(['Leads', 'Projects', 'To-dos', 'Complaints', 'Attendance', 'Leave']);
-    expect(labels('TECHNICIAN')).toEqual(['Projects', 'To-dos', 'Complaints', 'Attendance', 'Leave']);
+    expect(labels('DESIGNER')).toEqual(['Leads', 'Projects', 'To-dos', 'Complaints', 'Attendance', 'Leave', 'Payslips']);
+    expect(labels('TECHNICIAN')).toEqual(['Projects', 'To-dos', 'Complaints', 'Attendance', 'Leave', 'Payslips']);
   });
 
   it('operations teams and estimation work from Projects (production is a tab inside each project)', () => {
     for (const role of ['PRODUCTION', 'FACTORY', 'DISPATCH', 'ACCOUNTS', 'INSTALLATION'] as const) {
-      expect(labels(role)).toEqual(['Projects', 'To-dos', 'Complaints', 'Attendance', 'Leave']);
+      expect(labels(role)).toEqual(['Projects', 'To-dos', 'Complaints', 'Attendance', 'Leave', 'Payslips']);
       expect(landingFor(role)).toBe('/projects');
     }
     // Estimation works on leads (the estimate) and on projects (the final BOQ).
@@ -72,6 +75,7 @@ describe('navigation per role (docs/05-design/layout-and-navigation.md)', () => 
       'Complaints',
       'Attendance',
       'Leave',
+      'Payslips',
     ]);
     expect(landingFor('ESTIMATION')).toBe('/leads');
   });

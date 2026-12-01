@@ -54,6 +54,11 @@ export function describePolicy(type: HrPolicyDto['type'], payload: unknown): str
       const p = payload as PayCyclePolicyDto;
       return `A day's pay: ${PRORATION_LABEL[p.prorationBasis].toLowerCase()} · paid on the ${ordinal(p.payDay)}`;
     }
+    case 'leaveYear': {
+      const m = (payload as { startMonth: number }).startMonth;
+      const name = (n: number) => new Intl.DateTimeFormat('en-GB', { month: 'long', timeZone: 'UTC' }).format(new Date(Date.UTC(2000, n - 1, 1)));
+      return `${name(m)} to ${name(m === 1 ? 12 : m - 1)}`;
+    }
     case 'weeklyOff':
       return `Every ${describeWeeklyOff((payload as WeeklyOffPolicyDto).rule)}`;
     case 'attendance': {

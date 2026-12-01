@@ -10,6 +10,7 @@ import {
   LifeBuoy,
   MessageCircle,
   ListChecks,
+  Plane,
   Settings,
   Users,
   Wallet,
@@ -130,6 +131,7 @@ export const NAV: readonly NavItem[] = [
     roles: ALL_STAFF,
     group: 'HR',
   },
+  { href: '/leave', label: 'Leave', icon: Plane, roles: ALL_STAFF, group: 'HR' },
   {
     href: '/employees',
     label: 'Employees',
@@ -163,6 +165,7 @@ const SECTION_OF: Record<string, Section> = {
   '/attendance': 'attendance',
   '/employees': 'employees',
   '/salary': 'salary',
+  '/leave': 'leave',
   '/hr-settings': 'hrSettings',
   '/settings': 'settings',
 };

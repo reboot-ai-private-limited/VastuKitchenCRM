@@ -42,6 +42,7 @@ import {
   type WeekdayCode,
 } from '@/lib/hr-settings';
 import { HolidaysPanel } from './attendance/holidays-panel';
+import { LeaveTypesPanel } from './leave/leave-types-panel';
 
 /**
  * HR Settings: rules that differ per company. Every change starts on a date and holds until the
@@ -65,7 +66,11 @@ export function HrSettingsView() {
           <TabsTrigger value="salary">Salary structure</TabsTrigger>
           <TabsTrigger value="rules">Rules</TabsTrigger>
           <TabsTrigger value="holidays">Holidays</TabsTrigger>
+          <TabsTrigger value="leave">Leave types</TabsTrigger>
         </TabsList>
+        <TabsContent value="leave" className="pt-3">
+          <LeaveTypesPanel canEdit={canEdit} />
+        </TabsContent>
         <TabsContent value="holidays" className="pt-3">
           <HolidaysPanel canEdit={canEdit} />
         </TabsContent>
@@ -265,6 +270,7 @@ function PolicyEditor({ policy: p, onDone }: { policy: HrPolicyDto; onDone: () =
       {p.type === 'payCycle' && <PayCycleEditor value={payload as PayCyclePolicyDto} onChange={setPayload} />}
       {p.type === 'weeklyOff' && <WeeklyOffEditor value={payload as WeeklyOffPolicyDto} onChange={setPayload} />}
       {p.type === 'attendance' && <AttendanceEditor value={payload as AttendancePolicyDto} onChange={setPayload} />}
+      {p.type === 'leaveYear' && <LeaveYearEditor value={payload as { startMonth: number }} onChange={setPayload} />}
 
       <div className="grid gap-3 sm:grid-cols-[12rem_1fr]">
         <div className="space-y-1.5">
@@ -647,6 +653,25 @@ function AttendanceEditor({ value: v, onChange }: { value: AttendancePolicyDto; 
         </div>
       </div>
       <p className="text-muted-foreground text-xs">Reads as: {describePolicy('attendance', v)}. A change applies from the first month that starts on or after its date.</p>
+    </div>
+  );
+}
+
+function LeaveYearEditor({ value, onChange }: { value: { startMonth: number }; onChange: (v: { startMonth: number }) => void }) {
+  return (
+    <div className="max-w-xs space-y-1.5">
+      <Label htmlFor="leave-year" className="text-xs">
+        The leave year runs
+      </Label>
+      <Select value={String(value.startMonth)} onValueChange={(m) => onChange({ startMonth: Number(m) })}>
+        <SelectTrigger id="leave-year">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value="1">January to December</SelectItem>
+          <SelectItem value="4">April to March</SelectItem>
+        </SelectContent>
+      </Select>
     </div>
   );
 }

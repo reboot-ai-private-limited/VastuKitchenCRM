@@ -1,0 +1,103 @@
+import type { Request, RequestHandler, Router } from 'express';
+import type { z } from 'zod';
+import { z as zod } from 'zod';
+import {
+  addAdjustmentBodySchema,
+  adjustmentParamsSchema,
+  createPayrollRunBodySchema,
+  markPaidBodySchema,
+  myPayslipParamsSchema,
+  myPayslipsSchema,
+  payrollExportParamsSchema,
+  payrollRunDetailSchema,
+  payrollRunParamsSchema,
+  payrollRunSchema,
+  payslipParamsSchema,
+  payslipSchema,
+  reopenPayrollBodySchema,
+} from '@vastu/contracts';
+import { AppError } from '@/shared/errors/AppError.js';
+import { can, permission, requireSection } from '@/shared/access/permissions.js';
+import { asyncHandler } from '@/shared/http/asyncHandler.js';
+import { sendSuccess } from '@/shared/http/response.util.js';
+import { errorResponse, okResponse, openApiRegistry } from '@/shared/http/swagger.util.js';
+import { validate } from '@/shared/http/validate.middleware.js';
+import type { PayrollUseCases } from '../application/usecases/payroll.usecases.js';
+
+const security = [{ bearerAuth: [] }];
+const json = (schema: z.ZodTypeAny) => ({ content: { 'application/json': { schema } } });
+const doc = (method: 'get' | 'post' | 'delete', path: string, summary: string, request: Record<string, unknown> | undefined, responses: Record<string | number, unknown>, description?: string) =>
+  openApiRegistry.registerPath({ method, path, tags: ['HR / Payroll'], security, summary, ...(description ? { description } : {}), ...(request ? { request } : {}), responses } as never);
+
+const run = okResponse('The run with its payslips', payrollRunDetailSchema);
+const locked = errorResponse('Finalized (only an Admin can reopen)');
+doc('get', '/api/hr/payroll/runs', 'Payroll runs, newest month first (Salary: view)', undefined, { 200: okResponse('Runs', zod.array(payrollRunSchema)) });
+doc('post', '/api/hr/payroll/runs', 'Start the payroll for a month (Salary: edit)', { body: json(createPayrollRunBodySchema) }, { 200: run, 409: errorResponse('Already a run for that month') },
+  'Works out every payslip from the day ledger (paid days, loss of pay), each person’s salary in force at the month end, back pay for salaries dated into months already paid, and leave paid out at a year end.');
+doc('get', '/api/hr/payroll/runs/{id}', 'A run with every payslip (Salary: view)', { params: payrollRunParamsSchema }, { 200: run });
+doc('post', '/api/hr/payroll/runs/{id}/recalculate', 'Work the draft out again from the latest records; adjustments made by hand are kept', { params: payrollRunParamsSchema }, { 200: run, 409: locked });
+doc('post', '/api/hr/payroll/runs/{id}/payslips/{userId}/adjustments', 'Add a one-time earning or deduction to a payslip (bonus, advance recovery…)', { params: payslipParamsSchema, body: json(addAdjustmentBodySchema) }, { 200: run, 409: locked });
+doc('delete', '/api/hr/payroll/runs/{id}/payslips/{userId}/adjustments/{adjustmentId}', 'Remove an adjustment made by hand', { params: adjustmentParamsSchema }, { 200: run, 409: locked });
+doc('post', '/api/hr/payroll/runs/{id}/finalize', 'Lock the month: payslips become visible to staff; its attendance and leave can no longer change', { params: payrollRunParamsSchema }, { 200: run });
+doc('post', '/api/hr/payroll/runs/{id}/reopen', 'Back to draft, with a reason (Admin only; not once paid or a later month is finalized)', { params: payrollRunParamsSchema, body: json(reopenPayrollBodySchema) }, { 200: run, 403: errorResponse('Admin only') });
+doc('post', '/api/hr/payroll/runs/{id}/paid', 'Mark the salaries paid', { params: payrollRunParamsSchema, body: json(markPaidBodySchema) }, { 200: run });
+doc('get', '/api/hr/payroll/runs/{id}/export/{kind}', 'Download: salary register, bank transfer, EPF ECR, ESI or professional tax', { params: payrollExportParamsSchema }, {
+  200: { description: 'A file', content: { 'text/csv': { schema: zod.string() }, 'text/plain': { schema: zod.string() } } },
+});
+doc('get', '/api/hr/payslips/me', 'My payslips (finalized months)', undefined, { 200: okResponse('Newest first', myPayslipsSchema) });
+doc('get', '/api/hr/payslips/{id}', 'One payslip: my own once finalized, or anyone’s with Salary: view all', { params: myPayslipParamsSchema }, { 200: okResponse('The payslip', payslipSchema), 404: errorResponse('Not found') });
+
+export function addHrPayrollRoutes(router: Router, uc: PayrollUseCases): void {
+  const actor = (req: Request) => {
+    if (!req.user) throw AppError.unauthenticated();
+    return req.user;
+  };
+  const h = (fn: (req: Request) => Promise<unknown>, message = 'OK'): RequestHandler => asyncHandler(async (req, res) => sendSuccess(req, res, await fn(req), message));
+  const view = requireSection('salary');
+  const edit = requireSection('salary', 'EDIT');
+  const id = (req: Request) => String(req.params['id']);
+  const runParams = validate({ params: payrollRunParamsSchema });
+
+  router.get('/payroll/runs', view, h(() => uc.list()));
+  router.post('/payroll/runs', edit, validate({ body: createPayrollRunBodySchema }), h((req) => uc.create(actor(req).sub, req.body.month), 'Payroll worked out.'));
+  router.get('/payroll/runs/:id', view, runParams, h((req) => uc.detail(id(req))));
+  router.post('/payroll/runs/:id/recalculate', edit, runParams, h((req) => uc.recalculate(actor(req).sub, id(req)), 'Worked out again.'));
+  router.post(
+    '/payroll/runs/:id/payslips/:userId/adjustments',
+    edit,
+    validate({ params: payslipParamsSchema, body: addAdjustmentBodySchema }),
+    h((req) => uc.addAdjustment(actor(req).sub, id(req), String(req.params['userId']), req.body), 'Added.'),
+  );
+  router.delete(
+    '/payroll/runs/:id/payslips/:userId/adjustments/:adjustmentId',
+    edit,
+    validate({ params: adjustmentParamsSchema }),
+    h((req) => uc.removeAdjustment(actor(req).sub, id(req), String(req.params['userId']), String(req.params['adjustmentId'])), 'Removed.'),
+  );
+  router.post('/payroll/runs/:id/finalize', edit, runParams, h((req) => uc.finalize(actor(req).sub, id(req)), 'Finalized.'));
+  router.post('/payroll/runs/:id/reopen', edit, runParams, validate({ body: reopenPayrollBodySchema }), h((req) => uc.reopen({ id: actor(req).sub, role: actor(req).role }, id(req), req.body.reason), 'Reopened.'));
+  router.post('/payroll/runs/:id/paid', edit, runParams, validate({ body: markPaidBodySchema }), h((req) => uc.markPaid(actor(req).sub, id(req), req.body.paidOn, req.body.reference), 'Marked paid.'));
+  router.get(
+    '/payroll/runs/:id/export/:kind',
+    view,
+    validate({ params: payrollExportParamsSchema }),
+    asyncHandler(async (req, res) => {
+      const file = await uc.export(id(req), req.params['kind'] as 'register');
+      res.setHeader('Content-Type', `${file.contentType}; charset=utf-8`);
+      res.setHeader('Content-Disposition', `attachment; filename="${file.filename}"`);
+      res.setHeader('Cache-Control', 'no-store');
+      res.status(200).send(file.body);
+    }),
+  );
+
+  router.get('/payslips/me', h((req) => uc.myPayslips(actor(req).sub)));
+  router.get(
+    '/payslips/:id',
+    validate({ params: myPayslipParamsSchema }),
+    h((req) => {
+      const u = actor(req);
+      const all = can(u.role, 'salary', 'VIEW') && permission(u.role, 'salary').scope === 'ALL';
+      return uc.payslip({ id: u.sub, canViewAll: all }, id(req));
+    }),
+  );
+}

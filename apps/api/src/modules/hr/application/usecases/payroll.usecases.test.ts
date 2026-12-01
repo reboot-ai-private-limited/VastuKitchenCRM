@@ -1,0 +1,271 @@
+import { describe, expect, it } from 'vitest';
+import type { LedgerSummaryDto } from '@vastu/contracts';
+import { HR_POLICIES } from '../../domain/policy.registry.js';
+import { computeStructure, INDIA_STATUTORY_DEFAULTS as IN, STRUCTURE_PRESETS } from '../../engine/index.js';
+import type {
+  EmployeeProfile,
+  HrPolicyRepositoryPort,
+  LeaveLedgerRepositoryPort,
+  PayrollRepositoryPort,
+  PayrollRun,
+  PayrollStatus,
+  Payslip,
+  SalaryRevision,
+  SalaryRevisionRepositoryPort,
+  StoredLeaveEntry,
+} from '../../domain/ports.js';
+import { ID, world } from '../testing/fakes.js';
+import { HrPolicyReader } from './hrSettings.usecases.js';
+import { PayrollUseCases } from './payroll.usecases.js';
+
+class FakePayroll implements PayrollRepositoryPort {
+  runs: PayrollRun[] = [];
+  slips: Payslip[] = [];
+  private seq = 0;
+  async listRuns() {
+    return structuredClone(this.runs);
+  }
+  async findRun(id: string) {
+    return structuredClone(this.runs.find((r) => r.id === id) ?? null);
+  }
+  async findRunByMonth(month: string) {
+    return structuredClone(this.runs.find((r) => r.month === month) ?? null);
+  }
+  async createRun(r: Omit<PayrollRun, 'id'>) {
+    const run = { ...structuredClone(r), id: `run${++this.seq}` };
+    this.runs.push(run);
+    return structuredClone(run);
+  }
+  async updateRun(id: string, from: PayrollStatus[], patch: Partial<PayrollRun>) {
+    const r = this.runs.find((x) => x.id === id && from.includes(x.status));
+    if (!r) return null;
+    Object.assign(r, structuredClone(patch));
+    return structuredClone(r);
+  }
+  async payslips(runId: string) {
+    return structuredClone(this.slips.filter((s) => s.runId === runId));
+  }
+  async replacePayslips(runId: string, ps: Array<Omit<Payslip, 'id' | 'runId'>>) {
+    this.slips = this.slips.filter((s) => s.runId !== runId);
+    for (const p of ps) this.slips.push({ ...structuredClone(p), runId, id: `ps${++this.seq}` });
+  }
+  async savePayslip(p: Payslip) {
+    this.slips = this.slips.map((s) => (s.id === p.id ? structuredClone(p) : s));
+  }
+  async payslipsForUser(userId: string) {
+    return structuredClone(this.slips.filter((s) => s.userId === userId));
+  }
+  async findPayslip(id: string) {
+    return structuredClone(this.slips.find((s) => s.id === id) ?? null);
+  }
+}
+
+const NoPolicies: HrPolicyRepositoryPort = { list: async () => [], listAll: async () => [], upsert: async () => {}, remove: async () => false };
+const basic30 = STRUCTURE_PRESETS.find((p) => p.id === 'basic-30')!.components;
+
+function rev(id: string, userId: string, from: string, ctc: number, createdAt = '2026-01-01'): SalaryRevision {
+  const breakdown = computeStructure({ ctcAnnual: ctc, components: basic30, statutory: IN });
+  return { id, userId, effectiveFrom: from, templateId: 't1', templateName: 'Staff standard', ctcAnnual: ctc, overrides: {}, breakdown: { ...breakdown, overridden: [] }, components: basic30, note: null, createdById: null, createdAt: new Date(createdAt) };
+}
+
+const summary = (over: Partial<LedgerSummaryDto> = {}): LedgerSummaryDto => ({
+  days: 30, workingDays: 25, present: 25, halfDays: 0, absent: 0, weeklyOffs: 5, holidays: 0, leave: 0, late: 0, lopDays: 0, paidDays: 30, ...over,
+});
+
+function setup(now = '2026-12-05T06:00:00Z') {
+  const w = world(now);
+  const repo = new FakePayroll();
+  const revisions: SalaryRevision[] = [rev('A', ID.gps, '2026-04-01', 300000)];
+  const revRepo: SalaryRevisionRepositoryPort = {
+    forUser: async (u) => revisions.filter((r) => r.userId === u),
+    all: async () => revisions,
+    upsert: async () => {
+      throw new Error('unused');
+    },
+    remove: async () => false,
+  };
+  const ledgerRows = new Map<string, LedgerSummaryDto>([
+    [ID.gps, summary({ present: 20, absent: 5, lopDays: 5, paidDays: 25 })],
+    [ID.gps2, summary()],
+    [ID.bio, summary({ lopDays: 2.5 })],
+    [ID.bio2, summary({ lopDays: 2 })],
+  ]);
+  const profiles = new Map<string, Partial<EmployeeProfile>>([[ID.gps, { workState: 'WB', uan: '100200300400', bankAccountNumber: '123456789012', bankIfsc: 'HDFC0001234', bankAccountName: 'Ravi' }]]);
+  const leave: StoredLeaveEntry[] = [];
+  const leaveRepo: LeaveLedgerRepositoryPort = { forUser: async (u) => leave.filter((e) => e.userId === u), forUsers: async () => leave, add: async (es) => void leave.push(...es) };
+  // Bimal: contractual, by the day.
+  const bimal = w.directory.rows.find((r) => r.id === ID.bio2)!;
+  Object.assign(bimal, { employmentType: 'CONTRACTUAL', payBasis: 'DAILY', dailyRate: 800 });
+  // Anil: no salary at all.
+  w.directory.rows.find((r) => r.id === ID.gps2)!.fixedSalary = 0;
+  const uc = new PayrollUseCases(
+    repo,
+    w.directory,
+    { find: async (id) => (profiles.has(id) ? ({ userId: id, ...profiles.get(id) } as EmployeeProfile) : null), findByCode: async () => null, save: async () => {} },
+    revRepo,
+    { list: async () => [], find: async () => null, create: async () => { throw new Error(''); }, update: async () => null, findByName: async () => null },
+    { forMonth: async (month) => ({ month, rows: [...ledgerRows].map(([userId, s]) => ({ userId, name: userId, summary: s })) }) },
+    new HrPolicyReader(NoPolicies, HR_POLICIES),
+    leaveRepo,
+    { names: async (ids) => new Map(ids.map((i) => [i, `N-${i}`])) },
+    { record: async () => {}, list: async () => [] },
+    w.clock,
+  );
+  return { w, uc, repo, revisions, ledgerRows, leave, profiles };
+}
+const slip = (d: Awaited<ReturnType<PayrollUseCases['detail']>>, userId: string) => d.payslips.find((p) => p.userId === userId)!;
+const line = (p: { lines: Array<{ code: string; amount: number }> }, code: string) => p.lines.find((l) => l.code === code)!.amount / 100;
+
+describe('working out a month', () => {
+  it('a CTC is prorated by loss of pay, with EPF and PT on what is paid', async () => {
+    const { uc } = setup();
+    const d = await uc.create(ID.hr, '2026-11');
+    const ravi = slip(d, ID.gps);
+    expect(ravi).toMatchObject({ basis: 'STRUCTURE', templateName: 'Staff standard', factorExplain: '20 of 25 days paid (5 loss of pay)' });
+    expect(line(ravi, 'BASIC')).toBe(6000);
+    expect(line(ravi, 'EPF')).toBe(792);
+    expect(ravi.totals.gross).toBe(2_000_100);
+    expect(ravi.warnings).toEqual([]);
+  });
+
+  it('no CTC: the fixed salary, prorated, with a warning', async () => {
+    const { uc } = setup();
+    const rita = slip(await uc.create(ID.hr, '2026-11'), ID.bio);
+    expect(rita).toMatchObject({ basis: 'FIXED' });
+    expect(line(rita, 'SALARY')).toBe(22500); // 25,000 × 22.5/25
+    expect(rita.warnings.map((w) => w.code)).toEqual(['NO_CTC', 'NO_BANK']);
+  });
+
+  it('contractual by the day: rate × working days paid', async () => {
+    const { uc } = setup();
+    const bimal = slip(await uc.create(ID.hr, '2026-11'), ID.bio2);
+    expect(bimal).toMatchObject({ basis: 'DAILY' });
+    expect(line(bimal, 'WAGES')).toBe(18400); // 23 × 800
+  });
+
+  it('people without any salary are listed, not paid; the inactive and the owner are left out', async () => {
+    const { uc } = setup();
+    const d = await uc.create(ID.hr, '2026-11');
+    expect(d.skipped).toEqual([{ userId: ID.gps2, name: 'Anil', reason: 'No salary set (no CTC and no fixed salary)' }]);
+    expect(d.payslips.map((p) => p.name)).toEqual(['Bimal', 'Ravi', 'Rita']);
+    expect(d.totals.people).toBe(3);
+  });
+
+  it('one run per month, never a future month; a running month gets a note', async () => {
+    const { uc } = setup();
+    await uc.create(ID.hr, '2026-11');
+    await expect(uc.create(ID.hr, '2026-11')).rejects.toThrow('already a payroll run');
+    await expect(uc.create(ID.hr, '2027-01')).rejects.toThrow('not started');
+    expect((await uc.create(ID.hr, '2026-12')).notes[0]).toContain('not over yet');
+  });
+});
+
+describe('adjustments and the lifecycle', () => {
+  it('one-time earnings and deductions move the totals; finalizing locks everything', async () => {
+    const { uc } = setup();
+    const d = await uc.create(ID.hr, '2026-11');
+    const before = slip(d, ID.gps).totals.net;
+    let after = await uc.addAdjustment(ID.hr, d.id, ID.gps, { label: 'Diwali bonus', kind: 'EARNING', amount: 2000, note: null });
+    expect(slip(after, ID.gps).totals.net).toBe(before + 200_000);
+    after = await uc.addAdjustment(ID.hr, d.id, ID.gps, { label: 'Advance recovery', kind: 'DEDUCTION', amount: 500, note: 'Oct advance' });
+    expect(slip(after, ID.gps).totals.net).toBe(before + 150_000);
+    expect(after.totals.net).toBe(after.payslips.reduce((s, p) => s + p.totals.net, 0));
+
+    // Recalculating keeps adjustments made by hand.
+    const again = await uc.recalculate(ID.hr, d.id);
+    expect(slip(again, ID.gps).adjustments.map((a) => a.label)).toEqual(['Diwali bonus', 'Advance recovery']);
+    const bonusId = slip(again, ID.gps).adjustments[0]!.id;
+    expect(slip(await uc.removeAdjustment(ID.hr, d.id, ID.gps, bonusId), ID.gps).totals.net).toBe(before - 50_000);
+
+    expect(await uc.isLocked('2026-11')).toBe(false);
+    await uc.finalize(ID.hr, d.id);
+    expect(await uc.isLocked('2026-11')).toBe(true);
+    await expect(uc.recalculate(ID.hr, d.id)).rejects.toThrow('finalized');
+    await expect(uc.addAdjustment(ID.hr, d.id, ID.gps, { label: 'x x', kind: 'EARNING', amount: 1, note: null })).rejects.toThrow('finalized');
+  });
+
+  it('staff see their payslip only once finalized', async () => {
+    const { uc } = setup();
+    const d = await uc.create(ID.hr, '2026-11');
+    const id = slip(d, ID.gps).id;
+    expect(await uc.myPayslips(ID.gps)).toEqual([]);
+    await expect(uc.payslip({ id: ID.gps, canViewAll: false }, id)).rejects.toThrow('No such payslip');
+    await uc.finalize(ID.hr, d.id);
+    expect(await uc.myPayslips(ID.gps)).toMatchObject([{ id, month: '2026-11', status: 'FINALIZED' }]);
+    const mine = await uc.payslip({ id: ID.gps, canViewAll: false }, id);
+    expect(mine.bank).toEqual({ accountName: 'Ravi', accountLast4: '9012', ifsc: 'HDFC0001234' });
+    await expect(uc.payslip({ id: ID.gps2, canViewAll: false }, id)).rejects.toThrow('No such payslip');
+  });
+
+  it('reopen: Admin only, with a reason, not once paid or after a later month', async () => {
+    const { uc } = setup();
+    const oct = await uc.create(ID.hr, '2026-10');
+    await uc.finalize(ID.hr, oct.id);
+    await expect(uc.reopen({ id: ID.hr, role: 'HR' }, oct.id, 'Wrong days')).rejects.toThrow('Only an Admin');
+    const re = await uc.reopen({ id: ID.admin, role: 'ADMIN' }, oct.id, 'Wrong days for Rita');
+    expect(re).toMatchObject({ status: 'DRAFT', revision: 2 });
+    expect(re.history.map((h) => h.action)).toEqual(['Created', 'Finalized', 'Reopened']);
+    await uc.finalize(ID.hr, oct.id);
+    const nov = await uc.create(ID.hr, '2026-11');
+    await uc.finalize(ID.hr, nov.id);
+    await expect(uc.reopen({ id: ID.admin, role: 'ADMIN' }, oct.id, 'Again please')).rejects.toThrow('already finalized after it');
+    await uc.markPaid(ID.hr, nov.id, '2026-12-07', 'NEFT batch 42');
+    await expect(uc.reopen({ id: ID.admin, role: 'ADMIN' }, nov.id, 'Too late?')).rejects.toThrow('marked paid');
+    await expect(uc.markPaid(ID.hr, nov.id, '2026-12-07', null)).rejects.toThrow('Already');
+  });
+});
+
+describe('back pay and leave paid out', () => {
+  it('a raise dated into a month already paid becomes arrears, once', async () => {
+    const { uc, revisions } = setup();
+    const oct = await uc.create(ID.hr, '2026-10');
+    await uc.finalize(ID.hr, oct.id);
+    const octGross = slip(oct, ID.gps).totals.gross;
+    // A raise to 3.6 lakh is entered in November, dated 1 October.
+    revisions.push(rev('B', ID.gps, '2026-10-01', 360000, '2026-11-15'));
+    const nov = await uc.create(ID.hr, '2026-11');
+    const arrears = slip(nov, ID.gps).adjustments;
+    expect(arrears).toHaveLength(1);
+    expect(arrears[0]).toMatchObject({ label: 'Arrears for Oct 2026', kind: 'EARNING', auto: true });
+    // October with the same 20/25 days on the new salary (+₹5,000 a month × 0.8), minus what was paid;
+    // each part is rounded to the rupee, so allow a rupee either way.
+    expect(Math.abs(arrears[0]!.amount - 400_000)).toBeLessThanOrEqual(100);
+    expect(octGross).toBe(2_000_100);
+    await expect(uc.removeAdjustment(ID.hr, nov.id, ID.gps, arrears[0]!.id)).rejects.toThrow('come from the records');
+    await uc.finalize(ID.hr, nov.id);
+    const dec = await uc.create(ID.hr, '2026-12');
+    expect(slip(dec, ID.gps).adjustments).toEqual([]);
+  });
+
+  it('leave paid out at a year end is added once: days × wages ÷ 26', async () => {
+    const { uc, leave } = setup();
+    leave.push({ userId: ID.gps, typeCode: 'EL', date: '2026-10-31', kind: 'ENCASH', days: -5, key: 'YE:2026-27', note: '', byId: null, at: new Date() });
+    const nov = await uc.create(ID.hr, '2026-11');
+    const a = slip(nov, ID.gps).adjustments[0]!;
+    expect(a).toMatchObject({ label: 'Leave paid out: 5 days EL', auto: true });
+    expect(a.amount).toBe(Math.round(((5 * 8250) / 26) * 100)); // wages = Basic 7,500 + FDA 750
+    await uc.finalize(ID.hr, nov.id);
+    expect(slip(await uc.create(ID.hr, '2026-12'), ID.gps).adjustments).toEqual([]);
+  });
+});
+
+describe('exports', () => {
+  it('bank file, register and EPF ECR', async () => {
+    const { uc } = setup();
+    const d = await uc.create(ID.hr, '2026-11');
+    const bank = await uc.export(d.id, 'bank');
+    expect(bank.filename).toBe('payroll-2026-11-bank.csv');
+    expect(bank.body.split('\r\n')[0]).toBe('Beneficiary name,Account number,IFSC,Amount,Narration');
+    expect(bank.body).toContain('Ravi,123456789012,HDFC0001234,');
+    expect(bank.body).toContain('Rita,MISSING,MISSING,22500.00,Salary Nov 2026');
+    const ecr = await uc.export(d.id, 'ecr');
+    // UAN#~#NAME#~#GROSS#~#EPF wages#~#EPS wages#~#EDLI wages#~#EE#~#EPS#~#ER diff#~#NCP#~#refund
+    expect(ecr.body.trim()).toBe('100200300400#~#RAVI#~#20001#~#6600#~#6600#~#6600#~#792#~#550#~#242#~#5#~#0');
+    const reg = await uc.export(d.id, 'register');
+    const header = reg.body.split('\r\n')[0]!;
+    expect(header.startsWith('Employee,Code,Paid days,Loss of pay days,')).toBe(true);
+    expect(header).toContain('Basic');
+    expect(header).toContain('Daily wages');
+    expect(header.endsWith('Gross,Deductions,Net,Employer contributions')).toBe(true);
+  });
+});

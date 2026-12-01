@@ -19,6 +19,7 @@ import type {
   LeaveRequestRepositoryPort,
   LeaveType,
   LeaveTypeRepositoryPort,
+  PayrollLockPort,
   PeopleNamesPort,
   StaffDirectoryPort,
   StaffRecord,
@@ -71,7 +72,16 @@ export class LeaveUseCases implements LeaveDaysPort {
     private readonly people: PeopleNamesPort,
     private readonly audit: HrAuditPort,
     private readonly clock: BusinessClock,
+    private readonly lock: PayrollLockPort | null = null,
   ) {}
+
+  /** Leave touching a month whose payroll is finalized cannot be added, approved or cancelled. */
+  private async lockedMonth(from: string, to: string): Promise<string | null> {
+    if (!this.lock) return null;
+    for (let m = from.slice(0, 7); m <= to.slice(0, 7); m = m.endsWith('-12') ? `${Number(m.slice(0, 4)) + 1}-01` : `${m.slice(0, 5)}${String(Number(m.slice(5)) + 1).padStart(2, '0')}`)
+      if (await this.lock.isLocked(m)) return m;
+    return null;
+  }
 
   private today() {
     return this.clock.dateOf(this.clock.now());
@@ -215,6 +225,8 @@ export class LeaveUseCases implements LeaveDaysPort {
     if (!applies(type, person)) return fail(`${type.name} is not for ${person.employmentType.toLowerCase()} staff.`);
     if (body.halfDay && !type.halfDayAllowed) return fail(`${type.name} cannot be taken as a half day.`);
 
+    const locked = await this.lockedMonth(body.from, body.to);
+    if (locked) return fail(`The payroll for ${locked} is finalized; leave in that month cannot change.`);
     const calendar = (await loadCalendars(this.settings, this.today())).of(person);
     const { days, dates } = leaveDays(body.from, body.to, body.halfDay, calendar.isNonWorking, type.countOffDays);
     if (days === 0) return fail('Those days are all weekly offs or holidays.', 0, dates);
@@ -341,6 +353,10 @@ export class LeaveUseCases implements LeaveDaysPort {
     if (!r || (r.userId !== viewer.id && !viewer.canEditAll)) throw AppError.notFound('No such leave request.');
     const [dto] = await this.toDtos([r], viewer);
     if (!dto!.canCancel) throw AppError.conflict(r.status === 'APPROVED' ? 'Leave that has started can only be cancelled by HR.' : 'This request is already closed.');
+    if (r.status === 'APPROVED') {
+      const locked = await this.lockedMonth(r.from, r.to);
+      if (locked) throw AppError.conflict(`The payroll for ${locked} is finalized; this leave can no longer be cancelled.`);
+    }
     const at = this.clock.now();
     const done = await this.requests.setStatus(id, ['PENDING', 'APPROVED'], 'CANCELLED', viewer.id, at, null);
     if (!done) throw AppError.conflict('This request is already closed.');

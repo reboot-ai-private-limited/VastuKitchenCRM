@@ -1,0 +1,557 @@
+import { randomUUID } from 'node:crypto';
+import type { LedgerMonthDto, LedgerSummaryDto, MyPayslipsDto, PayrollRunDetailDto, PayrollRunDto, PayslipDto } from '@vastu/contracts';
+import { AppError } from '@/shared/errors/AppError.js';
+import {
+  applyOverrides,
+  dailyPay,
+  esiApplies,
+  prorateSalary,
+  prorationFactor,
+  StructureError,
+  type ComponentDef,
+  type IndiaStatutoryConfig,
+  type PayslipLine,
+  type ProrationBasis,
+} from '../../engine/index.js';
+import type {
+  EmployeeProfile,
+  EmployeeProfileRepositoryPort,
+  HrAuditPort,
+  LeaveLedgerRepositoryPort,
+  PayrollLockPort,
+  PayrollRepositoryPort,
+  PayrollRun,
+  PayrollStatus,
+  Payslip,
+  PayslipAdjustment,
+  PeopleNamesPort,
+  SalaryRevision,
+  SalaryRevisionRepositoryPort,
+  SalaryTemplateRepositoryPort,
+  StaffDirectoryPort,
+  StaffRecord,
+} from '../../domain/ports.js';
+import type { BusinessClock } from '../services/clock.js';
+import type { HrPolicyReader } from './hrSettings.usecases.js';
+import { revisionOn } from './salaryStructure.usecases.js';
+
+/**
+ * Payroll runs (ADR-0013, Phase 4): DRAFT → FINALIZED → PAID, one per month. A run is a frozen
+ * snapshot: each payslip keeps its days, its salary lines, adjustments and statutory figures, so
+ * later changes to attendance, leave or rules never move a finalized month. Corrections after
+ * finalizing are back pay (arrears) in a later month, or a reopen by an Admin with a reason.
+ */
+
+export interface LedgerSource {
+  forMonth(month: string): Promise<LedgerMonthDto>;
+}
+
+const lastDay = (month: string) => {
+  const [y, m] = month.split('-').map(Number) as [number, number];
+  return `${month}-${String(new Date(Date.UTC(y, m, 0)).getUTCDate()).padStart(2, '0')}`;
+};
+const daysInMonth = (month: string) => Number(lastDay(month).slice(8));
+const monthLabel = (month: string) =>
+  new Intl.DateTimeFormat('en-GB', { month: 'short', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${month}-01T00:00:00Z`));
+const rupees = (paise: number) => `₹${(paise / 100).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
+const done = (status: PayrollStatus) => status === 'FINALIZED' || status === 'PAID';
+
+type Computed = Omit<Payslip, 'id' | 'runId'>;
+
+export class PayrollUseCases implements PayrollLockPort {
+  constructor(
+    private readonly repo: PayrollRepositoryPort,
+    private readonly staff: StaffDirectoryPort,
+    private readonly profiles: EmployeeProfileRepositoryPort,
+    private readonly revisions: SalaryRevisionRepositoryPort,
+    private readonly templates: SalaryTemplateRepositoryPort,
+    private readonly ledger: LedgerSource,
+    private readonly policies: HrPolicyReader,
+    private readonly leaveLedger: LeaveLedgerRepositoryPort,
+    private readonly people: PeopleNamesPort,
+    private readonly audit: HrAuditPort,
+    private readonly clock: BusinessClock,
+  ) {}
+
+  private today() {
+    return this.clock.dateOf(this.clock.now());
+  }
+
+  async isLocked(month: string): Promise<boolean> {
+    const run = await this.repo.findRunByMonth(month);
+    return !!run && done(run.status);
+  }
+
+  // ---- computing ----
+
+  /** Full-month salary lines of a revision, and the components they come from. */
+  private async salaryOf(rev: SalaryRevision): Promise<{ components: ComponentDef[]; full: Record<string, number> } | null> {
+    let components = rev.components;
+    if (!components) {
+      const t = await this.templates.find(rev.templateId);
+      if (!t) return null;
+      try {
+        components = applyOverrides(t.components, rev.overrides);
+      } catch {
+        return null;
+      }
+    }
+    return { components, full: Object.fromEntries(rev.breakdown.lines.map((l) => [l.code, l.monthly])) };
+  }
+
+  private async computeOne(
+    person: StaffRecord,
+    month: string,
+    summary: LedgerSummaryDto | undefined,
+    profile: EmployeeProfile | null,
+    revs: SalaryRevision[],
+    earlier: Payslip[],
+  ): Promise<{ payslip: Computed } | { skip: string }> {
+    const end = lastDay(month);
+    const who = { employeeId: person.id, role: person.role, designation: person.designation, employmentType: person.employmentType };
+    const basis = ((await this.policies.on('payCycle', end, who)) as { prorationBasis: ProrationBasis }).prorationBasis;
+    const statutory = (await this.policies.on('statutory.in', end, who)) as IndiaStatutoryConfig;
+    const days: Payslip['days'] = summary
+      ? {
+          days: summary.days,
+          workingDays: summary.workingDays,
+          present: summary.present,
+          halfDays: summary.halfDays,
+          absent: summary.absent,
+          leave: summary.leave,
+          holidays: summary.holidays,
+          weeklyOffs: summary.weeklyOffs,
+          lopDays: summary.lopDays,
+          paidDays: summary.days - summary.lopDays,
+        }
+      : { days: daysInMonth(month), workingDays: daysInMonth(month), present: 0, halfDays: 0, absent: 0, leave: 0, holidays: 0, weeklyOffs: 0, lopDays: 0, paidDays: daysInMonth(month) };
+    const warnings: Payslip['warnings'] = [];
+    if (!summary) warnings.push({ code: 'NOT_TRACKED', message: 'Attendance is not tracked: paid for the full month.' });
+    const { factor, explain } = prorationFactor(basis, days);
+    const rev = revisionOn(revs, end);
+    const state = profile?.workState ?? undefined;
+
+    let payBasis: Payslip['basis'];
+    let lines: PayslipLine[];
+    let stat: Payslip['statutory'] = { epfWages: 0, epsWages: 0, epfEmployee: 0, epfEmployer: 0, eps: 0, esiGross: 0, esiEmployee: 0, esiEmployer: 0, pt: 0 };
+    let wagesFull = 0;
+
+    if (rev) {
+      const sal = await this.salaryOf(rev);
+      if (!sal) return { skip: 'Its salary template is missing; set the salary again' };
+      payBasis = 'STRUCTURE';
+      const fullGross = rev.breakdown.monthly.gross;
+      let result;
+      try {
+        result = prorateSalary({
+          components: sal.components,
+          full: sal.full,
+          statutory,
+          factor,
+          factorExplain: explain,
+          context: { state, month: Number(month.slice(5, 7)), esiCovered: esiApplies(statutory, fullGross / 100) },
+        });
+      } catch (e) {
+        if (e instanceof StructureError) return { skip: e.message };
+        throw e;
+      }
+      lines = result.lines;
+      if (rev.effectiveFrom > `${month}-01`) warnings.push({ code: 'MID_MONTH_CHANGE', message: `Salary changed on ${rev.effectiveFrom}; the whole month uses the new salary.` });
+      // Statutory figures for returns.
+      const amt = (handler: string) =>
+        sal.components.filter((c) => c.calc.type === 'STATUTORY' && c.calc.handler === handler).reduce((s, c) => s + (lines.find((l) => l.code === c.code)?.amount ?? 0), 0) / 100;
+      const epfDef = sal.components.find((c) => c.calc.type === 'STATUTORY' && c.calc.handler === 'EPF');
+      const earnings = lines.filter((l) => l.kind === 'EARNING');
+      const grossPaid = earnings.reduce((s, l) => s + l.amount, 0) / 100;
+      const wagesCodes = sal.components.filter((c) => c.kind === 'EARNING' && c.countsAsWages).map((c) => c.code);
+      wagesFull = wagesCodes.reduce((s, c) => s + (sal.full[c] ?? 0), 0) / 100 || fullGross / 100;
+      if (epfDef && epfDef.calc.type === 'STATUTORY') {
+        const baseCodes = epfDef.calc.base?.length ? epfDef.calc.base : wagesCodes;
+        const base = baseCodes.reduce((s, c) => s + (lines.find((l) => l.code === c)?.amount ?? 0), 0) / 100;
+        const epfWages = statutory.epf.capAtCeiling ? Math.min(base, statutory.epf.wageCeiling) : base;
+        const epsWages = Math.min(base, statutory.epf.wageCeiling);
+        const eps = Math.round(epsWages * statutory.epf.epsRate);
+        const epfEmployer = Math.round(epfWages * statutory.epf.employerRate);
+        stat = { ...stat, epfWages: Math.round(epfWages), epsWages: Math.round(epsWages), epfEmployee: amt('EPF'), epfEmployer, eps };
+      }
+      const esiEmployee = amt('ESI');
+      if (esiEmployee > 0) stat = { ...stat, esiGross: grossPaid, esiEmployee, esiEmployer: Math.ceil(grossPaid * statutory.esi.employerRate) };
+      stat = { ...stat, pt: amt('PTAX') };
+      if (stat.epfEmployee > 0 && !profile?.uan) warnings.push({ code: 'NO_UAN', message: 'EPF is deducted but there is no UAN in the HR profile.' });
+      if (esiEmployee > 0 && !profile?.esiNumber) warnings.push({ code: 'NO_ESI_NUMBER', message: 'Covered by ESI but there is no ESI number in the HR profile.' });
+    } else if (person.employmentType === 'CONTRACTUAL' && person.payBasis === 'MONTHLY') {
+      if (!(person.fixedSalary > 0)) return { skip: 'No pay set' };
+      payBasis = 'MONTHLY_FLAT';
+      const p = Math.round(person.fixedSalary * 100);
+      lines = [{ code: 'PAY', name: 'Consolidated pay', kind: 'EARNING', full: p, amount: p, explain: 'Fixed monthly amount' }];
+    } else if (person.employmentType === 'CONTRACTUAL') {
+      if (!(person.dailyRate > 0)) return { skip: 'No daily rate set' };
+      if (!summary) return { skip: 'Paid by the day, but attendance is not tracked' };
+      payBasis = 'DAILY';
+      const worked = Math.max(0, days.workingDays - days.lopDays);
+      const amount = dailyPay(person.dailyRate, worked);
+      lines = [{ code: 'WAGES', name: 'Daily wages', kind: 'EARNING', full: amount, amount, explain: `${worked} days × ₹${person.dailyRate}` }];
+    } else {
+      if (!(person.fixedSalary > 0)) return { skip: 'No salary set (no CTC and no fixed salary)' };
+      payBasis = 'FIXED';
+      const full = Math.round(person.fixedSalary * 100);
+      lines = [{ code: 'SALARY', name: 'Salary', kind: 'EARNING', full, amount: Math.round(full * factor), explain: factor < 1 ? `${rupees(full)} × ${explain}` : 'Full month' }];
+      warnings.push({ code: 'NO_CTC', message: 'No CTC set: the fixed salary is paid without EPF, ESI or professional tax.' });
+      wagesFull = person.fixedSalary;
+    }
+
+    // Back pay: a salary dated into a month already paid on an older salary.
+    const adjustments: PayslipAdjustment[] = [];
+    const paidArrears = new Set(earlier.flatMap((p) => p.adjustments.filter((a) => a.source?.type === 'ARREARS').map((a) => `${(a.source as { month: string }).month}:${(a.source as { revisionId: string }).revisionId}`)));
+    for (const old of earlier.filter((p) => p.month < month && (p.basis === 'STRUCTURE' || p.basis === 'FIXED'))) {
+      const now = revisionOn(revs, lastDay(old.month));
+      if (!now || now.id === old.revisionId || paidArrears.has(`${old.month}:${now.id}`)) continue;
+      const sal = await this.salaryOf(now);
+      if (!sal) continue;
+      const oldStat = (await this.policies.on('statutory.in', lastDay(old.month), who)) as IndiaStatutoryConfig;
+      const redo = prorateSalary({ components: sal.components, full: sal.full, statutory: oldStat, factor: old.factor, factorExplain: old.factorExplain, context: { state, month: Number(old.month.slice(5, 7)) } });
+      const oldGross = old.lines.filter((l) => l.kind === 'EARNING').reduce((s, l) => s + l.amount, 0);
+      const diff = redo.totals.gross - oldGross;
+      if (diff > 0)
+        adjustments.push({ id: randomUUID(), label: `Arrears for ${monthLabel(old.month)}`, kind: 'EARNING', amount: diff, note: `New salary from ${now.effectiveFrom}: ${rupees(redo.totals.gross)} instead of ${rupees(oldGross)}`, auto: true, source: { type: 'ARREARS', month: old.month, revisionId: now.id }, byId: null });
+      else if (diff < 0) warnings.push({ code: 'NEGATIVE_ARREARS', message: `The salary for ${monthLabel(old.month)} went down after it was paid (${rupees(-diff)}); recover it by hand if needed.` });
+    }
+
+    // Leave paid out at a year end.
+    const paidEncash = new Set(earlier.flatMap((p) => p.adjustments.filter((a) => a.source?.type === 'ENCASH').map((a) => (a.source as { key: string }).key)));
+    for (const e of (await this.leaveLedger.forUser(person.id)).filter((x) => x.kind === 'ENCASH' && x.date <= lastDay(month) && x.days < 0)) {
+      const key = `${e.typeCode}:${e.key}`;
+      if (paidEncash.has(key) || wagesFull <= 0) continue;
+      const amount = Math.round(((-e.days * wagesFull) / 26) * 100);
+      adjustments.push({ id: randomUUID(), label: `Leave paid out: ${-e.days} days ${e.typeCode}`, kind: 'EARNING', amount, note: `${-e.days} × wages ${rupees(wagesFull * 100)} ÷ 26`, auto: true, source: { type: 'ENCASH', key }, byId: null });
+    }
+
+    if (!profile?.bankAccountNumber) warnings.push({ code: 'NO_BANK', message: 'No bank account in the HR profile.' });
+    const payslip: Computed = {
+      month,
+      userId: person.id,
+      name: person.name,
+      designation: person.designation,
+      employeeCode: profile?.employeeCode ?? null,
+      employmentType: person.employmentType,
+      basis: payBasis,
+      revisionId: rev?.id ?? null,
+      templateName: rev?.templateName ?? null,
+      ctcAnnual: rev?.ctcAnnual ?? null,
+      days,
+      factor,
+      factorExplain: explain,
+      lines,
+      adjustments,
+      totals: { gross: 0, deductions: 0, employer: 0, net: 0 },
+      statutory: stat,
+      warnings,
+      bank: { accountName: profile?.bankAccountName ?? null, accountNumber: profile?.bankAccountNumber ?? null, ifsc: profile?.bankIfsc ?? null },
+      ids: { uan: profile?.uan ?? null, esiNumber: profile?.esiNumber ?? null, pan: profile?.pan ?? null },
+      workState: profile?.workState ?? null,
+    };
+    return { payslip: withTotals(payslip) };
+  }
+
+  /** Every payslip of a month; manual adjustments of `keep` are carried over. */
+  private async computeAll(month: string, keep: Payslip[]): Promise<{ payslips: Computed[]; skipped: PayrollRun['skipped']; notes: string[] }> {
+    const [staff, ledger, allRevs] = await Promise.all([this.staff.all(), this.ledger.forMonth(month), this.revisions.all()]);
+    const summaries = new Map(ledger.rows.map((r) => [r.userId, r.summary]));
+    const payslips: Computed[] = [];
+    const skipped: PayrollRun['skipped'] = [];
+    for (const p of staff.filter((s) => s.active || summaries.get(s.id)?.present).sort((a, b) => a.name.localeCompare(b.name))) {
+      const [profile, earlier] = await Promise.all([this.profiles.find(p.id), this.repo.payslipsForUser(p.id)]);
+      if (profile?.status === 'EXITED') continue;
+      const finalizedEarlier: Payslip[] = [];
+      for (const e of earlier) {
+        const run = await this.repo.findRun(e.runId);
+        if (run && done(run.status)) finalizedEarlier.push(e);
+      }
+      const out = await this.computeOne(p, month, summaries.get(p.id), profile, allRevs.filter((r) => r.userId === p.id), finalizedEarlier);
+      if ('skip' in out) {
+        if (p.role !== 'ADMIN' || p.attendanceType !== null) skipped.push({ userId: p.id, name: p.name, reason: out.skip });
+        continue;
+      }
+      const manual = keep.find((k) => k.userId === p.id)?.adjustments.filter((a) => !a.auto) ?? [];
+      payslips.push(withTotals({ ...out.payslip, adjustments: [...out.payslip.adjustments, ...manual] }));
+    }
+    const notes: string[] = [];
+    if (month >= this.today().slice(0, 7)) notes.push('The month is not over yet: days from today on are counted as paid. Recalculate after the month ends.');
+    return { payslips, skipped, notes };
+  }
+
+  // ---- runs ----
+
+  private async names(ids: Array<string | null>) {
+    return this.people.names([...new Set(ids.filter((x): x is string => !!x))]);
+  }
+
+  private async runDto(r: PayrollRun): Promise<PayrollRunDto> {
+    const names = await this.names([r.createdById, r.finalizedById, ...r.history.map((h) => h.byId)]);
+    return {
+      id: r.id,
+      month: r.month,
+      status: r.status,
+      revision: r.revision,
+      totals: r.totals,
+      skipped: r.skipped,
+      notes: r.notes,
+      createdAt: r.createdAt.toISOString(),
+      createdByName: r.createdById ? (names.get(r.createdById) ?? null) : null,
+      finalizedAt: r.finalizedAt?.toISOString() ?? null,
+      finalizedByName: r.finalizedById ? (names.get(r.finalizedById) ?? null) : null,
+      paidOn: r.paidOn,
+      paymentRef: r.paymentRef,
+      history: r.history.map((h) => ({ at: h.at.toISOString(), byName: h.byId ? (names.get(h.byId) ?? null) : null, action: h.action, note: h.note })),
+    };
+  }
+
+  private async payslipDto(p: Payslip, status: PayrollStatus): Promise<PayslipDto> {
+    const names = await this.names(p.adjustments.map((a) => a.byId));
+    return {
+      id: p.id,
+      runId: p.runId,
+      month: p.month,
+      status,
+      userId: p.userId,
+      name: p.name,
+      designation: p.designation,
+      employeeCode: p.employeeCode,
+      employmentType: p.employmentType,
+      basis: p.basis,
+      templateName: p.templateName,
+      ctcAnnual: p.ctcAnnual,
+      days: p.days,
+      factorExplain: p.factorExplain,
+      lines: p.lines,
+      adjustments: p.adjustments.map((a) => ({ id: a.id, label: a.label, kind: a.kind, amount: a.amount, note: a.note, auto: a.auto, byName: a.byId ? (names.get(a.byId) ?? null) : null })),
+      totals: p.totals,
+      warnings: p.warnings,
+      bank: { accountName: p.bank.accountName, accountLast4: p.bank.accountNumber ? p.bank.accountNumber.slice(-4) : null, ifsc: p.bank.ifsc },
+      ids: { uan: p.ids.uan, esiNumber: p.ids.esiNumber, pan: p.ids.pan ? `${p.ids.pan.slice(0, 2)}•••••${p.ids.pan.slice(-3)}` : null },
+      workState: p.workState,
+    };
+  }
+
+  async list(): Promise<PayrollRunDto[]> {
+    const runs = (await this.repo.listRuns()).sort((a, b) => b.month.localeCompare(a.month));
+    return Promise.all(runs.map((r) => this.runDto(r)));
+  }
+
+  async detail(id: string): Promise<PayrollRunDetailDto> {
+    const run = await this.repo.findRun(id);
+    if (!run) throw AppError.notFound('No such payroll run.');
+    const slips = await this.repo.payslips(id);
+    return { ...(await this.runDto(run)), payslips: await Promise.all(slips.sort((a, b) => a.name.localeCompare(b.name)).map((p) => this.payslipDto(p, run.status))) };
+  }
+
+  private totalsOf(slips: Array<Pick<Payslip, 'totals' | 'warnings'>>): PayrollRun['totals'] {
+    return slips.reduce(
+      (t, p) => ({
+        people: t.people + 1,
+        gross: t.gross + p.totals.gross,
+        deductions: t.deductions + p.totals.deductions,
+        employer: t.employer + p.totals.employer,
+        net: t.net + p.totals.net,
+        warnings: t.warnings + p.warnings.length,
+      }),
+      { people: 0, gross: 0, deductions: 0, employer: 0, net: 0, warnings: 0 },
+    );
+  }
+
+  async create(actorId: string, month: string): Promise<PayrollRunDetailDto> {
+    if (month > this.today().slice(0, 7)) throw AppError.badRequest('That month has not started yet.');
+    if (await this.repo.findRunByMonth(month)) throw AppError.conflict('There is already a payroll run for that month.');
+    const { payslips, skipped, notes } = await this.computeAll(month, []);
+    const at = this.clock.now();
+    const run = await this.repo.createRun({
+      month,
+      status: 'DRAFT',
+      revision: 1,
+      totals: this.totalsOf(payslips),
+      skipped,
+      notes,
+      createdById: actorId,
+      createdAt: at,
+      finalizedById: null,
+      finalizedAt: null,
+      paidOn: null,
+      paymentRef: null,
+      history: [{ at, byId: actorId, action: 'Created', note: null }],
+    });
+    await this.repo.replacePayslips(run.id, payslips);
+    await this.audit.record({ at, actorId, entity: 'payrollRun', entityId: run.id, action: 'CREATE', before: null, after: { month }, note: null });
+    return this.detail(run.id);
+  }
+
+  private async draft(id: string): Promise<PayrollRun> {
+    const run = await this.repo.findRun(id);
+    if (!run) throw AppError.notFound('No such payroll run.');
+    if (run.status !== 'DRAFT') throw AppError.conflict('This run is finalized. An Admin can reopen it with a reason.');
+    return run;
+  }
+
+  async recalculate(actorId: string, id: string): Promise<PayrollRunDetailDto> {
+    const run = await this.draft(id);
+    const { payslips, skipped, notes } = await this.computeAll(run.month, await this.repo.payslips(id));
+    await this.repo.replacePayslips(id, payslips);
+    await this.repo.updateRun(id, ['DRAFT'], { totals: this.totalsOf(payslips), skipped, notes, history: [...run.history, { at: this.clock.now(), byId: actorId, action: 'Recalculated', note: null }] });
+    return this.detail(id);
+  }
+
+  private async slipOf(runId: string, userId: string): Promise<Payslip> {
+    const slip = (await this.repo.payslips(runId)).find((p) => p.userId === userId);
+    if (!slip) throw AppError.notFound('That person is not in this run.');
+    return slip;
+  }
+
+  private async refreshTotals(run: PayrollRun) {
+    await this.repo.updateRun(run.id, ['DRAFT'], { totals: this.totalsOf(await this.repo.payslips(run.id)) });
+  }
+
+  async addAdjustment(actorId: string, runId: string, userId: string, body: { label: string; kind: 'EARNING' | 'DEDUCTION'; amount: number; note: string | null }): Promise<PayrollRunDetailDto> {
+    const run = await this.draft(runId);
+    const slip = await this.slipOf(runId, userId);
+    const adj: PayslipAdjustment = { id: randomUUID(), label: body.label, kind: body.kind, amount: Math.round(body.amount * 100), note: body.note, auto: false, source: null, byId: actorId };
+    await this.repo.savePayslip(withTotals({ ...slip, adjustments: [...slip.adjustments, adj] }));
+    await this.refreshTotals(run);
+    await this.audit.record({ at: this.clock.now(), actorId, entity: 'payslip', entityId: slip.id, action: 'ADJUST', before: null, after: { label: adj.label, kind: adj.kind, amount: adj.amount }, note: body.note });
+    return this.detail(runId);
+  }
+
+  async removeAdjustment(actorId: string, runId: string, userId: string, adjustmentId: string): Promise<PayrollRunDetailDto> {
+    const run = await this.draft(runId);
+    const slip = await this.slipOf(runId, userId);
+    const adj = slip.adjustments.find((a) => a.id === adjustmentId);
+    if (!adj) throw AppError.notFound('No such adjustment.');
+    if (adj.auto) throw AppError.badRequest('Arrears and leave paid out come from the records; change those and recalculate.');
+    await this.repo.savePayslip(withTotals({ ...slip, adjustments: slip.adjustments.filter((a) => a.id !== adjustmentId) }));
+    await this.refreshTotals(run);
+    await this.audit.record({ at: this.clock.now(), actorId, entity: 'payslip', entityId: slip.id, action: 'REMOVE_ADJUSTMENT', before: { label: adj.label, amount: adj.amount }, after: null, note: null });
+    return this.detail(runId);
+  }
+
+  async finalize(actorId: string, id: string): Promise<PayrollRunDetailDto> {
+    const run = await this.draft(id);
+    const at = this.clock.now();
+    const ok = await this.repo.updateRun(id, ['DRAFT'], { status: 'FINALIZED', finalizedById: actorId, finalizedAt: at, history: [...run.history, { at, byId: actorId, action: 'Finalized', note: null }] });
+    if (!ok) throw AppError.conflict('This run was already finalized.');
+    await this.audit.record({ at, actorId, entity: 'payrollRun', entityId: id, action: 'FINALIZE', before: null, after: { month: run.month, net: run.totals.net }, note: null });
+    return this.detail(id);
+  }
+
+  async reopen(actor: { id: string; role: string }, id: string, reason: string): Promise<PayrollRunDetailDto> {
+    if (actor.role !== 'ADMIN') throw AppError.forbidden('Only an Admin can reopen a finalized payroll.');
+    const run = await this.repo.findRun(id);
+    if (!run) throw AppError.notFound('No such payroll run.');
+    if (run.status === 'PAID') throw AppError.conflict('This month is marked paid. Correct it with an adjustment in the next month instead.');
+    if (run.status !== 'FINALIZED') throw AppError.conflict('This run is not finalized.');
+    // A later month already finalized may hold arrears worked out from this one.
+    const later = (await this.repo.listRuns()).find((r) => r.month > run.month && done(r.status));
+    if (later) throw AppError.conflict(`${monthLabel(later.month)} is already finalized after it; correct this month there with an adjustment.`);
+    const at = this.clock.now();
+    await this.repo.updateRun(id, ['FINALIZED'], { status: 'DRAFT', revision: run.revision + 1, finalizedById: null, finalizedAt: null, history: [...run.history, { at, byId: actor.id, action: 'Reopened', note: reason }] });
+    await this.audit.record({ at, actorId: actor.id, entity: 'payrollRun', entityId: id, action: 'REOPEN', before: { status: 'FINALIZED' }, after: { status: 'DRAFT' }, note: reason });
+    return this.detail(id);
+  }
+
+  async markPaid(actorId: string, id: string, paidOn: string, reference: string | null): Promise<PayrollRunDetailDto> {
+    const run = await this.repo.findRun(id);
+    if (!run) throw AppError.notFound('No such payroll run.');
+    if (run.status !== 'FINALIZED') throw AppError.conflict(run.status === 'DRAFT' ? 'Finalize the run before marking it paid.' : 'Already marked paid.');
+    const at = this.clock.now();
+    await this.repo.updateRun(id, ['FINALIZED'], { status: 'PAID', paidOn, paymentRef: reference, history: [...run.history, { at, byId: actorId, action: 'Marked paid', note: reference }] });
+    await this.audit.record({ at, actorId, entity: 'payrollRun', entityId: id, action: 'PAID', before: null, after: { paidOn, reference }, note: null });
+    return this.detail(id);
+  }
+
+  // ---- payslips for the person ----
+
+  async myPayslips(userId: string): Promise<MyPayslipsDto> {
+    const out: MyPayslipsDto = [];
+    for (const p of await this.repo.payslipsForUser(userId)) {
+      const run = await this.repo.findRun(p.runId);
+      if (run && done(run.status)) out.push({ id: p.id, month: p.month, status: run.status, net: p.totals.net, gross: p.totals.gross });
+    }
+    return out.sort((a, b) => b.month.localeCompare(a.month));
+  }
+
+  /** One payslip: its person (finalized months only), or whoever manages salaries. */
+  async payslip(viewer: { id: string; canViewAll: boolean }, id: string): Promise<PayslipDto> {
+    const p = await this.repo.findPayslip(id);
+    const run = p ? await this.repo.findRun(p.runId) : null;
+    if (!p || !run) throw AppError.notFound('No such payslip.');
+    if (!viewer.canViewAll && (p.userId !== viewer.id || !done(run.status))) throw AppError.notFound('No such payslip.');
+    return this.payslipDto(p, run.status);
+  }
+
+  // ---- exports ----
+
+  async export(id: string, kind: 'register' | 'bank' | 'ecr' | 'esi' | 'pt'): Promise<{ filename: string; contentType: string; body: string }> {
+    const run = await this.repo.findRun(id);
+    if (!run) throw AppError.notFound('No such payroll run.');
+    const slips = (await this.repo.payslips(id)).sort((a, b) => a.name.localeCompare(b.name));
+    const r = (paise: number) => (paise / 100).toFixed(2);
+    const csv = (rows: Array<Array<string | number | null>>) => rows.map((row) => row.map(cell).join(',')).join('\r\n') + '\r\n';
+    const base = `payroll-${run.month}`;
+    switch (kind) {
+      case 'register': {
+        const codes: Array<{ code: string; name: string }> = [];
+        for (const s of slips) for (const l of s.lines) if (!codes.some((c) => c.code === l.code)) codes.push({ code: l.code, name: l.name });
+        const rows: Array<Array<string | number | null>> = [['Employee', 'Code', 'Paid days', 'Loss of pay days', ...codes.map((c) => c.name), 'Adjustments +', 'Adjustments −', 'Gross', 'Deductions', 'Net', 'Employer contributions']];
+        for (const s of slips) {
+          const adj = (k: 'EARNING' | 'DEDUCTION') => s.adjustments.filter((a) => a.kind === k).reduce((t, a) => t + a.amount, 0);
+          rows.push([s.name, s.employeeCode, s.days.paidDays, s.days.lopDays, ...codes.map((c) => { const l = s.lines.find((x) => x.code === c.code); return l ? r(l.amount) : ''; }), r(adj('EARNING')), r(adj('DEDUCTION')), r(s.totals.gross), r(s.totals.deductions), r(s.totals.net), r(s.totals.employer)]);
+        }
+        return { filename: `${base}-register.csv`, contentType: 'text/csv', body: csv(rows) };
+      }
+      case 'bank':
+        return {
+          filename: `${base}-bank.csv`,
+          contentType: 'text/csv',
+          body: csv([['Beneficiary name', 'Account number', 'IFSC', 'Amount', 'Narration'], ...slips.filter((s) => s.totals.net > 0).map((s) => [s.bank.accountName ?? s.name, s.bank.accountNumber ?? 'MISSING', s.bank.ifsc ?? 'MISSING', r(s.totals.net), `Salary ${monthLabel(run.month)}`])]),
+        };
+      case 'ecr': {
+        // EPFO ECR 2.0 text: one member a line, fields joined by #~#.
+        const lines = slips
+          .filter((s) => s.statutory.epfEmployee > 0)
+          .map((s) =>
+            [s.ids.uan ?? 'MISSING_UAN', s.name.toUpperCase(), Math.round(s.totals.gross / 100), s.statutory.epfWages, s.statutory.epsWages, s.statutory.epsWages, Math.round(s.statutory.epfEmployee), s.statutory.eps, Math.max(0, s.statutory.epfEmployer - s.statutory.eps), Math.round(s.days.lopDays), 0].join('#~#'),
+          );
+        return { filename: `${base}-ecr.txt`, contentType: 'text/plain', body: lines.join('\n') + (lines.length ? '\n' : '') };
+      }
+      case 'esi':
+        return {
+          filename: `${base}-esi.csv`,
+          contentType: 'text/csv',
+          body: csv([['IP number', 'Name', 'Days paid', 'Gross wages', 'Employee 0.75%', 'Employer 3.25%'], ...slips.filter((s) => s.statutory.esiEmployee > 0).map((s) => [s.ids.esiNumber ?? 'MISSING', s.name, s.days.paidDays, s.statutory.esiGross.toFixed(2), s.statutory.esiEmployee.toFixed(2), s.statutory.esiEmployer.toFixed(2)])]),
+        };
+      case 'pt':
+        return {
+          filename: `${base}-professional-tax.csv`,
+          contentType: 'text/csv',
+          body: csv([['State', 'Name', 'Gross', 'Professional tax'], ...slips.filter((s) => s.statutory.pt > 0).sort((a, b) => (a.workState ?? '').localeCompare(b.workState ?? '')).map((s) => [s.workState ?? 'Default', s.name, r(s.totals.gross), s.statutory.pt.toFixed(2)])]),
+        };
+    }
+  }
+}
+
+/** Totals from the lines and adjustments (adjustments sit outside EPF, ESI and PT). */
+function withTotals<T extends Pick<Payslip, 'lines' | 'adjustments' | 'totals' | 'warnings'>>(p: T): T {
+  const sum = (k: string) => p.lines.filter((l) => l.kind === k).reduce((s, l) => s + l.amount, 0);
+  const adj = (k: string) => p.adjustments.filter((a) => a.kind === k).reduce((s, a) => s + a.amount, 0);
+  const gross = sum('EARNING') + adj('EARNING');
+  const deductions = sum('DEDUCTION') + adj('DEDUCTION');
+  const net = gross - deductions;
+  const warnings = p.warnings.filter((w) => w.code !== 'NET_NEGATIVE');
+  if (net < 0) warnings.push({ code: 'NET_NEGATIVE', message: 'Deductions are more than the pay.' });
+  return { ...p, totals: { gross, deductions, employer: sum('EMPLOYER_CONTRIBUTION'), net }, warnings };
+}
+
+/** A CSV cell: quoted when needed, and spreadsheet formulas defused. */
+function cell(v: string | number | null): string {
+  if (v === null) return '';
+  let s = String(v);
+  if (typeof v === 'string' && /^[=+\-@]/.test(s)) s = `'${s}`;
+  return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+}

@@ -41,6 +41,7 @@ export interface SalaryRevisionDoc {
   ctcAnnual: number;
   overrides: Record<string, unknown>;
   breakdown: unknown;
+  components: unknown[] | null;
   note: string | null;
   createdById: Types.ObjectId | null;
   createdAt: Date;
@@ -56,6 +57,7 @@ const salaryRevisionSchema = new Schema<SalaryRevisionDoc>(
     ctcAnnual: { type: Number, required: true },
     overrides: { type: Schema.Types.Mixed, default: {} },
     breakdown: { type: Schema.Types.Mixed, required: true },
+    components: { type: [Schema.Types.Mixed], default: null },
     note: { type: String, default: null },
     createdById: { type: Schema.Types.ObjectId, default: null },
     createdAt: { type: Date, required: true },

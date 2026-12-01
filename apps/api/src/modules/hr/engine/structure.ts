@@ -33,7 +33,7 @@ export class StructureError extends Error {
 export const RESERVED_NAMES = ['CTC', 'CTC_ANNUAL', 'GROSS', 'WAGES'] as const;
 const CODE_RE = /^[A-Z][A-Z0-9_]{0,23}$/;
 
-interface Prepared {
+export interface Prepared {
   def: ComponentDef;
   inCtc: boolean;
   formula: CompiledFormula | undefined;
@@ -54,7 +54,8 @@ function compile(code: string, what: string, expr: string): CompiledFormula {
   }
 }
 
-function prepare(components: ComponentDef[]): { prepared: Map<string, Prepared>; order: string[] } {
+/** Codes checked, formulas compiled, and the order to work them out in (for payslips too). */
+export function prepare(components: ComponentDef[]): { prepared: Map<string, Prepared>; order: string[] } {
   const prepared = new Map<string, Prepared>();
   const earnings = components.filter((c) => c.kind === 'EARNING').map((c) => c.code);
   const wageCodes = components.filter((c) => c.kind === 'EARNING' && c.countsAsWages).map((c) => c.code);
@@ -134,7 +135,7 @@ export function validateStructure(components: ComponentDef[]): void {
   prepare(components);
 }
 
-function round(rupees: number, rule: Rounding | undefined): number {
+export function round(rupees: number, rule: Rounding | undefined): number {
   switch (rule ?? 'NEAREST_RUPEE') {
     case 'NEAREST_RUPEE':
       return Math.round(rupees);

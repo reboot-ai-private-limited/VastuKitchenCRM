@@ -225,15 +225,9 @@ export class SalaryStructureUseCases {
   /** Works out a revision for a person; throws a 400 when the structure does not fit. */
   private async compute(person: StaffRecord, template: SalaryTemplate, ctcAnnual: number, overrides: Record<string, ComponentCalc>, on: string) {
     const { statutory, state } = await this.ctx.forPerson(person, on);
-    const result = engine(() =>
-      computeStructure({
-        ctcAnnual,
-        components: applyOverrides(template.components, overrides),
-        statutory,
-        context: { state },
-      }),
-    );
-    return { ...result, overridden: Object.keys(overrides) };
+    const components = engine(() => applyOverrides(template.components, overrides));
+    const result = engine(() => computeStructure({ ctcAnnual, components, statutory, context: { state } }));
+    return { breakdown: { ...result, overridden: Object.keys(overrides) }, components };
   }
 
   async setSalary(
@@ -245,7 +239,7 @@ export class SalaryStructureUseCases {
     const template = await this.templates.find(body.templateId);
     if (!template) throw AppError.notFound('No such salary template.');
     if (!template.active) throw AppError.badRequest('That template is archived; pick an active one.');
-    const breakdown = await this.compute(person, template, body.ctcAnnual, body.overrides, body.effectiveFrom);
+    const { breakdown, components } = await this.compute(person, template, body.ctcAnnual, body.overrides, body.effectiveFrom);
     const before = (await this.revisions.forUser(userId)).find((r) => r.effectiveFrom === body.effectiveFrom) ?? null;
     const at = this.clock.now();
     const saved = await this.revisions.upsert({
@@ -256,6 +250,7 @@ export class SalaryStructureUseCases {
       ctcAnnual: body.ctcAnnual,
       overrides: body.overrides,
       breakdown,
+      components,
       note: body.note,
       createdById: actorId,
       createdAt: at,
@@ -311,28 +306,31 @@ export class SalaryStructureUseCases {
       net: r.monthly.net,
     });
     const rows: ReapplyResultDto['rows'] = [];
-    const toSave: Array<{ person: StaffRecord; cur: SalaryRevision; breakdown: SalaryRevision['breakdown'] }> = [];
+    const toSave: Array<{ person: StaffRecord; cur: SalaryRevision; breakdown: SalaryRevision['breakdown']; components: ComponentDef[] }> = [];
     for (const [userId, list] of byUser) {
       if (body.userIds && !body.userIds.includes(userId)) continue;
       const cur = revisionOn(list, body.effectiveFrom);
       const person = staff.get(userId);
       if (!cur || cur.templateId !== templateId || !person || !person.active) continue;
       let after: SalaryRevision['breakdown'] | null = null;
+      let afterComponents: ComponentDef[] = [];
       let problem: string | null = null;
       try {
-        after = await this.compute(person, template, cur.ctcAnnual, cur.overrides, body.effectiveFrom);
+        const c = await this.compute(person, template, cur.ctcAnnual, cur.overrides, body.effectiveFrom);
+        after = c.breakdown;
+        afterComponents = c.components;
       } catch (e) {
         problem = e instanceof AppError ? e.message : 'Could not be worked out';
       }
       const changed = !!after && JSON.stringify(after.lines.map((l) => [l.code, l.monthly])) !== JSON.stringify(cur.breakdown.lines.map((l) => [l.code, l.monthly]));
       rows.push({ userId, name: person.name, ctcAnnual: cur.ctcAnnual, before: pick(cur.breakdown), after: after ? pick(after) : null, problem, changed });
-      if (after && changed) toSave.push({ person, cur, breakdown: after });
+      if (after && changed) toSave.push({ person, cur, breakdown: after, components: afterComponents });
     }
     rows.sort((a, b) => a.name.localeCompare(b.name));
     if (dryRun) return { effectiveFrom: body.effectiveFrom, rows, applied: null };
 
     const at = this.clock.now();
-    for (const { person, cur, breakdown } of toSave)
+    for (const { person, cur, breakdown, components } of toSave)
       await this.revisions.upsert({
         userId: person.id,
         effectiveFrom: body.effectiveFrom,
@@ -341,6 +339,7 @@ export class SalaryStructureUseCases {
         ctcAnnual: cur.ctcAnnual,
         overrides: cur.overrides,
         breakdown,
+        components,
         note: `Re-applied ${template.name}`,
         createdById: actorId,
         createdAt: at,

@@ -60,6 +60,10 @@ import {
 } from './infrastructure/mongoAttendanceExtras.adapters.js';
 import { addHrAttendanceRoutes } from './interface/hrAttendance.route.js';
 import { addHrLeaveRoutes } from './interface/hrLeave.route.js';
+import { addHrPayrollRoutes } from './interface/hrPayroll.route.js';
+import { PayrollUseCases } from './application/usecases/payroll.usecases.js';
+import { MongoPayrollRepository } from './infrastructure/mongoPayroll.adapters.js';
+import type { PayrollLockPort } from './domain/ports.js';
 import { LeaveUseCases } from './application/usecases/leave.usecases.js';
 import {
   MongoLeaveLedgerRepository,
@@ -135,14 +139,39 @@ export function buildHrContainer(deps: HrDeps): HrContainer {
     audit,
     clock,
   );
+  // A finalized payroll month is locked: its days, leave and holidays no longer change.
+  const payrollRepo = new MongoPayrollRepository();
+  const lock: PayrollLockPort = {
+    async isLocked(month) {
+      const run = await payrollRepo.findRunByMonth(month);
+      return !!run && (run.status === 'FINALIZED' || run.status === 'PAID');
+    },
+  };
+  const leaveLedger = new MongoLeaveLedgerRepository();
   const leave = new LeaveUseCases(
     new MongoLeaveTypeRepository(),
-    new MongoLeaveLedgerRepository(),
+    leaveLedger,
     new MongoLeaveRequestRepository(),
     staff,
     profiles,
     settings,
     policyReader,
+    people,
+    audit,
+    clock,
+    lock,
+  );
+  const setDay = new SetDayUseCase(staff, attendance, settings, clock, lock);
+  const dayLedger = new DayLedgerUseCases(staff, attendance, settings, policyReader, clock, leave);
+  const payroll = new PayrollUseCases(
+    payrollRepo,
+    staff,
+    profiles,
+    new MongoSalaryRevisionRepository(),
+    new MongoSalaryTemplateRepository(),
+    dayLedger,
+    policyReader,
+    leaveLedger,
     people,
     audit,
     clock,
@@ -191,8 +220,8 @@ export function buildHrContainer(deps: HrDeps): HrContainer {
         board: c.makeBoard(board),
         range: c.makeRange(new RangeUseCase(staff, attendance, settings, clock)),
         userMonth: c.makeUserMonth(new UserMonthUseCase(staff, attendance, settings, clock)),
-        setDay: c.makeSetDay(new SetDayUseCase(staff, attendance, settings, clock)),
-        deleteDay: c.makeDeleteDay(new DeleteDayUseCase(attendance)),
+        setDay: c.makeSetDay(setDay),
+        deleteDay: c.makeDeleteDay(new DeleteDayUseCase(attendance, lock)),
         simulate: c.makeSimulate(new SimulateAttendanceUseCase(staff, attendance, settings, clock)),
       }),
     buildSalaryRouter: () =>
@@ -223,19 +252,20 @@ export function buildHrContainer(deps: HrDeps): HrContainer {
         salary: salaryStructure,
       });
       addHrAttendanceRoutes(router, {
-        holidays: new HolidayUseCases(new MongoHolidayRepository(), audit, clock),
-        ledger: new DayLedgerUseCases(staff, attendance, settings, policyReader, clock, leave),
+        holidays: new HolidayUseCases(new MongoHolidayRepository(), audit, clock, lock),
+        ledger: dayLedger,
         regularizations: new RegularizationUseCases(
           new MongoRegularizationRepository(),
           staff,
           attendance,
-          new SetDayUseCase(staff, attendance, settings, clock),
+          setDay,
           people,
           audit,
           clock,
         ),
       });
       addHrLeaveRoutes(router, leave);
+      addHrPayrollRoutes(router, payroll);
       return router;
     },
     buildTargetsRouter: () =>

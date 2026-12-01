@@ -47,3 +47,4 @@ export {
   type LeaveTypeRules,
   type LedgerKind,
 } from './leave.js';
+export { dailyPay, prorateSalary, prorationFactor, type MonthDays, type PayslipLine, type PayslipTotals, type ProrationBasis } from './payslip.js';

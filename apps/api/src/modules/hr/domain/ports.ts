@@ -15,7 +15,7 @@ import type {
   SalaryRow,
   SalesTarget,
 } from './hr.entity.js';
-import type { ComponentCalc, ComponentDef, LeaveEntry, LeaveTypeRules, StructureResult } from '../engine/index.js';
+import type { ComponentCalc, ComponentDef, LeaveEntry, LeaveTypeRules, PayslipLine, PayslipTotals, StructureResult } from '../engine/index.js';
 
 export interface AttendanceRepositoryPort {
   /** Idempotent: when the day already has an in-time, returns it untouched. */
@@ -228,6 +228,8 @@ export interface SalaryRevision {
   overrides: Record<string, ComponentCalc>;
   /** What was computed, frozen: later rule changes never alter it. */
   breakdown: StructureResult & { overridden: string[] };
+  /** The components it was computed from (personal rules applied), frozen too. Absent on early revisions. */
+  components?: ComponentDef[] | undefined;
   note: string | null;
   createdById: string | null;
   createdAt: Date;
@@ -344,4 +346,97 @@ export interface LeaveRequestRepositoryPort {
 /** Leave taken on each date, per person, for the day ledger. */
 export interface LeaveDaysPort {
   forMonth(month: string): Promise<Map<string, Map<string, { type: string; fraction: 1 | 0.5; paid: boolean }>>>;
+}
+
+// ---- payroll runs (Phase 4) ----
+
+export type PayrollStatus = 'DRAFT' | 'FINALIZED' | 'PAID';
+
+export interface PayrollRun {
+  id: string;
+  month: string;
+  status: PayrollStatus;
+  revision: number;
+  totals: { people: number; gross: number; deductions: number; employer: number; net: number; warnings: number };
+  skipped: Array<{ userId: string; name: string; reason: string }>;
+  notes: string[];
+  createdById: string | null;
+  createdAt: Date;
+  finalizedById: string | null;
+  finalizedAt: Date | null;
+  paidOn: string | null;
+  paymentRef: string | null;
+  history: Array<{ at: Date; byId: string | null; action: string; note: string | null }>;
+}
+
+export type AdjustmentSource = { type: 'ARREARS'; month: string; revisionId: string } | { type: 'ENCASH'; key: string } | null;
+
+export interface PayslipAdjustment {
+  id: string;
+  label: string;
+  kind: 'EARNING' | 'DEDUCTION';
+  /** Paise. */
+  amount: number;
+  note: string | null;
+  auto: boolean;
+  source: AdjustmentSource;
+  byId: string | null;
+}
+
+export interface Payslip {
+  id: string;
+  runId: string;
+  month: string;
+  userId: string;
+  name: string;
+  designation: string | null;
+  employeeCode: string | null;
+  employmentType: string;
+  basis: 'STRUCTURE' | 'FIXED' | 'DAILY' | 'MONTHLY_FLAT';
+  revisionId: string | null;
+  templateName: string | null;
+  ctcAnnual: number | null;
+  days: {
+    days: number;
+    workingDays: number;
+    present: number;
+    halfDays: number;
+    absent: number;
+    leave: number;
+    holidays: number;
+    weeklyOffs: number;
+    lopDays: number;
+    paidDays: number;
+  };
+  factor: number;
+  factorExplain: string;
+  lines: PayslipLine[];
+  adjustments: PayslipAdjustment[];
+  totals: PayslipTotals;
+  /** For statutory returns (rupees). */
+  statutory: { epfWages: number; epsWages: number; epfEmployee: number; epfEmployer: number; eps: number; esiGross: number; esiEmployee: number; esiEmployer: number; pt: number };
+  warnings: Array<{ code: string; message: string }>;
+  bank: { accountName: string | null; accountNumber: string | null; ifsc: string | null };
+  ids: { uan: string | null; esiNumber: string | null; pan: string | null };
+  workState: string | null;
+}
+
+export interface PayrollRepositoryPort {
+  listRuns(): Promise<PayrollRun[]>;
+  findRun(id: string): Promise<PayrollRun | null>;
+  findRunByMonth(month: string): Promise<PayrollRun | null>;
+  createRun(r: Omit<PayrollRun, 'id'>): Promise<PayrollRun>;
+  /** Only when the run is in one of `from`; null otherwise. */
+  updateRun(id: string, from: PayrollStatus[], patch: Partial<Omit<PayrollRun, 'id' | 'month'>>): Promise<PayrollRun | null>;
+  payslips(runId: string): Promise<Payslip[]>;
+  /** Replaces every payslip of a run. */
+  replacePayslips(runId: string, payslips: Array<Omit<Payslip, 'id' | 'runId'>>): Promise<void>;
+  savePayslip(p: Payslip): Promise<void>;
+  payslipsForUser(userId: string): Promise<Payslip[]>;
+  findPayslip(id: string): Promise<Payslip | null>;
+}
+
+/** Whether a month's payroll is finalized, so its days and leave must not change. */
+export interface PayrollLockPort {
+  isLocked(month: string): Promise<boolean>;
 }

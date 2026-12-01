@@ -15,6 +15,7 @@ import type {
   HrAuditPort,
   HrSettingsPort,
   LeaveDaysPort,
+  PayrollLockPort,
   PeopleNamesPort,
   Regularization,
   RegularizationRepositoryPort,
@@ -39,7 +40,13 @@ export class HolidayUseCases {
     private readonly holidays: HolidayRepositoryPort,
     private readonly audit: HrAuditPort,
     private readonly clock: BusinessClock,
+    private readonly lock: PayrollLockPort | null = null,
   ) {}
+
+  private async assertOpen(date: string) {
+    if (await this.lock?.isLocked(date.slice(0, 7)))
+      throw AppError.conflict('The payroll for that month is finalized, so its holidays cannot change.');
+  }
 
   async list(year: number): Promise<HolidayDto[]> {
     return (await this.holidays.all())
@@ -48,6 +55,9 @@ export class HolidayUseCases {
   }
 
   async save(actorId: string, id: string | null, body: { date: string; name: string; states: string[]; optional: boolean }): Promise<HolidayDto> {
+    await this.assertOpen(body.date);
+    const before = id ? (await this.holidays.all()).find((h) => h.id === id) : undefined;
+    if (before) await this.assertOpen(before.date);
     const clash = (await this.holidays.all()).find((h) => h.date === body.date && h.name.toLowerCase() === body.name.toLowerCase() && h.id !== id);
     if (clash) throw AppError.conflict(`${body.name} is already on ${body.date}.`);
     const data = { ...body, states: [...new Set(body.states)].sort() };
@@ -58,6 +68,8 @@ export class HolidayUseCases {
   }
 
   async remove(actorId: string, id: string): Promise<void> {
+    const existing = (await this.holidays.all()).find((h) => h.id === id);
+    if (existing) await this.assertOpen(existing.date);
     const gone = await this.holidays.remove(id);
     if (!gone) throw AppError.notFound('No such holiday.');
     await this.audit.record({ at: this.clock.now(), actorId, entity: 'holiday', entityId: id, action: 'DELETE', before: gone, after: null, note: null });

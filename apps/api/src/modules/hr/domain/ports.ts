@@ -5,6 +5,8 @@ import type {
   RoleName,
   EmploymentType,
   PayBasis,
+  HrPolicyType,
+  HrScopeLevel,
 } from '@vastu/contracts';
 import type {
   AttendanceRecord,
@@ -103,4 +105,78 @@ export interface HrSettingsPort {
   /** Weekly-off rules per role (absent / null = the company's). */
   roleWeeklyOff(): Promise<Record<string, string | null>>;
   saveRoleWeeklyOff(byRole: Record<string, string | null>): Promise<void>;
+}
+
+// ---- HR Settings, employee profiles, audit (ADR-0013) ----
+
+export interface StoredPolicyVersion {
+  type: HrPolicyType;
+  scope: { level: HrScopeLevel; ref: string | null };
+  effectiveFrom: string;
+  payload: unknown;
+  note: string | null;
+  changedById: string | null;
+  changedAt: Date;
+}
+
+export interface HrPolicyRepositoryPort {
+  /** Every version of a type (any scope), any order. */
+  list(type: HrPolicyType): Promise<StoredPolicyVersion[]>;
+  listAll(): Promise<StoredPolicyVersion[]>;
+  /** Insert, or replace the version with the same type, scope and start date. */
+  upsert(v: StoredPolicyVersion): Promise<void>;
+  /** True when it existed. */
+  remove(type: HrPolicyType, scope: StoredPolicyVersion['scope'], effectiveFrom: string): Promise<boolean>;
+}
+
+export interface EmployeeProfile {
+  userId: string;
+  employeeCode: string | null;
+  joiningDate: string | null;
+  probationEndsOn: string | null;
+  confirmedOn: string | null;
+  contractEndsOn: string | null;
+  workState: string | null;
+  gender: 'FEMALE' | 'MALE' | 'OTHER' | null;
+  dateOfBirth: string | null;
+  pan: string | null;
+  uan: string | null;
+  esiNumber: string | null;
+  bankAccountName: string | null;
+  bankAccountNumber: string | null;
+  bankIfsc: string | null;
+  status: 'ACTIVE' | 'NOTICE' | 'EXITED';
+  updatedById: string | null;
+  updatedAt: Date | null;
+}
+
+export interface EmployeeProfileRepositoryPort {
+  find(userId: string): Promise<EmployeeProfile | null>;
+  save(profile: EmployeeProfile): Promise<void>;
+  /** Null when no other profile uses the code. */
+  findByCode(employeeCode: string): Promise<EmployeeProfile | null>;
+}
+
+export interface HrAuditEntry {
+  id: string;
+  at: Date;
+  actorId: string | null;
+  /** What kind of thing changed: `policy:statutory.in`, `employeeProfile`. */
+  entity: string;
+  entityId: string;
+  action: string;
+  before: unknown;
+  after: unknown;
+  note: string | null;
+}
+
+/** Append-only: who changed what, from what, to what. */
+export interface HrAuditPort {
+  record(entry: Omit<HrAuditEntry, 'id'>): Promise<void>;
+  list(filter: { entity?: string | undefined; entityId?: string | undefined; limit: number }): Promise<HrAuditEntry[]>;
+}
+
+/** Display names for people ids (who changed a setting). Unknown ids are absent. */
+export interface PeopleNamesPort {
+  names(ids: string[]): Promise<Map<string, string>>;
 }

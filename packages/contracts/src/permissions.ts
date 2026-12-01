@@ -22,6 +22,7 @@ export const SECTIONS = [
   'attendance',
   'employees',
   'salary',
+  'hrSettings',
   'settings',
   'payments',
 ] as const;
@@ -42,6 +43,10 @@ export const SECTION_META: Record<Section, { label: string; description: string 
   attendance: { label: 'Attendance', description: 'Check-in and the attendance board' },
   employees: { label: 'Employees', description: 'Staff accounts and roles' },
   salary: { label: 'Salary', description: 'Salary sheets and figures' },
+  hrSettings: {
+    label: 'HR settings',
+    description: 'Salary rules, statutory values (EPF, ESI, PT), probation, pay cycle',
+  },
   settings: { label: 'Settings', description: 'Company settings, templates, this matrix' },
   payments: {
     label: 'Money',
@@ -103,6 +108,7 @@ export const DEFAULT_MATRIX: PermissionMatrix = {
     attendance: all('EDIT'),
     employees: all('EDIT'),
     salary: all('EDIT'),
+    hrSettings: all('EDIT'),
   }),
   SALES: row({
     ...PROJECT_WORK,

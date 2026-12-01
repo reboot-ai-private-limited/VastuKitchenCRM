@@ -12,3 +12,13 @@ export {
   esiApplies,
   professionalTax,
 } from './packs/in/statutory.js';
+export {
+  resolvePolicy,
+  versionOn,
+  samePayload,
+  SCOPE_PRECEDENCE,
+  type PolicyVersion,
+  type PolicySubject,
+  type Resolved,
+  type ScopeLevel,
+} from './policy.js';

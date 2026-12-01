@@ -29,7 +29,27 @@ import {
   SetTargetUseCase,
   targetsFor,
 } from './application/usecases/targets.usecases.js';
-import { IdentityStaffDirectory, SettingsGateway } from './infrastructure/gateways.adapter.js';
+import {
+  IdentityPeopleNames,
+  IdentityStaffDirectory,
+  SettingsGateway,
+} from './infrastructure/gateways.adapter.js';
+import {
+  MongoEmployeeProfileRepository,
+  MongoHrAudit,
+  MongoHrPolicyRepository,
+} from './infrastructure/mongoHrSettings.adapters.js';
+import {
+  DeleteHrPolicyVersionUseCase,
+  EmployeeProfileUseCases,
+  HrPolicyReader,
+  ListHrAuditUseCase,
+  ListHrPoliciesUseCase,
+  ResetHrPolicyUseCase,
+  SaveHrPolicyUseCase,
+} from './application/usecases/hrSettings.usecases.js';
+import { HR_POLICIES } from './domain/policy.registry.js';
+import { buildHrSettingsRouter } from './interface/hrSettings.route.js';
 import {
   MongoAttendanceRepository,
   MongoSalaryRepository,
@@ -51,6 +71,8 @@ export interface HrContainer {
   buildSalaryRouter: () => Router;
   /** Mounted at `/api/targets`. */
   buildTargetsRouter: () => Router;
+  /** Mounted at `/api/hr`: HR Settings (dated policies), employee HR profiles, the HR audit. */
+  buildHrSettingsRouter: () => Router;
 }
 
 export interface HrDeps {
@@ -70,6 +92,14 @@ export function buildHrContainer(deps: HrDeps): HrContainer {
 
   const board = new BoardUseCase(staff, attendance, settings, clock);
   const weeklyOff = new WeeklyOffRulesUseCases(settings);
+
+  // HR Settings (ADR-0013)
+  const policies = new MongoHrPolicyRepository();
+  const audit = new MongoHrAudit();
+  const people = new IdentityPeopleNames(deps.identity);
+  const listPolicies = new ListHrPoliciesUseCase(policies, people, HR_POLICIES, clock);
+  const savePolicy = new SaveHrPolicyUseCase(policies, audit, HR_POLICIES, clock, listPolicies);
+  const policyReader = new HrPolicyReader(policies, HR_POLICIES);
   return {
     contract: {
       async dayCounts(date) {
@@ -127,6 +157,22 @@ export function buildHrContainer(deps: HrDeps): HrContainer {
         edit: c.makeEditRow(new EditSalaryRowUseCase(salary, clock)),
         finalize: c.makeFinalize(new FinalizeSalarySheetUseCase(salary, clock)),
         exportCsv: c.makeExportCsv(new ExportSalaryCsvUseCase(salary)),
+      }),
+    buildHrSettingsRouter: () =>
+      buildHrSettingsRouter({
+        list: listPolicies,
+        save: savePolicy,
+        reset: new ResetHrPolicyUseCase(savePolicy, HR_POLICIES, clock),
+        deleteVersion: new DeleteHrPolicyVersionUseCase(policies, audit, clock, listPolicies),
+        profiles: new EmployeeProfileUseCases(
+          new MongoEmployeeProfileRepository(),
+          staff,
+          people,
+          policyReader,
+          audit,
+          clock,
+        ),
+        audit: new ListHrAuditUseCase(audit, people),
       }),
     buildTargetsRouter: () =>
       buildTargetsRouter({

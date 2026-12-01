@@ -1,0 +1,192 @@
+import { z } from 'zod';
+import { EMPLOYMENT_TYPES } from './identity.js';
+
+/**
+ * HR Settings (ADR-0013). Each POLICY TYPE has a default; an org changes it FROM A DATE, so a
+ * change never rewrites the past. A version can be scoped to a role, a designation, an employment
+ * type or one employee. The most specific scope that has a version in force wins.
+ */
+
+const ymd = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'A date as YYYY-MM-DD');
+const rupees = z.number().finite().min(0).max(1_00_00_000);
+const rate = z.number().finite().min(0).max(1);
+
+// ---- statutory.in ----
+
+export const ptSlabSchema = z.object({
+  from: rupees,
+  to: rupees.nullable(),
+  amount: rupees,
+});
+export const ptStateRuleSchema = z.object({
+  slabs: z.array(ptSlabSchema).max(20),
+  monthOverrides: z
+    .record(z.string().regex(/^(1[0-2]|[1-9])$/), z.object({ fromGross: rupees, amount: rupees }))
+    .optional(),
+});
+export const indiaStatutorySchema = z.object({
+  epf: z.object({
+    employeeRate: rate,
+    employerRate: rate,
+    epsRate: rate,
+    wageCeiling: rupees,
+    capAtCeiling: z.boolean(),
+  }),
+  esi: z.object({ employeeRate: rate, employerRate: rate, wageCeiling: rupees }),
+  /** State code → slabs; `DEFAULT` applies to states without their own. */
+  pt: z.record(z.string().regex(/^[A-Z]{2}$|^DEFAULT$/), ptStateRuleSchema),
+  minWageShare: rate,
+});
+export type IndiaStatutoryDto = z.infer<typeof indiaStatutorySchema>;
+
+// ---- probation ----
+
+export const probationPolicySchema = z.object({
+  /** Months of probation from the joining date; 0 = none. */
+  months: z.number().int().min(0).max(24),
+  noticeDaysOnProbation: z.number().int().min(0).max(365),
+  noticeDaysConfirmed: z.number().int().min(0).max(365),
+});
+export type ProbationPolicyDto = z.infer<typeof probationPolicySchema>;
+
+// ---- payCycle ----
+
+export const PRORATION_BASES = ['CALENDAR_DAYS', 'WORKING_DAYS', 'FIXED_30', 'FIXED_26'] as const;
+export const payCyclePolicySchema = z.object({
+  /** What one day's pay is divided by when a month is prorated. */
+  prorationBasis: z.enum(PRORATION_BASES),
+  /** Day of the next month salaries are paid on (for the payroll calendar). */
+  payDay: z.number().int().min(1).max(31),
+});
+export type PayCyclePolicyDto = z.infer<typeof payCyclePolicySchema>;
+
+// ---- registry ----
+
+export const HR_POLICY_TYPES = ['statutory.in', 'probation', 'payCycle'] as const;
+export const hrPolicyTypeSchema = z.enum(HR_POLICY_TYPES);
+export type HrPolicyType = z.infer<typeof hrPolicyTypeSchema>;
+
+export const HR_POLICY_PAYLOAD_SCHEMAS = {
+  'statutory.in': indiaStatutorySchema,
+  probation: probationPolicySchema,
+  payCycle: payCyclePolicySchema,
+} as const satisfies Record<HrPolicyType, z.ZodTypeAny>;
+
+export type HrPolicyPayload<T extends HrPolicyType> = z.infer<(typeof HR_POLICY_PAYLOAD_SCHEMAS)[T]>;
+
+export const HR_SCOPE_LEVELS = ['ORG', 'EMPLOYMENT_TYPE', 'ROLE', 'DESIGNATION', 'EMPLOYEE'] as const;
+export const hrScopeLevelSchema = z.enum(HR_SCOPE_LEVELS);
+export type HrScopeLevel = z.infer<typeof hrScopeLevelSchema>;
+
+export const hrScopeSchema = z
+  .object({ level: hrScopeLevelSchema, ref: z.string().trim().max(64).nullable() })
+  .refine((s) => (s.level === 'ORG') === (s.ref === null), {
+    message: 'ORG has no ref; every other scope needs one',
+  });
+export type HrScopeDto = z.infer<typeof hrScopeSchema>;
+
+export const hrPolicyVersionSchema = z.object({
+  scope: hrScopeSchema,
+  effectiveFrom: ymd,
+  payload: z.unknown(),
+  note: z.string().nullable(),
+  changedById: z.string().nullable(),
+  changedByName: z.string().nullable(),
+  changedAt: z.string(),
+});
+export type HrPolicyVersionDto = z.infer<typeof hrPolicyVersionSchema>;
+
+export const hrPolicySchema = z.object({
+  type: hrPolicyTypeSchema,
+  label: z.string(),
+  description: z.string(),
+  /** Changing it moves money: the UI asks for a confirmation and shows a badge. */
+  highImpact: z.boolean(),
+  default: z.unknown(),
+  /** The org-wide value in force today. */
+  current: z.unknown(),
+  isDefault: z.boolean(),
+  /** The org-wide version in force today; null = the default. */
+  currentVersion: hrPolicyVersionSchema.nullable(),
+  /** Every version, newest date first. */
+  versions: z.array(hrPolicyVersionSchema),
+});
+export type HrPolicyDto = z.infer<typeof hrPolicySchema>;
+
+export const hrPolicyParamsSchema = z.object({ type: hrPolicyTypeSchema });
+
+export const saveHrPolicyBodySchema = z.object({
+  effectiveFrom: ymd,
+  /** Checked against the type's own schema by the API. */
+  payload: z.unknown(),
+  scope: hrScopeSchema.default({ level: 'ORG', ref: null }),
+  note: z.string().trim().max(300).nullable().default(null),
+});
+export type SaveHrPolicyBodyDto = z.input<typeof saveHrPolicyBodySchema>;
+
+export const deleteHrPolicyVersionQuerySchema = z.object({
+  effectiveFrom: ymd,
+  level: hrScopeLevelSchema.default('ORG'),
+  ref: z.string().trim().max(64).optional(),
+});
+
+// ---- employee HR profile ----
+
+export const EMPLOYEE_STATUSES = ['ACTIVE', 'NOTICE', 'EXITED'] as const;
+export const GENDERS = ['FEMALE', 'MALE', 'OTHER'] as const;
+
+const optText = (max: number) => z.string().trim().max(max).nullable();
+
+export const employeeProfileSchema = z.object({
+  userId: z.string(),
+  employeeCode: optText(32),
+  joiningDate: ymd.nullable(),
+  probationEndsOn: ymd.nullable(),
+  confirmedOn: ymd.nullable(),
+  contractEndsOn: ymd.nullable(),
+  /** Two-letter state code, for professional tax. */
+  workState: z.string().regex(/^[A-Z]{2}$/).nullable(),
+  gender: z.enum(GENDERS).nullable(),
+  dateOfBirth: ymd.nullable(),
+  pan: z.string().regex(/^[A-Z]{5}[0-9]{4}[A-Z]$/, 'PAN looks like ABCDE1234F').nullable(),
+  uan: z.string().regex(/^\d{12}$/, 'UAN is 12 digits').nullable(),
+  esiNumber: z.string().regex(/^\d{10}$|^\d{17}$/, 'ESI number is 10 or 17 digits').nullable(),
+  bankAccountName: optText(100),
+  bankAccountNumber: z.string().regex(/^\d{6,20}$/, 'Account number is 6–20 digits').nullable(),
+  bankIfsc: z.string().regex(/^[A-Z]{4}0[A-Z0-9]{6}$/, 'IFSC looks like HDFC0001234').nullable(),
+  status: z.enum(EMPLOYEE_STATUSES),
+  /** From the user account, for display. */
+  employmentType: z.enum(EMPLOYMENT_TYPES),
+  updatedAt: z.string().nullable(),
+  updatedByName: z.string().nullable(),
+});
+export type EmployeeProfileDto = z.infer<typeof employeeProfileSchema>;
+
+export const updateEmployeeProfileBodySchema = employeeProfileSchema
+  .omit({ userId: true, employmentType: true, updatedAt: true, updatedByName: true })
+  .partial();
+export type UpdateEmployeeProfileBodyDto = z.infer<typeof updateEmployeeProfileBodySchema>;
+
+export const employeeProfileParamsSchema = z.object({ userId: z.string().regex(/^[a-f0-9]{24}$/) });
+
+// ---- audit ----
+
+export const hrAuditEntrySchema = z.object({
+  id: z.string(),
+  at: z.string(),
+  actorId: z.string().nullable(),
+  actorName: z.string().nullable(),
+  entity: z.string(),
+  entityId: z.string(),
+  action: z.string(),
+  before: z.unknown(),
+  after: z.unknown(),
+  note: z.string().nullable(),
+});
+export type HrAuditEntryDto = z.infer<typeof hrAuditEntrySchema>;
+
+export const hrAuditQuerySchema = z.object({
+  entity: z.string().max(40).optional(),
+  entityId: z.string().max(80).optional(),
+  limit: z.coerce.number().int().min(1).max(200).default(50),
+});

@@ -48,6 +48,7 @@ export function buildApiRouter(containers: AppContainers): Router {
   router.use('/attendance', containers.hr.buildAttendanceRouter());
   router.use('/salary', containers.hr.buildSalaryRouter());
   router.use('/targets', containers.hr.buildTargetsRouter());
+  router.use('/hr', containers.hr.buildHrSettingsRouter());
   router.use('/stocks', containers.stocks.buildRouter());
   router.use('/dashboard', containers.dashboard.buildRouter());
   router.use('/operations', containers.operations.buildRouter());

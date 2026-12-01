@@ -1,0 +1,129 @@
+import mongoose, { Schema, type Model, type Types } from 'mongoose';
+import { EMPLOYEE_STATUSES, GENDERS, HR_POLICY_TYPES, HR_SCOPE_LEVELS } from '@vastu/contracts';
+
+/**
+ * HR Settings, employee profiles and the HR audit trail (ADR-0013). Every collection carries a
+ * `tenantId` so a multi-tenant product can adopt the module as is; this app has one tenant.
+ */
+export const DEFAULT_TENANT = 'default';
+
+export interface HrPolicyDoc {
+  tenantId: string;
+  type: (typeof HR_POLICY_TYPES)[number];
+  scopeLevel: (typeof HR_SCOPE_LEVELS)[number];
+  /** '' for ORG, so the unique index treats "no ref" as one value. */
+  scopeRef: string;
+  effectiveFrom: string;
+  payload: unknown;
+  note: string | null;
+  changedById: Types.ObjectId | null;
+  changedAt: Date;
+}
+
+const hrPolicySchema = new Schema<HrPolicyDoc>(
+  {
+    tenantId: { type: String, required: true, default: DEFAULT_TENANT },
+    type: { type: String, enum: HR_POLICY_TYPES, required: true },
+    scopeLevel: { type: String, enum: HR_SCOPE_LEVELS, required: true },
+    scopeRef: { type: String, default: '' },
+    effectiveFrom: { type: String, required: true },
+    payload: { type: Schema.Types.Mixed, required: true },
+    note: { type: String, default: null },
+    changedById: { type: Schema.Types.ObjectId, default: null },
+    changedAt: { type: Date, required: true },
+  },
+  { collection: 'hr_policies', minimize: false },
+);
+hrPolicySchema.index({ tenantId: 1, type: 1, scopeLevel: 1, scopeRef: 1, effectiveFrom: 1 }, { unique: true });
+
+export const HrPolicyModel: Model<HrPolicyDoc> =
+  (mongoose.models['HrPolicy'] as Model<HrPolicyDoc>) ?? mongoose.model<HrPolicyDoc>('HrPolicy', hrPolicySchema);
+
+export interface EmployeeProfileDoc {
+  tenantId: string;
+  userId: Types.ObjectId;
+  employeeCode: string | null;
+  joiningDate: string | null;
+  probationEndsOn: string | null;
+  confirmedOn: string | null;
+  contractEndsOn: string | null;
+  workState: string | null;
+  gender: (typeof GENDERS)[number] | null;
+  dateOfBirth: string | null;
+  pan: string | null;
+  uan: string | null;
+  esiNumber: string | null;
+  bankAccountName: string | null;
+  bankAccountNumber: string | null;
+  bankIfsc: string | null;
+  status: (typeof EMPLOYEE_STATUSES)[number];
+  updatedById: Types.ObjectId | null;
+  updatedAt: Date | null;
+}
+
+const str = { type: String, default: null };
+const employeeProfileSchema = new Schema<EmployeeProfileDoc>(
+  {
+    tenantId: { type: String, required: true, default: DEFAULT_TENANT },
+    userId: { type: Schema.Types.ObjectId, required: true },
+    employeeCode: str,
+    joiningDate: str,
+    probationEndsOn: str,
+    confirmedOn: str,
+    contractEndsOn: str,
+    workState: str,
+    gender: { type: String, enum: [...GENDERS, null], default: null },
+    dateOfBirth: str,
+    pan: str,
+    uan: str,
+    esiNumber: str,
+    bankAccountName: str,
+    bankAccountNumber: str,
+    bankIfsc: str,
+    status: { type: String, enum: EMPLOYEE_STATUSES, default: 'ACTIVE' },
+    updatedById: { type: Schema.Types.ObjectId, default: null },
+    updatedAt: { type: Date, default: null },
+  },
+  { collection: 'hr_employees' },
+);
+employeeProfileSchema.index({ tenantId: 1, userId: 1 }, { unique: true });
+employeeProfileSchema.index(
+  { tenantId: 1, employeeCode: 1 },
+  { unique: true, partialFilterExpression: { employeeCode: { $type: 'string' } } },
+);
+
+export const EmployeeProfileModel: Model<EmployeeProfileDoc> =
+  (mongoose.models['EmployeeProfile'] as Model<EmployeeProfileDoc>) ??
+  mongoose.model<EmployeeProfileDoc>('EmployeeProfile', employeeProfileSchema);
+
+export interface HrAuditDoc {
+  tenantId: string;
+  at: Date;
+  actorId: Types.ObjectId | null;
+  entity: string;
+  entityId: string;
+  action: string;
+  before: unknown;
+  after: unknown;
+  note: string | null;
+}
+
+const hrAuditSchema = new Schema<HrAuditDoc>(
+  {
+    tenantId: { type: String, required: true, default: DEFAULT_TENANT },
+    at: { type: Date, required: true },
+    actorId: { type: Schema.Types.ObjectId, default: null },
+    entity: { type: String, required: true },
+    entityId: { type: String, required: true },
+    action: { type: String, required: true },
+    before: { type: Schema.Types.Mixed, default: null },
+    after: { type: Schema.Types.Mixed, default: null },
+    note: { type: String, default: null },
+  },
+  { collection: 'hr_audit', minimize: false },
+);
+hrAuditSchema.index({ tenantId: 1, at: -1 });
+hrAuditSchema.index({ tenantId: 1, entity: 1, entityId: 1, at: -1 });
+
+export const HrAuditModel: Model<HrAuditDoc> =
+  (mongoose.models['HrAudit'] as Model<HrAuditDoc>) ?? mongoose.model<HrAuditDoc>('HrAudit', hrAuditSchema);

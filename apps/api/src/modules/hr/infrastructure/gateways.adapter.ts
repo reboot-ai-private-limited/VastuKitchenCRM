@@ -1,7 +1,7 @@
 import { WeeklyOffRulesModel } from './weeklyOffRules.schema.js';
 import type { IdentityPublicContract } from '@/modules/identity/identity.public.js';
 import type { SettingsPublicContract } from '@/modules/settings/settings.public.js';
-import type { HrSettingsPort, StaffDirectoryPort, StaffRecord } from '../domain/ports.js';
+import type { HrSettingsPort, PeopleNamesPort, StaffDirectoryPort, StaffRecord } from '../domain/ports.js';
 
 /** HR's only doors into the other modules: their public contracts. */
 
@@ -26,5 +26,14 @@ export class SettingsGateway implements HrSettingsPort {
 
   async saveRoleWeeklyOff(byRole: Record<string, string | null>): Promise<void> {
     await WeeklyOffRulesModel.updateOne({ key: 'roles' }, { $set: { byRole } }, { upsert: true });
+  }
+}
+
+export class IdentityPeopleNames implements PeopleNamesPort {
+  constructor(private readonly identity: IdentityPublicContract) {}
+
+  async names(ids: string[]): Promise<Map<string, string>> {
+    if (ids.length === 0) return new Map();
+    return new Map((await this.identity.getUserSummaries(ids)).map((u) => [u.id, u.name]));
   }
 }

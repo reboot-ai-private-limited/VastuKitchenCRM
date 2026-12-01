@@ -1,0 +1,240 @@
+import { describe, expect, it } from 'vitest';
+import type { HrPolicyType } from '@vastu/contracts';
+import { AppError } from '@/shared/errors/AppError.js';
+import { HR_POLICIES } from '../../domain/policy.registry.js';
+import type {
+  EmployeeProfile,
+  EmployeeProfileRepositoryPort,
+  HrAuditEntry,
+  HrAuditPort,
+  HrPolicyRepositoryPort,
+  PeopleNamesPort,
+  StaffDirectoryPort,
+  StaffRecord,
+  StoredPolicyVersion,
+} from '../../domain/ports.js';
+import type { BusinessClock } from '../services/clock.js';
+import {
+  DeleteHrPolicyVersionUseCase,
+  EmployeeProfileUseCases,
+  HrPolicyReader,
+  ListHrPoliciesUseCase,
+  probationEndFrom,
+  ResetHrPolicyUseCase,
+  SaveHrPolicyUseCase,
+} from './hrSettings.usecases.js';
+
+class FakePolicies implements HrPolicyRepositoryPort {
+  rows: StoredPolicyVersion[] = [];
+  private same = (a: StoredPolicyVersion, type: string, scope: StoredPolicyVersion['scope'], from: string) =>
+    a.type === type && a.scope.level === scope.level && a.scope.ref === scope.ref && a.effectiveFrom === from;
+  async list(type: HrPolicyType) {
+    return structuredClone(this.rows.filter((r) => r.type === type));
+  }
+  async listAll() {
+    return structuredClone(this.rows);
+  }
+  async upsert(v: StoredPolicyVersion) {
+    this.rows = this.rows.filter((r) => !this.same(r, v.type, v.scope, v.effectiveFrom));
+    this.rows.push(structuredClone(v));
+  }
+  async remove(type: HrPolicyType, scope: StoredPolicyVersion['scope'], from: string) {
+    const n = this.rows.length;
+    this.rows = this.rows.filter((r) => !this.same(r, type, scope, from));
+    return this.rows.length < n;
+  }
+}
+
+class FakeAudit implements HrAuditPort {
+  rows: HrAuditEntry[] = [];
+  async record(e: Omit<HrAuditEntry, 'id'>) {
+    this.rows.push({ ...e, id: String(this.rows.length + 1) });
+  }
+  async list() {
+    return [...this.rows].reverse();
+  }
+}
+
+class FakeProfiles implements EmployeeProfileRepositoryPort {
+  rows = new Map<string, EmployeeProfile>();
+  async find(userId: string) {
+    return structuredClone(this.rows.get(userId) ?? null);
+  }
+  async findByCode(code: string) {
+    return [...this.rows.values()].find((p) => p.employeeCode === code) ?? null;
+  }
+  async save(p: EmployeeProfile) {
+    this.rows.set(p.userId, structuredClone(p));
+  }
+}
+
+const people: PeopleNamesPort = { names: async (ids) => new Map(ids.map((id) => [id, `Name ${id}`])) };
+const clock = (today: string): BusinessClock => ({
+  now: () => new Date(`${today}T06:30:00Z`),
+  dateOf: () => today,
+  at: () => new Date(),
+});
+
+function setup(today = '2026-12-01') {
+  const repo = new FakePolicies();
+  const audit = new FakeAudit();
+  const c = clock(today);
+  const list = new ListHrPoliciesUseCase(repo, people, HR_POLICIES, c);
+  const save = new SaveHrPolicyUseCase(repo, audit, HR_POLICIES, c, list);
+  return {
+    repo,
+    audit,
+    list,
+    save,
+    reset: new ResetHrPolicyUseCase(save, HR_POLICIES, c),
+    del: new DeleteHrPolicyVersionUseCase(repo, audit, c, list),
+  };
+}
+
+const ORG = { level: 'ORG' as const, ref: null };
+const statutory = structuredClone(HR_POLICIES['statutory.in'].default);
+
+describe('HR policies', () => {
+  it('lists every type at its default before anything is saved', async () => {
+    const { list } = setup();
+    const all = await list.execute();
+    expect(all.map((p) => p.type)).toEqual(['statutory.in', 'probation', 'payCycle']);
+    expect(all.every((p) => p.isDefault && p.currentVersion === null && p.versions.length === 0)).toBe(true);
+  });
+
+  it('applies a change from its date, keeps who made it, and audits it', async () => {
+    const { save, list, audit } = setup('2026-12-01');
+    const next = { ...statutory, esi: { ...statutory.esi, wageCeiling: 25000 } };
+    const future = await save.execute('u1', 'statutory.in', { effectiveFrom: '2027-01-01', payload: next, scope: ORG, note: null });
+    expect(future.isDefault).toBe(true); // not in force yet
+    expect(future.versions).toHaveLength(1);
+
+    await save.execute('u1', 'statutory.in', { effectiveFrom: '2026-11-01', payload: next, scope: ORG, note: 'notified' });
+    const [p] = await list.execute('statutory.in');
+    expect(p!.isDefault).toBe(false);
+    expect((p!.current as typeof statutory).esi.wageCeiling).toBe(25000);
+    expect(p!.currentVersion!.changedByName).toBe('Name u1');
+    expect(audit.rows.map((r) => [r.entity, r.action, r.entityId])).toEqual([
+      ['policy:statutory.in', 'SET', 'ORG@2027-01-01'],
+      ['policy:statutory.in', 'SET', 'ORG@2026-11-01'],
+    ]);
+  });
+
+  it('rejects invalid payloads with the path and the extra rules', async () => {
+    const { save } = setup();
+    await expect(
+      save.execute('u1', 'probation', { effectiveFrom: '2026-12-01', payload: { months: -1 }, scope: ORG, note: null }),
+    ).rejects.toBeInstanceOf(AppError);
+    const badSlabs = structuredClone(statutory);
+    badSlabs.pt['DEFAULT']!.slabs[1]!.from = 16000;
+    await expect(
+      save.execute('u1', 'statutory.in', { effectiveFrom: '2026-12-01', payload: badSlabs, scope: ORG, note: null }),
+    ).rejects.toThrow('must start at ₹15000');
+  });
+
+  it('resets to the default from today without touching earlier versions', async () => {
+    const { save, reset } = setup('2026-12-01');
+    await save.execute('u1', 'payCycle', {
+      effectiveFrom: '2026-06-01',
+      payload: { prorationBasis: 'FIXED_30', payDay: 1 },
+      scope: ORG,
+      note: null,
+    });
+    const p = await reset.execute('u2', 'payCycle');
+    expect(p.isDefault).toBe(true);
+    expect(p.versions.map((v) => v.effectiveFrom)).toEqual(['2026-12-01', '2026-06-01']);
+  });
+
+  it('deletes one version, and 404s for one that does not exist', async () => {
+    const { save, del } = setup();
+    await save.execute('u1', 'payCycle', {
+      effectiveFrom: '2027-01-01',
+      payload: { prorationBasis: 'FIXED_26', payDay: 5 },
+      scope: ORG,
+      note: null,
+    });
+    expect((await del.execute('u1', 'payCycle', ORG, '2027-01-01')).versions).toHaveLength(0);
+    await expect(del.execute('u1', 'payCycle', ORG, '2027-01-01')).rejects.toThrow('no change');
+  });
+
+  it('resolves scoped versions for a person', async () => {
+    const { save, repo } = setup();
+    const reader = new HrPolicyReader(repo, HR_POLICIES);
+    const probation = (months: number) => ({ months, noticeDaysOnProbation: 15, noticeDaysConfirmed: 30 });
+    await save.execute('u1', 'probation', { effectiveFrom: '2026-01-01', payload: probation(3), scope: ORG, note: null });
+    await save.execute('u1', 'probation', {
+      effectiveFrom: '2026-01-01',
+      payload: probation(12),
+      scope: { level: 'EMPLOYMENT_TYPE', ref: 'CONTRACTUAL' },
+      note: null,
+    });
+    expect((await reader.on('probation', '2026-05-01', { employmentType: 'SALARIED' })).months).toBe(3);
+    expect((await reader.on('probation', '2026-05-01', { employmentType: 'CONTRACTUAL' })).months).toBe(12);
+    expect((await reader.on('probation', '2025-05-01')).months).toBe(6); // the default
+  });
+});
+
+describe('employee HR profile', () => {
+  const member: StaffRecord = {
+    id: 'u9',
+    name: 'Asha',
+    role: 'SALES',
+    designation: null,
+    attendanceType: 'GPS',
+    fixedSalary: 20000,
+    employmentType: 'SALARIED',
+    payBasis: null,
+    dailyRate: 0,
+    weeklyOff: null,
+    active: true,
+  };
+  const staff: StaffDirectoryPort = { all: async () => [member] };
+
+  function profiles() {
+    const { repo, audit } = setup();
+    const store = new FakeProfiles();
+    return { store, audit, uc: new EmployeeProfileUseCases(store, staff, people, new HrPolicyReader(repo, HR_POLICIES), audit, clock('2026-12-01')) };
+  }
+
+  it('fills probation end from the policy when a joining date is set', async () => {
+    const { uc } = profiles();
+    const p = await uc.update('admin', 'u9', { joiningDate: '2026-08-31', employeeCode: 'VK-001' });
+    expect(p.probationEndsOn).toBe('2027-02-27'); // 6 months on = 28 Feb (clamped), minus a day
+    expect(p.updatedByName).toBe('Name admin');
+  });
+
+  it('keeps a probation end that was given', async () => {
+    const { uc } = profiles();
+    const p = await uc.update('admin', 'u9', { joiningDate: '2026-01-10', probationEndsOn: '2026-03-31' });
+    expect(p.probationEndsOn).toBe('2026-03-31');
+  });
+
+  it('refuses a duplicate employee code and dates before joining', async () => {
+    const { uc, store } = profiles();
+    store.rows.set('other', { ...(await uc.get({ id: 'x', canViewAll: true }, 'u9')), userId: 'other', employeeCode: 'VK-001' } as never);
+    await expect(uc.update('admin', 'u9', { employeeCode: 'VK-001' })).rejects.toThrow('already used');
+    await expect(uc.update('admin', 'u9', { joiningDate: '2026-05-01', contractEndsOn: '2026-04-01' })).rejects.toThrow(
+      'cannot end before',
+    );
+  });
+
+  it('lets people read only their own profile unless they manage employees', async () => {
+    const { uc } = profiles();
+    await expect(uc.get({ id: 'someone', canViewAll: false }, 'u9')).rejects.toThrow();
+    await expect(uc.get({ id: 'u9', canViewAll: false }, 'u9')).resolves.toMatchObject({ userId: 'u9', status: 'ACTIVE' });
+  });
+
+  it('audits changes and masks account numbers', async () => {
+    const { uc, audit } = profiles();
+    await uc.update('admin', 'u9', { bankAccountNumber: '123456789012' });
+    const entry = audit.rows.at(-1)!;
+    expect(entry.entity).toBe('employeeProfile');
+    expect(entry.after).toMatchObject({ bankAccountNumber: '••••9012' });
+  });
+
+  it('works out probation ends across month lengths', () => {
+    expect(probationEndFrom('2026-01-15', 6)).toBe('2026-07-14');
+    expect(probationEndFrom('2026-01-31', 1)).toBe('2026-02-27');
+    expect(probationEndFrom('2026-11-01', 3)).toBe('2027-01-31');
+  });
+});

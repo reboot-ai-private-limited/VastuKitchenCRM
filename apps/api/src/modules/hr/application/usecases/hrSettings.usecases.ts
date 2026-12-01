@@ -1,0 +1,366 @@
+import {
+  HR_POLICY_PAYLOAD_SCHEMAS,
+  HR_POLICY_TYPES,
+  type EmployeeProfileDto,
+  type HrAuditEntryDto,
+  type HrPolicyDto,
+  type HrPolicyType,
+  type HrPolicyVersionDto,
+  type HrScopeDto,
+  type UpdateEmployeeProfileBodyDto,
+} from '@vastu/contracts';
+import { AppError } from '@/shared/errors/AppError.js';
+import { resolvePolicy, samePayload, type PolicyVersion } from '../../engine/index.js';
+import type { HrPolicyDefinition, HrPolicyRegistry } from '../../domain/policy.registry.js';
+import type {
+  EmployeeProfile,
+  EmployeeProfileRepositoryPort,
+  HrAuditPort,
+  HrPolicyRepositoryPort,
+  PeopleNamesPort,
+  StaffDirectoryPort,
+  StoredPolicyVersion,
+} from '../../domain/ports.js';
+import type { BusinessClock } from '../services/clock.js';
+
+/**
+ * HR Settings: dated, scoped policies (ADR-0013). A change starts on a date and never rewrites
+ * what came before; "reset to default" is itself a dated change back to the default.
+ */
+
+const scopeKey = (s: HrScopeDto): string => (s.ref === null ? s.level : `${s.level}:${s.ref}`);
+
+function definition(registry: HrPolicyRegistry, type: HrPolicyType): HrPolicyDefinition<HrPolicyType> {
+  return registry[type] as unknown as HrPolicyDefinition<HrPolicyType>;
+}
+
+/** Parses a payload with its type's schema and extra rules; throws a 400 naming what is wrong. */
+export function parsePolicyPayload(registry: HrPolicyRegistry, type: HrPolicyType, payload: unknown): unknown {
+  const parsed = HR_POLICY_PAYLOAD_SCHEMAS[type].safeParse(payload);
+  if (!parsed.success) {
+    throw AppError.badRequest(
+      'Some values are not valid.',
+      parsed.error.issues.map((i) => ({ path: ['payload', ...i.path], message: i.message })),
+    );
+  }
+  const wrong = definition(registry, type).check?.(parsed.data as never) ?? null;
+  if (wrong) throw AppError.badRequest(wrong, [{ path: ['payload'], message: wrong }]);
+  return parsed.data;
+}
+
+export class ListHrPoliciesUseCase {
+  constructor(
+    private readonly repo: HrPolicyRepositoryPort,
+    private readonly people: PeopleNamesPort,
+    private readonly registry: HrPolicyRegistry,
+    private readonly clock: BusinessClock,
+  ) {}
+
+  async execute(only?: HrPolicyType): Promise<HrPolicyDto[]> {
+    const all = await this.repo.listAll();
+    const names = await this.people.names([...new Set(all.map((v) => v.changedById).filter((x): x is string => !!x))]);
+    const today = this.clock.dateOf(this.clock.now());
+    const toDto = (v: StoredPolicyVersion): HrPolicyVersionDto => ({
+      scope: v.scope,
+      effectiveFrom: v.effectiveFrom,
+      payload: v.payload,
+      note: v.note,
+      changedById: v.changedById,
+      changedByName: v.changedById ? (names.get(v.changedById) ?? null) : null,
+      changedAt: v.changedAt.toISOString(),
+    });
+
+    return (only ? [only] : [...HR_POLICY_TYPES]).map((type) => {
+      const def = definition(this.registry, type);
+      const versions = all.filter((v) => v.type === type);
+      const org = versions.filter((v) => v.scope.level === 'ORG');
+      const resolved = resolvePolicy(org as PolicyVersion<unknown>[], def.default, today);
+      const current = resolved.version as StoredPolicyVersion | null;
+      return {
+        type,
+        label: def.label,
+        description: def.description,
+        highImpact: def.highImpact,
+        default: def.default,
+        current: resolved.payload,
+        isDefault: samePayload(resolved.payload, def.default),
+        currentVersion: current ? toDto(current) : null,
+        versions: [...versions]
+          .sort((a, b) => b.effectiveFrom.localeCompare(a.effectiveFrom) || scopeKey(a.scope).localeCompare(scopeKey(b.scope)))
+          .map(toDto),
+      };
+    });
+  }
+}
+
+export class SaveHrPolicyUseCase {
+  constructor(
+    private readonly repo: HrPolicyRepositoryPort,
+    private readonly audit: HrAuditPort,
+    private readonly registry: HrPolicyRegistry,
+    private readonly clock: BusinessClock,
+    private readonly list: ListHrPoliciesUseCase,
+  ) {}
+
+  async execute(
+    actorId: string,
+    type: HrPolicyType,
+    body: { effectiveFrom: string; payload: unknown; scope: HrScopeDto; note: string | null },
+    action: 'SET' | 'RESET' = 'SET',
+  ): Promise<HrPolicyDto> {
+    const payload = parsePolicyPayload(this.registry, type, body.payload);
+    const existing = (await this.repo.list(type)).find(
+      (v) => scopeKey(v.scope) === scopeKey(body.scope) && v.effectiveFrom === body.effectiveFrom,
+    );
+    const at = this.clock.now();
+    await this.repo.upsert({
+      type,
+      scope: body.scope,
+      effectiveFrom: body.effectiveFrom,
+      payload,
+      note: body.note,
+      changedById: actorId,
+      changedAt: at,
+    });
+    await this.audit.record({
+      at,
+      actorId,
+      entity: `policy:${type}`,
+      entityId: `${scopeKey(body.scope)}@${body.effectiveFrom}`,
+      action,
+      before: existing?.payload ?? null,
+      after: payload,
+      note: body.note,
+    });
+    return (await this.list.execute(type))[0]!;
+  }
+}
+
+export class ResetHrPolicyUseCase {
+  constructor(
+    private readonly save: SaveHrPolicyUseCase,
+    private readonly registry: HrPolicyRegistry,
+    private readonly clock: BusinessClock,
+  ) {}
+
+  /** Org-wide back to the default from today. Earlier dates keep what applied then. */
+  execute(actorId: string, type: HrPolicyType): Promise<HrPolicyDto> {
+    return this.save.execute(
+      actorId,
+      type,
+      {
+        effectiveFrom: this.clock.dateOf(this.clock.now()),
+        payload: definition(this.registry, type).default,
+        scope: { level: 'ORG', ref: null },
+        note: 'Reset to default',
+      },
+      'RESET',
+    );
+  }
+}
+
+export class DeleteHrPolicyVersionUseCase {
+  constructor(
+    private readonly repo: HrPolicyRepositoryPort,
+    private readonly audit: HrAuditPort,
+    private readonly clock: BusinessClock,
+    private readonly list: ListHrPoliciesUseCase,
+  ) {}
+
+  /** Removes one dated version (a mistake, or a planned change called off). */
+  async execute(actorId: string, type: HrPolicyType, scope: HrScopeDto, effectiveFrom: string): Promise<HrPolicyDto> {
+    const existing = (await this.repo.list(type)).find(
+      (v) => scopeKey(v.scope) === scopeKey(scope) && v.effectiveFrom === effectiveFrom,
+    );
+    if (!existing || !(await this.repo.remove(type, scope, effectiveFrom)))
+      throw AppError.notFound('There is no change starting on that date.');
+    await this.audit.record({
+      at: this.clock.now(),
+      actorId,
+      entity: `policy:${type}`,
+      entityId: `${scopeKey(scope)}@${effectiveFrom}`,
+      action: 'DELETE',
+      before: existing.payload,
+      after: null,
+      note: null,
+    });
+    return (await this.list.execute(type))[0]!;
+  }
+}
+
+/** A policy's payload for one person on one date, for other use cases (payroll, leave). */
+export class HrPolicyReader {
+  constructor(
+    private readonly repo: HrPolicyRepositoryPort,
+    private readonly registry: HrPolicyRegistry,
+  ) {}
+
+  async on<T extends HrPolicyType>(
+    type: T,
+    date: string,
+    who: { employeeId?: string; role?: string; designation?: string | null; employmentType?: string } = {},
+  ): Promise<HrPolicyDefinition<T>['default']> {
+    const versions = (await this.repo.list(type)) as PolicyVersion<unknown>[];
+    return resolvePolicy(versions, this.registry[type].default as unknown, date, who).payload as HrPolicyDefinition<T>['default'];
+  }
+}
+
+// ---- employee HR profile ----
+
+const EMPTY_PROFILE = (userId: string): EmployeeProfile => ({
+  userId,
+  employeeCode: null,
+  joiningDate: null,
+  probationEndsOn: null,
+  confirmedOn: null,
+  contractEndsOn: null,
+  workState: null,
+  gender: null,
+  dateOfBirth: null,
+  pan: null,
+  uan: null,
+  esiNumber: null,
+  bankAccountName: null,
+  bankAccountNumber: null,
+  bankIfsc: null,
+  status: 'ACTIVE',
+  updatedById: null,
+  updatedAt: null,
+});
+
+function addMonths(ymd: string, months: number): string {
+  const [y, m, d] = ymd.split('-').map(Number) as [number, number, number];
+  const target = new Date(Date.UTC(y, m - 1 + months, 1));
+  const lastDay = new Date(Date.UTC(target.getUTCFullYear(), target.getUTCMonth() + 1, 0)).getUTCDate();
+  target.setUTCDate(Math.min(d, lastDay));
+  // Probation of N months ends the day before the same date N months on.
+  target.setUTCDate(target.getUTCDate() - 1);
+  return target.toISOString().slice(0, 10);
+}
+
+export class EmployeeProfileUseCases {
+  constructor(
+    private readonly profiles: EmployeeProfileRepositoryPort,
+    private readonly staff: StaffDirectoryPort,
+    private readonly people: PeopleNamesPort,
+    private readonly policies: HrPolicyReader,
+    private readonly audit: HrAuditPort,
+    private readonly clock: BusinessClock,
+  ) {}
+
+  private async member(userId: string) {
+    const m = (await this.staff.all()).find((s) => s.id === userId);
+    if (!m) throw AppError.notFound('No such staff member.');
+    return m;
+  }
+
+  private async toDto(p: EmployeeProfile, employmentType: EmployeeProfileDto['employmentType']): Promise<EmployeeProfileDto> {
+    const names = p.updatedById ? await this.people.names([p.updatedById]) : new Map<string, string>();
+    const { updatedById, updatedAt, ...rest } = p;
+    return {
+      ...rest,
+      employmentType,
+      updatedAt: updatedAt ? updatedAt.toISOString() : null,
+      updatedByName: updatedById ? (names.get(updatedById) ?? null) : null,
+    };
+  }
+
+  async get(viewer: { id: string; canViewAll: boolean }, userId: string): Promise<EmployeeProfileDto> {
+    if (!viewer.canViewAll && viewer.id !== userId) throw AppError.forbidden();
+    const m = await this.member(userId);
+    return this.toDto((await this.profiles.find(userId)) ?? EMPTY_PROFILE(userId), m.employmentType);
+  }
+
+  async update(actorId: string, userId: string, body: UpdateEmployeeProfileBodyDto): Promise<EmployeeProfileDto> {
+    const m = await this.member(userId);
+    const before = (await this.profiles.find(userId)) ?? EMPTY_PROFILE(userId);
+    const next: EmployeeProfile = { ...before };
+    for (const [k, v] of Object.entries(body)) if (v !== undefined) (next as unknown as Record<string, unknown>)[k] = v;
+
+    if (next.employeeCode) {
+      const clash = await this.profiles.findByCode(next.employeeCode);
+      if (clash && clash.userId !== userId) throw AppError.conflict(`Employee code ${next.employeeCode} is already used.`);
+    }
+    // A joining date sets the probation end from the policy, unless one was given or already set.
+    if (next.joiningDate && body.probationEndsOn === undefined && !before.probationEndsOn && !next.confirmedOn) {
+      const policy = await this.policies.on('probation', next.joiningDate, {
+        employeeId: userId,
+        role: m.role,
+        designation: m.designation,
+        employmentType: m.employmentType,
+      });
+      next.probationEndsOn = policy.months > 0 ? addMonths(next.joiningDate, policy.months) : null;
+    }
+    if (next.probationEndsOn && next.joiningDate && next.probationEndsOn < next.joiningDate)
+      throw AppError.badRequest('Probation cannot end before the joining date.', [
+        { path: ['probationEndsOn'], message: 'Before the joining date' },
+      ]);
+    if (next.contractEndsOn && next.joiningDate && next.contractEndsOn < next.joiningDate)
+      throw AppError.badRequest('The contract cannot end before the joining date.', [
+        { path: ['contractEndsOn'], message: 'Before the joining date' },
+      ]);
+
+    const at = this.clock.now();
+    next.updatedById = actorId;
+    next.updatedAt = at;
+    await this.profiles.save(next);
+
+    const changed = Object.fromEntries(
+      Object.keys(body).filter((k) => (before as unknown as Record<string, unknown>)[k] !== (next as unknown as Record<string, unknown>)[k])
+        .map((k) => [k, true]),
+    );
+    if (Object.keys(changed).length || next.probationEndsOn !== before.probationEndsOn) {
+      const pick = (p: EmployeeProfile) =>
+        Object.fromEntries(
+          [...Object.keys(changed), 'probationEndsOn'].map((k) => [k, maskSensitive(k, (p as unknown as Record<string, unknown>)[k])]),
+        );
+      await this.audit.record({
+        at,
+        actorId,
+        entity: 'employeeProfile',
+        entityId: userId,
+        action: 'UPDATE',
+        before: pick(before),
+        after: pick(next),
+        note: null,
+      });
+    }
+    return this.toDto(next, m.employmentType);
+  }
+}
+
+/** The audit keeps that a bank account or PAN changed, not the full number. */
+function maskSensitive(key: string, value: unknown): unknown {
+  if (typeof value !== 'string') return value;
+  if (key === 'bankAccountNumber' || key === 'pan' || key === 'uan' || key === 'esiNumber')
+    return value.length > 4 ? `••••${value.slice(-4)}` : value;
+  return value;
+}
+
+export { addMonths as probationEndFrom };
+
+// ---- audit ----
+
+export class ListHrAuditUseCase {
+  constructor(
+    private readonly audit: HrAuditPort,
+    private readonly people: PeopleNamesPort,
+  ) {}
+
+  async execute(filter: { entity?: string | undefined; entityId?: string | undefined; limit: number }): Promise<HrAuditEntryDto[]> {
+    const rows = await this.audit.list(filter);
+    const names = await this.people.names([...new Set(rows.map((r) => r.actorId).filter((x): x is string => !!x))]);
+    return rows.map((r) => ({
+      id: r.id,
+      at: r.at.toISOString(),
+      actorId: r.actorId,
+      actorName: r.actorId ? (names.get(r.actorId) ?? null) : null,
+      entity: r.entity,
+      entityId: r.entityId,
+      action: r.action,
+      before: r.before,
+      after: r.after,
+      note: r.note,
+    }));
+  }
+}

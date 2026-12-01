@@ -1,0 +1,85 @@
+import type {
+  HrPolicyDto,
+  HrPolicyVersionDto,
+  IndiaStatutoryDto,
+  PayCyclePolicyDto,
+  ProbationPolicyDto,
+} from '@vastu/contracts';
+import { formatINR } from './format';
+
+/** Pure helpers for the HR Settings screen (tested in hr-settings.test.ts). */
+
+const pct = (rate: number): string => `${+(rate * 100).toFixed(4)}%`;
+
+export const PRORATION_LABEL: Record<PayCyclePolicyDto['prorationBasis'], string> = {
+  CALENDAR_DAYS: 'Days in the month',
+  WORKING_DAYS: 'Working days (without weekly offs)',
+  FIXED_30: 'Always 30 days',
+  FIXED_26: 'Always 26 days',
+};
+
+const ordinal = (n: number): string => {
+  const s = ['th', 'st', 'nd', 'rd'];
+  const v = n % 100;
+  return `${n}${s[(v - 20) % 10] ?? s[v] ?? s[0]}`;
+};
+
+export function describePtSlabs(slabs: IndiaStatutoryDto['pt'][string]['slabs']): string {
+  if (slabs.length === 0) return 'none';
+  return slabs
+    .map((s) => `${formatINR(s.from)}${s.to === null ? ' and above' : `–${formatINR(s.to)}`}: ${formatINR(s.amount)}`)
+    .join(' · ');
+}
+
+/** One line in plain words for any policy payload. */
+export function describePolicy(type: HrPolicyDto['type'], payload: unknown): string {
+  switch (type) {
+    case 'statutory.in': {
+      const p = payload as IndiaStatutoryDto;
+      const states = Object.keys(p.pt).filter((k) => k !== 'DEFAULT');
+      return [
+        `EPF ${pct(p.epf.employeeRate)} + ${pct(p.epf.employerRate)} on up to ${formatINR(p.epf.wageCeiling)}${p.epf.capAtCeiling ? '' : ' (not capped)'}`,
+        `ESI ${pct(p.esi.employeeRate)} + ${pct(p.esi.employerRate)} up to ${formatINR(p.esi.wageCeiling)} gross`,
+        `PT ${describePtSlabs(p.pt['DEFAULT']?.slabs ?? [])}${states.length ? ` (+ ${states.join(', ')})` : ''}`,
+      ].join(' · ');
+    }
+    case 'probation': {
+      const p = payload as ProbationPolicyDto;
+      return `${p.months === 0 ? 'No probation' : `${p.months} month${p.months === 1 ? '' : 's'} probation`} · notice ${p.noticeDaysOnProbation} days on probation, ${p.noticeDaysConfirmed} after`;
+    }
+    case 'payCycle': {
+      const p = payload as PayCyclePolicyDto;
+      return `A day's pay: ${PRORATION_LABEL[p.prorationBasis].toLowerCase()} · paid on the ${ordinal(p.payDay)}`;
+    }
+  }
+}
+
+export const scopeLabel = (v: HrPolicyVersionDto): string =>
+  v.scope.level === 'ORG' ? 'Everyone' : `${v.scope.level.toLowerCase().replace('_', ' ')}: ${v.scope.ref}`;
+
+/** Org-wide versions only, oldest first, for the "Always … / From …" timeline. */
+export const orgTimeline = (p: HrPolicyDto): HrPolicyVersionDto[] =>
+  p.versions.filter((v) => v.scope.level === 'ORG').sort((a, b) => a.effectiveFrom.localeCompare(b.effectiveFrom));
+
+/** Checks PT slabs as the API will, so the form can say what is wrong before saving. */
+export function ptSlabProblem(slabs: IndiaStatutoryDto['pt'][string]['slabs']): string | null {
+  for (let i = 0; i < slabs.length; i++) {
+    const s = slabs[i]!;
+    if (![s.from, s.amount].every(Number.isFinite) || (s.to !== null && !Number.isFinite(s.to)))
+      return `Slab ${i + 1}: fill in every amount`;
+    if (s.to !== null && s.to < s.from) return `Slab ${i + 1}: "to" is below "from"`;
+    if (i < slabs.length - 1) {
+      if (s.to === null) return `Slab ${i + 1}: only the last slab can be "and above"`;
+      if (slabs[i + 1]!.from !== s.to + 1) return `Slab ${i + 2} must start at ${formatINR(s.to + 1)}`;
+    }
+  }
+  return null;
+}
+
+/** A new slab after the last one: starts right after it. */
+export function nextSlab(slabs: IndiaStatutoryDto['pt'][string]['slabs']): IndiaStatutoryDto['pt'][string]['slabs'] {
+  const last = slabs.at(-1);
+  if (!last) return [{ from: 0, to: null, amount: 0 }];
+  const closed = { ...last, to: last.to ?? last.from + 4999 };
+  return [...slabs.slice(0, -1), closed, { from: closed.to + 1, to: null, amount: last.amount }];
+}

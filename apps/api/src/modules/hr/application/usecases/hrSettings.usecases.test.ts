@@ -199,7 +199,7 @@ describe('employee HR profile', () => {
   it('fills probation end from the policy when a joining date is set', async () => {
     const { uc } = profiles();
     const p = await uc.update('admin', 'u9', { joiningDate: '2026-08-31', employeeCode: 'VK-001' });
-    expect(p.probationEndsOn).toBe('2027-02-27'); // 6 months on = 28 Feb (clamped), minus a day
+    expect(p.probationEndsOn).toBe('2027-02-28'); // no 31 Feb: the anniversary is 1 Mar
     expect(p.updatedByName).toBe('Name admin');
   });
 
@@ -234,7 +234,8 @@ describe('employee HR profile', () => {
 
   it('works out probation ends across month lengths', () => {
     expect(probationEndFrom('2026-01-15', 6)).toBe('2026-07-14');
-    expect(probationEndFrom('2026-01-31', 1)).toBe('2026-02-27');
+    expect(probationEndFrom('2026-01-31', 1)).toBe('2026-02-28');
+    expect(probationEndFrom('2026-03-01', 6)).toBe('2026-08-31');
     expect(probationEndFrom('2026-11-01', 3)).toBe('2027-01-31');
   });
 });

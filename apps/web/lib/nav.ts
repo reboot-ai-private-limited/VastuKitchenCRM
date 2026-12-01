@@ -13,6 +13,7 @@ import {
   Settings,
   Users,
   Wallet,
+  SlidersHorizontal,
   type LucideIcon,
 } from 'lucide-react';
 import type { PermissionRow, RoleName, Section } from '@vastu/contracts';
@@ -137,6 +138,13 @@ export const NAV: readonly NavItem[] = [
     group: 'HR',
   },
   { href: '/salary', label: 'Salary', icon: Wallet, roles: ['ADMIN', 'HR'], group: 'HR' },
+  {
+    href: '/hr-settings',
+    label: 'HR settings',
+    icon: SlidersHorizontal,
+    roles: ['ADMIN', 'HR'],
+    group: 'HR',
+  },
   { href: '/settings', label: 'Settings', icon: Settings, roles: ['ADMIN'], group: 'Admin' },
 ];
 
@@ -155,6 +163,7 @@ const SECTION_OF: Record<string, Section> = {
   '/attendance': 'attendance',
   '/employees': 'employees',
   '/salary': 'salary',
+  '/hr-settings': 'hrSettings',
   '/settings': 'settings',
 };
 

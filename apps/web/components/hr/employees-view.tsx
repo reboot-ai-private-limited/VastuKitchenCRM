@@ -46,11 +46,12 @@ import { formatPhone } from '@/lib/leads';
 import { cn } from '@/lib/utils';
 import { DeactivateDialog, PasswordDialog, TargetDialog } from './employee-dialogs';
 import { EmployeeSheet } from './employee-sheet';
+import { EmployeeHrProfileSheet } from './employee-hr-profile-sheet';
 
 const ALL = '__all__';
 
 type Dialog =
-  { kind: 'edit' | 'password' | 'deactivate' | 'target'; user: UserDto } | { kind: 'add' } | null;
+  { kind: 'edit' | 'password' | 'deactivate' | 'target' | 'profile'; user: UserDto } | { kind: 'add' } | null;
 
 export function EmployeesView() {
   const router = useRouter();
@@ -263,6 +264,9 @@ export function EmployeesView() {
       {dialog?.kind === 'target' && (
         <TargetDialog user={dialog.user} initialMonth={month} onClose={() => setDialog(null)} />
       )}
+      {dialog?.kind === 'profile' && (
+        <EmployeeHrProfileSheet key={dialog.user.id} user={dialog.user} onClose={() => setDialog(null)} />
+      )}
       {dialog?.kind === 'password' && (
         <PasswordDialog user={dialog.user} onClose={() => setDialog(null)} />
       )}
@@ -287,7 +291,7 @@ function EmployeeRow({
   /** This month's target in rupees; null when none has been set. */
   target: number | null;
   onTarget: () => void;
-  onAction: (kind: 'edit' | 'password' | 'deactivate') => void;
+  onAction: (kind: 'edit' | 'password' | 'deactivate' | 'profile') => void;
 }) {
   const update = useUpdateEmployee(u.id);
   // You can't switch yourself off, and HR can't touch Admin or HR accounts.
@@ -296,6 +300,7 @@ function EmployeeRow({
     ...(canManage
       ? [
           { label: 'Edit', onClick: () => onAction('edit') },
+          { label: 'HR profile', onClick: () => onAction('profile') },
           { label: u.canLogin ? 'Password' : 'Create login', onClick: () => onAction('password') },
         ]
       : []),

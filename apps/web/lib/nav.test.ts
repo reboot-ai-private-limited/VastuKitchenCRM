@@ -21,12 +21,13 @@ describe('navigation per role (docs/05-design/layout-and-navigation.md)', () => 
       'Attendance',
       'Employees',
       'Salary',
+      'HR settings',
       'Settings',
     ]);
   });
 
-  it('HR sees the dashboard (attendance view), attendance, employees and salary only', () => {
-    expect(labels('HR')).toEqual(['Dashboard', 'Attendance', 'Employees', 'Salary']);
+  it('HR sees the dashboard (attendance view), attendance, employees, salary and HR settings only', () => {
+    expect(labels('HR')).toEqual(['Dashboard', 'Attendance', 'Employees', 'Salary', 'HR settings']);
   });
 
   it('Sales, Office, Designer, Technician', () => {

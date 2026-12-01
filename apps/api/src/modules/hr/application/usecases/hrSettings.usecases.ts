@@ -228,13 +228,16 @@ const EMPTY_PROFILE = (userId: string): EmployeeProfile => ({
   updatedAt: null,
 });
 
+/**
+ * Probation of N months ends the day before the same date N months on: 15 Jan + 6 → 14 Jul.
+ * When that month is too short (31 Aug + 6 → no 31 Feb) the anniversary is the 1st of the next
+ * month, so probation ends on the last day of the short month (28 Feb).
+ */
 function addMonths(ymd: string, months: number): string {
   const [y, m, d] = ymd.split('-').map(Number) as [number, number, number];
   const target = new Date(Date.UTC(y, m - 1 + months, 1));
   const lastDay = new Date(Date.UTC(target.getUTCFullYear(), target.getUTCMonth() + 1, 0)).getUTCDate();
-  target.setUTCDate(Math.min(d, lastDay));
-  // Probation of N months ends the day before the same date N months on.
-  target.setUTCDate(target.getUTCDate() - 1);
+  target.setUTCDate(d > lastDay ? lastDay : d - 1);
   return target.toISOString().slice(0, 10);
 }
 

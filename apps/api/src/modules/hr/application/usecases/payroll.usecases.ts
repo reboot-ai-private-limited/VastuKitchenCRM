@@ -551,6 +551,7 @@ export class PayrollUseCases implements PayrollLockPort {
     // The last month was already paid in a regular run: only the settlement items remain.
     if (paidRegular) {
       slip.lines = slip.lines.map((l) => ({ ...l, amount: 0, explain: `Paid in the ${month} payroll` }));
+      slip.factorExplain = `Salary for ${month} was paid in the regular payroll`;
       notes.push(`Salary for ${month} was already paid in the regular payroll; only the settlement items are here.`);
     }
 

@@ -49,11 +49,12 @@ import { DeactivateDialog, PasswordDialog, TargetDialog } from './employee-dialo
 import { EmployeeSheet } from './employee-sheet';
 import { EmployeeHrProfileSheet } from './employee-hr-profile-sheet';
 import { EmployeeSalarySheet } from './salary/employee-salary-sheet';
+import { LifecycleAlerts, LifecycleSheet } from './lifecycle/lifecycle';
 
 const ALL = '__all__';
 
 type Dialog =
-  { kind: 'edit' | 'password' | 'deactivate' | 'target' | 'profile' | 'salary'; user: UserDto } | { kind: 'add' } | null;
+  { kind: 'edit' | 'password' | 'deactivate' | 'target' | 'profile' | 'salary' | 'employment'; user: UserDto } | { kind: 'add' } | null;
 
 export function EmployeesView() {
   const router = useRouter();
@@ -62,6 +63,8 @@ export function EmployeesView() {
   const perms = useMyPermissions();
   const canSeeSalary = me?.role === 'ADMIN' || (perms.data?.salary.level !== 'NONE' && perms.data?.salary.scope === 'ALL');
   const canEditSalary = me?.role === 'ADMIN' || perms.data?.salary.level === 'EDIT';
+  const canEditEmployees = me?.role === 'ADMIN' || perms.data?.employees.level === 'EDIT';
+  const [employment, setEmployment] = useState<{ userId: string; name: string } | null>(null);
   const filters = useMemo(() => parseEmployeeFilters(params), [params]);
   const [dialog, setDialog] = useState<Dialog>(null);
 
@@ -113,6 +116,7 @@ export function EmployeesView() {
           </>
         }
       />
+      <LifecycleAlerts onOpen={setEmployment} />
 
       <div className="flex flex-wrap items-center gap-2">
         <div className="relative min-w-52 flex-1 sm:max-w-xs">
@@ -220,7 +224,7 @@ export function EmployeesView() {
                     canSalary={canSeeSalary}
                     target={targetOf(u.id)?.amount ?? null}
                     onTarget={() => setDialog({ kind: 'target', user: u })}
-                    onAction={(kind) => setDialog({ kind, user: u })}
+                    onAction={(kind) => (kind === 'employment' ? setEmployment({ userId: u.id, name: u.name }) : setDialog({ kind, user: u }))}
                   />
                 ))}
               </TableBody>
@@ -270,6 +274,15 @@ export function EmployeesView() {
       {dialog?.kind === 'target' && (
         <TargetDialog user={dialog.user} initialMonth={month} onClose={() => setDialog(null)} />
       )}
+      {employment && (
+        <LifecycleSheet
+          key={employment.userId}
+          person={employment}
+          canEdit={canEditEmployees}
+          canSettle={canEditSalary}
+          onClose={() => setEmployment(null)}
+        />
+      )}
       {dialog?.kind === 'salary' && (
         <EmployeeSalarySheet key={dialog.user.id} user={dialog.user} canEdit={canEditSalary} onClose={() => setDialog(null)} />
       )}
@@ -301,7 +314,7 @@ function EmployeeRow({
   /** This month's target in rupees; null when none has been set. */
   target: number | null;
   onTarget: () => void;
-  onAction: (kind: 'edit' | 'password' | 'deactivate' | 'profile' | 'salary') => void;
+  onAction: (kind: 'edit' | 'password' | 'deactivate' | 'profile' | 'salary' | 'employment') => void;
   canSalary: boolean;
 }) {
   const update = useUpdateEmployee(u.id);
@@ -312,6 +325,7 @@ function EmployeeRow({
       ? [
           { label: 'Edit', onClick: () => onAction('edit') },
           { label: 'HR profile', onClick: () => onAction('profile') },
+          { label: 'Employment', onClick: () => onAction('employment') },
           { label: u.canLogin ? 'Password' : 'Create login', onClick: () => onAction('password') },
         ]
       : []),

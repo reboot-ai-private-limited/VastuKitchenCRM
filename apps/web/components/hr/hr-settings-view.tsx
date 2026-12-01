@@ -456,6 +456,20 @@ function StatutoryEditor({ value: v, onChange }: { value: IndiaStatutoryDto; onC
       </fieldset>
 
       <fieldset className="space-y-3">
+        <legend className="text-sm font-semibold">Gratuity</legend>
+        <div className="max-w-xs">
+          <NumberField
+            id="gratuity-cap"
+            label="Most paid to one person"
+            prefix="₹"
+            value={v.gratuityCap ?? 2000000}
+            onChange={(x) => set((d) => void (d.gratuityCap = num(x)))}
+          />
+        </div>
+        <p className="text-muted-foreground text-xs">15 days&apos; wages (Basic + DA ÷ 26) per year of service, after 5 years; paid in the final settlement.</p>
+      </fieldset>
+
+      <fieldset className="space-y-3">
         <legend className="text-sm font-semibold">Code on Wages</legend>
         <div className="max-w-xs">
           <NumberField

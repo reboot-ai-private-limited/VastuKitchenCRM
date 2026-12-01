@@ -61,6 +61,7 @@ export function LeaveTypesPanel({ canEdit }: { canEdit: boolean }) {
                 <p className="text-muted-foreground text-xs">
                   {describeLeaveType(t)}
                   {!t.usableOnProbation && ' · after probation'}
+                  {t.encashOnExit && ' · paid out on leaving'}
                   {t.countOffDays && ' · counts weekly offs inside'}
                   {t.employmentTypes.length > 0 && ` · ${t.employmentTypes.map((e) => e.toLowerCase()).join(', ')} only`}
                 </p>
@@ -88,6 +89,7 @@ const BLANK: LeaveTypeBodyDto = {
   proRataOnJoin: true,
   carryForwardMax: 0,
   encashUnused: false,
+  encashOnExit: false,
   halfDayAllowed: true,
   countOffDays: false,
   usableOnProbation: true,
@@ -122,7 +124,7 @@ function LeaveTypeDialog({ type, onClose }: { type: LeaveTypeDto | null; onClose
     );
   }
 
-  const sw = (k: 'paid' | 'proRataOnJoin' | 'encashUnused' | 'halfDayAllowed' | 'countOffDays' | 'usableOnProbation' | 'allowNegative' | 'active', label: string) => (
+  const sw = (k: 'paid' | 'proRataOnJoin' | 'encashUnused' | 'encashOnExit' | 'halfDayAllowed' | 'countOffDays' | 'usableOnProbation' | 'allowNegative' | 'active', label: string) => (
     <label className="flex items-center gap-2 text-sm">
       <Switch checked={!!f[k]} onCheckedChange={(c) => set(k, c)} /> {label}
     </label>
@@ -177,6 +179,7 @@ function LeaveTypeDialog({ type, onClose }: { type: LeaveTypeDto | null; onClose
             {sw('paid', 'Paid')}
             {f.accrual !== 'NONE' && sw('proRataOnJoin', 'Pro-rata in the joining period')}
             {f.accrual !== 'NONE' && carry !== '' && sw('encashUnused', 'Pay out what does not carry over')}
+            {f.accrual !== 'NONE' && sw('encashOnExit', 'Pay out what is left when someone leaves')}
             {sw('halfDayAllowed', 'Half days allowed')}
             {sw('countOffDays', 'Weekly offs and holidays inside count')}
             {sw('usableOnProbation', 'Usable on probation')}

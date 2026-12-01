@@ -45,8 +45,8 @@ const runSchema = new Schema<PayrollRunDoc>(
   { collection: 'hr_payroll_runs', minimize: false },
 );
 // One regular run a month; one settlement per person.
-runSchema.index({ tenantId: 1, month: 1 }, { unique: true, partialFilterExpression: { kind: 'REGULAR' } });
-runSchema.index({ tenantId: 1, subjectUserId: 1 }, { unique: true, partialFilterExpression: { kind: 'SETTLEMENT' } });
+runSchema.index({ tenantId: 1, month: 1 }, { name: 'regular_run_per_month', unique: true, partialFilterExpression: { kind: 'REGULAR' } });
+runSchema.index({ tenantId: 1, subjectUserId: 1 }, { name: 'settlement_per_person', unique: true, partialFilterExpression: { kind: 'SETTLEMENT' } });
 export const PayrollRunModel: Model<PayrollRunDoc> =
   (mongoose.models['HrPayrollRun'] as Model<PayrollRunDoc>) ?? mongoose.model<PayrollRunDoc>('HrPayrollRun', runSchema);
 

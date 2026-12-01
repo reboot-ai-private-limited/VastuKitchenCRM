@@ -66,7 +66,7 @@ function RunList({ canEdit }: { canEdit: boolean }) {
   const create = useCreatePayrollRun();
   const [month, setMonth] = useState(shiftMonth(currentMonth(), -1));
   const months = Array.from({ length: 13 }, (_, i) => shiftMonth(currentMonth(), -i));
-  const taken = new Set((q.data ?? []).map((r) => r.month));
+  const taken = new Set((q.data ?? []).filter((r) => r.kind === 'REGULAR').map((r) => r.month));
 
   return (
     <PageBody>
@@ -128,6 +128,7 @@ function RunList({ canEdit }: { canEdit: boolean }) {
                     <Link href={`/salary?run=${r.id}`} className="font-medium hover:underline">
                       {monthLabel(r.month)}
                     </Link>
+                    {r.kind === 'SETTLEMENT' && <span className="text-muted-foreground block text-xs">Final settlement · {r.subject?.name}</span>}
                   </TableCell>
                   <TableCell>
                     <Badge variant={STATUS[r.status].variant}>{STATUS[r.status].label}</Badge>
@@ -169,7 +170,7 @@ function RunDetail({ id, canEdit, isAdmin }: { id: string; canEdit: boolean; isA
         </Link>
         <PageHeader
           className="mt-1"
-          title={`Payroll · ${monthLabel(r.month)}`}
+          title={r.kind === 'SETTLEMENT' ? `Final settlement · ${r.subject?.name ?? ''}` : `Payroll · ${monthLabel(r.month)}`}
           description={
             r.status === 'DRAFT'
               ? 'Draft: check the payslips, add one-time amounts, then finalize. Staff see nothing until then.'
@@ -216,7 +217,7 @@ function RunDetail({ id, canEdit, isAdmin }: { id: string; canEdit: boolean; isA
                   <Wallet /> Mark paid
                 </Button>
               )}
-              {isAdmin && r.status === 'FINALIZED' && (
+              {isAdmin && r.status === 'FINALIZED' && r.kind === 'REGULAR' && (
                 <Button variant="ghost" onClick={() => setDialog('reopen')}>
                   <RotateCcw /> Reopen
                 </Button>

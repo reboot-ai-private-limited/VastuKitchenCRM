@@ -9,6 +9,7 @@ import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { loginBodySchema, otpRequestBodySchema, otpVerifyBodySchema } from '@vastu/contracts';
 import { Button } from '@/components/ui/button';
+import { PasswordInput } from '@/components/ui/password-input';
 import { PhoneField } from '@/components/ui/phone-field';
 import { PressableScale } from '@/components/ui/pressable-scale';
 import { Reveal } from '@/components/ui/reveal';
@@ -204,15 +205,14 @@ export function LoginScreen() {
           <Animated.View key="password" entering={FadeIn.duration(200)} style={{ gap: space[4] }}>
             <PhoneField value={phone} onChangeText={setPhone} accessibilityLabel="Mobile number" />
             <View style={styles.inputRow}>
-              <TextInput
+              <PasswordInput
                 value={password}
                 onChangeText={setPassword}
                 placeholder="Password"
-                placeholderTextColor={colors.placeholder}
-                secureTextEntry
                 textContentType="password"
                 returnKeyType="go"
                 onSubmitEditing={() => void signInWithPassword()}
+                containerStyle={{ flex: 1 }}
                 style={styles.input}
               />
             </View>

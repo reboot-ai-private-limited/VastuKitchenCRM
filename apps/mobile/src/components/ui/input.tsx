@@ -1,4 +1,5 @@
 import { StyleSheet, TextInput, View, type TextInputProps } from 'react-native';
+import { PasswordInput } from '@/components/ui/password-input';
 import { Text } from '@/components/ui/text';
 import { colors, font, radius, space } from '@/constants/theme';
 
@@ -6,7 +7,9 @@ type Props = TextInputProps & {
   label?: string;
 };
 
-export function Input({ label, multiline, style, ...rest }: Props) {
+export function Input({ label, multiline, style, secureTextEntry, ...rest }: Props) {
+  // Password fields get the show/hide toggle.
+  const Field = secureTextEntry ? PasswordInput : TextInput;
   return (
     <View style={styles.wrap}>
       {label ? (
@@ -14,7 +17,7 @@ export function Input({ label, multiline, style, ...rest }: Props) {
           {label}
         </Text>
       ) : null}
-      <TextInput
+      <Field
         placeholderTextColor={colors.placeholder}
         multiline={multiline}
         textAlignVertical={multiline ? 'top' : 'center'}

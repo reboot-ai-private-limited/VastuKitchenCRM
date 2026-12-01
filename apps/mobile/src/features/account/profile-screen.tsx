@@ -1,6 +1,6 @@
 import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { useState } from 'react';
-import { Alert, Linking, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { Alert, Linking, ScrollView, StyleSheet, View } from 'react-native';
 import { Stack } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { changePasswordBodySchema } from '@vastu/contracts';
@@ -9,6 +9,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { ListRow } from '@/components/ui/list-row';
+import { PasswordInput } from '@/components/ui/password-input';
 import { Reveal } from '@/components/ui/reveal';
 import { Text } from '@/components/ui/text';
 import { isStaffRole, ROLE_LABEL } from '@/constants/roles';
@@ -142,31 +143,22 @@ export function ProfileScreen() {
                 />
                 {showPwForm ? (
                   <View style={{ gap: space[3], paddingTop: space[1] }}>
-                    <TextInput
+                    <PasswordInput
                       value={currentPassword}
                       onChangeText={setCurrentPassword}
                       placeholder="Current password"
-                      placeholderTextColor={colors.placeholder}
-                      secureTextEntry
-                      autoCapitalize="none"
                       style={styles.input}
                     />
-                    <TextInput
+                    <PasswordInput
                       value={newPassword}
                       onChangeText={setNewPassword}
                       placeholder="New password (min 8 characters)"
-                      placeholderTextColor={colors.placeholder}
-                      secureTextEntry
-                      autoCapitalize="none"
                       style={styles.input}
                     />
-                    <TextInput
+                    <PasswordInput
                       value={confirmPassword}
                       onChangeText={setConfirmPassword}
                       placeholder="Confirm new password"
-                      placeholderTextColor={colors.placeholder}
-                      secureTextEntry
-                      autoCapitalize="none"
                       style={styles.input}
                     />
                     {pwError ? (

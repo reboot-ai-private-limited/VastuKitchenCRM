@@ -124,7 +124,7 @@ export function ProjectDetail({ id }: { id: string }) {
   // Chat is what opens by default.
   const tab: WorkspaceSection = allowed.find((t) => t === wanted) ?? 'feed';
   const setTab = (t: string) =>
-    setParams({ tab: t === 'feed' ? null : t, todo: null, complaint: null });
+    setParams({ tab: t === 'feed' ? null : t, todo: null, complaint: null, stage: null });
   const raisable = canRaiseComplaint(user?.role) && !can.summaryOnly;
   const closed = p.stage === 'CLOSED';
 

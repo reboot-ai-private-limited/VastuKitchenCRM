@@ -162,12 +162,17 @@ export interface EmployeeProfile {
   bankAccountNumber: string | null;
   bankIfsc: string | null;
   status: 'ACTIVE' | 'NOTICE' | 'EXITED';
+  resignedOn: string | null;
+  lastWorkingDay: string | null;
+  exitReason: string | null;
+  noticeWaived: boolean;
   updatedById: string | null;
   updatedAt: Date | null;
 }
 
 export interface EmployeeProfileRepositoryPort {
   find(userId: string): Promise<EmployeeProfile | null>;
+  all(): Promise<EmployeeProfile[]>;
   save(profile: EmployeeProfile): Promise<void>;
   /** Null when no other profile uses the code. */
   findByCode(employeeCode: string): Promise<EmployeeProfile | null>;
@@ -289,6 +294,7 @@ export interface LeaveType extends LeaveTypeRules {
   id: string;
   name: string;
   halfDayAllowed: boolean;
+  encashOnExit: boolean;
   countOffDays: boolean;
   usableOnProbation: boolean;
   allowNegative: boolean;
@@ -354,6 +360,9 @@ export type PayrollStatus = 'DRAFT' | 'FINALIZED' | 'PAID';
 
 export interface PayrollRun {
   id: string;
+  kind: 'REGULAR' | 'SETTLEMENT';
+  /** SETTLEMENT: the person leaving. */
+  subjectUserId: string | null;
   month: string;
   status: PayrollStatus;
   revision: number;
@@ -369,7 +378,13 @@ export interface PayrollRun {
   history: Array<{ at: Date; byId: string | null; action: string; note: string | null }>;
 }
 
-export type AdjustmentSource = { type: 'ARREARS'; month: string; revisionId: string } | { type: 'ENCASH'; key: string } | null;
+export type AdjustmentSource =
+  | { type: 'ARREARS'; month: string; revisionId: string }
+  | { type: 'ENCASH'; key: string }
+  | { type: 'EXIT_ENCASH'; typeCode: string; days: number }
+  | { type: 'GRATUITY' }
+  | { type: 'NOTICE' }
+  | null;
 
 export interface PayslipAdjustment {
   id: string;
@@ -424,7 +439,10 @@ export interface Payslip {
 export interface PayrollRepositoryPort {
   listRuns(): Promise<PayrollRun[]>;
   findRun(id: string): Promise<PayrollRun | null>;
+  /** The REGULAR run of a month. */
   findRunByMonth(month: string): Promise<PayrollRun | null>;
+  /** A person's settlement run, if one was started. */
+  findSettlement(userId: string): Promise<PayrollRun | null>;
   createRun(r: Omit<PayrollRun, 'id'>): Promise<PayrollRun>;
   /** Only when the run is in one of `from`; null otherwise. */
   updateRun(id: string, from: PayrollStatus[], patch: Partial<Omit<PayrollRun, 'id' | 'month'>>): Promise<PayrollRun | null>;
@@ -439,4 +457,33 @@ export interface PayrollRepositoryPort {
 /** Whether a month's payroll is finalized, so its days and leave must not change. */
 export interface PayrollLockPort {
   isLocked(month: string): Promise<boolean>;
+}
+
+// ---- lifecycle (Phase 5) ----
+
+export interface LifecycleEvent {
+  userId: string;
+  type: 'PROBATION_CONFIRMED' | 'PROBATION_EXTENDED' | 'EXIT_STARTED' | 'EXIT_CANCELLED' | 'SETTLEMENT_STARTED' | 'EXITED';
+  date: string;
+  note: string | null;
+  byId: string | null;
+  at: Date;
+}
+
+export interface LifecycleEventRepositoryPort {
+  add(e: LifecycleEvent): Promise<void>;
+  forUser(userId: string): Promise<LifecycleEvent[]>;
+}
+
+/** Switches a staff login on or off (identity owns it). */
+export interface StaffAccessPort {
+  setActive(userId: string, active: boolean): Promise<void>;
+}
+
+/** What payroll needs from leave and lifecycle to settle someone leaving. */
+export interface SettlementHooks {
+  /** Balances that are paid out on exit (types marked so), in days. */
+  exitBalances(userId: string): Promise<Array<{ typeCode: string; name: string; days: number }>>;
+  /** After the settlement is finalized: leave paid out, marked exited, login off. */
+  completed(input: { userId: string; runId: string; lastWorkingDay: string; actorId: string; encashed: Array<{ typeCode: string; days: number }> }): Promise<void>;
 }

@@ -236,6 +236,10 @@ const EMPTY_PROFILE = (userId: string): EmployeeProfile => ({
   bankAccountNumber: null,
   bankIfsc: null,
   status: 'ACTIVE',
+  resignedOn: null,
+  lastWorkingDay: null,
+  exitReason: null,
+  noticeWaived: false,
   updatedById: null,
   updatedAt: null,
 });

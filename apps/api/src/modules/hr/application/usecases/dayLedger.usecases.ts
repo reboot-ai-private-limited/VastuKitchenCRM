@@ -128,6 +128,11 @@ export class DayLedgerUseCases {
     return buildLedger(inputs, rules, today);
   }
 
+  /** One person's days for payroll (a settlement cut at the last working day). */
+  async personDays(userId: string, month: string) {
+    return (await this.forPerson({ id: userId, canViewAll: true }, userId, month)).days;
+  }
+
   async forPerson(viewer: { id: string; canViewAll: boolean }, userId: string, month: string): Promise<DayLedgerDto> {
     if (!viewer.canViewAll && viewer.id !== userId) throw AppError.forbidden();
     const person = (await this.staff.all()).find((s) => s.id === userId);

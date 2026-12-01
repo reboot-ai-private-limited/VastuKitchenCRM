@@ -61,6 +61,9 @@ import {
 import { addHrAttendanceRoutes } from './interface/hrAttendance.route.js';
 import { addHrLeaveRoutes } from './interface/hrLeave.route.js';
 import { addHrPayrollRoutes } from './interface/hrPayroll.route.js';
+import { addHrLifecycleRoutes } from './interface/hrLifecycle.route.js';
+import { LifecycleUseCases, SettlementCompletion } from './application/usecases/lifecycle.usecases.js';
+import { MongoLifecycleEventRepository } from './infrastructure/lifecycle.schema.js';
 import { PayrollUseCases } from './application/usecases/payroll.usecases.js';
 import { MongoPayrollRepository } from './infrastructure/mongoPayroll.adapters.js';
 import type { PayrollLockPort } from './domain/ports.js';
@@ -148,6 +151,7 @@ export function buildHrContainer(deps: HrDeps): HrContainer {
     },
   };
   const leaveLedger = new MongoLeaveLedgerRepository();
+  const lifecycleEvents = new MongoLifecycleEventRepository();
   const leave = new LeaveUseCases(
     new MongoLeaveTypeRepository(),
     leaveLedger,
@@ -176,7 +180,19 @@ export function buildHrContainer(deps: HrDeps): HrContainer {
     audit,
     clock,
     async () => ({ name: await deps.settings.get('company.name'), address: await deps.settings.get('company.address') }),
+    {
+      exitBalances: (userId) => leave.exitBalances(userId),
+      completed: (input) =>
+        new SettlementCompletion(
+          profiles,
+          lifecycleEvents,
+          { setActive: (userId, active) => deps.identity.setStaffActive(userId, active) },
+          (userId, runId, date, actorId, encashed) => leave.recordExitPayout(userId, runId, date, actorId, encashed),
+          clock,
+        ).completed(input),
+    },
   );
+  const lifecycle = new LifecycleUseCases(profiles, lifecycleEvents, staff, policyReader, people, audit, clock, payroll);
   return {
     contract: {
       async dayCounts(date) {
@@ -267,6 +283,7 @@ export function buildHrContainer(deps: HrDeps): HrContainer {
       });
       addHrLeaveRoutes(router, leave);
       addHrPayrollRoutes(router, payroll);
+      addHrLifecycleRoutes(router, lifecycle, payroll);
       return router;
     },
     buildTargetsRouter: () =>

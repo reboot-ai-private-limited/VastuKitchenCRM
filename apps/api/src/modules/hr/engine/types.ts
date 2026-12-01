@@ -82,6 +82,8 @@ export interface IndiaStatutoryConfig {
   pt: Record<string, PtStateRule>;
   /** Code on Wages: wages must be at least this share of total pay, or the shortfall is added back. */
   minWageShare: number; // 0.5
+  /** Most gratuity paid to one person (rupees); missing = ₹20 lakh. */
+  gratuityCap?: number | undefined;
 }
 
 export interface StructureInput {

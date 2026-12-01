@@ -60,6 +60,9 @@ class FakeProfiles implements EmployeeProfileRepositoryPort {
   async find(userId: string) {
     return structuredClone(this.rows.get(userId) ?? null);
   }
+  async all() {
+    return [...this.rows.values()];
+  }
   async findByCode(code: string) {
     return [...this.rows.values()].find((p) => p.employeeCode === code) ?? null;
   }

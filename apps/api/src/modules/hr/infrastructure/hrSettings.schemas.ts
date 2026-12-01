@@ -57,6 +57,10 @@ export interface EmployeeProfileDoc {
   bankAccountNumber: string | null;
   bankIfsc: string | null;
   status: (typeof EMPLOYEE_STATUSES)[number];
+  resignedOn: string | null;
+  lastWorkingDay: string | null;
+  exitReason: string | null;
+  noticeWaived: boolean;
   updatedById: Types.ObjectId | null;
   updatedAt: Date | null;
 }
@@ -81,6 +85,10 @@ const employeeProfileSchema = new Schema<EmployeeProfileDoc>(
     bankAccountNumber: str,
     bankIfsc: str,
     status: { type: String, enum: EMPLOYEE_STATUSES, default: 'ACTIVE' },
+    resignedOn: str,
+    lastWorkingDay: str,
+    exitReason: str,
+    noticeWaived: { type: Boolean, default: false },
     updatedById: { type: Schema.Types.ObjectId, default: null },
     updatedAt: { type: Date, default: null },
   },

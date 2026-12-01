@@ -97,7 +97,7 @@ function setup(now = '2026-11-11T06:00:00Z') {
   ]);
   const profileRepo: EmployeeProfileRepositoryPort = {
     find: async (id) => (profiles.has(id) ? ({ userId: id, ...profiles.get(id) } as EmployeeProfile) : null),
-    findByCode: async () => null,
+    all: async () => [], findByCode: async () => null,
     save: async () => {},
   };
   const reader = new HrPolicyReader(new NoPolicies(), HR_POLICIES);

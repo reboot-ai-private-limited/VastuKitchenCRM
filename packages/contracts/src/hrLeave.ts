@@ -19,6 +19,8 @@ export const leaveTypeBodySchema = z.object({
   /** null = everything carries over; 0 = nothing does. */
   carryForwardMax: z.number().min(0).max(365).nullable(),
   encashUnused: z.boolean().default(false),
+  /** What is left is paid out in the final settlement when someone leaves. */
+  encashOnExit: z.boolean().default(false),
   halfDayAllowed: z.boolean().default(true),
   /** Weekly offs and holidays inside a leave count as leave too ("sandwich"). */
   countOffDays: z.boolean().default(false),

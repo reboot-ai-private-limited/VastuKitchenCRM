@@ -14,6 +14,8 @@ export interface IdentityPublicContract {
   getUserSummaries(ids: string[]): Promise<UserSummary[]>;
   /** Every staff member (not customers), active or not: the roster for attendance and salary. */
   getStaff(): Promise<StaffMember[]>;
+  /** HR's final settlement: switches a staff member's login off (and signs them out), or back on. */
+  setStaffActive(userId: string, active: boolean): Promise<void>;
   /** Every active Admin: the fallback recipient when an alert has no one else to go to. */
   getActiveAdminIds(): Promise<string[]>;
   /** Find-or-create the CUSTOMER account for a phone (used when a lead is won). */

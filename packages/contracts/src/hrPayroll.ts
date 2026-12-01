@@ -72,8 +72,13 @@ export const payslipSchema = z.object({
 });
 export type PayslipDto = z.infer<typeof payslipSchema>;
 
+export const PAYROLL_KINDS = ['REGULAR', 'SETTLEMENT'] as const;
+
 export const payrollRunSchema = z.object({
   id: z.string(),
+  /** REGULAR: everyone's month. SETTLEMENT: one person's full and final settlement. */
+  kind: z.enum(PAYROLL_KINDS),
+  subject: z.object({ userId: z.string(), name: z.string() }).nullable(),
   month,
   status: z.enum(PAYROLL_STATUSES),
   /** Goes up each time the run is reopened. */

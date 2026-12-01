@@ -36,6 +36,8 @@ export const indiaStatutorySchema = z.object({
   /** State code → slabs; `DEFAULT` applies to states without their own. */
   pt: z.record(z.string().regex(/^[A-Z]{2}$|^DEFAULT$/), ptStateRuleSchema),
   minWageShare: rate,
+  /** Most gratuity paid to one person (rupees). Missing = ₹20 lakh. */
+  gratuityCap: rupees.optional(),
 });
 export type IndiaStatutoryDto = z.infer<typeof indiaStatutorySchema>;
 
@@ -188,6 +190,11 @@ export const employeeProfileSchema = z.object({
   bankAccountNumber: z.string().regex(/^\d{6,20}$/, 'Account number is 6–20 digits').nullable(),
   bankIfsc: z.string().regex(/^[A-Z]{4}0[A-Z0-9]{6}$/, 'IFSC looks like HDFC0001234').nullable(),
   status: z.enum(EMPLOYEE_STATUSES),
+  /** Set by "start exit" (not by a profile edit). */
+  resignedOn: ymd.nullable().default(null),
+  lastWorkingDay: ymd.nullable().default(null),
+  exitReason: z.string().nullable().default(null),
+  noticeWaived: z.boolean().default(false),
   /** From the user account, for display. */
   employmentType: z.enum(EMPLOYMENT_TYPES),
   updatedAt: z.string().nullable(),
@@ -196,7 +203,17 @@ export const employeeProfileSchema = z.object({
 export type EmployeeProfileDto = z.infer<typeof employeeProfileSchema>;
 
 export const updateEmployeeProfileBodySchema = employeeProfileSchema
-  .omit({ userId: true, employmentType: true, updatedAt: true, updatedByName: true })
+  .omit({
+    userId: true,
+    employmentType: true,
+    updatedAt: true,
+    updatedByName: true,
+    status: true,
+    resignedOn: true,
+    lastWorkingDay: true,
+    exitReason: true,
+    noticeWaived: true,
+  })
   .partial();
 export type UpdateEmployeeProfileBodyDto = z.infer<typeof updateEmployeeProfileBodySchema>;
 

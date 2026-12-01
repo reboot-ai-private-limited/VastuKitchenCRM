@@ -218,6 +218,12 @@ export function buildIdentityContainer(): IdentityContainer {
           weeklyOff: u.weeklyOff,
           active: u.active,
         })),
+      setStaffActive: async (userId, active) => {
+        const u = await users.findById(userId);
+        if (!u || u.role === 'CUSTOMER') return;
+        await users.update(userId, { active });
+        if (!active) await sessions.revokeAllForUser(userId);
+      },
       getActiveAdminIds: () => users.findActiveIdsByRole('ADMIN'),
       createCustomer: async (input) => summarise(await createCustomer.execute(input)),
       createCustomerInvite: (customerId) => createInvite.execute(customerId),

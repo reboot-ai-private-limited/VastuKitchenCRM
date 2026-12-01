@@ -84,7 +84,7 @@ class FakePolicies implements HrPolicyRepositoryPort {
 
 const profilesWith = (state: string | null): EmployeeProfileRepositoryPort => ({
   find: async (userId) => ({ userId, workState: state }) as EmployeeProfile,
-  findByCode: async () => null,
+  all: async () => [], findByCode: async () => null,
   save: async () => {},
 });
 

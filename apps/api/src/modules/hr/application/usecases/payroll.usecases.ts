@@ -1,10 +1,12 @@
 import { randomUUID } from 'node:crypto';
-import type { LedgerMonthDto, LedgerSummaryDto, MyPayslipsDto, PayrollRunDetailDto, PayrollRunDto, PayslipDto } from '@vastu/contracts';
+import type { LedgerDayDto, LedgerMonthDto, LedgerSummaryDto, MyPayslipsDto, PayrollRunDetailDto, PayrollRunDto, PayslipDto } from '@vastu/contracts';
 import { AppError } from '@/shared/errors/AppError.js';
 import {
   applyOverrides,
   dailyPay,
   esiApplies,
+  gratuity,
+  noticeShortfall,
   prorateSalary,
   prorationFactor,
   StructureError,
@@ -28,6 +30,7 @@ import type {
   SalaryRevision,
   SalaryRevisionRepositoryPort,
   SalaryTemplateRepositoryPort,
+  SettlementHooks,
   StaffDirectoryPort,
   StaffRecord,
 } from '../../domain/ports.js';
@@ -44,6 +47,8 @@ import { revisionOn } from './salaryStructure.usecases.js';
 
 export interface LedgerSource {
   forMonth(month: string): Promise<LedgerMonthDto>;
+  /** One person's days (for a settlement cut at the last working day). */
+  personDays(userId: string, month: string): Promise<LedgerDayDto[]>;
 }
 
 const lastDay = (month: string) => {
@@ -73,6 +78,7 @@ export class PayrollUseCases implements PayrollLockPort {
     private readonly clock: BusinessClock,
     /** The letterhead on payslips. */
     private readonly company: () => Promise<{ name: string; address: string } | null> = async () => null,
+    private readonly settlement: SettlementHooks | null = null,
   ) {}
 
   private today() {
@@ -108,6 +114,8 @@ export class PayrollUseCases implements PayrollLockPort {
     profile: EmployeeProfile | null,
     revs: SalaryRevision[],
     earlier: Payslip[],
+    /** Settlement: the person's days, cut at their last working day. */
+    cutoff?: { lastWorkingDay: string; days: LedgerDayDto[] },
   ): Promise<{ payslip: Computed } | { skip: string }> {
     const end = lastDay(month);
     const who = { employeeId: person.id, role: person.role, designation: person.designation, employmentType: person.employmentType };
@@ -128,7 +136,29 @@ export class PayrollUseCases implements PayrollLockPort {
         }
       : { days: daysInMonth(month), workingDays: daysInMonth(month), present: 0, halfDays: 0, absent: 0, leave: 0, holidays: 0, weeklyOffs: 0, lopDays: 0, paidDays: daysInMonth(month) };
     const warnings: Payslip['warnings'] = [];
-    if (!summary) warnings.push({ code: 'NOT_TRACKED', message: 'Attendance is not tracked: paid for the full month.' });
+    if (cutoff) {
+      // The month's shape comes from the person's own days (no month summary for a settlement).
+      const count = (s: string) => cutoff.days.filter((x) => x.status === s).length;
+      Object.assign(days, {
+        days: cutoff.days.length || days.days,
+        workingDays: cutoff.days.filter((x) => x.working).length || days.workingDays,
+        present: count('PRESENT'),
+        halfDays: count('HALF_DAY'),
+        absent: count('ABSENT'),
+        leave: count('LEAVE'),
+        holidays: count('HOLIDAY'),
+        weeklyOffs: count('WEEKLY_OFF'),
+      });
+      // Not employed after the last working day: those days are unpaid, counted as the pay basis counts days.
+      const after = cutoff.days.filter((x) => x.date > cutoff.lastWorkingDay);
+      const before = cutoff.days.filter((x) => x.date <= cutoff.lastWorkingDay);
+      const lopBefore = before.reduce((s, x) => s + (x.status === 'FUTURE' ? 0 : x.lop), 0);
+      const lopAfter = basis === 'WORKING_DAYS' ? after.filter((x) => x.working).length : after.length;
+      const lop = lopBefore + lopAfter;
+      days.lopDays = lop;
+      days.paidDays = days.days - (lopBefore + after.length);
+      warnings.push({ code: 'LAST_MONTH', message: `Paid up to the last working day, ${cutoff.lastWorkingDay}.` });
+    } else if (!summary) warnings.push({ code: 'NOT_TRACKED', message: 'Attendance is not tracked: paid for the full month.' });
     const { factor, explain } = prorationFactor(basis, days);
     const rev = revisionOn(revs, end);
     const state = profile?.workState ?? undefined;
@@ -264,6 +294,10 @@ export class PayrollUseCases implements PayrollLockPort {
     for (const p of staff.filter((s) => s.active || summaries.get(s.id)?.present).sort((a, b) => a.name.localeCompare(b.name))) {
       const [profile, earlier] = await Promise.all([this.profiles.find(p.id), this.repo.payslipsForUser(p.id)]);
       if (profile?.status === 'EXITED') continue;
+      if (profile?.lastWorkingDay && profile.lastWorkingDay <= lastDay(month)) {
+        skipped.push({ userId: p.id, name: p.name, reason: `Leaving on ${profile.lastWorkingDay}: paid in their final settlement` });
+        continue;
+      }
       const finalizedEarlier: Payslip[] = [];
       for (const e of earlier) {
         const run = await this.repo.findRun(e.runId);
@@ -290,8 +324,11 @@ export class PayrollUseCases implements PayrollLockPort {
 
   private async runDto(r: PayrollRun): Promise<PayrollRunDto> {
     const names = await this.names([r.createdById, r.finalizedById, ...r.history.map((h) => h.byId)]);
+    const subject = r.subjectUserId ? ((await this.staff.all()).find((s) => s.id === r.subjectUserId) ?? null) : null;
     return {
       id: r.id,
+      kind: r.kind,
+      subject: r.subjectUserId ? { userId: r.subjectUserId, name: subject?.name ?? 'Someone' } : null,
       month: r.month,
       status: r.status,
       revision: r.revision,
@@ -368,6 +405,8 @@ export class PayrollUseCases implements PayrollLockPort {
     const { payslips, skipped, notes } = await this.computeAll(month, []);
     const at = this.clock.now();
     const run = await this.repo.createRun({
+      kind: 'REGULAR',
+      subjectUserId: null,
       month,
       status: 'DRAFT',
       revision: 1,
@@ -396,7 +435,10 @@ export class PayrollUseCases implements PayrollLockPort {
 
   async recalculate(actorId: string, id: string): Promise<PayrollRunDetailDto> {
     const run = await this.draft(id);
-    const { payslips, skipped, notes } = await this.computeAll(run.month, await this.repo.payslips(id));
+    const { payslips, skipped, notes } =
+      run.kind === 'SETTLEMENT'
+        ? await this.computeSettlement(run.subjectUserId!, await this.repo.payslips(id))
+        : await this.computeAll(run.month, await this.repo.payslips(id));
     await this.repo.replacePayslips(id, payslips);
     await this.repo.updateRun(id, ['DRAFT'], { totals: this.totalsOf(payslips), skipped, notes, history: [...run.history, { at: this.clock.now(), byId: actorId, action: 'Recalculated', note: null }] });
     return this.detail(id);
@@ -440,6 +482,17 @@ export class PayrollUseCases implements PayrollLockPort {
     const ok = await this.repo.updateRun(id, ['DRAFT'], { status: 'FINALIZED', finalizedById: actorId, finalizedAt: at, history: [...run.history, { at, byId: actorId, action: 'Finalized', note: null }] });
     if (!ok) throw AppError.conflict('This run was already finalized.');
     await this.audit.record({ at, actorId, entity: 'payrollRun', entityId: id, action: 'FINALIZE', before: null, after: { month: run.month, net: run.totals.net }, note: null });
+    if (run.kind === 'SETTLEMENT' && this.settlement) {
+      const [slip] = await this.repo.payslips(id);
+      const profile = await this.profiles.find(run.subjectUserId!);
+      await this.settlement.completed({
+        userId: run.subjectUserId!,
+        runId: id,
+        lastWorkingDay: profile?.lastWorkingDay ?? run.month,
+        actorId,
+        encashed: (slip?.adjustments ?? []).flatMap((a) => (a.source?.type === 'EXIT_ENCASH' ? [{ typeCode: a.source.typeCode, days: a.source.days }] : [])),
+      });
+    }
     return this.detail(id);
   }
 
@@ -450,7 +503,8 @@ export class PayrollUseCases implements PayrollLockPort {
     if (run.status === 'PAID') throw AppError.conflict('This month is marked paid. Correct it with an adjustment in the next month instead.');
     if (run.status !== 'FINALIZED') throw AppError.conflict('This run is not finalized.');
     // A later month already finalized may hold arrears worked out from this one.
-    const later = (await this.repo.listRuns()).find((r) => r.month > run.month && done(r.status));
+    if (run.kind === 'SETTLEMENT') throw AppError.conflict('A finalized settlement cannot be reopened: the person has left. Pay any difference as an adjustment elsewhere.');
+    const later = (await this.repo.listRuns()).find((r) => r.kind === 'REGULAR' && r.month > run.month && done(r.status));
     if (later) throw AppError.conflict(`${monthLabel(later.month)} is already finalized after it; correct this month there with an adjustment.`);
     const at = this.clock.now();
     await this.repo.updateRun(id, ['FINALIZED'], { status: 'DRAFT', revision: run.revision + 1, finalizedById: null, finalizedAt: null, history: [...run.history, { at, byId: actor.id, action: 'Reopened', note: reason }] });
@@ -466,6 +520,105 @@ export class PayrollUseCases implements PayrollLockPort {
     await this.repo.updateRun(id, ['FINALIZED'], { status: 'PAID', paidOn, paymentRef: reference, history: [...run.history, { at, byId: actorId, action: 'Marked paid', note: reference }] });
     await this.audit.record({ at, actorId, entity: 'payrollRun', entityId: id, action: 'PAID', before: null, after: { paidOn, reference }, note: null });
     return this.detail(id);
+  }
+
+  // ---- full and final settlement ----
+
+  /** The settlement payslip: last month's pay to the last working day, leave paid out, gratuity, notice. */
+  private async computeSettlement(userId: string, keep: Payslip[]): Promise<{ payslips: Computed[]; skipped: PayrollRun['skipped']; notes: string[] }> {
+    const person = (await this.staff.all()).find((s) => s.id === userId);
+    const profile = await this.profiles.find(userId);
+    if (!person || !profile?.lastWorkingDay || !profile.resignedOn) throw AppError.badRequest('Start their exit first (resignation and last working day).');
+    const lwd = profile.lastWorkingDay;
+    const month = lwd.slice(0, 7);
+    const notes: string[] = [];
+    const earlierAll = await this.repo.payslipsForUser(userId);
+    const finalized: Payslip[] = [];
+    let paidRegular = false;
+    for (const e of earlierAll) {
+      const run = await this.repo.findRun(e.runId);
+      if (run && done(run.status)) {
+        finalized.push(e);
+        if (run.kind === 'REGULAR' && e.month === month) paidRegular = true;
+      }
+    }
+    const revs = (await this.revisions.all()).filter((r) => r.userId === userId);
+    const days = await this.ledger.personDays(userId, month);
+    const out = await this.computeOne(person, month, undefined, profile, revs, finalized, { lastWorkingDay: lwd, days });
+    if ('skip' in out) return { payslips: [], skipped: [{ userId, name: person.name, reason: out.skip }], notes };
+    const slip = out.payslip;
+
+    // The last month was already paid in a regular run: only the settlement items remain.
+    if (paidRegular) {
+      slip.lines = slip.lines.map((l) => ({ ...l, amount: 0, explain: `Paid in the ${month} payroll` }));
+      notes.push(`Salary for ${month} was already paid in the regular payroll; only the settlement items are here.`);
+    }
+
+    const end = lastDay(month);
+    const who = { employeeId: userId, role: person.role, designation: person.designation, employmentType: person.employmentType };
+    const statutory = (await this.policies.on('statutory.in', end, who)) as IndiaStatutoryConfig;
+    const rev = revisionOn(revs, end);
+    const sal = rev ? await this.salaryOf(rev) : null;
+    const fullGross = rev ? rev.breakdown.monthly.gross / 100 : person.fixedSalary;
+    const wagesCodes = sal ? sal.components.filter((c) => c.kind === 'EARNING' && c.countsAsWages).map((c) => c.code) : [];
+    const wages = sal && wagesCodes.length ? wagesCodes.reduce((s, c) => s + (sal.full[c] ?? 0), 0) / 100 : fullGross;
+    const auto: PayslipAdjustment[] = [];
+
+    for (const b of (await this.settlement?.exitBalances(userId)) ?? []) {
+      if (b.days <= 0 || wages <= 0) continue;
+      auto.push({ id: randomUUID(), label: `Leave paid out: ${b.days} days ${b.typeCode}`, kind: 'EARNING', amount: Math.round(((b.days * wages) / 26) * 100), note: `${b.days} × wages ${rupees(wages * 100)} ÷ 26`, auto: true, source: { type: 'EXIT_ENCASH', typeCode: b.typeCode, days: b.days }, byId: null });
+    }
+    if (profile.joiningDate) {
+      const g = gratuity(profile.joiningDate, lwd, wages, statutory.gratuityCap ?? 20_00_000);
+      if (g.eligible && g.amount > 0) auto.push({ id: randomUUID(), label: 'Gratuity', kind: 'EARNING', amount: g.amount * 100, note: g.explain, auto: true, source: { type: 'GRATUITY' }, byId: null });
+      else notes.push(`No gratuity: ${g.explain}.`);
+    } else notes.push('No joining date in the HR profile: gratuity was not worked out.');
+
+    const onProbation = !!profile.probationEndsOn && !profile.confirmedOn && profile.resignedOn <= profile.probationEndsOn;
+    const policy = (await this.policies.on('probation', profile.resignedOn, who)) as { noticeDaysOnProbation: number; noticeDaysConfirmed: number };
+    const required = onProbation ? policy.noticeDaysOnProbation : policy.noticeDaysConfirmed;
+    const n = noticeShortfall(profile.resignedOn, lwd, required, profile.noticeWaived);
+    if (n.short > 0)
+      auto.push({ id: randomUUID(), label: `Notice not served: ${n.short} days`, kind: 'DEDUCTION', amount: Math.round(((n.short * fullGross) / 30) * 100), note: `${required} days due, ${n.served} served; ${n.short} × gross ${rupees(fullGross * 100)} ÷ 30`, auto: true, source: { type: 'NOTICE' }, byId: null });
+    else if (profile.noticeWaived) notes.push('Notice period waived.');
+
+    const manual = keep[0]?.adjustments.filter((a) => !a.auto) ?? [];
+    const payslip = withTotals({ ...slip, adjustments: [...slip.adjustments, ...auto, ...manual] });
+    if (lwd > this.today()) notes.push(`The last working day (${lwd}) is still ahead: recalculate after it.`);
+    return { payslips: [payslip], skipped: [], notes };
+  }
+
+  async createSettlement(actorId: string, userId: string): Promise<PayrollRunDetailDto> {
+    const existing = await this.repo.findSettlement(userId);
+    if (existing) return this.detail(existing.id);
+    const profile = await this.profiles.find(userId);
+    if (!profile || profile.status !== 'NOTICE' || !profile.lastWorkingDay) throw AppError.badRequest('Start their exit first (resignation and last working day).');
+    const { payslips, skipped, notes } = await this.computeSettlement(userId, []);
+    const at = this.clock.now();
+    const run = await this.repo.createRun({
+      kind: 'SETTLEMENT',
+      subjectUserId: userId,
+      month: profile.lastWorkingDay.slice(0, 7),
+      status: 'DRAFT',
+      revision: 1,
+      totals: this.totalsOf(payslips),
+      skipped,
+      notes,
+      createdById: actorId,
+      createdAt: at,
+      finalizedById: null,
+      finalizedAt: null,
+      paidOn: null,
+      paymentRef: null,
+      history: [{ at, byId: actorId, action: 'Settlement started', note: null }],
+    });
+    await this.repo.replacePayslips(run.id, payslips);
+    await this.audit.record({ at, actorId, entity: 'payrollRun', entityId: run.id, action: 'SETTLEMENT', before: null, after: { userId }, note: null });
+    return this.detail(run.id);
+  }
+
+  async settlementOf(userId: string): Promise<string | null> {
+    return (await this.repo.findSettlement(userId))?.id ?? null;
   }
 
   // ---- payslips for the person ----

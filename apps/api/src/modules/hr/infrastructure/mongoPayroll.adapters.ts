@@ -9,6 +9,8 @@ const str = (v: Types.ObjectId | null | undefined) => (v ? v.toString() : null);
 
 const toRun = (d: WithId<PayrollRunDoc>): PayrollRun => ({
   id: d._id.toString(),
+  kind: d.kind ?? 'REGULAR',
+  subjectUserId: str(d.subjectUserId),
   month: d.month,
   status: d.status,
   revision: d.revision,
@@ -28,6 +30,7 @@ const runFields = (r: Partial<Omit<PayrollRun, 'id'>>) => {
   const out: Record<string, unknown> = { ...r };
   if ('createdById' in r) out.createdById = oid(r.createdById ?? null);
   if ('finalizedById' in r) out.finalizedById = oid(r.finalizedById ?? null);
+  if ('subjectUserId' in r) out.subjectUserId = oid(r.subjectUserId ?? null);
   if (r.history) out.history = r.history.map((h) => ({ ...h, byId: oid(h.byId) }));
   return out;
 };
@@ -52,7 +55,11 @@ export class MongoPayrollRepository implements PayrollRepositoryPort {
     return d ? toRun(d) : null;
   }
   async findRunByMonth(month: string) {
-    const d = await PayrollRunModel.findOne({ tenantId: this.tenantId, month }).lean();
+    const d = await PayrollRunModel.findOne({ tenantId: this.tenantId, month, kind: { $ne: 'SETTLEMENT' } }).lean();
+    return d ? toRun(d) : null;
+  }
+  async findSettlement(userId: string) {
+    const d = await PayrollRunModel.findOne({ tenantId: this.tenantId, kind: 'SETTLEMENT', subjectUserId: new Types.ObjectId(userId) }).lean();
     return d ? toRun(d) : null;
   }
   async createRun(r: Omit<PayrollRun, 'id'>) {

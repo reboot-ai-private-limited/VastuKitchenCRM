@@ -1,0 +1,104 @@
+import { describe, expect, it } from 'vitest';
+import { HR_POLICIES } from '../../domain/policy.registry.js';
+import type { EmployeeProfile, HrPolicyRepositoryPort, LifecycleEvent } from '../../domain/ports.js';
+import { ID, world } from '../testing/fakes.js';
+import { HrPolicyReader } from './hrSettings.usecases.js';
+import { LifecycleUseCases, SettlementCompletion } from './lifecycle.usecases.js';
+
+const NoPolicies: HrPolicyRepositoryPort = { list: async () => [], listAll: async () => [], upsert: async () => {}, remove: async () => false };
+const base = (userId: string, over: Partial<EmployeeProfile> = {}): EmployeeProfile => ({
+  userId, employeeCode: null, joiningDate: '2026-06-01', probationEndsOn: '2026-11-30', confirmedOn: null, contractEndsOn: null, workState: null, gender: null, dateOfBirth: null,
+  pan: null, uan: null, esiNumber: null, bankAccountName: null, bankAccountNumber: null, bankIfsc: null, status: 'ACTIVE', resignedOn: null, lastWorkingDay: null, exitReason: null,
+  noticeWaived: false, updatedById: null, updatedAt: null, ...over,
+});
+
+function setup(settlement: string | null = null) {
+  const w = world('2026-11-20T06:00:00Z');
+  const profiles = new Map<string, EmployeeProfile>([
+    [ID.gps, base(ID.gps)],
+    [ID.gps2, base(ID.gps2, { probationEndsOn: '2026-11-10' })],
+    [ID.bio, base(ID.bio, { confirmedOn: '2026-09-01', contractEndsOn: '2026-12-10' })],
+    [ID.bio2, base(ID.bio2, { confirmedOn: '2026-09-01' })],
+  ]);
+  const repo = {
+    find: async (id: string) => structuredClone(profiles.get(id) ?? null),
+    all: async () => [...profiles.values()],
+    findByCode: async () => null,
+    save: async (p: EmployeeProfile) => void profiles.set(p.userId, structuredClone(p)),
+  };
+  const events: LifecycleEvent[] = [];
+  const eventRepo = { add: async (e: LifecycleEvent) => void events.push(e), forUser: async (u: string) => events.filter((e) => e.userId === u) };
+  const uc = new LifecycleUseCases(
+    repo,
+    eventRepo,
+    w.directory,
+    new HrPolicyReader(NoPolicies, HR_POLICIES),
+    { names: async (ids) => new Map(ids.map((i) => [i, `N-${i}`])) },
+    { record: async () => {}, list: async () => [] },
+    w.clock,
+    { settlementOf: async () => settlement },
+  );
+  return { w, uc, profiles, events, repo, eventRepo };
+}
+
+describe('probation', () => {
+  it('confirm once; extend only forward', async () => {
+    const { uc, events } = setup();
+    expect((await uc.person(ID.gps)).noticeDays).toBe(15); // on probation
+    await expect(uc.extend('hr', ID.gps, '2026-11-15', 'Needs more time')).rejects.toThrow('after 2026-11-30');
+    expect((await uc.extend('hr', ID.gps, '2027-02-28', 'Needs more time')).probationEndsOn).toBe('2027-02-28');
+    const c = await uc.confirm('hr', ID.gps, '2026-12-01', null);
+    expect(c).toMatchObject({ confirmedOn: '2026-12-01', noticeDays: 30 });
+    expect(c.events.map((e) => e.type)).toEqual(['PROBATION_CONFIRMED', 'PROBATION_EXTENDED']);
+    await expect(uc.confirm('hr', ID.gps, '2026-12-01', null)).rejects.toThrow('Already confirmed');
+    await expect(uc.extend('hr', ID.gps, '2027-03-31', 'x x x')).rejects.toThrow('no probation');
+    expect(events).toHaveLength(2);
+  });
+});
+
+describe('exit', () => {
+  it('start, and withdraw before a settlement', async () => {
+    const { uc } = setup();
+    const e = await uc.startExit('hr', ID.bio2, { resignedOn: '2026-11-15', lastWorkingDay: '2026-12-14', reason: 'Moving to Kolkata', noticeWaived: false });
+    expect(e).toMatchObject({ status: 'NOTICE', lastWorkingDay: '2026-12-14', exitReason: 'Moving to Kolkata' });
+    expect((await uc.cancelExit('hr', ID.bio2, 'Stays after all')).status).toBe('ACTIVE');
+    await expect(uc.cancelExit('hr', ID.bio2, 'again')).rejects.toThrow('not serving notice');
+  });
+
+  it('no withdrawing once a settlement is started', async () => {
+    const { uc, profiles } = setup('run1');
+    profiles.set(ID.bio2, base(ID.bio2, { status: 'NOTICE', lastWorkingDay: '2026-11-30', resignedOn: '2026-11-01' }));
+    await expect(uc.cancelExit('hr', ID.bio2, 'Stays')).rejects.toThrow('settlement is already started');
+  });
+
+  it('settlement completion: leave payout, exited, login off', async () => {
+    const { w, repo, eventRepo, profiles, events } = setup();
+    const access: Array<[string, boolean]> = [];
+    const payouts: unknown[] = [];
+    await new SettlementCompletion(repo, eventRepo, { setActive: async (u, a) => void access.push([u, a]) }, async (...a) => void payouts.push(a), w.clock).completed({
+      userId: ID.gps,
+      runId: 'run9',
+      lastWorkingDay: '2026-11-20',
+      actorId: 'hr',
+      encashed: [{ typeCode: 'EL', days: 4 }],
+    });
+    expect(profiles.get(ID.gps)!.status).toBe('EXITED');
+    expect(access).toEqual([[ID.gps, false]]);
+    expect(payouts).toEqual([[ID.gps, 'run9', '2026-11-20', 'hr', [{ typeCode: 'EL', days: 4 }]]]);
+    expect(events.at(-1)).toMatchObject({ type: 'EXITED', date: '2026-11-20' });
+  });
+});
+
+describe('alerts', () => {
+  it('probation ending or overdue, contract ending, leaving and settlement due', async () => {
+    const { uc, profiles } = setup();
+    profiles.set(ID.bio2, base(ID.bio2, { confirmedOn: '2026-01-01', status: 'NOTICE', lastWorkingDay: '2026-11-18', resignedOn: '2026-10-20' }));
+    const a = await uc.alerts();
+    expect(a.map((x) => [x.name, x.kind, x.daysLeft])).toEqual([
+      ['Anil', 'PROBATION_OVERDUE', -10],
+      ['Bimal', 'SETTLEMENT_DUE', -2],
+      ['Ravi', 'PROBATION_ENDING', 10],
+      ['Rita', 'CONTRACT_ENDING', 20],
+    ]);
+  });
+});

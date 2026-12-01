@@ -6,6 +6,8 @@ import { DEFAULT_TENANT } from './hrSettings.schemas.js';
 
 export interface PayrollRunDoc {
   tenantId: string;
+  kind: 'REGULAR' | 'SETTLEMENT';
+  subjectUserId: Types.ObjectId | null;
   month: string;
   status: (typeof PAYROLL_STATUSES)[number];
   revision: number;
@@ -24,6 +26,8 @@ export interface PayrollRunDoc {
 const runSchema = new Schema<PayrollRunDoc>(
   {
     tenantId: { type: String, required: true, default: DEFAULT_TENANT },
+    kind: { type: String, enum: ['REGULAR', 'SETTLEMENT'], default: 'REGULAR' },
+    subjectUserId: { type: Schema.Types.ObjectId, default: null },
     month: { type: String, required: true },
     status: { type: String, enum: PAYROLL_STATUSES, required: true },
     revision: { type: Number, default: 1 },
@@ -40,7 +44,9 @@ const runSchema = new Schema<PayrollRunDoc>(
   },
   { collection: 'hr_payroll_runs', minimize: false },
 );
-runSchema.index({ tenantId: 1, month: 1 }, { unique: true });
+// One regular run a month; one settlement per person.
+runSchema.index({ tenantId: 1, month: 1 }, { unique: true, partialFilterExpression: { kind: 'REGULAR' } });
+runSchema.index({ tenantId: 1, subjectUserId: 1 }, { unique: true, partialFilterExpression: { kind: 'SETTLEMENT' } });
 export const PayrollRunModel: Model<PayrollRunDoc> =
   (mongoose.models['HrPayrollRun'] as Model<PayrollRunDoc>) ?? mongoose.model<PayrollRunDoc>('HrPayrollRun', runSchema);
 

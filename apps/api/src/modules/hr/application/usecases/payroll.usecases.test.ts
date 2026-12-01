@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { LedgerSummaryDto } from '@vastu/contracts';
+import type { LedgerDayDto, LedgerSummaryDto } from '@vastu/contracts';
 import { HR_POLICIES } from '../../domain/policy.registry.js';
 import { computeStructure, INDIA_STATUTORY_DEFAULTS as IN, STRUCTURE_PRESETS } from '../../engine/index.js';
 import type {
@@ -12,6 +12,7 @@ import type {
   Payslip,
   SalaryRevision,
   SalaryRevisionRepositoryPort,
+  SettlementHooks,
   StoredLeaveEntry,
 } from '../../domain/ports.js';
 import { ID, world } from '../testing/fakes.js';
@@ -29,7 +30,10 @@ class FakePayroll implements PayrollRepositoryPort {
     return structuredClone(this.runs.find((r) => r.id === id) ?? null);
   }
   async findRunByMonth(month: string) {
-    return structuredClone(this.runs.find((r) => r.month === month) ?? null);
+    return structuredClone(this.runs.find((r) => r.month === month && r.kind === 'REGULAR') ?? null);
+  }
+  async findSettlement(userId: string) {
+    return structuredClone(this.runs.find((r) => r.kind === 'SETTLEMENT' && r.subjectUserId === userId) ?? null);
   }
   async createRun(r: Omit<PayrollRun, 'id'>) {
     const run = { ...structuredClone(r), id: `run${++this.seq}` };
@@ -72,7 +76,7 @@ const summary = (over: Partial<LedgerSummaryDto> = {}): LedgerSummaryDto => ({
   days: 30, workingDays: 25, present: 25, halfDays: 0, absent: 0, weeklyOffs: 5, holidays: 0, leave: 0, late: 0, lopDays: 0, paidDays: 30, ...over,
 });
 
-function setup(now = '2026-12-05T06:00:00Z') {
+function setup(now = '2026-12-05T06:00:00Z', extra: { personDays?: LedgerDayDto[]; hooks?: SettlementHooks } = {}) {
   const w = world(now);
   const repo = new FakePayroll();
   const revisions: SalaryRevision[] = [rev('A', ID.gps, '2026-04-01', 300000)];
@@ -101,15 +105,17 @@ function setup(now = '2026-12-05T06:00:00Z') {
   const uc = new PayrollUseCases(
     repo,
     w.directory,
-    { find: async (id) => (profiles.has(id) ? ({ userId: id, ...profiles.get(id) } as EmployeeProfile) : null), findByCode: async () => null, save: async () => {} },
+    { find: async (id) => (profiles.has(id) ? ({ userId: id, ...profiles.get(id) } as EmployeeProfile) : null), all: async () => [], findByCode: async () => null, save: async () => {} },
     revRepo,
     { list: async () => [], find: async () => null, create: async () => { throw new Error(''); }, update: async () => null, findByName: async () => null },
-    { forMonth: async (month) => ({ month, rows: [...ledgerRows].map(([userId, s]) => ({ userId, name: userId, summary: s })) }) },
+    { forMonth: async (month) => ({ month, rows: [...ledgerRows].map(([userId, s]) => ({ userId, name: userId, summary: s })) }), personDays: async () => extra.personDays ?? [] },
     new HrPolicyReader(NoPolicies, HR_POLICIES),
     leaveRepo,
     { names: async (ids) => new Map(ids.map((i) => [i, `N-${i}`])) },
     { record: async () => {}, list: async () => [] },
     w.clock,
+    async () => ({ name: 'Vastu Kitchen', address: 'Siliguri' }),
+    extra.hooks ?? null,
   );
   return { w, uc, repo, revisions, ledgerRows, leave, profiles };
 }
@@ -267,5 +273,93 @@ describe('exports', () => {
     expect(header).toContain('Basic');
     expect(header).toContain('Daily wages');
     expect(header.endsWith('Gross,Deductions,Net,Employer contributions')).toBe(true);
+  });
+});
+
+describe('full and final settlement', () => {
+  /** November 2026 for someone leaving on the 20th: present until then, absent after. */
+  const novDays = (lwd: string): LedgerDayDto[] =>
+    Array.from({ length: 30 }, (_, i) => {
+      const date = `2026-11-${String(i + 1).padStart(2, '0')}`;
+      const sunday = [1, 8, 15, 22, 29].includes(i + 1);
+      const after = date > lwd;
+      return {
+        date,
+        status: sunday ? 'WEEKLY_OFF' : after ? 'ABSENT' : 'PRESENT',
+        paid: sunday || !after ? 1 : 0,
+        lop: !sunday && after ? 1 : 0,
+        working: !sunday,
+        late: false,
+        workedMinutes: null,
+        onOffDay: false,
+        holiday: null,
+        leaveType: null,
+        reason: '',
+      } as LedgerDayDto;
+    });
+
+  function leaving(opts: { waived?: boolean } = {}) {
+    const completed: unknown[] = [];
+    const hooks: SettlementHooks = {
+      exitBalances: async () => [{ typeCode: 'EL', name: 'Earned leave', days: 10 }],
+      completed: async (i) => void completed.push(i),
+    };
+    const t = setup('2026-12-05T06:00:00Z', { personDays: novDays('2026-11-20'), hooks });
+    t.profiles.set(ID.gps, {
+      ...t.profiles.get(ID.gps),
+      joiningDate: '2021-04-01',
+      confirmedOn: '2021-10-01',
+      status: 'NOTICE',
+      resignedOn: '2026-11-01',
+      lastWorkingDay: '2026-11-20',
+      noticeWaived: opts.waived ?? false,
+    });
+    return { ...t, completed };
+  }
+
+  it('regular payroll leaves them out from their last month', async () => {
+    const { uc } = leaving();
+    const nov = await uc.create(ID.hr, '2026-11');
+    expect(nov.payslips.some((p) => p.userId === ID.gps)).toBe(false);
+    expect(nov.skipped).toContainEqual({ userId: ID.gps, name: 'Ravi', reason: 'Leaving on 2026-11-20: paid in their final settlement' });
+    expect((await uc.create(ID.hr, '2026-10')).payslips.some((p) => p.userId === ID.gps)).toBe(true);
+  });
+
+  it('pays to the last working day, leave on exit, gratuity; recovers notice not served', async () => {
+    const { uc } = leaving();
+    const s = await uc.createSettlement(ID.hr, ID.gps);
+    expect(s).toMatchObject({ kind: 'SETTLEMENT', subject: { userId: ID.gps, name: 'Ravi' }, month: '2026-11' });
+    const p = s.payslips[0]!;
+    // 25 working days; 8 after the 20th → 17 paid.
+    expect(p.factorExplain).toBe('17 of 25 days paid (8 loss of pay)');
+    expect(line(p, 'BASIC')).toBe(5100); // 7,500 × 0.68
+    const adj = Object.fromEntries(p.adjustments.map((a) => [a.label, a.amount / 100]));
+    expect(adj['Leave paid out: 10 days EL']).toBeCloseTo(3173.08, 2); // 10 × 8,250 ÷ 26
+    expect(adj['Gratuity']).toBe(28558); // 15/26 × 8,250 × 6 years (5 y 233 d rounds up)
+    expect(adj['Notice not served: 10 days']).toBeCloseTo(8333.33, 2); // 30 due, 20 served; 10 × 25,000 ÷ 30
+    expect(p.warnings.map((w) => w.code)).toContain('LAST_MONTH');
+    // Opening it again returns the same run.
+    expect((await uc.createSettlement(ID.hr, ID.gps)).id).toBe(s.id);
+  });
+
+  it('waived notice costs nothing', async () => {
+    const { uc } = leaving({ waived: true });
+    const p = (await uc.createSettlement(ID.hr, ID.gps)).payslips[0]!;
+    expect(p.adjustments.some((a) => a.label.startsWith('Notice'))).toBe(false);
+  });
+
+  it('finalizing completes the exit once; a settlement cannot be reopened', async () => {
+    const { uc, completed } = leaving();
+    const s = await uc.createSettlement(ID.hr, ID.gps);
+    await uc.finalize(ID.hr, s.id);
+    expect(completed).toEqual([{ userId: ID.gps, runId: s.id, lastWorkingDay: '2026-11-20', actorId: ID.hr, encashed: [{ typeCode: 'EL', days: 10 }] }]);
+    await expect(uc.reopen({ id: ID.admin, role: 'ADMIN' }, s.id, 'Need to change')).rejects.toThrow('cannot be reopened');
+    // A settlement never locks the month for everyone else.
+    expect(await uc.isLocked('2026-11')).toBe(false);
+  });
+
+  it('needs an exit first', async () => {
+    const { uc } = setup();
+    await expect(uc.createSettlement(ID.hr, ID.bio)).rejects.toThrow('Start their exit first');
   });
 });

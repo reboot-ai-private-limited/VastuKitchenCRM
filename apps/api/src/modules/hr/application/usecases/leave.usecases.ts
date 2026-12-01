@@ -46,10 +46,10 @@ export interface LeaveViewer {
 
 /** The usual Indian set, for "Add the usual leave types". */
 export const LEAVE_TYPE_PRESETS: Array<Omit<LeaveType, 'id'>> = [
-  { code: 'CL', name: 'Casual leave', paid: true, accrual: 'YEARLY', accrualDays: 12, proRataOnJoin: true, carryForwardMax: 0, encashUnused: false, halfDayAllowed: true, countOffDays: false, usableOnProbation: true, allowNegative: false, employmentTypes: [], active: true },
-  { code: 'SL', name: 'Sick leave', paid: true, accrual: 'YEARLY', accrualDays: 6, proRataOnJoin: true, carryForwardMax: 0, encashUnused: false, halfDayAllowed: true, countOffDays: false, usableOnProbation: true, allowNegative: false, employmentTypes: [], active: true },
-  { code: 'EL', name: 'Earned leave', paid: true, accrual: 'MONTHLY', accrualDays: 1.25, proRataOnJoin: true, carryForwardMax: 30, encashUnused: false, halfDayAllowed: false, countOffDays: true, usableOnProbation: false, allowNegative: false, employmentTypes: ['SALARIED'], active: true },
-  { code: 'LWP', name: 'Leave without pay', paid: false, accrual: 'NONE', accrualDays: 0, proRataOnJoin: false, carryForwardMax: null, encashUnused: false, halfDayAllowed: true, countOffDays: false, usableOnProbation: true, allowNegative: true, employmentTypes: [], active: true },
+  { code: 'CL', name: 'Casual leave', paid: true, accrual: 'YEARLY', accrualDays: 12, proRataOnJoin: true, carryForwardMax: 0, encashUnused: false, encashOnExit: false, halfDayAllowed: true, countOffDays: false, usableOnProbation: true, allowNegative: false, employmentTypes: [], active: true },
+  { code: 'SL', name: 'Sick leave', paid: true, accrual: 'YEARLY', accrualDays: 6, proRataOnJoin: true, carryForwardMax: 0, encashUnused: false, encashOnExit: false, halfDayAllowed: true, countOffDays: false, usableOnProbation: true, allowNegative: false, employmentTypes: [], active: true },
+  { code: 'EL', name: 'Earned leave', paid: true, accrual: 'MONTHLY', accrualDays: 1.25, proRataOnJoin: true, carryForwardMax: 30, encashUnused: false, encashOnExit: true, halfDayAllowed: false, countOffDays: true, usableOnProbation: false, allowNegative: false, employmentTypes: ['SALARIED'], active: true },
+  { code: 'LWP', name: 'Leave without pay', paid: false, accrual: 'NONE', accrualDays: 0, proRataOnJoin: false, carryForwardMax: null, encashUnused: false, encashOnExit: false, halfDayAllowed: true, countOffDays: false, usableOnProbation: true, allowNegative: true, employmentTypes: [], active: true },
 ];
 
 const tracked = (t: LeaveType) => t.accrual !== 'NONE';
@@ -367,6 +367,27 @@ export class LeaveUseCases implements LeaveDaysPort {
       await this.audit.record({ at, actorId: viewer.id, entity: 'leaveRequest', entityId: id, action: 'CANCELLED', before: { status: 'APPROVED' }, after: null, note: null });
     }
     return (await this.toDtos([done], viewer))[0]!;
+  }
+
+  // ---- leaving ----
+
+  /** Balances of types paid out on exit, as of now (credits up to today written first). */
+  async exitBalances(userId: string): Promise<Array<{ typeCode: string; name: string; days: number }>> {
+    const person = await this.person(userId);
+    const [profile, types, yearStart] = await Promise.all([this.profiles.find(userId), this.types.all(), this.yearStart()]);
+    const entries = await this.sync(person, profile, types, yearStart);
+    return types
+      .filter((t) => t.active && tracked(t) && t.encashOnExit && applies(t, person))
+      .map((t) => ({ typeCode: t.code, name: t.name, days: currentBalance(entries, t.code) }))
+      .filter((b) => b.days > 0);
+  }
+
+  /** Takes leave paid out in a final settlement off the balance, once per settlement. */
+  async recordExitPayout(userId: string, runId: string, date: string, actorId: string, encashed: Array<{ typeCode: string; days: number }>): Promise<void> {
+    const at = this.clock.now();
+    await this.ledger.add(
+      encashed.map((e) => ({ userId, typeCode: e.typeCode, date, kind: 'ENCASH' as const, days: -e.days, key: `EXIT:${runId}`, note: 'Paid out in the final settlement', byId: actorId, at })),
+    );
   }
 
   // ---- for the day ledger ----

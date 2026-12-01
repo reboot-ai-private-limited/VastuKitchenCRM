@@ -84,6 +84,10 @@ const toProfile = (d: EmployeeProfileDoc): EmployeeProfile => ({
   bankAccountNumber: d.bankAccountNumber,
   bankIfsc: d.bankIfsc,
   status: d.status,
+  resignedOn: d.resignedOn ?? null,
+  lastWorkingDay: d.lastWorkingDay ?? null,
+  exitReason: d.exitReason ?? null,
+  noticeWaived: d.noticeWaived ?? false,
   updatedById: d.updatedById ? d.updatedById.toString() : null,
   updatedAt: d.updatedAt,
 });
@@ -95,6 +99,10 @@ export class MongoEmployeeProfileRepository implements EmployeeProfileRepository
     if (!Types.ObjectId.isValid(userId)) return null;
     const d = await EmployeeProfileModel.findOne({ tenantId: this.tenantId, userId: new Types.ObjectId(userId) }).lean();
     return d ? toProfile(d) : null;
+  }
+
+  async all() {
+    return (await EmployeeProfileModel.find({ tenantId: this.tenantId }).lean()).map(toProfile);
   }
 
   async findByCode(employeeCode: string) {

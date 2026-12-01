@@ -14,6 +14,7 @@ export interface LeaveTypeDoc {
   proRataOnJoin: boolean;
   carryForwardMax: number | null;
   encashUnused: boolean;
+  encashOnExit: boolean;
   halfDayAllowed: boolean;
   countOffDays: boolean;
   usableOnProbation: boolean;
@@ -33,6 +34,7 @@ const leaveTypeSchema = new Schema<LeaveTypeDoc>(
     proRataOnJoin: { type: Boolean, default: true },
     carryForwardMax: { type: Number, default: null },
     encashUnused: { type: Boolean, default: false },
+    encashOnExit: { type: Boolean, default: false },
     halfDayAllowed: { type: Boolean, default: true },
     countOffDays: { type: Boolean, default: false },
     usableOnProbation: { type: Boolean, default: true },

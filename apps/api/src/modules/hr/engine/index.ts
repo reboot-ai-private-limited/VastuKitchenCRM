@@ -48,3 +48,4 @@ export {
   type LedgerKind,
 } from './leave.js';
 export { dailyPay, prorateSalary, prorationFactor, type MonthDays, type PayslipLine, type PayslipTotals, type ProrationBasis } from './payslip.js';
+export { gratuity, noticeShortfall, serviceLength, type GratuityResult } from './exit.js';

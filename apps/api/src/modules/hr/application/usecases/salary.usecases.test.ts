@@ -103,6 +103,21 @@ describe('the formula', () => {
   });
 });
 
+describe('a CTC set in HR', () => {
+  it('replaces the fixed salary with its monthly gross, as in force at the month end (or today)', async () => {
+    const w = world('2026-11-11T04:30:00Z');
+    w.ctcGross.byUser.set(ID.bio, 30_000);
+    await present(w, ID.bio, 8); // 30,000 × 8 / 25 = 9,600 (the fixed salary would give 8,000)
+    const sheet = await w.generate.execute(MONTH);
+    expect(sheet.rows.find((r) => r.userId === ID.bio)).toMatchObject({ fixedSalary: 30_000, computedPayable: 9600 });
+    expect(sheet.rows.find((r) => r.userId === ID.bio2)).toMatchObject({ fixedSalary: 12_000 });
+    expect(w.ctcGross.askedFor).toBe('2026-11-11'); // running month: today
+
+    await w.generate.execute('2026-10');
+    expect(w.ctcGross.askedFor).toBe('2026-10-31');
+  });
+});
+
 describe('who is on the sheet', () => {
   it('active tracked staff, plus a deactivated person who still worked that month', async () => {
     const w = world();

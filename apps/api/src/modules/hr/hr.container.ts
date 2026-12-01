@@ -49,6 +49,11 @@ import {
   SaveHrPolicyUseCase,
 } from './application/usecases/hrSettings.usecases.js';
 import { HR_POLICIES } from './domain/policy.registry.js';
+import { SalaryStructureUseCases } from './application/usecases/salaryStructure.usecases.js';
+import {
+  MongoSalaryRevisionRepository,
+  MongoSalaryTemplateRepository,
+} from './infrastructure/mongoSalaryStructure.adapters.js';
 import { buildHrSettingsRouter } from './interface/hrSettings.route.js';
 import {
   MongoAttendanceRepository,
@@ -100,6 +105,17 @@ export function buildHrContainer(deps: HrDeps): HrContainer {
   const listPolicies = new ListHrPoliciesUseCase(policies, people, HR_POLICIES, clock);
   const savePolicy = new SaveHrPolicyUseCase(policies, audit, HR_POLICIES, clock, listPolicies);
   const policyReader = new HrPolicyReader(policies, HR_POLICIES);
+  const profiles = new MongoEmployeeProfileRepository();
+  const salaryStructure = new SalaryStructureUseCases(
+    new MongoSalaryTemplateRepository(),
+    new MongoSalaryRevisionRepository(),
+    staff,
+    profiles,
+    policyReader,
+    people,
+    audit,
+    clock,
+  );
   return {
     contract: {
       async dayCounts(date) {
@@ -152,7 +168,7 @@ export function buildHrContainer(deps: HrDeps): HrContainer {
       buildSalaryRouter({
         get: c.makeGetSheet(new GetSalarySheetUseCase(salary)),
         generate: c.makeGenerate(
-          new GenerateSalarySheetUseCase(staff, attendance, salary, settings, clock),
+          new GenerateSalarySheetUseCase(staff, attendance, salary, settings, clock, salaryStructure),
         ),
         edit: c.makeEditRow(new EditSalaryRowUseCase(salary, clock)),
         finalize: c.makeFinalize(new FinalizeSalarySheetUseCase(salary, clock)),
@@ -165,7 +181,7 @@ export function buildHrContainer(deps: HrDeps): HrContainer {
         reset: new ResetHrPolicyUseCase(savePolicy, HR_POLICIES, clock),
         deleteVersion: new DeleteHrPolicyVersionUseCase(policies, audit, clock, listPolicies),
         profiles: new EmployeeProfileUseCases(
-          new MongoEmployeeProfileRepository(),
+          profiles,
           staff,
           people,
           policyReader,
@@ -173,6 +189,7 @@ export function buildHrContainer(deps: HrDeps): HrContainer {
           clock,
         ),
         audit: new ListHrAuditUseCase(audit, people),
+        salary: salaryStructure,
       }),
     buildTargetsRouter: () =>
       buildTargetsRouter({

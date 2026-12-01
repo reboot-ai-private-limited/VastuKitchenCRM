@@ -15,6 +15,7 @@ import type {
   SalaryRow,
   SalesTarget,
 } from './hr.entity.js';
+import type { ComponentCalc, ComponentDef, StructureResult } from '../engine/index.js';
 
 export interface AttendanceRepositoryPort {
   /** Idempotent: when the day already has an in-time, returns it untouched. */
@@ -179,4 +180,54 @@ export interface HrAuditPort {
 /** Display names for people ids (who changed a setting). Unknown ids are absent. */
 export interface PeopleNamesPort {
   names(ids: string[]): Promise<Map<string, string>>;
+}
+
+// ---- salary structure (Phase 1) ----
+
+export interface SalaryTemplate {
+  id: string;
+  name: string;
+  description: string | null;
+  components: ComponentDef[];
+  active: boolean;
+  updatedById: string | null;
+  updatedAt: Date;
+}
+
+export interface SalaryTemplateRepositoryPort {
+  list(): Promise<SalaryTemplate[]>;
+  find(id: string): Promise<SalaryTemplate | null>;
+  create(t: Omit<SalaryTemplate, 'id'>): Promise<SalaryTemplate>;
+  update(id: string, t: Omit<SalaryTemplate, 'id'>): Promise<SalaryTemplate | null>;
+  /** Null when another template already has the name. */
+  findByName(name: string): Promise<SalaryTemplate | null>;
+}
+
+export interface SalaryRevision {
+  id: string;
+  userId: string;
+  effectiveFrom: string;
+  templateId: string;
+  templateName: string;
+  ctcAnnual: number;
+  overrides: Record<string, ComponentCalc>;
+  /** What was computed, frozen: later rule changes never alter it. */
+  breakdown: StructureResult & { overridden: string[] };
+  note: string | null;
+  createdById: string | null;
+  createdAt: Date;
+}
+
+export interface SalaryRevisionRepositoryPort {
+  forUser(userId: string): Promise<SalaryRevision[]>;
+  /** Every revision of everyone (for "who is on this template" and the salary sheet). */
+  all(): Promise<SalaryRevision[]>;
+  /** Insert, or replace the person's revision starting on the same date. */
+  upsert(r: Omit<SalaryRevision, 'id'>): Promise<SalaryRevision>;
+  remove(userId: string, id: string): Promise<boolean>;
+}
+
+/** Monthly gross (rupees) of each person's salary in force on a date; absent = no salary set. */
+export interface MonthlyGrossPort {
+  grossOn(date: string): Promise<Map<string, number>>;
 }

@@ -246,6 +246,7 @@ export function world(start = '2026-11-11T04:30:00Z') {
   const directory = new FakeStaff();
   const settings = new FakeSettings();
   const { clock, set } = makeClock(start);
+  const ctcGross = { byUser: new Map<string, number>(), askedFor: null as string | null };
   directory.rows = [
     staff({ id: ID.gps, name: 'Ravi', attendanceType: 'GPS', fixedSalary: 30_000 }),
     staff({ id: ID.gps2, name: 'Anil', attendanceType: 'GPS', fixedSalary: 20_000 }),
@@ -289,7 +290,14 @@ export function world(start = '2026-11-11T04:30:00Z') {
     deleteDay: new DeleteDayUseCase(attendance),
     simulate: new SimulateAttendanceUseCase(directory, attendance, settings, clock),
     getSheet: new GetSalarySheetUseCase(salary),
-    generate: new GenerateSalarySheetUseCase(directory, attendance, salary, settings, clock),
+    /** CTCs set in HR: monthly gross per person (empty = everyone on their fixed salary). */
+    ctcGross,
+    generate: new GenerateSalarySheetUseCase(directory, attendance, salary, settings, clock, {
+      grossOn: async (date: string) => {
+        ctcGross.askedFor = date;
+        return new Map(ctcGross.byUser);
+      },
+    }),
     editRow: new EditSalaryRowUseCase(salary, clock),
     finalize: new FinalizeSalarySheetUseCase(salary, clock),
     exportCsv: new ExportSalaryCsvUseCase(salary),

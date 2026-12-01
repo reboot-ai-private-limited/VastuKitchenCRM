@@ -22,3 +22,4 @@ export {
   type Resolved,
   type ScopeLevel,
 } from './policy.js';
+export { applyOverrides } from './overrides.js';

@@ -10,6 +10,17 @@ import {
   hrPolicySchema,
   saveHrPolicyBodySchema,
   updateEmployeeProfileBodySchema,
+  employeeSalarySchema,
+  reapplyBodySchema,
+  reapplyResultSchema,
+  salaryBreakdownSchema,
+  salaryPresetSchema,
+  salaryPreviewBodySchema,
+  salaryRevisionParamsSchema,
+  salaryTemplateParamsSchema,
+  salaryTemplateSchema,
+  saveSalaryTemplateBodySchema,
+  setEmployeeSalaryBodySchema,
   type HrPolicyType,
   type HrScopeDto,
 } from '@vastu/contracts';
@@ -29,6 +40,7 @@ import type {
   ResetHrPolicyUseCase,
   SaveHrPolicyUseCase,
 } from '../application/usecases/hrSettings.usecases.js';
+import type { SalaryStructureUseCases } from '../application/usecases/salaryStructure.usecases.js';
 
 const security = [{ bearerAuth: [] }];
 const json = (schema: z.ZodTypeAny) => ({ content: { 'application/json': { schema } } });
@@ -103,6 +115,91 @@ doc('get', '/api/hr/audit', 'Who changed what in HR (HR settings: view)', { quer
   403: denied,
 });
 
+const S = 'HR / Salary structure';
+const sdoc = (
+  method: 'get' | 'put' | 'post' | 'delete',
+  path: string,
+  summary: string,
+  request: Record<string, unknown> | undefined,
+  responses: Record<string | number, unknown>,
+  description?: string,
+) =>
+  openApiRegistry.registerPath({
+    method,
+    path,
+    tags: [S],
+    security,
+    summary,
+    ...(description ? { description } : {}),
+    ...(request ? { request } : {}),
+    responses,
+  } as never);
+
+const bad = errorResponse('A structure that does not work (the message says why)');
+sdoc('get', '/api/hr/salary/presets', 'Starting structures for the setup wizard', undefined, {
+  200: okResponse('Presets', zod.array(salaryPresetSchema)),
+});
+sdoc('get', '/api/hr/salary/templates', 'Salary templates (HR settings or Salary: view)', undefined, {
+  200: okResponse('Templates, active first', zod.array(salaryTemplateSchema)),
+});
+sdoc('post', '/api/hr/salary/templates', 'Create a salary template (HR settings: edit)', { body: json(saveSalaryTemplateBodySchema) }, {
+  200: okResponse('The template', salaryTemplateSchema),
+  400: bad,
+  409: errorResponse('Name already used'),
+});
+sdoc(
+  'put',
+  '/api/hr/salary/templates/{id}',
+  'Change a salary template (HR settings: edit)',
+  { params: salaryTemplateParamsSchema, body: json(saveSalaryTemplateBodySchema) },
+  { 200: okResponse('The template', salaryTemplateSchema), 400: bad, 404: errorResponse('No such template') },
+  'Salaries already set keep their figures until the template is re-applied.',
+);
+sdoc(
+  'post',
+  '/api/hr/salary/preview',
+  'Work out a breakdown for a CTC without saving',
+  { body: json(salaryPreviewBodySchema) },
+  { 200: okResponse('Monthly and annual breakdown, each line explained', salaryBreakdownSchema), 400: bad },
+);
+sdoc(
+  'post',
+  '/api/hr/salary/templates/{id}/reapply/preview',
+  'Who a re-apply would change, and how (Salary: edit)',
+  { params: salaryTemplateParamsSchema, body: json(reapplyBodySchema) },
+  { 200: okResponse('Before and after per person', reapplyResultSchema) },
+);
+sdoc(
+  'post',
+  '/api/hr/salary/templates/{id}/reapply',
+  'Re-apply the template from a date (Salary: edit)',
+  { params: salaryTemplateParamsSchema, body: json(reapplyBodySchema) },
+  { 200: okResponse('What was applied', reapplyResultSchema) },
+  'Saves a new salary revision from that date for each person whose figures change. People whose structure no longer fits their CTC are listed with the problem and left as they are.',
+);
+sdoc(
+  'get',
+  '/api/hr/employees/{userId}/salary',
+  "A person's CTC in force and every dated change. Own, or Salary: view (all)",
+  { params: employeeProfileParamsSchema },
+  { 200: okResponse('Salary', employeeSalarySchema) },
+);
+sdoc(
+  'put',
+  '/api/hr/employees/{userId}/salary',
+  "Set a person's CTC from a date (Salary: edit)",
+  { params: employeeProfileParamsSchema, body: json(setEmployeeSalaryBodySchema) },
+  { 200: okResponse('Salary', employeeSalarySchema), 400: bad },
+  'The breakdown is worked out with the statutory values of that date and the person’s work state, then frozen. `overrides` replaces one component’s rule for this person only. The same date again replaces that change.',
+);
+sdoc(
+  'delete',
+  '/api/hr/employees/{userId}/salary/{revisionId}',
+  'Remove one dated salary change (Salary: edit)',
+  { params: salaryRevisionParamsSchema },
+  { 200: okResponse('Salary', employeeSalarySchema), 404: errorResponse('No such change') },
+);
+
 export interface HrSettingsUseCases {
   list: ListHrPoliciesUseCase;
   save: SaveHrPolicyUseCase;
@@ -110,6 +207,7 @@ export interface HrSettingsUseCases {
   deleteVersion: DeleteHrPolicyVersionUseCase;
   profiles: EmployeeProfileUseCases;
   audit: ListHrAuditUseCase;
+  salary: SalaryStructureUseCases;
 }
 
 function actor(req: Request) {
@@ -166,6 +264,70 @@ export function buildHrSettingsRouter(uc: HrSettingsUseCases): Router {
     profileParams,
     validate({ body: updateEmployeeProfileBodySchema }),
     h((req) => uc.profiles.update(actor(req).sub, String(req.params['userId']), req.body), 'Profile saved.'),
+  );
+
+  // ---- salary structure ----
+  const sal = uc.salary;
+  const viewAll = (u: { role: Parameters<typeof can>[0] }, section: 'salary' | 'employees') =>
+    can(u.role, section, 'VIEW') && permission(u.role, section).scope === 'ALL';
+  const salaryOrSettings: RequestHandler = (req, _res, next) => {
+    const u = actor(req);
+    next(can(u.role, 'salary') || can(u.role, 'hrSettings') ? undefined : AppError.forbidden());
+  };
+  const salaryEdit = requireSection('salary', 'EDIT');
+  const tplParams = validate({ params: salaryTemplateParamsSchema });
+  const userParams = validate({ params: employeeProfileParamsSchema });
+
+  router.get('/salary/presets', salaryOrSettings, h(async () => sal.presets()));
+  router.get('/salary/templates', salaryOrSettings, h(() => sal.listTemplates()));
+  router.post(
+    '/salary/templates',
+    edit,
+    validate({ body: saveSalaryTemplateBodySchema }),
+    h((req) => sal.saveTemplate(actor(req).sub, null, req.body), 'Template saved.'),
+  );
+  router.put(
+    '/salary/templates/:id',
+    edit,
+    tplParams,
+    validate({ body: saveSalaryTemplateBodySchema }),
+    h((req) => sal.saveTemplate(actor(req).sub, String(req.params['id']), req.body), 'Template saved.'),
+  );
+  router.post('/salary/preview', salaryOrSettings, validate({ body: salaryPreviewBodySchema }), h((req) => sal.preview(req.body)));
+  router.post(
+    '/salary/templates/:id/reapply/preview',
+    salaryEdit,
+    tplParams,
+    validate({ body: reapplyBodySchema }),
+    h((req) => sal.reapply(actor(req).sub, String(req.params['id']), req.body, true)),
+  );
+  router.post(
+    '/salary/templates/:id/reapply',
+    salaryEdit,
+    tplParams,
+    validate({ body: reapplyBodySchema }),
+    h((req) => sal.reapply(actor(req).sub, String(req.params['id']), req.body, false), 'Re-applied.'),
+  );
+  router.get(
+    '/employees/:userId/salary',
+    userParams,
+    h((req) => {
+      const u = actor(req);
+      return sal.employeeSalary({ id: u.sub, canViewAll: viewAll(u, 'salary') }, String(req.params['userId']));
+    }),
+  );
+  router.put(
+    '/employees/:userId/salary',
+    salaryEdit,
+    userParams,
+    validate({ body: setEmployeeSalaryBodySchema }),
+    h((req) => sal.setSalary(actor(req).sub, String(req.params['userId']), req.body), 'Salary saved.'),
+  );
+  router.delete(
+    '/employees/:userId/salary/:revisionId',
+    salaryEdit,
+    validate({ params: salaryRevisionParamsSchema }),
+    h((req) => sal.removeRevision(actor(req).sub, String(req.params['userId']), String(req.params['revisionId'])), 'Removed.'),
   );
 
   router.get(

@@ -24,7 +24,7 @@ export type ComponentCalc =
   /** "The rest of the CTC". At most one per structure. */
   | { type: 'BALANCE' }
   /** Worked out by the country pack. `base` names the components it is a share of (EPF). */
-  | { type: 'STATUTORY'; handler: StatutoryHandler; base?: string[] };
+  | { type: 'STATUTORY'; handler: StatutoryHandler; base?: string[] | undefined };
 
 export type Rounding = 'NEAREST_RUPEE' | 'UP_RUPEE' | 'DOWN_RUPEE' | 'PAISE';
 
@@ -38,14 +38,14 @@ export interface ComponentDef {
    * Whether the amount is part of CTC. Defaults: earnings and employer contributions yes,
    * employee deductions no (they come out of gross, which is already in CTC).
    */
-  inCtc?: boolean;
+  inCtc?: boolean | undefined;
   /** Counts as "wages" under the Code on Wages (Basic, DA, retaining allowance). */
-  countsAsWages?: boolean;
+  countsAsWages?: boolean | undefined;
   /** Reduced for loss-of-pay days in payroll. Defaults to true for earnings. */
-  prorated?: boolean;
+  prorated?: boolean | undefined;
   /** Formula; the component is 0 when it evaluates to 0/false. */
-  condition?: string;
-  rounding?: Rounding;
+  condition?: string | undefined;
+  rounding?: Rounding | undefined;
 }
 
 export interface PtSlab {
@@ -60,7 +60,7 @@ export interface PtSlab {
 export interface PtStateRule {
   slabs: PtSlab[];
   /** Month (1–12) → amount replacing the slab amount for the top slab, e.g. Maharashtra Feb ₹300. */
-  monthOverrides?: Record<number, { fromGross: number; amount: number }>;
+  monthOverrides?: Record<number, { fromGross: number; amount: number }> | undefined;
 }
 
 /** India statutory values. Data, not code: each org edits them and they change by date. */
@@ -91,14 +91,14 @@ export interface StructureInput {
   statutory: IndiaStatutoryConfig;
   context?: {
     /** Work state for professional tax. */
-    state?: string;
+    state?: string | undefined;
     /** 1–12; selects month-specific PT. */
-    month?: number;
+    month?: number | undefined;
     /**
      * Force ESI on or off. Payroll passes this for the contribution-period rule (covered at the
      * start of Apr–Sep / Oct–Mar stays covered to its end); a preview leaves it out.
      */
-    esiCovered?: boolean;
+    esiCovered?: boolean | undefined;
   };
 }
 

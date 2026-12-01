@@ -1,7 +1,9 @@
 import { WeeklyOffRulesModel } from './weeklyOffRules.schema.js';
+import { HolidayModel } from './holiday.schema.js';
+import { DEFAULT_TENANT, EmployeeProfileModel, HrPolicyModel } from './hrSettings.schemas.js';
 import type { IdentityPublicContract } from '@/modules/identity/identity.public.js';
 import type { SettingsPublicContract } from '@/modules/settings/settings.public.js';
-import type { HrSettingsPort, PeopleNamesPort, StaffDirectoryPort, StaffRecord } from '../domain/ports.js';
+import type { Holiday, HrSettingsPort, PeopleNamesPort, StaffDirectoryPort, StaffRecord } from '../domain/ports.js';
 
 /** HR's only doors into the other modules: their public contracts. */
 
@@ -26,6 +28,30 @@ export class SettingsGateway implements HrSettingsPort {
 
   async saveRoleWeeklyOff(byRole: Record<string, string | null>): Promise<void> {
     await WeeklyOffRulesModel.updateOne({ key: 'roles' }, { $set: { byRole } }, { upsert: true });
+  }
+
+  async weeklyOffVersions() {
+    const rows = await HrPolicyModel.find({ tenantId: DEFAULT_TENANT, type: 'weeklyOff' }).lean();
+    return rows.map((d) => ({
+      scope: { level: d.scopeLevel, ref: d.scopeLevel === 'ORG' ? null : d.scopeRef },
+      effectiveFrom: d.effectiveFrom,
+      payload: d.payload as { rule: string },
+    }));
+  }
+
+  async holidays(): Promise<Holiday[]> {
+    return (await HolidayModel.find({ tenantId: DEFAULT_TENANT }).lean()).map((h) => ({
+      id: h._id.toString(),
+      date: h.date,
+      name: h.name,
+      states: h.states,
+      optional: h.optional,
+    }));
+  }
+
+  async workStates(): Promise<Map<string, string>> {
+    const rows = await EmployeeProfileModel.find({ tenantId: DEFAULT_TENANT, workState: { $type: 'string' } }, { userId: 1, workState: 1 }).lean();
+    return new Map(rows.map((r) => [r.userId.toString(), r.workState!]));
   }
 }
 

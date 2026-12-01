@@ -48,7 +48,17 @@ import {
   ResetHrPolicyUseCase,
   SaveHrPolicyUseCase,
 } from './application/usecases/hrSettings.usecases.js';
-import { HR_POLICIES } from './domain/policy.registry.js';
+import { HR_POLICIES, type HrPolicyBaselines } from './domain/policy.registry.js';
+import {
+  DayLedgerUseCases,
+  HolidayUseCases,
+  RegularizationUseCases,
+} from './application/usecases/dayLedger.usecases.js';
+import {
+  MongoHolidayRepository,
+  MongoRegularizationRepository,
+} from './infrastructure/mongoAttendanceExtras.adapters.js';
+import { addHrAttendanceRoutes } from './interface/hrAttendance.route.js';
 import { SalaryStructureUseCases } from './application/usecases/salaryStructure.usecases.js';
 import {
   MongoSalaryRevisionRepository,
@@ -102,9 +112,11 @@ export function buildHrContainer(deps: HrDeps): HrContainer {
   const policies = new MongoHrPolicyRepository();
   const audit = new MongoHrAudit();
   const people = new IdentityPeopleNames(deps.identity);
-  const listPolicies = new ListHrPoliciesUseCase(policies, people, HR_POLICIES, clock);
+  // The company weekly-off setting stays the "always" value under dated changes.
+  const baselines: HrPolicyBaselines = { weeklyOff: async () => ({ rule: await settings.weeklyOff() }) };
+  const listPolicies = new ListHrPoliciesUseCase(policies, people, HR_POLICIES, clock, baselines);
   const savePolicy = new SaveHrPolicyUseCase(policies, audit, HR_POLICIES, clock, listPolicies);
-  const policyReader = new HrPolicyReader(policies, HR_POLICIES);
+  const policyReader = new HrPolicyReader(policies, HR_POLICIES, baselines);
   const profiles = new MongoEmployeeProfileRepository();
   const salaryStructure = new SalaryStructureUseCases(
     new MongoSalaryTemplateRepository(),
@@ -174,11 +186,11 @@ export function buildHrContainer(deps: HrDeps): HrContainer {
         finalize: c.makeFinalize(new FinalizeSalarySheetUseCase(salary, clock)),
         exportCsv: c.makeExportCsv(new ExportSalaryCsvUseCase(salary)),
       }),
-    buildHrSettingsRouter: () =>
-      buildHrSettingsRouter({
+    buildHrSettingsRouter: () => {
+      const router = buildHrSettingsRouter({
         list: listPolicies,
         save: savePolicy,
-        reset: new ResetHrPolicyUseCase(savePolicy, HR_POLICIES, clock),
+        reset: new ResetHrPolicyUseCase(savePolicy, HR_POLICIES, clock, baselines),
         deleteVersion: new DeleteHrPolicyVersionUseCase(policies, audit, clock, listPolicies),
         profiles: new EmployeeProfileUseCases(
           profiles,
@@ -190,7 +202,22 @@ export function buildHrContainer(deps: HrDeps): HrContainer {
         ),
         audit: new ListHrAuditUseCase(audit, people),
         salary: salaryStructure,
-      }),
+      });
+      addHrAttendanceRoutes(router, {
+        holidays: new HolidayUseCases(new MongoHolidayRepository(), audit, clock),
+        ledger: new DayLedgerUseCases(staff, attendance, settings, policyReader, clock),
+        regularizations: new RegularizationUseCases(
+          new MongoRegularizationRepository(),
+          staff,
+          attendance,
+          new SetDayUseCase(staff, attendance, settings, clock),
+          people,
+          audit,
+          clock,
+        ),
+      });
+      return router;
+    },
     buildTargetsRouter: () =>
       buildTargetsRouter({
         get: c.makeGetTargets(new GetTargetsUseCase(targets)),

@@ -29,6 +29,8 @@ export const attendanceDaySchema = z.object({
   date: z.string(),
   status: dayStatusSchema,
   offDay: z.boolean(),
+  /** The holiday's name when the day is one. */
+  holiday: z.string().nullable().optional(),
   inAt: z.string().nullable(),
   outAt: z.string().nullable(),
   method: attendanceMethodSchema.nullable(),

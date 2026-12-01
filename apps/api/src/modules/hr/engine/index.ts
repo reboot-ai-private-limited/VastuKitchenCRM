@@ -23,3 +23,16 @@ export {
   type ScopeLevel,
 } from './policy.js';
 export { applyOverrides } from './overrides.js';
+export {
+  applyLateMarks,
+  buildLedger,
+  DEFAULT_ATTENDANCE_RULES,
+  isClock,
+  resolveDay,
+  summarize,
+  type AttendanceRules,
+  type DayInput,
+  type LedgerDay,
+  type LedgerStatus,
+  type LedgerSummary,
+} from './attendance.js';

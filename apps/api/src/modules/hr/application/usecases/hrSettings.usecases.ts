@@ -11,7 +11,7 @@ import {
 } from '@vastu/contracts';
 import { AppError } from '@/shared/errors/AppError.js';
 import { resolvePolicy, samePayload, type PolicyVersion } from '../../engine/index.js';
-import type { HrPolicyDefinition, HrPolicyRegistry } from '../../domain/policy.registry.js';
+import type { HrPolicyBaselines, HrPolicyDefinition, HrPolicyRegistry } from '../../domain/policy.registry.js';
 import type {
   EmployeeProfile,
   EmployeeProfileRepositoryPort,
@@ -54,6 +54,7 @@ export class ListHrPoliciesUseCase {
     private readonly people: PeopleNamesPort,
     private readonly registry: HrPolicyRegistry,
     private readonly clock: BusinessClock,
+    private readonly baselines: HrPolicyBaselines = {},
   ) {}
 
   async execute(only?: HrPolicyType): Promise<HrPolicyDto[]> {
@@ -70,8 +71,14 @@ export class ListHrPoliciesUseCase {
       changedAt: v.changedAt.toISOString(),
     });
 
-    return (only ? [only] : [...HR_POLICY_TYPES]).map((type) => {
-      const def = definition(this.registry, type);
+    const types = only ? [only] : [...HR_POLICY_TYPES];
+    const baseline = new Map<HrPolicyType, unknown>();
+    for (const t of types) {
+      const get = this.baselines[t] as (() => Promise<unknown>) | undefined;
+      if (get) baseline.set(t, await get());
+    }
+    return types.map((type) => {
+      const def = { ...definition(this.registry, type), ...(baseline.has(type) ? { default: baseline.get(type) } : {}) };
       const versions = all.filter((v) => v.type === type);
       const org = versions.filter((v) => v.scope.level === 'ORG');
       const resolved = resolvePolicy(org as PolicyVersion<unknown>[], def.default, today);
@@ -141,16 +148,18 @@ export class ResetHrPolicyUseCase {
     private readonly save: SaveHrPolicyUseCase,
     private readonly registry: HrPolicyRegistry,
     private readonly clock: BusinessClock,
+    private readonly baselines: HrPolicyBaselines = {},
   ) {}
 
   /** Org-wide back to the default from today. Earlier dates keep what applied then. */
-  execute(actorId: string, type: HrPolicyType): Promise<HrPolicyDto> {
+  async execute(actorId: string, type: HrPolicyType): Promise<HrPolicyDto> {
+    const get = this.baselines[type] as (() => Promise<unknown>) | undefined;
     return this.save.execute(
       actorId,
       type,
       {
         effectiveFrom: this.clock.dateOf(this.clock.now()),
-        payload: definition(this.registry, type).default,
+        payload: get ? await get() : definition(this.registry, type).default,
         scope: { level: 'ORG', ref: null },
         note: 'Reset to default',
       },
@@ -193,6 +202,7 @@ export class HrPolicyReader {
   constructor(
     private readonly repo: HrPolicyRepositoryPort,
     private readonly registry: HrPolicyRegistry,
+    private readonly baselines: HrPolicyBaselines = {},
   ) {}
 
   async on<T extends HrPolicyType>(
@@ -201,7 +211,9 @@ export class HrPolicyReader {
     who: { employeeId?: string; role?: string; designation?: string | null; employmentType?: string } = {},
   ): Promise<HrPolicyDefinition<T>['default']> {
     const versions = (await this.repo.list(type)) as PolicyVersion<unknown>[];
-    return resolvePolicy(versions, this.registry[type].default as unknown, date, who).payload as HrPolicyDefinition<T>['default'];
+    const get = this.baselines[type] as (() => Promise<unknown>) | undefined;
+    const fallback = get ? await get() : (this.registry[type].default as unknown);
+    return resolvePolicy(versions, fallback, date, who).payload as HrPolicyDefinition<T>['default'];
   }
 }
 

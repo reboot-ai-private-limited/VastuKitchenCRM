@@ -1,6 +1,5 @@
 import type { SalarySheetDto, UpdateSalaryBodyDto } from '@vastu/contracts';
 import { AppError } from '@/shared/errors/AppError.js';
-import { workingDatesOf } from '@/shared/time/weeklyOff.js';
 import type { SalaryRow } from '../../domain/hr.entity.js';
 import type {
   AttendanceRepositoryPort,
@@ -75,11 +74,11 @@ export class GenerateSalarySheetUseCase {
     const existing = await this.salary.listMonth(month);
     if (existing.some((r) => r.finalizedAt)) throw AppError.conflict('This month is finalized.');
 
-    const calendars = await loadCalendars(this.settings);
     // The CTC in force at the month's end (or today, for the running month) gives the monthly gross.
     const today = this.clock.dateOf(this.clock.now());
     const monthEnd = `${month}-${String(new Date(Date.UTC(+month.slice(0, 4), +month.slice(5, 7), 0)).getUTCDate()).padStart(2, '0')}`;
     const gross = this.ctc ? await this.ctc.grossOn(monthEnd < today ? monthEnd : today) : new Map<string, number>();
+    const calendars = await loadCalendars(this.settings, monthEnd < today ? monthEnd : today);
     const present = new Map<string, number>();
     for (const r of await this.attendance.forMonth(month))
       present.set(r.userId, (present.get(r.userId) ?? 0) + 1);
@@ -94,7 +93,7 @@ export class GenerateSalarySheetUseCase {
         const p = set === undefined ? staffMember : { ...staffMember, fixedSalary: Math.round(set) };
         // Each person's own working days: their weekly off may differ (role or personal rule).
         const calendar = calendars.of(p);
-        const workingDays = workingDatesOf(month, calendar.rules).length;
+        const workingDays = calendar.workingDates(month).length;
         const presentDays = present.get(p.id) ?? 0;
         const basis = payBasisOf(p);
         return {

@@ -1,5 +1,6 @@
 import type { HrPolicyPayload, HrPolicyType } from '@vastu/contracts';
-import { checkPtSlabs, INDIA_STATUTORY_DEFAULTS } from '../engine/index.js';
+import { parseWeeklyOff } from '@/shared/time/weeklyOff.js';
+import { checkPtSlabs, DEFAULT_ATTENDANCE_RULES, INDIA_STATUTORY_DEFAULTS } from '../engine/index.js';
 
 /**
  * Every HR policy type: its words, its default and its extra rules beyond the Zod shape.
@@ -49,4 +50,28 @@ export const HR_POLICIES: HrPolicyRegistry = {
     // Working days matches how the salary sheet has always prorated.
     default: { prorationBasis: 'WORKING_DAYS', payDay: 7 },
   },
+  weeklyOff: {
+    label: 'Weekly days off',
+    description:
+      'The weekly days off, such as every Sunday and the 1st and 3rd Saturday — not counted inside a leave. Each set of rules starts on a date and holds until the next set starts. Roles and people with their own weekly off keep it.',
+    highImpact: true,
+    // The real "always" value is the company weekly-off setting; see HrPolicyBaselines.
+    default: { rule: 'SUN' },
+    check: (p) => {
+      const parsed = parseWeeklyOff(p.rule);
+      return parsed.ok ? null : parsed.problem;
+    },
+  },
+  attendance: {
+    label: 'Attendance rules',
+    description:
+      'When a day counts as full, half or absent, the start time and grace for late marks, and what a missed check-out counts as. The defaults keep it simple: any check-in is a full day.',
+    highImpact: true,
+    default: DEFAULT_ATTENDANCE_RULES,
+    check: (p) =>
+      p.fullDayHours > 0 && p.halfDayHours > p.fullDayHours ? 'Hours for a half day cannot be more than for a full day' : null,
+  },
 };
+
+/** Where a type's "always" value lives outside HR settings (older settings), when it does. */
+export type HrPolicyBaselines = Partial<{ [T in HrPolicyType]: () => Promise<HrPolicyPayload<T>> }>;

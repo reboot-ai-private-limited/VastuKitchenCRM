@@ -8,7 +8,7 @@ import type {
 } from '@vastu/contracts';
 import { AppError } from '@/shared/errors/AppError.js';
 import { addDays } from '@/shared/time/businessDate.js';
-import { datesOfMonth, isWeeklyOff, workingDatesOf } from '@/shared/time/weeklyOff.js';
+import { datesOfMonth } from '@/shared/time/weeklyOff.js';
 import type { AttendanceRecord, NewAttendance } from '../../domain/hr.entity.js';
 import type {
   AttendanceRepositoryPort,
@@ -41,15 +41,15 @@ export async function buildMonth(
   settings: HrSettingsPort,
   clock: BusinessClock,
 ): Promise<AttendanceMonthDto> {
-  const calendar = (await loadCalendars(settings)).of(member);
   const today = clock.dateOf(clock.now());
+  const calendar = (await loadCalendars(settings, today)).of(member);
   const byDate = new Map(records.map((r) => [r.date, r]));
   const days = datesOfMonth(month).map((d) => dayView(d, byDate.get(d), calendar, today));
   return {
     userId: member.id,
     name: member.name,
     month,
-    workingDays: workingDatesOf(month, calendar.rules).length,
+    workingDays: calendar.workingDates(month).length,
     presentDays: days.filter((d) => d.status === 'PRESENT').length,
     missingOutDays: days.filter((d) => d.missingOut).length,
     days,
@@ -201,7 +201,7 @@ export class BoardUseCase {
   async execute(date?: string): Promise<BoardDto> {
     const today = this.clock.dateOf(this.clock.now());
     const day = date ?? today;
-    const calendars = await loadCalendars(this.settings);
+    const calendars = await loadCalendars(this.settings, today);
     const calendar = calendars.company;
     const records = new Map((await this.attendance.forDate(day)).map((r) => [r.userId, r]));
     const people = (await this.staff.all()).filter((s) => s.active && s.attendanceType !== null);
@@ -214,7 +214,7 @@ export class BoardUseCase {
     }));
     return {
       date: day,
-      offDay: isWeeklyOff(day, calendar.rules),
+      offDay: calendar.isNonWorking(day),
       counts: {
         present: items.filter((i) => i.day.status === 'PRESENT').length,
         absent: items.filter((i) => i.day.status === 'ABSENT').length,
@@ -236,7 +236,7 @@ export class RangeUseCase {
 
   async execute(from: string, to: string): Promise<RangeDto> {
     const today = this.clock.dateOf(this.clock.now());
-    const calendars = await loadCalendars(this.settings);
+    const calendars = await loadCalendars(this.settings, today);
     const calendar = calendars.company;
     const dates: string[] = [];
     for (let d = from; d <= to; d = addDays(d, 1)) dates.push(d);
@@ -272,7 +272,7 @@ export class RangeUseCase {
     return {
       from,
       to,
-      workingDays: dates.filter((d) => d <= today && !isWeeklyOff(d, calendar.rules)).length,
+      workingDays: dates.filter((d) => d <= today && !calendar.isNonWorking(d)).length,
       items,
     };
   }
@@ -370,7 +370,7 @@ export class SimulateAttendanceUseCase {
     for (let back = 1; back <= days; back++) {
       const date = addDays(today, -back);
       for (const p of people) {
-        if (isWeeklyOff(date, calendars.of(p).rules)) continue;
+        if (calendars.of(p).isNonWorking(date)) continue;
         const h = hash(`${p.id}:${date}`);
         if (h % 10 === 0) continue; // absent
         const inMin = 9 * 60 + ((h >>> 4) % 41) - 10; // 08:50 – 09:30

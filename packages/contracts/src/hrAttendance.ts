@@ -1,0 +1,129 @@
+import { z } from 'zod';
+
+/** Holidays, attendance corrections and the day ledger (ADR-0013, Phase 2). */
+
+const ymd = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'A date as YYYY-MM-DD');
+const objectId = z.string().regex(/^[a-f0-9]{24}$/);
+
+// ---- holidays ----
+
+export const holidaySchema = z.object({
+  id: z.string(),
+  date: ymd,
+  name: z.string(),
+  /** Two-letter state codes; empty = everyone. */
+  states: z.array(z.string()),
+  /** Restricted holiday: a person may take it as leave; it is a working day otherwise. */
+  optional: z.boolean(),
+});
+export type HolidayDto = z.infer<typeof holidaySchema>;
+
+export const saveHolidayBodySchema = z.object({
+  date: ymd,
+  name: z.string().trim().min(1).max(80),
+  states: z.array(z.string().regex(/^[A-Z]{2}$/)).max(40).default([]),
+  optional: z.boolean().default(false),
+});
+export type SaveHolidayBodyDto = z.input<typeof saveHolidayBodySchema>;
+
+export const holidayParamsSchema = z.object({ id: objectId });
+export const holidaysQuerySchema = z.object({ year: z.coerce.number().int().min(2000).max(2100) });
+
+// ---- regularization (a person asks to correct a day) ----
+
+export const REGULARIZATION_STATUSES = ['PENDING', 'APPROVED', 'REJECTED', 'CANCELLED'] as const;
+
+export const regularizationSchema = z.object({
+  id: z.string(),
+  userId: z.string(),
+  userName: z.string(),
+  date: ymd,
+  /** ISO instants on that date. */
+  inAt: z.string(),
+  outAt: z.string().nullable(),
+  reason: z.string(),
+  status: z.enum(REGULARIZATION_STATUSES),
+  /** What the day showed when asked. */
+  before: z.object({ inAt: z.string().nullable(), outAt: z.string().nullable() }),
+  decidedByName: z.string().nullable(),
+  decidedAt: z.string().nullable(),
+  decisionNote: z.string().nullable(),
+  createdAt: z.string(),
+  /** The viewer may approve or reject it. */
+  canDecide: z.boolean(),
+});
+export type RegularizationDto = z.infer<typeof regularizationSchema>;
+
+export const requestRegularizationBodySchema = z.object({
+  date: ymd,
+  inAt: z.string().datetime({ offset: true }),
+  outAt: z.string().datetime({ offset: true }).nullable(),
+  reason: z.string().trim().min(3).max(300),
+});
+export type RequestRegularizationBodyDto = z.infer<typeof requestRegularizationBodySchema>;
+
+export const decideRegularizationBodySchema = z.object({
+  decision: z.enum(['APPROVE', 'REJECT']),
+  note: z.string().trim().max(300).nullable().default(null),
+});
+export type DecideRegularizationBodyDto = z.input<typeof decideRegularizationBodySchema>;
+
+export const regularizationParamsSchema = z.object({ id: objectId });
+export const regularizationsQuerySchema = z.object({
+  /** mine = my own requests; inbox = ones I may decide. */
+  view: z.enum(['mine', 'inbox']).default('mine'),
+  status: z.enum(REGULARIZATION_STATUSES).optional(),
+});
+
+// ---- day ledger ----
+
+export const LEDGER_STATUSES = ['PRESENT', 'HALF_DAY', 'ABSENT', 'WEEKLY_OFF', 'HOLIDAY', 'LEAVE', 'FUTURE'] as const;
+
+export const ledgerDaySchema = z.object({
+  date: ymd,
+  status: z.enum(LEDGER_STATUSES),
+  paid: z.number(),
+  lop: z.number(),
+  working: z.boolean(),
+  late: z.boolean(),
+  workedMinutes: z.number().nullable(),
+  onOffDay: z.boolean(),
+  holiday: z.string().nullable(),
+  leaveType: z.string().nullable(),
+  reason: z.string(),
+});
+export type LedgerDayDto = z.infer<typeof ledgerDaySchema>;
+
+export const ledgerSummarySchema = z.object({
+  days: z.number(),
+  workingDays: z.number(),
+  present: z.number(),
+  halfDays: z.number(),
+  absent: z.number(),
+  weeklyOffs: z.number(),
+  holidays: z.number(),
+  leave: z.number(),
+  late: z.number(),
+  lopDays: z.number(),
+  paidDays: z.number(),
+});
+export type LedgerSummaryDto = z.infer<typeof ledgerSummarySchema>;
+
+export const dayLedgerSchema = z.object({
+  userId: z.string(),
+  name: z.string(),
+  month: z.string(),
+  days: z.array(ledgerDaySchema),
+  summary: ledgerSummarySchema,
+});
+export type DayLedgerDto = z.infer<typeof dayLedgerSchema>;
+
+export const dayLedgerQuerySchema = z.object({ month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'A month as YYYY-MM') });
+export const dayLedgerParamsSchema = z.object({ userId: objectId });
+
+/** Everyone's month in one table (Admin/HR). */
+export const ledgerMonthSchema = z.object({
+  month: z.string(),
+  rows: z.array(z.object({ userId: z.string(), name: z.string(), summary: ledgerSummarySchema })),
+});
+export type LedgerMonthDto = z.infer<typeof ledgerMonthSchema>;

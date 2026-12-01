@@ -60,9 +60,31 @@ export const payCyclePolicySchema = z.object({
 });
 export type PayCyclePolicyDto = z.infer<typeof payCyclePolicySchema>;
 
+// ---- weeklyOff ----
+
+/** Same rule text as the old setting: "SUN", "SUN; SAT:1,3". Checked by the API. */
+export const weeklyOffPolicySchema = z.object({ rule: z.string().trim().min(3).max(100) });
+export type WeeklyOffPolicyDto = z.infer<typeof weeklyOffPolicySchema>;
+
+// ---- attendance ----
+
+const clock = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'A time as HH:MM');
+export const attendancePolicySchema = z.object({
+  shiftStart: clock,
+  graceMinutes: z.number().int().min(0).max(240),
+  /** 0 = any check-in is a full day. */
+  fullDayHours: z.number().min(0).max(24),
+  /** 0 = anything short of a full day is a half day. */
+  halfDayHours: z.number().min(0).max(24),
+  /** 0 = late marks cost nothing. */
+  lateMarksPerHalfDay: z.number().int().min(0).max(31),
+  missingCheckout: z.enum(['FULL', 'HALF']),
+});
+export type AttendancePolicyDto = z.infer<typeof attendancePolicySchema>;
+
 // ---- registry ----
 
-export const HR_POLICY_TYPES = ['statutory.in', 'probation', 'payCycle'] as const;
+export const HR_POLICY_TYPES = ['statutory.in', 'probation', 'payCycle', 'weeklyOff', 'attendance'] as const;
 export const hrPolicyTypeSchema = z.enum(HR_POLICY_TYPES);
 export type HrPolicyType = z.infer<typeof hrPolicyTypeSchema>;
 
@@ -70,6 +92,8 @@ export const HR_POLICY_PAYLOAD_SCHEMAS = {
   'statutory.in': indiaStatutorySchema,
   probation: probationPolicySchema,
   payCycle: payCyclePolicySchema,
+  weeklyOff: weeklyOffPolicySchema,
+  attendance: attendancePolicySchema,
 } as const satisfies Record<HrPolicyType, z.ZodTypeAny>;
 
 export type HrPolicyPayload<T extends HrPolicyType> = z.infer<(typeof HR_POLICY_PAYLOAD_SCHEMAS)[T]>;

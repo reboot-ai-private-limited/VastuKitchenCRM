@@ -106,6 +106,21 @@ export interface HrSettingsPort {
   /** Weekly-off rules per role (absent / null = the company's). */
   roleWeeklyOff(): Promise<Record<string, string | null>>;
   saveRoleWeeklyOff(byRole: Record<string, string | null>): Promise<void>;
+  /** Weekly-off changes made from a date in HR settings (any scope). */
+  weeklyOffVersions(): Promise<Array<{ scope: { level: HrScopeLevel; ref: string | null }; effectiveFrom: string; payload: { rule: string } }>>;
+  /** Every holiday (all years; a handful a year). */
+  holidays(): Promise<Holiday[]>;
+  /** Work state per person, from HR profiles (for state holidays). */
+  workStates(): Promise<Map<string, string>>;
+}
+
+export interface Holiday {
+  id: string;
+  date: string;
+  name: string;
+  /** Empty = everyone. */
+  states: string[];
+  optional: boolean;
 }
 
 // ---- HR Settings, employee profiles, audit (ADR-0013) ----
@@ -230,4 +245,38 @@ export interface SalaryRevisionRepositoryPort {
 /** Monthly gross (rupees) of each person's salary in force on a date; absent = no salary set. */
 export interface MonthlyGrossPort {
   grossOn(date: string): Promise<Map<string, number>>;
+}
+
+// ---- holidays, corrections (Phase 2) ----
+
+export interface HolidayRepositoryPort {
+  all(): Promise<Holiday[]>;
+  create(h: Omit<Holiday, 'id'>): Promise<Holiday>;
+  update(id: string, h: Omit<Holiday, 'id'>): Promise<Holiday | null>;
+  remove(id: string): Promise<Holiday | null>;
+}
+
+export type RegularizationStatus = 'PENDING' | 'APPROVED' | 'REJECTED' | 'CANCELLED';
+
+export interface Regularization {
+  id: string;
+  userId: string;
+  date: string;
+  inAt: Date;
+  outAt: Date | null;
+  reason: string;
+  status: RegularizationStatus;
+  before: { inAt: Date | null; outAt: Date | null };
+  decidedById: string | null;
+  decidedAt: Date | null;
+  decisionNote: string | null;
+  createdAt: Date;
+}
+
+export interface RegularizationRepositoryPort {
+  create(r: Omit<Regularization, 'id'>): Promise<Regularization>;
+  find(id: string): Promise<Regularization | null>;
+  list(filter: { userIds?: string[] | undefined; status?: RegularizationStatus | undefined }): Promise<Regularization[]>;
+  /** Only moves a PENDING one; null when it was no longer pending. */
+  decide(id: string, status: Exclude<RegularizationStatus, 'PENDING'>, byId: string, at: Date, note: string | null): Promise<Regularization | null>;
 }

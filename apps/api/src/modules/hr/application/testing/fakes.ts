@@ -8,6 +8,7 @@ import type {
 } from '../../domain/hr.entity.js';
 import type {
   AttendanceRepositoryPort,
+  Holiday,
   HrSettingsPort,
   SalaryRepositoryPort,
   StaffDirectoryPort,
@@ -199,6 +200,18 @@ export class FakeSettings implements HrSettingsPort {
   }
   async saveRoleWeeklyOff(byRole: Record<string, string | null>) {
     this.byRole = byRole;
+  }
+  dated: Awaited<ReturnType<HrSettingsPort['weeklyOffVersions']>> = [];
+  holidayList: Holiday[] = [];
+  states = new Map<string, string>();
+  async weeklyOffVersions() {
+    return this.dated;
+  }
+  async holidays() {
+    return this.holidayList;
+  }
+  async workStates() {
+    return this.states;
   }
 }
 

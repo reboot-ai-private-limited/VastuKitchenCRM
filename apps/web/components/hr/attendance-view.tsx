@@ -16,6 +16,8 @@ import {
 import { AttendanceBoard } from './attendance-board';
 import { AttendanceRange } from './attendance-range';
 import { AttendanceMonth } from './attendance-month';
+import { CorrectionsInbox } from './attendance/corrections';
+import { LedgerMonth } from './attendance/ledger-month';
 
 /**
  * `/attendance` is three screens in one route, decided by role and the URL:
@@ -39,21 +41,34 @@ export function AttendanceView() {
       date: isDateString(d) ? clampToToday(d) : businessDate(),
       userId: params.get('userId'),
       range: parseRange(params.get('from'), params.get('to')),
+      summary: isMonth(params.get('summary')) && !isFutureMonth(params.get('summary')!) ? params.get('summary') : null,
     };
   }, [params]);
 
   if (!user) return null;
+  // Corrections waiting for the viewer (team leads and HR) sit on top of whatever they see.
+  const inbox = <CorrectionsInbox />;
   if (!admin)
     return (
-      <AttendanceMonth
-        userId={null}
-        month={view.month}
-        canEdit={false}
-        showAppHint={user.attendanceType === 'GPS'}
-      />
+      <div className="space-y-5">
+        {user.isLead && inbox}
+        <AttendanceMonth
+          userId={null}
+          month={view.month}
+          canEdit={false}
+          canRequest={user.attendanceType !== null}
+          showAppHint={user.attendanceType === 'GPS'}
+        />
+      </div>
     );
+  if (view.summary) return <LedgerMonth month={view.summary} />;
   if (view.userId)
     return <AttendanceMonth userId={view.userId} month={view.month} canEdit showAppHint={false} />;
   if (view.range) return <AttendanceRange from={view.range.from} to={view.range.to} />;
-  return <AttendanceBoard date={view.date} />;
+  return (
+    <div className="space-y-5">
+      {inbox}
+      <AttendanceBoard date={view.date} />
+    </div>
+  );
 }

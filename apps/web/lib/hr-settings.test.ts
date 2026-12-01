@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { describePolicy, nextSlab, ptSlabProblem } from './hr-settings';
+import { describePolicy, nextSlab, offRuleText, parseOffRule, ptSlabProblem } from './hr-settings';
 
 const slabs = [
   { from: 10000, to: 14999, amount: 110 },
@@ -31,5 +31,20 @@ describe('hr settings helpers', () => {
     expect(next[3]).toEqual({ from: 25000, to: null, amount: 150 });
     expect(ptSlabProblem(next)).toBeNull();
     expect(nextSlab([])).toEqual([{ from: 0, to: null, amount: 0 }]);
+  });
+});
+
+describe('weekly off builder', () => {
+  it('round-trips the rule text in weekday order', () => {
+    expect(parseOffRule('SUN; SAT:3,1')).toEqual({ SUN: [], SAT: [1, 3] });
+    expect(offRuleText({ SAT: [3, 1], SUN: [] })).toBe('SUN; SAT:1,3');
+    expect(offRuleText(parseOffRule('thu:2; bad; SUN'))).toBe('SUN; THU:2');
+  });
+
+  it('describes weekly offs and attendance rules', () => {
+    expect(describePolicy('weeklyOff', { rule: 'SUN; SAT:1,3' })).toBe('Every Sun + 1st/3rd Sat');
+    expect(
+      describePolicy('attendance', { shiftStart: '10:00', graceMinutes: 15, fullDayHours: 0, halfDayHours: 0, lateMarksPerHalfDay: 0, missingCheckout: 'FULL' }),
+    ).toBe('any check-in is a full day · late after 10:00 + 15 min, late marks cost nothing · no check-out counts as a full day');
   });
 });

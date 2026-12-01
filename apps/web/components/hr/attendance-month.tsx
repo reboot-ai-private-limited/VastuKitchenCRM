@@ -33,6 +33,7 @@ import {
 } from '@/lib/hr';
 import { cn } from '@/lib/utils';
 import { CorrectDayDialog, RemoveDayDialog } from './correct-day-dialog';
+import { MyRequestsForDay, RequestCorrectionDialog } from './attendance/corrections';
 
 const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
@@ -51,11 +52,14 @@ export function AttendanceMonth({
   userId,
   month,
   canEdit,
+  canRequest = false,
   showAppHint,
 }: {
   userId: string | null;
   month: string;
   canEdit: boolean;
+  /** Own month: may ask their lead to correct a day. */
+  canRequest?: boolean;
   showAppHint: boolean;
 }) {
   const router = useRouter();
@@ -128,7 +132,7 @@ export function AttendanceMonth({
       {q.isPending ? (
         <Skeleton className="h-96 w-full rounded-xl" />
       ) : q.data ? (
-        <MonthBody data={q.data} userId={userId} canEdit={canEdit} stale={q.isPlaceholderData} />
+        <MonthBody data={q.data} userId={userId} canEdit={canEdit} canRequest={canRequest} stale={q.isPlaceholderData} />
       ) : null}
     </PageBody>
   );
@@ -138,16 +142,18 @@ function MonthBody({
   data,
   userId,
   canEdit,
+  canRequest,
   stale,
 }: {
   data: AttendanceMonthDto;
   userId: string | null;
   canEdit: boolean;
+  canRequest: boolean;
   stale: boolean;
 }) {
   const today = businessDate();
   const [picked, setPicked] = useState<string | null>(null);
-  const [dialog, setDialog] = useState<'correct' | 'remove' | null>(null);
+  const [dialog, setDialog] = useState<'correct' | 'remove' | 'request' | null>(null);
   const cells = calendarCells(data.days);
   // Default to today when it is in this month, otherwise the first day, so the panel is never empty.
   const selectedDate =
@@ -244,6 +250,7 @@ function MonthBody({
               <h2 className="font-semibold">{formatDay(sel.date)}</h2>
               <StatusBadge kind="day" value={sel.status} />
             </div>
+            {sel.holiday && <p className="text-xs font-medium">Holiday: {sel.holiday}</p>}
             <dl className="space-y-1.5">
               <Row label="In">{sel.inAt ? formatTime(sel.inAt) : '—'}</Row>
               <Row label="Out">{sel.outAt ? formatTime(sel.outAt) : '—'}</Row>
@@ -293,9 +300,14 @@ function MonthBody({
         ) : (
           <p className="text-muted-foreground">Pick a day.</p>
         )}
-        <p className="text-muted-foreground border-t pt-3 text-xs">
-          There is no leave tracking and no change history.
-        </p>
+        {canRequest && sel && sel.date <= today && (
+          <div className="border-t pt-3">
+            <Button variant="outline" size="sm" onClick={() => setDialog('request')}>
+              Ask to correct this day…
+            </Button>
+          </div>
+        )}
+        {canRequest && sel && <MyRequestsForDay date={sel.date} />}
       </aside>
 
       {dialog === 'correct' && sel && (
@@ -307,6 +319,9 @@ function MonthBody({
           day={sel}
           onClose={() => setDialog(null)}
         />
+      )}
+      {dialog === 'request' && sel && (
+        <RequestCorrectionDialog key={sel.date} date={sel.date} day={sel} onClose={() => setDialog(null)} />
       )}
       {dialog === 'remove' && sel && (
         <RemoveDayDialog

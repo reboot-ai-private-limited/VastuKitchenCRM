@@ -1,4 +1,6 @@
 import type {
+  AttendancePolicyDto,
+  WeeklyOffPolicyDto,
   HrPolicyDto,
   HrPolicyVersionDto,
   IndiaStatutoryDto,
@@ -6,6 +8,7 @@ import type {
   ProbationPolicyDto,
 } from '@vastu/contracts';
 import { formatINR } from './format';
+import { describeWeeklyOff } from './hr';
 
 /** Pure helpers for the HR Settings screen (tested in hr-settings.test.ts). */
 
@@ -51,7 +54,44 @@ export function describePolicy(type: HrPolicyDto['type'], payload: unknown): str
       const p = payload as PayCyclePolicyDto;
       return `A day's pay: ${PRORATION_LABEL[p.prorationBasis].toLowerCase()} · paid on the ${ordinal(p.payDay)}`;
     }
+    case 'weeklyOff':
+      return `Every ${describeWeeklyOff((payload as WeeklyOffPolicyDto).rule)}`;
+    case 'attendance': {
+      const p = payload as AttendancePolicyDto;
+      const day =
+        p.fullDayHours > 0
+          ? `full day at ${p.fullDayHours}h${p.halfDayHours > 0 ? `, half day at ${p.halfDayHours}h` : ''}`
+          : 'any check-in is a full day';
+      const late = p.lateMarksPerHalfDay > 0 ? `every ${p.lateMarksPerHalfDay} late marks cost a half day` : 'late marks cost nothing';
+      return `${day} · late after ${p.shiftStart} + ${p.graceMinutes} min, ${late} · no check-out counts as a ${p.missingCheckout === 'HALF' ? 'half' : 'full'} day`;
+    }
   }
+}
+
+// ---- weekly off builder ----
+
+export const WEEKDAY_CODES = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'] as const;
+export type WeekdayCode = (typeof WEEKDAY_CODES)[number];
+/** Per weekday: not off, every week (empty), or which weeks of the month (1–5). */
+export type WeeklyOffPick = Partial<Record<WeekdayCode, number[]>>;
+
+/** `SUN; SAT:1,3` → { SUN: [], SAT: [1, 3] }. Unknown parts are ignored. */
+export function parseOffRule(rule: string): WeeklyOffPick {
+  const out: WeeklyOffPick = {};
+  for (const part of rule.split(';').map((p) => p.trim()).filter(Boolean)) {
+    const [day, nth] = part.toUpperCase().split(':');
+    if (!WEEKDAY_CODES.includes(day as WeekdayCode)) continue;
+    const weeks = (nth ?? '').split(',').map((n) => Number(n.trim())).filter((n) => n >= 1 && n <= 5);
+    out[day as WeekdayCode] = [...new Set(weeks)].sort();
+  }
+  return out;
+}
+
+/** The inverse, in weekday order: { SAT: [3, 1], SUN: [] } → `SUN; SAT:1,3`. */
+export function offRuleText(pick: WeeklyOffPick): string {
+  return WEEKDAY_CODES.filter((d) => pick[d] !== undefined)
+    .map((d) => (pick[d]!.length ? `${d}:${[...pick[d]!].sort().join(',')}` : d))
+    .join('; ');
 }
 
 export const scopeLabel = (v: HrPolicyVersionDto): string =>

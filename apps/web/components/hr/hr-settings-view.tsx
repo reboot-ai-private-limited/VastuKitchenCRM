@@ -10,6 +10,8 @@ import {
   type IndiaStatutoryDto,
   type PayCyclePolicyDto,
   type ProbationPolicyDto,
+  type AttendancePolicyDto,
+  type WeeklyOffPolicyDto,
 } from '@vastu/contracts';
 import { ConfirmButton } from '@/components/common/confirm-button';
 import { ErrorState } from '@/components/common/error-state';
@@ -28,7 +30,18 @@ import { useMyPermissions } from '@/lib/api/access';
 import { useDeleteHrPolicyVersion, useHrPolicies, useResetHrPolicy, useSaveHrPolicy } from '@/lib/api/hr-settings';
 import { useAuth } from '@/lib/auth';
 import { businessDate, formatDate, formatDay } from '@/lib/format';
-import { describePolicy, nextSlab, orgTimeline, PRORATION_LABEL, ptSlabProblem } from '@/lib/hr-settings';
+import {
+  describePolicy,
+  nextSlab,
+  offRuleText,
+  orgTimeline,
+  parseOffRule,
+  PRORATION_LABEL,
+  ptSlabProblem,
+  WEEKDAY_CODES,
+  type WeekdayCode,
+} from '@/lib/hr-settings';
+import { HolidaysPanel } from './attendance/holidays-panel';
 
 /**
  * HR Settings: rules that differ per company. Every change starts on a date and holds until the
@@ -51,7 +64,11 @@ export function HrSettingsView() {
         <TabsList>
           <TabsTrigger value="salary">Salary structure</TabsTrigger>
           <TabsTrigger value="rules">Rules</TabsTrigger>
+          <TabsTrigger value="holidays">Holidays</TabsTrigger>
         </TabsList>
+        <TabsContent value="holidays" className="pt-3">
+          <HolidaysPanel canEdit={canEdit} />
+        </TabsContent>
         <TabsContent value="salary" className="pt-3">
           <SalaryTemplates canEdit={canEdit} canReapply={canReapply} />
         </TabsContent>
@@ -246,6 +263,8 @@ function PolicyEditor({ policy: p, onDone }: { policy: HrPolicyDto; onDone: () =
       )}
       {p.type === 'probation' && <ProbationEditor value={payload as ProbationPolicyDto} onChange={setPayload} />}
       {p.type === 'payCycle' && <PayCycleEditor value={payload as PayCyclePolicyDto} onChange={setPayload} />}
+      {p.type === 'weeklyOff' && <WeeklyOffEditor value={payload as WeeklyOffPolicyDto} onChange={setPayload} />}
+      {p.type === 'attendance' && <AttendanceEditor value={payload as AttendancePolicyDto} onChange={setPayload} />}
 
       <div className="grid gap-3 sm:grid-cols-[12rem_1fr]">
         <div className="space-y-1.5">
@@ -286,6 +305,7 @@ function PolicyEditor({ policy: p, onDone }: { policy: HrPolicyDto; onDone: () =
 }
 
 function clientProblem(type: HrPolicyType, payload: unknown): string | null {
+  if (type === 'weeklyOff' && !(payload as WeeklyOffPolicyDto).rule) return 'Pick at least one day off.';
   if (type !== 'statutory.in') return null;
   const p = payload as IndiaStatutoryDto;
   for (const [state, rule] of Object.entries(p.pt)) {
@@ -535,6 +555,98 @@ function PayCycleEditor({ value: v, onChange }: { value: PayCyclePolicyDto; onCh
         </Select>
       </div>
       <NumberField id="pay-day" label="Paid on day (of next month)" value={v.payDay} onChange={(x) => onChange({ ...v, payDay: num(x) })} />
+    </div>
+  );
+}
+
+const DAY_LABEL: Record<WeekdayCode, string> = { SUN: 'Sunday', MON: 'Monday', TUE: 'Tuesday', WED: 'Wednesday', THU: 'Thursday', FRI: 'Friday', SAT: 'Saturday' };
+const NTH = ['1st', '2nd', '3rd', '4th', '5th'];
+
+/** Pick days off: each weekday is never, every week, or only some weeks of the month. */
+function WeeklyOffEditor({ value, onChange }: { value: WeeklyOffPolicyDto; onChange: (v: WeeklyOffPolicyDto) => void }) {
+  const pick = parseOffRule(value.rule);
+  const set = (day: WeekdayCode, weeks: number[] | undefined) => {
+    const next = { ...pick };
+    if (weeks === undefined) delete next[day];
+    else next[day] = weeks;
+    onChange({ rule: offRuleText(next) });
+  };
+  return (
+    <div className="space-y-2">
+      {WEEKDAY_CODES.map((day) => {
+        const weeks = pick[day];
+        const mode = weeks === undefined ? 'NEVER' : weeks.length === 0 ? 'EVERY' : 'SOME';
+        return (
+          <div key={day} className="flex flex-wrap items-center gap-3">
+            <span className="w-24 text-sm">{DAY_LABEL[day]}</span>
+            <Select value={mode} onValueChange={(m) => set(day, m === 'NEVER' ? undefined : m === 'EVERY' ? [] : [1, 3])}>
+              <SelectTrigger aria-label={`${DAY_LABEL[day]} off`} className="w-40">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="NEVER">Working day</SelectItem>
+                <SelectItem value="EVERY">Off every week</SelectItem>
+                <SelectItem value="SOME">Off some weeks</SelectItem>
+              </SelectContent>
+            </Select>
+            {mode === 'SOME' && (
+              <div className="flex gap-2" role="group" aria-label={`Which ${DAY_LABEL[day]}s`}>
+                {NTH.map((label, i) => {
+                  const n = i + 1;
+                  const on = weeks!.includes(n);
+                  return (
+                    <label key={n} className="flex items-center gap-1 text-sm">
+                      <Switch
+                        checked={on}
+                        onCheckedChange={(c) => {
+                          const next = c ? [...weeks!, n] : weeks!.filter((w) => w !== n);
+                          set(day, next.length ? next : undefined);
+                        }}
+                      />
+                      {label}
+                    </label>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        );
+      })}
+      <p className="text-muted-foreground text-xs">Reads as: {value.rule ? describePolicy('weeklyOff', value) : 'no days off'}. Roles and people with their own weekly off keep it.</p>
+    </div>
+  );
+}
+
+function AttendanceEditor({ value: v, onChange }: { value: AttendancePolicyDto; onChange: (v: AttendancePolicyDto) => void }) {
+  return (
+    <div className="space-y-4">
+      <div className="grid gap-3 sm:grid-cols-3">
+        <div className="space-y-1.5">
+          <Label htmlFor="att-start" className="text-xs">
+            Day starts at
+          </Label>
+          <Input id="att-start" type="time" value={v.shiftStart} onChange={(e) => onChange({ ...v, shiftStart: e.target.value })} />
+        </div>
+        <NumberField id="att-grace" label="Grace (minutes)" value={v.graceMinutes} onChange={(x) => onChange({ ...v, graceMinutes: num(x) })} />
+        <NumberField id="att-late" label="Late marks for a half day (0 = none)" value={v.lateMarksPerHalfDay} onChange={(x) => onChange({ ...v, lateMarksPerHalfDay: num(x) })} />
+        <NumberField id="att-full" label="Hours for a full day (0 = any check-in)" value={v.fullDayHours} onChange={(x) => onChange({ ...v, fullDayHours: num(x) })} />
+        <NumberField id="att-half" label="Hours for a half day (0 = any)" value={v.halfDayHours} onChange={(x) => onChange({ ...v, halfDayHours: num(x) })} />
+        <div className="space-y-1.5">
+          <Label htmlFor="att-miss" className="text-xs">
+            No check-out counts as
+          </Label>
+          <Select value={v.missingCheckout} onValueChange={(m) => onChange({ ...v, missingCheckout: m as AttendancePolicyDto['missingCheckout'] })}>
+            <SelectTrigger id="att-miss">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="FULL">A full day</SelectItem>
+              <SelectItem value="HALF">A half day</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
+      </div>
+      <p className="text-muted-foreground text-xs">Reads as: {describePolicy('attendance', v)}. A change applies from the first month that starts on or after its date.</p>
     </div>
   );
 }

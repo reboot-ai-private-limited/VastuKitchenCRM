@@ -41,6 +41,7 @@ import { currentMonth, monthLabel, shiftMonth } from '@/lib/hr';
 import { rupeesOf } from '@/lib/hr-salary';
 import { SalaryView } from '../salary-view';
 import { PayslipDocument } from './payslip-document';
+import { LoansOverview, LoansSheet } from './loans';
 
 const message = (e: unknown) => (e instanceof ApiError ? e.message : 'Something went wrong. Please try again.');
 const STATUS: Record<PayrollRunDetailDto['status'], { label: string; variant: 'secondary' | 'default' | 'outline' }> = {
@@ -66,6 +67,7 @@ function RunList({ canEdit }: { canEdit: boolean }) {
   const create = useCreatePayrollRun();
   const [month, setMonth] = useState(shiftMonth(currentMonth(), -1));
   const months = Array.from({ length: 13 }, (_, i) => shiftMonth(currentMonth(), -i));
+  const [loanOf, setLoanOf] = useState<{ userId: string; name: string } | null>(null);
   const taken = new Set((q.data ?? []).filter((r) => r.kind === 'REGULAR').map((r) => r.month));
 
   return (
@@ -143,6 +145,11 @@ function RunList({ canEdit }: { canEdit: boolean }) {
           </Table>
         </div>
       )}
+      <section className="space-y-2">
+        <h2 className="text-sm font-semibold">Loans and advances being recovered</h2>
+        <LoansOverview onOpen={setLoanOf} />
+      </section>
+      {loanOf && <LoansSheet person={loanOf} canEdit={canEdit} onClose={() => setLoanOf(null)} />}
       <p className="text-muted-foreground text-xs">
         Months before payroll runs: <Link className="underline" href="/salary?legacy=1">old salary sheets</Link>.
       </p>

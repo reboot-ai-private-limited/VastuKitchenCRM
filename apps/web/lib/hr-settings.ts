@@ -54,6 +54,12 @@ export function describePolicy(type: HrPolicyDto['type'], payload: unknown): str
       const p = payload as PayCyclePolicyDto;
       return `A day's pay: ${PRORATION_LABEL[p.prorationBasis].toLowerCase()} · paid on the ${ordinal(p.payDay)}`;
     }
+    case 'incomeTax': {
+      const p = payload as { enabled: boolean; slabs: Array<{ from: number; rate: number }>; standardDeduction: number; rebateLimit: number; cess: number };
+      if (!p.enabled) return 'Off: no TDS taken';
+      const top = p.slabs.at(-1);
+      return `New regime · standard deduction ${formatINR(p.standardDeduction)} · nothing on taxable income up to ${formatINR(p.rebateLimit)} · ${p.slabs.length} slabs up to ${top ? `${+(top.rate * 100).toFixed(2)}%` : '—'} · ${+(p.cess * 100).toFixed(2)}% cess`;
+    }
     case 'leaveYear': {
       const m = (payload as { startMonth: number }).startMonth;
       const name = (n: number) => new Intl.DateTimeFormat('en-GB', { month: 'long', timeZone: 'UTC' }).format(new Date(Date.UTC(2000, n - 1, 1)));

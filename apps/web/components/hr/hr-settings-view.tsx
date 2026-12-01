@@ -12,6 +12,7 @@ import {
   type ProbationPolicyDto,
   type AttendancePolicyDto,
   type WeeklyOffPolicyDto,
+  type IncomeTaxPolicyDto,
 } from '@vastu/contracts';
 import { ConfirmButton } from '@/components/common/confirm-button';
 import { ErrorState } from '@/components/common/error-state';
@@ -271,6 +272,7 @@ function PolicyEditor({ policy: p, onDone }: { policy: HrPolicyDto; onDone: () =
       {p.type === 'weeklyOff' && <WeeklyOffEditor value={payload as WeeklyOffPolicyDto} onChange={setPayload} />}
       {p.type === 'attendance' && <AttendanceEditor value={payload as AttendancePolicyDto} onChange={setPayload} />}
       {p.type === 'leaveYear' && <LeaveYearEditor value={payload as { startMonth: number }} onChange={setPayload} />}
+      {p.type === 'incomeTax' && <IncomeTaxEditor value={payload as IncomeTaxPolicyDto} onChange={setPayload} />}
 
       <div className="grid gap-3 sm:grid-cols-[12rem_1fr]">
         <div className="space-y-1.5">
@@ -453,6 +455,34 @@ function StatutoryEditor({ value: v, onChange }: { value: IndiaStatutoryDto; onC
             <Plus /> Add state
           </Button>
         </div>
+      </fieldset>
+
+      <fieldset className="space-y-3">
+        <legend className="text-sm font-semibold">Labour Welfare Fund</legend>
+        <p className="text-muted-foreground text-xs">Fixed amounts by work state, taken only in the listed months. Add the LWF components to a salary template to use it.</p>
+        {Object.entries(v.lwf ?? {}).map(([state, rule]) => (
+          <div key={state} className="grid grid-cols-[4rem_1fr_1fr_1.5fr_auto] items-end gap-2">
+            <p className="pb-2 font-mono text-sm">{state}</p>
+            <NumberField id={`lwf-${state}-ee`} label="Employee" prefix="₹" value={rule.employee} onChange={(x) => set((d) => void (d.lwf![state]!.employee = num(x)))} />
+            <NumberField id={`lwf-${state}-er`} label="Employer" prefix="₹" value={rule.employer} onChange={(x) => set((d) => void (d.lwf![state]!.employer = num(x)))} />
+            <div className="space-y-1.5">
+              <Label htmlFor={`lwf-${state}-m`} className="text-xs">
+                Months (1–12)
+              </Label>
+              <Input
+                id={`lwf-${state}-m`}
+                defaultValue={rule.months.join(', ')}
+                onChange={(e) =>
+                  set((d) => void (d.lwf![state]!.months = e.target.value.split(/[\s,]+/).map(Number).filter((n) => Number.isInteger(n) && n >= 1 && n <= 12)))
+                }
+              />
+            </div>
+            <Button type="button" variant="ghost" size="icon" aria-label={`Remove ${state}`} onClick={() => set((d) => void delete d.lwf![state])}>
+              <Trash2 />
+            </Button>
+          </div>
+        ))}
+        <LwfAdd onAdd={(state) => set((d) => void (d.lwf = { ...(d.lwf ?? {}), [state]: { employee: 0, employer: 0, months: [6, 12] } }))} taken={Object.keys(v.lwf ?? {})} />
       </fieldset>
 
       <fieldset className="space-y-3">
@@ -686,6 +716,58 @@ function LeaveYearEditor({ value, onChange }: { value: { startMonth: number }; o
           <SelectItem value="4">April to March</SelectItem>
         </SelectContent>
       </Select>
+    </div>
+  );
+}
+
+function LwfAdd({ onAdd, taken }: { onAdd: (state: string) => void; taken: string[] }) {
+  const [state, setState] = useState('');
+  return (
+    <div className="flex items-end gap-2">
+      <div className="space-y-1.5">
+        <Label htmlFor="lwf-new" className="text-xs">
+          State
+        </Label>
+        <Input id="lwf-new" className="w-24 uppercase" maxLength={2} placeholder="MH" value={state} onChange={(e) => setState(e.target.value.toUpperCase().replace(/[^A-Z]/g, ''))} />
+      </div>
+      <Button type="button" variant="outline" disabled={state.length !== 2 || taken.includes(state)} onClick={() => { onAdd(state); setState(''); }}>
+        <Plus /> Add state
+      </Button>
+    </div>
+  );
+}
+
+function IncomeTaxEditor({ value: v, onChange }: { value: IncomeTaxPolicyDto; onChange: (v: IncomeTaxPolicyDto) => void }) {
+  const slab = (i: number, patch: Partial<IncomeTaxPolicyDto['slabs'][number]>) => onChange({ ...v, slabs: v.slabs.map((s, j) => (j === i ? { ...s, ...patch } : s)) });
+  return (
+    <div className="space-y-4">
+      <label className="flex items-center gap-2 text-sm">
+        <Switch checked={v.enabled} onCheckedChange={(c) => onChange({ ...v, enabled: c })} /> Take TDS from salaried staff
+      </label>
+      <div className="grid gap-3 sm:grid-cols-3">
+        <NumberField id="it-sd" label="Standard deduction" prefix="₹" value={v.standardDeduction} onChange={(x) => onChange({ ...v, standardDeduction: num(x) })} />
+        <NumberField id="it-rebate" label="No tax on taxable income up to" prefix="₹" value={v.rebateLimit} onChange={(x) => onChange({ ...v, rebateLimit: num(x) })} />
+        <NumberField id="it-cess" label="Cess" suffix="%" scale={100} value={v.cess} onChange={(x) => onChange({ ...v, cess: num(x) })} />
+      </div>
+      <div className="space-y-2">
+        <p className="text-xs font-medium">Slabs (yearly taxable income)</p>
+        {v.slabs.map((s, i) => (
+          <div key={`${i}/${v.slabs.length}`} className="grid grid-cols-[1fr_8rem_auto] items-end gap-2">
+            <NumberField id={`it-from-${i}`} label={i === 0 ? 'From' : 'Above'} prefix="₹" value={s.from} onChange={(x) => slab(i, { from: num(x) })} />
+            <NumberField id={`it-rate-${i}`} label="Rate" suffix="%" scale={100} value={s.rate} onChange={(x) => slab(i, { rate: num(x) })} />
+            <Button type="button" variant="ghost" size="icon" aria-label={`Remove slab ${i + 1}`} disabled={v.slabs.length === 1} onClick={() => onChange({ ...v, slabs: v.slabs.filter((_, j) => j !== i) })}>
+              <Trash2 />
+            </Button>
+          </div>
+        ))}
+        <Button type="button" variant="outline" size="sm" onClick={() => onChange({ ...v, slabs: [...v.slabs, { from: (v.slabs.at(-1)?.from ?? 0) + 400000, rate: Math.min(1, (v.slabs.at(-1)?.rate ?? 0) + 0.05) }] })}>
+          <Plus /> Add slab
+        </Button>
+      </div>
+      <p className="text-muted-foreground text-xs">
+        Each month: the year’s tax on the projected salary, less TDS already taken, spread over the months left (April–March). Gratuity and leave paid out on leaving are not taxed. Defaults follow the
+        new regime as of FY 2025-26; check them against each year’s budget.
+      </p>
     </div>
   );
 }

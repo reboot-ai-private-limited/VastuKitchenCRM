@@ -50,11 +50,12 @@ import { EmployeeSheet } from './employee-sheet';
 import { EmployeeHrProfileSheet } from './employee-hr-profile-sheet';
 import { EmployeeSalarySheet } from './salary/employee-salary-sheet';
 import { LifecycleAlerts, LifecycleSheet } from './lifecycle/lifecycle';
+import { LoansSheet } from './payroll/loans';
 
 const ALL = '__all__';
 
 type Dialog =
-  { kind: 'edit' | 'password' | 'deactivate' | 'target' | 'profile' | 'salary' | 'employment'; user: UserDto } | { kind: 'add' } | null;
+  { kind: 'edit' | 'password' | 'deactivate' | 'target' | 'profile' | 'salary' | 'employment' | 'loans'; user: UserDto } | { kind: 'add' } | null;
 
 export function EmployeesView() {
   const router = useRouter();
@@ -283,6 +284,9 @@ export function EmployeesView() {
           onClose={() => setEmployment(null)}
         />
       )}
+      {dialog?.kind === 'loans' && (
+        <LoansSheet key={dialog.user.id} person={{ userId: dialog.user.id, name: dialog.user.name }} canEdit={canEditSalary} onClose={() => setDialog(null)} />
+      )}
       {dialog?.kind === 'salary' && (
         <EmployeeSalarySheet key={dialog.user.id} user={dialog.user} canEdit={canEditSalary} onClose={() => setDialog(null)} />
       )}
@@ -314,7 +318,7 @@ function EmployeeRow({
   /** This month's target in rupees; null when none has been set. */
   target: number | null;
   onTarget: () => void;
-  onAction: (kind: 'edit' | 'password' | 'deactivate' | 'profile' | 'salary' | 'employment') => void;
+  onAction: (kind: 'edit' | 'password' | 'deactivate' | 'profile' | 'salary' | 'employment' | 'loans') => void;
   canSalary: boolean;
 }) {
   const update = useUpdateEmployee(u.id);
@@ -329,7 +333,12 @@ function EmployeeRow({
           { label: u.canLogin ? 'Password' : 'Create login', onClick: () => onAction('password') },
         ]
       : []),
-    ...(canSalary ? [{ label: 'Salary', onClick: () => onAction('salary') }] : []),
+    ...(canSalary
+      ? [
+          { label: 'Salary', onClick: () => onAction('salary') },
+          { label: 'Loans', onClick: () => onAction('loans') },
+        ]
+      : []),
     ...(u.attendanceType !== null ? [{ label: 'Target', onClick: onTarget }] : []),
   ];
   return (

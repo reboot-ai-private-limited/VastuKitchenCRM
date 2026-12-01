@@ -15,6 +15,8 @@ export const HANDLER_LABEL: Record<Extract<ComponentCalcDto, { type: 'STATUTORY'
   ESI: 'ESI (employee)',
   ESI_EMPLOYER: 'ESI (employer)',
   PTAX: 'Professional tax',
+  LWF: 'Labour Welfare Fund (employee)',
+  LWF_EMPLOYER: 'Labour Welfare Fund (employer)',
 };
 
 export const CALC_LABEL: Record<ComponentCalcDto['type'], string> = {
@@ -44,6 +46,7 @@ export function describeCalc(calc: ComponentCalcDto, all: SalaryComponentDto[] =
       return 'The rest of the CTC';
     case 'STATUTORY':
       if (calc.handler === 'PTAX') return 'From the professional tax slabs in HR settings';
+      if (calc.handler === 'LWF' || calc.handler === 'LWF_EMPLOYER') return `${HANDLER_LABEL[calc.handler]}: by work state, in its months`;
       if (calc.handler === 'ESI' || calc.handler === 'ESI_EMPLOYER')
         return `${HANDLER_LABEL[calc.handler]} on gross, while within the ESI ceiling`;
       return `${HANDLER_LABEL[calc.handler]} on ${calc.base?.length ? named(calc.base, all) : 'wages (Basic + DA)'}`;

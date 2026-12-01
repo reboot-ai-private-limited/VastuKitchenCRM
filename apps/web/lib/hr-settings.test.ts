@@ -48,3 +48,12 @@ describe('weekly off builder', () => {
     ).toBe('any check-in is a full day · late after 10:00 + 15 min, late marks cost nothing · no check-out counts as a full day');
   });
 });
+
+describe('income tax summary', () => {
+  it('in a line', () => {
+    expect(describePolicy('incomeTax', { enabled: false, slabs: [], standardDeduction: 0, rebateLimit: 0, cess: 0 })).toBe('Off: no TDS taken');
+    expect(
+      describePolicy('incomeTax', { enabled: true, slabs: [{ from: 0, rate: 0 }, { from: 400000, rate: 0.05 }, { from: 2400000, rate: 0.3 }], standardDeduction: 75000, rebateLimit: 1200000, cess: 0.04 }),
+    ).toBe('New regime · standard deduction ₹75,000 · nothing on taxable income up to ₹12,00,000 · 3 slabs up to 30% · 4% cess');
+  });
+});

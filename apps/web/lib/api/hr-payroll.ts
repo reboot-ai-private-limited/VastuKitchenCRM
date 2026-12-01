@@ -43,6 +43,7 @@ export const EXPORTS = [
   { kind: 'ecr', label: 'EPF ECR (text)', file: 'ecr.txt' },
   { kind: 'esi', label: 'ESI contributions (CSV)', file: 'esi.csv' },
   { kind: 'pt', label: 'Professional tax (CSV)', file: 'professional-tax.csv' },
+  { kind: 'tds', label: 'Income tax deducted (CSV)', file: 'tds.csv' },
 ] as const;
 
 /** Files need the bearer header, so they are fetched as a blob and saved from memory. */

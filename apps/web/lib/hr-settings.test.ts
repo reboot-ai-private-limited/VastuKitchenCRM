@@ -151,6 +151,7 @@ describe('settings sections', () => {
     expect(settingsSection('designations')).toBe('designations');
     expect(settingsSection('roles')).toBe('roles');
     expect(settingsSection('employeeCode')).toBe('employeeCode');
+    expect(settingsSection('documentTypes')).toBe('documentTypes');
     expect(settingsSection('nope')).toBe('salary');
     expect(settingsSection(null)).toBe('salary');
   });

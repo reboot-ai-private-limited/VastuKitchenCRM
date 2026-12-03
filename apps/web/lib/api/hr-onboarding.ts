@@ -4,7 +4,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type {
   CreateDraftBodyDto,
   EmployeeDocumentDto,
-  HrDocumentType,
+  HrDocTypeDto,
+  SaveHrDocTypeBodyDto,
   OnboardingDraftDto,
   UploadTicketDto,
   UserDto,
@@ -95,8 +96,9 @@ export function useUploadDocument(userId: string) {
   return useMutation({
     mutationFn: async (v: {
       file: File;
-      type: HrDocumentType;
-      label: string;
+      typeId: string;
+      customName?: string;
+      number?: string;
       onProgress: (f: number) => void;
     }) => {
       const ticket = await api<UploadTicketDto>(`/hr/employees/${userId}/documents/ticket`, {
@@ -107,8 +109,9 @@ export function useUploadDocument(userId: string) {
       return api<EmployeeDocumentDto>(`/hr/employees/${userId}/documents`, {
         method: 'POST',
         body: {
-          type: v.type,
-          ...(v.label.trim() ? { label: v.label.trim() } : {}),
+          typeId: v.typeId,
+          ...(v.customName?.trim() ? { customName: v.customName.trim() } : {}),
+          ...(v.number?.trim() ? { number: v.number.trim() } : {}),
           publicId: up.publicId,
           format: fileFormat(v.file.name),
           originalName: v.file.name,
@@ -117,7 +120,10 @@ export function useUploadDocument(userId: string) {
         },
       });
     },
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['hr', 'documents', userId] }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ['hr', 'documents', userId] });
+      void qc.invalidateQueries({ queryKey: ['hr', 'onboarding'] });
+    },
   });
 }
 
@@ -127,5 +133,37 @@ export function useRemoveDocument(userId: string) {
     mutationFn: (id: string) =>
       api(`/hr/employees/${userId}/documents/${id}`, { method: 'DELETE' }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['hr', 'documents', userId] }),
+  });
+}
+
+export function useSetDocumentNumber(userId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (v: { typeId: string; customName?: string; number: string | null }) =>
+      api<EmployeeDocumentDto>(`/hr/employees/${userId}/documents/number`, {
+        method: 'PUT',
+        body: v,
+      }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['hr', 'documents', userId] }),
+  });
+}
+
+/* ── document master ───────────────────────────────────────────────────────── */
+
+export const useDocTypes = () =>
+  useQuery({
+    queryKey: ['hr', 'document-types'],
+    queryFn: ({ signal }) => api<HrDocTypeDto[]>('/hr/document-types', { signal }),
+  });
+
+export function useSaveDocType(id: string | null) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: SaveHrDocTypeBodyDto) =>
+      api<HrDocTypeDto>(id ? `/hr/document-types/${id}` : '/hr/document-types', {
+        method: id ? 'PUT' : 'POST',
+        body,
+      }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['hr', 'document-types'] }),
   });
 }

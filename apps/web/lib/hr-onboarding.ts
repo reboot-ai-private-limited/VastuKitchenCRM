@@ -1,4 +1,4 @@
-import type { HrDocumentType, OnboardingDraftDto } from '@vastu/contracts';
+import type { OnboardingDraftDto } from '@vastu/contracts';
 
 /** The six steps of onboarding, in order. */
 export const ONBOARDING_STEPS = [
@@ -16,17 +16,6 @@ export const stepIndex = (id: string | null | undefined): number =>
     0,
     ONBOARDING_STEPS.findIndex((s) => s.id === id),
   );
-
-export const DOCUMENT_LABEL: Record<HrDocumentType, string> = {
-  ID_PROOF: 'ID proof (Aadhaar, voter ID…)',
-  ADDRESS_PROOF: 'Address proof',
-  PHOTO: 'Photo',
-  OFFER_LETTER: 'Offer letter',
-  EDUCATION: 'Education certificate',
-  EXPERIENCE: 'Experience letter',
-  BANK: 'Bank passbook or cheque',
-  OTHER: 'Other',
-};
 
 export type StepState = 'done' | 'current' | 'todo';
 

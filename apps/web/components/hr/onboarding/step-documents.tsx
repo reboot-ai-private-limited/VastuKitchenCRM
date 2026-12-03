@@ -1,42 +1,152 @@
 'use client';
 
-import { FileText, Trash2, Upload } from 'lucide-react';
-import { useRef, useState } from 'react';
-import { toast } from 'sonner';
 import {
   HR_DOCUMENT_FORMATS,
   HR_DOCUMENT_MAX_MB,
-  HR_DOCUMENT_TYPES,
-  type HrDocumentType,
+  type EmployeeDocumentDto,
+  type HrDocTypeDto,
 } from '@vastu/contracts';
+import { Check, FileText, Plus, Trash2, Upload } from 'lucide-react';
+import { useRef, useState } from 'react';
+import { toast } from 'sonner';
 import { ConfirmButton } from '@/components/common/confirm-button';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
+import { Skeleton } from '@/components/ui/skeleton';
 import { ApiError } from '@/lib/api/client';
-import { useDocuments, useRemoveDocument, useUploadDocument } from '@/lib/api/hr-onboarding';
+import {
+  useDocTypes,
+  useDocuments,
+  useRemoveDocument,
+  useSetDocumentNumber,
+  useUploadDocument,
+} from '@/lib/api/hr-onboarding';
 import { formatDate } from '@/lib/format';
-import { DOCUMENT_LABEL, fileFormat } from '@/lib/hr-onboarding';
-import { Field, type StepProps } from './field';
+import { documentFor, imageStatus, limitsText } from '@/lib/hr-documents';
+import { fileFormat } from '@/lib/hr-onboarding';
+import { cn } from '@/lib/utils';
+import type { StepProps } from './field';
 
 const ACCEPT = HR_DOCUMENT_FORMATS.map((f) => `.${f}`).join(',');
+const message = (e: unknown) =>
+  e instanceof ApiError || e instanceof Error
+    ? e.message
+    : 'Something went wrong. Please try again.';
 
-/** Step 2: ID proofs, address proof, offer letter. Optional: skip and add later from their record. */
+/**
+ * Step 2: one row for each kind of document in the master list, with its images and number.
+ * "Other" is for anything else, named by hand. Skip it now and add documents later.
+ */
 export function StepDocuments({ userId, next, back }: StepProps) {
+  const types = useDocTypes();
   const docs = useDocuments(userId);
+  const [others, setOthers] = useState<string[]>([]);
+  const list = docs.data ?? [];
+  const active = (types.data ?? []).filter((t) => t.active);
+  const regular = active
+    .filter((t) => !t.custom)
+    .sort((a, b) => Number(b.required) - Number(a.required) || a.order - b.order);
+  const other = active.find((t) => t.custom);
+  // "Other" documents already saved, plus any name just started.
+  const otherNames = [
+    ...new Set([
+      ...list.filter((d) => d.typeId === other?.id).map((d) => d.customName ?? ''),
+      ...others,
+    ]),
+  ].filter(Boolean);
+  const lacking = regular.filter(
+    (t) => t.required && imageStatus(t, documentFor(list, t.id)).state !== 'done',
+  ).length;
+
+  return (
+    <div className="space-y-3">
+      {types.isPending || docs.isPending ? (
+        <div className="space-y-2" aria-hidden>
+          <Skeleton className="h-16 w-full" />
+          <Skeleton className="h-16 w-full" />
+        </div>
+      ) : (
+        <ul className="divide-y rounded-lg border">
+          {regular.map((t) => (
+            <DocRow key={t.id} userId={userId} type={t} doc={documentFor(list, t.id)} />
+          ))}
+          {other &&
+            otherNames.map((name) => (
+              <DocRow
+                key={name}
+                userId={userId}
+                type={other}
+                doc={documentFor(list, other.id, name)}
+                name={name}
+              />
+            ))}
+        </ul>
+      )}
+      {other && <AddOther onAdd={(n) => setOthers((o) => [...o, n])} taken={otherNames} />}
+      <p className="text-muted-foreground text-xs">
+        PDF or photo, up to {HR_DOCUMENT_MAX_MB} MB each.{' '}
+        {lacking > 0 &&
+          `${lacking} required document${lacking === 1 ? ' is' : 's are'} still needed before they go live.`}
+      </p>
+      <div className="flex justify-between">
+        <Button variant="ghost" onClick={back}>
+          Back
+        </Button>
+        <Button onClick={next}>{list.length ? 'Continue' : 'Skip for now'}</Button>
+      </div>
+    </div>
+  );
+}
+
+function AddOther({ onAdd, taken }: { onAdd: (name: string) => void; taken: string[] }) {
+  const [name, setName] = useState('');
+  const n = name.trim();
+  const clash = taken.some((t) => t.toLowerCase() === n.toLowerCase());
+  return (
+    <form
+      className="flex items-center gap-2"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (!n || clash) return;
+        onAdd(n);
+        setName('');
+      }}
+    >
+      <Input
+        aria-label="Name of another document"
+        placeholder="Another document, e.g. Driving licence"
+        maxLength={80}
+        className="max-w-xs"
+        value={name}
+        onChange={(e) => setName(e.target.value)}
+      />
+      <Button type="submit" variant="outline" size="sm" disabled={!n || clash}>
+        <Plus /> Add
+      </Button>
+    </form>
+  );
+}
+
+function DocRow({
+  userId,
+  type,
+  doc,
+  name,
+}: {
+  userId: string;
+  type: HrDocTypeDto;
+  doc: EmployeeDocumentDto | undefined;
+  name?: string;
+}) {
   const upload = useUploadDocument(userId);
   const remove = useRemoveDocument(userId);
-  const [type, setType] = useState<HrDocumentType>('ID_PROOF');
-  const [label, setLabel] = useState('');
+  const setNumber = useSetDocumentNumber(userId);
+  const [number, setNum] = useState(doc?.number ?? '');
   const [progress, setProgress] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const input = useRef<HTMLInputElement>(null);
+  const st = imageStatus(type, doc);
+  const title = name ?? type.name;
 
   function pick(file: File | undefined) {
     if (!file) return;
@@ -47,18 +157,15 @@ export function StepDocuments({ userId, next, back }: StepProps) {
       return setError(`Files can be at most ${HR_DOCUMENT_MAX_MB} MB.`);
     setProgress(0);
     upload.mutate(
-      { file, type, label, onProgress: setProgress },
       {
-        onSuccess: () => {
-          toast.success('Document saved');
-          setLabel('');
-        },
-        onError: (e) =>
-          setError(
-            e instanceof ApiError || e instanceof Error
-              ? e.message
-              : 'The file could not be uploaded.',
-          ),
+        file,
+        typeId: type.id,
+        ...(name ? { customName: name } : {}),
+        ...(type.hasNumber && number.trim() ? { number } : {}),
+        onProgress: setProgress,
+      },
+      {
+        onError: (e) => setError(message(e)),
         onSettled: () => {
           setProgress(null);
           if (input.current) input.current.value = '';
@@ -67,111 +174,116 @@ export function StepDocuments({ userId, next, back }: StepProps) {
     );
   }
 
-  return (
-    <div className="space-y-4">
-      <section className="space-y-3">
-        <h2 className="text-sm font-semibold">Add a document</h2>
-        <div className="grid gap-3 sm:grid-cols-[16rem_1fr_auto] sm:items-end">
-          <Field id="doc-type" label="What is it?">
-            <Select value={type} onValueChange={(v) => setType(v as HrDocumentType)}>
-              <SelectTrigger id="doc-type" className="w-full">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {HR_DOCUMENT_TYPES.map((t) => (
-                  <SelectItem key={t} value={t}>
-                    {DOCUMENT_LABEL[t]}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </Field>
-          <Field
-            id="doc-label"
-            label="Name (optional)"
-            hint="e.g. Aadhaar front. The file name is used if empty."
-          >
-            <Input
-              id="doc-label"
-              maxLength={120}
-              value={label}
-              onChange={(e) => setLabel(e.target.value)}
-            />
-          </Field>
-          <div>
-            <input
-              ref={input}
-              type="file"
-              accept={ACCEPT}
-              className="sr-only"
-              id="doc-file"
-              onChange={(e) => pick(e.target.files?.[0])}
-            />
-            <Button
-              type="button"
-              onClick={() => input.current?.click()}
-              disabled={upload.isPending}
-            >
-              <Upload />{' '}
-              {progress === null ? 'Choose file' : `Uploading ${Math.round(progress * 100)}%`}
-            </Button>
-          </div>
-        </div>
-        <p className="text-muted-foreground text-xs">
-          PDF or photo, up to {HR_DOCUMENT_MAX_MB} MB each.
-        </p>
-        {error && (
-          <p role="alert" className="bg-danger-soft text-danger rounded-md p-3 text-sm">
-            {error}
-          </p>
-        )}
-      </section>
+  function saveNumber() {
+    if (!doc || number.trim() === (doc.number ?? '')) return;
+    setError(null);
+    setNumber.mutate(
+      { typeId: type.id, ...(name ? { customName: name } : {}), number: number.trim() || null },
+      { onSuccess: () => toast.success('Number saved'), onError: (e) => setError(message(e)) },
+    );
+  }
 
-      <section className="space-y-2">
-        <h2 className="text-sm font-semibold">Saved ({docs.data?.length ?? 0})</h2>
-        {docs.data && docs.data.length === 0 && (
-          <p className="text-muted-foreground text-sm">
-            Nothing yet. You can skip this and add documents later.
-          </p>
+  return (
+    <li className="space-y-2 px-3 py-2.5">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <span
+          className={cn(
+            'flex size-5 shrink-0 items-center justify-center rounded-full border text-[11px]',
+            st.state === 'done'
+              ? 'bg-primary text-primary-foreground border-primary'
+              : 'text-muted-foreground',
+          )}
+          aria-hidden
+        >
+          {st.state === 'done' && <Check className="size-3" />}
+        </span>
+        <p className="min-w-0 flex-1 text-sm">
+          <span className="font-semibold">{title}</span>{' '}
+          <span className="text-muted-foreground text-xs">
+            {type.required ? 'Required' : 'Optional'} · {limitsText(type)}
+            {st.have > 0 || type.required ? ` · ${st.text}` : ''}
+          </span>
+        </p>
+        <input
+          ref={input}
+          type="file"
+          accept={ACCEPT}
+          className="sr-only"
+          aria-label={`Choose a file for ${title}`}
+          onChange={(e) => pick(e.target.files?.[0])}
+        />
+        {st.canAdd && (
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            disabled={upload.isPending}
+            onClick={() => input.current?.click()}
+          >
+            <Upload />{' '}
+            {progress === null
+              ? st.have === 0
+                ? 'Add'
+                : 'Add another'
+              : `${Math.round(progress * 100)}%`}
+          </Button>
         )}
-        <ul className="divide-y rounded-lg border text-sm">
-          {(docs.data ?? []).map((d) => (
-            <li key={d.id} className="flex items-center gap-3 px-3 py-2">
+      </div>
+      {type.hasNumber && (
+        <div className="flex items-center gap-2 pl-8">
+          <Input
+            aria-label={type.numberLabel ?? `${title} number`}
+            placeholder={type.numberLabel ?? 'Number'}
+            className="h-8 max-w-56"
+            value={number}
+            onChange={(e) => setNum(e.target.value.toUpperCase())}
+            onBlur={saveNumber}
+          />
+          {!doc && (
+            <span className="text-muted-foreground text-xs">Saved with the first image</span>
+          )}
+        </div>
+      )}
+      {doc && doc.files.length > 0 && (
+        <ul className="space-y-1 pl-8 text-sm">
+          {doc.files.map((f) => (
+            <li key={f.id} className="flex items-center gap-2">
               <FileText className="text-muted-foreground size-4 shrink-0" aria-hidden />
-              <div className="min-w-0 flex-1">
-                <a
-                  href={d.url}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="font-medium hover:underline"
-                >
-                  {d.label}
-                </a>
-                <p className="text-muted-foreground text-xs">
-                  {DOCUMENT_LABEL[d.type]} · {formatDate(d.uploadedAt)}
-                  {d.uploadedByName && ` · by ${d.uploadedByName}`}
-                </p>
-              </div>
-              <ConfirmButton
-                title={`Remove “${d.label}”?`}
-                description="The file is deleted."
-                onConfirm={() => remove.mutate(d.id, { onSuccess: () => toast.success('Removed') })}
+              <a
+                href={f.url}
+                target="_blank"
+                rel="noreferrer"
+                className="min-w-0 flex-1 truncate hover:underline"
               >
-                <Button variant="ghost" size="icon" aria-label={`Remove ${d.label}`}>
+                {f.label}
+              </a>
+              <span className="text-muted-foreground hidden text-xs sm:inline">
+                {formatDate(f.uploadedAt)}
+                {f.uploadedByName && ` · ${f.uploadedByName}`}
+              </span>
+              <ConfirmButton
+                title={`Remove “${f.label}”?`}
+                description="The file is deleted."
+                onConfirm={() => remove.mutate(f.id, { onSuccess: () => toast.success('Removed') })}
+              >
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="size-7"
+                  aria-label={`Remove ${f.label}`}
+                >
                   <Trash2 />
                 </Button>
               </ConfirmButton>
             </li>
           ))}
         </ul>
-      </section>
-
-      <div className="flex justify-between">
-        <Button variant="ghost" onClick={back}>
-          Back
-        </Button>
-        <Button onClick={next}>{docs.data?.length ? 'Continue' : 'Skip for now'}</Button>
-      </div>
-    </div>
+      )}
+      {error && (
+        <p role="alert" className="text-danger pl-8 text-xs">
+          {error}
+        </p>
+      )}
+    </li>
   );
 }

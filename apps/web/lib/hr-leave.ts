@@ -37,6 +37,14 @@ export function rangeLabel(r: Pick<LeaveRequestDto, 'from' | 'to' | 'halfDay'>):
   return (sameMonth ? `${a.split(' ')[0]} – ${b}` : `${a.replace(/ \d{4}$/, r.from.slice(0, 4) === r.to.slice(0, 4) ? '' : ` ${r.from.slice(0, 4)}`)} – ${b}`) + half;
 }
 
+/** "18 days a year · from Senior Designer", "12 days a year", "24 days a year · customised for this person". */
+export function describeRule(r: { accrualDays: number; carryForwardMax: number | null; from: string; fromName: string | null }, accrual: 'MONTHLY' | 'YEARLY' | 'NONE' = 'YEARLY'): string {
+  const per = accrual === 'MONTHLY' ? 'a month' : 'a year';
+  const source =
+    r.from === 'TYPE' ? '' : r.from === 'EMPLOYEE' ? ' · customised for this person' : r.from === 'DESIGNATION' ? ` · from ${r.fromName ?? 'their designation'}` : r.from === 'ROLE' ? ` · from the ${r.fromName ?? ''} role` : r.from === 'EMPLOYMENT_TYPE' ? ' · from their employment type' : ' · company rule';
+  return `${daysLabel(r.accrualDays)} ${per}${source}`;
+}
+
 /** The rules of a type in a line: "12 days a year · pro-rata on joining · nothing carries over · paid". */
 export function describeLeaveType(t: Pick<LeaveTypeDto, 'paid' | 'accrual' | 'accrualDays' | 'carryForwardMax' | 'encashUnused' | 'proRataOnJoin'>): string {
   if (t.accrual === 'NONE') return `${t.paid ? 'Paid' : 'Unpaid'}, no balance kept`;

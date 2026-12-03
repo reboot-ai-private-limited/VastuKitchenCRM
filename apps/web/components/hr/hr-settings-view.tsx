@@ -15,6 +15,7 @@ import {
   type AttendancePolicyDto,
   type WeeklyOffPolicyDto,
   type IncomeTaxPolicyDto,
+  type LeaveEntitlementPolicyDto,
 } from '@vastu/contracts';
 import { ConfirmButton } from '@/components/common/confirm-button';
 import { ErrorState } from '@/components/common/error-state';
@@ -46,6 +47,7 @@ import {
 } from '@/lib/hr-settings';
 import { HolidaysPanel } from './attendance/holidays-panel';
 import { LeaveTypesPanel } from './leave/leave-types-panel';
+import { useLeaveTypes } from '@/lib/api/hr-leave';
 import { ScopedRules } from './rules/scoped-rules';
 
 /**
@@ -296,6 +298,7 @@ function PolicyEditor({ policy: p, onDone, targets }: { policy: HrPolicyDto; onD
       {p.type === 'attendance' && <AttendanceEditor value={payload as AttendancePolicyDto} onChange={setPayload} />}
       {p.type === 'leaveYear' && <LeaveYearEditor value={payload as { startMonth: number }} onChange={setPayload} />}
       {p.type === 'incomeTax' && <IncomeTaxEditor value={payload as IncomeTaxPolicyDto} onChange={setPayload} />}
+      {p.type === 'leaveEntitlement' && <EntitlementEditor value={payload as LeaveEntitlementPolicyDto} onChange={setPayload} />}
 
       {impact && (
         <div className="bg-muted rounded-md p-3 text-sm" aria-live="polite">
@@ -816,6 +819,127 @@ function IncomeTaxEditor({ value: v, onChange }: { value: IncomeTaxPolicyDto; on
         Each month: the year’s tax on the projected salary, less TDS already taken, spread over the months left (April–March). Gratuity and leave paid out on leaving are not taxed. Defaults follow the
         new regime as of FY 2025-26; check them against each year’s budget.
       </p>
+    </div>
+  );
+}
+
+type EntOverride = LeaveEntitlementPolicyDto['overrides'][number];
+
+/** Change what a leave type gives, for the people this rule reaches: one row per leave type. */
+function EntitlementEditor({ value: v, onChange }: { value: LeaveEntitlementPolicyDto; onChange: (v: LeaveEntitlementPolicyDto) => void }) {
+  const types = useLeaveTypes();
+  const taken = new Set(v.overrides.map((o) => o.typeCode));
+  const free = (types.data ?? []).filter((t) => t.active && !taken.has(t.code));
+  const set = (i: number, patch: Partial<EntOverride>) => onChange({ overrides: v.overrides.map((o, j) => (j === i ? { ...o, ...patch } : o)) });
+  const clear = (i: number, key: keyof EntOverride) =>
+    onChange({
+      overrides: v.overrides.map((o, j) => {
+        if (j !== i) return o;
+        const next: EntOverride = { ...o };
+        delete next[key];
+        return next;
+      }),
+    });
+  const base = (code: string) => types.data?.find((t) => t.code === code);
+
+  return (
+    <div className="space-y-3">
+      <p className="text-muted-foreground text-xs">Only leave types listed here differ; the rest keep the leave type&apos;s own numbers. Leave a box empty to keep the leave type&apos;s value.</p>
+      {v.overrides.length === 0 && <p className="text-sm">No changes yet.</p>}
+      {v.overrides.map((o, i) => {
+        const t = base(o.typeCode);
+        return (
+          <div key={o.typeCode} className="space-y-2 rounded-lg border p-3">
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-sm font-semibold">
+                {t?.name ?? o.typeCode} <span className="text-muted-foreground font-mono text-xs">{o.typeCode}</span>
+              </p>
+              <Button type="button" variant="ghost" size="icon" aria-label={`Remove ${o.typeCode}`} onClick={() => onChange({ overrides: v.overrides.filter((_, j) => j !== i) })}>
+                <Trash2 />
+              </Button>
+            </div>
+            <label className="flex items-center gap-2 text-sm">
+              <Switch checked={o.eligible !== false} onCheckedChange={(c) => (c ? clear(i, 'eligible') : set(i, { eligible: false }))} /> Part of their leave
+            </label>
+            {o.eligible !== false && (
+              <>
+                <div className="grid gap-3 sm:grid-cols-3">
+                  <OptionalNumber
+                    id={`ent-${o.typeCode}-days`}
+                    label={`Days a ${t?.accrual === 'MONTHLY' ? 'month' : 'year'} (type: ${t?.accrualDays ?? '—'})`}
+                    value={o.accrualDays}
+                    onChange={(x) => (x === undefined ? clear(i, 'accrualDays') : set(i, { accrualDays: x }))}
+                  />
+                  <OptionalNumber
+                    id={`ent-${o.typeCode}-carry`}
+                    label={`Carries over (type: ${t?.carryForwardMax === null ? 'all' : (t?.carryForwardMax ?? '—')})`}
+                    value={o.carryForwardMax === null ? undefined : o.carryForwardMax}
+                    onChange={(x) => (x === undefined ? clear(i, 'carryForwardMax') : set(i, { carryForwardMax: x }))}
+                  />
+                  <label className="flex items-end gap-2 pb-2 text-sm">
+                    <Switch checked={o.carryForwardMax === null} onCheckedChange={(c) => (c ? set(i, { carryForwardMax: null }) : clear(i, 'carryForwardMax'))} /> All carries over
+                  </label>
+                </div>
+                <div className="space-y-1.5">
+                  <p className="text-xs font-medium">Extra days with years of service (the highest reached applies)</p>
+                  {(o.tenureBonus ?? []).map((b, k) => (
+                    <div key={k} className="grid grid-cols-[1fr_1fr_auto] items-end gap-2">
+                      <NumberField id={`ent-${o.typeCode}-y${k}`} label="After years" value={b.afterYears} onChange={(x) => set(i, { tenureBonus: (o.tenureBonus ?? []).map((t2, m) => (m === k ? { ...t2, afterYears: num(x) } : t2)) })} />
+                      <NumberField id={`ent-${o.typeCode}-e${k}`} label="Extra days" value={b.extraDays} onChange={(x) => set(i, { tenureBonus: (o.tenureBonus ?? []).map((t2, m) => (m === k ? { ...t2, extraDays: num(x) } : t2)) })} />
+                      <Button type="button" variant="ghost" size="icon" aria-label="Remove row" onClick={() => set(i, { tenureBonus: (o.tenureBonus ?? []).filter((_, m) => m !== k) })}>
+                        <Trash2 />
+                      </Button>
+                    </div>
+                  ))}
+                  <Button type="button" variant="outline" size="sm" onClick={() => set(i, { tenureBonus: [...(o.tenureBonus ?? []), { afterYears: (o.tenureBonus?.at(-1)?.afterYears ?? 0) + 2, extraDays: 1 }] })}>
+                    <Plus /> Add a row
+                  </Button>
+                </div>
+              </>
+            )}
+          </div>
+        );
+      })}
+      {free.length > 0 && (
+        <div className="flex items-center gap-2">
+          <Select value="" onValueChange={(code) => onChange({ overrides: [...v.overrides, { typeCode: code }] })}>
+            <SelectTrigger aria-label="Add a leave type" className="w-64">
+              <SelectValue placeholder="Change a leave type…" />
+            </SelectTrigger>
+            <SelectContent>
+              {free.map((t) => (
+                <SelectItem key={t.code} value={t.code}>
+                  {t.name} ({t.code})
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** A number that may be left empty (= not changed). */
+function OptionalNumber({ id, label, value, onChange }: { id: string; label: string; value: number | undefined; onChange: (v: number | undefined) => void }) {
+  const [text, setText] = useState(value === undefined ? '' : String(value));
+  return (
+    <div className="space-y-1.5">
+      <Label htmlFor={id} className="text-xs">
+        {label}
+      </Label>
+      <Input
+        id={id}
+        inputMode="decimal"
+        className="tabular"
+        value={text}
+        placeholder="as the type"
+        onChange={(e) => {
+          setText(e.target.value);
+          const t = e.target.value.trim();
+          onChange(t === '' ? undefined : Number(t));
+        }}
+      />
     </div>
   );
 }

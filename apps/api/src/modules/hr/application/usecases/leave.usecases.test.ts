@@ -11,6 +11,7 @@ import type {
   LeaveType,
   LeaveTypeRepositoryPort,
   StoredLeaveEntry,
+  StoredPolicyVersion,
 } from '../../domain/ports.js';
 import { ID, world } from '../testing/fakes.js';
 import { DayLedgerUseCases } from './dayLedger.usecases.js';
@@ -74,11 +75,12 @@ class FakeRequests implements LeaveRequestRepositoryPort {
   }
 }
 class NoPolicies implements HrPolicyRepositoryPort {
-  async list() {
-    return [];
+  rows: StoredPolicyVersion[] = [];
+  async list(type: StoredPolicyVersion['type']) {
+    return this.rows.filter((r) => r.type === type);
   }
   async listAll() {
-    return [];
+    return this.rows;
   }
   async upsert() {}
   async remove() {
@@ -100,7 +102,8 @@ function setup(now = '2026-11-11T06:00:00Z') {
     all: async () => [], findByCode: async () => null,
     save: async () => {},
   };
-  const reader = new HrPolicyReader(new NoPolicies(), HR_POLICIES);
+  const policyRepo = new NoPolicies();
+  const reader = new HrPolicyReader(policyRepo, HR_POLICIES);
   const uc = new LeaveUseCases(
     types,
     ledger,
@@ -114,7 +117,7 @@ function setup(now = '2026-11-11T06:00:00Z') {
     w.clock,
   );
   const dayLedger = new DayLedgerUseCases(w.directory, w.attendance, w.settings, reader, w.clock, uc);
-  return { w, uc, types, ledger, requests, profiles, dayLedger };
+  return { w, uc, types, ledger, requests, profiles, dayLedger, policyRepo };
 }
 
 const ravi: LeaveViewer = { id: ID.gps, role: 'SALES', isLead: false, canViewAll: false, canEditAll: false };
@@ -243,5 +246,63 @@ describe('asking for leave', () => {
     await expect(uc.cancel(ravi, started.id)).rejects.toThrow('only be cancelled by HR');
     expect((await uc.cancel(hr, started.id)).status).toBe('CANCELLED');
     expect(await bal(uc, ravi, 'CL')).toMatchObject({ balance: 6 });
+  });
+});
+
+describe('entitlement rules by designation and person', () => {
+  const rule = (scope: StoredPolicyVersion['scope'], overrides: unknown[], from = '2026-01-01'): StoredPolicyVersion => ({
+    type: 'leaveEntitlement', scope, effectiveFrom: from, payload: { overrides }, note: null, changedById: null, changedAt: new Date(),
+  });
+  const bal2 = async (uc: LeaveUseCases, who: LeaveViewer, userId: string, code: string) => (await uc.personLeave(who, userId)).balances.find((b) => b.typeCode === code);
+
+  it('a designation gets more casual leave; the balance says where it comes from', async () => {
+    const { uc, w, policyRepo } = setup();
+    await uc.addPresets('admin');
+    w.directory.rows.find((r) => r.id === ID.gps)!.designation = 'Senior Designer';
+    policyRepo.rows.push(rule({ level: 'DESIGNATION', ref: 'Senior Designer' }, [{ typeCode: 'CL', accrualDays: 18 }]));
+    const cl = await bal2(uc, ravi, ID.gps, 'CL');
+    // Joined 10 Jul: 18 × 6/12 = 9 (the type gives 6).
+    expect(cl).toMatchObject({ balance: 9, rule: { accrualDays: 18, from: 'DESIGNATION', fromName: 'Senior Designer' } });
+    // Someone else keeps the leave type's own numbers.
+    expect((await bal2(uc, hr, ID.gps2, 'CL'))!.rule).toMatchObject({ accrualDays: 12, from: 'TYPE' });
+  });
+
+  it('one person can differ from their designation; their own rule wins', async () => {
+    const { uc, w, policyRepo } = setup();
+    await uc.addPresets('admin');
+    w.directory.rows.find((r) => r.id === ID.gps)!.designation = 'Senior Designer';
+    policyRepo.rows.push(rule({ level: 'DESIGNATION', ref: 'Senior Designer' }, [{ typeCode: 'CL', accrualDays: 18 }]));
+    policyRepo.rows.push(rule({ level: 'EMPLOYEE', ref: ID.gps }, [{ typeCode: 'CL', accrualDays: 24 }]));
+    expect(await bal2(uc, ravi, ID.gps, 'CL')).toMatchObject({ balance: 12, rule: { accrualDays: 24, from: 'EMPLOYEE', fromName: 'Ravi' } });
+  });
+
+  it('tenure bonus: more days once service reaches the years', async () => {
+    const { uc, profiles, policyRepo } = setup('2026-11-11T06:00:00Z');
+    await uc.addPresets('admin');
+    profiles.set(ID.gps, { joiningDate: '2022-12-20', probationEndsOn: '2023-06-19', confirmedOn: '2023-06-20' });
+    policyRepo.rows.push(rule({ level: 'ORG', ref: null }, [{ typeCode: 'CL', tenureBonus: [{ afterYears: 3, extraDays: 2 }] }], '2020-01-01'));
+    const cl = await bal2(uc, ravi, ID.gps, 'CL');
+    // Earlier years lapse (nothing carries over). The 2026 credit is dated 1 Jan, when 3 years of service are done (since 20 Dec 2025): 12 + 2.
+    expect(cl).toMatchObject({ balance: 14, rule: { accrualDays: 14, from: 'ORG' } });
+  });
+
+  it('not for them: hidden, cannot be asked for, and nothing new is earned', async () => {
+    const { uc, policyRepo } = setup();
+    await uc.addPresets('admin');
+    policyRepo.rows.push(rule({ level: 'EMPLOYEE', ref: ID.gps }, [{ typeCode: 'SL', eligible: false }]));
+    const l = await uc.personLeave(ravi, ID.gps);
+    expect(l.balances.map((b) => b.typeCode)).toEqual(['CL', 'EL', 'LWP']);
+    await expect(uc.request(ravi, ask('SL', '2026-11-20'))).rejects.toThrow('not part of your leave');
+  });
+
+  it('a rule from a later date leaves what was already earned alone', async () => {
+    const { uc, policyRepo, w } = setup('2026-11-11T06:00:00Z');
+    await uc.addPresets('admin');
+    expect((await bal2(uc, ravi, ID.gps, 'CL'))!.balance).toBe(6); // earned for 2026 at the type's 12 a year
+    w.set('2027-01-05T06:00:00Z');
+    policyRepo.rows.push(rule({ level: 'ORG', ref: null }, [{ typeCode: 'CL', accrualDays: 20 }], '2027-01-01'));
+    const cl = await bal2(uc, ravi, ID.gps, 'CL');
+    // 2026's 6 lapse (carry-forward 0) and 2027 is credited at 20.
+    expect(cl).toMatchObject({ balance: 20, rule: { accrualDays: 20 } });
   });
 });

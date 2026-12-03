@@ -57,3 +57,12 @@ describe('income tax summary', () => {
     ).toBe('New regime · standard deduction ₹75,000 · nothing on taxable income up to ₹12,00,000 · 3 slabs up to 30% · 4% cess');
   });
 });
+
+describe('leave entitlement summary', () => {
+  it('in a line', () => {
+    expect(describePolicy('leaveEntitlement', { overrides: [] })).toBe('Same as each leave type');
+    expect(
+      describePolicy('leaveEntitlement', { overrides: [{ typeCode: 'CL', accrualDays: 18, carryForwardMax: 5 }, { typeCode: 'SL', eligible: false }, { typeCode: 'EL', tenureBonus: [{ afterYears: 3, extraDays: 1 }] }] }),
+    ).toBe('CL 18 days, carry 5 · SL not for them · EL, tenure bonus');
+  });
+});

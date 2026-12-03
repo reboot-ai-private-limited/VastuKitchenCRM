@@ -7,7 +7,7 @@ import type {
   PersonLeaveDto,
 } from '@vastu/contracts';
 import { AppError } from '@/shared/errors/AppError.js';
-import { balanceOf, dueAccruals, dueYearEnds, leaveDays, leaveYearOf } from '../../engine/index.js';
+import { balanceOf, dueAccruals, dueYearEnds, effectiveRules, explainPolicy, leaveDays, leaveYearOf, resolvePolicy, type EntitlementPayload, type PolicySubject } from '../../engine/index.js';
 import type {
   EmployeeProfile,
   EmployeeProfileRepositoryPort,
@@ -53,6 +53,8 @@ export const LEAVE_TYPE_PRESETS: Array<Omit<LeaveType, 'id'>> = [
 ];
 
 const tracked = (t: LeaveType) => t.accrual !== 'NONE';
+const subjectOf = (p: StaffRecord): PolicySubject => ({ employeeId: p.id, role: p.role, designation: p.designation, employmentType: p.employmentType });
+const NO_RULES: EntitlementPayload = { overrides: [] };
 /**
  * The balance now: every entry counts, including leave already approved for a later date (it is
  * spoken for). Credits are only ever written up to today, so nothing is counted early.
@@ -122,6 +124,15 @@ export class LeaveUseCases implements LeaveDaysPort {
     return this.listTypes();
   }
 
+  /** The numbers in force for one person and leave type on a date, and which rule they come from. */
+  private async rulesFor(person: StaffRecord, profile: EmployeeProfile | null, type: LeaveType, date: string) {
+    const exp = explainPolicy(await this.policies.versionsOf('leaveEntitlement'), NO_RULES, date, subjectOf(person));
+    const o = (exp.payload as EntitlementPayload).overrides.find((x) => x.typeCode === type.code);
+    const level = o && exp.version ? exp.version.scope.level : null;
+    const fromName = !level ? null : level === 'EMPLOYEE' ? person.name : level === 'ORG' ? null : (exp.version!.scope.ref ?? null);
+    return { ...effectiveRules(type, o, profile?.joiningDate ?? null, date), from: (level ?? 'TYPE') as 'TYPE' | NonNullable<typeof level>, fromName };
+  }
+
   // ---- balances ----
 
   /** Writes the credits and year ends now due, then returns every entry of the person. */
@@ -132,11 +143,19 @@ export class LeaveUseCases implements LeaveDaysPort {
     const today = this.today();
     const now = this.clock.now();
     const add: StoredLeaveEntry[] = [];
+    const versions = await this.policies.versionsOf('leaveEntitlement');
+    const who = subjectOf(person);
     for (const t of types.filter((x) => x.active && tracked(x) && applies(x, person))) {
+      const rulesOn = (date: string) => {
+        const o = (resolvePolicy(versions, NO_RULES, date, who).payload as EntitlementPayload).overrides.find((x) => x.typeCode === t.code);
+        return effectiveRules(t, o, joining, date);
+      };
+      // Not for them (from today): nothing new is earned; what they already hold stays.
+      if (!rulesOn(today).eligible) continue;
       const keys = new Set(entries.filter((e) => e.typeCode === t.code && e.key).map((e) => e.key!));
-      const credits = dueAccruals(t, joining, today, yearStart, keys).map((e) => ({ ...e, userId: person.id, byId: null, at: now }));
+      const credits = dueAccruals(t, joining, today, yearStart, keys, rulesOn).map((e) => ({ ...e, userId: person.id, byId: null, at: now }));
       const withCredits = [...entries, ...credits];
-      const yearEnds = dueYearEnds(t, withCredits, today, yearStart, keys).map((e) => ({ ...e, userId: person.id, byId: null, at: now }));
+      const yearEnds = dueYearEnds(t, withCredits, today, yearStart, keys, rulesOn).map((e) => ({ ...e, userId: person.id, byId: null, at: now }));
       add.push(...credits, ...yearEnds);
     }
     if (add.length) await this.ledger.add(add);
@@ -153,10 +172,14 @@ export class LeaveUseCases implements LeaveDaysPort {
     const pending = await this.requests.list({ userIds: [userId], statuses: ['PENDING'] });
     const names = await this.people.names([...new Set(entries.map((e) => e.byId).filter((x): x is string => !!x))]);
 
-    const balances = types
-      .filter((t) => t.active && applies(t, person))
-      .sort((a, b) => a.code.localeCompare(b.code))
-      .map((t) => {
+    const visible: Array<{ t: LeaveType; rule: Awaited<ReturnType<LeaveUseCases['rulesFor']>> }> = [];
+    for (const t of types.filter((x) => x.active && applies(x, person)).sort((a, b) => a.code.localeCompare(b.code))) {
+      const rule = await this.rulesFor(person, profile, t, today);
+      // A type that is not for them is hidden, unless they still hold some of it.
+      if (rule.eligible || currentBalance(entries, t.code) !== 0) visible.push({ t, rule });
+    }
+    const balances = visible
+      .map(({ t, rule }) => {
         const balance = currentBalance(entries, t.code);
         const asked = pending.filter((r) => r.typeCode === t.code).reduce((s, r) => s + r.days, 0);
         const used = entries
@@ -171,6 +194,7 @@ export class LeaveUseCases implements LeaveDaysPort {
           pending: asked,
           usedThisYear: used,
           available: tracked(t) && !t.allowNegative ? balance - asked : null,
+          rule: { accrualDays: rule.accrualDays, carryForwardMax: rule.carryForwardMax, from: rule.from, fromName: rule.fromName },
         };
       });
     return {
@@ -223,6 +247,9 @@ export class LeaveUseCases implements LeaveDaysPort {
     const fail = (problem: string, days = 0, dates: string[] = []) => ({ days, dates, balance: null, availableAfter: null, problem, type });
     if (!type) return fail('No such leave type.');
     if (!applies(type, person)) return fail(`${type.name} is not for ${person.employmentType.toLowerCase()} staff.`);
+    const profile = await this.profiles.find(userId);
+    const rule = await this.rulesFor(person, profile, type, body.from);
+    if (!rule.eligible) return fail(`${type.name} is not part of your leave.`);
     if (body.halfDay && !type.halfDayAllowed) return fail(`${type.name} cannot be taken as a half day.`);
 
     const locked = await this.lockedMonth(body.from, body.to);
@@ -232,8 +259,7 @@ export class LeaveUseCases implements LeaveDaysPort {
     if (days === 0) return fail('Those days are all weekly offs or holidays.', 0, dates);
     if (dates.length > 62) return fail('Ask for at most two months at a time.', days, dates);
 
-    const profile = await this.profiles.find(userId);
-    if (!type.usableOnProbation && profile?.probationEndsOn && !profile.confirmedOn && body.from <= profile.probationEndsOn)
+    if (!rule.usableOnProbation && profile?.probationEndsOn && !profile.confirmedOn && body.from <= profile.probationEndsOn)
       return fail(`${type.name} can be taken after probation (it ends ${profile.probationEndsOn}).`, days, dates);
 
     const clash = (await this.requests.list({ userIds: [userId], statuses: ['PENDING', 'APPROVED'], overlaps: { from: body.from, to: body.to } })).filter(

@@ -94,6 +94,24 @@ export const HR_POLICIES: HrPolicyRegistry = {
       return null;
     },
   },
+  leaveEntitlement: {
+    scopes: ANYONE,
+    label: 'Leave entitlement by designation or person',
+    description:
+      'Change what a leave type gives: days a year or month, how much carries over, whether it is for them at all, usable on probation, and extra days with years of service. A rule for a designation or person replaces the company’s entitlement rule for them, so it starts as a copy; list every leave type that should differ. Changes apply to leave earned from their date on.',
+    highImpact: true,
+    default: { overrides: [] },
+    check: (p) => {
+      const seen = new Set<string>();
+      for (const o of p.overrides) {
+        if (seen.has(o.typeCode)) return `${o.typeCode} is listed twice`;
+        seen.add(o.typeCode);
+        const years = (o.tenureBonus ?? []).map((t) => t.afterYears);
+        if (years.some((y, i) => i > 0 && y <= years[i - 1]!)) return `${o.typeCode}: the years of service must go up each row`;
+      }
+      return null;
+    },
+  },
   leaveYear: {
     scopes: COMPANY_ONLY,
     label: 'Leave year',

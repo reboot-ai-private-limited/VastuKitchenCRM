@@ -60,6 +60,19 @@ export function describePolicy(type: HrPolicyDto['type'], payload: unknown): str
       const top = p.slabs.at(-1);
       return `New regime · standard deduction ${formatINR(p.standardDeduction)} · nothing on taxable income up to ${formatINR(p.rebateLimit)} · ${p.slabs.length} slabs up to ${top ? `${+(top.rate * 100).toFixed(2)}%` : '—'} · ${+(p.cess * 100).toFixed(2)}% cess`;
     }
+    case 'leaveEntitlement': {
+      const p = payload as { overrides: Array<{ typeCode: string; eligible?: boolean; accrualDays?: number; carryForwardMax?: number | null; tenureBonus?: unknown[] }> };
+      if (p.overrides.length === 0) return 'Same as each leave type';
+      return p.overrides
+        .map((o) =>
+          o.eligible === false
+            ? `${o.typeCode} not for them`
+            : [`${o.typeCode}${o.accrualDays !== undefined ? ` ${o.accrualDays} days` : ''}`, o.carryForwardMax === null ? 'all carries over' : o.carryForwardMax !== undefined ? `carry ${o.carryForwardMax}` : null, o.tenureBonus?.length ? 'tenure bonus' : null]
+                .filter(Boolean)
+                .join(', '),
+        )
+        .join(' · ');
+    }
     case 'leaveYear': {
       const m = (payload as { startMonth: number }).startMonth;
       const name = (n: number) => new Intl.DateTimeFormat('en-GB', { month: 'long', timeZone: 'UTC' }).format(new Date(Date.UTC(2000, n - 1, 1)));

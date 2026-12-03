@@ -113,9 +113,26 @@ export const incomeTaxPolicySchema = z.object({
 });
 export type IncomeTaxPolicyDto = z.infer<typeof incomeTaxPolicySchema>;
 
+// ---- leaveEntitlement ----
+
+const quarterDays = (max: number) => z.number().finite().min(0).max(max).refine((n) => Number.isInteger(n * 4), 'Use whole, half or quarter days');
+export const entitlementOverrideSchema = z.object({
+  typeCode: z.string().regex(/^[A-Z][A-Z0-9]{0,7}$/),
+  /** false: this leave type is not for them. */
+  eligible: z.boolean().optional(),
+  accrualDays: quarterDays(60).optional(),
+  /** null = everything carries over; a number caps it. */
+  carryForwardMax: z.number().min(0).max(365).nullable().optional(),
+  usableOnProbation: z.boolean().optional(),
+  /** Extra days after N years of service (the highest reached applies). */
+  tenureBonus: z.array(z.object({ afterYears: z.number().int().min(1).max(50), extraDays: quarterDays(60) })).max(10).optional(),
+});
+export const leaveEntitlementPolicySchema = z.object({ overrides: z.array(entitlementOverrideSchema).max(30) });
+export type LeaveEntitlementPolicyDto = z.infer<typeof leaveEntitlementPolicySchema>;
+
 // ---- registry ----
 
-export const HR_POLICY_TYPES = ['statutory.in', 'probation', 'payCycle', 'weeklyOff', 'attendance', 'leaveYear', 'incomeTax'] as const;
+export const HR_POLICY_TYPES = ['statutory.in', 'probation', 'payCycle', 'weeklyOff', 'attendance', 'leaveYear', 'incomeTax', 'leaveEntitlement'] as const;
 export const hrPolicyTypeSchema = z.enum(HR_POLICY_TYPES);
 export type HrPolicyType = z.infer<typeof hrPolicyTypeSchema>;
 
@@ -127,6 +144,7 @@ export const HR_POLICY_PAYLOAD_SCHEMAS = {
   attendance: attendancePolicySchema,
   leaveYear: leaveYearPolicySchema,
   incomeTax: incomeTaxPolicySchema,
+  leaveEntitlement: leaveEntitlementPolicySchema,
 } as const satisfies Record<HrPolicyType, z.ZodTypeAny>;
 
 export type HrPolicyPayload<T extends HrPolicyType> = z.infer<(typeof HR_POLICY_PAYLOAD_SCHEMAS)[T]>;

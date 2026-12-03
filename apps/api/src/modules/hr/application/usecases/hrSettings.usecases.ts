@@ -283,6 +283,11 @@ export class HrPolicyReader {
     private readonly baselines: HrPolicyBaselines = {},
   ) {}
 
+  /** Every stored version of a type (for working out many dates for one person at once). */
+  async versionsOf<T extends HrPolicyType>(type: T): Promise<Array<PolicyVersion<HrPolicyDefinition<T>['default']>>> {
+    return (await this.repo.list(type)) as unknown as Array<PolicyVersion<HrPolicyDefinition<T>['default']>>;
+  }
+
   async on<T extends HrPolicyType>(
     type: T,
     date: string,

@@ -32,7 +32,7 @@ import {
 } from '@/lib/api/hr-leave';
 import { useAuth } from '@/lib/auth';
 import { businessDate, formatDay, relativeAge } from '@/lib/format';
-import { daysLabel, ENTRY_LABEL, rangeLabel, REQUEST_STATUS_LABEL } from '@/lib/hr-leave';
+import { daysLabel, describeRule, ENTRY_LABEL, rangeLabel, REQUEST_STATUS_LABEL } from '@/lib/hr-leave';
 import { cn } from '@/lib/utils';
 
 const message = (e: unknown) => (e instanceof ApiError ? e.message : 'Something went wrong. Please try again.');
@@ -116,6 +116,7 @@ function MyLeave({ userId }: { userId: string }) {
                 <p className="text-muted-foreground text-xs">
                   available{b.pending > 0 && ` · ${daysLabel(b.pending)} waiting`} · {daysLabel(b.usedThisYear)} taken in {d.leaveYear.label}
                 </p>
+                <p className="text-muted-foreground mt-1 text-[11px]">{describeRule(b.rule)}</p>
               </>
             ) : (
               <>

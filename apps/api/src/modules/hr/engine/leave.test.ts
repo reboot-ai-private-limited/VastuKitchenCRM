@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { balanceOf, dueAccruals, dueYearEnds, leaveDays, leaveYearOf, type LeaveEntry, type LeaveTypeRules } from './leave.js';
+import { balanceOf, dueAccruals, dueYearEnds, effectiveRules, leaveDays, leaveYearOf, type LeaveEntry, type LeaveTypeRules } from './leave.js';
 
 const EL: LeaveTypeRules = { code: 'EL', paid: true, accrual: 'MONTHLY', accrualDays: 1.25, proRataOnJoin: true, carryForwardMax: 30, encashUnused: false };
 const CL: LeaveTypeRules = { code: 'CL', paid: true, accrual: 'YEARLY', accrualDays: 12, proRataOnJoin: true, carryForwardMax: 0, encashUnused: false };
@@ -78,5 +78,38 @@ describe('what a request costs', () => {
   it('half a day, and nothing when the only day is off', () => {
     expect(leaveDays('2026-11-06', '2026-11-06', true, sunday, false).days).toBe(0.5);
     expect(leaveDays('2026-11-08', '2026-11-08', false, sunday, false).days).toBe(0);
+  });
+});
+
+describe('entitlement rules (designation or person) over a leave type', () => {
+  it('own numbers, tenure bonus (highest reached), eligibility and carry-forward', () => {
+    expect(effectiveRules(CL, undefined, '2020-01-10', '2026-06-01')).toEqual({ eligible: true, accrualDays: 12, carryForwardMax: 0, usableOnProbation: true });
+    const o = { typeCode: 'CL', accrualDays: 15, carryForwardMax: 5, tenureBonus: [{ afterYears: 3, extraDays: 1 }, { afterYears: 5, extraDays: 2 }] };
+    expect(effectiveRules(CL, o, '2020-01-10', '2026-06-01')).toMatchObject({ accrualDays: 17, carryForwardMax: 5 }); // 6 years: +2, not +3
+    expect(effectiveRules(CL, o, '2023-06-02', '2026-06-01').accrualDays).toBe(15); // 2 y 364 d
+    expect(effectiveRules(CL, o, '2023-06-01', '2026-06-01').accrualDays).toBe(16); // 3 years today
+    expect(effectiveRules(CL, { typeCode: 'CL', eligible: false }, null, '2026-06-01').eligible).toBe(false);
+    expect(effectiveRules(CL, { typeCode: 'CL', carryForwardMax: null }, null, '2026-06-01').carryForwardMax).toBeNull();
+  });
+
+  it('a change applies from its date: earlier credits keep the old amount', () => {
+    // 12 a year until 2027, 18 from 1 Jan 2027.
+    const rulesOn = (d: string) => ({ accrualDays: d >= '2027-01-01' ? 18 : 12, carryForwardMax: 0 });
+    const due = dueAccruals(CL, '2026-01-01', '2027-02-01', 1, none, rulesOn);
+    expect(due.map((e) => [e.date, e.days])).toEqual([['2026-01-01', 12], ['2027-01-01', 18]]);
+    // Already credited 2026 is untouched when worked out again with the new rule.
+    expect(dueAccruals(CL, '2026-01-01', '2027-02-01', 1, new Set(['ACC:2026']), rulesOn).map((e) => e.key)).toEqual(['ACC:2027']);
+  });
+
+  it('monthly with a rule from a date, pro-rata still applies in the joining month', () => {
+    const rulesOn = (d: string) => ({ accrualDays: d >= '2026-11-01' ? 2 : 1.25, carryForwardMax: 30 });
+    const due = dueAccruals(EL, '2026-10-16', '2026-11-20', 1, none, rulesOn);
+    expect(due.map((e) => [e.date, e.days])).toEqual([['2026-10-16', 0.5], ['2026-11-01', 2]]);
+  });
+
+  it('year end uses the carry-forward in force at that year end; null means everything carries', () => {
+    const entries: LeaveEntry[] = [{ typeCode: 'CL', date: '2026-01-01', kind: 'ACCRUAL', days: 12, key: 'ACC:2026', note: '' }];
+    expect(dueYearEnds(CL, entries, '2027-01-02', 1, none, () => ({ accrualDays: 12, carryForwardMax: 4 }))).toMatchObject([{ days: -8 }]);
+    expect(dueYearEnds(CL, entries, '2027-01-02', 1, none, () => ({ accrualDays: 12, carryForwardMax: null }))).toEqual([]);
   });
 });

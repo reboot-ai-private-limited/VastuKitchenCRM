@@ -52,3 +52,11 @@ export {
 export { dailyPay, prorateSalary, prorationFactor, type MonthDays, type PayslipLine, type PayslipTotals, type ProrationBasis } from './payslip.js';
 export { gratuity, noticeShortfall, serviceLength, type GratuityResult } from './exit.js';
 export { annualTax, financialYear, INCOME_TAX_DEFAULTS, monthlyTds, type IncomeTaxConfig, type TaxSlab } from './incomeTax.js';
+export {
+  effectiveRules,
+  serviceYears,
+  type EffectiveLeaveRules,
+  type EntitlementOverride,
+  type EntitlementPayload,
+  type RulesOn,
+} from './leave.js';

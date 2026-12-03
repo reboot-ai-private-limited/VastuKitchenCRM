@@ -22,6 +22,57 @@ export interface LeaveTypeRules {
   encashUnused: boolean;
 }
 
+/**
+ * What a leave type gives one person on one date: the type's own numbers with an entitlement rule
+ * (for their designation, or them) laid over it. Rules are dated, so a change applies to credits
+ * made from its date on; credits already written stay.
+ */
+export interface EntitlementOverride {
+  typeCode: string;
+  /** false: this person does not get this leave type at all. */
+  eligible?: boolean | undefined;
+  accrualDays?: number | undefined;
+  /** null = everything carries over; a number caps it; missing = the type's own. */
+  carryForwardMax?: number | null | undefined;
+  usableOnProbation?: boolean | undefined;
+  /** Extra days once service reaches a number of years (the highest reached applies, not the sum). */
+  tenureBonus?: Array<{ afterYears: number; extraDays: number }> | undefined;
+}
+
+export interface EntitlementPayload {
+  overrides: EntitlementOverride[];
+}
+
+export interface EffectiveLeaveRules {
+  eligible: boolean;
+  accrualDays: number;
+  carryForwardMax: number | null;
+  usableOnProbation: boolean;
+}
+
+/** Whole years of service on `date` (0 before the first anniversary). */
+export function serviceYears(joinedOn: string, date: string): number {
+  const [jy, jm, jd] = joinedOn.split('-').map(Number) as [number, number, number];
+  const [y, m, d] = date.split('-').map(Number) as [number, number, number];
+  let years = y - jy;
+  if (m < jm || (m === jm && d < jd)) years--;
+  return Math.max(0, years);
+}
+
+export function effectiveRules(type: LeaveTypeRules & { usableOnProbation?: boolean }, o: EntitlementOverride | undefined, joinedOn: string | null, date: string): EffectiveLeaveRules {
+  const years = joinedOn ? serviceYears(joinedOn, date) : 0;
+  const bonus = (o?.tenureBonus ?? []).filter((s) => years >= s.afterYears).reduce((m, s) => Math.max(m, s.extraDays), 0);
+  return {
+    eligible: o?.eligible ?? true,
+    accrualDays: (o?.accrualDays ?? type.accrualDays) + bonus,
+    carryForwardMax: o && o.carryForwardMax !== undefined ? o.carryForwardMax : type.carryForwardMax,
+    usableOnProbation: o?.usableOnProbation ?? type.usableOnProbation ?? true,
+  };
+}
+
+/** The numbers in force on a date; the default is the leave type's own. */
+export type RulesOn = (date: string) => Pick<EffectiveLeaveRules, 'accrualDays' | 'carryForwardMax'>;
+
 export type LedgerKind = 'ACCRUAL' | 'USE' | 'CANCEL_USE' | 'CARRY_LAPSE' | 'ENCASH' | 'ADJUST';
 
 export interface LeaveEntry {
@@ -69,8 +120,9 @@ export function dueAccruals(
   today: string,
   yearStartMonth: number,
   have: ReadonlySet<string>,
+  rulesOn: RulesOn = () => ({ accrualDays: type.accrualDays, carryForwardMax: type.carryForwardMax }),
 ): LeaveEntry[] {
-  if (type.accrual === 'NONE' || type.accrualDays <= 0 || joiningDate > today) return [];
+  if (type.accrual === 'NONE' || joiningDate > today) return [];
   const out: LeaveEntry[] = [];
   if (type.accrual === 'MONTHLY') {
     for (let ym = joiningDate.slice(0, 7); `${ym}-01` <= today; ym = addMonth(ym)) {
@@ -80,9 +132,11 @@ export function dueAccruals(
       const [y, m] = ym.split('-').map(Number) as [number, number];
       const total = daysIn(y, m);
       const left = first ? total - Number(joiningDate.slice(8, 10)) + 1 : total;
-      const days = first && type.proRataOnJoin ? toHalf((type.accrualDays * left) / total) : type.accrualDays;
+      const date = first ? joiningDate : `${ym}-01`;
+      const perMonth = rulesOn(date).accrualDays;
+      const days = first && type.proRataOnJoin ? toHalf((perMonth * left) / total) : perMonth;
       if (days > 0)
-        out.push({ typeCode: type.code, date: first ? joiningDate : `${ym}-01`, kind: 'ACCRUAL', days, key, note: `Earned for ${ym}${first && days < type.accrualDays ? ' (joined mid-month)' : ''}` });
+        out.push({ typeCode: type.code, date, kind: 'ACCRUAL', days, key, note: `Earned for ${ym}${first && days < perMonth ? ' (joined mid-month)' : ''}` });
     }
     return out;
   }
@@ -91,13 +145,14 @@ export function dueAccruals(
     const key = `ACC:${year.label}`;
     if (have.has(key)) continue;
     const first = joiningDate >= year.start;
-    let days = type.accrualDays;
+    const date = first ? joiningDate : year.start;
+    const perYear = rulesOn(date).accrualDays;
+    let days = perYear;
     if (first && type.proRataOnJoin) {
       const monthsLeft = monthsBetween(joiningDate, year.end);
-      days = toHalf((type.accrualDays * monthsLeft) / 12);
+      days = toHalf((perYear * monthsLeft) / 12);
     }
-    if (days > 0)
-      out.push({ typeCode: type.code, date: first ? joiningDate : year.start, kind: 'ACCRUAL', days, key, note: `Earned for leave year ${year.label}` });
+    if (days > 0) out.push({ typeCode: type.code, date, kind: 'ACCRUAL', days, key, note: `Earned for leave year ${year.label}` });
   }
   return out;
 }
@@ -123,8 +178,15 @@ export function balanceOf(entries: readonly LeaveEntry[], typeCode: string, asOf
  * Year ends between the first entry and `today` not handled yet: what exceeds the carry-forward
  * limit lapses (or is encashed), dated the last day of that leave year.
  */
-export function dueYearEnds(type: LeaveTypeRules, entries: readonly LeaveEntry[], today: string, yearStartMonth: number, have: ReadonlySet<string>): LeaveEntry[] {
-  if (type.accrual === 'NONE' || type.carryForwardMax === null) return [];
+export function dueYearEnds(
+  type: LeaveTypeRules,
+  entries: readonly LeaveEntry[],
+  today: string,
+  yearStartMonth: number,
+  have: ReadonlySet<string>,
+  rulesOn: RulesOn = () => ({ accrualDays: type.accrualDays, carryForwardMax: type.carryForwardMax }),
+): LeaveEntry[] {
+  if (type.accrual === 'NONE') return [];
   const mine = entries.filter((e) => e.typeCode === type.code);
   if (mine.length === 0) return [];
   const firstDate = mine.reduce((a, e) => (e.date < a ? e.date : a), mine[0]!.date);
@@ -133,8 +195,10 @@ export function dueYearEnds(type: LeaveTypeRules, entries: readonly LeaveEntry[]
   for (let year = leaveYearOf(firstDate, yearStartMonth); year.end < today; year = leaveYearOf(addDay(year.end), yearStartMonth)) {
     const key = `YE:${year.label}`;
     if (have.has(key)) continue;
+    const carry = rulesOn(year.end).carryForwardMax;
+    if (carry === null) continue; // everything carries over
     const balance = balanceOf(all, type.code, year.end);
-    const excess = toHalf(balance - type.carryForwardMax);
+    const excess = toHalf(balance - carry);
     if (excess > 0) {
       const e: LeaveEntry = {
         typeCode: type.code,
@@ -142,7 +206,7 @@ export function dueYearEnds(type: LeaveTypeRules, entries: readonly LeaveEntry[]
         kind: type.encashUnused ? 'ENCASH' : 'CARRY_LAPSE',
         days: -excess,
         key,
-        note: `${type.encashUnused ? 'Paid out' : 'Lapsed'}: over the ${type.carryForwardMax}-day carry-forward at the end of ${year.label}`,
+        note: `${type.encashUnused ? 'Paid out' : 'Lapsed'}: over the ${carry}-day carry-forward at the end of ${year.label}`,
       };
       out.push(e);
       all.push(e);

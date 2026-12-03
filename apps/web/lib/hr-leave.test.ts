@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { daysLabel, describeLeaveType, rangeLabel } from './hr-leave';
+import { daysLabel, describeLeaveType, describeRule, rangeLabel } from './hr-leave';
 
 describe('leave helpers', () => {
   it('days in words', () => {
@@ -25,5 +25,14 @@ describe('leave helpers', () => {
       '1.25 days a month · up to 30 days carry over, the rest paid out · paid',
     );
     expect(describeLeaveType({ paid: false, accrual: 'NONE', accrualDays: 0, carryForwardMax: null, encashUnused: false, proRataOnJoin: false })).toBe('Unpaid, no balance kept');
+  });
+});
+
+describe('rule line', () => {
+  it('says where the number comes from', () => {
+    expect(describeRule({ accrualDays: 12, carryForwardMax: 0, from: 'TYPE', fromName: null })).toBe('12 days a year');
+    expect(describeRule({ accrualDays: 18, carryForwardMax: 0, from: 'DESIGNATION', fromName: 'Senior Designer' })).toBe('18 days a year · from Senior Designer');
+    expect(describeRule({ accrualDays: 24, carryForwardMax: 0, from: 'EMPLOYEE', fromName: 'Ravi' })).toBe('24 days a year · customised for this person');
+    expect(describeRule({ accrualDays: 1.5, carryForwardMax: 30, from: 'TYPE', fromName: null }, 'MONTHLY')).toBe('1½ days a month');
   });
 });

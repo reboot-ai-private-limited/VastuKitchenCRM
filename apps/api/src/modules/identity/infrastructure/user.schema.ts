@@ -16,6 +16,7 @@ export interface UserDoc {
   weeklyOff: string | null;
   passwordHash: string | null;
   active: boolean;
+  onboarding: 'DRAFT' | null;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -36,6 +37,7 @@ const schema = new Schema<UserDoc>(
     weeklyOff: { type: String, default: null },
     passwordHash: { type: String, default: null },
     active: { type: Boolean, default: true },
+    onboarding: { type: String, enum: ['DRAFT', null], default: null },
   },
   { timestamps: true },
 );

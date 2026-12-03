@@ -24,6 +24,7 @@ function setup(settlement: string | null = null) {
     find: async (id: string) => structuredClone(profiles.get(id) ?? null),
     all: async () => [...profiles.values()],
     findByCode: async () => null,
+    remove: async () => undefined,
     save: async (p: EmployeeProfile) => void profiles.set(p.userId, structuredClone(p)),
   };
   const events: LifecycleEvent[] = [];

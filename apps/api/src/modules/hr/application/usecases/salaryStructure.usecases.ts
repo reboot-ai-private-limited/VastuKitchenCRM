@@ -189,7 +189,7 @@ export class SalaryStructureUseCases {
   // ---- a person's salary ----
 
   private async person(userId: string): Promise<StaffRecord> {
-    const p = (await this.staff.all()).find((s) => s.id === userId);
+    const p = await this.staff.one(userId);
     if (!p) throw AppError.notFound('No such staff member.');
     return p;
   }

@@ -23,6 +23,7 @@ function toEntity(doc: HydratedDocument<UserDoc>): User {
     weeklyOff: doc.weeklyOff ?? null,
     passwordHash: doc.passwordHash,
     active: doc.active,
+    onboarding: doc.onboarding ?? null,
     createdAt: doc.createdAt,
   };
 }
@@ -67,6 +68,7 @@ export class MongoUserRepository implements UserRepositoryPort {
     const query: Record<string, unknown> = {};
     // Customers are not employees: left out unless that role is asked for explicitly.
     query['role'] = filter.role ?? { $ne: 'CUSTOMER' };
+    query['onboarding'] = filter.drafts ? 'DRAFT' : { $ne: 'DRAFT' };
     if (filter.active !== undefined) query['active'] = filter.active;
     if (filter.search) {
       const rx = new RegExp(escapeRegex(filter.search), 'i');
@@ -93,7 +95,18 @@ export class MongoUserRepository implements UserRepositoryPort {
   }
 
   async findStaff(): Promise<User[]> {
-    return (await UserModel.find({ role: { $ne: 'CUSTOMER' } }).sort({ name: 1 })).map(toEntity);
+    return (
+      await UserModel.find({ role: { $ne: 'CUSTOMER' }, onboarding: { $ne: 'DRAFT' } }).sort({ name: 1 })
+    ).map(toEntity);
+  }
+
+  async findDrafts(): Promise<User[]> {
+    return (await UserModel.find({ onboarding: 'DRAFT' }).sort({ createdAt: -1 })).map(toEntity);
+  }
+
+  async remove(id: string): Promise<boolean> {
+    if (!isValidObjectId(id)) return false;
+    return (await UserModel.deleteOne({ _id: id })).deletedCount === 1;
   }
 
   async hasActiveAdmin(): Promise<boolean> {

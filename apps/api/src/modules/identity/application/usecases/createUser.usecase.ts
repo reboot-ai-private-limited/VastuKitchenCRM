@@ -1,4 +1,4 @@
-import type { CreateUserBodyDto } from '@vastu/contracts';
+import type { CreateDraftBodyDto, CreateUserBodyDto } from '@vastu/contracts';
 import { AppError } from '@/shared/errors/AppError.js';
 import type { DesignationRepositoryPort } from '../../domain/designation.repository.port.js';
 import type { PasswordHasherPort } from '../../domain/passwordHasher.port.js';
@@ -14,6 +14,30 @@ export class CreateUserUseCase {
     private readonly designations: DesignationRepositoryPort,
     private readonly hasher: PasswordHasherPort,
   ) {}
+
+  /**
+   * Step 1 of onboarding. The rest (role, designation, pay) is filled in later; until then the
+   * person is inactive, cannot log in and is left out of every roster. The role is a placeholder
+   * with the fewest rights; finishing needs a designation, which is chosen together with the role.
+   */
+  async draft(actor: ActingUser, input: CreateDraftBodyDto): Promise<User> {
+    const manager = await managerOf(this.users, actor);
+    if (!canAssignRole(manager, 'OFFICE')) throw AppError.forbidden();
+    if (await this.users.findByPhone(input.phone)) {
+      throw AppError.conflict('A user with this phone number already exists.');
+    }
+    return this.users.create({
+      name: input.name,
+      phone: input.phone,
+      role: 'OFFICE',
+      designation: null,
+      attendanceType: 'GPS',
+      fixedSalary: 0,
+      passwordHash: null,
+      active: false,
+      onboarding: 'DRAFT',
+    });
+  }
 
   async execute(actor: ActingUser, input: CreateUserBodyDto): Promise<User> {
     const manager = await managerOf(this.users, actor);

@@ -32,6 +32,7 @@ import {
 import {
   IdentityPeopleNames,
   IdentityStaffDirectory,
+  IdentityOnboardingDirectory,
   SettingsGateway,
 } from './infrastructure/gateways.adapter.js';
 import {
@@ -63,6 +64,8 @@ import { addHrAttendanceRoutes } from './interface/hrAttendance.route.js';
 import { addHrLeaveRoutes } from './interface/hrLeave.route.js';
 import { addHrPayrollRoutes } from './interface/hrPayroll.route.js';
 import { addHrLifecycleRoutes } from './interface/hrLifecycle.route.js';
+import { addHrOnboardingRoutes } from './interface/hrOnboarding.route.js';
+import { OnboardingUseCases } from './application/usecases/onboarding.usecases.js';
 import { LifecycleUseCases, SettlementCompletion } from './application/usecases/lifecycle.usecases.js';
 import { MongoLifecycleEventRepository } from './infrastructure/lifecycle.schema.js';
 import { MongoLoanRepository } from './infrastructure/loan.schema.js';
@@ -293,6 +296,10 @@ export function buildHrContainer(deps: HrDeps): HrContainer {
       addHrPayrollRoutes(router, payroll);
       addHrLifecycleRoutes(router, lifecycle, payroll);
       addHrLoanRoutes(router, loans);
+      addHrOnboardingRoutes(
+        router,
+        new OnboardingUseCases(new IdentityOnboardingDirectory(deps.identity), profiles, new MongoSalaryRevisionRepository(), policies, audit, clock),
+      );
       return router;
     },
     buildTargetsRouter: () =>

@@ -1,6 +1,6 @@
-import type { StaffMember, UserSummary } from './domain/user.entity.js';
+import type { DraftMember, StaffMember, UserSummary } from './domain/user.entity.js';
 
-export type { StaffMember, UserSummary } from './domain/user.entity.js';
+export type { DraftMember, StaffMember, UserSummary } from './domain/user.entity.js';
 
 export interface CreatedCustomerInvite {
   token: string;
@@ -16,6 +16,12 @@ export interface IdentityPublicContract {
   getStaff(): Promise<StaffMember[]>;
   /** HR's final settlement: switches a staff member's login off (and signs them out), or back on. */
   setStaffActive(userId: string, active: boolean): Promise<void>;
+  /** People HR is still onboarding (not in `getStaff`). */
+  getDrafts(): Promise<DraftMember[]>;
+  /** Makes a draft a normal, active person. False when they are not a draft. */
+  finishOnboarding(userId: string): Promise<boolean>;
+  /** Deletes a draft. False when they are not a draft (a real person is never deleted this way). */
+  discardDraft(userId: string): Promise<boolean>;
   /** Every active Admin: the fallback recipient when an alert has no one else to go to. */
   getActiveAdminIds(): Promise<string[]>;
   /** Find-or-create the CUSTOMER account for a phone (used when a lead is won). */

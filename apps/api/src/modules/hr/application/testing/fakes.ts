@@ -187,6 +187,9 @@ export class FakeStaff implements StaffDirectoryPort {
   async all() {
     return this.rows;
   }
+  async one(userId: string) {
+    return this.rows.find((s) => s.id === userId) ?? null;
+  }
 }
 
 export class FakeSettings implements HrSettingsPort {

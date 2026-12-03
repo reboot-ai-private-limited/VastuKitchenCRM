@@ -3,7 +3,7 @@ import { HolidayModel } from './holiday.schema.js';
 import { DEFAULT_TENANT, EmployeeProfileModel, HrPolicyModel } from './hrSettings.schemas.js';
 import type { IdentityPublicContract } from '@/modules/identity/identity.public.js';
 import type { SettingsPublicContract } from '@/modules/settings/settings.public.js';
-import type { Holiday, HrSettingsPort, PeopleNamesPort, StaffDirectoryPort, StaffRecord } from '../domain/ports.js';
+import type { Holiday, HrSettingsPort, OnboardingDirectoryPort, PeopleNamesPort, StaffDirectoryPort, StaffRecord } from '../domain/ports.js';
 
 /** HR's only doors into the other modules: their public contracts. */
 
@@ -12,6 +12,43 @@ export class IdentityStaffDirectory implements StaffDirectoryPort {
 
   all(): Promise<StaffRecord[]> {
     return this.identity.getStaff();
+  }
+
+  async one(userId: string): Promise<StaffRecord | null> {
+    const staff = (await this.identity.getStaff()).find((s) => s.id === userId);
+    if (staff) return staff;
+    const d = (await this.identity.getDrafts()).find((x) => x.id === userId);
+    return d
+      ? {
+          id: d.id,
+          name: d.name,
+          role: d.role,
+          designation: d.designation,
+          attendanceType: d.attendanceType,
+          fixedSalary: d.fixedSalary,
+          employmentType: d.employmentType,
+          payBasis: d.payBasis,
+          dailyRate: d.dailyRate,
+          weeklyOff: null,
+          active: false,
+        }
+      : null;
+  }
+}
+
+export class IdentityOnboardingDirectory implements OnboardingDirectoryPort {
+  constructor(private readonly identity: IdentityPublicContract) {}
+
+  drafts() {
+    return this.identity.getDrafts();
+  }
+
+  finish(userId: string) {
+    return this.identity.finishOnboarding(userId);
+  }
+
+  discard(userId: string) {
+    return this.identity.discardDraft(userId);
   }
 }
 

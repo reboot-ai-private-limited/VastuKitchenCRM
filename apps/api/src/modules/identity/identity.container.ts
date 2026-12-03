@@ -72,6 +72,7 @@ import {
 import { buildDesignationsRouter } from './interface/designations.route.js';
 import {
   makeCreateUserController,
+  makeCreateDraftController,
   makeGetUserController,
   makeListUsersController,
   makeSetUserPasswordController,
@@ -218,6 +219,33 @@ export function buildIdentityContainer(): IdentityContainer {
           weeklyOff: u.weeklyOff,
           active: u.active,
         })),
+      getDrafts: async () =>
+        (await users.findDrafts()).map((u) => ({
+          id: u.id,
+          name: u.name,
+          phone: u.phone,
+          role: u.role,
+          designation: u.designation,
+          attendanceType: u.attendanceType,
+          employmentType: u.employmentType,
+          payBasis: u.payBasis,
+          dailyRate: u.dailyRate,
+          fixedSalary: u.fixedSalary,
+          canLogin: u.passwordHash !== null,
+          createdAt: u.createdAt,
+        })),
+      finishOnboarding: async (userId) => {
+        const u = await users.findById(userId);
+        if (u?.onboarding !== 'DRAFT') return false;
+        await users.update(userId, { active: true, onboarding: null });
+        return true;
+      },
+      discardDraft: async (userId) => {
+        const u = await users.findById(userId);
+        if (u?.onboarding !== 'DRAFT') return false;
+        await sessions.revokeAllForUser(userId);
+        return users.remove(userId);
+      },
       setStaffActive: async (userId, active) => {
         const u = await users.findById(userId);
         if (!u || u.role === 'CUSTOMER') return;
@@ -253,6 +281,7 @@ export function buildIdentityContainer(): IdentityContainer {
           list: makeListUsersController(listUsers),
           get: makeGetUserController(getUser),
           create: makeCreateUserController(createUser),
+          createDraft: makeCreateDraftController(createUser),
           update: makeUpdateUserController(updateUser),
           setPassword: makeSetUserPasswordController(setUserPassword),
         }),

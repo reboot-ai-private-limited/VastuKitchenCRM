@@ -20,6 +20,7 @@ export function toUserDto(user: User, viewerRole: RoleName): UserDto {
     payBasis: user.payBasis,
     weeklyOff: user.weeklyOff,
     active: user.active,
+    onboarding: user.onboarding,
     canLogin: user.passwordHash !== null,
     createdAt: user.createdAt.toISOString(),
   };

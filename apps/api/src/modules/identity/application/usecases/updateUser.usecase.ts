@@ -24,6 +24,8 @@ export class UpdateUserUseCase {
     if (!target) throw AppError.notFound('User not found.');
     const manager = await managerOf(this.users, actor);
     if (!canManageUser(manager, target.role)) throw AppError.forbidden();
+    if (target.onboarding === 'DRAFT' && input.active === true)
+      throw AppError.badRequest('Finish onboarding to make this person active.');
 
     // Nobody can demote or deactivate themselves — keeps at least the acting admin in place.
     if (

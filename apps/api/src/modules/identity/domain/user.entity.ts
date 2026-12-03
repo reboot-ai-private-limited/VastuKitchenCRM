@@ -26,6 +26,8 @@ export interface User {
   /** Null means this person cannot log in (e.g. floor staff tracked by biometric only). */
   passwordHash: string | null;
   active: boolean;
+  /** DRAFT while HR is onboarding them: inactive, and left out of rosters and lists. */
+  onboarding: 'DRAFT' | null;
   createdAt: Date;
 }
 
@@ -39,7 +41,9 @@ export type NewUser = Omit<
   | 'payBasis'
   | 'dailyRate'
   | 'weeklyOff'
+  | 'onboarding'
 > & {
+  onboarding?: 'DRAFT' | null;
   additionalPhones?: string[];
   isLead?: boolean;
   employmentType?: EmploymentType;
@@ -80,7 +84,25 @@ export interface UserSummary {
   active: boolean;
 }
 
+/** Someone HR is still onboarding, with what the wizard needs to show. */
+export interface DraftMember {
+  id: string;
+  name: string;
+  phone: string;
+  role: RoleName;
+  designation: string | null;
+  attendanceType: AttendanceType | null;
+  employmentType: EmploymentType;
+  payBasis: PayBasis | null;
+  dailyRate: number;
+  fixedSalary: number;
+  canLogin: boolean;
+  createdAt: Date;
+}
+
 export interface UserListFilter {
+  /** Only people still being onboarded (otherwise they are left out). */
+  drafts?: boolean | undefined;
   page: number;
   pageSize: number;
   search?: string | undefined;

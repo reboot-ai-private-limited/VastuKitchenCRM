@@ -200,3 +200,29 @@ describe('Super admin (ADMIN + lead flag)', () => {
     ).resolves.toMatchObject({ role: 'DISPATCH' });
   });
 });
+
+describe('onboarding drafts', () => {
+  it('starts inactive, cannot log in and is kept out of rosters', async () => {
+    const { create, users } = await setup();
+    const d = await create.draft(HR, { name: 'Ravi', phone: '9876500077' });
+    expect(d).toMatchObject({ active: false, onboarding: 'DRAFT', passwordHash: null, designation: null });
+    expect((await users.findStaff()).map((u) => u.id)).not.toContain(d.id);
+    expect((await users.findDrafts()).map((u) => u.id)).toEqual([d.id]);
+    expect((await users.list({ page: 1, pageSize: 20 })).items).toHaveLength(0);
+  });
+
+  it('holds the phone number, so nobody else can be created with it', async () => {
+    const { create } = await setup();
+    await create.draft(HR, { name: 'Ravi', phone: '9876500077' });
+    await expect(create.execute(HR, body({ phone: '9876500077' }))).rejects.toMatchObject({ statusCode: 409 });
+    await expect(create.draft(HR, { name: 'Other', phone: '9876500077' })).rejects.toMatchObject({ statusCode: 409 });
+  });
+
+  it('cannot be switched on from the edit screen: only finishing onboarding does that', async () => {
+    const { create, update } = await setup();
+    const d = await create.draft(HR, { name: 'Ravi', phone: '9876500077' });
+    await expect(update.execute({ ...HR, id: 'someone' }, d.id, { active: true })).rejects.toMatchObject({ statusCode: 400 });
+    const done = await update.execute({ ...HR, id: 'someone' }, d.id, { designation: 'Telecaller', role: 'SALES' });
+    expect(done).toMatchObject({ designation: 'Telecaller', role: 'SALES', active: false, onboarding: 'DRAFT' });
+  });
+});

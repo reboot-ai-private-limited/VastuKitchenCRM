@@ -98,6 +98,29 @@ export interface StaffRecord {
 /** What HR needs from identity (the adapter wraps identity's public contract). */
 export interface StaffDirectoryPort {
   all(): Promise<StaffRecord[]>;
+  /** One person by id, including someone still being onboarded (who is not in `all`). */
+  one(userId: string): Promise<StaffRecord | null>;
+}
+
+/** Someone HR is still onboarding. */
+export interface DraftRecord {
+  id: string;
+  name: string;
+  phone: string;
+  designation: string | null;
+  employmentType: EmploymentType;
+  payBasis: PayBasis | null;
+  dailyRate: number;
+  fixedSalary: number;
+  canLogin: boolean;
+  createdAt: Date;
+}
+
+export interface OnboardingDirectoryPort {
+  drafts(): Promise<DraftRecord[]>;
+  /** False when they are not a draft. */
+  finish(userId: string): Promise<boolean>;
+  discard(userId: string): Promise<boolean>;
 }
 
 export interface HrSettingsPort {
@@ -176,6 +199,7 @@ export interface EmployeeProfileRepositoryPort {
   save(profile: EmployeeProfile): Promise<void>;
   /** Null when no other profile uses the code. */
   findByCode(employeeCode: string): Promise<EmployeeProfile | null>;
+  remove(userId: string): Promise<void>;
 }
 
 export interface HrAuditEntry {

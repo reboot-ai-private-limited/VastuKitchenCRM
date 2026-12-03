@@ -110,6 +110,11 @@ export class MongoEmployeeProfileRepository implements EmployeeProfileRepository
     return d ? toProfile(d) : null;
   }
 
+  async remove(userId: string) {
+    if (!Types.ObjectId.isValid(userId)) return;
+    await EmployeeProfileModel.deleteOne({ tenantId: this.tenantId, userId: new Types.ObjectId(userId) });
+  }
+
   async save(p: EmployeeProfile) {
     const { userId, updatedById, ...rest } = p;
     await EmployeeProfileModel.updateOne(

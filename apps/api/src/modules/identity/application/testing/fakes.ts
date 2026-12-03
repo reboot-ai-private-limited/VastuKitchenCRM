@@ -41,6 +41,7 @@ export class FakeUsers implements UserRepositoryPort {
       payBasis: user.payBasis ?? null,
       dailyRate: user.dailyRate ?? 0,
       weeklyOff: user.weeklyOff ?? null,
+      onboarding: user.onboarding ?? null,
       additionalPhones: user.additionalPhones ?? [],
       id: `u${++this.seq}`,
       createdAt: new Date(),
@@ -54,8 +55,9 @@ export class FakeUsers implements UserRepositoryPort {
     Object.assign(user, patch);
     return user;
   }
-  async list(_f: UserListFilter) {
-    return { items: this.rows, total: this.rows.length };
+  async list(f: UserListFilter) {
+    const items = this.rows.filter((u) => (u.onboarding === 'DRAFT') === !!f.drafts);
+    return { items, total: items.length };
   }
   async renameDesignation(from: string, to: string) {
     let n = 0;
@@ -70,7 +72,16 @@ export class FakeUsers implements UserRepositoryPort {
     return this.rows.filter((u) => u.role === role && u.active).map((u) => u.id);
   }
   async findStaff() {
-    return this.rows.filter((u) => u.role !== 'CUSTOMER');
+    return this.rows.filter((u) => u.role !== 'CUSTOMER' && u.onboarding !== 'DRAFT');
+  }
+  async findDrafts() {
+    return this.rows.filter((u) => u.onboarding === 'DRAFT');
+  }
+  async remove(id: string) {
+    const i = this.rows.findIndex((u) => u.id === id);
+    if (i < 0) return false;
+    this.rows.splice(i, 1);
+    return true;
   }
   async hasActiveAdmin() {
     return this.rows.some((u) => u.role === 'ADMIN' && u.active);

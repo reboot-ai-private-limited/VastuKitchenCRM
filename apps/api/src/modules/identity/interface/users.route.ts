@@ -1,6 +1,7 @@
 import { Router, type RequestHandler } from 'express';
 import { z } from 'zod';
 import {
+  createDraftBodySchema,
   createUserBodySchema,
   listUsersQuerySchema,
   paginatedSchema,
@@ -48,6 +49,17 @@ openApiRegistry.registerPath({
   },
 });
 openApiRegistry.registerPath({
+  method: 'post',
+  path: '/api/identity/users/draft',
+  tags: TAG,
+  summary: 'Start onboarding someone: a draft with a name and phone (HR, Admin)',
+  description:
+    'A draft is inactive, cannot log in and is left out of attendance and payroll until onboarding is finished.',
+  security,
+  request: { body: json(createDraftBodySchema) },
+  responses: { 201: okResponse('The draft', userSchema), 409: errorResponse('Phone number already in use') },
+});
+openApiRegistry.registerPath({
   method: 'get',
   path: '/api/identity/users/{id}',
   tags: TAG,
@@ -83,6 +95,7 @@ export interface UsersControllers {
   list: RequestHandler;
   get: RequestHandler;
   create: RequestHandler;
+  createDraft: RequestHandler;
   update: RequestHandler;
   setPassword: RequestHandler;
 }
@@ -94,6 +107,7 @@ export function buildUsersRouter(c: UsersControllers): Router {
   const edit = requireSection('employees', 'EDIT');
   router.get('/', validate({ query: listUsersQuerySchema }), c.list);
   router.post('/', edit, validate({ body: createUserBodySchema }), c.create);
+  router.post('/draft', edit, validate({ body: createDraftBodySchema }), c.createDraft);
   router.get('/:id', validate({ params: userIdParamsSchema }), c.get);
   router.patch(
     '/:id',

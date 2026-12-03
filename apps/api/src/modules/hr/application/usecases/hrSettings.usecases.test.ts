@@ -70,6 +70,9 @@ class FakeProfiles implements EmployeeProfileRepositoryPort {
   async save(p: EmployeeProfile) {
     this.rows.set(p.userId, structuredClone(p));
   }
+  async remove(userId: string) {
+    this.rows.delete(userId);
+  }
 }
 
 const people: PeopleNamesPort = { names: async (ids) => new Map(ids.map((id) => [id, `Name ${id}`])) };
@@ -192,7 +195,7 @@ describe('employee HR profile', () => {
     weeklyOff: null,
     active: true,
   };
-  const staff: StaffDirectoryPort = { all: async () => [member] };
+  const staff: StaffDirectoryPort = { all: async () => [member], one: async (id) => (id === member.id ? member : null) };
 
   function profiles() {
     const { repo, audit } = setup();
@@ -252,7 +255,7 @@ describe('which rule applies, and who a change would reach', () => {
   ];
   function insight() {
     const t = setup();
-    const ui = new PolicyInsightUseCases(t.repo, { all: async () => people }, { names: async (ids) => new Map(ids.map((i) => [i, `N-${i}`])) }, HR_POLICIES, clock('2026-12-01'));
+    const ui = new PolicyInsightUseCases(t.repo, { all: async () => people, one: async (id) => people.find((p) => p.id === id) ?? null }, { names: async (ids) => new Map(ids.map((i) => [i, `N-${i}`])) }, HR_POLICIES, clock('2026-12-01'));
     return { ...t, ui };
   }
   const probation = (months: number) => ({ months, noticeDaysOnProbation: 15, noticeDaysConfirmed: 30 });

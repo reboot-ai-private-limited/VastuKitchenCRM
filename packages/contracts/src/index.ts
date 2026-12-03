@@ -41,3 +41,4 @@ export * from './stocks.js';
 export * from './operations.js';
 export * from './permissions.js';
 export * from './whatsapp.js';
+export * from './hrOnboarding.js';

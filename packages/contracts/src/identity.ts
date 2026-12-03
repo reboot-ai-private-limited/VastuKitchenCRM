@@ -118,6 +118,8 @@ export const userSchema = z.object({
   /** This person's own weekly off, or null for their role's / the company's. */
   weeklyOff: z.string().nullable(),
   active: z.boolean(),
+  /** DRAFT while HR is still onboarding them: not live in attendance or payroll. */
+  onboarding: z.literal('DRAFT').nullable(),
   /** False for staff tracked only by biometric: they cannot log in. */
   canLogin: z.boolean(),
   createdAt: z.string(),
@@ -144,6 +146,10 @@ export const createUserBodySchema = z.object({
   password: passwordSchema.optional(),
 });
 export type CreateUserBodyDto = z.infer<typeof createUserBodySchema>;
+
+/** Step 1 of onboarding: just enough to hold a draft; the rest is filled in step by step. */
+export const createDraftBodySchema = z.object({ name: z.string().trim().min(1), phone: phoneSchema });
+export type CreateDraftBodyDto = z.infer<typeof createDraftBodySchema>;
 
 export const updateUserBodySchema = z
   .object({

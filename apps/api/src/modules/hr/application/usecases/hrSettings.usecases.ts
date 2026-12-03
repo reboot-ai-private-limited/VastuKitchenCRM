@@ -232,7 +232,7 @@ export class PolicyInsightUseCases {
   }
 
   async explain(type: HrPolicyType, userId: string, date?: string): Promise<HrPolicyExplainDto> {
-    const person = (await this.staff.all()).find((s) => s.id === userId);
+    const person = await this.staff.one(userId);
     if (!person) throw AppError.notFound('No such staff member.');
     const on = date ?? this.clock.dateOf(this.clock.now());
     const versions = (await this.repo.list(type)) as Array<PolicyVersion<unknown> & StoredPolicyVersion>;
@@ -351,7 +351,7 @@ export class EmployeeProfileUseCases {
   ) {}
 
   private async member(userId: string) {
-    const m = (await this.staff.all()).find((s) => s.id === userId);
+    const m = await this.staff.one(userId);
     if (!m) throw AppError.notFound('No such staff member.');
     return m;
   }

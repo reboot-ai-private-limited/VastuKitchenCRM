@@ -47,6 +47,14 @@ export function makeCreateUserController(useCase: CreateUserUseCase): RequestHan
   });
 }
 
+export function makeCreateDraftController(useCase: CreateUserUseCase): RequestHandler {
+  return asyncHandler(async (req, res) => {
+    const actor = actorOf(req);
+    const user = await useCase.draft(actor, req.body);
+    sendSuccess(req, res, toUserDto(user, actor.role), 'Draft saved.', 201);
+  });
+}
+
 export function makeUpdateUserController(useCase: UpdateUserUseCase): RequestHandler {
   return asyncHandler(async (req, res) => {
     const actor = actorOf(req);

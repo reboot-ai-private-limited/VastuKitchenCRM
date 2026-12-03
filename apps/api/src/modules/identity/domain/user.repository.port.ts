@@ -16,6 +16,10 @@ export interface UserRepositoryPort {
   renameDesignation(from: string, to: string): Promise<number>;
   /** Everyone except customers (staff, active or not), for HR's attendance and salary. */
   findStaff(): Promise<User[]>;
+  /** People HR is still onboarding. */
+  findDrafts(): Promise<User[]>;
+  /** Deletes a user (drafts only, by the caller's rule). */
+  remove(id: string): Promise<boolean>;
   hasActiveAdmin(): Promise<boolean>;
   /** Is there an active ADMIN with the lead flag (a Super admin)? */
   hasActiveSuperAdmin(): Promise<boolean>;

@@ -332,7 +332,8 @@ export function StocksView() {
           <AlertDialogHeader>
             <AlertDialogTitle>Archive {archiving?.name}?</AlertDialogTitle>
             <AlertDialogDescription>
-              Archived items are hidden from active stock lists while keeping their movement history.
+              Archived items are hidden from active stock lists while keeping their movement
+              history.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

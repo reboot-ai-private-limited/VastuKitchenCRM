@@ -19,6 +19,7 @@
     "seed:content": "tsx src/scripts/seed-demo-content.ts",
     "seed:ops": "tsx src/scripts/seed-demo-ops.ts",
     "backfill:designation-roles": "tsx src/scripts/backfill-designation-roles.ts",
+    "backfill:state-codes": "tsx src/scripts/backfill-state-codes.ts",
     "migrate:strip-brochure-pricing": "tsx src/scripts/migrate-strip-brochure-pricing.ts",
     "check:storage": "tsx src/scripts/check-storage.ts",
     "check:whatsapp": "tsx src/scripts/check-whatsapp.ts",

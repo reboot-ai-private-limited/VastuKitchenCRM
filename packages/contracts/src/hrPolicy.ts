@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { isStateCode, stateCodeSchema } from './states.js';
 import { EMPLOYMENT_TYPES } from './identity.js';
 
 /**
@@ -34,12 +35,12 @@ export const indiaStatutorySchema = z.object({
   }),
   esi: z.object({ employeeRate: rate, employerRate: rate, wageCeiling: rupees }),
   /** State code → slabs; `DEFAULT` applies to states without their own. */
-  pt: z.record(z.string().regex(/^[A-Z]{2}$|^DEFAULT$/), ptStateRuleSchema),
+  pt: z.record(z.string().refine((k: string): boolean => k === 'DEFAULT' || isStateCode(k), 'Choose a state from the list'), ptStateRuleSchema),
   minWageShare: rate,
   /** Labour Welfare Fund by state (2-letter code): amounts and the months (1–12) they are taken in. */
   lwf: z
     .record(
-      z.string().regex(/^[A-Z]{2}$/),
+      stateCodeSchema,
       z.object({ employee: rupees, employer: rupees, months: z.array(z.number().int().min(1).max(12)).min(1).max(12) }),
     )
     .optional(),
@@ -281,7 +282,7 @@ export const employeeProfileSchema = z.object({
   confirmedOn: ymd.nullable(),
   contractEndsOn: ymd.nullable(),
   /** Two-letter state code, for professional tax. */
-  workState: z.string().regex(/^[A-Z]{2}$/).nullable(),
+  workState: stateCodeSchema.nullable(),
   gender: z.enum(GENDERS).nullable(),
   dateOfBirth: ymd.nullable(),
   pan: z.string().regex(/^[A-Z]{5}[0-9]{4}[A-Z]$/, 'PAN looks like ABCDE1234F').nullable(),

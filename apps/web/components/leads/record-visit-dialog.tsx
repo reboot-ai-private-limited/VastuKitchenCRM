@@ -1,9 +1,6 @@
 'use client';
 
-import {
-  type UploadTicketDto,
-  type VisitMediaInputDto,
-} from '@vastu/contracts';
+import { type UploadTicketDto, type VisitMediaInputDto } from '@vastu/contracts';
 import { Film, ImagePlus, Loader2, MapPin, X } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { toast } from 'sonner';
@@ -328,11 +325,7 @@ export function RecordVisitDialog({
                     className="bg-secondary relative aspect-square overflow-hidden rounded-lg border"
                   >
                     {item.kind === 'VIDEO' ? (
-                      <video
-                        src={item.previewUrl}
-                        muted
-                        className="size-full object-cover"
-                      />
+                      <video src={item.previewUrl} muted className="size-full object-cover" />
                     ) : (
                       // eslint-disable-next-line @next/next/no-img-element
                       <img

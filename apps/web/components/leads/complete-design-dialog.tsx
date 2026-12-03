@@ -373,11 +373,7 @@ export function CompleteDesignDialog({
             </Button>
             <Button type="submit" disabled={complete.isPending || uploading}>
               <CheckCircle2 />
-              {complete.isPending
-                ? 'Saving…'
-                : uploading
-                  ? 'Uploading…'
-                  : 'Mark design completed'}
+              {complete.isPending ? 'Saving…' : uploading ? 'Uploading…' : 'Mark design completed'}
             </Button>
           </DialogFooter>
         </form>

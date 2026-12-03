@@ -3,8 +3,9 @@
 import { ChevronLeft, ChevronRight, Pencil, Plus, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { toast } from 'sonner';
-import type { HolidayDto } from '@vastu/contracts';
+import { stateLabel, type HolidayDto } from '@vastu/contracts';
 import { ConfirmButton } from '@/components/common/confirm-button';
+import { StatesPicker } from '@/components/common/state-picker';
 import { ErrorState } from '@/components/common/error-state';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -91,7 +92,7 @@ export function HolidaysPanel({ canEdit }: { canEdit: boolean }) {
               <span className="min-w-0 flex-1 font-medium">{h.name}</span>
               {h.optional && <Badge variant="outline">Optional</Badge>}
               <span className="text-muted-foreground text-xs">
-                {h.states.length ? h.states.join(', ') : 'All states'}
+                {h.states.length ? h.states.map(stateLabel).join(', ') : 'All states'}
               </span>
               {canEdit && (
                 <>
@@ -146,21 +147,15 @@ function HolidayDialog({
   const save = useSaveHoliday(holiday?.id ?? null);
   const [date, setDate] = useState(holiday?.date ?? `${year}-01-01`);
   const [name, setName] = useState(holiday?.name ?? '');
-  const [states, setStates] = useState((holiday?.states ?? []).join(', '));
+  const [states, setStates] = useState<string[]>(holiday?.states ?? []);
   const [optional, setOptional] = useState(holiday?.optional ?? false);
   const [error, setError] = useState<string | null>(null);
 
   function submit(e: React.FormEvent) {
     e.preventDefault();
-    const codes = states
-      .toUpperCase()
-      .split(/[\s,]+/)
-      .filter(Boolean);
-    if (codes.some((c) => !/^[A-Z]{2}$/.test(c)))
-      return setError('States are two-letter codes, e.g. WB, MH.');
     if (!name.trim()) return setError('Give it a name.');
     save.mutate(
-      { date, name: name.trim(), states: codes, optional },
+      { date, name: name.trim(), states, optional },
       {
         onSuccess: () => {
           toast.success('Holiday saved');
@@ -205,12 +200,11 @@ function HolidayDialog({
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="hol-states">Only for states (optional)</Label>
-            <Input
+            <StatesPicker
               id="hol-states"
-              className="uppercase"
-              placeholder="Empty = everyone; or WB, SK"
               value={states}
-              onChange={(e) => setStates(e.target.value)}
+              onChange={setStates}
+              placeholder="Everyone, or add a state"
             />
           </div>
           <label className="flex items-center gap-2 text-sm">

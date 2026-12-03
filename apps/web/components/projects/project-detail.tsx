@@ -72,13 +72,7 @@ const BACK_LINKS = [
   { href: '/complaints', label: 'Complaints' },
   { href: '/todos', label: 'My to-dos' },
 ];
-const SECTIONS: readonly WorkspaceSection[] = [
-  'feed',
-  'todos',
-  'production',
-  'complaints',
-  'docs',
-];
+const SECTIONS: readonly WorkspaceSection[] = ['feed', 'todos', 'production', 'complaints', 'docs'];
 
 export function ProjectDetail({ id }: { id: string }) {
   const { user } = useAuth();

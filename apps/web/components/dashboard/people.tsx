@@ -10,15 +10,7 @@ import { formatINRShort, formatTime, initials } from '@/lib/format';
 import { attendanceHref, currentMonth, monthLabel } from '@/lib/hr';
 import { cn } from '@/lib/utils';
 
-type SortKey =
-  | 'name'
-  | 'in'
-  | 'attendance'
-  | 'calls'
-  | 'leads'
-  | 'lastAt'
-  | 'proposals'
-  | 'target';
+type SortKey = 'name' | 'in' | 'attendance' | 'calls' | 'leads' | 'lastAt' | 'proposals' | 'target';
 
 const value = (p: DashboardPersonDto, key: SortKey): number | string => {
   switch (key) {

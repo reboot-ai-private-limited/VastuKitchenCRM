@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { useState, type ReactNode } from 'react';
 import { toast } from 'sonner';
 import {
+  stateLabel,
   PRORATION_BASES,
   type HrPolicyDto,
   type HrPolicyPreviewDto,
@@ -19,6 +20,7 @@ import {
   type LeaveEntitlementPolicyDto,
   type OvertimePolicyDto,
 } from '@vastu/contracts';
+import { StatePicker } from '@/components/common/state-picker';
 import { ConfirmButton } from '@/components/common/confirm-button';
 import { ErrorState } from '@/components/common/error-state';
 import { PageBody, PageHeader } from '@/components/common/page-header';
@@ -825,21 +827,20 @@ function StatutoryEditor({
         <div className="flex items-end gap-2">
           <div className="space-y-1.5">
             <Label htmlFor="pt-new-state" className="text-xs">
-              Bands for a state (2-letter code)
+              Bands for a state
             </Label>
-            <Input
+            <StatePicker
               id="pt-new-state"
-              className="w-24 uppercase"
-              maxLength={2}
-              placeholder="MH"
+              className="w-56"
               value={newState}
-              onChange={(e) => setNewState(e.target.value.toUpperCase().replace(/[^A-Z]/g, ''))}
+              exclude={Object.keys(v.pt)}
+              onChange={setNewState}
             />
           </div>
           <Button
             type="button"
             variant="outline"
-            disabled={newState.length !== 2 || newState in v.pt}
+            disabled={!newState || newState in v.pt}
             onClick={() => {
               set(
                 (d) =>
@@ -977,7 +978,7 @@ function PtSlabsEditor({
     <div className="space-y-2 rounded-lg border p-3">
       <div className="flex items-center justify-between">
         <p className="text-sm font-medium">
-          {state === 'DEFAULT' ? 'All states (default)' : state}
+          {state === 'DEFAULT' ? 'All states (default)' : stateLabel(state)}
         </p>
         {onRemoveState && (
           <Button type="button" variant="ghost" size="sm" onClick={onRemoveState}>
@@ -1307,19 +1308,18 @@ function LwfAdd({ onAdd, taken }: { onAdd: (state: string) => void; taken: strin
         <Label htmlFor="lwf-new" className="text-xs">
           State
         </Label>
-        <Input
+        <StatePicker
           id="lwf-new"
-          className="w-24 uppercase"
-          maxLength={2}
-          placeholder="MH"
+          className="w-56"
           value={state}
-          onChange={(e) => setState(e.target.value.toUpperCase().replace(/[^A-Z]/g, ''))}
+          exclude={taken}
+          onChange={setState}
         />
       </div>
       <Button
         type="button"
         variant="outline"
-        disabled={state.length !== 2 || taken.includes(state)}
+        disabled={!state || taken.includes(state)}
         onClick={() => {
           onAdd(state);
           setState('');

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { stateCodeSchema } from './states.js';
 
 /**
  * Salary structure (ADR-0013): templates of components, each employee's dated CTC revisions, and
@@ -117,7 +118,7 @@ export const salaryPreviewBodySchema = z
     ctcAnnual: z.number().finite().min(0).max(100_00_00_000),
     /** Statutory values in force on this date; default today. */
     on: ymd.optional(),
-    state: z.string().regex(/^[A-Z]{2}$/).optional(),
+    state: stateCodeSchema.optional(),
     overrides: salaryOverridesSchema.optional(),
   })
   .refine((b) => !!b.templateId !== !!b.components, { message: 'Send a templateId or components, not both' });

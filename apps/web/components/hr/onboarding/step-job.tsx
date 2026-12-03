@@ -9,6 +9,7 @@ import type {
   UpdateEmployeeProfileBodyDto,
   UserDto,
 } from '@vastu/contracts';
+import { StatePicker } from '@/components/common/state-picker';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
@@ -294,16 +295,9 @@ function JobForm({
           id="job-state"
           label="Work state"
           error={errors['workState']}
-          hint="Two letters, e.g. WB. Professional tax follows it."
+          hint="Professional tax follows it."
         >
-          <Input
-            id="job-state"
-            maxLength={2}
-            className="uppercase"
-            placeholder="WB"
-            value={workState}
-            onChange={(e) => setWorkState(e.target.value.toUpperCase())}
-          />
+          <StatePicker id="job-state" value={workState} onChange={setWorkState} clearable />
         </Field>
         <Field
           id="job-code"

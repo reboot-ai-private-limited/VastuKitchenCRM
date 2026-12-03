@@ -1,4 +1,8 @@
-import type { WhatsappDeliveryStatus, WhatsappMessageDto, WhatsappMessageType } from '@vastu/contracts';
+import type {
+  WhatsappDeliveryStatus,
+  WhatsappMessageDto,
+  WhatsappMessageType,
+} from '@vastu/contracts';
 import { AlertCircle, Check, CheckCheck, Clock } from 'lucide-react';
 import { cn } from '@/lib/utils';
 

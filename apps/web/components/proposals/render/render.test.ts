@@ -63,9 +63,9 @@ describe('planSheets', () => {
     expect(sheets.some((s) => s.def.kind === 'pricing')).toBe(false);
     expect(sheets.some((s) => s.rows)).toBe(false);
     expect(
-      sheets.flatMap((s) => s.def.blocks).some(
-        (b) => b.type === 'pricingTable' || b.type === 'paymentSchedule',
-      ),
+      sheets
+        .flatMap((s) => s.def.blocks)
+        .some((b) => b.type === 'pricingTable' || b.type === 'paymentSchedule'),
     ).toBe(false);
     expect(sheets).toHaveLength(modern.pages.filter((p) => p.kind !== 'pricing').length);
   });

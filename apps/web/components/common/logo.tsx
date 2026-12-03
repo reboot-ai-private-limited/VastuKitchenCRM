@@ -3,7 +3,9 @@ import { cn } from '@/lib/utils';
 
 export function Logo({ className, compact = false }: { className?: string; compact?: boolean }) {
   return (
-    <span className={cn('inline-flex overflow-hidden', compact ? 'w-8' : 'w-48 max-w-full', className)}>
+    <span
+      className={cn('inline-flex overflow-hidden', compact ? 'w-8' : 'w-48 max-w-full', className)}
+    >
       <Image
         src="/images/vaastu-kitchen-logo.png"
         alt="Vaastu Kitchen — Modular Kitchen & Furniture"

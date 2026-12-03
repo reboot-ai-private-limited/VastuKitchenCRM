@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { toast } from 'sonner';
 import type { EmployeeProfileDto, UpdateEmployeeProfileBodyDto, UserDto } from '@vastu/contracts';
+import { StatePicker } from '@/components/common/state-picker';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -204,17 +205,26 @@ function ProfileForm({
               return (
                 <div key={k}>
                   <Label htmlFor={`hrp-${k}`}>{f.label}</Label>
-                  <Input
-                    id={`hrp-${k}`}
-                    type={f.type ?? 'text'}
-                    placeholder={f.placeholder}
-                    value={form[k]}
-                    aria-invalid={!!errors[k]}
-                    className={f.upper ? 'uppercase' : undefined}
-                    onChange={(e) =>
-                      set(k, f.upper ? e.target.value.toUpperCase() : e.target.value)
-                    }
-                  />
+                  {k === 'workState' ? (
+                    <StatePicker
+                      id="hrp-workState"
+                      value={form[k]}
+                      onChange={(c) => set(k, c)}
+                      clearable
+                    />
+                  ) : (
+                    <Input
+                      id={`hrp-${k}`}
+                      type={f.type ?? 'text'}
+                      placeholder={f.placeholder}
+                      value={form[k]}
+                      aria-invalid={!!errors[k]}
+                      className={f.upper ? 'uppercase' : undefined}
+                      onChange={(e) =>
+                        set(k, f.upper ? e.target.value.toUpperCase() : e.target.value)
+                      }
+                    />
+                  )}
                   {errors[k] ? (
                     <p className="text-danger mt-1 text-xs">{errors[k]}</p>
                   ) : (

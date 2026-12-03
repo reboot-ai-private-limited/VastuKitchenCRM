@@ -248,7 +248,11 @@ export function LeadDetail({ id }: { id: string }) {
           )}
           <TabsContent value="design">
             <Panel>
-              <Designs id={id} active={tab === 'design'} canComplete={can.completeDesign && !locked} />
+              <Designs
+                id={id}
+                active={tab === 'design'}
+                canComplete={can.completeDesign && !locked}
+              />
             </Panel>
           </TabsContent>
           <TabsContent value="details">

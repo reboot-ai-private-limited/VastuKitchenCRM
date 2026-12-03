@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { stateCodeSchema } from './states.js';
 
 /** Holidays, attendance corrections and the day ledger (ADR-0013, Phase 2). */
 
@@ -21,7 +22,7 @@ export type HolidayDto = z.infer<typeof holidaySchema>;
 export const saveHolidayBodySchema = z.object({
   date: ymd,
   name: z.string().trim().min(1).max(80),
-  states: z.array(z.string().regex(/^[A-Z]{2}$/)).max(40).default([]),
+  states: z.array(stateCodeSchema).max(40).default([]),
   optional: z.boolean().default(false),
 });
 export type SaveHolidayBodyDto = z.input<typeof saveHolidayBodySchema>;

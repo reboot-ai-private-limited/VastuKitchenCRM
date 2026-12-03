@@ -1,11 +1,6 @@
 'use client';
 
-import {
-  PHONE_COUNTRIES,
-  joinPhone,
-  splitPhone,
-  type PhoneDialCode,
-} from '@vastu/contracts';
+import { PHONE_COUNTRIES, joinPhone, splitPhone, type PhoneDialCode } from '@vastu/contracts';
 import { useState } from 'react';
 import { Input } from '@/components/ui/input';
 import {
@@ -70,7 +65,11 @@ export function PhoneInput({
 
   return (
     <div className={cn('flex gap-1.5', className)}>
-      <Select value={dial} onValueChange={(v) => handleDialChange(v as PhoneDialCode)} disabled={disabled}>
+      <Select
+        value={dial}
+        onValueChange={(v) => handleDialChange(v as PhoneDialCode)}
+        disabled={disabled}
+      >
         <SelectTrigger className="w-[104px] shrink-0 tabular" aria-label="Country code">
           <SelectValue />
         </SelectTrigger>

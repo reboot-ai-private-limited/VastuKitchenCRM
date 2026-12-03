@@ -552,6 +552,36 @@ describe('WhatsApp templates, media and live stream routes', () => {
     expect((await fetch(`${base}/messages/${id}/media`, { headers: salesA() })).status).toBe(410);
   });
 
+  it('never serves customer-controlled SVG/HTML as itself (stored-XSS guard)', async () => {
+    const id = repo.messages.find((m) => m.mediaMeta)?.id ?? '';
+    for (const type of ['image/svg+xml', 'text/html', 'application/xhtml+xml', 'text/xml']) {
+      messenger.nextMedia = async () => ({
+        stream: Readable.from([Buffer.from('<script>alert(1)</script>')]),
+        contentType: type,
+        contentLength: null,
+        filename: 'evil.svg',
+      });
+      const res = await fetch(`${base}/messages/${id}/media`, { headers: salesA() });
+      expect(res.status).toBe(200);
+      expect(res.headers.get('content-type')).toBe('application/octet-stream');
+      expect(res.headers.get('content-disposition')).toMatch(/^attachment/);
+      expect(res.headers.get('content-security-policy')).toContain('sandbox');
+      expect(res.headers.get('x-content-type-options')).toBe('nosniff');
+      await res.text();
+    }
+    // An allowlisted type is still shown inline.
+    messenger.nextMedia = async () => ({
+      stream: Readable.from([Buffer.from('x')]),
+      contentType: 'image/jpeg; charset=binary',
+      contentLength: 1,
+      filename: null,
+    });
+    const ok = await fetch(`${base}/messages/${id}/media`, { headers: salesA() });
+    expect(ok.headers.get('content-type')).toBe('image/jpeg');
+    expect(ok.headers.get('content-disposition')).toBe('inline');
+    await ok.text();
+  });
+
   it('resolves a conversation, filters by status, and looks one up by phone', async () => {
     const list = (await (
       await fetch(`${base}/conversations?status=OPEN`, { headers: salesA() })

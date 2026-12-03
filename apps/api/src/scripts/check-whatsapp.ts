@@ -54,6 +54,7 @@ interface OpenApiSpec {
       };
     };
     '/messages/{id}'?: { get?: unknown };
+    '/media/{id}'?: { get?: unknown };
   };
   webhooks?: Record<string, unknown>;
 }
@@ -165,6 +166,9 @@ async function main() {
 
     if (spec.paths?.['/messages/{id}']?.get) ok('GET /messages/{id} lookup available');
     else bad('GET /messages/{id} lookup missing');
+
+    if (spec.paths?.['/media/{id}']?.get) ok('GET /media/{id} attachment download available');
+    else bad('GET /media/{id} missing (inbound attachments cannot be shown)');
 
     const webhookNames = Object.keys(spec.webhooks ?? {});
     const requiredWebhooks = ['webhook.test', 'message.received', 'message.status'];

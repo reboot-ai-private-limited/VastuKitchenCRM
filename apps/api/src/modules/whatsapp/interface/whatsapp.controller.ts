@@ -1,4 +1,5 @@
 import type { Request, RequestHandler } from 'express';
+import { isSafeInlineMediaType, safeMediaContentType } from '@vastu/contracts';
 import type {
   ListWhatsappConversationsQueryDto,
   ListWhatsappMessagesQueryDto,
@@ -242,9 +243,12 @@ export function makeFindByPhoneController(
 export function makeMediaController(useCase: GetWhatsappMediaUseCase): RequestHandler {
   return asyncHandler(async (req, res) => {
     const media = await useCase.execute(actorOf(req), { messageId: String(req.params['id']) });
-    const inline = /^(image|audio|video)\//.test(media.contentType) || media.contentType === 'application/pdf';
+    // The file is customer-controlled: only allowlisted raster/audio/video/PDF types are shown
+    // inline; SVG, HTML and anything unknown become an opaque download.
+    const inline = isSafeInlineMediaType(media.contentType);
     res.status(200).set({
-      'Content-Type': media.contentType,
+      'Content-Type': safeMediaContentType(media.contentType),
+      'Content-Security-Policy': "sandbox; default-src 'none'",
       ...(media.contentLength ? { 'Content-Length': String(media.contentLength) } : {}),
       'Content-Disposition': `${inline ? 'inline' : 'attachment'}${
         media.filename ? `; filename*=UTF-8''${encodeURIComponent(media.filename)}` : ''

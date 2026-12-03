@@ -211,3 +211,36 @@ export const whatsappStreamEventSchema = z.object({
   messageId: z.string().optional(),
 });
 export type WhatsappStreamEventDto = z.infer<typeof whatsappStreamEventSchema>;
+
+/**
+ * Attachments come from customers, so they are untrusted. Only these raster image, audio, video and
+ * PDF types are ever shown as themselves; anything else (SVG, HTML, XML, unknown) is forced to a
+ * plain download so it can never run script in the CRM's origin.
+ */
+export const SAFE_INLINE_MEDIA_TYPES = [
+  'image/jpeg',
+  'image/png',
+  'image/webp',
+  'image/gif',
+  'audio/ogg',
+  'audio/mpeg',
+  'audio/mp4',
+  'audio/aac',
+  'audio/amr',
+  'video/mp4',
+  'video/3gpp',
+  'application/pdf',
+] as const;
+
+/** `true` only for an allowlisted type (parameters such as `; codecs=opus` are ignored). */
+export function isSafeInlineMediaType(contentType: string | null | undefined): boolean {
+  const base = (contentType ?? '').split(';')[0]?.trim().toLowerCase() ?? '';
+  return (SAFE_INLINE_MEDIA_TYPES as readonly string[]).includes(base);
+}
+
+/** The type to serve: the real one when allowlisted, otherwise an opaque binary type. */
+export function safeMediaContentType(contentType: string | null | undefined): string {
+  return isSafeInlineMediaType(contentType)
+    ? (contentType ?? '').split(';')[0]!.trim().toLowerCase()
+    : 'application/octet-stream';
+}

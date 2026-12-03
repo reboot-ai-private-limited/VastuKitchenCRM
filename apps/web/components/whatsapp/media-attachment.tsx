@@ -5,6 +5,7 @@ import { FileText, ImageOff, Loader2, Play } from 'lucide-react';
 import { useState } from 'react';
 import { ApiError } from '@/lib/api/client';
 import { useWhatsappMedia } from '@/lib/api/whatsapp';
+import { downloadBlobUrl, isRenderableBlob } from '@/lib/whatsapp-media';
 
 /** Why an attachment cannot be shown, in words staff can act on. */
 export function mediaErrorText(err: unknown): string {
@@ -65,8 +66,11 @@ export function MediaAttachment({ message }: { message: WhatsappMessageDto }) {
     );
   }
 
-  const url = media.data;
-  if (message.type === 'image' || message.type === 'sticker') {
+  const { url, type } = media.data;
+  const safe = isRenderableBlob({ type });
+  const fallbackName = message.mediaFilename ?? 'attachment';
+  // An allowlisted raster image only; anything else (e.g. SVG/HTML) can only be downloaded.
+  if (safe && type.startsWith('image/') && (message.type === 'image' || message.type === 'sticker')) {
     return (
       <a href={url} target="_blank" rel="noopener noreferrer" aria-label="Open image">
         {/* eslint-disable-next-line @next/next/no-img-element -- a blob: URL, not optimisable */}
@@ -78,20 +82,22 @@ export function MediaAttachment({ message }: { message: WhatsappMessageDto }) {
       </a>
     );
   }
-  if (message.type === 'audio') {
+  if (safe && type.startsWith('audio/') && message.type === 'audio') {
     return <audio controls src={url} className="max-w-full" aria-label="Voice message" />;
   }
-  if (message.type === 'video') {
+  if (safe && type.startsWith('video/') && message.type === 'video') {
     return <video controls src={url} className="max-h-72 max-w-full rounded-lg" />;
   }
+  // Documents (and anything not safely renderable) download from a click; the blob is never
+  // opened in a tab, so it cannot run in this app's origin.
   return (
-    <a
-      href={url}
-      download={message.mediaFilename ?? 'attachment'}
+    <button
+      type="button"
+      onClick={() => downloadBlobUrl(url, fallbackName)}
       className="hover:bg-muted flex items-center gap-2 rounded-lg border px-3 py-2 text-xs"
     >
       <FileText className="size-4" aria-hidden="true" />
-      {message.mediaFilename ?? 'Download document'}
-    </a>
+      {message.mediaFilename ?? 'Download attachment'}
+    </button>
   );
 }

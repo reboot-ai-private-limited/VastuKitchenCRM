@@ -11,6 +11,7 @@ import type {
   WhatsappStreamEventDto,
   WhatsappTemplateDto,
 } from '@vastu/contracts';
+import { toSafeBlob, type WhatsappMediaObject } from '../whatsapp-media';
 import { api, apiBlob } from './client';
 
 export const WHATSAPP_CONVERSATIONS_PAGE_SIZE = 30;
@@ -234,7 +235,10 @@ export const useWhatsappConversationByPhone = (phone: string | null | undefined)
       }),
   });
 
-/** Downloads a customer's attachment with the bearer header and returns an object URL. */
+/**
+ * Downloads a customer's attachment with the bearer header and returns an object URL for a blob
+ * re-typed to an allowlisted (or opaque) type, because the file is untrusted.
+ */
 export const useWhatsappMedia = (messageId: string, enabled: boolean) =>
   useQuery({
     queryKey: ['whatsapp', 'media', messageId],
@@ -242,5 +246,10 @@ export const useWhatsappMedia = (messageId: string, enabled: boolean) =>
     staleTime: Infinity,
     gcTime: 5 * 60_000,
     retry: false,
-    queryFn: async () => URL.createObjectURL(await apiBlob(`/whatsapp/messages/${encodeURIComponent(messageId)}/media`)),
+    queryFn: async (): Promise<WhatsappMediaObject> => {
+      const blob = toSafeBlob(
+        await apiBlob(`/whatsapp/messages/${encodeURIComponent(messageId)}/media`),
+      );
+      return { url: URL.createObjectURL(blob), type: blob.type };
+    },
   });

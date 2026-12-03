@@ -117,3 +117,21 @@ describe('open chat links', () => {
     expect(openChatHref('+91 98765 43210', null)).toBe('/whatsapp?phone=%2B91%2098765%2043210');
   });
 });
+
+describe('untrusted attachment safety', () => {
+  it('re-types risky blobs to an opaque type and keeps allowlisted ones', async () => {
+    const { toSafeBlob, isRenderableBlob } = await import('./whatsapp-media');
+    for (const risky of ['image/svg+xml', 'text/html', 'application/xhtml+xml', 'text/xml', '']) {
+      const out = toSafeBlob(new Blob(['<script>alert(1)</script>'], { type: risky }));
+      expect(out.type).toBe('application/octet-stream');
+      expect(isRenderableBlob(out)).toBe(false);
+    }
+    for (const ok of ['image/jpeg', 'image/png', 'audio/ogg', 'video/mp4', 'application/pdf']) {
+      const out = toSafeBlob(new Blob(['x'], { type: ok }));
+      expect(out.type).toBe(ok);
+      expect(isRenderableBlob(out)).toBe(true);
+    }
+    // Parameters are ignored when matching, and an uppercase type is normalised.
+    expect(toSafeBlob(new Blob(['x'], { type: 'audio/ogg; codecs=opus' })).type).toBe('audio/ogg');
+  });
+});

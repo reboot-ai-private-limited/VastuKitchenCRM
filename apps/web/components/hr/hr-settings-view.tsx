@@ -117,34 +117,7 @@ export function HrSettingsView() {
             </SelectContent>
           </Select>
         </div>
-        <nav aria-label="HR settings" className="sticky top-4 hidden space-y-4 md:block">
-          {SETTINGS_GROUPS.map((g) => (
-            <div key={g.label} className="space-y-1">
-              <p className="text-muted-foreground px-2 text-xs font-medium tracking-wide uppercase">
-                {g.label}
-              </p>
-              <ul className="space-y-0.5">
-                {g.items.map((i) => (
-                  <li key={i.id}>
-                    <button
-                      type="button"
-                      onClick={() => go(i.id)}
-                      aria-current={i.id === current ? 'page' : undefined}
-                      className={cn(
-                        'w-full rounded-md px-2 py-1.5 text-left text-sm transition-colors',
-                        i.id === current
-                          ? 'bg-accent text-accent-foreground font-medium'
-                          : 'text-muted-foreground hover:bg-accent/50 hover:text-foreground',
-                      )}
-                    >
-                      {i.label}
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ))}
-        </nav>
+        <SettingsTree current={current} onPick={go} />
 
         <div className="min-w-0">
           {current === 'salary' && <SalaryTemplates canEdit={canEdit} canReapply={canReapply} />}
@@ -161,6 +134,56 @@ export function HrSettingsView() {
         </div>
       </div>
     </PageBody>
+  );
+}
+
+/** Groups as a tree: bold headings that open and close, the sections hanging off a line below. */
+function SettingsTree({ current, onPick }: { current: string; onPick: (id: string) => void }) {
+  const owner = SETTINGS_GROUPS.find((g) => g.items.some((i) => i.id === current))?.label;
+  // The group holding the open section is always open; others stay as the person left them.
+  const [open, setOpen] = useState<Record<string, boolean>>(() => (owner ? { [owner]: true } : {}));
+  return (
+    <nav aria-label="HR settings" className="sticky top-4 hidden space-y-1 md:block">
+      {SETTINGS_GROUPS.map((g) => {
+        const isOpen = open[g.label] ?? g.label === owner;
+        return (
+          <Collapsible
+            key={g.label}
+            open={isOpen}
+            onOpenChange={(o) => setOpen((m) => ({ ...m, [g.label]: o }))}
+          >
+            <CollapsibleTrigger className="hover:bg-accent/50 group flex w-full items-center gap-1.5 rounded-md px-2 py-1.5 text-left text-sm font-semibold">
+              <ChevronRight
+                className="text-muted-foreground size-4 shrink-0 transition-transform group-data-[state=open]:rotate-90"
+                aria-hidden
+              />
+              {g.label}
+            </CollapsibleTrigger>
+            <CollapsibleContent>
+              <ul className="border-border mt-0.5 mb-1 ml-4 space-y-0.5 border-l pl-2">
+                {g.items.map((i) => (
+                  <li key={i.id}>
+                    <button
+                      type="button"
+                      onClick={() => onPick(i.id)}
+                      aria-current={i.id === current ? 'page' : undefined}
+                      className={cn(
+                        'w-full rounded-md px-2 py-1.5 text-left text-sm transition-colors',
+                        i.id === current
+                          ? 'bg-accent text-accent-foreground font-medium'
+                          : 'text-muted-foreground hover:bg-accent/50 hover:text-foreground',
+                      )}
+                    >
+                      {i.label}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </CollapsibleContent>
+          </Collapsible>
+        );
+      })}
+    </nav>
   );
 }
 

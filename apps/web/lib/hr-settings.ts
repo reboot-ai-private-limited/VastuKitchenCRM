@@ -1,5 +1,6 @@
 import type {
   HrPolicyType,
+  IncomeTaxPolicyDto,
   AttendancePolicyDto,
   OvertimePolicyDto,
   WeeklyOffPolicyDto,
@@ -261,3 +262,77 @@ export const SETTINGS_ITEMS = SETTINGS_GROUPS.flatMap((g) => g.items);
 /** The section named in the address, or the first one. */
 export const settingsSection = (id: string | null | undefined): SettingsSectionId =>
   SETTINGS_ITEMS.find((i) => i.id === id)?.id ?? 'salary';
+
+export interface PolicyFact {
+  label: string;
+  value: string;
+}
+
+/** A rule as a short list of "label: value" lines, easier to scan than one long sentence. */
+export function policyFacts(type: HrPolicyType, payload: unknown): PolicyFact[] {
+  switch (type) {
+    case 'statutory.in': {
+      const p = payload as IndiaStatutoryDto;
+      const states = Object.keys(p.pt).filter((k) => k !== 'DEFAULT');
+      return [
+        {
+          label: 'EPF',
+          value: `${pct(p.epf.employeeRate)} from the employee + ${pct(p.epf.employerRate)} from the employer, on wages up to ${formatINR(p.epf.wageCeiling)}${p.epf.capAtCeiling ? '' : ' (not capped)'}`,
+        },
+        {
+          label: 'ESI',
+          value: `${pct(p.esi.employeeRate)} + ${pct(p.esi.employerRate)}, for gross up to ${formatINR(p.esi.wageCeiling)} a month`,
+        },
+        {
+          label: 'Professional tax',
+          value: `${describePtSlabs(p.pt['DEFAULT']?.slabs ?? [])}${states.length ? `; own bands for ${states.join(', ')}` : ''}`,
+        },
+        ...(p.lwf && Object.keys(p.lwf).length
+          ? [{ label: 'Labour welfare fund', value: Object.keys(p.lwf).join(', ') }]
+          : []),
+        { label: 'Gratuity cap', value: formatINR(p.gratuityCap ?? 2000000) },
+        { label: 'Basic + DA at least', value: `${pct(p.minWageShare)} of gross` },
+      ];
+    }
+    case 'probation': {
+      const p = payload as ProbationPolicyDto;
+      return [
+        {
+          label: 'Probation',
+          value:
+            p.months === 0 ? 'None' : `${p.months} month${p.months === 1 ? '' : 's'} from joining`,
+        },
+        { label: 'Notice on probation', value: `${p.noticeDaysOnProbation} days` },
+        { label: 'Notice after confirmation', value: `${p.noticeDaysConfirmed} days` },
+      ];
+    }
+    case 'payCycle': {
+      const p = payload as PayCyclePolicyDto;
+      return [
+        {
+          label: "A day's pay",
+          value: `Monthly salary ÷ ${PRORATION_LABEL[p.prorationBasis].toLowerCase()}`,
+        },
+        { label: 'Salaries paid on', value: `the ${ordinal(p.payDay)} of the next month` },
+      ];
+    }
+    case 'incomeTax': {
+      const p = payload as IncomeTaxPolicyDto;
+      if (!p.enabled) return [{ label: 'TDS', value: 'Off: none is taken' }];
+      return [
+        { label: 'TDS', value: 'Taken from salaried staff each month' },
+        { label: 'Standard deduction', value: formatINR(p.standardDeduction) },
+        { label: 'No tax up to', value: `${formatINR(p.rebateLimit)} of taxable income` },
+        {
+          label: 'Slabs',
+          value: `${p.slabs.length}, up to ${pct(Math.max(...p.slabs.map((s) => s.rate)))}`,
+        },
+        { label: 'Cess', value: pct(p.cess) },
+      ];
+    }
+    default:
+      return describePolicy(type, payload)
+        .split(' · ')
+        .map((value) => ({ label: '', value }));
+  }
+}

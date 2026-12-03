@@ -53,6 +53,7 @@ import { cn } from '@/lib/utils';
 import { businessDate, formatDate, formatDay } from '@/lib/format';
 import {
   describePolicy,
+  policyFacts,
   SETTINGS_GROUPS,
   SETTINGS_ITEMS,
   settingsSection,
@@ -199,9 +200,6 @@ function PolicyCard({ policy: p, canEdit }: { policy: HrPolicyDto; canEdit: bool
   );
   const fail = (e: unknown) =>
     toast.error(e instanceof ApiError ? e.message : 'Something went wrong. Please try again.');
-  const nowRule = p.currentVersion
-    ? describePolicy(p.type, p.currentVersion.payload)
-    : describePolicy(p.type, p.default);
   const upcoming = timeline.filter((v) => v.effectiveFrom > today);
   const earlier = timeline.filter(
     (v) => v.effectiveFrom <= today && v.effectiveFrom !== p.currentVersion?.effectiveFrom,
@@ -229,7 +227,9 @@ function PolicyCard({ policy: p, canEdit }: { policy: HrPolicyDto; canEdit: bool
                 ? ` · from ${formatDay(p.currentVersion.effectiveFrom)}`
                 : ''}
           </p>
-          <p className="text-sm">{nowRule}</p>
+          <Facts
+            facts={policyFacts(p.type, p.currentVersion ? p.currentVersion.payload : p.default)}
+          />
           {last && !p.isDefault && (
             <p className="text-muted-foreground text-xs">
               Last changed by {last.changedByName ?? 'someone'} on {formatDate(last.changedAt)}
@@ -317,6 +317,59 @@ function PolicyCard({ policy: p, canEdit }: { policy: HrPolicyDto; canEdit: bool
         />
       )}
     </section>
+  );
+}
+
+/** A rule as label / value lines. */
+function Facts({ facts }: { facts: Array<{ label: string; value: string }> }) {
+  if (facts.every((f) => f.label === ''))
+    return (
+      <ul className="list-disc space-y-0.5 pl-4 text-sm">
+        {facts.map((f) => (
+          <li key={f.value}>{f.value}</li>
+        ))}
+      </ul>
+    );
+  return (
+    <dl className="grid gap-x-4 gap-y-1.5 text-sm sm:grid-cols-[11rem_minmax(0,1fr)]">
+      {facts.map((f) => (
+        <div key={f.label} className="contents">
+          <dt className="text-muted-foreground">{f.label}</dt>
+          <dd className="font-medium">{f.value}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+/** One block of a long form: a bold title with a one-line summary, closed until asked for. */
+function EditorSection({
+  title,
+  summary,
+  defaultOpen,
+  children,
+}: {
+  title: string;
+  summary?: string;
+  defaultOpen?: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <Collapsible defaultOpen={defaultOpen} className="rounded-lg border">
+      <CollapsibleTrigger className="hover:bg-accent/40 group flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left">
+        <ChevronRight
+          className="text-muted-foreground size-4 shrink-0 transition-transform group-data-[state=open]:rotate-90"
+          aria-hidden
+        />
+        <span className="text-sm font-semibold">{title}</span>
+        {summary && (
+          <span className="text-muted-foreground truncate text-xs group-data-[state=open]:hidden">
+            {summary}
+          </span>
+        )}
+      </CollapsibleTrigger>
+      <CollapsibleContent className="space-y-3 border-t px-3 py-3">{children}</CollapsibleContent>
+    </Collapsible>
   );
 }
 
@@ -512,9 +565,11 @@ function PolicyEditor({
         </div>
       )}
 
-      <div className="grid gap-3 sm:grid-cols-[12rem_1fr]">
+      <div className="grid gap-3 border-t pt-4 sm:grid-cols-[12rem_1fr]">
         <div className="space-y-1.5">
-          <Label htmlFor={`${p.type}-from`}>Starts on</Label>
+          <Label htmlFor={`${p.type}-from`} className="text-sm font-medium">
+            Starts on
+          </Label>
           <Input
             id={`${p.type}-from`}
             type="date"
@@ -524,7 +579,9 @@ function PolicyEditor({
           />
         </div>
         <div className="space-y-1.5">
-          <Label htmlFor={`${p.type}-note`}>Note (optional)</Label>
+          <Label htmlFor={`${p.type}-note`} className="text-sm font-medium">
+            Note (optional)
+          </Label>
           <Input
             id={`${p.type}-note`}
             maxLength={300}
@@ -535,8 +592,9 @@ function PolicyEditor({
         </div>
       </div>
       {p.highImpact && (
-        <p className="text-muted-foreground text-xs">
-          This changes pay. Salaries already set keep their figures until their CTC is re-applied.
+        <p className="bg-warning-soft text-warning rounded-md px-3 py-2 text-xs">
+          This changes pay from the date above. Salaries already set keep their figures until their
+          CTC is re-applied.
         </p>
       )}
       {error && (
@@ -603,7 +661,7 @@ function NumberField({
   );
   return (
     <div className="space-y-1.5">
-      <Label htmlFor={id} className="text-xs">
+      <Label htmlFor={id} className="text-sm font-medium">
         {label}
       </Label>
       <div className="flex items-center gap-1.5">
@@ -649,9 +707,12 @@ function StatutoryEditor({
   ];
 
   return (
-    <div className="space-y-5">
-      <fieldset className="space-y-3">
-        <legend className="text-sm font-semibold">EPF</legend>
+    <div className="space-y-2">
+      <EditorSection
+        title="EPF"
+        summary={`${+(v.epf.employeeRate * 100).toFixed(2)}% + ${+(v.epf.employerRate * 100).toFixed(2)}%, up to ₹${v.epf.wageCeiling.toLocaleString('en-IN')}`}
+        defaultOpen
+      >
         <div className="grid gap-3 sm:grid-cols-4">
           <NumberField
             id="epf-ee"
@@ -695,10 +756,12 @@ function StatutoryEditor({
             Work EPF out on the ceiling at most (off: on the full Basic + DA)
           </Label>
         </div>
-      </fieldset>
+      </EditorSection>
 
-      <fieldset className="space-y-3">
-        <legend className="text-sm font-semibold">ESI</legend>
+      <EditorSection
+        title="ESI"
+        summary={`${+(v.esi.employeeRate * 100).toFixed(2)}% + ${+(v.esi.employerRate * 100).toFixed(2)}%, gross up to ₹${v.esi.wageCeiling.toLocaleString('en-IN')}`}
+      >
         <div className="grid gap-3 sm:grid-cols-3">
           <NumberField
             id="esi-ee"
@@ -727,10 +790,12 @@ function StatutoryEditor({
         <p className="text-muted-foreground text-xs">
           Payroll warns, and never blocks, when a covered employee has no ESI number.
         </p>
-      </fieldset>
+      </EditorSection>
 
-      <fieldset className="space-y-3">
-        <legend className="text-sm font-semibold">Professional tax</legend>
+      <EditorSection
+        title="Professional tax"
+        summary={`${Object.keys(v.pt).length} ${Object.keys(v.pt).length === 1 ? 'list' : 'lists'} of bands`}
+      >
         <p className="text-muted-foreground text-xs">
           By band of monthly gross. Below the first band, no tax. Each band starts right after the
           one before; the last has no upper end. An employee pays by their work state; states
@@ -776,10 +841,12 @@ function StatutoryEditor({
             <Plus /> Add state
           </Button>
         </div>
-      </fieldset>
+      </EditorSection>
 
-      <fieldset className="space-y-3">
-        <legend className="text-sm font-semibold">Labour Welfare Fund</legend>
+      <EditorSection
+        title="Labour Welfare Fund"
+        summary={Object.keys(v.lwf ?? {}).join(', ') || 'None'}
+      >
         <p className="text-muted-foreground text-xs">
           Fixed amounts by work state, taken only in the listed months. Add the LWF components to a
           salary template to use it.
@@ -842,10 +909,12 @@ function StatutoryEditor({
           }
           taken={Object.keys(v.lwf ?? {})}
         />
-      </fieldset>
+      </EditorSection>
 
-      <fieldset className="space-y-3">
-        <legend className="text-sm font-semibold">Gratuity</legend>
+      <EditorSection
+        title="Gratuity"
+        summary={`Up to ₹${(v.gratuityCap ?? 2000000).toLocaleString('en-IN')}`}
+      >
         <div className="max-w-xs">
           <NumberField
             id="gratuity-cap"
@@ -859,10 +928,12 @@ function StatutoryEditor({
           15 days&apos; wages (Basic + DA ÷ 26) per year of service, after 5 years; paid in the
           final settlement.
         </p>
-      </fieldset>
+      </EditorSection>
 
-      <fieldset className="space-y-3">
-        <legend className="text-sm font-semibold">Code on Wages</legend>
+      <EditorSection
+        title="Code on Wages"
+        summary={`Basic + DA at least ${+(v.minWageShare * 100).toFixed(2)}% of gross`}
+      >
         <div className="max-w-xs">
           <NumberField
             id="wage-share"
@@ -873,7 +944,7 @@ function StatutoryEditor({
             onChange={(x) => set((d) => void (d.minWageShare = num(x)))}
           />
         </div>
-      </fieldset>
+      </EditorSection>
     </div>
   );
 }
@@ -1255,37 +1326,42 @@ function IncomeTaxEditor({
   const slab = (i: number, patch: Partial<IncomeTaxPolicyDto['slabs'][number]>) =>
     onChange({ ...v, slabs: v.slabs.map((s, j) => (j === i ? { ...s, ...patch } : s)) });
   return (
-    <div className="space-y-4">
-      <label className="flex items-center gap-2 text-sm">
-        <Switch checked={v.enabled} onCheckedChange={(c) => onChange({ ...v, enabled: c })} /> Take
-        TDS from salaried staff
-      </label>
-      <div className="grid gap-3 sm:grid-cols-3">
-        <NumberField
-          id="it-sd"
-          label="Standard deduction"
-          prefix="₹"
-          value={v.standardDeduction}
-          onChange={(x) => onChange({ ...v, standardDeduction: num(x) })}
-        />
-        <NumberField
-          id="it-rebate"
-          label="No tax on taxable income up to"
-          prefix="₹"
-          value={v.rebateLimit}
-          onChange={(x) => onChange({ ...v, rebateLimit: num(x) })}
-        />
-        <NumberField
-          id="it-cess"
-          label="Cess"
-          suffix="%"
-          scale={100}
-          value={v.cess}
-          onChange={(x) => onChange({ ...v, cess: num(x) })}
-        />
-      </div>
-      <div className="space-y-2">
-        <p className="text-xs font-medium">Slabs (yearly taxable income)</p>
+    <div className="space-y-2">
+      <EditorSection title="Basics" summary={v.enabled ? 'TDS on' : 'TDS off'} defaultOpen>
+        <label className="flex items-center gap-2 text-sm font-medium">
+          <Switch checked={v.enabled} onCheckedChange={(c) => onChange({ ...v, enabled: c })} />{' '}
+          Take TDS from salaried staff
+        </label>
+        <div className="grid gap-3 sm:grid-cols-3">
+          <NumberField
+            id="it-sd"
+            label="Standard deduction"
+            prefix="₹"
+            value={v.standardDeduction}
+            onChange={(x) => onChange({ ...v, standardDeduction: num(x) })}
+          />
+          <NumberField
+            id="it-rebate"
+            label="No tax on taxable income up to"
+            prefix="₹"
+            value={v.rebateLimit}
+            onChange={(x) => onChange({ ...v, rebateLimit: num(x) })}
+          />
+          <NumberField
+            id="it-cess"
+            label="Cess"
+            suffix="%"
+            scale={100}
+            value={v.cess}
+            onChange={(x) => onChange({ ...v, cess: num(x) })}
+          />
+        </div>
+      </EditorSection>
+      <EditorSection
+        title="Tax slabs"
+        summary={`${v.slabs.length} slabs, yearly taxable income`}
+        defaultOpen
+      >
         {v.slabs.map((s, i) => (
           <div
             key={`${i}/${v.slabs.length}`}
@@ -1337,7 +1413,7 @@ function IncomeTaxEditor({
         >
           <Plus /> Add slab
         </Button>
-      </div>
+      </EditorSection>
       <p className="text-muted-foreground text-xs">
         Each month: the year’s tax on the projected salary, less TDS already taken, spread over the
         months left (April–March). Gratuity and leave paid out on leaving are not taxed. Defaults

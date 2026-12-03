@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { describePolicy, nextSlab, offRuleText, parseOffRule, ptSlabProblem, SETTINGS_ITEMS, settingsSection } from './hr-settings';
+import { describePolicy, nextSlab, offRuleText, parseOffRule, ptSlabProblem, SETTINGS_ITEMS, settingsSection, policyFacts } from './hr-settings';
 
 const slabs = [
   { from: 10000, to: 14999, amount: 110 },
@@ -86,5 +86,19 @@ describe('settings sections', () => {
     const types = SETTINGS_ITEMS.flatMap((i) => (i.policy ? [i.policy] : []));
     expect(new Set(types).size).toBe(types.length);
     expect(types.sort()).toEqual(['attendance', 'incomeTax', 'leaveEntitlement', 'leaveYear', 'overtime', 'payCycle', 'probation', 'statutory.in', 'weeklyOff']);
+  });
+});
+
+describe('policy facts', () => {
+  it('lists a pay cycle and probation as label / value lines', () => {
+    expect(policyFacts('probation', { months: 6, noticeDaysOnProbation: 15, noticeDaysConfirmed: 30 })).toEqual([
+      { label: 'Probation', value: '6 months from joining' },
+      { label: 'Notice on probation', value: '15 days' },
+      { label: 'Notice after confirmation', value: '30 days' },
+    ]);
+    expect(policyFacts('payCycle', { prorationBasis: 'WORKING_DAYS', payDay: 7 }).map((f) => f.label)).toEqual(["A day's pay", 'Salaries paid on']);
+  });
+  it('splits other rules into lines', () => {
+    expect(policyFacts('leaveYear', { startMonth: 1 }).every((f) => f.label === '')).toBe(true);
   });
 });

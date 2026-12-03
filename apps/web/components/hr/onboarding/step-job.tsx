@@ -1,0 +1,271 @@
+'use client';
+
+import { useState } from 'react';
+import { toast } from 'sonner';
+import type {
+  AttendanceType,
+  EmploymentType,
+  StaffRole,
+  UpdateEmployeeProfileBodyDto,
+  UserDto,
+} from '@vastu/contracts';
+import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+import { ApiError } from '@/lib/api/client';
+import { useDesignationList, useUpdateEmployee } from '@/lib/api/hr';
+import { useEmployeeProfile, useSaveEmployeeProfile } from '@/lib/api/hr-settings';
+import { useAuth } from '@/lib/auth';
+import { businessDate } from '@/lib/format';
+import { ATTENDANCE_LABEL, ROLE_LABEL, assignableRoles } from '@/lib/hr';
+import { Field, type StepProps } from './field';
+
+/** Step 3: designation, role, how they are employed, joining date and probation. */
+export function StepJob({ user, ...nav }: StepProps & { user: UserDto }) {
+  const profile = useEmployeeProfile(user.id);
+  if (profile.isPending) return <p className="text-muted-foreground text-sm">Loading…</p>;
+  return <JobForm user={user} initial={profile.data ?? null} {...nav} />;
+}
+
+function JobForm({
+  user,
+  initial,
+  next,
+  back,
+}: StepProps & { user: UserDto; initial: Record<string, unknown> | null }) {
+  const { user: me } = useAuth();
+  const designations = useDesignationList(false);
+  const update = useUpdateEmployee(user.id);
+  const saveProfile = useSaveEmployeeProfile(user.id);
+  const roles = assignableRoles(me?.role);
+  const [designation, setDesignation] = useState(user.designation ?? '');
+  // The placeholder role of a fresh draft is not a choice: make HR pick one.
+  const [role, setRole] = useState<StaffRole | ''>(
+    user.designation ? (user.role as StaffRole) : '',
+  );
+  const [isLead, setIsLead] = useState(user.isLead);
+  const [employment, setEmployment] = useState<EmploymentType>(user.employmentType);
+  const [attendance, setAttendance] = useState<AttendanceType>(user.attendanceType ?? 'GPS');
+  const [joining, setJoining] = useState(
+    (initial?.['joiningDate'] as string | null) ?? businessDate(),
+  );
+  const [probationEnds, setProbationEnds] = useState(
+    (initial?.['probationEndsOn'] as string | null) ?? '',
+  );
+  const [workState, setWorkState] = useState((initial?.['workState'] as string | null) ?? '');
+  const [code, setCode] = useState((initial?.['employeeCode'] as string | null) ?? '');
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [banner, setBanner] = useState<string | null>(null);
+  const busy = update.isPending || saveProfile.isPending;
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    setBanner(null);
+    const problems: Record<string, string> = {};
+    if (!designation) problems['designation'] = 'Choose a designation.';
+    if (!role) problems['role'] = 'Choose a role.';
+    if (!joining) problems['joiningDate'] = 'Add the joining date.';
+    setErrors(problems);
+    if (Object.keys(problems).length) return;
+    try {
+      await update.mutateAsync({
+        designation,
+        role: role as StaffRole,
+        isLead,
+        employmentType: employment,
+        attendanceType: attendance,
+      });
+      const body: Record<string, unknown> = {
+        joiningDate: joining,
+        probationEndsOn: probationEnds || null,
+        workState: workState.trim() || null,
+        employeeCode: code.trim() || null,
+      };
+      await saveProfile.mutateAsync(body as UpdateEmployeeProfileBodyDto);
+      toast.success('Saved');
+      next();
+    } catch (err) {
+      if (err instanceof ApiError) {
+        setErrors(err.fieldErrors);
+        setBanner(Object.keys(err.fieldErrors).length ? 'Fix the marked fields.' : err.message);
+      } else setBanner('Something went wrong. Please try again.');
+    }
+  }
+
+  return (
+    <form onSubmit={submit} noValidate className="space-y-6">
+      {banner && (
+        <p role="alert" className="bg-danger-soft text-danger rounded-md p-3 text-sm">
+          {banner}
+        </p>
+      )}
+      <fieldset className="grid gap-4 sm:grid-cols-2">
+        <legend className="mb-3 text-base font-semibold">Role</legend>
+        <Field
+          id="job-designation"
+          label="Designation *"
+          error={errors['designation']}
+          hint="Their leave and overtime follow it unless you customise them in step 4."
+        >
+          <Select value={designation} onValueChange={setDesignation}>
+            <SelectTrigger id="job-designation" className="w-full">
+              <SelectValue placeholder="Choose" />
+            </SelectTrigger>
+            <SelectContent>
+              {(designations.data ?? []).map((d) => (
+                <SelectItem key={d.id} value={d.name}>
+                  {d.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </Field>
+        <Field
+          id="job-role"
+          label="App access (role) *"
+          error={errors['role']}
+          hint="What they can see and do in this app."
+        >
+          <Select value={role} onValueChange={(v) => setRole(v as StaffRole)}>
+            <SelectTrigger id="job-role" className="w-full">
+              <SelectValue placeholder="Choose" />
+            </SelectTrigger>
+            <SelectContent>
+              {roles.map((r) => (
+                <SelectItem key={r} value={r}>
+                  {ROLE_LABEL[r]}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </Field>
+        {role && role !== 'ADMIN' && (
+          <div className="flex items-start gap-2 sm:col-span-2">
+            <Checkbox
+              id="job-lead"
+              checked={isLead}
+              onCheckedChange={(c) => setIsLead(c === true)}
+            />
+            <div>
+              <Label htmlFor="job-lead">Team leader / head</Label>
+              <p className="text-muted-foreground text-xs">
+                Sees the whole team’s work, not only their own.
+              </p>
+            </div>
+          </div>
+        )}
+      </fieldset>
+
+      <fieldset className="space-y-3">
+        <legend className="mb-1 text-base font-semibold">How they are employed</legend>
+        <RadioGroup
+          value={employment}
+          onValueChange={(v) => setEmployment(v as EmploymentType)}
+          className="grid gap-3 sm:grid-cols-2"
+        >
+          {(
+            [
+              [
+                'SALARIED',
+                'Salaried',
+                'Monthly CTC, with leave, probation and statutory deductions.',
+              ],
+              ['CONTRACTUAL', 'Contractual', 'Paid by the day or a flat monthly amount.'],
+            ] as const
+          ).map(([v, title, text]) => (
+            <Label
+              key={v}
+              htmlFor={`job-emp-${v}`}
+              className="flex cursor-pointer items-start gap-3 rounded-lg border p-3 font-normal has-[[data-state=checked]]:border-primary has-[[data-state=checked]]:bg-primary/5"
+            >
+              <RadioGroupItem id={`job-emp-${v}`} value={v} className="mt-0.5" />
+              <span>
+                <span className="block text-sm font-semibold">{title}</span>
+                <span className="text-muted-foreground text-xs">{text}</span>
+              </span>
+            </Label>
+          ))}
+        </RadioGroup>
+      </fieldset>
+
+      <fieldset className="grid gap-4 sm:grid-cols-2">
+        <legend className="mb-3 text-base font-semibold">Dates and place</legend>
+        <Field id="job-joining" label="Joining date *" error={errors['joiningDate']}>
+          <Input
+            id="job-joining"
+            type="date"
+            value={joining}
+            onChange={(e) => setJoining(e.target.value)}
+          />
+        </Field>
+        <Field
+          id="job-probation"
+          label="Probation ends on"
+          hint="Left empty, it is worked out from the company probation rule."
+        >
+          <Input
+            id="job-probation"
+            type="date"
+            value={probationEnds}
+            onChange={(e) => setProbationEnds(e.target.value)}
+          />
+        </Field>
+        <Field id="job-attendance" label="How attendance is tracked">
+          <Select value={attendance} onValueChange={(v) => setAttendance(v as AttendanceType)}>
+            <SelectTrigger id="job-attendance" className="w-full">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {(Object.keys(ATTENDANCE_LABEL) as AttendanceType[]).map((a) => (
+                <SelectItem key={a} value={a}>
+                  {ATTENDANCE_LABEL[a]}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </Field>
+        <Field
+          id="job-state"
+          label="Work state"
+          error={errors['workState']}
+          hint="Two letters, e.g. WB. Professional tax follows it."
+        >
+          <Input
+            id="job-state"
+            maxLength={2}
+            className="uppercase"
+            placeholder="WB"
+            value={workState}
+            onChange={(e) => setWorkState(e.target.value.toUpperCase())}
+          />
+        </Field>
+        <Field
+          id="job-code"
+          label="Employee code"
+          error={errors['employeeCode']}
+          hint="Optional, e.g. VK-012."
+        >
+          <Input id="job-code" value={code} onChange={(e) => setCode(e.target.value)} />
+        </Field>
+      </fieldset>
+
+      <div className="flex justify-between">
+        <Button type="button" variant="ghost" onClick={back}>
+          Back
+        </Button>
+        <Button type="submit" disabled={busy}>
+          {busy ? 'Saving…' : 'Save and continue'}
+        </Button>
+      </div>
+    </form>
+  );
+}

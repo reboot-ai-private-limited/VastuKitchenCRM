@@ -321,7 +321,7 @@ function PolicyCard({ policy: p, canEdit }: { policy: HrPolicyDto; canEdit: bool
 }
 
 /** A rule as label / value lines. */
-function Facts({ facts }: { facts: Array<{ label: string; value: string }> }) {
+export function Facts({ facts }: { facts: Array<{ label: string; value: string }> }) {
   if (facts.every((f) => f.label === ''))
     return (
       <ul className="list-disc space-y-0.5 pl-4 text-sm">
@@ -436,7 +436,7 @@ function TimelineRow({
 
 // ---- editing ----
 
-function PolicyEditor({
+export function PolicyEditor({
   policy: p,
   onDone,
   targets,

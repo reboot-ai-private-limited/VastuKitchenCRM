@@ -3,6 +3,7 @@
 import { STAFF_ROLES, type StaffRole, type UserDto } from '@vastu/contracts';
 import { Plus, Search, Tags, Users } from 'lucide-react';
 import Link from 'next/link';
+import { useDrafts } from '@/lib/api/hr-onboarding';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
@@ -56,14 +57,31 @@ import { EmployeeRulesSheet } from './rules/employee-rules';
 const ALL = '__all__';
 
 type Dialog =
-  { kind: 'edit' | 'password' | 'deactivate' | 'target' | 'profile' | 'salary' | 'employment' | 'loans' | 'rules'; user: UserDto } | { kind: 'add' } | null;
+  | {
+      kind:
+        | 'edit'
+        | 'password'
+        | 'deactivate'
+        | 'target'
+        | 'profile'
+        | 'salary'
+        | 'employment'
+        | 'loans'
+        | 'rules';
+      user: UserDto;
+    }
+  | { kind: 'add' }
+  | null;
 
 export function EmployeesView() {
   const router = useRouter();
+  const drafts = useDrafts();
   const params = useSearchParams();
   const { user: me } = useAuth();
   const perms = useMyPermissions();
-  const canSeeSalary = me?.role === 'ADMIN' || (perms.data?.salary.level !== 'NONE' && perms.data?.salary.scope === 'ALL');
+  const canSeeSalary =
+    me?.role === 'ADMIN' ||
+    (perms.data?.salary.level !== 'NONE' && perms.data?.salary.scope === 'ALL');
   const canEditSalary = me?.role === 'ADMIN' || perms.data?.salary.level === 'EDIT';
   const canEditEmployees = me?.role === 'ADMIN' || perms.data?.employees.level === 'EDIT';
   const [employment, setEmployment] = useState<{ userId: string; name: string } | null>(null);
@@ -112,8 +130,15 @@ export function EmployeesView() {
                 <Tags /> Designations
               </Link>
             </Button>
-            <Button onClick={() => setDialog({ kind: 'add' })}>
-              <Plus /> Add employee
+            {(drafts.data?.length ?? 0) > 0 && (
+              <Button variant="outline" asChild>
+                <Link href="/employees/onboard">Unfinished ({drafts.data!.length})</Link>
+              </Button>
+            )}
+            <Button asChild>
+              <Link href="/employees/onboard">
+                <Plus /> Add employee
+              </Link>
             </Button>
           </>
         }
@@ -193,8 +218,10 @@ export function EmployeesView() {
                   Clear filters
                 </Button>
               ) : (
-                <Button onClick={() => setDialog({ kind: 'add' })}>
-                  <Plus /> Add employee
+                <Button asChild>
+                  <Link href="/employees/onboard">
+                    <Plus /> Add employee
+                  </Link>
                 </Button>
               )
             }
@@ -226,7 +253,11 @@ export function EmployeesView() {
                     canSalary={canSeeSalary}
                     target={targetOf(u.id)?.amount ?? null}
                     onTarget={() => setDialog({ kind: 'target', user: u })}
-                    onAction={(kind) => (kind === 'employment' ? setEmployment({ userId: u.id, name: u.name }) : setDialog({ kind, user: u }))}
+                    onAction={(kind) =>
+                      kind === 'employment'
+                        ? setEmployment({ userId: u.id, name: u.name })
+                        : setDialog({ kind, user: u })
+                    }
                   />
                 ))}
               </TableBody>
@@ -285,15 +316,35 @@ export function EmployeesView() {
           onClose={() => setEmployment(null)}
         />
       )}
-      {dialog?.kind === 'rules' && <EmployeeRulesSheet key={dialog.user.id} person={{ userId: dialog.user.id, name: dialog.user.name }} onClose={() => setDialog(null)} />}
+      {dialog?.kind === 'rules' && (
+        <EmployeeRulesSheet
+          key={dialog.user.id}
+          person={{ userId: dialog.user.id, name: dialog.user.name }}
+          onClose={() => setDialog(null)}
+        />
+      )}
       {dialog?.kind === 'loans' && (
-        <LoansSheet key={dialog.user.id} person={{ userId: dialog.user.id, name: dialog.user.name }} canEdit={canEditSalary} onClose={() => setDialog(null)} />
+        <LoansSheet
+          key={dialog.user.id}
+          person={{ userId: dialog.user.id, name: dialog.user.name }}
+          canEdit={canEditSalary}
+          onClose={() => setDialog(null)}
+        />
       )}
       {dialog?.kind === 'salary' && (
-        <EmployeeSalarySheet key={dialog.user.id} user={dialog.user} canEdit={canEditSalary} onClose={() => setDialog(null)} />
+        <EmployeeSalarySheet
+          key={dialog.user.id}
+          user={dialog.user}
+          canEdit={canEditSalary}
+          onClose={() => setDialog(null)}
+        />
       )}
       {dialog?.kind === 'profile' && (
-        <EmployeeHrProfileSheet key={dialog.user.id} user={dialog.user} onClose={() => setDialog(null)} />
+        <EmployeeHrProfileSheet
+          key={dialog.user.id}
+          user={dialog.user}
+          onClose={() => setDialog(null)}
+        />
       )}
       {dialog?.kind === 'password' && (
         <PasswordDialog user={dialog.user} onClose={() => setDialog(null)} />
@@ -320,7 +371,10 @@ function EmployeeRow({
   /** This month's target in rupees; null when none has been set. */
   target: number | null;
   onTarget: () => void;
-  onAction: (kind: 'edit' | 'password' | 'deactivate' | 'profile' | 'salary' | 'employment' | 'loans' | 'rules') => void;
+  onAction: (
+    kind:
+      'edit' | 'password' | 'deactivate' | 'profile' | 'salary' | 'employment' | 'loans' | 'rules',
+  ) => void;
   canSalary: boolean;
 }) {
   const update = useUpdateEmployee(u.id);

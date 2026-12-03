@@ -167,7 +167,7 @@ export function LeadDetail({ id }: { id: string }) {
                 <Phone /> Call
               </a>
             </Button>
-            <OpenWhatsappChatButton phone={l.phone} />
+            <OpenWhatsappChatButton phone={l.phone} name={l.name} />
             <Button variant="outline" asChild>
               <a href={whatsappUrl(l.phone)} target="_blank" rel="noopener noreferrer">
                 <MessageCircle /> WhatsApp

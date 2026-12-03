@@ -166,3 +166,15 @@ describe('chat day separators', () => {
     expect(isNewDay(new Date(2026, 9, 28, 23).toISOString(), new Date(2026, 9, 29, 0, 5).toISOString())).toBe(true);
   });
 });
+
+describe('start chat from a lead', () => {
+  it('carries the lead name into the new-chat link, but not when a thread already exists', async () => {
+    const { openChatHref } = await import('@/components/whatsapp/open-chat-button');
+    expect(openChatHref('9876543210', null, 'Anita Rao')).toBe(
+      '/whatsapp?phone=9876543210&name=Anita%20Rao',
+    );
+    expect(openChatHref('9876543210', null, '  ')).toBe('/whatsapp?phone=9876543210');
+    expect(openChatHref('9876543210', null)).toBe('/whatsapp?phone=9876543210');
+    expect(openChatHref('9876543210', 'c1', 'Anita')).toBe('/whatsapp?conversation=c1');
+  });
+});

@@ -116,6 +116,7 @@ export function WhatsappView() {
   const params = useSearchParams();
   const deepConversation = params.get('conversation');
   const deepPhone = params.get('phone');
+  const deepName = params.get('name');
   // `undefined` = the person has not picked a chat yet, so a deep link (if any) decides.
   const [pickedId, setPickedId] = useState<string | null | undefined>(deepConversation ?? undefined);
   const [pendingActive, setPendingActive] = useState<WhatsappConversationDto | null>(null);
@@ -481,13 +482,17 @@ export function WhatsappView() {
         />
       )}
       <TemplateDialog
-        key={`new-${deepPhone ?? ''}`}
+        key={`new-${deepPhone ?? ''}-${deepName ?? ''}`}
         open={newChatOpen || (deepNeedsNewChat && !deepDismissed)}
         onOpenChange={(v) => {
           setNewChatOpen(v);
           if (!v) setDeepDismissed(true);
         }}
-        target={{ kind: 'new', ...(deepPhone ? { phone: deepPhone } : {}) }}
+        target={{
+          kind: 'new',
+          ...(deepPhone ? { phone: deepPhone } : {}),
+          ...(deepName ? { name: deepName } : {}),
+        }}
         onSent={(conversation) => {
           if (conversation) {
             setPendingActive(conversation);

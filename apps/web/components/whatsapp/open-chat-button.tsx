@@ -6,10 +6,14 @@ import { Button } from '@/components/ui/button';
 import { useWhatsappConversationByPhone } from '@/lib/api/whatsapp';
 
 /** The in-app chat for a phone number: opens the thread, or starts one with a template. */
-export function openChatHref(phone: string, conversationId: string | null | undefined): string {
-  return conversationId
-    ? `/whatsapp?conversation=${encodeURIComponent(conversationId)}`
-    : `/whatsapp?phone=${encodeURIComponent(phone)}`;
+export function openChatHref(
+  phone: string,
+  conversationId: string | null | undefined,
+  name?: string | null,
+): string {
+  if (conversationId) return `/whatsapp?conversation=${encodeURIComponent(conversationId)}`;
+  const n = name?.trim();
+  return `/whatsapp?phone=${encodeURIComponent(phone)}${n ? `&name=${encodeURIComponent(n)}` : ''}`;
 }
 
 /**
@@ -17,9 +21,12 @@ export function openChatHref(phone: string, conversationId: string | null | unde
  */
 export function OpenWhatsappChatButton({
   phone,
+  name,
   size,
 }: {
   phone: string;
+  /** The lead's/customer's name, so a new chat opens with it already filled in. */
+  name?: string | null;
   size?: 'sm' | 'default';
 }) {
   const chat = useWhatsappConversationByPhone(phone);
@@ -27,7 +34,7 @@ export function OpenWhatsappChatButton({
   const existing = chat.data ?? null;
   return (
     <Button variant="outline" size={size ?? 'default'} asChild>
-      <Link href={openChatHref(phone, existing?.id)}>
+      <Link href={openChatHref(phone, existing?.id, name)}>
         <MessagesSquare /> {existing ? 'Open chat' : 'Start chat'}
       </Link>
     </Button>

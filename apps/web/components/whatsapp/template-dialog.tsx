@@ -130,16 +130,16 @@ export function TemplateDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-lg">
+      <DialogContent className="max-h-[85dvh] gap-3 overflow-y-auto p-4 sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>{title}</DialogTitle>
-          <DialogDescription>
+          <DialogTitle className="text-base">{title}</DialogTitle>
+          <DialogDescription className="text-xs">
             Approved templates can be sent at any time, including after the 24-hour reply window.
           </DialogDescription>
         </DialogHeader>
 
         <form
-          className="space-y-4"
+          className="space-y-3"
           onSubmit={(e) => {
             e.preventDefault();
             void submit();
@@ -147,25 +147,25 @@ export function TemplateDialog({
         >
           {target.kind === 'new' && (
             <div className="grid gap-3 sm:grid-cols-2">
-              <div className="space-y-1.5">
+              <div className="space-y-1">
                 <Label htmlFor="wa-phone">Phone number</Label>
                 <Input
                   id="wa-phone"
                   inputMode="tel"
                   autoComplete="off"
-                  placeholder="98765 43210 or +14155550123"
+                  placeholder="98765 43210"
                   value={phone}
                   onChange={(e) => setPhone(e.target.value)}
                 />
               </div>
-              <div className="space-y-1.5">
+              <div className="space-y-1">
                 <Label htmlFor="wa-name">Name (optional)</Label>
                 <Input id="wa-name" value={name} onChange={(e) => setName(e.target.value)} />
               </div>
             </div>
           )}
 
-          <div className="space-y-1.5">
+          <div className="space-y-1">
             <Label htmlFor="wa-template">Template</Label>
             {templates.isLoading ? (
               <p className="text-muted-foreground text-sm">Loading templates…</p>
@@ -187,7 +187,7 @@ export function TemplateDialog({
                   requestId.current = newRequestId();
                 }}
               >
-                <SelectTrigger id="wa-template" className="h-10 w-full">
+                <SelectTrigger id="wa-template" className="h-9 w-full">
                   <SelectValue placeholder="Choose a template…" />
                 </SelectTrigger>
                 <SelectContent>
@@ -215,7 +215,7 @@ export function TemplateDialog({
                 </div>
               ))}
               {form.allowsHeaderLink && (
-                <div className="space-y-1.5">
+                <div className="space-y-1">
                   <Label htmlFor="wa-header-link">
                     {template.headerMedia?.format.toLowerCase()} link
                     {form.needsHeaderLink ? '' : ' (optional)'}

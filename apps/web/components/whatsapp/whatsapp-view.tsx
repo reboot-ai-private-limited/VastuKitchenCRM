@@ -10,7 +10,7 @@ import {
   Search,
   User,
 } from 'lucide-react';
-import { useSearchParams } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { ApiError } from '@/lib/api/client';
@@ -150,10 +150,20 @@ const STATUS_TABS: Array<{ value: WhatsappStatusFilter; label: string }> = [
 ];
 
 export function WhatsappView() {
+  const router = useRouter();
   const params = useSearchParams();
-  const deepConversation = params.get('conversation');
-  const deepPhone = params.get('phone');
-  const deepName = params.get('name');
+  // A link such as /whatsapp?phone=…&name=… is read once and then removed from the address bar,
+  // so a refresh, the back button or a later visit never re-opens the dialog.
+  const paramsKey = params.toString();
+  const [seenKey, setSeenKey] = useState(paramsKey);
+  const [deep, setDeep] = useState({
+    conversation: params.get('conversation'),
+    phone: params.get('phone'),
+    name: params.get('name'),
+  });
+  const deepConversation = deep.conversation;
+  const deepPhone = deep.phone;
+  const deepName = deep.name;
   // `undefined` = the person has not picked a chat yet, so a deep link (if any) decides.
   const [pickedId, setPickedId] = useState<string | null | undefined>(deepConversation ?? undefined);
   const [pendingActive, setPendingActive] = useState<WhatsappConversationDto | null>(null);
@@ -161,6 +171,23 @@ export function WhatsappView() {
   const [templateOpen, setTemplateOpen] = useState(false);
   const [newChatOpen, setNewChatOpen] = useState(false);
   const [deepDismissed, setDeepDismissed] = useState(false);
+
+  // A new link while this page is already open (e.g. Start chat on another lead).
+  if (paramsKey !== seenKey) {
+    setSeenKey(paramsKey);
+    if (paramsKey) {
+      setDeep({
+        conversation: params.get('conversation'),
+        phone: params.get('phone'),
+        name: params.get('name'),
+      });
+      setDeepDismissed(false);
+      setPickedId(params.get('conversation') ?? undefined);
+    }
+  }
+  useEffect(() => {
+    if (paramsKey) router.replace('/whatsapp', { scroll: false });
+  }, [paramsKey, router]);
   const [search, setSearch] = useState('');
   const [olderByConv, setOlderByConv] = useState<Record<string, WhatsappMessageDto[]>>({});
   const [loadingOlder, setLoadingOlder] = useState(false);

@@ -1,3 +1,4 @@
+import { Readable } from 'node:stream';
 import { toE164Phone } from '@vastu/contracts';
 import { AppError } from '@/shared/errors/AppError.js';
 import { logger } from '@/shared/logging/logger.js';
@@ -18,6 +19,25 @@ export interface SentMessage {
   messageId: string | null;
   /** True when WA AGENT matched an earlier request with the same Idempotency-Key. */
   deduplicated: boolean;
+}
+
+/** One entry of `GET /v1/templates`, normalised. Parsed defensively: only `id` is mandatory. */
+export interface WaAgentTemplate {
+  id: string;
+  name: string;
+  language: string;
+  category: string;
+  status: string;
+  bodyText: string | null;
+  variables: Array<{ id: string; component: string; token: string }>;
+  headerMedia: { format: 'IMAGE' | 'VIDEO' | 'DOCUMENT'; hasStoredFile: boolean } | null;
+}
+
+export interface WaAgentMedia {
+  stream: Readable;
+  contentType: string;
+  contentLength: number | null;
+  filename: string | null;
 }
 
 export type WaAgentDeliveryStatus = 'queued' | 'sent' | 'delivered' | 'read' | 'failed';
@@ -130,14 +150,20 @@ export class WaAgentClient {
     variables: Record<string, string>;
     /** Same key = same message: a retry or a double click sends once. Leave it out for a genuine resend. */
     idempotencyKey?: string;
+    /** Your own file for an IMAGE/VIDEO/DOCUMENT header (public https), for this message only. */
+    headerMediaLink?: string;
   }): Promise<SentMessage> {
+    const headerMedia = input.headerMediaLink
+      ? { header_media: { link: input.headerMediaLink } }
+      : {};
     const templatePayload =
       'id' in input.template
-        ? { id: input.template.id, variables: input.variables }
+        ? { id: input.template.id, variables: input.variables, ...headerMedia }
         : {
             name: input.template.name,
             language: { code: input.template.language },
             variables: input.variables,
+            ...headerMedia,
           };
 
     return this.postMessage(
@@ -173,6 +199,105 @@ export class WaAgentClient {
       input.idempotencyKey,
       'text',
     );
+  }
+
+  /** Lists templates (any status unless `status` is given). Never throws on odd entries: skips them. */
+  async listTemplates(opts: { status?: string } = {}): Promise<WaAgentTemplate[]> {
+    const qs = opts.status ? `?status=${encodeURIComponent(opts.status)}` : '';
+    let res: Response;
+    try {
+      res = await fetch(`${this.config.baseUrl}/templates${qs}`, {
+        headers: { Authorization: `Bearer ${this.config.apiKey}` },
+        signal: AbortSignal.timeout(15_000),
+      });
+    } catch (err) {
+      logger.error({ err }, 'WA AGENT unreachable during template list');
+      throw new WaAgentError({
+        statusCode: 503,
+        code: 'SERVICE_UNAVAILABLE',
+        message: 'WhatsApp could not be reached right now. Please try again.',
+        uncertain: true,
+        cause: err,
+      });
+    }
+    const body: unknown = await res.json().catch(() => null);
+    if (!res.ok) {
+      logger.error({ status: res.status }, 'WA AGENT template list failed');
+      throw new WaAgentError({
+        statusCode: 503,
+        code: 'SERVICE_UNAVAILABLE',
+        message: 'WhatsApp templates could not be loaded right now.',
+        httpStatus: res.status,
+        uncertain: false,
+      });
+    }
+    return parseTemplates(body);
+  }
+
+  /**
+   * Downloads an inbound attachment. Follows the redirect WA AGENT answers with, but never sends
+   * the API key to the redirect target.
+   */
+  async fetchMedia(mediaId: string): Promise<WaAgentMedia> {
+    const headers = { Authorization: `Bearer ${this.config.apiKey}` };
+    let res: Response;
+    try {
+      res = await fetch(`${this.config.baseUrl}/media/${encodeURIComponent(mediaId)}`, {
+        headers,
+        redirect: 'manual',
+        signal: AbortSignal.timeout(20_000),
+      });
+      if (res.status >= 300 && res.status < 400) {
+        const location = res.headers.get('location');
+        if (!location) throw new Error('Redirect without location');
+        res = await fetch(new URL(location, this.config.baseUrl), {
+          signal: AbortSignal.timeout(30_000),
+        });
+      }
+    } catch (err) {
+      logger.error({ err }, 'WA AGENT unreachable during media download');
+      throw new WaAgentError({
+        statusCode: 503,
+        code: 'SERVICE_UNAVAILABLE',
+        message: 'The attachment could not be loaded right now.',
+        uncertain: true,
+        cause: err,
+      });
+    }
+
+    if (!res.ok || !res.body) {
+      const known: Record<number, [string, number, AppError['code'], string]> = {
+        404: ['MEDIA_NOT_FOUND', 404, 'NOT_FOUND', 'Attachment not found.'],
+        410: ['MEDIA_GONE', 410, 'NOT_FOUND', 'This attachment is no longer available.'],
+        413: ['MEDIA_TOO_LARGE', 413, 'VALIDATION_FAILED', 'This attachment is not ready to download yet.'],
+        409: [
+          'META_ACCESS_REVOKED',
+          503,
+          'SERVICE_UNAVAILABLE',
+          'WhatsApp access needs to be reconnected.',
+        ],
+      };
+      const hit = known[res.status];
+      logger.warn({ status: res.status, waCode: hit?.[0] ?? null }, 'WA AGENT media download refused');
+      throw new WaAgentError({
+        statusCode: hit?.[1] ?? 503,
+        code: hit?.[2] ?? 'SERVICE_UNAVAILABLE',
+        message: hit?.[3] ?? 'The attachment could not be loaded right now.',
+        waCode: hit?.[0] ?? null,
+        httpStatus: res.status,
+        uncertain: false,
+      });
+    }
+
+    const length = Number(res.headers.get('content-length'));
+    const disposition = res.headers.get('content-disposition') ?? '';
+    const filename = /filename\*?=(?:UTF-8'')?"?([^";]+)"?/i.exec(disposition)?.[1] ?? null;
+    return {
+      stream: Readable.fromWeb(res.body as never),
+      contentType: res.headers.get('content-type') ?? 'application/octet-stream',
+      contentLength: Number.isFinite(length) && length > 0 ? length : null,
+      filename: filename ? decodeURIComponent(filename) : null,
+    };
   }
 
   /** Looks up the current delivery state of a sent message by `wamid` or WA AGENT `message_id`. */
@@ -309,10 +434,35 @@ export class WaAgentClient {
         });
       }
 
+      if (res.status === 402) {
+        throw new WaAgentError({
+          statusCode: 402,
+          code: 'CONFLICT',
+          message: 'The WhatsApp message quota is used up. Upgrade the WA AGENT plan to send more.',
+          waCode: waCode ?? 'QUOTA_EXCEEDED',
+          httpStatus: res.status,
+          metaCode,
+          uncertain: false,
+        });
+      }
+      if (res.status === 422 || res.status === 404) {
+        throw new WaAgentError({
+          statusCode: 422,
+          code: 'VALIDATION_FAILED',
+          message: body?.error?.message ?? 'WhatsApp refused the message details.',
+          waCode,
+          httpStatus: res.status,
+          metaCode,
+          uncertain: false,
+        });
+      }
+
       const message =
         waCode === 'TEMPLATE_NOT_SENDABLE'
           ? 'The WhatsApp template is not approved yet.'
-          : 'WhatsApp could not send the message. Please try again.';
+          : metaCode === 131026
+            ? 'This number is not on WhatsApp.'
+            : 'WhatsApp could not send the message. Please try again.';
 
       throw new WaAgentError({
         statusCode: 503,
@@ -333,4 +483,47 @@ export class WaAgentClient {
       deduplicated: Boolean(body?.deduplicated),
     };
   }
+}
+
+function str(v: unknown): string | null {
+  return typeof v === 'string' && v.length > 0 ? v : null;
+}
+
+function parseTemplates(body: unknown): WaAgentTemplate[] {
+  const o = body as Record<string, unknown> | null;
+  const raw = Array.isArray(body)
+    ? body
+    : (['data', 'items', 'templates'] as const)
+        .map((k) => o?.[k])
+        .find((v): v is unknown[] => Array.isArray(v)) ?? [];
+  const out: WaAgentTemplate[] = [];
+  for (const entry of raw) {
+    const t = entry as Record<string, unknown>;
+    const id = str(t['id']);
+    if (!id) continue;
+    const variables = (Array.isArray(t['variables']) ? t['variables'] : [])
+      .map((v) => (typeof v === 'string' ? { id: v } : (v as Record<string, unknown>)))
+      .map((v) => ({
+        id: str(v['id']) ?? '',
+        component: str(v['component']) ?? str(v['id'])?.split('.')[0] ?? '',
+        token: str(v['token']) ?? '',
+      }))
+      .filter((v) => v.id);
+    const hm = t['header_media'] as Record<string, unknown> | null | undefined;
+    const format = str(hm?.['format'])?.toUpperCase() ?? str(t['header_format'])?.toUpperCase();
+    out.push({
+      id,
+      name: str(t['name']) ?? id,
+      language: str(t['language']) ?? 'en',
+      category: str(t['category']) ?? '',
+      status: str(t['status']) ?? '',
+      bodyText: str(t['body_text']) ?? str(t['body']) ?? str(t['text']),
+      variables,
+      headerMedia:
+        format === 'IMAGE' || format === 'VIDEO' || format === 'DOCUMENT'
+          ? { format, hasStoredFile: hm?.['has_stored_file'] === true }
+          : null,
+    });
+  }
+  return out;
 }

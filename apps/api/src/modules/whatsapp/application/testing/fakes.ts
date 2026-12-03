@@ -1,4 +1,5 @@
 import { normalizePhoneInput } from '@vastu/contracts';
+import type { WaAgentMedia, WaAgentTemplate } from '@/shared/whatsapp/waAgentClient.js';
 import {
   nextMonotonicStatus,
   type WhatsappConversation,
@@ -50,6 +51,43 @@ export class FakeWhatsappMessenger implements WhatsappMessengerPort {
       messageId: `wa_msg_${n}`,
       deduplicated: false,
     };
+  }
+
+  templates: WaAgentTemplate[] = [];
+  templateCalls: Array<{
+    to: string;
+    templateId: string;
+    variables: Record<string, string>;
+    headerMediaLink?: string | undefined;
+    idempotencyKey: string;
+  }> = [];
+  nextTemplateSend: (() => Promise<{
+    wamid: string | null;
+    messageId: string | null;
+    deduplicated: boolean;
+  }>) | null = null;
+  nextMedia: (() => Promise<WaAgentMedia>) | null = null;
+
+  async listTemplates(): Promise<WaAgentTemplate[]> {
+    return this.templates;
+  }
+
+  async sendTemplate(input: {
+    to: string;
+    templateId: string;
+    variables: Record<string, string>;
+    headerMediaLink?: string | undefined;
+    idempotencyKey: string;
+  }): Promise<{ wamid: string | null; messageId: string | null; deduplicated: boolean }> {
+    this.templateCalls.push(input);
+    if (this.nextTemplateSend) return this.nextTemplateSend();
+    const n = this.seq++;
+    return { wamid: `wamid.tpl_${n}`, messageId: `wa_tpl_${n}`, deduplicated: false };
+  }
+
+  async fetchMedia(): Promise<WaAgentMedia> {
+    if (this.nextMedia) return this.nextMedia();
+    throw new Error('no media configured');
   }
 
   async getMessage(id: string): Promise<{
@@ -124,6 +162,7 @@ export class FakeWhatsappRepository implements WhatsappRepositoryPort {
       lastMessageStatus: null,
       lastMessageAt: null,
       lastInboundAt: null,
+      status: 'OPEN',
       createdAt: now,
       updatedAt: now,
     };
@@ -159,6 +198,7 @@ export class FakeWhatsappRepository implements WhatsappRepositoryPort {
       errorMessage: null,
       replyToWamid: input.replyToWamid,
       mediaMeta: input.mediaMeta,
+      templateName: null,
       timestamp: input.timestamp,
       createdAt: new Date(),
     };
@@ -169,6 +209,7 @@ export class FakeWhatsappRepository implements WhatsappRepositoryPort {
   async updateConversationOnInbound(input: UpdateConversationOnInboundInput): Promise<void> {
     const current = this.conversations.get(input.conversationId);
     if (!current) return;
+    current.status = 'OPEN';
     if (input.customerName && input.customerName.trim()) {
       current.customerName = input.customerName.trim();
     }
@@ -195,6 +236,31 @@ export class FakeWhatsappRepository implements WhatsappRepositoryPort {
     return true;
   }
 
+  async findConversationByAddress(input: {
+    businessPhoneNumberId: string;
+    customerAddress: string;
+  }): Promise<WhatsappConversation | null> {
+    for (const c of this.conversations.values()) {
+      if (
+        c.businessPhoneNumberId === input.businessPhoneNumberId &&
+        c.customerAddress === input.customerAddress
+      ) {
+        return { ...c };
+      }
+    }
+    return null;
+  }
+
+  async setConversationStatus(id: string, status: 'OPEN' | 'RESOLVED'): Promise<void> {
+    const c = this.conversations.get(id);
+    if (c) c.status = status;
+  }
+
+  async findMessageById(id: string): Promise<WhatsappMessage | null> {
+    const m = this.messages.find((x) => x.id === id);
+    return m ? { ...m } : null;
+  }
+
   async findConversationById(id: string): Promise<WhatsappConversation | null> {
     const c = this.conversations.get(id);
     return c ? { ...c } : null;
@@ -205,6 +271,7 @@ export class FakeWhatsappRepository implements WhatsappRepositoryPort {
     pageSize: number;
     search?: string | undefined;
     allowedCustomerAddresses?: string[] | undefined;
+    status?: 'OPEN' | 'RESOLVED' | 'ALL' | undefined;
   }): Promise<{ items: WhatsappConversation[]; total: number }> {
     const allowedSet =
       input.allowedCustomerAddresses !== undefined
@@ -214,6 +281,8 @@ export class FakeWhatsappRepository implements WhatsappRepositoryPort {
     const matched = [...this.conversations.values()]
       .filter((c) => {
         if (allowedSet && !allowedSet.has(c.customerAddress)) return false;
+        if (input.status === 'OPEN' && c.status === 'RESOLVED') return false;
+        if (input.status === 'RESOLVED' && c.status !== 'RESOLVED') return false;
         if (!q) return true;
         return (
           (c.customerName?.toLowerCase().includes(q) ?? false) ||
@@ -339,7 +408,7 @@ export class FakeWhatsappRepository implements WhatsappRepositoryPort {
       conversationId: input.conversationId,
       businessPhoneNumberId: input.businessPhoneNumberId,
       direction: 'OUTBOUND',
-      type: 'text',
+      type: input.templateName ? 'template' : 'text',
       text: input.text,
       status: 'pending',
       providerMessageId: null,
@@ -351,6 +420,7 @@ export class FakeWhatsappRepository implements WhatsappRepositoryPort {
       errorMessage: null,
       replyToWamid: null,
       mediaMeta: null,
+      templateName: input.templateName ?? null,
       timestamp: input.timestamp,
       createdAt: new Date(),
     };
@@ -450,7 +520,12 @@ export class FakeWhatsappRepository implements WhatsappRepositoryPort {
     errorCode: string | null;
     errorMessage: string | null;
     timestamp: Date;
-  }): Promise<{ matched: boolean; updated: boolean }> {
+  }): Promise<{
+    matched: boolean;
+    updated: boolean;
+    conversationId?: string;
+    messageId?: string;
+  }> {
     const msg = this.messages.find(
       (m) =>
         (input.wamid && m.wamid === input.wamid) ||
@@ -483,6 +558,7 @@ export class FakeWhatsappRepository implements WhatsappRepositoryPort {
 
     const nextStatus = nextMonotonicStatus(msg.status, input.status);
     if (nextStatus === msg.status) return { matched: true, updated: false };
+    const ids = { conversationId: msg.conversationId, messageId: msg.id };
 
     msg.status = nextStatus;
     if (nextStatus === 'failed') {
@@ -501,6 +577,6 @@ export class FakeWhatsappRepository implements WhatsappRepositoryPort {
       conv.lastMessageStatus = nextStatus;
     }
 
-    return { matched: true, updated: true };
+    return { matched: true, updated: true, ...ids };
   }
 }

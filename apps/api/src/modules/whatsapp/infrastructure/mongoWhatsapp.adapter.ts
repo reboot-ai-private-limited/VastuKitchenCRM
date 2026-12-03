@@ -50,6 +50,7 @@ function toConversation(
     lastMessageStatus: doc.lastMessageStatus ?? null,
     lastMessageAt: doc.lastMessageAt ?? null,
     lastInboundAt: doc.lastInboundAt ?? null,
+    status: doc.status ?? 'OPEN',
     createdAt: doc.createdAt,
     updatedAt: doc.updatedAt,
   };
@@ -73,6 +74,7 @@ function toMessage(doc: WhatsappMessageDoc & { _id: Types.ObjectId }): WhatsappM
     errorMessage: doc.errorMessage ?? null,
     replyToWamid: doc.replyToWamid ?? null,
     mediaMeta: doc.mediaMeta ?? null,
+    templateName: doc.templateName ?? null,
     timestamp: doc.timestamp,
     createdAt: doc.createdAt,
   };
@@ -157,7 +159,7 @@ export class MongoWhatsappRepository implements WhatsappRepositoryPort {
     const current = await WhatsappConversationModel.findById(id).lean();
     if (!current) return;
 
-    const update: Record<string, unknown> = {};
+    const update: Record<string, unknown> = { status: 'OPEN' };
     if (input.customerName && input.customerName.trim()) {
       update['customerName'] = input.customerName.trim();
     }
@@ -206,8 +208,11 @@ export class MongoWhatsappRepository implements WhatsappRepositoryPort {
     pageSize: number;
     search?: string | undefined;
     allowedCustomerAddresses?: string[] | undefined;
+    status?: 'OPEN' | 'RESOLVED' | 'ALL' | undefined;
   }): Promise<{ items: WhatsappConversation[]; total: number }> {
     const filter: Record<string, unknown> = {};
+    if (input.status === 'OPEN') filter['status'] = { $ne: 'RESOLVED' };
+    if (input.status === 'RESOLVED') filter['status'] = 'RESOLVED';
     if (input.allowedCustomerAddresses !== undefined) {
       if (input.allowedCustomerAddresses.length === 0) {
         return { items: [], total: 0 };
@@ -237,6 +242,31 @@ export class MongoWhatsappRepository implements WhatsappRepositoryPort {
     ]);
 
     return { items: docs.map(toConversation), total };
+  }
+
+  async findConversationByAddress(input: {
+    businessPhoneNumberId: string;
+    customerAddress: string;
+  }): Promise<WhatsappConversation | null> {
+    const doc = await WhatsappConversationModel.findOne({
+      businessPhoneNumberId: input.businessPhoneNumberId,
+      customerAddress: input.customerAddress,
+    }).lean();
+    return doc ? toConversation(doc) : null;
+  }
+
+  async setConversationStatus(
+    conversationId: string,
+    status: 'OPEN' | 'RESOLVED',
+  ): Promise<void> {
+    if (!Types.ObjectId.isValid(conversationId)) return;
+    await WhatsappConversationModel.updateOne({ _id: conversationId }, { $set: { status } });
+  }
+
+  async findMessageById(messageId: string): Promise<WhatsappMessage | null> {
+    if (!Types.ObjectId.isValid(messageId)) return null;
+    const doc = await WhatsappMessageModel.findById(messageId).lean();
+    return doc ? toMessage(doc) : null;
   }
 
   async listMessages(input: {
@@ -404,8 +434,9 @@ export class MongoWhatsappRepository implements WhatsappRepositoryPort {
         conversationId: conversationObjectId,
         businessPhoneNumberId: input.businessPhoneNumberId,
         direction: 'OUTBOUND',
-        type: 'text',
+        type: input.templateName ? 'template' : 'text',
         text: input.text,
+        templateName: input.templateName ?? null,
         status: 'pending',
         providerMessageId: null,
         wamid: null,
@@ -569,7 +600,12 @@ export class MongoWhatsappRepository implements WhatsappRepositoryPort {
     errorCode: string | null;
     errorMessage: string | null;
     timestamp: Date;
-  }): Promise<{ matched: boolean; updated: boolean }> {
+  }): Promise<{
+    matched: boolean;
+    updated: boolean;
+    conversationId?: string;
+    messageId?: string;
+  }> {
     const orClauses: Array<Record<string, string>> = [];
     if (input.wamid) orClauses.push({ wamid: input.wamid });
     if (input.providerMessageId) orClauses.push({ providerMessageId: input.providerMessageId });
@@ -637,6 +673,11 @@ export class MongoWhatsappRepository implements WhatsappRepositoryPort {
       );
     }
 
-    return { matched: true, updated: true };
+    return {
+      matched: true,
+      updated: true,
+      conversationId: msg.conversationId.toString(),
+      messageId: msg._id.toString(),
+    };
   }
 }

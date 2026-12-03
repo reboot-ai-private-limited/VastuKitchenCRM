@@ -19,6 +19,7 @@ export interface WhatsappConversationDoc {
   lastMessageStatus: WhatsappDeliveryStatus | null;
   lastMessageAt: Date | null;
   lastInboundAt: Date | null;
+  status?: 'OPEN' | 'RESOLVED';
   createdAt: Date;
   updatedAt: Date;
 }
@@ -35,6 +36,7 @@ const conversationSchema = new Schema<WhatsappConversationDoc>(
     lastMessageStatus: { type: String, enum: WHATSAPP_DELIVERY_STATUSES, default: null },
     lastMessageAt: { type: Date, default: null },
     lastInboundAt: { type: Date, default: null },
+    status: { type: String, enum: ['OPEN', 'RESOLVED'], default: 'OPEN' },
   },
   { timestamps: true, collection: 'whatsapp_conversations' },
 );
@@ -67,6 +69,7 @@ export interface WhatsappMessageDoc {
     mimeType: string | null;
     filename: string | null;
   } | null;
+  templateName?: string | null;
   timestamp: Date;
   createdAt: Date;
 }
@@ -99,6 +102,7 @@ const messageSchema = new Schema<WhatsappMessageDoc>(
       ),
       default: null,
     },
+    templateName: { type: String, default: null },
     timestamp: { type: Date, required: true },
   },
   { timestamps: { createdAt: true, updatedAt: false }, collection: 'whatsapp_messages' },

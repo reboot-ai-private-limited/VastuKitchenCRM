@@ -14,6 +14,7 @@ export const WHATSAPP_MESSAGE_TYPES = [
   'sticker',
   'location',
   'contacts',
+  'template',
   'unknown',
 ] as const;
 export const whatsappMessageTypeSchema = z.enum(WHATSAPP_MESSAGE_TYPES);
@@ -47,6 +48,11 @@ export const whatsappMessageSchema = z.object({
   clientRequestId: z.string().nullable(),
   errorCode: z.string().nullable(),
   errorMessage: z.string().nullable(),
+  /** True when the customer's file can be fetched from `/api/whatsapp/messages/:id/media`. */
+  mediaAvailable: z.boolean().default(false),
+  mediaMimeType: z.string().nullable().default(null),
+  mediaFilename: z.string().nullable().default(null),
+  templateName: z.string().nullable().default(null),
   timestamp: z.string(),
   createdAt: z.string(),
 });
@@ -66,6 +72,7 @@ export const whatsappConversationSchema = z.object({
   lastInboundAt: z.string().nullable(),
   replyEligible: z.boolean(),
   replyWindowExpiresAt: z.string().nullable(),
+  status: z.enum(['OPEN', 'RESOLVED']).default('OPEN'),
   unreadCount: z.number().int().min(0),
   contactMatchStatus: whatsappContactMatchStatusSchema,
   leadId: z.string().nullable(),
@@ -78,6 +85,7 @@ export const listWhatsappConversationsQuerySchema = z.object({
   page: z.coerce.number().int().min(1).default(1),
   pageSize: z.coerce.number().int().min(1).max(100).default(30),
   search: z.string().trim().max(120).optional(),
+  status: z.enum(['OPEN', 'RESOLVED', 'ALL']).default('ALL'),
 });
 export type ListWhatsappConversationsQueryDto = z.infer<
   typeof listWhatsappConversationsQuerySchema
@@ -124,3 +132,82 @@ export type SendWhatsappMessageResultDto = z.infer<typeof sendWhatsappMessageRes
 
 export const whatsappConversationPageSchema = paginatedSchema(whatsappConversationSchema);
 export const whatsappMessagePageSchema = paginatedSchema(whatsappMessageSchema);
+
+export const whatsappTemplateVariableSchema = z.object({
+  /** Slot id, e.g. `body.1`, `header.1`, `button.0.1`. */
+  id: z.string(),
+  component: z.string(),
+  token: z.string(),
+});
+
+export const whatsappTemplateSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  language: z.string(),
+  category: z.string(),
+  status: z.string(),
+  bodyText: z.string().nullable(),
+  variables: z.array(whatsappTemplateVariableSchema),
+  /** `null` when the template header is not an image, video or document. */
+  headerMedia: z
+    .object({
+      format: z.enum(['IMAGE', 'VIDEO', 'DOCUMENT']),
+      hasStoredFile: z.boolean(),
+    })
+    .nullable(),
+});
+export type WhatsappTemplateDto = z.infer<typeof whatsappTemplateSchema>;
+export const whatsappTemplateListSchema = z.array(whatsappTemplateSchema);
+
+export const sendWhatsappTemplateBodySchema = z.object({
+  templateId: z.string().trim().min(1),
+  variables: z.record(z.string(), z.string().max(1024)).default({}),
+  /** Public https link; required only for a media-header template with no stored file. */
+  headerMediaLink: z
+    .string()
+    .trim()
+    .url()
+    .max(2048)
+    .refine((v) => v.startsWith('https://'), 'Link must start with https://')
+    .optional(),
+  clientRequestId: z.string().trim().min(8).max(128),
+});
+export type SendWhatsappTemplateBodyDto = z.infer<typeof sendWhatsappTemplateBodySchema>;
+
+export const startWhatsappConversationBodySchema = sendWhatsappTemplateBodySchema.extend({
+  /** Any phone number; normalised to E.164 on the server. */
+  phone: z.string().trim().min(6).max(20),
+  name: z.string().trim().max(120).optional(),
+});
+export type StartWhatsappConversationBodyDto = z.infer<typeof startWhatsappConversationBodySchema>;
+
+export const startWhatsappConversationResultSchema = sendWhatsappMessageResultSchema.extend({
+  conversation: whatsappConversationSchema,
+});
+export type StartWhatsappConversationResultDto = z.infer<
+  typeof startWhatsappConversationResultSchema
+>;
+
+export const resolveWhatsappConversationBodySchema = z.object({ resolved: z.boolean() });
+export type ResolveWhatsappConversationBodyDto = z.infer<
+  typeof resolveWhatsappConversationBodySchema
+>;
+
+export const findWhatsappConversationByPhoneQuerySchema = z.object({
+  phone: z.string().trim().min(6).max(20),
+});
+
+export const whatsappStreamTicketSchema = z.object({ ticket: z.string() });
+
+export const WHATSAPP_STREAM_EVENT_TYPES = [
+  'conversation.updated',
+  'message.created',
+  'message.status',
+  'read.updated',
+] as const;
+export const whatsappStreamEventSchema = z.object({
+  type: z.enum(WHATSAPP_STREAM_EVENT_TYPES),
+  conversationId: z.string(),
+  messageId: z.string().optional(),
+});
+export type WhatsappStreamEventDto = z.infer<typeof whatsappStreamEventSchema>;

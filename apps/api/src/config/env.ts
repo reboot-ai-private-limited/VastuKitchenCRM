@@ -84,6 +84,11 @@ const schema = z.object({
     .enum(['true', 'false'])
     .default('true')
     .transform((value) => value === 'true'),
+  /** Live inbox push (SSE). Set false to fall back to polling. */
+  WHATSAPP_STREAM_ENABLED: z
+    .enum(['true', 'false'])
+    .default('true')
+    .transform((value) => value === 'true'),
   /** Demo only: every code is 123456. Refused in production. */
   OTP_DEV_MODE: z
     .enum(['true', 'false'])

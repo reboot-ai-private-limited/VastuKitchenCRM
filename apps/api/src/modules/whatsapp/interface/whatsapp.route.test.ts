@@ -1,9 +1,11 @@
 import { readFileSync } from 'node:fs';
 import type { AddressInfo } from 'node:net';
+import { Readable } from 'node:stream';
 import express from 'express';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { errorHandler } from '@/shared/http/error-handler.js';
 import { signAccessToken } from '@/shared/http/jwt.util.js';
+import { WaAgentError } from '@/shared/whatsapp/waAgentClient.js';
 import { signWaAgentWebhook } from '@/shared/whatsapp/waAgentWebhook.js';
 import { WhatsappAccess } from '../application/services/whatsappAccess.js';
 import {
@@ -11,6 +13,18 @@ import {
   FakeWhatsappMessenger,
   FakeWhatsappRepository,
 } from '../application/testing/fakes.js';
+import { StreamTicketStore } from '../application/services/streamTickets.js';
+import { WhatsappEventBus } from '../application/services/whatsappEvents.js';
+import { GetWhatsappMediaUseCase } from '../application/usecases/whatsapp.media.usecase.js';
+import {
+  FindWhatsappConversationByPhoneUseCase,
+  ResolveWhatsappConversationUseCase,
+} from '../application/usecases/whatsapp.ops.usecases.js';
+import {
+  ListWhatsappTemplatesUseCase,
+  SendWhatsappTemplateUseCase,
+  StartWhatsappConversationUseCase,
+} from '../application/usecases/whatsapp.templates.usecases.js';
 import {
   HandleWhatsappWebhookUseCase,
   ListWhatsappConversationsUseCase,
@@ -19,12 +33,19 @@ import {
   SendWhatsappMessageUseCase,
 } from '../application/usecases/whatsapp.usecases.js';
 import {
+  makeFindByPhoneController,
+  makeListTemplatesController,
+  makeMediaController,
+  makeResolveController,
+  makeSendTemplateController,
+  makeStartConversationController,
   makeListConversationsController,
   makeListMessagesController,
   makeMarkReadController,
   makeSendMessageController,
   makeWebhookController,
 } from './whatsapp.controller.js';
+import { makeStreamController, makeStreamTicketController } from './whatsapp.stream.controller.js';
 import { buildWhatsappRouter } from './whatsapp.route.js';
 
 const WEBHOOK_SECRET = 'whsec_route_test_secret_999';
@@ -47,6 +68,8 @@ let contacts: FakeCrmContacts;
 let messenger: FakeWhatsappMessenger;
 let pilotAdminOnly = false;
 let outboundEnabled = true;
+let streamEnabled = true;
+const bus = new WhatsappEventBus();
 
 beforeAll(async () => {
   repo = new FakeWhatsappRepository();
@@ -62,10 +85,24 @@ beforeAll(async () => {
   });
 
   const access = new WhatsappAccess(repo, contacts);
-  const handleWebhook = new HandleWhatsappWebhookUseCase(repo);
+  const tickets = new StreamTicketStore();
+  const nowFn = () => new Date('2026-10-26T10:30:00.000Z');
+  messenger.templates = [
+    {
+      id: 'tpl_greet',
+      name: 'greeting',
+      language: 'en',
+      category: 'UTILITY',
+      status: 'APPROVED',
+      bodyText: 'Hi {{1}}',
+      variables: [{ id: 'body.1', component: 'body', token: '1' }],
+      headerMedia: null,
+    },
+  ];
+  const handleWebhook = new HandleWhatsappWebhookUseCase(repo, bus);
   const listConversations = new ListWhatsappConversationsUseCase(repo, access);
   const listMessages = new ListWhatsappMessagesUseCase(repo, access);
-  const markRead = new MarkWhatsappReadUseCase(repo, access);
+  const markRead = new MarkWhatsappReadUseCase(repo, access, bus);
   const sendMessage = new SendWhatsappMessageUseCase(
     repo,
     access,
@@ -91,6 +128,34 @@ beforeAll(async () => {
       listMessages: makeListMessagesController(listMessages),
       markRead: makeMarkReadController(markRead),
       sendMessage: makeSendMessageController(sendMessage),
+      listTemplates: makeListTemplatesController(new ListWhatsappTemplatesUseCase(messenger)),
+      sendTemplate: makeSendTemplateController(
+        new SendWhatsappTemplateUseCase(repo, access, messenger, () => outboundEnabled, nowFn, bus),
+      ),
+      startConversation: makeStartConversationController(
+        new StartWhatsappConversationUseCase(
+          repo,
+          access,
+          messenger,
+          '1381511211718233',
+          () => outboundEnabled,
+          nowFn,
+          bus,
+        ),
+      ),
+      resolve: makeResolveController(new ResolveWhatsappConversationUseCase(repo, access, bus)),
+      findByPhone: makeFindByPhoneController(
+        new FindWhatsappConversationByPhoneUseCase(repo, access, '1381511211718233'),
+      ),
+      media: makeMediaController(new GetWhatsappMediaUseCase(repo, access, messenger)),
+      streamTicket: makeStreamTicketController(tickets, () => streamEnabled),
+      stream: makeStreamController({
+        tickets,
+        bus,
+        access,
+        isEnabled: () => streamEnabled,
+        isPilotAdminOnly: () => pilotAdminOnly,
+      }),
       isPilotAdminOnly: () => pilotAdminOnly,
     }),
   );
@@ -377,5 +442,200 @@ describe('WhatsApp inbox routes (Steps 2 & 3)', () => {
     ).toBe(200);
     expect(repo.messages.length).toBe(msgCountBefore + 1);
     outboundEnabled = true;
+  });
+});
+
+describe('WhatsApp templates, media and live stream routes', () => {
+  const admin = () => ({
+    Authorization: `Bearer ${signAccessToken(ADMIN_ID, 'ADMIN')}`,
+    'content-type': 'application/json',
+  });
+  const salesA = () => ({
+    Authorization: `Bearer ${signAccessToken(SALES_A_ID, 'SALES')}`,
+    'content-type': 'application/json',
+  });
+  const salesB = () => ({
+    Authorization: `Bearer ${signAccessToken(SALES_B_ID, 'SALES')}`,
+    'content-type': 'application/json',
+  });
+  const hr = () => ({ Authorization: `Bearer ${signAccessToken(HR_ID, 'HR')}` });
+
+  it('lists approved templates for staff, 401 anonymous, 403 for a role without WhatsApp', async () => {
+    expect((await fetch(`${base}/templates`)).status).toBe(401);
+    expect((await fetch(`${base}/templates`, { headers: hr() })).status).toBe(403);
+    const res = await fetch(`${base}/templates`, { headers: salesA() });
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { data: Array<{ id: string }> };
+    expect(body.data.map((t) => t.id)).toEqual(['tpl_greet']);
+  });
+
+  it('admin starts a chat with any number; the template shows in the thread', async () => {
+    const res = await fetch(`${base}/conversations`, {
+      method: 'POST',
+      headers: admin(),
+      body: JSON.stringify({
+        phone: '+14155550199',
+        templateId: 'tpl_greet',
+        variables: { 'body.1': 'Sam' },
+        clientRequestId: 'route-start-0001',
+      }),
+    });
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as {
+      data: { outcome: string; conversation: { id: string; customerPhone: string } };
+    };
+    expect(body.data.outcome).toBe('accepted');
+    expect(body.data.conversation.customerPhone).toBe('+14155550199');
+
+    const msgs = (await (
+      await fetch(`${base}/conversations/${body.data.conversation.id}/messages`, {
+        headers: admin(),
+      })
+    ).json()) as { data: { items: Array<{ type: string; text: string; templateName: string }> } };
+    expect(msgs.data.items[0]).toMatchObject({
+      type: 'template',
+      text: 'Hi Sam',
+      templateName: 'greeting',
+    });
+  });
+
+  it('validates the body and refuses a salesperson who does not own the lead', async () => {
+    const bad = await fetch(`${base}/conversations`, {
+      method: 'POST',
+      headers: admin(),
+      body: JSON.stringify({ phone: '+14155550199' }),
+    });
+    expect(bad.status).toBe(400);
+
+    const forbidden = await fetch(`${base}/conversations`, {
+      method: 'POST',
+      headers: salesB(),
+      body: JSON.stringify({
+        phone: '9876543210',
+        templateId: 'tpl_greet',
+        variables: { 'body.1': 'Sam' },
+        clientRequestId: 'route-start-0002',
+      }),
+    });
+    expect(forbidden.status).toBe(404);
+  });
+
+  it('serves media only to authorised staff and maps a gone file to 410', async () => {
+    const msg = repo.messages.find((m) => m.mediaMeta);
+    expect(msg).toBeTruthy();
+    const id = msg?.id ?? '';
+    messenger.nextMedia = async () => ({
+      stream: Readable.from([Buffer.from('PNGDATA')]),
+      contentType: 'image/png',
+      contentLength: 7,
+      filename: null,
+    });
+    const ok = await fetch(`${base}/messages/${id}/media`, { headers: salesA() });
+    expect(ok.status).toBe(200);
+    expect(ok.headers.get('content-type')).toBe('image/png');
+    expect(ok.headers.get('content-disposition')).toBe('inline');
+    expect(ok.headers.get('x-content-type-options')).toBe('nosniff');
+    expect(await ok.text()).toBe('PNGDATA');
+
+    expect((await fetch(`${base}/messages/${id}/media`, { headers: salesB() })).status).toBe(404);
+    expect((await fetch(`${base}/messages/${id}/media`)).status).toBe(401);
+
+    messenger.nextMedia = async () => {
+      throw new WaAgentError({
+        statusCode: 410,
+        code: 'NOT_FOUND',
+        message: 'gone',
+        waCode: 'MEDIA_GONE',
+        uncertain: false,
+      });
+    };
+    expect((await fetch(`${base}/messages/${id}/media`, { headers: salesA() })).status).toBe(410);
+  });
+
+  it('resolves a conversation, filters by status, and looks one up by phone', async () => {
+    const list = (await (
+      await fetch(`${base}/conversations?status=OPEN`, { headers: salesA() })
+    ).json()) as { data: { items: Array<{ id: string }> } };
+    const convId = list.data.items[0]?.id ?? '';
+
+    const resolved = await fetch(`${base}/conversations/${convId}/resolve`, {
+      method: 'POST',
+      headers: salesA(),
+      body: JSON.stringify({ resolved: true }),
+    });
+    expect(resolved.status).toBe(200);
+    const open = (await (
+      await fetch(`${base}/conversations?status=OPEN`, { headers: salesA() })
+    ).json()) as { data: { total: number } };
+    expect(open.data.total).toBe(0);
+    const done = (await (
+      await fetch(`${base}/conversations?status=RESOLVED`, { headers: salesA() })
+    ).json()) as { data: { items: Array<{ id: string; status: string }> } };
+    expect(done.data.items[0]).toMatchObject({ id: convId, status: 'RESOLVED' });
+
+    const found = (await (
+      await fetch(`${base}/conversations/by-phone?phone=9876543210`, { headers: salesA() })
+    ).json()) as { data: { id: string } | null };
+    expect(found.data?.id).toBe(convId);
+    const hidden = (await (
+      await fetch(`${base}/conversations/by-phone?phone=9876543210`, { headers: salesB() })
+    ).json()) as { data: unknown };
+    expect(hidden.data).toBeNull();
+
+    expect(
+      (
+        await fetch(`${base}/conversations/${convId}/resolve`, {
+          method: 'POST',
+          headers: salesB(),
+          body: JSON.stringify({ resolved: false }),
+        })
+      ).status,
+    ).toBe(404);
+  });
+
+  it('streams live events to the right user only, using a single-use ticket', async () => {
+    const getTicket = async (headers: Record<string, string>) =>
+      ((await (await fetch(`${base}/stream-ticket`, { method: 'POST', headers })).json()) as {
+        data: { ticket: string };
+      }).data.ticket;
+
+    expect((await fetch(`${base}/stream`)).status).toBe(401);
+    expect((await fetch(`${base}/stream?ticket=bogus`)).status).toBe(401);
+
+    const ticketA = await getTicket(salesA());
+    const ctrl = new AbortController();
+    const res = await fetch(`${base}/stream?ticket=${ticketA}`, { signal: ctrl.signal });
+    expect(res.status).toBe(200);
+    expect(res.headers.get('content-type')).toContain('text/event-stream');
+    // The ticket is spent.
+    expect((await fetch(`${base}/stream?ticket=${ticketA}`)).status).toBe(401);
+
+    const convA = [...repo.conversations.values()].find((c) => c.customerAddress === '+919876543210');
+    const convOther = [...repo.conversations.values()].find((c) => c.customerAddress === '+14155550199');
+    bus.publish({ type: 'conversation.updated', conversationId: convOther?.id ?? 'x' });
+    bus.publish({ type: 'message.created', conversationId: convA?.id ?? 'x', messageId: 'm1' });
+
+    const reader = res.body!.getReader();
+    const decoder = new TextDecoder();
+    let text = '';
+    const deadline = Date.now() + 3000;
+    while (Date.now() < deadline && !text.includes('message.created')) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      text += decoder.decode(value);
+    }
+    ctrl.abort();
+    expect(text).toContain('event: message.created');
+    expect(text).toContain(convA?.id ?? 'missing');
+    // The unrelated admin-only conversation was never forwarded to the salesperson.
+    expect(text).not.toContain(convOther?.id ?? 'missing');
+  });
+
+  it('turns the stream off with the kill switch', async () => {
+    streamEnabled = false;
+    const t = await fetch(`${base}/stream-ticket`, { method: 'POST', headers: salesA() });
+    expect(t.status).toBe(503);
+    expect((await fetch(`${base}/stream?ticket=x`)).status).toBe(503);
+    streamEnabled = true;
   });
 });

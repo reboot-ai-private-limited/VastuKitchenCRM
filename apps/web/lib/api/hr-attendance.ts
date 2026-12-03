@@ -32,7 +32,10 @@ export function useSaveHoliday(id: string | null) {
   const invalidate = useInvalidateCalendars();
   return useMutation({
     mutationFn: (body: SaveHolidayBodyDto) =>
-      api<HolidayDto>(id ? `/hr/holidays/${id}` : '/hr/holidays', { method: id ? 'PUT' : 'POST', body }),
+      api<HolidayDto>(id ? `/hr/holidays/${id}` : '/hr/holidays', {
+        method: id ? 'PUT' : 'POST',
+        body,
+      }),
     onSuccess: invalidate,
   });
 }
@@ -54,14 +57,16 @@ export const useLedgerMonth = (month: string) =>
 export const useMyOvertime = (userId: string, month: string, enabled = true) =>
   useQuery({
     queryKey: ['hr', 'overtime', userId, month],
-    queryFn: ({ signal }) => api<OvertimeMonthDto>(`/hr/employees/${userId}/overtime`, { query: { month }, signal }),
+    queryFn: ({ signal }) =>
+      api<OvertimeMonthDto>(`/hr/employees/${userId}/overtime`, { query: { month }, signal }),
     enabled: enabled && !!userId,
   });
 
 export const usePersonLedger = (userId: string, month: string, enabled = true) =>
   useQuery({
     queryKey: ['hr', 'ledger', userId, month],
-    queryFn: ({ signal }) => api<DayLedgerDto>(`/hr/employees/${userId}/day-ledger`, { query: { month }, signal }),
+    queryFn: ({ signal }) =>
+      api<DayLedgerDto>(`/hr/employees/${userId}/day-ledger`, { query: { month }, signal }),
     enabled: enabled && !!userId,
   });
 
@@ -70,13 +75,15 @@ const REGS = ['hr', 'regularizations'] as const;
 export const useRegularizations = (view: 'mine' | 'inbox', status?: RegularizationDto['status']) =>
   useQuery({
     queryKey: [...REGS, view, status ?? 'all'],
-    queryFn: ({ signal }) => api<RegularizationDto[]>('/hr/regularizations', { query: { view, status }, signal }),
+    queryFn: ({ signal }) =>
+      api<RegularizationDto[]>('/hr/regularizations', { query: { view, status }, signal }),
   });
 
 export function useRequestRegularization() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (body: RequestRegularizationBodyDto) => api<RegularizationDto>('/hr/regularizations', { method: 'POST', body }),
+    mutationFn: (body: RequestRegularizationBodyDto) =>
+      api<RegularizationDto>('/hr/regularizations', { method: 'POST', body }),
     onSuccess: () => qc.invalidateQueries({ queryKey: REGS }),
   });
 }
@@ -93,7 +100,8 @@ export function useDecideRegularization() {
 export function useCancelRegularization() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (id: string) => api<RegularizationDto>(`/hr/regularizations/${id}/cancel`, { method: 'POST' }),
+    mutationFn: (id: string) =>
+      api<RegularizationDto>(`/hr/regularizations/${id}/cancel`, { method: 'POST' }),
     onSuccess: () => qc.invalidateQueries({ queryKey: REGS }),
   });
 }

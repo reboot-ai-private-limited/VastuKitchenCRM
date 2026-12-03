@@ -149,6 +149,7 @@ describe('settings sections', () => {
   it('opens the named section, or the first', () => {
     expect(settingsSection('overtime')).toBe('overtime');
     expect(settingsSection('designations')).toBe('designations');
+    expect(settingsSection('roles')).toBe('roles');
     expect(settingsSection('nope')).toBe('salary');
     expect(settingsSection(null)).toBe('salary');
   });

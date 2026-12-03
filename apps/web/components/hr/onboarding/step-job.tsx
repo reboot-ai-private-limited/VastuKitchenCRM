@@ -151,7 +151,7 @@ function JobForm({
           </Select>
         </Field>
         <div className="space-y-1">
-          <p className="text-xs font-medium">App access</p>
+          <p className="text-xs font-medium">Works as</p>
           {role && !changingAccess ? (
             <p className="flex h-9 items-center gap-2 text-sm">
               <span className="font-medium">{ROLE_LABEL[role]}</span>
@@ -165,7 +165,7 @@ function JobForm({
                 className="h-auto p-0"
                 onClick={() => setChangingAccess(true)}
               >
-                Change
+                Special access
               </Button>
             </p>
           ) : (

@@ -29,7 +29,7 @@ export function makeListDesignationsController(useCase: ListDesignationsUseCase)
 
 export function makeCreateDesignationController(useCase: CreateDesignationUseCase): RequestHandler {
   return asyncHandler(async (req, res) => {
-    sendSuccess(req, res, await useCase.execute(req.body.name, req.body.role ?? null, actorOf(req)), 'Designation created.', 201);
+    sendSuccess(req, res, await useCase.execute(req.body.name, req.body.role, actorOf(req)), 'Designation created.', 201);
   });
 }
 

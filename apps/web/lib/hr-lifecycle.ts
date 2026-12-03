@@ -13,9 +13,15 @@ export const EVENT_LABEL: Record<LifecycleEventDto['type'], string> = {
 };
 
 /** Notice of N days from a resignation ends N − 1 days later (the resignation day counts). */
-export const suggestedLastDay = (resignedOn: string, noticeDays: number): string => addDays(resignedOn, Math.max(0, noticeDays - 1));
+export const suggestedLastDay = (resignedOn: string, noticeDays: number): string =>
+  addDays(resignedOn, Math.max(0, noticeDays - 1));
 
-const when = (d: number) => (d === 0 ? 'today' : d > 0 ? `in ${d} day${d === 1 ? '' : 's'}` : `${-d} day${d === -1 ? '' : 's'} ago`);
+const when = (d: number) =>
+  d === 0
+    ? 'today'
+    : d > 0
+      ? `in ${d} day${d === 1 ? '' : 's'}`
+      : `${-d} day${d === -1 ? '' : 's'} ago`;
 
 /** "Probation ends in 10 days", "Settlement due: left 2 days ago". */
 export function alertText(a: Pick<LifecycleAlertDto, 'kind' | 'daysLeft'>): string {
@@ -25,7 +31,9 @@ export function alertText(a: Pick<LifecycleAlertDto, 'kind' | 'daysLeft'>): stri
     case 'PROBATION_OVERDUE':
       return `Probation ended ${when(a.daysLeft)}: confirm or extend`;
     case 'CONTRACT_ENDING':
-      return a.daysLeft < 0 ? `Contract ended ${when(a.daysLeft)}` : `Contract ends ${when(a.daysLeft)}`;
+      return a.daysLeft < 0
+        ? `Contract ended ${when(a.daysLeft)}`
+        : `Contract ends ${when(a.daysLeft)}`;
     case 'LEAVING':
       return `Leaving ${when(a.daysLeft)}`;
     case 'SETTLEMENT_DUE':

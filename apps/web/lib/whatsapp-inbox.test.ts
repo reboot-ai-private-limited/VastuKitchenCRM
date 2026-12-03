@@ -3,7 +3,9 @@ import { describe, expect, it } from 'vitest';
 import { formatMessagePreview } from '@/components/whatsapp/message-bubble';
 import { mergeWhatsappMessages } from './api/whatsapp';
 
-function makeMsg(overrides: Partial<WhatsappMessageDto> & { id: string; timestamp: string }): WhatsappMessageDto {
+function makeMsg(
+  overrides: Partial<WhatsappMessageDto> & { id: string; timestamp: string },
+): WhatsappMessageDto {
   return {
     conversationId: 'c1',
     direction: 'INBOUND',
@@ -25,10 +27,20 @@ describe('WhatsApp inbox web helpers (Step 5)', () => {
   it('merges older pages and live polls chronologically with no gaps or duplicates and freshest status', () => {
     const older = [
       makeMsg({ id: 'm1', timestamp: '2026-10-26T10:00:00.000Z', text: 'oldest' }),
-      makeMsg({ id: 'm2', timestamp: '2026-10-26T10:01:00.000Z', status: 'sent', direction: 'OUTBOUND' }),
+      makeMsg({
+        id: 'm2',
+        timestamp: '2026-10-26T10:01:00.000Z',
+        status: 'sent',
+        direction: 'OUTBOUND',
+      }),
     ];
     const latest = [
-      makeMsg({ id: 'm2', timestamp: '2026-10-26T10:01:00.000Z', status: 'read', direction: 'OUTBOUND' }),
+      makeMsg({
+        id: 'm2',
+        timestamp: '2026-10-26T10:01:00.000Z',
+        status: 'read',
+        direction: 'OUTBOUND',
+      }),
       makeMsg({ id: 'm3', timestamp: '2026-10-26T10:02:00.000Z', text: 'newest' }),
     ];
 

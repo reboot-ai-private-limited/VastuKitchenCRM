@@ -65,7 +65,8 @@ describe('the access a designation carries', () => {
     await expect(new CreateDesignationUseCase(designations, users).execute('Hr person', 'HR', HR)).rejects.toMatchObject({ statusCode: 403 });
     // No caller, no access to hand out.
     await expect(new CreateDesignationUseCase(designations, users).execute('Nobody', 'SALES')).rejects.toMatchObject({ statusCode: 403 });
-    await expect(new CreateDesignationUseCase(designations, users).execute('Plain')).resolves.toMatchObject({ role: null });
+    // A designation must say what its people work as.
+    await expect(new CreateDesignationUseCase(designations, users).execute('Plain', null, HR)).rejects.toMatchObject({ statusCode: 400 });
   });
 
   it('changing it leaves the people already in it alone', async () => {

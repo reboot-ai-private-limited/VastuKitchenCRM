@@ -9,7 +9,10 @@ export const KIND_LABEL: Record<SalaryComponentDto['kind'], string> = {
   EMPLOYER_CONTRIBUTION: 'Employer contribution',
 };
 
-export const HANDLER_LABEL: Record<Extract<ComponentCalcDto, { type: 'STATUTORY' }>['handler'], string> = {
+export const HANDLER_LABEL: Record<
+  Extract<ComponentCalcDto, { type: 'STATUTORY' }>['handler'],
+  string
+> = {
   EPF: 'EPF (employee)',
   EPF_EMPLOYER: 'EPF (employer)',
   ESI: 'ESI (employee)',
@@ -46,7 +49,8 @@ export function describeCalc(calc: ComponentCalcDto, all: SalaryComponentDto[] =
       return 'The rest of the CTC';
     case 'STATUTORY':
       if (calc.handler === 'PTAX') return 'From the professional tax slabs in HR settings';
-      if (calc.handler === 'LWF' || calc.handler === 'LWF_EMPLOYER') return `${HANDLER_LABEL[calc.handler]}: by work state, in its months`;
+      if (calc.handler === 'LWF' || calc.handler === 'LWF_EMPLOYER')
+        return `${HANDLER_LABEL[calc.handler]}: by work state, in its months`;
       if (calc.handler === 'ESI' || calc.handler === 'ESI_EMPLOYER')
         return `${HANDLER_LABEL[calc.handler]} on gross, while within the ESI ceiling`;
       return `${HANDLER_LABEL[calc.handler]} on ${calc.base?.length ? named(calc.base, all) : 'wages (Basic + DA)'}`;
@@ -69,7 +73,10 @@ export function codeFromName(name: string, taken: string[]): string {
 }
 
 /** Names a component can be a share of: CTC and every other component. */
-export const shareTargets = (all: SalaryComponentDto[], self: string | null): Array<{ code: string; name: string }> => [
+export const shareTargets = (
+  all: SalaryComponentDto[],
+  self: string | null,
+): Array<{ code: string; name: string }> => [
   { code: 'CTC', name: 'CTC' },
   ...all.filter((c) => c.code !== self).map((c) => ({ code: c.code, name: c.name })),
 ];
@@ -83,17 +90,32 @@ export function dependents(code: string, all: SalaryComponentDto[]): string[] {
     if (calc.type === 'FORMULA') return new RegExp(`\\b${code}\\b`).test(calc.expr);
     return false;
   };
-  return all.filter((c) => c.code !== code && (refers(c) || (c.condition ? new RegExp(`\\b${code}\\b`).test(c.condition) : false))).map((c) => c.name);
+  return all
+    .filter(
+      (c) =>
+        c.code !== code &&
+        (refers(c) || (c.condition ? new RegExp(`\\b${code}\\b`).test(c.condition) : false)),
+    )
+    .map((c) => c.name);
 }
 
 /** "₹3,00,000" typed with commas or a trailing "L" → rupees; null when it is not a number. */
 export function parseCtc(text: string): number | null {
-  const t = text.trim().replace(/[₹,\s]/g, '').toUpperCase();
+  const t = text
+    .trim()
+    .replace(/[₹,\s]/g, '')
+    .toUpperCase();
   if (t === '') return null;
   const m = /^(\d+(?:\.\d+)?)(L|LAKH|LAKHS|CR|K)?$/.exec(t);
   if (!m) return null;
   const n = Number(m[1]);
-  const mult = m[2]?.startsWith('L') ? 1_00_000 : m[2] === 'CR' ? 1_00_00_000 : m[2] === 'K' ? 1000 : 1;
+  const mult = m[2]?.startsWith('L')
+    ? 1_00_000
+    : m[2] === 'CR'
+      ? 1_00_00_000
+      : m[2] === 'K'
+        ? 1000
+        : 1;
   return Math.round(n * mult);
 }
 
@@ -113,4 +135,3 @@ export function parseHours(text: string): number | null {
   const n = Number(t);
   return Number.isFinite(n) && n >= 0 && n <= 24 * 31 ? Math.round(n * 60) : null;
 }
-

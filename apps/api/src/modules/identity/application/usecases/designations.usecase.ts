@@ -44,7 +44,9 @@ export class CreateDesignationUseCase {
     private readonly users: UserRepositoryPort,
   ) {}
 
-  async execute(name: string, role: StaffRole | null = null, actor?: ActingUser): Promise<DesignationView> {
+  async execute(name: string, role: StaffRole | null | undefined, actor?: ActingUser): Promise<DesignationView> {
+    // A designation without access would leave its people with no role to follow.
+    if (!role) throw AppError.badRequest('Choose the app access for this designation.');
     await checkRole(this.users, actor, role);
     return view(await this.designations.create(name, role), new Map());
   }

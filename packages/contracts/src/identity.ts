@@ -199,7 +199,7 @@ export const designationSchema = z.object({
 });
 export type DesignationDto = z.infer<typeof designationSchema>;
 
-export const createDesignationBodySchema = z.object({ name: z.string().trim().min(1).max(60), role: staffRoleSchema.nullable().default(null) });
+export const createDesignationBodySchema = z.object({ name: z.string().trim().min(1).max(60), role: staffRoleSchema });
 export type CreateDesignationBodyDto = z.infer<typeof createDesignationBodySchema>;
 
 export const updateDesignationBodySchema = z

@@ -28,8 +28,12 @@ function useInvalidatePolicies() {
 export function useSaveHrPolicy(type: HrPolicyType) {
   const invalidate = useInvalidatePolicies();
   return useMutation({
-    mutationFn: (body: { effectiveFrom: string; payload: unknown; note?: string | null; scope?: HrScopeDto }) =>
-      api<HrPolicyDto>(`/hr/policies/${encodeURIComponent(type)}`, { method: 'PUT', body }),
+    mutationFn: (body: {
+      effectiveFrom: string;
+      payload: unknown;
+      note?: string | null;
+      scope?: HrScopeDto;
+    }) => api<HrPolicyDto>(`/hr/policies/${encodeURIComponent(type)}`, { method: 'PUT', body }),
     onSuccess: invalidate,
   });
 }
@@ -38,7 +42,10 @@ export function useSaveHrPolicy(type: HrPolicyType) {
 export function usePreviewHrPolicy(type: HrPolicyType) {
   return useMutation({
     mutationFn: (body: { effectiveFrom: string; payload: unknown; scope: HrScopeDto }) =>
-      api<HrPolicyPreviewDto>(`/hr/policies/${encodeURIComponent(type)}/preview`, { method: 'POST', body }),
+      api<HrPolicyPreviewDto>(`/hr/policies/${encodeURIComponent(type)}/preview`, {
+        method: 'POST',
+        body,
+      }),
   });
 }
 
@@ -46,14 +53,19 @@ export function usePreviewHrPolicy(type: HrPolicyType) {
 export const useExplainPolicy = (type: HrPolicyType, userId: string, enabled = true) =>
   useQuery({
     queryKey: ['hr', 'policies', 'explain', type, userId],
-    queryFn: ({ signal }) => api<HrPolicyExplainDto>(`/hr/policies/${encodeURIComponent(type)}/explain`, { query: { userId }, signal }),
+    queryFn: ({ signal }) =>
+      api<HrPolicyExplainDto>(`/hr/policies/${encodeURIComponent(type)}/explain`, {
+        query: { userId },
+        signal,
+      }),
     enabled,
   });
 
 export function useResetHrPolicy(type: HrPolicyType) {
   const invalidate = useInvalidatePolicies();
   return useMutation({
-    mutationFn: () => api<HrPolicyDto>(`/hr/policies/${encodeURIComponent(type)}/reset`, { method: 'POST' }),
+    mutationFn: () =>
+      api<HrPolicyDto>(`/hr/policies/${encodeURIComponent(type)}/reset`, { method: 'POST' }),
     onSuccess: invalidate,
   });
 }

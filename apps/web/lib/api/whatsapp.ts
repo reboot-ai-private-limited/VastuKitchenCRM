@@ -27,8 +27,7 @@ export function mergeWhatsappMessages(
   for (const m of existing) byId.set(m.id, m);
   for (const m of incoming) byId.set(m.id, m);
   return [...byId.values()].sort(
-    (a, b) =>
-      Date.parse(a.timestamp) - Date.parse(b.timestamp) || a.id.localeCompare(b.id),
+    (a, b) => Date.parse(a.timestamp) - Date.parse(b.timestamp) || a.id.localeCompare(b.id),
   );
 }
 

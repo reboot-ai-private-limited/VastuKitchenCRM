@@ -33,7 +33,10 @@ export function useSaveSalaryTemplate(id: string | null) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (body: SaveSalaryTemplateBodyDto) =>
-      api<SalaryTemplateDto>(id ? `/hr/salary/templates/${id}` : '/hr/salary/templates', { method: id ? 'PUT' : 'POST', body }),
+      api<SalaryTemplateDto>(id ? `/hr/salary/templates/${id}` : '/hr/salary/templates', {
+        method: id ? 'PUT' : 'POST',
+        body,
+      }),
     onSuccess: () => qc.invalidateQueries({ queryKey: TEMPLATES }),
   });
 }
@@ -53,7 +56,12 @@ export function useSalaryPreview(body: SalaryPreviewBodyDto | null) {
   const settled = useSettled(body ? JSON.stringify(body) : null);
   return useQuery({
     queryKey: ['hr', 'salary', 'preview', settled],
-    queryFn: ({ signal }) => api<SalaryBreakdownDto>('/hr/salary/preview', { method: 'POST', body: JSON.parse(settled!), signal }),
+    queryFn: ({ signal }) =>
+      api<SalaryBreakdownDto>('/hr/salary/preview', {
+        method: 'POST',
+        body: JSON.parse(settled!),
+        signal,
+      }),
     enabled: settled !== null,
     placeholderData: keepPreviousData,
     retry: false,
@@ -65,7 +73,11 @@ export const useReapplyPreview = (templateId: string, effectiveFrom: string) =>
   useQuery({
     queryKey: ['hr', 'salary', 'reapply', templateId, effectiveFrom],
     queryFn: ({ signal }) =>
-      api<ReapplyResultDto>(`/hr/salary/templates/${templateId}/reapply/preview`, { method: 'POST', body: { effectiveFrom }, signal }),
+      api<ReapplyResultDto>(`/hr/salary/templates/${templateId}/reapply/preview`, {
+        method: 'POST',
+        body: { effectiveFrom },
+        signal,
+      }),
     enabled: /^\d{4}-\d{2}-\d{2}$/.test(effectiveFrom),
     retry: false,
   });
@@ -74,7 +86,10 @@ export function useReapply(templateId: string) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (effectiveFrom: string) =>
-      api<ReapplyResultDto>(`/hr/salary/templates/${templateId}/reapply`, { method: 'POST', body: { effectiveFrom } }),
+      api<ReapplyResultDto>(`/hr/salary/templates/${templateId}/reapply`, {
+        method: 'POST',
+        body: { effectiveFrom },
+      }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['hr'] }),
   });
 }

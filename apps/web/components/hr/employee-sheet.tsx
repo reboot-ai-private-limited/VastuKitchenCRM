@@ -260,7 +260,7 @@ export function EmployeeSheet({
               </div>
             )}
             <div>
-              <Label htmlFor="emp-role">App access *</Label>
+              <Label htmlFor="emp-role">Works as *</Label>
               <Select value={form.role} onValueChange={(v) => set('role', v as StaffRole)}>
                 <SelectTrigger id="emp-role" className="w-full" aria-invalid={!!errors['role']}>
                   <SelectValue placeholder="Choose a role" />

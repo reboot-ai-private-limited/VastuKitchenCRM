@@ -1,10 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  buildBody,
-  computeTotals,
-  emptyForm,
-  proposalChip,
-} from './proposals';
+import { buildBody, computeTotals, emptyForm, proposalChip } from './proposals';
 
 describe('computeTotals', () => {
   it('rounds each line like the API and subtracts the discount', () => {

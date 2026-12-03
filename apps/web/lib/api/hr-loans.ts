@@ -21,7 +21,8 @@ export function useCreateLoan() {
 export function useUpdateLoan(id: string) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (body: UpdateLoanBodyDto) => api<LoanDto>(`/hr/loans/${id}`, { method: 'PATCH', body }),
+    mutationFn: (body: UpdateLoanBodyDto) =>
+      api<LoanDto>(`/hr/loans/${id}`, { method: 'PATCH', body }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['hr', 'loans'] }),
   });
 }

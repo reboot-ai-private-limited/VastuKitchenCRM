@@ -3,10 +3,30 @@ import type { SalaryComponentDto } from '@vastu/contracts';
 import { codeFromName, dependents, describeCalc, hm, parseCtc, parseHours } from './hr-salary';
 
 const all: SalaryComponentDto[] = [
-  { code: 'BASIC', name: 'Basic', kind: 'EARNING', calc: { type: 'PERCENT_OF', percent: 30, of: ['CTC'] } },
-  { code: 'FDA', name: 'FDA', kind: 'EARNING', calc: { type: 'PERCENT_OF', percent: 10, of: ['BASIC'] } },
-  { code: 'EPF', name: 'EPF', kind: 'DEDUCTION', calc: { type: 'STATUTORY', handler: 'EPF', base: ['BASIC', 'FDA'] } },
-  { code: 'BONUS', name: 'Bonus', kind: 'EARNING', calc: { type: 'FORMULA', expr: 'min(BASIC, 7000)' } },
+  {
+    code: 'BASIC',
+    name: 'Basic',
+    kind: 'EARNING',
+    calc: { type: 'PERCENT_OF', percent: 30, of: ['CTC'] },
+  },
+  {
+    code: 'FDA',
+    name: 'FDA',
+    kind: 'EARNING',
+    calc: { type: 'PERCENT_OF', percent: 10, of: ['BASIC'] },
+  },
+  {
+    code: 'EPF',
+    name: 'EPF',
+    kind: 'DEDUCTION',
+    calc: { type: 'STATUTORY', handler: 'EPF', base: ['BASIC', 'FDA'] },
+  },
+  {
+    code: 'BONUS',
+    name: 'Bonus',
+    kind: 'EARNING',
+    calc: { type: 'FORMULA', expr: 'min(BASIC, 7000)' },
+  },
 ];
 
 describe('salary helpers', () => {
@@ -16,7 +36,9 @@ describe('salary helpers', () => {
     expect(describeCalc(all[2]!.calc, all)).toBe('EPF (employee) on Basic + FDA');
     expect(describeCalc({ type: 'FIXED', amount: 0, per: 'YEAR' })).toBe('Fixed ₹0 a year');
     expect(describeCalc({ type: 'BALANCE' })).toBe('The rest of the CTC');
-    expect(describeCalc({ type: 'STATUTORY', handler: 'PTAX' })).toContain('professional tax slabs');
+    expect(describeCalc({ type: 'STATUTORY', handler: 'PTAX' })).toContain(
+      'professional tax slabs',
+    );
   });
 
   it('makes unique, valid codes from names', () => {

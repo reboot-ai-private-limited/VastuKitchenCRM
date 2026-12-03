@@ -69,6 +69,7 @@ import {
 import { HolidaysPanel } from './attendance/holidays-panel';
 import { LeaveTypesPanel } from './leave/leave-types-panel';
 import { useLeaveTypes } from '@/lib/api/hr-leave';
+import { RolesPanel } from './roles/roles-panel';
 import { DesignationsPanel } from './designations/designations-panel';
 import { EntitlementTable } from './leave/entitlement-table';
 import { ScopedRules } from './rules/scoped-rules';
@@ -126,6 +127,7 @@ export function HrSettingsView() {
           {current === 'salary' && <SalaryTemplates canEdit={canEdit} canReapply={canReapply} />}
           {current === 'holidays' && <HolidaysPanel canEdit={canEdit} />}
           {current === 'designations' && <DesignationsPanel canEdit={canEdit} />}
+          {current === 'roles' && <RolesPanel />}
           {current === 'leaveTypes' && <LeaveTypesPanel canEdit={canEdit} />}
           {item.policy &&
             (q.isPending ? (

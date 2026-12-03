@@ -66,9 +66,10 @@ export function DesignationsPanel({ canEdit }: { canEdit: boolean }) {
     e.preventDefault();
     const n = name.trim();
     if (!n) return;
+    if (!newRole) return setAddError('Choose what they work as.');
     setAddError(null);
     create.mutate(
-      { name: n, role: newRole || null },
+      { name: n, role: newRole },
       {
         onSuccess: () => {
           toast.success(`“${n}” added`);
@@ -91,8 +92,8 @@ export function DesignationsPanel({ canEdit }: { canEdit: boolean }) {
       <div className="space-y-1">
         <h2 className="text-lg font-semibold">Designations</h2>
         <p className="text-muted-foreground max-w-prose text-sm">
-          The job titles people can be given. Each carries the app access its people get, and leave,
-          overtime and other rules can differ by designation.
+          The job titles people can be given. Each says what its people work as (their app access),
+          and leave, overtime and other rules can differ by designation.
         </p>
       </div>
 
@@ -121,11 +122,11 @@ export function DesignationsPanel({ canEdit }: { canEdit: boolean }) {
           </div>
           <div className="w-52">
             <Label htmlFor="des-new-role" className="sr-only">
-              App access
+              Works as
             </Label>
             <Select value={newRole} onValueChange={(v) => setNewRole(v as StaffRole)}>
               <SelectTrigger id="des-new-role" className="w-full">
-                <SelectValue placeholder="App access" />
+                <SelectValue placeholder="Works as" />
               </SelectTrigger>
               <SelectContent>
                 {roles.map((r) => (
@@ -136,7 +137,7 @@ export function DesignationsPanel({ canEdit }: { canEdit: boolean }) {
               </SelectContent>
             </Select>
           </div>
-          <Button type="submit" disabled={name.trim() === '' || create.isPending}>
+          <Button type="submit" disabled={name.trim() === '' || !newRole || create.isPending}>
             <Plus /> {create.isPending ? 'Adding…' : 'Add'}
           </Button>
         </form>
@@ -192,11 +193,11 @@ export function DesignationsPanel({ canEdit }: { canEdit: boolean }) {
                 </span>
                 <div className="w-40">
                   <Select
-                    value={d.role ?? 'none'}
+                    value={d.role ?? ''}
                     disabled={!canEdit || update.isPending || roles.length === 0}
                     onValueChange={(v) =>
                       update.mutate(
-                        { id: d.id, role: v === 'none' ? null : (v as StaffRole) },
+                        { id: d.id, role: v as StaffRole },
                         {
                           onSuccess: () =>
                             toast.success(
@@ -211,13 +212,12 @@ export function DesignationsPanel({ canEdit }: { canEdit: boolean }) {
                   >
                     <SelectTrigger
                       size="sm"
-                      className="w-full"
-                      aria-label={`App access for ${d.name}`}
+                      className={cn('w-full', !d.role && 'border-warning text-warning')}
+                      aria-label={`Works as, for ${d.name}`}
                     >
                       <SelectValue placeholder="Choose access" />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="none">Not set</SelectItem>
                       {roles.map((r) => (
                         <SelectItem key={r} value={r}>
                           {ROLE_LABEL[r]}

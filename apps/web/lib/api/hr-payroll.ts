@@ -1,15 +1,31 @@
 'use client';
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { AddAdjustmentBodyDto, MarkPaidBodyDto, MyPayslipsDto, PayrollRunDetailDto, PayrollRunDto, PayslipDto, SetOvertimeBodyDto } from '@vastu/contracts';
+import type {
+  AddAdjustmentBodyDto,
+  MarkPaidBodyDto,
+  MyPayslipsDto,
+  PayrollRunDetailDto,
+  PayrollRunDto,
+  PayslipDto,
+  SetOvertimeBodyDto,
+} from '@vastu/contracts';
 import { api, apiBlob } from './client';
 
 const RUNS = ['hr', 'payroll'] as const;
 
-export const usePayrollRuns = () => useQuery({ queryKey: [...RUNS, 'runs'], queryFn: ({ signal }) => api<PayrollRunDto[]>('/hr/payroll/runs', { signal }) });
+export const usePayrollRuns = () =>
+  useQuery({
+    queryKey: [...RUNS, 'runs'],
+    queryFn: ({ signal }) => api<PayrollRunDto[]>('/hr/payroll/runs', { signal }),
+  });
 
 export const usePayrollRun = (id: string | null) =>
-  useQuery({ queryKey: [...RUNS, 'run', id], queryFn: ({ signal }) => api<PayrollRunDetailDto>(`/hr/payroll/runs/${id}`, { signal }), enabled: !!id });
+  useQuery({
+    queryKey: [...RUNS, 'run', id],
+    queryFn: ({ signal }) => api<PayrollRunDetailDto>(`/hr/payroll/runs/${id}`, { signal }),
+    enabled: !!id,
+  });
 
 /** Every run action returns the run; keep the cache in step. */
 function useRunAction<V>(fn: (v: V) => Promise<PayrollRunDetailDto>) {
@@ -24,20 +40,58 @@ function useRunAction<V>(fn: (v: V) => Promise<PayrollRunDetailDto>) {
   });
 }
 
-export const useCreatePayrollRun = () => useRunAction((month: string) => api<PayrollRunDetailDto>('/hr/payroll/runs', { method: 'POST', body: { month } }));
-export const useRecalculateRun = (id: string) => useRunAction(() => api<PayrollRunDetailDto>(`/hr/payroll/runs/${id}/recalculate`, { method: 'POST' }));
-export const useFinalizeRun = (id: string) => useRunAction(() => api<PayrollRunDetailDto>(`/hr/payroll/runs/${id}/finalize`, { method: 'POST' }));
-export const useReopenRun = (id: string) => useRunAction((reason: string) => api<PayrollRunDetailDto>(`/hr/payroll/runs/${id}/reopen`, { method: 'POST', body: { reason } }));
-export const useMarkPaid = (id: string) => useRunAction((body: MarkPaidBodyDto) => api<PayrollRunDetailDto>(`/hr/payroll/runs/${id}/paid`, { method: 'POST', body }));
+export const useCreatePayrollRun = () =>
+  useRunAction((month: string) =>
+    api<PayrollRunDetailDto>('/hr/payroll/runs', { method: 'POST', body: { month } }),
+  );
+export const useRecalculateRun = (id: string) =>
+  useRunAction(() =>
+    api<PayrollRunDetailDto>(`/hr/payroll/runs/${id}/recalculate`, { method: 'POST' }),
+  );
+export const useFinalizeRun = (id: string) =>
+  useRunAction(() =>
+    api<PayrollRunDetailDto>(`/hr/payroll/runs/${id}/finalize`, { method: 'POST' }),
+  );
+export const useReopenRun = (id: string) =>
+  useRunAction((reason: string) =>
+    api<PayrollRunDetailDto>(`/hr/payroll/runs/${id}/reopen`, { method: 'POST', body: { reason } }),
+  );
+export const useMarkPaid = (id: string) =>
+  useRunAction((body: MarkPaidBodyDto) =>
+    api<PayrollRunDetailDto>(`/hr/payroll/runs/${id}/paid`, { method: 'POST', body }),
+  );
 export const useSetOvertime = (id: string, userId: string) =>
-  useRunAction((body: SetOvertimeBodyDto) => api<PayrollRunDetailDto>(`/hr/payroll/runs/${id}/payslips/${userId}/overtime`, { method: 'POST', body }));
+  useRunAction((body: SetOvertimeBodyDto) =>
+    api<PayrollRunDetailDto>(`/hr/payroll/runs/${id}/payslips/${userId}/overtime`, {
+      method: 'POST',
+      body,
+    }),
+  );
 export const useAddAdjustment = (id: string, userId: string) =>
-  useRunAction((body: AddAdjustmentBodyDto) => api<PayrollRunDetailDto>(`/hr/payroll/runs/${id}/payslips/${userId}/adjustments`, { method: 'POST', body }));
+  useRunAction((body: AddAdjustmentBodyDto) =>
+    api<PayrollRunDetailDto>(`/hr/payroll/runs/${id}/payslips/${userId}/adjustments`, {
+      method: 'POST',
+      body,
+    }),
+  );
 export const useRemoveAdjustment = (id: string, userId: string) =>
-  useRunAction((adjustmentId: string) => api<PayrollRunDetailDto>(`/hr/payroll/runs/${id}/payslips/${userId}/adjustments/${adjustmentId}`, { method: 'DELETE' }));
+  useRunAction((adjustmentId: string) =>
+    api<PayrollRunDetailDto>(
+      `/hr/payroll/runs/${id}/payslips/${userId}/adjustments/${adjustmentId}`,
+      { method: 'DELETE' },
+    ),
+  );
 
-export const useMyPayslips = () => useQuery({ queryKey: ['hr', 'payslips', 'me'], queryFn: ({ signal }) => api<MyPayslipsDto>('/hr/payslips/me', { signal }) });
-export const usePayslip = (id: string) => useQuery({ queryKey: ['hr', 'payslips', id], queryFn: ({ signal }) => api<PayslipDto>(`/hr/payslips/${id}`, { signal }) });
+export const useMyPayslips = () =>
+  useQuery({
+    queryKey: ['hr', 'payslips', 'me'],
+    queryFn: ({ signal }) => api<MyPayslipsDto>('/hr/payslips/me', { signal }),
+  });
+export const usePayslip = (id: string) =>
+  useQuery({
+    queryKey: ['hr', 'payslips', id],
+    queryFn: ({ signal }) => api<PayslipDto>(`/hr/payslips/${id}`, { signal }),
+  });
 
 export const EXPORTS = [
   { kind: 'register', label: 'Salary register (CSV)', file: 'register.csv' },
@@ -49,7 +103,11 @@ export const EXPORTS = [
 ] as const;
 
 /** Files need the bearer header, so they are fetched as a blob and saved from memory. */
-export async function downloadPayrollExport(runId: string, month: string, e: (typeof EXPORTS)[number]): Promise<void> {
+export async function downloadPayrollExport(
+  runId: string,
+  month: string,
+  e: (typeof EXPORTS)[number],
+): Promise<void> {
   const blob = await apiBlob(`/hr/payroll/runs/${runId}/export/${e.kind}`);
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');

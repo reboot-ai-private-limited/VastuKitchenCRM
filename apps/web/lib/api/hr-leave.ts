@@ -18,12 +18,19 @@ import { api } from './client';
 const TYPES = ['hr', 'leave', 'types'] as const;
 
 export const useLeaveTypes = () =>
-  useQuery({ queryKey: TYPES, queryFn: ({ signal }) => api<LeaveTypeDto[]>('/hr/leave/types', { signal }) });
+  useQuery({
+    queryKey: TYPES,
+    queryFn: ({ signal }) => api<LeaveTypeDto[]>('/hr/leave/types', { signal }),
+  });
 
 export function useSaveLeaveType(id: string | null) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (body: LeaveTypeBodyDto) => api<LeaveTypeDto>(id ? `/hr/leave/types/${id}` : '/hr/leave/types', { method: id ? 'PUT' : 'POST', body }),
+    mutationFn: (body: LeaveTypeBodyDto) =>
+      api<LeaveTypeDto>(id ? `/hr/leave/types/${id}` : '/hr/leave/types', {
+        method: id ? 'PUT' : 'POST',
+        body,
+      }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['hr', 'leave'] }),
   });
 }
@@ -44,12 +51,17 @@ export const usePersonLeave = (userId: string | undefined) =>
   });
 
 export const useLeaveSheet = (enabled: boolean) =>
-  useQuery({ queryKey: ['hr', 'leave', 'sheet'], queryFn: ({ signal }) => api<LeaveBalancesSheetDto>('/hr/leave/balances', { signal }), enabled });
+  useQuery({
+    queryKey: ['hr', 'leave', 'sheet'],
+    queryFn: ({ signal }) => api<LeaveBalancesSheetDto>('/hr/leave/balances', { signal }),
+    enabled,
+  });
 
 export function useAdjustLeave() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (body: AdjustLeaveBodyDto) => api<PersonLeaveDto>('/hr/leave/adjust', { method: 'POST', body }),
+    mutationFn: (body: AdjustLeaveBodyDto) =>
+      api<PersonLeaveDto>('/hr/leave/adjust', { method: 'POST', body }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['hr', 'leave'] }),
   });
 }
@@ -64,17 +76,23 @@ export function useLeaveQuote(body: LeaveRequestBodyDto | null) {
   }, [key]);
   return useQuery({
     queryKey: ['hr', 'leave', 'quote', settled],
-    queryFn: ({ signal }) => api<LeaveQuoteDto>('/hr/leave/quote', { method: 'POST', body: JSON.parse(settled!), signal }),
+    queryFn: ({ signal }) =>
+      api<LeaveQuoteDto>('/hr/leave/quote', { method: 'POST', body: JSON.parse(settled!), signal }),
     enabled: settled !== null,
     placeholderData: keepPreviousData,
     retry: false,
   });
 }
 
-export const useLeaveRequests = (view: 'mine' | 'inbox' | 'all', status?: LeaveRequestDto['status'], enabled = true) =>
+export const useLeaveRequests = (
+  view: 'mine' | 'inbox' | 'all',
+  status?: LeaveRequestDto['status'],
+  enabled = true,
+) =>
   useQuery({
     queryKey: ['hr', 'leave', 'requests', view, status ?? 'any'],
-    queryFn: ({ signal }) => api<LeaveRequestDto[]>('/hr/leave/requests', { query: { view, status }, signal }),
+    queryFn: ({ signal }) =>
+      api<LeaveRequestDto[]>('/hr/leave/requests', { query: { view, status }, signal }),
     enabled,
   });
 
@@ -87,7 +105,8 @@ function useRefreshHr() {
 export function useAskLeave() {
   const refresh = useRefreshHr();
   return useMutation({
-    mutationFn: (body: LeaveRequestBodyDto) => api<LeaveRequestDto>('/hr/leave/requests', { method: 'POST', body }),
+    mutationFn: (body: LeaveRequestBodyDto) =>
+      api<LeaveRequestDto>('/hr/leave/requests', { method: 'POST', body }),
     onSuccess: refresh,
   });
 }
@@ -95,7 +114,8 @@ export function useAskLeave() {
 export function useDecideLeave() {
   const refresh = useRefreshHr();
   return useMutation({
-    mutationFn: ({ id, ...body }: DecideLeaveBodyDto & { id: string }) => api<LeaveRequestDto>(`/hr/leave/requests/${id}/decide`, { method: 'POST', body }),
+    mutationFn: ({ id, ...body }: DecideLeaveBodyDto & { id: string }) =>
+      api<LeaveRequestDto>(`/hr/leave/requests/${id}/decide`, { method: 'POST', body }),
     onSuccess: refresh,
   });
 }
@@ -103,7 +123,8 @@ export function useDecideLeave() {
 export function useCancelLeave() {
   const refresh = useRefreshHr();
   return useMutation({
-    mutationFn: (id: string) => api<LeaveRequestDto>(`/hr/leave/requests/${id}/cancel`, { method: 'POST' }),
+    mutationFn: (id: string) =>
+      api<LeaveRequestDto>(`/hr/leave/requests/${id}/cancel`, { method: 'POST' }),
     onSuccess: refresh,
   });
 }

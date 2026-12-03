@@ -16,6 +16,10 @@ function makeMsg(overrides: Partial<WhatsappMessageDto> & { id: string; timestam
     clientRequestId: null,
     errorCode: null,
     errorMessage: null,
+    mediaAvailable: false,
+    mediaMimeType: null,
+    mediaFilename: null,
+    templateName: null,
     createdAt: overrides.timestamp,
     ...overrides,
   };

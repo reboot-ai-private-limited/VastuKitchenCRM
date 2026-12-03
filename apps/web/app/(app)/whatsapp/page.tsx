@@ -1,3 +1,4 @@
+import { Suspense } from 'react';
 import { SectionGate } from '@/components/common/section-gate';
 import { WhatsappView } from '@/components/whatsapp/whatsapp-view';
 
@@ -5,7 +6,9 @@ import { WhatsappView } from '@/components/whatsapp/whatsapp-view';
 export default function WhatsappPage() {
   return (
     <SectionGate section="whatsapp">
-      <WhatsappView />
+      <Suspense>
+        <WhatsappView />
+      </Suspense>
     </SectionGate>
   );
 }

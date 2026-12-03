@@ -1,0 +1,119 @@
+import type { WhatsappTemplateDto } from '@vastu/contracts';
+import { describe, expect, it } from 'vitest';
+import { mediaErrorText } from '@/components/whatsapp/media-attachment';
+import { formatMessagePreview } from '@/components/whatsapp/message-bubble';
+import {
+  WHATSAPP_CONVERSATIONS_POLL_MS,
+  WHATSAPP_LIVE_SAFETY_POLL_MS,
+  pollInterval,
+  queryKeysForStreamEvent,
+} from './api/whatsapp';
+import { ApiError } from './api/client';
+import { parseStreamEvent, streamBackoffMs } from './whatsapp-stream';
+import { renderTemplatePreview, slotLabel, templateFormState } from './whatsapp-template';
+
+const greeting: WhatsappTemplateDto = {
+  id: 't1',
+  name: 'greeting',
+  language: 'en',
+  category: 'UTILITY',
+  status: 'APPROVED',
+  bodyText: 'Hi {{1}}, order {{2}} shipped.',
+  variables: [
+    { id: 'body.1', component: 'body', token: '1' },
+    { id: 'body.2', component: 'body', token: '2' },
+  ],
+  headerMedia: null,
+};
+
+describe('live stream helpers', () => {
+  it('a message event refreshes the list and that conversation; a read event only the list', () => {
+    expect(queryKeysForStreamEvent({ type: 'message.created', conversationId: 'c1' })).toEqual([
+      ['whatsapp', 'conversations'],
+      ['whatsapp', 'messages', 'c1'],
+    ]);
+    expect(queryKeysForStreamEvent({ type: 'message.status', conversationId: 'c1' })).toHaveLength(2);
+    expect(queryKeysForStreamEvent({ type: 'read.updated', conversationId: 'c1' })).toEqual([
+      ['whatsapp', 'conversations'],
+    ]);
+    expect(queryKeysForStreamEvent({ type: 'conversation.updated', conversationId: 'c1' })).toEqual([
+      ['whatsapp', 'conversations'],
+    ]);
+  });
+
+  it('polls fast while disconnected and only as a slow safety net while live', () => {
+    expect(pollInterval(false, WHATSAPP_CONVERSATIONS_POLL_MS)).toBe(5_000);
+    expect(pollInterval(true, WHATSAPP_CONVERSATIONS_POLL_MS)).toBe(WHATSAPP_LIVE_SAFETY_POLL_MS);
+  });
+
+  it('backs off 1s, 2s, 4s ... capped at 30s', () => {
+    expect([0, 1, 2, 3, 4, 5, 6, 20].map(streamBackoffMs)).toEqual([
+      1000, 2000, 4000, 8000, 16000, 30000, 30000, 30000,
+    ]);
+  });
+
+  it('parses only well-formed stream events', () => {
+    expect(parseStreamEvent('{"type":"message.created","conversationId":"c1","messageId":"m1"}')).toEqual({
+      type: 'message.created',
+      conversationId: 'c1',
+      messageId: 'm1',
+    });
+    expect(parseStreamEvent('{"type":"nope","conversationId":"c1"}')).toBeNull();
+    expect(parseStreamEvent('{"type":"message.created"}')).toBeNull();
+    expect(parseStreamEvent('not json')).toBeNull();
+  });
+});
+
+describe('template form', () => {
+  it('renders the preview with typed values and leaves blanks visible', () => {
+    expect(renderTemplatePreview(greeting, { 'body.1': 'Anita' })).toBe(
+      'Hi Anita, order {{2}} shipped.',
+    );
+    expect(renderTemplatePreview({ bodyText: null, name: 'x' }, {})).toBe('Template: x');
+  });
+
+  it('blocks submit until every slot is filled', () => {
+    expect(templateFormState(greeting, { 'body.1': 'A' }, '').canSubmit).toBe(false);
+    expect(templateFormState(greeting, { 'body.1': 'A', 'body.2': '  ' }, '').missing).toEqual([
+      'body.2',
+    ]);
+    expect(templateFormState(greeting, { 'body.1': 'A', 'body.2': 'B' }, '').canSubmit).toBe(true);
+    expect(templateFormState(null, {}, '').canSubmit).toBe(false);
+  });
+
+  it('requires a header link only for a media template with no stored file, and it must be https', () => {
+    const noFile = { ...greeting, variables: [], headerMedia: { format: 'DOCUMENT' as const, hasStoredFile: false } };
+    expect(templateFormState(noFile, {}, '').canSubmit).toBe(false);
+    expect(templateFormState(noFile, {}, 'http://x.com/a.pdf').headerLinkInvalid).toBe(true);
+    expect(templateFormState(noFile, {}, 'https://x.com/a.pdf').canSubmit).toBe(true);
+
+    const stored = { ...noFile, headerMedia: { format: 'DOCUMENT' as const, hasStoredFile: true } };
+    expect(templateFormState(stored, {}, '').canSubmit).toBe(true);
+    expect(templateFormState(stored, {}, '').allowsHeaderLink).toBe(true);
+    expect(templateFormState(greeting, { 'body.1': 'A', 'body.2': 'B' }, '').allowsHeaderLink).toBe(false);
+  });
+
+  it('labels slots for staff', () => {
+    expect(slotLabel('body.1')).toBe('Body field 1');
+    expect(slotLabel('button.0.1')).toBe('Button 1 link value');
+    expect(slotLabel('header.1')).toBe('Header text');
+  });
+});
+
+describe('message display', () => {
+  it('labels templates and explains unavailable media', () => {
+    expect(formatMessagePreview('template', null)).toBe('[Template]');
+    expect(mediaErrorText(new ApiError(410, 'NOT_FOUND', 'gone'))).toMatch(/no longer available/);
+    expect(mediaErrorText(new ApiError(413, 'VALIDATION_FAILED', 'big'))).toMatch(/too large/);
+    expect(mediaErrorText(new ApiError(503, 'SERVICE_UNAVAILABLE', 'x'))).toMatch(/reconnected/);
+    expect(mediaErrorText(new Error('boom'))).toBe('The attachment could not be loaded.');
+  });
+});
+
+describe('open chat links', () => {
+  it('opens the thread when one exists, otherwise starts a chat for the phone', async () => {
+    const { openChatHref } = await import('@/components/whatsapp/open-chat-button');
+    expect(openChatHref('+91 98765 43210', 'c1')).toBe('/whatsapp?conversation=c1');
+    expect(openChatHref('+91 98765 43210', null)).toBe('/whatsapp?phone=%2B91%2098765%2043210');
+  });
+});

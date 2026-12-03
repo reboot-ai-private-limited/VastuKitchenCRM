@@ -5,15 +5,36 @@ import type {
   MarkWhatsappReadResultDto,
   PaginatedDto,
   SendWhatsappMessageResultDto,
+  StartWhatsappConversationResultDto,
   WhatsappConversationDto,
   WhatsappMessageDto,
+  WhatsappStreamEventDto,
+  WhatsappTemplateDto,
 } from '@vastu/contracts';
-import { api } from './client';
+import { api, apiBlob } from './client';
 
 export const WHATSAPP_CONVERSATIONS_PAGE_SIZE = 30;
 export const WHATSAPP_MESSAGES_PAGE_SIZE = 50;
 export const WHATSAPP_CONVERSATIONS_POLL_MS = 5_000;
 export const WHATSAPP_MESSAGES_POLL_MS = 4_000;
+/** While the live stream is connected a slow poll remains as a safety net. */
+export const WHATSAPP_LIVE_SAFETY_POLL_MS = 60_000;
+
+export type WhatsappStatusFilter = 'OPEN' | 'RESOLVED' | 'ALL';
+
+export const pollInterval = (live: boolean, normalMs: number): number =>
+  live ? WHATSAPP_LIVE_SAFETY_POLL_MS : normalMs;
+
+/** Which cached queries a stream event makes stale. */
+export function queryKeysForStreamEvent(
+  event: Pick<WhatsappStreamEventDto, 'type' | 'conversationId'>,
+): Array<readonly unknown[]> {
+  const keys: Array<readonly unknown[]> = [['whatsapp', 'conversations']];
+  if (event.type === 'message.created' || event.type === 'message.status') {
+    keys.push(['whatsapp', 'messages', event.conversationId]);
+  }
+  return keys;
+}
 
 /**
  * Merges message pages without gaps or duplicates. Later entries overwrite earlier ones with the
@@ -32,10 +53,15 @@ export function mergeWhatsappMessages(
   );
 }
 
-export const useWhatsappConversations = (search: string, page = 1) =>
+export const useWhatsappConversations = (
+  search: string,
+  status: WhatsappStatusFilter = 'OPEN',
+  live = false,
+  page = 1,
+) =>
   useQuery({
-    queryKey: ['whatsapp', 'conversations', search.trim(), page],
-    refetchInterval: WHATSAPP_CONVERSATIONS_POLL_MS,
+    queryKey: ['whatsapp', 'conversations', search.trim(), status, page],
+    refetchInterval: pollInterval(live, WHATSAPP_CONVERSATIONS_POLL_MS),
     refetchIntervalInBackground: false,
     queryFn: ({ signal }) =>
       api<PaginatedDto<WhatsappConversationDto>>('/whatsapp/conversations', {
@@ -43,16 +69,17 @@ export const useWhatsappConversations = (search: string, page = 1) =>
           page,
           pageSize: WHATSAPP_CONVERSATIONS_PAGE_SIZE,
           search: search.trim() || undefined,
+          status,
         },
         signal,
       }),
   });
 
-export const useWhatsappMessages = (conversationId: string | null) =>
+export const useWhatsappMessages = (conversationId: string | null, live = false) =>
   useQuery({
     queryKey: ['whatsapp', 'messages', conversationId],
     enabled: Boolean(conversationId),
-    refetchInterval: conversationId ? WHATSAPP_MESSAGES_POLL_MS : false,
+    refetchInterval: conversationId ? pollInterval(live, WHATSAPP_MESSAGES_POLL_MS) : false,
     refetchIntervalInBackground: false,
     queryFn: ({ signal }) =>
       api<PaginatedDto<WhatsappMessageDto>>(
@@ -132,3 +159,88 @@ export const useSendWhatsappMessage = () => {
     },
   });
 };
+
+export const useWhatsappTemplates = (enabled: boolean) =>
+  useQuery({
+    queryKey: ['whatsapp', 'templates'],
+    enabled,
+    staleTime: 60_000,
+    queryFn: ({ signal }) => api<WhatsappTemplateDto[]>('/whatsapp/templates', { signal }),
+  });
+
+export interface SendTemplateVars {
+  templateId: string;
+  variables: Record<string, string>;
+  headerMediaLink?: string | undefined;
+  clientRequestId: string;
+}
+
+export const useSendWhatsappTemplate = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ conversationId, ...body }: SendTemplateVars & { conversationId: string }) =>
+      api<SendWhatsappMessageResultDto>(
+        `/whatsapp/conversations/${encodeURIComponent(conversationId)}/template-messages`,
+        { method: 'POST', body },
+      ),
+    onSettled: (_d, _e, vars) => {
+      void queryClient.invalidateQueries({
+        queryKey: ['whatsapp', 'messages', vars.conversationId],
+      });
+      void queryClient.invalidateQueries({ queryKey: ['whatsapp', 'conversations'] });
+    },
+  });
+};
+
+export const useStartWhatsappConversation = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: SendTemplateVars & { phone: string; name?: string | undefined }) =>
+      api<StartWhatsappConversationResultDto>('/whatsapp/conversations', {
+        method: 'POST',
+        body,
+      }),
+    onSettled: () => {
+      void queryClient.invalidateQueries({ queryKey: ['whatsapp'] });
+    },
+  });
+};
+
+export const useResolveWhatsappConversation = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ conversationId, resolved }: { conversationId: string; resolved: boolean }) =>
+      api<{ status: 'OPEN' | 'RESOLVED' }>(
+        `/whatsapp/conversations/${encodeURIComponent(conversationId)}/resolve`,
+        { method: 'POST', body: { resolved } },
+      ),
+    onSettled: () => {
+      void queryClient.invalidateQueries({ queryKey: ['whatsapp', 'conversations'] });
+    },
+  });
+};
+
+/** The conversation for a phone number, or `null`. Used by lead and customer pages. */
+export const useWhatsappConversationByPhone = (phone: string | null | undefined) =>
+  useQuery({
+    queryKey: ['whatsapp', 'by-phone', phone ?? ''],
+    enabled: Boolean(phone),
+    staleTime: 30_000,
+    retry: false,
+    queryFn: ({ signal }) =>
+      api<WhatsappConversationDto | null>('/whatsapp/conversations/by-phone', {
+        query: { phone: phone ?? '' },
+        signal,
+      }),
+  });
+
+/** Downloads a customer's attachment with the bearer header and returns an object URL. */
+export const useWhatsappMedia = (messageId: string, enabled: boolean) =>
+  useQuery({
+    queryKey: ['whatsapp', 'media', messageId],
+    enabled,
+    staleTime: Infinity,
+    gcTime: 5 * 60_000,
+    retry: false,
+    queryFn: async () => URL.createObjectURL(await apiBlob(`/whatsapp/messages/${encodeURIComponent(messageId)}/media`)),
+  });

@@ -1,6 +1,7 @@
 import type { WhatsappDeliveryStatus, WhatsappMessageDto, WhatsappMessageType } from '@vastu/contracts';
 import { AlertCircle, Check, CheckCheck, Clock } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { MediaAttachment } from './media-attachment';
 
 const MEDIA_LABELS: Record<Exclude<WhatsappMessageType, 'text'>, string> = {
   image: 'Image',
@@ -10,6 +11,7 @@ const MEDIA_LABELS: Record<Exclude<WhatsappMessageType, 'text'>, string> = {
   sticker: 'Sticker',
   location: 'Location',
   contacts: 'Contact',
+  template: 'Template',
   unknown: 'Unsupported message',
 };
 
@@ -46,7 +48,13 @@ export const timeOf = (iso: string) =>
 
 export function MessageBubble({ message }: { message: WhatsappMessageDto }) {
   const mine = message.direction === 'OUTBOUND';
-  const body = formatMessagePreview(message.type, message.text);
+  const hasMedia = message.mediaAvailable;
+  // The attachment itself replaces the "[Image]" label; only a caption remains as text.
+  const body = hasMedia
+    ? (message.text?.trim() ?? '')
+    : message.type === 'template'
+      ? (message.text?.trim() ?? '') || `Template: ${message.templateName ?? ''}`
+      : formatMessagePreview(message.type, message.text);
 
   return (
     <div className={cn('flex', mine ? 'justify-end' : 'justify-start')}>
@@ -58,7 +66,17 @@ export function MessageBubble({ message }: { message: WhatsappMessageDto }) {
             : 'rounded-bl-sm bg-background text-foreground',
         )}
       >
-        <span className="whitespace-pre-wrap [overflow-wrap:anywhere]">{body}</span>
+        {message.type === 'template' && (
+          <span className="text-muted-foreground mb-1 block text-[10px] font-medium uppercase tracking-wide">
+            Template{message.templateName ? ` · ${message.templateName}` : ''}
+          </span>
+        )}
+        {hasMedia && (
+          <div className="mb-1">
+            <MediaAttachment message={message} />
+          </div>
+        )}
+        {body && <span className="whitespace-pre-wrap [overflow-wrap:anywhere]">{body}</span>}
         <span className="text-muted-foreground float-right mt-2 ml-3 inline-flex items-center gap-1 text-[11px] leading-none">
           {timeOf(message.timestamp)}
           {mine && <Ticks status={message.status} />}

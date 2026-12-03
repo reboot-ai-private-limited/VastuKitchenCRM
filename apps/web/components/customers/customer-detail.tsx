@@ -20,6 +20,7 @@ import { NotFoundView } from '@/components/common/not-found-view';
 import { PageBody } from '@/components/common/page-header';
 import { StatusBadge } from '@/components/common/status-badge';
 import { Timeline } from '@/components/leads/lead-detail';
+import { OpenWhatsappChatButton } from '@/components/whatsapp/open-chat-button';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import {
@@ -103,6 +104,7 @@ export function CustomerDetail({ id }: { id: string }) {
                 <Phone /> Call
               </a>
             </Button>
+            <OpenWhatsappChatButton phone={c.phone} size="sm" />
             <Button variant="outline" size="sm" asChild>
               <a href={whatsappUrl(c.phone)} target="_blank" rel="noopener noreferrer">
                 <MessageCircle /> WhatsApp

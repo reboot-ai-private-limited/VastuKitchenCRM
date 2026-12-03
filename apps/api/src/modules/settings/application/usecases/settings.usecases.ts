@@ -13,7 +13,7 @@ export class ListSettingsUseCase {
 
   async execute(): Promise<SettingDto[]> {
     const stored = await this.reader.stored();
-    return SETTING_KEYS.map((key) => {
+    return SETTING_KEYS.filter((key) => !this.registry[key].hidden).map((key) => {
       const def = this.registry[key];
       const saved = stored.get(key);
       const value = effective(def, saved?.value);

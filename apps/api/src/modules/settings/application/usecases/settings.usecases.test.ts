@@ -311,3 +311,15 @@ describe('a text setting with its own rule (check)', () => {
     expect(await reader.get('hr.weeklyOff')).toBe('SUN; SAT:1,3');
   });
 });
+
+describe('a hidden setting', () => {
+  it('is left off the list but is still read and saved', async () => {
+    const registry = { ...REGISTRY, 'leads.stuckDays': { ...REGISTRY['leads.stuckDays'], hidden: true as const } };
+    const repo = new FakeRepo();
+    const reader = new SettingsReader(repo, registry);
+    const list = new ListSettingsUseCase(reader, registry);
+    expect((await list.execute()).map((s) => s.key)).not.toContain('leads.stuckDays');
+    await new UpdateSettingsUseCase(repo, reader, registry, list).execute('u1', { 'leads.stuckDays': 5 });
+    expect(await reader.get('leads.stuckDays')).toBe(5);
+  });
+});

@@ -70,8 +70,10 @@ export const SETTINGS: SettingRegistry = {
     min: 0.0001,
     max: 365,
   },
+  // Only seeds the weekly-off rule in HR settings, which is where it is changed now.
   'hr.weeklyOff': {
     group: 'HR',
+    hidden: true,
     label: 'Weekly off',
     description:
       'Days off, used to count working days for salary. "SUN" = every Sunday; "SAT:1,3" = 1st and 3rd Saturday; "THU:2" = 2nd Thursday. Separate rules with ";", e.g. "SUN; SAT:1,3".',

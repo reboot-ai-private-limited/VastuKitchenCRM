@@ -3,6 +3,8 @@ import type { SettingKey } from '@vastu/contracts';
 export interface SettingDefinition {
   group: 'Projects' | 'Leads' | 'Reminders' | 'Proposals' | 'Documents' | 'HR' | 'Company';
   label: string;
+  /** Kept and readable, but not offered on the Settings page (its real home is elsewhere). */
+  hidden?: true;
   description: string;
   type: 'boolean' | 'number' | 'text' | 'longText';
   /** What applies until an Admin changes it. */

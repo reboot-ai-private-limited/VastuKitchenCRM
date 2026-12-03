@@ -68,3 +68,24 @@ Watch API logs for these structured events:
 - `Invalid WA AGENT webhook payload` (`warn`, includes `issues`) — schema mismatch from provider.
 - `WhatsApp outbound reply confirmed failed` (`warn`, includes `conversationId`, `messageId`, `senderUserId`, `errorCode`) — provider/Meta refusal.
 - `WhatsApp outbound reply outcome uncertain` (`error`, includes `conversationId`, `messageId`, `senderUserId`, `errorCode`) — timeout or 5xx requiring status check before resending.
+
+## 5. Live chat, media and template send — end-to-end verification (section E)
+
+Prereqs: API reachable over public https; webhook registered for `message.received` + `message.status` with `WA_AGENT_WEBHOOK_SECRET` set; one consenting phone; **Admin**, **Salesperson A** (owns the test lead for that phone) and **Salesperson B** (does not). Run `pnpm --filter @vastu/api check:whatsapp` first. Run the API as a **single instance**.
+
+New environment variable: `WHATSAPP_STREAM_ENABLED` (default `true`). `false` turns off live push; the web falls back to polling.
+
+1. **Live receive.** Phone sends text, an image, a voice note, a PDF and a location -> A's open inbox shows each within about a second with no refresh; the unread badge rises; the pill says **Live**. B sees nothing.
+2. **Media.** Image opens large; voice note plays; PDF downloads; a file WhatsApp no longer has shows "no longer available", not an error page.
+3. **Live reply.** A replies -> exactly one message on the phone; ticks go sent -> delivered -> read live; double-click sends once.
+4. **Cross-tab unread.** Open the chat in tab 1; tab 2's badge clears without a reload.
+5. **Closed window.** For a chat whose last customer message is over 24 hours old the composer is replaced by "Send template"; the API refuses a text reply with `409`.
+6. **Template into a chat.** Send an approved template (fill every field, try a name with `ç` in a URL-button field) -> arrives on the phone; the thread shows it labelled as a template; when the customer replies the composer unlocks.
+7. **New chat with any number.** Admin: **New chat** -> any number (local Indian number and a `+` international number) -> template arrives; thread appears under Open. A not-on-WhatsApp number shows the message as failed with "This number is not on WhatsApp".
+8. **Document-header template.** Pick a document-header template that has no stored file -> the link field is required (https only) -> the phone receives the PDF.
+9. **Salesperson scope.** A can start a chat with their own lead's number; **New chat** to an unassigned or unknown number as A or B answers "No lead with that number is assigned to you". B cannot open A's thread, its media (`/api/whatsapp/messages/<id>/media` is `404`) or its stream events.
+10. **Resolve / reopen.** Resolve a chat -> it leaves **Open** and appears under **Resolved**; the customer writes again -> it returns to **Open**.
+11. **CRM links.** A's lead page shows **Open chat** (chat exists) or **Start chat**; both land on the right thread/dialog. HR or any role without WhatsApp sees neither.
+12. **Resilience.** Stop the API about 30 seconds while the phone sends, restart -> the message appears once. Cut the browser's network -> pill shows **Reconnecting** and polling resumes; restore -> it converges. Confirm that the stream works through the Next.js `/api` proxy in your deployment (the pill turns **Live**); if a proxy buffers it, fix that or set `WHATSAPP_STREAM_ENABLED=false`.
+13. **Switches.** `WHATSAPP_OUTBOUND_ENABLED=false` -> text and template sends return `503`, inbound is still stored. `WHATSAPP_STREAM_ENABLED=false` -> pill stays on Reconnecting and the inbox still updates by polling.
+14. **Regression.** OTP login code and proposal share still deliver; no login code appears in `whatsapp_messages` or logs.

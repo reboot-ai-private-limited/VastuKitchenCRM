@@ -28,7 +28,7 @@ pnpm workspaces + Turborepo, TypeScript throughout (pnpm 12). `packages/contract
 | Jobs     | `node-cron` inside the API process (single instance; added with the reminders module)                                                      |
 | Hosting  | API on our VPS via PM2 or Docker — [deployment](deployment.md), [ADR-0006](../adr/0006-pm2-and-docker.md) |
 | Push     | FCM (optional if time-tight; in-app notifications are the baseline)                                       |
-| WhatsApp | `wa.me` link — [ADR-0004](../adr/0004-whatsapp-wa-me.md)                                                  |
+| WhatsApp | WA AGENT (Cloud API): inbox, templates, live updates — [ADR-0013](../adr/0013-whatsapp-wa-agent-inbox.md); `wa.me` stays as a manual fallback ([ADR-0004](../adr/0004-whatsapp-wa-me.md)) |
 | Calls    | Android call log — [ADR-0005](../adr/0005-call-log-tracking.md)                                           |
 
 ## Principles
@@ -36,7 +36,7 @@ pnpm workspaces + Turborepo, TypeScript throughout (pnpm 12). `packages/contract
 - REST + JSON under `/api`; validate every request with the zod schemas from `@vastu/contracts`.
 - Role checks in middleware; no business rules in clients.
 - Keep modules flat: `leads`, `proposals`, `projects`, `complaints`, `hr`, `notifications`, `dashboard`.
-- Storage and WhatsApp behind thin interfaces so they can be swapped (S3, Cloud API) later.
+- Storage and WhatsApp behind thin interfaces so they can be swapped (S3, WA AGENT) later.
 
 ## Module anatomy (apps/api/src/modules/<name>/)
 

@@ -20,7 +20,7 @@
 - Real biometric integration (Hikvision SDK) — live phase after pricing is final
 - Leave management, payroll deductions/tax/complex calculation
 - Warranty engine, manufacturing, accounting/payments
-- WhatsApp Cloud API automation (use `wa.me` link instead)
+- WhatsApp bots, broadcasts/campaigns and auto-replies (the two-way staff inbox through WA AGENT is built: [ADR-0013](../adr/0013-whatsapp-wa-agent-inbox.md))
 - Play Store release, iOS app
 - TODO/docs/announcements/scheduling beyond a basic note (optional, only if time remains)
 

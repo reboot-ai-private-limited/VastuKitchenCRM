@@ -14,8 +14,9 @@ import {
 } from '@/components/ui/select';
 import { ApiError } from '@/lib/api/client';
 import { useUpdateEmployee } from '@/lib/api/hr';
-import { useCreateDraft } from '@/lib/api/hr-onboarding';
-import { useEmployeeProfile, useSaveEmployeeProfile } from '@/lib/api/hr-settings';
+import { useCreateDraft, useRefreshOnboarding } from '@/lib/api/hr-onboarding';
+import { api } from '@/lib/api/client';
+import { useEmployeeProfile } from '@/lib/api/hr-settings';
 import { Field } from './field';
 
 const FIELDS = [
@@ -37,8 +38,19 @@ export function StepPerson({
   user: UserDto | null;
   onSaved: (userId: string) => void;
 }) {
-  const profile = useEmployeeProfile(user?.id ?? '');
-  if (user && profile.isPending) return <p className="text-muted-foreground text-sm">Loading…</p>;
+  if (!user) return <PersonForm user={null} initial={null} onSaved={onSaved} />;
+  return <PersonWithProfile user={user} onSaved={onSaved} />;
+}
+
+function PersonWithProfile({
+  user,
+  onSaved,
+}: {
+  user: UserDto;
+  onSaved: (userId: string) => void;
+}) {
+  const profile = useEmployeeProfile(user.id);
+  if (profile.isPending) return <p className="text-muted-foreground text-sm">Loading…</p>;
   return (
     <PersonForm
       key={profile.data?.updatedAt ?? 'new'}
@@ -60,7 +72,8 @@ function PersonForm({
 }) {
   const createDraft = useCreateDraft();
   const update = useUpdateEmployee(user?.id ?? '');
-  const saveProfile = useSaveEmployeeProfile(user?.id ?? '');
+  const refresh = useRefreshOnboarding();
+  const [savingProfile, setSavingProfile] = useState(false);
   const [name, setName] = useState(user?.name ?? '');
   const [phone, setPhone] = useState(user?.phone ?? '');
   const [gender, setGender] = useState<string>((initial?.['gender'] as string | null) ?? '');
@@ -73,7 +86,7 @@ function PersonForm({
   );
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [banner, setBanner] = useState<string | null>(null);
-  const busy = createDraft.isPending || update.isPending || saveProfile.isPending;
+  const busy = createDraft.isPending || update.isPending || savingProfile;
   const upper: F[] = ['pan', 'bankIfsc'];
 
   async function submit(e: React.FormEvent) {
@@ -90,7 +103,17 @@ function PersonForm({
       else if (name.trim() !== user?.name) await update.mutateAsync({ name: name.trim() });
       const body: Record<string, unknown> = { gender: gender || null };
       for (const f of FIELDS) body[f] = rest[f].trim() || null;
-      await saveProfile.mutateAsync(body as UpdateEmployeeProfileBodyDto);
+      // By the id just made: a hook bound at render time would still hold the empty one.
+      setSavingProfile(true);
+      try {
+        await api(`/hr/employees/${id}/profile`, {
+          method: 'PUT',
+          body: body as UpdateEmployeeProfileBodyDto,
+        });
+      } finally {
+        setSavingProfile(false);
+      }
+      await refresh();
       toast.success('Saved');
       onSaved(id);
     } catch (err) {

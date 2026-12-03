@@ -644,6 +644,7 @@ function NumberField({
   prefix,
   scale = 1,
   placeholder,
+  hideLabel,
 }: {
   id: string;
   label: string;
@@ -654,6 +655,8 @@ function NumberField({
   /** Shown value = stored × scale (rates are stored 0.12 and shown 12). */
   scale?: number;
   placeholder?: string;
+  /** The column header says what it is: keep the label for screen readers only. */
+  hideLabel?: boolean;
 }) {
   // Local text, so a half-typed "1." or an empty box is allowed; rows remount when slabs move.
   const [text, setText] = useState(() =>
@@ -661,7 +664,7 @@ function NumberField({
   );
   return (
     <div className="space-y-1.5">
-      <Label htmlFor={id} className="text-sm font-medium">
+      <Label htmlFor={id} className={hideLabel ? 'sr-only' : 'text-sm font-medium'}>
         {label}
       </Label>
       <div className="flex items-center gap-1.5">
@@ -975,27 +978,31 @@ function PtSlabsEditor({
           </Button>
         )}
       </div>
+      <div className="text-muted-foreground grid grid-cols-[1fr_1fr_1fr_2.25rem] gap-2 text-xs font-medium">
+        <span>Monthly gross from</span>
+        <span>to</span>
+        <span>Tax a month</span>
+      </div>
       {slabs.map((s, i) => (
         <div
           key={`${i}/${slabs.length}`}
-          className="grid grid-cols-[1fr_1fr_1fr_auto] items-end gap-2"
+          className="grid grid-cols-[1fr_1fr_1fr_2.25rem] items-center gap-2"
         >
           <NumberField
             id={`pt-${state}-${i}-from`}
             label={i === 0 ? 'Monthly gross from' : 'From'}
+            hideLabel
             prefix="₹"
             value={s.from}
             onChange={(x) => edit(i, { from: num(x) })}
           />
           {i === slabs.length - 1 ? (
-            <div className="space-y-1.5">
-              <span className="text-xs font-medium">To</span>
-              <p className="text-muted-foreground flex h-9 items-center text-sm">and above</p>
-            </div>
+            <p className="text-muted-foreground flex h-9 items-center text-sm">and above</p>
           ) : (
             <NumberField
               id={`pt-${state}-${i}-to`}
               label="To"
+              hideLabel
               prefix="₹"
               value={s.to}
               onChange={(x) => edit(i, { to: num(x) })}
@@ -1004,6 +1011,7 @@ function PtSlabsEditor({
           <NumberField
             id={`pt-${state}-${i}-amount`}
             label="Tax a month"
+            hideLabel
             prefix="₹"
             value={s.amount}
             onChange={(x) => edit(i, { amount: num(x) })}
@@ -1362,14 +1370,19 @@ function IncomeTaxEditor({
         summary={`${v.slabs.length} slabs, yearly taxable income`}
         defaultOpen
       >
+        <div className="text-muted-foreground grid grid-cols-[1fr_8rem_2.25rem] gap-2 text-xs font-medium">
+          <span>Income above (₹ a year)</span>
+          <span>Tax rate</span>
+        </div>
         {v.slabs.map((s, i) => (
           <div
             key={`${i}/${v.slabs.length}`}
-            className="grid grid-cols-[1fr_8rem_auto] items-end gap-2"
+            className="grid grid-cols-[1fr_8rem_2.25rem] items-center gap-2"
           >
             <NumberField
               id={`it-from-${i}`}
               label={i === 0 ? 'From' : 'Above'}
+              hideLabel
               prefix="₹"
               value={s.from}
               onChange={(x) => slab(i, { from: num(x) })}
@@ -1377,6 +1390,7 @@ function IncomeTaxEditor({
             <NumberField
               id={`it-rate-${i}`}
               label="Rate"
+              hideLabel
               suffix="%"
               scale={100}
               value={s.rate}

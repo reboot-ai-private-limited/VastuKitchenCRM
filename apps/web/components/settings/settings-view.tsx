@@ -1,6 +1,7 @@
 'use client';
 
 import { Save } from 'lucide-react';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { ErrorState } from '@/components/common/error-state';
@@ -14,12 +15,15 @@ import { useResetSetting, useSaveSettings, useSettings } from '@/lib/api/setting
 import {
   changedValues,
   currentFieldValue,
-  groupSettings,
+  settingsSections,
   settingErrorsFromApi,
   validateDraft,
   type Draft,
 } from '@/lib/settings';
 import { SettingField } from './setting-field';
+import { cn } from '@/lib/utils';
+
+const PERMISSIONS = 'permissions';
 
 /** A copy of `obj` without `key`. */
 function without<T>(obj: Record<string, T>, key: string): Record<string, T> {
@@ -42,11 +46,30 @@ export function SettingsView() {
   const q = useSettings();
   const save = useSaveSettings();
   const reset = useResetSetting();
+  const router = useRouter();
+  const search = useSearchParams();
   const [draft, setDraft] = useState<Draft>({});
   const [serverErrors, setServerErrors] = useState<Record<string, string>>({});
   const [banner, setBanner] = useState<string | null>(null);
   const [resetting, setResetting] = useState<string | null>(null);
   const list = useMemo(() => q.data ?? [], [q.data]);
+
+  const sections = useMemo(() => settingsSections(list), [list]);
+  const nav = [
+    ...sections.map((x) => ({ id: x.id, label: x.label })),
+    ...(isAdmin ? [{ id: PERMISSIONS, label: 'Roles and permissions' }] : []),
+  ];
+  const asked = search.get('section');
+  const current = nav.find((n) => n.id === asked)?.id ?? nav[0]?.id ?? '';
+  const go = (id: string) => router.replace(`/settings?section=${id}`, { scroll: false });
+  const section = sections.find((x) => x.id === current);
+
+  /** Show the section holding a setting, then put the cursor in it (the page shows one at a time). */
+  const reveal = (key: string) => {
+    const id = sections.find((x) => x.items.some((i) => i.key === key))?.id;
+    if (id && id !== current) go(id);
+    setTimeout(() => focusField(key), 60);
+  };
 
   const changes = useMemo(() => changedValues(list, draft), [list, draft]);
   const clientErrors = useMemo(() => validateDraft(list, draft), [list, draft]);
@@ -71,7 +94,7 @@ export function SettingsView() {
   function submit() {
     setBanner(null);
     const first = Object.keys(clientErrors)[0];
-    if (first) return focusField(first);
+    if (first) return reveal(first);
     save.mutate(changes, {
       onSuccess: () => {
         setDraft({});
@@ -85,7 +108,7 @@ export function SettingsView() {
         if (key) {
           setBanner('Nothing was saved. Fix the marked setting and save again.');
           // Wait a frame so the error message is in the DOM before we scroll to it.
-          requestAnimationFrame(() => focusField(key));
+          reveal(key);
         } else
           setBanner(e instanceof ApiError ? e.message : 'Something went wrong. Please try again.');
       },
@@ -154,36 +177,72 @@ export function SettingsView() {
           <ErrorState error={q.error} onRetry={() => q.refetch()} />
         </div>
       ) : (
-        groupSettings(list).map(({ group, items }) => (
-          <section
-            key={group}
-            aria-labelledby={`group-${group}`}
-            className="bg-card shadow-card overflow-hidden rounded-xl border"
+        <div className="grid items-start gap-5 md:grid-cols-[13rem_minmax(0,1fr)]">
+          <nav
+            aria-label="Settings"
+            className="flex gap-1 overflow-x-auto md:sticky md:top-4 md:flex-col"
           >
-            <h2
-              id={`group-${group}`}
-              className="bg-muted/70 border-b px-4 py-2.5 text-sm font-semibold"
-            >
-              {group}
-            </h2>
-            <div className="divide-y">
-              {items.map((s) => (
-                <SettingField
-                  key={s.key}
-                  setting={s}
-                  value={currentFieldValue(s, draft)}
-                  error={errors[s.key]}
-                  edited={s.key in changes}
-                  resetting={resetting === s.key}
-                  onChange={(v) => edit(s.key, v)}
-                  onReset={() => resetOne(s.key)}
-                />
-              ))}
-            </div>
-          </section>
-        ))
+            {nav.map((n) => {
+              // A dot on a section that holds unsaved edits, since only one is shown at a time.
+              const unsaved = sections
+                .find((x) => x.id === n.id)
+                ?.items.some((i) => i.key in changes);
+              return (
+                <button
+                  key={n.id}
+                  type="button"
+                  onClick={() => go(n.id)}
+                  aria-current={n.id === current ? 'page' : undefined}
+                  className={cn(
+                    'flex shrink-0 items-center justify-between gap-2 rounded-md px-3 py-1.5 text-left text-sm transition-colors',
+                    n.id === current
+                      ? 'bg-accent text-accent-foreground font-semibold'
+                      : 'text-muted-foreground hover:bg-accent/50 hover:text-foreground',
+                  )}
+                >
+                  {n.label}
+                  {unsaved && (
+                    <span className="bg-warning size-2 rounded-full" aria-label="Unsaved changes" />
+                  )}
+                </button>
+              );
+            })}
+          </nav>
+          <div className="min-w-0">
+            {current === PERMISSIONS && isAdmin ? (
+              <PermissionsGrid />
+            ) : (
+              section && (
+                <section
+                  aria-labelledby={`group-${section.id}`}
+                  className="bg-card shadow-card overflow-hidden rounded-xl border"
+                >
+                  <h2
+                    id={`group-${section.id}`}
+                    className="bg-muted/70 border-b px-4 py-2.5 text-sm font-semibold"
+                  >
+                    {section.label}
+                  </h2>
+                  <div className="divide-y">
+                    {section.items.map((s) => (
+                      <SettingField
+                        key={s.key}
+                        setting={s}
+                        value={currentFieldValue(s, draft)}
+                        error={errors[s.key]}
+                        edited={s.key in changes}
+                        resetting={resetting === s.key}
+                        onChange={(v) => edit(s.key, v)}
+                        onReset={() => resetOne(s.key)}
+                      />
+                    ))}
+                  </div>
+                </section>
+              )
+            )}
+          </div>
+        </div>
       )}
-      {isAdmin && <PermissionsGrid />}
     </PageBody>
   );
 }

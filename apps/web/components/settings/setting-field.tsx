@@ -32,13 +32,14 @@ export function SettingField({
   const unit = unitOf(s);
   const num = s.type === 'number' ? parseDraft(s, value) : null;
   const helper = unit === 'days' && typeof num === 'number' ? approxDuration(num) : null;
+  // Limits only matter once a value breaks them; the message says which.
   const limits =
-    s.type === 'number' && (s.min !== null || s.max !== null)
-      ? `${s.min !== null ? `min ${s.min}` : ''}${s.min !== null && s.max !== null ? ' · ' : ''}${s.max !== null ? `max ${s.max}` : ''}`
+    error && s.type === 'number' && (s.min !== null || s.max !== null)
+      ? `Between ${s.min ?? 0} and ${s.max ?? '∞'}${unit ? ` ${unit}` : ''}`
       : null;
 
   return (
-    <div className={cn('space-y-1.5 px-4 py-4', edited && 'bg-primary-soft/30')}>
+    <div className={cn('space-y-1.5 px-4 py-3', edited && 'bg-primary-soft/30')}>
       <div className="flex items-start justify-between gap-4">
         <div className="min-w-0">
           <Label htmlFor={id} className="text-sm font-semibold">
@@ -59,7 +60,7 @@ export function SettingField({
       </div>
 
       {s.type === 'number' && (
-        <div className="flex max-w-xs items-center gap-2">
+        <div className="flex max-w-40 items-center gap-2">
           <Input
             id={id}
             inputMode="decimal"
@@ -103,7 +104,7 @@ export function SettingField({
       <div className="text-muted-foreground flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
         {helper && <span>{helper}</span>}
         {limits && <span>{limits}</span>}
-        <span>Default: {formatDefault(s)}</span>
+        {!s.isDefault && <span>Default: {formatDefault(s)}</span>}
         {!s.isDefault && (
           <Button
             variant="link"

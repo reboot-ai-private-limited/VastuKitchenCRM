@@ -4,6 +4,7 @@ import {
   approxDuration,
   changedValues,
   groupSettings,
+  settingsSections,
   parseDraft,
   settingErrorsFromApi,
   unitOf,
@@ -123,5 +124,23 @@ describe('approxDuration', () => {
     expect(approxDuration(0.012)).toBe('≈ 17 min');
     expect(approxDuration(0.5)).toBe('≈ 12 h');
     expect(approxDuration(2)).toBeNull();
+  });
+});
+
+describe('settings sections', () => {
+  const mk = (key: string, group: string) => ({ key, group }) as never;
+  it('joins leads and reminders, orders the rest, and skips what is empty', () => {
+    const out = settingsSections([
+      mk('a', 'Documents'),
+      mk('b', 'Reminders'),
+      mk('c', 'Company'),
+      mk('d', 'Leads'),
+      mk('e', 'HR'),
+    ]);
+    expect(out.map((x) => [x.label, x.items.map((i) => i.key)])).toEqual([
+      ['Company', ['c']],
+      ['Leads and reminders', ['b', 'd']],
+      ['Documents', ['a']],
+    ]);
   });
 });

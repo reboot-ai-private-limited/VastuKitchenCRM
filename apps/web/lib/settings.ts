@@ -22,6 +22,36 @@ export function groupSettings(
   })).filter((g) => g.items.length > 0);
 }
 
+export interface SettingsSection {
+  id: string;
+  label: string;
+  items: SettingDto[];
+}
+
+/** Which page section each API group belongs to; Leads and Reminders read as one. */
+const SECTION_OF: Record<string, { id: string; label: string }> = {
+  Company: { id: 'company', label: 'Company' },
+  Leads: { id: 'leads', label: 'Leads and reminders' },
+  Reminders: { id: 'leads', label: 'Leads and reminders' },
+  Projects: { id: 'projects', label: 'Projects' },
+  Proposals: { id: 'proposals', label: 'Proposals' },
+  Documents: { id: 'documents', label: 'Documents' },
+};
+const SECTION_ORDER = ['company', 'leads', 'projects', 'proposals', 'documents'];
+
+/** The sections of the Settings page, in a fixed order; a group with nothing to show is left out. */
+export function settingsSections(list: SettingDto[]): SettingsSection[] {
+  const by = new Map<string, SettingsSection>();
+  for (const s of list) {
+    const target = SECTION_OF[s.group];
+    if (!target) continue;
+    const sec = by.get(target.id) ?? { ...target, items: [] };
+    sec.items.push(s);
+    by.set(target.id, sec);
+  }
+  return SECTION_ORDER.flatMap((id) => (by.has(id) ? [by.get(id)!] : []));
+}
+
 /** The editable form of a stored value. */
 export const toDraftValue = (v: SettingValue): string | boolean =>
   typeof v === 'boolean' ? v : String(v);

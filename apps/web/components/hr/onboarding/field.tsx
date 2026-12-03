@@ -16,8 +16,8 @@ export function Field({
   children: ReactNode;
 }) {
   return (
-    <div className="space-y-1.5">
-      <Label htmlFor={id} className="text-sm font-medium">
+    <div className="space-y-1">
+      <Label htmlFor={id} className="text-xs font-medium">
         {label}
       </Label>
       {children}

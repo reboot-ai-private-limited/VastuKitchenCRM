@@ -67,11 +67,11 @@ export function StepFinish({
   ];
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       <LoginCard user={user} />
 
       <section className="space-y-2">
-        <h2 className="text-base font-semibold">Review</h2>
+        <h2 className="text-sm font-semibold">Review</h2>
         <ul className="divide-y rounded-lg border text-sm">
           {rows.map((r) => (
             <li key={r.step} className="flex items-center gap-3 px-3 py-2.5">
@@ -164,7 +164,7 @@ function LoginCard({ user }: { user: UserDto }) {
     <section className="bg-card space-y-3 rounded-xl border p-4">
       <div className="flex items-center gap-2">
         <KeyRound className="text-muted-foreground size-4" aria-hidden />
-        <h2 className="text-base font-semibold">Login</h2>
+        <h2 className="text-sm font-semibold">Login</h2>
         {user.canLogin && (
           <span className="text-success flex items-center gap-1 text-xs font-medium">
             <Check className="size-3.5" aria-hidden /> Has a login

@@ -59,7 +59,7 @@ export function OnboardingWizard() {
   const broken = draftId && (user.isError || draft.isError);
 
   return (
-    <PageBody>
+    <PageBody className="mx-auto w-full max-w-3xl">
       <div>
         <Button asChild variant="ghost" size="sm" className="-ml-2">
           <Link href="/employees">
@@ -121,8 +121,8 @@ export function OnboardingWizard() {
         }
       />
 
-      <div className="bg-card rounded-xl border p-5">
-        <h2 className="mb-4 text-lg font-semibold">
+      <div className="bg-card rounded-xl border p-4">
+        <h2 className="mb-3 text-base font-semibold">
           {idx + 1}. {ONBOARDING_STEPS[idx]!.label}
         </h2>
         {loading ? (

@@ -108,29 +108,29 @@ function PersonForm({
   }
 
   return (
-    <form onSubmit={submit} noValidate className="space-y-6">
+    <form onSubmit={submit} noValidate className="space-y-4">
       {banner && (
         <p role="alert" className="bg-danger-soft text-danger rounded-md p-3 text-sm">
           {banner}
         </p>
       )}
-      <fieldset className="grid gap-4 sm:grid-cols-2">
-        <legend className="mb-3 text-base font-semibold">About them</legend>
-        <Field id="ob-name" label="Full name *" error={errors['name']}>
-          <Input id="ob-name" value={name} onChange={(e) => setName(e.target.value)} autoFocus />
-        </Field>
+      <fieldset className="grid gap-3 sm:grid-cols-4">
+        <legend className="mb-1 text-sm font-semibold sm:col-span-4">About them</legend>
+        <div className="sm:col-span-2">
+          <Field id="ob-name" label="Full name *" error={errors['name']}>
+            <Input id="ob-name" value={name} onChange={(e) => setName(e.target.value)} autoFocus />
+          </Field>
+        </div>
         <Field
           id="ob-phone"
-          label="Mobile number *"
+          label="Mobile *"
           error={errors['phone']}
-          hint={
-            user ? 'The number cannot be changed once saved.' : 'This is what they sign in with.'
-          }
+          hint={user ? 'Cannot be changed.' : undefined}
         >
           <Input
             id="ob-phone"
             inputMode="tel"
-            placeholder="10-digit mobile"
+            placeholder="10 digits"
             value={phone}
             disabled={!!user}
             onChange={(e) => setPhone(e.target.value)}
@@ -149,6 +149,15 @@ function PersonForm({
             </SelectContent>
           </Select>
         </Field>
+      </fieldset>
+
+      <fieldset className="grid gap-3 border-t pt-4 sm:grid-cols-4">
+        <legend className="mb-1 text-sm font-semibold sm:col-span-4">
+          Date of birth and statutory numbers{' '}
+          <span className="text-muted-foreground font-normal">
+            · optional; EPF, ESI and tax use them
+          </span>
+        </legend>
         <Field id="ob-dob" label="Date of birth" error={errors['dateOfBirth']}>
           <Input
             id="ob-dob"
@@ -157,15 +166,6 @@ function PersonForm({
             onChange={(e) => setRest((r) => ({ ...r, dateOfBirth: e.target.value }))}
           />
         </Field>
-      </fieldset>
-
-      <fieldset className="grid gap-4 sm:grid-cols-3">
-        <legend className="mb-3 text-base font-semibold">
-          Statutory numbers{' '}
-          <span className="text-muted-foreground text-sm font-normal">
-            · optional, needed for EPF, ESI and tax
-          </span>
-        </legend>
         {(
           [
             ['pan', 'PAN', 'ABCDE1234F'],
@@ -190,12 +190,10 @@ function PersonForm({
         ))}
       </fieldset>
 
-      <fieldset className="grid gap-4 sm:grid-cols-3">
-        <legend className="mb-3 text-base font-semibold">
+      <fieldset className="grid gap-3 border-t pt-4 sm:grid-cols-3">
+        <legend className="mb-1 text-sm font-semibold sm:col-span-3">
           Bank account{' '}
-          <span className="text-muted-foreground text-sm font-normal">
-            · optional, for paying salary
-          </span>
+          <span className="text-muted-foreground font-normal">· optional; for paying salary</span>
         </legend>
         {(
           [

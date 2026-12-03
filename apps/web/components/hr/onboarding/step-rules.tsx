@@ -23,7 +23,7 @@ const RULES: Array<{ type: HrPolicyType; title: string }> = [
 export function StepRules({ userId, next, back }: StepProps) {
   const policies = useHrPolicies();
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       <p className="text-muted-foreground max-w-prose text-sm">
         Everything here follows the company rule, or their designation’s rule, unless you change it.
         Most people need nothing in this step.
@@ -71,7 +71,7 @@ function RuleCard({
   return (
     <section className="bg-card space-y-3 rounded-xl border p-4">
       <div className="flex flex-wrap items-center gap-2">
-        <h2 className="text-base font-semibold">{title}</h2>
+        <h2 className="text-sm font-semibold">{title}</h2>
         {own ? <Badge>Customised</Badge> : <Badge variant="outline">Company rule</Badge>}
         {!editing && (
           <Button size="sm" variant="outline" className="ml-auto" onClick={() => setEditing(true)}>

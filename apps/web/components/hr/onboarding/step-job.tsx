@@ -102,14 +102,14 @@ function JobForm({
   }
 
   return (
-    <form onSubmit={submit} noValidate className="space-y-6">
+    <form onSubmit={submit} noValidate className="space-y-4">
       {banner && (
         <p role="alert" className="bg-danger-soft text-danger rounded-md p-3 text-sm">
           {banner}
         </p>
       )}
-      <fieldset className="grid gap-4 sm:grid-cols-2">
-        <legend className="mb-3 text-base font-semibold">Role</legend>
+      <fieldset className="grid gap-3 sm:grid-cols-2">
+        <legend className="mb-1 text-sm font-semibold">Role</legend>
         <Field
           id="job-designation"
           label="Designation *"
@@ -166,7 +166,7 @@ function JobForm({
       </fieldset>
 
       <fieldset className="space-y-3">
-        <legend className="mb-1 text-base font-semibold">How they are employed</legend>
+        <legend className="mb-1 text-sm font-semibold">How they are employed</legend>
         <RadioGroup
           value={employment}
           onValueChange={(v) => setEmployment(v as EmploymentType)}
@@ -197,8 +197,8 @@ function JobForm({
         </RadioGroup>
       </fieldset>
 
-      <fieldset className="grid gap-4 sm:grid-cols-2">
-        <legend className="mb-3 text-base font-semibold">Dates and place</legend>
+      <fieldset className="grid gap-3 sm:grid-cols-2">
+        <legend className="mb-1 text-sm font-semibold">Dates and place</legend>
         <Field id="job-joining" label="Joining date *" error={errors['joiningDate']}>
           <Input
             id="job-joining"

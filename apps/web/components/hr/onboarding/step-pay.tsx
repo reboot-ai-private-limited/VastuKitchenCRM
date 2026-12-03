@@ -74,9 +74,9 @@ function ContractualPay({ user, next, back }: StepProps & { user: UserDto }) {
     );
   }
   return (
-    <form onSubmit={submit} className="space-y-6">
+    <form onSubmit={submit} className="space-y-4">
       <fieldset className="space-y-3">
-        <legend className="mb-1 text-base font-semibold">How are they paid?</legend>
+        <legend className="mb-1 text-sm font-semibold">How are they paid?</legend>
         <RadioGroup
           value={basis}
           onValueChange={(v) => setBasis(v as PayBasis)}
@@ -236,9 +236,9 @@ function SalariedForm({
   }
 
   return (
-    <form onSubmit={submit} className="space-y-6">
+    <form onSubmit={submit} className="space-y-4">
       <fieldset className="space-y-3">
-        <legend className="mb-1 text-base font-semibold">How is their salary built?</legend>
+        <legend className="mb-1 text-sm font-semibold">How is their salary built?</legend>
         <RadioGroup
           value={choice}
           onValueChange={(v) => setChoice(v as 'simple' | 'template')}
@@ -293,7 +293,7 @@ function SalariedForm({
         )}
       </fieldset>
 
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className="grid gap-3 sm:grid-cols-2">
         <Field
           id="pay-ctc"
           label="CTC a year *"

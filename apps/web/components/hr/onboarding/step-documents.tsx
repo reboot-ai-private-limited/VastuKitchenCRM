@@ -68,10 +68,10 @@ export function StepDocuments({ userId, next, back }: StepProps) {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       <section className="space-y-3">
-        <h2 className="text-base font-semibold">Add a document</h2>
-        <div className="grid gap-4 sm:grid-cols-[16rem_1fr_auto] sm:items-end">
+        <h2 className="text-sm font-semibold">Add a document</h2>
+        <div className="grid gap-3 sm:grid-cols-[16rem_1fr_auto] sm:items-end">
           <Field id="doc-type" label="What is it?">
             <Select value={type} onValueChange={(v) => setType(v as HrDocumentType)}>
               <SelectTrigger id="doc-type" className="w-full">
@@ -128,7 +128,7 @@ export function StepDocuments({ userId, next, back }: StepProps) {
       </section>
 
       <section className="space-y-2">
-        <h2 className="text-base font-semibold">Saved ({docs.data?.length ?? 0})</h2>
+        <h2 className="text-sm font-semibold">Saved ({docs.data?.length ?? 0})</h2>
         {docs.data && docs.data.length === 0 && (
           <p className="text-muted-foreground text-sm">
             Nothing yet. You can skip this and add documents later.

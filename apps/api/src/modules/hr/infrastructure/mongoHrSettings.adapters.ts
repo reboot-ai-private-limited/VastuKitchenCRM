@@ -1,6 +1,8 @@
 import { Types } from 'mongoose';
 import type { HrPolicyType } from '@vastu/contracts';
 import type {
+  EmployeeDocument,
+  EmployeeDocumentRepositoryPort,
   EmployeeProfile,
   EmployeeProfileRepositoryPort,
   HrAuditEntry,
@@ -10,6 +12,7 @@ import type {
 } from '../domain/ports.js';
 import {
   DEFAULT_TENANT,
+  EmployeeDocumentModel,
   EmployeeProfileModel,
   HrAuditModel,
   HrPolicyModel,
@@ -148,5 +151,89 @@ export class MongoHrAudit implements HrAuditPort {
       after: r.after,
       note: r.note,
     }));
+  }
+}
+
+const toDocument = (d: {
+  _id: Types.ObjectId;
+  userId: Types.ObjectId;
+  type: EmployeeDocument['type'];
+  label: string;
+  publicId: string;
+  format: string;
+  bytes: number;
+  resourceType?: 'image' | 'raw' | null;
+  uploadedById: Types.ObjectId | null;
+  uploadedAt: Date;
+}): EmployeeDocument => ({
+  id: String(d._id),
+  userId: String(d.userId),
+  type: d.type,
+  label: d.label,
+  publicId: d.publicId,
+  format: d.format,
+  bytes: d.bytes,
+  resourceType: d.resourceType ?? null,
+  uploadedById: d.uploadedById ? String(d.uploadedById) : null,
+  uploadedAt: d.uploadedAt,
+});
+
+export class MongoEmployeeDocumentRepository implements EmployeeDocumentRepositoryPort {
+  constructor(private readonly tenantId = DEFAULT_TENANT) {}
+
+  private uid = (userId: string) => (Types.ObjectId.isValid(userId) ? new Types.ObjectId(userId) : null);
+
+  async forUser(userId: string) {
+    const u = this.uid(userId);
+    if (!u) return [];
+    return (await EmployeeDocumentModel.find({ tenantId: this.tenantId, userId: u }).sort({ uploadedAt: -1 }).lean()).map(toDocument);
+  }
+
+  async count(userId: string) {
+    const u = this.uid(userId);
+    return u ? EmployeeDocumentModel.countDocuments({ tenantId: this.tenantId, userId: u }) : 0;
+  }
+
+  async find(userId: string, id: string) {
+    const u = this.uid(userId);
+    if (!u || !Types.ObjectId.isValid(id)) return null;
+    const d = await EmployeeDocumentModel.findOne({ tenantId: this.tenantId, userId: u, _id: id }).lean();
+    return d ? toDocument(d) : null;
+  }
+
+  async add(d: Omit<EmployeeDocument, 'id'>) {
+    const doc = await EmployeeDocumentModel.findOneAndUpdate(
+      { tenantId: this.tenantId, publicId: d.publicId },
+      {
+        $setOnInsert: {
+          tenantId: this.tenantId,
+          userId: new Types.ObjectId(d.userId),
+          type: d.type,
+          label: d.label,
+          publicId: d.publicId,
+          format: d.format,
+          bytes: d.bytes,
+          resourceType: d.resourceType,
+          uploadedById: oidOrNull(d.uploadedById),
+          uploadedAt: d.uploadedAt,
+        },
+      },
+      { upsert: true, new: true },
+    ).lean();
+    return toDocument(doc!);
+  }
+
+  async remove(userId: string, id: string) {
+    const u = this.uid(userId);
+    if (!u || !Types.ObjectId.isValid(id)) return false;
+    return (await EmployeeDocumentModel.deleteOne({ tenantId: this.tenantId, userId: u, _id: id })).deletedCount === 1;
+  }
+
+  async removeAll(userId: string) {
+    const u = this.uid(userId);
+    if (!u) return [];
+    const rows = await EmployeeDocumentModel.find({ tenantId: this.tenantId, userId: u }).lean();
+    await EmployeeDocumentModel.deleteMany({ tenantId: this.tenantId, userId: u });
+    return rows.map((r) => r.publicId);
   }
 }

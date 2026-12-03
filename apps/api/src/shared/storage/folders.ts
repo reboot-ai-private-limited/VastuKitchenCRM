@@ -41,3 +41,8 @@ export function isInFolder(publicId: string, folder: string): boolean {
   const name = publicId.slice(folder.length + 1);
   return name.length > 0 && !name.includes('/') && !name.includes('..');
 }
+
+/** Where a person's HR documents (ID proofs, offer letter) are uploaded. */
+export function hrDocumentsFolder(root: string, userId: string): string {
+  return `${root}/hr/${userId}/documents`;
+}

@@ -1,5 +1,5 @@
 import mongoose, { Schema, type Model, type Types } from 'mongoose';
-import { EMPLOYEE_STATUSES, GENDERS, HR_POLICY_TYPES, HR_SCOPE_LEVELS } from '@vastu/contracts';
+import { EMPLOYEE_STATUSES, GENDERS, HR_DOCUMENT_TYPES, HR_POLICY_TYPES, HR_SCOPE_LEVELS } from '@vastu/contracts';
 
 /**
  * HR Settings, employee profiles and the HR audit trail (ADR-0013). Every collection carries a
@@ -135,3 +135,38 @@ hrAuditSchema.index({ tenantId: 1, entity: 1, entityId: 1, at: -1 });
 
 export const HrAuditModel: Model<HrAuditDoc> =
   (mongoose.models['HrAudit'] as Model<HrAuditDoc>) ?? mongoose.model<HrAuditDoc>('HrAudit', hrAuditSchema);
+
+export interface EmployeeDocumentDoc {
+  tenantId: string;
+  userId: Types.ObjectId;
+  type: (typeof HR_DOCUMENT_TYPES)[number];
+  label: string;
+  publicId: string;
+  format: string;
+  bytes: number;
+  resourceType: 'image' | 'raw' | null;
+  uploadedById: Types.ObjectId | null;
+  uploadedAt: Date;
+}
+
+const employeeDocumentSchema = new Schema<EmployeeDocumentDoc>(
+  {
+    tenantId: { type: String, required: true, default: DEFAULT_TENANT },
+    userId: { type: Schema.Types.ObjectId, required: true },
+    type: { type: String, enum: HR_DOCUMENT_TYPES, required: true },
+    label: { type: String, required: true },
+    publicId: { type: String, required: true },
+    format: { type: String, required: true },
+    bytes: { type: Number, required: true },
+    resourceType: { type: String, enum: ['image', 'raw', null], default: null },
+    uploadedById: { type: Schema.Types.ObjectId, default: null },
+    uploadedAt: { type: Date, required: true },
+  },
+  { collection: 'hr_employee_documents' },
+);
+employeeDocumentSchema.index({ tenantId: 1, userId: 1, uploadedAt: -1 });
+employeeDocumentSchema.index({ tenantId: 1, publicId: 1 }, { unique: true });
+
+export const EmployeeDocumentModel: Model<EmployeeDocumentDoc> =
+  (mongoose.models['EmployeeDocument'] as Model<EmployeeDocumentDoc>) ??
+  mongoose.model<EmployeeDocumentDoc>('EmployeeDocument', employeeDocumentSchema);

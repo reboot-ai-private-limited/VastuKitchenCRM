@@ -7,6 +7,7 @@ import type {
   PayBasis,
   HrPolicyType,
   HrScopeLevel,
+  HrDocumentType,
 } from '@vastu/contracts';
 import type {
   AttendanceRecord,
@@ -100,6 +101,31 @@ export interface StaffDirectoryPort {
   all(): Promise<StaffRecord[]>;
   /** One person by id, including someone still being onboarded (who is not in `all`). */
   one(userId: string): Promise<StaffRecord | null>;
+}
+
+/** A file kept on a person's HR record. */
+export interface EmployeeDocument {
+  id: string;
+  userId: string;
+  type: HrDocumentType;
+  label: string;
+  publicId: string;
+  format: string;
+  bytes: number;
+  resourceType: 'image' | 'raw' | null;
+  uploadedById: string | null;
+  uploadedAt: Date;
+}
+
+export interface EmployeeDocumentRepositoryPort {
+  forUser(userId: string): Promise<EmployeeDocument[]>;
+  count(userId: string): Promise<number>;
+  find(userId: string, id: string): Promise<EmployeeDocument | null>;
+  /** Adds it, or returns the one already registered for the same stored file. */
+  add(d: Omit<EmployeeDocument, 'id'>): Promise<EmployeeDocument>;
+  remove(userId: string, id: string): Promise<boolean>;
+  /** Removes every document of a person; returns their stored files' ids. */
+  removeAll(userId: string): Promise<string[]>;
 }
 
 /** Someone HR is still onboarding. */

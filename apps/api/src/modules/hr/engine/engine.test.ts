@@ -205,3 +205,14 @@ describe('labour welfare fund', () => {
     expect(run('MH', 6)).toEqual([['BASIC', 20000], ['LWF', 0], ['LWF_ER', 0]]);
   });
 });
+
+describe('the Simple preset', () => {
+  it('pays the whole CTC as Basic with nothing taken', () => {
+    const r = computeStructure({ ctcAnnual: 216000, components: preset('simple'), statutory: IN });
+    expect(line(r, 'BASIC')).toBe(18000);
+    expect(r.monthly.gross).toBe(1_800_000);
+    expect(r.monthly.net).toBe(1_800_000);
+    expect(r.monthly.ctc).toBe(1_800_000);
+    expect(r.warnings).toEqual([]);
+  });
+});

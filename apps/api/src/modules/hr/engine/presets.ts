@@ -32,6 +32,12 @@ const PTAX: ComponentDef = {
 
 export const STRUCTURE_PRESETS: StructurePreset[] = [
   {
+    id: 'simple',
+    name: 'Simple: all Basic',
+    description: 'The whole CTC is Basic, with no deductions. For a small team that just wants a monthly salary; add EPF, ESI or tax later by moving to another template.',
+    components: [{ code: 'BASIC', name: 'Basic', kind: 'EARNING', calc: { type: 'BALANCE' }, countsAsWages: true }],
+  },
+  {
     id: 'basic-30',
     name: 'Basic 30% of CTC, rest as allowance',
     description:

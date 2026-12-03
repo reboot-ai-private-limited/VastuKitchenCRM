@@ -64,6 +64,10 @@ import { addHrAttendanceRoutes } from './interface/hrAttendance.route.js';
 import { addHrLeaveRoutes } from './interface/hrLeave.route.js';
 import { addHrPayrollRoutes } from './interface/hrPayroll.route.js';
 import { addHrLifecycleRoutes } from './interface/hrLifecycle.route.js';
+import type { StoragePort } from '@/shared/storage/storage.port.js';
+import { MongoEmployeeDocumentRepository } from './infrastructure/mongoHrSettings.adapters.js';
+import { EmployeeDocumentUseCases } from './application/usecases/employeeDocuments.usecases.js';
+import { addHrDocumentRoutes } from './interface/hrDocuments.route.js';
 import { addHrOnboardingRoutes } from './interface/hrOnboarding.route.js';
 import { OnboardingUseCases } from './application/usecases/onboarding.usecases.js';
 import { LifecycleUseCases, SettlementCompletion } from './application/usecases/lifecycle.usecases.js';
@@ -115,6 +119,8 @@ export interface HrDeps {
   /** Other modules' public contracts: the only ways HR reaches them. */
   identity: IdentityPublicContract;
   settings: SettingsPublicContract;
+  /** Where HR documents (ID proofs, offer letters) are stored. */
+  storage: StoragePort;
 }
 
 export function buildHrContainer(deps: HrDeps): HrContainer {
@@ -296,9 +302,21 @@ export function buildHrContainer(deps: HrDeps): HrContainer {
       addHrPayrollRoutes(router, payroll);
       addHrLifecycleRoutes(router, lifecycle, payroll);
       addHrLoanRoutes(router, loans);
+      const documentRepo = new MongoEmployeeDocumentRepository();
+      const documents = new EmployeeDocumentUseCases(documentRepo, deps.storage, staff, people, audit, clock);
+      addHrDocumentRoutes(router, documents);
       addHrOnboardingRoutes(
         router,
-        new OnboardingUseCases(new IdentityOnboardingDirectory(deps.identity), profiles, new MongoSalaryRevisionRepository(), policies, audit, clock),
+        new OnboardingUseCases(
+          new IdentityOnboardingDirectory(deps.identity),
+          profiles,
+          new MongoSalaryRevisionRepository(),
+          policies,
+          audit,
+          clock,
+          (userId) => documentRepo.count(userId),
+          (userId) => documents.forget(userId),
+        ),
       );
       return router;
     },

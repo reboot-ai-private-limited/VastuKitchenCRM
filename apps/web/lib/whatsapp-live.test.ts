@@ -178,3 +178,23 @@ describe('start chat from a lead', () => {
     expect(openChatHref('9876543210', 'c1', 'Anita')).toBe('/whatsapp?conversation=c1');
   });
 });
+
+describe('chat avatar like WhatsApp', () => {
+  it('shows the first letter of a saved name and nothing for a bare number', async () => {
+    const { avatarInitial } = await import('@/components/whatsapp/message-bubble');
+    expect(avatarInitial('Anita Rao')).toBe('A');
+    expect(avatarInitial('  ravi')).toBe('R');
+    expect(avatarInitial('Ékta')).toBe('É');
+    expect(avatarInitial(null)).toBeNull();
+    expect(avatarInitial('   ')).toBeNull();
+    expect(avatarInitial('+91 98765 43210')).toBeNull();
+    expect(avatarInitial('9876543210')).toBeNull();
+  });
+
+  it('formats the chat-list time like WhatsApp', async () => {
+    const { listTimeLabel } = await import('@/components/whatsapp/message-bubble');
+    const now = new Date(2026, 9, 28, 15, 0);
+    expect(listTimeLabel(new Date(2026, 9, 27, 9, 0).toISOString(), now)).toBe('Yesterday');
+    expect(listTimeLabel(new Date(2026, 8, 1, 9, 0).toISOString(), now)).toMatch(/2026/);
+  });
+});

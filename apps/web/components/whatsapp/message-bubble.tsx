@@ -60,6 +60,30 @@ export function isNewDay(prevIso: string | null, iso: string): boolean {
   return new Date(prevIso).toDateString() !== new Date(iso).toDateString();
 }
 
+/**
+ * The letter shown in a chat's avatar: the first letter of the saved name, or `null` when only a
+ * phone number is known (then WhatsApp's blank default avatar is shown).
+ */
+export function avatarInitial(name: string | null | undefined): string | null {
+  const first = name?.trim().match(/[\p{L}\p{N}]/u)?.[0];
+  if (!first) return null;
+  // A "name" that is really a phone number gets the blank avatar too.
+  if (/^[+0-9][0-9\s()+-]*$/.test(name!.trim())) return null;
+  return first.toUpperCase();
+}
+
+/** Chat-list time like WhatsApp: the time today, "Yesterday", else the date. */
+export function listTimeLabel(iso: string, now: Date = new Date()): string {
+  const label = dayLabel(iso, now);
+  if (label === 'Today') return timeOf(iso);
+  if (label === 'Yesterday') return label;
+  return new Date(iso).toLocaleDateString(undefined, {
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+  });
+}
+
 export function DaySeparator({ label }: { label: string }) {
   return (
     <div className="flex justify-center py-1">

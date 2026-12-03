@@ -1,7 +1,15 @@
 'use client';
 
 import type { WhatsappConversationDto, WhatsappMessageDto } from '@vastu/contracts';
-import { ArrowLeft, CheckCheck, MessageCircle, MessageSquarePlus, RotateCcw, Search } from 'lucide-react';
+import {
+  ArrowLeft,
+  CheckCheck,
+  MessageCircle,
+  MessageSquarePlus,
+  RotateCcw,
+  Search,
+  User,
+} from 'lucide-react';
 import { useSearchParams } from 'next/navigation';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
@@ -22,31 +30,51 @@ import { cn } from '@/lib/utils';
 import { Composer } from './composer';
 import { TemplateDialog } from './template-dialog';
 import {
+  avatarInitial,
   dayLabel,
   DaySeparator,
   formatMessagePreview,
   isNewDay,
+  listTimeLabel,
   MessageBubble,
   Ticks,
-  timeOf,
 } from './message-bubble';
 
 const displayNameOf = (chat: WhatsappConversationDto) =>
   chat.customerName?.trim() || chat.customerPhone || chat.customerAddress;
 
-const initials = (name: string) =>
-  name
-    .split(' ')
-    .filter(Boolean)
-    .map((p) => p[0])
-    .slice(0, 2)
-    .join('')
-    .toUpperCase() || '?';
+const AVATAR_COLORS = ['#6a7175', '#0e8f78', '#8b5cf6', '#d9534f', '#2f80ed', '#c07b1d'];
 
-function Avatar({ name }: { name: string }) {
+/**
+ * Like WhatsApp: a saved name shows its first letter on a colour; a number with no saved name
+ * shows the blank default avatar. `size` is the Tailwind size class.
+ */
+function Avatar({ name, size = 'size-12' }: { name?: string | null; size?: string }) {
+  const letter = avatarInitial(name);
+  if (!letter) {
+    return (
+      <span
+        aria-hidden="true"
+        className={cn(
+          'flex shrink-0 items-center justify-center rounded-full bg-[#dfe5e7] text-white',
+          size,
+        )}
+      >
+        <User className="size-3/5 fill-current" />
+      </span>
+    );
+  }
+  const color = AVATAR_COLORS[letter.codePointAt(0)! % AVATAR_COLORS.length];
   return (
-    <span className="bg-primary-soft text-primary flex size-10 shrink-0 items-center justify-center rounded-full text-sm font-semibold">
-      {initials(name)}
+    <span
+      aria-hidden="true"
+      style={{ backgroundColor: color }}
+      className={cn(
+        'flex shrink-0 items-center justify-center rounded-full text-lg font-medium text-white',
+        size,
+      )}
+    >
+      {letter}
     </span>
   );
 }
@@ -63,21 +91,23 @@ function ChatRow({
   const name = displayNameOf(chat);
   const preview = formatMessagePreview(chat.lastMessageType, chat.lastMessageText);
 
+  const unread = chat.unreadCount > 0;
+
   return (
     <button
       type="button"
       onClick={onSelect}
       aria-current={active ? 'true' : undefined}
       className={cn(
-        'hover:bg-muted flex w-full items-center gap-3 rounded-lg px-3 py-3 text-left focus-visible:ring-2 focus-visible:ring-ring',
-        active && 'bg-primary-soft hover:bg-primary-soft',
+        'flex w-full items-center gap-3 px-3 text-left transition-colors hover:bg-[#f5f6f6] focus-visible:bg-[#f5f6f6] focus-visible:outline-none',
+        active && 'bg-[#f0f2f5] hover:bg-[#f0f2f5]',
       )}
     >
-      <Avatar name={name} />
-      <span className="min-w-0 flex-1">
+      <Avatar name={chat.customerName} />
+      <span className="min-w-0 flex-1 border-b border-[#e9edef] py-3">
         <span className="flex items-baseline justify-between gap-2">
           <span className="flex min-w-0 items-center gap-1.5">
-            <span className="truncate text-sm font-medium">{name}</span>
+            <span className="truncate text-[16px] text-[#111b21]">{name}</span>
             {chat.contactMatchStatus !== 'MATCHED' && (
               <span className="shrink-0 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-medium text-amber-800">
                 {chat.contactMatchStatus === 'AMBIGUOUS' ? 'Ambiguous' : 'Unmatched'}
@@ -85,23 +115,30 @@ function ChatRow({
             )}
           </span>
           {chat.lastMessageAt && (
-            <span className="text-muted-foreground shrink-0 text-xs">
-              {timeOf(chat.lastMessageAt)}
+            <span
+              className={cn(
+                'shrink-0 text-xs',
+                unread ? 'font-medium text-[#1fa855]' : 'text-[#667781]',
+              )}
+            >
+              {listTimeLabel(chat.lastMessageAt)}
             </span>
           )}
         </span>
-        <span className="text-muted-foreground flex items-center gap-1 text-xs">
-          {chat.lastMessageDirection === 'OUTBOUND' && chat.lastMessageStatus && (
-            <Ticks status={chat.lastMessageStatus} />
+        <span className="mt-0.5 flex items-center justify-between gap-2">
+          <span className="flex min-w-0 items-center gap-1 text-[14px] text-[#667781]">
+            {chat.lastMessageDirection === 'OUTBOUND' && chat.lastMessageStatus && (
+              <Ticks status={chat.lastMessageStatus} />
+            )}
+            <span className="truncate">{preview}</span>
+          </span>
+          {unread && (
+            <span className="flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-[#25d366] px-1.5 text-[12px] font-medium text-white">
+              {chat.unreadCount}
+            </span>
           )}
-          <span className="truncate">{preview}</span>
         </span>
       </span>
-      {chat.unreadCount > 0 && (
-        <span className="bg-primary text-primary-foreground flex size-5 shrink-0 items-center justify-center rounded-full text-[11px]">
-          {chat.unreadCount}
-        </span>
-      )}
     </button>
   );
 }
@@ -269,18 +306,18 @@ export function WhatsappView() {
               </button>
             ))}
           </div>
-          <label className="bg-muted focus-within:ring-ring flex min-h-10 items-center gap-2 rounded-lg px-3 focus-within:ring-2">
-            <Search className="text-muted-foreground size-4" />
+          <label className="flex h-9 items-center gap-3 rounded-lg bg-[#f0f2f5] px-3 focus-within:ring-2 focus-within:ring-[#00a884]/40">
+            <Search className="size-4 text-[#54656f]" />
             <input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search chats"
+              placeholder="Search or start new chat"
               aria-label="Search chats"
               className="w-full bg-transparent text-sm outline-none"
             />
           </label>
         </div>
-        <div className="min-h-0 flex-1 space-y-1 overflow-y-auto p-2">
+        <div className="min-h-0 flex-1 overflow-y-auto">
           {conversationsQuery.isLoading ? (
             <p className="text-muted-foreground p-4 text-sm">Loading conversations…</p>
           ) : isForbidden ? (
@@ -334,10 +371,10 @@ export function WhatsappView() {
               >
                 <ArrowLeft className="size-5" />
               </button>
-              <Avatar name={displayNameOf(active)} />
+              <Avatar name={active.customerName} size="size-10" />
               <div className="min-w-0">
-                <p className="truncate text-sm font-medium">{displayNameOf(active)}</p>
-                <p className="text-muted-foreground text-xs">
+                <p className="truncate text-[16px] text-[#111b21]">{displayNameOf(active)}</p>
+                <p className="text-[13px] text-[#667781]">
                   {active.customerPhone ?? active.customerAddress}
                 </p>
               </div>

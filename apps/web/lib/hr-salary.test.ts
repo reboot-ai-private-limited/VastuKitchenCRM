@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { SalaryComponentDto } from '@vastu/contracts';
-import { codeFromName, dependents, describeCalc, parseCtc } from './hr-salary';
+import { codeFromName, dependents, describeCalc, hm, parseCtc, parseHours } from './hr-salary';
 
 const all: SalaryComponentDto[] = [
   { code: 'BASIC', name: 'Basic', kind: 'EARNING', calc: { type: 'PERCENT_OF', percent: 30, of: ['CTC'] } },
@@ -40,5 +40,22 @@ describe('salary helpers', () => {
     expect(parseCtc('600k')).toBe(600000);
     expect(parseCtc('abc')).toBeNull();
     expect(parseCtc('')).toBeNull();
+  });
+});
+
+describe('overtime hours', () => {
+  it('shows minutes as hours', () => {
+    expect(hm(390)).toBe('6h 30m');
+    expect(hm(45)).toBe('45m');
+    expect(hm(120)).toBe('2h');
+    expect(hm(0)).toBe('0h');
+  });
+  it('reads hours the way people type them', () => {
+    expect(parseHours('2.5')).toBe(150);
+    expect(parseHours('2:30')).toBe(150);
+    expect(parseHours('')).toBe(0);
+    expect(parseHours('abc')).toBeNull();
+    expect(parseHours('-1')).toBeNull();
+    expect(parseHours('2:75')).toBeNull();
   });
 });

@@ -34,6 +34,7 @@ import {
 import { cn } from '@/lib/utils';
 import { CorrectDayDialog, RemoveDayDialog } from './correct-day-dialog';
 import { MyRequestsForDay, RequestCorrectionDialog } from './attendance/corrections';
+import { MyOvertime } from './attendance/my-overtime';
 
 const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
@@ -308,6 +309,7 @@ function MonthBody({
           </div>
         )}
         {canRequest && sel && <MyRequestsForDay date={sel.date} />}
+        {canRequest && <MyOvertime userId={data.userId} month={data.month} />}
       </aside>
 
       {dialog === 'correct' && sel && (

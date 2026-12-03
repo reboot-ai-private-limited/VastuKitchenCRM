@@ -42,6 +42,7 @@ import { rupeesOf } from '@/lib/hr-salary';
 import { SalaryView } from '../salary-view';
 import { PayslipDocument } from './payslip-document';
 import { LoansOverview, LoansSheet } from './loans';
+import { OvertimeSection } from './overtime-section';
 
 const message = (e: unknown) => (e instanceof ApiError ? e.message : 'Something went wrong. Please try again.');
 const STATUS: Record<PayrollRunDetailDto['status'], { label: string; variant: 'secondary' | 'default' | 'outline' }> = {
@@ -367,6 +368,7 @@ function PayslipSheet({ run, p, canEdit, onClose }: { run: PayrollRunDetailDto; 
             </ul>
           )}
           <PayslipDocument p={p} className="border-0 p-0 sm:p-0" />
+          <OvertimeSection key={`${p.id}-${p.overtime?.hr?.at ?? 'none'}`} run={run} p={p} canEdit={canEdit} />
           <details className="text-xs">
             <summary className="text-muted-foreground cursor-pointer">How each line was worked out</summary>
             <ul className="mt-2 space-y-1">

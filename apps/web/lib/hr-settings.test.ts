@@ -66,3 +66,12 @@ describe('leave entitlement summary', () => {
     ).toBe('CL 18 days, carry 5 · SL not for them · EL, tenure bonus');
   });
 });
+
+describe('overtime summary', () => {
+  const base = { mode: 'PAY' as const, standardMinutes: 480, minMinutesToCount: 30, roundTo: 15 as const, multipliers: { WORKING_DAY: 1.5, WEEKLY_OFF: 2, HOLIDAY: 2 }, rateBase: 'GROSS' as const, divisorDays: 'WORKING' as const, fixedPerHour: 0, caps: { dayMinutes: null, weekMinutes: null, monthMinutes: null } };
+  it('in a line', () => {
+    expect(describePolicy('overtime', { ...base, mode: 'OFF' })).toBe('Overtime is not paid');
+    expect(describePolicy('overtime', base)).toBe('Paid after 8h a day: 1.5× working days, 2× weekly off, 2× holidays · gross ÷ working days ÷ 8h');
+    expect(describePolicy('overtime', { ...base, rateBase: 'FIXED', fixedPerHour: 90 })).toContain('₹90 an hour');
+  });
+});

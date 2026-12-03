@@ -96,3 +96,21 @@ export function parseCtc(text: string): number | null {
   const mult = m[2]?.startsWith('L') ? 1_00_000 : m[2] === 'CR' ? 1_00_00_000 : m[2] === 'K' ? 1000 : 1;
   return Math.round(n * mult);
 }
+
+/** "6h 30m", "45m", "2h", "0h". */
+export const hm = (minutes: number): string => {
+  const h = Math.floor(minutes / 60);
+  const m = minutes % 60;
+  return [h ? `${h}h` : '', m ? `${m}m` : ''].filter(Boolean).join(' ') || '0h';
+};
+
+/** Hours as typed ("2.5", "2:30") to minutes; null when it is not a number. */
+export function parseHours(text: string): number | null {
+  const t = text.trim();
+  if (t === '') return 0;
+  const colon = /^(\d+):([0-5]\d)$/.exec(t);
+  if (colon) return Number(colon[1]) * 60 + Number(colon[2]);
+  const n = Number(t);
+  return Number.isFinite(n) && n >= 0 && n <= 24 * 31 ? Math.round(n * 60) : null;
+}
+

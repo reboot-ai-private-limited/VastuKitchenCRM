@@ -1,7 +1,7 @@
 'use client';
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { AddAdjustmentBodyDto, MarkPaidBodyDto, MyPayslipsDto, PayrollRunDetailDto, PayrollRunDto, PayslipDto } from '@vastu/contracts';
+import type { AddAdjustmentBodyDto, MarkPaidBodyDto, MyPayslipsDto, PayrollRunDetailDto, PayrollRunDto, PayslipDto, SetOvertimeBodyDto } from '@vastu/contracts';
 import { api, apiBlob } from './client';
 
 const RUNS = ['hr', 'payroll'] as const;
@@ -29,6 +29,8 @@ export const useRecalculateRun = (id: string) => useRunAction(() => api<PayrollR
 export const useFinalizeRun = (id: string) => useRunAction(() => api<PayrollRunDetailDto>(`/hr/payroll/runs/${id}/finalize`, { method: 'POST' }));
 export const useReopenRun = (id: string) => useRunAction((reason: string) => api<PayrollRunDetailDto>(`/hr/payroll/runs/${id}/reopen`, { method: 'POST', body: { reason } }));
 export const useMarkPaid = (id: string) => useRunAction((body: MarkPaidBodyDto) => api<PayrollRunDetailDto>(`/hr/payroll/runs/${id}/paid`, { method: 'POST', body }));
+export const useSetOvertime = (id: string, userId: string) =>
+  useRunAction((body: SetOvertimeBodyDto) => api<PayrollRunDetailDto>(`/hr/payroll/runs/${id}/payslips/${userId}/overtime`, { method: 'POST', body }));
 export const useAddAdjustment = (id: string, userId: string) =>
   useRunAction((body: AddAdjustmentBodyDto) => api<PayrollRunDetailDto>(`/hr/payroll/runs/${id}/payslips/${userId}/adjustments`, { method: 'POST', body }));
 export const useRemoveAdjustment = (id: string, userId: string) =>

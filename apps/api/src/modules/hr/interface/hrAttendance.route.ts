@@ -10,6 +10,7 @@ import {
   holidaySchema,
   holidaysQuerySchema,
   ledgerMonthSchema,
+  overtimeMonthSchema,
   regularizationParamsSchema,
   regularizationSchema,
   regularizationsQuerySchema,
@@ -72,6 +73,13 @@ doc(
   "One person's month, day by day, each with the reason (own, or Attendance: view all)",
   { params: dayLedgerParamsSchema, query: dayLedgerQuerySchema },
   { 200: okResponse('Days and summary', dayLedgerSchema) },
+);
+doc(
+  'get',
+  '/api/hr/employees/{userId}/overtime',
+  "One person's overtime for a month and whether their rule pays it (own, or Attendance: view all)",
+  { params: dayLedgerParamsSchema, query: dayLedgerQuerySchema },
+  { 200: okResponse('Hours by kind of day, and the days', overtimeMonthSchema) },
 );
 doc('post', '/api/hr/regularizations', 'Ask to correct one of my days', { body: json(requestRegularizationBodySchema) }, {
   200: okResponse('The request', regularizationSchema),
@@ -140,6 +148,12 @@ export function addHrAttendanceRoutes(router: Router, uc: HrAttendanceUseCases):
     '/employees/:userId/day-ledger',
     validate({ params: dayLedgerParamsSchema, query: dayLedgerQuerySchema }),
     h((req) => uc.ledger.forPerson(actor(req), String(req.params['userId']), month(req))),
+  );
+
+  router.get(
+    '/employees/:userId/overtime',
+    validate({ params: dayLedgerParamsSchema, query: dayLedgerQuerySchema }),
+    h((req) => uc.ledger.overtimeOf(actor(req), String(req.params['userId']), month(req))),
   );
 
   router.post('/regularizations', validate({ body: requestRegularizationBodySchema }), h((req) => uc.regularizations.request(actor(req), req.body), 'Sent for approval.'));

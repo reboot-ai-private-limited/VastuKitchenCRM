@@ -1,5 +1,6 @@
 import type {
   AttendancePolicyDto,
+  OvertimePolicyDto,
   WeeklyOffPolicyDto,
   HrPolicyDto,
   HrPolicyVersionDto,
@@ -59,6 +60,13 @@ export function describePolicy(type: HrPolicyDto['type'], payload: unknown): str
       if (!p.enabled) return 'Off: no TDS taken';
       const top = p.slabs.at(-1);
       return `New regime · standard deduction ${formatINR(p.standardDeduction)} · nothing on taxable income up to ${formatINR(p.rebateLimit)} · ${p.slabs.length} slabs up to ${top ? `${+(top.rate * 100).toFixed(2)}%` : '—'} · ${+(p.cess * 100).toFixed(2)}% cess`;
+    }
+    case 'overtime': {
+      const p = payload as OvertimePolicyDto;
+      if (p.mode === 'OFF') return 'Overtime is not paid';
+      const x = (n: number) => `${+n.toFixed(2)}×`;
+      const base = p.rateBase === 'FIXED' ? `${formatINR(p.fixedPerHour)} an hour` : `${p.rateBase === 'WAGES' ? 'Basic + DA' : 'gross'} ÷ ${p.divisorDays === 'WORKING' ? 'working days' : p.divisorDays} ÷ ${+(p.standardMinutes / 60).toFixed(2)}h`;
+      return `Paid after ${+(p.standardMinutes / 60).toFixed(2)}h a day: ${x(p.multipliers.WORKING_DAY)} working days, ${x(p.multipliers.WEEKLY_OFF)} weekly off, ${x(p.multipliers.HOLIDAY)} holidays · ${base}`;
     }
     case 'leaveEntitlement': {
       const p = payload as { overrides: Array<{ typeCode: string; eligible?: boolean; accrualDays?: number; carryForwardMax?: number | null; tenureBonus?: unknown[] }> };

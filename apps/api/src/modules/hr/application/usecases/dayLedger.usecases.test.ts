@@ -7,6 +7,7 @@ import type {
   RegularizationStatus,
   StoredPolicyVersion,
 } from '../../domain/ports.js';
+import { DEFAULT_OVERTIME_POLICY } from '../../engine/index.js';
 import { ID, world } from '../testing/fakes.js';
 import { DayLedgerUseCases, RegularizationUseCases } from './dayLedger.usecases.js';
 import { HrPolicyReader } from './hrSettings.usecases.js';
@@ -139,6 +140,27 @@ describe('the day ledger', () => {
     const { ledger } = setup();
     const m = await ledger.forMonth(MONTH);
     expect(m.rows.map((r) => r.name)).toEqual(['Anil', 'Bimal', 'Ravi', 'Rita']);
+  });
+});
+
+describe('my overtime', () => {
+  it('hours from the punches, and whether the rule pays them', async () => {
+    const w = world('2026-11-30T12:00:00Z');
+    const policies = new FakePolicies();
+    const ledger = new DayLedgerUseCases(w.directory, w.attendance, w.settings, new HrPolicyReader(policies, HR_POLICIES), w.clock);
+    const punch = (date: string, a: string, b: string) =>
+      w.attendance.setDay({ userId: ID.gps, date, inAt: w.clock.at(date, a), outAt: w.clock.at(date, b), method: 'MANUAL', byId: ID.admin, note: null, at: new Date() });
+    await punch('2026-11-02', '09:00', '19:00'); // Monday: 10 h → 2 h over
+    await punch('2026-11-08', '10:00', '14:00'); // Sunday (weekly off): 4 h
+    const off = await ledger.overtimeOf({ id: ID.gps, canViewAll: false }, ID.gps, MONTH);
+    expect(off).toMatchObject({ allowed: false, totalMinutes: 360, byKind: { WORKING_DAY: 120, WEEKLY_OFF: 240, HOLIDAY: 0 } });
+    expect(off.ruleSummary).toContain('not paid');
+    expect(off.days).toEqual([{ date: '2026-11-02', minutes: 120, kind: 'WORKING_DAY' }, { date: '2026-11-08', minutes: 240, kind: 'WEEKLY_OFF' }]);
+
+    policies.rows.push({ type: 'overtime', scope: { level: 'ORG', ref: null }, effectiveFrom: '2026-01-01', payload: { ...DEFAULT_OVERTIME_POLICY, mode: 'PAY', multipliers: { WORKING_DAY: 1.5, WEEKLY_OFF: 2, HOLIDAY: 2 } }, note: null, changedById: null, changedAt: new Date() });
+    const on = await ledger.overtimeOf({ id: ID.hr, canViewAll: true }, ID.gps, MONTH);
+    expect(on).toMatchObject({ allowed: true, ruleSummary: 'Overtime is paid at 1.5× on working days, 2× on a weekly off and 2× on holidays, after 8h a day.' });
+    await expect(ledger.overtimeOf({ id: ID.gps2, canViewAll: false }, ID.gps, MONTH)).rejects.toThrow();
   });
 });
 

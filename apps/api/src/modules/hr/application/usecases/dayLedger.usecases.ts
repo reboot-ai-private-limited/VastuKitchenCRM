@@ -1,5 +1,6 @@
 import type {
   AttendancePolicyDto,
+  OvertimeMonthDto,
   DayLedgerDto,
   HolidayDto,
   LedgerMonthDto,
@@ -8,7 +9,7 @@ import type {
 } from '@vastu/contracts';
 import { AppError } from '@/shared/errors/AppError.js';
 import { datesOfMonth } from '@/shared/time/weeklyOff.js';
-import { buildLedger, summarize, type DayInput, type LedgerDay } from '../../engine/index.js';
+import { buildLedger, dayOvertime, hoursText, summarize, summarizeOvertime, totalMinutes, type DayInput, type LedgerDay, type OvertimePolicy } from '../../engine/index.js';
 import type {
   AttendanceRepositoryPort,
   HolidayRepositoryPort,
@@ -126,6 +127,35 @@ export class DayLedgerUseCases {
       };
     });
     return buildLedger(inputs, rules, today);
+  }
+
+  /** A person's overtime for a month: what the punches show and whether their rule pays it. */
+  async overtimeOf(viewer: { id: string; canViewAll: boolean }, userId: string, month: string): Promise<OvertimeMonthDto> {
+    if (!viewer.canViewAll && viewer.id !== userId) throw AppError.forbidden();
+    const person = (await this.staff.all()).find((s) => s.id === userId);
+    if (!person) throw AppError.notFound('No such staff member.');
+    const end = `${month}-${String(new Date(Date.UTC(+month.slice(0, 4), +month.slice(5, 7), 0)).getUTCDate()).padStart(2, '0')}`;
+    const rule = (await this.policies.on('overtime', end, { employeeId: person.id, role: person.role, designation: person.designation, employmentType: person.employmentType })) as OvertimePolicy;
+    const [records, calendars, leave] = await Promise.all([this.attendance.forUserMonth(userId, month), loadCalendars(this.settings, this.today()), this.leave?.forMonth(month)]);
+    const ledger = await this.ledgerOf(person, month, records, calendars, leave?.get(userId));
+    const inputs = ledger.map((d) => ({ date: d.date, workedMinutes: d.workedMinutes, kind: d.onOffDay ? (d.holiday ? ('HOLIDAY' as const) : ('WEEKLY_OFF' as const)) : ('WORKING_DAY' as const) }));
+    const days = inputs.map((d) => ({ date: d.date, minutes: dayOvertime(d, rule), kind: d.kind })).filter((d) => d.minutes > 0);
+    const byKind = summarizeOvertime(inputs, rule).byKind;
+    const m = rule.multipliers;
+    const x = (n: number) => `${+n.toFixed(2)}×`;
+    return {
+      userId,
+      month,
+      allowed: rule.mode === 'PAY',
+      ruleSummary:
+        rule.mode === 'PAY'
+          ? `Overtime is paid at ${x(m.WORKING_DAY)} on working days, ${x(m.WEEKLY_OFF)} on a weekly off and ${x(m.HOLIDAY)} on holidays, after ${hoursText(rule.standardMinutes)} a day.`
+          : 'Overtime is not paid for your role. Hours are still shown so you can talk to HR.',
+      standardMinutes: rule.standardMinutes,
+      byKind,
+      totalMinutes: totalMinutes(byKind),
+      days,
+    };
   }
 
   /** One person's days for payroll (a settlement cut at the last working day). */

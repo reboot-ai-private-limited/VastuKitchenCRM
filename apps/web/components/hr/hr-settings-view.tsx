@@ -16,6 +16,7 @@ import {
   type WeeklyOffPolicyDto,
   type IncomeTaxPolicyDto,
   type LeaveEntitlementPolicyDto,
+  type OvertimePolicyDto,
 } from '@vastu/contracts';
 import { ConfirmButton } from '@/components/common/confirm-button';
 import { ErrorState } from '@/components/common/error-state';
@@ -299,6 +300,7 @@ function PolicyEditor({ policy: p, onDone, targets }: { policy: HrPolicyDto; onD
       {p.type === 'leaveYear' && <LeaveYearEditor value={payload as { startMonth: number }} onChange={setPayload} />}
       {p.type === 'incomeTax' && <IncomeTaxEditor value={payload as IncomeTaxPolicyDto} onChange={setPayload} />}
       {p.type === 'leaveEntitlement' && <EntitlementEditor value={payload as LeaveEntitlementPolicyDto} onChange={setPayload} />}
+      {p.type === 'overtime' && <OvertimeEditor value={payload as OvertimePolicyDto} onChange={setPayload} />}
 
       {impact && (
         <div className="bg-muted rounded-md p-3 text-sm" aria-live="polite">
@@ -940,6 +942,123 @@ function OptionalNumber({ id, label, value, onChange }: { id: string; label: str
           onChange(t === '' ? undefined : Number(t));
         }}
       />
+    </div>
+  );
+}
+
+const OT_PRESETS: Array<{ label: string; patch: Partial<OvertimePolicyDto> }> = [
+  { label: 'Office: 1.5×', patch: { mode: 'PAY', multipliers: { WORKING_DAY: 1.5, WEEKLY_OFF: 2, HOLIDAY: 2 } } },
+  { label: 'Factory: 2×', patch: { mode: 'PAY', multipliers: { WORKING_DAY: 2, WEEKLY_OFF: 2, HOLIDAY: 2 } } },
+];
+
+/** Overtime: paid or not, after how many hours, at what rate, with limits that warn. */
+function OvertimeEditor({ value: v, onChange }: { value: OvertimePolicyDto; onChange: (v: OvertimePolicyDto) => void }) {
+  const hours = (m: number) => String(+(m / 60).toFixed(2));
+  const setCap = (k: keyof OvertimePolicyDto['caps'], text: string) => {
+    const t = text.trim();
+    const n = t === '' ? null : Math.round(Number(t) * 60);
+    onChange({ ...v, caps: { ...v.caps, [k]: n !== null && Number.isFinite(n) ? n : null } });
+  };
+  return (
+    <div className="space-y-4">
+      <label className="flex items-center gap-2 text-sm font-medium">
+        <Switch checked={v.mode === 'PAY'} onCheckedChange={(c) => onChange({ ...v, mode: c ? 'PAY' : 'OFF' })} /> Pay overtime
+      </label>
+      {v.mode === 'PAY' && (
+        <>
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-muted-foreground text-xs">Start from:</span>
+            {OT_PRESETS.map((pr) => (
+              <Button key={pr.label} type="button" variant="outline" size="sm" onClick={() => onChange({ ...v, ...pr.patch })}>
+                {pr.label}
+              </Button>
+            ))}
+            <span className="text-muted-foreground text-xs">Check your state&apos;s rules; the Factories Act asks for double the ordinary rate beyond 9 hours a day or 48 a week.</span>
+          </div>
+          <div className="grid gap-3 sm:grid-cols-3">
+            <NumberField id="ot-std" label="Standard day (hours)" value={v.standardMinutes / 60} onChange={(x) => onChange({ ...v, standardMinutes: Math.round(num(x) * 60) })} />
+            <NumberField id="ot-min" label="Ignore a day under (minutes)" value={v.minMinutesToCount} onChange={(x) => onChange({ ...v, minMinutesToCount: num(x) })} />
+            <div className="space-y-1.5">
+              <Label htmlFor="ot-round" className="text-xs">
+                Round each day down to
+              </Label>
+              <Select value={String(v.roundTo)} onValueChange={(r) => onChange({ ...v, roundTo: Number(r) as OvertimePolicyDto['roundTo'] })}>
+                <SelectTrigger id="ot-round">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {[0, 5, 10, 15, 30].map((r) => (
+                    <SelectItem key={r} value={String(r)}>
+                      {r === 0 ? 'Not rounded' : `${r} minutes`}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+          <fieldset className="space-y-2">
+            <legend className="text-sm font-semibold">Times the hourly rate</legend>
+            <div className="grid gap-3 sm:grid-cols-3">
+              <NumberField id="ot-m-w" label="Working day" suffix="×" value={v.multipliers.WORKING_DAY} onChange={(x) => onChange({ ...v, multipliers: { ...v.multipliers, WORKING_DAY: num(x) } })} />
+              <NumberField id="ot-m-o" label="Weekly off" suffix="×" value={v.multipliers.WEEKLY_OFF} onChange={(x) => onChange({ ...v, multipliers: { ...v.multipliers, WEEKLY_OFF: num(x) } })} />
+              <NumberField id="ot-m-h" label="Holiday" suffix="×" value={v.multipliers.HOLIDAY} onChange={(x) => onChange({ ...v, multipliers: { ...v.multipliers, HOLIDAY: num(x) } })} />
+            </div>
+          </fieldset>
+          <fieldset className="space-y-2">
+            <legend className="text-sm font-semibold">Hourly rate</legend>
+            <div className="grid gap-3 sm:grid-cols-3">
+              <div className="space-y-1.5">
+                <Label htmlFor="ot-base" className="text-xs">
+                  Worked out from
+                </Label>
+                <Select value={v.rateBase} onValueChange={(b) => onChange({ ...v, rateBase: b as OvertimePolicyDto['rateBase'] })}>
+                  <SelectTrigger id="ot-base">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="GROSS">Full gross salary</SelectItem>
+                    <SelectItem value="WAGES">Basic + DA only</SelectItem>
+                    <SelectItem value="FIXED">A fixed amount an hour</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              {v.rateBase === 'FIXED' ? (
+                <NumberField id="ot-fixed" label="Rupees an hour" prefix="₹" value={v.fixedPerHour} onChange={(x) => onChange({ ...v, fixedPerHour: num(x) })} />
+              ) : (
+                <div className="space-y-1.5">
+                  <Label htmlFor="ot-div" className="text-xs">
+                    Divided by
+                  </Label>
+                  <Select value={String(v.divisorDays)} onValueChange={(d) => onChange({ ...v, divisorDays: (d === 'WORKING' ? 'WORKING' : Number(d)) as OvertimePolicyDto['divisorDays'] })}>
+                    <SelectTrigger id="ot-div">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="WORKING">The month&apos;s working days</SelectItem>
+                      <SelectItem value="26">26 days</SelectItem>
+                      <SelectItem value="30">30 days</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+              )}
+            </div>
+            <p className="text-muted-foreground text-xs">Hourly rate = monthly pay ÷ days ÷ the standard day&apos;s hours, then the multiplier above.</p>
+          </fieldset>
+          <fieldset className="space-y-2">
+            <legend className="text-sm font-semibold">Limits (hours; empty = none)</legend>
+            <div className="grid gap-3 sm:grid-cols-3">
+              <OptionalNumber id="ot-cap-d" label="A day" value={v.caps.dayMinutes === null ? undefined : v.caps.dayMinutes / 60} onChange={(x) => setCap('dayMinutes', x === undefined ? '' : String(x))} />
+              <OptionalNumber id="ot-cap-w" label="A week" value={v.caps.weekMinutes === null ? undefined : v.caps.weekMinutes / 60} onChange={(x) => setCap('weekMinutes', x === undefined ? '' : String(x))} />
+              <OptionalNumber id="ot-cap-m" label="A month" value={v.caps.monthMinutes === null ? undefined : v.caps.monthMinutes / 60} onChange={(x) => setCap('monthMinutes', x === undefined ? '' : String(x))} />
+            </div>
+            <p className="text-muted-foreground text-xs">Going over a limit shows a warning in payroll; it never stops the pay.</p>
+          </fieldset>
+        </>
+      )}
+      <p className="text-muted-foreground text-xs">
+        Hours come from check-in and check-out: beyond the standard day on a working day, every hour on a weekly off or holiday. HR can still add overtime for anyone in the draft payroll;
+        where it is off for them that needs a reason and shows a warning. ({hours(v.standardMinutes)}h standard day.)
+      </p>
     </div>
   );
 }

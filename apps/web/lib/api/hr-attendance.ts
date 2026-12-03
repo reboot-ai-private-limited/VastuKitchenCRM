@@ -6,6 +6,7 @@ import type {
   DecideRegularizationBodyDto,
   HolidayDto,
   LedgerMonthDto,
+  OvertimeMonthDto,
   RegularizationDto,
   RequestRegularizationBodyDto,
   SaveHolidayBodyDto,
@@ -48,6 +49,13 @@ export const useLedgerMonth = (month: string) =>
   useQuery({
     queryKey: ['hr', 'ledger', 'month', month],
     queryFn: ({ signal }) => api<LedgerMonthDto>('/hr/day-ledger', { query: { month }, signal }),
+  });
+
+export const useMyOvertime = (userId: string, month: string, enabled = true) =>
+  useQuery({
+    queryKey: ['hr', 'overtime', userId, month],
+    queryFn: ({ signal }) => api<OvertimeMonthDto>(`/hr/employees/${userId}/overtime`, { query: { month }, signal }),
+    enabled: enabled && !!userId,
   });
 
 export const usePersonLedger = (userId: string, month: string, enabled = true) =>

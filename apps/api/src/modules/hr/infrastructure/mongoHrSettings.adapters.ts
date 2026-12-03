@@ -1,6 +1,8 @@
 import { Types } from 'mongoose';
 import type { HrPolicyType } from '@vastu/contracts';
+import { EmployeeCodeConfigModel } from './employeeCodeConfig.schema.js';
 import type {
+  EmployeeCodeConfigRepositoryPort,
   EmployeeDocument,
   EmployeeDocumentRepositoryPort,
   EmployeeProfile,
@@ -235,5 +237,16 @@ export class MongoEmployeeDocumentRepository implements EmployeeDocumentReposito
     const rows = await EmployeeDocumentModel.find({ tenantId: this.tenantId, userId: u }).lean();
     await EmployeeDocumentModel.deleteMany({ tenantId: this.tenantId, userId: u });
     return rows.map((r) => r.publicId);
+  }
+}
+
+export class MongoEmployeeCodeConfigRepository implements EmployeeCodeConfigRepositoryPort {
+  async get() {
+    const d = await EmployeeCodeConfigModel.findOne({ key: 'config' }).lean();
+    return d ? { prefix: d.prefix, width: d.width } : null;
+  }
+
+  async save(config: { prefix: string; width: number }) {
+    await EmployeeCodeConfigModel.updateOne({ key: 'config' }, { $set: config }, { upsert: true });
   }
 }

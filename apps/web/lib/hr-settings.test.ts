@@ -150,6 +150,7 @@ describe('settings sections', () => {
     expect(settingsSection('overtime')).toBe('overtime');
     expect(settingsSection('designations')).toBe('designations');
     expect(settingsSection('roles')).toBe('roles');
+    expect(settingsSection('employeeCode')).toBe('employeeCode');
     expect(settingsSection('nope')).toBe('salary');
     expect(settingsSection(null)).toBe('salary');
   });

@@ -2,6 +2,8 @@
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type {
+  EmployeeCodeConfigDto,
+  NextEmployeeCodeDto,
   EmployeeProfileDto,
   HrPolicyExplainDto,
   HrPolicyPreviewDto,
@@ -102,3 +104,32 @@ export function useSaveEmployeeProfile(userId: string) {
     onSuccess: (data) => qc.setQueryData(profileKey(userId), data),
   });
 }
+
+/* ── employee code ─────────────────────────────────────────────────────────── */
+
+const CODE = ['hr', 'employee-code'] as const;
+
+export const useEmployeeCodeConfig = () =>
+  useQuery({
+    queryKey: CODE,
+    queryFn: ({ signal }) => api<EmployeeCodeConfigDto>('/hr/employee-code', { signal }),
+  });
+
+export function useSaveEmployeeCodeConfig() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: EmployeeCodeConfigDto) =>
+      api<EmployeeCodeConfigDto>('/hr/employee-code', { method: 'PUT', body }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: CODE }),
+  });
+}
+
+/** The next free code, to suggest when adding someone. Fresh each time the form opens. */
+export const useNextEmployeeCode = (enabled = true) =>
+  useQuery({
+    queryKey: [...CODE, 'next'],
+    queryFn: ({ signal }) => api<NextEmployeeCodeDto>('/hr/employee-code/next', { signal }),
+    enabled,
+    staleTime: 0,
+    gcTime: 0,
+  });

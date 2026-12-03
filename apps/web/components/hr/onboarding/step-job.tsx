@@ -24,7 +24,11 @@ import {
 } from '@/components/ui/select';
 import { ApiError } from '@/lib/api/client';
 import { useDesignationList, useUpdateDesignation, useUpdateEmployee } from '@/lib/api/hr';
-import { useEmployeeProfile, useSaveEmployeeProfile } from '@/lib/api/hr-settings';
+import {
+  useEmployeeProfile,
+  useNextEmployeeCode,
+  useSaveEmployeeProfile,
+} from '@/lib/api/hr-settings';
 import { useAuth } from '@/lib/auth';
 import { businessDate } from '@/lib/format';
 import { ATTENDANCE_LABEL, ROLE_LABEL, assignableRoles } from '@/lib/hr';
@@ -66,7 +70,12 @@ function JobForm({
     (initial?.['probationEndsOn'] as string | null) ?? '',
   );
   const [workState, setWorkState] = useState((initial?.['workState'] as string | null) ?? '');
-  const [code, setCode] = useState((initial?.['employeeCode'] as string | null) ?? '');
+  // null = not touched: the box shows the suggested next code until the person types.
+  const [typedCode, setCode] = useState<string | null>(
+    (initial?.['employeeCode'] as string | null) ?? null,
+  );
+  const suggestion = useNextEmployeeCode(typedCode === null);
+  const code = typedCode ?? suggestion.data?.code ?? '';
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [banner, setBanner] = useState<string | null>(null);
   const busy = update.isPending || saveProfile.isPending;
@@ -303,9 +312,13 @@ function JobForm({
           id="job-code"
           label="Employee code"
           error={errors['employeeCode']}
-          hint="Optional, e.g. VK-012."
+          hint="The next free code. Change it if you like."
         >
-          <Input id="job-code" value={code} onChange={(e) => setCode(e.target.value)} />
+          <Input
+            id="job-code"
+            value={code}
+            onChange={(e) => setCode(e.target.value.toUpperCase())}
+          />
         </Field>
       </fieldset>
 

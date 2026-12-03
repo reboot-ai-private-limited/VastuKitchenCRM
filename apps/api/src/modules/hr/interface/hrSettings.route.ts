@@ -2,6 +2,8 @@ import { Router, type Request, type RequestHandler } from 'express';
 import type { z } from 'zod';
 import {
   deleteHrPolicyVersionQuerySchema,
+  employeeCodeConfigSchema,
+  nextEmployeeCodeSchema,
   employeeProfileParamsSchema,
   employeeProfileSchema,
   hrAuditEntrySchema,
@@ -44,6 +46,7 @@ import type {
   ResetHrPolicyUseCase,
   SaveHrPolicyUseCase,
 } from '../application/usecases/hrSettings.usecases.js';
+import type { EmployeeCodeUseCases } from '../application/usecases/employeeCode.usecases.js';
 import type { SalaryStructureUseCases } from '../application/usecases/salaryStructure.usecases.js';
 
 const security = [{ bearerAuth: [] }];
@@ -111,6 +114,9 @@ doc(
   { params: hrPolicyParamsSchema, query: deleteHrPolicyVersionQuerySchema },
   { 200: okResponse('The policy', hrPolicySchema), 403: denied, 404: errorResponse('No such version') },
 );
+doc('get', '/api/hr/employee-code', 'How employee codes are made: prefix and number width', undefined, { 200: okResponse('The format', employeeCodeConfigSchema) });
+doc('put', '/api/hr/employee-code', 'Change the employee-code format (HR settings: edit)', { body: json(employeeCodeConfigSchema) }, { 200: okResponse('The format', employeeCodeConfigSchema), 403: denied });
+doc('get', '/api/hr/employee-code/next', 'The next free employee code, to suggest when adding someone (Employees: edit)', undefined, { 200: okResponse('The code', nextEmployeeCodeSchema), 403: denied });
 doc(
   'get',
   '/api/hr/employees/{userId}/profile',
@@ -229,6 +235,7 @@ export interface HrSettingsUseCases {
   profiles: EmployeeProfileUseCases;
   audit: ListHrAuditUseCase;
   salary: SalaryStructureUseCases;
+  employeeCode: EmployeeCodeUseCases;
 }
 
 function actor(req: Request) {
@@ -291,6 +298,12 @@ export function buildHrSettingsRouter(uc: HrSettingsUseCases): Router {
     validate({ body: updateEmployeeProfileBodySchema }),
     h((req) => uc.profiles.update(actor(req).sub, String(req.params['userId']), req.body), 'Profile saved.'),
   );
+
+  // ---- employee code ----
+  router.get('/employee-code', view, h(() => uc.employeeCode.get()));
+  router.put('/employee-code', edit, validate({ body: employeeCodeConfigSchema }), h((req) => uc.employeeCode.save(req.body), 'Saved.'));
+  // Suggested when adding someone, so whoever can add an employee may ask.
+  router.get('/employee-code/next', requireSection('employees', 'EDIT'), h(() => uc.employeeCode.next()));
 
   // ---- salary structure ----
   const sal = uc.salary;

@@ -36,6 +36,7 @@ import {
   SettingsGateway,
 } from './infrastructure/gateways.adapter.js';
 import {
+  MongoEmployeeCodeConfigRepository,
   MongoEmployeeProfileRepository,
   MongoHrAudit,
   MongoHrPolicyRepository,
@@ -89,6 +90,7 @@ import {
   MongoSalaryRevisionRepository,
   MongoSalaryTemplateRepository,
 } from './infrastructure/mongoSalaryStructure.adapters.js';
+import { EmployeeCodeUseCases } from './application/usecases/employeeCode.usecases.js';
 import { buildHrSettingsRouter } from './interface/hrSettings.route.js';
 import {
   MongoAttendanceRepository,
@@ -284,6 +286,7 @@ export function buildHrContainer(deps: HrDeps): HrContainer {
         ),
         audit: new ListHrAuditUseCase(audit, people),
         salary: salaryStructure,
+        employeeCode: new EmployeeCodeUseCases(new MongoEmployeeCodeConfigRepository(), profiles),
       });
       addHrAttendanceRoutes(router, {
         holidays: new HolidayUseCases(new MongoHolidayRepository(), audit, clock, lock),

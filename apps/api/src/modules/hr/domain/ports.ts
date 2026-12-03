@@ -1,4 +1,5 @@
 import type {
+  EmployeeCodeConfigDto,
   AttendanceMethod,
   AttendanceType,
   LocationDto,
@@ -217,6 +218,12 @@ export interface EmployeeProfile {
   noticeWaived: boolean;
   updatedById: string | null;
   updatedAt: Date | null;
+}
+
+export interface EmployeeCodeConfigRepositoryPort {
+  /** Null until HR has changed it from the default. */
+  get(): Promise<EmployeeCodeConfigDto | null>;
+  save(config: EmployeeCodeConfigDto): Promise<void>;
 }
 
 export interface EmployeeProfileRepositoryPort {

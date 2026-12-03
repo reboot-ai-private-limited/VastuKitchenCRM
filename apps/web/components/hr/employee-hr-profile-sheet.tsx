@@ -24,7 +24,11 @@ import {
 } from '@/components/ui/sheet';
 import { Skeleton } from '@/components/ui/skeleton';
 import { ApiError } from '@/lib/api/client';
-import { useEmployeeProfile, useSaveEmployeeProfile } from '@/lib/api/hr-settings';
+import {
+  useEmployeeProfile,
+  useNextEmployeeCode,
+  useSaveEmployeeProfile,
+} from '@/lib/api/hr-settings';
 import { formatDate } from '@/lib/format';
 
 type Field = Exclude<keyof UpdateEmployeeProfileBodyDto, 'status' | 'gender'>;
@@ -144,6 +148,7 @@ function ProfileForm({
   onClose: () => void;
 }) {
   const save = useSaveEmployeeProfile(user.id);
+  const nextCode = useNextEmployeeCode(!profile.employeeCode);
   const [form, setForm] = useState<Form>(() => toForm(profile));
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [banner, setBanner] = useState<string | null>(null);
@@ -216,7 +221,11 @@ function ProfileForm({
                     <Input
                       id={`hrp-${k}`}
                       type={f.type ?? 'text'}
-                      placeholder={f.placeholder}
+                      placeholder={
+                        k === 'employeeCode' && nextCode.data
+                          ? `Next: ${nextCode.data.code}`
+                          : f.placeholder
+                      }
                       value={form[k]}
                       aria-invalid={!!errors[k]}
                       className={f.upper ? 'uppercase' : undefined}

@@ -220,7 +220,8 @@ export type SettingsSectionId =
   | 'leaveYear'
   | 'probation'
   | 'designations'
-  | 'roles';
+  | 'roles'
+  | 'employeeCode';
 
 /** A section is a policy (its id is the policy type) or one of the panels. */
 export const SETTINGS_GROUPS: Array<{
@@ -258,6 +259,7 @@ export const SETTINGS_GROUPS: Array<{
     items: [
       { id: 'designations', label: 'Designations' },
       { id: 'roles', label: 'Roles' },
+      { id: 'employeeCode', label: 'Employee code' },
       { id: 'probation', label: 'Probation and notice', policy: 'probation' },
     ],
   },

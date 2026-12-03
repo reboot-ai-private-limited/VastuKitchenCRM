@@ -139,7 +139,12 @@ export const HrAuditModel: Model<HrAuditDoc> =
 export interface EmployeeDocumentDoc {
   tenantId: string;
   userId: Types.ObjectId;
-  type: (typeof HR_DOCUMENT_TYPES)[number];
+  /** The master list entry; null on files from before it. */
+  typeId?: Types.ObjectId | null;
+  typeName?: string;
+  customName?: string | null;
+  number?: string | null;
+  type?: (typeof HR_DOCUMENT_TYPES)[number] | null;
   label: string;
   publicId: string;
   format: string;
@@ -153,7 +158,11 @@ const employeeDocumentSchema = new Schema<EmployeeDocumentDoc>(
   {
     tenantId: { type: String, required: true, default: DEFAULT_TENANT },
     userId: { type: Schema.Types.ObjectId, required: true },
-    type: { type: String, enum: HR_DOCUMENT_TYPES, required: true },
+    typeId: { type: Schema.Types.ObjectId, default: null },
+    typeName: { type: String, default: '' },
+    customName: { type: String, default: null },
+    number: { type: String, default: null },
+    type: { type: String, enum: [...HR_DOCUMENT_TYPES, null], default: null },
     label: { type: String, required: true },
     publicId: { type: String, required: true },
     format: { type: String, required: true },
@@ -170,3 +179,38 @@ employeeDocumentSchema.index({ tenantId: 1, publicId: 1 }, { unique: true });
 export const EmployeeDocumentModel: Model<EmployeeDocumentDoc> =
   (mongoose.models['EmployeeDocument'] as Model<EmployeeDocumentDoc>) ??
   mongoose.model<EmployeeDocumentDoc>('EmployeeDocument', employeeDocumentSchema);
+
+export interface HrDocTypeDoc {
+  tenantId: string;
+  name: string;
+  hasNumber: boolean;
+  numberLabel: string | null;
+  numberPattern: string | null;
+  minImages: number;
+  maxImages: number;
+  required: boolean;
+  active: boolean;
+  custom: boolean;
+  order: number;
+}
+
+const hrDocTypeSchema = new Schema<HrDocTypeDoc>(
+  {
+    tenantId: { type: String, required: true, default: DEFAULT_TENANT },
+    name: { type: String, required: true, trim: true },
+    hasNumber: { type: Boolean, default: false },
+    numberLabel: { type: String, default: null },
+    numberPattern: { type: String, default: null },
+    minImages: { type: Number, default: 0 },
+    maxImages: { type: Number, default: 1 },
+    required: { type: Boolean, default: false },
+    active: { type: Boolean, default: true },
+    custom: { type: Boolean, default: false },
+    order: { type: Number, default: 50 },
+  },
+  { collection: 'hr_document_types' },
+);
+hrDocTypeSchema.index({ tenantId: 1, order: 1 });
+
+export const HrDocTypeModel: Model<HrDocTypeDoc> =
+  (mongoose.models['HrDocType'] as Model<HrDocTypeDoc>) ?? mongoose.model<HrDocTypeDoc>('HrDocType', hrDocTypeSchema);

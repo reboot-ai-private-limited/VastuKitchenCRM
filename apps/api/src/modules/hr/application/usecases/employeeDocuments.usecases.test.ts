@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { StoragePort } from '@/shared/storage/storage.port.js';
-import type { EmployeeDocument, HrAuditEntry, StaffRecord } from '../../domain/ports.js';
+import type { DocType, EmployeeDocument, HrAuditEntry, StaffRecord } from '../../domain/ports.js';
 import { EmployeeDocumentUseCases } from './employeeDocuments.usecases.js';
 
 const ROOT = 'vastu-test';
@@ -9,10 +9,16 @@ const HR = { id: 'hr1', canViewAll: true, canEdit: true };
 const SELF = { id: 'u1', canViewAll: false, canEdit: false };
 const OTHER = { id: 'u2', canViewAll: false, canEdit: false };
 
+const kind = (over: Partial<DocType>): DocType => ({ id: 'k', name: 'K', hasNumber: false, numberLabel: null, numberPattern: null, minImages: 0, maxImages: 1, required: false, active: true, custom: false, order: 1, ...over });
+const AADHAAR = kind({ id: 'aad', name: 'Aadhaar card', hasNumber: true, numberLabel: 'Aadhaar number', numberPattern: '^\\d{12}$', minImages: 2, maxImages: 2, required: true });
+const OTHER_KIND = kind({ id: 'oth', name: 'Other (type the name)', custom: true, maxImages: 3, order: 99 });
+const OFF = kind({ id: 'off', name: 'Old', active: false });
+
 function setup() {
   const rows: EmployeeDocument[] = [];
   const deleted: string[] = [];
   const audit: HrAuditEntry[] = [];
+  const types = [AADHAAR, OTHER_KIND, OFF];
   const storage = {
     rootFolder: ROOT,
     signFileUpload: (folder: string) => ({ url: 'https://upload', method: 'POST', fileField: 'file', fields: { folder }, expiresAt: 'x' }),
@@ -37,12 +43,14 @@ function setup() {
         rows.splice(i, 1);
         return true;
       },
+      setNumber: async (_u, ids, number) => void rows.filter((r) => ids.includes(r.id)).forEach((r) => (r.number = number)),
       removeAll: async (u) => {
         const mine = rows.filter((r) => r.userId === u);
         for (const m of mine) rows.splice(rows.indexOf(m), 1);
         return mine.map((m) => m.publicId);
       },
     },
+    { list: async () => types, find: async (id) => types.find((t) => t.id === id) ?? null, create: async () => AADHAAR, update: async () => AADHAAR },
     storage,
     { all: async () => [member], one: async (id) => (id === 'u1' ? member : null) },
     { names: async (ids) => new Map(ids.map((i) => [i, `N-${i}`])) },
@@ -51,7 +59,8 @@ function setup() {
   );
   return { uc, rows, deleted, audit };
 }
-const upload = (over = {}) => ({ type: 'ID_PROOF' as const, publicId: `${ROOT}/hr/u1/documents/abc`, format: 'pdf', originalName: 'aadhaar.pdf', bytes: 200_000, ...over });
+const upload = (over = {}) => ({ typeId: 'aad', publicId: `${ROOT}/hr/u1/documents/abc`, format: 'jpg', originalName: 'front.jpg', bytes: 200_000, ...over });
+const pid = (n: string) => `${ROOT}/hr/u1/documents/${n}`;
 
 describe('employee documents', () => {
   it('hands out a ticket into their own folder, and only to HR', async () => {
@@ -60,19 +69,53 @@ describe('employee documents', () => {
     await expect(uc.ticket(SELF, 'u1')).rejects.toMatchObject({ statusCode: 403 });
   });
 
-  it('keeps a file uploaded for them, named, with who added it, and audits it', async () => {
+  it('keeps the images of one kind together, with its number, and audits it', async () => {
     const { uc, audit } = setup();
-    const d = await uc.add(HR, 'u1', upload({ label: 'Aadhaar front' }));
-    expect(d).toMatchObject({ label: 'Aadhaar front', type: 'ID_PROOF', uploadedByName: 'N-hr1', url: `https://cdn/${ROOT}/hr/u1/documents/abc` });
-    expect((await uc.add(HR, 'u1', upload({ label: undefined }))).id).toBe(d.id);
+    const first = await uc.add(HR, 'u1', upload({ number: '1234 1234 1234' }));
+    expect(first).toMatchObject({ typeId: 'aad', typeName: 'Aadhaar card', number: '123412341234' });
+    expect(first.files).toHaveLength(1);
+    const second = await uc.add(HR, 'u1', upload({ publicId: pid('back'), originalName: 'back.jpg' }));
+    expect(second.key).toBe(first.key);
+    expect(second.files.map((f) => f.label)).toEqual(['front.jpg', 'back.jpg']);
+    expect(second.number).toBe('123412341234');
+    expect(second.files[0]).toMatchObject({ uploadedByName: 'N-hr1', url: `https://cdn/${ROOT}/hr/u1/documents/abc` });
     expect(audit[0]).toMatchObject({ entity: 'employeeDocument', action: 'ADDED' });
+    // The same stored file again is not a second image.
+    expect((await uc.add(HR, 'u1', upload())).files).toHaveLength(2);
   });
 
-  it('refuses a file from somewhere else, a wrong type, or too big', async () => {
+  it('stops at the most images a kind takes', async () => {
+    const { uc } = setup();
+    await uc.add(HR, 'u1', upload());
+    await uc.add(HR, 'u1', upload({ publicId: pid('b') }));
+    await expect(uc.add(HR, 'u1', upload({ publicId: pid('c') }))).rejects.toMatchObject({ statusCode: 400 });
+  });
+
+  it('checks the number against the kind', async () => {
+    const { uc } = setup();
+    await expect(uc.add(HR, 'u1', upload({ number: '123' }))).rejects.toMatchObject({ statusCode: 400 });
+    await expect(uc.setNumber(HR, 'u1', { typeId: 'aad', number: '123412341234' })).rejects.toMatchObject({ statusCode: 404 });
+    await uc.add(HR, 'u1', upload());
+    expect((await uc.setNumber(HR, 'u1', { typeId: 'aad', number: '999988887777' })).number).toBe('999988887777');
+    expect((await uc.setNumber(HR, 'u1', { typeId: 'aad', number: null })).number).toBeNull();
+  });
+
+  it('"Other" needs a typed name and keeps one document per name', async () => {
+    const { uc } = setup();
+    await expect(uc.add(HR, 'u1', upload({ typeId: 'oth' }))).rejects.toMatchObject({ statusCode: 400 });
+    await uc.add(HR, 'u1', upload({ typeId: 'oth', customName: 'Driving licence' }));
+    await uc.add(HR, 'u1', upload({ typeId: 'oth', customName: 'Voter ID', publicId: pid('v') }));
+    const all = await uc.list(HR, 'u1');
+    expect(all.map((d) => d.customName)).toEqual(['Driving licence', 'Voter ID']);
+  });
+
+  it('refuses a file from elsewhere, a bad format, too big, a switched-off kind, or a non-editor', async () => {
     const { uc } = setup();
     await expect(uc.add(HR, 'u1', upload({ publicId: `${ROOT}/hr/u2/documents/abc` }))).rejects.toMatchObject({ statusCode: 400 });
     await expect(uc.add(HR, 'u1', upload({ format: 'exe' }))).rejects.toMatchObject({ statusCode: 400 });
     await expect(uc.add(HR, 'u1', upload({ bytes: 11 * 1024 * 1024 }))).rejects.toMatchObject({ statusCode: 400 });
+    await expect(uc.add(HR, 'u1', upload({ typeId: 'off' }))).rejects.toMatchObject({ statusCode: 400 });
+    await expect(uc.add(HR, 'u1', upload({ typeId: 'nope' }))).rejects.toMatchObject({ statusCode: 400 });
     await expect(uc.add({ ...HR, canEdit: false }, 'u1', upload())).rejects.toMatchObject({ statusCode: 403 });
   });
 
@@ -84,13 +127,23 @@ describe('employee documents', () => {
     await expect(uc.list(OTHER, 'u1')).rejects.toMatchObject({ statusCode: 403 });
   });
 
-  it('removing deletes the stored file; a discarded draft takes all of them', async () => {
+  it('says which required kinds are still short of images', async () => {
+    const { uc } = setup();
+    expect(await uc.missing('u1')).toEqual(['Aadhaar card: 0 of 2 images (step 2).']);
+    await uc.add(HR, 'u1', upload());
+    expect(await uc.missing('u1')).toEqual(['Aadhaar card: 1 of 2 images (step 2).']);
+    await uc.add(HR, 'u1', upload({ publicId: pid('b') }));
+    expect(await uc.missing('u1')).toEqual([]);
+  });
+
+  it('removing an image deletes the stored file; a discarded draft takes all of them', async () => {
     const { uc, deleted, rows } = setup();
     const d = await uc.add(HR, 'u1', upload());
-    await uc.remove(HR, 'u1', d.id);
+    const id = d.files[0]!.id;
+    await uc.remove(HR, 'u1', id);
     expect(deleted).toEqual([`${ROOT}/hr/u1/documents/abc`]);
-    await expect(uc.remove(HR, 'u1', d.id)).rejects.toMatchObject({ statusCode: 404 });
-    await uc.add(HR, 'u1', upload({ publicId: `${ROOT}/hr/u1/documents/x` }));
+    await expect(uc.remove(HR, 'u1', id)).rejects.toMatchObject({ statusCode: 404 });
+    await uc.add(HR, 'u1', upload({ publicId: pid('x') }));
     await uc.forget('u1');
     expect(rows).toHaveLength(0);
     expect(deleted).toHaveLength(2);

@@ -1,7 +1,10 @@
 import { Types } from 'mongoose';
 import type { HrPolicyType } from '@vastu/contracts';
+import { LEGACY_TYPE_NAME, STANDARD_DOC_TYPES } from '../domain/documents.js';
 import { EmployeeCodeConfigModel } from './employeeCodeConfig.schema.js';
 import type {
+  DocType,
+  DocTypeRepositoryPort,
   EmployeeCodeConfigRepositoryPort,
   EmployeeDocument,
   EmployeeDocumentRepositoryPort,
@@ -17,8 +20,10 @@ import {
   EmployeeDocumentModel,
   EmployeeProfileModel,
   HrAuditModel,
+  HrDocTypeModel,
   HrPolicyModel,
   type EmployeeProfileDoc,
+  type HrDocTypeDoc,
   type HrPolicyDoc,
 } from './hrSettings.schemas.js';
 
@@ -159,7 +164,11 @@ export class MongoHrAudit implements HrAuditPort {
 const toDocument = (d: {
   _id: Types.ObjectId;
   userId: Types.ObjectId;
-  type: EmployeeDocument['type'];
+  typeId?: Types.ObjectId | null;
+  typeName?: string;
+  customName?: string | null;
+  number?: string | null;
+  type?: EmployeeDocument['type'];
   label: string;
   publicId: string;
   format: string;
@@ -170,7 +179,11 @@ const toDocument = (d: {
 }): EmployeeDocument => ({
   id: String(d._id),
   userId: String(d.userId),
-  type: d.type,
+  typeId: d.typeId ? String(d.typeId) : null,
+  typeName: d.typeName || (d.type ? (LEGACY_TYPE_NAME[d.type] ?? d.type) : 'Document'),
+  customName: d.customName ?? null,
+  number: d.number ?? null,
+  type: d.type ?? null,
   label: d.label,
   publicId: d.publicId,
   format: d.format,
@@ -210,7 +223,10 @@ export class MongoEmployeeDocumentRepository implements EmployeeDocumentReposito
         $setOnInsert: {
           tenantId: this.tenantId,
           userId: new Types.ObjectId(d.userId),
-          type: d.type,
+          typeId: oidOrNull(d.typeId),
+          typeName: d.typeName,
+          customName: d.customName,
+          number: d.number,
           label: d.label,
           publicId: d.publicId,
           format: d.format,
@@ -231,6 +247,12 @@ export class MongoEmployeeDocumentRepository implements EmployeeDocumentReposito
     return (await EmployeeDocumentModel.deleteOne({ tenantId: this.tenantId, userId: u, _id: id })).deletedCount === 1;
   }
 
+  async setNumber(userId: string, ids: string[], number: string | null) {
+    const u = this.uid(userId);
+    if (!u) return;
+    await EmployeeDocumentModel.updateMany({ tenantId: this.tenantId, userId: u, _id: { $in: ids.filter((i) => Types.ObjectId.isValid(i)) } }, { $set: { number } });
+  }
+
   async removeAll(userId: string) {
     const u = this.uid(userId);
     if (!u) return [];
@@ -248,5 +270,47 @@ export class MongoEmployeeCodeConfigRepository implements EmployeeCodeConfigRepo
 
   async save(config: { prefix: string; width: number }) {
     await EmployeeCodeConfigModel.updateOne({ key: 'config' }, { $set: config }, { upsert: true });
+  }
+}
+
+const toDocType = (d: HrDocTypeDoc & { _id: Types.ObjectId }): DocType => ({
+  id: String(d._id),
+  name: d.name,
+  hasNumber: d.hasNumber,
+  numberLabel: d.numberLabel,
+  numberPattern: d.numberPattern,
+  minImages: d.minImages,
+  maxImages: d.maxImages,
+  required: d.required,
+  active: d.active,
+  custom: d.custom,
+  order: d.order,
+});
+
+export class MongoDocTypeRepository implements DocTypeRepositoryPort {
+  constructor(private readonly tenantId = DEFAULT_TENANT) {}
+
+  async list() {
+    if ((await HrDocTypeModel.countDocuments({ tenantId: this.tenantId })) === 0) {
+      // Two requests opening it at once could both seed; the second finds them and stops.
+      await HrDocTypeModel.insertMany(STANDARD_DOC_TYPES.map((t) => ({ ...t, tenantId: this.tenantId })));
+    }
+    return (await HrDocTypeModel.find({ tenantId: this.tenantId }).sort({ order: 1, name: 1 }).lean()).map(toDocType);
+  }
+
+  async find(id: string) {
+    if (!Types.ObjectId.isValid(id)) return null;
+    const d = await HrDocTypeModel.findOne({ tenantId: this.tenantId, _id: id }).lean();
+    return d ? toDocType(d) : null;
+  }
+
+  async create(d: Omit<DocType, 'id'>) {
+    return toDocType((await HrDocTypeModel.create({ ...d, tenantId: this.tenantId })).toObject());
+  }
+
+  async update(id: string, patch: Partial<Omit<DocType, 'id' | 'custom'>>) {
+    if (!Types.ObjectId.isValid(id)) return null;
+    const d = await HrDocTypeModel.findOneAndUpdate({ tenantId: this.tenantId, _id: id }, { $set: patch }, { new: true }).lean();
+    return d ? toDocType(d) : null;
   }
 }

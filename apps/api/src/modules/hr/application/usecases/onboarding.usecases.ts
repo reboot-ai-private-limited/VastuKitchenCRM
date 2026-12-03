@@ -26,10 +26,12 @@ export class OnboardingUseCases {
     private readonly clock: { now(): Date },
     private readonly documentCount: DocumentCounter = async () => 0,
     private readonly forgetDocuments: (userId: string) => Promise<void> = async () => undefined,
+    /** Required documents still short of images, in plain words. */
+    private readonly documentsMissing: (userId: string) => Promise<string[]> = async () => [],
   ) {}
 
   private async progress(d: DraftRecord): Promise<OnboardingDraftDto> {
-    const [profile, revs, documents] = await Promise.all([this.profiles.find(d.id), this.revisions.forUser(d.id), this.documentCount(d.id)]);
+    const [profile, revs, documents, docsMissing] = await Promise.all([this.profiles.find(d.id), this.revisions.forUser(d.id), this.documentCount(d.id), this.documentsMissing(d.id)]);
     const jobDone = d.designation !== null && !!profile?.joiningDate;
     const payDone =
       d.employmentType === 'SALARIED' ? revs.length > 0 : d.payBasis === 'MONTHLY' ? d.fixedSalary > 0 : d.dailyRate > 0;
@@ -40,6 +42,7 @@ export class OnboardingUseCases {
       missing.push(
         d.employmentType === 'SALARIED' ? 'Set the salary (step 5).' : d.payBasis === 'MONTHLY' ? 'Set the monthly amount (step 5).' : 'Set the daily rate (step 5).',
       );
+    missing.push(...docsMissing);
     return { userId: d.id, name: d.name, phone: d.phone, createdAt: d.createdAt.toISOString(), jobDone, documents, payDone, canLogin: d.canLogin, missing };
   }
 

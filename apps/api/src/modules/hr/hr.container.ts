@@ -36,6 +36,7 @@ import {
   SettingsGateway,
 } from './infrastructure/gateways.adapter.js';
 import {
+  MongoDocTypeRepository,
   MongoEmployeeCodeConfigRepository,
   MongoEmployeeProfileRepository,
   MongoHrAudit,
@@ -90,6 +91,7 @@ import {
   MongoSalaryRevisionRepository,
   MongoSalaryTemplateRepository,
 } from './infrastructure/mongoSalaryStructure.adapters.js';
+import { DocumentTypeUseCases } from './application/usecases/documentTypes.usecases.js';
 import { EmployeeCodeUseCases } from './application/usecases/employeeCode.usecases.js';
 import { buildHrSettingsRouter } from './interface/hrSettings.route.js';
 import {
@@ -306,8 +308,9 @@ export function buildHrContainer(deps: HrDeps): HrContainer {
       addHrLifecycleRoutes(router, lifecycle, payroll);
       addHrLoanRoutes(router, loans);
       const documentRepo = new MongoEmployeeDocumentRepository();
-      const documents = new EmployeeDocumentUseCases(documentRepo, deps.storage, staff, people, audit, clock);
-      addHrDocumentRoutes(router, documents);
+      const docTypes = new MongoDocTypeRepository();
+      const documents = new EmployeeDocumentUseCases(documentRepo, docTypes, deps.storage, staff, people, audit, clock);
+      addHrDocumentRoutes(router, documents, new DocumentTypeUseCases(docTypes, audit, clock));
       addHrOnboardingRoutes(
         router,
         new OnboardingUseCases(
@@ -319,6 +322,7 @@ export function buildHrContainer(deps: HrDeps): HrContainer {
           clock,
           (userId) => documentRepo.count(userId),
           (userId) => documents.forget(userId),
+          (userId) => documents.missing(userId),
         ),
       );
       return router;

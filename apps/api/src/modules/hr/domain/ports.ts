@@ -108,7 +108,15 @@ export interface StaffDirectoryPort {
 export interface EmployeeDocument {
   id: string;
   userId: string;
-  type: HrDocumentType;
+  /** Null for files from before the document master. */
+  typeId: string | null;
+  /** The kind's name, copied when the file was added (a rename later does not rewrite old records). */
+  typeName: string;
+  /** The typed name of an "Other" document. */
+  customName: string | null;
+  number: string | null;
+  /** The old fixed kind, kept on files from before the master. */
+  type: HrDocumentType | null;
   label: string;
   publicId: string;
   format: string;
@@ -118,6 +126,29 @@ export interface EmployeeDocument {
   uploadedAt: Date;
 }
 
+/** A kind of document in the master list. */
+export interface DocType {
+  id: string;
+  name: string;
+  hasNumber: boolean;
+  numberLabel: string | null;
+  numberPattern: string | null;
+  minImages: number;
+  maxImages: number;
+  required: boolean;
+  active: boolean;
+  custom: boolean;
+  order: number;
+}
+
+export interface DocTypeRepositoryPort {
+  /** Every kind in order; seeds the standard ones the first time. */
+  list(): Promise<DocType[]>;
+  find(id: string): Promise<DocType | null>;
+  create(d: Omit<DocType, 'id'>): Promise<DocType>;
+  update(id: string, patch: Partial<Omit<DocType, 'id' | 'custom'>>): Promise<DocType | null>;
+}
+
 export interface EmployeeDocumentRepositoryPort {
   forUser(userId: string): Promise<EmployeeDocument[]>;
   count(userId: string): Promise<number>;
@@ -125,6 +156,8 @@ export interface EmployeeDocumentRepositoryPort {
   /** Adds it, or returns the one already registered for the same stored file. */
   add(d: Omit<EmployeeDocument, 'id'>): Promise<EmployeeDocument>;
   remove(userId: string, id: string): Promise<boolean>;
+  /** Sets the number on these files (every image of one document). */
+  setNumber(userId: string, ids: string[], number: string | null): Promise<void>;
   /** Removes every document of a person; returns their stored files' ids. */
   removeAll(userId: string): Promise<string[]>;
 }

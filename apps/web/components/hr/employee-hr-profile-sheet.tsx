@@ -6,8 +6,21 @@ import type { EmployeeProfileDto, UpdateEmployeeProfileBodyDto, UserDto } from '
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetFooter,
+  SheetHeader,
+  SheetTitle,
+} from '@/components/ui/sheet';
 import { Skeleton } from '@/components/ui/skeleton';
 import { ApiError } from '@/lib/api/client';
 import { useEmployeeProfile, useSaveEmployeeProfile } from '@/lib/api/hr-settings';
@@ -15,9 +28,21 @@ import { formatDate } from '@/lib/format';
 
 type Field = Exclude<keyof UpdateEmployeeProfileBodyDto, 'status' | 'gender'>;
 
-const FIELDS: Array<{ key: Field; label: string; type?: 'date'; placeholder?: string; upper?: boolean; hint?: string }> = [
+const FIELDS: Array<{
+  key: Field;
+  label: string;
+  type?: 'date';
+  placeholder?: string;
+  upper?: boolean;
+  hint?: string;
+}> = [
   { key: 'employeeCode', label: 'Employee code', placeholder: 'VK-001' },
-  { key: 'joiningDate', label: 'Joining date', type: 'date', hint: 'Probation end fills in from HR settings when left empty.' },
+  {
+    key: 'joiningDate',
+    label: 'Joining date',
+    type: 'date',
+    hint: 'Probation end fills in from HR settings when left empty.',
+  },
   { key: 'probationEndsOn', label: 'Probation ends on', type: 'date' },
   { key: 'confirmedOn', label: 'Confirmed on', type: 'date' },
   { key: 'contractEndsOn', label: 'Contract ends on', type: 'date' },
@@ -32,7 +57,17 @@ const FIELDS: Array<{ key: Field; label: string; type?: 'date'; placeholder?: st
 ];
 
 const SECTIONS: Array<{ title: string; keys: Field[] }> = [
-  { title: 'Employment', keys: ['employeeCode', 'joiningDate', 'probationEndsOn', 'confirmedOn', 'contractEndsOn', 'workState'] },
+  {
+    title: 'Employment',
+    keys: [
+      'employeeCode',
+      'joiningDate',
+      'probationEndsOn',
+      'confirmedOn',
+      'contractEndsOn',
+      'workState',
+    ],
+  },
   { title: 'Statutory', keys: ['dateOfBirth', 'pan', 'uan', 'esiNumber'] },
   { title: 'Bank', keys: ['bankAccountName', 'bankAccountNumber', 'bankIfsc'] },
 ];
@@ -46,7 +81,10 @@ const toForm = (p: EmployeeProfileDto): Form => ({
 });
 
 /** Only what changed; an emptied box clears the field. */
-export function profileChanges(before: EmployeeProfileDto, form: Form): UpdateEmployeeProfileBodyDto {
+export function profileChanges(
+  before: EmployeeProfileDto,
+  form: Form,
+): UpdateEmployeeProfileBodyDto {
   const out: Record<string, unknown> = {};
   for (const f of FIELDS) {
     const v = form[f.key].trim();
@@ -65,7 +103,12 @@ export function EmployeeHrProfileSheet({ user, onClose }: { user: UserDto; onClo
     <Sheet open onOpenChange={(o) => !o && onClose()}>
       <SheetContent className="w-full overflow-y-auto sm:max-w-md">
         {q.data ? (
-          <ProfileForm key={q.data.updatedAt ?? 'new'} user={user} profile={q.data} onClose={onClose} />
+          <ProfileForm
+            key={q.data.updatedAt ?? 'new'}
+            user={user}
+            profile={q.data}
+            onClose={onClose}
+          />
         ) : (
           <div className="space-y-3 p-4" aria-busy>
             <SheetHeader>
@@ -73,7 +116,9 @@ export function EmployeeHrProfileSheet({ user, onClose }: { user: UserDto; onClo
               <SheetDescription>{user.name}</SheetDescription>
             </SheetHeader>
             {q.isError ? (
-              <p className="text-danger text-sm">{q.error instanceof ApiError ? q.error.message : 'Couldn’t load the profile.'}</p>
+              <p className="text-danger text-sm">
+                {q.error instanceof ApiError ? q.error.message : 'Couldn’t load the profile.'}
+              </p>
             ) : (
               <>
                 <Skeleton className="h-10 w-full" />
@@ -88,7 +133,15 @@ export function EmployeeHrProfileSheet({ user, onClose }: { user: UserDto; onClo
   );
 }
 
-function ProfileForm({ user, profile, onClose }: { user: UserDto; profile: EmployeeProfileDto; onClose: () => void }) {
+function ProfileForm({
+  user,
+  profile,
+  onClose,
+}: {
+  user: UserDto;
+  profile: EmployeeProfileDto;
+  onClose: () => void;
+}) {
   const save = useSaveEmployeeProfile(user.id);
   const [form, setForm] = useState<Form>(() => toForm(profile));
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -108,7 +161,11 @@ function ProfileForm({ user, profile, onClose }: { user: UserDto; profile: Emplo
       onError: (err) => {
         if (err instanceof ApiError) {
           setErrors(err.fieldErrors);
-          setBanner(Object.keys(err.fieldErrors).length ? 'Nothing was saved. Fix the marked fields.' : err.message);
+          setBanner(
+            Object.keys(err.fieldErrors).length
+              ? 'Nothing was saved. Fix the marked fields.'
+              : err.message,
+          );
         } else setBanner('Something went wrong. Please try again.');
       },
     });
@@ -129,7 +186,8 @@ function ProfileForm({ user, profile, onClose }: { user: UserDto; profile: Emplo
         <SheetTitle>HR profile</SheetTitle>
         <SheetDescription>
           {user.name} · {profile.employmentType === 'CONTRACTUAL' ? 'Contractual' : 'Salaried'}
-          {profile.updatedAt && ` · last changed ${formatDate(profile.updatedAt)}${profile.updatedByName ? ` by ${profile.updatedByName}` : ''}`}
+          {profile.updatedAt &&
+            ` · last changed ${formatDate(profile.updatedAt)}${profile.updatedByName ? ` by ${profile.updatedByName}` : ''}`}
         </SheetDescription>
       </SheetHeader>
       <div className="flex-1 space-y-5 px-4">
@@ -153,7 +211,9 @@ function ProfileForm({ user, profile, onClose }: { user: UserDto; profile: Emplo
                     value={form[k]}
                     aria-invalid={!!errors[k]}
                     className={f.upper ? 'uppercase' : undefined}
-                    onChange={(e) => set(k, f.upper ? e.target.value.toUpperCase() : e.target.value)}
+                    onChange={(e) =>
+                      set(k, f.upper ? e.target.value.toUpperCase() : e.target.value)
+                    }
                   />
                   {errors[k] ? (
                     <p className="text-danger mt-1 text-xs">{errors[k]}</p>
@@ -166,7 +226,10 @@ function ProfileForm({ user, profile, onClose }: { user: UserDto; profile: Emplo
             {s.title === 'Statutory' && (
               <div>
                 <Label htmlFor="hrp-gender">Gender</Label>
-                <Select value={form.gender || 'NONE'} onValueChange={(v) => set('gender', v === 'NONE' ? '' : v)}>
+                <Select
+                  value={form.gender || 'NONE'}
+                  onValueChange={(v) => set('gender', v === 'NONE' ? '' : v)}
+                >
                   <SelectTrigger id="hrp-gender">
                     <SelectValue />
                   </SelectTrigger>

@@ -6,7 +6,13 @@ import { KIND_LABEL, rupeesOf } from '@/lib/hr-salary';
 import { cn } from '@/lib/utils';
 
 /** A breakdown grouped as payslips are read: earnings, deductions, employer side, then totals. */
-export function BreakdownTable({ breakdown: b, dim = false }: { breakdown: SalaryBreakdownDto; dim?: boolean }) {
+export function BreakdownTable({
+  breakdown: b,
+  dim = false,
+}: {
+  breakdown: SalaryBreakdownDto;
+  dim?: boolean;
+}) {
   const groups = (['EARNING', 'DEDUCTION', 'EMPLOYER_CONTRIBUTION'] as const)
     .map((k) => ({ kind: k, lines: b.lines.filter((l) => l.kind === k) }))
     .filter((g) => g.lines.length > 0);
@@ -29,8 +35,13 @@ export function BreakdownTable({ breakdown: b, dim = false }: { breakdown: Salar
         {groups.map((g) => (
           <tbody key={g.kind} className="border-t">
             <tr>
-              <td colSpan={3} className="text-muted-foreground pt-2 text-xs font-semibold tracking-wide uppercase">
-                {g.kind === 'EMPLOYER_CONTRIBUTION' ? 'Employer contributions' : `${KIND_LABEL[g.kind]}s`}
+              <td
+                colSpan={3}
+                className="text-muted-foreground pt-2 text-xs font-semibold tracking-wide uppercase"
+              >
+                {g.kind === 'EMPLOYER_CONTRIBUTION'
+                  ? 'Employer contributions'
+                  : `${KIND_LABEL[g.kind]}s`}
               </td>
             </tr>
             {g.lines.map((l) => (
@@ -45,7 +56,9 @@ export function BreakdownTable({ breakdown: b, dim = false }: { breakdown: Salar
                   <span className="text-muted-foreground block text-xs">{l.explain}</span>
                 </td>
                 <td className="tabular py-1 text-right">{rupeesOf(l.monthly)}</td>
-                <td className="tabular text-muted-foreground py-1 text-right">{rupeesOf(l.annual)}</td>
+                <td className="tabular text-muted-foreground py-1 text-right">
+                  {rupeesOf(l.annual)}
+                </td>
               </tr>
             ))}
           </tbody>
@@ -61,7 +74,19 @@ export function BreakdownTable({ breakdown: b, dim = false }: { breakdown: Salar
   );
 }
 
-function Total({ label, m, y, strong, muted }: { label: string; m: number; y: number; strong?: boolean; muted?: boolean }) {
+function Total({
+  label,
+  m,
+  y,
+  strong,
+  muted,
+}: {
+  label: string;
+  m: number;
+  y: number;
+  strong?: boolean;
+  muted?: boolean;
+}) {
   return (
     <tr className={cn(strong && 'text-base font-semibold', muted && 'text-muted-foreground')}>
       <td className="py-1">{label}</td>

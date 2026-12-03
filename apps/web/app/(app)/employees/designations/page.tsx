@@ -1,10 +1,6 @@
-import { SectionGate } from '@/components/common/section-gate';
-import { DesignationsView } from '@/components/hr/designations-view';
+import { redirect } from 'next/navigation';
 
-export default function DesignationsPage() {
-  return (
-    <SectionGate section="employees">
-      <DesignationsView />
-    </SectionGate>
-  );
+/** Designations moved next to the rules that depend on them. */
+export default function DesignationsPage(): never {
+  redirect('/hr-settings?section=designations');
 }

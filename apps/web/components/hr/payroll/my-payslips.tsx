@@ -18,7 +18,10 @@ export function MyPayslips() {
   const q = useMyPayslips();
   return (
     <PageBody>
-      <PageHeader title="My payslips" description="A payslip appears here once HR finalizes that month's payroll." />
+      <PageHeader
+        title="My payslips"
+        description="A payslip appears here once HR finalizes that month's payroll."
+      />
       {q.isPending ? (
         <Skeleton className="h-32 w-full rounded-xl" />
       ) : q.isError ? (
@@ -29,7 +32,10 @@ export function MyPayslips() {
         <ul className="bg-card shadow-card divide-y rounded-xl border text-sm">
           {q.data.map((p) => (
             <li key={p.id}>
-              <Link href={`/payslips/${p.id}`} className="hover:bg-muted/50 flex items-center gap-3 px-4 py-3">
+              <Link
+                href={`/payslips/${p.id}`}
+                className="hover:bg-muted/50 flex items-center gap-3 px-4 py-3"
+              >
                 <span className="flex-1 font-medium">{monthLabel(p.month)}</span>
                 <span className="text-muted-foreground text-xs">Gross {rupeesOf(p.gross)}</span>
                 <span className="tabular font-semibold">{rupeesOf(p.net)}</span>
@@ -46,11 +52,19 @@ export function MyPayslips() {
 export function PayslipPage({ id }: { id: string }) {
   const q = usePayslip(id);
   if (q.isPending) return <Skeleton className="mx-auto h-[600px] max-w-[794px] rounded-xl" />;
-  if (q.isError) return q.error instanceof ApiError && q.error.isNotFound ? <NotFoundView /> : <ErrorState error={q.error} onRetry={() => q.refetch()} />;
+  if (q.isError)
+    return q.error instanceof ApiError && q.error.isNotFound ? (
+      <NotFoundView />
+    ) : (
+      <ErrorState error={q.error} onRetry={() => q.refetch()} />
+    );
   return (
     <PageBody>
       <div className="mx-auto flex max-w-[794px] items-center justify-between gap-2">
-        <Link href="/payslips" className="text-muted-foreground hover:text-foreground inline-flex items-center gap-1 text-xs">
+        <Link
+          href="/payslips"
+          className="text-muted-foreground hover:text-foreground inline-flex items-center gap-1 text-xs"
+        >
           <ArrowLeft className="size-3.5" aria-hidden /> My payslips
         </Link>
         <Button variant="outline" onClick={() => window.print()}>

@@ -3,27 +3,59 @@
 import { Pencil, Trash2, Undo2 } from 'lucide-react';
 import { useState } from 'react';
 import { toast } from 'sonner';
-import type { ComponentCalcDto, SalaryOverridesDto, SalaryRevisionDto, UserDto } from '@vastu/contracts';
+import type {
+  ComponentCalcDto,
+  SalaryOverridesDto,
+  SalaryRevisionDto,
+  UserDto,
+} from '@vastu/contracts';
 import { ConfirmButton } from '@/components/common/confirm-button';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+} from '@/components/ui/sheet';
 import { Skeleton } from '@/components/ui/skeleton';
 import { ApiError } from '@/lib/api/client';
 import { useEmployeeProfile } from '@/lib/api/hr-settings';
-import { useEmployeeSalary, useRemoveSalaryRevision, useSalaryPreview, useSalaryTemplates, useSetEmployeeSalary } from '@/lib/api/hr-salary';
+import {
+  useEmployeeSalary,
+  useRemoveSalaryRevision,
+  useSalaryPreview,
+  useSalaryTemplates,
+  useSetEmployeeSalary,
+} from '@/lib/api/hr-salary';
 import { businessDate, formatDay, formatINR } from '@/lib/format';
 import { describeCalc, parseCtc, rupeesOf } from '@/lib/hr-salary';
 import { BreakdownTable } from './breakdown-table';
 import { ComponentDialog } from './component-dialog';
 
-const message = (e: unknown) => (e instanceof ApiError ? e.message : 'Something went wrong. Please try again.');
+const message = (e: unknown) =>
+  e instanceof ApiError ? e.message : 'Something went wrong. Please try again.';
 
 /** One person's CTC: what applies now, every dated change, and setting a new one. */
-export function EmployeeSalarySheet({ user, canEdit, onClose }: { user: UserDto; canEdit: boolean; onClose: () => void }) {
+export function EmployeeSalarySheet({
+  user,
+  canEdit,
+  onClose,
+}: {
+  user: UserDto;
+  canEdit: boolean;
+  onClose: () => void;
+}) {
   const q = useEmployeeSalary(user.id);
   const remove = useRemoveSalaryRevision(user.id);
   const [setting, setSetting] = useState(false);
@@ -46,11 +78,17 @@ export function EmployeeSalarySheet({ user, canEdit, onClose }: { user: UserDto;
           ) : q.isError ? (
             <p className="text-danger text-sm">{message(q.error)}</p>
           ) : setting ? (
-            <SetSalaryForm user={user} latest={q.data.revisions[0] ?? null} onDone={() => setSetting(false)} />
+            <SetSalaryForm
+              user={user}
+              latest={q.data.revisions[0] ?? null}
+              onDone={() => setSetting(false)}
+            />
           ) : (
             <>
               {canEdit && (
-                <Button onClick={() => setSetting(true)}>{q.data.current || q.data.revisions.length ? 'Change CTC from a date' : 'Set CTC'}</Button>
+                <Button onClick={() => setSetting(true)}>
+                  {q.data.current || q.data.revisions.length ? 'Change CTC from a date' : 'Set CTC'}
+                </Button>
               )}
               {q.data.current && <BreakdownTable breakdown={q.data.current.breakdown} />}
               {q.data.revisions.length > 0 && (
@@ -65,7 +103,10 @@ export function EmployeeSalarySheet({ user, canEdit, onClose }: { user: UserDto;
                         upcoming={r.effectiveFrom > today}
                         canEdit={canEdit}
                         onRemove={() =>
-                          remove.mutate(r.id, { onSuccess: () => toast.success('Salary change removed'), onError: (e) => toast.error(message(e)) })
+                          remove.mutate(r.id, {
+                            onSuccess: () => toast.success('Salary change removed'),
+                            onError: (e) => toast.error(message(e)),
+                          })
                         }
                       />
                     ))}
@@ -80,17 +121,30 @@ export function EmployeeSalarySheet({ user, canEdit, onClose }: { user: UserDto;
   );
 }
 
-function HistoryRow({ r, inForce, upcoming, canEdit, onRemove }: { r: SalaryRevisionDto; inForce: boolean; upcoming: boolean; canEdit: boolean; onRemove: () => void }) {
+function HistoryRow({
+  r,
+  inForce,
+  upcoming,
+  canEdit,
+  onRemove,
+}: {
+  r: SalaryRevisionDto;
+  inForce: boolean;
+  upcoming: boolean;
+  canEdit: boolean;
+  onRemove: () => void;
+}) {
   return (
     <li className="flex items-start gap-2 px-3 py-2">
       <div className="min-w-0 flex-1">
         <p>
-          <span className="font-medium">From {formatDay(r.effectiveFrom)}:</span> {formatINR(r.ctcAnnual)} a year · take-home {rupeesOf(r.breakdown.monthly.net)} a
-          month
+          <span className="font-medium">From {formatDay(r.effectiveFrom)}:</span>{' '}
+          {formatINR(r.ctcAnnual)} a year · take-home {rupeesOf(r.breakdown.monthly.net)} a month
         </p>
         <p className="text-muted-foreground text-xs">
           {r.templateName}
-          {Object.keys(r.overrides).length > 0 && ` · ${Object.keys(r.overrides).length} personal rule${Object.keys(r.overrides).length === 1 ? '' : 's'}`}
+          {Object.keys(r.overrides).length > 0 &&
+            ` · ${Object.keys(r.overrides).length} personal rule${Object.keys(r.overrides).length === 1 ? '' : 's'}`}
           {r.note && ` · ${r.note}`}
           {r.createdByName && ` · by ${r.createdByName}`}
         </p>
@@ -98,8 +152,16 @@ function HistoryRow({ r, inForce, upcoming, canEdit, onRemove }: { r: SalaryRevi
       {inForce && <Badge>In force</Badge>}
       {upcoming && <Badge variant="outline">Upcoming</Badge>}
       {canEdit && (
-        <ConfirmButton title={`Remove the salary from ${formatDay(r.effectiveFrom)}?`} description="The salary before it carries on in its place." onConfirm={onRemove}>
-          <Button variant="ghost" size="icon" aria-label={`Remove the salary from ${formatDay(r.effectiveFrom)}`}>
+        <ConfirmButton
+          title={`Remove the salary from ${formatDay(r.effectiveFrom)}?`}
+          description="The salary before it carries on in its place."
+          onConfirm={onRemove}
+        >
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label={`Remove the salary from ${formatDay(r.effectiveFrom)}`}
+          >
             <Trash2 />
           </Button>
         </ConfirmButton>
@@ -108,7 +170,15 @@ function HistoryRow({ r, inForce, upcoming, canEdit, onRemove }: { r: SalaryRevi
   );
 }
 
-function SetSalaryForm({ user, latest, onDone }: { user: UserDto; latest: SalaryRevisionDto | null; onDone: () => void }) {
+function SetSalaryForm({
+  user,
+  latest,
+  onDone,
+}: {
+  user: UserDto;
+  latest: SalaryRevisionDto | null;
+  onDone: () => void;
+}) {
   const templates = useSalaryTemplates();
   const profile = useEmployeeProfile(user.id);
   const save = useSetEmployeeSalary(user.id);
@@ -123,11 +193,23 @@ function SetSalaryForm({ user, latest, onDone }: { user: UserDto; latest: Salary
 
   const chosen = active.find((t) => t.id === templateId) ?? null;
   // Personal rules for parts the chosen template does not have are dropped, not sent.
-  const kept = chosen ? Object.fromEntries(Object.entries(overrides).filter(([c]) => chosen.components.some((x) => x.code === c))) : {};
+  const kept = chosen
+    ? Object.fromEntries(
+        Object.entries(overrides).filter(([c]) => chosen.components.some((x) => x.code === c)),
+      )
+    : {};
   const ctc = parseCtc(ctcText);
   const state = profile.data?.workState ?? undefined;
   const preview = useSalaryPreview(
-    chosen && ctc !== null ? { templateId: chosen.id, ctcAnnual: ctc, on: from || undefined, overrides: kept, ...(state ? { state } : {}) } : null,
+    chosen && ctc !== null
+      ? {
+          templateId: chosen.id,
+          ctcAnnual: ctc,
+          on: from || undefined,
+          overrides: kept,
+          ...(state ? { state } : {}),
+        }
+      : null,
   );
 
   function submit(e: React.FormEvent) {
@@ -136,7 +218,13 @@ function SetSalaryForm({ user, latest, onDone }: { user: UserDto; latest: Salary
     if (ctc === null) return setError('Enter the CTC a year, e.g. 3,00,000 or 4.5L.');
     setError(null);
     save.mutate(
-      { effectiveFrom: from, templateId: chosen.id, ctcAnnual: ctc, overrides: kept, note: note.trim() || null },
+      {
+        effectiveFrom: from,
+        templateId: chosen.id,
+        ctcAnnual: ctc,
+        overrides: kept,
+        note: note.trim() || null,
+      },
       {
         onSuccess: () => {
           toast.success(`Salary saved from ${formatDay(from)}`);
@@ -148,7 +236,12 @@ function SetSalaryForm({ user, latest, onDone }: { user: UserDto; latest: Salary
   }
 
   if (templates.isPending) return <Skeleton className="h-40 w-full" />;
-  if (active.length === 0) return <p className="text-sm">There are no salary templates yet. Set one up in HR settings → Salary structure first.</p>;
+  if (active.length === 0)
+    return (
+      <p className="text-sm">
+        There are no salary templates yet. Set one up in HR settings → Salary structure first.
+      </p>
+    );
 
   const comp = chosen?.components.find((c) => c.code === overriding);
   return (
@@ -171,23 +264,53 @@ function SetSalaryForm({ user, latest, onDone }: { user: UserDto; latest: Salary
         </div>
         <div className="space-y-1.5">
           <Label htmlFor="sal-ctc">CTC a year</Label>
-          <Input id="sal-ctc" inputMode="decimal" className="tabular" placeholder="3,00,000 or 4.5L" value={ctcText} onChange={(e) => setCtcText(e.target.value)} />
-          {ctc !== null && <p className="text-muted-foreground text-xs">{formatINR(ctc)} · {formatINR(ctc / 12)} a month</p>}
+          <Input
+            id="sal-ctc"
+            inputMode="decimal"
+            className="tabular"
+            placeholder="3,00,000 or 4.5L"
+            value={ctcText}
+            onChange={(e) => setCtcText(e.target.value)}
+          />
+          {ctc !== null && (
+            <p className="text-muted-foreground text-xs">
+              {formatINR(ctc)} · {formatINR(ctc / 12)} a month
+            </p>
+          )}
         </div>
         <div className="space-y-1.5">
           <Label htmlFor="sal-from">From</Label>
-          <Input id="sal-from" type="date" required value={from} onChange={(e) => setFrom(e.target.value)} />
+          <Input
+            id="sal-from"
+            type="date"
+            required
+            value={from}
+            onChange={(e) => setFrom(e.target.value)}
+          />
         </div>
         <div className="space-y-1.5">
           <Label htmlFor="sal-note">Note (optional)</Label>
-          <Input id="sal-note" maxLength={300} placeholder="Annual increment" value={note} onChange={(e) => setNote(e.target.value)} />
+          <Input
+            id="sal-note"
+            maxLength={300}
+            placeholder="Annual increment"
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+          />
         </div>
       </div>
-      {!state && <p className="text-muted-foreground text-xs">No work state in their HR profile: professional tax uses the default slabs.</p>}
+      {!state && (
+        <p className="text-muted-foreground text-xs">
+          No work state in their HR profile: professional tax uses the default slabs.
+        </p>
+      )}
 
       {chosen && (
         <details className="rounded-md border p-3 text-sm" open={Object.keys(kept).length > 0}>
-          <summary className="cursor-pointer font-medium">Rules for this person only{Object.keys(kept).length ? ` (${Object.keys(kept).length})` : ''}</summary>
+          <summary className="cursor-pointer font-medium">
+            Rules for this person only
+            {Object.keys(kept).length ? ` (${Object.keys(kept).length})` : ''}
+          </summary>
           <ul className="mt-2 divide-y">
             {chosen.components.map((c) => {
               const own = kept[c.code] as ComponentCalcDto | undefined;
@@ -198,7 +321,8 @@ function SetSalaryForm({ user, latest, onDone }: { user: UserDto; latest: Salary
                     <span className="text-muted-foreground block text-xs">
                       {own ? (
                         <>
-                          <s>{describeCalc(c.calc, chosen.components)}</s> → {describeCalc(own, chosen.components)}
+                          <s>{describeCalc(c.calc, chosen.components)}</s> →{' '}
+                          {describeCalc(own, chosen.components)}
                         </>
                       ) : (
                         describeCalc(c.calc, chosen.components)
@@ -221,7 +345,12 @@ function SetSalaryForm({ user, latest, onDone }: { user: UserDto; latest: Salary
                       <Undo2 /> Template rule
                     </Button>
                   ) : (
-                    <Button type="button" variant="ghost" size="sm" onClick={() => setOverriding(c.code)}>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => setOverriding(c.code)}
+                    >
                       <Pencil /> Change
                     </Button>
                   )}

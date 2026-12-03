@@ -7,32 +7,57 @@ import type { SalaryComponentDto, SalaryTemplateDto } from '@vastu/contracts';
 import { ErrorState } from '@/components/common/error-state';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Switch } from '@/components/ui/switch';
 import { ApiError } from '@/lib/api/client';
-import { useReapply, useReapplyPreview, useSalaryPresets, useSalaryPreview, useSalaryTemplates, useSaveSalaryTemplate } from '@/lib/api/hr-salary';
+import {
+  useReapply,
+  useReapplyPreview,
+  useSalaryPresets,
+  useSalaryPreview,
+  useSalaryTemplates,
+  useSaveSalaryTemplate,
+} from '@/lib/api/hr-salary';
 import { businessDate, formatDate, formatINR } from '@/lib/format';
 import { dependents, describeCalc, KIND_LABEL, parseCtc, rupeesOf } from '@/lib/hr-salary';
 import { BreakdownTable } from './breakdown-table';
 import { ComponentDialog } from './component-dialog';
 
-const message = (e: unknown) => (e instanceof ApiError ? e.message : 'Something went wrong. Please try again.');
+const message = (e: unknown) =>
+  e instanceof ApiError ? e.message : 'Something went wrong. Please try again.';
 
 /** Salary templates: start from a preset, edit components with a live preview, re-apply. */
-export function SalaryTemplates({ canEdit, canReapply }: { canEdit: boolean; canReapply: boolean }) {
+export function SalaryTemplates({
+  canEdit,
+  canReapply,
+}: {
+  canEdit: boolean;
+  canReapply: boolean;
+}) {
   const q = useSalaryTemplates();
   const [openId, setOpenId] = useState<string | 'new' | null>(null);
-  const [draftFrom, setDraftFrom] = useState<{ name: string; components: SalaryComponentDto[] } | null>(null);
+  const [draftFrom, setDraftFrom] = useState<{
+    name: string;
+    components: SalaryComponentDto[];
+  } | null>(null);
 
   if (q.isPending) return <Skeleton className="h-64 w-full rounded-xl" />;
   if (q.isError) return <ErrorState error={q.error} onRetry={() => q.refetch()} />;
 
   const open = openId === 'new' ? null : q.data.find((t) => t.id === openId);
   // Just created: wait for the list to bring it back before opening it.
-  if (openId !== null && openId !== 'new' && !open) return <Skeleton className="h-64 w-full rounded-xl" />;
+  if (openId !== null && openId !== 'new' && !open)
+    return <Skeleton className="h-64 w-full rounded-xl" />;
   if (openId !== null && canEdit)
     return (
       <TemplateEditor
@@ -85,7 +110,9 @@ export function SalaryTemplates({ canEdit, canReapply }: { canEdit: boolean; can
               </h3>
               {t.description && <p className="text-muted-foreground text-sm">{t.description}</p>}
               <p className="text-muted-foreground text-xs">
-                {t.components.length} parts · {t.employeeCount} {t.employeeCount === 1 ? 'person' : 'people'} on it · changed {formatDate(t.updatedAt)}
+                {t.components.length} parts · {t.employeeCount}{' '}
+                {t.employeeCount === 1 ? 'person' : 'people'} on it · changed{' '}
+                {formatDate(t.updatedAt)}
                 {t.updatedByName && ` by ${t.updatedByName}`}
               </p>
             </div>
@@ -108,7 +135,10 @@ function Wizard({ onPick }: { onPick: (name: string, components: SalaryComponent
     <div className="space-y-3">
       <div>
         <h3 className="font-semibold">Set up your salary structure</h3>
-        <p className="text-muted-foreground text-sm">Pick the closest starting point. You can change every part before saving, and add more templates later.</p>
+        <p className="text-muted-foreground text-sm">
+          Pick the closest starting point. You can change every part before saving, and add more
+          templates later.
+        </p>
       </div>
       <div className="grid gap-3 md:grid-cols-3">
         {(presets.data ?? []).map((p) => (
@@ -127,11 +157,23 @@ function Wizard({ onPick }: { onPick: (name: string, components: SalaryComponent
         ))}
         <button
           type="button"
-          onClick={() => onPick('', [{ code: 'BASIC', name: 'Basic', kind: 'EARNING', calc: { type: 'BALANCE' }, countsAsWages: true }])}
+          onClick={() =>
+            onPick('', [
+              {
+                code: 'BASIC',
+                name: 'Basic',
+                kind: 'EARNING',
+                calc: { type: 'BALANCE' },
+                countsAsWages: true,
+              },
+            ])
+          }
           className="bg-card hover:border-primary rounded-xl border border-dashed p-4 text-left"
         >
           <p className="font-semibold">Start blank</p>
-          <p className="text-muted-foreground mt-1 text-sm">One part that takes the whole CTC; add the rest yourself.</p>
+          <p className="text-muted-foreground mt-1 text-sm">
+            One part that takes the whole CTC; add the rest yourself.
+          </p>
         </button>
       </div>
     </div>
@@ -164,17 +206,31 @@ function ComponentList({
             <tr key={c.code} className="border-b last:border-0">
               <td className="py-1.5 pr-2 font-medium">
                 {c.name}
-                {c.calc.type === 'STATUTORY' && c.calc.handler === 'PTAX' && <span className="text-muted-foreground block text-xs">Mandatory</span>}
+                {c.calc.type === 'STATUTORY' && c.calc.handler === 'PTAX' && (
+                  <span className="text-muted-foreground block text-xs">Mandatory</span>
+                )}
               </td>
               <td className="text-muted-foreground py-1.5 pr-2 font-mono text-xs">{c.code}</td>
               <td className="py-1.5 pr-2">{describeCalc(c.calc, components)}</td>
               <td className="py-1.5 pr-2">{KIND_LABEL[c.kind]}</td>
               {onEdit && (
                 <td className="py-1 text-right whitespace-nowrap">
-                  <Button type="button" variant="ghost" size="icon" aria-label={`Edit ${c.name}`} onClick={() => onEdit(c)}>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    aria-label={`Edit ${c.name}`}
+                    onClick={() => onEdit(c)}
+                  >
                     <Pencil />
                   </Button>
-                  <Button type="button" variant="ghost" size="icon" aria-label={`Remove ${c.name}`} onClick={() => onRemove?.(c)}>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    aria-label={`Remove ${c.name}`}
+                    onClick={() => onRemove?.(c)}
+                  >
                     <Trash2 />
                   </Button>
                 </td>
@@ -204,13 +260,17 @@ function TemplateEditor({
   const [name, setName] = useState(template?.name ?? start?.name ?? '');
   const [description, setDescription] = useState(template?.description ?? '');
   const [active, setActive] = useState(template?.active ?? true);
-  const [components, setComponents] = useState<SalaryComponentDto[]>(template?.components ?? start?.components ?? []);
+  const [components, setComponents] = useState<SalaryComponentDto[]>(
+    template?.components ?? start?.components ?? [],
+  );
   const [editing, setEditing] = useState<SalaryComponentDto | 'new' | null>(null);
   const [ctcText, setCtcText] = useState('3,00,000');
   const [error, setError] = useState<string | null>(null);
   const [reapplyOpen, setReapplyOpen] = useState(false);
   const ctc = parseCtc(ctcText);
-  const preview = useSalaryPreview(components.length && ctc !== null ? { components, ctcAnnual: ctc } : null);
+  const preview = useSalaryPreview(
+    components.length && ctc !== null ? { components, ctcAnnual: ctc } : null,
+  );
   const dirty = useMemo(
     () =>
       !template ||
@@ -230,7 +290,8 @@ function TemplateEditor({
 
   function remove(c: SalaryComponentDto) {
     const users = dependents(c.code, components);
-    if (users.length) return setError(`${c.name} is used by ${users.join(', ')}. Change those first.`);
+    if (users.length)
+      return setError(`${c.name} is used by ${users.join(', ')}. Change those first.`);
     setError(null);
     setComponents((cs) => cs.filter((x) => x.code !== c.code));
   }
@@ -258,7 +319,12 @@ function TemplateEditor({
         </Button>
         <div className="flex gap-2">
           {template && canReapply && template.employeeCount > 0 && (
-            <Button variant="outline" disabled={dirty} title={dirty ? 'Save first' : undefined} onClick={() => setReapplyOpen(true)}>
+            <Button
+              variant="outline"
+              disabled={dirty}
+              title={dirty ? 'Save first' : undefined}
+              onClick={() => setReapplyOpen(true)}
+            >
               <RefreshCw /> Re-apply to employees
             </Button>
           )}
@@ -273,16 +339,28 @@ function TemplateEditor({
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="space-y-1.5">
               <Label htmlFor="tpl-name">Name</Label>
-              <Input id="tpl-name" maxLength={80} value={name} placeholder="Staff standard" onChange={(e) => setName(e.target.value)} />
+              <Input
+                id="tpl-name"
+                maxLength={80}
+                value={name}
+                placeholder="Staff standard"
+                onChange={(e) => setName(e.target.value)}
+              />
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="tpl-desc">Description (optional)</Label>
-              <Input id="tpl-desc" maxLength={300} value={description} onChange={(e) => setDescription(e.target.value)} />
+              <Input
+                id="tpl-desc"
+                maxLength={300}
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+              />
             </div>
           </div>
           {template && (
             <label className="flex items-center gap-2 text-sm">
-              <Switch checked={active} onCheckedChange={setActive} /> In use (off: archived, no new salaries on it)
+              <Switch checked={active} onCheckedChange={setActive} /> In use (off: archived, no new
+              salaries on it)
             </label>
           )}
           <ComponentList components={components} onEdit={(c) => setEditing(c)} onRemove={remove} />
@@ -291,7 +369,8 @@ function TemplateEditor({
           </Button>
           {template && template.employeeCount > 0 && (
             <p className="text-muted-foreground text-xs">
-              Changing the formula does not change salaries already saved. Re-apply it to bring employees onto the new rules.
+              Changing the formula does not change salaries already saved. Re-apply it to bring
+              employees onto the new rules.
             </p>
           )}
           {error && (
@@ -304,8 +383,19 @@ function TemplateEditor({
         <aside className="bg-card space-y-3 rounded-xl border p-4 lg:sticky lg:top-4 lg:self-start">
           <div className="space-y-1.5">
             <Label htmlFor="tpl-ctc">Try it: CTC a year</Label>
-            <Input id="tpl-ctc" inputMode="decimal" className="tabular" value={ctcText} onChange={(e) => setCtcText(e.target.value)} placeholder="3,00,000 or 4.5L" />
-            {ctc !== null && <p className="text-muted-foreground text-xs">{formatINR(ctc)} a year · {formatINR(ctc / 12)} a month</p>}
+            <Input
+              id="tpl-ctc"
+              inputMode="decimal"
+              className="tabular"
+              value={ctcText}
+              onChange={(e) => setCtcText(e.target.value)}
+              placeholder="3,00,000 or 4.5L"
+            />
+            {ctc !== null && (
+              <p className="text-muted-foreground text-xs">
+                {formatINR(ctc)} a year · {formatINR(ctc / 12)} a month
+              </p>
+            )}
           </div>
           {preview.isError ? (
             <p className="text-danger text-sm">{message(preview.error)}</p>
@@ -323,17 +413,27 @@ function TemplateEditor({
           all={components}
           onClose={() => setEditing(null)}
           onSave={(c) => {
-            setComponents((cs) => (editing === 'new' ? [...cs, c] : cs.map((x) => (x.code === c.code ? c : x))));
+            setComponents((cs) =>
+              editing === 'new' ? [...cs, c] : cs.map((x) => (x.code === c.code ? c : x)),
+            );
             setEditing(null);
           }}
         />
       )}
-      {reapplyOpen && template && <ReapplyDialog template={template} onClose={() => setReapplyOpen(false)} />}
+      {reapplyOpen && template && (
+        <ReapplyDialog template={template} onClose={() => setReapplyOpen(false)} />
+      )}
     </div>
   );
 }
 
-function ReapplyDialog({ template, onClose }: { template: SalaryTemplateDto; onClose: () => void }) {
+function ReapplyDialog({
+  template,
+  onClose,
+}: {
+  template: SalaryTemplateDto;
+  onClose: () => void;
+}) {
   const apply = useReapply(template.id);
   const [from, setFrom] = useState(businessDate());
   const preview = useReapplyPreview(template.id, from);
@@ -346,13 +446,18 @@ function ReapplyDialog({ template, onClose }: { template: SalaryTemplateDto; onC
         <DialogHeader>
           <DialogTitle>Re-apply {template.name}</DialogTitle>
           <DialogDescription>
-            Each person keeps their CTC and personal rules; the split is worked out again with this template and the statutory values of the date.
-            Earlier months are not touched.
+            Each person keeps their CTC and personal rules; the split is worked out again with this
+            template and the statutory values of the date. Earlier months are not touched.
           </DialogDescription>
         </DialogHeader>
         <div className="max-w-48 space-y-1.5">
           <Label htmlFor="reapply-from">From</Label>
-          <Input id="reapply-from" type="date" value={from} onChange={(e) => setFrom(e.target.value)} />
+          <Input
+            id="reapply-from"
+            type="date"
+            value={from}
+            onChange={(e) => setFrom(e.target.value)}
+          />
         </div>
         {preview.isPending && <Skeleton className="h-32 w-full" />}
         {preview.isError && <p className="text-danger text-sm">{message(preview.error)}</p>}
@@ -377,13 +482,19 @@ function ReapplyDialog({ template, onClose }: { template: SalaryTemplateDto; onC
                 <tr key={r.userId} className="border-b last:border-0">
                   <td className="py-1.5">
                     {r.name}
-                    {r.problem && <span className="text-danger block text-xs">{r.problem} — left as it is</span>}
-                    {!r.problem && !r.changed && <span className="text-muted-foreground block text-xs">No change</span>}
+                    {r.problem && (
+                      <span className="text-danger block text-xs">{r.problem} — left as it is</span>
+                    )}
+                    {!r.problem && !r.changed && (
+                      <span className="text-muted-foreground block text-xs">No change</span>
+                    )}
                   </td>
                   <td className="tabular py-1.5 text-right">{rupeesOf(r.before.net)}</td>
                   <td className="tabular py-1.5 text-right">
                     {r.after ? (
-                      <span className={r.after.net !== r.before.net ? 'font-semibold' : undefined}>{rupeesOf(r.after.net)}</span>
+                      <span className={r.after.net !== r.before.net ? 'font-semibold' : undefined}>
+                        {rupeesOf(r.after.net)}
+                      </span>
                     ) : (
                       '—'
                     )}
@@ -402,14 +513,18 @@ function ReapplyDialog({ template, onClose }: { template: SalaryTemplateDto; onC
             onClick={() =>
               apply.mutate(from, {
                 onSuccess: (r) => {
-                  toast.success(`Re-applied to ${r.applied} ${r.applied === 1 ? 'person' : 'people'}`);
+                  toast.success(
+                    `Re-applied to ${r.applied} ${r.applied === 1 ? 'person' : 'people'}`,
+                  );
                   onClose();
                 },
                 onError: (e) => toast.error(message(e)),
               })
             }
           >
-            {apply.isPending ? 'Applying…' : `Re-apply to ${changed} ${changed === 1 ? 'person' : 'people'}`}
+            {apply.isPending
+              ? 'Applying…'
+              : `Re-apply to ${changed} ${changed === 1 ? 'person' : 'people'}`}
           </Button>
         </DialogFooter>
       </DialogContent>

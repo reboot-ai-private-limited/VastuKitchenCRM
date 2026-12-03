@@ -8,24 +8,53 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+} from '@/components/ui/sheet';
 import { Skeleton } from '@/components/ui/skeleton';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
 import { ApiError } from '@/lib/api/client';
 import { useCreateLoan, useLoans, useUpdateLoan } from '@/lib/api/hr-loans';
 import { businessDate, formatDay, formatINR } from '@/lib/format';
 import { currentMonth, monthLabel, shiftMonth } from '@/lib/hr';
 
-const message = (e: unknown) => (e instanceof ApiError ? e.message : 'Something went wrong. Please try again.');
+const message = (e: unknown) =>
+  e instanceof ApiError ? e.message : 'Something went wrong. Please try again.';
 const KIND = { ADVANCE: 'Salary advance', LOAN: 'Loan' } as const;
 
 /** All open loans and advances (Payroll → Loans). */
-export function LoansOverview({ onOpen }: { onOpen: (p: { userId: string; name: string }) => void }) {
+export function LoansOverview({
+  onOpen,
+}: {
+  onOpen: (p: { userId: string; name: string }) => void;
+}) {
   const q = useLoans({ status: 'ACTIVE' });
   if (q.isPending) return <Skeleton className="h-24 w-full rounded-xl" />;
   const rows = (q.data ?? []).filter((l) => l.outstanding > 0);
-  if (rows.length === 0) return <p className="text-muted-foreground text-sm">No loans or advances being recovered. Give one from Employees → row menu → Loans.</p>;
+  if (rows.length === 0)
+    return (
+      <p className="text-muted-foreground text-sm">
+        No loans or advances being recovered. Give one from Employees → row menu → Loans.
+      </p>
+    );
   return (
     <div className="bg-card shadow-card overflow-x-auto rounded-xl border">
       <Table>
@@ -40,12 +69,18 @@ export function LoansOverview({ onOpen }: { onOpen: (p: { userId: string; name: 
         </TableHeader>
         <TableBody>
           {rows.map((l) => (
-            <TableRow key={l.id} className="cursor-pointer" onClick={() => onOpen({ userId: l.userId, name: l.userName })}>
+            <TableRow
+              key={l.id}
+              className="cursor-pointer"
+              onClick={() => onOpen({ userId: l.userId, name: l.userName })}
+            >
               <TableCell className="font-medium">{l.userName}</TableCell>
               <TableCell>{KIND[l.kind]}</TableCell>
               <TableCell className="tabular text-right">{formatINR(l.amount)}</TableCell>
               <TableCell className="tabular text-right">{formatINR(l.monthlyRecovery)}</TableCell>
-              <TableCell className="tabular text-right font-semibold">{formatINR(l.outstanding)}</TableCell>
+              <TableCell className="tabular text-right font-semibold">
+                {formatINR(l.outstanding)}
+              </TableCell>
             </TableRow>
           ))}
         </TableBody>
@@ -55,7 +90,15 @@ export function LoansOverview({ onOpen }: { onOpen: (p: { userId: string; name: 
 }
 
 /** One person's loans and advances: give one, pause a month, change the instalment, close early. */
-export function LoansSheet({ person, canEdit, onClose }: { person: { userId: string; name: string }; canEdit: boolean; onClose: () => void }) {
+export function LoansSheet({
+  person,
+  canEdit,
+  onClose,
+}: {
+  person: { userId: string; name: string };
+  canEdit: boolean;
+  onClose: () => void;
+}) {
   const q = useLoans({ userId: person.userId });
   const [adding, setAdding] = useState(false);
   return (
@@ -63,7 +106,10 @@ export function LoansSheet({ person, canEdit, onClose }: { person: { userId: str
       <SheetContent className="w-full overflow-y-auto sm:max-w-lg">
         <SheetHeader>
           <SheetTitle>Loans and advances · {person.name}</SheetTitle>
-          <SheetDescription>Recovered from salary each month, starting from the month you pick. Anything left is taken in their final settlement.</SheetDescription>
+          <SheetDescription>
+            Recovered from salary each month, starting from the month you pick. Anything left is
+            taken in their final settlement.
+          </SheetDescription>
         </SheetHeader>
         <div className="space-y-4 px-4 pb-6">
           {canEdit && !adding && (
@@ -100,10 +146,25 @@ function NewLoan({ userId, onDone }: { userId: string; onDone: () => void }) {
       className="space-y-3 rounded-lg border p-3"
       onSubmit={(e) => {
         e.preventDefault();
-        if (!(n(amount) > 0) || !(n(monthly) > 0)) return toast.error('Enter the amount and the monthly recovery.');
+        if (!(n(amount) > 0) || !(n(monthly) > 0))
+          return toast.error('Enter the amount and the monthly recovery.');
         create.mutate(
-          { userId, kind, amount: n(amount), monthlyRecovery: n(monthly), issuedOn, startMonth, note: note.trim() || null },
-          { onSuccess: () => { toast.success('Added'); onDone(); }, onError: (err) => toast.error(message(err)) },
+          {
+            userId,
+            kind,
+            amount: n(amount),
+            monthlyRecovery: n(monthly),
+            issuedOn,
+            startMonth,
+            note: note.trim() || null,
+          },
+          {
+            onSuccess: () => {
+              toast.success('Added');
+              onDone();
+            },
+            onError: (err) => toast.error(message(err)),
+          },
         );
       }}
     >
@@ -126,19 +187,36 @@ function NewLoan({ userId, onDone }: { userId: string; onDone: () => void }) {
           <Label htmlFor="ln-on" className="text-xs">
             Given on
           </Label>
-          <Input id="ln-on" type="date" value={issuedOn} onChange={(e) => setIssuedOn(e.target.value)} />
+          <Input
+            id="ln-on"
+            type="date"
+            value={issuedOn}
+            onChange={(e) => setIssuedOn(e.target.value)}
+          />
         </div>
         <div className="space-y-1">
           <Label htmlFor="ln-amt" className="text-xs">
             Amount (₹)
           </Label>
-          <Input id="ln-amt" inputMode="decimal" className="tabular" value={amount} onChange={(e) => setAmount(e.target.value)} />
+          <Input
+            id="ln-amt"
+            inputMode="decimal"
+            className="tabular"
+            value={amount}
+            onChange={(e) => setAmount(e.target.value)}
+          />
         </div>
         <div className="space-y-1">
           <Label htmlFor="ln-mon" className="text-xs">
             Recover each month (₹)
           </Label>
-          <Input id="ln-mon" inputMode="decimal" className="tabular" value={monthly} onChange={(e) => setMonthly(e.target.value)} />
+          <Input
+            id="ln-mon"
+            inputMode="decimal"
+            className="tabular"
+            value={monthly}
+            onChange={(e) => setMonthly(e.target.value)}
+          />
         </div>
         <div className="space-y-1">
           <Label htmlFor="ln-start" className="text-xs">
@@ -164,10 +242,20 @@ function NewLoan({ userId, onDone }: { userId: string; onDone: () => void }) {
           <Label htmlFor="ln-note" className="text-xs">
             Note
           </Label>
-          <Input id="ln-note" maxLength={200} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Medical emergency" />
+          <Input
+            id="ln-note"
+            maxLength={200}
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+            placeholder="Medical emergency"
+          />
         </div>
       </div>
-      {months && <p className="text-muted-foreground text-xs">Paid back in about {months} month{months === 1 ? '' : 's'}.</p>}
+      {months && (
+        <p className="text-muted-foreground text-xs">
+          Paid back in about {months} month{months === 1 ? '' : 's'}.
+        </p>
+      )}
       <div className="flex gap-2">
         <Button size="sm" type="submit" disabled={create.isPending}>
           Add
@@ -196,17 +284,29 @@ function LoanCard({ loan: l, canEdit }: { loan: LoanDto; canEdit: boolean }) {
           <HandCoins className="mr-1 inline size-4" aria-hidden />
           {KIND[l.kind]} · {formatINR(l.amount)}
         </p>
-        {l.status === 'CLOSED' ? <Badge variant="outline">Closed</Badge> : l.outstanding <= 0 ? <Badge>Paid back</Badge> : <Badge variant="secondary">{formatINR(l.outstanding)} left</Badge>}
+        {l.status === 'CLOSED' ? (
+          <Badge variant="outline">Closed</Badge>
+        ) : l.outstanding <= 0 ? (
+          <Badge>Paid back</Badge>
+        ) : (
+          <Badge variant="secondary">{formatINR(l.outstanding)} left</Badge>
+        )}
       </div>
       <p className="text-muted-foreground text-xs">
-        Given {formatDay(l.issuedOn)} · {formatINR(l.monthlyRecovery)} a month from {monthLabel(l.startMonth)}
+        Given {formatDay(l.issuedOn)} · {formatINR(l.monthlyRecovery)} a month from{' '}
+        {monthLabel(l.startMonth)}
         {l.note && ` · ${l.note}`}
         {l.closedNote && ` · closed: ${l.closedNote}`}
       </p>
       {l.recoveries.length > 0 && (
-        <p className="text-xs">Recovered: {l.recoveries.map((r) => `${monthLabel(r.month)} ${formatINR(r.amount)}`).join(' · ')}</p>
+        <p className="text-xs">
+          Recovered:{' '}
+          {l.recoveries.map((r) => `${monthLabel(r.month)} ${formatINR(r.amount)}`).join(' · ')}
+        </p>
       )}
-      {l.skipMonths.length > 0 && <p className="text-xs">Paused: {l.skipMonths.map(monthLabel).join(', ')}</p>}
+      {l.skipMonths.length > 0 && (
+        <p className="text-xs">Paused: {l.skipMonths.map(monthLabel).join(', ')}</p>
+      )}
       {canEdit && !done && (
         <div className="flex flex-wrap gap-2">
           <Button
@@ -215,8 +315,20 @@ function LoanCard({ loan: l, canEdit }: { loan: LoanDto; canEdit: boolean }) {
             disabled={update.isPending}
             onClick={() =>
               update.mutate(
-                { skipMonths: paused ? l.skipMonths.filter((m) => m !== next) : [...l.skipMonths, next] },
-                { onSuccess: () => toast.success(paused ? `Recovered again in ${monthLabel(next)}` : `Paused for ${monthLabel(next)}`), onError: fail },
+                {
+                  skipMonths: paused
+                    ? l.skipMonths.filter((m) => m !== next)
+                    : [...l.skipMonths, next],
+                },
+                {
+                  onSuccess: () =>
+                    toast.success(
+                      paused
+                        ? `Recovered again in ${monthLabel(next)}`
+                        : `Paused for ${monthLabel(next)}`,
+                    ),
+                  onError: fail,
+                },
               )
             }
           >
@@ -228,8 +340,23 @@ function LoanCard({ loan: l, canEdit }: { loan: LoanDto; canEdit: boolean }) {
             </Button>
           ) : (
             <>
-              <Input aria-label="Why" className="h-8 w-48" placeholder="Paid back in cash / waived" value={note} onChange={(e) => setNote(e.target.value)} />
-              <Button size="sm" disabled={note.trim().length < 3 || update.isPending} onClick={() => update.mutate({ close: { note: note.trim() } }, { onSuccess: () => toast.success('Closed'), onError: fail })}>
+              <Input
+                aria-label="Why"
+                className="h-8 w-48"
+                placeholder="Paid back in cash / waived"
+                value={note}
+                onChange={(e) => setNote(e.target.value)}
+              />
+              <Button
+                size="sm"
+                disabled={note.trim().length < 3 || update.isPending}
+                onClick={() =>
+                  update.mutate(
+                    { close: { note: note.trim() } },
+                    { onSuccess: () => toast.success('Closed'), onError: fail },
+                  )
+                }
+              >
                 Close
               </Button>
             </>

@@ -2,33 +2,55 @@ import type { PayslipDto } from '@vastu/contracts';
 import { rupeesOf } from '@/lib/hr-salary';
 import { cn } from '@/lib/utils';
 
-const monthName = (month: string) => new Intl.DateTimeFormat('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${month}-01T00:00:00Z`));
+const monthName = (month: string) =>
+  new Intl.DateTimeFormat('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(
+    new Date(`${month}-01T00:00:00Z`),
+  );
 const d = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(1));
 
 /** A payslip as it is handed over: A4, earnings beside deductions, net in words-free big type. */
 export function PayslipDocument({ p, className }: { p: PayslipDto; className?: string }) {
   const earnings = [
-    ...p.lines.filter((l) => l.kind === 'EARNING').map((l) => ({ key: l.code, label: l.name, full: l.full, amount: l.amount })),
-    ...p.adjustments.filter((a) => a.kind === 'EARNING').map((a) => ({ key: a.id, label: a.label, full: null as number | null, amount: a.amount })),
+    ...p.lines
+      .filter((l) => l.kind === 'EARNING')
+      .map((l) => ({ key: l.code, label: l.name, full: l.full, amount: l.amount })),
+    ...p.adjustments
+      .filter((a) => a.kind === 'EARNING')
+      .map((a) => ({ key: a.id, label: a.label, full: null as number | null, amount: a.amount })),
   ];
   const deductions = [
-    ...p.lines.filter((l) => l.kind === 'DEDUCTION' && l.amount > 0).map((l) => ({ key: l.code, label: l.name, amount: l.amount })),
-    ...p.adjustments.filter((a) => a.kind === 'DEDUCTION').map((a) => ({ key: a.id, label: a.label, amount: a.amount })),
+    ...p.lines
+      .filter((l) => l.kind === 'DEDUCTION' && l.amount > 0)
+      .map((l) => ({ key: l.code, label: l.name, amount: l.amount })),
+    ...p.adjustments
+      .filter((a) => a.kind === 'DEDUCTION')
+      .map((a) => ({ key: a.id, label: a.label, amount: a.amount })),
   ];
   const employer = p.lines.filter((l) => l.kind === 'EMPLOYER_CONTRIBUTION' && l.amount > 0);
   const showFull = p.days.lopDays > 0;
 
   return (
-    <article className={cn('payslip-sheet bg-card text-card-foreground mx-auto max-w-[794px] rounded-xl border p-6 text-sm sm:p-8', className)}>
+    <article
+      className={cn(
+        'payslip-sheet bg-card text-card-foreground mx-auto max-w-[794px] rounded-xl border p-6 text-sm sm:p-8',
+        className,
+      )}
+    >
       <header className="flex flex-wrap items-start justify-between gap-4 border-b pb-4">
         <div>
           <p className="text-lg font-semibold">{p.company?.name ?? 'Payslip'}</p>
-          {p.company?.address && <p className="text-muted-foreground max-w-sm text-xs whitespace-pre-line">{p.company.address}</p>}
+          {p.company?.address && (
+            <p className="text-muted-foreground max-w-sm text-xs whitespace-pre-line">
+              {p.company.address}
+            </p>
+          )}
         </div>
         <div className="text-right">
           <p className="text-muted-foreground text-xs tracking-wide uppercase">Payslip</p>
           <p className="text-base font-semibold">{monthName(p.month)}</p>
-          {p.status === 'DRAFT' && <p className="text-danger text-xs font-semibold">DRAFT — not final</p>}
+          {p.status === 'DRAFT' && (
+            <p className="text-danger text-xs font-semibold">DRAFT — not final</p>
+          )}
         </div>
       </header>
 
@@ -36,11 +58,21 @@ export function PayslipDocument({ p, className }: { p: PayslipDto; className?: s
         <Field label="Name" value={p.name} />
         <Field label="Employee code" value={p.employeeCode} />
         <Field label="Designation" value={p.designation} />
-        <Field label="Type" value={p.employmentType === 'CONTRACTUAL' ? 'Contractual' : 'Salaried'} />
+        <Field
+          label="Type"
+          value={p.employmentType === 'CONTRACTUAL' ? 'Contractual' : 'Salaried'}
+        />
         <Field label="UAN" value={p.ids.uan} />
         <Field label="ESI number" value={p.ids.esiNumber} />
         <Field label="PAN" value={p.ids.pan} />
-        <Field label="Bank" value={p.bank.accountLast4 ? `••••${p.bank.accountLast4}${p.bank.ifsc ? ` · ${p.bank.ifsc}` : ''}` : null} />
+        <Field
+          label="Bank"
+          value={
+            p.bank.accountLast4
+              ? `••••${p.bank.accountLast4}${p.bank.ifsc ? ` · ${p.bank.ifsc}` : ''}`
+              : null
+          }
+        />
         <Field label="Days in month" value={d(p.days.days)} />
         <Field label="Working days" value={d(p.days.workingDays)} />
         <Field label="Loss of pay days" value={d(p.days.lopDays)} />
@@ -49,13 +81,19 @@ export function PayslipDocument({ p, className }: { p: PayslipDto; className?: s
 
       <div className="grid gap-6 py-4 sm:grid-cols-2">
         <section>
-          <h3 className="text-muted-foreground mb-1 text-xs font-semibold tracking-wide uppercase">Earnings</h3>
+          <h3 className="text-muted-foreground mb-1 text-xs font-semibold tracking-wide uppercase">
+            Earnings
+          </h3>
           <table className="w-full">
             <tbody>
               {earnings.map((e) => (
                 <tr key={e.key}>
                   <td className="py-0.5">{e.label}</td>
-                  {showFull && <td className="tabular text-muted-foreground py-0.5 text-right text-xs">{e.full !== null ? rupeesOf(e.full) : ''}</td>}
+                  {showFull && (
+                    <td className="tabular text-muted-foreground py-0.5 text-right text-xs">
+                      {e.full !== null ? rupeesOf(e.full) : ''}
+                    </td>
+                  )}
                   <td className="tabular py-0.5 text-right">{rupeesOf(e.amount)}</td>
                 </tr>
               ))}
@@ -66,10 +104,16 @@ export function PayslipDocument({ p, className }: { p: PayslipDto; className?: s
               </tr>
             </tbody>
           </table>
-          {showFull && <p className="text-muted-foreground mt-1 text-xs">Small figures: the full month. {p.factorExplain}.</p>}
+          {showFull && (
+            <p className="text-muted-foreground mt-1 text-xs">
+              Small figures: the full month. {p.factorExplain}.
+            </p>
+          )}
         </section>
         <section>
-          <h3 className="text-muted-foreground mb-1 text-xs font-semibold tracking-wide uppercase">Deductions</h3>
+          <h3 className="text-muted-foreground mb-1 text-xs font-semibold tracking-wide uppercase">
+            Deductions
+          </h3>
           <table className="w-full">
             <tbody>
               {deductions.length === 0 && (
@@ -99,10 +143,13 @@ export function PayslipDocument({ p, className }: { p: PayslipDto; className?: s
 
       {employer.length > 0 && (
         <p className="text-muted-foreground mt-3 text-xs">
-          Paid by the employer on top: {employer.map((l) => `${l.name} ${rupeesOf(l.amount)}`).join(' · ')}.
+          Paid by the employer on top:{' '}
+          {employer.map((l) => `${l.name} ${rupeesOf(l.amount)}`).join(' · ')}.
         </p>
       )}
-      <p className="text-muted-foreground mt-6 text-center text-[11px]">This is a computer-generated payslip and needs no signature.</p>
+      <p className="text-muted-foreground mt-6 text-center text-[11px]">
+        This is a computer-generated payslip and needs no signature.
+      </p>
     </article>
   );
 }

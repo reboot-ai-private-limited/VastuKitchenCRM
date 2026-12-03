@@ -1,13 +1,12 @@
 'use client';
 
 import type { DesignationDto, StaffRole } from '@vastu/contracts';
-import { ArrowLeft, Plus, Tags } from 'lucide-react';
+import { Plus, Tags } from 'lucide-react';
 import Link from 'next/link';
 import { useState } from 'react';
 import { toast } from 'sonner';
 import { EmptyState } from '@/components/common/empty-state';
 import { ErrorState } from '@/components/common/error-state';
-import { PageBody, PageHeader } from '@/components/common/page-header';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -29,6 +28,8 @@ import {
   useUpdateDesignation,
 } from '@/lib/api/hr';
 import { useAuth } from '@/lib/auth';
+import { useHrPolicies } from '@/lib/api/hr-settings';
+import { designationRuleChips } from '@/lib/hr-settings';
 import { ROLE_LABEL, assignableRoles } from '@/lib/hr';
 import { ConfirmButton } from '@/components/common/confirm-button';
 import {
@@ -43,8 +44,12 @@ import { cn } from '@/lib/utils';
 const message = (e: unknown) =>
   e instanceof ApiError ? e.message : 'Something went wrong. Please try again.';
 
-/** The master list the employee form picks from. Names are unique; a rename updates everyone who holds it. */
-export function DesignationsView() {
+/**
+ * The designation master, inside HR settings: the job titles people can be given, the app access
+ * each carries, and which rules differ for it. Names are unique; a rename updates everyone who holds it.
+ */
+export function DesignationsPanel({ canEdit }: { canEdit: boolean }) {
+  const policies = useHrPolicies();
   const q = useDesignationList(true);
   const create = useCreateDesignation();
   const update = useUpdateDesignation();
@@ -82,64 +87,60 @@ export function DesignationsView() {
 
   const list = q.data ?? [];
   return (
-    <PageBody>
-      <div>
-        <Link
-          href="/employees"
-          className="text-muted-foreground hover:text-foreground inline-flex items-center gap-1 text-xs"
-        >
-          <ArrowLeft className="size-3.5" aria-hidden /> Employees
-        </Link>
-        <PageHeader
-          className="mt-1"
-          title="Designations"
-          description="The job titles employees can be given. Each one carries the app access its people get."
-        />
+    <div className="space-y-4">
+      <div className="space-y-1">
+        <h2 className="text-lg font-semibold">Designations</h2>
+        <p className="text-muted-foreground max-w-prose text-sm">
+          The job titles people can be given. Each carries the app access its people get, and leave,
+          overtime and other rules can differ by designation.
+        </p>
       </div>
 
-      <form
-        onSubmit={add}
-        className="bg-card shadow-card flex flex-wrap items-start gap-2 rounded-xl border p-4"
-      >
-        <div className="min-w-52 flex-1 space-y-1">
-          <Label htmlFor="des-new" className="sr-only">
-            New designation
-          </Label>
-          <Input
-            id="des-new"
-            placeholder="New designation, e.g. Site Supervisor"
-            maxLength={60}
-            value={name}
-            aria-invalid={!!addError}
-            onChange={(e) => setName(e.target.value)}
-          />
-          {addError && (
-            <p role="alert" className="text-danger text-xs">
-              {addError}
-            </p>
-          )}
-        </div>
-        <div className="w-52">
-          <Label htmlFor="des-new-role" className="sr-only">
-            App access
-          </Label>
-          <Select value={newRole} onValueChange={(v) => setNewRole(v as StaffRole)}>
-            <SelectTrigger id="des-new-role" className="w-full">
-              <SelectValue placeholder="App access" />
-            </SelectTrigger>
-            <SelectContent>
-              {roles.map((r) => (
-                <SelectItem key={r} value={r}>
-                  {ROLE_LABEL[r]}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-        <Button type="submit" disabled={name.trim() === '' || create.isPending}>
-          <Plus /> {create.isPending ? 'Adding…' : 'Add'}
-        </Button>
-      </form>
+      {canEdit && (
+        <form
+          onSubmit={add}
+          className="bg-card shadow-card flex flex-wrap items-start gap-2 rounded-xl border p-4"
+        >
+          <div className="min-w-52 flex-1 space-y-1">
+            <Label htmlFor="des-new" className="sr-only">
+              New designation
+            </Label>
+            <Input
+              id="des-new"
+              placeholder="New designation, e.g. Site Supervisor"
+              maxLength={60}
+              value={name}
+              aria-invalid={!!addError}
+              onChange={(e) => setName(e.target.value)}
+            />
+            {addError && (
+              <p role="alert" className="text-danger text-xs">
+                {addError}
+              </p>
+            )}
+          </div>
+          <div className="w-52">
+            <Label htmlFor="des-new-role" className="sr-only">
+              App access
+            </Label>
+            <Select value={newRole} onValueChange={(v) => setNewRole(v as StaffRole)}>
+              <SelectTrigger id="des-new-role" className="w-full">
+                <SelectValue placeholder="App access" />
+              </SelectTrigger>
+              <SelectContent>
+                {roles.map((r) => (
+                  <SelectItem key={r} value={r}>
+                    {ROLE_LABEL[r]}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <Button type="submit" disabled={name.trim() === '' || create.isPending}>
+            <Plus /> {create.isPending ? 'Adding…' : 'Add'}
+          </Button>
+        </form>
+      )}
 
       <div className="bg-card shadow-card overflow-hidden rounded-xl border">
         {q.isPending ? (
@@ -160,14 +161,27 @@ export function DesignationsView() {
           <ul className="divide-y">
             {list.map((d) => (
               <li key={d.id} className="flex items-center gap-3 px-4 py-2.5">
-                <span
-                  className={cn(
-                    'min-w-0 flex-1 truncate font-medium',
-                    !d.active && 'text-muted-foreground line-through',
-                  )}
-                >
-                  {d.name}
-                </span>
+                <div className="min-w-0 flex-1">
+                  <span
+                    className={cn(
+                      'block truncate font-medium',
+                      !d.active && 'text-muted-foreground line-through',
+                    )}
+                  >
+                    {d.name}
+                  </span>
+                  <div className="flex flex-wrap gap-1">
+                    {designationRuleChips(policies.data ?? [], d.name).map((c) => (
+                      <Link
+                        key={c.section}
+                        href={`/hr-settings?section=${c.section}`}
+                        className="bg-muted text-muted-foreground hover:text-foreground rounded-full px-2 py-0.5 text-[11px]"
+                      >
+                        Own {c.label}
+                      </Link>
+                    ))}
+                  </div>
+                </div>
                 {!d.active && (
                   <span className="bg-neutral-soft text-neutral rounded-full px-2 py-0.5 text-xs">
                     Inactive
@@ -179,7 +193,7 @@ export function DesignationsView() {
                 <div className="w-40">
                   <Select
                     value={d.role ?? 'none'}
-                    disabled={update.isPending || roles.length === 0}
+                    disabled={!canEdit || update.isPending || roles.length === 0}
                     onValueChange={(v) =>
                       update.mutate(
                         { id: d.id, role: v === 'none' ? null : (v as StaffRole) },
@@ -212,7 +226,7 @@ export function DesignationsView() {
                     </SelectContent>
                   </Select>
                 </div>
-                {d.role && d.people > 0 && (
+                {canEdit && d.role && d.people > 0 && (
                   <ConfirmButton
                     title={`Give the ${d.people} ${d.people === 1 ? 'person' : 'people'} in “${d.name}” ${ROLE_LABEL[d.role]} access?`}
                     description="Anyone with a different access is changed and signed out, so it takes effect when they sign in again. Admins are left as they are unless you are a Super admin."
@@ -234,13 +248,15 @@ export function DesignationsView() {
                     </Button>
                   </ConfirmButton>
                 )}
-                <Button variant="ghost" size="sm" onClick={() => setRename(d)}>
-                  Rename
-                </Button>
+                {canEdit && (
+                  <Button variant="ghost" size="sm" onClick={() => setRename(d)}>
+                    Rename
+                  </Button>
+                )}
                 <Switch
                   aria-label={`${d.name} is active`}
                   checked={d.active}
-                  disabled={update.isPending}
+                  disabled={!canEdit || update.isPending}
                   onCheckedChange={(on) => {
                     if (!on) return setDeactivate(d);
                     update.mutate(
@@ -302,7 +318,7 @@ export function DesignationsView() {
           </DialogContent>
         </Dialog>
       )}
-    </PageBody>
+    </div>
   );
 }
 

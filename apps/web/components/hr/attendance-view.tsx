@@ -41,7 +41,10 @@ export function AttendanceView() {
       date: isDateString(d) ? clampToToday(d) : businessDate(),
       userId: params.get('userId'),
       range: parseRange(params.get('from'), params.get('to')),
-      summary: isMonth(params.get('summary')) && !isFutureMonth(params.get('summary')!) ? params.get('summary') : null,
+      summary:
+        isMonth(params.get('summary')) && !isFutureMonth(params.get('summary')!)
+          ? params.get('summary')
+          : null,
     };
   }, [params]);
 

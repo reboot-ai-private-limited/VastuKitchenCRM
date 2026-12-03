@@ -218,7 +218,8 @@ export type SettingsSectionId =
   | 'leaveTypes'
   | 'leaveEntitlement'
   | 'leaveYear'
-  | 'probation';
+  | 'probation'
+  | 'designations';
 
 /** A section is a policy (its id is the policy type) or one of the panels. */
 export const SETTINGS_GROUPS: Array<{
@@ -253,7 +254,10 @@ export const SETTINGS_GROUPS: Array<{
   },
   {
     label: 'People',
-    items: [{ id: 'probation', label: 'Probation and notice', policy: 'probation' }],
+    items: [
+      { id: 'designations', label: 'Designations' },
+      { id: 'probation', label: 'Probation and notice', policy: 'probation' },
+    ],
   },
 ];
 
@@ -335,4 +339,31 @@ export function policyFacts(type: HrPolicyType, payload: unknown): PolicyFact[] 
         .split(' · ')
         .map((value) => ({ label: '', value }));
   }
+}
+
+const CHIP_LABEL: Partial<Record<HrPolicyType, string>> = {
+  leaveEntitlement: 'leave',
+  overtime: 'overtime',
+  weeklyOff: 'weekly off',
+  attendance: 'attendance',
+  probation: 'probation',
+};
+
+/** The rules that have a version of their own for a designation, each with the section that edits it. */
+export function designationRuleChips(
+  policies: Array<{
+    type: HrPolicyType;
+    versions: Array<{ scope: { level: string; ref: string | null } }>;
+  }>,
+  name: string,
+): Array<{ section: string; label: string }> {
+  return policies.flatMap((p) => {
+    const label = CHIP_LABEL[p.type];
+    const section = SETTINGS_ITEMS.find((i) => i.policy === p.type)?.id;
+    return label &&
+      section &&
+      p.versions.some((v) => v.scope.level === 'DESIGNATION' && v.scope.ref === name)
+      ? [{ section, label }]
+      : [];
+  });
 }

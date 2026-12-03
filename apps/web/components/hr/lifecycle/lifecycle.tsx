@@ -8,7 +8,13 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+} from '@/components/ui/sheet';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Switch } from '@/components/ui/switch';
 import { ApiError } from '@/lib/api/client';
@@ -25,10 +31,15 @@ import { businessDate, formatDate, formatDay } from '@/lib/format';
 import { alertText, EVENT_LABEL, suggestedLastDay } from '@/lib/hr-lifecycle';
 import { cn } from '@/lib/utils';
 
-const message = (e: unknown) => (e instanceof ApiError ? e.message : 'Something went wrong. Please try again.');
+const message = (e: unknown) =>
+  e instanceof ApiError ? e.message : 'Something went wrong. Please try again.';
 
 /** People needing a decision: shown on top of Employees. Nothing when there is nothing. */
-export function LifecycleAlerts({ onOpen }: { onOpen: (p: { userId: string; name: string }) => void }) {
+export function LifecycleAlerts({
+  onOpen,
+}: {
+  onOpen: (p: { userId: string; name: string }) => void;
+}) {
   const q = useLifecycleAlerts();
   if (!q.data?.length) return null;
   return (
@@ -40,10 +51,15 @@ export function LifecycleAlerts({ onOpen }: { onOpen: (p: { userId: string; name
         {q.data.map((a) => (
           <li key={`${a.userId}-${a.kind}`} className="flex items-center gap-3 px-4 py-2.5">
             <span className="min-w-0 flex-1">
-              <span className="font-medium">{a.name}</span> · <span className={cn(a.daysLeft < 0 && 'text-danger')}>{alertText(a)}</span>
+              <span className="font-medium">{a.name}</span> ·{' '}
+              <span className={cn(a.daysLeft < 0 && 'text-danger')}>{alertText(a)}</span>
               <span className="text-muted-foreground text-xs"> ({formatDay(a.date)})</span>
             </span>
-            <Button variant="outline" size="sm" onClick={() => onOpen({ userId: a.userId, name: a.name })}>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => onOpen({ userId: a.userId, name: a.name })}
+            >
               Open
             </Button>
           </li>
@@ -56,7 +72,17 @@ export function LifecycleAlerts({ onOpen }: { onOpen: (p: { userId: string; name
 const STATUS_LABEL = { ACTIVE: 'Working', NOTICE: 'Serving notice', EXITED: 'Left' } as const;
 
 /** One person's employment: probation, contract, leaving, final settlement, timeline. */
-export function LifecycleSheet({ person, canEdit, canSettle, onClose }: { person: { userId: string; name: string }; canEdit: boolean; canSettle: boolean; onClose: () => void }) {
+export function LifecycleSheet({
+  person,
+  canEdit,
+  canSettle,
+  onClose,
+}: {
+  person: { userId: string; name: string };
+  canEdit: boolean;
+  canSettle: boolean;
+  onClose: () => void;
+}) {
   const q = usePersonLifecycle(person.userId);
   const d = q.data;
   return (
@@ -64,7 +90,11 @@ export function LifecycleSheet({ person, canEdit, canSettle, onClose }: { person
       <SheetContent className="w-full overflow-y-auto sm:max-w-lg">
         <SheetHeader>
           <SheetTitle>Employment · {person.name}</SheetTitle>
-          <SheetDescription>{d ? `${STATUS_LABEL[d.status]}${d.joiningDate ? ` · joined ${formatDay(d.joiningDate)}` : ''}` : 'Loading…'}</SheetDescription>
+          <SheetDescription>
+            {d
+              ? `${STATUS_LABEL[d.status]}${d.joiningDate ? ` · joined ${formatDay(d.joiningDate)}` : ''}`
+              : 'Loading…'}
+          </SheetDescription>
         </SheetHeader>
         <div className="space-y-5 px-4 pb-6">
           {q.isPending ? (
@@ -73,11 +103,23 @@ export function LifecycleSheet({ person, canEdit, canSettle, onClose }: { person
             <p className="text-danger text-sm">{message(q.error)}</p>
           ) : d ? (
             <>
-              {!d.joiningDate && <p className="bg-warning-soft text-warning rounded-md p-3 text-sm">Set the joining date in their HR profile first.</p>}
-              {d.status === 'ACTIVE' && <Probation userId={d.userId} probationEndsOn={d.probationEndsOn} confirmedOn={d.confirmedOn} canEdit={canEdit} />}
+              {!d.joiningDate && (
+                <p className="bg-warning-soft text-warning rounded-md p-3 text-sm">
+                  Set the joining date in their HR profile first.
+                </p>
+              )}
+              {d.status === 'ACTIVE' && (
+                <Probation
+                  userId={d.userId}
+                  probationEndsOn={d.probationEndsOn}
+                  confirmedOn={d.confirmedOn}
+                  canEdit={canEdit}
+                />
+              )}
               {d.contractEndsOn && (
                 <p className="text-sm">
-                  Contract ends <span className="font-medium">{formatDay(d.contractEndsOn)}</span>. Change it in the HR profile.
+                  Contract ends <span className="font-medium">{formatDay(d.contractEndsOn)}</span>.
+                  Change it in the HR profile.
                 </p>
               )}
               <Exit d={d} canEdit={canEdit} canSettle={canSettle} />
@@ -87,7 +129,8 @@ export function LifecycleSheet({ person, canEdit, canSettle, onClose }: { person
                   <ol className="space-y-1.5 border-l pl-3 text-sm">
                     {d.events.map((e, i) => (
                       <li key={i}>
-                        <span className="font-medium">{EVENT_LABEL[e.type]}</span> · {formatDay(e.date)}
+                        <span className="font-medium">{EVENT_LABEL[e.type]}</span> ·{' '}
+                        {formatDay(e.date)}
                         <span className="text-muted-foreground block text-xs">
                           {e.note}
                           {e.byName && `${e.note ? ' · ' : ''}${e.byName}, ${formatDate(e.at)}`}
@@ -105,13 +148,32 @@ export function LifecycleSheet({ person, canEdit, canSettle, onClose }: { person
   );
 }
 
-function Probation({ userId, probationEndsOn, confirmedOn, canEdit }: { userId: string; probationEndsOn: string | null; confirmedOn: string | null; canEdit: boolean }) {
+function Probation({
+  userId,
+  probationEndsOn,
+  confirmedOn,
+  canEdit,
+}: {
+  userId: string;
+  probationEndsOn: string | null;
+  confirmedOn: string | null;
+  canEdit: boolean;
+}) {
   const confirm = useConfirmProbation(userId);
   const extend = useExtendProbation(userId);
   const [mode, setMode] = useState<'confirm' | 'extend' | null>(null);
-  const [date, setDate] = useState(probationEndsOn && probationEndsOn < businessDate() ? businessDate() : (probationEndsOn ?? businessDate()));
+  const [date, setDate] = useState(
+    probationEndsOn && probationEndsOn < businessDate()
+      ? businessDate()
+      : (probationEndsOn ?? businessDate()),
+  );
   const [reason, setReason] = useState('');
-  if (confirmedOn) return <p className="text-sm">Confirmed on <span className="font-medium">{formatDay(confirmedOn)}</span>.</p>;
+  if (confirmedOn)
+    return (
+      <p className="text-sm">
+        Confirmed on <span className="font-medium">{formatDay(confirmedOn)}</span>.
+      </p>
+    );
   return (
     <section className="space-y-2 rounded-lg border p-3">
       <p className="text-sm">
@@ -138,7 +200,13 @@ function Probation({ userId, probationEndsOn, confirmedOn, canEdit }: { userId: 
           className="space-y-2"
           onSubmit={(e) => {
             e.preventDefault();
-            const done = { onSuccess: () => { toast.success(mode === 'confirm' ? 'Confirmed' : 'Probation extended'); setMode(null); }, onError: (err: unknown) => toast.error(message(err)) };
+            const done = {
+              onSuccess: () => {
+                toast.success(mode === 'confirm' ? 'Confirmed' : 'Probation extended');
+                setMode(null);
+              },
+              onError: (err: unknown) => toast.error(message(err)),
+            };
             if (mode === 'confirm') confirm.mutate({ date, note: reason.trim() || null }, done);
             else extend.mutate({ probationEndsOn: date, reason: reason.trim() }, done);
           }}
@@ -148,13 +216,24 @@ function Probation({ userId, probationEndsOn, confirmedOn, canEdit }: { userId: 
               <Label htmlFor="lc-date" className="text-xs">
                 {mode === 'confirm' ? 'Confirmed from' : 'New end of probation'}
               </Label>
-              <Input id="lc-date" type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+              <Input
+                id="lc-date"
+                type="date"
+                value={date}
+                onChange={(e) => setDate(e.target.value)}
+              />
             </div>
             <div className="space-y-1">
               <Label htmlFor="lc-reason" className="text-xs">
                 {mode === 'confirm' ? 'Note (optional)' : 'Why'}
               </Label>
-              <Input id="lc-reason" maxLength={300} value={reason} onChange={(e) => setReason(e.target.value)} required={mode === 'extend'} />
+              <Input
+                id="lc-reason"
+                maxLength={300}
+                value={reason}
+                onChange={(e) => setReason(e.target.value)}
+                required={mode === 'extend'}
+              />
             </div>
           </div>
           <div className="flex gap-2">
@@ -171,7 +250,15 @@ function Probation({ userId, probationEndsOn, confirmedOn, canEdit }: { userId: 
   );
 }
 
-function Exit({ d, canEdit, canSettle }: { d: NonNullable<ReturnType<typeof usePersonLifecycle>['data']>; canEdit: boolean; canSettle: boolean }) {
+function Exit({
+  d,
+  canEdit,
+  canSettle,
+}: {
+  d: NonNullable<ReturnType<typeof usePersonLifecycle>['data']>;
+  canEdit: boolean;
+  canSettle: boolean;
+}) {
   const router = useRouter();
   const start = useStartExit(d.userId);
   const cancel = useCancelExit(d.userId);
@@ -187,11 +274,18 @@ function Exit({ d, canEdit, canSettle }: { d: NonNullable<ReturnType<typeof useP
     return (
       <section className="space-y-2 rounded-lg border p-3 text-sm">
         <p>
-          Left on <span className="font-medium">{d.lastWorkingDay ? formatDay(d.lastWorkingDay) : '—'}</span>
+          Left on{' '}
+          <span className="font-medium">
+            {d.lastWorkingDay ? formatDay(d.lastWorkingDay) : '—'}
+          </span>
           {d.exitReason && ` · ${d.exitReason}`}. Their login is off.
         </p>
         {d.settlementRunId && (
-          <Button size="sm" variant="outline" onClick={() => router.push(`/salary?run=${d.settlementRunId}`)}>
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => router.push(`/salary?run=${d.settlementRunId}`)}
+          >
             <FileText /> Final settlement
           </Button>
         )}
@@ -202,25 +296,57 @@ function Exit({ d, canEdit, canSettle }: { d: NonNullable<ReturnType<typeof useP
     return (
       <section className="space-y-2 rounded-lg border p-3 text-sm">
         <p>
-          Resigned on <span className="font-medium">{d.resignedOn ? formatDay(d.resignedOn) : '—'}</span>; last working day{' '}
-          <span className="font-medium">{d.lastWorkingDay ? formatDay(d.lastWorkingDay) : '—'}</span>
+          Resigned on{' '}
+          <span className="font-medium">{d.resignedOn ? formatDay(d.resignedOn) : '—'}</span>; last
+          working day{' '}
+          <span className="font-medium">
+            {d.lastWorkingDay ? formatDay(d.lastWorkingDay) : '—'}
+          </span>
           {d.noticeWaived ? ' (notice waived)' : ''}. {d.exitReason}
         </p>
-        <p className="text-muted-foreground text-xs">Regular payroll stops paying them from their last month; the final settlement pays the rest.</p>
+        <p className="text-muted-foreground text-xs">
+          Regular payroll stops paying them from their last month; the final settlement pays the
+          rest.
+        </p>
         <div className="flex flex-wrap gap-2">
           {canSettle && (
             <Button
               size="sm"
               disabled={settle.isPending}
-              onClick={() => settle.mutate(undefined, { onSuccess: (r) => router.push(`/salary?run=${r.id}`), onError: (e) => toast.error(message(e)) })}
+              onClick={() =>
+                settle.mutate(undefined, {
+                  onSuccess: (r) => router.push(`/salary?run=${r.id}`),
+                  onError: (e) => toast.error(message(e)),
+                })
+              }
             >
-              <FileText /> {d.settlementRunId ? 'Open final settlement' : 'Work out final settlement'}
+              <FileText />{' '}
+              {d.settlementRunId ? 'Open final settlement' : 'Work out final settlement'}
             </Button>
           )}
           {canEdit && !d.settlementRunId && (
             <>
-              <Input aria-label="Why it is withdrawn" className="h-8 w-48" placeholder="Why withdrawn" value={why} onChange={(e) => setWhy(e.target.value)} />
-              <Button size="sm" variant="ghost" disabled={why.trim().length < 3 || cancel.isPending} onClick={() => cancel.mutate({ reason: why.trim() }, { onSuccess: () => toast.success('Exit withdrawn'), onError: (e) => toast.error(message(e)) })}>
+              <Input
+                aria-label="Why it is withdrawn"
+                className="h-8 w-48"
+                placeholder="Why withdrawn"
+                value={why}
+                onChange={(e) => setWhy(e.target.value)}
+              />
+              <Button
+                size="sm"
+                variant="ghost"
+                disabled={why.trim().length < 3 || cancel.isPending}
+                onClick={() =>
+                  cancel.mutate(
+                    { reason: why.trim() },
+                    {
+                      onSuccess: () => toast.success('Exit withdrawn'),
+                      onError: (e) => toast.error(message(e)),
+                    },
+                  )
+                }
+              >
                 <Undo2 /> Withdraw resignation
               </Button>
             </>
@@ -243,7 +369,13 @@ function Exit({ d, canEdit, canSettle }: { d: NonNullable<ReturnType<typeof useP
             e.preventDefault();
             start.mutate(
               { resignedOn, lastWorkingDay: lastDay, reason: reason.trim(), noticeWaived: waived },
-              { onSuccess: () => { toast.success('Exit started'); setOpen(false); }, onError: (err) => toast.error(message(err)) },
+              {
+                onSuccess: () => {
+                  toast.success('Exit started');
+                  setOpen(false);
+                },
+                onError: (err) => toast.error(message(err)),
+              },
             );
           }}
         >
@@ -267,15 +399,31 @@ function Exit({ d, canEdit, canSettle }: { d: NonNullable<ReturnType<typeof useP
               <Label htmlFor="ex-lwd" className="text-xs">
                 Last working day
               </Label>
-              <Input id="ex-lwd" type="date" min={resignedOn} value={lastDay} onChange={(e) => setLastDay(e.target.value)} />
+              <Input
+                id="ex-lwd"
+                type="date"
+                min={resignedOn}
+                value={lastDay}
+                onChange={(e) => setLastDay(e.target.value)}
+              />
             </div>
           </div>
-          <p className="text-muted-foreground text-xs">Notice due: {d.noticeDays} days (HR settings). A shorter stay is recovered in the settlement unless waived.</p>
+          <p className="text-muted-foreground text-xs">
+            Notice due: {d.noticeDays} days (HR settings). A shorter stay is recovered in the
+            settlement unless waived.
+          </p>
           <div className="space-y-1">
             <Label htmlFor="ex-why" className="text-xs">
               Reason
             </Label>
-            <Input id="ex-why" maxLength={300} required value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Moving to another city" />
+            <Input
+              id="ex-why"
+              maxLength={300}
+              required
+              value={reason}
+              onChange={(e) => setReason(e.target.value)}
+              placeholder="Moving to another city"
+            />
           </div>
           <label className="flex items-center gap-2 text-sm">
             <Switch checked={waived} onCheckedChange={setWaived} /> Waive the notice period

@@ -133,7 +133,13 @@ export function AttendanceMonth({
       {q.isPending ? (
         <Skeleton className="h-96 w-full rounded-xl" />
       ) : q.data ? (
-        <MonthBody data={q.data} userId={userId} canEdit={canEdit} canRequest={canRequest} stale={q.isPlaceholderData} />
+        <MonthBody
+          data={q.data}
+          userId={userId}
+          canEdit={canEdit}
+          canRequest={canRequest}
+          stale={q.isPlaceholderData}
+        />
       ) : null}
     </PageBody>
   );
@@ -323,7 +329,12 @@ function MonthBody({
         />
       )}
       {dialog === 'request' && sel && (
-        <RequestCorrectionDialog key={sel.date} date={sel.date} day={sel} onClose={() => setDialog(null)} />
+        <RequestCorrectionDialog
+          key={sel.date}
+          date={sel.date}
+          day={sel}
+          onClose={() => setDialog(null)}
+        />
       )}
       {dialog === 'remove' && sel && (
         <RemoveDayDialog

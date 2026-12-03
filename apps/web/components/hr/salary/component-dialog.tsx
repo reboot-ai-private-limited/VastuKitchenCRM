@@ -9,12 +9,32 @@ import {
 } from '@vastu/contracts';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
-import { CALC_LABEL, codeFromName, describeCalc, HANDLER_LABEL, KIND_LABEL, shareTargets } from '@/lib/hr-salary';
+import {
+  CALC_LABEL,
+  codeFromName,
+  describeCalc,
+  HANDLER_LABEL,
+  KIND_LABEL,
+  shareTargets,
+} from '@/lib/hr-salary';
 
 type CalcType = ComponentCalcDto['type'];
 
@@ -42,14 +62,27 @@ export function ComponentDialog({
   const [code, setCode] = useState(initial?.code ?? '');
   const [codeTouched, setCodeTouched] = useState(!!initial);
   const [kind, setKind] = useState<SalaryComponentDto['kind']>(initial?.kind ?? 'EARNING');
-  const [calc, setCalc] = useState<ComponentCalcDto>(initial?.calc ?? { type: 'PERCENT_OF', percent: 10, of: ['CTC'] });
+  const [calc, setCalc] = useState<ComponentCalcDto>(
+    initial?.calc ?? { type: 'PERCENT_OF', percent: 10, of: ['CTC'] },
+  );
   const [countsAsWages, setCountsAsWages] = useState(initial?.countsAsWages ?? false);
   const [inCtc, setInCtc] = useState(initial?.inCtc);
   const [condition, setCondition] = useState(initial?.condition ?? '');
-  const [amountText, setAmountText] = useState(calc.type === 'FIXED' ? String(calc.amount) : calc.type === 'PERCENT_OF' ? String(calc.percent) : '');
+  const [amountText, setAmountText] = useState(
+    calc.type === 'FIXED'
+      ? String(calc.amount)
+      : calc.type === 'PERCENT_OF'
+        ? String(calc.percent)
+        : '',
+  );
   const [error, setError] = useState<string | null>(null);
 
-  const effectiveCode = codeTouched ? code : codeFromName(name || 'Component', others.map((c) => c.code));
+  const effectiveCode = codeTouched
+    ? code
+    : codeFromName(
+        name || 'Component',
+        others.map((c) => c.code),
+      );
   const balanceTaken = others.some((c) => c.calc.type === 'BALANCE');
   const targets = shareTargets(all, initial?.code ?? null);
 
@@ -59,7 +92,12 @@ export function ComponentDialog({
     if (t === 'PERCENT_OF') setCalc({ type: 'PERCENT_OF', percent: 10, of: ['CTC'] });
     if (t === 'BALANCE') setCalc({ type: 'BALANCE' });
     if (t === 'FORMULA') setCalc({ type: 'FORMULA', expr: '' });
-    if (t === 'STATUTORY') setCalc({ type: 'STATUTORY', handler: kind === 'EMPLOYER_CONTRIBUTION' ? 'EPF_EMPLOYER' : 'EPF', base: [] });
+    if (t === 'STATUTORY')
+      setCalc({
+        type: 'STATUTORY',
+        handler: kind === 'EMPLOYER_CONTRIBUTION' ? 'EPF_EMPLOYER' : 'EPF',
+        base: [],
+      });
     setAmountText(t === 'FIXED' ? '0' : t === 'PERCENT_OF' ? '10' : '');
   }
 
@@ -68,16 +106,20 @@ export function ComponentDialog({
     let final = calc;
     if (calc.type === 'FIXED' || calc.type === 'PERCENT_OF') {
       const n = Number(amountText.replace(/,/g, ''));
-      if (amountText.trim() === '' || !Number.isFinite(n) || n < 0) return setError('Enter an amount of 0 or more.');
+      if (amountText.trim() === '' || !Number.isFinite(n) || n < 0)
+        return setError('Enter an amount of 0 or more.');
       final = calc.type === 'FIXED' ? { ...calc, amount: n } : { ...calc, percent: n };
-      if (calc.type === 'PERCENT_OF' && calc.of.length === 0) return setError('Pick what it is a percentage of.');
+      if (calc.type === 'PERCENT_OF' && calc.of.length === 0)
+        return setError('Pick what it is a percentage of.');
     }
     if (calc.type === 'FORMULA' && !calc.expr.trim()) return setError('Write the formula.');
     if (!calcOnly && !name.trim()) return setError('Give it a name.');
     if (!calcOnly && !/^[A-Z][A-Z0-9_]{0,23}$/.test(effectiveCode))
       return setError('The code is capital letters, digits and _, starting with a letter.');
-    if (!calcOnly && others.some((c) => c.code === effectiveCode)) return setError(`Another component already uses ${effectiveCode}.`);
-    if (calc.type === 'STATUTORY' && calc.base?.length === 0) final = { type: 'STATUTORY', handler: calc.handler };
+    if (!calcOnly && others.some((c) => c.code === effectiveCode))
+      return setError(`Another component already uses ${effectiveCode}.`);
+    if (calc.type === 'STATUTORY' && calc.base?.length === 0)
+      final = { type: 'STATUTORY', handler: calc.handler };
     onSave({
       ...(initial ?? {}),
       name: calcOnly ? initial!.name : name.trim(),
@@ -90,14 +132,17 @@ export function ComponentDialog({
     } as SalaryComponentDto);
   }
 
-  const toggleOf = (c: string, on: boolean, list: string[]) => (on ? [...new Set([...list, c])] : list.filter((x) => x !== c));
+  const toggleOf = (c: string, on: boolean, list: string[]) =>
+    on ? [...new Set([...list, c])] : list.filter((x) => x !== c);
 
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
         <form onSubmit={save} className="space-y-4">
           <DialogHeader>
-            <DialogTitle>{title ?? (initial ? `Edit ${initial.name}` : 'Add a component')}</DialogTitle>
+            <DialogTitle>
+              {title ?? (initial ? `Edit ${initial.name}` : 'Add a component')}
+            </DialogTitle>
             <DialogDescription>
               {calcOnly
                 ? 'Only this person’s salary uses this rule; the template stays as it is.'
@@ -109,7 +154,13 @@ export function ComponentDialog({
             <div className="grid gap-3 sm:grid-cols-[1fr_10rem]">
               <div className="space-y-1.5">
                 <Label htmlFor="comp-name">Name</Label>
-                <Input id="comp-name" maxLength={60} value={name} onChange={(e) => setName(e.target.value)} placeholder="House Rent Allowance" />
+                <Input
+                  id="comp-name"
+                  maxLength={60}
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  placeholder="House Rent Allowance"
+                />
               </div>
               <div className="space-y-1.5">
                 <Label htmlFor="comp-code">Code</Label>
@@ -154,7 +205,11 @@ export function ComponentDialog({
               </SelectTrigger>
               <SelectContent>
                 {(Object.keys(CALC_LABEL) as CalcType[]).map((t) => (
-                  <SelectItem key={t} value={t} disabled={t === 'BALANCE' && (balanceTaken || kind !== 'EARNING')}>
+                  <SelectItem
+                    key={t}
+                    value={t}
+                    disabled={t === 'BALANCE' && (balanceTaken || kind !== 'EARNING')}
+                  >
                     {CALC_LABEL[t]}
                   </SelectItem>
                 ))}
@@ -165,13 +220,24 @@ export function ComponentDialog({
           {calc.type === 'PERCENT_OF' && (
             <div className="space-y-2">
               <div className="flex items-center gap-2">
-                <Input aria-label="Percentage" inputMode="decimal" className="tabular w-28" value={amountText} onChange={(e) => setAmountText(e.target.value)} />
+                <Input
+                  aria-label="Percentage"
+                  inputMode="decimal"
+                  className="tabular w-28"
+                  value={amountText}
+                  onChange={(e) => setAmountText(e.target.value)}
+                />
                 <span className="text-muted-foreground text-sm">% of the total of</span>
               </div>
               <div className="grid grid-cols-2 gap-1.5">
                 {targets.map((t) => (
                   <label key={t.code} className="flex items-center gap-2 text-sm">
-                    <Checkbox checked={calc.of.includes(t.code)} onCheckedChange={(on) => setCalc({ ...calc, of: toggleOf(t.code, on === true, calc.of) })} />
+                    <Checkbox
+                      checked={calc.of.includes(t.code)}
+                      onCheckedChange={(on) =>
+                        setCalc({ ...calc, of: toggleOf(t.code, on === true, calc.of) })
+                      }
+                    />
                     {t.name}
                   </label>
                 ))}
@@ -182,8 +248,17 @@ export function ComponentDialog({
           {calc.type === 'FIXED' && (
             <div className="flex items-center gap-2">
               <span className="text-muted-foreground text-sm">₹</span>
-              <Input aria-label="Amount" inputMode="decimal" className="tabular w-36" value={amountText} onChange={(e) => setAmountText(e.target.value)} />
-              <Select value={calc.per} onValueChange={(v) => setCalc({ ...calc, per: v as 'MONTH' | 'YEAR' })}>
+              <Input
+                aria-label="Amount"
+                inputMode="decimal"
+                className="tabular w-36"
+                value={amountText}
+                onChange={(e) => setAmountText(e.target.value)}
+              />
+              <Select
+                value={calc.per}
+                onValueChange={(v) => setCalc({ ...calc, per: v as 'MONTH' | 'YEAR' })}
+              >
                 <SelectTrigger aria-label="Per" className="w-32">
                   <SelectValue />
                 </SelectTrigger>
@@ -205,15 +280,22 @@ export function ComponentDialog({
                 onChange={(e) => setCalc({ ...calc, expr: e.target.value })}
               />
               <p className="text-muted-foreground text-xs">
-                Rupees a month. Use codes ({others.map((c) => c.code).slice(0, 6).join(', ')}), CTC, GROSS or WAGES; + − × ÷, 12%, min, max,
-                round, if(condition, then, else).
+                Rupees a month. Use codes (
+                {others
+                  .map((c) => c.code)
+                  .slice(0, 6)
+                  .join(', ')}
+                ), CTC, GROSS or WAGES; + − × ÷, 12%, min, max, round, if(condition, then, else).
               </p>
             </div>
           )}
 
           {calc.type === 'STATUTORY' && (
             <div className="space-y-2">
-              <Select value={calc.handler} onValueChange={(v) => setCalc({ ...calc, handler: v as typeof calc.handler })}>
+              <Select
+                value={calc.handler}
+                onValueChange={(v) => setCalc({ ...calc, handler: v as typeof calc.handler })}
+              >
                 <SelectTrigger aria-label="Which">
                   <SelectValue />
                 </SelectTrigger>
@@ -227,13 +309,21 @@ export function ComponentDialog({
               </Select>
               {(calc.handler === 'EPF' || calc.handler === 'EPF_EMPLOYER') && (
                 <>
-                  <p className="text-muted-foreground text-xs">On the total of (none ticked: wages, i.e. components marked as wages, topped up to the Code on Wages share):</p>
+                  <p className="text-muted-foreground text-xs">
+                    On the total of (none ticked: wages, i.e. components marked as wages, topped up
+                    to the Code on Wages share):
+                  </p>
                   <div className="grid grid-cols-2 gap-1.5">
                     {others.map((t) => (
                       <label key={t.code} className="flex items-center gap-2 text-sm">
                         <Checkbox
                           checked={!!calc.base?.includes(t.code)}
-                          onCheckedChange={(on) => setCalc({ ...calc, base: toggleOf(t.code, on === true, calc.base ?? []) })}
+                          onCheckedChange={(on) =>
+                            setCalc({
+                              ...calc,
+                              base: toggleOf(t.code, on === true, calc.base ?? []),
+                            })
+                          }
                         />
                         {t.name}
                       </label>
@@ -241,7 +331,9 @@ export function ComponentDialog({
                   </div>
                 </>
               )}
-              <p className="text-muted-foreground text-xs">Rates, ceilings and slabs come from HR settings → Statutory values.</p>
+              <p className="text-muted-foreground text-xs">
+                Rates, ceilings and slabs come from HR settings → Statutory values.
+              </p>
             </div>
           )}
 
@@ -256,12 +348,21 @@ export function ComponentDialog({
                   </label>
                 )}
                 <label className="flex items-center gap-2">
-                  <Switch checked={inCtc ?? kind !== 'DEDUCTION'} onCheckedChange={(v) => setInCtc(v)} />
+                  <Switch
+                    checked={inCtc ?? kind !== 'DEDUCTION'}
+                    onCheckedChange={(v) => setInCtc(v)}
+                  />
                   Part of the CTC
                 </label>
                 <div className="space-y-1.5">
                   <Label htmlFor="comp-cond">Only when (optional)</Label>
-                  <Input id="comp-cond" className="font-mono" placeholder="BASIC > 10000" value={condition} onChange={(e) => setCondition(e.target.value)} />
+                  <Input
+                    id="comp-cond"
+                    className="font-mono"
+                    placeholder="BASIC > 10000"
+                    value={condition}
+                    onChange={(e) => setCondition(e.target.value)}
+                  />
                 </div>
               </div>
             </details>
@@ -270,7 +371,11 @@ export function ComponentDialog({
           <p className="bg-muted rounded-md px-3 py-2 text-sm">
             <span className="text-muted-foreground">Reads as: </span>
             {describeCalc(
-              calc.type === 'FIXED' ? { ...calc, amount: Number(amountText) || 0 } : calc.type === 'PERCENT_OF' ? { ...calc, percent: Number(amountText) || 0 } : calc,
+              calc.type === 'FIXED'
+                ? { ...calc, amount: Number(amountText) || 0 }
+                : calc.type === 'PERCENT_OF'
+                  ? { ...calc, percent: Number(amountText) || 0 }
+                  : calc,
               all,
             )}
           </p>
@@ -284,7 +389,9 @@ export function ComponentDialog({
             <Button type="button" variant="ghost" onClick={onClose}>
               Cancel
             </Button>
-            <Button type="submit">{calcOnly ? 'Use for this person' : initial ? 'Done' : 'Add'}</Button>
+            <Button type="submit">
+              {calcOnly ? 'Use for this person' : initial ? 'Done' : 'Add'}
+            </Button>
           </DialogFooter>
         </form>
       </DialogContent>

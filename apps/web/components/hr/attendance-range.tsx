@@ -70,9 +70,18 @@ export function AttendanceRange({ from, to }: { from: string; to: string }) {
       <PageHeader title="Attendance" description={rangeLabel(from, to)} />
 
       <div className="flex flex-wrap items-center gap-2">
-        <DayRangeSwitch mode="range" dayHref={attendanceHref({})} rangeHref={attendanceHref({ from, to })} />
+        <DayRangeSwitch
+          mode="range"
+          dayHref={attendanceHref({})}
+          rangeHref={attendanceHref({ from, to })}
+        />
         <div className="bg-card shadow-card inline-flex items-center rounded-lg border p-0.5">
-          <Button variant="ghost" size="icon-sm" aria-label="Previous month" onClick={() => stepMonth(-1)}>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-label="Previous month"
+            onClick={() => stepMonth(-1)}
+          >
             <ChevronLeft />
           </Button>
           <span className="min-w-32 text-center text-sm font-medium">{monthLabel(month)}</span>

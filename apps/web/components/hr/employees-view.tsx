@@ -126,7 +126,7 @@ export function EmployeesView() {
         actions={
           <>
             <Button variant="outline" asChild>
-              <Link href="/employees/designations">
+              <Link href="/hr-settings?section=designations">
                 <Tags /> Designations
               </Link>
             </Button>

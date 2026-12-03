@@ -7,7 +7,14 @@ import { ErrorState } from '@/components/common/error-state';
 import { PageBody } from '@/components/common/page-header';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
 import { useLedgerMonth } from '@/lib/api/hr-attendance';
 import { attendanceHref, currentMonth, monthLabel, shiftMonth } from '@/lib/hr';
 
@@ -26,20 +33,36 @@ export function LedgerMonth({ month }: { month: string }) {
   return (
     <PageBody>
       <div>
-        <Link href="/attendance" className="text-muted-foreground hover:text-foreground inline-flex items-center gap-1 text-xs">
+        <Link
+          href="/attendance"
+          className="text-muted-foreground hover:text-foreground inline-flex items-center gap-1 text-xs"
+        >
           <ArrowLeft className="size-3.5" aria-hidden /> Attendance board
         </Link>
         <div className="mt-1 flex flex-wrap items-center justify-between gap-3">
           <div>
             <h1 className="text-xl font-semibold tracking-tight">Month summary</h1>
-            <p className="text-muted-foreground text-sm">Paid days and loss of pay, as payroll will see them.</p>
+            <p className="text-muted-foreground text-sm">
+              Paid days and loss of pay, as payroll will see them.
+            </p>
           </div>
           <div className="bg-card shadow-card inline-flex items-center rounded-lg border p-0.5">
-            <Button variant="ghost" size="icon-sm" aria-label="Previous month" onClick={() => go(shiftMonth(month, -1))}>
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label="Previous month"
+              onClick={() => go(shiftMonth(month, -1))}
+            >
               <ChevronLeft />
             </Button>
             <span className="min-w-32 text-center text-sm font-medium">{monthLabel(month)}</span>
-            <Button variant="ghost" size="icon-sm" aria-label="Next month" disabled={month >= now} onClick={() => go(shiftMonth(month, 1))}>
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label="Next month"
+              disabled={month >= now}
+              onClick={() => go(shiftMonth(month, 1))}
+            >
               <ChevronRight />
             </Button>
           </div>
@@ -70,7 +93,10 @@ export function LedgerMonth({ month }: { month: string }) {
               {q.data.rows.map((r) => (
                 <TableRow key={r.userId}>
                   <TableCell>
-                    <Link className="font-medium hover:underline" href={attendanceHref({ userId: r.userId, month })}>
+                    <Link
+                      className="font-medium hover:underline"
+                      href={attendanceHref({ userId: r.userId, month })}
+                    >
                       {r.name}
                     </Link>
                   </TableCell>
@@ -80,13 +106,23 @@ export function LedgerMonth({ month }: { month: string }) {
                   <TableCell className="tabular text-right">{r.summary.absent || '—'}</TableCell>
                   <TableCell className="tabular text-right">{r.summary.holidays || '—'}</TableCell>
                   <TableCell className="tabular text-right">{r.summary.late || '—'}</TableCell>
-                  <TableCell className={`tabular text-right ${r.summary.lopDays ? 'text-danger font-medium' : ''}`}>{days(r.summary.lopDays) === '0' ? '—' : days(r.summary.lopDays)}</TableCell>
-                  <TableCell className="tabular text-right font-semibold">{days(r.summary.paidDays)}</TableCell>
+                  <TableCell
+                    className={`tabular text-right ${r.summary.lopDays ? 'text-danger font-medium' : ''}`}
+                  >
+                    {days(r.summary.lopDays) === '0' ? '—' : days(r.summary.lopDays)}
+                  </TableCell>
+                  <TableCell className="tabular text-right font-semibold">
+                    {days(r.summary.paidDays)}
+                  </TableCell>
                 </TableRow>
               ))}
             </TableBody>
           </Table>
-          {month === now && <p className="text-muted-foreground border-t px-4 py-2 text-xs">This month is still running: days from today on are not counted yet.</p>}
+          {month === now && (
+            <p className="text-muted-foreground border-t px-4 py-2 text-xs">
+              This month is still running: days from today on are not counted yet.
+            </p>
+          )}
         </div>
       )}
     </PageBody>

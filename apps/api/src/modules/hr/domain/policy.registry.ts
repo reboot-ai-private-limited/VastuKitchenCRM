@@ -1,4 +1,7 @@
-import type { HrPolicyPayload, HrPolicyType } from '@vastu/contracts';
+import type { HrPolicyPayload, HrPolicyType, HrScopeLevel } from '@vastu/contracts';
+
+const COMPANY_ONLY: HrScopeLevel[] = ['ORG'];
+const ANYONE: HrScopeLevel[] = ['ORG', 'EMPLOYMENT_TYPE', 'ROLE', 'DESIGNATION', 'EMPLOYEE'];
 import { parseWeeklyOff } from '@/shared/time/weeklyOff.js';
 import { checkPtSlabs, DEFAULT_ATTENDANCE_RULES, INCOME_TAX_DEFAULTS, INDIA_STATUTORY_DEFAULTS } from '../engine/index.js';
 
@@ -8,6 +11,8 @@ import { checkPtSlabs, DEFAULT_ATTENDANCE_RULES, INCOME_TAX_DEFAULTS, INDIA_STAT
  * HR Settings API and screen pick it up.
  */
 export interface HrPolicyDefinition<T extends HrPolicyType> {
+  /** Who a version may be aimed at. Legal, company-wide values allow only ORG. */
+  scopes: HrScopeLevel[];
   label: string;
   description: string;
   highImpact: boolean;
@@ -20,6 +25,7 @@ export type HrPolicyRegistry = { [T in HrPolicyType]: HrPolicyDefinition<T> };
 
 export const HR_POLICIES: HrPolicyRegistry = {
   'statutory.in': {
+    scopes: COMPANY_ONLY,
     label: 'Statutory values (India)',
     description:
       'EPF and ESI rates and wage ceilings, professional tax slabs by state, and the Code on Wages share. Salaries already set keep their figures until their CTC is re-applied.',
@@ -36,6 +42,7 @@ export const HR_POLICIES: HrPolicyRegistry = {
     },
   },
   probation: {
+    scopes: ANYONE,
     label: 'Probation and notice',
     description:
       'How long probation lasts from the joining date, and the notice period on probation and after confirmation. A person can have their own probation end date.',
@@ -43,6 +50,7 @@ export const HR_POLICIES: HrPolicyRegistry = {
     default: { months: 6, noticeDaysOnProbation: 15, noticeDaysConfirmed: 30 },
   },
   payCycle: {
+    scopes: ANYONE,
     label: 'Pay cycle',
     description:
       'What a day of pay is worked out from when a month is prorated (joiners, leavers, unpaid days), and the day salaries are paid.',
@@ -51,6 +59,7 @@ export const HR_POLICIES: HrPolicyRegistry = {
     default: { prorationBasis: 'WORKING_DAYS', payDay: 7 },
   },
   weeklyOff: {
+    scopes: ANYONE,
     label: 'Weekly days off',
     description:
       'The weekly days off, such as every Sunday and the 1st and 3rd Saturday — not counted inside a leave. Each set of rules starts on a date and holds until the next set starts. Roles and people with their own weekly off keep it.',
@@ -63,6 +72,7 @@ export const HR_POLICIES: HrPolicyRegistry = {
     },
   },
   attendance: {
+    scopes: ANYONE,
     label: 'Attendance rules',
     description:
       'When a day counts as full, half or absent, the start time and grace for late marks, and what a missed check-out counts as. The defaults keep it simple: any check-in is a full day.',
@@ -72,6 +82,7 @@ export const HR_POLICIES: HrPolicyRegistry = {
       p.fullDayHours > 0 && p.halfDayHours > p.fullDayHours ? 'Hours for a half day cannot be more than for a full day' : null,
   },
   incomeTax: {
+    scopes: COMPANY_ONLY,
     label: 'Income tax (TDS on salary)',
     description:
       'New-regime slabs, standard deduction, the rebate limit and cess. Each month payroll takes the year’s projected tax, less what was already taken, spread over the months left in the financial year. Salaried staff only.',
@@ -84,6 +95,7 @@ export const HR_POLICIES: HrPolicyRegistry = {
     },
   },
   leaveYear: {
+    scopes: COMPANY_ONLY,
     label: 'Leave year',
     description:
       'When the leave year starts: yearly leave is credited on its first day, and what does not carry over lapses (or is paid out) on its last.',

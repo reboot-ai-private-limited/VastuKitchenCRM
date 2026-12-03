@@ -1,0 +1,73 @@
+'use client';
+
+import { ArrowRight } from 'lucide-react';
+import { Badge } from '@/components/ui/badge';
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
+import { Skeleton } from '@/components/ui/skeleton';
+import { useExplainPolicy, useHrPolicies } from '@/lib/api/hr-settings';
+import { formatDay } from '@/lib/format';
+import { describePolicy } from '@/lib/hr-settings';
+import { scopeName } from './scoped-rules';
+
+const LEVEL_WORDS = { EMPLOYEE: 'this person', DESIGNATION: 'their designation', ROLE: 'their role', EMPLOYMENT_TYPE: 'their employment type', ORG: 'the company' } as const;
+
+/** What applies to one person for every rule that can differ by person, and which rule decided it. */
+export function EmployeeRulesSheet({ person, onClose }: { person: { userId: string; name: string }; onClose: () => void }) {
+  const policies = useHrPolicies();
+  const scopable = (policies.data ?? []).filter((p) => p.scopes.length > 1);
+  return (
+    <Sheet open onOpenChange={(o) => !o && onClose()}>
+      <SheetContent className="w-full overflow-y-auto sm:max-w-xl">
+        <SheetHeader>
+          <SheetTitle>Rules for {person.name}</SheetTitle>
+          <SheetDescription>What applies to them today and why: their own rule first, then their designation, role, employment type, then the company.</SheetDescription>
+        </SheetHeader>
+        <div className="space-y-3 px-4 pb-6">
+          {policies.isPending && <Skeleton className="h-32 w-full" />}
+          {scopable.map((p) => (
+            <Row key={p.type} type={p.type} label={p.label} userId={person.userId} />
+          ))}
+        </div>
+      </SheetContent>
+    </Sheet>
+  );
+}
+
+function Row({ type, label, userId }: { type: Parameters<typeof useExplainPolicy>[0]; label: string; userId: string }) {
+  const q = useExplainPolicy(type, userId);
+  const e = q.data;
+  return (
+    <section className="space-y-1.5 rounded-lg border p-3 text-sm">
+      <h3 className="font-semibold">{label}</h3>
+      {q.isPending ? (
+        <Skeleton className="h-10 w-full" />
+      ) : q.isError || !e ? (
+        <p className="text-danger text-xs">Could not work this out.</p>
+      ) : (
+        <>
+          <p>{describePolicy(type, e.value)}</p>
+          <p className="text-muted-foreground text-xs">
+            {e.source ? (
+              <>
+                From <span className="text-foreground font-medium">{LEVEL_WORDS[e.source.scope.level]}</span>
+                {e.source.scope.level !== 'ORG' && e.source.scope.level !== 'EMPLOYEE' && <> ({scopeName(e.source.scope, e.source.scope.ref)})</>}, starting {formatDay(e.source.effectiveFrom)}
+                {e.source.note && ` · ${e.source.note}`}
+              </>
+            ) : (
+              'The built-in default: no rule has been set.'
+            )}
+          </p>
+          <p className="text-muted-foreground flex flex-wrap items-center gap-1 text-[11px]">
+            Looked at:{' '}
+            {e.chain.map((c, i) => (
+              <span key={c.level} className="inline-flex items-center gap-1">
+                {i > 0 && <ArrowRight className="size-3" aria-hidden />}
+                <Badge variant={c.won ? 'default' : 'outline'}>{c.level === 'ORG' ? 'Company' : c.level === 'EMPLOYEE' ? 'Person' : c.level === 'DESIGNATION' ? 'Designation' : c.level === 'ROLE' ? 'Role' : 'Type'}</Badge>
+              </span>
+            ))}
+          </p>
+        </>
+      )}
+    </section>
+  );
+}

@@ -6,7 +6,10 @@ import {
   employeeProfileSchema,
   hrAuditEntrySchema,
   hrAuditQuerySchema,
+  hrPolicyExplainQuerySchema,
+  hrPolicyExplainSchema,
   hrPolicyParamsSchema,
+  hrPolicyPreviewSchema,
   hrPolicySchema,
   saveHrPolicyBodySchema,
   updateEmployeeProfileBodySchema,
@@ -34,6 +37,7 @@ import { errorResponse, okResponse, openApiRegistry } from '@/shared/http/swagge
 import { validate } from '@/shared/http/validate.middleware.js';
 import type {
   DeleteHrPolicyVersionUseCase,
+  PolicyInsightUseCases,
   EmployeeProfileUseCases,
   ListHrAuditUseCase,
   ListHrPoliciesUseCase,
@@ -76,6 +80,22 @@ doc(
   { params: hrPolicyParamsSchema, body: json(saveHrPolicyBodySchema) },
   { 200: okResponse('The policy', hrPolicySchema), 400: errorResponse('A value that is not valid'), 403: denied },
   'Starts on `effectiveFrom` and holds until the next version in the same scope. Saving the same scope and date again replaces that version. Scope defaults to the whole org.',
+);
+doc(
+  'get',
+  '/api/hr/policies/{type}/explain',
+  'Which rule applies to one person on a date, and why',
+  { params: hrPolicyParamsSchema, query: hrPolicyExplainQuerySchema },
+  { 200: okResponse('The value, the version that decided it and every scope looked at', hrPolicyExplainSchema), 404: errorResponse('No such staff member') },
+  'Most specific first: the person, their designation, role, employment type, then the company; the first with a version in force wins.',
+);
+doc(
+  'post',
+  '/api/hr/policies/{type}/preview',
+  'Who a rule would change, before saving it',
+  { params: hrPolicyParamsSchema, body: json(saveHrPolicyBodySchema) },
+  { 200: okResponse('People whose value would change, with before and after', hrPolicyPreviewSchema), 400: errorResponse('A value that is not valid') },
+  'Same body as saving. Nothing is stored.',
 );
 doc(
   'post',
@@ -201,6 +221,7 @@ sdoc(
 );
 
 export interface HrSettingsUseCases {
+  insight: PolicyInsightUseCases;
   list: ListHrPoliciesUseCase;
   save: SaveHrPolicyUseCase;
   reset: ResetHrPolicyUseCase;
@@ -234,6 +255,11 @@ export function buildHrSettingsRouter(uc: HrSettingsUseCases): Router {
     validate({ body: saveHrPolicyBodySchema }),
     h((req) => uc.save.execute(actor(req).sub, typeOf(req), req.body), 'Saved.'),
   );
+  router.get('/policies/:type/explain', view, params, validate({ query: hrPolicyExplainQuerySchema }), h((req) => {
+    const q = req.query as unknown as zod.infer<typeof hrPolicyExplainQuerySchema>;
+    return uc.insight.explain(typeOf(req), q.userId, q.date);
+  }));
+  router.post('/policies/:type/preview', view, params, validate({ body: saveHrPolicyBodySchema }), h((req) => uc.insight.preview(typeOf(req), req.body)));
   router.post('/policies/:type/reset', edit, params, h((req) => uc.reset.execute(actor(req).sub, typeOf(req)), 'Back to the default from today.'));
   router.delete(
     '/policies/:type/versions',

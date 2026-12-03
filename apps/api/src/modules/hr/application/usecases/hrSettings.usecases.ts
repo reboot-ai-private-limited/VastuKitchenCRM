@@ -3,6 +3,8 @@ import {
   HR_POLICY_TYPES,
   type EmployeeProfileDto,
   type HrAuditEntryDto,
+  type HrPolicyExplainDto,
+  type HrPolicyPreviewDto,
   type HrPolicyDto,
   type HrPolicyType,
   type HrPolicyVersionDto,
@@ -10,7 +12,7 @@ import {
   type UpdateEmployeeProfileBodyDto,
 } from '@vastu/contracts';
 import { AppError } from '@/shared/errors/AppError.js';
-import { resolvePolicy, samePayload, type PolicyVersion } from '../../engine/index.js';
+import { explainPolicy, resolvePolicy, samePayload, type PolicyVersion, type PolicySubject } from '../../engine/index.js';
 import type { HrPolicyBaselines, HrPolicyDefinition, HrPolicyRegistry } from '../../domain/policy.registry.js';
 import type {
   EmployeeProfile,
@@ -59,10 +61,16 @@ export class ListHrPoliciesUseCase {
 
   async execute(only?: HrPolicyType): Promise<HrPolicyDto[]> {
     const all = await this.repo.listAll();
-    const names = await this.people.names([...new Set(all.map((v) => v.changedById).filter((x): x is string => !!x))]);
+    const names = await this.people.names([
+      ...new Set([
+        ...all.map((v) => v.changedById),
+        ...all.filter((v) => v.scope.level === 'EMPLOYEE').map((v) => v.scope.ref),
+      ].filter((x): x is string => !!x)),
+    ]);
     const today = this.clock.dateOf(this.clock.now());
     const toDto = (v: StoredPolicyVersion): HrPolicyVersionDto => ({
       scope: v.scope,
+      refName: v.scope.level === 'EMPLOYEE' && v.scope.ref ? (names.get(v.scope.ref) ?? null) : v.scope.ref,
       effectiveFrom: v.effectiveFrom,
       payload: v.payload,
       note: v.note,
@@ -91,6 +99,7 @@ export class ListHrPoliciesUseCase {
         default: def.default,
         current: resolved.payload,
         isDefault: samePayload(resolved.payload, def.default),
+        scopes: def.scopes,
         currentVersion: current ? toDto(current) : null,
         versions: [...versions]
           .sort((a, b) => b.effectiveFrom.localeCompare(a.effectiveFrom) || scopeKey(a.scope).localeCompare(scopeKey(b.scope)))
@@ -116,6 +125,8 @@ export class SaveHrPolicyUseCase {
     action: 'SET' | 'RESET' = 'SET',
   ): Promise<HrPolicyDto> {
     const payload = parsePolicyPayload(this.registry, type, body.payload);
+    if (!definition(this.registry, type).scopes.includes(body.scope.level))
+      throw AppError.badRequest(`${definition(this.registry, type).label} applies to the whole company; it cannot be set for a ${body.scope.level.toLowerCase().replace('_', ' ')}.`);
     const existing = (await this.repo.list(type)).find(
       (v) => scopeKey(v.scope) === scopeKey(body.scope) && v.effectiveFrom === body.effectiveFrom,
     );
@@ -194,6 +205,73 @@ export class DeleteHrPolicyVersionUseCase {
       note: null,
     });
     return (await this.list.execute(type))[0]!;
+  }
+}
+
+const subjectOf = (m: { id: string; role: string; designation: string | null; employmentType: string }): PolicySubject => ({
+  employeeId: m.id,
+  role: m.role,
+  designation: m.designation,
+  employmentType: m.employmentType,
+});
+
+/** "Which rule applies to this person, and why", and "who would a new rule change". */
+export class PolicyInsightUseCases {
+  constructor(
+    private readonly repo: HrPolicyRepositoryPort,
+    private readonly staff: StaffDirectoryPort,
+    private readonly people: PeopleNamesPort,
+    private readonly registry: HrPolicyRegistry,
+    private readonly clock: BusinessClock,
+    private readonly baselines: HrPolicyBaselines = {},
+  ) {}
+
+  private async fallback(type: HrPolicyType): Promise<unknown> {
+    const get = this.baselines[type] as (() => Promise<unknown>) | undefined;
+    return get ? get() : definition(this.registry, type).default;
+  }
+
+  async explain(type: HrPolicyType, userId: string, date?: string): Promise<HrPolicyExplainDto> {
+    const person = (await this.staff.all()).find((s) => s.id === userId);
+    if (!person) throw AppError.notFound('No such staff member.');
+    const on = date ?? this.clock.dateOf(this.clock.now());
+    const versions = (await this.repo.list(type)) as Array<PolicyVersion<unknown> & StoredPolicyVersion>;
+    const e = explainPolicy(versions as PolicyVersion<unknown>[], await this.fallback(type), on, subjectOf(person));
+    const won = e.version as StoredPolicyVersion | null;
+    const names = won?.changedById ? await this.people.names([won.changedById]) : new Map<string, string>();
+    return {
+      type,
+      userId,
+      name: person.name,
+      designation: person.designation,
+      date: on,
+      value: e.payload,
+      isDefault: !won,
+      source: won ? { scope: won.scope, effectiveFrom: won.effectiveFrom, note: won.note, changedByName: won.changedById ? (names.get(won.changedById) ?? null) : null } : null,
+      chain: e.chain,
+    };
+  }
+
+  async preview(type: HrPolicyType, body: { effectiveFrom: string; payload: unknown; scope: HrScopeDto }): Promise<HrPolicyPreviewDto> {
+    const def = definition(this.registry, type);
+    if (!def.scopes.includes(body.scope.level)) throw AppError.badRequest(`${def.label} applies to the whole company.`);
+    const payload = parsePolicyPayload(this.registry, type, body.payload);
+    const versions = (await this.repo.list(type)) as PolicyVersion<unknown>[];
+    const fallback = await this.fallback(type);
+    const hypothetical: PolicyVersion<unknown> = { scope: body.scope, effectiveFrom: body.effectiveFrom, payload };
+    const after = [
+      ...versions.filter((v) => !(v.scope.level === body.scope.level && v.scope.ref === body.scope.ref && v.effectiveFrom === body.effectiveFrom)),
+      hypothetical,
+    ];
+    const active = (await this.staff.all()).filter((s) => s.active);
+    const changed: HrPolicyPreviewDto['changed'] = [];
+    for (const s of active) {
+      const who = subjectOf(s);
+      const b = resolvePolicy(versions, fallback, body.effectiveFrom, who).payload;
+      const a = resolvePolicy(after, fallback, body.effectiveFrom, who).payload;
+      if (!samePayload(a, b)) changed.push({ userId: s.id, name: s.name, designation: s.designation, before: b, after: a });
+    }
+    return { effectiveFrom: body.effectiveFrom, considered: active.length, changed };
   }
 }
 

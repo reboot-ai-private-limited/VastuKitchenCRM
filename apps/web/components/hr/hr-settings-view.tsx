@@ -6,7 +6,9 @@ import { toast } from 'sonner';
 import {
   PRORATION_BASES,
   type HrPolicyDto,
+  type HrPolicyPreviewDto,
   type HrPolicyType,
+  type HrScopeDto,
   type IndiaStatutoryDto,
   type PayCyclePolicyDto,
   type ProbationPolicyDto,
@@ -28,7 +30,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { SalaryTemplates } from './salary/salary-templates';
 import { ApiError } from '@/lib/api/client';
 import { useMyPermissions } from '@/lib/api/access';
-import { useDeleteHrPolicyVersion, useHrPolicies, useResetHrPolicy, useSaveHrPolicy } from '@/lib/api/hr-settings';
+import { useDeleteHrPolicyVersion, useHrPolicies, usePreviewHrPolicy, useResetHrPolicy, useSaveHrPolicy } from '@/lib/api/hr-settings';
 import { useAuth } from '@/lib/auth';
 import { businessDate, formatDate, formatDay } from '@/lib/format';
 import {
@@ -44,6 +46,7 @@ import {
 } from '@/lib/hr-settings';
 import { HolidaysPanel } from './attendance/holidays-panel';
 import { LeaveTypesPanel } from './leave/leave-types-panel';
+import { ScopedRules } from './rules/scoped-rules';
 
 /**
  * HR Settings: rules that differ per company. Every change starts on a date and holds until the
@@ -197,6 +200,9 @@ function PolicyCard({ policy: p, canEdit }: { policy: HrPolicyDto; canEdit: bool
           )}
         </div>
       )}
+      {p.scopes.length > 1 && (canEdit || p.versions.some((v) => v.scope.level !== 'ORG')) && (
+        <ScopedRules policy={p} canEdit={canEdit} renderEditor={(targets, onDone) => <PolicyEditor policy={p} targets={targets} onDone={onDone} />} />
+      )}
     </section>
   );
 }
@@ -233,8 +239,11 @@ function TimelineRow({
 
 // ---- editing ----
 
-function PolicyEditor({ policy: p, onDone }: { policy: HrPolicyDto; onDone: () => void }) {
+function PolicyEditor({ policy: p, onDone, targets }: { policy: HrPolicyDto; onDone: () => void; /** Rules for specific people: one version per target. Empty = the whole company. */ targets?: HrScopeDto[] }) {
   const save = useSaveHrPolicy(p.type);
+  const preview = usePreviewHrPolicy(p.type);
+  const [impact, setImpact] = useState<HrPolicyPreviewDto | null>(null);
+  const scopes: HrScopeDto[] = targets?.length ? targets : [{ level: 'ORG', ref: null }];
   const [from, setFrom] = useState(businessDate());
   const [note, setNote] = useState('');
   const [payload, setPayload] = useState<unknown>(() => structuredClone(p.current));
@@ -245,21 +254,35 @@ function PolicyEditor({ policy: p, onDone }: { policy: HrPolicyDto; onDone: () =
     e.preventDefault();
     if (problem) return setError(problem);
     setError(null);
-    save.mutate(
-      { effectiveFrom: from, payload, note: note.trim() || null },
-      {
-        onSuccess: () => {
-          toast.success(`Saved, from ${formatDay(from)}`);
-          onDone();
-        },
-        onError: (err) => {
-          if (err instanceof ApiError) {
-            const first = Object.entries(err.fieldErrors)[0];
-            setError(first ? `${first[0].replace(/^payload\.?/, '') || 'Value'}: ${first[1]}` : err.message);
-          } else setError('Something went wrong. Please try again.');
-        },
-      },
-    );
+    const fail = (err: unknown) => {
+      if (err instanceof ApiError) {
+        const first = Object.entries(err.fieldErrors)[0];
+        setError(first ? `${first[0].replace(/^payload\.?/, '') || 'Value'}: ${first[1]}` : err.message);
+      } else setError('Something went wrong. Please try again.');
+    };
+    // One version per target, in turn; the first failure stops the rest and says why.
+    void (async () => {
+      try {
+        for (const scope of scopes) await save.mutateAsync({ effectiveFrom: from, payload, note: note.trim() || null, scope });
+        toast.success(`Saved, from ${formatDay(from)}${scopes.length > 1 ? ` for ${scopes.length}` : ''}`);
+        onDone();
+      } catch (err) {
+        fail(err);
+      }
+    })();
+  }
+
+  /** Who this would change, before saving: every target is checked and the results merged. */
+  async function showImpact() {
+    if (problem) return setError(problem);
+    setError(null);
+    try {
+      const all = await Promise.all(scopes.map((scope) => preview.mutateAsync({ effectiveFrom: from, payload, scope })));
+      const byUser = new Map(all.flatMap((r) => r.changed).map((c) => [c.userId, c]));
+      setImpact({ effectiveFrom: from, considered: all[0]?.considered ?? 0, changed: [...byUser.values()] });
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Could not check who this changes.');
+    }
   }
 
   return (
@@ -273,6 +296,28 @@ function PolicyEditor({ policy: p, onDone }: { policy: HrPolicyDto; onDone: () =
       {p.type === 'attendance' && <AttendanceEditor value={payload as AttendancePolicyDto} onChange={setPayload} />}
       {p.type === 'leaveYear' && <LeaveYearEditor value={payload as { startMonth: number }} onChange={setPayload} />}
       {p.type === 'incomeTax' && <IncomeTaxEditor value={payload as IncomeTaxPolicyDto} onChange={setPayload} />}
+
+      {impact && (
+        <div className="bg-muted rounded-md p-3 text-sm" aria-live="polite">
+          {impact.changed.length === 0 ? (
+            <p>This changes nobody: everyone it reaches already has this value from {formatDay(impact.effectiveFrom)}.</p>
+          ) : (
+            <>
+              <p className="font-medium">
+                Changes {impact.changed.length} of {impact.considered} people from {formatDay(impact.effectiveFrom)}:
+              </p>
+              <ul className="mt-1 max-h-40 space-y-0.5 overflow-y-auto text-xs">
+                {impact.changed.map((c) => (
+                  <li key={c.userId}>
+                    <span className="font-medium">{c.name}</span>
+                    {c.designation && <span className="text-muted-foreground"> ({c.designation})</span>}: {describePolicy(p.type, c.before)} → {describePolicy(p.type, c.after)}
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+        </div>
+      )}
 
       <div className="grid gap-3 sm:grid-cols-[12rem_1fr]">
         <div className="space-y-1.5">
@@ -301,6 +346,9 @@ function PolicyEditor({ policy: p, onDone }: { policy: HrPolicyDto; onDone: () =
         </p>
       )}
       <div className="flex gap-2">
+        <Button type="button" variant="outline" onClick={() => void showImpact()} disabled={preview.isPending || !from}>
+          {preview.isPending ? 'Checking…' : 'Who does this change?'}
+        </Button>
         <Button type="submit" disabled={save.isPending || !from}>
           {save.isPending ? 'Saving…' : 'Save'}
         </Button>

@@ -45,6 +45,7 @@ import {
   HrPolicyReader,
   ListHrAuditUseCase,
   ListHrPoliciesUseCase,
+  PolicyInsightUseCases,
   ResetHrPolicyUseCase,
   SaveHrPolicyUseCase,
 } from './application/usecases/hrSettings.usecases.js';
@@ -259,6 +260,7 @@ export function buildHrContainer(deps: HrDeps): HrContainer {
       }),
     buildHrSettingsRouter: () => {
       const router = buildHrSettingsRouter({
+        insight: new PolicyInsightUseCases(policies, staff, people, HR_POLICIES, clock, baselines),
         list: listPolicies,
         save: savePolicy,
         reset: new ResetHrPolicyUseCase(savePolicy, HR_POLICIES, clock, baselines),

@@ -3,6 +3,8 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type {
   EmployeeProfileDto,
+  HrPolicyExplainDto,
+  HrPolicyPreviewDto,
   HrPolicyDto,
   HrPolicyType,
   HrScopeDto,
@@ -31,6 +33,22 @@ export function useSaveHrPolicy(type: HrPolicyType) {
     onSuccess: invalidate,
   });
 }
+
+/** Who a rule would change, before saving it (nothing is stored). */
+export function usePreviewHrPolicy(type: HrPolicyType) {
+  return useMutation({
+    mutationFn: (body: { effectiveFrom: string; payload: unknown; scope: HrScopeDto }) =>
+      api<HrPolicyPreviewDto>(`/hr/policies/${encodeURIComponent(type)}/preview`, { method: 'POST', body }),
+  });
+}
+
+/** Which rule applies to one person, and why. */
+export const useExplainPolicy = (type: HrPolicyType, userId: string, enabled = true) =>
+  useQuery({
+    queryKey: ['hr', 'policies', 'explain', type, userId],
+    queryFn: ({ signal }) => api<HrPolicyExplainDto>(`/hr/policies/${encodeURIComponent(type)}/explain`, { query: { userId }, signal }),
+    enabled,
+  });
 
 export function useResetHrPolicy(type: HrPolicyType) {
   const invalidate = useInvalidatePolicies();

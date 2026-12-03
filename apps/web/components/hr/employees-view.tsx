@@ -51,11 +51,12 @@ import { EmployeeHrProfileSheet } from './employee-hr-profile-sheet';
 import { EmployeeSalarySheet } from './salary/employee-salary-sheet';
 import { LifecycleAlerts, LifecycleSheet } from './lifecycle/lifecycle';
 import { LoansSheet } from './payroll/loans';
+import { EmployeeRulesSheet } from './rules/employee-rules';
 
 const ALL = '__all__';
 
 type Dialog =
-  { kind: 'edit' | 'password' | 'deactivate' | 'target' | 'profile' | 'salary' | 'employment' | 'loans'; user: UserDto } | { kind: 'add' } | null;
+  { kind: 'edit' | 'password' | 'deactivate' | 'target' | 'profile' | 'salary' | 'employment' | 'loans' | 'rules'; user: UserDto } | { kind: 'add' } | null;
 
 export function EmployeesView() {
   const router = useRouter();
@@ -284,6 +285,7 @@ export function EmployeesView() {
           onClose={() => setEmployment(null)}
         />
       )}
+      {dialog?.kind === 'rules' && <EmployeeRulesSheet key={dialog.user.id} person={{ userId: dialog.user.id, name: dialog.user.name }} onClose={() => setDialog(null)} />}
       {dialog?.kind === 'loans' && (
         <LoansSheet key={dialog.user.id} person={{ userId: dialog.user.id, name: dialog.user.name }} canEdit={canEditSalary} onClose={() => setDialog(null)} />
       )}
@@ -318,7 +320,7 @@ function EmployeeRow({
   /** This month's target in rupees; null when none has been set. */
   target: number | null;
   onTarget: () => void;
-  onAction: (kind: 'edit' | 'password' | 'deactivate' | 'profile' | 'salary' | 'employment' | 'loans') => void;
+  onAction: (kind: 'edit' | 'password' | 'deactivate' | 'profile' | 'salary' | 'employment' | 'loans' | 'rules') => void;
   canSalary: boolean;
 }) {
   const update = useUpdateEmployee(u.id);
@@ -330,6 +332,7 @@ function EmployeeRow({
           { label: 'Edit', onClick: () => onAction('edit') },
           { label: 'HR profile', onClick: () => onAction('profile') },
           { label: 'Employment', onClick: () => onAction('employment') },
+          { label: 'Rules for them', onClick: () => onAction('rules') },
           { label: u.canLogin ? 'Password' : 'Create login', onClick: () => onAction('password') },
         ]
       : []),

@@ -19,6 +19,7 @@ import {
   EmployeeProfileUseCases,
   HrPolicyReader,
   ListHrPoliciesUseCase,
+  PolicyInsightUseCases,
   probationEndFrom,
   ResetHrPolicyUseCase,
   SaveHrPolicyUseCase,
@@ -240,5 +241,51 @@ describe('employee HR profile', () => {
     expect(probationEndFrom('2026-01-31', 1)).toBe('2026-02-28');
     expect(probationEndFrom('2026-03-01', 6)).toBe('2026-08-31');
     expect(probationEndFrom('2026-11-01', 3)).toBe('2027-01-31');
+  });
+});
+
+describe('which rule applies, and who a change would reach', () => {
+  const people: StaffRecord[] = [
+    { id: 'u1', name: 'Dev', role: 'DESIGNER', designation: 'Senior Designer', attendanceType: 'BIOMETRIC', fixedSalary: 0, employmentType: 'SALARIED', payBasis: null, dailyRate: 0, weeklyOff: null, active: true },
+    { id: 'u2', name: 'Sneha', role: 'DESIGNER', designation: 'Designer', attendanceType: 'BIOMETRIC', fixedSalary: 0, employmentType: 'SALARIED', payBasis: null, dailyRate: 0, weeklyOff: null, active: true },
+    { id: 'u3', name: 'Gone', role: 'DESIGNER', designation: 'Designer', attendanceType: 'BIOMETRIC', fixedSalary: 0, employmentType: 'SALARIED', payBasis: null, dailyRate: 0, weeklyOff: null, active: false },
+  ];
+  function insight() {
+    const t = setup();
+    const ui = new PolicyInsightUseCases(t.repo, { all: async () => people }, { names: async (ids) => new Map(ids.map((i) => [i, `N-${i}`])) }, HR_POLICIES, clock('2026-12-01'));
+    return { ...t, ui };
+  }
+  const probation = (months: number) => ({ months, noticeDaysOnProbation: 15, noticeDaysConfirmed: 30 });
+
+  it('explains a person: their own rule beats their designation beats the company', async () => {
+    const { save, ui } = insight();
+    await save.execute('a', 'probation', { effectiveFrom: '2026-01-01', payload: probation(3), scope: ORG, note: null });
+    await save.execute('a', 'probation', { effectiveFrom: '2026-01-01', payload: probation(2), scope: { level: 'DESIGNATION', ref: 'Senior Designer' }, note: 'Seniors confirm faster' });
+    let e = await ui.explain('probation', 'u1');
+    expect(e).toMatchObject({ value: probation(2), isDefault: false, source: { scope: { level: 'DESIGNATION', ref: 'Senior Designer' }, note: 'Seniors confirm faster', changedByName: 'N-a' } });
+    expect(e.chain.map((c) => [c.level, c.won])).toEqual([['EMPLOYEE', false], ['DESIGNATION', true], ['ROLE', false], ['EMPLOYMENT_TYPE', false], ['ORG', false]]);
+    await save.execute('a', 'probation', { effectiveFrom: '2026-05-01', payload: probation(1), scope: { level: 'EMPLOYEE', ref: 'u1' }, note: null });
+    e = await ui.explain('probation', 'u1', '2026-06-01');
+    expect(e.value).toEqual(probation(1));
+    expect((await ui.explain('probation', 'u2')).value).toEqual(probation(3)); // company rule
+    await expect(ui.explain('probation', 'nobody-000000000000000000')).rejects.toThrow('No such staff');
+  });
+
+  it('previews who a rule would change, active staff only, without saving', async () => {
+    const { save, repo, ui } = insight();
+    await save.execute('a', 'probation', { effectiveFrom: '2026-01-01', payload: probation(3), scope: ORG, note: null });
+    const p = await ui.preview('probation', { effectiveFrom: '2026-12-01', payload: probation(6), scope: { level: 'DESIGNATION', ref: 'Designer' } });
+    expect(p.considered).toBe(2);
+    expect(p.changed).toEqual([{ userId: 'u2', name: 'Sneha', designation: 'Designer', before: probation(3), after: probation(6) }]);
+    expect((await repo.list('probation')).length).toBe(1); // nothing stored
+    const same = await ui.preview('probation', { effectiveFrom: '2026-12-01', payload: probation(3), scope: { level: 'DESIGNATION', ref: 'Designer' } });
+    expect(same.changed).toEqual([]);
+  });
+
+  it('company-only settings refuse rules for a person or designation', async () => {
+    const { save, ui } = insight();
+    const body = { effectiveFrom: '2026-12-01', payload: HR_POLICIES['leaveYear'].default, scope: { level: 'DESIGNATION' as const, ref: 'Designer' }, note: null };
+    await expect(save.execute('a', 'leaveYear', body)).rejects.toThrow('applies to the whole company');
+    await expect(ui.preview('leaveYear', body)).rejects.toThrow('whole company');
   });
 });

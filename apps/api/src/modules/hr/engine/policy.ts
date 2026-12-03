@@ -81,6 +81,26 @@ export function resolvePolicy<P>(
   return { payload: fallback, version: null };
 }
 
+export interface Explained<P> extends Resolved<P> {
+  /** Every scope looked at, most specific first, and whether it had a version in force. */
+  chain: Array<{ level: ScopeLevel; ref: string | null; effectiveFrom: string | null; won: boolean }>;
+}
+
+/** Like `resolvePolicy`, but also says which scopes were looked at and which one decided. */
+export function explainPolicy<P>(versions: readonly PolicyVersion<P>[], fallback: P, date: string, who: PolicySubject = {}): Explained<P> {
+  const chain: Explained<P>['chain'] = [];
+  let found: PolicyVersion<P> | null = null;
+  for (const level of SCOPE_PRECEDENCE) {
+    const ref = refFor(level, who);
+    if (ref === undefined) continue; // this person has nothing at that level (e.g. no designation)
+    const v = versionOn(versions, date, level, ref);
+    const won = !!v && !found;
+    if (won) found = v;
+    chain.push({ level, ref, effectiveFrom: v?.effectiveFrom ?? null, won });
+  }
+  return { payload: found ? found.payload : fallback, version: found, chain };
+}
+
 /** Structural equality for JSON-like payloads ("Changed from default"). Key order does not matter. */
 export function samePayload(a: unknown, b: unknown): boolean {
   if (a === b) return true;

@@ -144,6 +144,8 @@ export type HrScopeDto = z.infer<typeof hrScopeSchema>;
 
 export const hrPolicyVersionSchema = z.object({
   scope: hrScopeSchema,
+  /** What `scope.ref` is called: a person's name for EMPLOYEE, else the ref itself. */
+  refName: z.string().nullable(),
   effectiveFrom: ymd,
   payload: z.unknown(),
   note: z.string().nullable(),
@@ -167,8 +169,40 @@ export const hrPolicySchema = z.object({
   currentVersion: hrPolicyVersionSchema.nullable(),
   /** Every version, newest date first. */
   versions: z.array(hrPolicyVersionSchema),
+  /** Who a version may be aimed at. Just ORG = company-wide only. */
+  scopes: z.array(hrScopeLevelSchema),
 });
 export type HrPolicyDto = z.infer<typeof hrPolicySchema>;
+
+export const hrPolicyExplainQuerySchema = z.object({
+  userId: z.string().regex(/^[a-f0-9]{24}$/),
+  date: ymd.optional(),
+});
+
+/** Which rule applies to one person on a date, and why. */
+export const hrPolicyExplainSchema = z.object({
+  type: hrPolicyTypeSchema,
+  userId: z.string(),
+  name: z.string(),
+  designation: z.string().nullable(),
+  date: ymd,
+  value: z.unknown(),
+  /** No version in force at any scope: the company default applies. */
+  isDefault: z.boolean(),
+  source: z.object({ scope: hrScopeSchema, effectiveFrom: ymd, note: z.string().nullable(), changedByName: z.string().nullable() }).nullable(),
+  /** Every scope looked at, most specific first. */
+  chain: z.array(z.object({ level: hrScopeLevelSchema, ref: z.string().nullable(), effectiveFrom: ymd.nullable(), won: z.boolean() })),
+});
+export type HrPolicyExplainDto = z.infer<typeof hrPolicyExplainSchema>;
+
+export const hrPolicyPreviewSchema = z.object({
+  effectiveFrom: ymd,
+  /** People the rule could reach (active staff). */
+  considered: z.number().int(),
+  /** The ones whose value would change, with what they have now and what they would have. */
+  changed: z.array(z.object({ userId: z.string(), name: z.string(), designation: z.string().nullable(), before: z.unknown(), after: z.unknown() })),
+});
+export type HrPolicyPreviewDto = z.infer<typeof hrPolicyPreviewSchema>;
 
 export const hrPolicyParamsSchema = z.object({ type: hrPolicyTypeSchema });
 

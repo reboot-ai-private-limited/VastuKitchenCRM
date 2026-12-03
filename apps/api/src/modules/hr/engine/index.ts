@@ -14,6 +14,8 @@ export {
 } from './packs/in/statutory.js';
 export {
   resolvePolicy,
+  explainPolicy,
+  type Explained,
   versionOn,
   samePayload,
   SCOPE_PRECEDENCE,

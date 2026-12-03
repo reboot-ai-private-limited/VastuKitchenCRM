@@ -135,3 +135,12 @@ describe('untrusted attachment safety', () => {
     expect(toSafeBlob(new Blob(['x'], { type: 'audio/ogg; codecs=opus' })).type).toBe('audio/ogg');
   });
 });
+
+describe('preview when the provider gives no body text', () => {
+  it('lists the filled values instead of only the template name', () => {
+    expect(renderTemplatePreview({ ...greeting, bodyText: null }, { 'body.1': 'Anita', 'body.2': 'SR-1' })).toBe(
+      'greeting: Anita · SR-1',
+    );
+    expect(renderTemplatePreview({ ...greeting, bodyText: null }, {})).toBe('Template: greeting');
+  });
+});

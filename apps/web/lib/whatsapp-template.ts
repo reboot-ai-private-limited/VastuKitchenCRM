@@ -2,10 +2,18 @@ import type { WhatsappTemplateDto } from '@vastu/contracts';
 
 /** Fills `{{1}}` / `{{first_name}}` in the template body with what staff typed, for the preview. */
 export function renderTemplatePreview(
-  template: Pick<WhatsappTemplateDto, 'bodyText' | 'name'>,
+  template: Pick<WhatsappTemplateDto, 'bodyText' | 'name'> &
+    Partial<Pick<WhatsappTemplateDto, 'variables'>>,
   values: Record<string, string>,
 ): string {
-  if (!template.bodyText) return `Template: ${template.name}`;
+  // WA AGENT does not return a template's wording, so show the values that were filled in.
+  if (!template.bodyText) {
+    const filled = (template.variables ?? [])
+      .filter((v) => v.component === 'body')
+      .map((v) => values[v.id]?.trim())
+      .filter(Boolean);
+    return filled.length > 0 ? `${template.name}: ${filled.join(' · ')}` : `Template: ${template.name}`;
+  }
   return template.bodyText.replace(/\{\{\s*(\w+)\s*\}\}/g, (whole, token: string) => {
     const v = values[`body.${token}`]?.trim();
     return v ? v : whole;

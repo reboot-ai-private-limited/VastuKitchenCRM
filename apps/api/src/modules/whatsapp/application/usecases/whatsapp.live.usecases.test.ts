@@ -107,6 +107,14 @@ describe('templates', () => {
     );
   });
 
+  it('without provider body text, the bubble text lists the filled values', () => {
+    const noBody = { ...GREETING, bodyText: null };
+    expect(renderTemplateText(noBody, { 'body.1': 'Anita', 'body.2': 'SR-1' })).toBe(
+      'greeting: Anita · SR-1',
+    );
+    expect(renderTemplateText(noBody, {})).toBe('Template: greeting');
+  });
+
   it('starts a conversation for an admin with any unknown number and stores a template message', async () => {
     const { start, messenger, repo, events } = setup();
     const out = await start.execute(ADMIN, {

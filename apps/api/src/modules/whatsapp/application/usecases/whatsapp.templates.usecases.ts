@@ -33,7 +33,14 @@ export function toTemplateDto(t: WaAgentTemplate): WhatsappTemplateDto {
 
 /** Fills `{{1}}` / `{{first_name}}` in the template body, for the chat bubble only. */
 export function renderTemplateText(t: WaAgentTemplate, variables: Record<string, string>): string {
-  if (!t.bodyText) return `Template: ${t.name}`;
+  // WA AGENT does not return a template's wording, so show the values that were filled in.
+  if (!t.bodyText) {
+    const filled = t.variables
+      .filter((v) => v.component === 'body')
+      .map((v) => variables[v.id]?.trim())
+      .filter(Boolean);
+    return filled.length > 0 ? `${t.name}: ${filled.join(' · ')}` : `Template: ${t.name}`;
+  }
   return t.bodyText.replace(/\{\{\s*([\w]+)\s*\}\}/g, (whole, token: string) => {
     return variables[`body.${token}`] ?? whole;
   });

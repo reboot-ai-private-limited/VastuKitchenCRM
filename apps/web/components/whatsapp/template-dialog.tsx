@@ -230,6 +230,12 @@ export function TemplateDialog({
                 <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">
                   {renderTemplatePreview(template, values)}
                 </p>
+                {!template.bodyText && (
+                  <p className="text-muted-foreground mt-2 text-xs">
+                    WhatsApp sends the approved wording of this template; its text is not shown
+                    here. Your values are filled into its numbered fields in order.
+                  </p>
+                )}
               </div>
             </>
           )}

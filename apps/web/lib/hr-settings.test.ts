@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { describePolicy, nextSlab, offRuleText, parseOffRule, ptSlabProblem } from './hr-settings';
+import { describePolicy, nextSlab, offRuleText, parseOffRule, ptSlabProblem, SETTINGS_ITEMS, settingsSection } from './hr-settings';
 
 const slabs = [
   { from: 10000, to: 14999, amount: 110 },
@@ -73,5 +73,18 @@ describe('overtime summary', () => {
     expect(describePolicy('overtime', { ...base, mode: 'OFF' })).toBe('Overtime is not paid');
     expect(describePolicy('overtime', base)).toBe('Paid after 8h a day: 1.5× working days, 2× weekly off, 2× holidays · gross ÷ working days ÷ 8h');
     expect(describePolicy('overtime', { ...base, rateBase: 'FIXED', fixedPerHour: 90 })).toContain('₹90 an hour');
+  });
+});
+
+describe('settings sections', () => {
+  it('opens the named section, or the first', () => {
+    expect(settingsSection('overtime')).toBe('overtime');
+    expect(settingsSection('nope')).toBe('salary');
+    expect(settingsSection(null)).toBe('salary');
+  });
+  it('every policy has exactly one section', () => {
+    const types = SETTINGS_ITEMS.flatMap((i) => (i.policy ? [i.policy] : []));
+    expect(new Set(types).size).toBe(types.length);
+    expect(types.sort()).toEqual(['attendance', 'incomeTax', 'leaveEntitlement', 'leaveYear', 'overtime', 'payCycle', 'probation', 'statutory.in', 'weeklyOff']);
   });
 });

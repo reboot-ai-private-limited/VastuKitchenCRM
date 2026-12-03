@@ -1,16 +1,23 @@
 'use client';
 
-import { Plus, Trash2, Users } from 'lucide-react';
+import { ChevronRight, Plus, Trash2, Users } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { toast } from 'sonner';
 import { STAFF_ROLES, EMPLOYMENT_TYPES, type HrPolicyDto, type HrScopeDto } from '@vastu/contracts';
 import { ConfirmButton } from '@/components/common/confirm-button';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { ApiError } from '@/lib/api/client';
 import { useDesignationList, useEmployees } from '@/lib/api/hr';
 import { useDeleteHrPolicyVersion } from '@/lib/api/hr-settings';
@@ -18,14 +25,23 @@ import { formatDay } from '@/lib/format';
 import { DEFAULT_EMPLOYEE_FILTERS, ROLE_LABEL } from '@/lib/hr';
 import { describePolicy } from '@/lib/hr-settings';
 
-const KIND_LABEL = { DESIGNATION: 'Designation', EMPLOYEE: 'One person', ROLE: 'Role', EMPLOYMENT_TYPE: 'Employment type' } as const;
+const KIND_LABEL = {
+  DESIGNATION: 'Designation',
+  EMPLOYEE: 'One person',
+  ROLE: 'Role',
+  EMPLOYMENT_TYPE: 'Employment type',
+} as const;
 type Kind = keyof typeof KIND_LABEL;
 
 /** "Senior Designer", "Ravi Sharma", "Sales", "Contractual" — what a scope is called to a person. */
-export function scopeName(s: { level: HrScopeDto['level']; ref: string | null }, refName: string | null): string {
+export function scopeName(
+  s: { level: HrScopeDto['level']; ref: string | null },
+  refName: string | null,
+): string {
   if (s.level === 'ORG') return 'Everyone';
   if (s.level === 'ROLE') return ROLE_LABEL[s.ref as keyof typeof ROLE_LABEL] ?? s.ref ?? '';
-  if (s.level === 'EMPLOYMENT_TYPE') return s.ref === 'CONTRACTUAL' ? 'Contractual staff' : 'Salaried staff';
+  if (s.level === 'EMPLOYMENT_TYPE')
+    return s.ref === 'CONTRACTUAL' ? 'Contractual staff' : 'Salaried staff';
   return refName ?? s.ref ?? '';
 }
 
@@ -45,94 +61,141 @@ export function ScopedRules({
   const remove = useDeleteHrPolicyVersion(p.type);
   const [step, setStep] = useState<'idle' | 'pick' | 'edit'>('idle');
   const [targets, setTargets] = useState<HrScopeDto[]>([]);
-  const scoped = p.versions.filter((v) => v.scope.level !== 'ORG').sort((a, b) => a.scope.level.localeCompare(b.scope.level) || (a.refName ?? '').localeCompare(b.refName ?? '') || b.effectiveFrom.localeCompare(a.effectiveFrom));
-  const fail = (e: unknown) => toast.error(e instanceof ApiError ? e.message : 'Something went wrong. Please try again.');
+  const scoped = p.versions
+    .filter((v) => v.scope.level !== 'ORG')
+    .sort(
+      (a, b) =>
+        a.scope.level.localeCompare(b.scope.level) ||
+        (a.refName ?? '').localeCompare(b.refName ?? '') ||
+        b.effectiveFrom.localeCompare(a.effectiveFrom),
+    );
+  const fail = (e: unknown) =>
+    toast.error(e instanceof ApiError ? e.message : 'Something went wrong. Please try again.');
 
   return (
-    <div className="space-y-2 border-t px-4 py-3">
-      <h3 className="flex items-center gap-1.5 text-sm font-semibold">
-        <Users className="size-4" aria-hidden /> Rules for specific people
-      </h3>
-      {scoped.length === 0 && step === 'idle' && (
-        <p className="text-muted-foreground text-xs">
-          None. Everyone follows the company rule above. Add a rule for a designation, a role, an employment type or one person; the most specific one wins.
-        </p>
-      )}
-      {scoped.length > 0 && (
-        <ul className="divide-y rounded-lg border text-sm">
-          {scoped.map((v) => (
-            <li key={`${v.scope.level}:${v.scope.ref}:${v.effectiveFrom}`} className="flex items-start gap-2 px-3 py-2">
-              <div className="min-w-0 flex-1">
-                <p>
-                  <Badge variant="outline" className="mr-1.5">
-                    {KIND_LABEL[v.scope.level as Kind] ?? v.scope.level}
-                  </Badge>
-                  <span className="font-medium">{scopeName(v.scope, v.refName)}</span> · from {formatDay(v.effectiveFrom)}
-                </p>
-                <p className="text-muted-foreground text-xs">
-                  {describePolicy(p.type, v.payload)}
-                  {v.note && ` · ${v.note}`}
-                  {v.changedByName && ` · by ${v.changedByName}`}
-                </p>
-              </div>
-              {canEdit && (
-                <ConfirmButton
-                  title={`Remove this rule for ${scopeName(v.scope, v.refName)}?`}
-                  description="They follow the next rule down instead (their designation, role, or the company)."
-                  onConfirm={() => remove.mutate({ effectiveFrom: v.effectiveFrom, scope: v.scope }, { onSuccess: () => toast.success('Rule removed'), onError: fail })}
-                >
-                  <Button variant="ghost" size="icon" aria-label={`Remove the rule for ${scopeName(v.scope, v.refName)}`}>
-                    <Trash2 />
-                  </Button>
-                </ConfirmButton>
-              )}
-            </li>
-          ))}
-        </ul>
-      )}
-      {canEdit && step === 'idle' && (
-        <Button variant="outline" size="sm" onClick={() => setStep('pick')}>
-          <Plus /> Add a rule for…
-        </Button>
-      )}
-      {step === 'pick' && (
-        <TargetPicker
-          levels={p.scopes}
-          onCancel={() => setStep('idle')}
-          onPick={(t) => {
-            setTargets(t);
-            setStep('edit');
-          }}
+    <Collapsible defaultOpen={scoped.length > 0} className="bg-card rounded-xl border">
+      <CollapsibleTrigger className="group flex w-full items-center gap-2 px-4 py-3 text-left">
+        <Users className="text-muted-foreground size-4" aria-hidden />
+        <span className="text-sm font-semibold">Different for some people</span>
+        <Badge variant="secondary">{scoped.length === 0 ? 'None' : scoped.length}</Badge>
+        <ChevronRight
+          className="text-muted-foreground ml-auto size-4 transition-transform group-data-[state=open]:rotate-90"
+          aria-hidden
         />
-      )}
-      {step === 'edit' && (
-        <div className="space-y-3 rounded-lg border p-3">
-          <p className="text-sm font-medium">
-            For {targets.length === 1 ? scopeNameOf(targets[0]!) : `${targets.length} ${KIND_LABEL[targets[0]!.level as Kind].toLowerCase()}s`}
+      </CollapsibleTrigger>
+      <CollapsibleContent className="space-y-2 border-t px-4 py-3">
+        {scoped.length === 0 && step === 'idle' && (
+          <p className="text-muted-foreground text-xs">
+            Everyone follows the company rule. Add one for a designation, a role, an employment type
+            or one person; the most specific wins.
           </p>
-          {renderEditor(targets, () => {
-            setStep('idle');
-            setTargets([]);
-          })}
-        </div>
-      )}
-    </div>
+        )}
+        {scoped.length > 0 && (
+          <ul className="divide-y rounded-lg border text-sm">
+            {scoped.map((v) => (
+              <li
+                key={`${v.scope.level}:${v.scope.ref}:${v.effectiveFrom}`}
+                className="flex items-start gap-2 px-3 py-2"
+              >
+                <div className="min-w-0 flex-1">
+                  <p>
+                    <Badge variant="outline" className="mr-1.5">
+                      {KIND_LABEL[v.scope.level as Kind] ?? v.scope.level}
+                    </Badge>
+                    <span className="font-medium">{scopeName(v.scope, v.refName)}</span> · from{' '}
+                    {formatDay(v.effectiveFrom)}
+                  </p>
+                  <p className="text-muted-foreground text-xs">
+                    {describePolicy(p.type, v.payload)}
+                    {v.note && ` · ${v.note}`}
+                    {v.changedByName && ` · by ${v.changedByName}`}
+                  </p>
+                </div>
+                {canEdit && (
+                  <ConfirmButton
+                    title={`Remove this rule for ${scopeName(v.scope, v.refName)}?`}
+                    description="They follow the next rule down instead (their designation, role, or the company)."
+                    onConfirm={() =>
+                      remove.mutate(
+                        { effectiveFrom: v.effectiveFrom, scope: v.scope },
+                        { onSuccess: () => toast.success('Rule removed'), onError: fail },
+                      )
+                    }
+                  >
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      aria-label={`Remove the rule for ${scopeName(v.scope, v.refName)}`}
+                    >
+                      <Trash2 />
+                    </Button>
+                  </ConfirmButton>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+        {canEdit && step === 'idle' && (
+          <Button variant="outline" size="sm" onClick={() => setStep('pick')}>
+            <Plus /> Add a rule for…
+          </Button>
+        )}
+        {step === 'pick' && (
+          <TargetPicker
+            levels={p.scopes}
+            onCancel={() => setStep('idle')}
+            onPick={(t) => {
+              setTargets(t);
+              setStep('edit');
+            }}
+          />
+        )}
+        {step === 'edit' && (
+          <div className="space-y-3 rounded-lg border p-3">
+            <p className="text-sm font-medium">
+              For{' '}
+              {targets.length === 1
+                ? scopeNameOf(targets[0]!)
+                : `${targets.length} ${KIND_LABEL[targets[0]!.level as Kind].toLowerCase()}s`}
+            </p>
+            {renderEditor(targets, () => {
+              setStep('idle');
+              setTargets([]);
+            })}
+          </div>
+        )}
+      </CollapsibleContent>
+    </Collapsible>
   );
 }
 
 // A picked target keeps its readable name in `ref` for designations, roles and types; people are
 // picked by id and named from the picker, so the label travels alongside in a small cache.
 const pickedNames = new Map<string, string>();
-const scopeNameOf = (s: HrScopeDto): string => scopeName(s, s.ref ? (pickedNames.get(s.ref) ?? null) : null);
+const scopeNameOf = (s: HrScopeDto): string =>
+  scopeName(s, s.ref ? (pickedNames.get(s.ref) ?? null) : null);
 
-function TargetPicker({ levels, onPick, onCancel }: { levels: HrScopeDto['level'][]; onPick: (t: HrScopeDto[]) => void; onCancel: () => void }) {
-  const kinds = (['DESIGNATION', 'EMPLOYEE', 'ROLE', 'EMPLOYMENT_TYPE'] as Kind[]).filter((k) => levels.includes(k));
+function TargetPicker({
+  levels,
+  onPick,
+  onCancel,
+}: {
+  levels: HrScopeDto['level'][];
+  onPick: (t: HrScopeDto[]) => void;
+  onCancel: () => void;
+}) {
+  const kinds = (['DESIGNATION', 'EMPLOYEE', 'ROLE', 'EMPLOYMENT_TYPE'] as Kind[]).filter((k) =>
+    levels.includes(k),
+  );
   const [kind, setKind] = useState<Kind>(kinds[0] ?? 'DESIGNATION');
   const [chosen, setChosen] = useState<string[]>([]);
   const [search, setSearch] = useState('');
   const designations = useDesignationList(false, kind === 'DESIGNATION');
   const people = useEmployees({ ...DEFAULT_EMPLOYEE_FILTERS, search, active: true });
-  const toggle = (ref: string) => setChosen((c) => (c.includes(ref) ? c.filter((x) => x !== ref) : kind === 'DESIGNATION' ? [...c, ref] : [ref]));
+  const toggle = (ref: string) =>
+    setChosen((c) =>
+      c.includes(ref) ? c.filter((x) => x !== ref) : kind === 'DESIGNATION' ? [...c, ref] : [ref],
+    );
 
   return (
     <div className="space-y-3 rounded-lg border p-3">
@@ -162,20 +225,28 @@ function TargetPicker({ levels, onPick, onCancel }: { levels: HrScopeDto['level'
 
       {kind === 'DESIGNATION' && (
         <fieldset className="grid max-h-48 gap-1.5 overflow-y-auto sm:grid-cols-2">
-          <legend className="text-muted-foreground mb-1 text-xs">Pick one or more; each gets the same rule</legend>
+          <legend className="text-muted-foreground mb-1 text-xs">
+            Pick one or more; each gets the same rule
+          </legend>
           {(designations.data ?? []).map((d) => (
             <label key={d.id} className="flex items-center gap-2 text-sm">
-              <Checkbox checked={chosen.includes(d.name)} onCheckedChange={() => toggle(d.name)} /> {d.name}
+              <Checkbox checked={chosen.includes(d.name)} onCheckedChange={() => toggle(d.name)} />{' '}
+              {d.name}
             </label>
           ))}
-          {designations.data?.length === 0 && <p className="text-muted-foreground text-xs">No designations yet. Add them under Employees → Designations.</p>}
+          {designations.data?.length === 0 && (
+            <p className="text-muted-foreground text-xs">
+              No designations yet. Add them under Employees → Designations.
+            </p>
+          )}
         </fieldset>
       )}
       {kind === 'ROLE' && (
         <fieldset className="grid gap-1.5 sm:grid-cols-3">
           {STAFF_ROLES.map((r) => (
             <label key={r} className="flex items-center gap-2 text-sm">
-              <Checkbox checked={chosen.includes(r)} onCheckedChange={() => toggle(r)} /> {ROLE_LABEL[r]}
+              <Checkbox checked={chosen.includes(r)} onCheckedChange={() => toggle(r)} />{' '}
+              {ROLE_LABEL[r]}
             </label>
           ))}
         </fieldset>
@@ -184,14 +255,20 @@ function TargetPicker({ levels, onPick, onCancel }: { levels: HrScopeDto['level'
         <fieldset className="grid gap-1.5 sm:grid-cols-2">
           {EMPLOYMENT_TYPES.map((t) => (
             <label key={t} className="flex items-center gap-2 text-sm">
-              <Checkbox checked={chosen.includes(t)} onCheckedChange={() => toggle(t)} /> {t === 'CONTRACTUAL' ? 'Contractual staff' : 'Salaried staff'}
+              <Checkbox checked={chosen.includes(t)} onCheckedChange={() => toggle(t)} />{' '}
+              {t === 'CONTRACTUAL' ? 'Contractual staff' : 'Salaried staff'}
             </label>
           ))}
         </fieldset>
       )}
       {kind === 'EMPLOYEE' && (
         <div className="space-y-2">
-          <Input aria-label="Find a person" placeholder="Search by name or phone" value={search} onChange={(e) => setSearch(e.target.value)} />
+          <Input
+            aria-label="Find a person"
+            placeholder="Search by name or phone"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
           <ul className="max-h-48 divide-y overflow-y-auto rounded-md border text-sm">
             {(people.data?.items ?? []).map((u) => (
               <li key={u.id}>
@@ -204,7 +281,9 @@ function TargetPicker({ levels, onPick, onCancel }: { levels: HrScopeDto['level'
                   }}
                 >
                   <span>{u.name}</span>
-                  <span className="text-muted-foreground text-xs">{u.designation ?? ROLE_LABEL[u.role]}</span>
+                  <span className="text-muted-foreground text-xs">
+                    {u.designation ?? ROLE_LABEL[u.role]}
+                  </span>
                 </button>
               </li>
             ))}
@@ -213,7 +292,11 @@ function TargetPicker({ levels, onPick, onCancel }: { levels: HrScopeDto['level'
       )}
 
       <div className="flex gap-2">
-        <Button size="sm" disabled={chosen.length === 0} onClick={() => onPick(chosen.map((ref) => ({ level: kind, ref })))}>
+        <Button
+          size="sm"
+          disabled={chosen.length === 0}
+          onClick={() => onPick(chosen.map((ref) => ({ level: kind, ref })))}
+        >
           Continue
         </Button>
         <Button size="sm" variant="ghost" onClick={onCancel}>

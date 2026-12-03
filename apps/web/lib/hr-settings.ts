@@ -1,4 +1,5 @@
 import type {
+  HrPolicyType,
   AttendancePolicyDto,
   OvertimePolicyDto,
   WeeklyOffPolicyDto,
@@ -31,7 +32,10 @@ const ordinal = (n: number): string => {
 export function describePtSlabs(slabs: IndiaStatutoryDto['pt'][string]['slabs']): string {
   if (slabs.length === 0) return 'none';
   return slabs
-    .map((s) => `${formatINR(s.from)}${s.to === null ? ' and above' : `–${formatINR(s.to)}`}: ${formatINR(s.amount)}`)
+    .map(
+      (s) =>
+        `${formatINR(s.from)}${s.to === null ? ' and above' : `–${formatINR(s.to)}`}: ${formatINR(s.amount)}`,
+    )
     .join(' · ');
 }
 
@@ -56,7 +60,13 @@ export function describePolicy(type: HrPolicyDto['type'], payload: unknown): str
       return `A day's pay: ${PRORATION_LABEL[p.prorationBasis].toLowerCase()} · paid on the ${ordinal(p.payDay)}`;
     }
     case 'incomeTax': {
-      const p = payload as { enabled: boolean; slabs: Array<{ from: number; rate: number }>; standardDeduction: number; rebateLimit: number; cess: number };
+      const p = payload as {
+        enabled: boolean;
+        slabs: Array<{ from: number; rate: number }>;
+        standardDeduction: number;
+        rebateLimit: number;
+        cess: number;
+      };
       if (!p.enabled) return 'Off: no TDS taken';
       const top = p.slabs.at(-1);
       return `New regime · standard deduction ${formatINR(p.standardDeduction)} · nothing on taxable income up to ${formatINR(p.rebateLimit)} · ${p.slabs.length} slabs up to ${top ? `${+(top.rate * 100).toFixed(2)}%` : '—'} · ${+(p.cess * 100).toFixed(2)}% cess`;
@@ -65,17 +75,36 @@ export function describePolicy(type: HrPolicyDto['type'], payload: unknown): str
       const p = payload as OvertimePolicyDto;
       if (p.mode === 'OFF') return 'Overtime is not paid';
       const x = (n: number) => `${+n.toFixed(2)}×`;
-      const base = p.rateBase === 'FIXED' ? `${formatINR(p.fixedPerHour)} an hour` : `${p.rateBase === 'WAGES' ? 'Basic + DA' : 'gross'} ÷ ${p.divisorDays === 'WORKING' ? 'working days' : p.divisorDays} ÷ ${+(p.standardMinutes / 60).toFixed(2)}h`;
+      const base =
+        p.rateBase === 'FIXED'
+          ? `${formatINR(p.fixedPerHour)} an hour`
+          : `${p.rateBase === 'WAGES' ? 'Basic + DA' : 'gross'} ÷ ${p.divisorDays === 'WORKING' ? 'working days' : p.divisorDays} ÷ ${+(p.standardMinutes / 60).toFixed(2)}h`;
       return `Paid after ${+(p.standardMinutes / 60).toFixed(2)}h a day: ${x(p.multipliers.WORKING_DAY)} working days, ${x(p.multipliers.WEEKLY_OFF)} weekly off, ${x(p.multipliers.HOLIDAY)} holidays · ${base}`;
     }
     case 'leaveEntitlement': {
-      const p = payload as { overrides: Array<{ typeCode: string; eligible?: boolean; accrualDays?: number; carryForwardMax?: number | null; tenureBonus?: unknown[] }> };
+      const p = payload as {
+        overrides: Array<{
+          typeCode: string;
+          eligible?: boolean;
+          accrualDays?: number;
+          carryForwardMax?: number | null;
+          tenureBonus?: unknown[];
+        }>;
+      };
       if (p.overrides.length === 0) return 'Same as each leave type';
       return p.overrides
         .map((o) =>
           o.eligible === false
             ? `${o.typeCode} not for them`
-            : [`${o.typeCode}${o.accrualDays !== undefined ? ` ${o.accrualDays} days` : ''}`, o.carryForwardMax === null ? 'all carries over' : o.carryForwardMax !== undefined ? `carry ${o.carryForwardMax}` : null, o.tenureBonus?.length ? 'tenure bonus' : null]
+            : [
+                `${o.typeCode}${o.accrualDays !== undefined ? ` ${o.accrualDays} days` : ''}`,
+                o.carryForwardMax === null
+                  ? 'all carries over'
+                  : o.carryForwardMax !== undefined
+                    ? `carry ${o.carryForwardMax}`
+                    : null,
+                o.tenureBonus?.length ? 'tenure bonus' : null,
+              ]
                 .filter(Boolean)
                 .join(', '),
         )
@@ -83,7 +112,10 @@ export function describePolicy(type: HrPolicyDto['type'], payload: unknown): str
     }
     case 'leaveYear': {
       const m = (payload as { startMonth: number }).startMonth;
-      const name = (n: number) => new Intl.DateTimeFormat('en-GB', { month: 'long', timeZone: 'UTC' }).format(new Date(Date.UTC(2000, n - 1, 1)));
+      const name = (n: number) =>
+        new Intl.DateTimeFormat('en-GB', { month: 'long', timeZone: 'UTC' }).format(
+          new Date(Date.UTC(2000, n - 1, 1)),
+        );
       return `${name(m)} to ${name(m === 1 ? 12 : m - 1)}`;
     }
     case 'weeklyOff':
@@ -94,7 +126,10 @@ export function describePolicy(type: HrPolicyDto['type'], payload: unknown): str
         p.fullDayHours > 0
           ? `full day at ${p.fullDayHours}h${p.halfDayHours > 0 ? `, half day at ${p.halfDayHours}h` : ''}`
           : 'any check-in is a full day';
-      const late = p.lateMarksPerHalfDay > 0 ? `every ${p.lateMarksPerHalfDay} late marks cost a half day` : 'late marks cost nothing';
+      const late =
+        p.lateMarksPerHalfDay > 0
+          ? `every ${p.lateMarksPerHalfDay} late marks cost a half day`
+          : 'late marks cost nothing';
       return `${day} · late after ${p.shiftStart} + ${p.graceMinutes} min, ${late} · no check-out counts as a ${p.missingCheckout === 'HALF' ? 'half' : 'full'} day`;
     }
   }
@@ -110,10 +145,16 @@ export type WeeklyOffPick = Partial<Record<WeekdayCode, number[]>>;
 /** `SUN; SAT:1,3` → { SUN: [], SAT: [1, 3] }. Unknown parts are ignored. */
 export function parseOffRule(rule: string): WeeklyOffPick {
   const out: WeeklyOffPick = {};
-  for (const part of rule.split(';').map((p) => p.trim()).filter(Boolean)) {
+  for (const part of rule
+    .split(';')
+    .map((p) => p.trim())
+    .filter(Boolean)) {
     const [day, nth] = part.toUpperCase().split(':');
     if (!WEEKDAY_CODES.includes(day as WeekdayCode)) continue;
-    const weeks = (nth ?? '').split(',').map((n) => Number(n.trim())).filter((n) => n >= 1 && n <= 5);
+    const weeks = (nth ?? '')
+      .split(',')
+      .map((n) => Number(n.trim()))
+      .filter((n) => n >= 1 && n <= 5);
     out[day as WeekdayCode] = [...new Set(weeks)].sort();
   }
   return out;
@@ -127,11 +168,15 @@ export function offRuleText(pick: WeeklyOffPick): string {
 }
 
 export const scopeLabel = (v: HrPolicyVersionDto): string =>
-  v.scope.level === 'ORG' ? 'Everyone' : `${v.scope.level.toLowerCase().replace('_', ' ')}: ${v.scope.ref}`;
+  v.scope.level === 'ORG'
+    ? 'Everyone'
+    : `${v.scope.level.toLowerCase().replace('_', ' ')}: ${v.scope.ref}`;
 
 /** Org-wide versions only, oldest first, for the "Always … / From …" timeline. */
 export const orgTimeline = (p: HrPolicyDto): HrPolicyVersionDto[] =>
-  p.versions.filter((v) => v.scope.level === 'ORG').sort((a, b) => a.effectiveFrom.localeCompare(b.effectiveFrom));
+  p.versions
+    .filter((v) => v.scope.level === 'ORG')
+    .sort((a, b) => a.effectiveFrom.localeCompare(b.effectiveFrom));
 
 /** Checks PT slabs as the API will, so the form can say what is wrong before saving. */
 export function ptSlabProblem(slabs: IndiaStatutoryDto['pt'][string]['slabs']): string | null {
@@ -142,16 +187,77 @@ export function ptSlabProblem(slabs: IndiaStatutoryDto['pt'][string]['slabs']): 
     if (s.to !== null && s.to < s.from) return `Slab ${i + 1}: "to" is below "from"`;
     if (i < slabs.length - 1) {
       if (s.to === null) return `Slab ${i + 1}: only the last slab can be "and above"`;
-      if (slabs[i + 1]!.from !== s.to + 1) return `Slab ${i + 2} must start at ${formatINR(s.to + 1)}`;
+      if (slabs[i + 1]!.from !== s.to + 1)
+        return `Slab ${i + 2} must start at ${formatINR(s.to + 1)}`;
     }
   }
   return null;
 }
 
 /** A new slab after the last one: starts right after it. */
-export function nextSlab(slabs: IndiaStatutoryDto['pt'][string]['slabs']): IndiaStatutoryDto['pt'][string]['slabs'] {
+export function nextSlab(
+  slabs: IndiaStatutoryDto['pt'][string]['slabs'],
+): IndiaStatutoryDto['pt'][string]['slabs'] {
   const last = slabs.at(-1);
   if (!last) return [{ from: 0, to: null, amount: 0 }];
   const closed = { ...last, to: last.to ?? last.from + 4999 };
   return [...slabs.slice(0, -1), closed, { from: closed.to + 1, to: null, amount: last.amount }];
 }
+
+/** What HR settings is made of, grouped the way people think about it. */
+export type SettingsSectionId =
+  | 'salary'
+  | 'statutory'
+  | 'payCycle'
+  | 'incomeTax'
+  | 'attendance'
+  | 'weeklyOff'
+  | 'holidays'
+  | 'overtime'
+  | 'leaveTypes'
+  | 'leaveEntitlement'
+  | 'leaveYear'
+  | 'probation';
+
+/** A section is a policy (its id is the policy type) or one of the panels. */
+export const SETTINGS_GROUPS: Array<{
+  label: string;
+  items: Array<{ id: SettingsSectionId; label: string; policy?: HrPolicyType }>;
+}> = [
+  {
+    label: 'Pay',
+    items: [
+      { id: 'salary', label: 'Salary structure' },
+      { id: 'statutory', label: 'EPF, ESI and PT', policy: 'statutory.in' },
+      { id: 'payCycle', label: 'Pay cycle', policy: 'payCycle' },
+      { id: 'incomeTax', label: 'Income tax (TDS)', policy: 'incomeTax' },
+    ],
+  },
+  {
+    label: 'Time and attendance',
+    items: [
+      { id: 'attendance', label: 'Attendance rules', policy: 'attendance' },
+      { id: 'weeklyOff', label: 'Weekly days off', policy: 'weeklyOff' },
+      { id: 'holidays', label: 'Holidays' },
+      { id: 'overtime', label: 'Overtime', policy: 'overtime' },
+    ],
+  },
+  {
+    label: 'Leave',
+    items: [
+      { id: 'leaveTypes', label: 'Leave types' },
+      { id: 'leaveEntitlement', label: 'Leave by designation', policy: 'leaveEntitlement' },
+      { id: 'leaveYear', label: 'Leave year', policy: 'leaveYear' },
+    ],
+  },
+  {
+    label: 'People',
+    items: [{ id: 'probation', label: 'Probation and notice', policy: 'probation' }],
+  },
+];
+
+export const SETTINGS_ITEMS = SETTINGS_GROUPS.flatMap((g) => g.items);
+
+/** The section named in the address, or the first one. */
+export const settingsSection = (id: string | null | undefined): SettingsSectionId =>
+  SETTINGS_ITEMS.find((i) => i.id === id)?.id ?? 'salary';

@@ -1,6 +1,7 @@
 'use client';
 
-import { CalendarClock, Plus, RotateCcw, Trash2, X } from 'lucide-react';
+import { CalendarClock, ChevronRight, Plus, RotateCcw, Trash2, X } from 'lucide-react';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { useState, type ReactNode } from 'react';
 import { toast } from 'sonner';
 import {
@@ -25,18 +26,36 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectLabel,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Switch } from '@/components/ui/switch';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { SalaryTemplates } from './salary/salary-templates';
 import { ApiError } from '@/lib/api/client';
 import { useMyPermissions } from '@/lib/api/access';
-import { useDeleteHrPolicyVersion, useHrPolicies, usePreviewHrPolicy, useResetHrPolicy, useSaveHrPolicy } from '@/lib/api/hr-settings';
+import {
+  useDeleteHrPolicyVersion,
+  useHrPolicies,
+  usePreviewHrPolicy,
+  useResetHrPolicy,
+  useSaveHrPolicy,
+} from '@/lib/api/hr-settings';
 import { useAuth } from '@/lib/auth';
+import { cn } from '@/lib/utils';
 import { businessDate, formatDate, formatDay } from '@/lib/format';
 import {
   describePolicy,
+  SETTINGS_GROUPS,
+  SETTINGS_ITEMS,
+  settingsSection,
   nextSlab,
   offRuleText,
   orgTimeline,
@@ -53,54 +72,94 @@ import { ScopedRules } from './rules/scoped-rules';
 
 /**
  * HR Settings: rules that differ per company. Every change starts on a date and holds until the
- * next one, so months already paid keep the rules they were paid under.
+ * next one, so months already paid keep the rules they were paid under. One section at a time,
+ * grouped by what it is about; the section is in the address so it can be linked.
  */
 export function HrSettingsView() {
   const q = useHrPolicies();
   const { user } = useAuth();
   const perms = useMyPermissions();
+  const router = useRouter();
+  const search = useSearchParams();
+  const current = settingsSection(search.get('section'));
+  const item = SETTINGS_ITEMS.find((i) => i.id === current)!;
   const canEdit = user?.role === 'ADMIN' || perms.data?.hrSettings.level === 'EDIT';
   const canReapply = user?.role === 'ADMIN' || perms.data?.salary.level === 'EDIT';
+  const go = (id: string) => router.replace(`/hr-settings?section=${id}`, { scroll: false });
+  const policy = item.policy ? q.data?.find((p) => p.type === item.policy) : undefined;
 
   return (
     <PageBody>
       <PageHeader
         title="HR settings"
-        description="Rules that differ from company to company. Each change starts on a date you choose; months already paid keep the rules they were paid under."
+        description="Each change starts on a date you choose; months already paid keep the rules they were paid under."
       />
-      <Tabs defaultValue="salary">
-        <TabsList>
-          <TabsTrigger value="salary">Salary structure</TabsTrigger>
-          <TabsTrigger value="rules">Rules</TabsTrigger>
-          <TabsTrigger value="holidays">Holidays</TabsTrigger>
-          <TabsTrigger value="leave">Leave types</TabsTrigger>
-        </TabsList>
-        <TabsContent value="leave" className="pt-3">
-          <LeaveTypesPanel canEdit={canEdit} />
-        </TabsContent>
-        <TabsContent value="holidays" className="pt-3">
-          <HolidaysPanel canEdit={canEdit} />
-        </TabsContent>
-        <TabsContent value="salary" className="pt-3">
-          <SalaryTemplates canEdit={canEdit} canReapply={canReapply} />
-        </TabsContent>
-        <TabsContent value="rules" className="pt-3">
-          {q.isPending ? (
-            <div className="space-y-4" aria-hidden>
-              <Skeleton className="h-48 w-full rounded-xl" />
-              <Skeleton className="h-32 w-full rounded-xl" />
-            </div>
-          ) : q.isError ? (
-            <ErrorState error={q.error} onRetry={() => q.refetch()} />
-          ) : (
-            <div className="space-y-4">
-              {q.data.map((p) => (
-                <PolicyCard key={p.type} policy={p} canEdit={canEdit} />
+      <div className="grid items-start gap-5 md:grid-cols-[13rem_minmax(0,1fr)]">
+        <div className="md:hidden">
+          <Label htmlFor="settings-section" className="sr-only">
+            Setting
+          </Label>
+          <Select value={current} onValueChange={go}>
+            <SelectTrigger id="settings-section" className="w-full">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {SETTINGS_GROUPS.map((g) => (
+                <SelectGroup key={g.label}>
+                  <SelectLabel>{g.label}</SelectLabel>
+                  {g.items.map((i) => (
+                    <SelectItem key={i.id} value={i.id}>
+                      {i.label}
+                    </SelectItem>
+                  ))}
+                </SelectGroup>
               ))}
+            </SelectContent>
+          </Select>
+        </div>
+        <nav aria-label="HR settings" className="sticky top-4 hidden space-y-4 md:block">
+          {SETTINGS_GROUPS.map((g) => (
+            <div key={g.label} className="space-y-1">
+              <p className="text-muted-foreground px-2 text-xs font-medium tracking-wide uppercase">
+                {g.label}
+              </p>
+              <ul className="space-y-0.5">
+                {g.items.map((i) => (
+                  <li key={i.id}>
+                    <button
+                      type="button"
+                      onClick={() => go(i.id)}
+                      aria-current={i.id === current ? 'page' : undefined}
+                      className={cn(
+                        'w-full rounded-md px-2 py-1.5 text-left text-sm transition-colors',
+                        i.id === current
+                          ? 'bg-accent text-accent-foreground font-medium'
+                          : 'text-muted-foreground hover:bg-accent/50 hover:text-foreground',
+                      )}
+                    >
+                      {i.label}
+                    </button>
+                  </li>
+                ))}
+              </ul>
             </div>
-          )}
-        </TabsContent>
-      </Tabs>
+          ))}
+        </nav>
+
+        <div className="min-w-0">
+          {current === 'salary' && <SalaryTemplates canEdit={canEdit} canReapply={canReapply} />}
+          {current === 'holidays' && <HolidaysPanel canEdit={canEdit} />}
+          {current === 'leaveTypes' && <LeaveTypesPanel canEdit={canEdit} />}
+          {item.policy &&
+            (q.isPending ? (
+              <Skeleton className="h-48 w-full rounded-xl" aria-hidden />
+            ) : q.isError ? (
+              <ErrorState error={q.error} onRetry={() => q.refetch()} />
+            ) : policy ? (
+              <PolicyCard key={policy.type} policy={policy} canEdit={canEdit} />
+            ) : null)}
+        </div>
+      </div>
     </PageBody>
   );
 }
@@ -115,98 +174,157 @@ function PolicyCard({ policy: p, canEdit }: { policy: HrPolicyDto; canEdit: bool
     (a, v) => (!a || v.changedAt > a.changedAt ? v : a),
     null,
   );
-  const fail = (e: unknown) => toast.error(e instanceof ApiError ? e.message : 'Something went wrong. Please try again.');
+  const fail = (e: unknown) =>
+    toast.error(e instanceof ApiError ? e.message : 'Something went wrong. Please try again.');
+  const nowRule = p.currentVersion
+    ? describePolicy(p.type, p.currentVersion.payload)
+    : describePolicy(p.type, p.default);
+  const upcoming = timeline.filter((v) => v.effectiveFrom > today);
+  const earlier = timeline.filter(
+    (v) => v.effectiveFrom <= today && v.effectiveFrom !== p.currentVersion?.effectiveFrom,
+  );
 
   return (
-    <section className="bg-card rounded-xl border" aria-labelledby={`policy-${p.type}`}>
-      <div className="space-y-1 border-b px-4 py-4">
+    <section className="space-y-4" aria-labelledby={`policy-${p.type}`}>
+      <div className="space-y-1">
         <div className="flex flex-wrap items-center gap-2">
-          <h2 id={`policy-${p.type}`} className="text-base font-semibold">
+          <h2 id={`policy-${p.type}`} className="text-lg font-semibold">
             {p.label}
           </h2>
           {p.highImpact && <Badge variant="destructive">High impact</Badge>}
-          {!p.isDefault && <Badge variant="secondary">Changed from default</Badge>}
         </div>
-        <p className="text-muted-foreground text-sm">{p.description}</p>
-        <p className="text-muted-foreground text-xs">
-          Default: {describePolicy(p.type, p.default)}
-          {last && (
-            <>
-              {' '}
-              · last changed by {last.changedByName ?? 'someone'} on {formatDate(last.changedAt)}
-            </>
-          )}
-        </p>
+        <p className="text-muted-foreground max-w-prose text-sm">{p.description}</p>
       </div>
 
-      <ol className="divide-y text-sm">
-        <TimelineRow
-          when="Always"
-          what={describePolicy(p.type, p.default) + ' (default)'}
-          active={!timeline.some((v) => v.effectiveFrom <= today)}
-        />
-        {timeline.map((v) => {
-          const inForce = p.currentVersion?.effectiveFrom === v.effectiveFrom;
-          return (
-            <TimelineRow
-              key={v.effectiveFrom}
-              when={`From ${formatDay(v.effectiveFrom)}`}
-              what={describePolicy(p.type, v.payload)}
-              note={[v.note, v.changedByName && `by ${v.changedByName}`].filter(Boolean).join(' · ')}
-              active={inForce}
-              upcoming={v.effectiveFrom > today}
-              action={
-                canEdit && (
-                  <ConfirmButton
-                    title={`Remove the change from ${formatDay(v.effectiveFrom)}?`}
-                    description="The rules before it carry on in its place. This is recorded in the HR history."
-                    onConfirm={() =>
-                      remove.mutate(
-                        { effectiveFrom: v.effectiveFrom, scope: v.scope },
-                        { onSuccess: () => toast.success('Change removed'), onError: fail },
-                      )
-                    }
-                  >
-                    <Button variant="ghost" size="icon" aria-label={`Remove the change from ${formatDay(v.effectiveFrom)}`}>
-                      <Trash2 />
-                    </Button>
-                  </ConfirmButton>
-                )
-              }
-            />
-          );
-        })}
-      </ol>
-
-      {canEdit && (
-        <div className="border-t px-4 py-3">
-          {editing ? (
-            <PolicyEditor policy={p} onDone={() => setEditing(false)} />
-          ) : (
-            <div className="flex flex-wrap gap-2">
-              <Button variant="outline" onClick={() => setEditing(true)}>
-                <CalendarClock /> Change from a date
-              </Button>
-              {!p.isDefault && (
-                <ConfirmButton
-                  title="Back to the default from today?"
-                  description="Earlier dates keep the rules that applied then."
-                  confirmLabel="Reset"
-                  onConfirm={() => reset.mutate(undefined, { onSuccess: () => toast.success('Back to the default'), onError: fail })}
-                >
-                  <Button variant="ghost" disabled={reset.isPending}>
-                    <RotateCcw /> Reset to default
-                  </Button>
-                </ConfirmButton>
-              )}
-            </div>
+      <div className="bg-card space-y-3 rounded-xl border p-4">
+        <div className="space-y-1">
+          <p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
+            In force now
+            {p.isDefault
+              ? ' · default'
+              : p.currentVersion
+                ? ` · from ${formatDay(p.currentVersion.effectiveFrom)}`
+                : ''}
+          </p>
+          <p className="text-sm">{nowRule}</p>
+          {last && !p.isDefault && (
+            <p className="text-muted-foreground text-xs">
+              Last changed by {last.changedByName ?? 'someone'} on {formatDate(last.changedAt)}
+            </p>
           )}
         </div>
-      )}
+        {upcoming.length > 0 && (
+          <ol className="divide-y rounded-lg border text-sm">
+            {upcoming.map((v) => (
+              <TimelineRow
+                key={v.effectiveFrom}
+                when={`From ${formatDay(v.effectiveFrom)}`}
+                what={describePolicy(p.type, v.payload)}
+                note={[v.note, v.changedByName && `by ${v.changedByName}`]
+                  .filter(Boolean)
+                  .join(' · ')}
+                active={false}
+                upcoming
+                action={canEdit && <RemoveVersion v={v} onRemove={remove} fail={fail} />}
+              />
+            ))}
+          </ol>
+        )}
+        {canEdit && !editing && (
+          <div className="flex flex-wrap gap-2">
+            <Button onClick={() => setEditing(true)}>
+              <CalendarClock /> Change from a date
+            </Button>
+            {!p.isDefault && (
+              <ConfirmButton
+                title="Back to the default from today?"
+                description="Earlier dates keep the rules that applied then."
+                confirmLabel="Reset"
+                onConfirm={() =>
+                  reset.mutate(undefined, {
+                    onSuccess: () => toast.success('Back to the default'),
+                    onError: fail,
+                  })
+                }
+              >
+                <Button variant="ghost" disabled={reset.isPending}>
+                  <RotateCcw /> Reset to default
+                </Button>
+              </ConfirmButton>
+            )}
+          </div>
+        )}
+        {editing && <PolicyEditor policy={p} onDone={() => setEditing(false)} />}
+        {earlier.length > 0 && (
+          <Collapsible>
+            <CollapsibleTrigger className="text-muted-foreground hover:text-foreground group flex items-center gap-1 text-xs">
+              <ChevronRight
+                className="size-3.5 transition-transform group-data-[state=open]:rotate-90"
+                aria-hidden
+              />{' '}
+              Earlier changes ({earlier.length})
+            </CollapsibleTrigger>
+            <CollapsibleContent>
+              <ol className="mt-2 divide-y rounded-lg border text-sm">
+                {earlier.map((v) => (
+                  <TimelineRow
+                    key={v.effectiveFrom}
+                    when={`From ${formatDay(v.effectiveFrom)}`}
+                    what={describePolicy(p.type, v.payload)}
+                    note={[v.note, v.changedByName && `by ${v.changedByName}`]
+                      .filter(Boolean)
+                      .join(' · ')}
+                    active={false}
+                    action={canEdit && <RemoveVersion v={v} onRemove={remove} fail={fail} />}
+                  />
+                ))}
+              </ol>
+            </CollapsibleContent>
+          </Collapsible>
+        )}
+      </div>
+
       {p.scopes.length > 1 && (canEdit || p.versions.some((v) => v.scope.level !== 'ORG')) && (
-        <ScopedRules policy={p} canEdit={canEdit} renderEditor={(targets, onDone) => <PolicyEditor policy={p} targets={targets} onDone={onDone} />} />
+        <ScopedRules
+          policy={p}
+          canEdit={canEdit}
+          renderEditor={(targets, onDone) => (
+            <PolicyEditor policy={p} targets={targets} onDone={onDone} />
+          )}
+        />
       )}
     </section>
+  );
+}
+
+function RemoveVersion({
+  v,
+  onRemove,
+  fail,
+}: {
+  v: HrPolicyDto['versions'][number];
+  onRemove: ReturnType<typeof useDeleteHrPolicyVersion>;
+  fail: (e: unknown) => void;
+}) {
+  return (
+    <ConfirmButton
+      title={`Remove the change from ${formatDay(v.effectiveFrom)}?`}
+      description="The rules before it carry on in its place. This is recorded in the HR history."
+      onConfirm={() =>
+        onRemove.mutate(
+          { effectiveFrom: v.effectiveFrom, scope: v.scope },
+          { onSuccess: () => toast.success('Change removed'), onError: fail },
+        )
+      }
+    >
+      <Button
+        variant="ghost"
+        size="icon"
+        aria-label={`Remove the change from ${formatDay(v.effectiveFrom)}`}
+      >
+        <Trash2 />
+      </Button>
+    </ConfirmButton>
   );
 }
 
@@ -242,7 +360,15 @@ function TimelineRow({
 
 // ---- editing ----
 
-function PolicyEditor({ policy: p, onDone, targets }: { policy: HrPolicyDto; onDone: () => void; /** Rules for specific people: one version per target. Empty = the whole company. */ targets?: HrScopeDto[] }) {
+function PolicyEditor({
+  policy: p,
+  onDone,
+  targets,
+}: {
+  policy: HrPolicyDto;
+  onDone: () => void;
+  /** Rules for specific people: one version per target. Empty = the whole company. */ targets?: HrScopeDto[];
+}) {
   const save = useSaveHrPolicy(p.type);
   const preview = usePreviewHrPolicy(p.type);
   const [impact, setImpact] = useState<HrPolicyPreviewDto | null>(null);
@@ -260,14 +386,24 @@ function PolicyEditor({ policy: p, onDone, targets }: { policy: HrPolicyDto; onD
     const fail = (err: unknown) => {
       if (err instanceof ApiError) {
         const first = Object.entries(err.fieldErrors)[0];
-        setError(first ? `${first[0].replace(/^payload\.?/, '') || 'Value'}: ${first[1]}` : err.message);
+        setError(
+          first ? `${first[0].replace(/^payload\.?/, '') || 'Value'}: ${first[1]}` : err.message,
+        );
       } else setError('Something went wrong. Please try again.');
     };
     // One version per target, in turn; the first failure stops the rest and says why.
     void (async () => {
       try {
-        for (const scope of scopes) await save.mutateAsync({ effectiveFrom: from, payload, note: note.trim() || null, scope });
-        toast.success(`Saved, from ${formatDay(from)}${scopes.length > 1 ? ` for ${scopes.length}` : ''}`);
+        for (const scope of scopes)
+          await save.mutateAsync({
+            effectiveFrom: from,
+            payload,
+            note: note.trim() || null,
+            scope,
+          });
+        toast.success(
+          `Saved, from ${formatDay(from)}${scopes.length > 1 ? ` for ${scopes.length}` : ''}`,
+        );
         onDone();
       } catch (err) {
         fail(err);
@@ -280,9 +416,15 @@ function PolicyEditor({ policy: p, onDone, targets }: { policy: HrPolicyDto; onD
     if (problem) return setError(problem);
     setError(null);
     try {
-      const all = await Promise.all(scopes.map((scope) => preview.mutateAsync({ effectiveFrom: from, payload, scope })));
+      const all = await Promise.all(
+        scopes.map((scope) => preview.mutateAsync({ effectiveFrom: from, payload, scope })),
+      );
       const byUser = new Map(all.flatMap((r) => r.changed).map((c) => [c.userId, c]));
-      setImpact({ effectiveFrom: from, considered: all[0]?.considered ?? 0, changed: [...byUser.values()] });
+      setImpact({
+        effectiveFrom: from,
+        considered: all[0]?.considered ?? 0,
+        changed: [...byUser.values()],
+      });
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Could not check who this changes.');
     }
@@ -293,29 +435,52 @@ function PolicyEditor({ policy: p, onDone, targets }: { policy: HrPolicyDto; onD
       {p.type === 'statutory.in' && (
         <StatutoryEditor value={payload as IndiaStatutoryDto} onChange={setPayload} />
       )}
-      {p.type === 'probation' && <ProbationEditor value={payload as ProbationPolicyDto} onChange={setPayload} />}
-      {p.type === 'payCycle' && <PayCycleEditor value={payload as PayCyclePolicyDto} onChange={setPayload} />}
-      {p.type === 'weeklyOff' && <WeeklyOffEditor value={payload as WeeklyOffPolicyDto} onChange={setPayload} />}
-      {p.type === 'attendance' && <AttendanceEditor value={payload as AttendancePolicyDto} onChange={setPayload} />}
-      {p.type === 'leaveYear' && <LeaveYearEditor value={payload as { startMonth: number }} onChange={setPayload} />}
-      {p.type === 'incomeTax' && <IncomeTaxEditor value={payload as IncomeTaxPolicyDto} onChange={setPayload} />}
-      {p.type === 'leaveEntitlement' && <EntitlementEditor value={payload as LeaveEntitlementPolicyDto} onChange={setPayload} />}
-      {p.type === 'overtime' && <OvertimeEditor value={payload as OvertimePolicyDto} onChange={setPayload} />}
+      {p.type === 'probation' && (
+        <ProbationEditor value={payload as ProbationPolicyDto} onChange={setPayload} />
+      )}
+      {p.type === 'payCycle' && (
+        <PayCycleEditor value={payload as PayCyclePolicyDto} onChange={setPayload} />
+      )}
+      {p.type === 'weeklyOff' && (
+        <WeeklyOffEditor value={payload as WeeklyOffPolicyDto} onChange={setPayload} />
+      )}
+      {p.type === 'attendance' && (
+        <AttendanceEditor value={payload as AttendancePolicyDto} onChange={setPayload} />
+      )}
+      {p.type === 'leaveYear' && (
+        <LeaveYearEditor value={payload as { startMonth: number }} onChange={setPayload} />
+      )}
+      {p.type === 'incomeTax' && (
+        <IncomeTaxEditor value={payload as IncomeTaxPolicyDto} onChange={setPayload} />
+      )}
+      {p.type === 'leaveEntitlement' && (
+        <EntitlementEditor value={payload as LeaveEntitlementPolicyDto} onChange={setPayload} />
+      )}
+      {p.type === 'overtime' && (
+        <OvertimeEditor value={payload as OvertimePolicyDto} onChange={setPayload} />
+      )}
 
       {impact && (
         <div className="bg-muted rounded-md p-3 text-sm" aria-live="polite">
           {impact.changed.length === 0 ? (
-            <p>This changes nobody: everyone it reaches already has this value from {formatDay(impact.effectiveFrom)}.</p>
+            <p>
+              This changes nobody: everyone it reaches already has this value from{' '}
+              {formatDay(impact.effectiveFrom)}.
+            </p>
           ) : (
             <>
               <p className="font-medium">
-                Changes {impact.changed.length} of {impact.considered} people from {formatDay(impact.effectiveFrom)}:
+                Changes {impact.changed.length} of {impact.considered} people from{' '}
+                {formatDay(impact.effectiveFrom)}:
               </p>
               <ul className="mt-1 max-h-40 space-y-0.5 overflow-y-auto text-xs">
                 {impact.changed.map((c) => (
                   <li key={c.userId}>
                     <span className="font-medium">{c.name}</span>
-                    {c.designation && <span className="text-muted-foreground"> ({c.designation})</span>}: {describePolicy(p.type, c.before)} → {describePolicy(p.type, c.after)}
+                    {c.designation && (
+                      <span className="text-muted-foreground"> ({c.designation})</span>
+                    )}
+                    : {describePolicy(p.type, c.before)} → {describePolicy(p.type, c.after)}
                   </li>
                 ))}
               </ul>
@@ -327,7 +492,13 @@ function PolicyEditor({ policy: p, onDone, targets }: { policy: HrPolicyDto; onD
       <div className="grid gap-3 sm:grid-cols-[12rem_1fr]">
         <div className="space-y-1.5">
           <Label htmlFor={`${p.type}-from`}>Starts on</Label>
-          <Input id={`${p.type}-from`} type="date" required value={from} onChange={(e) => setFrom(e.target.value)} />
+          <Input
+            id={`${p.type}-from`}
+            type="date"
+            required
+            value={from}
+            onChange={(e) => setFrom(e.target.value)}
+          />
         </div>
         <div className="space-y-1.5">
           <Label htmlFor={`${p.type}-note`}>Note (optional)</Label>
@@ -351,7 +522,12 @@ function PolicyEditor({ policy: p, onDone, targets }: { policy: HrPolicyDto; onD
         </p>
       )}
       <div className="flex gap-2">
-        <Button type="button" variant="outline" onClick={() => void showImpact()} disabled={preview.isPending || !from}>
+        <Button
+          type="button"
+          variant="outline"
+          onClick={() => void showImpact()}
+          disabled={preview.isPending || !from}
+        >
           {preview.isPending ? 'Checking…' : 'Who does this change?'}
         </Button>
         <Button type="submit" disabled={save.isPending || !from}>
@@ -366,7 +542,8 @@ function PolicyEditor({ policy: p, onDone, targets }: { policy: HrPolicyDto; onD
 }
 
 function clientProblem(type: HrPolicyType, payload: unknown): string | null {
-  if (type === 'weeklyOff' && !(payload as WeeklyOffPolicyDto).rule) return 'Pick at least one day off.';
+  if (type === 'weeklyOff' && !(payload as WeeklyOffPolicyDto).rule)
+    return 'Pick at least one day off.';
   if (type !== 'statutory.in') return null;
   const p = payload as IndiaStatutoryDto;
   for (const [state, rule] of Object.entries(p.pt)) {
@@ -428,27 +605,69 @@ function NumberField({
 
 const num = (v: number | null): number => (v === null ? NaN : v);
 
-function StatutoryEditor({ value: v, onChange }: { value: IndiaStatutoryDto; onChange: (v: IndiaStatutoryDto) => void }) {
+function StatutoryEditor({
+  value: v,
+  onChange,
+}: {
+  value: IndiaStatutoryDto;
+  onChange: (v: IndiaStatutoryDto) => void;
+}) {
   const [newState, setNewState] = useState('');
   const set = (fn: (d: IndiaStatutoryDto) => void) => {
     const d = structuredClone(v);
     fn(d);
     onChange(d);
   };
-  const states = ['DEFAULT', ...Object.keys(v.pt).filter((s) => s !== 'DEFAULT').sort()];
+  const states = [
+    'DEFAULT',
+    ...Object.keys(v.pt)
+      .filter((s) => s !== 'DEFAULT')
+      .sort(),
+  ];
 
   return (
     <div className="space-y-5">
       <fieldset className="space-y-3">
         <legend className="text-sm font-semibold">EPF</legend>
         <div className="grid gap-3 sm:grid-cols-4">
-          <NumberField id="epf-ee" label="Employee" suffix="%" scale={100} value={v.epf.employeeRate} onChange={(x) => set((d) => void (d.epf.employeeRate = num(x)))} />
-          <NumberField id="epf-er" label="Employer" suffix="%" scale={100} value={v.epf.employerRate} onChange={(x) => set((d) => void (d.epf.employerRate = num(x)))} />
-          <NumberField id="epf-eps" label="Of which EPS" suffix="%" scale={100} value={v.epf.epsRate} onChange={(x) => set((d) => void (d.epf.epsRate = num(x)))} />
-          <NumberField id="epf-ceiling" label="Wage ceiling a month" prefix="₹" value={v.epf.wageCeiling} onChange={(x) => set((d) => void (d.epf.wageCeiling = num(x)))} />
+          <NumberField
+            id="epf-ee"
+            label="Employee"
+            suffix="%"
+            scale={100}
+            value={v.epf.employeeRate}
+            onChange={(x) => set((d) => void (d.epf.employeeRate = num(x)))}
+          />
+          <NumberField
+            id="epf-er"
+            label="Employer"
+            suffix="%"
+            scale={100}
+            value={v.epf.employerRate}
+            onChange={(x) => set((d) => void (d.epf.employerRate = num(x)))}
+          />
+          <NumberField
+            id="epf-eps"
+            label="Of which EPS"
+            suffix="%"
+            scale={100}
+            value={v.epf.epsRate}
+            onChange={(x) => set((d) => void (d.epf.epsRate = num(x)))}
+          />
+          <NumberField
+            id="epf-ceiling"
+            label="Wage ceiling a month"
+            prefix="₹"
+            value={v.epf.wageCeiling}
+            onChange={(x) => set((d) => void (d.epf.wageCeiling = num(x)))}
+          />
         </div>
         <div className="flex items-center gap-2">
-          <Switch id="epf-cap" checked={v.epf.capAtCeiling} onCheckedChange={(c) => set((d) => void (d.epf.capAtCeiling = c))} />
+          <Switch
+            id="epf-cap"
+            checked={v.epf.capAtCeiling}
+            onCheckedChange={(c) => set((d) => void (d.epf.capAtCeiling = c))}
+          />
           <Label htmlFor="epf-cap" className="text-sm font-normal">
             Work EPF out on the ceiling at most (off: on the full Basic + DA)
           </Label>
@@ -458,9 +677,29 @@ function StatutoryEditor({ value: v, onChange }: { value: IndiaStatutoryDto; onC
       <fieldset className="space-y-3">
         <legend className="text-sm font-semibold">ESI</legend>
         <div className="grid gap-3 sm:grid-cols-3">
-          <NumberField id="esi-ee" label="Employee" suffix="%" scale={100} value={v.esi.employeeRate} onChange={(x) => set((d) => void (d.esi.employeeRate = num(x)))} />
-          <NumberField id="esi-er" label="Employer" suffix="%" scale={100} value={v.esi.employerRate} onChange={(x) => set((d) => void (d.esi.employerRate = num(x)))} />
-          <NumberField id="esi-ceiling" label="Covered up to (monthly gross)" prefix="₹" value={v.esi.wageCeiling} onChange={(x) => set((d) => void (d.esi.wageCeiling = num(x)))} />
+          <NumberField
+            id="esi-ee"
+            label="Employee"
+            suffix="%"
+            scale={100}
+            value={v.esi.employeeRate}
+            onChange={(x) => set((d) => void (d.esi.employeeRate = num(x)))}
+          />
+          <NumberField
+            id="esi-er"
+            label="Employer"
+            suffix="%"
+            scale={100}
+            value={v.esi.employerRate}
+            onChange={(x) => set((d) => void (d.esi.employerRate = num(x)))}
+          />
+          <NumberField
+            id="esi-ceiling"
+            label="Covered up to (monthly gross)"
+            prefix="₹"
+            value={v.esi.wageCeiling}
+            onChange={(x) => set((d) => void (d.esi.wageCeiling = num(x)))}
+          />
         </div>
         <p className="text-muted-foreground text-xs">
           Payroll warns, and never blocks, when a covered employee has no ESI number.
@@ -470,8 +709,9 @@ function StatutoryEditor({ value: v, onChange }: { value: IndiaStatutoryDto; onC
       <fieldset className="space-y-3">
         <legend className="text-sm font-semibold">Professional tax</legend>
         <p className="text-muted-foreground text-xs">
-          By band of monthly gross. Below the first band, no tax. Each band starts right after the one before; the last has no upper end. An
-          employee pays by their work state; states without their own bands use the default.
+          By band of monthly gross. Below the first band, no tax. Each band starts right after the
+          one before; the last has no upper end. An employee pays by their work state; states
+          without their own bands use the default.
         </p>
         {states.map((state) => (
           <PtSlabsEditor
@@ -479,7 +719,9 @@ function StatutoryEditor({ value: v, onChange }: { value: IndiaStatutoryDto; onC
             state={state}
             slabs={v.pt[state]!.slabs}
             onChange={(slabs) => set((d) => void (d.pt[state] = { ...d.pt[state]!, slabs }))}
-            onRemoveState={state === 'DEFAULT' ? undefined : () => set((d) => void delete d.pt[state])}
+            onRemoveState={
+              state === 'DEFAULT' ? undefined : () => set((d) => void delete d.pt[state])
+            }
           />
         ))}
         <div className="flex items-end gap-2">
@@ -501,7 +743,10 @@ function StatutoryEditor({ value: v, onChange }: { value: IndiaStatutoryDto; onC
             variant="outline"
             disabled={newState.length !== 2 || newState in v.pt}
             onClick={() => {
-              set((d) => void (d.pt[newState] = { slabs: structuredClone(d.pt['DEFAULT']?.slabs ?? []) }));
+              set(
+                (d) =>
+                  void (d.pt[newState] = { slabs: structuredClone(d.pt['DEFAULT']?.slabs ?? []) }),
+              );
               setNewState('');
             }}
           >
@@ -512,12 +757,27 @@ function StatutoryEditor({ value: v, onChange }: { value: IndiaStatutoryDto; onC
 
       <fieldset className="space-y-3">
         <legend className="text-sm font-semibold">Labour Welfare Fund</legend>
-        <p className="text-muted-foreground text-xs">Fixed amounts by work state, taken only in the listed months. Add the LWF components to a salary template to use it.</p>
+        <p className="text-muted-foreground text-xs">
+          Fixed amounts by work state, taken only in the listed months. Add the LWF components to a
+          salary template to use it.
+        </p>
         {Object.entries(v.lwf ?? {}).map(([state, rule]) => (
           <div key={state} className="grid grid-cols-[4rem_1fr_1fr_1.5fr_auto] items-end gap-2">
             <p className="pb-2 font-mono text-sm">{state}</p>
-            <NumberField id={`lwf-${state}-ee`} label="Employee" prefix="₹" value={rule.employee} onChange={(x) => set((d) => void (d.lwf![state]!.employee = num(x)))} />
-            <NumberField id={`lwf-${state}-er`} label="Employer" prefix="₹" value={rule.employer} onChange={(x) => set((d) => void (d.lwf![state]!.employer = num(x)))} />
+            <NumberField
+              id={`lwf-${state}-ee`}
+              label="Employee"
+              prefix="₹"
+              value={rule.employee}
+              onChange={(x) => set((d) => void (d.lwf![state]!.employee = num(x)))}
+            />
+            <NumberField
+              id={`lwf-${state}-er`}
+              label="Employer"
+              prefix="₹"
+              value={rule.employer}
+              onChange={(x) => set((d) => void (d.lwf![state]!.employer = num(x)))}
+            />
             <div className="space-y-1.5">
               <Label htmlFor={`lwf-${state}-m`} className="text-xs">
                 Months (1–12)
@@ -526,16 +786,39 @@ function StatutoryEditor({ value: v, onChange }: { value: IndiaStatutoryDto; onC
                 id={`lwf-${state}-m`}
                 defaultValue={rule.months.join(', ')}
                 onChange={(e) =>
-                  set((d) => void (d.lwf![state]!.months = e.target.value.split(/[\s,]+/).map(Number).filter((n) => Number.isInteger(n) && n >= 1 && n <= 12)))
+                  set(
+                    (d) =>
+                      void (d.lwf![state]!.months = e.target.value
+                        .split(/[\s,]+/)
+                        .map(Number)
+                        .filter((n) => Number.isInteger(n) && n >= 1 && n <= 12)),
+                  )
                 }
               />
             </div>
-            <Button type="button" variant="ghost" size="icon" aria-label={`Remove ${state}`} onClick={() => set((d) => void delete d.lwf![state])}>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              aria-label={`Remove ${state}`}
+              onClick={() => set((d) => void delete d.lwf![state])}
+            >
               <Trash2 />
             </Button>
           </div>
         ))}
-        <LwfAdd onAdd={(state) => set((d) => void (d.lwf = { ...(d.lwf ?? {}), [state]: { employee: 0, employer: 0, months: [6, 12] } }))} taken={Object.keys(v.lwf ?? {})} />
+        <LwfAdd
+          onAdd={(state) =>
+            set(
+              (d) =>
+                void (d.lwf = {
+                  ...(d.lwf ?? {}),
+                  [state]: { employee: 0, employer: 0, months: [6, 12] },
+                }),
+            )
+          }
+          taken={Object.keys(v.lwf ?? {})}
+        />
       </fieldset>
 
       <fieldset className="space-y-3">
@@ -549,7 +832,10 @@ function StatutoryEditor({ value: v, onChange }: { value: IndiaStatutoryDto; onC
             onChange={(x) => set((d) => void (d.gratuityCap = num(x)))}
           />
         </div>
-        <p className="text-muted-foreground text-xs">15 days&apos; wages (Basic + DA ÷ 26) per year of service, after 5 years; paid in the final settlement.</p>
+        <p className="text-muted-foreground text-xs">
+          15 days&apos; wages (Basic + DA ÷ 26) per year of service, after 5 years; paid in the
+          final settlement.
+        </p>
       </fieldset>
 
       <fieldset className="space-y-3">
@@ -581,11 +867,14 @@ function PtSlabsEditor({
   onRemoveState: (() => void) | undefined;
 }) {
   const problem = ptSlabProblem(slabs);
-  const edit = (i: number, patch: Partial<(typeof slabs)[number]>) => onChange(slabs.map((s, j) => (j === i ? { ...s, ...patch } : s)));
+  const edit = (i: number, patch: Partial<(typeof slabs)[number]>) =>
+    onChange(slabs.map((s, j) => (j === i ? { ...s, ...patch } : s)));
   return (
     <div className="space-y-2 rounded-lg border p-3">
       <div className="flex items-center justify-between">
-        <p className="text-sm font-medium">{state === 'DEFAULT' ? 'All states (default)' : state}</p>
+        <p className="text-sm font-medium">
+          {state === 'DEFAULT' ? 'All states (default)' : state}
+        </p>
         {onRemoveState && (
           <Button type="button" variant="ghost" size="sm" onClick={onRemoveState}>
             <X /> Remove {state}
@@ -593,17 +882,38 @@ function PtSlabsEditor({
         )}
       </div>
       {slabs.map((s, i) => (
-        <div key={`${i}/${slabs.length}`} className="grid grid-cols-[1fr_1fr_1fr_auto] items-end gap-2">
-          <NumberField id={`pt-${state}-${i}-from`} label={i === 0 ? 'Monthly gross from' : 'From'} prefix="₹" value={s.from} onChange={(x) => edit(i, { from: num(x) })} />
+        <div
+          key={`${i}/${slabs.length}`}
+          className="grid grid-cols-[1fr_1fr_1fr_auto] items-end gap-2"
+        >
+          <NumberField
+            id={`pt-${state}-${i}-from`}
+            label={i === 0 ? 'Monthly gross from' : 'From'}
+            prefix="₹"
+            value={s.from}
+            onChange={(x) => edit(i, { from: num(x) })}
+          />
           {i === slabs.length - 1 ? (
             <div className="space-y-1.5">
               <span className="text-xs font-medium">To</span>
               <p className="text-muted-foreground flex h-9 items-center text-sm">and above</p>
             </div>
           ) : (
-            <NumberField id={`pt-${state}-${i}-to`} label="To" prefix="₹" value={s.to} onChange={(x) => edit(i, { to: num(x) })} />
+            <NumberField
+              id={`pt-${state}-${i}-to`}
+              label="To"
+              prefix="₹"
+              value={s.to}
+              onChange={(x) => edit(i, { to: num(x) })}
+            />
           )}
-          <NumberField id={`pt-${state}-${i}-amount`} label="Tax a month" prefix="₹" value={s.amount} onChange={(x) => edit(i, { amount: num(x) })} />
+          <NumberField
+            id={`pt-${state}-${i}-amount`}
+            label="Tax a month"
+            prefix="₹"
+            value={s.amount}
+            onChange={(x) => edit(i, { amount: num(x) })}
+          />
           <Button
             type="button"
             variant="ghost"
@@ -627,24 +937,56 @@ function PtSlabsEditor({
   );
 }
 
-function ProbationEditor({ value: v, onChange }: { value: ProbationPolicyDto; onChange: (v: ProbationPolicyDto) => void }) {
+function ProbationEditor({
+  value: v,
+  onChange,
+}: {
+  value: ProbationPolicyDto;
+  onChange: (v: ProbationPolicyDto) => void;
+}) {
   return (
     <div className="grid gap-3 sm:grid-cols-3">
-      <NumberField id="prob-months" label="Probation (months, 0 = none)" value={v.months} onChange={(x) => onChange({ ...v, months: num(x) })} />
-      <NumberField id="prob-notice" label="Notice on probation (days)" value={v.noticeDaysOnProbation} onChange={(x) => onChange({ ...v, noticeDaysOnProbation: num(x) })} />
-      <NumberField id="prob-notice-c" label="Notice after confirmation (days)" value={v.noticeDaysConfirmed} onChange={(x) => onChange({ ...v, noticeDaysConfirmed: num(x) })} />
+      <NumberField
+        id="prob-months"
+        label="Probation (months, 0 = none)"
+        value={v.months}
+        onChange={(x) => onChange({ ...v, months: num(x) })}
+      />
+      <NumberField
+        id="prob-notice"
+        label="Notice on probation (days)"
+        value={v.noticeDaysOnProbation}
+        onChange={(x) => onChange({ ...v, noticeDaysOnProbation: num(x) })}
+      />
+      <NumberField
+        id="prob-notice-c"
+        label="Notice after confirmation (days)"
+        value={v.noticeDaysConfirmed}
+        onChange={(x) => onChange({ ...v, noticeDaysConfirmed: num(x) })}
+      />
     </div>
   );
 }
 
-function PayCycleEditor({ value: v, onChange }: { value: PayCyclePolicyDto; onChange: (v: PayCyclePolicyDto) => void }) {
+function PayCycleEditor({
+  value: v,
+  onChange,
+}: {
+  value: PayCyclePolicyDto;
+  onChange: (v: PayCyclePolicyDto) => void;
+}) {
   return (
     <div className="grid gap-3 sm:grid-cols-[1fr_12rem]">
       <div className="space-y-1.5">
         <Label htmlFor="pay-basis" className="text-xs">
           A day&apos;s pay is the monthly salary divided by
         </Label>
-        <Select value={v.prorationBasis} onValueChange={(x) => onChange({ ...v, prorationBasis: x as PayCyclePolicyDto['prorationBasis'] })}>
+        <Select
+          value={v.prorationBasis}
+          onValueChange={(x) =>
+            onChange({ ...v, prorationBasis: x as PayCyclePolicyDto['prorationBasis'] })
+          }
+        >
           <SelectTrigger id="pay-basis">
             <SelectValue />
           </SelectTrigger>
@@ -657,16 +999,35 @@ function PayCycleEditor({ value: v, onChange }: { value: PayCyclePolicyDto; onCh
           </SelectContent>
         </Select>
       </div>
-      <NumberField id="pay-day" label="Paid on day (of next month)" value={v.payDay} onChange={(x) => onChange({ ...v, payDay: num(x) })} />
+      <NumberField
+        id="pay-day"
+        label="Paid on day (of next month)"
+        value={v.payDay}
+        onChange={(x) => onChange({ ...v, payDay: num(x) })}
+      />
     </div>
   );
 }
 
-const DAY_LABEL: Record<WeekdayCode, string> = { SUN: 'Sunday', MON: 'Monday', TUE: 'Tuesday', WED: 'Wednesday', THU: 'Thursday', FRI: 'Friday', SAT: 'Saturday' };
+const DAY_LABEL: Record<WeekdayCode, string> = {
+  SUN: 'Sunday',
+  MON: 'Monday',
+  TUE: 'Tuesday',
+  WED: 'Wednesday',
+  THU: 'Thursday',
+  FRI: 'Friday',
+  SAT: 'Saturday',
+};
 const NTH = ['1st', '2nd', '3rd', '4th', '5th'];
 
 /** Pick days off: each weekday is never, every week, or only some weeks of the month. */
-function WeeklyOffEditor({ value, onChange }: { value: WeeklyOffPolicyDto; onChange: (v: WeeklyOffPolicyDto) => void }) {
+function WeeklyOffEditor({
+  value,
+  onChange,
+}: {
+  value: WeeklyOffPolicyDto;
+  onChange: (v: WeeklyOffPolicyDto) => void;
+}) {
   const pick = parseOffRule(value.rule);
   const set = (day: WeekdayCode, weeks: number[] | undefined) => {
     const next = { ...pick };
@@ -682,7 +1043,12 @@ function WeeklyOffEditor({ value, onChange }: { value: WeeklyOffPolicyDto; onCha
         return (
           <div key={day} className="flex flex-wrap items-center gap-3">
             <span className="w-24 text-sm">{DAY_LABEL[day]}</span>
-            <Select value={mode} onValueChange={(m) => set(day, m === 'NEVER' ? undefined : m === 'EVERY' ? [] : [1, 3])}>
+            <Select
+              value={mode}
+              onValueChange={(m) =>
+                set(day, m === 'NEVER' ? undefined : m === 'EVERY' ? [] : [1, 3])
+              }
+            >
               <SelectTrigger aria-label={`${DAY_LABEL[day]} off`} className="w-40">
                 <SelectValue />
               </SelectTrigger>
@@ -715,12 +1081,21 @@ function WeeklyOffEditor({ value, onChange }: { value: WeeklyOffPolicyDto; onCha
           </div>
         );
       })}
-      <p className="text-muted-foreground text-xs">Reads as: {value.rule ? describePolicy('weeklyOff', value) : 'no days off'}. Roles and people with their own weekly off keep it.</p>
+      <p className="text-muted-foreground text-xs">
+        Reads as: {value.rule ? describePolicy('weeklyOff', value) : 'no days off'}. Roles and
+        people with their own weekly off keep it.
+      </p>
     </div>
   );
 }
 
-function AttendanceEditor({ value: v, onChange }: { value: AttendancePolicyDto; onChange: (v: AttendancePolicyDto) => void }) {
+function AttendanceEditor({
+  value: v,
+  onChange,
+}: {
+  value: AttendancePolicyDto;
+  onChange: (v: AttendancePolicyDto) => void;
+}) {
   return (
     <div className="space-y-4">
       <div className="grid gap-3 sm:grid-cols-3">
@@ -728,17 +1103,47 @@ function AttendanceEditor({ value: v, onChange }: { value: AttendancePolicyDto; 
           <Label htmlFor="att-start" className="text-xs">
             Day starts at
           </Label>
-          <Input id="att-start" type="time" value={v.shiftStart} onChange={(e) => onChange({ ...v, shiftStart: e.target.value })} />
+          <Input
+            id="att-start"
+            type="time"
+            value={v.shiftStart}
+            onChange={(e) => onChange({ ...v, shiftStart: e.target.value })}
+          />
         </div>
-        <NumberField id="att-grace" label="Grace (minutes)" value={v.graceMinutes} onChange={(x) => onChange({ ...v, graceMinutes: num(x) })} />
-        <NumberField id="att-late" label="Late marks for a half day (0 = none)" value={v.lateMarksPerHalfDay} onChange={(x) => onChange({ ...v, lateMarksPerHalfDay: num(x) })} />
-        <NumberField id="att-full" label="Hours for a full day (0 = any check-in)" value={v.fullDayHours} onChange={(x) => onChange({ ...v, fullDayHours: num(x) })} />
-        <NumberField id="att-half" label="Hours for a half day (0 = any)" value={v.halfDayHours} onChange={(x) => onChange({ ...v, halfDayHours: num(x) })} />
+        <NumberField
+          id="att-grace"
+          label="Grace (minutes)"
+          value={v.graceMinutes}
+          onChange={(x) => onChange({ ...v, graceMinutes: num(x) })}
+        />
+        <NumberField
+          id="att-late"
+          label="Late marks for a half day (0 = none)"
+          value={v.lateMarksPerHalfDay}
+          onChange={(x) => onChange({ ...v, lateMarksPerHalfDay: num(x) })}
+        />
+        <NumberField
+          id="att-full"
+          label="Hours for a full day (0 = any check-in)"
+          value={v.fullDayHours}
+          onChange={(x) => onChange({ ...v, fullDayHours: num(x) })}
+        />
+        <NumberField
+          id="att-half"
+          label="Hours for a half day (0 = any)"
+          value={v.halfDayHours}
+          onChange={(x) => onChange({ ...v, halfDayHours: num(x) })}
+        />
         <div className="space-y-1.5">
           <Label htmlFor="att-miss" className="text-xs">
             No check-out counts as
           </Label>
-          <Select value={v.missingCheckout} onValueChange={(m) => onChange({ ...v, missingCheckout: m as AttendancePolicyDto['missingCheckout'] })}>
+          <Select
+            value={v.missingCheckout}
+            onValueChange={(m) =>
+              onChange({ ...v, missingCheckout: m as AttendancePolicyDto['missingCheckout'] })
+            }
+          >
             <SelectTrigger id="att-miss">
               <SelectValue />
             </SelectTrigger>
@@ -749,18 +1154,30 @@ function AttendanceEditor({ value: v, onChange }: { value: AttendancePolicyDto; 
           </Select>
         </div>
       </div>
-      <p className="text-muted-foreground text-xs">Reads as: {describePolicy('attendance', v)}. A change applies from the first month that starts on or after its date.</p>
+      <p className="text-muted-foreground text-xs">
+        Reads as: {describePolicy('attendance', v)}. A change applies from the first month that
+        starts on or after its date.
+      </p>
     </div>
   );
 }
 
-function LeaveYearEditor({ value, onChange }: { value: { startMonth: number }; onChange: (v: { startMonth: number }) => void }) {
+function LeaveYearEditor({
+  value,
+  onChange,
+}: {
+  value: { startMonth: number };
+  onChange: (v: { startMonth: number }) => void;
+}) {
   return (
     <div className="max-w-xs space-y-1.5">
       <Label htmlFor="leave-year" className="text-xs">
         The leave year runs
       </Label>
-      <Select value={String(value.startMonth)} onValueChange={(m) => onChange({ startMonth: Number(m) })}>
+      <Select
+        value={String(value.startMonth)}
+        onValueChange={(m) => onChange({ startMonth: Number(m) })}
+      >
         <SelectTrigger id="leave-year">
           <SelectValue />
         </SelectTrigger>
@@ -781,45 +1198,127 @@ function LwfAdd({ onAdd, taken }: { onAdd: (state: string) => void; taken: strin
         <Label htmlFor="lwf-new" className="text-xs">
           State
         </Label>
-        <Input id="lwf-new" className="w-24 uppercase" maxLength={2} placeholder="MH" value={state} onChange={(e) => setState(e.target.value.toUpperCase().replace(/[^A-Z]/g, ''))} />
+        <Input
+          id="lwf-new"
+          className="w-24 uppercase"
+          maxLength={2}
+          placeholder="MH"
+          value={state}
+          onChange={(e) => setState(e.target.value.toUpperCase().replace(/[^A-Z]/g, ''))}
+        />
       </div>
-      <Button type="button" variant="outline" disabled={state.length !== 2 || taken.includes(state)} onClick={() => { onAdd(state); setState(''); }}>
+      <Button
+        type="button"
+        variant="outline"
+        disabled={state.length !== 2 || taken.includes(state)}
+        onClick={() => {
+          onAdd(state);
+          setState('');
+        }}
+      >
         <Plus /> Add state
       </Button>
     </div>
   );
 }
 
-function IncomeTaxEditor({ value: v, onChange }: { value: IncomeTaxPolicyDto; onChange: (v: IncomeTaxPolicyDto) => void }) {
-  const slab = (i: number, patch: Partial<IncomeTaxPolicyDto['slabs'][number]>) => onChange({ ...v, slabs: v.slabs.map((s, j) => (j === i ? { ...s, ...patch } : s)) });
+function IncomeTaxEditor({
+  value: v,
+  onChange,
+}: {
+  value: IncomeTaxPolicyDto;
+  onChange: (v: IncomeTaxPolicyDto) => void;
+}) {
+  const slab = (i: number, patch: Partial<IncomeTaxPolicyDto['slabs'][number]>) =>
+    onChange({ ...v, slabs: v.slabs.map((s, j) => (j === i ? { ...s, ...patch } : s)) });
   return (
     <div className="space-y-4">
       <label className="flex items-center gap-2 text-sm">
-        <Switch checked={v.enabled} onCheckedChange={(c) => onChange({ ...v, enabled: c })} /> Take TDS from salaried staff
+        <Switch checked={v.enabled} onCheckedChange={(c) => onChange({ ...v, enabled: c })} /> Take
+        TDS from salaried staff
       </label>
       <div className="grid gap-3 sm:grid-cols-3">
-        <NumberField id="it-sd" label="Standard deduction" prefix="₹" value={v.standardDeduction} onChange={(x) => onChange({ ...v, standardDeduction: num(x) })} />
-        <NumberField id="it-rebate" label="No tax on taxable income up to" prefix="₹" value={v.rebateLimit} onChange={(x) => onChange({ ...v, rebateLimit: num(x) })} />
-        <NumberField id="it-cess" label="Cess" suffix="%" scale={100} value={v.cess} onChange={(x) => onChange({ ...v, cess: num(x) })} />
+        <NumberField
+          id="it-sd"
+          label="Standard deduction"
+          prefix="₹"
+          value={v.standardDeduction}
+          onChange={(x) => onChange({ ...v, standardDeduction: num(x) })}
+        />
+        <NumberField
+          id="it-rebate"
+          label="No tax on taxable income up to"
+          prefix="₹"
+          value={v.rebateLimit}
+          onChange={(x) => onChange({ ...v, rebateLimit: num(x) })}
+        />
+        <NumberField
+          id="it-cess"
+          label="Cess"
+          suffix="%"
+          scale={100}
+          value={v.cess}
+          onChange={(x) => onChange({ ...v, cess: num(x) })}
+        />
       </div>
       <div className="space-y-2">
         <p className="text-xs font-medium">Slabs (yearly taxable income)</p>
         {v.slabs.map((s, i) => (
-          <div key={`${i}/${v.slabs.length}`} className="grid grid-cols-[1fr_8rem_auto] items-end gap-2">
-            <NumberField id={`it-from-${i}`} label={i === 0 ? 'From' : 'Above'} prefix="₹" value={s.from} onChange={(x) => slab(i, { from: num(x) })} />
-            <NumberField id={`it-rate-${i}`} label="Rate" suffix="%" scale={100} value={s.rate} onChange={(x) => slab(i, { rate: num(x) })} />
-            <Button type="button" variant="ghost" size="icon" aria-label={`Remove slab ${i + 1}`} disabled={v.slabs.length === 1} onClick={() => onChange({ ...v, slabs: v.slabs.filter((_, j) => j !== i) })}>
+          <div
+            key={`${i}/${v.slabs.length}`}
+            className="grid grid-cols-[1fr_8rem_auto] items-end gap-2"
+          >
+            <NumberField
+              id={`it-from-${i}`}
+              label={i === 0 ? 'From' : 'Above'}
+              prefix="₹"
+              value={s.from}
+              onChange={(x) => slab(i, { from: num(x) })}
+            />
+            <NumberField
+              id={`it-rate-${i}`}
+              label="Rate"
+              suffix="%"
+              scale={100}
+              value={s.rate}
+              onChange={(x) => slab(i, { rate: num(x) })}
+            />
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              aria-label={`Remove slab ${i + 1}`}
+              disabled={v.slabs.length === 1}
+              onClick={() => onChange({ ...v, slabs: v.slabs.filter((_, j) => j !== i) })}
+            >
               <Trash2 />
             </Button>
           </div>
         ))}
-        <Button type="button" variant="outline" size="sm" onClick={() => onChange({ ...v, slabs: [...v.slabs, { from: (v.slabs.at(-1)?.from ?? 0) + 400000, rate: Math.min(1, (v.slabs.at(-1)?.rate ?? 0) + 0.05) }] })}>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={() =>
+            onChange({
+              ...v,
+              slabs: [
+                ...v.slabs,
+                {
+                  from: (v.slabs.at(-1)?.from ?? 0) + 400000,
+                  rate: Math.min(1, (v.slabs.at(-1)?.rate ?? 0) + 0.05),
+                },
+              ],
+            })
+          }
+        >
           <Plus /> Add slab
         </Button>
       </div>
       <p className="text-muted-foreground text-xs">
-        Each month: the year’s tax on the projected salary, less TDS already taken, spread over the months left (April–March). Gratuity and leave paid out on leaving are not taxed. Defaults follow the
-        new regime as of FY 2025-26; check them against each year’s budget.
+        Each month: the year’s tax on the projected salary, less TDS already taken, spread over the
+        months left (April–March). Gratuity and leave paid out on leaving are not taxed. Defaults
+        follow the new regime as of FY 2025-26; check them against each year’s budget.
       </p>
     </div>
   );
@@ -828,11 +1327,18 @@ function IncomeTaxEditor({ value: v, onChange }: { value: IncomeTaxPolicyDto; on
 type EntOverride = LeaveEntitlementPolicyDto['overrides'][number];
 
 /** Change what a leave type gives, for the people this rule reaches: one row per leave type. */
-function EntitlementEditor({ value: v, onChange }: { value: LeaveEntitlementPolicyDto; onChange: (v: LeaveEntitlementPolicyDto) => void }) {
+function EntitlementEditor({
+  value: v,
+  onChange,
+}: {
+  value: LeaveEntitlementPolicyDto;
+  onChange: (v: LeaveEntitlementPolicyDto) => void;
+}) {
   const types = useLeaveTypes();
   const taken = new Set(v.overrides.map((o) => o.typeCode));
   const free = (types.data ?? []).filter((t) => t.active && !taken.has(t.code));
-  const set = (i: number, patch: Partial<EntOverride>) => onChange({ overrides: v.overrides.map((o, j) => (j === i ? { ...o, ...patch } : o)) });
+  const set = (i: number, patch: Partial<EntOverride>) =>
+    onChange({ overrides: v.overrides.map((o, j) => (j === i ? { ...o, ...patch } : o)) });
   const clear = (i: number, key: keyof EntOverride) =>
     onChange({
       overrides: v.overrides.map((o, j) => {
@@ -846,7 +1352,10 @@ function EntitlementEditor({ value: v, onChange }: { value: LeaveEntitlementPoli
 
   return (
     <div className="space-y-3">
-      <p className="text-muted-foreground text-xs">Only leave types listed here differ; the rest keep the leave type&apos;s own numbers. Leave a box empty to keep the leave type&apos;s value.</p>
+      <p className="text-muted-foreground text-xs">
+        Only leave types listed here differ; the rest keep the leave type&apos;s own numbers. Leave
+        a box empty to keep the leave type&apos;s value.
+      </p>
       {v.overrides.length === 0 && <p className="text-sm">No changes yet.</p>}
       {v.overrides.map((o, i) => {
         const t = base(o.typeCode);
@@ -854,14 +1363,25 @@ function EntitlementEditor({ value: v, onChange }: { value: LeaveEntitlementPoli
           <div key={o.typeCode} className="space-y-2 rounded-lg border p-3">
             <div className="flex items-center justify-between gap-2">
               <p className="text-sm font-semibold">
-                {t?.name ?? o.typeCode} <span className="text-muted-foreground font-mono text-xs">{o.typeCode}</span>
+                {t?.name ?? o.typeCode}{' '}
+                <span className="text-muted-foreground font-mono text-xs">{o.typeCode}</span>
               </p>
-              <Button type="button" variant="ghost" size="icon" aria-label={`Remove ${o.typeCode}`} onClick={() => onChange({ overrides: v.overrides.filter((_, j) => j !== i) })}>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                aria-label={`Remove ${o.typeCode}`}
+                onClick={() => onChange({ overrides: v.overrides.filter((_, j) => j !== i) })}
+              >
                 <Trash2 />
               </Button>
             </div>
             <label className="flex items-center gap-2 text-sm">
-              <Switch checked={o.eligible !== false} onCheckedChange={(c) => (c ? clear(i, 'eligible') : set(i, { eligible: false }))} /> Part of their leave
+              <Switch
+                checked={o.eligible !== false}
+                onCheckedChange={(c) => (c ? clear(i, 'eligible') : set(i, { eligible: false }))}
+              />{' '}
+              Part of their leave
             </label>
             {o.eligible !== false && (
               <>
@@ -870,30 +1390,87 @@ function EntitlementEditor({ value: v, onChange }: { value: LeaveEntitlementPoli
                     id={`ent-${o.typeCode}-days`}
                     label={`Days a ${t?.accrual === 'MONTHLY' ? 'month' : 'year'} (type: ${t?.accrualDays ?? '—'})`}
                     value={o.accrualDays}
-                    onChange={(x) => (x === undefined ? clear(i, 'accrualDays') : set(i, { accrualDays: x }))}
+                    onChange={(x) =>
+                      x === undefined ? clear(i, 'accrualDays') : set(i, { accrualDays: x })
+                    }
                   />
                   <OptionalNumber
                     id={`ent-${o.typeCode}-carry`}
                     label={`Carries over (type: ${t?.carryForwardMax === null ? 'all' : (t?.carryForwardMax ?? '—')})`}
                     value={o.carryForwardMax === null ? undefined : o.carryForwardMax}
-                    onChange={(x) => (x === undefined ? clear(i, 'carryForwardMax') : set(i, { carryForwardMax: x }))}
+                    onChange={(x) =>
+                      x === undefined ? clear(i, 'carryForwardMax') : set(i, { carryForwardMax: x })
+                    }
                   />
                   <label className="flex items-end gap-2 pb-2 text-sm">
-                    <Switch checked={o.carryForwardMax === null} onCheckedChange={(c) => (c ? set(i, { carryForwardMax: null }) : clear(i, 'carryForwardMax'))} /> All carries over
+                    <Switch
+                      checked={o.carryForwardMax === null}
+                      onCheckedChange={(c) =>
+                        c ? set(i, { carryForwardMax: null }) : clear(i, 'carryForwardMax')
+                      }
+                    />{' '}
+                    All carries over
                   </label>
                 </div>
                 <div className="space-y-1.5">
-                  <p className="text-xs font-medium">Extra days with years of service (the highest reached applies)</p>
+                  <p className="text-xs font-medium">
+                    Extra days with years of service (the highest reached applies)
+                  </p>
                   {(o.tenureBonus ?? []).map((b, k) => (
                     <div key={k} className="grid grid-cols-[1fr_1fr_auto] items-end gap-2">
-                      <NumberField id={`ent-${o.typeCode}-y${k}`} label="After years" value={b.afterYears} onChange={(x) => set(i, { tenureBonus: (o.tenureBonus ?? []).map((t2, m) => (m === k ? { ...t2, afterYears: num(x) } : t2)) })} />
-                      <NumberField id={`ent-${o.typeCode}-e${k}`} label="Extra days" value={b.extraDays} onChange={(x) => set(i, { tenureBonus: (o.tenureBonus ?? []).map((t2, m) => (m === k ? { ...t2, extraDays: num(x) } : t2)) })} />
-                      <Button type="button" variant="ghost" size="icon" aria-label="Remove row" onClick={() => set(i, { tenureBonus: (o.tenureBonus ?? []).filter((_, m) => m !== k) })}>
+                      <NumberField
+                        id={`ent-${o.typeCode}-y${k}`}
+                        label="After years"
+                        value={b.afterYears}
+                        onChange={(x) =>
+                          set(i, {
+                            tenureBonus: (o.tenureBonus ?? []).map((t2, m) =>
+                              m === k ? { ...t2, afterYears: num(x) } : t2,
+                            ),
+                          })
+                        }
+                      />
+                      <NumberField
+                        id={`ent-${o.typeCode}-e${k}`}
+                        label="Extra days"
+                        value={b.extraDays}
+                        onChange={(x) =>
+                          set(i, {
+                            tenureBonus: (o.tenureBonus ?? []).map((t2, m) =>
+                              m === k ? { ...t2, extraDays: num(x) } : t2,
+                            ),
+                          })
+                        }
+                      />
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        aria-label="Remove row"
+                        onClick={() =>
+                          set(i, { tenureBonus: (o.tenureBonus ?? []).filter((_, m) => m !== k) })
+                        }
+                      >
                         <Trash2 />
                       </Button>
                     </div>
                   ))}
-                  <Button type="button" variant="outline" size="sm" onClick={() => set(i, { tenureBonus: [...(o.tenureBonus ?? []), { afterYears: (o.tenureBonus?.at(-1)?.afterYears ?? 0) + 2, extraDays: 1 }] })}>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() =>
+                      set(i, {
+                        tenureBonus: [
+                          ...(o.tenureBonus ?? []),
+                          {
+                            afterYears: (o.tenureBonus?.at(-1)?.afterYears ?? 0) + 2,
+                            extraDays: 1,
+                          },
+                        ],
+                      })
+                    }
+                  >
                     <Plus /> Add a row
                   </Button>
                 </div>
@@ -904,7 +1481,10 @@ function EntitlementEditor({ value: v, onChange }: { value: LeaveEntitlementPoli
       })}
       {free.length > 0 && (
         <div className="flex items-center gap-2">
-          <Select value="" onValueChange={(code) => onChange({ overrides: [...v.overrides, { typeCode: code }] })}>
+          <Select
+            value=""
+            onValueChange={(code) => onChange({ overrides: [...v.overrides, { typeCode: code }] })}
+          >
             <SelectTrigger aria-label="Add a leave type" className="w-64">
               <SelectValue placeholder="Change a leave type…" />
             </SelectTrigger>
@@ -923,7 +1503,17 @@ function EntitlementEditor({ value: v, onChange }: { value: LeaveEntitlementPoli
 }
 
 /** A number that may be left empty (= not changed). */
-function OptionalNumber({ id, label, value, onChange }: { id: string; label: string; value: number | undefined; onChange: (v: number | undefined) => void }) {
+function OptionalNumber({
+  id,
+  label,
+  value,
+  onChange,
+}: {
+  id: string;
+  label: string;
+  value: number | undefined;
+  onChange: (v: number | undefined) => void;
+}) {
   const [text, setText] = useState(value === undefined ? '' : String(value));
   return (
     <div className="space-y-1.5">
@@ -947,12 +1537,24 @@ function OptionalNumber({ id, label, value, onChange }: { id: string; label: str
 }
 
 const OT_PRESETS: Array<{ label: string; patch: Partial<OvertimePolicyDto> }> = [
-  { label: 'Office: 1.5×', patch: { mode: 'PAY', multipliers: { WORKING_DAY: 1.5, WEEKLY_OFF: 2, HOLIDAY: 2 } } },
-  { label: 'Factory: 2×', patch: { mode: 'PAY', multipliers: { WORKING_DAY: 2, WEEKLY_OFF: 2, HOLIDAY: 2 } } },
+  {
+    label: 'Office: 1.5×',
+    patch: { mode: 'PAY', multipliers: { WORKING_DAY: 1.5, WEEKLY_OFF: 2, HOLIDAY: 2 } },
+  },
+  {
+    label: 'Factory: 2×',
+    patch: { mode: 'PAY', multipliers: { WORKING_DAY: 2, WEEKLY_OFF: 2, HOLIDAY: 2 } },
+  },
 ];
 
 /** Overtime: paid or not, after how many hours, at what rate, with limits that warn. */
-function OvertimeEditor({ value: v, onChange }: { value: OvertimePolicyDto; onChange: (v: OvertimePolicyDto) => void }) {
+function OvertimeEditor({
+  value: v,
+  onChange,
+}: {
+  value: OvertimePolicyDto;
+  onChange: (v: OvertimePolicyDto) => void;
+}) {
   const hours = (m: number) => String(+(m / 60).toFixed(2));
   const setCap = (k: keyof OvertimePolicyDto['caps'], text: string) => {
     const t = text.trim();
@@ -962,27 +1564,55 @@ function OvertimeEditor({ value: v, onChange }: { value: OvertimePolicyDto; onCh
   return (
     <div className="space-y-4">
       <label className="flex items-center gap-2 text-sm font-medium">
-        <Switch checked={v.mode === 'PAY'} onCheckedChange={(c) => onChange({ ...v, mode: c ? 'PAY' : 'OFF' })} /> Pay overtime
+        <Switch
+          checked={v.mode === 'PAY'}
+          onCheckedChange={(c) => onChange({ ...v, mode: c ? 'PAY' : 'OFF' })}
+        />{' '}
+        Pay overtime
       </label>
       {v.mode === 'PAY' && (
         <>
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-muted-foreground text-xs">Start from:</span>
             {OT_PRESETS.map((pr) => (
-              <Button key={pr.label} type="button" variant="outline" size="sm" onClick={() => onChange({ ...v, ...pr.patch })}>
+              <Button
+                key={pr.label}
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => onChange({ ...v, ...pr.patch })}
+              >
                 {pr.label}
               </Button>
             ))}
-            <span className="text-muted-foreground text-xs">Check your state&apos;s rules; the Factories Act asks for double the ordinary rate beyond 9 hours a day or 48 a week.</span>
+            <span className="text-muted-foreground text-xs">
+              Check your state&apos;s rules; the Factories Act asks for double the ordinary rate
+              beyond 9 hours a day or 48 a week.
+            </span>
           </div>
           <div className="grid gap-3 sm:grid-cols-3">
-            <NumberField id="ot-std" label="Standard day (hours)" value={v.standardMinutes / 60} onChange={(x) => onChange({ ...v, standardMinutes: Math.round(num(x) * 60) })} />
-            <NumberField id="ot-min" label="Ignore a day under (minutes)" value={v.minMinutesToCount} onChange={(x) => onChange({ ...v, minMinutesToCount: num(x) })} />
+            <NumberField
+              id="ot-std"
+              label="Standard day (hours)"
+              value={v.standardMinutes / 60}
+              onChange={(x) => onChange({ ...v, standardMinutes: Math.round(num(x) * 60) })}
+            />
+            <NumberField
+              id="ot-min"
+              label="Ignore a day under (minutes)"
+              value={v.minMinutesToCount}
+              onChange={(x) => onChange({ ...v, minMinutesToCount: num(x) })}
+            />
             <div className="space-y-1.5">
               <Label htmlFor="ot-round" className="text-xs">
                 Round each day down to
               </Label>
-              <Select value={String(v.roundTo)} onValueChange={(r) => onChange({ ...v, roundTo: Number(r) as OvertimePolicyDto['roundTo'] })}>
+              <Select
+                value={String(v.roundTo)}
+                onValueChange={(r) =>
+                  onChange({ ...v, roundTo: Number(r) as OvertimePolicyDto['roundTo'] })
+                }
+              >
                 <SelectTrigger id="ot-round">
                   <SelectValue />
                 </SelectTrigger>
@@ -999,9 +1629,33 @@ function OvertimeEditor({ value: v, onChange }: { value: OvertimePolicyDto; onCh
           <fieldset className="space-y-2">
             <legend className="text-sm font-semibold">Times the hourly rate</legend>
             <div className="grid gap-3 sm:grid-cols-3">
-              <NumberField id="ot-m-w" label="Working day" suffix="×" value={v.multipliers.WORKING_DAY} onChange={(x) => onChange({ ...v, multipliers: { ...v.multipliers, WORKING_DAY: num(x) } })} />
-              <NumberField id="ot-m-o" label="Weekly off" suffix="×" value={v.multipliers.WEEKLY_OFF} onChange={(x) => onChange({ ...v, multipliers: { ...v.multipliers, WEEKLY_OFF: num(x) } })} />
-              <NumberField id="ot-m-h" label="Holiday" suffix="×" value={v.multipliers.HOLIDAY} onChange={(x) => onChange({ ...v, multipliers: { ...v.multipliers, HOLIDAY: num(x) } })} />
+              <NumberField
+                id="ot-m-w"
+                label="Working day"
+                suffix="×"
+                value={v.multipliers.WORKING_DAY}
+                onChange={(x) =>
+                  onChange({ ...v, multipliers: { ...v.multipliers, WORKING_DAY: num(x) } })
+                }
+              />
+              <NumberField
+                id="ot-m-o"
+                label="Weekly off"
+                suffix="×"
+                value={v.multipliers.WEEKLY_OFF}
+                onChange={(x) =>
+                  onChange({ ...v, multipliers: { ...v.multipliers, WEEKLY_OFF: num(x) } })
+                }
+              />
+              <NumberField
+                id="ot-m-h"
+                label="Holiday"
+                suffix="×"
+                value={v.multipliers.HOLIDAY}
+                onChange={(x) =>
+                  onChange({ ...v, multipliers: { ...v.multipliers, HOLIDAY: num(x) } })
+                }
+              />
             </div>
           </fieldset>
           <fieldset className="space-y-2">
@@ -1011,7 +1665,12 @@ function OvertimeEditor({ value: v, onChange }: { value: OvertimePolicyDto; onCh
                 <Label htmlFor="ot-base" className="text-xs">
                   Worked out from
                 </Label>
-                <Select value={v.rateBase} onValueChange={(b) => onChange({ ...v, rateBase: b as OvertimePolicyDto['rateBase'] })}>
+                <Select
+                  value={v.rateBase}
+                  onValueChange={(b) =>
+                    onChange({ ...v, rateBase: b as OvertimePolicyDto['rateBase'] })
+                  }
+                >
                   <SelectTrigger id="ot-base">
                     <SelectValue />
                   </SelectTrigger>
@@ -1023,13 +1682,29 @@ function OvertimeEditor({ value: v, onChange }: { value: OvertimePolicyDto; onCh
                 </Select>
               </div>
               {v.rateBase === 'FIXED' ? (
-                <NumberField id="ot-fixed" label="Rupees an hour" prefix="₹" value={v.fixedPerHour} onChange={(x) => onChange({ ...v, fixedPerHour: num(x) })} />
+                <NumberField
+                  id="ot-fixed"
+                  label="Rupees an hour"
+                  prefix="₹"
+                  value={v.fixedPerHour}
+                  onChange={(x) => onChange({ ...v, fixedPerHour: num(x) })}
+                />
               ) : (
                 <div className="space-y-1.5">
                   <Label htmlFor="ot-div" className="text-xs">
                     Divided by
                   </Label>
-                  <Select value={String(v.divisorDays)} onValueChange={(d) => onChange({ ...v, divisorDays: (d === 'WORKING' ? 'WORKING' : Number(d)) as OvertimePolicyDto['divisorDays'] })}>
+                  <Select
+                    value={String(v.divisorDays)}
+                    onValueChange={(d) =>
+                      onChange({
+                        ...v,
+                        divisorDays: (d === 'WORKING'
+                          ? 'WORKING'
+                          : Number(d)) as OvertimePolicyDto['divisorDays'],
+                      })
+                    }
+                  >
                     <SelectTrigger id="ot-div">
                       <SelectValue />
                     </SelectTrigger>
@@ -1042,22 +1717,44 @@ function OvertimeEditor({ value: v, onChange }: { value: OvertimePolicyDto; onCh
                 </div>
               )}
             </div>
-            <p className="text-muted-foreground text-xs">Hourly rate = monthly pay ÷ days ÷ the standard day&apos;s hours, then the multiplier above.</p>
+            <p className="text-muted-foreground text-xs">
+              Hourly rate = monthly pay ÷ days ÷ the standard day&apos;s hours, then the multiplier
+              above.
+            </p>
           </fieldset>
           <fieldset className="space-y-2">
             <legend className="text-sm font-semibold">Limits (hours; empty = none)</legend>
             <div className="grid gap-3 sm:grid-cols-3">
-              <OptionalNumber id="ot-cap-d" label="A day" value={v.caps.dayMinutes === null ? undefined : v.caps.dayMinutes / 60} onChange={(x) => setCap('dayMinutes', x === undefined ? '' : String(x))} />
-              <OptionalNumber id="ot-cap-w" label="A week" value={v.caps.weekMinutes === null ? undefined : v.caps.weekMinutes / 60} onChange={(x) => setCap('weekMinutes', x === undefined ? '' : String(x))} />
-              <OptionalNumber id="ot-cap-m" label="A month" value={v.caps.monthMinutes === null ? undefined : v.caps.monthMinutes / 60} onChange={(x) => setCap('monthMinutes', x === undefined ? '' : String(x))} />
+              <OptionalNumber
+                id="ot-cap-d"
+                label="A day"
+                value={v.caps.dayMinutes === null ? undefined : v.caps.dayMinutes / 60}
+                onChange={(x) => setCap('dayMinutes', x === undefined ? '' : String(x))}
+              />
+              <OptionalNumber
+                id="ot-cap-w"
+                label="A week"
+                value={v.caps.weekMinutes === null ? undefined : v.caps.weekMinutes / 60}
+                onChange={(x) => setCap('weekMinutes', x === undefined ? '' : String(x))}
+              />
+              <OptionalNumber
+                id="ot-cap-m"
+                label="A month"
+                value={v.caps.monthMinutes === null ? undefined : v.caps.monthMinutes / 60}
+                onChange={(x) => setCap('monthMinutes', x === undefined ? '' : String(x))}
+              />
             </div>
-            <p className="text-muted-foreground text-xs">Going over a limit shows a warning in payroll; it never stops the pay.</p>
+            <p className="text-muted-foreground text-xs">
+              Going over a limit shows a warning in payroll; it never stops the pay.
+            </p>
           </fieldset>
         </>
       )}
       <p className="text-muted-foreground text-xs">
-        Hours come from check-in and check-out: beyond the standard day on a working day, every hour on a weekly off or holiday. HR can still add overtime for anyone in the draft payroll;
-        where it is off for them that needs a reason and shows a warning. ({hours(v.standardMinutes)}h standard day.)
+        Hours come from check-in and check-out: beyond the standard day on a working day, every hour
+        on a weekly off or holiday. HR can still add overtime for anyone in the draft payroll; where
+        it is off for them that needs a reason and shows a warning. ({hours(v.standardMinutes)}h
+        standard day.)
       </p>
     </div>
   );

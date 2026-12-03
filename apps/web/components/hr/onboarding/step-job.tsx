@@ -22,7 +22,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { ApiError } from '@/lib/api/client';
-import { useDesignationList, useUpdateEmployee } from '@/lib/api/hr';
+import { useDesignationList, useUpdateDesignation, useUpdateEmployee } from '@/lib/api/hr';
 import { useEmployeeProfile, useSaveEmployeeProfile } from '@/lib/api/hr-settings';
 import { useAuth } from '@/lib/auth';
 import { businessDate } from '@/lib/format';
@@ -48,6 +48,9 @@ function JobForm({
   const saveProfile = useSaveEmployeeProfile(user.id);
   const roles = assignableRoles(me?.role);
   const [designation, setDesignation] = useState(user.designation ?? '');
+  const [changingAccess, setChangingAccess] = useState(false);
+  const [remember, setRemember] = useState(true);
+  const updateDesignation = useUpdateDesignation();
   // The placeholder role of a fresh draft is not a choice: make HR pick one.
   const [role, setRole] = useState<StaffRole | ''>(
     user.designation ? (user.role as StaffRole) : '',
@@ -66,17 +69,35 @@ function JobForm({
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [banner, setBanner] = useState<string | null>(null);
   const busy = update.isPending || saveProfile.isPending;
+  const entry = (designations.data ?? []).find((d) => d.name === designation) ?? null;
+  const fromDesignation = !!role && entry?.role === role;
+
+  function chooseDesignation(name: string) {
+    setDesignation(name);
+    const d = (designations.data ?? []).find((x) => x.name === name);
+    // Its access fills in; with none set, HR picks one here (and can keep it for the designation).
+    if (d?.role && roles.includes(d.role)) {
+      setRole(d.role);
+      setChangingAccess(false);
+    } else {
+      setRole('');
+      setChangingAccess(true);
+    }
+  }
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     setBanner(null);
     const problems: Record<string, string> = {};
     if (!designation) problems['designation'] = 'Choose a designation.';
-    if (!role) problems['role'] = 'Choose a role.';
+    if (!role) problems['role'] = 'Choose their app access.';
     if (!joining) problems['joiningDate'] = 'Add the joining date.';
     setErrors(problems);
     if (Object.keys(problems).length) return;
     try {
+      // A designation with no access yet learns it from this first choice.
+      if (entry && !entry.role && remember && role)
+        await updateDesignation.mutateAsync({ id: entry.id, role });
       await update.mutateAsync({
         designation,
         role: role as StaffRole,
@@ -109,14 +130,14 @@ function JobForm({
         </p>
       )}
       <fieldset className="grid gap-3 sm:grid-cols-2">
-        <legend className="mb-1 text-sm font-semibold">Role</legend>
+        <legend className="mb-1 text-sm font-semibold">Job</legend>
         <Field
           id="job-designation"
           label="Designation *"
           error={errors['designation']}
           hint="Their leave and overtime follow it unless you customise them in step 4."
         >
-          <Select value={designation} onValueChange={setDesignation}>
+          <Select value={designation} onValueChange={chooseDesignation}>
             <SelectTrigger id="job-designation" className="w-full">
               <SelectValue placeholder="Choose" />
             </SelectTrigger>
@@ -129,25 +150,61 @@ function JobForm({
             </SelectContent>
           </Select>
         </Field>
-        <Field
-          id="job-role"
-          label="App access (role) *"
-          error={errors['role']}
-          hint="What they can see and do in this app."
-        >
-          <Select value={role} onValueChange={(v) => setRole(v as StaffRole)}>
-            <SelectTrigger id="job-role" className="w-full">
-              <SelectValue placeholder="Choose" />
-            </SelectTrigger>
-            <SelectContent>
-              {roles.map((r) => (
-                <SelectItem key={r} value={r}>
-                  {ROLE_LABEL[r]}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </Field>
+        <div className="space-y-1">
+          <p className="text-xs font-medium">App access</p>
+          {role && !changingAccess ? (
+            <p className="flex h-9 items-center gap-2 text-sm">
+              <span className="font-medium">{ROLE_LABEL[role]}</span>
+              <span className="text-muted-foreground text-xs">
+                {fromDesignation ? 'from the designation' : 'set for this person'}
+              </span>
+              <Button
+                type="button"
+                variant="link"
+                size="sm"
+                className="h-auto p-0"
+                onClick={() => setChangingAccess(true)}
+              >
+                Change
+              </Button>
+            </p>
+          ) : (
+            <>
+              <Select value={role} onValueChange={(v) => setRole(v as StaffRole)}>
+                <SelectTrigger
+                  id="job-role"
+                  className="w-full"
+                  aria-label="App access"
+                  aria-invalid={!!errors['role']}
+                >
+                  <SelectValue
+                    placeholder={designation ? 'Choose access' : 'Choose a designation first'}
+                  />
+                </SelectTrigger>
+                <SelectContent>
+                  {roles.map((r) => (
+                    <SelectItem key={r} value={r}>
+                      {ROLE_LABEL[r]}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              {errors['role'] && <p className="text-danger text-xs">{errors['role']}</p>}
+              {entry && !entry.role && role && (
+                <div className="flex items-center gap-2">
+                  <Checkbox
+                    id="job-remember"
+                    checked={remember}
+                    onCheckedChange={(c) => setRemember(c === true)}
+                  />
+                  <Label htmlFor="job-remember" className="text-xs font-normal">
+                    Use this for everyone given “{entry.name}”
+                  </Label>
+                </div>
+              )}
+            </>
+          )}
+        </div>
         {role && role !== 'ADMIN' && (
           <div className="flex items-start gap-2 sm:col-span-2">
             <Checkbox

@@ -20,6 +20,7 @@ import {
 } from './application/usecases/bootstrap.usecase.js';
 import { CreateUserUseCase } from './application/usecases/createUser.usecase.js';
 import {
+  ApplyDesignationRoleUseCase,
   CreateDesignationUseCase,
   ListDesignationsUseCase,
   UpdateDesignationUseCase,
@@ -65,6 +66,7 @@ import {
 } from './interface/customers.controller.js';
 import { buildCustomersRouter, type CustomerAccessCheck } from './interface/customers.route.js';
 import {
+  makeApplyDesignationRoleController,
   makeCreateDesignationController,
   makeListDesignationsController,
   makeUpdateDesignationController,
@@ -167,8 +169,9 @@ export function buildIdentityContainer(): IdentityContainer {
   const updateUser = new UpdateUserUseCase(users, designations, sessions);
   const setUserPassword = new SetUserPasswordUseCase(users, hasher, sessions);
   const listUsers = new ListUsersUseCase(users);
-  const listDesignations = new ListDesignationsUseCase(designations);
-  const createDesignation = new CreateDesignationUseCase(designations);
+  const listDesignations = new ListDesignationsUseCase(designations, users);
+  const createDesignation = new CreateDesignationUseCase(designations, users);
+  const applyDesignationRole = new ApplyDesignationRoleUseCase(designations, users, sessions);
   const updateDesignation = new UpdateDesignationUseCase(designations, users);
   const createCustomer = new CreateCustomerUseCase(users);
   const createInvite = new CreateCustomerInviteUseCase(
@@ -289,6 +292,7 @@ export function buildIdentityContainer(): IdentityContainer {
       router.use(
         '/designations',
         buildDesignationsRouter({
+          apply: makeApplyDesignationRoleController(applyDesignationRole),
           list: makeListDesignationsController(listDesignations),
           create: makeCreateDesignationController(createDesignation),
           update: makeUpdateDesignationController(updateDesignation),

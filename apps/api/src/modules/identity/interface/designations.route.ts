@@ -2,6 +2,7 @@ import { Router, type RequestHandler } from 'express';
 import { z } from 'zod';
 import {
   STAFF_ROLES,
+  applyDesignationRoleResultSchema,
   createDesignationBodySchema,
   designationSchema,
   listDesignationsQuerySchema,
@@ -39,6 +40,16 @@ openApiRegistry.registerPath({
   },
 });
 openApiRegistry.registerPath({
+  method: 'post',
+  path: '/api/identity/designations/{id}/apply-role',
+  tags: TAG,
+  summary: 'Give everyone who holds the designation its access (Admin, HR)',
+  description: 'People you may not manage (for example an Admin, when you are HR) are skipped and counted.',
+  security,
+  request: { params: userIdParamsSchema },
+  responses: { 200: okResponse('How many changed', applyDesignationRoleResultSchema), 400: errorResponse('The designation has no access set') },
+});
+openApiRegistry.registerPath({
   method: 'patch',
   path: '/api/identity/designations/{id}',
   tags: TAG,
@@ -53,6 +64,7 @@ openApiRegistry.registerPath({
 });
 
 export interface DesignationsControllers {
+  apply: RequestHandler;
   list: RequestHandler;
   create: RequestHandler;
   update: RequestHandler;
@@ -73,6 +85,7 @@ export function buildDesignationsRouter(c: DesignationsControllers): Router {
     validate({ body: createDesignationBodySchema }),
     c.create,
   );
+  router.post('/:id/apply-role', requireRole('ADMIN', 'HR'), validate({ params: userIdParamsSchema }), c.apply);
   router.patch(
     '/:id',
     requireRole('ADMIN', 'HR'),

@@ -1,6 +1,6 @@
 'use client';
 
-import type { DesignationDto } from '@vastu/contracts';
+import type { DesignationDto, StaffRole } from '@vastu/contracts';
 import { ArrowLeft, Plus, Tags } from 'lucide-react';
 import Link from 'next/link';
 import { useState } from 'react';
@@ -22,7 +22,22 @@ import { Label } from '@/components/ui/label';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Switch } from '@/components/ui/switch';
 import { ApiError } from '@/lib/api/client';
-import { useCreateDesignation, useDesignationList, useUpdateDesignation } from '@/lib/api/hr';
+import {
+  useApplyDesignationRole,
+  useCreateDesignation,
+  useDesignationList,
+  useUpdateDesignation,
+} from '@/lib/api/hr';
+import { useAuth } from '@/lib/auth';
+import { ROLE_LABEL, assignableRoles } from '@/lib/hr';
+import { ConfirmButton } from '@/components/common/confirm-button';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { cn } from '@/lib/utils';
 
 const message = (e: unknown) =>
@@ -33,7 +48,11 @@ export function DesignationsView() {
   const q = useDesignationList(true);
   const create = useCreateDesignation();
   const update = useUpdateDesignation();
+  const { user: me } = useAuth();
+  const roles = assignableRoles(me?.role);
+  const apply = useApplyDesignationRole();
   const [name, setName] = useState('');
+  const [newRole, setNewRole] = useState<StaffRole | ''>('');
   const [addError, setAddError] = useState<string | null>(null);
   const [rename, setRename] = useState<DesignationDto | null>(null);
   const [deactivate, setDeactivate] = useState<DesignationDto | null>(null);
@@ -44,11 +63,12 @@ export function DesignationsView() {
     if (!n) return;
     setAddError(null);
     create.mutate(
-      { name: n },
+      { name: n, role: newRole || null },
       {
         onSuccess: () => {
           toast.success(`“${n}” added`);
           setName('');
+          setNewRole('');
         },
         onError: (err) =>
           setAddError(
@@ -73,7 +93,7 @@ export function DesignationsView() {
         <PageHeader
           className="mt-1"
           title="Designations"
-          description="The job titles employees can be given."
+          description="The job titles employees can be given. Each one carries the app access its people get."
         />
       </div>
 
@@ -98,6 +118,23 @@ export function DesignationsView() {
               {addError}
             </p>
           )}
+        </div>
+        <div className="w-52">
+          <Label htmlFor="des-new-role" className="sr-only">
+            App access
+          </Label>
+          <Select value={newRole} onValueChange={(v) => setNewRole(v as StaffRole)}>
+            <SelectTrigger id="des-new-role" className="w-full">
+              <SelectValue placeholder="App access" />
+            </SelectTrigger>
+            <SelectContent>
+              {roles.map((r) => (
+                <SelectItem key={r} value={r}>
+                  {ROLE_LABEL[r]}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
         </div>
         <Button type="submit" disabled={name.trim() === '' || create.isPending}>
           <Plus /> {create.isPending ? 'Adding…' : 'Add'}
@@ -135,6 +172,67 @@ export function DesignationsView() {
                   <span className="bg-neutral-soft text-neutral rounded-full px-2 py-0.5 text-xs">
                     Inactive
                   </span>
+                )}
+                <span className="text-muted-foreground w-16 text-right text-xs tabular-nums">
+                  {d.people} {d.people === 1 ? 'person' : 'people'}
+                </span>
+                <div className="w-40">
+                  <Select
+                    value={d.role ?? 'none'}
+                    disabled={update.isPending || roles.length === 0}
+                    onValueChange={(v) =>
+                      update.mutate(
+                        { id: d.id, role: v === 'none' ? null : (v as StaffRole) },
+                        {
+                          onSuccess: () =>
+                            toast.success(
+                              d.people > 0
+                                ? 'Saved. People already in it keep their access until you apply it.'
+                                : 'Access saved',
+                            ),
+                          onError: (e) => toast.error(message(e)),
+                        },
+                      )
+                    }
+                  >
+                    <SelectTrigger
+                      size="sm"
+                      className="w-full"
+                      aria-label={`App access for ${d.name}`}
+                    >
+                      <SelectValue placeholder="Choose access" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="none">Not set</SelectItem>
+                      {roles.map((r) => (
+                        <SelectItem key={r} value={r}>
+                          {ROLE_LABEL[r]}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                {d.role && d.people > 0 && (
+                  <ConfirmButton
+                    title={`Give the ${d.people} ${d.people === 1 ? 'person' : 'people'} in “${d.name}” ${ROLE_LABEL[d.role]} access?`}
+                    description="Anyone with a different access is changed and signed out, so it takes effect when they sign in again. Admins are left as they are unless you are a Super admin."
+                    confirmLabel="Apply"
+                    onConfirm={() =>
+                      apply.mutate(d.id, {
+                        onSuccess: (r) =>
+                          toast.success(
+                            r.changed === 0
+                              ? 'Everyone already had it'
+                              : `${r.changed} changed${r.skipped ? `, ${r.skipped} skipped` : ''}`,
+                          ),
+                        onError: (e) => toast.error(message(e)),
+                      })
+                    }
+                  >
+                    <Button variant="ghost" size="sm" disabled={apply.isPending}>
+                      Apply to all
+                    </Button>
+                  </ConfirmButton>
                 )}
                 <Button variant="ghost" size="sm" onClick={() => setRename(d)}>
                   Rename

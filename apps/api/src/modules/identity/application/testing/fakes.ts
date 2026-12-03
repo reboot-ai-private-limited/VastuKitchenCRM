@@ -103,13 +103,13 @@ export class FakeDesignations implements DesignationRepositoryPort {
   async findByName(name: string) {
     return this.rows.find((d) => d.name.toLowerCase() === name.trim().toLowerCase()) ?? null;
   }
-  async create(name: string) {
+  async create(name: string, role: Designation['role'] = null) {
     if (await this.findByName(name)) throw AppError.conflict('dup');
-    const d = { id: `d${++this.seq}`, name: name.trim(), active: true };
+    const d: Designation = { id: `d${++this.seq}`, name: name.trim(), active: true, role };
     this.rows.push(d);
     return d;
   }
-  async update(id: string, patch: { name?: string; active?: boolean }) {
+  async update(id: string, patch: { name?: string; active?: boolean; role?: Designation['role'] }) {
     const d = this.rows.find((x) => x.id === id);
     if (!d) return null;
     Object.assign(d, patch);

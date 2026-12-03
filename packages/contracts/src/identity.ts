@@ -192,17 +192,25 @@ export const designationSchema = z.object({
   id: z.string(),
   name: z.string(),
   active: z.boolean(),
+  /** The app access (role) people get when this designation is chosen; null until it is set. */
+  role: staffRoleSchema.nullable(),
+  /** How many people hold it now. */
+  people: z.number().int(),
 });
 export type DesignationDto = z.infer<typeof designationSchema>;
 
-export const createDesignationBodySchema = z.object({ name: z.string().trim().min(1).max(60) });
+export const createDesignationBodySchema = z.object({ name: z.string().trim().min(1).max(60), role: staffRoleSchema.nullable().default(null) });
 export type CreateDesignationBodyDto = z.infer<typeof createDesignationBodySchema>;
 
 export const updateDesignationBodySchema = z
-  .object({ name: z.string().trim().min(1).max(60), active: z.boolean() })
+  .object({ name: z.string().trim().min(1).max(60), active: z.boolean(), role: staffRoleSchema.nullable() })
   .partial()
   .refine((v) => Object.keys(v).length > 0, 'Nothing to update');
 export type UpdateDesignationBodyDto = z.infer<typeof updateDesignationBodySchema>;
+
+/** Give everyone who holds the designation its role. `changed` is how many were different. */
+export const applyDesignationRoleResultSchema = z.object({ changed: z.number().int(), skipped: z.number().int() });
+export type ApplyDesignationRoleResultDto = z.infer<typeof applyDesignationRoleResultSchema>;
 
 export const listDesignationsQuerySchema = z.object({
   /** `true` also returns deactivated entries (admin screen). */

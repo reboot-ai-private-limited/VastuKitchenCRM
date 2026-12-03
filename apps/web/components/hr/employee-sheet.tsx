@@ -260,7 +260,7 @@ export function EmployeeSheet({
               </div>
             )}
             <div>
-              <Label htmlFor="emp-role">Role *</Label>
+              <Label htmlFor="emp-role">App access *</Label>
               <Select value={form.role} onValueChange={(v) => set('role', v as StaffRole)}>
                 <SelectTrigger id="emp-role" className="w-full" aria-invalid={!!errors['role']}>
                   <SelectValue placeholder="Choose a role" />
@@ -303,7 +303,12 @@ export function EmployeeSheet({
               <Label htmlFor="emp-desig">Designation *</Label>
               <Select
                 value={form.designation}
-                onValueChange={(v) => set('designation', v)}
+                onValueChange={(v) => {
+                  set('designation', v);
+                  // Its access fills in; the Role field above stays for a one-off exception.
+                  const carried = designations.data?.find((d) => d.name === v)?.role;
+                  if (carried && roles.includes(carried)) set('role', carried);
+                }}
                 disabled={designations.isPending}
               >
                 <SelectTrigger

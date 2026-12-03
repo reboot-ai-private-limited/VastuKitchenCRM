@@ -2,6 +2,7 @@
 
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type {
+  ApplyDesignationRoleResultDto,
   AttendanceMonthDto,
   BoardDto,
   CreateDesignationBodyDto,
@@ -176,6 +177,17 @@ export function useCreateDesignation() {
   return useMutation({
     mutationFn: (body: CreateDesignationBodyDto) =>
       api<DesignationDto>('/identity/designations', { method: 'POST', body }),
+    onSuccess: refresh,
+  });
+}
+/** Give everyone who holds the designation its access. */
+export function useApplyDesignationRole() {
+  const refresh = useRefreshPeople();
+  return useMutation({
+    mutationFn: (id: string) =>
+      api<ApplyDesignationRoleResultDto>(`/identity/designations/${id}/apply-role`, {
+        method: 'POST',
+      }),
     onSuccess: refresh,
   });
 }

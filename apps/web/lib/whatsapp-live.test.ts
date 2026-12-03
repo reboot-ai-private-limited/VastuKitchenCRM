@@ -94,7 +94,11 @@ describe('template form', () => {
   });
 
   it('labels slots for staff', () => {
-    expect(slotLabel('body.1')).toBe('Body field 1');
+    expect(slotLabel('body.1')).toBe('Value for {{1}}');
+    expect(slotLabel('body.first_name')).toBe('First name');
+    expect(slotLabel('body.1', 'proposal_share')).toBe('Customer first name');
+    expect(slotLabel('body.3', 'proposal_share')).toBe('Company name');
+    expect(slotLabel('body.1', 'some_other')).toBe('Value for {{1}}');
     expect(slotLabel('button.0.1')).toBe('Button 1 link value');
     expect(slotLabel('header.1')).toBe('Header text');
   });
@@ -142,5 +146,23 @@ describe('preview when the provider gives no body text', () => {
       'greeting: Anita · SR-1',
     );
     expect(renderTemplatePreview({ ...greeting, bodyText: null }, {})).toBe('Template: greeting');
+  });
+});
+
+describe('chat day separators', () => {
+  it('labels today, yesterday, this week and older days', async () => {
+    const { dayLabel } = await import('@/components/whatsapp/message-bubble');
+    const now = new Date(2026, 9, 28, 15, 0); // 28 Oct 2026, a Wednesday
+    expect(dayLabel(new Date(2026, 9, 28, 1, 0).toISOString(), now)).toBe('Today');
+    expect(dayLabel(new Date(2026, 9, 27, 23, 0).toISOString(), now)).toBe('Yesterday');
+    expect(dayLabel(new Date(2026, 9, 24, 9, 0).toISOString(), now)).toMatch(/Saturday/i);
+    expect(dayLabel(new Date(2026, 8, 1, 9, 0).toISOString(), now)).toMatch(/2026/);
+  });
+
+  it('starts a new day only when the calendar date changes', async () => {
+    const { isNewDay } = await import('@/components/whatsapp/message-bubble');
+    expect(isNewDay(null, new Date(2026, 9, 28, 1).toISOString())).toBe(true);
+    expect(isNewDay(new Date(2026, 9, 28, 1).toISOString(), new Date(2026, 9, 28, 23).toISOString())).toBe(false);
+    expect(isNewDay(new Date(2026, 9, 28, 23).toISOString(), new Date(2026, 9, 29, 0, 5).toISOString())).toBe(true);
   });
 });

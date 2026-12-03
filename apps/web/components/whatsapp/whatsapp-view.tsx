@@ -21,7 +21,15 @@ import { useWhatsappStream } from '@/lib/whatsapp-stream';
 import { cn } from '@/lib/utils';
 import { Composer } from './composer';
 import { TemplateDialog } from './template-dialog';
-import { formatMessagePreview, MessageBubble, Ticks, timeOf } from './message-bubble';
+import {
+  dayLabel,
+  DaySeparator,
+  formatMessagePreview,
+  isNewDay,
+  MessageBubble,
+  Ticks,
+  timeOf,
+} from './message-bubble';
 
 const displayNameOf = (chat: WhatsappConversationDto) =>
   chat.customerName?.trim() || chat.customerPhone || chat.customerAddress;
@@ -316,7 +324,7 @@ export function WhatsappView() {
           </div>
         ) : (
           <>
-            <header className="bg-background flex items-center gap-3 border-b px-4 py-3">
+            <header className="flex items-center gap-3 border-b bg-[#f0f2f5] px-4 py-2.5">
               <button
                 type="button"
                 className="hover:bg-muted grid size-10 shrink-0 place-items-center rounded-lg md:hidden"
@@ -371,7 +379,7 @@ export function WhatsappView() {
               ref={thread}
               role="log"
               aria-label="Conversation messages"
-              className="min-h-0 flex-1 space-y-2 overflow-y-auto px-4 py-5 sm:px-6"
+              className="min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-[8%]"
             >
               {hasOlder && (
                 <div className="flex justify-center pb-2">
@@ -395,12 +403,22 @@ export function WhatsappView() {
               ) : messages.length === 0 ? (
                 <p className="text-muted-foreground text-center text-sm">No messages yet.</p>
               ) : (
-                messages.map((m) => <MessageBubble key={m.id} message={m} />)
+                messages.map((m, i) => {
+                  const prev = i > 0 ? messages[i - 1]! : null;
+                  const newDay = isNewDay(prev?.timestamp ?? null, m.timestamp);
+                  const tail = newDay || prev?.direction !== m.direction;
+                  return (
+                    <div key={m.id}>
+                      {newDay && <DaySeparator label={dayLabel(m.timestamp)} />}
+                      <MessageBubble message={m} tail={tail} />
+                    </div>
+                  );
+                })
               )}
             </div>
             {!active.replyEligible && (
-              <div className="bg-background flex flex-wrap items-center justify-between gap-2 border-t px-4 py-2 text-xs">
-                <span className="text-muted-foreground">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t bg-[#fff5c4] px-4 py-2 text-xs text-[#54656f]">
+                <span>
                   The 24-hour reply window is closed. Send an approved template, or wait for the
                   customer to message again.
                 </span>

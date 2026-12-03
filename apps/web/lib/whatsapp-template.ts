@@ -55,10 +55,33 @@ export function templateFormState(
   return { missing, needsHeaderLink, allowsHeaderLink, headerLinkInvalid, canSubmit };
 }
 
+/**
+ * What each field of a known template means. WA AGENT only returns slot numbers, so this is a
+ * small local catalogue; templates not listed fall back to a generic label.
+ */
+const KNOWN_FIELD_LABELS: Record<string, Record<string, string>> = {
+  proposal_share: {
+    'body.1': 'Customer first name',
+    'body.2': 'Proposal number',
+    'body.3': 'Company name',
+    'button.0.1': 'Proposal link code',
+  },
+};
+
+const titleCase = (token: string) =>
+  token
+    .replace(/[_-]+/g, ' ')
+    .trim()
+    .replace(/^./, (c) => c.toUpperCase());
+
 /** A friendly label for a slot id such as `body.1` or `button.0.1`. */
-export function slotLabel(id: string): string {
+export function slotLabel(id: string, templateName?: string): string {
+  const known = templateName ? KNOWN_FIELD_LABELS[templateName]?.[id] : undefined;
+  if (known) return known;
   const [part, ...rest] = id.split('.');
-  if (part === 'body') return `Body field ${rest.join('.')}`;
+  const token = rest[rest.length - 1] ?? '';
+  const numeric = /^[0-9]+$/.test(token);
+  if (part === 'body') return numeric ? `Value for {{${token}}}` : titleCase(token);
   if (part === 'header') return rest[0] === 'location' ? 'Header location (JSON)' : 'Header text';
   if (part === 'button') return `Button ${Number(rest[0]) + 1} link value`;
   if (part === 'code') return 'Code';

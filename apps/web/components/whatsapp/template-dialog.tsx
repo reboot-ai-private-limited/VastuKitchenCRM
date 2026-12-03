@@ -13,6 +13,13 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { ApiError } from '@/lib/api/client';
 import {
   useSendWhatsappTemplate,
@@ -171,24 +178,27 @@ export function TemplateDialog({
                 No approved templates yet. Create and get one approved in the WA AGENT portal.
               </p>
             ) : (
-              <select
-                id="wa-template"
-                value={templateId}
-                onChange={(e) => {
-                  setTemplateId(e.target.value);
+              <Select
+                value={templateId || undefined}
+                onValueChange={(v) => {
+                  setTemplateId(v);
                   setValues({});
                   setHeaderLink('');
                   requestId.current = newRequestId();
                 }}
-                className="bg-background h-10 w-full rounded-lg border px-3 text-sm"
               >
-                <option value="">Choose a template…</option>
-                {list.map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {t.name} ({t.language})
-                  </option>
-                ))}
-              </select>
+                <SelectTrigger id="wa-template" className="h-10 w-full">
+                  <SelectValue placeholder="Choose a template…" />
+                </SelectTrigger>
+                <SelectContent>
+                  {list.map((t) => (
+                    <SelectItem key={t.id} value={t.id}>
+                      {t.name}
+                      <span className="text-muted-foreground ml-2 text-xs">{t.language}</span>
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             )}
           </div>
 
@@ -196,7 +206,7 @@ export function TemplateDialog({
             <>
               {template.variables.map((v) => (
                 <div key={v.id} className="space-y-1.5">
-                  <Label htmlFor={`wa-var-${v.id}`}>{slotLabel(v.id)}</Label>
+                  <Label htmlFor={`wa-var-${v.id}`}>{slotLabel(v.id, template.name)}</Label>
                   <Input
                     id={`wa-var-${v.id}`}
                     value={values[v.id] ?? ''}

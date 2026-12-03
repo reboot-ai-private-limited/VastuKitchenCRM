@@ -7,17 +7,31 @@ import type { LeaveTypeBodyDto, LeaveTypeDto } from '@vastu/contracts';
 import { ErrorState } from '@/components/common/error-state';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Switch } from '@/components/ui/switch';
 import { ApiError } from '@/lib/api/client';
 import { useAddLeavePresets, useLeaveTypes, useSaveLeaveType } from '@/lib/api/hr-leave';
 import { describeLeaveType } from '@/lib/hr-leave';
 
-const message = (e: unknown) => (e instanceof ApiError ? e.message : 'Something went wrong. Please try again.');
+const message = (e: unknown) =>
+  e instanceof ApiError ? e.message : 'Something went wrong. Please try again.';
 
 export function LeaveTypesPanel({ canEdit }: { canEdit: boolean }) {
   const q = useLeaveTypes();
@@ -32,12 +46,24 @@ export function LeaveTypesPanel({ canEdit }: { canEdit: boolean }) {
       <div className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-3">
         <div>
           <h2 className="font-semibold">Leave types</h2>
-          <p className="text-muted-foreground text-sm">What people can take, how it is earned, and what happens at the end of the leave year (set under Rules).</p>
+          <p className="text-muted-foreground text-sm">
+            What people can take, how it is earned, and what happens at the end of the leave year
+            (set under Rules).
+          </p>
         </div>
         {canEdit && (
           <div className="flex gap-2">
             {q.data.length < 4 && (
-              <Button variant="outline" disabled={presets.isPending} onClick={() => presets.mutate(undefined, { onSuccess: () => toast.success('Added the usual leave types'), onError: (e) => toast.error(message(e)) })}>
+              <Button
+                variant="outline"
+                disabled={presets.isPending}
+                onClick={() =>
+                  presets.mutate(undefined, {
+                    onSuccess: () => toast.success('Added the usual leave types'),
+                    onError: (e) => toast.error(message(e)),
+                  })
+                }
+              >
                 <Sparkles /> Add the usual (CL, SL, EL, LWP)
               </Button>
             )}
@@ -48,7 +74,9 @@ export function LeaveTypesPanel({ canEdit }: { canEdit: boolean }) {
         )}
       </div>
       {q.data.length === 0 ? (
-        <p className="text-muted-foreground px-4 py-6 text-sm">No leave types yet. Start with the usual ones and change them to fit.</p>
+        <p className="text-muted-foreground px-4 py-6 text-sm">
+          No leave types yet. Start with the usual ones and change them to fit.
+        </p>
       ) : (
         <ul className="divide-y text-sm">
           {q.data.map((t) => (
@@ -63,11 +91,17 @@ export function LeaveTypesPanel({ canEdit }: { canEdit: boolean }) {
                   {!t.usableOnProbation && ' · after probation'}
                   {t.encashOnExit && ' · paid out on leaving'}
                   {t.countOffDays && ' · counts weekly offs inside'}
-                  {t.employmentTypes.length > 0 && ` · ${t.employmentTypes.map((e) => e.toLowerCase()).join(', ')} only`}
+                  {t.employmentTypes.length > 0 &&
+                    ` · ${t.employmentTypes.map((e) => e.toLowerCase()).join(', ')} only`}
                 </p>
               </div>
               {canEdit && (
-                <Button variant="ghost" size="icon" aria-label={`Edit ${t.name}`} onClick={() => setEditing(t)}>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  aria-label={`Edit ${t.name}`}
+                  onClick={() => setEditing(t)}
+                >
                   <Pencil />
                 </Button>
               )}
@@ -75,7 +109,12 @@ export function LeaveTypesPanel({ canEdit }: { canEdit: boolean }) {
           ))}
         </ul>
       )}
-      {editing && <LeaveTypeDialog type={editing === 'new' ? null : editing} onClose={() => setEditing(null)} />}
+      {editing && (
+        <LeaveTypeDialog
+          type={editing === 'new' ? null : editing}
+          onClose={() => setEditing(null)}
+        />
+      )}
     </section>
   );
 }
@@ -102,18 +141,29 @@ function LeaveTypeDialog({ type, onClose }: { type: LeaveTypeDto | null; onClose
   const save = useSaveLeaveType(type?.id ?? null);
   const [f, setF] = useState<LeaveTypeBodyDto>(() => (type ? { ...type } : BLANK));
   const [days, setDays] = useState(String(type?.accrualDays ?? BLANK.accrualDays));
-  const [carry, setCarry] = useState(type?.carryForwardMax === null ? '' : String(type?.carryForwardMax ?? 0));
+  const [carry, setCarry] = useState(
+    type?.carryForwardMax === null ? '' : String(type?.carryForwardMax ?? 0),
+  );
   const [error, setError] = useState<string | null>(null);
-  const set = <K extends keyof LeaveTypeBodyDto>(k: K, v: LeaveTypeBodyDto[K]) => setF((x) => ({ ...x, [k]: v }));
+  const set = <K extends keyof LeaveTypeBodyDto>(k: K, v: LeaveTypeBodyDto[K]) =>
+    setF((x) => ({ ...x, [k]: v }));
 
   function submit(e: React.FormEvent) {
     e.preventDefault();
     const accrualDays = f.accrual === 'NONE' ? 0 : Number(days);
-    if (!Number.isFinite(accrualDays) || accrualDays < 0) return setError('Enter the days earned each period.');
+    if (!Number.isFinite(accrualDays) || accrualDays < 0)
+      return setError('Enter the days earned each period.');
     const carryForwardMax = carry.trim() === '' ? null : Number(carry);
-    if (carryForwardMax !== null && (!Number.isFinite(carryForwardMax) || carryForwardMax < 0)) return setError('Carry-forward is a number of days, or empty for no limit.');
+    if (carryForwardMax !== null && (!Number.isFinite(carryForwardMax) || carryForwardMax < 0))
+      return setError('Carry-forward is a number of days, or empty for no limit.');
     save.mutate(
-      { ...f, code: f.code.trim().toUpperCase(), name: f.name.trim(), accrualDays, carryForwardMax },
+      {
+        ...f,
+        code: f.code.trim().toUpperCase(),
+        name: f.name.trim(),
+        accrualDays,
+        carryForwardMax,
+      },
       {
         onSuccess: () => {
           toast.success('Leave type saved');
@@ -124,7 +174,19 @@ function LeaveTypeDialog({ type, onClose }: { type: LeaveTypeDto | null; onClose
     );
   }
 
-  const sw = (k: 'paid' | 'proRataOnJoin' | 'encashUnused' | 'encashOnExit' | 'halfDayAllowed' | 'countOffDays' | 'usableOnProbation' | 'allowNegative' | 'active', label: string) => (
+  const sw = (
+    k:
+      | 'paid'
+      | 'proRataOnJoin'
+      | 'encashUnused'
+      | 'encashOnExit'
+      | 'halfDayAllowed'
+      | 'countOffDays'
+      | 'usableOnProbation'
+      | 'allowNegative'
+      | 'active',
+    label: string,
+  ) => (
     <label className="flex items-center gap-2 text-sm">
       <Switch checked={!!f[k]} onCheckedChange={(c) => set(k, c)} /> {label}
     </label>
@@ -136,22 +198,43 @@ function LeaveTypeDialog({ type, onClose }: { type: LeaveTypeDto | null; onClose
         <form onSubmit={submit} className="space-y-4">
           <DialogHeader>
             <DialogTitle>{type ? `Edit ${type.name}` : 'New leave type'}</DialogTitle>
-            <DialogDescription>Changes apply to credits not made yet; balances already earned stay.</DialogDescription>
+            <DialogDescription>
+              Changes apply to credits not made yet; balances already earned stay.
+            </DialogDescription>
           </DialogHeader>
           <div className="grid gap-3 sm:grid-cols-[7rem_1fr]">
             <div className="space-y-1.5">
               <Label htmlFor="lt-code">Code</Label>
-              <Input id="lt-code" className="font-mono uppercase" maxLength={8} disabled={!!type} value={f.code} onChange={(e) => set('code', e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''))} placeholder="CL" />
+              <Input
+                id="lt-code"
+                className="font-mono uppercase"
+                maxLength={8}
+                disabled={!!type}
+                value={f.code}
+                onChange={(e) =>
+                  set('code', e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''))
+                }
+                placeholder="CL"
+              />
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="lt-name">Name</Label>
-              <Input id="lt-name" maxLength={60} value={f.name} onChange={(e) => set('name', e.target.value)} placeholder="Casual leave" />
+              <Input
+                id="lt-name"
+                maxLength={60}
+                value={f.name}
+                onChange={(e) => set('name', e.target.value)}
+                placeholder="Casual leave"
+              />
             </div>
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="space-y-1.5">
               <Label htmlFor="lt-acc">Earned</Label>
-              <Select value={f.accrual} onValueChange={(v) => set('accrual', v as LeaveTypeBodyDto['accrual'])}>
+              <Select
+                value={f.accrual}
+                onValueChange={(v) => set('accrual', v as LeaveTypeBodyDto['accrual'])}
+              >
                 <SelectTrigger id="lt-acc">
                   <SelectValue />
                 </SelectTrigger>
@@ -164,21 +247,38 @@ function LeaveTypeDialog({ type, onClose }: { type: LeaveTypeDto | null; onClose
             </div>
             {f.accrual !== 'NONE' && (
               <div className="space-y-1.5">
-                <Label htmlFor="lt-days">Days each {f.accrual === 'MONTHLY' ? 'month' : 'year'}</Label>
-                <Input id="lt-days" inputMode="decimal" className="tabular" value={days} onChange={(e) => setDays(e.target.value)} />
+                <Label htmlFor="lt-days">
+                  Days each {f.accrual === 'MONTHLY' ? 'month' : 'year'}
+                </Label>
+                <Input
+                  id="lt-days"
+                  inputMode="decimal"
+                  className="tabular"
+                  value={days}
+                  onChange={(e) => setDays(e.target.value)}
+                />
               </div>
             )}
             {f.accrual !== 'NONE' && (
               <div className="space-y-1.5">
                 <Label htmlFor="lt-carry">Carry into next year (days)</Label>
-                <Input id="lt-carry" inputMode="decimal" className="tabular" value={carry} onChange={(e) => setCarry(e.target.value)} placeholder="Empty = all of it" />
+                <Input
+                  id="lt-carry"
+                  inputMode="decimal"
+                  className="tabular"
+                  value={carry}
+                  onChange={(e) => setCarry(e.target.value)}
+                  placeholder="Empty = all of it"
+                />
               </div>
             )}
           </div>
           <div className="grid gap-2 sm:grid-cols-2">
             {sw('paid', 'Paid')}
             {f.accrual !== 'NONE' && sw('proRataOnJoin', 'Pro-rata in the joining period')}
-            {f.accrual !== 'NONE' && carry !== '' && sw('encashUnused', 'Pay out what does not carry over')}
+            {f.accrual !== 'NONE' &&
+              carry !== '' &&
+              sw('encashUnused', 'Pay out what does not carry over')}
             {f.accrual !== 'NONE' && sw('encashOnExit', 'Pay out what is left when someone leaves')}
             {sw('halfDayAllowed', 'Half days allowed')}
             {sw('countOffDays', 'Weekly offs and holidays inside count')}
@@ -190,7 +290,9 @@ function LeaveTypeDialog({ type, onClose }: { type: LeaveTypeDto | null; onClose
             <Label htmlFor="lt-for">For</Label>
             <Select
               value={f.employmentTypes?.length === 1 ? f.employmentTypes[0] : 'ALL'}
-              onValueChange={(v) => set('employmentTypes', v === 'ALL' ? [] : [v as 'SALARIED' | 'CONTRACTUAL'])}
+              onValueChange={(v) =>
+                set('employmentTypes', v === 'ALL' ? [] : [v as 'SALARIED' | 'CONTRACTUAL'])
+              }
             >
               <SelectTrigger id="lt-for">
                 <SelectValue />

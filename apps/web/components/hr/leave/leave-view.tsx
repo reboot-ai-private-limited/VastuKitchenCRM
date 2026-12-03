@@ -8,13 +8,33 @@ import { ErrorState } from '@/components/common/error-state';
 import { PageBody, PageHeader } from '@/components/common/page-header';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Switch } from '@/components/ui/switch';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
 import { useMyPermissions } from '@/lib/api/access';
@@ -32,16 +52,25 @@ import {
 } from '@/lib/api/hr-leave';
 import { useAuth } from '@/lib/auth';
 import { businessDate, formatDay, relativeAge } from '@/lib/format';
-import { daysLabel, describeRule, ENTRY_LABEL, rangeLabel, REQUEST_STATUS_LABEL } from '@/lib/hr-leave';
+import {
+  daysLabel,
+  describeRule,
+  ENTRY_LABEL,
+  rangeLabel,
+  REQUEST_STATUS_LABEL,
+} from '@/lib/hr-leave';
 import { cn } from '@/lib/utils';
 
-const message = (e: unknown) => (e instanceof ApiError ? e.message : 'Something went wrong. Please try again.');
+const message = (e: unknown) =>
+  e instanceof ApiError ? e.message : 'Something went wrong. Please try again.';
 
 /** `/leave`: my balances and requests; leave to approve (leads, HR); everyone (HR). */
 export function LeaveView() {
   const { user } = useAuth();
   const perms = useMyPermissions();
-  const canViewAll = user?.role === 'ADMIN' || (perms.data?.leave.level !== 'NONE' && perms.data?.leave.scope === 'ALL');
+  const canViewAll =
+    user?.role === 'ADMIN' ||
+    (perms.data?.leave.level !== 'NONE' && perms.data?.leave.scope === 'ALL');
   const inbox = useLeaveRequests('inbox', 'PENDING');
   const [asking, setAsking] = useState(false);
   const tracked = user?.attendanceType !== null;
@@ -61,7 +90,11 @@ export function LeaveView() {
           )
         }
       />
-      <Tabs defaultValue={toApprove > 0 ? 'approve' : tracked ? 'mine' : canViewAll ? 'everyone' : 'mine'}>
+      <Tabs
+        defaultValue={
+          toApprove > 0 ? 'approve' : tracked ? 'mine' : canViewAll ? 'everyone' : 'mine'
+        }
+      >
         <TabsList>
           {tracked && <TabsTrigger value="mine">Mine</TabsTrigger>}
           {(toApprove > 0 || canViewAll || user.isLead) && (
@@ -101,9 +134,15 @@ function MyLeave({ userId }: { userId: string }) {
   return (
     <>
       {!d.joiningDate && (
-        <p className="bg-warning-soft text-warning rounded-md p-3 text-sm">No joining date in your HR profile yet, so no leave has been earned. Ask HR to set it.</p>
+        <p className="bg-warning-soft text-warning rounded-md p-3 text-sm">
+          No joining date in your HR profile yet, so no leave has been earned. Ask HR to set it.
+        </p>
       )}
-      {d.onProbationUntil && <p className="text-muted-foreground text-sm">On probation until {formatDay(d.onProbationUntil)}: some leave types open after it.</p>}
+      {d.onProbationUntil && (
+        <p className="text-muted-foreground text-sm">
+          On probation until {formatDay(d.onProbationUntil)}: some leave types open after it.
+        </p>
+      )}
       <section aria-label="Balances" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         {d.balances.map((b) => (
           <div key={b.typeCode} className="bg-card shadow-card rounded-xl border p-4">
@@ -112,16 +151,21 @@ function MyLeave({ userId }: { userId: string }) {
             </p>
             {b.tracked ? (
               <>
-                <p className="tabular mt-1 text-2xl font-semibold">{daysLabel(b.available ?? b.balance)}</p>
+                <p className="tabular mt-1 text-2xl font-semibold">
+                  {daysLabel(b.available ?? b.balance)}
+                </p>
                 <p className="text-muted-foreground text-xs">
-                  available{b.pending > 0 && ` · ${daysLabel(b.pending)} waiting`} · {daysLabel(b.usedThisYear)} taken in {d.leaveYear.label}
+                  available{b.pending > 0 && ` · ${daysLabel(b.pending)} waiting`} ·{' '}
+                  {daysLabel(b.usedThisYear)} taken in {d.leaveYear.label}
                 </p>
                 <p className="text-muted-foreground mt-1 text-[11px]">{describeRule(b.rule)}</p>
               </>
             ) : (
               <>
                 <p className="mt-1 text-lg font-semibold">{b.paid ? 'As needed' : 'Unpaid'}</p>
-                <p className="text-muted-foreground text-xs">No balance; {b.paid ? 'paid' : 'cut from salary'}.</p>
+                <p className="text-muted-foreground text-xs">
+                  No balance; {b.paid ? 'paid' : 'cut from salary'}.
+                </p>
               </>
             )}
           </div>
@@ -136,7 +180,8 @@ function MyLeave({ userId }: { userId: string }) {
               <li key={r.id} className="flex flex-wrap items-center gap-3 px-4 py-2.5">
                 <div className="min-w-0 flex-1">
                   <p>
-                    <span className="font-medium">{r.typeName}</span> · {rangeLabel(r)} · {daysLabel(r.days)}
+                    <span className="font-medium">{r.typeName}</span> · {rangeLabel(r)} ·{' '}
+                    {daysLabel(r.days)}
                   </p>
                   <p className="text-muted-foreground text-xs">
                     {r.reason}
@@ -146,7 +191,17 @@ function MyLeave({ userId }: { userId: string }) {
                 </div>
                 <StatusBadge status={r.status} />
                 {r.canCancel && (
-                  <Button variant="ghost" size="sm" disabled={cancel.isPending} onClick={() => cancel.mutate(r.id, { onSuccess: () => toast.success('Cancelled'), onError: (e) => toast.error(message(e)) })}>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    disabled={cancel.isPending}
+                    onClick={() =>
+                      cancel.mutate(r.id, {
+                        onSuccess: () => toast.success('Cancelled'),
+                        onError: (e) => toast.error(message(e)),
+                      })
+                    }
+                  >
                     Cancel
                   </Button>
                 )}
@@ -159,24 +214,39 @@ function MyLeave({ userId }: { userId: string }) {
       </section>
 
       <details className="bg-card shadow-card rounded-xl border">
-        <summary className="cursor-pointer px-4 py-3 text-sm font-semibold">History ({d.entries.length})</summary>
+        <summary className="cursor-pointer px-4 py-3 text-sm font-semibold">
+          History ({d.entries.length})
+        </summary>
         <EntryList entries={d.entries} />
       </details>
     </>
   );
 }
 
-function EntryList({ entries }: { entries: NonNullable<ReturnType<typeof usePersonLeave>['data']>['entries'] }) {
+function EntryList({
+  entries,
+}: {
+  entries: NonNullable<ReturnType<typeof usePersonLeave>['data']>['entries'];
+}) {
   return (
     <ul className="divide-y border-t text-sm">
       {entries.map((e, i) => (
         <li key={i} className="flex items-center gap-3 px-4 py-2">
-          <span className="tabular text-muted-foreground w-24 shrink-0 text-xs">{formatDay(e.date)}</span>
+          <span className="tabular text-muted-foreground w-24 shrink-0 text-xs">
+            {formatDay(e.date)}
+          </span>
           <span className="w-12 font-mono text-xs">{e.typeCode}</span>
           <span className="min-w-0 flex-1">
-            {ENTRY_LABEL[e.kind]} <span className="text-muted-foreground text-xs">· {e.note}{e.byName && ` · ${e.byName}`}</span>
+            {ENTRY_LABEL[e.kind]}{' '}
+            <span className="text-muted-foreground text-xs">
+              · {e.note}
+              {e.byName && ` · ${e.byName}`}
+            </span>
           </span>
-          <span className={cn('tabular font-medium', e.days < 0 ? 'text-danger' : 'text-success')}>{e.days > 0 ? '+' : ''}{daysLabel(e.days)}</span>
+          <span className={cn('tabular font-medium', e.days < 0 ? 'text-danger' : 'text-success')}>
+            {e.days > 0 ? '+' : ''}
+            {daysLabel(e.days)}
+          </span>
         </li>
       ))}
     </ul>
@@ -184,14 +254,22 @@ function EntryList({ entries }: { entries: NonNullable<ReturnType<typeof usePers
 }
 
 function StatusBadge({ status }: { status: LeaveRequestDto['status'] }) {
-  return <Badge variant={status === 'APPROVED' ? 'default' : status === 'PENDING' ? 'secondary' : 'outline'}>{REQUEST_STATUS_LABEL[status]}</Badge>;
+  return (
+    <Badge
+      variant={status === 'APPROVED' ? 'default' : status === 'PENDING' ? 'secondary' : 'outline'}
+    >
+      {REQUEST_STATUS_LABEL[status]}
+    </Badge>
+  );
 }
 
 function AskDialog({ userId, onClose }: { userId: string; onClose: () => void }) {
   const types = useLeaveTypes();
   const me = usePersonLeave(userId);
   const ask = useAskLeave();
-  const available = (types.data ?? []).filter((t) => t.active && me.data?.balances.some((b) => b.typeCode === t.code));
+  const available = (types.data ?? []).filter(
+    (t) => t.active && me.data?.balances.some((b) => b.typeCode === t.code),
+  );
   const [typeCode, setTypeCode] = useState('');
   const [from, setFrom] = useState(businessDate());
   const [to, setTo] = useState(businessDate());
@@ -200,7 +278,10 @@ function AskDialog({ userId, onClose }: { userId: string; onClose: () => void })
   const [error, setError] = useState<string | null>(null);
   const type: LeaveTypeDto | undefined = available.find((t) => t.code === typeCode);
   const single = from === to;
-  const body = type && from && to && to >= from ? { typeCode, from, to, halfDay: halfDay && single, reason: reason.trim() || 'quote' } : null;
+  const body =
+    type && from && to && to >= from
+      ? { typeCode, from, to, halfDay: halfDay && single, reason: reason.trim() || 'quote' }
+      : null;
   const quote = useLeaveQuote(body);
 
   function submit(e: React.FormEvent) {
@@ -262,7 +343,13 @@ function AskDialog({ userId, onClose }: { userId: string; onClose: () => void })
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="lv-to">To</Label>
-              <Input id="lv-to" type="date" min={from} value={to} onChange={(e) => setTo(e.target.value)} />
+              <Input
+                id="lv-to"
+                type="date"
+                min={from}
+                value={to}
+                onChange={(e) => setTo(e.target.value)}
+              />
             </div>
           </div>
           {single && type?.halfDayAllowed && (
@@ -272,10 +359,23 @@ function AskDialog({ userId, onClose }: { userId: string; onClose: () => void })
           )}
           <div className="space-y-1.5">
             <Label htmlFor="lv-reason">Why</Label>
-            <Textarea id="lv-reason" rows={2} maxLength={300} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Sister's wedding in Malda" />
+            <Textarea
+              id="lv-reason"
+              rows={2}
+              maxLength={300}
+              value={reason}
+              onChange={(e) => setReason(e.target.value)}
+              placeholder="Sister's wedding in Malda"
+            />
           </div>
           {quote.data && body && (
-            <p className={cn('rounded-md px-3 py-2 text-sm', quote.data.problem ? 'bg-danger-soft text-danger' : 'bg-muted')} aria-live="polite">
+            <p
+              className={cn(
+                'rounded-md px-3 py-2 text-sm',
+                quote.data.problem ? 'bg-danger-soft text-danger' : 'bg-muted',
+              )}
+              aria-live="polite"
+            >
               {quote.data.problem ??
                 `${daysLabel(quote.data.days)} of ${type!.name}${quote.data.availableAfter !== null ? ` · ${daysLabel(quote.data.availableAfter)} left after` : ''}`}
             </p>
@@ -299,12 +399,19 @@ function AskDialog({ userId, onClose }: { userId: string; onClose: () => void })
   );
 }
 
-function ApproveList({ requests, pending }: { requests: LeaveRequestDto[] | undefined; pending: boolean }) {
+function ApproveList({
+  requests,
+  pending,
+}: {
+  requests: LeaveRequestDto[] | undefined;
+  pending: boolean;
+}) {
   const decide = useDecideLeave();
   const [rejecting, setRejecting] = useState<LeaveRequestDto | null>(null);
   const [note, setNote] = useState('');
   if (pending) return <Skeleton className="h-24 w-full rounded-xl" />;
-  if (!requests?.length) return <p className="text-muted-foreground text-sm">Nothing waiting for you.</p>;
+  if (!requests?.length)
+    return <p className="text-muted-foreground text-sm">Nothing waiting for you.</p>;
   const run = (r: LeaveRequestDto, decision: 'APPROVE' | 'REJECT', n: string | null) =>
     decide.mutate(
       { id: r.id, decision, note: n },
@@ -324,7 +431,8 @@ function ApproveList({ requests, pending }: { requests: LeaveRequestDto[] | unde
           <li key={r.id} className="flex flex-wrap items-center gap-3 px-4 py-3">
             <div className="min-w-0 flex-1">
               <p>
-                <span className="font-medium">{r.userName}</span> · {r.typeName} · {rangeLabel(r)} · {daysLabel(r.days)}
+                <span className="font-medium">{r.userName}</span> · {r.typeName} · {rangeLabel(r)} ·{' '}
+                {daysLabel(r.days)}
               </p>
               <p className="text-muted-foreground text-xs">
                 “{r.reason}” · {relativeAge(r.createdAt)}
@@ -332,10 +440,19 @@ function ApproveList({ requests, pending }: { requests: LeaveRequestDto[] | unde
             </div>
             {r.canDecide && (
               <div className="flex gap-2">
-                <Button size="sm" disabled={decide.isPending} onClick={() => run(r, 'APPROVE', null)}>
+                <Button
+                  size="sm"
+                  disabled={decide.isPending}
+                  onClick={() => run(r, 'APPROVE', null)}
+                >
                   <Check /> Approve
                 </Button>
-                <Button size="sm" variant="outline" disabled={decide.isPending} onClick={() => setRejecting(r)}>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={decide.isPending}
+                  onClick={() => setRejecting(r)}
+                >
                   <X /> Reject
                 </Button>
               </div>
@@ -350,12 +467,23 @@ function ApproveList({ requests, pending }: { requests: LeaveRequestDto[] | unde
               <DialogTitle>Reject {rejecting.userName}&apos;s leave?</DialogTitle>
               <DialogDescription>They will see your note.</DialogDescription>
             </DialogHeader>
-            <Textarea aria-label="Note" rows={3} maxLength={300} placeholder="Why (optional)" value={note} onChange={(e) => setNote(e.target.value)} />
+            <Textarea
+              aria-label="Note"
+              rows={3}
+              maxLength={300}
+              placeholder="Why (optional)"
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+            />
             <DialogFooter>
               <Button variant="ghost" onClick={() => setRejecting(null)}>
                 Cancel
               </Button>
-              <Button variant="destructive" disabled={decide.isPending} onClick={() => run(rejecting, 'REJECT', note.trim() || null)}>
+              <Button
+                variant="destructive"
+                disabled={decide.isPending}
+                onClick={() => run(rejecting, 'REJECT', note.trim() || null)}
+              >
                 Reject
               </Button>
             </DialogFooter>
@@ -394,18 +522,28 @@ function Everyone() {
             {s.rows.map((r) => (
               <TableRow key={r.userId}>
                 <TableCell>
-                  <button type="button" className="font-medium hover:underline" onClick={() => setViewing({ userId: r.userId, name: r.name })}>
+                  <button
+                    type="button"
+                    className="font-medium hover:underline"
+                    onClick={() => setViewing({ userId: r.userId, name: r.name })}
+                  >
                     {r.name}
                   </button>
                 </TableCell>
-                <TableCell className="text-muted-foreground text-xs">{r.joiningDate ? formatDay(r.joiningDate) : 'Not set'}</TableCell>
+                <TableCell className="text-muted-foreground text-xs">
+                  {r.joiningDate ? formatDay(r.joiningDate) : 'Not set'}
+                </TableCell>
                 {s.types.map((t) => (
                   <TableCell key={t.code} className="tabular text-right">
                     {r.balances[t.code] === undefined ? '—' : r.balances[t.code]}
                   </TableCell>
                 ))}
                 <TableCell className="text-right">
-                  <Button variant="ghost" size="sm" onClick={() => setAdjusting({ userId: r.userId, name: r.name })}>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => setAdjusting({ userId: r.userId, name: r.name })}
+                  >
                     <SlidersHorizontal /> Adjust
                   </Button>
                 </TableCell>
@@ -420,20 +558,29 @@ function Everyone() {
           {(all.data ?? []).slice(0, 30).map((r) => (
             <li key={r.id} className="flex flex-wrap items-center gap-3 px-4 py-2.5">
               <span className="min-w-0 flex-1">
-                <span className="font-medium">{r.userName}</span> · {r.typeName} · {rangeLabel(r)} · {daysLabel(r.days)}
+                <span className="font-medium">{r.userName}</span> · {r.typeName} · {rangeLabel(r)} ·{' '}
+                {daysLabel(r.days)}
               </span>
               <StatusBadge status={r.status} />
             </li>
           ))}
         </ul>
       </section>
-      {adjusting && <AdjustDialog person={adjusting} types={s.types} onClose={() => setAdjusting(null)} />}
+      {adjusting && (
+        <AdjustDialog person={adjusting} types={s.types} onClose={() => setAdjusting(null)} />
+      )}
       {viewing && <PersonHistory person={viewing} onClose={() => setViewing(null)} />}
     </>
   );
 }
 
-function PersonHistory({ person, onClose }: { person: { userId: string; name: string }; onClose: () => void }) {
+function PersonHistory({
+  person,
+  onClose,
+}: {
+  person: { userId: string; name: string };
+  onClose: () => void;
+}) {
   const q = usePersonLeave(person.userId);
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
@@ -441,7 +588,12 @@ function PersonHistory({ person, onClose }: { person: { userId: string; name: st
         <DialogHeader>
           <DialogTitle>{person.name}&apos;s leave</DialogTitle>
           <DialogDescription>
-            {q.data ? q.data.balances.filter((b) => b.tracked).map((b) => `${b.typeCode} ${b.balance}`).join(' · ') : 'Loading…'}
+            {q.data
+              ? q.data.balances
+                  .filter((b) => b.tracked)
+                  .map((b) => `${b.typeCode} ${b.balance}`)
+                  .join(' · ')
+              : 'Loading…'}
           </DialogDescription>
         </DialogHeader>
         {q.data && <EntryList entries={q.data.entries} />}
@@ -450,7 +602,15 @@ function PersonHistory({ person, onClose }: { person: { userId: string; name: st
   );
 }
 
-function AdjustDialog({ person, types, onClose }: { person: { userId: string; name: string }; types: Array<{ code: string; name: string }>; onClose: () => void }) {
+function AdjustDialog({
+  person,
+  types,
+  onClose,
+}: {
+  person: { userId: string; name: string };
+  types: Array<{ code: string; name: string }>;
+  onClose: () => void;
+}) {
   const adjust = useAdjustLeave();
   const [typeCode, setTypeCode] = useState(types[0]?.code ?? '');
   const [days, setDays] = useState('');
@@ -460,7 +620,8 @@ function AdjustDialog({ person, types, onClose }: { person: { userId: string; na
   function submit(e: React.FormEvent) {
     e.preventDefault();
     const n = Number(days);
-    if (!Number.isFinite(n) || n === 0 || !Number.isInteger(n * 4)) return setError('Enter days to add (e.g. 2 or 1.5) or take away (e.g. -1).');
+    if (!Number.isFinite(n) || n === 0 || !Number.isInteger(n * 4))
+      return setError('Enter days to add (e.g. 2 or 1.5) or take away (e.g. -1).');
     if (note.trim().length < 3) return setError('Say why; it shows in their history.');
     adjust.mutate(
       { userId: person.userId, typeCode, days: n, date, note: note.trim() },
@@ -479,7 +640,10 @@ function AdjustDialog({ person, types, onClose }: { person: { userId: string; na
         <form onSubmit={submit} className="space-y-4">
           <DialogHeader>
             <DialogTitle>Adjust {person.name}&apos;s balance</DialogTitle>
-            <DialogDescription>For opening balances when moving to this system, or a correction. It is recorded with your name.</DialogDescription>
+            <DialogDescription>
+              For opening balances when moving to this system, or a correction. It is recorded with
+              your name.
+            </DialogDescription>
           </DialogHeader>
           <div className="grid grid-cols-3 gap-3">
             <div className="space-y-1.5">
@@ -499,16 +663,34 @@ function AdjustDialog({ person, types, onClose }: { person: { userId: string; na
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="adj-days">Days (+/−)</Label>
-              <Input id="adj-days" inputMode="decimal" className="tabular" value={days} onChange={(e) => setDays(e.target.value)} placeholder="2.5" />
+              <Input
+                id="adj-days"
+                inputMode="decimal"
+                className="tabular"
+                value={days}
+                onChange={(e) => setDays(e.target.value)}
+                placeholder="2.5"
+              />
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="adj-date">On</Label>
-              <Input id="adj-date" type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+              <Input
+                id="adj-date"
+                type="date"
+                value={date}
+                onChange={(e) => setDate(e.target.value)}
+              />
             </div>
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="adj-note">Why</Label>
-            <Input id="adj-note" maxLength={200} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Opening balance from the old register" />
+            <Input
+              id="adj-note"
+              maxLength={200}
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+              placeholder="Opening balance from the old register"
+            />
           </div>
           {error && (
             <p role="alert" className="text-danger text-sm">

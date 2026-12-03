@@ -69,6 +69,7 @@ import {
 import { HolidaysPanel } from './attendance/holidays-panel';
 import { LeaveTypesPanel } from './leave/leave-types-panel';
 import { useLeaveTypes } from '@/lib/api/hr-leave';
+import { EntitlementTable } from './leave/entitlement-table';
 import { ScopedRules } from './rules/scoped-rules';
 
 /**
@@ -307,10 +308,12 @@ function PolicyCard({ policy: p, canEdit }: { policy: HrPolicyDto; canEdit: bool
         )}
       </div>
 
+      {p.type === 'leaveEntitlement' && <EntitlementTable policy={p} canEdit={canEdit} />}
       {p.scopes.length > 1 && (canEdit || p.versions.some((v) => v.scope.level !== 'ORG')) && (
         <ScopedRules
           policy={p}
           canEdit={canEdit}
+          exclude={p.type === 'leaveEntitlement' ? ['DESIGNATION'] : []}
           renderEditor={(targets, onDone) => (
             <PolicyEditor policy={p} targets={targets} onDone={onDone} />
           )}

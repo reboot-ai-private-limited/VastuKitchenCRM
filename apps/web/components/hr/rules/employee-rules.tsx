@@ -2,17 +2,35 @@
 
 import { ArrowRight } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
-import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+} from '@/components/ui/sheet';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useExplainPolicy, useHrPolicies } from '@/lib/api/hr-settings';
 import { formatDay } from '@/lib/format';
 import { describePolicy } from '@/lib/hr-settings';
 import { scopeName } from './scoped-rules';
 
-const LEVEL_WORDS = { EMPLOYEE: 'this person', DESIGNATION: 'their designation', ROLE: 'their role', EMPLOYMENT_TYPE: 'their employment type', ORG: 'the company' } as const;
+const LEVEL_WORDS = {
+  EMPLOYEE: 'this person',
+  DESIGNATION: 'their designation',
+  ROLE: 'their role',
+  EMPLOYMENT_TYPE: 'their employment type',
+  ORG: 'the company',
+} as const;
 
 /** What applies to one person for every rule that can differ by person, and which rule decided it. */
-export function EmployeeRulesSheet({ person, onClose }: { person: { userId: string; name: string }; onClose: () => void }) {
+export function EmployeeRulesSheet({
+  person,
+  onClose,
+}: {
+  person: { userId: string; name: string };
+  onClose: () => void;
+}) {
   const policies = useHrPolicies();
   const scopable = (policies.data ?? []).filter((p) => p.scopes.length > 1);
   return (
@@ -20,7 +38,10 @@ export function EmployeeRulesSheet({ person, onClose }: { person: { userId: stri
       <SheetContent className="w-full overflow-y-auto sm:max-w-xl">
         <SheetHeader>
           <SheetTitle>Rules for {person.name}</SheetTitle>
-          <SheetDescription>What applies to them today and why: their own rule first, then their designation, role, employment type, then the company.</SheetDescription>
+          <SheetDescription>
+            What applies to them today and why: their own rule first, then their designation, role,
+            employment type, then the company.
+          </SheetDescription>
         </SheetHeader>
         <div className="space-y-3 px-4 pb-6">
           {policies.isPending && <Skeleton className="h-32 w-full" />}
@@ -33,7 +54,15 @@ export function EmployeeRulesSheet({ person, onClose }: { person: { userId: stri
   );
 }
 
-function Row({ type, label, userId }: { type: Parameters<typeof useExplainPolicy>[0]; label: string; userId: string }) {
+function Row({
+  type,
+  label,
+  userId,
+}: {
+  type: Parameters<typeof useExplainPolicy>[0];
+  label: string;
+  userId: string;
+}) {
   const q = useExplainPolicy(type, userId);
   const e = q.data;
   return (
@@ -49,8 +78,14 @@ function Row({ type, label, userId }: { type: Parameters<typeof useExplainPolicy
           <p className="text-muted-foreground text-xs">
             {e.source ? (
               <>
-                From <span className="text-foreground font-medium">{LEVEL_WORDS[e.source.scope.level]}</span>
-                {e.source.scope.level !== 'ORG' && e.source.scope.level !== 'EMPLOYEE' && <> ({scopeName(e.source.scope, e.source.scope.ref)})</>}, starting {formatDay(e.source.effectiveFrom)}
+                From{' '}
+                <span className="text-foreground font-medium">
+                  {LEVEL_WORDS[e.source.scope.level]}
+                </span>
+                {e.source.scope.level !== 'ORG' && e.source.scope.level !== 'EMPLOYEE' && (
+                  <> ({scopeName(e.source.scope, e.source.scope.ref)})</>
+                )}
+                , starting {formatDay(e.source.effectiveFrom)}
                 {e.source.note && ` · ${e.source.note}`}
               </>
             ) : (
@@ -62,7 +97,17 @@ function Row({ type, label, userId }: { type: Parameters<typeof useExplainPolicy
             {e.chain.map((c, i) => (
               <span key={c.level} className="inline-flex items-center gap-1">
                 {i > 0 && <ArrowRight className="size-3" aria-hidden />}
-                <Badge variant={c.won ? 'default' : 'outline'}>{c.level === 'ORG' ? 'Company' : c.level === 'EMPLOYEE' ? 'Person' : c.level === 'DESIGNATION' ? 'Designation' : c.level === 'ROLE' ? 'Role' : 'Type'}</Badge>
+                <Badge variant={c.won ? 'default' : 'outline'}>
+                  {c.level === 'ORG'
+                    ? 'Company'
+                    : c.level === 'EMPLOYEE'
+                      ? 'Person'
+                      : c.level === 'DESIGNATION'
+                        ? 'Designation'
+                        : c.level === 'ROLE'
+                          ? 'Role'
+                          : 'Type'}
+                </Badge>
               </span>
             ))}
           </p>

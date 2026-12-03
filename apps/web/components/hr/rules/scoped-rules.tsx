@@ -53,16 +53,19 @@ export function ScopedRules({
   policy: p,
   canEdit,
   renderEditor,
+  exclude = [],
 }: {
   policy: HrPolicyDto;
   canEdit: boolean;
+  /** Levels shown elsewhere (the designation table), left out here. */
+  exclude?: HrScopeDto['level'][];
   renderEditor: (targets: HrScopeDto[], onDone: () => void) => ReactNode;
 }) {
   const remove = useDeleteHrPolicyVersion(p.type);
   const [step, setStep] = useState<'idle' | 'pick' | 'edit'>('idle');
   const [targets, setTargets] = useState<HrScopeDto[]>([]);
   const scoped = p.versions
-    .filter((v) => v.scope.level !== 'ORG')
+    .filter((v) => v.scope.level !== 'ORG' && !exclude.includes(v.scope.level))
     .sort(
       (a, b) =>
         a.scope.level.localeCompare(b.scope.level) ||
@@ -142,7 +145,7 @@ export function ScopedRules({
         )}
         {step === 'pick' && (
           <TargetPicker
-            levels={p.scopes}
+            levels={p.scopes.filter((l) => !exclude.includes(l))}
             onCancel={() => setStep('idle')}
             onPick={(t) => {
               setTargets(t);

@@ -7,7 +7,14 @@ import {
   esiApplies,
   financialYear,
   gratuity,
+  hourlyRate,
+  hoursText,
+  monthCapBreached,
   monthlyTds,
+  NO_MINUTES,
+  overtimePay,
+  summarizeOvertime,
+  totalMinutes,
   noticeShortfall,
   prorateSalary,
   prorationFactor,
@@ -15,6 +22,8 @@ import {
   type ComponentDef,
   type IncomeTaxConfig,
   type IndiaStatutoryConfig,
+  type MinutesByKind,
+  type OvertimePolicy,
   type PayslipLine,
   type ProrationBasis,
 } from '../../engine/index.js';
@@ -30,6 +39,7 @@ import type {
   PayrollStatus,
   Payslip,
   PayslipAdjustment,
+  PayslipOvertime,
   PeopleNamesPort,
   SalaryRevision,
   SalaryRevisionRepositoryPort,
@@ -53,6 +63,8 @@ export interface LedgerSource {
   forMonth(month: string): Promise<LedgerMonthDto>;
   /** One person's days (for a settlement cut at the last working day). */
   personDays(userId: string, month: string): Promise<LedgerDayDto[]>;
+  /** Everyone tracked, day by day (overtime comes from the punches). */
+  daysOfMonth(month: string): Promise<Map<string, LedgerDayDto[]>>;
 }
 
 const lastDay = (month: string) => {
@@ -122,6 +134,8 @@ export class PayrollUseCases implements PayrollLockPort {
     earlier: Payslip[],
     /** Settlement: the person's days, cut at their last working day. */
     cutoff?: { lastWorkingDay: string; days: LedgerDayDto[] },
+    /** Overtime: their days and any figures HR set on the draft being worked out again. */
+    overtimeIn?: { days: LedgerDayDto[]; keptHr: PayslipOvertime['hr'] },
   ): Promise<{ payslip: Computed } | { skip: string }> {
     const end = lastDay(month);
     const who = { employeeId: person.id, role: person.role, designation: person.designation, employmentType: person.employmentType };
@@ -283,6 +297,26 @@ export class PayrollUseCases implements PayrollLockPort {
       });
     }
 
+    // Overtime: worked out from the punches for everyone; paid only where their rule says so.
+    const otRule = (await this.policies.on('overtime', end, who)) as OvertimePolicy;
+    const otDays = (overtimeIn?.days ?? []).filter((d) => !cutoff || d.date <= cutoff.lastWorkingDay);
+    const otSummary = summarizeOvertime(
+      otDays.map((d) => ({ date: d.date, workedMinutes: d.workedMinutes, kind: d.onOffDay ? (d.holiday ? ('HOLIDAY' as const) : ('WEEKLY_OFF' as const)) : ('WORKING_DAY' as const) })),
+      otRule,
+    );
+    const monthlyBase = payBasis === 'DAILY' ? person.dailyRate * days.workingDays : rev ? rev.breakdown.monthly.gross / 100 : person.fixedSalary;
+    const otBase = otRule.rateBase === 'WAGES' && wagesFull > 0 ? wagesFull : monthlyBase;
+    const overtime: PayslipOvertime = {
+      allowed: otRule.mode === 'PAY',
+      rule: otRule,
+      designation: person.designation,
+      hourlyRate: Math.round(hourlyRate(otRule, otBase, days.workingDays) * 100),
+      system: otSummary.byKind,
+      overDay: otSummary.overDay,
+      overWeek: otSummary.overWeek,
+      hr: overtimeIn?.keptHr ?? null,
+    };
+
     // TDS basis: salaried staff on a CTC or a fixed salary.
     let taxBasis: Payslip['taxBasis'] = null;
     if (person.employmentType === 'SALARIED' && (payBasis === 'STRUCTURE' || payBasis === 'FIXED')) {
@@ -330,15 +364,17 @@ export class PayrollUseCases implements PayrollLockPort {
       bank: { accountName: profile?.bankAccountName ?? null, accountNumber: profile?.bankAccountNumber ?? null, ifsc: profile?.bankIfsc ?? null },
       ids: { uan: profile?.uan ?? null, esiNumber: profile?.esiNumber ?? null, pan: profile?.pan ?? null },
       workState: profile?.workState ?? null,
+      overtime,
       taxBasis,
     };
-    return { payslip: applyTds(payslip) };
+    return { payslip: applyTds(applyOvertime(payslip)) };
   }
 
   /** Every payslip of a month; manual adjustments of `keep` are carried over. */
   private async computeAll(month: string, keep: Payslip[]): Promise<{ payslips: Computed[]; skipped: PayrollRun['skipped']; notes: string[] }> {
     const [staff, ledger, allRevs] = await Promise.all([this.staff.all(), this.ledger.forMonth(month), this.revisions.all()]);
     const summaries = new Map(ledger.rows.map((r) => [r.userId, r.summary]));
+    const allDays = await this.ledger.daysOfMonth(month);
     const payslips: Computed[] = [];
     const skipped: PayrollRun['skipped'] = [];
     for (const p of staff.filter((s) => s.active || summaries.get(s.id)?.present).sort((a, b) => a.name.localeCompare(b.name))) {
@@ -353,7 +389,11 @@ export class PayrollUseCases implements PayrollLockPort {
         const run = await this.repo.findRun(e.runId);
         if (run && done(run.status)) finalizedEarlier.push(e);
       }
-      const out = await this.computeOne(p, month, summaries.get(p.id), profile, allRevs.filter((r) => r.userId === p.id), finalizedEarlier);
+      const kept = keep.find((k) => k.userId === p.id);
+      const out = await this.computeOne(p, month, summaries.get(p.id), profile, allRevs.filter((r) => r.userId === p.id), finalizedEarlier, undefined, {
+        days: allDays.get(p.id) ?? [],
+        keptHr: kept?.overtime?.hr ?? null,
+      });
       if ('skip' in out) {
         if (p.role !== 'ADMIN' || p.attendanceType !== null) skipped.push({ userId: p.id, name: p.name, reason: out.skip });
         continue;
@@ -419,6 +459,7 @@ export class PayrollUseCases implements PayrollLockPort {
       bank: { accountName: p.bank.accountName, accountLast4: p.bank.accountNumber ? p.bank.accountNumber.slice(-4) : null, ifsc: p.bank.ifsc },
       ids: { uan: p.ids.uan, esiNumber: p.ids.esiNumber, pan: p.ids.pan ? `${p.ids.pan.slice(0, 2)}•••••${p.ids.pan.slice(-3)}` : null },
       workState: p.workState,
+      overtime: p.overtime ? overtimeDto(p.overtime) : null,
       company: await this.company(),
     };
   }
@@ -508,7 +549,7 @@ export class PayrollUseCases implements PayrollLockPort {
     const run = await this.draft(runId);
     const slip = await this.slipOf(runId, userId);
     const adj: PayslipAdjustment = { id: randomUUID(), label: body.label, kind: body.kind, amount: Math.round(body.amount * 100), note: body.note, auto: false, source: null, byId: actorId };
-    await this.repo.savePayslip(applyTds({ ...slip, adjustments: [...slip.adjustments, adj] }));
+    await this.repo.savePayslip(applyTds(applyOvertime({ ...slip, adjustments: [...slip.adjustments, adj] })));
     await this.refreshTotals(run);
     await this.audit.record({ at: this.clock.now(), actorId, entity: 'payslip', entityId: slip.id, action: 'ADJUST', before: null, after: { label: adj.label, kind: adj.kind, amount: adj.amount }, note: body.note });
     return this.detail(runId);
@@ -520,9 +561,43 @@ export class PayrollUseCases implements PayrollLockPort {
     const adj = slip.adjustments.find((a) => a.id === adjustmentId);
     if (!adj) throw AppError.notFound('No such adjustment.');
     if (adj.auto) throw AppError.badRequest('Arrears and leave paid out come from the records; change those and recalculate.');
-    await this.repo.savePayslip(applyTds({ ...slip, adjustments: slip.adjustments.filter((a) => a.id !== adjustmentId) }));
+    await this.repo.savePayslip(applyTds(applyOvertime({ ...slip, adjustments: slip.adjustments.filter((a) => a.id !== adjustmentId) })));
     await this.refreshTotals(run);
     await this.audit.record({ at: this.clock.now(), actorId, entity: 'payslip', entityId: slip.id, action: 'REMOVE_ADJUSTMENT', before: { label: adj.label, amount: adj.amount }, after: null, note: null });
+    return this.detail(runId);
+  }
+
+  /**
+   * HR sets a person's overtime for the draft month. Allowed for anyone: when their rule does not
+   * pay overtime a reason is required, the payslip carries a warning, and it is recorded.
+   */
+  async setOvertime(actorId: string, runId: string, userId: string, body: { minutes: MinutesByKind; note: string | null; clear: boolean }): Promise<PayrollRunDetailDto> {
+    const run = await this.draft(runId);
+    const slip = await this.slipOf(runId, userId);
+    const o = slip.overtime;
+    if (!o) throw AppError.badRequest('There is no overtime to set on this payslip.');
+    const at = this.clock.now();
+    const before = { hr: o.hr?.minutes ?? null, effective: overtimeResult(o).effective };
+    let hr: PayslipOvertime['hr'] = null;
+    if (!body.clear) {
+      const total = totalMinutes(body.minutes);
+      if (!o.allowed && total > 0 && (body.note ?? '').trim().length < 3)
+        throw AppError.badRequest(`Overtime is not paid for ${o.designation ?? 'this person'}. Say why you are adding it; it is recorded and shown on the payslip.`, [{ path: ['note'], message: 'A reason is needed' }]);
+      const names = await this.people.names([actorId]);
+      hr = { minutes: body.minutes, note: body.note?.trim() || null, byId: actorId, byName: names.get(actorId) ?? null, at };
+    }
+    await this.repo.savePayslip(applyTds(applyOvertime({ ...slip, overtime: { ...o, hr } })));
+    await this.refreshTotals(run);
+    await this.audit.record({
+      at,
+      actorId,
+      entity: 'payslip',
+      entityId: slip.id,
+      action: body.clear ? 'OVERTIME_CLEAR' : o.allowed ? 'OVERTIME_SET' : 'OVERTIME_SET_NOT_ALLOWED',
+      before,
+      after: body.clear ? { effective: overtimeResult({ ...o, hr: null }).effective } : { hr: body.minutes },
+      note: body.note,
+    });
     return this.detail(runId);
   }
 
@@ -594,7 +669,7 @@ export class PayrollUseCases implements PayrollLockPort {
     }
     const revs = (await this.revisions.all()).filter((r) => r.userId === userId);
     const days = await this.ledger.personDays(userId, month);
-    const out = await this.computeOne(person, month, undefined, profile, revs, finalized, { lastWorkingDay: lwd, days });
+    const out = await this.computeOne(person, month, undefined, profile, revs, finalized, { lastWorkingDay: lwd, days }, { days, keptHr: keep[0]?.overtime?.hr ?? null });
     if ('skip' in out) return { payslips: [], skipped: [{ userId, name: person.name, reason: out.skip }], notes };
     const slip = out.payslip;
 
@@ -602,6 +677,9 @@ export class PayrollUseCases implements PayrollLockPort {
     if (paidRegular) {
       slip.lines = slip.lines.map((l) => ({ ...l, amount: 0, explain: `Paid in the ${month} payroll` }));
       slip.factorExplain = `Salary for ${month} was paid in the regular payroll`;
+      // Overtime of that month went with it.
+      slip.overtime = null;
+      slip.adjustments = slip.adjustments.filter((a) => a.source?.type !== 'OVERTIME');
       notes.push(`Salary for ${month} was already paid in the regular payroll; only the settlement items are here.`);
     }
 
@@ -705,10 +783,11 @@ export class PayrollUseCases implements PayrollLockPort {
       case 'register': {
         const codes: Array<{ code: string; name: string }> = [];
         for (const s of slips) for (const l of s.lines) if (!codes.some((c) => c.code === l.code)) codes.push({ code: l.code, name: l.name });
-        const rows: Array<Array<string | number | null>> = [['Employee', 'Code', 'Paid days', 'Loss of pay days', ...codes.map((c) => c.name), 'Adjustments +', 'Adjustments −', 'Gross', 'Deductions', 'Net', 'Employer contributions']];
+        const rows: Array<Array<string | number | null>> = [['Employee', 'Code', 'Paid days', 'Loss of pay days', ...codes.map((c) => c.name), 'Overtime hours', 'Overtime pay', 'Adjustments +', 'Adjustments −', 'Gross', 'Deductions', 'Net', 'Employer contributions']];
         for (const s of slips) {
-          const adj = (k: 'EARNING' | 'DEDUCTION') => s.adjustments.filter((a) => a.kind === k).reduce((t, a) => t + a.amount, 0);
-          rows.push([s.name, s.employeeCode, s.days.paidDays, s.days.lopDays, ...codes.map((c) => { const l = s.lines.find((x) => x.code === c.code); return l ? r(l.amount) : ''; }), r(adj('EARNING')), r(adj('DEDUCTION')), r(s.totals.gross), r(s.totals.deductions), r(s.totals.net), r(s.totals.employer)]);
+          const adj = (k: 'EARNING' | 'DEDUCTION') => s.adjustments.filter((a) => a.kind === k && a.source?.type !== 'OVERTIME').reduce((t, a) => t + a.amount, 0);
+          const ot = s.overtime ? overtimeResult(s.overtime) : null;
+          rows.push([s.name, s.employeeCode, s.days.paidDays, s.days.lopDays, ...codes.map((c) => { const l = s.lines.find((x) => x.code === c.code); return l ? r(l.amount) : ''; }), ot && ot.amount > 0 ? hoursText(totalMinutes(ot.effective)) : '', ot && ot.amount > 0 ? r(ot.amount) : '', r(adj('EARNING')), r(adj('DEDUCTION')), r(s.totals.gross), r(s.totals.deductions), r(s.totals.net), r(s.totals.employer)]);
         }
         return { filename: `${base}-register.csv`, contentType: 'text/csv', body: csv(rows) };
       }
@@ -749,6 +828,75 @@ export class PayrollUseCases implements PayrollLockPort {
         };
     }
   }
+}
+
+/** What is paid: HR's figures, else the punches if the rule pays overtime, else nothing. */
+function overtimeResult(o: PayslipOvertime): { effective: MinutesByKind; amount: number } {
+  const effective = o.hr ? o.hr.minutes : o.allowed ? o.system : NO_MINUTES;
+  return { effective, amount: overtimePay(effective, o.hourlyRate / 100, o.rule) };
+}
+
+const sameMinutes = (a: MinutesByKind, b: MinutesByKind) => a.WORKING_DAY === b.WORKING_DAY && a.WEEKLY_OFF === b.WEEKLY_OFF && a.HOLIDAY === b.HOLIDAY;
+const KIND_WORDS = { WORKING_DAY: 'on working days', WEEKLY_OFF: 'on a weekly off', HOLIDAY: 'on holidays' } as const;
+const times = (n: number) => `${+n.toFixed(2)}×`;
+
+function overtimeDto(o: PayslipOvertime) {
+  const { effective, amount } = overtimeResult(o);
+  const m = o.rule.multipliers;
+  return {
+    allowed: o.allowed,
+    ruleSummary: o.allowed
+      ? `Overtime is paid at ${times(m.WORKING_DAY)} on working days, ${times(m.WEEKLY_OFF)} on a weekly off and ${times(m.HOLIDAY)} on holidays, after ${hoursText(o.rule.standardMinutes)} a day.`
+      : `Overtime is not paid for ${o.designation ?? 'this person'}.`,
+    standardMinutes: o.rule.standardMinutes,
+    hourlyRate: o.hourlyRate,
+    multipliers: o.rule.multipliers,
+    system: o.system,
+    hr: o.hr ? { minutes: o.hr.minutes, note: o.hr.note, byName: o.hr.byName, at: o.hr.at.toISOString() } : null,
+    effective,
+    amount,
+    caps: o.rule.caps,
+  };
+}
+
+/**
+ * Turns a payslip's overtime block into its pay line and warnings (and replaces the old ones), so
+ * it can be run again whenever HR changes the figures. Overtime is taxed like other earnings and
+ * sits outside EPF, ESI and PT, like other one-time amounts.
+ */
+function applyOvertime<T extends Pick<Payslip, 'overtime' | 'adjustments' | 'warnings'>>(p: T): T {
+  const adjustments = p.adjustments.filter((a) => a.source?.type !== 'OVERTIME');
+  const warnings = p.warnings.filter((w) => !w.code.startsWith('OT_'));
+  const o = p.overtime;
+  if (!o) return { ...p, adjustments, warnings };
+  const { effective, amount } = overtimeResult(o);
+  const total = totalMinutes(effective);
+  if (amount > 0) {
+    const parts = (['WORKING_DAY', 'WEEKLY_OFF', 'HOLIDAY'] as const).filter((k) => effective[k] > 0).map((k) => `${hoursText(effective[k])} ${KIND_WORDS[k]} at ${times(o.rule.multipliers[k])}`);
+    adjustments.push({
+      id: randomUUID(),
+      label: `Overtime: ${hoursText(total)}`,
+      kind: 'EARNING',
+      amount,
+      note: `${parts.join(', ')}; ₹${(o.hourlyRate / 100).toLocaleString('en-IN', { maximumFractionDigits: 2 })} an hour${o.hr ? `; set by ${o.hr.byName ?? 'HR'}` : ''}`,
+      auto: true,
+      source: { type: 'OVERTIME' },
+      byId: null,
+    });
+  }
+  const who = o.hr?.byName ?? 'HR';
+  const why = o.hr?.note ? `: ${o.hr.note}` : '';
+  const hrTotal = o.hr ? totalMinutes(o.hr.minutes) : 0;
+  if (o.hr && !o.allowed && hrTotal > 0)
+    warnings.push({ code: 'OT_NOT_ALLOWED', message: `Overtime is not paid for ${o.designation ?? 'this person'} (their rule is off), but ${who} added ${hoursText(hrTotal)}${why}.` });
+  else if (o.hr && o.allowed && !sameMinutes(o.hr.minutes, o.system))
+    warnings.push({ code: 'OT_EDITED', message: `${who} changed overtime from ${hoursText(totalMinutes(o.system))} (punches) to ${hoursText(hrTotal)}${why}.` });
+  if (total > 0) {
+    if (monthCapBreached(total, o.rule)) warnings.push({ code: 'OT_OVER_CAP', message: `Overtime of ${hoursText(total)} is over the monthly limit of ${hoursText(o.rule.caps.monthMinutes!)}.` });
+    else if (!o.hr && (o.overDay.length || o.overWeek.length))
+      warnings.push({ code: 'OT_OVER_CAP', message: `Overtime goes over the ${o.overDay.length ? `daily limit on ${o.overDay.join(', ')}` : `weekly limit in the week of ${o.overWeek.join(', ')}`}.` });
+  }
+  return { ...p, adjustments, warnings };
 }
 
 /** Salary that counts for income tax: earnings and extra pay, less gratuity and leave paid out on exit (exempt). */

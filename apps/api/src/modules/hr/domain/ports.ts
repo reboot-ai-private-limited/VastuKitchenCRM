@@ -15,7 +15,7 @@ import type {
   SalaryRow,
   SalesTarget,
 } from './hr.entity.js';
-import type { ComponentCalc, ComponentDef, IncomeTaxConfig, LeaveEntry, LeaveTypeRules, PayslipLine, PayslipTotals, StructureResult } from '../engine/index.js';
+import type { ComponentCalc, ComponentDef, IncomeTaxConfig, LeaveEntry, LeaveTypeRules, MinutesByKind, OvertimePolicy, PayslipLine, PayslipTotals, StructureResult } from '../engine/index.js';
 
 export interface AttendanceRepositoryPort {
   /** Idempotent: when the day already has an in-time, returns it untouched. */
@@ -386,6 +386,7 @@ export type AdjustmentSource =
   | { type: 'NOTICE' }
   | { type: 'LOAN'; loanId: string }
   | { type: 'TDS' }
+  | { type: 'OVERTIME' }
   | null;
 
 export interface PayslipAdjustment {
@@ -436,8 +437,26 @@ export interface Payslip {
   bank: { accountName: string | null; accountNumber: string | null; ifsc: string | null };
   ids: { uan: string | null; esiNumber: string | null; pan: string | null };
   workState: string | null;
+  /** Overtime: what the punches show, the rule in force, and any figures HR set. */
+  overtime?: PayslipOvertime | null | undefined;
   /** For TDS: the financial year so far and the tax rules (salaried staff only). */
   taxBasis?: { paidSoFar: number; tdsSoFar: number; monthlyGross: number; final: boolean; cfg: IncomeTaxConfig & { enabled: boolean } } | null | undefined;
+}
+
+export interface PayslipOvertime {
+  /** The person's overtime rule pays overtime. */
+  allowed: boolean;
+  /** The rule as it was when the payslip was worked out. */
+  rule: OvertimePolicy;
+  designation: string | null;
+  /** Paise an hour, before the multiplier. */
+  hourlyRate: number;
+  /** From the punches, whether or not it is paid. */
+  system: MinutesByKind;
+  overDay: string[];
+  overWeek: string[];
+  /** HR's own figures; they replace both the punches and the rule. */
+  hr: { minutes: MinutesByKind; note: string | null; byId: string | null; byName: string | null; at: Date } | null;
 }
 
 export interface PayrollRepositoryPort {

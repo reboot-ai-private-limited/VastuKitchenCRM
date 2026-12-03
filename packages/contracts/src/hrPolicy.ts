@@ -130,9 +130,35 @@ export const entitlementOverrideSchema = z.object({
 export const leaveEntitlementPolicySchema = z.object({ overrides: z.array(entitlementOverrideSchema).max(30) });
 export type LeaveEntitlementPolicyDto = z.infer<typeof leaveEntitlementPolicySchema>;
 
+// ---- overtime ----
+
+const multiplier = z.number().finite().min(0).max(5);
+const capMinutes = z.number().int().min(30).max(24 * 60 * 31).nullable();
+export const overtimePolicySchema = z.object({
+  /** OFF: overtime is not paid (the default). */
+  mode: z.enum(['OFF', 'PAY']),
+  /** Minutes in a standard working day; overtime starts after it. */
+  standardMinutes: z.number().int().min(60).max(960),
+  /** A day with less overtime than this counts as none. */
+  minMinutesToCount: z.number().int().min(0).max(240),
+  /** Round each day down to this many minutes; 0 = none. */
+  roundTo: z.union([z.literal(0), z.literal(5), z.literal(10), z.literal(15), z.literal(30)]),
+  /** Times the hourly rate, by kind of day. */
+  multipliers: z.object({ WORKING_DAY: multiplier, WEEKLY_OFF: multiplier, HOLIDAY: multiplier }),
+  /** What the hourly rate comes from: full gross, wages (Basic + DA), or a fixed rate. */
+  rateBase: z.enum(['GROSS', 'WAGES', 'FIXED']),
+  /** Days a month's pay is divided by. */
+  divisorDays: z.union([z.literal('WORKING'), z.literal(26), z.literal(30)]),
+  /** Rupees an hour when rateBase is FIXED. */
+  fixedPerHour: rupees,
+  /** Most overtime a day / week / month, in minutes (a breach warns, never blocks). */
+  caps: z.object({ dayMinutes: capMinutes, weekMinutes: capMinutes, monthMinutes: capMinutes }),
+});
+export type OvertimePolicyDto = z.infer<typeof overtimePolicySchema>;
+
 // ---- registry ----
 
-export const HR_POLICY_TYPES = ['statutory.in', 'probation', 'payCycle', 'weeklyOff', 'attendance', 'leaveYear', 'incomeTax', 'leaveEntitlement'] as const;
+export const HR_POLICY_TYPES = ['statutory.in', 'probation', 'payCycle', 'weeklyOff', 'attendance', 'leaveYear', 'incomeTax', 'leaveEntitlement', 'overtime'] as const;
 export const hrPolicyTypeSchema = z.enum(HR_POLICY_TYPES);
 export type HrPolicyType = z.infer<typeof hrPolicyTypeSchema>;
 
@@ -145,6 +171,7 @@ export const HR_POLICY_PAYLOAD_SCHEMAS = {
   leaveYear: leaveYearPolicySchema,
   incomeTax: incomeTaxPolicySchema,
   leaveEntitlement: leaveEntitlementPolicySchema,
+  overtime: overtimePolicySchema,
 } as const satisfies Record<HrPolicyType, z.ZodTypeAny>;
 
 export type HrPolicyPayload<T extends HrPolicyType> = z.infer<(typeof HR_POLICY_PAYLOAD_SCHEMAS)[T]>;

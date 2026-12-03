@@ -3,7 +3,7 @@ import type { HrPolicyPayload, HrPolicyType, HrScopeLevel } from '@vastu/contrac
 const COMPANY_ONLY: HrScopeLevel[] = ['ORG'];
 const ANYONE: HrScopeLevel[] = ['ORG', 'EMPLOYMENT_TYPE', 'ROLE', 'DESIGNATION', 'EMPLOYEE'];
 import { parseWeeklyOff } from '@/shared/time/weeklyOff.js';
-import { checkPtSlabs, DEFAULT_ATTENDANCE_RULES, INCOME_TAX_DEFAULTS, INDIA_STATUTORY_DEFAULTS } from '../engine/index.js';
+import { checkPtSlabs, DEFAULT_ATTENDANCE_RULES, DEFAULT_OVERTIME_POLICY, INCOME_TAX_DEFAULTS, INDIA_STATUTORY_DEFAULTS } from '../engine/index.js';
 
 /**
  * Every HR policy type: its words, its default and its extra rules beyond the Zod shape.
@@ -91,6 +91,19 @@ export const HR_POLICIES: HrPolicyRegistry = {
     check: (p) => {
       if (p.slabs[0]?.from !== 0) return 'The first slab starts at ₹0';
       for (let i = 1; i < p.slabs.length; i++) if (p.slabs[i]!.from <= p.slabs[i - 1]!.from) return 'Each slab starts above the one before';
+      return null;
+    },
+  },
+  overtime: {
+    scopes: ANYONE,
+    label: 'Overtime',
+    description:
+      'Whether overtime is paid, and at what rate: hours beyond the standard day on a working day, and all hours on a weekly off or holiday, taken from check-in and check-out. Off for everyone until you turn it on for a designation or person. HR can still add overtime for anyone in the draft payroll; for someone it is off for, that needs a reason and shows a warning. Check your state’s rules (the Factories Act asks for double the ordinary rate).',
+    highImpact: true,
+    default: DEFAULT_OVERTIME_POLICY,
+    check: (p) => {
+      if (p.rateBase === 'FIXED' && !(p.fixedPerHour > 0)) return 'Give the fixed rate an hour, or pick another base';
+      if (p.mode === 'PAY' && Object.values(p.multipliers).every((m) => m === 0)) return 'Every multiplier is 0, so nothing would be paid';
       return null;
     },
   },

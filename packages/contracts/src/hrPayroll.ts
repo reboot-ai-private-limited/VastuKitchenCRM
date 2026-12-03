@@ -33,6 +33,35 @@ export const payslipAdjustmentSchema = z.object({
 });
 export type PayslipAdjustmentDto = z.infer<typeof payslipAdjustmentSchema>;
 
+const overtimeMinutes = z.object({
+  WORKING_DAY: z.number().int().min(0).max(24 * 60 * 31),
+  WEEKLY_OFF: z.number().int().min(0).max(24 * 60 * 31),
+  HOLIDAY: z.number().int().min(0).max(24 * 60 * 31),
+});
+export type OvertimeMinutesDto = z.infer<typeof overtimeMinutes>;
+
+/** Overtime on a payslip: what the punches show, what HR set, what is paid. */
+export const payslipOvertimeSchema = z.object({
+  /** The person's overtime rule pays overtime. */
+  allowed: z.boolean(),
+  /** In words: "Overtime is paid at 1.5× on working days…" or "Overtime is not paid for Designer". */
+  ruleSummary: z.string(),
+  standardMinutes: z.number(),
+  /** Paise an hour, before the multiplier. */
+  hourlyRate: z.number().int(),
+  multipliers: z.object({ WORKING_DAY: z.number(), WEEKLY_OFF: z.number(), HOLIDAY: z.number() }),
+  /** Worked out from the punches, whether or not it is paid. */
+  system: overtimeMinutes,
+  /** HR's own figures, with who and why; null = none. */
+  hr: z.object({ minutes: overtimeMinutes, note: z.string().nullable(), byName: z.string().nullable(), at: z.string() }).nullable(),
+  /** What is paid. */
+  effective: overtimeMinutes,
+  /** Paise. */
+  amount: z.number().int(),
+  caps: z.object({ dayMinutes: z.number().nullable(), weekMinutes: z.number().nullable(), monthMinutes: z.number().nullable() }),
+});
+export type PayslipOvertimeDto = z.infer<typeof payslipOvertimeSchema>;
+
 export const payslipSchema = z.object({
   id: z.string(),
   runId: z.string(),
@@ -67,6 +96,7 @@ export const payslipSchema = z.object({
   bank: z.object({ accountName: z.string().nullable(), accountLast4: z.string().nullable(), ifsc: z.string().nullable() }),
   ids: z.object({ uan: z.string().nullable(), esiNumber: z.string().nullable(), pan: z.string().nullable() }),
   workState: z.string().nullable(),
+  overtime: payslipOvertimeSchema.nullable(),
   /** For the printed payslip's letterhead. */
   company: z.object({ name: z.string(), address: z.string() }).nullable(),
 });
@@ -113,6 +143,16 @@ export const addAdjustmentBodySchema = z.object({
   note: z.string().trim().max(200).nullable().default(null),
 });
 export type AddAdjustmentBodyDto = z.input<typeof addAdjustmentBodySchema>;
+
+/** HR sets a person's overtime for the draft month (anyone, even when their rule does not pay it). */
+export const setOvertimeBodySchema = z.object({
+  minutes: overtimeMinutes,
+  /** Required when the person's rule does not pay overtime. */
+  note: z.string().trim().max(200).nullable().default(null),
+  /** Back to what the punches and the rule give. */
+  clear: z.boolean().default(false),
+});
+export type SetOvertimeBodyDto = z.input<typeof setOvertimeBodySchema>;
 
 export const reopenPayrollBodySchema = z.object({ reason: z.string().trim().min(5).max(300) });
 export const markPaidBodySchema = z.object({ paidOn: ymd, reference: z.string().trim().max(80).nullable().default(null) });

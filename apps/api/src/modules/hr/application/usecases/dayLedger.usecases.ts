@@ -146,8 +146,12 @@ export class DayLedgerUseCases {
     return { userId, name: person.name, month, days, summary: summarize(days) };
   }
 
-  /** Everyone tracked, for one month (Admin/HR), and the input to payroll. */
-  async forMonth(month: string): Promise<LedgerMonthDto> {
+  /** Everyone tracked, day by day, for one month. */
+  async daysOfMonth(month: string): Promise<Map<string, LedgerDay[]>> {
+    return (await this.build(month)).days;
+  }
+
+  private async build(month: string): Promise<{ people: StaffRecord[]; days: Map<string, LedgerDay[]> }> {
     const [records, calendars, staff, leave] = await Promise.all([
       this.attendance.forMonth(month),
       loadCalendars(this.settings, this.today()),
@@ -156,11 +160,16 @@ export class DayLedgerUseCases {
     ]);
     const byUser = new Map<string, AttendanceRecord[]>();
     for (const r of records) byUser.set(r.userId, [...(byUser.get(r.userId) ?? []), r]);
-    const people = staff.filter((s) => s.attendanceType !== null && (s.active || byUser.has(s.id)));
-    const rows = [];
-    for (const p of people.sort((a, b) => a.name.localeCompare(b.name)))
-      rows.push({ userId: p.id, name: p.name, summary: summarize(await this.ledgerOf(p, month, byUser.get(p.id) ?? [], calendars, leave?.get(p.id))) });
-    return { month, rows };
+    const people = staff.filter((s) => s.attendanceType !== null && (s.active || byUser.has(s.id))).sort((a, b) => a.name.localeCompare(b.name));
+    const days = new Map<string, LedgerDay[]>();
+    for (const p of people) days.set(p.id, await this.ledgerOf(p, month, byUser.get(p.id) ?? [], calendars, leave?.get(p.id)));
+    return { people, days };
+  }
+
+  /** Everyone tracked, for one month (Admin/HR), and the input to payroll. */
+  async forMonth(month: string): Promise<LedgerMonthDto> {
+    const { people, days } = await this.build(month);
+    return { month, rows: people.map((p) => ({ userId: p.id, name: p.name, summary: summarize(days.get(p.id) ?? []) })) };
   }
 }
 

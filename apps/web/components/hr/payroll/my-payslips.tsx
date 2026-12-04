@@ -7,6 +7,7 @@ import { NotFoundView } from '@/components/common/not-found-view';
 import { PageBody, PageHeader } from '@/components/common/page-header';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
+import { useMyPermissions } from '@/lib/api/access';
 import { ApiError } from '@/lib/api/client';
 import { useMyPayslips, usePayslip } from '@/lib/api/hr-payroll';
 import { monthLabel } from '@/lib/hr';
@@ -16,11 +17,20 @@ import { PayslipDocument } from './payslip-document';
 /** `/hr/payslips`: my payslips, one a finalized month. */
 export function MyPayslips() {
   const q = useMyPayslips();
+  const perms = useMyPermissions();
+  const seesAll = perms.data?.salary.level !== 'NONE' && perms.data?.salary.scope === 'ALL';
   return (
     <PageBody>
       <PageHeader
         title="My payslips"
         description="A payslip appears here once HR finalizes that month's payroll."
+        actions={
+          seesAll && (
+            <Button variant="outline" asChild>
+              <Link href="/hr/payroll">Everyone&apos;s payslips</Link>
+            </Button>
+          )
+        }
       />
       {q.isPending ? (
         <Skeleton className="h-32 w-full rounded-xl" />

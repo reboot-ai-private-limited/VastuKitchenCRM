@@ -158,7 +158,7 @@ function MyLeave({ userId }: { userId: string }) {
                   available{b.pending > 0 && ` · ${daysLabel(b.pending)} waiting`} ·{' '}
                   {daysLabel(b.usedThisYear)} taken in {d.leaveYear.label}
                 </p>
-                <p className="text-muted-foreground mt-1 text-[11px]">{describeRule(b.rule)}</p>
+                <p className="text-muted-foreground mt-1 text-[0.6875rem]">{describeRule(b.rule)}</p>
               </>
             ) : (
               <>

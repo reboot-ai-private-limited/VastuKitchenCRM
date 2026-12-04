@@ -36,7 +36,7 @@ export function PublicBrochure({ p }: { p: PublicProposalDto }) {
       <div className="space-y-6 p-5 sm:p-6">
         <div className="space-y-1.5">
           <h1 className="text-xl font-semibold">Hi {first} 👋</h1>
-          <p className="text-muted-foreground text-[15px] leading-relaxed whitespace-pre-line">
+          <p className="text-muted-foreground text-[0.9375rem] leading-relaxed whitespace-pre-line">
             {p.notes?.trim() ||
               'Here are some of our designs for you. Tap any photo to see it full screen.'}
           </p>

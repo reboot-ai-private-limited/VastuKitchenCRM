@@ -80,12 +80,12 @@ export function MediaGrid({
                   </span>
                 )}
                 {!m.thumbUrl && (
-                  <span className="text-muted-foreground mt-1 max-w-full truncate px-1 text-[10px]">
+                  <span className="text-muted-foreground mt-1 max-w-full truncate px-1 text-[0.625rem]">
                     {m.fileName ?? m.format?.toUpperCase() ?? 'File'}
                   </span>
                 )}
                 {m.thumbUrl && m.format === 'pdf' && (
-                  <span className="absolute right-1 bottom-1 rounded bg-black/60 px-1 text-[9px] font-semibold text-white">
+                  <span className="absolute right-1 bottom-1 rounded bg-black/60 px-1 text-[0.5625rem] font-semibold text-white">
                     PDF
                   </span>
                 )}

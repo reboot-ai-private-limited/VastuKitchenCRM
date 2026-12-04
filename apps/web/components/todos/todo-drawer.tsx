@@ -383,7 +383,7 @@ function PeopleRow({
             people.map((m) => (
               <span key={m.id} className="inline-flex items-center gap-1.5">
                 <Avatar className="size-6">
-                  <AvatarFallback className="text-[9px]">{initials(m.name)}</AvatarFallback>
+                  <AvatarFallback className="text-[0.5625rem]">{initials(m.name)}</AvatarFallback>
                 </Avatar>
                 {m.name}
               </span>
@@ -450,7 +450,7 @@ function Discussion({ todoId, projectId }: { todoId: string; projectId: string }
             <li key={c.id} className="group flex gap-3 border-b py-4">
               <RowTime iso={c.createdAt} />
               <Avatar className="size-8 shrink-0">
-                <AvatarFallback className="text-[10px]">{initials(c.author.name)}</AvatarFallback>
+                <AvatarFallback className="text-[0.625rem]">{initials(c.author.name)}</AvatarFallback>
               </Avatar>
               <div className="min-w-0 flex-1">
                 <p className="flex items-baseline gap-2">
@@ -485,7 +485,7 @@ function Discussion({ todoId, projectId }: { todoId: string; projectId: string }
       <div className="space-y-2 py-4">
         <div className="flex items-start gap-3 sm:pl-[4.75rem]">
           <Avatar className="size-8 shrink-0">
-            <AvatarFallback className="text-[10px]">{initials(user?.name ?? '?')}</AvatarFallback>
+            <AvatarFallback className="text-[0.625rem]">{initials(user?.name ?? '?')}</AvatarFallback>
           </Avatar>
           <div className="min-w-0 flex-1 space-y-2">
             <Textarea

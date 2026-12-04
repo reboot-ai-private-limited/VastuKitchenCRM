@@ -261,7 +261,7 @@ function Sheet({
             <TableCell className="tabular text-right font-semibold">
               {formatINR(r.payable)}
               {r.edited && (
-                <span className="bg-warning-soft text-warning ml-2 rounded-full px-1.5 py-0.5 text-[11px] font-medium">
+                <span className="bg-warning-soft text-warning ml-2 rounded-full px-1.5 py-0.5 text-[0.6875rem] font-medium">
                   Edited
                 </span>
               )}

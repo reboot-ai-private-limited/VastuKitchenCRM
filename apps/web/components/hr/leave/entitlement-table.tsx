@@ -92,7 +92,7 @@ export function EntitlementTable({
               {types.map((t) => (
                 <TableHead key={t.code} className="text-center">
                   <span className="block">{t.code}</span>
-                  <span className="text-muted-foreground block text-[11px] font-normal">
+                  <span className="text-muted-foreground block text-[0.6875rem] font-normal">
                     a {t.accrual === 'MONTHLY' ? 'month' : 'year'}
                   </span>
                 </TableHead>
@@ -118,7 +118,7 @@ export function EntitlementTable({
                 <TableRow key={d.id}>
                   <TableCell className="bg-card sticky left-0">
                     <span className="font-medium">{d.name}</span>
-                    <span className="text-muted-foreground block text-[11px]">
+                    <span className="text-muted-foreground block text-[0.6875rem]">
                       {rule === null ? 'same as company' : 'own rule'} · {d.people}{' '}
                       {d.people === 1 ? 'person' : 'people'}
                     </span>
@@ -455,7 +455,7 @@ function CellForm({
           </Button>
         )}
       </div>
-      <p className="text-muted-foreground text-[11px]">
+      <p className="text-muted-foreground text-[0.6875rem]">
         {policy.label}: saved for {designation} only, from {formatDay(from)}.
       </p>
     </div>

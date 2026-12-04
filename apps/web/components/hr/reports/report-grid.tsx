@@ -98,7 +98,7 @@ export function ReportGrid({
       </div>
 
       <div className="bg-card max-h-[70vh] overflow-auto rounded-[10px] border">
-        <table className="w-full border-collapse text-[13px] whitespace-nowrap">
+        <table className="w-full border-collapse text-[0.8125rem] whitespace-nowrap">
           <thead className="sticky top-0 z-10">
             <tr className="bg-[#f3f6f4] text-xs">
               <th className="text-muted-foreground w-10 border-r border-b px-2 py-2 text-right font-medium">#</th>

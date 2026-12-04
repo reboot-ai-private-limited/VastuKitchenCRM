@@ -42,7 +42,7 @@ export function AgentLauncher() {
       type="button"
       aria-label="Open Vaastu Agent"
       title="Vaastu Agent — drag to move"
-      className={`${styles.launcher} fixed right-4 bottom-20 z-50 size-[72px] touch-none select-none rounded-full focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none md:bottom-5`}
+      className={`${styles.launcher} fixed right-4 bottom-20 z-50 size-[4.5rem] touch-none select-none rounded-full focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none md:bottom-5`}
       data-dragging={dragging}
       style={position ? { left: position.x, top: position.y, right: 'auto', bottom: 'auto' } : undefined}
       onDragStart={(event) => event.preventDefault()}

@@ -50,7 +50,7 @@ export function CustomerShell({ user, children }: { user: UserDto; children: Rea
               href={t.href}
               aria-current={active ? 'page' : undefined}
               className={cn(
-                'flex min-h-14 flex-1 flex-col items-center justify-center gap-0.5 text-[11px]',
+                'flex min-h-14 flex-1 flex-col items-center justify-center gap-0.5 text-[0.6875rem]',
                 active ? 'text-primary font-medium' : 'text-muted-foreground',
               )}
             >

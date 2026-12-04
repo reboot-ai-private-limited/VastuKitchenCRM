@@ -258,7 +258,7 @@ export function NewProposal({ lead }: { lead: LeadDto }) {
                 <Icon className="size-4 shrink-0" aria-hidden />
                 <span className="min-w-0">
                   <span className="block text-sm leading-tight font-medium">{label}</span>
-                  <span className="text-muted-foreground block truncate text-[11px]">{hint}</span>
+                  <span className="text-muted-foreground block truncate text-[0.6875rem]">{hint}</span>
                 </span>
               </button>
             ))}

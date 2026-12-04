@@ -355,7 +355,7 @@ export function LeadDetail({ id }: { id: string }) {
                 <span className="inline-flex items-center gap-2">
                   <span
                     aria-hidden
-                    className="bg-primary-soft text-primary grid size-6 place-items-center rounded-full text-[11px] font-semibold"
+                    className="bg-primary-soft text-primary grid size-6 place-items-center rounded-full text-[0.6875rem] font-semibold"
                   >
                     {l.assignedTo.name
                       .split(/\s+/)
@@ -459,7 +459,7 @@ export const Field = ({
   wide?: boolean;
 }) => (
   <div className={wide ? 'sm:col-span-2' : undefined}>
-    <dt className="text-muted-foreground text-[11px] font-semibold tracking-wider uppercase">
+    <dt className="text-muted-foreground text-[0.6875rem] font-semibold tracking-wider uppercase">
       {label}
     </dt>
     <dd className="mt-0.5 min-w-0 break-words">
@@ -742,7 +742,7 @@ function Designs({
                             <span className="line-clamp-2 text-xs font-medium break-all">
                               {m.fileName ?? 'Design file'}
                             </span>
-                            <span className="text-muted-foreground inline-flex items-center gap-1 text-[11px]">
+                            <span className="text-muted-foreground inline-flex items-center gap-1 text-[0.6875rem]">
                               <Download className="size-3" aria-hidden /> Download
                             </span>
                           </a>

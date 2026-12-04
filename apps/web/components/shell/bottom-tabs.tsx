@@ -21,7 +21,7 @@ export function BottomTabs({ role }: { role: RoleName }) {
   const tabs = needsMore ? items.slice(0, 4) : items;
 
   const slot =
-    'flex min-h-14 flex-1 flex-col items-center justify-center gap-0.5 text-[11px] focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none';
+    'flex min-h-14 flex-1 flex-col items-center justify-center gap-0.5 text-[0.6875rem] focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none';
   return (
     <>
       <nav

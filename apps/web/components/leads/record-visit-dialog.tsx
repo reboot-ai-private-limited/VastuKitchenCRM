@@ -335,7 +335,7 @@ export function RecordVisitDialog({
                       />
                     )}
                     {item.kind === 'VIDEO' && (
-                      <span className="bg-foreground/70 text-background absolute bottom-1 left-1 inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-medium">
+                      <span className="bg-foreground/70 text-background absolute bottom-1 left-1 inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[0.625rem] font-medium">
                         <Film className="size-2.5" aria-hidden /> Video
                       </span>
                     )}
@@ -348,7 +348,7 @@ export function RecordVisitDialog({
                       </div>
                     )}
                     {item.error && (
-                      <div className="bg-danger/85 text-white absolute inset-0 grid place-items-center p-1.5 text-center text-[10px]">
+                      <div className="bg-danger/85 text-white absolute inset-0 grid place-items-center p-1.5 text-center text-[0.625rem]">
                         {item.error}
                       </div>
                     )}

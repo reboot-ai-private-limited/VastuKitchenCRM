@@ -234,7 +234,7 @@ export function TemplateDialog({
                 </div>
               )}
               <div className="bg-muted rounded-lg p-3 text-sm">
-                <p className="text-muted-foreground mb-1 text-[11px] uppercase tracking-wide">
+                <p className="text-muted-foreground mb-1 text-[0.6875rem] uppercase tracking-wide">
                   Preview
                 </p>
                 <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">

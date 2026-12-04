@@ -61,7 +61,7 @@ export function WorkspaceNav({
             <i.icon className="size-4" aria-hidden />
             {i.label}
             {i.soon && (
-              <span className="soon-shimmer bg-primary-soft text-primary ml-auto rounded-full px-1.5 py-0.5 text-[10px] font-semibold uppercase">
+              <span className="soon-shimmer bg-primary-soft text-primary ml-auto rounded-full px-1.5 py-0.5 text-[0.625rem] font-semibold uppercase">
                 Soon
               </span>
             )}

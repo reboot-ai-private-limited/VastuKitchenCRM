@@ -380,7 +380,7 @@ function Rail({
           <ul className="space-y-2">
             {TEAM_ORDER.filter((d) => p.members.some((m) => m.role === d)).map((d) => (
               <li key={d}>
-                <p className="text-muted-foreground text-[11px] font-medium">{ROLE_LABEL[d]}</p>
+                <p className="text-muted-foreground text-[0.6875rem] font-medium">{ROLE_LABEL[d]}</p>
                 <TeamNames project={p} dept={d} />
               </li>
             ))}

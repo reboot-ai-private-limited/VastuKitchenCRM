@@ -362,13 +362,13 @@ export function SendBrochureDialog({
                         // eslint-disable-next-line @next/next/no-img-element
                         <img src={p.preview} alt="" className="size-full object-cover" />
                       ) : (
-                        <span className="text-muted-foreground flex size-full flex-col items-center justify-center gap-0.5 text-[10px]">
+                        <span className="text-muted-foreground flex size-full flex-col items-center justify-center gap-0.5 text-[0.625rem]">
                           <FileText className="size-5" aria-hidden />
                           PDF
                         </span>
                       )}
                       {p === firstImage && hasCover && (
-                        <span className="bg-primary text-primary-foreground absolute bottom-0 left-0 rounded-tr px-1 text-[10px]">
+                        <span className="bg-primary text-primary-foreground absolute bottom-0 left-0 rounded-tr px-1 text-[0.625rem]">
                           Cover
                         </span>
                       )}
@@ -455,7 +455,7 @@ export function SendBrochureDialog({
 function StepTitle({ n, children }: { n: number; children: React.ReactNode }) {
   return (
     <h3 className="flex items-center gap-2 text-sm font-semibold">
-      <span className="bg-primary/10 text-primary grid size-5 place-items-center rounded-full text-[11px]">
+      <span className="bg-primary/10 text-primary grid size-5 place-items-center rounded-full text-[0.6875rem]">
         {n}
       </span>
       {children}

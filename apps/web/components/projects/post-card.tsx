@@ -235,7 +235,7 @@ function Comment({ projectId, postId, c }: { projectId: string; postId: string; 
   return (
     <li className="group/c flex gap-2.5">
       <Avatar className="size-6 shrink-0">
-        <AvatarFallback className="text-[10px]">{initials(c.author.name)}</AvatarFallback>
+        <AvatarFallback className="text-[0.625rem]">{initials(c.author.name)}</AvatarFallback>
       </Avatar>
       <div className="min-w-0 flex-1 text-sm">
         <p className="flex flex-wrap items-baseline gap-x-2">

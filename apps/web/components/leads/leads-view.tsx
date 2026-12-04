@@ -382,13 +382,13 @@ function LeadRow({
             {lead.productsOfInterest.slice(0, 2).map((p) => (
               <span
                 key={p}
-                className="bg-primary/10 text-primary rounded-full px-2 py-0.5 text-[11px] font-medium"
+                className="bg-primary/10 text-primary rounded-full px-2 py-0.5 text-[0.6875rem] font-medium"
               >
                 {PRODUCT_OF_INTEREST_LABEL[p]}
               </span>
             ))}
             {lead.productsOfInterest.length > 2 && (
-              <span className="text-muted-foreground text-[11px]">
+              <span className="text-muted-foreground text-[0.6875rem]">
                 +{lead.productsOfInterest.length - 2}
               </span>
             )}

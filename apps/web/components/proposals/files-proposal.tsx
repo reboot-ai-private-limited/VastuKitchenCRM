@@ -256,7 +256,7 @@ export function FilesProposalScreen({
                       <Play className="size-8 fill-white text-white" aria-hidden />
                     </span>
                   )}
-                  <span className="absolute top-1.5 left-1.5 rounded bg-black/60 px-1.5 text-[10px] font-semibold text-white uppercase">
+                  <span className="absolute top-1.5 left-1.5 rounded bg-black/60 px-1.5 text-[0.625rem] font-semibold text-white uppercase">
                     {f.format ?? f.kind.toLowerCase()}
                   </span>
                 </button>

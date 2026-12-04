@@ -90,7 +90,7 @@ export function listTimeLabel(iso: string, now: Date = new Date()): string {
 export function DaySeparator({ label }: { label: string }) {
   return (
     <div className="flex justify-center py-1">
-      <span className="rounded-lg bg-white/90 px-3 py-1 text-[11px] font-medium text-[#54656f] shadow-sm">
+      <span className="rounded-lg bg-white/90 px-3 py-1 text-[0.6875rem] font-medium text-[#54656f] shadow-sm">
         {label}
       </span>
     </div>
@@ -125,7 +125,7 @@ export function MessageBubble({
     <div className={cn('flex', mine ? 'justify-end' : 'justify-start', tail ? 'mt-1.5' : 'mt-0.5')}>
       <div
         className={cn(
-          'relative min-w-0 max-w-[85%] rounded-lg px-2.5 py-1.5 text-[14.2px] leading-[19px] text-[#111b21] shadow-[0_1px_0.5px_rgba(11,20,26,0.13)] sm:max-w-[min(70%,36rem)]',
+          'relative min-w-0 max-w-[85%] rounded-lg px-2.5 py-1.5 text-[0.8875rem] leading-[1.1875rem] text-[#111b21] shadow-[0_1px_0.5px_rgba(11,20,26,0.13)] sm:max-w-[min(70%,36rem)]',
           mine ? 'bg-[#d9fdd3]' : 'bg-white',
           tail && (mine ? 'rounded-tr-none' : 'rounded-tl-none'),
         )}
@@ -142,7 +142,7 @@ export function MessageBubble({
           />
         )}
         {message.type === 'template' && (
-          <span className="mb-1 block text-[10px] font-semibold uppercase tracking-wide text-[#00a884]">
+          <span className="mb-1 block text-[0.625rem] font-semibold uppercase tracking-wide text-[#00a884]">
             Template{message.templateName ? ` · ${message.templateName}` : ''}
           </span>
         )}
@@ -152,17 +152,17 @@ export function MessageBubble({
           </div>
         )}
         {body && <span className="whitespace-pre-wrap [overflow-wrap:anywhere]">{body}</span>}
-        <span className="float-right mt-2 ml-3 inline-flex items-center gap-1 text-[11px] leading-none text-[#667781]">
+        <span className="float-right mt-2 ml-3 inline-flex items-center gap-1 text-[0.6875rem] leading-none text-[#667781]">
           {timeOf(message.timestamp)}
           {mine && <Ticks status={message.status} />}
         </span>
         {mine && message.status === 'failed' && (
-          <p className="text-destructive clear-both pt-1 text-[11px]">
+          <p className="text-destructive clear-both pt-1 text-[0.6875rem]">
             {message.errorMessage ?? 'Failed to send.'}
           </p>
         )}
         {mine && message.status === 'uncertain' && (
-          <p className="clear-both pt-1 text-[11px] text-amber-700">
+          <p className="clear-both pt-1 text-[0.6875rem] text-amber-700">
             {message.errorMessage ?? 'Status unconfirmed — check before resending.'}
           </p>
         )}

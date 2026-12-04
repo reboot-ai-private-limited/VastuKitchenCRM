@@ -46,7 +46,7 @@ export function AppShell({ user, children }: { user: UserDto; children: ReactNod
         <UserMenu user={user} />
       </header>
 
-      <div className="lg:grid lg:grid-cols-[224px_minmax(0,1fr)]">
+      <div className="lg:grid lg:grid-cols-[14rem_minmax(0,1fr)]">
         <aside className="bg-sidebar sticky top-14 hidden h-[calc(100dvh-3.5rem)] overflow-y-auto border-r lg:block">
           <SidebarNav role={user.role} />
         </aside>

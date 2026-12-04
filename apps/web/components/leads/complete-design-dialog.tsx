@@ -325,13 +325,13 @@ export function CompleteDesignDialog({
                     ) : (
                       <div className="flex size-full flex-col items-center justify-center gap-1 p-2 text-center">
                         <FileText className="text-muted-foreground size-6" aria-hidden />
-                        <span className="line-clamp-2 text-[10px] font-medium break-all">
+                        <span className="line-clamp-2 text-[0.625rem] font-medium break-all">
                           {item.name}
                         </span>
                       </div>
                     )}
                     {item.kind === 'VIDEO' && (
-                      <span className="bg-foreground/70 text-background absolute bottom-1 left-1 inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-medium">
+                      <span className="bg-foreground/70 text-background absolute bottom-1 left-1 inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[0.625rem] font-medium">
                         <Film className="size-2.5" aria-hidden /> Video
                       </span>
                     )}
@@ -344,7 +344,7 @@ export function CompleteDesignDialog({
                       </div>
                     )}
                     {item.error && (
-                      <div className="bg-danger/85 text-white absolute inset-0 grid place-items-center p-1.5 text-center text-[10px]">
+                      <div className="bg-danger/85 text-white absolute inset-0 grid place-items-center p-1.5 text-center text-[0.625rem]">
                         {item.error}
                       </div>
                     )}

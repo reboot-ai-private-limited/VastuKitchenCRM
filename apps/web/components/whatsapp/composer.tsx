@@ -100,7 +100,7 @@ export function Composer({
           disabled={disabled || sending}
           placeholder={placeholder}
           aria-label="Message"
-          className="field-sizing-content max-h-32 min-h-11 min-w-0 flex-1 resize-none rounded-3xl border-0 bg-white px-4 py-2.5 text-[15px] text-[#111b21] shadow-sm outline-none placeholder:text-[#667781] focus-visible:ring-2 focus-visible:ring-[#00a884]/40 disabled:cursor-not-allowed disabled:opacity-60"
+          className="field-sizing-content max-h-32 min-h-11 min-w-0 flex-1 resize-none rounded-3xl border-0 bg-white px-4 py-2.5 text-[0.9375rem] text-[#111b21] shadow-sm outline-none placeholder:text-[#667781] focus-visible:ring-2 focus-visible:ring-[#00a884]/40 disabled:cursor-not-allowed disabled:opacity-60"
         />
         <Button
           type="submit"

@@ -80,7 +80,7 @@ export function TimelineThread({ items }: { items: LeadActivityDto[] }) {
     <div className="space-y-5 p-4 sm:p-5">
       {groups.map((g) => (
         <section key={g.heading + g.items[0]!.id} aria-label={g.heading}>
-          <h3 className="text-muted-foreground mb-3 text-[11px] font-semibold tracking-wider uppercase">
+          <h3 className="text-muted-foreground mb-3 text-[0.6875rem] font-semibold tracking-wider uppercase">
             {g.heading}
           </h3>
           <ol>

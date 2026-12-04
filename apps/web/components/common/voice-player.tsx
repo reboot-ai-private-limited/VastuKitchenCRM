@@ -120,7 +120,7 @@ export function VoicePlayer({
       <button
         type="button"
         aria-label={`Playback speed ${speed}×`}
-        className="bg-card rounded-full px-1.5 py-0.5 text-[11px] font-semibold"
+        className="bg-card rounded-full px-1.5 py-0.5 text-[0.6875rem] font-semibold"
         onClick={() => {
           const next = SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.length]!;
           setSpeed(next);

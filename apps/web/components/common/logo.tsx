@@ -12,7 +12,7 @@ export function Logo({ className, compact = false }: { className?: string; compa
         width={1600}
         height={247}
         sizes="(max-width: 768px) 160px, 192px"
-        className={cn('h-auto max-w-none', compact ? 'w-[198px]' : 'w-full')}
+        className={cn('h-auto max-w-none', compact ? 'w-[12.375rem]' : 'w-full')}
         priority
       />
     </span>

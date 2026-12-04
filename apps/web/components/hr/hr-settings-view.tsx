@@ -379,7 +379,7 @@ function FactsForm({ facts }: { facts: Array<{ label: string; value: string }> }
       {facts.map((f) => (
         <div key={f.label}>
           <dt className="mb-1 text-xs font-semibold">{f.label}</dt>
-          <dd className="bg-muted/40 min-h-[37px] rounded-[7px] border px-2.5 py-2 text-sm">{f.value}</dd>
+          <dd className="bg-muted/40 min-h-[2.3125rem] rounded-[7px] border px-2.5 py-2 text-sm">{f.value}</dd>
         </div>
       ))}
     </dl>

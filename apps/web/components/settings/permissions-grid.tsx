@@ -142,7 +142,7 @@ export function PermissionsGrid() {
                 <p className="text-sm font-medium">
                   {SECTION_META[s].label}
                   {fromDefault(s) && (
-                    <span className="text-warning ml-2 text-[11px] font-normal">changed</span>
+                    <span className="text-warning ml-2 text-[0.6875rem] font-normal">changed</span>
                   )}
                 </p>
                 <p className="text-muted-foreground text-xs">{SECTION_META[s].description}</p>

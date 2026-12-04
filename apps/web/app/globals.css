@@ -124,6 +124,9 @@
   }
   html {
     -webkit-text-size-adjust: 100%;
+    /* 16px up to 1600px wide (laptops); then grows so 22"/24", QHD and 4K screens stay readable.
+       Everything in Tailwind is rem, so text, spacing and icons scale together. */
+    font-size: clamp(1rem, 0.625vw + 0.375rem, 2rem);
   }
   h1,
   h2,

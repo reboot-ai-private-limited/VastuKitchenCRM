@@ -86,7 +86,7 @@ function Row({
               'The built-in default: no rule has been set.'
             )}
           </p>
-          <p className="text-muted-foreground flex flex-wrap items-center gap-1 text-[11px]">
+          <p className="text-muted-foreground flex flex-wrap items-center gap-1 text-[0.6875rem]">
             Looked at:{' '}
             {e.chain.map((c, i) => (
               <span key={c.level} className="inline-flex items-center gap-1">

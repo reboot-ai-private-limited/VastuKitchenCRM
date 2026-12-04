@@ -45,7 +45,7 @@ function Grid({ rows }: { rows: Array<[string, ReactNode]> }) {
       {rows.map(([k, v]) => (
         <div key={k}>
           <dt className="mb-1 text-xs font-semibold">{k}</dt>
-          <dd className="bg-muted/40 min-h-[37px] rounded-[7px] border px-2.5 py-2 text-sm">{v}</dd>
+          <dd className="bg-muted/40 min-h-[2.3125rem] rounded-[7px] border px-2.5 py-2 text-sm">{v}</dd>
         </div>
       ))}
     </dl>

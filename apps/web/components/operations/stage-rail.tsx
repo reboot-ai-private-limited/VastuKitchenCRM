@@ -110,7 +110,7 @@ export function StageRail({
                       {OPS_STAGE_LABEL[s.key]}
                     </span>
                     {s.canAct && s.status !== 'DONE' && (
-                      <span className="bg-primary-soft text-primary rounded px-1 text-[10px] font-semibold tracking-wide uppercase">
+                      <span className="bg-primary-soft text-primary rounded px-1 text-[0.625rem] font-semibold tracking-wide uppercase">
                         You
                       </span>
                     )}

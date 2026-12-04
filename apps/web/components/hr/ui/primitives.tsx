@@ -25,8 +25,8 @@ export function ListRow({
   const body = (
     <>
       <span className="min-w-0 flex-1">
-        <span className="block text-[15px] font-semibold">{title}</span>
-        {sub && <span className="text-muted-foreground mt-0.5 block text-[13px]">{sub}</span>}
+        <span className="block text-[0.9375rem] font-semibold">{title}</span>
+        {sub && <span className="text-muted-foreground mt-0.5 block text-[0.8125rem]">{sub}</span>}
       </span>
       <ChevronRight className="text-muted-foreground size-5 shrink-0" aria-hidden />
     </>
@@ -45,7 +45,7 @@ export function ListRow({
 /** Small green status pill. */
 export function Pill({ children, className }: { children: ReactNode; className?: string }) {
   return (
-    <span className={cn('inline-block rounded-full bg-[#e8f4ee] px-2 py-0.5 text-[11px] text-[#08755c]', className)}>
+    <span className={cn('inline-block rounded-full bg-[#e8f4ee] px-2 py-0.5 text-[0.6875rem] text-[#08755c]', className)}>
       {children}
     </span>
   );

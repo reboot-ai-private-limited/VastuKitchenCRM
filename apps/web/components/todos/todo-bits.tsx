@@ -41,11 +41,11 @@ export function AssigneeStack({ people }: { people: Array<{ id: string; name: st
     >
       {shown.map((p) => (
         <Avatar key={p.id} className="ring-card size-6 ring-2">
-          <AvatarFallback className="text-[9px]">{initials(p.name)}</AvatarFallback>
+          <AvatarFallback className="text-[0.5625rem]">{initials(p.name)}</AvatarFallback>
         </Avatar>
       ))}
       {people.length > shown.length && (
-        <span className="bg-muted text-muted-foreground ring-card grid size-6 place-items-center rounded-full text-[9px] font-medium ring-2">
+        <span className="bg-muted text-muted-foreground ring-card grid size-6 place-items-center rounded-full text-[0.5625rem] font-medium ring-2">
           +{people.length - shown.length}
         </span>
       )}

@@ -195,7 +195,7 @@ function DocRow({
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <span
           className={cn(
-            'flex size-5 shrink-0 items-center justify-center rounded-full border text-[11px]',
+            'flex size-5 shrink-0 items-center justify-center rounded-full border text-[0.6875rem]',
             st.state === 'done'
               ? 'bg-primary text-primary-foreground border-primary'
               : 'text-muted-foreground',

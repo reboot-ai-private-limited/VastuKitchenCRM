@@ -71,7 +71,7 @@ export function SidebarNav({ role, onNavigate }: { role: RoleName; onNavigate?: 
                 type="button"
                 aria-expanded={open}
                 onClick={() => toggle(group, open)}
-                className="text-muted-foreground hover:text-foreground flex w-full items-center justify-between rounded px-3 pb-1 text-[11px] font-semibold tracking-wider uppercase focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                className="text-muted-foreground hover:text-foreground flex w-full items-center justify-between rounded px-3 pb-1 text-[0.6875rem] font-semibold tracking-wider uppercase focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
               >
                 {group}
                 <ChevronDown

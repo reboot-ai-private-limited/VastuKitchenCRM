@@ -107,9 +107,9 @@ function ChatRow({
       <span className="min-w-0 flex-1 border-b border-[#e9edef] py-3">
         <span className="flex items-baseline justify-between gap-2">
           <span className="flex min-w-0 items-center gap-1.5">
-            <span className="truncate text-[16px] text-[#111b21]">{name}</span>
+            <span className="truncate text-[1rem] text-[#111b21]">{name}</span>
             {chat.contactMatchStatus !== 'MATCHED' && (
-              <span className="shrink-0 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-medium text-amber-800">
+              <span className="shrink-0 rounded bg-amber-100 px-1.5 py-0.5 text-[0.625rem] font-medium text-amber-800">
                 {chat.contactMatchStatus === 'AMBIGUOUS' ? 'Ambiguous' : 'Unmatched'}
               </span>
             )}
@@ -126,14 +126,14 @@ function ChatRow({
           )}
         </span>
         <span className="mt-0.5 flex items-center justify-between gap-2">
-          <span className="flex min-w-0 items-center gap-1 text-[14px] text-[#667781]">
+          <span className="flex min-w-0 items-center gap-1 text-[0.875rem] text-[#667781]">
             {chat.lastMessageDirection === 'OUTBOUND' && chat.lastMessageStatus && (
               <Ticks status={chat.lastMessageStatus} />
             )}
             <span className="truncate">{preview}</span>
           </span>
           {unread && (
-            <span className="flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-[#25d366] px-1.5 text-[12px] font-medium text-white">
+            <span className="flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-[#25d366] px-1.5 text-[0.75rem] font-medium text-white">
               {chat.unreadCount}
             </span>
           )}
@@ -294,7 +294,7 @@ export function WhatsappView() {
                 role="status"
                 aria-label={live ? 'Live updates on' : 'Reconnecting to live updates'}
                 className={cn(
-                  'flex items-center gap-1.5 text-[11px]',
+                  'flex items-center gap-1.5 text-[0.6875rem]',
                   live ? 'text-emerald-700' : 'text-muted-foreground',
                 )}
               >
@@ -406,8 +406,8 @@ export function WhatsappView() {
               </button>
               <Avatar name={active.customerName} size="size-10" />
               <div className="min-w-0">
-                <p className="truncate text-[16px] text-[#111b21]">{displayNameOf(active)}</p>
-                <p className="text-[13px] text-[#667781]">
+                <p className="truncate text-[1rem] text-[#111b21]">{displayNameOf(active)}</p>
+                <p className="text-[0.8125rem] text-[#667781]">
                   {active.customerPhone ?? active.customerAddress}
                 </p>
               </div>

@@ -74,7 +74,7 @@ export function PhoneInput({
         onValueChange={(v) => handleDialChange(v as PhoneDialCode)}
         disabled={disabled}
       >
-        <SelectTrigger className="w-[104px] shrink-0 tabular" aria-label="Country code">
+        <SelectTrigger className="w-[6.5rem] shrink-0 tabular" aria-label="Country code">
           <SelectValue />
         </SelectTrigger>
         <SelectContent>

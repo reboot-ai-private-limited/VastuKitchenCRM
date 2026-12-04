@@ -56,8 +56,9 @@ import {
 } from './domain/rag.types.js';
 import type { EmbeddingPort, LlmPort } from './domain/llm.port.js';
 import { MongoAssistantAdapter } from './infrastructure/mongoAssistant.adapter.js';
-import { AiAuditLogModel, AiRunModel } from './infrastructure/assistant.schemas.js';
+import { AiAuditLogModel, AiMessageModel, AiRunModel } from './infrastructure/assistant.schemas.js';
 import { asyncHandler } from '@/shared/http/asyncHandler.js';
+import { AppError } from '@/shared/errors/AppError.js';
 import { sendSuccess } from '@/shared/http/response.util.js';
 import { MongoKnowledgeAdapter } from './infrastructure/mongoKnowledge.adapter.js';
 import {
@@ -112,6 +113,8 @@ export function buildAssistantContainer(deps: AssistantContainerDeps) {
         apiKey: env.OPENAI_API_KEY,
         baseUrl: env.OPENAI_BASE_URL,
         model: env.OPENAI_CHAT_MODEL,
+        summaryModel: env.OPENAI_SUMMARY_MODEL,
+        jsonRepairModel: env.OPENAI_JSON_REPAIR_MODEL,
       })
     : new DisabledLlmAdapter();
 
@@ -256,8 +259,9 @@ export function buildAssistantContainer(deps: AssistantContainerDeps) {
       buildAssistantRouter({
         status: makeGetAssistantStatusController(getStatus),
         usage: asyncHandler(async (req, res) => {
+          if (env.NODE_ENV !== 'development') throw AppError.notFound('Not found.');
           const since = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
-          const [usage, runs] = await Promise.all([
+          const [usage, runs, feedback, actions] = await Promise.all([
             AiAuditLogModel.aggregate<{ input: number; output: number }>([
               { $match: { createdAt: { $gte: since } } },
               { $group: { _id: null, input: { $sum: '$promptTokens' }, output: { $sum: '$completionTokens' } } },
@@ -266,13 +270,28 @@ export function buildAssistantContainer(deps: AssistantContainerDeps) {
               { $match: { startedAt: { $gte: since } } },
               { $group: { _id: '$status', count: { $sum: 1 } } },
             ]),
+            AiMessageModel.aggregate<{ _id: string; count: number }>([
+              { $match: { role: 'assistant', createdAt: { $gte: since }, 'feedback.rating': { $in: ['up', 'down'] } } },
+              { $group: { _id: '$feedback.rating', count: { $sum: 1 } } },
+            ]),
+            AiRunModel.aggregate<{ _id: { tool: string; status: string }; count: number }>([
+              { $match: { startedAt: { $gte: since } } },
+              { $unwind: '$actions' },
+              { $group: { _id: { tool: '$actions.toolName', status: '$actions.status' }, count: { $sum: 1 } } },
+              { $sort: { count: -1 } },
+            ]),
           ]);
           sendSuccess(req, res, {
             since: since.toISOString(),
             model: env.OPENAI_CHAT_MODEL,
+            summaryModel: env.OPENAI_SUMMARY_MODEL ?? env.OPENAI_CHAT_MODEL,
+            jsonRepairModel: env.OPENAI_JSON_REPAIR_MODEL ?? env.OPENAI_CHAT_MODEL,
+            embeddingModel: env.OPENAI_EMBEDDING_MODEL,
             inputTokens: usage[0]?.input ?? 0,
             outputTokens: usage[0]?.output ?? 0,
             runs: runs.map((item) => ({ status: item._id, count: item.count })),
+            feedback: feedback.map((item) => ({ rating: item._id, count: item.count })),
+            actions: actions.map((item) => ({ tool: item._id.tool, status: item._id.status, count: item.count })),
           });
         }),
         agentLogs: asyncHandler(async (req, res) => {

@@ -175,7 +175,9 @@ const schema = z.object({
   /** AI CRM assistant (OpenAI). Optional at boot: without OPENAI_API_KEY the assistant reports configured=false. */
   OPENAI_API_KEY: blankAsUnset(z.string().min(1).optional()),
   OPENAI_BASE_URL: z.string().url().default('https://api.openai.com/v1'),
-  OPENAI_CHAT_MODEL: z.string().min(1).default('gpt-4o-mini'),
+  OPENAI_CHAT_MODEL: z.string().min(1).default('gpt-6-luna'),
+  OPENAI_SUMMARY_MODEL: blankAsUnset(z.string().min(1).optional()),
+  OPENAI_JSON_REPAIR_MODEL: blankAsUnset(z.string().min(1).optional()),
   OPENAI_EMBEDDING_MODEL: z.string().min(1).default('text-embedding-3-small'),
   /** When true, restricts `/api/assistant/*` routes to ADMIN accounts during pilot rollout. */
   AI_PILOT_ADMIN_ONLY: z

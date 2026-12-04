@@ -17,6 +17,7 @@ export interface LlmToolDefinition {
 
 export interface LlmCompletionInput {
   messages: LlmMessage[];
+  task?: 'summary' | 'json_repair';
   tools?: LlmToolDefinition[];
   jsonMode?: boolean;
   temperature?: number;

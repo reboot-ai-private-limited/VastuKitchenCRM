@@ -129,6 +129,7 @@ export class RunAssistantTurnUseCase {
       historyWindow = priorMessages.slice(priorMessages.length - RECENT_WINDOW_COUNT);
       const transcript = older.map((m) => `${m.role.toUpperCase()}: ${m.content}`).join('\n');
       const sumRes = await this.llm.complete({
+        task: 'summary',
         messages: [
           {
             role: 'system',
@@ -292,7 +293,7 @@ export class RunAssistantTurnUseCase {
             role: 'user',
             content: `Your output did not match the required JSON schema (${parsed.error}). Reply ONLY with valid JSON: {"answer":"...","citations":[],"needsClarification":false}.`,
           });
-          const retryTurn = await this.llm.complete({ messages: llmMessages, jsonMode: true });
+          const retryTurn = await this.llm.complete({ messages: llmMessages, jsonMode: true, task: 'json_repair' });
           promptTokens += retryTurn.usage.promptTokens;
           completionTokens += retryTurn.usage.completionTokens;
           candidateContent = retryTurn.content;

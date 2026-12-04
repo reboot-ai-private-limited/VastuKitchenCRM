@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { ROLE_NAMES, type RoleName } from '@vastu/contracts';
 import { NAV, isActive, landingFor, navFor } from './nav';
 import { groupOf, refHref } from './notifications';
@@ -6,6 +6,19 @@ import { groupOf, refHref } from './notifications';
 const labels = (role: RoleName) => navFor(role).map((i) => i.label);
 
 describe('navigation per role (docs/05-design/layout-and-navigation.md)', () => {
+  it('shows agent evaluation only to admins in development', () => {
+    try {
+      vi.stubEnv('NODE_ENV', 'development');
+      expect(labels('ADMIN')).toContain('Agent evaluation');
+      expect(labels('HR')).not.toContain('Agent evaluation');
+      vi.stubEnv('NODE_ENV', 'production');
+      expect(labels('ADMIN')).not.toContain('Agent evaluation');
+      vi.stubEnv('NODE_ENV', 'test');
+      expect(labels('ADMIN')).not.toContain('Agent evaluation');
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
   it('Admin sees everything', () => {
     expect(labels('ADMIN')).toEqual([
       'Dashboard',
@@ -25,7 +38,6 @@ describe('navigation per role (docs/05-design/layout-and-navigation.md)', () => 
       'Payroll',
       'HR settings',
       'Settings',
-      'Agent evaluation & cost',
     ]);
   });
 

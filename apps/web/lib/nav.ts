@@ -150,7 +150,7 @@ export const NAV: readonly NavItem[] = [
     group: 'HR',
   },
   { href: '/settings', label: 'Settings', icon: Settings, roles: ['ADMIN'], group: 'Admin' },
-  { href: '/agent-usage', label: 'Agent evaluation & cost', icon: SlidersHorizontal, roles: ['ADMIN'], group: 'Admin' },
+  { href: '/agent-usage', label: 'Agent evaluation', icon: SlidersHorizontal, roles: ['ADMIN'], group: 'Admin' },
 ];
 
 /** Which section of the roles & permissions matrix each page belongs to. */
@@ -180,6 +180,7 @@ const SECTION_OF: Record<string, Section> = {
  */
 export const navFor = (role: RoleName, perms?: PermissionRow | null): NavItem[] =>
   NAV.filter((i) => {
+    if (i.href === '/agent-usage' && process.env.NODE_ENV !== 'development') return false;
     if (role === 'CUSTOMER' || !perms) return i.roles.includes(role);
     if (role === 'ADMIN') return true;
     const section = SECTION_OF[i.href];

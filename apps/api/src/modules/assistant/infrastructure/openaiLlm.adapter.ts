@@ -13,6 +13,8 @@ export interface OpenAiConfig {
   apiKey: string;
   baseUrl: string;
   model: string;
+  summaryModel?: string | undefined;
+  jsonRepairModel?: string | undefined;
   timeoutMs?: number;
 }
 
@@ -66,11 +68,16 @@ export class OpenAiLlmAdapter implements LlmPort {
 
   async complete(input: LlmCompletionInput): Promise<LlmCompletionResult> {
     const base = this.config.baseUrl.replace(/\/+$/, '');
+    const model = (input.task === 'summary' ? this.config.summaryModel :
+      input.task === 'json_repair' ? this.config.jsonRepairModel : undefined) ?? this.config.model;
     const body: Record<string, unknown> = {
-      model: this.config.model,
+      model,
       messages: input.messages.map(serializeMessage),
       temperature: input.temperature ?? 0.1,
     };
+    if (model === 'gpt-6-luna' || model.startsWith('gpt-6-luna-')) {
+      body['reasoning_effort'] = 'none';
+    }
     if (input.tools?.length) {
       body['tools'] = input.tools.map((t) => ({
         type: 'function',

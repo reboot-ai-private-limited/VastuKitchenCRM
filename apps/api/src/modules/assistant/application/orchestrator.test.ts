@@ -207,6 +207,7 @@ describe('RunAssistantTurnUseCase (bounded orchestrator)', () => {
     });
 
     expect(out.response.answer).toBe('Recovered cleanly after retry!');
+    expect(llm.calls.map((call) => call.task)).toEqual(['summary', undefined, 'json_repair']);
     const updatedConv = await repo.findConversationForUser(conv.id, USER_A.id);
     expect(updatedConv?.summary).toBe('Earlier summary of turns 0..9');
   });

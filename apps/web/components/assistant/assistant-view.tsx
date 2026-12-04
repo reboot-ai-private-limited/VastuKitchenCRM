@@ -29,6 +29,8 @@ import {
   type LiveTurnState,
 } from '@/lib/assistant-stream';
 import { cn } from '@/lib/utils';
+import { ApiError } from '@/lib/api/client';
+import { removeUnavailableConversation } from '@/lib/assistant-conversation-cache';
 import { AgentFormMessagePill, AgentFormPopup } from './agent-form-card';
 import { AgentWelcome } from './agent-welcome';
 import { ApprovalCard } from './approval-card';
@@ -63,6 +65,14 @@ export function AssistantView() {
       setSelectedId(conversations[0]!.id);
     }
   }, [conversations, selectedId]);
+
+  useEffect(() => {
+    if (!selectedId || !(detailQuery.error instanceof ApiError) || detailQuery.error.status !== 404) return;
+    removeUnavailableConversation(queryClient, selectedId);
+    setSelectedId(null);
+    setSendError('This conversation is no longer available. Select another chat or start a new one.');
+    void queryClient.invalidateQueries({ queryKey: ['assistant', 'conversations'] });
+  }, [detailQuery.error, queryClient, selectedId]);
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -101,6 +111,7 @@ export function AssistantView() {
       ]);
     } catch (err) {
       setSendError((err as Error).message || 'Could not reach Vaastu Agent. Please try again.');
+      if (err instanceof ApiError && err.status === 404) setDraft(content);
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ['assistant', 'conversation'] }),
         queryClient.invalidateQueries({ queryKey: ['assistant', 'conversations'] }),
@@ -283,7 +294,10 @@ export function AssistantView() {
 
         <div className="flex-1 overflow-y-auto px-4 py-6 lg:px-8">
           <div className="mx-auto max-w-3xl space-y-6">
-            {messages.length === 0 && !liveTurn && !detailQuery.isLoading && (
+            {detailQuery.isError && !(detailQuery.error instanceof ApiError && detailQuery.error.status === 404) && (
+              <p role="alert" className="text-danger text-sm">Could not load this conversation. <button type="button" className="underline" onClick={() => void detailQuery.refetch()}>Retry</button></p>
+            )}
+            {messages.length === 0 && !liveTurn && !detailQuery.isLoading && !detailQuery.isError && (
               <AgentWelcome
                 prompts={status.quickPrompts}
                 disabled={!status.configured}

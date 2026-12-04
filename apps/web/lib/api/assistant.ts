@@ -13,6 +13,7 @@ import type {
   AssistantStatusDto,
 } from '@vastu/contracts';
 import { ApiError, api } from './client';
+import { removeUnavailableConversation } from '@/lib/assistant-conversation-cache';
 
 export const useAssistantStatus = (enabled = true) =>
   useQuery({
@@ -43,6 +44,7 @@ export const useAssistantConversation = (conversationId: string | null) =>
   useQuery({
     queryKey: ['assistant', 'conversation', conversationId],
     enabled: Boolean(conversationId),
+    retry: (count, error) => !(error instanceof ApiError && error.status === 404) && count < 3,
     queryFn: ({ signal }) =>
       api<AssistantConversationDetailDto>(
         `/assistant/conversations/${encodeURIComponent(conversationId!)}`,
@@ -71,7 +73,9 @@ export const useDeleteAssistantConversation = () => {
       api<{ deleted: true }>(`/assistant/conversations/${encodeURIComponent(conversationId)}`, {
         method: 'DELETE',
       }),
-    onSuccess: () => {
+    onSuccess: (_result, conversationId) => {
+      removeUnavailableConversation(queryClient, conversationId);
+      queryClient.removeQueries({ queryKey: ['assistant', 'conversation', conversationId] });
       void queryClient.invalidateQueries({ queryKey: ['assistant', 'conversations'] });
     },
   });

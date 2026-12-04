@@ -12,11 +12,39 @@ export function Stepper({
   steps,
   onPick,
   className,
+  variant = 'dots',
 }: {
   steps: StepperStep[];
   onPick?: (id: string) => void;
   className?: string;
+  /** `tabs`: flat tabs with a line under each, the active one green (HR screens). */
+  variant?: 'dots' | 'tabs';
 }) {
+  if (variant === 'tabs')
+    return (
+      <ol className={cn('flex gap-1 overflow-x-auto', className)} aria-label="Steps">
+        {steps.map((s, i) => (
+          <li key={s.id} className="min-w-24 flex-1">
+            <button
+              type="button"
+              onClick={() => onPick?.(s.id)}
+              aria-current={s.state === 'current' ? 'step' : undefined}
+              className={cn(
+                'w-full border-b-2 px-2 py-2 text-xs transition-colors',
+                s.state === 'current'
+                  ? 'border-primary text-foreground font-semibold'
+                  : s.state === 'done'
+                    ? 'border-primary/40 text-foreground'
+                    : 'text-muted-foreground hover:text-foreground border-border',
+              )}
+            >
+              {i + 1}. {s.label}
+              {s.state === 'done' && <span className="sr-only"> (done)</span>}
+            </button>
+          </li>
+        ))}
+      </ol>
+    );
   return (
     <ol className={cn('flex items-start', className)} aria-label="Steps">
       {steps.map((s, i) => (

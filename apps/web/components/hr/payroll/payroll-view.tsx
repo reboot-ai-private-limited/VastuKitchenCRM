@@ -328,6 +328,7 @@ function RunDetail({ id, canEdit, isAdmin }: { id: string; canEdit: boolean; isA
       </div>
 
       <Stepper
+        variant="tabs"
         steps={PAYROLL_STEPS.map((s) => ({ id: s.id, label: s.label, state: states[s.id] }))}
         onPick={(sid) => goStep(sid as PayrollStepId)}
       />

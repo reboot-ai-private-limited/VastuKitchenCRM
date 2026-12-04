@@ -25,6 +25,7 @@ import { ConfirmButton } from '@/components/common/confirm-button';
 import { ErrorState } from '@/components/common/error-state';
 import { PageBody, PageHeader } from '@/components/common/page-header';
 import { Badge } from '@/components/ui/badge';
+import { ListRow, Panel } from './ui/primitives';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -168,27 +169,17 @@ function MastersHub() {
         title="HR Masters"
         description="Set up your company once, before onboarding employees. Changes start on a date you choose."
       />
-      <ul className="bg-card divide-y overflow-hidden rounded-xl border">
+      <Panel>
         {SETTINGS_GROUPS.map((g, n) => (
-          <li key={g.label}>
-            <button
-              type="button"
-              onClick={() => router.push(`/hr/masters?section=${g.items[0]!.id}`)}
-              className="hover:bg-muted/50 flex w-full items-center gap-3 px-4 py-4 text-left"
-            >
-              <span className="text-primary w-6 text-xs font-semibold">{n + 1}</span>
-              <span className="min-w-0 flex-1">
-                <span className="block font-medium">{g.label}</span>
-                <span className="text-muted-foreground block text-sm">{g.description}</span>
-                <span className="text-muted-foreground mt-0.5 block text-xs">
-                  {g.items.map((i) => i.label).join(' · ')}
-                </span>
-              </span>
-              <ChevronRight className="text-muted-foreground size-5 shrink-0" aria-hidden />
-            </button>
-          </li>
+          <ListRow
+            key={g.label}
+            lead={String(n + 1)}
+            title={g.label}
+            sub={`${g.description} ${g.items.map((i) => i.label).join(' · ')}`}
+            onClick={() => router.push(`/hr/masters?section=${g.items[0]!.id}`)}
+          />
         ))}
-      </ul>
+      </Panel>
     </PageBody>
   );
 }

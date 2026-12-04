@@ -1,0 +1,53 @@
+1. lead/customer number country code(india, bhuitan, nepal)
+2. & in the lead product of intesets section multiselct
+3. lost lead not showsn in the lead table (untill wanted)
+4. lead status- New->contacted->Invalid data->brosure sent -> visit->measuremnet schedules->measrement done->
+   Estimate schdules/done-> Design 
+5. video & pic in visite (measuremnst visit)
+6. after measurmenst degainer team leader will get that & mark design completed can upload deisgn video & images etc
+7. after that deisgn estimate people can estimate done -> than ready stend the wa messager(proposal)
+8. its can repeat ansy sttuast agin 
+9. win-> customer, lost -> not shows in the table (until wanted)
+10. cutsomer can be multiple login(multiple number)
+11. meassge automation -> welcome message & AutoMAtion ASK
+12. Proposal- upload dile with nmae- video, image, doc, pdf
+13. operion project-
+
+    person 1- forcast date, PRODUCTION STAGES - CUT LIST, HARDWRAE BOQ , APPLIANCES LIST, STONE LIST 
+  
+    persone 2 -metasrial ready forecastine date
+
+    persone 3- forcasting date- pasting , cutting, edge, binding, boring, packing
+
+
+if dtaed dedite secon time than notify others (admin)
+
+
+  thna it weill be reday for dispatch , ready for paymenst , status- dispatch, insation 
+additional requirenmenst, Handover 
+
+dispatch persone will not see any payemns status
+
+
+
+role- 
+SUper admin
+admin
+sales team- leader, staff
+feiold executive (non slaes) - for mesauremnst check(3-4(
+design - head, team(5-6)
+Estimation team (1-2)
+
+
+PRODUCTION LIST
+BACK OFFICE PURCHASE DEP
+FATCORY GM
+
+DISPATCH TEAM
+ACCOUNTS 
+INSTALLATION TEAM
+
+
+
+
+hr- typodff employess- salaried & contractual

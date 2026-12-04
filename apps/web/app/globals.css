@@ -379,3 +379,76 @@
     margin: 14mm;
   }
 }
+
+/*
+ * HR pages follow the HR prototype: flat bordered panels, tinted table headers, a mint top
+ * border on metric cards, green action column. Light only. Scoped by <div data-hr> in
+ * app/(app)/hr/layout.tsx, so the other modules are untouched.
+ */
+[data-hr] {
+  color-scheme: light;
+  --radius: 0.625rem;
+  --background: #ffffff;
+  --foreground: #202e28;
+  --card: #ffffff;
+  --card-foreground: #202e28;
+  --primary: #098675;
+  --primary-hover: #087564;
+  --primary-soft: #e1f2eb;
+  --muted: #f3f6f4;
+  --muted-foreground: #5b6b64;
+  --accent: #e1f2eb;
+  --accent-foreground: #086d60;
+  --border: #e1e7e4;
+  --input: #d6dfdb;
+  --ring: #098675;
+  --shadow-card: none;
+  --shadow-card-hover: none;
+  color: var(--foreground);
+}
+[data-hr] h1 {
+  font-size: 1.5rem;
+  line-height: 1.25;
+  font-weight: 650;
+  letter-spacing: -0.55px;
+}
+/* Metric cards: 1px line, 2px mint top border. */
+[data-hr] .shadow-card.before\:absolute {
+  border-top: 2px solid #85bdad;
+}
+[data-hr] .shadow-card.before\:absolute::before {
+  display: none;
+}
+/* Tables */
+[data-hr] [data-slot='table-container'] {
+  border-radius: 0;
+}
+[data-hr] [data-slot='table-header'] {
+  background: #f3f6f4;
+}
+[data-hr] [data-slot='table-head'] {
+  height: auto;
+  padding: 12px 15px;
+  font-size: 12px;
+  font-weight: 550;
+  color: var(--muted-foreground);
+  white-space: nowrap;
+}
+[data-hr] [data-slot='table-cell'] {
+  padding: 12px 15px;
+  font-size: 13px;
+}
+[data-hr] [data-slot='table-row']:hover {
+  background: #f4faf7;
+}
+/* The last column is the action: green. */
+[data-hr] [data-slot='table-row'] > [data-slot='table-cell']:last-child:not(:first-child) a,
+[data-hr] [data-slot='table-row'] > [data-slot='table-cell']:last-child:not(:first-child) button:not([role]) {
+  color: var(--primary);
+}
+/* Inputs and dialogs */
+[data-hr] [data-slot='input']:focus-visible {
+  outline: 2px solid #b7e2d5;
+  box-shadow: none;
+  border-color: var(--input);
+}

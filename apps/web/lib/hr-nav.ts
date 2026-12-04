@@ -18,6 +18,7 @@ export const HR_TABS: readonly HrTab[] = [
   { href: '/hr/overtime', label: 'Overtime', section: 'attendance' },
   { href: '/hr/payroll', label: 'Payroll', section: 'salary' },
   { href: '/hr/payslips', label: 'Payslips', section: 'attendance', selfService: true },
+  { href: '/hr/reports', label: 'Reports', section: 'employees' },
   { href: '/hr/masters', label: 'HR Masters', section: 'hrSettings' },
 ];
 

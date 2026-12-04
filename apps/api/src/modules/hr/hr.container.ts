@@ -93,6 +93,8 @@ import {
 } from './infrastructure/mongoSalaryStructure.adapters.js';
 import { DocumentTypeUseCases } from './application/usecases/documentTypes.usecases.js';
 import { EmployeeCodeUseCases } from './application/usecases/employeeCode.usecases.js';
+import { HrReportUseCases } from './application/usecases/reports.usecases.js';
+import { addHrReportRoutes } from './interface/hrReports.route.js';
 import { addHrBiometricRoutes } from './interface/hrBiometric.route.js';
 import { PunchSyncUseCases } from './application/usecases/punchSync.usecases.js';
 import { BiometricUseCases, WorkLocationUseCases } from './application/usecases/biometric.usecases.js';
@@ -327,6 +329,7 @@ export function buildHrContainer(deps: HrDeps): HrContainer {
       addHrPayrollRoutes(router, payroll);
       addHrLifecycleRoutes(router, lifecycle, payroll);
       addHrLoanRoutes(router, loans);
+      addHrReportRoutes(router, new HrReportUseCases(staff, profiles));
       addHrBiometricRoutes(
         router,
         new WorkLocationUseCases(locationRepo, deviceRepo, personBio, audit, clock),

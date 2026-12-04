@@ -64,6 +64,7 @@ const HR_ICONS: Record<string, LucideIcon> = {
   '/hr/attendance': CalendarCheck,
   '/hr/leave': Plane,
   '/hr/overtime': Timer,
+  '/hr/reports': FileText,
   '/hr/payroll': Wallet,
   '/hr/payslips': ReceiptText,
   '/hr/masters': SlidersHorizontal,

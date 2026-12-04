@@ -45,3 +45,4 @@ export * from './hrOnboarding.js';
 export * from './states.js';
 export * from './hrEmployeeCode.js';
 export * from './hrBiometric.js';
+export * from './hrReports.js';

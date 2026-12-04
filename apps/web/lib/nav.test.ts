@@ -25,6 +25,7 @@ describe('navigation per role (docs/05-design/layout-and-navigation.md)', () => 
       'Overtime',
       'Payroll',
       'Payslips',
+      'Reports',
       'HR Masters',
       'Settings',
     ]);
@@ -40,6 +41,7 @@ describe('navigation per role (docs/05-design/layout-and-navigation.md)', () => 
       'Overtime',
       'Payroll',
       'Payslips',
+      'Reports',
       'HR Masters',
     ]);
   });

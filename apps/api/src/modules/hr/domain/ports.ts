@@ -761,3 +761,41 @@ export interface DepartmentRepositoryPort {
   create(d: Omit<Department, 'id'>): Promise<Department>;
   update(id: string, patch: Partial<Omit<Department, 'id'>>): Promise<Department | null>;
 }
+
+// ---- letters ----
+
+export interface LetterTemplate {
+  id: string;
+  name: string;
+  body: string;
+  approver: string | null;
+  active: boolean;
+}
+export interface LetterTemplateRepositoryPort {
+  list(): Promise<LetterTemplate[]>;
+  find(id: string): Promise<LetterTemplate | null>;
+  create(t: Omit<LetterTemplate, 'id'>): Promise<LetterTemplate>;
+  update(id: string, patch: Partial<Omit<LetterTemplate, 'id'>>): Promise<LetterTemplate | null>;
+}
+
+export interface GeneratedLetter {
+  id: string;
+  userId: string;
+  employeeName: string;
+  employeeCode: string | null;
+  templateId: string;
+  templateName: string;
+  effectiveDate: string;
+  text: string;
+  status: 'DRAFT' | 'ISSUED';
+  createdAt: Date;
+  createdByName: string | null;
+  issuedAt: Date | null;
+}
+export interface GeneratedLetterRepositoryPort {
+  list(filter?: { userId?: string }): Promise<GeneratedLetter[]>;
+  find(id: string): Promise<GeneratedLetter | null>;
+  create(l: Omit<GeneratedLetter, 'id'>): Promise<GeneratedLetter>;
+  update(id: string, patch: Partial<Omit<GeneratedLetter, 'id'>>): Promise<GeneratedLetter | null>;
+  remove(id: string): Promise<void>;
+}

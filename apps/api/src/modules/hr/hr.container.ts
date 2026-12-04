@@ -98,6 +98,9 @@ import { addHrReportRoutes } from './interface/hrReports.route.js';
 import { DepartmentUseCases } from './application/usecases/departments.usecases.js';
 import { MongoDepartmentRepository } from './infrastructure/department.schema.js';
 import { addHrDepartmentRoutes } from './interface/hrDepartments.route.js';
+import { LetterUseCases } from './application/usecases/letters.usecases.js';
+import { MongoGeneratedLetterRepository, MongoLetterTemplateRepository } from './infrastructure/letters.schema.js';
+import { addHrLetterRoutes } from './interface/hrLetters.route.js';
 import { addHrBiometricRoutes } from './interface/hrBiometric.route.js';
 import { PunchSyncUseCases } from './application/usecases/punchSync.usecases.js';
 import { BiometricUseCases, WorkLocationUseCases } from './application/usecases/biometric.usecases.js';
@@ -334,6 +337,7 @@ export function buildHrContainer(deps: HrDeps): HrContainer {
       addHrLifecycleRoutes(router, lifecycle, payroll);
       addHrLoanRoutes(router, loans);
       addHrReportRoutes(router, new HrReportUseCases(staff, profiles, departmentRepo));
+      addHrLetterRoutes(router, new LetterUseCases(new MongoLetterTemplateRepository(), new MongoGeneratedLetterRepository(), staff, profiles, audit, clock));
       addHrDepartmentRoutes(router, new DepartmentUseCases(departmentRepo, profiles, audit, clock));
       addHrBiometricRoutes(
         router,

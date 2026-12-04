@@ -7,6 +7,7 @@ import type {
   HolidayDto,
   LedgerMonthDto,
   OvertimeMonthDto,
+  OvertimeSheetDto,
   RegularizationDto,
   RequestRegularizationBodyDto,
   SaveHolidayBodyDto,
@@ -105,3 +106,10 @@ export function useCancelRegularization() {
     onSuccess: () => qc.invalidateQueries({ queryKey: REGS }),
   });
 }
+
+/** Admin/HR: everyone's overtime for a month. */
+export const useOvertimeSheet = (month: string) =>
+  useQuery({
+    queryKey: ['hr', 'overtime', 'sheet', month],
+    queryFn: ({ signal }) => api<OvertimeSheetDto>('/hr/overtime', { query: { month }, signal }),
+  });

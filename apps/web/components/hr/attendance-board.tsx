@@ -71,14 +71,6 @@ export function AttendanceBoard({ date }: { date: string }) {
         }
         actions={
           <>
-            <Button variant="outline" asChild>
-              <Link href={`/hr/attendance?summary=${(data?.date ?? today).slice(0, 7)}`}>
-                Month summary
-              </Link>
-            </Button>
-            <Button variant="outline" asChild>
-              <Link href="/hr/attendance/device-logs">Device logs</Link>
-            </Button>
             <WeeklyOffButton />
             {DEMO && (
               <Button

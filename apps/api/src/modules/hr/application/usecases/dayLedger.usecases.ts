@@ -1,6 +1,6 @@
 import type {
   AttendancePolicyDto,
-  OvertimeMonthDto,
+  OvertimeMonthDto, OvertimeSheetDto,
   DayLedgerDto,
   HolidayDto,
   LedgerMonthDto,
@@ -156,6 +156,18 @@ export class DayLedgerUseCases {
       totalMinutes: totalMinutes(byKind),
       days,
     };
+  }
+
+  /** Everyone's overtime for a month: who worked extra, and whose rule pays it. Active staff only. */
+  async overtimeSheet(month: string): Promise<OvertimeSheetDto> {
+    const everyone = (await this.staff.all()).filter((s) => s.active);
+    const rows = await Promise.all(
+      everyone.map(async (s) => {
+        const o = await this.overtimeOf({ id: s.id, canViewAll: true }, s.id, month);
+        return { userId: s.id, name: s.name, designation: s.designation, allowed: o.allowed, totalMinutes: o.totalMinutes, byKind: o.byKind };
+      }),
+    );
+    return { month, rows: rows.filter((r) => r.totalMinutes > 0).sort((a, b) => b.totalMinutes - a.totalMinutes) };
   }
 
   /** One person's days for payroll (a settlement cut at the last working day). */

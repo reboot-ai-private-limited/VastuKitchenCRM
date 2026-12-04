@@ -1,12 +1,13 @@
 'use client';
 
-import { ArrowLeft, RefreshCw } from 'lucide-react';
+import { RefreshCw } from 'lucide-react';
 import Link from 'next/link';
 import { useState } from 'react';
 import { toast } from 'sonner';
 import { ErrorState } from '@/components/common/error-state';
 import { PageBody, PageHeader } from '@/components/common/page-header';
 import { StatCard } from '@/components/common/stat-card';
+import { AttendanceTabs } from '@/components/hr/attendance/attendance-tabs';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -40,11 +41,7 @@ export function DeviceLogs() {
 
   return (
     <PageBody>
-      <Button asChild variant="ghost" size="sm" className="-ml-2 w-fit">
-        <Link href="/hr/attendance">
-          <ArrowLeft /> Attendance
-        </Link>
-      </Button>
+      <AttendanceTabs />
       <PageHeader
         title="Device logs"
         description="Punches come from the biometric machines through SalaryBox. Days HR has corrected, and locked payroll months, are never changed."

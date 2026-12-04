@@ -17,6 +17,8 @@ import { AttendanceBoard } from './attendance-board';
 import { AttendanceRange } from './attendance-range';
 import { AttendanceMonth } from './attendance-month';
 import { CorrectionsInbox } from './attendance/corrections';
+import { AttendanceTabs } from './attendance/attendance-tabs';
+import { CorrectionsScreen } from './attendance/corrections-screen';
 import { LedgerMonth } from './attendance/ledger-month';
 
 /**
@@ -64,14 +66,23 @@ export function AttendanceView() {
         />
       </div>
     );
-  if (view.summary) return <LedgerMonth month={view.summary} />;
+  // A person's own month and a range are drill-downs: no tab bar over them.
   if (view.userId)
     return <AttendanceMonth userId={view.userId} month={view.month} canEdit showAppHint={false} />;
   if (view.range) return <AttendanceRange from={view.range.from} to={view.range.to} />;
   return (
     <div className="space-y-5">
-      {inbox}
-      <AttendanceBoard date={view.date} />
+      <AttendanceTabs />
+      {view.summary ? (
+        <LedgerMonth month={view.summary} />
+      ) : params.get('tab') === 'corrections' ? (
+        <CorrectionsScreen />
+      ) : (
+        <>
+          {inbox}
+          <AttendanceBoard date={view.date} />
+        </>
+      )}
     </div>
   );
 }

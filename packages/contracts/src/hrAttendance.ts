@@ -136,6 +136,22 @@ export const overtimeMonthSchema = z.object({
 });
 export type OvertimeMonthDto = z.infer<typeof overtimeMonthSchema>;
 
+/** Everyone's overtime for a month in one table (Admin/HR). */
+export const overtimeSheetSchema = z.object({
+  month: z.string(),
+  rows: z.array(
+    z.object({
+      userId: z.string(),
+      name: z.string(),
+      designation: z.string().nullable(),
+      allowed: z.boolean(),
+      totalMinutes: z.number(),
+      byKind: z.object({ WORKING_DAY: z.number(), WEEKLY_OFF: z.number(), HOLIDAY: z.number() }),
+    }),
+  ),
+});
+export type OvertimeSheetDto = z.infer<typeof overtimeSheetSchema>;
+
 /** Everyone's month in one table (Admin/HR). */
 export const ledgerMonthSchema = z.object({
   month: z.string(),

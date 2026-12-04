@@ -9,12 +9,13 @@ export interface HrTab {
   selfService?: boolean;
 }
 
-// Overtime, Documents and Reports tabs are added with their screens (roadmap steps 5 and 7).
+// Documents and Reports are added with their screens (roadmap step 7).
 export const HR_TABS: readonly HrTab[] = [
   { href: '/hr/overview', label: 'Overview', section: 'employees' },
   { href: '/hr/employees', label: 'Employees', section: 'employees' },
   { href: '/hr/attendance', label: 'Attendance', section: 'attendance', selfService: true },
   { href: '/hr/leave', label: 'Leave', section: 'leave', selfService: true },
+  { href: '/hr/overtime', label: 'Overtime', section: 'attendance' },
   { href: '/hr/payroll', label: 'Payroll', section: 'salary' },
   { href: '/hr/payslips', label: 'Payslips', section: 'attendance', selfService: true },
   { href: '/hr/masters', label: 'HR Masters', section: 'hrSettings' },

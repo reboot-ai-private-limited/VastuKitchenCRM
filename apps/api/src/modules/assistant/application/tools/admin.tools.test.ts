@@ -46,6 +46,16 @@ describe('Administration tools (Users, Permissions Matrix & Settings)', () => {
     let settingsUpdates = 0;
 
     const fakeIdentity = {
+      getUserSummaries: async (ids) =>
+        ids.map((id) => ({
+          id,
+          name: 'Peer Admin',
+          phone: '9876543210',
+          designation: null,
+          role: 'ADMIN',
+          active: true,
+          isLead: false,
+        })),
       createOnboardingDraft: async (actor, body) => ({
         ...SAMPLE_DRAFT,
         name: body.name,
@@ -180,6 +190,7 @@ describe('Administration tools (Users, Permissions Matrix & Settings)', () => {
       },
     );
     expect(peerDeactivate.action.status).toBe('PENDING_APPROVAL');
+    expect(peerDeactivate.pendingApproval?.previewSummary).toBe('Deactivate Peer Admin (ADMIN)');
     await expect(
       confirmApproval.execute(REGULAR_ADMIN, peerDeactivate.pendingApproval!.id),
     ).rejects.toMatchObject({ code: 'FORBIDDEN' });

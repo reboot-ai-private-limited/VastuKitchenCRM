@@ -17,7 +17,9 @@ import { EmptyState } from '@/components/common/empty-state';
 import { ErrorState } from '@/components/common/error-state';
 import { PageBody, PageHeader } from '@/components/common/page-header';
 import { WeeklyOffButton } from './weekly-off-dialog';
+import { StatCard } from '@/components/common/stat-card';
 import { StatusBadge } from '@/components/common/status-badge';
+import { ListRow, Panel } from './ui/primitives';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
@@ -40,6 +42,7 @@ import { useBoard, useSimulateAttendance } from '@/lib/api/hr';
 import { addDays, businessDate, formatDay, formatTime } from '@/lib/format';
 import { ATTENDANCE_LABEL, attendanceHref, rangePresets } from '@/lib/hr';
 import { DayRangeSwitch } from './day-range-switch';
+import { hm } from '@/lib/hr-salary';
 import { cn } from '@/lib/utils';
 import { CorrectDayDialog, RemoveDayDialog } from './correct-day-dialog';
 
@@ -135,23 +138,16 @@ export function AttendanceBoard({ date }: { date: string }) {
             Today
           </Button>
         )}
-        {data && (
-          <div
-            className="ml-auto flex flex-wrap items-center gap-2 text-xs font-medium"
-            aria-label="Day summary"
-          >
-            <span className="bg-success-soft text-success rounded-full px-2.5 py-1">
-              Present {data.counts.present}
-            </span>
-            <span className="bg-danger-soft text-danger rounded-full px-2.5 py-1">
-              Absent {data.counts.absent}
-            </span>
-            <span className="bg-warning-soft text-warning rounded-full px-2.5 py-1">
-              Missing out {data.counts.missingOut}
-            </span>
-          </div>
-        )}
       </div>
+
+      {data && (
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4" aria-label="Day summary">
+          <StatCard label="Present" value={data.counts.present} />
+          <StatCard label="Absent" value={data.counts.absent} />
+          <StatCard label="Weekly off / holiday" value={data.items.filter((i) => i.day.status === 'OFF').length} />
+          <StatCard label="Missing out" value={data.counts.missingOut} />
+        </div>
+      )}
 
       {data?.offDay && (
         <p className="bg-neutral-soft text-neutral rounded-lg p-3 text-sm">
@@ -182,6 +178,7 @@ export function AttendanceBoard({ date }: { date: string }) {
                 <TableHead className="hidden sm:table-cell">Type</TableHead>
                 <TableHead>In</TableHead>
                 <TableHead>Out</TableHead>
+                <TableHead className="hidden sm:table-cell">Work time</TableHead>
                 <TableHead>Status</TableHead>
                 <TableHead className="w-10">
                   <span className="sr-only">Actions</span>
@@ -209,6 +206,7 @@ export function AttendanceBoard({ date }: { date: string }) {
                     </TableCell>
                     <TableCell className="tabular">{d.inAt ? formatTime(d.inAt) : '—'}</TableCell>
                     <TableCell className="tabular">{d.outAt ? formatTime(d.outAt) : '—'}</TableCell>
+                    <TableCell className="tabular hidden sm:table-cell">{d.inAt && d.outAt ? hm(Math.max(0, Math.round((Date.parse(d.outAt) - Date.parse(d.inAt)) / 60000))) : '—'}</TableCell>
                     <TableCell>
                       <span className="inline-flex items-center gap-1.5">
                         <StatusBadge kind="day" value={d.status} />
@@ -298,6 +296,10 @@ export function AttendanceBoard({ date }: { date: string }) {
           onClose={() => setAction(null)}
         />
       )}
+      <Panel>
+        <ListRow lead="5.2" title="Attendance corrections" sub="Handle missing punches and manual site attendance." href="/hr/attendance?tab=corrections" />
+        <ListRow lead="5.3" title="Device logs" sub="Check last sync, imported punches and unmapped employees." href="/hr/attendance/device-logs" />
+      </Panel>
     </PageBody>
   );
 }

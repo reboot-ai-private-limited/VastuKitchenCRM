@@ -14,6 +14,7 @@ import { ApiError } from '@/lib/api/client';
 import { useMyPayslips, usePayslip } from '@/lib/api/hr-payroll';
 import { monthLabel } from '@/lib/hr';
 import { rupeesOf } from '@/lib/hr-salary';
+import { AllPayslips } from './all-payslips';
 import { PayslipDocument } from './payslip-document';
 
 /** `/hr/payslips`: my payslips, one a finalized month. */
@@ -21,6 +22,7 @@ export function MyPayslips() {
   const q = useMyPayslips();
   const perms = useMyPermissions();
   const seesAll = perms.data?.salary.level !== 'NONE' && perms.data?.salary.scope === 'ALL';
+  if (seesAll) return <AllPayslips />;
   return (
     <PageBody>
       <PageHeader

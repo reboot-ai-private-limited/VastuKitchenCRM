@@ -11,6 +11,7 @@ import { useLifecycleAlerts } from '@/lib/api/hr-lifecycle';
 import { useDrafts } from '@/lib/api/hr-onboarding';
 import { businessDate } from '@/lib/format';
 import { DEFAULT_EMPLOYEE_FILTERS } from '@/lib/hr';
+import { ListRow, NoteBox, Panel } from '../ui/primitives';
 
 const ALERT_TEXT: Record<LifecycleAlertDto['kind'], string> = {
   PROBATION_ENDING: 'Probation ending',
@@ -44,8 +45,13 @@ export function HrOverview() {
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <StatCard label="Employees" value={staff.data?.total ?? '—'} href="/hr/employees" loading={staff.isPending} />
         <StatCard label="Present today" value={board.data?.counts.present ?? '—'} href="/hr/attendance" loading={board.isPending} />
-        <StatCard label="Absent" value={board.data?.counts.absent ?? '—'} href="/hr/attendance" loading={board.isPending} />
-        <StatCard label="Leave to approve" value={pendingLeave.data?.length ?? '—'} href="/hr/leave" loading={pendingLeave.isPending} />
+        <StatCard label="Absent today" value={board.data?.counts.absent ?? '—'} href="/hr/attendance" loading={board.isPending} />
+        <StatCard
+          label="Pending approvals"
+          value={board.isPending || pendingLeave.isPending ? '—' : (board.data?.counts.missingOut ?? 0) + (pendingLeave.data?.length ?? 0)}
+          sub="Punches and leave"
+          loading={board.isPending || pendingLeave.isPending}
+        />
       </div>
       <section className="bg-card overflow-hidden rounded-xl border">
         <h2 className="border-b px-4 py-3 text-sm font-semibold">Action needed</h2>
@@ -61,6 +67,14 @@ export function HrOverview() {
           ))}
         </ul>
       </section>
+      <Panel>
+        <ListRow lead="4" title="Employees" sub={`${staff.data?.total ?? '—'} active staff.`} href="/hr/employees" />
+        <ListRow lead="5.2" title="Attendance corrections" sub="Handle missing punches and manual site attendance." href="/hr/attendance?tab=corrections" />
+        <ListRow lead="6.1" title="Leave approvals" sub="Review requests before payroll." href="/hr/leave" />
+        <ListRow lead="7" title="Overtime" sub="Review extra hours detected from attendance." href="/hr/overtime" />
+        <ListRow lead="8" title="Payroll" sub="Run, review and pay monthly salaries." href="/hr/payroll" />
+      </Panel>
+      <NoteBox>Dashboard only; the sales and operations overview is separate.</NoteBox>
       {(alerts.data?.length ?? 0) > 0 && (
         <section className="bg-card overflow-hidden rounded-xl border">
           <h2 className="border-b px-4 py-3 text-sm font-semibold">Coming up</h2>

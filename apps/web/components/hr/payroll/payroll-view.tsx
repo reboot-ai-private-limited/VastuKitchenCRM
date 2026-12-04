@@ -21,6 +21,8 @@ import type { PayrollRunDetailDto, PayslipDto } from '@vastu/contracts';
 import { ConfirmButton } from '@/components/common/confirm-button';
 import { ErrorState } from '@/components/common/error-state';
 import { PageBody, PageHeader } from '@/components/common/page-header';
+import { StatCard } from '@/components/common/stat-card';
+import { ListRow, Panel as HrPanel } from '../ui/primitives';
 import { Stepper } from '@/components/common/stepper';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -125,6 +127,9 @@ function RunList({ canEdit }: { canEdit: boolean }) {
   const months = Array.from({ length: 13 }, (_, i) => shiftMonth(currentMonth(), -i));
   const [loanOf, setLoanOf] = useState<{ userId: string; name: string } | null>(null);
   const taken = new Set((q.data ?? []).filter((r) => r.kind === 'REGULAR').map((r) => r.month));
+  // The month being worked on: the newest draft, else the newest run.
+  const focus = (q.data ?? []).find((r) => r.status === 'DRAFT') ?? (q.data ?? [])[0];
+  const stepHref = (step: string) => (focus ? `/hr/payroll?run=${focus.id}&step=${step}` : undefined);
 
   return (
     <PageBody>
@@ -162,6 +167,13 @@ function RunList({ canEdit }: { canEdit: boolean }) {
           )
         }
       />
+      {focus && (
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          <StatCard label="Employees" value={focus.totals.people} />
+          <StatCard label={focus.status === 'DRAFT' ? 'Draft payroll' : 'Latest payroll'} value={monthLabel(focus.month)} href={`/hr/payroll?run=${focus.id}`} />
+          <StatCard label="Exceptions" value={focus.totals.warnings} />
+        </div>
+      )}
       {q.isPending ? (
         <Skeleton className="h-40 w-full rounded-xl" />
       ) : q.isError ? (
@@ -217,6 +229,14 @@ function RunList({ canEdit }: { canEdit: boolean }) {
             </TableBody>
           </Table>
         </div>
+      )}
+      {focus && (
+        <HrPanel>
+          <ListRow lead="8.1" title="Prepare payroll" sub="Check attendance, leave and overtime." href={stepHref('prepare')} />
+          <ListRow lead="8.2" title="Monthly adjustments" sub="Add approved variable earnings or deductions." href={stepHref('adjust')} />
+          <ListRow lead="8.3" title="Salary register & review" sub="Inspect employee-level breakup before approval." href={stepHref('review')} />
+          <ListRow lead="8.4" title="Approval & payment" sub="Finalize payroll, record payment and publish payslips." href={stepHref('pay')} />
+        </HrPanel>
       )}
       <section className="space-y-2">
         <h2 className="text-sm font-semibold">Loans and advances being recovered</h2>

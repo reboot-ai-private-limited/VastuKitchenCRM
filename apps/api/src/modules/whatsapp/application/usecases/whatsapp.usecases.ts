@@ -1,6 +1,5 @@
 import { AppError } from '@/shared/errors/AppError.js';
 import { logger } from '@/shared/logging/logger.js';
-import { WaAgentError } from '@/shared/whatsapp/waAgentClient.js';
 import {
   waAgentWebhookEventSchema,
   type WaAgentWebhookEvent,
@@ -17,6 +16,8 @@ import type {
   WhatsappReadState,
   WhatsappRepositoryPort,
 } from '../../domain/whatsapp.repository.port.js';
+import type { WhatsappEventPublisher } from '../services/whatsappEvents.js';
+import { runOutbound, type SendWhatsappMessageOutcome } from './outbound.flow.js';
 import type {
   ConversationMatchInfo,
   WhatsappAccess,
@@ -39,7 +40,10 @@ function parseEventDate(raw: string): Date {
 }
 
 export class HandleWhatsappWebhookUseCase {
-  constructor(private readonly repo: WhatsappRepositoryPort) {}
+  constructor(
+    private readonly repo: WhatsappRepositoryPort,
+    private readonly events?: WhatsappEventPublisher,
+  ) {}
 
   async execute(input: {
     payload: unknown;
@@ -86,7 +90,7 @@ export class HandleWhatsappWebhookUseCase {
         customerName,
       });
 
-      const { created } = await this.repo.insertInboundMessageIfNew({
+      const inserted = await this.repo.insertInboundMessageIfNew({
         conversationId: conversation.id,
         businessPhoneNumberId,
         providerDeliveryId: deliveryId,
@@ -106,6 +110,7 @@ export class HandleWhatsappWebhookUseCase {
         timestamp: messageAt,
       });
 
+      const created = inserted.created;
       if (created) {
         await this.repo.updateConversationOnInbound({
           conversationId: conversation.id,
@@ -114,6 +119,12 @@ export class HandleWhatsappWebhookUseCase {
           messageType,
           messageAt,
         });
+        this.events?.publish({
+          type: 'message.created',
+          conversationId: conversation.id,
+          messageId: inserted.message.id,
+        });
+        this.events?.publish({ type: 'conversation.updated', conversationId: conversation.id });
       }
 
       await this.repo.recordWebhookDeliveryIfNew({
@@ -132,7 +143,7 @@ export class HandleWhatsappWebhookUseCase {
       receivedAt: new Date(),
     });
     if (isNew) {
-      await this.repo.applyStatusReceipt({
+      const applied = await this.repo.applyStatusReceipt({
         providerMessageId: event.data.message_id,
         wamid: event.data.wamid ?? null,
         status: event.data.status,
@@ -143,6 +154,17 @@ export class HandleWhatsappWebhookUseCase {
         errorMessage: event.data.error?.title ?? null,
         timestamp: parseEventDate(event.data.timestamp),
       });
+      if (applied.updated && applied.conversationId) {
+        this.events?.publish({
+          type: 'message.status',
+          conversationId: applied.conversationId,
+          ...(applied.messageId ? { messageId: applied.messageId } : {}),
+        });
+        this.events?.publish({
+          type: 'conversation.updated',
+          conversationId: applied.conversationId,
+        });
+      }
     }
     return { kind: 'processed', eventType: event.type, duplicate: !isNew };
   }
@@ -160,6 +182,7 @@ export class ListWhatsappConversationsUseCase {
       page: number;
       pageSize: number;
       search?: string | undefined;
+      status?: 'OPEN' | 'RESOLVED' | 'ALL' | undefined;
     },
   ): Promise<{ items: ScopedWhatsappConversation[]; total: number }> {
     const allowedCustomerAddresses = await this.access.allowedAddressesFor(actor);
@@ -167,6 +190,7 @@ export class ListWhatsappConversationsUseCase {
       page: input.page,
       pageSize: input.pageSize,
       search: input.search,
+      status: input.status,
       allowedCustomerAddresses,
     });
 
@@ -230,6 +254,7 @@ export class MarkWhatsappReadUseCase {
   constructor(
     private readonly repo: WhatsappRepositoryPort,
     private readonly access: WhatsappAccess,
+    private readonly events?: WhatsappEventPublisher,
   ) {}
 
   async execute(
@@ -254,21 +279,22 @@ export class MarkWhatsappReadUseCase {
       targetMessage = await this.repo.findLatestMessage(input.conversationId);
     }
 
-    return this.repo.upsertReadState({
+    const state = await this.repo.upsertReadState({
       conversationId: input.conversationId,
       userId: actor.id,
       lastReadMessageId: targetMessage?.id ?? null,
       lastReadAt: targetMessage?.timestamp ?? new Date(),
     });
+    this.events?.publish({
+      type: 'read.updated',
+      conversationId: input.conversationId,
+      userId: actor.id,
+    });
+    return state;
   }
 }
 
-export interface SendWhatsappMessageOutcome {
-  message: WhatsappMessage;
-  outcome: 'accepted' | 'deduplicated' | 'failed' | 'uncertain';
-  errorCode: string | null;
-  errorMessage: string | null;
-}
+export type { SendWhatsappMessageOutcome } from './outbound.flow.js';
 
 export class SendWhatsappMessageUseCase {
   constructor(
@@ -277,6 +303,7 @@ export class SendWhatsappMessageUseCase {
     private readonly messenger: WhatsappMessengerPort,
     private readonly isOutboundEnabled: () => boolean = () => true,
     private readonly now: () => Date = () => new Date(),
+    private readonly events?: WhatsappEventPublisher,
   ) {}
 
   async execute(
@@ -308,145 +335,24 @@ export class SendWhatsappMessageUseCase {
       );
     }
 
-    const { message: reserved, created } = await this.repo.reserveOutboundMessage({
-      conversationId: conversation.id,
-      businessPhoneNumberId: conversation.businessPhoneNumberId,
-      senderUserId: actor.id,
-      clientRequestId: input.clientRequestId,
-      text: input.text,
-      timestamp: nowDate,
-    });
-
-    if (!created) {
-      if (reserved.status === 'uncertain') {
-        const lookupId = reserved.wamid ?? reserved.providerMessageId;
-        if (lookupId) {
-          try {
-            const remote = await this.messenger.getMessage(lookupId);
-            if (
-              remote.status === 'sent' ||
-              remote.status === 'delivered' ||
-              remote.status === 'read'
-            ) {
-              const accepted = await this.repo.markOutboundAccepted({
-                messageId: reserved.id,
-                wamid: remote.id ?? reserved.wamid,
-                providerMessageId: remote.message_id ?? reserved.providerMessageId,
-              });
-              return {
-                message: accepted,
-                outcome: 'deduplicated',
-                errorCode: null,
-                errorMessage: null,
-              };
-            }
-            if (remote.status === 'failed') {
-              const failed = await this.repo.markOutboundFailed({
-                messageId: reserved.id,
-                errorCode: 'MESSAGE_SEND_FAILED',
-                errorMessage: 'WhatsApp reported that this message failed to send.',
-              });
-              return {
-                message: failed,
-                outcome: 'failed',
-                errorCode: failed.errorCode,
-                errorMessage: failed.errorMessage,
-              };
-            }
-          } catch {
-            // Keep uncertain without sending a second copy.
-          }
-        }
-        return {
-          message: reserved,
-          outcome: 'uncertain',
-          errorCode: reserved.errorCode,
-          errorMessage: reserved.errorMessage,
-        };
-      }
-
-      if (reserved.status === 'failed') {
-        return {
-          message: reserved,
-          outcome: 'failed',
-          errorCode: reserved.errorCode,
-          errorMessage: reserved.errorMessage,
-        };
-      }
-
-      return {
-        message: reserved,
-        outcome: 'deduplicated',
-        errorCode: null,
-        errorMessage: null,
-      };
-    }
-
     const idempotencyKey = `crm-wa:${conversation.id}:${input.clientRequestId}`.slice(0, 255);
-    try {
-      const sent = await this.messenger.sendText({
-        to: conversation.customerPhone,
-        body: input.text,
-        idempotencyKey,
-      });
-      const accepted = await this.repo.markOutboundAccepted({
-        messageId: reserved.id,
-        wamid: sent.wamid,
-        providerMessageId: sent.messageId,
-      });
-      return {
-        message: accepted,
-        outcome: sent.deduplicated ? 'deduplicated' : 'accepted',
-        errorCode: null,
-        errorMessage: null,
-      };
-    } catch (err) {
-      if (err instanceof WaAgentError && !err.uncertain) {
-        const failed = await this.repo.markOutboundFailed({
-          messageId: reserved.id,
-          errorCode: err.waCode ?? 'SEND_FAILED',
-          errorMessage: err.message,
-        });
-        logger.warn(
-          {
-            conversationId: conversation.id,
-            messageId: failed.id,
-            senderUserId: actor.id,
-            errorCode: failed.errorCode,
-          },
-          'WhatsApp outbound reply confirmed failed',
-        );
-        return {
-          message: failed,
-          outcome: 'failed',
-          errorCode: failed.errorCode,
-          errorMessage: failed.errorMessage,
-        };
-      }
-
-      const errorCode =
-        err instanceof WaAgentError && err.waCode ? err.waCode : 'PROVIDER_TIMEOUT';
-      const uncertain = await this.repo.markOutboundUncertain({
-        messageId: reserved.id,
-        errorCode,
-        errorMessage:
-          'Delivery could not be confirmed due to a provider timeout. Verify status before resending.',
-      });
-      logger.error(
-        {
-          conversationId: conversation.id,
-          messageId: uncertain.id,
-          senderUserId: actor.id,
-          errorCode: uncertain.errorCode,
-        },
-        'WhatsApp outbound reply outcome uncertain',
-      );
-      return {
-        message: uncertain,
-        outcome: 'uncertain',
-        errorCode: uncertain.errorCode,
-        errorMessage: uncertain.errorMessage,
-      };
-    }
+    return runOutbound(
+      { repo: this.repo, messenger: this.messenger, events: this.events },
+      { conversation, senderUserId: actor.id },
+      {
+        conversationId: conversation.id,
+        businessPhoneNumberId: conversation.businessPhoneNumberId,
+        senderUserId: actor.id,
+        clientRequestId: input.clientRequestId,
+        text: input.text,
+        timestamp: nowDate,
+      },
+      () =>
+        this.messenger.sendText({
+          to: conversation.customerPhone as string,
+          body: input.text,
+          idempotencyKey,
+        }),
+    );
   }
 }

@@ -18,6 +18,10 @@ function makeMsg(
     clientRequestId: null,
     errorCode: null,
     errorMessage: null,
+    mediaAvailable: false,
+    mediaMimeType: null,
+    mediaFilename: null,
+    templateName: null,
     createdAt: overrides.timestamp,
     ...overrides,
   };

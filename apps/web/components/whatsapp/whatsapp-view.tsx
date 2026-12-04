@@ -1,7 +1,16 @@
 'use client';
 
 import type { WhatsappConversationDto, WhatsappMessageDto } from '@vastu/contracts';
-import { ArrowLeft, MessageCircle, Search } from 'lucide-react';
+import {
+  ArrowLeft,
+  CheckCheck,
+  MessageCircle,
+  MessageSquarePlus,
+  RotateCcw,
+  Search,
+  User,
+} from 'lucide-react';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { ApiError } from '@/lib/api/client';
@@ -9,30 +18,63 @@ import {
   fetchOlderWhatsappMessages,
   mergeWhatsappMessages,
   useMarkWhatsappRead,
+  useResolveWhatsappConversation,
   useSendWhatsappMessage,
+  useWhatsappConversationByPhone,
   useWhatsappConversations,
   useWhatsappMessages,
+  type WhatsappStatusFilter,
 } from '@/lib/api/whatsapp';
+import { useWhatsappStream } from '@/lib/whatsapp-stream';
 import { cn } from '@/lib/utils';
 import { Composer } from './composer';
-import { formatMessagePreview, MessageBubble, Ticks, timeOf } from './message-bubble';
+import { TemplateDialog } from './template-dialog';
+import {
+  avatarInitial,
+  dayLabel,
+  DaySeparator,
+  formatMessagePreview,
+  isNewDay,
+  listTimeLabel,
+  MessageBubble,
+  Ticks,
+} from './message-bubble';
 
 const displayNameOf = (chat: WhatsappConversationDto) =>
   chat.customerName?.trim() || chat.customerPhone || chat.customerAddress;
 
-const initials = (name: string) =>
-  name
-    .split(' ')
-    .filter(Boolean)
-    .map((p) => p[0])
-    .slice(0, 2)
-    .join('')
-    .toUpperCase() || '?';
+const AVATAR_COLORS = ['#6a7175', '#0e8f78', '#8b5cf6', '#d9534f', '#2f80ed', '#c07b1d'];
 
-function Avatar({ name }: { name: string }) {
+/**
+ * Like WhatsApp: a saved name shows its first letter on a colour; a number with no saved name
+ * shows the blank default avatar. `size` is the Tailwind size class.
+ */
+function Avatar({ name, size = 'size-12' }: { name?: string | null; size?: string }) {
+  const letter = avatarInitial(name);
+  if (!letter) {
+    return (
+      <span
+        aria-hidden="true"
+        className={cn(
+          'flex shrink-0 items-center justify-center rounded-full bg-[#dfe5e7] text-white',
+          size,
+        )}
+      >
+        <User className="size-3/5 fill-current" />
+      </span>
+    );
+  }
+  const color = AVATAR_COLORS[letter.codePointAt(0)! % AVATAR_COLORS.length];
   return (
-    <span className="bg-primary-soft text-primary flex size-10 shrink-0 items-center justify-center rounded-full text-sm font-semibold">
-      {initials(name)}
+    <span
+      aria-hidden="true"
+      style={{ backgroundColor: color }}
+      className={cn(
+        'flex shrink-0 items-center justify-center rounded-full text-lg font-medium text-white',
+        size,
+      )}
+    >
+      {letter}
     </span>
   );
 }
@@ -49,21 +91,23 @@ function ChatRow({
   const name = displayNameOf(chat);
   const preview = formatMessagePreview(chat.lastMessageType, chat.lastMessageText);
 
+  const unread = chat.unreadCount > 0;
+
   return (
     <button
       type="button"
       onClick={onSelect}
       aria-current={active ? 'true' : undefined}
       className={cn(
-        'hover:bg-muted flex w-full items-center gap-3 rounded-lg px-3 py-3 text-left focus-visible:ring-2 focus-visible:ring-ring',
-        active && 'bg-primary-soft hover:bg-primary-soft',
+        'flex w-full items-center gap-3 px-3 text-left transition-colors hover:bg-[#f5f6f6] focus-visible:bg-[#f5f6f6] focus-visible:outline-none',
+        active && 'bg-[#f0f2f5] hover:bg-[#f0f2f5]',
       )}
     >
-      <Avatar name={name} />
-      <span className="min-w-0 flex-1">
+      <Avatar name={chat.customerName} />
+      <span className="min-w-0 flex-1 border-b border-[#e9edef] py-3">
         <span className="flex items-baseline justify-between gap-2">
           <span className="flex min-w-0 items-center gap-1.5">
-            <span className="truncate text-sm font-medium">{name}</span>
+            <span className="truncate text-[16px] text-[#111b21]">{name}</span>
             {chat.contactMatchStatus !== 'MATCHED' && (
               <span className="shrink-0 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-medium text-amber-800">
                 {chat.contactMatchStatus === 'AMBIGUOUS' ? 'Ambiguous' : 'Unmatched'}
@@ -71,29 +115,79 @@ function ChatRow({
             )}
           </span>
           {chat.lastMessageAt && (
-            <span className="text-muted-foreground shrink-0 text-xs">
-              {timeOf(chat.lastMessageAt)}
+            <span
+              className={cn(
+                'shrink-0 text-xs',
+                unread ? 'font-medium text-[#1fa855]' : 'text-[#667781]',
+              )}
+            >
+              {listTimeLabel(chat.lastMessageAt)}
             </span>
           )}
         </span>
-        <span className="text-muted-foreground flex items-center gap-1 text-xs">
-          {chat.lastMessageDirection === 'OUTBOUND' && chat.lastMessageStatus && (
-            <Ticks status={chat.lastMessageStatus} />
+        <span className="mt-0.5 flex items-center justify-between gap-2">
+          <span className="flex min-w-0 items-center gap-1 text-[14px] text-[#667781]">
+            {chat.lastMessageDirection === 'OUTBOUND' && chat.lastMessageStatus && (
+              <Ticks status={chat.lastMessageStatus} />
+            )}
+            <span className="truncate">{preview}</span>
+          </span>
+          {unread && (
+            <span className="flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-[#25d366] px-1.5 text-[12px] font-medium text-white">
+              {chat.unreadCount}
+            </span>
           )}
-          <span className="truncate">{preview}</span>
         </span>
       </span>
-      {chat.unreadCount > 0 && (
-        <span className="bg-primary text-primary-foreground flex size-5 shrink-0 items-center justify-center rounded-full text-[11px]">
-          {chat.unreadCount}
-        </span>
-      )}
     </button>
   );
 }
 
+const STATUS_TABS: Array<{ value: WhatsappStatusFilter; label: string }> = [
+  { value: 'OPEN', label: 'Open' },
+  { value: 'RESOLVED', label: 'Resolved' },
+  { value: 'ALL', label: 'All' },
+];
+
 export function WhatsappView() {
-  const [activeId, setActiveId] = useState<string | null>(null);
+  const router = useRouter();
+  const params = useSearchParams();
+  // A link such as /whatsapp?phone=…&name=… is read once and then removed from the address bar,
+  // so a refresh, the back button or a later visit never re-opens the dialog.
+  const paramsKey = params.toString();
+  const [seenKey, setSeenKey] = useState(paramsKey);
+  const [deep, setDeep] = useState({
+    conversation: params.get('conversation'),
+    phone: params.get('phone'),
+    name: params.get('name'),
+  });
+  const deepConversation = deep.conversation;
+  const deepPhone = deep.phone;
+  const deepName = deep.name;
+  // `undefined` = the person has not picked a chat yet, so a deep link (if any) decides.
+  const [pickedId, setPickedId] = useState<string | null | undefined>(deepConversation ?? undefined);
+  const [pendingActive, setPendingActive] = useState<WhatsappConversationDto | null>(null);
+  const [statusFilter, setStatusFilter] = useState<WhatsappStatusFilter>('OPEN');
+  const [templateOpen, setTemplateOpen] = useState(false);
+  const [newChatOpen, setNewChatOpen] = useState(false);
+  const [deepDismissed, setDeepDismissed] = useState(false);
+
+  // A new link while this page is already open (e.g. Start chat on another lead).
+  if (paramsKey !== seenKey) {
+    setSeenKey(paramsKey);
+    if (paramsKey) {
+      setDeep({
+        conversation: params.get('conversation'),
+        phone: params.get('phone'),
+        name: params.get('name'),
+      });
+      setDeepDismissed(false);
+      setPickedId(params.get('conversation') ?? undefined);
+    }
+  }
+  useEffect(() => {
+    if (paramsKey) router.replace('/whatsapp', { scroll: false });
+  }, [paramsKey, router]);
   const [search, setSearch] = useState('');
   const [olderByConv, setOlderByConv] = useState<Record<string, WhatsappMessageDto[]>>({});
   const [loadingOlder, setLoadingOlder] = useState(false);
@@ -101,11 +195,21 @@ export function WhatsappView() {
   const thread = useRef<HTMLDivElement>(null);
   const lastBottomIdRef = useRef<string | null>(null);
 
-  const conversationsQuery = useWhatsappConversations(search);
+  // /whatsapp?phone=... opens that customer's chat if one exists, else the new-chat dialog.
+  const byPhone = useWhatsappConversationByPhone(deepPhone);
+  const activeId = pickedId === undefined ? (byPhone.data?.id ?? null) : pickedId;
+  const deepNeedsNewChat = Boolean(deepPhone) && !byPhone.isLoading && !byPhone.data;
+  const { connected: live } = useWhatsappStream();
+  const conversationsQuery = useWhatsappConversations(search, statusFilter, live);
   const chats = conversationsQuery.data?.items ?? [];
-  const active = chats.find((c) => c.id === activeId) ?? null;
+  const active =
+    chats.find((c) => c.id === activeId) ??
+    (pendingActive && pendingActive.id === activeId ? pendingActive : null) ??
+    (byPhone.data && byPhone.data.id === activeId ? byPhone.data : null);
 
-  const messagesQuery = useWhatsappMessages(activeId);
+  const resolve = useResolveWhatsappConversation();
+
+  const messagesQuery = useWhatsappMessages(activeId, live);
   const latestItems = messagesQuery.data?.items;
   const totalMessages = messagesQuery.data?.total ?? 0;
 
@@ -181,21 +285,66 @@ export function WhatsappView() {
     <div className="bg-background grid h-full min-h-0 grid-cols-1 md:grid-cols-[20rem_minmax(0,1fr)]">
       <aside className={cn('flex min-h-0 flex-col border-r', active && 'hidden md:flex')}>
         <div className="space-y-4 border-b p-4">
-          <div className="flex items-center justify-between">
+          <div className="flex items-center justify-between gap-2">
             <h1 className="text-xl font-semibold tracking-tight">WhatsApp</h1>
+            <div className="flex items-center gap-2">
+              <span
+                role="status"
+                aria-label={live ? 'Live updates on' : 'Reconnecting to live updates'}
+                className={cn(
+                  'flex items-center gap-1.5 text-[11px]',
+                  live ? 'text-emerald-700' : 'text-muted-foreground',
+                )}
+              >
+                <span
+                  className={cn(
+                    'size-2 rounded-full',
+                    live ? 'bg-emerald-500' : 'bg-muted-foreground/50',
+                  )}
+                />
+                {live ? 'Live' : 'Reconnecting'}
+              </span>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() => setNewChatOpen(true)}
+              >
+                <MessageSquarePlus /> New chat
+              </Button>
+            </div>
           </div>
-          <label className="bg-muted focus-within:ring-ring flex min-h-10 items-center gap-2 rounded-lg px-3 focus-within:ring-2">
-            <Search className="text-muted-foreground size-4" />
+          <div role="tablist" aria-label="Conversation status" className="bg-muted flex rounded-lg p-1">
+            {STATUS_TABS.map((t) => (
+              <button
+                key={t.value}
+                type="button"
+                role="tab"
+                aria-selected={statusFilter === t.value}
+                onClick={() => setStatusFilter(t.value)}
+                className={cn(
+                  'flex-1 rounded-md px-3 py-1.5 text-xs font-medium',
+                  statusFilter === t.value
+                    ? 'bg-background shadow-sm'
+                    : 'text-muted-foreground hover:text-foreground',
+                )}
+              >
+                {t.label}
+              </button>
+            ))}
+          </div>
+          <label className="flex h-9 items-center gap-3 rounded-lg bg-[#f0f2f5] px-3 focus-within:ring-2 focus-within:ring-[#00a884]/40">
+            <Search className="size-4 text-[#54656f]" />
             <input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search chats"
+              placeholder="Search or start new chat"
               aria-label="Search chats"
               className="w-full bg-transparent text-sm outline-none"
             />
           </label>
         </div>
-        <div className="min-h-0 flex-1 space-y-1 overflow-y-auto p-2">
+        <div className="min-h-0 flex-1 overflow-y-auto">
           {conversationsQuery.isLoading ? (
             <p className="text-muted-foreground p-4 text-sm">Loading conversations…</p>
           ) : isForbidden ? (
@@ -211,7 +360,9 @@ export function WhatsappView() {
             <p className="text-muted-foreground p-4 text-sm">
               {search.trim()
                 ? 'No conversations match your search.'
-                : 'No conversations yet. Customer messages sent to your WhatsApp number will appear here.'}
+                : statusFilter === 'RESOLVED'
+                  ? 'No resolved conversations.'
+                  : 'No conversations yet. Customer messages sent to your WhatsApp number will appear here, or start one with a template.'}
             </p>
           ) : (
             chats.map((c) => (
@@ -221,7 +372,7 @@ export function WhatsappView() {
                 active={c.id === activeId}
                 onSelect={() => {
                   lastBottomIdRef.current = null;
-                  setActiveId(c.id);
+                  setPickedId(c.id);
                 }}
               />
             ))
@@ -238,28 +389,62 @@ export function WhatsappView() {
           </div>
         ) : (
           <>
-            <header className="bg-background flex items-center gap-3 border-b px-4 py-3">
+            <header className="flex items-center gap-3 border-b bg-[#f0f2f5] px-4 py-2.5">
               <button
                 type="button"
                 className="hover:bg-muted grid size-10 shrink-0 place-items-center rounded-lg md:hidden"
                 aria-label="Back to chats"
-                onClick={() => setActiveId(null)}
+                onClick={() => setPickedId(null)}
               >
                 <ArrowLeft className="size-5" />
               </button>
-              <Avatar name={displayNameOf(active)} />
+              <Avatar name={active.customerName} size="size-10" />
               <div className="min-w-0">
-                <p className="truncate text-sm font-medium">{displayNameOf(active)}</p>
-                <p className="text-muted-foreground text-xs">
+                <p className="truncate text-[16px] text-[#111b21]">{displayNameOf(active)}</p>
+                <p className="text-[13px] text-[#667781]">
                   {active.customerPhone ?? active.customerAddress}
                 </p>
+              </div>
+              <div className="ml-auto flex shrink-0 items-center gap-2">
+                {active.customerPhone && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => setTemplateOpen(true)}
+                  >
+                    Template
+                  </Button>
+                )}
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={resolve.isPending}
+                  onClick={() =>
+                    resolve.mutate({
+                      conversationId: active.id,
+                      resolved: active.status !== 'RESOLVED',
+                    })
+                  }
+                >
+                  {active.status === 'RESOLVED' ? (
+                    <>
+                      <RotateCcw /> Reopen
+                    </>
+                  ) : (
+                    <>
+                      <CheckCheck /> Resolve
+                    </>
+                  )}
+                </Button>
               </div>
             </header>
             <div
               ref={thread}
               role="log"
               aria-label="Conversation messages"
-              className="min-h-0 flex-1 space-y-2 overflow-y-auto px-4 py-5 sm:px-6"
+              className="min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-[8%]"
             >
               {hasOlder && (
                 <div className="flex justify-center pb-2">
@@ -283,16 +468,39 @@ export function WhatsappView() {
               ) : messages.length === 0 ? (
                 <p className="text-muted-foreground text-center text-sm">No messages yet.</p>
               ) : (
-                messages.map((m) => <MessageBubble key={m.id} message={m} />)
+                messages.map((m, i) => {
+                  const prev = i > 0 ? messages[i - 1]! : null;
+                  const newDay = isNewDay(prev?.timestamp ?? null, m.timestamp);
+                  const tail = newDay || prev?.direction !== m.direction;
+                  return (
+                    <div key={m.id}>
+                      {newDay && <DaySeparator label={dayLabel(m.timestamp)} />}
+                      <MessageBubble message={m} tail={tail} />
+                    </div>
+                  );
+                })
               )}
             </div>
+            {!active.replyEligible && (
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t bg-[#fff5c4] px-4 py-2 text-xs text-[#54656f]">
+                <span>
+                  The 24-hour reply window is closed. Send an approved template, or wait for the
+                  customer to message again.
+                </span>
+                {active.customerPhone && (
+                  <Button type="button" size="sm" onClick={() => setTemplateOpen(true)}>
+                    Send template
+                  </Button>
+                )}
+              </div>
+            )}
             <Composer
               key={active.id}
               disabled={!active.replyEligible}
               placeholder={
                 active.replyEligible
                   ? 'Type a message'
-                  : '24-hour reply window is closed. Wait for the customer to message again.'
+                  : '24-hour reply window is closed. Send a template to reopen the chat.'
               }
               onSend={async (text, clientRequestId) => {
                 try {
@@ -328,6 +536,35 @@ export function WhatsappView() {
           </>
         )}
       </section>
+
+      {active && active.customerPhone && (
+        <TemplateDialog
+          key={`tpl-${active.id}`}
+          open={templateOpen}
+          onOpenChange={setTemplateOpen}
+          target={{ kind: 'conversation', conversationId: active.id, label: displayNameOf(active) }}
+        />
+      )}
+      <TemplateDialog
+        key={`new-${deepPhone ?? ''}-${deepName ?? ''}`}
+        open={newChatOpen || (deepNeedsNewChat && !deepDismissed)}
+        onOpenChange={(v) => {
+          setNewChatOpen(v);
+          if (!v) setDeepDismissed(true);
+        }}
+        target={{
+          kind: 'new',
+          ...(deepPhone ? { phone: deepPhone } : {}),
+          ...(deepName ? { name: deepName } : {}),
+        }}
+        onSent={(conversation) => {
+          if (conversation) {
+            setPendingActive(conversation);
+            setPickedId(conversation.id);
+            setStatusFilter('OPEN');
+          }
+        }}
+      />
     </div>
   );
 }

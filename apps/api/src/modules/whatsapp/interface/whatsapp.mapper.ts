@@ -30,6 +30,7 @@ export function toWhatsappConversationDto(
     lastInboundAt: entity.lastInboundAt ? entity.lastInboundAt.toISOString() : null,
     replyEligible,
     replyWindowExpiresAt: replyWindowExpiresAt ? replyWindowExpiresAt.toISOString() : null,
+    status: entity.status,
     unreadCount,
     contactMatchStatus: match.contactMatchStatus,
     leadId: match.leadId,
@@ -52,6 +53,10 @@ export function toWhatsappMessageDto(entity: WhatsappMessage): WhatsappMessageDt
     clientRequestId: entity.clientRequestId,
     errorCode: entity.errorCode,
     errorMessage: entity.errorMessage,
+    mediaAvailable: entity.mediaMeta !== null,
+    mediaMimeType: entity.mediaMeta?.mimeType ?? null,
+    mediaFilename: entity.mediaMeta?.filename ?? null,
+    templateName: entity.templateName,
     timestamp: entity.timestamp.toISOString(),
     createdAt: entity.createdAt.toISOString(),
   };

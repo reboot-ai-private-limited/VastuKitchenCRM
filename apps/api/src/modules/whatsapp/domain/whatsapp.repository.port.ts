@@ -4,6 +4,7 @@ import type {
   WhatsappMessageMediaMeta,
 } from './conversation.entity.js';
 import type { WhatsappMessageType } from '@vastu/contracts';
+import type { WaAgentMedia, WaAgentTemplate } from '@/shared/whatsapp/waAgentClient.js';
 
 export interface FindOrCreateConversationInput {
   businessPhoneNumberId: string;
@@ -61,6 +62,15 @@ export interface WhatsappMessengerPort {
     body: string;
     idempotencyKey: string;
   }): Promise<{ wamid: string | null; messageId: string | null; deduplicated: boolean }>;
+  listTemplates(): Promise<WaAgentTemplate[]>;
+  sendTemplate(input: {
+    to: string;
+    templateId: string;
+    variables: Record<string, string>;
+    headerMediaLink?: string | undefined;
+    idempotencyKey: string;
+  }): Promise<{ wamid: string | null; messageId: string | null; deduplicated: boolean }>;
+  fetchMedia(mediaId: string): Promise<WaAgentMedia>;
   getMessage(id: string): Promise<{
     id: string | null;
     message_id: string;
@@ -74,6 +84,8 @@ export interface ReserveOutboundMessageInput {
   senderUserId: string;
   clientRequestId: string;
   text: string;
+  /** Set when the message is an approved template rather than free text. */
+  templateName?: string | undefined;
   timestamp: Date;
 }
 
@@ -95,7 +107,14 @@ export interface WhatsappRepositoryPort {
     search?: string | undefined;
     /** When defined, restricts results to conversations matching one of these customer addresses. */
     allowedCustomerAddresses?: string[] | undefined;
+    status?: 'OPEN' | 'RESOLVED' | 'ALL' | undefined;
   }): Promise<{ items: WhatsappConversation[]; total: number }>;
+  findConversationByAddress(input: {
+    businessPhoneNumberId: string;
+    customerAddress: string;
+  }): Promise<WhatsappConversation | null>;
+  setConversationStatus(conversationId: string, status: 'OPEN' | 'RESOLVED'): Promise<void>;
+  findMessageById(messageId: string): Promise<WhatsappMessage | null>;
   listMessages(input: {
     conversationId: string;
     page: number;
@@ -142,5 +161,10 @@ export interface WhatsappRepositoryPort {
     errorCode: string | null;
     errorMessage: string | null;
     timestamp: Date;
-  }): Promise<{ matched: boolean; updated: boolean }>;
+  }): Promise<{
+    matched: boolean;
+    updated: boolean;
+    conversationId?: string;
+    messageId?: string;
+  }>;
 }

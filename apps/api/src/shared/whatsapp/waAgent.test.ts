@@ -419,3 +419,147 @@ describe('WaAgentClient', () => {
     expect(serialized).not.toContain(secretCode);
   });
 });
+
+describe('WaAgentClient templates and media', () => {
+  const client = new WaAgentClient({
+    apiKey: 'wa_live_test_key',
+    phoneNumberId: '1381511211718233',
+    baseUrl: 'https://api.waagent.in/v1',
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('listTemplates normalises entries, tolerates odd ones and passes the status filter', async () => {
+    const spy = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      mockJsonResponse(200, {
+        data: [
+          {
+            id: 't1',
+            name: 'order_invoice',
+            language: 'en',
+            category: 'UTILITY',
+            status: 'APPROVED',
+            body_text: 'Hi {{1}}',
+            variables: [
+              { id: 'body.1', component: 'body', token: '1', kind: 'positional' },
+              'button.0.1',
+            ],
+            header_media: { format: 'document', has_stored_file: false },
+          },
+          { name: 'no id: skipped' },
+          { id: 't2' },
+        ],
+      }),
+    );
+    const list = await client.listTemplates({ status: 'APPROVED' });
+    expect(String(spy.mock.calls[0]![0])).toBe('https://api.waagent.in/v1/templates?status=APPROVED');
+    expect(list).toHaveLength(2);
+    expect(list[0]).toMatchObject({
+      id: 't1',
+      bodyText: 'Hi {{1}}',
+      headerMedia: { format: 'DOCUMENT', hasStoredFile: false },
+    });
+    expect(list[0]!.variables.map((v) => v.id)).toEqual(['body.1', 'button.0.1']);
+    expect(list[1]).toMatchObject({ id: 't2', name: 't2', headerMedia: null, variables: [] });
+  });
+
+  it('listTemplates fails as a service error when the provider refuses', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(mockJsonResponse(401, { error: {} }));
+    await expect(client.listTemplates()).rejects.toBeInstanceOf(WaAgentError);
+  });
+
+  it('sendTemplate puts header_media.link beside variables', async () => {
+    const spy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(mockJsonResponse(200, loadFixture('send-text-accepted.json')));
+    await client.sendTemplate({
+      to: '+919876543210',
+      template: { id: 't1' },
+      variables: { 'body.1': 'Anita' },
+      headerMediaLink: 'https://files.example.com/a.pdf',
+    });
+    const payload = JSON.parse(String(spy.mock.calls[0]![1]?.body)) as {
+      template: { header_media?: { link: string }; variables: unknown };
+    };
+    expect(payload.template.header_media).toEqual({ link: 'https://files.example.com/a.pdf' });
+    expect(payload.template.variables).toEqual({ 'body.1': 'Anita' });
+  });
+
+  it('maps 402 quota, 422 validation and Meta 131026 to confirmed (non-uncertain) errors', async () => {
+    vi.spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(mockJsonResponse(402, { error: { code: 'QUOTA_EXCEEDED' } }))
+      .mockResolvedValueOnce(
+        mockJsonResponse(422, { error: { code: 'MESSAGE_VARIABLES_INCOMPLETE', message: 'Missing body.2' } }),
+      )
+      .mockResolvedValueOnce(
+        mockJsonResponse(502, { error: { code: 'MESSAGE_SEND_FAILED', meta_code: 131026 } }),
+      );
+    const send = () =>
+      client.sendTemplate({ to: '+919876543210', template: { id: 't1' }, variables: {} });
+    await expect(send()).rejects.toMatchObject({
+      statusCode: 402,
+      waCode: 'QUOTA_EXCEEDED',
+      uncertain: false,
+    });
+    await expect(send()).rejects.toMatchObject({
+      statusCode: 422,
+      message: 'Missing body.2',
+      uncertain: false,
+    });
+    await expect(send()).rejects.toMatchObject({
+      message: 'This number is not on WhatsApp.',
+      metaCode: 131026,
+      uncertain: false,
+    });
+  });
+
+  it('fetchMedia follows the redirect without forwarding the API key', async () => {
+    const spy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(
+        new Response(null, { status: 302, headers: { location: 'https://cdn.example.com/f?sig=1' } }),
+      )
+      .mockResolvedValueOnce(
+        new Response('FILEBYTES', {
+          status: 200,
+          headers: { 'content-type': 'image/jpeg', 'content-length': '9' },
+        }),
+      );
+    const media = await client.fetchMedia('abc123');
+    expect(String(spy.mock.calls[0]![0])).toBe('https://api.waagent.in/v1/media/abc123');
+    expect(
+      (spy.mock.calls[0]![1]?.headers as Record<string, string>)['Authorization'],
+    ).toBe('Bearer wa_live_test_key');
+    expect(String(spy.mock.calls[1]![0])).toBe('https://cdn.example.com/f?sig=1');
+    expect(spy.mock.calls[1]![1]?.headers).toBeUndefined();
+    expect(media.contentType).toBe('image/jpeg');
+    expect(media.contentLength).toBe(9);
+    const chunks: Buffer[] = [];
+    for await (const c of media.stream) chunks.push(Buffer.from(c as Uint8Array));
+    expect(Buffer.concat(chunks).toString()).toBe('FILEBYTES');
+  });
+
+  it('fetchMedia maps 404/410/413/409 to distinct, non-retryable errors', async () => {
+    const cases: Array<[number, string, number]> = [
+      [404, 'MEDIA_NOT_FOUND', 404],
+      [410, 'MEDIA_GONE', 410],
+      [413, 'MEDIA_TOO_LARGE', 413],
+      [409, 'META_ACCESS_REVOKED', 503],
+    ];
+    for (const [httpStatus, waCode, statusCode] of cases) {
+      vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(new Response('{}', { status: httpStatus }));
+      await expect(client.fetchMedia('abc')).rejects.toMatchObject({
+        waCode,
+        statusCode,
+        uncertain: false,
+      });
+    }
+  });
+
+  it('fetchMedia reports a network failure as an uncertain service error', async () => {
+    vi.spyOn(globalThis, 'fetch').mockRejectedValueOnce(new Error('offline'));
+    await expect(client.fetchMedia('abc')).rejects.toMatchObject({ statusCode: 503, uncertain: true });
+  });
+});

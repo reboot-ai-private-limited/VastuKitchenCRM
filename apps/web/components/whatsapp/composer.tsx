@@ -66,7 +66,7 @@ export function Composer({
   };
 
   return (
-    <div className="bg-background border-t">
+    <div className="border-t bg-[#f0f2f5]">
       {error && (
         <p role="alert" className="text-destructive px-4 pt-2 text-xs">
           {error}
@@ -78,7 +78,7 @@ export function Composer({
         </p>
       )}
       <form
-        className="flex items-end gap-2 p-3 sm:px-5"
+        className="flex items-end gap-2 px-3 py-2.5 sm:px-4"
         onSubmit={(e) => {
           e.preventDefault();
           void submit();
@@ -100,12 +100,12 @@ export function Composer({
           disabled={disabled || sending}
           placeholder={placeholder}
           aria-label="Message"
-          className="bg-background field-sizing-content max-h-32 min-h-11 min-w-0 flex-1 resize-none rounded-lg border px-3 py-2 text-sm outline-none focus-visible:ring-2 disabled:cursor-not-allowed disabled:opacity-60"
+          className="field-sizing-content max-h-32 min-h-11 min-w-0 flex-1 resize-none rounded-3xl border-0 bg-white px-4 py-2.5 text-[15px] text-[#111b21] shadow-sm outline-none placeholder:text-[#667781] focus-visible:ring-2 focus-visible:ring-[#00a884]/40 disabled:cursor-not-allowed disabled:opacity-60"
         />
         <Button
           type="submit"
           size="icon"
-          className="size-11 shrink-0"
+          className="size-11 shrink-0 rounded-full bg-[#00a884] text-white hover:bg-[#008f6f]"
           aria-label="Send"
           disabled={disabled || sending || !text.trim()}
         >

@@ -3,9 +3,16 @@ import {
   listWhatsappConversationsQuerySchema,
   listWhatsappMessagesQuerySchema,
   markWhatsappReadBodySchema,
+  findWhatsappConversationByPhoneQuerySchema,
   markWhatsappReadResultSchema,
+  resolveWhatsappConversationBodySchema,
   sendWhatsappMessageBodySchema,
   sendWhatsappMessageResultSchema,
+  sendWhatsappTemplateBodySchema,
+  startWhatsappConversationBodySchema,
+  startWhatsappConversationResultSchema,
+  whatsappStreamTicketSchema,
+  whatsappTemplateListSchema,
   whatsappConversationIdParamsSchema,
   whatsappConversationPageSchema,
   whatsappMessagePageSchema,
@@ -85,12 +92,89 @@ openApiRegistry.registerPath({
   },
 });
 
+const idParams = { params: whatsappConversationIdParamsSchema };
+
+openApiRegistry.registerPath({
+  method: 'get',
+  path: '/api/whatsapp/templates',
+  tags: TAG,
+  security,
+  summary: 'Approved WhatsApp templates that staff may send from the inbox',
+  responses: { 200: okResponse('Templates', whatsappTemplateListSchema) },
+});
+
+openApiRegistry.registerPath({
+  method: 'post',
+  path: '/api/whatsapp/conversations',
+  tags: TAG,
+  security,
+  summary: 'Start a conversation with any number by sending an approved template',
+  request: { body: { content: { 'application/json': { schema: startWhatsappConversationBodySchema } } } },
+  responses: {
+    200: okResponse('Template recorded and sent', startWhatsappConversationResultSchema),
+    404: errorResponse('No lead with that number is assigned to you'),
+  },
+});
+
+openApiRegistry.registerPath({
+  method: 'post',
+  path: '/api/whatsapp/conversations/{id}/template-messages',
+  tags: TAG,
+  security,
+  summary: 'Send an approved template into a conversation, even after the 24-hour window',
+  request: {
+    ...idParams,
+    body: { content: { 'application/json': { schema: sendWhatsappTemplateBodySchema } } },
+  },
+  responses: { 200: okResponse('Template recorded and sent', sendWhatsappMessageResultSchema) },
+});
+
+openApiRegistry.registerPath({
+  method: 'post',
+  path: '/api/whatsapp/conversations/{id}/resolve',
+  tags: TAG,
+  security,
+  summary: 'Resolve or reopen a conversation',
+  request: {
+    ...idParams,
+    body: { content: { 'application/json': { schema: resolveWhatsappConversationBodySchema } } },
+  },
+  responses: { 200: okResponse('Status updated', whatsappStreamTicketSchema.partial()) },
+});
+
+openApiRegistry.registerPath({
+  method: 'get',
+  path: '/api/whatsapp/messages/{id}/media',
+  tags: TAG,
+  security,
+  summary: "Stream a customer's attachment (authorised like the conversation itself)",
+  request: { params: whatsappConversationIdParamsSchema },
+  responses: { 200: { description: 'The file' }, 404: errorResponse('Not found'), 410: errorResponse('Gone') },
+});
+
+openApiRegistry.registerPath({
+  method: 'post',
+  path: '/api/whatsapp/stream-ticket',
+  tags: TAG,
+  security,
+  summary: 'Single-use 30-second ticket for opening the live event stream',
+  responses: { 200: okResponse('Ticket', whatsappStreamTicketSchema) },
+});
+
 export interface WhatsappControllers {
   webhook: RequestHandler;
   listConversations: RequestHandler;
   listMessages: RequestHandler;
   markRead: RequestHandler;
   sendMessage: RequestHandler;
+  listTemplates: RequestHandler;
+  sendTemplate: RequestHandler;
+  startConversation: RequestHandler;
+  resolve: RequestHandler;
+  findByPhone: RequestHandler;
+  media: RequestHandler;
+  streamTicket: RequestHandler;
+  stream: RequestHandler;
   /** Optional runtime pilot gate: when true, restricts staff inbox routes to ADMIN only. */
   isPilotAdminOnly?: () => boolean;
 }
@@ -100,6 +184,8 @@ export function buildWhatsappRouter(c: WhatsappControllers): Router {
 
   // Signed by WA AGENT via HMAC-SHA256 (`X-WAAgent-Signature`); does not use staff JWTs.
   router.post('/webhook', c.webhook);
+  // Opened with a single-use ticket (EventSource cannot send headers), not a staff JWT.
+  router.get('/stream', c.stream);
 
   router.use(authenticate, requireSection('whatsapp', 'VIEW'));
   router.use((req, _res, next) => {
@@ -109,6 +195,38 @@ export function buildWhatsappRouter(c: WhatsappControllers): Router {
     next();
   });
 
+  router.get('/templates', c.listTemplates);
+  router.post('/stream-ticket', c.streamTicket);
+  router.get(
+    '/conversations/by-phone',
+    validate({ query: findWhatsappConversationByPhoneQuerySchema }),
+    c.findByPhone,
+  );
+  router.get('/messages/:id/media', validate({ params: whatsappConversationIdParamsSchema }), c.media);
+  router.post(
+    '/conversations',
+    requireSection('whatsapp', 'EDIT'),
+    validate({ body: startWhatsappConversationBodySchema }),
+    c.startConversation,
+  );
+  router.post(
+    '/conversations/:id/template-messages',
+    requireSection('whatsapp', 'EDIT'),
+    validate({
+      params: whatsappConversationIdParamsSchema,
+      body: sendWhatsappTemplateBodySchema,
+    }),
+    c.sendTemplate,
+  );
+  router.post(
+    '/conversations/:id/resolve',
+    requireSection('whatsapp', 'EDIT'),
+    validate({
+      params: whatsappConversationIdParamsSchema,
+      body: resolveWhatsappConversationBodySchema,
+    }),
+    c.resolve,
+  );
   router.get(
     '/conversations',
     validate({ query: listWhatsappConversationsQuerySchema }),

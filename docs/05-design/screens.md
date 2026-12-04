@@ -143,6 +143,9 @@ Generated from `GET /settings`: sections by `group` (Projects, Leads, Reminders,
 - **Weekly off** (`hr.weeklyOff`) gets a dedicated `WeeklyOffEditor` (weekday rows; "every" or 1st–5th chips; live preview and a month mini-calendar) that writes the string (`SUN; SAT:1,3`).
 - Time settings accept decimals (days); show "≈ 17 min" helper under very small values (used in demos).
 
+## 11b. WhatsApp (`/whatsapp`) — [ADR-0013](../adr/0013-whatsapp-wa-agent-inbox.md)
+Two panes (list | thread; one pane on a phone). **List:** search, Open / Resolved / All tabs, **New chat**, a Live / Reconnecting indicator, per-chat unread badge, ticks on the last outgoing message, an *Unmatched* badge for numbers with no lead (Admin only). **Thread:** customer images (tap to enlarge), voice notes, video and documents load in place; unavailable files say why; template messages are labelled; Resolve / Reopen and **Template** buttons in the header. **Composer:** Enter sends, a failed send keeps the draft, an unconfirmed one warns not to resend; after 24 hours it is replaced by a banner with **Send template**. **New chat** and **Template** share one dialog: pick an approved template, fill every field, preview, send. Lead and customer pages show **Open chat** / **Start chat** (`/whatsapp?conversation=` and `?phone=` deep links).
+
 ## 12. Customer shell
 Top bar (bell, name, log out) + bottom bar **Project · Documents · Complaints**; no sidebar. **Project:** the Client feed (read, comment, post, **approve**); **Documents:** the flat shared list + upload; **Complaints:** raise and see their own (with Reopen when resolved). Mobile-first; this is also what the customer sees on desktop.
 

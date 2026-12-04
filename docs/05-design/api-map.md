@@ -147,6 +147,27 @@ Types: `LEAD_ASSIGNED`, `LEAD_WON`, `PROPOSAL_SEEN`/`_UNSEEN`/`_NO_ACTION`, `LEA
 
 `ref.kind` → route: `LEAD → /leads/{id}` · `PROPOSAL → /proposals/{id}` · `PROJECT → /projects/{id}?post={postId}` (scroll to the post; `?file={fileId}` for documents) · `TODO → /projects/{projectId}?tab=todos&todo={id}` · `COMPLAINT → /complaints/{id}`.
 
+## 10b. WhatsApp inbox (`whatsapp` section; Admin all, Sales own leads)
+
+All under `/api/whatsapp`; VIEW unless marked EDIT. Hidden records are 404, not 403.
+
+| Action | Call | Notes |
+|---|---|---|
+| Webhook (WA AGENT → us) | `POST /webhook` | HMAC-signed, no JWT; echoes `challenge` on `webhook.test` |
+| List chats | `GET /conversations?status=OPEN\|RESOLVED\|ALL&search&page&pageSize` | per-user `unreadCount`, `replyEligible`, `status`, `contactMatchStatus` |
+| Find a chat by phone | `GET /conversations/by-phone?phone=` | `null` (not an error) when none or not yours |
+| History | `GET /conversations/{id}/messages?page&pageSize&before` | messages carry `mediaAvailable`, `templateName` |
+| Mark read | `POST /conversations/{id}/read` | per user |
+| Reply (text) | `POST /conversations/{id}/messages` — EDIT | `{ text, clientRequestId }`; 409 `SERVICE_WINDOW_CLOSED` after 24 h |
+| List templates | `GET /templates` | approved, non-authentication only |
+| Send template | `POST /conversations/{id}/template-messages` — EDIT | works after 24 h; `{ templateId, variables, headerMediaLink?, clientRequestId }` |
+| Start a chat | `POST /conversations` — EDIT | `{ phone, name?, …template }`; staff only for their own leads |
+| Resolve / reopen | `POST /conversations/{id}/resolve` — EDIT | `{ resolved }`; a customer message reopens |
+| Attachment | `GET /messages/{id}/media` | streams the file; 404/410/413/503 as in the provider contract |
+| Live stream | `POST /stream-ticket` then `GET /stream?ticket=` | SSE; events are ids only; 503 when `WHATSAPP_STREAM_ENABLED=false` |
+
+Outcomes of a send: `accepted`, `deduplicated`, `failed` (draft kept), `uncertain` (do not resend).
+
 ## 11. Settings (Admin)
 `GET /settings` → array of `{ key, group, label, description, type: boolean|number|text|longText, value, default, isDefault, min, max, updatedAt, updatedById }` · `PATCH /settings { values: { key: value } }` (all-or-nothing; `400` names the bad `values.<key>` in `data[].path`) · `DELETE /settings/{key}` (reset). Groups: Projects, Leads, Reminders, Proposals, Documents, HR, Company. **`hr.weeklyOff` is a text setting with its own grammar** (`SUN; SAT:1,3`); give it a dedicated editor (§screens 11) that produces the string and shows the server's hint on `400`.
 

@@ -18,6 +18,7 @@ export interface WhatsappConversation {
   lastMessageStatus: WhatsappDeliveryStatus | null;
   lastMessageAt: Date | null;
   lastInboundAt: Date | null;
+  status: 'OPEN' | 'RESOLVED';
   createdAt: Date;
   updatedAt: Date;
 }
@@ -46,6 +47,7 @@ export interface WhatsappMessage {
   errorMessage: string | null;
   replyToWamid: string | null;
   mediaMeta: WhatsappMessageMediaMeta | null;
+  templateName: string | null;
   timestamp: Date;
   createdAt: Date;
 }

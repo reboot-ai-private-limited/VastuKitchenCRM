@@ -18,6 +18,7 @@ import {
 import Link from 'next/link';
 import { useState, type ReactNode } from 'react';
 import { EmptyState } from '@/components/common/empty-state';
+import { OpenWhatsappChatButton } from '@/components/whatsapp/open-chat-button';
 import { ErrorState } from '@/components/common/error-state';
 import { NotFoundView } from '@/components/common/not-found-view';
 import { PageBody } from '@/components/common/page-header';
@@ -166,6 +167,7 @@ export function LeadDetail({ id }: { id: string }) {
                 <Phone /> Call
               </a>
             </Button>
+            <OpenWhatsappChatButton phone={l.phone} name={l.name} />
             <Button variant="outline" asChild>
               <a href={whatsappUrl(l.phone)} target="_blank" rel="noopener noreferrer">
                 <MessageCircle /> WhatsApp

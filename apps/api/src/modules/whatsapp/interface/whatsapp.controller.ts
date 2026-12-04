@@ -1,10 +1,14 @@
 import type { Request, RequestHandler } from 'express';
+import { isSafeInlineMediaType, safeMediaContentType } from '@vastu/contracts';
 import type {
   ListWhatsappConversationsQueryDto,
   ListWhatsappMessagesQueryDto,
   MarkWhatsappReadBodyDto,
   PaginatedDto,
+  ResolveWhatsappConversationBodyDto,
   SendWhatsappMessageBodyDto,
+  SendWhatsappTemplateBodyDto,
+  StartWhatsappConversationBodyDto,
   WhatsappConversationDto,
   WhatsappMessageDto,
 } from '@vastu/contracts';
@@ -14,6 +18,16 @@ import { sendSuccess } from '@/shared/http/response.util.js';
 import { logger } from '@/shared/logging/logger.js';
 import { verifyWaAgentWebhook } from '@/shared/whatsapp/waAgentWebhook.js';
 import type { WhatsappActor } from '../application/services/whatsappAccess.js';
+import type { GetWhatsappMediaUseCase } from '../application/usecases/whatsapp.media.usecase.js';
+import type {
+  FindWhatsappConversationByPhoneUseCase,
+  ResolveWhatsappConversationUseCase,
+} from '../application/usecases/whatsapp.ops.usecases.js';
+import type {
+  ListWhatsappTemplatesUseCase,
+  SendWhatsappTemplateUseCase,
+  StartWhatsappConversationUseCase,
+} from '../application/usecases/whatsapp.templates.usecases.js';
 import type {
   HandleWhatsappWebhookUseCase,
   ListWhatsappConversationsUseCase,
@@ -161,5 +175,89 @@ export function makeSendMessageController(useCase: SendWhatsappMessageUseCase): 
       clientRequestId: body.clientRequestId,
     });
     sendSuccess(req, res, toSendMessageResultDto(result), 'OK');
+  });
+}
+
+export function makeListTemplatesController(useCase: ListWhatsappTemplatesUseCase): RequestHandler {
+  return asyncHandler(async (req, res) => {
+    sendSuccess(req, res, await useCase.execute(), 'OK');
+  });
+}
+
+export function makeSendTemplateController(useCase: SendWhatsappTemplateUseCase): RequestHandler {
+  return asyncHandler(async (req, res) => {
+    const body = req.body as SendWhatsappTemplateBodyDto;
+    const result = await useCase.execute(actorOf(req), {
+      conversationId: String(req.params['id']),
+      templateId: body.templateId,
+      variables: body.variables,
+      headerMediaLink: body.headerMediaLink,
+      clientRequestId: body.clientRequestId,
+    });
+    sendSuccess(req, res, toSendMessageResultDto(result), 'OK');
+  });
+}
+
+export function makeStartConversationController(
+  useCase: StartWhatsappConversationUseCase,
+): RequestHandler {
+  return asyncHandler(async (req, res) => {
+    const body = req.body as StartWhatsappConversationBodyDto;
+    const { conversation, result } = await useCase.execute(actorOf(req), {
+      phone: body.phone,
+      name: body.name,
+      templateId: body.templateId,
+      variables: body.variables,
+      headerMediaLink: body.headerMediaLink,
+      clientRequestId: body.clientRequestId,
+    });
+    sendSuccess(
+      req,
+      res,
+      { ...toSendMessageResultDto(result), conversation: toWhatsappConversationDto(conversation) },
+      'OK',
+    );
+  });
+}
+
+export function makeResolveController(useCase: ResolveWhatsappConversationUseCase): RequestHandler {
+  return asyncHandler(async (req, res) => {
+    const body = req.body as ResolveWhatsappConversationBodyDto;
+    const result = await useCase.execute(actorOf(req), {
+      conversationId: String(req.params['id']),
+      resolved: body.resolved,
+    });
+    sendSuccess(req, res, result, 'OK');
+  });
+}
+
+export function makeFindByPhoneController(
+  useCase: FindWhatsappConversationByPhoneUseCase,
+): RequestHandler {
+  return asyncHandler(async (req, res) => {
+    const found = await useCase.execute(actorOf(req), { phone: String(req.query['phone'] ?? '') });
+    sendSuccess(req, res, found ? toWhatsappConversationDto(found) : null, 'OK');
+  });
+}
+
+export function makeMediaController(useCase: GetWhatsappMediaUseCase): RequestHandler {
+  return asyncHandler(async (req, res) => {
+    const media = await useCase.execute(actorOf(req), { messageId: String(req.params['id']) });
+    // The file is customer-controlled: only allowlisted raster/audio/video/PDF types are shown
+    // inline; SVG, HTML and anything unknown become an opaque download.
+    const inline = isSafeInlineMediaType(media.contentType);
+    res.status(200).set({
+      'Content-Type': safeMediaContentType(media.contentType),
+      'Content-Security-Policy': "sandbox; default-src 'none'",
+      ...(media.contentLength ? { 'Content-Length': String(media.contentLength) } : {}),
+      'Content-Disposition': `${inline ? 'inline' : 'attachment'}${
+        media.filename ? `; filename*=UTF-8''${encodeURIComponent(media.filename)}` : ''
+      }`,
+      'Cache-Control': 'private, max-age=300',
+      'X-Content-Type-Options': 'nosniff',
+    });
+    media.stream.on('error', () => res.destroy());
+    res.on('close', () => media.stream.destroy());
+    media.stream.pipe(res);
   });
 }

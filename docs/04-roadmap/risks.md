@@ -2,7 +2,8 @@
 
 | Risk | Impact | Mitigation |
 |---|---|---|
-| WhatsApp Cloud API needs Meta business verification + approved templates | Auto-send blocked | Use `wa.me` prefilled link for MVP ([ADR-0004](../adr/0004-whatsapp-wa-me.md)) |
+| WhatsApp outside the 24-hour window needs an approved template; WA AGENT plan quota can run out (`402`) | Staff cannot message a customer | Send an approved template to reopen the chat; watch quota; `wa.me` stays as a manual fallback ([ADR-0013](../adr/0013-whatsapp-wa-agent-inbox.md)) |
+| The live-update bus is per API process | Updates missed if the API is scaled to several instances | Run one instance, or add Redis pub/sub; the web falls back to polling automatically |
 | Call-log access is Android-only and needs permission | Call tracking gaps | Sideloaded APK so no Play restrictions; manual outcome entry as fallback |
 | Cron needs a persistent server | Reminders fail on Vercel | API hosted on our VPS (PM2/Docker), not Vercel |
 | Scope creep ("Basecamp-like" everything) | Miss deadline | Follow [mvp-scope](../01-scope/mvp-scope.md); cut order in [roadmap](roadmap.md) |

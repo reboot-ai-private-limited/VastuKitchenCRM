@@ -426,7 +426,9 @@ function EmployeeRow({
   return (
     <TableRow className={cn(!u.active && 'text-muted-foreground')}>
       <TableCell>
-        <span className="font-semibold">{u.name}</span>
+        <Link href={`/hr/employees/${u.id}`} className="font-semibold hover:underline">
+          {u.name}
+        </Link>
         {isMe && <span className="text-muted-foreground ml-1 text-xs">(you)</span>}
         <span className="tabular text-muted-foreground block text-xs">
           {formatPhone(u.phone)}

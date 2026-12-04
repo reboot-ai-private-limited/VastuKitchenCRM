@@ -1,0 +1,235 @@
+'use client';
+
+import Link from 'next/link';
+import { useRouter, useSearchParams } from 'next/navigation';
+import { useState, type ReactNode } from 'react';
+import { ErrorState } from '@/components/common/error-state';
+import { PageBody, PageHeader } from '@/components/common/page-header';
+import { Button } from '@/components/ui/button';
+import { Skeleton } from '@/components/ui/skeleton';
+import { useMyPermissions } from '@/lib/api/access';
+import { useDepartments } from '@/lib/api/hr-departments';
+import { usePersonLifecycle } from '@/lib/api/hr-lifecycle';
+import { useDocuments, useDraftUser } from '@/lib/api/hr-onboarding';
+import { useStaffOptions } from '@/lib/api/hr';
+import { useEmployeeProfile } from '@/lib/api/hr-settings';
+import { useAuth } from '@/lib/auth';
+import { formatDate, formatDay } from '@/lib/format';
+import { ROLE_LABEL } from '@/lib/hr';
+import { cn } from '@/lib/utils';
+import { EmployeeHrProfileSheet } from '../employee-hr-profile-sheet';
+import { EmployeeSalarySheet } from '../salary/employee-salary-sheet';
+import { EmployeeRulesSheet } from '../rules/employee-rules';
+import { LifecycleSheet } from '../lifecycle/lifecycle';
+import { Panel, Pill } from '../ui/primitives';
+
+const TABS = [
+  { id: 'overview', label: 'Overview' },
+  { id: 'personal', label: 'Personal' },
+  { id: 'job', label: 'Job & policies' },
+  { id: 'salary', label: 'Salary & bank' },
+  { id: 'documents', label: 'Documents' },
+  { id: 'history', label: 'History' },
+] as const;
+type TabId = (typeof TABS)[number]['id'];
+
+const orDash = (v: string | number | null | undefined) => (v === null || v === undefined || v === '' ? '—' : String(v));
+
+function Grid({ rows }: { rows: Array<[string, ReactNode]> }) {
+  return (
+    <dl className="grid gap-x-4 gap-y-3.5 sm:grid-cols-2">
+      {rows.map(([k, v]) => (
+        <div key={k}>
+          <dt className="mb-1 text-xs font-semibold">{k}</dt>
+          <dd className="bg-muted/40 min-h-[37px] rounded-[7px] border px-2.5 py-2 text-sm">{v}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+/** `/hr/employees/<id>`: one person, by tab. Edits open the same sheets as the Employees list. */
+export function EmployeeProfilePage({ userId }: { userId: string }) {
+  const router = useRouter();
+  const search = useSearchParams();
+  const { user: me } = useAuth();
+  const perms = useMyPermissions();
+  const user = useDraftUser(userId);
+  const profile = useEmployeeProfile(userId);
+  const life = usePersonLifecycle(userId);
+  const docs = useDocuments(userId);
+  const departments = useDepartments();
+  const staff = useStaffOptions();
+  const [sheet, setSheet] = useState<'profile' | 'salary' | 'rules' | 'employment' | null>(null);
+  const tabParam = search.get('tab');
+  const tab: TabId = TABS.some((t) => t.id === tabParam) ? (tabParam as TabId) : 'overview';
+  const canEdit = me?.role === 'ADMIN' || perms.data?.employees.level === 'EDIT';
+  const canSalary = me?.role === 'ADMIN' || (perms.data?.salary.level !== 'NONE' && perms.data?.salary.scope === 'ALL');
+  const canEditSalary = me?.role === 'ADMIN' || perms.data?.salary.level === 'EDIT';
+
+  if (user.isPending || profile.isPending) return <Skeleton className="h-64 w-full rounded-xl" />;
+  if (user.isError) return <ErrorState error={user.error} onRetry={() => user.refetch()} />;
+  if (profile.isError) return <ErrorState error={profile.error} onRetry={() => profile.refetch()} />;
+  const u = user.data;
+  const p = profile.data;
+  const dept = departments.data?.find((d) => d.id === p.departmentId)?.name;
+  const go = (t: TabId) => router.replace(`/hr/employees/${userId}?tab=${t}`, { scroll: false });
+  const edit = (which: NonNullable<typeof sheet>, label: string) =>
+    canEdit && (
+      <Button variant="outline" size="sm" onClick={() => setSheet(which)}>
+        {label}
+      </Button>
+    );
+
+  return (
+    <PageBody>
+      <div>
+        <p className="text-muted-foreground mb-3 text-xs">
+          <Link href="/hr/employees" className="text-primary">
+            Employees
+          </Link>{' '}
+          › {u.name}
+        </p>
+        <PageHeader
+          title={u.name}
+          description={[p.employeeCode, u.designation, dept].filter(Boolean).join(' · ') || ROLE_LABEL[u.role]}
+          actions={<Pill>{p.status === 'ACTIVE' ? 'Active' : p.status === 'NOTICE' ? 'On notice' : 'Exited'}</Pill>}
+        />
+      </div>
+      <nav aria-label="Employee" className="flex flex-wrap gap-1.5">
+        {TABS.filter((t) => t.id !== 'salary' || canSalary).map((t) => (
+          <button
+            key={t.id}
+            type="button"
+            onClick={() => go(t.id)}
+            aria-current={t.id === tab ? 'page' : undefined}
+            className={cn(
+              'rounded-md border px-3 py-1.5 text-sm transition-colors',
+              t.id === tab ? 'border-[#c6e3d8] bg-accent text-accent-foreground font-medium' : 'text-muted-foreground hover:bg-accent/50 bg-card',
+            )}
+          >
+            {t.label}
+          </button>
+        ))}
+      </nav>
+
+      <Panel className="space-y-4 p-[18px]">
+        {tab === 'overview' && (
+          <Grid
+            rows={[
+              ['Department', orDash(dept)],
+              ['Designation', orDash(u.designation)],
+              ['Works as', ROLE_LABEL[u.role]],
+              ['Employment type', orDash(p.employmentType)],
+              ['Joining date', p.joiningDate ? formatDay(p.joiningDate) : '—'],
+              ['Confirmed on', p.confirmedOn ? formatDay(p.confirmedOn) : '—'],
+              ['Work state', orDash(p.workState)],
+              ['Mobile', orDash(u.phone)],
+            ]}
+          />
+        )}
+        {tab === 'personal' && (
+          <>
+            <Grid
+              rows={[
+                ['Full name', u.name],
+                ['Mobile', orDash(u.phone)],
+                ['Alternate mobile', orDash(p.alternateMobile)],
+                ['Date of birth', p.dateOfBirth ? formatDay(p.dateOfBirth) : '—'],
+                ['Emergency contact', orDash(p.emergencyName)],
+                ['Emergency mobile', orDash(p.emergencyMobile)],
+                ['Present address', orDash(p.presentAddress)],
+                ['Permanent address', orDash(p.permanentAddress)],
+                ['Qualification', orDash(p.qualification)],
+                ['Previous employer', orDash(p.previousEmployer)],
+              ]}
+            />
+            {edit('profile', 'Edit details')}
+          </>
+        )}
+        {tab === 'job' && (
+          <>
+            <Grid
+              rows={[
+                ['Department', orDash(dept)],
+                ['Designation', orDash(u.designation)],
+                ['Reports to', orDash(staff.data?.items.find((x) => x.id === p.reportingManagerId)?.name)],
+                ['Employee code', orDash(p.employeeCode)],
+                ['Probation ends', p.probationEndsOn ? formatDay(p.probationEndsOn) : '—'],
+                ['Contract ends', p.contractEndsOn ? formatDay(p.contractEndsOn) : '—'],
+              ]}
+            />
+            <div className="flex flex-wrap gap-2">
+              {edit('profile', 'Edit job details')}
+              {edit('rules', 'Rules for them')}
+              {edit('employment', 'Probation & exit')}
+            </div>
+          </>
+        )}
+        {tab === 'salary' && canSalary && (
+          <>
+            <Grid
+              rows={[
+                ['Bank account name', orDash(p.bankAccountName)],
+                ['IFSC', orDash(p.bankIfsc)],
+                ['PAN', p.pan ? 'On file' : '—'],
+                ['UAN', p.uan ? 'On file' : '—'],
+                ['ESI number', p.esiNumber ? 'On file' : '—'],
+                ['PF member earlier', orDash(p.pfMember)],
+              ]}
+            />
+            <Button variant="outline" size="sm" onClick={() => setSheet('salary')}>
+              Open salary
+            </Button>
+          </>
+        )}
+        {tab === 'documents' &&
+          (docs.isPending ? (
+            <Skeleton className="h-24 w-full" />
+          ) : (docs.data ?? []).length === 0 ? (
+            <p className="text-muted-foreground text-sm">No documents uploaded yet.</p>
+          ) : (
+            <ul className="divide-y text-sm">
+              {docs.data!.map((d) => (
+                <li key={d.key} className="flex items-center gap-3 py-2.5">
+                  <span className="flex-1 font-medium">{d.customName ?? d.typeName}</span>
+                  {d.number && <span className="text-muted-foreground">{d.number}</span>}
+                  <span className="flex gap-2">
+                    {d.files.map((f) => (
+                      <a key={f.id} href={f.url} target="_blank" rel="noreferrer" className="text-primary text-xs">
+                        {f.label}
+                      </a>
+                    ))}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          ))}
+        {tab === 'history' &&
+          (life.isPending ? (
+            <Skeleton className="h-24 w-full" />
+          ) : (life.data?.events ?? []).length === 0 ? (
+            <p className="text-muted-foreground text-sm">Nothing recorded yet.</p>
+          ) : (
+            <ul className="divide-y text-sm">
+              {life.data!.events.map((e, i) => (
+                <li key={i} className="flex flex-wrap items-center gap-x-3 py-2.5">
+                  <span className="tabular text-muted-foreground w-28">{formatDay(e.date)}</span>
+                  <span className="font-medium">{e.type.replaceAll('_', ' ').toLowerCase()}</span>
+                  {e.note && <span className="text-muted-foreground">{e.note}</span>}
+                  <span className="text-muted-foreground ml-auto text-xs">{e.byName ? `by ${e.byName} · ` : ''}{formatDate(e.at)}</span>
+                </li>
+              ))}
+            </ul>
+          ))}
+      </Panel>
+
+      {sheet === 'profile' && <EmployeeHrProfileSheet key="p" user={u} onClose={() => setSheet(null)} />}
+      {sheet === 'salary' && <EmployeeSalarySheet key="s" user={u} canEdit={canEditSalary} onClose={() => setSheet(null)} />}
+      {sheet === 'rules' && <EmployeeRulesSheet key="r" person={{ userId: u.id, name: u.name }} onClose={() => setSheet(null)} />}
+      {sheet === 'employment' && (
+        <LifecycleSheet key="e" person={{ userId: u.id, name: u.name }} canEdit={canEdit} canSettle={canEditSalary} onClose={() => setSheet(null)} />
+      )}
+    </PageBody>
+  );
+}

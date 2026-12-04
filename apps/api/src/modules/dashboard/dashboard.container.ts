@@ -58,5 +58,10 @@ export function buildDashboardContainer(deps: DashboardDeps): DashboardContainer
     createBusinessClock(env.BUSINESS_TIMEZONE),
   );
 
-  return { contract: {}, buildRouter: () => buildDashboardRouter(makeGetDashboard(get)) };
+  return {
+    contract: {
+      getOverview: (actor, query) => get.execute(actor, query),
+    },
+    buildRouter: () => buildDashboardRouter(makeGetDashboard(get)),
+  };
 }

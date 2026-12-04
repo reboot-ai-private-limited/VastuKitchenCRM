@@ -1,5 +1,18 @@
-import type { LeadStatus, RoleName } from '@vastu/contracts';
+import type {
+  AssignLeadBodyDto,
+  CallDto,
+  ChangeLeadStatusBodyDto,
+  CreateLeadBodyDto,
+  LeadActivityDto,
+  LeadDto,
+  LeadStatus,
+  ListLeadsQueryDto,
+  RecordCallBodyDto,
+  RoleName,
+  UpdateLeadBodyDto,
+} from '@vastu/contracts';
 import type { CustomerLead } from './application/usecases/customerLeads.usecase.js';
+import type { OperationOptions } from '@/shared/idempotency/operationIdempotency.js';
 
 export type { CustomerLead } from './application/usecases/customerLeads.usecase.js';
 
@@ -139,4 +152,42 @@ export interface LeadsPublicContract {
   findContactsByPhones(phones: string[]): Promise<LeadContactRecord[]>;
   /** Normalized phones (`phone` and `altPhone`) of leads assigned to `userId`. */
   findAssignedContactPhones(userId: string): Promise<string[]>;
+  /** Ids of up to 500 leads visible to `actor` under live lead scope rules. */
+  listAccessibleIds(actor: LeadActor): Promise<string[]>;
+
+  searchLeads(
+    actor: LeadActor,
+    query: ListLeadsQueryDto,
+  ): Promise<{ items: LeadDto[]; total: number }>;
+  getLead(actor: LeadActor, leadId: string): Promise<LeadDto>;
+  createLead(
+    actor: LeadActor,
+    body: CreateLeadBodyDto,
+    opts?: OperationOptions,
+  ): Promise<LeadDto>;
+  updateLead(
+    actor: LeadActor,
+    leadId: string,
+    body: UpdateLeadBodyDto,
+    opts?: OperationOptions,
+  ): Promise<LeadDto>;
+  assignLead(
+    actor: LeadActor,
+    leadId: string,
+    body: AssignLeadBodyDto,
+    opts?: OperationOptions,
+  ): Promise<LeadDto>;
+  changeLeadStatus(
+    actor: LeadActor,
+    leadId: string,
+    body: ChangeLeadStatusBodyDto,
+    opts?: OperationOptions,
+  ): Promise<LeadDto>;
+  recordCall(
+    actor: LeadActor,
+    leadId: string,
+    body: RecordCallBodyDto,
+    opts?: OperationOptions,
+  ): Promise<CallDto>;
+  getLeadTimeline(actor: LeadActor, leadId: string): Promise<LeadActivityDto[]>;
 }

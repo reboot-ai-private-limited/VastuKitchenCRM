@@ -3,6 +3,8 @@ import { env } from '@/config/env.js';
 import type { IdentityPublicContract } from '@/modules/identity/identity.public.js';
 import type { SettingsPublicContract } from '@/modules/settings/settings.public.js';
 import type { EventBus } from '@/shared/events/appEvents.js';
+import { withOperationIdempotency } from '@/shared/idempotency/operationIdempotency.js';
+import { buildLeadRagDoc } from '@/shared/rag/ragDocuments.js';
 import type { StoragePort } from '@/shared/storage/storage.port.js';
 import { LeadAccess } from './application/services/leadAccess.js';
 import { LeadViewBuilder } from './application/services/leadViews.js';
@@ -79,6 +81,7 @@ import {
   makeTimelineController,
   makeUpdateLeadController,
 } from './interface/leads.controller.js';
+import { toActivityDto, toCallDto, toLeadDto } from './interface/lead.mapper.js';
 import { buildLeadsRouter } from './interface/leads.route.js';
 import { createBusinessClock } from '@/shared/time/businessClock.js';
 import type { LeadsPublicContract } from './leads.public.js';
@@ -104,13 +107,79 @@ export function buildLeadsContainer({
   storage,
 }: LeadsDeps): LeadsContainer {
   // 1. Adapters
-  const leads = new MongoLeadRepository();
-  const calls = new MongoCallRepository();
-  const visits = new MongoVisitRepository();
+  const rawLeads = new MongoLeadRepository();
+  const rawCalls = new MongoCallRepository();
+  const rawVisits = new MongoVisitRepository();
   const designs = new MongoLeadDesignRepository();
   const activities = new MongoLeadActivityRepository();
   const directory = new IdentityUserDirectory(identity);
   const leadEvents = new AppEventsLeadEvents(events);
+
+  const emitLeadRagById = async (leadId: string) => {
+    const lead = await rawLeads.findById(leadId);
+    if (!lead) return;
+    const [callRows, visitRows] = await Promise.all([
+      rawCalls.listByLead(leadId),
+      rawVisits.listByLead(leadId),
+    ]);
+    events.emit(
+      'rag.documentChanged',
+      buildLeadRagDoc({
+        id: lead.id,
+        name: lead.name,
+        phone: lead.phone,
+        altPhone: lead.altPhone,
+        city: lead.city,
+        status: lead.status,
+        source: lead.source,
+        productsOfInterest: lead.productsOfInterest,
+        notes: lead.notes,
+        nextAction: lead.nextAction,
+        lostReason: lead.lostReason,
+        callNotes: callRows.map((c) => c.note ?? '').filter(Boolean),
+        visitNotes: visitRows.map((v) => v.note ?? '').filter(Boolean),
+      }),
+    );
+  };
+
+  const leads: typeof rawLeads = {
+    findById: (id) => rawLeads.findById(id),
+    findByPhone: (phone) => rawLeads.findByPhone(phone),
+    findByPhones: (phones) => rawLeads.findByPhones(phones),
+    create: async (input) => {
+      const created = await rawLeads.create(input);
+      void emitLeadRagById(created.id);
+      return created;
+    },
+    update: async (id, patch) => {
+      const updated = await rawLeads.update(id, patch);
+      if (updated) void emitLeadRagById(updated.id);
+      return updated;
+    },
+    findByIds: (ids) => rawLeads.findByIds(ids),
+    findByCustomerId: (customerId) => rawLeads.findByCustomerId(customerId),
+    findStuck: (q) => rawLeads.findStuck(q),
+    list: (f) => rawLeads.list(f),
+  };
+
+  const calls: typeof rawCalls = {
+    record: async (input) => {
+      const res = await rawCalls.record(input);
+      if (res.created) void emitLeadRagById(input.leadId);
+      return res;
+    },
+    listByLead: (leadId) => rawCalls.listByLead(leadId),
+    statsByUser: (from, to) => rawCalls.statsByUser(from, to),
+  };
+
+  const visits: typeof rawVisits = {
+    create: async (input) => {
+      const created = await rawVisits.create(input);
+      void emitLeadRagById(input.leadId);
+      return created;
+    },
+    listByLead: (leadId) => rawVisits.listByLead(leadId),
+  };
 
   // 2. Shared services and use cases, depending only on ports
   const clock = createBusinessClock(env.BUSINESS_TIMEZONE);
@@ -225,6 +294,47 @@ export function buildLeadsContainer({
         }
         return [...phones];
       },
+      listAccessibleIds: async (actor) => {
+        const ids: string[] = [];
+        const pageSize = 200;
+        for (let page = 1; ; page++) {
+          const res = await listLeads.execute(actor, { page, pageSize });
+          for (const l of res.items) ids.push(l.lead.id);
+          if (res.items.length === 0 || page * pageSize >= res.total) break;
+        }
+        return ids;
+      },
+      searchLeads: async (actor, query) => {
+        const res = await listLeads.execute(actor, query);
+        return { items: res.items.map(toLeadDto), total: res.total };
+      },
+      getLead: async (actor, leadId) => toLeadDto(await getLead.execute(actor, leadId)),
+      createLead: (actor, body, opts) =>
+        withOperationIdempotency('leads.createLead', actor.id, opts?.idempotencyKey, async () => {
+          const created = await createLead.execute(actor, body);
+          return toLeadDto(await getLead.execute(actor, created.id));
+        }),
+      updateLead: (actor, leadId, body, opts) =>
+        withOperationIdempotency('leads.updateLead', actor.id, opts?.idempotencyKey, async () =>
+          toLeadDto(await updateLead.execute(actor, leadId, body)),
+        ),
+      assignLead: (actor, leadId, body, opts) =>
+        withOperationIdempotency('leads.assignLead', actor.id, opts?.idempotencyKey, async () =>
+          toLeadDto(await assignLead.execute(actor, leadId, body)),
+        ),
+      changeLeadStatus: (actor, leadId, body, opts) =>
+        withOperationIdempotency(
+          'leads.changeLeadStatus',
+          actor.id,
+          opts?.idempotencyKey,
+          async () => toLeadDto(await changeStatus.execute(actor, leadId, body)),
+        ),
+      recordCall: (actor, leadId, body, opts) =>
+        withOperationIdempotency('leads.recordCall', actor.id, opts?.idempotencyKey, async () =>
+          toCallDto(await recordCall.execute(actor, leadId, body)),
+        ),
+      getLeadTimeline: async (actor, leadId) =>
+        (await timeline.execute(actor, leadId)).map(toActivityDto),
     },
     buildRouter: () =>
       buildLeadsRouter({

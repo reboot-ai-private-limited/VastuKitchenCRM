@@ -23,7 +23,8 @@
     "migrate:strip-brochure-pricing": "tsx src/scripts/migrate-strip-brochure-pricing.ts",
     "check:storage": "tsx src/scripts/check-storage.ts",
     "check:whatsapp": "tsx src/scripts/check-whatsapp.ts",
-    "probe:whatsapp": "tsx src/scripts/probe-whatsapp-roundtrip.ts"
+    "probe:whatsapp": "tsx src/scripts/probe-whatsapp-roundtrip.ts",
+    "ai:reindex": "tsx src/scripts/ai-reindex.ts"
   },
   "dependencies": {
     "@asteasolutions/zod-to-openapi": "^7.3.4",

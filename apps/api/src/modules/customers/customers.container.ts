@@ -2,6 +2,7 @@ import type { Router } from 'express';
 import type { IdentityPublicContract } from '@/modules/identity/identity.public.js';
 import type { LeadsPublicContract } from '@/modules/leads/leads.public.js';
 import type { ProjectsPublicContract } from '@/modules/projects/projects.public.js';
+import { withOperationIdempotency } from '@/shared/idempotency/operationIdempotency.js';
 import { CustomerViewBuilder } from './application/services/customerViews.js';
 import {
   AddCustomerUseCase,
@@ -16,9 +17,12 @@ import {
   ProjectsGateway,
 } from './infrastructure/gateways.adapter.js';
 import * as c from './interface/customers.controller.js';
+import { toCustomerDto } from './interface/customers.mapper.js';
 import { buildCustomersRouter } from './interface/customers.route.js';
+import type { CustomersPublicContract } from './customers.public.js';
 
 export interface CustomersContainer {
+  contract: CustomersPublicContract;
   /** Mounted at `/api/customers`. */
   buildRouter: () => Router;
 }
@@ -40,14 +44,33 @@ export function buildCustomersContainer(deps: CustomersDeps): CustomersContainer
   const identity = new IdentityGateway(deps.identity);
   const views = new CustomerViewBuilder(projects, identity);
 
+  const listUc = new ListCustomersUseCase(leads, views);
+  const getUc = new GetCustomerUseCase(leads, views);
+  const addUc = new AddCustomerUseCase(leads, identity, views);
+  const startAgainUc = new StartNewProjectForCustomerUseCase(leads, views);
+
   return {
+    contract: {
+      listCustomers: async (actor, query) => {
+        const res = await listUc.execute(actor, query);
+        return { items: res.items.map(toCustomerDto), total: res.total };
+      },
+      getCustomer: async (actor, customerId) =>
+        toCustomerDto(await getUc.execute(actor, customerId)),
+      addCustomer: (actor, body, opts) =>
+        withOperationIdempotency('customers.addCustomer', actor.id, opts?.idempotencyKey, async () =>
+          toCustomerDto(await addUc.execute(actor, body)),
+        ),
+      startNewProject: async (actor, customerId) =>
+        toCustomerDto(await startAgainUc.execute(actor, customerId)),
+    },
     buildRouter: () =>
       buildCustomersRouter({
-        list: c.makeList(new ListCustomersUseCase(leads, views)),
-        get: c.makeGet(new GetCustomerUseCase(leads, views)),
-        add: c.makeAdd(new AddCustomerUseCase(leads, identity, views)),
+        list: c.makeList(listUc),
+        get: c.makeGet(getUc),
+        add: c.makeAdd(addUc),
         importCustomers: c.makeImport(new ImportCustomersUseCase(leads, identity)),
-        startNewProject: c.makeStartNewProject(new StartNewProjectForCustomerUseCase(leads, views)),
+        startNewProject: c.makeStartNewProject(startAgainUc),
       }),
   };
 }

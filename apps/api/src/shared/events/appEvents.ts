@@ -78,6 +78,39 @@ export interface LeadEstimatorsAssignedEvent {
   byUserId: string;
 }
 
+export interface RagDocumentChangedEvent {
+  sourceType:
+    | 'LEAD'
+    | 'PROPOSAL'
+    | 'PROJECT_POST'
+    | 'DOC_ACTIVITY'
+    | 'TODO'
+    | 'COMPLAINT'
+    | 'WHATSAPP';
+  entityId: string;
+  conversationId?: string | null;
+  subId?: string | null;
+  projectId?: string | null;
+  leadId?: string | null;
+  visibility: 'CLIENT' | 'TEAM' | 'STAFF_SCOPED' | 'ADMIN_ONLY';
+  containsMoney?: boolean;
+  title: string;
+  header: string;
+  body: string;
+}
+
+export interface RagDocumentDeletedEvent {
+  sourceType: RagDocumentChangedEvent['sourceType'];
+  entityId: string;
+}
+
+export interface WhatsappInboundTextReceivedEvent {
+  conversationId: string;
+  messageId: string;
+  customerPhone: string | null;
+  text: string;
+}
+
 export interface AppEventMap {
   'lead.created': LeadCreatedEvent;
   'lead.won': LeadWonEvent;
@@ -87,6 +120,9 @@ export interface AppEventMap {
   'lead.estimateDone': LeadEstimateDoneEvent;
   'lead.estimatorsAssigned': LeadEstimatorsAssignedEvent;
   'proposal.seen': ProposalSeenEvent;
+  'rag.documentChanged': RagDocumentChangedEvent;
+  'rag.documentDeleted': RagDocumentDeletedEvent;
+  'whatsapp.inboundTextReceived': WhatsappInboundTextReceivedEvent;
 }
 
 export interface EventBus {

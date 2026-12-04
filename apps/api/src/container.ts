@@ -16,6 +16,8 @@ import { buildAccessContainer } from '@/modules/access/access.container.js';
 import { buildOperationsContainer } from '@/modules/operations/operations.container.js';
 import { buildRemindersContainer } from '@/modules/reminders/reminders.container.js';
 import { buildWhatsappContainer } from '@/modules/whatsapp/whatsapp.container.js';
+import { buildAssistantContainer } from '@/modules/assistant/assistant.container.js';
+import { MongoKnowledgeBackfillSource } from './knowledgeBackfill.js';
 import { ComplaintModel } from '@/modules/complaints/infrastructure/complaint.schemas.js';
 import { DocFileModel } from '@/modules/docs/infrastructure/doc.schemas.js';
 import { LeadDesignModel } from '@/modules/leads/infrastructure/leadDesign.schema.js';
@@ -50,6 +52,7 @@ export interface AppContainers {
   access: ReturnType<typeof buildAccessContainer>;
   reminders: ReturnType<typeof buildRemindersContainer>;
   whatsapp: ReturnType<typeof buildWhatsappContainer>;
+  assistant: ReturnType<typeof buildAssistantContainer>;
   uploadRelay: UploadRelayDeps;
   /** In-process bus; modules above subscribe to what modules below announce. */
   events: EventBus;
@@ -82,12 +85,14 @@ export function buildContainers(): AppContainers {
     notifications: notifications.contract,
     settings: settings.contract,
     storage,
+    events,
   });
   const todos = buildTodosContainer({
     projects: projects.contract,
     identity: identity.contract,
     notifications: notifications.contract,
     storage,
+    events,
   });
   const docs = buildDocsContainer({
     projects: projects.contract,
@@ -95,12 +100,14 @@ export function buildContainers(): AppContainers {
     notifications: notifications.contract,
     settings: settings.contract,
     storage,
+    events,
   });
   const complaints = buildComplaintsContainer({
     projects: projects.contract,
     identity: identity.contract,
     notifications: notifications.contract,
     storage,
+    events,
   });
   const customers = buildCustomersContainer({
     leads: leads.contract,
@@ -194,26 +201,47 @@ export function buildContainers(): AppContainers {
     },
   };
 
-  return {
-    health: buildHealthContainer(),
-    settings,
-    identity,
-    notifications,
-    leads,
-    proposals,
-    projects,
-    todos,
-    docs,
-    complaints,
-    customers,
-    hr,
-    stocks,
-    dashboard,
-    operations,
-    access: buildAccessContainer({ identity: identity.contract }),
-    reminders,
-    whatsapp: buildWhatsappContainer({ leads: leads.contract }),
-    uploadRelay,
-    events,
-  };
+    const access = buildAccessContainer({ identity: identity.contract });
+    const whatsapp = buildWhatsappContainer({ leads: leads.contract, events });
+    return {
+      health: buildHealthContainer(),
+      settings,
+      identity,
+      notifications,
+      leads,
+      proposals,
+      projects,
+      todos,
+      docs,
+      complaints,
+      customers,
+      hr,
+      stocks,
+      dashboard,
+      operations,
+      access,
+      reminders,
+      whatsapp,
+      assistant: buildAssistantContainer({
+        settings: settings.contract,
+        identity: identity.contract,
+        access: access.contract,
+        projects: projects.contract,
+        operations: operations.contract,
+        todos: todos.contract,
+        docs: docs.contract,
+        complaints: complaints.contract,
+        hr: hr.contract,
+        stocks: stocks.contract,
+        reminders: reminders.contract,
+        leads: leads.contract,
+        customers: customers.contract,
+        proposals: proposals.contract,
+        whatsapp: whatsapp.contract,
+        dashboard: dashboard.contract,
+        backfillSource: new MongoKnowledgeBackfillSource(),
+      }),
+      uploadRelay,
+      events,
+    };
 }

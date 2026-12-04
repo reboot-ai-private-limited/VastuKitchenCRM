@@ -41,7 +41,8 @@ const MODULE_TIERS = [
   ['proposals'], //                       Tier 4 — reads leads
   ['projects'], //                        Tier 5 — projects, feed, timeline
   ['todos', 'docs', 'complaints', 'customers', 'operations', 'whatsapp'], // Tier 6 — project modules, customers, ops, whatsapp inbox
-  ['reminders', 'dashboard'], //          Tier 7 — cron rules; read-only aggregates; top of the graph
+  ['reminders', 'dashboard'], //          Tier 7 — cron rules; read-only aggregates
+  ['assistant'], //                       Tier 8 — AI CRM agent; top of the graph
 ];
 
 const layeringRules = MODULE_TIERS.map((tier, index) => {

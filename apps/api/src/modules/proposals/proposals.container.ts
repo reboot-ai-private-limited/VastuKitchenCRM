@@ -5,6 +5,8 @@ import type { IdentityPublicContract } from '@/modules/identity/identity.public.
 import type { LeadsPublicContract } from '@/modules/leads/leads.public.js';
 import type { SettingsPublicContract } from '@/modules/settings/settings.public.js';
 import type { EventBus } from '@/shared/events/appEvents.js';
+import { withOperationIdempotency } from '@/shared/idempotency/operationIdempotency.js';
+import { buildProposalRagDoc } from '@/shared/rag/ragDocuments.js';
 import {
   ProposalAccess,
   ProposalLinks,
@@ -64,6 +66,7 @@ import {
   makeSendWhatsappController,
   makeUpdateController,
 } from './interface/proposals.controller.js';
+import { toProposalDto } from './interface/proposal.mapper.js';
 import { makeTemplateControllers } from './interface/templates.controller.js';
 import { buildTemplatesRouter } from './interface/templates.route.js';
 import { buildProposalsRouter, buildPublicProposalsRouter } from './interface/proposals.route.js';
@@ -96,7 +99,7 @@ export function buildProposalsContainer({
   storage,
 }: ProposalsDeps): ProposalsContainer {
   // 1. Adapters
-  const proposals = new MongoProposalRepository();
+  const rawProposals = new MongoProposalRepository();
   const numbers = new MongoNumberSequence();
   const tokens = new CryptoPublicToken();
   const gateway = new LeadsGateway(leads);
@@ -104,6 +107,76 @@ export function buildProposalsContainer({
   const proposalEvents = new AppEventsProposalEvents(events);
   const proposalSettings = new SettingsGateway(settings);
   const templateStore = new MongoProposalTemplateStore();
+
+  const emitProposalRag = (p: Awaited<ReturnType<typeof rawProposals.findById>>) => {
+    if (!p) return;
+    events.emit(
+      'rag.documentChanged',
+      buildProposalRagDoc({
+        id: p.id,
+        leadId: p.leadId,
+        number: p.number,
+        title: p.title,
+        kind: p.kind,
+        status: p.status,
+        customerName: p.customer.name,
+        customerPhone: p.customer.phone,
+        siteAddress: p.customer.siteAddress,
+        quotedAmount: p.quotedAmount,
+        total: p.total,
+        notes: p.notes,
+        terms: p.terms,
+        items: p.items,
+        fileNames: p.files.map((f) => f.name),
+      }),
+    );
+  };
+
+  const proposals: typeof rawProposals = {
+    create: async (input) => {
+      const created = await rawProposals.create(input);
+      emitProposalRag(created);
+      return created;
+    },
+    findById: (id) => rawProposals.findById(id),
+    findByToken: (token) => rawProposals.findByToken(token),
+    updateDraft: async (id, patch) => {
+      const updated = await rawProposals.updateDraft(id, patch);
+      if (updated) emitProposalRag(updated);
+      return updated;
+    },
+    setFiles: async (id, files) => {
+      const updated = await rawProposals.setFiles(id, files);
+      if (updated) emitProposalRag(updated);
+      return updated;
+    },
+    deleteById: async (id) => {
+      const deleted = await rawProposals.deleteById(id);
+      if (deleted) {
+        events.emit('rag.documentDeleted', { sourceType: 'PROPOSAL', entityId: id });
+      }
+      return deleted;
+    },
+    markSent: async (id, sentAt, sentById) => {
+      const updated = await rawProposals.markSent(id, sentAt, sentById);
+      if (updated) emitProposalRag(updated);
+      return updated;
+    },
+    recordWhatsappSend: async (id, send) => {
+      const updated = await rawProposals.recordWhatsappSend(id, send);
+      if (updated) emitProposalRag(updated);
+      return updated;
+    },
+    recordSeen: async (token, at) => {
+      const res = await rawProposals.recordSeen(token, at);
+      if (res) emitProposalRag(res.proposal);
+      return res;
+    },
+    findUnseenSent: (q) => rawProposals.findUnseenSent(q),
+    findSeen: (q) => rawProposals.findSeen(q),
+    findLatestSentByLead: (leadId, kind) => rawProposals.findLatestSentByLead(leadId, kind),
+    list: (f) => rawProposals.list(f),
+  };
 
   // 2. Services and use cases, depending only on ports
   const links = new ProposalLinks(env.WEB_BASE_URL);
@@ -172,6 +245,43 @@ export function buildProposalsContainer({
       // A won lead's order value: the latest sent PROPOSAL's quoted amount (brochures have no price).
       getLatestSentTotal: async (leadId) =>
         (await proposals.findLatestSentByLead(leadId, 'FILES'))?.quotedAmount ?? null,
+      listProposals: async (actor, query) => {
+        const res = await list.execute(actor, query);
+        return { items: res.items.map(toProposalDto), total: res.total };
+      },
+      getProposal: async (actor, proposalId) =>
+        toProposalDto(await get.execute(actor, proposalId)),
+      createDraft: (actor, body, opts) =>
+        withOperationIdempotency('proposals.createDraft', actor.id, opts?.idempotencyKey, async () => {
+          const created = await create.execute(actor, body);
+          const [view] = await views.build([created]);
+          return toProposalDto(view!);
+        }),
+      updateDraft: (actor, proposalId, body, opts) =>
+        withOperationIdempotency('proposals.updateDraft', actor.id, opts?.idempotencyKey, async () => {
+          const updated = await update.execute(actor, proposalId, body);
+          const [view] = await views.build([updated]);
+          return toProposalDto(view!);
+        }),
+      sendProposal: (actor, proposalId, opts) =>
+        withOperationIdempotency('proposals.sendProposal', actor.id, opts?.idempotencyKey, async () => {
+          const res = await send.execute(actor, proposalId);
+          return {
+            proposal: toProposalDto(res.view),
+            publicUrl: res.publicUrl,
+            whatsappUrl: res.whatsappUrl,
+          };
+        }),
+      sendProposalWhatsapp: async (actor, proposalId, body) => {
+        const res = await sendWhatsapp.execute(actor, proposalId, body);
+        return {
+          proposal: toProposalDto(res.view),
+          publicUrl: res.publicUrl,
+          whatsappUrl: res.whatsappUrl,
+          sentTo: res.sentTo,
+          delivery: res.delivery,
+        };
+      },
     },
     buildRouter: () =>
       buildProposalsRouter({

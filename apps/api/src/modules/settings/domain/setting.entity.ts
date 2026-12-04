@@ -1,7 +1,7 @@
-import type { SettingKey } from '@vastu/contracts';
+import type { SETTING_GROUPS, SettingKey } from '@vastu/contracts';
 
 export interface SettingDefinition {
-  group: 'Projects' | 'Leads' | 'Reminders' | 'Proposals' | 'Documents' | 'HR' | 'Company';
+  group: (typeof SETTING_GROUPS)[number];
   label: string;
   /** Kept and readable, but not offered on the Settings page (its real home is elsewhere). */
   hidden?: true;

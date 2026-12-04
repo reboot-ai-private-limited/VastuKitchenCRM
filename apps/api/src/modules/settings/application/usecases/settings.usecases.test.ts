@@ -119,6 +119,20 @@ const REGISTRY: SettingRegistry = {
     type: 'text',
     default: '+91 1',
   },
+  'ai.enabled': {
+    group: 'Assistant',
+    label: 'AI',
+    description: 'd',
+    type: 'boolean',
+    default: true,
+  },
+  'ai.requireWhatsappApproval': {
+    group: 'Assistant',
+    label: 'WA approval',
+    description: 'd',
+    type: 'boolean',
+    default: false,
+  },
 };
 
 class FakeRepo implements SettingRepositoryPort {
@@ -220,7 +234,7 @@ describe('listing', () => {
     const { list, update } = setup();
     await update.execute('admin1', { 'leads.stuckDays': 5, 'company.name': 'Vaastu' });
     const all = await list.execute();
-    expect(all).toHaveLength(13);
+    expect(all).toHaveLength(15);
     const byKey = Object.fromEntries(all.map((s) => [s.key, s]));
     expect(byKey['leads.stuckDays']).toMatchObject({
       value: 5,

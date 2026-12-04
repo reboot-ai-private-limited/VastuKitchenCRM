@@ -1,4 +1,5 @@
 import type { SendProposalWhatsappBodyDto } from '@vastu/contracts';
+import { AppError } from '@/shared/errors/AppError.js';
 import type { ActorRef } from '../../domain/leadsGateway.port.js';
 import type { ProposalMessengerPort } from '../../domain/proposalMessenger.port.js';
 import type { ProposalRepositoryPort } from '../../domain/proposal.repository.port.js';
@@ -36,6 +37,13 @@ export class SendProposalWhatsappUseCase {
     const proposal = frozen.view.proposal;
     const to = input.phone ?? proposal.customer.phone;
 
+    if (input.requestId) {
+      const priorSend = proposal.whatsappSends.find((w) => w.requestId === input.requestId);
+      if (priorSend) {
+        return { ...frozen, sentTo: priorSend.to, delivery: 'sent' };
+      }
+    }
+
     if (!this.messenger.configured) {
       return { ...frozen, sentTo: to, delivery: 'not_configured' };
     }
@@ -51,13 +59,22 @@ export class SendProposalWhatsappUseCase {
       ...(input.requestId ? { idempotencyKey: `proposal-${proposal.id}-${input.requestId}` } : {}),
     });
 
-    const updated = await this.proposals.recordWhatsappSend(proposal.id, {
-      to,
-      at: this.now(),
-      byId: actor.id,
-      messageId,
-    });
-    const [view] = await this.views.build([updated ?? proposal]);
-    return { ...frozen, view: view!, sentTo: to, delivery: 'sent' };
+    try {
+      const updated = await this.proposals.recordWhatsappSend(proposal.id, {
+        to,
+        at: this.now(),
+        byId: actor.id,
+        messageId,
+        requestId: input.requestId ?? null,
+      });
+      const [view] = await this.views.build([updated ?? proposal]);
+      return { ...frozen, view: view!, sentTo: to, delivery: 'sent' };
+    } catch (err) {
+      throw AppError.uncertain(
+        'Proposal WhatsApp message was dispatched, but recording the send status failed. Reconcile before retrying.',
+        { proposalId: proposal.id, messageId, requestId: input.requestId },
+        err,
+      );
+    }
   }
 }

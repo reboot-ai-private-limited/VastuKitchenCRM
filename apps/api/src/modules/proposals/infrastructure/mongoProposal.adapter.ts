@@ -63,6 +63,7 @@ export function toEntity(doc: HydratedDocument<ProposalDoc>): Proposal {
       at: w.at,
       byId: w.byId ? w.byId.toString() : null,
       messageId: w.messageId,
+      requestId: w.requestId ?? null,
     })),
     firstSeenAt: doc.firstSeenAt,
     lastSeenAt: doc.lastSeenAt,

@@ -1,5 +1,7 @@
 import { AppError } from '@/shared/errors/AppError.js';
+import type { EventBus } from '@/shared/events/appEvents.js';
 import { logger } from '@/shared/logging/logger.js';
+import { buildWhatsappRagDoc } from '@/shared/rag/ragDocuments.js';
 import {
   waAgentWebhookEventSchema,
   type WaAgentWebhookEvent,
@@ -43,6 +45,7 @@ export class HandleWhatsappWebhookUseCase {
   constructor(
     private readonly repo: WhatsappRepositoryPort,
     private readonly events?: WhatsappEventPublisher,
+    private readonly appEvents?: EventBus,
   ) {}
 
   async execute(input: {
@@ -125,6 +128,29 @@ export class HandleWhatsappWebhookUseCase {
           messageId: inserted.message.id,
         });
         this.events?.publish({ type: 'conversation.updated', conversationId: conversation.id });
+
+        if (messageType === 'text' && messageText && messageText.trim().length > 0) {
+          this.appEvents?.emit('whatsapp.inboundTextReceived', {
+            conversationId: conversation.id,
+            messageId: inserted.message.id,
+            customerPhone: addr.customerPhone,
+            text: messageText,
+          });
+        }
+
+        const ragDoc = buildWhatsappRagDoc({
+          messageId: inserted.message.id,
+          conversationId: conversation.id,
+          direction: 'INBOUND',
+          type: messageType,
+          text: messageText,
+          status: inserted.message.status,
+          customerLabel: customerName ?? addr.customerPhone ?? addr.customerAddress,
+          mediaFilename: event.data.media?.filename ?? null,
+        });
+        if (ragDoc) {
+          this.appEvents?.emit('rag.documentChanged', ragDoc);
+        }
       }
 
       await this.repo.recordWebhookDeliveryIfNew({
@@ -164,6 +190,12 @@ export class HandleWhatsappWebhookUseCase {
           type: 'conversation.updated',
           conversationId: applied.conversationId,
         });
+        if (event.data.status === 'failed' && applied.messageId) {
+          this.appEvents?.emit('rag.documentDeleted', {
+            sourceType: 'WHATSAPP',
+            entityId: applied.messageId,
+          });
+        }
       }
     }
     return { kind: 'processed', eventType: event.type, duplicate: !isNew };
@@ -304,6 +336,7 @@ export class SendWhatsappMessageUseCase {
     private readonly isOutboundEnabled: () => boolean = () => true,
     private readonly now: () => Date = () => new Date(),
     private readonly events?: WhatsappEventPublisher,
+    private readonly appEvents?: EventBus,
   ) {}
 
   async execute(
@@ -337,7 +370,12 @@ export class SendWhatsappMessageUseCase {
 
     const idempotencyKey = `crm-wa:${conversation.id}:${input.clientRequestId}`.slice(0, 255);
     return runOutbound(
-      { repo: this.repo, messenger: this.messenger, events: this.events },
+      {
+        repo: this.repo,
+        messenger: this.messenger,
+        events: this.events,
+        appEvents: this.appEvents,
+      },
       { conversation, senderUserId: actor.id },
       {
         conversationId: conversation.id,

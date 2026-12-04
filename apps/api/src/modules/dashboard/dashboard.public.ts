@@ -1,2 +1,6 @@
-/** The only thing another module may import from `dashboard/`. It is the top of the graph: nothing needs it. */
-export type DashboardPublicContract = Record<string, never>;
+import type { DashboardDto, DashboardQueryDto, RoleName } from '@vastu/contracts';
+
+/** The only thing another module may import from `dashboard/`. */
+export interface DashboardPublicContract {
+  getOverview(actor: { role: RoleName }, query: DashboardQueryDto): Promise<DashboardDto>;
+}

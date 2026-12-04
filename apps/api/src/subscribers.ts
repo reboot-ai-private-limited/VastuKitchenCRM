@@ -12,6 +12,7 @@ export function registerSubscribers({
   projects,
   identity,
   leads,
+  assistant,
 }: AppContainers): void {
   // A lead was won → create its project. Idempotent (one per won lead), so a replay is harmless.
   events.on('lead.won', async (e) => {
@@ -153,5 +154,19 @@ export function registerSubscribers({
           }),
         ),
     );
+  });
+
+  // Automated Admin WhatsApp prompt channel (no prefix; active ADMIN sender phones only)
+  events.on('whatsapp.inboundTextReceived', async (e) => {
+    await assistant.handleWhatsappAdminPrompt.execute(e);
+  });
+
+  // Hybrid RAG incremental indexing (emitted by Slice 5 module repositories on create/update/delete)
+  events.on('rag.documentChanged', async (e) => {
+    await assistant.indexer.indexDocument(e);
+  });
+
+  events.on('rag.documentDeleted', async (e) => {
+    await assistant.indexer.removeDocument(e.sourceType, e.entityId);
   });
 }

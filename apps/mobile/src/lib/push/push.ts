@@ -59,7 +59,10 @@ const read = async (): Promise<Registered | null> => {
 export async function askForPermission(userId: string): Promise<void> {
   if (!Device.isDevice) return;
   await ensureChannel();
-  const res = await Notifications.requestPermissionsAsync();
+  // iOS shows this system prompt only once; ask for everything the pushes use.
+  const res = await Notifications.requestPermissionsAsync({
+    ios: { allowAlert: true, allowBadge: true, allowSound: true },
+  });
   if (res.granted) await registerForPush(userId);
 }
 
@@ -72,18 +75,28 @@ export async function registerForPush(userId: string): Promise<void> {
     if (!perm.granted) return;
     // Native token: on Android an FCM token (google-services.json); on iOS the APNs device token,
     // which the API sends to Apple directly.
-    const { data } = await Notifications.getDevicePushTokenAsync();
-    const token = String(data);
     const ios = Platform.OS === 'ios';
-    const device = await registerDevice({
-      platform: ios ? 'ios' : 'android',
-      provider: ios ? 'apns' : 'fcm',
-      pushToken: token,
-      appVersion: Constants.expoConfig?.version,
-      deviceName: Device.deviceName ?? undefined,
-    });
-    const saved: Registered = { id: device.id, token, userId };
-    await SecureStore.setItemAsync(DEVICE_KEY, JSON.stringify(saved));
+    // iOS can fail to hand out the APNs token right after install or on a weak connection, and the
+    // first API call can fail the same way; try a few times before giving up until the next launch.
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try {
+        const { data } = await Notifications.getDevicePushTokenAsync();
+        const token = String(data);
+        const device = await registerDevice({
+          platform: ios ? 'ios' : 'android',
+          provider: ios ? 'apns' : 'fcm',
+          pushToken: token,
+          appVersion: Constants.expoConfig?.version,
+          deviceName: Device.deviceName ?? undefined,
+        });
+        const saved: Registered = { id: device.id, token, userId };
+        await SecureStore.setItemAsync(DEVICE_KEY, JSON.stringify(saved));
+        return;
+      } catch (err) {
+        if (__DEV__) console.warn('[push] register attempt failed', attempt + 1, String(err));
+        if (attempt < 2) await new Promise((r) => setTimeout(r, 2000 * (attempt + 1)));
+      }
+    }
   } catch {
     // Push is best effort; the inbox is the source of truth.
   }

@@ -18,13 +18,16 @@ import { QueryClientProvider } from '@tanstack/react-query';
 import { getMe } from '@/lib/api/endpoints/auth';
 import { session, useSession } from '@/lib/auth/session';
 import { UpdateBanner, useAppConfigBootstrap, useAppGate } from '@/lib/app-config';
+import { warmSession } from '@/lib/api/client';
 import { queryClient } from '@/lib/query/client';
+import { clearQueryPersistence, startQueryPersistence } from '@/lib/query/persist';
 import { useOutboxRunner } from '@/offline';
 
 void SplashScreen.preventAutoHideAsync();
 
 export default function RootLayout() {
-  const { status } = useSession();
+  const { status, user } = useSession();
+  const userId = user?.id;
   useOutboxRunner();
   useAppConfigBootstrap();
   // A forced update or maintenance mode replaces every other screen (never set while offline).
@@ -37,22 +40,25 @@ export default function RootLayout() {
   });
 
   useEffect(() => {
-    void session.restore();
+    // Refresh the access token while the rest of the app is still starting.
+    void session.restore().then(warmSession);
   }, []);
 
   useEffect(() => {
     if (status === 'signedOut') {
       queryClient.clear();
+      void clearQueryPersistence();
       return;
     }
     if (status === 'signedIn') {
+      if (userId) void startQueryPersistence(userId);
       const ctrl = new AbortController();
       getMe(ctrl.signal)
         .then((me) => session.updateUser(me))
         .catch(() => undefined);
       return () => ctrl.abort();
     }
-  }, [status]);
+  }, [status, userId]);
 
   const ready = status !== 'booting' && (fontsLoaded || !!fontError);
   useEffect(() => {

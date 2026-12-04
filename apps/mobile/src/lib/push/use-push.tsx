@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { AppState } from 'react-native';
 import { useQueryClient } from '@tanstack/react-query';
 import { router } from 'expo-router';
 import { isRunningInExpoGo } from 'expo';
@@ -50,6 +51,29 @@ function PushRunner() {
   return null;
 }
 
+type PushData = {
+  notificationId?: string;
+  refKind?: NotificationRefDto['kind'];
+  refId?: string;
+  postId?: string;
+  projectId?: string;
+};
+
+/**
+ * Our keys sit at the top level of the push payload. Android hands them over as `content.data`, but
+ * on iOS a remote push's `content.data` is only the payload's `body` object, so it comes back empty
+ * (null) and reading it crashed the app on tap. iOS keeps the full payload in `trigger.payload`.
+ */
+function pushData(n: Notifications.Notification): PushData {
+  const fromContent = n.request.content.data as PushData | null | undefined;
+  if (fromContent && typeof fromContent === 'object' && (fromContent.notificationId || fromContent.refId)) {
+    return fromContent;
+  }
+  const trigger = n.request.trigger as { type?: string; payload?: unknown } | null;
+  if (trigger?.payload && typeof trigger.payload === 'object') return trigger.payload as PushData;
+  return fromContent && typeof fromContent === 'object' ? fromContent : {};
+}
+
 /** Hook form; only call where push is supported. */
 export function usePush() {
   const { user } = useSession();
@@ -67,7 +91,20 @@ export function usePush() {
     void ensureChannel();
     void registerForPush(userId);
     const sub = Notifications.addPushTokenListener(() => void registerForPush(userId));
-    return () => sub.remove();
+    // The server deletes a phone whose token Apple/Google rejected, and this phone would never
+    // know. Registering again when the app comes back to the foreground brings it back (the call
+    // just refreshes the existing record).
+    let last = Date.now();
+    const app = AppState.addEventListener('change', (s) => {
+      if (s === 'active' && Date.now() - last > 10 * 60_000) {
+        last = Date.now();
+        void registerForPush(userId);
+      }
+    });
+    return () => {
+      sub.remove();
+      app.remove();
+    };
   }, [userId]);
 
   // Ask for notification permission right after sign-in (the OS only shows it while undetermined).
@@ -102,14 +139,9 @@ export function usePush() {
     const id = response.notification.request.identifier;
     if (handled.current === id) return;
     handled.current = id;
-    // The backend sends flat string keys (FCM data is string-only).
-    const data = response.notification.request.content.data as {
-      notificationId?: string;
-      refKind?: NotificationRefDto['kind'];
-      refId?: string;
-      postId?: string;
-      projectId?: string;
-    };
+    // The backend sends flat string keys (FCM data is string-only). Read defensively: a bad payload
+    // must never take the app down.
+    const data = pushData(response.notification);
     const ref: NotificationRefDto | null =
       data.refKind && data.refId
         ? {
@@ -126,12 +158,14 @@ export function usePush() {
     }
     // A role that cannot open the target, or a summary push, lands in the inbox.
     const href = routeFor(ref, user.role) ?? '/notifications';
+    // From a cold start the navigator is still mounting; navigating at once can throw outside any
+    // try/catch (a release-build crash), so give it a moment first.
     setTimeout(() => {
       try {
         router.push(href);
       } catch {
         // navigator not ready; the inbox still has it
       }
-    }, 0);
+    }, 400);
   }, [response, user, qc]);
 }

@@ -58,7 +58,8 @@ async function send<T>(method: string, path: string, body: unknown, token: strin
   const onAbort = () => ctl.abort();
   o.signal?.addEventListener('abort', onAbort);
   // The timeout covers headers AND the body read.
-  const timer = setTimeout(() => ctl.abort(), o.timeoutMs ?? 15_000);
+  // Reads fail fast (the user is waiting on a spinner); writes get longer.
+  const timer = setTimeout(() => ctl.abort(), o.timeoutMs ?? (method === 'GET' ? 10_000 : 15_000));
   try {
     let res: Response;
     try {
@@ -141,4 +142,12 @@ export async function request<T>(method: string, path: string, body?: unknown, o
     if (!(await refreshTokens())) throw e;
     return send<T>(method, path, body, session.accessToken(), o);
   }
+}
+
+/**
+ * Starts the access-token refresh at launch, so the first screen's requests find a fresh token
+ * instead of each waiting for it. Concurrent requests share the same in-flight refresh.
+ */
+export function warmSession(): void {
+  if (session.refreshToken() && session.needsRefresh()) void refreshTokens().catch(() => undefined);
 }

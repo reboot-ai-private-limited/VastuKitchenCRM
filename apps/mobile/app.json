@@ -9,6 +9,9 @@
     "ios": {
       "supportsTablet": false,
       "bundleIdentifier": "in.vastukitchen.app",
+      "associatedDomains": [
+        "applinks:crm.vaastukitchen.com"
+      ],
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false
       }
@@ -28,7 +31,7 @@
           "data": [
             {
               "scheme": "https",
-              "host": "rebootdemo.click",
+              "host": "crm.vaastukitchen.com",
               "pathPrefix": "/invite/"
             }
           ],
@@ -43,7 +46,7 @@
           "data": [
             {
               "scheme": "https",
-              "host": "rebootdemo.click",
+              "host": "crm.vaastukitchen.com",
               "pathPrefix": "/p/"
             }
           ],

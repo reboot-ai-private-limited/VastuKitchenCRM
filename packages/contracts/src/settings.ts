@@ -19,6 +19,8 @@ export const SETTING_TYPES = {
   'company.tagline': 'text',
   'company.address': 'longText',
   'company.phone': 'text',
+  'ai.enabled': 'boolean',
+  'ai.requireWhatsappApproval': 'boolean',
 } as const;
 
 export type SettingKey = keyof typeof SETTING_TYPES;
@@ -41,6 +43,7 @@ export const SETTING_GROUPS = [
   'Documents',
   'HR',
   'Company',
+  'Assistant',
 ] as const;
 
 const settingValueSchema = z.union([z.boolean(), z.number(), z.string()]);

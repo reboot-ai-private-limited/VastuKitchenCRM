@@ -246,6 +246,17 @@ export interface EmployeeProfile {
   bankAccountName: string | null;
   bankAccountNumber: string | null;
   bankIfsc: string | null;
+  alternateMobile: string | null;
+  emergencyName: string | null;
+  emergencyMobile: string | null;
+  presentAddress: string | null;
+  permanentAddress: string | null;
+  qualification: string | null;
+  previousEmployer: string | null;
+  previousRole: string | null;
+  experienceYears: number | null;
+  reportingManagerId: string | null;
+  pfMember: 'YES' | 'NO' | null;
   status: 'ACTIVE' | 'NOTICE' | 'EXITED';
   resignedOn: string | null;
   lastWorkingDay: string | null;

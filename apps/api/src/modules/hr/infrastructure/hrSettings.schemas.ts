@@ -56,6 +56,17 @@ export interface EmployeeProfileDoc {
   bankAccountName: string | null;
   bankAccountNumber: string | null;
   bankIfsc: string | null;
+  alternateMobile?: string | null;
+  emergencyName?: string | null;
+  emergencyMobile?: string | null;
+  presentAddress?: string | null;
+  permanentAddress?: string | null;
+  qualification?: string | null;
+  previousEmployer?: string | null;
+  previousRole?: string | null;
+  experienceYears?: number | null;
+  reportingManagerId?: string | null;
+  pfMember?: 'YES' | 'NO' | null;
   status: (typeof EMPLOYEE_STATUSES)[number];
   resignedOn: string | null;
   lastWorkingDay: string | null;
@@ -84,6 +95,17 @@ const employeeProfileSchema = new Schema<EmployeeProfileDoc>(
     bankAccountName: str,
     bankAccountNumber: str,
     bankIfsc: str,
+    alternateMobile: str,
+    emergencyName: str,
+    emergencyMobile: str,
+    presentAddress: str,
+    permanentAddress: str,
+    qualification: str,
+    previousEmployer: str,
+    previousRole: str,
+    experienceYears: { type: Number, default: null },
+    reportingManagerId: str,
+    pfMember: str,
     status: { type: String, enum: EMPLOYEE_STATUSES, default: 'ACTIVE' },
     resignedOn: str,
     lastWorkingDay: str,

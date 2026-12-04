@@ -30,7 +30,8 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { ApiError } from '@/lib/api/client';
-import { EMPLOYEE_PAGE_SIZE, useEmployees, useTargets, useUpdateEmployee } from '@/lib/api/hr';
+import { EMPLOYEE_PAGE_SIZE, useEmployees, useStaffOptions, useTargets, useUpdateEmployee } from '@/lib/api/hr';
+import { StatCard } from '@/components/common/stat-card';
 import { useAuth } from '@/lib/auth';
 import { useMyPermissions } from '@/lib/api/access';
 import { formatINR, formatINRShort } from '@/lib/format';
@@ -72,6 +73,22 @@ type Dialog =
     }
   | { kind: 'add' }
   | null;
+
+/** Headcount at a glance: from the active staff (a company's worth fits one page of 100). */
+function EmployeeKpis({ draftCount }: { draftCount: number }) {
+  const q = useStaffOptions();
+  const people = q.data?.items ?? [];
+  const count = (f: (u: (typeof people)[number]) => boolean) => people.filter(f).length;
+  return (
+    <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+      <StatCard label="Active" value={q.data?.total ?? '—'} loading={q.isPending} />
+      <StatCard label="Salaried" value={count((u) => u.employmentType === 'SALARIED')} loading={q.isPending} />
+      <StatCard label="Contractual" value={count((u) => u.employmentType === 'CONTRACTUAL')} loading={q.isPending} />
+      <StatCard label="App logins" value={count((u) => u.canLogin)} loading={q.isPending} />
+      <StatCard label="Onboarding drafts" value={draftCount} href="/hr/employees/onboard" />
+    </div>
+  );
+}
 
 export function EmployeesView() {
   const router = useRouter();
@@ -143,6 +160,7 @@ export function EmployeesView() {
           </>
         }
       />
+      <EmployeeKpis draftCount={drafts.data?.length ?? 0} />
       <LifecycleAlerts onOpen={setEmployment} />
 
       <div className="flex flex-wrap items-center gap-2">

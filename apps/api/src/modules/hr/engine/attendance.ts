@@ -16,6 +16,8 @@ export interface AttendanceRules {
   shiftEnd: string | null;
   /** Unpaid break in minutes; shown, not used in the maths. */
   breakMinutes: number;
+  /** Count the day against the shift: full day = end − start − break, the break is not work, early exits are marked. */
+  useShiftHours: boolean;
   /** Minutes after the start that still count as on time. */
   graceMinutes: number;
   /** Hours worked for a full day; 0 = any punch is a full day. */
@@ -34,6 +36,7 @@ export const DEFAULT_ATTENDANCE_RULES: AttendanceRules = {
   shiftStart: '10:00',
   shiftEnd: null,
   breakMinutes: 0,
+  useShiftHours: false,
   graceMinutes: 15,
   fullDayHours: 0,
   halfDayHours: 0,
@@ -64,6 +67,8 @@ export interface LedgerDay {
   /** A working day (not a weekly off or holiday). */
   working: boolean;
   late: boolean;
+  /** Left before the shift ended (only with `useShiftHours`); shown, no pay effect. */
+  leftEarly: boolean;
   workedMinutes: number | null;
   /** Worked on a weekly off or holiday (comp-off material). */
   onOffDay: boolean;
@@ -79,6 +84,14 @@ const hm = (text: string): number => {
 };
 const hours = (min: number): string => `${Math.floor(min / 60)}h ${String(min % 60).padStart(2, '0')}m`;
 
+const clockText = (min: number): string => `${String(Math.floor(min / 60)).padStart(2, '0')}:${String(min % 60).padStart(2, '0')}`;
+
+/** What a shift expects: its length without the break, and half of it for a half day (unless HR set their own). */
+function shiftHours(r: AttendanceRules): { full: number; half: number } {
+  const full = Math.max(0, hm(r.shiftEnd!) - hm(r.shiftStart) - r.breakMinutes);
+  return { full, half: r.halfDayHours > 0 ? r.halfDayHours * 60 : Math.floor(full / 2) };
+}
+
 /** One day, before month-level rules (late marks) are applied. */
 export function resolveDay(d: DayInput, rules: AttendanceRules, today: string): LedgerDay {
   const off = d.weeklyOff || d.holiday !== null;
@@ -86,6 +99,7 @@ export function resolveDay(d: DayInput, rules: AttendanceRules, today: string): 
     date: d.date,
     working: !off,
     late: false,
+    leftEarly: false,
     workedMinutes: null as number | null,
     onOffDay: false,
     holiday: d.holiday,
@@ -111,7 +125,10 @@ export function resolveDay(d: DayInput, rules: AttendanceRules, today: string): 
   if (d.punch) {
     const late = !off && d.punch.inMin > hm(rules.shiftStart) + rules.graceMinutes;
     const past = d.date < today;
-    const worked = d.punch.outMin === null ? null : Math.max(0, d.punch.outMin - d.punch.inMin);
+    const shift = rules.useShiftHours && rules.shiftEnd ? shiftHours(rules) : null;
+    const span = d.punch.outMin === null ? null : Math.max(0, d.punch.outMin - d.punch.inMin);
+    // With shift hours the break is not work, when they stayed longer than the break.
+    const worked = span === null ? null : shift && span > rules.breakMinutes ? span - rules.breakMinutes : span;
     if (off)
       return { ...base, status: 'PRESENT', paid: 1, lop: 0, onOffDay: true, workedMinutes: worked, reason: `Worked on ${d.holiday ?? 'a weekly off'}` };
     let status: LedgerStatus = 'PRESENT';
@@ -121,7 +138,15 @@ export function resolveDay(d: DayInput, rules: AttendanceRules, today: string): 
         status = 'HALF_DAY';
         reason = 'No check-out: counted as a half day';
       } else if (past) reason = 'No check-out: counted as a full day';
-    } else if (rules.fullDayHours > 0 && worked < rules.fullDayHours * 60) {
+    } else if (shift && worked < shift.full) {
+      if (worked < shift.half) {
+        status = 'ABSENT';
+        reason = `Worked ${hours(worked)}, under the ${hours(shift.half)} for a half day of this shift`;
+      } else {
+        status = 'HALF_DAY';
+        reason = `Worked ${hours(worked)} of the ${hours(shift.full)} shift`;
+      }
+    } else if (!shift && rules.fullDayHours > 0 && worked < rules.fullDayHours * 60) {
       if (rules.halfDayHours > 0 && worked < rules.halfDayHours * 60) {
         status = 'ABSENT';
         reason = `Worked ${hours(worked)}, under the ${rules.halfDayHours}h for a half day`;
@@ -129,9 +154,11 @@ export function resolveDay(d: DayInput, rules: AttendanceRules, today: string): 
         status = 'HALF_DAY';
         reason = `Worked ${hours(worked)}, under the ${rules.fullDayHours}h for a full day`;
       }
-    } else reason = `Worked ${hours(worked)}`;
+    } else reason = shift ? `Worked ${hours(worked)} of the ${hours(shift.full)} shift` : `Worked ${hours(worked)}`;
+    const leftEarly = !!shift && d.punch.outMin !== null && d.punch.outMin < hm(rules.shiftEnd!) - rules.graceMinutes;
+    if (leftEarly) reason += `; left ${clockText(d.punch.outMin!)}, shift ends ${rules.shiftEnd}`;
     const paid = status === 'PRESENT' ? 1 : status === 'HALF_DAY' ? 0.5 : 0;
-    return { ...base, status, paid, lop: 1 - paid, late, workedMinutes: worked, reason: late ? `${reason}; late` : reason };
+    return { ...base, status, paid, lop: 1 - paid, late, leftEarly, workedMinutes: worked, reason: late ? `${reason}; late` : reason };
   }
 
   if (d.leave && !off) {

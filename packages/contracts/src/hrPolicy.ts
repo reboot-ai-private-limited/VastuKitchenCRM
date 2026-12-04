@@ -88,6 +88,8 @@ export const attendancePolicySchema = z
   shiftEnd: clock.nullable().default(null),
   /** Unpaid break inside the shift, for display. */
   breakMinutes: z.number().int().min(0).max(240).default(0),
+  /** Count the day against the shift: full day = end − start − break, break not counted as work. Off: only the hours below. */
+  useShiftHours: z.boolean().default(false),
   graceMinutes: z.number().int().min(0).max(240),
   /** 0 = any check-in is a full day. */
   fullDayHours: z.number().min(0).max(24),
@@ -97,7 +99,9 @@ export const attendancePolicySchema = z
   lateMarksPerHalfDay: z.number().int().min(0).max(31),
   missingCheckout: z.enum(['FULL', 'HALF']),
 })
-  .refine((p) => p.shiftEnd === null || p.shiftEnd > p.shiftStart, { message: 'The shift must end after it starts', path: ['shiftEnd'] });
+  .refine((p) => p.shiftEnd === null || p.shiftEnd > p.shiftStart, { message: 'The shift must end after it starts', path: ['shiftEnd'] })
+  .refine((p) => !p.useShiftHours || p.shiftEnd !== null, { message: 'Set when the shift ends to use shift hours', path: ['shiftEnd'] })
+  .refine((p) => !p.useShiftHours || p.shiftEnd === null || p.shiftEnd > p.shiftStart && (Number(p.shiftEnd.slice(0, 2)) * 60 + Number(p.shiftEnd.slice(3)) - Number(p.shiftStart.slice(0, 2)) * 60 - Number(p.shiftStart.slice(3))) > p.breakMinutes, { message: 'The break is longer than the shift', path: ['breakMinutes'] });
 export type AttendancePolicyDto = z.infer<typeof attendancePolicySchema>;
 
 // ---- leaveYear ----

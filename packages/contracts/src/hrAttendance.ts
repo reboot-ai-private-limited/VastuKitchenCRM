@@ -87,6 +87,8 @@ export const ledgerDaySchema = z.object({
   lop: z.number(),
   working: z.boolean(),
   late: z.boolean(),
+  /** Left before the shift ended (only when the shift uses its hours). */
+  leftEarly: z.boolean().default(false),
   workedMinutes: z.number().nullable(),
   onOffDay: z.boolean(),
   holiday: z.string().nullable(),

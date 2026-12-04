@@ -49,6 +49,7 @@ import { makeStreamController, makeStreamTicketController } from './whatsapp.str
 import { buildWhatsappRouter } from './whatsapp.route.js';
 
 const WEBHOOK_SECRET = 'whsec_route_test_secret_999';
+let webhookSecret: string | undefined = WEBHOOK_SECRET;
 const ADMIN_ID = '507f1f77bcf86cd799439011';
 const SALES_A_ID = '507f1f77bcf86cd799439012';
 const SALES_B_ID = '507f1f77bcf86cd799439013';
@@ -123,7 +124,7 @@ beforeAll(async () => {
   app.use(
     '/api/whatsapp',
     buildWhatsappRouter({
-      webhook: makeWebhookController(handleWebhook, () => WEBHOOK_SECRET),
+      webhook: makeWebhookController(handleWebhook, () => webhookSecret),
       listConversations: makeListConversationsController(listConversations),
       listMessages: makeListMessagesController(listMessages),
       markRead: makeMarkReadController(markRead),
@@ -207,6 +208,40 @@ describe('WhatsApp inbox routes (Steps 2 & 3)', () => {
     });
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ challenge: '9f2c6a41d3b84e07a5c1e2f3b4d5a697' });
+  });
+
+  it('before a secret exists, answers only the unsigned challenge and 503s real events', async () => {
+    webhookSecret = undefined;
+    try {
+      const testBody = loadFixtureRaw('webhook-test.json');
+      const ok = await fetch(`${base}/webhook`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: testBody,
+      });
+      expect(ok.status).toBe(200);
+      expect(await ok.json()).toEqual({ challenge: '9f2c6a41d3b84e07a5c1e2f3b4d5a697' });
+
+      const before = repo.messages.length;
+      const real = await fetch(`${base}/webhook`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: loadFixtureRaw('message-received-text.json'),
+      });
+      expect(real.status).toBe(503);
+      expect(repo.messages.length).toBe(before);
+    } finally {
+      webhookSecret = WEBHOOK_SECRET;
+    }
+  });
+
+  it('once a secret is set, an unsigned challenge is rejected with 401', async () => {
+    const res = await fetch(`${base}/webhook`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: loadFixtureRaw('webhook-test.json'),
+    });
+    expect(res.status).toBe(401);
   });
 
   it('enforces WhatsApp permission, CRM ownership, direct-ID isolation, per-user unread, and pilot gate', async () => {

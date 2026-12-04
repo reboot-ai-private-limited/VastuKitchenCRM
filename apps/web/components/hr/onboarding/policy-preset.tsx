@@ -10,39 +10,28 @@ import { useExplainPolicy, useHrPolicies } from '@/lib/api/hr-settings';
 import { policyFacts } from '@/lib/hr-settings';
 import { Facts, PolicyEditor } from '../hr-settings-view';
 import { scopeName } from '../rules/scoped-rules';
-import type { StepProps } from './field';
 
 const RULES: Array<{ type: HrPolicyType; title: string }> = [
   { type: 'weeklyOff', title: 'Weekly days off' },
-  { type: 'attendance', title: 'Attendance rules' },
+  { type: 'attendance', title: 'Shift' },
   { type: 'overtime', title: 'Overtime' },
   { type: 'leaveEntitlement', title: 'Leave' },
 ];
 
-/** Step 4: the company's rules already apply; change any of them for this person only. */
-export function StepRules({ userId, next, back }: StepProps) {
+/** The rules that follow from the designation, with a way to change any of them for this person only. */
+export function PolicyPreset({ userId, designation }: { userId: string; designation: string }) {
   const policies = useHrPolicies();
   return (
-    <div className="space-y-4">
+    <div className="space-y-3">
       <p className="text-muted-foreground max-w-prose text-sm">
-        Everything here follows the company rule, or their designation’s rule, unless you change it.
-        Most people need nothing in this step.
+        {designation ? `${designation} starts with these rules.` : 'Choose a designation to see its rules.'} They follow the company rule or the
+        designation&apos;s rule unless you override them for this person. Most people need nothing here.
       </p>
       {policies.isPending && <Skeleton className="h-40 w-full" />}
-      <div className="space-y-3">
-        {RULES.map((r) => {
-          const policy = policies.data?.find((p) => p.type === r.type);
-          return policy ? (
-            <RuleCard key={r.type} title={r.title} policy={policy} userId={userId} />
-          ) : null;
-        })}
-      </div>
-      <div className="flex justify-between">
-        <Button variant="ghost" onClick={back}>
-          Back
-        </Button>
-        <Button onClick={next}>Continue</Button>
-      </div>
+      {RULES.map((r) => {
+        const policy = policies.data?.find((p) => p.type === r.type);
+        return policy ? <RuleCard key={r.type} title={r.title} policy={policy} userId={userId} /> : null;
+      })}
     </div>
   );
 }

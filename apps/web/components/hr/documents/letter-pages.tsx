@@ -2,7 +2,7 @@
 
 import { ArrowLeft, Printer } from 'lucide-react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { useState } from 'react';
 import { toast } from 'sonner';
 import { ErrorState } from '@/components/common/error-state';
@@ -49,7 +49,7 @@ export function GenerateLetter() {
   const templates = useLetterTemplates();
   const settings = useSettings();
   const create = useCreateLetter();
-  const [userId, setUserId] = useState('');
+  const [userId, setUserId] = useState(useSearchParams().get('employee') ?? '');
   const [templateId, setTemplateId] = useState('');
   const [date, setDate] = useState(businessDate());
   const [newDesignation, setNewDesignation] = useState('');

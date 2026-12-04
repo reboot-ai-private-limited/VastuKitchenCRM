@@ -12,8 +12,8 @@ describe('onboarding steps', () => {
   it('has six steps in order', () => {
     expect(ONBOARDING_STEPS.map((s) => s.id)).toEqual([
       'person',
+      'education',
       'job',
-      'rules',
       'documents',
       'pay',
       'finish',
@@ -39,7 +39,7 @@ describe('onboarding steps', () => {
       person: 'done',
       documents: 'done',
       job: 'done',
-      rules: 'todo',
+      education: 'todo',
       pay: 'current',
       finish: 'todo',
     });

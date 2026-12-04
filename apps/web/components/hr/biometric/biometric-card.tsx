@@ -6,6 +6,7 @@ import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Switch } from '@/components/ui/switch';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { ApiError } from '@/lib/api/client';
 import {
@@ -23,18 +24,12 @@ import {
  */
 export function BiometricCard({ userId }: { userId: string }) {
   const bio = useEmployeeBiometric(userId);
-  const status = useBiometricStatus();
   const locations = useLocations();
-  const devices = useDevices();
   const setBio = useSetEmployeeBiometric(userId);
-  const enrol = useEnrol(userId);
-  const [deviceId, setDeviceId] = useState<string>('');
-  const [manual, setManual] = useState('');
 
   if (bio.isPending) return null;
   const b = bio.data;
   const locationId = b?.locationId ?? '';
-  const machines = (devices.data ?? []).filter((d) => !locationId || d.locationId === locationId || !d.locationId);
   const fail = (e: unknown) => toast.error(e instanceof ApiError ? e.message : 'Something went wrong.');
 
   return (
@@ -58,7 +53,35 @@ export function BiometricCard({ userId }: { userId: string }) {
           </SelectContent>
         </Select>
       </div>
+      <BiometricMachine userId={userId} />
+    </section>
+  );
+}
 
+/**
+ * The person's ID on the biometric machine and the way to get them onto one. Machines at their
+ * work location come first; "A machine at another place" shows all of them.
+ */
+export function BiometricMachine({ userId }: { userId: string }) {
+  const bio = useEmployeeBiometric(userId);
+  const status = useBiometricStatus();
+  const devices = useDevices();
+  const setBio = useSetEmployeeBiometric(userId);
+  const enrol = useEnrol(userId);
+  const [deviceId, setDeviceId] = useState<string>('');
+  const [manual, setManual] = useState('');
+  const [anywhere, setAnywhere] = useState(false);
+  if (bio.isPending) return null;
+  const b = bio.data;
+  const locationId = b?.locationId ?? '';
+  const here = (devices.data ?? []).filter((d) => !locationId || d.locationId === locationId || !d.locationId);
+  const machines = anywhere ? (devices.data ?? []) : here;
+  // One machine at their place: it is the obvious choice.
+  const chosen = deviceId || (!anywhere && here.length === 1 ? here[0]!.id : '');
+  const fail = (e: unknown) => toast.error(e instanceof ApiError ? e.message : 'Something went wrong.');
+
+  return (
+    <div className="space-y-3">
       {b?.biometricId ? (
         <p className="text-sm">
           ID on the machine: <span className="font-mono font-semibold">{b.biometricId}</span>
@@ -73,7 +96,7 @@ export function BiometricCard({ userId }: { userId: string }) {
         <div className="flex flex-wrap items-end gap-2">
           <div className="space-y-1">
             <Label className="text-xs font-medium">Machine</Label>
-            <Select value={deviceId} onValueChange={setDeviceId}>
+            <Select value={chosen} onValueChange={setDeviceId}>
               <SelectTrigger className="w-full sm:w-64"><SelectValue placeholder="Choose a machine" /></SelectTrigger>
               <SelectContent>
                 {machines.map((d) => (
@@ -84,12 +107,15 @@ export function BiometricCard({ userId }: { userId: string }) {
               </SelectContent>
             </Select>
           </div>
+          <label className="flex items-center gap-2 pb-2 text-xs">
+            <Switch checked={anywhere} onCheckedChange={setAnywhere} aria-label="A machine at another place" />A machine at another place
+          </label>
           <Button
             type="button"
             variant="outline"
-            disabled={!deviceId || enrol.isPending}
+            disabled={!chosen || enrol.isPending}
             onClick={() =>
-              enrol.mutate(deviceId, {
+              enrol.mutate(chosen, {
                 onSuccess: (r) => (r.result === 'added' ? toast.success(r.message) : toast.message(r.message)),
                 onError: fail,
               })
@@ -121,6 +147,6 @@ export function BiometricCard({ userId }: { userId: string }) {
           Save ID
         </Button>
       </div>
-    </section>
+    </div>
   );
 }

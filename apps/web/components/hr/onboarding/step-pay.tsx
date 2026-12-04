@@ -3,7 +3,6 @@
 import { useState } from 'react';
 import { toast } from 'sonner';
 import type { PayBasis, SalaryPresetDto, SalaryTemplateDto, UserDto } from '@vastu/contracts';
-import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
@@ -30,20 +29,33 @@ import { businessDate, formatINR } from '@/lib/format';
 import { parseCtc, rupeesOf } from '@/lib/hr-salary';
 import { BreakdownTable } from '../salary/breakdown-table';
 import { Field, type StepProps } from './field';
+import { useBankDraft, type BankDraft } from './bank-compliance';
+import { ErrorBanner, StepFooter } from './step-kit';
+import { ListRow, Panel } from '../ui/primitives';
 
 const message = (e: unknown) =>
   e instanceof ApiError ? e.message : 'Something went wrong. Please try again.';
 
 /** Step 5: what they are paid. Salaried: a CTC on a template (Simple = all Basic); contractual: a rate. */
 export function StepPay({ user, next, back }: StepProps & { user: UserDto }) {
+  const bank = useBankDraft(user.id);
   return user.employmentType === 'CONTRACTUAL' ? (
-    <ContractualPay user={user} next={next} back={back} userId={user.id} />
+    <ContractualPay user={user} next={next} back={back} userId={user.id} bank={bank} />
   ) : (
-    <SalariedPay user={user} next={next} back={back} userId={user.id} />
+    <SalariedPay user={user} next={next} back={back} userId={user.id} bank={bank} />
   );
 }
 
-function ContractualPay({ user, next, back }: StepProps & { user: UserDto }) {
+/** The link to the salary template master, as the prototype's 1.5.1.1 row. */
+function BuilderRow() {
+  return (
+    <Panel>
+      <ListRow lead="1.5.1.1" title="Salary structure builder" sub="CTC-to-breakup templates; statutory calculation is separate." href="/hr/masters?section=salary" />
+    </Panel>
+  );
+}
+
+function ContractualPay({ user, next, back, bank }: StepProps & { user: UserDto; bank: BankDraft }) {
   const update = useUpdateEmployee(user.id);
   const [basis, setBasis] = useState<PayBasis>(user.payBasis ?? 'DAILY');
   const [amount, setAmount] = useState(
@@ -66,8 +78,12 @@ function ContractualPay({ user, next, back }: StepProps & { user: UserDto }) {
       },
       {
         onSuccess: () => {
-          toast.success('Pay saved');
-          next();
+          void bank.save().then((ok) => {
+            if (ok) {
+              toast.success('Saved');
+              next();
+            }
+          });
         },
         onError: (err) => setError(message(err)),
       },
@@ -118,21 +134,17 @@ function ContractualPay({ user, next, back }: StepProps & { user: UserDto }) {
           {error}
         </p>
       )}
-      <div className="flex justify-between">
-        <Button type="button" variant="ghost" onClick={back}>
-          Back
-        </Button>
-        <Button type="submit" disabled={update.isPending}>
-          {update.isPending ? 'Saving…' : 'Save and continue'}
-        </Button>
-      </div>
+      {bank.node}
+      <BuilderRow />
+      <ErrorBanner text={bank.banner} />
+      <StepFooter busy={update.isPending} back={back} />
     </form>
   );
 }
 
 const SIMPLE = 'simple';
 
-function SalariedPay({ user, next, back }: StepProps & { user: UserDto }) {
+function SalariedPay({ user, next, back, bank }: StepProps & { user: UserDto; bank: BankDraft }) {
   const templates = useSalaryTemplates();
   const presets = useSalaryPresets();
   const salary = useEmployeeSalary(user.id);
@@ -146,6 +158,7 @@ function SalariedPay({ user, next, back }: StepProps & { user: UserDto }) {
       next={next}
       back={back}
       userId={user.id}
+      bank={bank}
       templates={(templates.data ?? []).filter((t) => t.active)}
       simplePreset={preset}
       current={salary.data?.current ?? null}
@@ -158,12 +171,14 @@ function SalariedForm({
   user,
   next,
   back,
+  bank,
   templates,
   simplePreset,
   current,
   joiningDate,
 }: StepProps & {
   user: UserDto;
+  bank: BankDraft;
   templates: SalaryTemplateDto[];
   simplePreset: SalaryPresetDto | null;
   current: { templateId: string; ctcAnnual: number } | null;
@@ -228,7 +243,8 @@ function SalariedForm({
         overrides: {},
         note: 'Set during onboarding',
       });
-      toast.success('Pay saved');
+      if (!(await bank.save())) return;
+      toast.success('Saved');
       next();
     } catch (err) {
       setError(message(err));
@@ -238,7 +254,7 @@ function SalariedForm({
   return (
     <form onSubmit={submit} className="space-y-4">
       <fieldset className="space-y-3">
-        <legend className="mb-1 text-sm font-semibold">How is their salary built?</legend>
+        <legend className="mb-1 text-sm font-semibold">Salary</legend>
         <RadioGroup
           value={choice}
           onValueChange={(v) => setChoice(v as 'simple' | 'template')}
@@ -340,14 +356,10 @@ function SalariedForm({
           {error}
         </p>
       )}
-      <div className="flex justify-between">
-        <Button type="button" variant="ghost" onClick={back}>
-          Back
-        </Button>
-        <Button type="submit" disabled={busy}>
-          {busy ? 'Saving…' : 'Save and continue'}
-        </Button>
-      </div>
+      {bank.node}
+      <BuilderRow />
+      <ErrorBanner text={bank.banner} />
+      <StepFooter busy={busy} back={back} />
     </form>
   );
 }

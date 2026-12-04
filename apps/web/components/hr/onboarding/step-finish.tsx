@@ -15,7 +15,8 @@ import { formatDay, formatINR } from '@/lib/format';
 import { generatePassword, type OnboardingStepId } from '@/lib/hr-onboarding';
 import { ROLE_LABEL } from '@/lib/hr';
 import { rupeesOf } from '@/lib/hr-salary';
-import { BiometricCard } from '@/components/hr/biometric/biometric-card';
+import Link from 'next/link';
+import { useEmployeeBiometric } from '@/lib/api/hr-biometric';
 import { Field, type StepProps } from './field';
 
 /** Step 6: a login, a last look at everything, and going live. */
@@ -34,6 +35,7 @@ export function StepFinish({
   const profile = useEmployeeProfile(user.id);
   const salary = useEmployeeSalary(user.id);
   const complete = useCompleteOnboarding(user.id);
+  const bio = useEmployeeBiometric(user.id);
   const ready = draft.missing.length === 0;
 
   const pay =
@@ -46,7 +48,18 @@ export function StepFinish({
         : 'Not set';
 
   const rows: Array<{ step: OnboardingStepId; title: string; value: string }> = [
-    { step: 'person', title: 'Person', value: `${user.name} · ${user.phone}` },
+    {
+      step: 'person',
+      title: 'Personal & address',
+      value: [user.name, user.phone, profile.data?.presentAddress].filter(Boolean).join(' · '),
+    },
+    {
+      step: 'education',
+      title: 'Education & experience',
+      value: profile.data?.qualification || (profile.data?.previousJobs?.length ?? 0) > 0
+        ? [profile.data?.qualification, profile.data?.previousJobs?.length ? `${profile.data.previousJobs.length} earlier job${profile.data.previousJobs.length === 1 ? '' : 's'}` : null].filter(Boolean).join(' · ')
+        : 'Nothing added (optional)',
+    },
     {
       step: 'documents',
       title: 'Documents',
@@ -60,9 +73,19 @@ export function StepFinish({
         : 'Not set',
     },
     {
-      step: 'rules',
-      title: 'Time and leave',
-      value: 'Company rules, plus anything you customised',
+      step: 'job',
+      title: 'Policy preset',
+      value: 'Company and designation rules, plus anything you customised',
+    },
+    {
+      step: 'job',
+      title: 'Device mapping',
+      value:
+        user.attendanceType === 'BIOMETRIC'
+          ? bio.data?.biometricId
+            ? `ID ${bio.data.biometricId}${bio.data.deviceName ? ` on ${bio.data.deviceName}` : ''}`
+            : 'Biometric: not on a machine yet (does not block going live)'
+          : 'App check-in (no machine)',
     },
     { step: 'pay', title: 'Pay', value: pay },
   ];
@@ -70,7 +93,13 @@ export function StepFinish({
   return (
     <div className="space-y-4">
       <LoginCard user={user} />
-      <BiometricCard userId={user.id} />
+      <section className="space-y-2">
+        <h2 className="text-sm font-semibold">Appointment / contract letter</h2>
+        <p className="text-muted-foreground text-sm">Make the letter from an approved template, then print it or save it as PDF.</p>
+        <Button asChild variant="outline" size="sm">
+          <Link href={`/hr/documents/new?employee=${user.id}`} target="_blank">Generate letter</Link>
+        </Button>
+      </section>
 
       <section className="space-y-2">
         <h2 className="text-sm font-semibold">Review</h2>

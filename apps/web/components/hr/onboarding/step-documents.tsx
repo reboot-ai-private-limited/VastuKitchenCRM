@@ -26,6 +26,7 @@ import { documentFor, imageStatus, limitsText } from '@/lib/hr-documents';
 import { fileFormat } from '@/lib/hr-onboarding';
 import { cn } from '@/lib/utils';
 import type { StepProps } from './field';
+import { StepFooter } from './step-kit';
 
 const ACCEPT = HR_DOCUMENT_FORMATS.map((f) => `.${f}`).join(',');
 const message = (e: unknown) =>
@@ -59,7 +60,13 @@ export function StepDocuments({ userId, next, back }: StepProps) {
   ).length;
 
   return (
-    <div className="space-y-3">
+    <form
+      className="space-y-3"
+      onSubmit={(e) => {
+        e.preventDefault();
+        next();
+      }}
+    >
       {types.isPending || docs.isPending ? (
         <div className="space-y-2" aria-hidden>
           <Skeleton className="h-16 w-full" />
@@ -67,6 +74,11 @@ export function StepDocuments({ userId, next, back }: StepProps) {
         </div>
       ) : (
         <ul className="divide-y rounded-lg border">
+          <li className="text-muted-foreground flex gap-3 bg-[#f3f6f4] px-3 py-2 text-xs font-medium">
+            <span className="w-5" aria-hidden />
+            <span className="flex-1">Document · requirement · status</span>
+            <span>Action</span>
+          </li>
           {regular.map((t) => (
             <DocRow key={t.id} userId={userId} type={t} doc={documentFor(list, t.id)} />
           ))}
@@ -88,13 +100,8 @@ export function StepDocuments({ userId, next, back }: StepProps) {
         {lacking > 0 &&
           `${lacking} required document${lacking === 1 ? ' is' : 's are'} still needed before they go live.`}
       </p>
-      <div className="flex justify-between">
-        <Button variant="ghost" onClick={back}>
-          Back
-        </Button>
-        <Button onClick={next}>{list.length ? 'Continue' : 'Skip for now'}</Button>
-      </div>
-    </div>
+      <StepFooter busy={false} back={back} continueLabel={list.length ? 'Save & continue' : 'Skip for now'} />
+    </form>
   );
 }
 

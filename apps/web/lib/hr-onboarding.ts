@@ -3,12 +3,21 @@ import type { OnboardingDraftDto } from '@vastu/contracts';
 /** The six steps of onboarding, in order. */
 export const ONBOARDING_STEPS = [
   { id: 'person', label: 'Personal & address' },
-  { id: 'job', label: 'Employment' },
-  { id: 'rules', label: 'Time & leave' },
+  { id: 'education', label: 'Education & experience' },
+  { id: 'job', label: 'Employment & policy' },
   { id: 'documents', label: 'Documents' },
   { id: 'pay', label: 'Salary & bank' },
   { id: 'finish', label: 'Review & activate' },
 ] as const;
+/** The line under each step's title. */
+export const STEP_SUBTITLE: Record<string, string> = {
+  person: 'Start with essential contact details.',
+  education: 'Optional for roles where not required.',
+  job: 'Choose employment type and inherit a preset.',
+  documents: 'Upload applicable documents; skip optional items.',
+  pay: 'Select a preset or agreed contractual rate.',
+  finish: 'Check mandatory fields before activation.',
+};
 export type OnboardingStepId = (typeof ONBOARDING_STEPS)[number]['id'];
 
 export const stepIndex = (id: string | null | undefined): number =>
@@ -30,9 +39,9 @@ export function stepStates(
 ): Record<OnboardingStepId, StepState> {
   const done: Record<OnboardingStepId, boolean> = {
     person: draft !== null,
+    education: passed.has('education'),
     documents: passed.has('documents'),
     job: !!draft?.jobDone,
-    rules: passed.has('rules'),
     pay: !!draft?.payDone,
     finish: false,
   };

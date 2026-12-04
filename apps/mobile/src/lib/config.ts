@@ -1,1 +1,3 @@
-export const API_URL = (process.env.EXPO_PUBLIC_API_URL ?? 'http://10.0.2.2:4000/api').replace(/\/$/, '');
+const configuredApiUrl = process.env.EXPO_PUBLIC_API_URL?.trim();
+if (!configuredApiUrl) throw new Error('EXPO_PUBLIC_API_URL must be set when building or starting the app.');
+export const API_URL = configuredApiUrl.replace(/\/+$/, '');

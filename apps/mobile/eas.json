@@ -1,13 +1,7 @@
 {
   "cli": { "version": ">= 16.0.0", "appVersionSource": "remote" },
   "build": {
-    "base": {
-      "env": {
-        "EXPO_PUBLIC_API_URL": "https://api.rebootdemo.click/api",
-        "EXPO_PUBLIC_SUPPORT_WHATSAPP": "",
-        "EXPO_PUBLIC_SUPPORT_EMAIL": ""
-      }
-    },
+    "base": {},
     "development": {
       "developmentClient": true,
       "distribution": "internal"

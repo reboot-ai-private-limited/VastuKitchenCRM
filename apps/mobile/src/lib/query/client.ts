@@ -13,7 +13,9 @@ if (Platform.OS !== 'web') {
 
   onlineManager.setEventListener((setOnline) =>
     NetInfo.addEventListener((s) => {
-      setOnline(s.isConnected !== false && s.isInternetReachable !== false);
+      // Rely on link connectivity (`isConnected`): NetInfo's third-party `isInternetReachable` ping
+      // frequently reports false on cellular/Wi-Fi and stalls all TanStack Query fetches.
+      setOnline(s.isConnected !== false);
     }),
   );
 }

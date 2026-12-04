@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isBrochureTemplate, isQuotationTemplate } from './whatsapp-template';
+import { isBrochureTemplate, isQuotationTemplate, quotationAttachment } from './whatsapp-template';
 
 const t = (name: string, format: 'IMAGE' | 'DOCUMENT' | 'VIDEO' | null) => ({
   name,
@@ -17,5 +17,25 @@ describe('template kinds', () => {
     expect(isQuotationTemplate(t('proposal_quotation', 'DOCUMENT'))).toBe(true);
     expect(isQuotationTemplate(t('proposal_share', null))).toBe(false);
     expect(isQuotationTemplate(t('invoice', 'DOCUMENT'))).toBe(false);
+  });
+});
+
+describe('quotationAttachment', () => {
+  const tpl = {
+    id: 'tpl_1',
+    variables: [
+      { id: 'body.1', component: 'body', token: '{{1}}' },
+      { id: 'body.2', component: 'body', token: '{{2}}' },
+      { id: 'button.0.1', component: 'button', token: '{{1}}' },
+    ],
+  } as never;
+  it('fills the name, keeps typed values, sends button slots empty', () => {
+    expect(quotationAttachment(tpl, { 'body.2': ' VK-1 ' }, 'Anita')).toEqual({
+      attachPdf: true,
+      template: {
+        id: 'tpl_1',
+        variables: { 'body.1': 'Anita', 'body.2': 'VK-1', 'button.0.1': '' },
+      },
+    });
   });
 });

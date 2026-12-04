@@ -24,7 +24,12 @@ import { PhoneInput } from '@/components/ui/phone-input';
 import { ApiError } from '@/lib/api/client';
 import { useSendProposal, useSendProposalWhatsapp } from '@/lib/api/proposals';
 import { useWhatsappTemplates } from '@/lib/api/whatsapp';
-import { isQuotationTemplate, renderTemplatePreview, slotLabel } from '@/lib/whatsapp-template';
+import {
+  isQuotationTemplate,
+  quotationAttachment,
+  renderTemplatePreview,
+  slotLabel,
+} from '@/lib/whatsapp-template';
 import { Input } from '@/components/ui/input';
 import { SEND_MESSAGE_FROZEN, proposalMessagePreview } from '@/lib/proposals';
 
@@ -100,22 +105,7 @@ export function SendFlow({
       {
         phone: parsed.data,
         requestId: newRequestId(),
-        ...(docTemplate
-          ? {
-              attachPdf: true,
-              template: {
-                id: docTemplate.id,
-                variables: {
-                  ...Object.fromEntries(docFields.map((v) => [v.id, docValue(v.id)])),
-                  ...Object.fromEntries(
-                    docTemplate.variables
-                      .filter((v) => v.id.startsWith('button.'))
-                      .map((v) => [v.id, '']),
-                  ),
-                },
-              },
-            }
-          : {}),
+        ...(docTemplate ? quotationAttachment(docTemplate, docValues, firstNameOf(proposal)) : {}),
       },
       {
         onSuccess: (data) => setResult({ kind: 'sent', data }),

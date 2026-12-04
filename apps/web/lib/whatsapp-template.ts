@@ -100,3 +100,21 @@ export const isBrochureTemplate = (t: Pick<WhatsappTemplateDto, 'name'>): boolea
 export const isQuotationTemplate = (
   t: Pick<WhatsappTemplateDto, 'name' | 'headerMedia'>,
 ): boolean => t.headerMedia?.format === 'DOCUMENT' && t.name.startsWith(PROPOSAL_TEMPLATE_PREFIX);
+
+/**
+ * The send body's "attach the quotation PDF" part: the document template with its body slots filled
+ * (`{{1}}` is the customer's first name unless typed) and any button slots sent empty.
+ */
+export function quotationAttachment(
+  template: Pick<WhatsappTemplateDto, 'id' | 'variables'>,
+  values: Record<string, string>,
+  firstName: string,
+): { attachPdf: true; template: { id: string; variables: Record<string, string> } } {
+  const variables: Record<string, string> = {};
+  for (const v of template.variables) {
+    variables[v.id] = v.id.startsWith('button.')
+      ? ''
+      : (values[v.id] ?? (v.id === 'body.1' ? firstName : '')).trim();
+  }
+  return { attachPdf: true, template: { id: template.id, variables } };
+}

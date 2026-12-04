@@ -1,21 +1,31 @@
 'use client';
 
-import type { LeadDto, ProposalDto } from '@vastu/contracts';
-import { ArrowLeft, FileText, Hammer, Upload, X } from 'lucide-react';
+import {
+  formatInternationalPhone,
+  phoneSchema,
+  type LeadDto,
+  type ProposalDto,
+  type SendProposalWhatsappResponseDto,
+} from '@vastu/contracts';
+import { useQueryClient } from '@tanstack/react-query';
+import { ArrowLeft, Check, Copy, FileText, Hammer, Send, Upload, X } from 'lucide-react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
 import { useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { PageBody } from '@/components/common/page-header';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { PhoneInput } from '@/components/ui/phone-input';
 import { api, ApiError } from '@/lib/api/client';
 import { signProposalFileUpload, useCreateProposal } from '@/lib/api/proposals';
 import { formatINR } from '@/lib/format';
 import { parseRupees } from '@/lib/hr';
 import { uploadFileToTicket } from '@/lib/upload-file';
+import { useWhatsappTemplates } from '@/lib/api/whatsapp';
+import { isQuotationTemplate, quotationAttachment, slotLabel } from '@/lib/whatsapp-template';
 import { fileKindOf } from './files-proposal';
+import { copyLink } from './send-flow';
 import {
   QuotationEditor,
   emptyQuote,
@@ -23,6 +33,11 @@ import {
   quoteTotals,
   type QuoteForm,
 } from './quotation-editor';
+
+const newRequestId = () =>
+  typeof crypto !== 'undefined' && 'randomUUID' in crypto
+    ? crypto.randomUUID()
+    : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
 
 const message = (e: unknown) =>
   e instanceof ApiError ? e.message : 'Something went wrong. Please try again.';
@@ -45,7 +60,7 @@ type Mode = 'upload' | 'build';
  * "Quotation", and the number identifies it.
  */
 export function NewProposal({ lead }: { lead: LeadDto }) {
-  const router = useRouter();
+  const qc = useQueryClient();
   const create = useCreateProposal();
   const [mode, setMode] = useState<Mode>('build');
   const [quote, setQuote] = useState<QuoteForm>(emptyQuote);
@@ -53,11 +68,27 @@ export function NewProposal({ lead }: { lead: LeadDto }) {
   const [files, setFiles] = useState<File[]>([]);
   const [stage, setStage] = useState('');
   const [error, setError] = useState<string | null>(null);
+  // Once the proposal exists the form is locked; a retry re-sends it and never creates a second.
+  const [created, setCreated] = useState<ProposalDto | null>(null);
+  const [filesDone, setFilesDone] = useState(false);
+  const [phone, setPhone] = useState(lead.phone);
+  const [attachPdf, setAttachPdf] = useState(true);
+  const [docValues, setDocValues] = useState<Record<string, string>>({});
+  const [result, setResult] = useState<SendProposalWhatsappResponseDto | null>(null);
+  const requestId = useRef(newRequestId());
+  const templates = useWhatsappTemplates(mode === 'build');
+  const docTemplate = (templates.data ?? []).find(isQuotationTemplate) ?? null;
+  const docExtra = (docTemplate?.variables ?? []).filter(
+    (v) => !v.id.startsWith('button.') && v.id !== 'body.1',
+  );
+  const firstName = lead.name.split(/\s+/)[0] ?? lead.name;
+  const parsedPhone = phoneSchema.safeParse(phone);
+  const usePdf = mode === 'build' && attachPdf && !!docTemplate;
   const picker = useRef<HTMLInputElement>(null);
   const totals = quoteTotals(quote);
   const parsedAmount = amount.trim() ? parseRupees(amount) : null;
   const uploadTotal = parsedAmount?.ok ? parsedAmount.value : null;
-  const busy = create.isPending || stage !== '';
+  const busy = create.isPending || stage !== '' || !!created;
 
   async function attach(p: ProposalDto) {
     let n = 0;
@@ -82,50 +113,102 @@ export function NewProposal({ lead }: { lead: LeadDto }) {
     }
   }
 
-  async function submit(e: React.FormEvent) {
-    e.preventDefault();
+  async function send() {
     setError(null);
+    if (!parsedPhone.success)
+      return setError('Enter a valid mobile number (India +91, Bhutan +975, or Nepal +977).');
     let body;
-    if (mode === 'build') {
-      const q = quoteToBody(quote);
-      if (!q.ok) return setError(q.error);
-      body = { items: q.items, discount: q.discount, gstPercent: q.gstPercent };
-    } else {
-      if (parsedAmount && !parsedAmount.ok) return setError(parsedAmount.error);
-      body = {
-        items: [],
-        discount: 0,
-        gstPercent: 0 as const,
-        ...(parsedAmount?.ok ? { quotedAmount: parsedAmount.value } : {}),
-      };
+    if (!created) {
+      if (mode === 'build') {
+        const q = quoteToBody(quote);
+        if (!q.ok) return setError(q.error);
+        body = { items: q.items, discount: q.discount, gstPercent: q.gstPercent };
+      } else {
+        if (parsedAmount && !parsedAmount.ok) return setError(parsedAmount.error);
+        if (files.length === 0 && !parsedAmount?.ok)
+          return setError('Add the quotation file or enter the quoted amount.');
+        body = {
+          items: [],
+          discount: 0,
+          gstPercent: 0 as const,
+          ...(parsedAmount?.ok ? { quotedAmount: parsedAmount.value } : {}),
+        };
+      }
     }
     try {
-      setStage('Creating…');
-      const p = await create.mutateAsync({
-        leadId: lead.id,
-        kind: 'FILES',
-        title: 'Quotation',
-        validUntil: new Date(validUntil()),
-        ...body,
-      });
-      if (files.length > 0) {
-        try {
-          await attach(p);
-        } catch (err) {
-          toast.error(
-            `Some files did not upload: ${message(err)} You can add them on the next page.`,
-          );
-        }
+      let p = created;
+      if (!p) {
+        setStage('Creating…');
+        p = await create.mutateAsync({
+          leadId: lead.id,
+          kind: 'FILES',
+          title: 'Quotation',
+          validUntil: new Date(validUntil()),
+          ...body!,
+        });
+        setCreated(p);
       }
-      router.replace(`/proposals/${p.id}`);
+      if (!filesDone) {
+        if (files.length > 0) await attach(p);
+        setFilesDone(true);
+      }
+      setStage('Sending…');
+      const res = await api<SendProposalWhatsappResponseDto>(`/proposals/${p.id}/send-whatsapp`, {
+        method: 'POST',
+        body: {
+          phone: parsedPhone.data,
+          requestId: requestId.current,
+          ...(usePdf && docTemplate ? quotationAttachment(docTemplate, docValues, firstName) : {}),
+        },
+      });
+      void qc.invalidateQueries({ queryKey: ['proposals'] });
+      void qc.invalidateQueries({ queryKey: ['leads'] });
+      setResult(res);
+      if (res.delivery !== 'not_configured') toast.success('Proposal sent');
     } catch (err) {
-      setError(message(err));
+      requestId.current = newRequestId();
+      setError(message(err) + (created ? ' Nothing was lost: press Send to try again.' : ''));
     } finally {
       setStage('');
     }
   }
 
   const total = mode === 'build' ? totals.total : uploadTotal;
+
+  if (result && created) {
+    const sent = result.delivery !== 'not_configured';
+    return (
+      <PageBody className="mx-auto w-full max-w-xl">
+        <div className="bg-card shadow-card space-y-4 rounded-2xl border p-8 text-center">
+          <Check className="text-success mx-auto size-9" aria-hidden />
+          <div className="space-y-1">
+            <h1 className="text-xl font-semibold">
+              {sent ? `Sent to ${formatInternationalPhone(result.sentTo)}` : 'Ready to share'}
+            </h1>
+            <p className="text-muted-foreground text-sm">
+              {sent
+                ? 'The lead is now “Proposal sent”. You will see here when they open it.'
+                : 'Sending from here is not set up yet, so nothing was sent. Share the link yourself.'}
+            </p>
+          </div>
+          <p className="bg-secondary tabular rounded-md p-2.5 text-xs break-all">
+            {result.publicUrl}
+          </p>
+          <div className="flex flex-wrap justify-center gap-2">
+            <Button variant="outline" onClick={() => void copyLink(result.publicUrl)}>
+              <Copy /> Copy link
+            </Button>
+            <Button variant="outline" asChild>
+              <Link href={`/proposals/${created.id}`}>View proposal</Link>
+            </Button>
+            <Button asChild>
+              <Link href={`/leads/${lead.id}`}>Back to lead</Link>
+            </Button>
+          </div>
+        </div>
+      </PageBody>
+    );
+  }
 
   return (
     <PageBody className="mx-auto w-full max-w-3xl">
@@ -136,7 +219,13 @@ export function NewProposal({ lead }: { lead: LeadDto }) {
         <ArrowLeft className="size-3.5" aria-hidden /> {lead.name}
       </Link>
 
-      <form onSubmit={submit} className="bg-card shadow-card overflow-hidden rounded-2xl border">
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          void send();
+        }}
+        className="bg-card shadow-card overflow-hidden rounded-2xl border"
+      >
         <div className="border-b p-5 sm:p-6">
           <h1 className="text-xl font-semibold tracking-tight">New proposal</h1>
           <p className="text-muted-foreground mt-0.5 text-sm">
@@ -256,6 +345,45 @@ export function NewProposal({ lead }: { lead: LeadDto }) {
           </div>
         </div>
 
+        <div className="space-y-3 border-t p-5 sm:p-6">
+          <div className="space-y-1.5">
+            <Label htmlFor="np-phone">Send to</Label>
+            <PhoneInput
+              id="np-phone"
+              value={phone}
+              aria-invalid={!parsedPhone.success}
+              disabled={stage !== ''}
+              onChange={setPhone}
+            />
+            <p className="text-muted-foreground text-xs">
+              {lead.name}’s number. Changing it only affects this message.
+            </p>
+          </div>
+          {mode === 'build' && docTemplate && (
+            <div className="space-y-2">
+              <label className="flex items-center gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  checked={attachPdf}
+                  onChange={(e) => setAttachPdf(e.target.checked)}
+                />
+                Attach the quotation as a PDF
+              </label>
+              {usePdf &&
+                docExtra.map((v) => (
+                  <div key={v.id} className="space-y-1">
+                    <Label htmlFor={`np-${v.id}`}>{slotLabel(v.id, docTemplate.name)}</Label>
+                    <Input
+                      id={`np-${v.id}`}
+                      value={docValues[v.id] ?? ''}
+                      onChange={(e) => setDocValues((x) => ({ ...x, [v.id]: e.target.value }))}
+                    />
+                  </div>
+                ))}
+            </div>
+          )}
+        </div>
+
         <div className="bg-card flex flex-wrap items-center justify-between gap-3 border-t px-5 py-3.5 sm:px-6">
           <div>
             <p className="text-muted-foreground text-xs">
@@ -271,12 +399,8 @@ export function NewProposal({ lead }: { lead: LeadDto }) {
                 {error}
               </p>
             )}
-            <Button type="submit" disabled={busy}>
-              {busy
-                ? stage || 'Creating…'
-                : mode === 'build'
-                  ? 'Create quotation'
-                  : 'Create proposal'}
+            <Button type="submit" disabled={stage !== '' || create.isPending}>
+              <Send /> {stage || 'Send on WhatsApp'}
             </Button>
           </div>
         </div>

@@ -73,6 +73,7 @@ import { HolidaysPanel } from './attendance/holidays-panel';
 import { LeaveTypesPanel } from './leave/leave-types-panel';
 import { useLeaveTypes } from '@/lib/api/hr-leave';
 import { DocumentTypesPanel } from './documents/document-types-panel';
+import { LetterTemplatesPanel } from './documents/letter-templates-panel';
 import { EmployeeCodePanel } from './employee-code/employee-code-panel';
 import { LocationsPanel } from './biometric/locations-panel';
 import { DevicesPanel } from './biometric/devices-panel';
@@ -160,6 +161,7 @@ export function HrSettingsView() {
           {current === 'devices' && <DevicesPanel canEdit={canEdit} />}
           {current === 'employeeCode' && <EmployeeCodePanel canEdit={canEdit} />}
           {current === 'documentTypes' && <DocumentTypesPanel canEdit={canEdit} />}
+          {current === 'letterTemplates' && <LetterTemplatesPanel canEdit={canEdit} />}
           {current === 'leaveTypes' && <LeaveTypesPanel canEdit={canEdit} />}
           {item.policy &&
             (q.isPending ? (

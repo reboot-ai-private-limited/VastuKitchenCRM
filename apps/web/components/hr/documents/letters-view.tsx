@@ -1,87 +1,78 @@
 'use client';
 
-import { Printer } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { Plus } from 'lucide-react';
+import Link from 'next/link';
+import { useMemo } from 'react';
+import { ErrorState } from '@/components/common/error-state';
 import { PageBody, PageHeader } from '@/components/common/page-header';
 import { Button } from '@/components/ui/button';
-import { Label } from '@/components/ui/label';
-import { Textarea } from '@/components/ui/textarea';
-import { useEmployeeRegister } from '@/lib/api/hr-reports';
-import { useSettings } from '@/lib/api/settings';
+import { Skeleton } from '@/components/ui/skeleton';
+import { useMyPermissions } from '@/lib/api/access';
+import { useLetters } from '@/lib/api/hr-letters';
 import { formatDate } from '@/lib/format';
-import { fillLetter, LETTERS, type LetterId } from '@/lib/hr-letters';
+import type { Column, Row } from '@/lib/hr-report-grid';
+import { ListRow, Panel } from '../ui/primitives';
+import { ReportGrid } from '../reports/report-grid';
 
-/** HR Documents: pick a person and a letter, adjust the wording, print or save as PDF. */
+/** `/hr/documents` (prototype screen 10): the letters made so far, and the way to make one. */
 export function LettersView() {
-  const reg = useEmployeeRegister();
-  const settings = useSettings();
-  const [userId, setUserId] = useState('');
-  const [letter, setLetter] = useState<LetterId>('offer');
-  const [edited, setEdited] = useState<Record<string, string>>({});
-  const person = reg.data?.rows.find((r) => r.userId === userId);
-  const company = settings.data?.find((s) => s.key === 'company.name')?.value;
-  const template = LETTERS.find((l) => l.id === letter)!;
-  const key = `${userId}:${letter}`;
-  const text = useMemo(() => {
-    if (edited[key] !== undefined) return edited[key];
-    const d = (v: string | null | undefined) => (v ? formatDate(v) : null);
-    return fillLetter(template.body, {
-      name: person?.name,
-      designation: person?.designation,
-      company: typeof company === 'string' ? company : null,
-      joining: d(person?.joiningDate),
-      code: person?.employeeCode,
-      manager: person?.reportingManager,
-      confirmed: d(person?.confirmedOn),
-      lastDay: d(person?.lastWorkingDay),
-    });
-  }, [edited, key, template, person, company]);
-
+  const q = useLetters();
+  const perms = useMyPermissions();
+  const canEdit = perms.data?.employees.level === 'EDIT';
+  const canTemplates = perms.data?.hrSettings.level !== undefined && perms.data.hrSettings.level !== 'NONE';
+  const rows = useMemo<Row[]>(
+    () =>
+      (q.data ?? []).map((l) => ({
+        employee: l.employeeCode ? `${l.employeeCode} · ${l.employeeName}` : l.employeeName,
+        document: l.templateName,
+        date: formatDate(l.effectiveDate),
+        status: l.status === 'ISSUED' ? 'Issued' : 'Draft',
+        _id: l.id,
+      })),
+    [q.data],
+  );
+  const columns: Column[] = [
+    { key: 'employee', label: 'Employee' },
+    { key: 'document', label: 'Document' },
+    { key: 'date', label: 'Date' },
+    { key: 'status', label: 'Status' },
+  ];
   return (
     <PageBody>
       <PageHeader
-        title="HR documents"
-        description="Letters made from templates with the person's details filled in. Edit the wording, then print or save as PDF."
+        title="HR Documents"
+        description="Generate and view employee letters."
         actions={
-          <Button disabled={!person} onClick={() => window.print()}>
-            <Printer /> Print
-          </Button>
+          canEdit && (
+            <Button asChild>
+              <Link href="/hr/documents/new">
+                <Plus /> Generate letter
+              </Link>
+            </Button>
+          )
         }
       />
-      <div className="grid gap-4 lg:grid-cols-[18rem_1fr] print:block">
-        <div className="space-y-3 print:hidden">
-          <div className="space-y-1.5">
-            <Label htmlFor="letter-person">Person</Label>
-            <select id="letter-person" className="bg-background h-9 w-full rounded-md border px-2 text-sm" value={userId} onChange={(e) => setUserId(e.target.value)}>
-              <option value="">Choose…</option>
-              {reg.data?.rows.map((r) => (
-                <option key={r.userId} value={r.userId}>{r.name}{r.employeeCode ? ` (${r.employeeCode})` : ''}</option>
-              ))}
-            </select>
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="letter-kind">Letter</Label>
-            <select id="letter-kind" className="bg-background h-9 w-full rounded-md border px-2 text-sm" value={letter} onChange={(e) => setLetter(e.target.value as LetterId)}>
-              {LETTERS.map((l) => (
-                <option key={l.id} value={l.id}>{l.label}</option>
-              ))}
-            </select>
-          </div>
-          <p className="text-muted-foreground text-xs">Blanks (________) are details not in the HR profile yet; fill them in the text.</p>
-        </div>
-        {person ? (
-          <div className="space-y-3">
-            <Textarea aria-label="Letter text" rows={14} className="print:hidden" value={text} onChange={(e) => setEdited((m) => ({ ...m, [key]: e.target.value }))} />
-            <article className="bg-card hidden rounded-xl border p-8 text-sm leading-relaxed whitespace-pre-wrap print:block print:border-0">
-              <p className="mb-6 font-semibold">{typeof company === 'string' ? company : ''}</p>
-              {text}
-              <p className="mt-12">Authorised signatory</p>
-            </article>
-          </div>
-        ) : (
-          <p className="text-muted-foreground bg-card rounded-xl border p-6 text-center text-sm">Choose a person to see the letter.</p>
-        )}
-      </div>
+      {q.isError ? (
+        <ErrorState error={q.error} onRetry={() => q.refetch()} />
+      ) : q.isPending ? (
+        <Skeleton className="h-40 w-full rounded-xl" />
+      ) : (
+        <ReportGrid
+          rows={rows}
+          columns={columns}
+          file="hr-letters.csv"
+          rowHref={(r) => `/hr/documents/${String(r['_id'])}`}
+          filterBy={[
+            { key: 'document', label: 'Document' },
+            { key: 'status', label: 'Status' },
+          ]}
+          empty="No letters yet. Use Generate letter to make the first one."
+        />
+      )}
+      <Panel>
+        {canEdit && <ListRow lead="10.1" title="Generate HR letter" sub="Select a template, employee and effective date." href="/hr/documents/new" />}
+        {canTemplates && <ListRow lead="1.7.1" title="Letter templates" sub="Maintain approved reusable HR letter formats." href="/hr/masters?section=letterTemplates" />}
+      </Panel>
     </PageBody>
   );
 }

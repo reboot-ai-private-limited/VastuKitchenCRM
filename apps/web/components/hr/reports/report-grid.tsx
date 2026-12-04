@@ -1,6 +1,7 @@
 'use client';
 
 import { Download, Search } from 'lucide-react';
+import Link from 'next/link';
 import { useMemo, useState, type ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -34,6 +35,7 @@ export function ReportGrid({
   loading,
   toolbar,
   empty = 'Nothing to show.',
+  rowHref,
 }: {
   rows: Row[];
   columns: Column[];
@@ -43,6 +45,8 @@ export function ReportGrid({
   /** Extra controls on the left of the bar (a month stepper, a report type). */
   toolbar?: ReactNode;
   empty?: string;
+  /** Makes the first cell of each row a link. */
+  rowHref?: (row: Row) => string;
 }) {
   const [filters, setFilters] = useState<Filters>(NO_FILTERS);
   const shown = useMemo(() => applyFilters(rows, columns, filters), [rows, columns, filters]);
@@ -138,7 +142,13 @@ export function ReportGrid({
                         i === 0 && 'bg-card sticky left-10 font-medium',
                       )}
                     >
-                      {show(c, r)}
+                      {i === 0 && rowHref ? (
+                        <Link href={rowHref(r)} className="text-primary hover:underline">
+                          {show(c, r)}
+                        </Link>
+                      ) : (
+                        show(c, r)
+                      )}
                     </td>
                   ))}
                 </tr>

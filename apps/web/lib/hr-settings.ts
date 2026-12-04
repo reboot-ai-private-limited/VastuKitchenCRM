@@ -228,6 +228,7 @@ export type SettingsSectionId =
   | 'roles'
   | 'employeeCode'
   | 'documentTypes'
+  | 'letterTemplates'
   | 'locations'
   | 'devices';
 
@@ -329,7 +330,10 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
     label: 'Document templates',
     description: 'The documents asked for when someone joins.',
     layout: 'tabs',
-    items: [{ id: 'documentTypes', label: 'Documents', description: 'Which documents are asked for, and which are required.' }],
+    items: [
+      { id: 'documentTypes', label: 'Documents', description: 'Which documents are asked for, and which are required.' },
+      { id: 'letterTemplates', label: 'Letter templates', description: 'Approved reusable wording for HR letters.' },
+    ],
   },
 ];
 

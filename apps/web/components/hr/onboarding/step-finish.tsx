@@ -15,6 +15,7 @@ import { formatDay, formatINR } from '@/lib/format';
 import { generatePassword, type OnboardingStepId } from '@/lib/hr-onboarding';
 import { ROLE_LABEL } from '@/lib/hr';
 import { rupeesOf } from '@/lib/hr-salary';
+import { BiometricCard } from '@/components/hr/biometric/biometric-card';
 import { Field, type StepProps } from './field';
 
 /** Step 6: a login, a last look at everything, and going live. */
@@ -69,6 +70,7 @@ export function StepFinish({
   return (
     <div className="space-y-4">
       <LoginCard user={user} />
+      <BiometricCard userId={user.id} />
 
       <section className="space-y-2">
         <h2 className="text-sm font-semibold">Review</h2>

@@ -222,7 +222,9 @@ export type SettingsSectionId =
   | 'designations'
   | 'roles'
   | 'employeeCode'
-  | 'documentTypes';
+  | 'documentTypes'
+  | 'locations'
+  | 'devices';
 
 /** A section is a policy (its id is the policy type) or one of the panels. */
 export const SETTINGS_GROUPS: Array<{
@@ -232,10 +234,11 @@ export const SETTINGS_GROUPS: Array<{
 }> = [
   {
     label: 'Organisation',
-    description: 'Designations, roles and employee codes.',
+    description: 'Designations, roles, work locations and employee codes.',
     items: [
       { id: 'designations', label: 'Designations' },
       { id: 'roles', label: 'Roles' },
+      { id: 'locations', label: 'Work locations' },
       { id: 'employeeCode', label: 'Employee code' },
     ],
   },
@@ -246,12 +249,13 @@ export const SETTINGS_GROUPS: Array<{
   },
   {
     label: 'Time & attendance',
-    description: 'Attendance rules, weekly offs, holidays and overtime.',
+    description: 'Attendance rules, weekly offs, holidays, overtime and biometric machines.',
     items: [
       { id: 'attendance', label: 'Attendance rules', policy: 'attendance' },
       { id: 'weeklyOff', label: 'Weekly days off', policy: 'weeklyOff' },
       { id: 'holidays', label: 'Holidays' },
       { id: 'overtime', label: 'Overtime', policy: 'overtime' },
+      { id: 'devices', label: 'Biometric machines' },
     ],
   },
   {

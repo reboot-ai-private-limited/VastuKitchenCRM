@@ -73,6 +73,8 @@ import { LeaveTypesPanel } from './leave/leave-types-panel';
 import { useLeaveTypes } from '@/lib/api/hr-leave';
 import { DocumentTypesPanel } from './documents/document-types-panel';
 import { EmployeeCodePanel } from './employee-code/employee-code-panel';
+import { LocationsPanel } from './biometric/locations-panel';
+import { DevicesPanel } from './biometric/devices-panel';
 import { RolesPanel } from './roles/roles-panel';
 import { DesignationsPanel } from './designations/designations-panel';
 import { EntitlementTable } from './leave/entitlement-table';
@@ -138,6 +140,8 @@ export function HrSettingsView() {
           {current === 'holidays' && <HolidaysPanel canEdit={canEdit} />}
           {current === 'designations' && <DesignationsPanel canEdit={canEdit} />}
           {current === 'roles' && <RolesPanel />}
+          {current === 'locations' && <LocationsPanel canEdit={canEdit} />}
+          {current === 'devices' && <DevicesPanel canEdit={canEdit} />}
           {current === 'employeeCode' && <EmployeeCodePanel canEdit={canEdit} />}
           {current === 'documentTypes' && <DocumentTypesPanel canEdit={canEdit} />}
           {current === 'leaveTypes' && <LeaveTypesPanel canEdit={canEdit} />}

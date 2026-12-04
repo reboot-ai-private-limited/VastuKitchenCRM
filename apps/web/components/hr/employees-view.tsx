@@ -30,6 +30,7 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { ApiError } from '@/lib/api/client';
+import { useEmployeeRegister } from '@/lib/api/hr-reports';
 import { EMPLOYEE_PAGE_SIZE, useEmployees, useStaffOptions, useTargets, useUpdateEmployee } from '@/lib/api/hr';
 import { StatCard } from '@/components/common/stat-card';
 import { useAuth } from '@/lib/auth';
@@ -127,6 +128,8 @@ export function EmployeesView() {
   const targets = useTargets(month);
   const targetOf = (id: string) => targets.data?.rows.find((r) => r.userId === id);
   const q = useEmployees(filters);
+  const register = useEmployeeRegister();
+  const departmentOf = new Map((register.data?.rows ?? []).map((r) => [r.userId, r.department]));
   const data = q.data;
   const filtered =
     JSON.stringify({ ...filters, page: 1 }) !== JSON.stringify(DEFAULT_EMPLOYEE_FILTERS);
@@ -251,6 +254,7 @@ export function EmployeesView() {
                 <TableRow>
                   <TableHead>Person</TableHead>
                   <TableHead>Role</TableHead>
+                  <TableHead className="hidden lg:table-cell">Department</TableHead>
                   <TableHead className="hidden md:table-cell">Designation</TableHead>
                   <TableHead className="hidden lg:table-cell">Attendance</TableHead>
                   <TableHead className="hidden sm:table-cell text-right">Salary</TableHead>
@@ -269,6 +273,7 @@ export function EmployeesView() {
                     isMe={u.id === me?.id}
                     canManage={canManageUser(me?.role, u.role)}
                     canSalary={canSeeSalary}
+                    department={departmentOf.get(u.id) ?? null}
                     target={targetOf(u.id)?.amount ?? null}
                     onTarget={() => setDialog({ kind: 'target', user: u })}
                     onAction={(kind) =>
@@ -379,6 +384,7 @@ function EmployeeRow({
   isMe,
   canManage,
   canSalary,
+  department,
   target,
   onTarget,
   onAction,
@@ -394,6 +400,7 @@ function EmployeeRow({
       'edit' | 'password' | 'deactivate' | 'profile' | 'salary' | 'employment' | 'loans' | 'rules',
   ) => void;
   canSalary: boolean;
+  department: string | null;
 }) {
   const update = useUpdateEmployee(u.id);
   // You can't switch yourself off, and HR can't touch Admin or HR accounts.
@@ -431,6 +438,7 @@ function EmployeeRow({
         </span>
       </TableCell>
       <TableCell>{ROLE_LABEL[u.role]}</TableCell>
+      <TableCell className="hidden lg:table-cell">{department ?? '—'}</TableCell>
       <TableCell className="hidden md:table-cell">{u.designation ?? '—'}</TableCell>
       <TableCell className="hidden lg:table-cell">
         {u.attendanceType ? ATTENDANCE_LABEL[u.attendanceType] : '—'}

@@ -15,13 +15,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
-} from '@/components/ui/sheet';
+import { Surface, SurfaceContent, SurfaceDescription, SurfaceHeader, SurfaceTitle } from '@/components/hr/ui/surface';
 import { Skeleton } from '@/components/ui/skeleton';
 import {
   Table,
@@ -102,15 +96,15 @@ export function LoansSheet({
   const q = useLoans({ userId: person.userId });
   const [adding, setAdding] = useState(false);
   return (
-    <Sheet open onOpenChange={(o) => !o && onClose()}>
-      <SheetContent className="w-full overflow-y-auto sm:max-w-lg">
-        <SheetHeader>
-          <SheetTitle>Loans and advances · {person.name}</SheetTitle>
-          <SheetDescription>
+    <Surface open onOpenChange={(o) => !o && onClose()}>
+      <SurfaceContent className="w-full overflow-y-auto sm:max-w-lg">
+        <SurfaceHeader>
+          <SurfaceTitle>Loans and advances · {person.name}</SurfaceTitle>
+          <SurfaceDescription>
             Recovered from salary each month, starting from the month you pick. Anything left is
             taken in their final settlement.
-          </SheetDescription>
-        </SheetHeader>
+          </SurfaceDescription>
+        </SurfaceHeader>
         <div className="space-y-4 px-4 pb-6">
           {canEdit && !adding && (
             <Button onClick={() => setAdding(true)}>
@@ -126,8 +120,8 @@ export function LoansSheet({
             <p className="text-muted-foreground text-sm">None yet.</p>
           )}
         </div>
-      </SheetContent>
-    </Sheet>
+      </SurfaceContent>
+    </Surface>
   );
 }
 

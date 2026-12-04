@@ -15,12 +15,16 @@ import { useStaffOptions } from '@/lib/api/hr';
 import { useEmployeeProfile } from '@/lib/api/hr-settings';
 import { useAuth } from '@/lib/auth';
 import { formatDate, formatDay } from '@/lib/format';
-import { ROLE_LABEL } from '@/lib/hr';
+import { currentMonth, ROLE_LABEL } from '@/lib/hr';
 import { cn } from '@/lib/utils';
 import { EmployeeHrProfileSheet } from '../employee-hr-profile-sheet';
 import { EmployeeSalarySheet } from '../salary/employee-salary-sheet';
 import { EmployeeRulesSheet } from '../rules/employee-rules';
 import { LifecycleSheet } from '../lifecycle/lifecycle';
+import { LoansSheet } from '../payroll/loans';
+import { EmployeeSheet } from '../employee-sheet';
+import { PasswordDialog, TargetDialog } from '../employee-dialogs';
+import { InlineSurfaces } from '../ui/surface';
 import { Panel, Pill } from '../ui/primitives';
 
 const TABS = [
@@ -48,7 +52,7 @@ function Grid({ rows }: { rows: Array<[string, ReactNode]> }) {
   );
 }
 
-/** `/hr/employees/<id>`: one person, by tab. Edits open the same sheets as the Employees list. */
+/** `/hr/employees/<id>`: one person, by tab. Editors open in the page, under the tab; one-off actions are dialogs. */
 export function EmployeeProfilePage({ userId }: { userId: string }) {
   const router = useRouter();
   const search = useSearchParams();
@@ -60,7 +64,8 @@ export function EmployeeProfilePage({ userId }: { userId: string }) {
   const docs = useDocuments(userId);
   const departments = useDepartments();
   const staff = useStaffOptions();
-  const [sheet, setSheet] = useState<'profile' | 'salary' | 'rules' | 'employment' | null>(null);
+  const [sheet, setSheet] = useState<'basics' | 'profile' | 'salary' | 'loans' | 'rules' | 'employment' | null>(null);
+  const [dialog, setDialog] = useState<'password' | 'target' | null>(null);
   const tabParam = search.get('tab');
   const tab: TabId = TABS.some((t) => t.id === tabParam) ? (tabParam as TabId) : 'overview';
   const canEdit = me?.role === 'ADMIN' || perms.data?.employees.level === 'EDIT';
@@ -73,7 +78,10 @@ export function EmployeeProfilePage({ userId }: { userId: string }) {
   const u = user.data;
   const p = profile.data;
   const dept = departments.data?.find((d) => d.id === p.departmentId)?.name;
-  const go = (t: TabId) => router.replace(`/hr/employees/${userId}?tab=${t}`, { scroll: false });
+  const go = (t: TabId) => {
+    setSheet(null);
+    router.replace(`/hr/employees/${userId}?tab=${t}`, { scroll: false });
+  };
   const edit = (which: NonNullable<typeof sheet>, label: string) =>
     canEdit && (
       <Button variant="outline" size="sm" onClick={() => setSheet(which)}>
@@ -125,8 +133,22 @@ export function EmployeeProfilePage({ userId }: { userId: string }) {
               ['Confirmed on', p.confirmedOn ? formatDay(p.confirmedOn) : '—'],
               ['Work state', orDash(p.workState)],
               ['Mobile', orDash(u.phone)],
+              ['App access', u.canLogin ? 'Has a login' : 'No login'],
+              ['This month\'s target', u.attendanceType === null ? '—' : 'Set it from the buttons below'],
             ]}
           />
+        )}
+        {tab === 'overview' && canEdit && (
+          <div className="flex flex-wrap gap-2">
+            <Button variant="outline" size="sm" onClick={() => setDialog('password')}>
+              {u.canLogin ? 'Reset password' : 'Create login'}
+            </Button>
+            {u.attendanceType !== null && (
+              <Button variant="outline" size="sm" onClick={() => setDialog('target')}>
+                Set target
+              </Button>
+            )}
+          </div>
         )}
         {tab === 'personal' && (
           <>
@@ -160,7 +182,8 @@ export function EmployeeProfilePage({ userId }: { userId: string }) {
               ]}
             />
             <div className="flex flex-wrap gap-2">
-              {edit('profile', 'Edit job details')}
+              {edit('basics', 'Edit job basics')}
+              {edit('profile', 'Edit HR details')}
               {edit('rules', 'Rules for them')}
               {edit('employment', 'Probation & exit')}
             </div>
@@ -178,9 +201,14 @@ export function EmployeeProfilePage({ userId }: { userId: string }) {
                 ['PF member earlier', orDash(p.pfMember)],
               ]}
             />
-            <Button variant="outline" size="sm" onClick={() => setSheet('salary')}>
-              Open salary
-            </Button>
+            <div className="flex flex-wrap gap-2">
+              <Button variant="outline" size="sm" onClick={() => setSheet('salary')}>
+                Salary
+              </Button>
+              <Button variant="outline" size="sm" onClick={() => setSheet('loans')}>
+                Loans and advances
+              </Button>
+            </div>
           </>
         )}
         {tab === 'documents' &&
@@ -224,12 +252,18 @@ export function EmployeeProfilePage({ userId }: { userId: string }) {
           ))}
       </Panel>
 
-      {sheet === 'profile' && <EmployeeHrProfileSheet key="p" user={u} onClose={() => setSheet(null)} />}
-      {sheet === 'salary' && <EmployeeSalarySheet key="s" user={u} canEdit={canEditSalary} onClose={() => setSheet(null)} />}
-      {sheet === 'rules' && <EmployeeRulesSheet key="r" person={{ userId: u.id, name: u.name }} onClose={() => setSheet(null)} />}
-      {sheet === 'employment' && (
-        <LifecycleSheet key="e" person={{ userId: u.id, name: u.name }} canEdit={canEdit} canSettle={canEditSalary} onClose={() => setSheet(null)} />
-      )}
+      <InlineSurfaces>
+        {sheet === 'basics' && <EmployeeSheet key="b" user={u} open onOpenChange={(o) => !o && setSheet(null)} />}
+        {sheet === 'profile' && <EmployeeHrProfileSheet key="p" user={u} onClose={() => setSheet(null)} />}
+        {sheet === 'salary' && <EmployeeSalarySheet key="s" user={u} canEdit={canEditSalary} onClose={() => setSheet(null)} />}
+        {sheet === 'loans' && <LoansSheet key="l" person={{ userId: u.id, name: u.name }} canEdit={canEditSalary} onClose={() => setSheet(null)} />}
+        {sheet === 'rules' && <EmployeeRulesSheet key="r" person={{ userId: u.id, name: u.name }} onClose={() => setSheet(null)} />}
+        {sheet === 'employment' && (
+          <LifecycleSheet key="e" person={{ userId: u.id, name: u.name }} canEdit={canEdit} canSettle={canEditSalary} onClose={() => setSheet(null)} />
+        )}
+      </InlineSurfaces>
+      {dialog === 'password' && <PasswordDialog user={u} onClose={() => setDialog(null)} />}
+      {dialog === 'target' && <TargetDialog user={u} initialMonth={currentMonth()} onClose={() => setDialog(null)} />}
     </PageBody>
   );
 }

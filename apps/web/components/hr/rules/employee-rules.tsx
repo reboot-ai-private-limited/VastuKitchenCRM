@@ -2,13 +2,7 @@
 
 import { ArrowRight } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
-import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
-} from '@/components/ui/sheet';
+import { Surface, SurfaceContent, SurfaceDescription, SurfaceHeader, SurfaceTitle } from '@/components/hr/ui/surface';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useExplainPolicy, useHrPolicies } from '@/lib/api/hr-settings';
 import { formatDay } from '@/lib/format';
@@ -34,23 +28,23 @@ export function EmployeeRulesSheet({
   const policies = useHrPolicies();
   const scopable = (policies.data ?? []).filter((p) => p.scopes.length > 1);
   return (
-    <Sheet open onOpenChange={(o) => !o && onClose()}>
-      <SheetContent className="w-full overflow-y-auto sm:max-w-xl">
-        <SheetHeader>
-          <SheetTitle>Rules for {person.name}</SheetTitle>
-          <SheetDescription>
+    <Surface open onOpenChange={(o) => !o && onClose()}>
+      <SurfaceContent className="w-full overflow-y-auto sm:max-w-xl">
+        <SurfaceHeader>
+          <SurfaceTitle>Rules for {person.name}</SurfaceTitle>
+          <SurfaceDescription>
             What applies to them today and why: their own rule first, then their designation, role,
             employment type, then the company.
-          </SheetDescription>
-        </SheetHeader>
+          </SurfaceDescription>
+        </SurfaceHeader>
         <div className="space-y-3 px-4 pb-6">
           {policies.isPending && <Skeleton className="h-32 w-full" />}
           {scopable.map((p) => (
             <Row key={p.type} type={p.type} label={p.label} userId={person.userId} />
           ))}
         </div>
-      </SheetContent>
-    </Sheet>
+      </SurfaceContent>
+    </Surface>
   );
 }
 

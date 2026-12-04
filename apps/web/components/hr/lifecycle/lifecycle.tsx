@@ -8,13 +8,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
-} from '@/components/ui/sheet';
+import { Surface, SurfaceContent, SurfaceDescription, SurfaceHeader, SurfaceTitle } from '@/components/hr/ui/surface';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Switch } from '@/components/ui/switch';
 import { ApiError } from '@/lib/api/client';
@@ -86,16 +80,16 @@ export function LifecycleSheet({
   const q = usePersonLifecycle(person.userId);
   const d = q.data;
   return (
-    <Sheet open onOpenChange={(o) => !o && onClose()}>
-      <SheetContent className="w-full overflow-y-auto sm:max-w-lg">
-        <SheetHeader>
-          <SheetTitle>Employment · {person.name}</SheetTitle>
-          <SheetDescription>
+    <Surface open onOpenChange={(o) => !o && onClose()}>
+      <SurfaceContent className="w-full overflow-y-auto sm:max-w-lg">
+        <SurfaceHeader>
+          <SurfaceTitle>Employment · {person.name}</SurfaceTitle>
+          <SurfaceDescription>
             {d
               ? `${STATUS_LABEL[d.status]}${d.joiningDate ? ` · joined ${formatDay(d.joiningDate)}` : ''}`
               : 'Loading…'}
-          </SheetDescription>
-        </SheetHeader>
+          </SurfaceDescription>
+        </SurfaceHeader>
         <div className="space-y-5 px-4 pb-6">
           {q.isPending ? (
             <Skeleton className="h-48 w-full" />
@@ -143,8 +137,8 @@ export function LifecycleSheet({
             </>
           ) : null}
         </div>
-      </SheetContent>
-    </Sheet>
+      </SurfaceContent>
+    </Surface>
   );
 }
 

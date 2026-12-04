@@ -21,13 +21,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
-} from '@/components/ui/sheet';
+import { Surface, SurfaceContent, SurfaceDescription, SurfaceHeader, SurfaceTitle } from '@/components/hr/ui/surface';
 import { Skeleton } from '@/components/ui/skeleton';
 import { ApiError } from '@/lib/api/client';
 import { useEmployeeProfile } from '@/lib/api/hr-settings';
@@ -62,16 +56,16 @@ export function EmployeeSalarySheet({
   const today = businessDate();
 
   return (
-    <Sheet open onOpenChange={(o) => !o && onClose()}>
-      <SheetContent className="w-full overflow-y-auto sm:max-w-xl">
-        <SheetHeader>
-          <SheetTitle>Salary · {user.name}</SheetTitle>
-          <SheetDescription>
+    <Surface open onOpenChange={(o) => !o && onClose()}>
+      <SurfaceContent className="w-full overflow-y-auto sm:max-w-xl">
+        <SurfaceHeader>
+          <SurfaceTitle>Salary · {user.name}</SurfaceTitle>
+          <SurfaceDescription>
             {q.data?.current
               ? `${formatINR(q.data.current.ctcAnnual)} a year on ${q.data.current.templateName}, since ${formatDay(q.data.current.effectiveFrom)}`
               : 'No CTC set yet. Until one is, the salary sheet uses their fixed monthly salary.'}
-          </SheetDescription>
-        </SheetHeader>
+          </SurfaceDescription>
+        </SurfaceHeader>
         <div className="space-y-5 px-4 pb-6">
           {q.isPending ? (
             <Skeleton className="h-64 w-full" />
@@ -116,8 +110,8 @@ export function EmployeeSalarySheet({
             </>
           )}
         </div>
-      </SheetContent>
-    </Sheet>
+      </SurfaceContent>
+    </Surface>
   );
 }
 

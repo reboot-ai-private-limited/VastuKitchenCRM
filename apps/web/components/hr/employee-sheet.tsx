@@ -20,14 +20,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetFooter,
-  SheetHeader,
-  SheetTitle,
-} from '@/components/ui/sheet';
+import { Surface, SurfaceContent, SurfaceDescription, SurfaceFooter, SurfaceHeader, SurfaceTitle } from '@/components/hr/ui/surface';
 import { ApiError } from '@/lib/api/client';
 import { useCreateEmployee, useDesignationList, useUpdateEmployee } from '@/lib/api/hr';
 import { ATTENDANCE_LABEL, ROLE_LABEL, assignableRoles, parseRupees } from '@/lib/hr';
@@ -215,17 +208,17 @@ export function EmployeeSheet({
   const err = (k: string) => errors[k] && <p className="text-danger mt-1 text-xs">{errors[k]}</p>;
 
   return (
-    <Sheet open={open} onOpenChange={close}>
-      <SheetContent className="w-full overflow-y-auto sm:max-w-md">
+    <Surface open={open} onOpenChange={close}>
+      <SurfaceContent className="w-full overflow-y-auto sm:max-w-md">
         <form onSubmit={submit} noValidate className="flex min-h-full flex-col">
-          <SheetHeader>
-            <SheetTitle>{editing ? 'Edit employee' : 'Add employee'}</SheetTitle>
-            <SheetDescription>
+          <SurfaceHeader>
+            <SurfaceTitle>{editing ? 'Edit employee' : 'Add employee'}</SurfaceTitle>
+            <SurfaceDescription>
               {editing
                 ? `${formatPhone(user.phone)} · the phone number can’t be changed.`
                 : 'They can sign in with their phone number and password.'}
-            </SheetDescription>
-          </SheetHeader>
+            </SurfaceDescription>
+          </SurfaceHeader>
           <div className="flex-1 space-y-4 px-4">
             {banner && (
               <p role="alert" className="bg-danger-soft text-danger rounded-md p-3 text-sm">
@@ -468,17 +461,17 @@ export function EmployeeSheet({
               </div>
             )}
           </div>
-          <SheetFooter className="flex-row justify-end gap-2">
+          <SurfaceFooter className="flex-row justify-end gap-2">
             <Button type="button" variant="outline" onClick={() => close(false)} disabled={pending}>
               Cancel
             </Button>
             <Button type="submit" disabled={pending}>
               {pending ? 'Saving…' : editing ? 'Save changes' : 'Add employee'}
             </Button>
-          </SheetFooter>
+          </SurfaceFooter>
         </form>
-      </SheetContent>
-    </Sheet>
+      </SurfaceContent>
+    </Surface>
   );
 }
 

@@ -1,7 +1,8 @@
 'use client';
 
 import { STAFF_ROLES, type StaffRole, type UserDto } from '@vastu/contracts';
-import { Plus, Search, Tags, Users } from 'lucide-react';
+import { MoreHorizontal, Plus, Search, Tags, Users } from 'lucide-react';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import Link from 'next/link';
 import { useDrafts } from '@/lib/api/hr-onboarding';
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -34,7 +35,6 @@ import { useEmployeeRegister } from '@/lib/api/hr-reports';
 import { EMPLOYEE_PAGE_SIZE, useEmployees, useStaffOptions, useTargets, useUpdateEmployee } from '@/lib/api/hr';
 import { StatCard } from '@/components/common/stat-card';
 import { useAuth } from '@/lib/auth';
-import { useMyPermissions } from '@/lib/api/access';
 import { formatINR, formatINRShort } from '@/lib/format';
 import {
   ATTENDANCE_LABEL,
@@ -50,11 +50,7 @@ import { formatPhone } from '@/lib/leads';
 import { cn } from '@/lib/utils';
 import { DeactivateDialog, PasswordDialog, TargetDialog } from './employee-dialogs';
 import { EmployeeSheet } from './employee-sheet';
-import { EmployeeHrProfileSheet } from './employee-hr-profile-sheet';
-import { EmployeeSalarySheet } from './salary/employee-salary-sheet';
-import { LifecycleAlerts, LifecycleSheet } from './lifecycle/lifecycle';
-import { LoansSheet } from './payroll/loans';
-import { EmployeeRulesSheet } from './rules/employee-rules';
+import { LifecycleAlerts } from './lifecycle/lifecycle';
 
 const ALL = '__all__';
 
@@ -96,13 +92,6 @@ export function EmployeesView() {
   const drafts = useDrafts();
   const params = useSearchParams();
   const { user: me } = useAuth();
-  const perms = useMyPermissions();
-  const canSeeSalary =
-    me?.role === 'ADMIN' ||
-    (perms.data?.salary.level !== 'NONE' && perms.data?.salary.scope === 'ALL');
-  const canEditSalary = me?.role === 'ADMIN' || perms.data?.salary.level === 'EDIT';
-  const canEditEmployees = me?.role === 'ADMIN' || perms.data?.employees.level === 'EDIT';
-  const [employment, setEmployment] = useState<{ userId: string; name: string } | null>(null);
   const filters = useMemo(() => parseEmployeeFilters(params), [params]);
   const [dialog, setDialog] = useState<Dialog>(null);
 
@@ -164,7 +153,7 @@ export function EmployeesView() {
         }
       />
       <EmployeeKpis draftCount={drafts.data?.length ?? 0} />
-      <LifecycleAlerts onOpen={setEmployment} />
+      <LifecycleAlerts onOpen={(person) => router.push(`/hr/employees/${person.userId}?tab=job`)} />
 
       <div className="flex flex-wrap items-center gap-2">
         <div className="relative min-w-52 flex-1 sm:max-w-xs">
@@ -272,15 +261,10 @@ export function EmployeesView() {
                     u={u}
                     isMe={u.id === me?.id}
                     canManage={canManageUser(me?.role, u.role)}
-                    canSalary={canSeeSalary}
                     department={departmentOf.get(u.id) ?? null}
                     target={targetOf(u.id)?.amount ?? null}
                     onTarget={() => setDialog({ kind: 'target', user: u })}
-                    onAction={(kind) =>
-                      kind === 'employment'
-                        ? setEmployment({ userId: u.id, name: u.name })
-                        : setDialog({ kind, user: u })
-                    }
+                    onAction={(kind) => setDialog({ kind, user: u })}
                   />
                 ))}
               </TableBody>
@@ -319,55 +303,8 @@ export function EmployeesView() {
       {dialog?.kind === 'add' && (
         <EmployeeSheet key="add" user={null} open onOpenChange={(o) => !o && setDialog(null)} />
       )}
-      {dialog?.kind === 'edit' && (
-        <EmployeeSheet
-          key={dialog.user.id}
-          user={dialog.user}
-          open
-          onOpenChange={(o) => !o && setDialog(null)}
-        />
-      )}
       {dialog?.kind === 'target' && (
         <TargetDialog user={dialog.user} initialMonth={month} onClose={() => setDialog(null)} />
-      )}
-      {employment && (
-        <LifecycleSheet
-          key={employment.userId}
-          person={employment}
-          canEdit={canEditEmployees}
-          canSettle={canEditSalary}
-          onClose={() => setEmployment(null)}
-        />
-      )}
-      {dialog?.kind === 'rules' && (
-        <EmployeeRulesSheet
-          key={dialog.user.id}
-          person={{ userId: dialog.user.id, name: dialog.user.name }}
-          onClose={() => setDialog(null)}
-        />
-      )}
-      {dialog?.kind === 'loans' && (
-        <LoansSheet
-          key={dialog.user.id}
-          person={{ userId: dialog.user.id, name: dialog.user.name }}
-          canEdit={canEditSalary}
-          onClose={() => setDialog(null)}
-        />
-      )}
-      {dialog?.kind === 'salary' && (
-        <EmployeeSalarySheet
-          key={dialog.user.id}
-          user={dialog.user}
-          canEdit={canEditSalary}
-          onClose={() => setDialog(null)}
-        />
-      )}
-      {dialog?.kind === 'profile' && (
-        <EmployeeHrProfileSheet
-          key={dialog.user.id}
-          user={dialog.user}
-          onClose={() => setDialog(null)}
-        />
       )}
       {dialog?.kind === 'password' && (
         <PasswordDialog user={dialog.user} onClose={() => setDialog(null)} />
@@ -383,7 +320,6 @@ function EmployeeRow({
   u,
   isMe,
   canManage,
-  canSalary,
   department,
   target,
   onTarget,
@@ -395,34 +331,12 @@ function EmployeeRow({
   /** This month's target in rupees; null when none has been set. */
   target: number | null;
   onTarget: () => void;
-  onAction: (
-    kind:
-      'edit' | 'password' | 'deactivate' | 'profile' | 'salary' | 'employment' | 'loans' | 'rules',
-  ) => void;
-  canSalary: boolean;
+  onAction: (kind: 'password' | 'deactivate') => void;
   department: string | null;
 }) {
   const update = useUpdateEmployee(u.id);
   // You can't switch yourself off, and HR can't touch Admin or HR accounts.
   const lockedSwitch = !canManage || isMe || update.isPending;
-  const actions = [
-    ...(canManage
-      ? [
-          { label: 'Edit', onClick: () => onAction('edit') },
-          { label: 'HR profile', onClick: () => onAction('profile') },
-          { label: 'Employment', onClick: () => onAction('employment') },
-          { label: 'Rules for them', onClick: () => onAction('rules') },
-          { label: u.canLogin ? 'Password' : 'Create login', onClick: () => onAction('password') },
-        ]
-      : []),
-    ...(canSalary
-      ? [
-          { label: 'Salary', onClick: () => onAction('salary') },
-          { label: 'Loans', onClick: () => onAction('loans') },
-        ]
-      : []),
-    ...(u.attendanceType !== null ? [{ label: 'Target', onClick: onTarget }] : []),
-  ];
   return (
     <TableRow className={cn(!u.active && 'text-muted-foreground')}>
       <TableCell>
@@ -481,23 +395,23 @@ function EmployeeRow({
         />
       </TableCell>
       <TableCell>
-        <div className="flex items-center justify-end gap-2 text-sm whitespace-nowrap">
-          {actions.map((a, i) => (
-            <Fragment key={a.label}>
-              {i > 0 && (
-                <span aria-hidden className="text-muted-foreground/50">
-                  |
-                </span>
-              )}
-              <button
-                type="button"
-                onClick={a.onClick}
-                className="text-primary cursor-pointer hover:underline focus-visible:underline focus-visible:outline-none"
-              >
-                {a.label}
-              </button>
-            </Fragment>
-          ))}
+        <div className="flex items-center justify-end gap-1">
+          <Button asChild variant="outline" size="sm">
+            <Link href={`/hr/employees/${u.id}`}>Open</Link>
+          </Button>
+          {(canManage || u.attendanceType !== null) && (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="ghost" size="icon" aria-label={`More for ${u.name}`}>
+                  <MoreHorizontal />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                {canManage && <DropdownMenuItem onSelect={() => onAction('password')}>{u.canLogin ? 'Reset password' : 'Create login'}</DropdownMenuItem>}
+                {u.attendanceType !== null && <DropdownMenuItem onSelect={onTarget}>Set target</DropdownMenuItem>}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          )}
         </div>
       </TableCell>
     </TableRow>

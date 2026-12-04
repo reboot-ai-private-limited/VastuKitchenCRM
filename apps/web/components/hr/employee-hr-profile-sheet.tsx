@@ -15,14 +15,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetFooter,
-  SheetHeader,
-  SheetTitle,
-} from '@/components/ui/sheet';
+import { Surface, SurfaceContent, SurfaceDescription, SurfaceFooter, SurfaceHeader, SurfaceTitle } from '@/components/hr/ui/surface';
 import { Skeleton } from '@/components/ui/skeleton';
 import { ApiError } from '@/lib/api/client';
 import {
@@ -106,8 +99,8 @@ export function profileChanges(
 export function EmployeeHrProfileSheet({ user, onClose }: { user: UserDto; onClose: () => void }) {
   const q = useEmployeeProfile(user.id);
   return (
-    <Sheet open onOpenChange={(o) => !o && onClose()}>
-      <SheetContent className="w-full overflow-y-auto sm:max-w-md">
+    <Surface open onOpenChange={(o) => !o && onClose()}>
+      <SurfaceContent className="w-full overflow-y-auto sm:max-w-md">
         {q.data ? (
           <ProfileForm
             key={q.data.updatedAt ?? 'new'}
@@ -117,10 +110,10 @@ export function EmployeeHrProfileSheet({ user, onClose }: { user: UserDto; onClo
           />
         ) : (
           <div className="space-y-3 p-4" aria-busy>
-            <SheetHeader>
-              <SheetTitle>HR profile</SheetTitle>
-              <SheetDescription>{user.name}</SheetDescription>
-            </SheetHeader>
+            <SurfaceHeader>
+              <SurfaceTitle>HR profile</SurfaceTitle>
+              <SurfaceDescription>{user.name}</SurfaceDescription>
+            </SurfaceHeader>
             {q.isError ? (
               <p className="text-danger text-sm">
                 {q.error instanceof ApiError ? q.error.message : 'Couldn’t load the profile.'}
@@ -134,8 +127,8 @@ export function EmployeeHrProfileSheet({ user, onClose }: { user: UserDto; onClo
             )}
           </div>
         )}
-      </SheetContent>
-    </Sheet>
+      </SurfaceContent>
+    </Surface>
   );
 }
 
@@ -189,14 +182,14 @@ function ProfileForm({
 
   return (
     <form onSubmit={submit} noValidate className="flex min-h-full flex-col">
-      <SheetHeader>
-        <SheetTitle>HR profile</SheetTitle>
-        <SheetDescription>
+      <SurfaceHeader>
+        <SurfaceTitle>HR profile</SurfaceTitle>
+        <SurfaceDescription>
           {user.name} · {profile.employmentType === 'CONTRACTUAL' ? 'Contractual' : 'Salaried'}
           {profile.updatedAt &&
             ` · last changed ${formatDate(profile.updatedAt)}${profile.updatedByName ? ` by ${profile.updatedByName}` : ''}`}
-        </SheetDescription>
-      </SheetHeader>
+        </SurfaceDescription>
+      </SurfaceHeader>
       <div className="flex-1 space-y-5 px-4">
         {banner && (
           <p role="alert" className="bg-danger-soft text-danger rounded-md p-3 text-sm">
@@ -266,14 +259,14 @@ function ProfileForm({
           </fieldset>
         ))}
       </div>
-      <SheetFooter className="flex-row justify-end gap-2">
+      <SurfaceFooter className="flex-row justify-end gap-2">
         <Button type="button" variant="outline" onClick={onClose} disabled={save.isPending}>
           Cancel
         </Button>
         <Button type="submit" disabled={save.isPending}>
           {save.isPending ? 'Saving…' : dirty ? 'Save changes' : 'Done'}
         </Button>
-      </SheetFooter>
+      </SurfaceFooter>
     </form>
   );
 }

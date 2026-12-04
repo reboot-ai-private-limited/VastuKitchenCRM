@@ -9,6 +9,12 @@ export const ONBOARDING_STEPS = [
   { id: 'pay', label: 'Salary & bank' },
   { id: 'finish', label: 'Review & activate' },
 ] as const;
+/** A draft that is not found: they are already a live employee, or the draft was thrown away. */
+export function draftGone(notFound: boolean, personExists: boolean): 'onboarded' | 'removed' | null {
+  if (!notFound) return null;
+  return personExists ? 'onboarded' : 'removed';
+}
+
 /** The line under each step's title. */
 export const STEP_SUBTITLE: Record<string, string> = {
   person: 'Start with essential contact details.',

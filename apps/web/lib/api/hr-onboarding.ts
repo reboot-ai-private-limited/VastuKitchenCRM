@@ -64,9 +64,14 @@ export function useCompleteOnboarding(userId: string) {
   return useMutation({
     mutationFn: () =>
       api<OnboardingDraftDto>(`/hr/onboarding/${userId}/complete`, { method: 'POST' }),
+    // The draft stops existing the moment they go live: do not refetch it (that is the 404 the
+    // wizard would show), only everything else.
     onSuccess: () =>
       Promise.all([
-        qc.invalidateQueries({ queryKey: ['hr'] }),
+        qc.invalidateQueries({
+          queryKey: ['hr'],
+          predicate: (q) => !(q.queryKey[1] === 'onboarding' && (q.queryKey[2] === 'one' || q.queryKey[2] === 'user') && q.queryKey[3] === userId),
+        }),
         qc.invalidateQueries({ queryKey: ['users'] }),
       ]),
   });

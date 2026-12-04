@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   fileFormat,
+  draftGone,
   firstOpenStep,
   generatePassword,
   ONBOARDING_STEPS,
@@ -56,5 +57,13 @@ describe('helpers', () => {
   it('reads a file extension', () => {
     expect(fileFormat('Aadhaar.JPG')).toBe('jpg');
     expect(fileFormat('scan')).toBe('');
+  });
+});
+
+describe('a draft that is not found', () => {
+  it('says whether they are already live or the draft was removed', () => {
+    expect(draftGone(true, true)).toBe('onboarded');
+    expect(draftGone(true, false)).toBe('removed');
+    expect(draftGone(false, true)).toBeNull();
   });
 });

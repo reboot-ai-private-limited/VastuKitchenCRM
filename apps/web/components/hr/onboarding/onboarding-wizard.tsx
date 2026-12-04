@@ -7,6 +7,7 @@ import { useState } from 'react';
 import { toast } from 'sonner';
 import { ConfirmButton } from '@/components/common/confirm-button';
 import { ErrorState } from '@/components/common/error-state';
+import { ApiError } from '@/lib/api/client';
 import { PageBody, PageHeader } from '@/components/common/page-header';
 import { Stepper } from '@/components/common/stepper';
 import { Button } from '@/components/ui/button';
@@ -15,6 +16,7 @@ import { useDiscardDraft, useDraft, useDraftUser, useDrafts } from '@/lib/api/hr
 import { formatDate } from '@/lib/format';
 import {
   firstOpenStep,
+  draftGone,
   ONBOARDING_STEPS,
   STEP_SUBTITLE,
   stepIndex,
@@ -59,7 +61,10 @@ export function OnboardingWizard() {
   const nav = { next: () => move(1), back: () => move(-1) };
 
   const loading = draftId && (user.isPending || draft.isPending);
-  const broken = draftId && (user.isError || draft.isError);
+  const gone = draftId
+    ? draftGone(draft.error instanceof ApiError && draft.error.isNotFound, !!user.data)
+    : null;
+  const broken = draftId && !gone && (user.isError || draft.isError);
 
   return (
     <PageBody>
@@ -132,7 +137,27 @@ export function OnboardingWizard() {
             {idx + 1}. {ONBOARDING_STEPS[idx]!.label}
           </h2>
           <p className="text-muted-foreground mt-0.5 mb-4 text-sm">{STEP_SUBTITLE[current]}</p>
-          {loading ? (
+          {gone ? (
+            <div className="space-y-3 py-4 text-center">
+              <p className="font-medium">
+                {gone === 'onboarded'
+                  ? `${user.data?.name ?? 'This person'} is already onboarded.`
+                  : 'This draft was removed.'}
+              </p>
+              <div className="flex justify-center gap-2">
+                {gone === 'onboarded' && draftId && (
+                  <Button asChild>
+                    <Link href={`/hr/employees/${draftId}`}>Open profile</Link>
+                  </Button>
+                )}
+                <Button asChild variant="outline">
+                  <Link href="/hr/employees/onboard">
+                    {gone === 'onboarded' ? 'Add another employee' : 'Start a new one'}
+                  </Link>
+                </Button>
+              </div>
+            </div>
+          ) : loading ? (
             <Skeleton className="h-64 w-full" />
           ) : broken ? (
             <ErrorState
@@ -155,7 +180,7 @@ export function OnboardingWizard() {
               userId={draftId}
               draft={draft.data}
               go={(s) => go(s)}
-              onLive={() => router.push('/hr/employees')}
+              onLive={() => router.push(`/hr/employees/${draftId}`)}
               {...nav}
             />
           )}

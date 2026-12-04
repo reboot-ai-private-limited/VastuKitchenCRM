@@ -11,7 +11,7 @@ export function StaffCard({ staff, loading }: { staff: Staff | null; loading?: b
       loading={loading}
       value={staff ? `${staff.present} / ${staff.tracked}` : '—'}
       sub={staff ? (staff.offDay ? 'Weekly off today' : `${staff.absent} absent`) : undefined}
-      href="/attendance"
+      href="/hr/attendance"
     />
   );
 }

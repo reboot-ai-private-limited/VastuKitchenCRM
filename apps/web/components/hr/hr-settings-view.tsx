@@ -93,7 +93,7 @@ export function HrSettingsView() {
   const item = SETTINGS_ITEMS.find((i) => i.id === current)!;
   const canEdit = user?.role === 'ADMIN' || perms.data?.hrSettings.level === 'EDIT';
   const canReapply = user?.role === 'ADMIN' || perms.data?.salary.level === 'EDIT';
-  const go = (id: string) => router.replace(`/hr-settings?section=${id}`, { scroll: false });
+  const go = (id: string) => router.replace(`/hr/masters?section=${id}`, { scroll: false });
   const policy = item.policy ? q.data?.find((p) => p.type === item.policy) : undefined;
 
   return (

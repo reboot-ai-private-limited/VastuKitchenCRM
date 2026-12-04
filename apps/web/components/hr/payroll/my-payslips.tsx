@@ -13,7 +13,7 @@ import { monthLabel } from '@/lib/hr';
 import { rupeesOf } from '@/lib/hr-salary';
 import { PayslipDocument } from './payslip-document';
 
-/** `/payslips`: my payslips, one a finalized month. */
+/** `/hr/payslips`: my payslips, one a finalized month. */
 export function MyPayslips() {
   const q = useMyPayslips();
   return (
@@ -33,7 +33,7 @@ export function MyPayslips() {
           {q.data.map((p) => (
             <li key={p.id}>
               <Link
-                href={`/payslips/${p.id}`}
+                href={`/hr/payslips/${p.id}`}
                 className="hover:bg-muted/50 flex items-center gap-3 px-4 py-3"
               >
                 <span className="flex-1 font-medium">{monthLabel(p.month)}</span>
@@ -48,7 +48,7 @@ export function MyPayslips() {
   );
 }
 
-/** `/payslips/[id]`: one payslip, ready to print or save as PDF. */
+/** `/hr/payslips/[id]`: one payslip, ready to print or save as PDF. */
 export function PayslipPage({ id }: { id: string }) {
   const q = usePayslip(id);
   if (q.isPending) return <Skeleton className="mx-auto h-[600px] max-w-[794px] rounded-xl" />;
@@ -62,7 +62,7 @@ export function PayslipPage({ id }: { id: string }) {
     <PageBody>
       <div className="mx-auto flex max-w-[794px] items-center justify-between gap-2">
         <Link
-          href="/payslips"
+          href="/hr/payslips"
           className="text-muted-foreground hover:text-foreground inline-flex items-center gap-1 text-xs"
         >
           <ArrowLeft className="size-3.5" aria-hidden /> My payslips

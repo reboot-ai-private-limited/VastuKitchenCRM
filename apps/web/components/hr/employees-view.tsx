@@ -90,7 +90,7 @@ export function EmployeesView() {
 
   const setFilters = useCallback(
     (patch: Partial<EmployeeFilters>) =>
-      router.replace(`/employees${employeeFiltersToSearch({ ...filters, page: 1, ...patch })}`, {
+      router.replace(`/hr/employees${employeeFiltersToSearch({ ...filters, page: 1, ...patch })}`, {
         scroll: false,
       }),
     [filters, router],
@@ -126,17 +126,17 @@ export function EmployeesView() {
         actions={
           <>
             <Button variant="outline" asChild>
-              <Link href="/hr-settings?section=designations">
+              <Link href="/hr/masters?section=designations">
                 <Tags /> Designations
               </Link>
             </Button>
             {(drafts.data?.length ?? 0) > 0 && (
               <Button variant="outline" asChild>
-                <Link href="/employees/onboard">Unfinished ({drafts.data!.length})</Link>
+                <Link href="/hr/employees/onboard">Unfinished ({drafts.data!.length})</Link>
               </Button>
             )}
             <Button asChild>
-              <Link href="/employees/onboard">
+              <Link href="/hr/employees/onboard">
                 <Plus /> Add employee
               </Link>
             </Button>
@@ -190,7 +190,7 @@ export function EmployeesView() {
           </SelectContent>
         </Select>
         {filtered && (
-          <Button variant="ghost" onClick={() => router.replace('/employees', { scroll: false })}>
+          <Button variant="ghost" onClick={() => router.replace('/hr/employees', { scroll: false })}>
             Clear
           </Button>
         )}
@@ -213,13 +213,13 @@ export function EmployeesView() {
               filtered ? (
                 <Button
                   variant="outline"
-                  onClick={() => router.replace('/employees', { scroll: false })}
+                  onClick={() => router.replace('/hr/employees', { scroll: false })}
                 >
                   Clear filters
                 </Button>
               ) : (
                 <Button asChild>
-                  <Link href="/employees/onboard">
+                  <Link href="/hr/employees/onboard">
                     <Plus /> Add employee
                   </Link>
                 </Button>

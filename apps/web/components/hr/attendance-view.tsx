@@ -20,7 +20,7 @@ import { CorrectionsInbox } from './attendance/corrections';
 import { LedgerMonth } from './attendance/ledger-month';
 
 /**
- * `/attendance` is three screens in one route, decided by role and the URL:
+ * `/hr/attendance` is three screens in one route, decided by role and the URL:
  * - Admin/HR, no `userId`: the day board (`?date=YYYY-MM-DD`), or everyone over a range (`?from=&to=`)
  * - Admin/HR with `?userId=…&month=YYYY-MM`: that person's month, with corrections
  * - everyone else on attendance: their own month, read-only (`?month=`)

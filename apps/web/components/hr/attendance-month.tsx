@@ -87,7 +87,7 @@ export function AttendanceMonth({
       <div>
         {userId !== null && (
           <Link
-            href="/attendance"
+            href="/hr/attendance"
             className="text-muted-foreground hover:text-foreground inline-flex items-center gap-1 text-xs"
           >
             <ArrowLeft className="size-3.5" aria-hidden /> Attendance board

@@ -145,10 +145,10 @@ describe('salary', () => {
 describe('attendanceHref', () => {
   it('builds the URLs the page reads', async () => {
     const { attendanceHref } = await import('./hr');
-    expect(attendanceHref({})).toBe('/attendance');
-    expect(attendanceHref({ date: '2026-11-10' })).toBe('/attendance?date=2026-11-10');
+    expect(attendanceHref({})).toBe('/hr/attendance');
+    expect(attendanceHref({ date: '2026-11-10' })).toBe('/hr/attendance?date=2026-11-10');
     expect(attendanceHref({ userId: 'u1', month: '2026-11' })).toBe(
-      '/attendance?userId=u1&month=2026-11',
+      '/hr/attendance?userId=u1&month=2026-11',
     );
   });
 });

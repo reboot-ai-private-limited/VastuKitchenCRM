@@ -64,7 +64,7 @@ import { cn } from '@/lib/utils';
 const message = (e: unknown) =>
   e instanceof ApiError ? e.message : 'Something went wrong. Please try again.';
 
-/** `/leave`: my balances and requests; leave to approve (leads, HR); everyone (HR). */
+/** `/hr/leave`: my balances and requests; leave to approve (leads, HR); everyone (HR). */
 export function LeaveView() {
   const { user } = useAuth();
   const perms = useMyPermissions();

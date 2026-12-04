@@ -72,7 +72,7 @@ export function AttendanceBoard({ date }: { date: string }) {
         actions={
           <>
             <Button variant="outline" asChild>
-              <Link href={`/attendance?summary=${(data?.date ?? today).slice(0, 7)}`}>
+              <Link href={`/hr/attendance?summary=${(data?.date ?? today).slice(0, 7)}`}>
                 Month summary
               </Link>
             </Button>

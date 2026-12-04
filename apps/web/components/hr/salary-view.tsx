@@ -71,7 +71,7 @@ export function SalaryView() {
   const finalized = !!sheet?.finalizedAt;
   const go = (m: string) =>
     // Lives under /salary?legacy=1 now that /salary is payroll runs.
-    router.replace(m === now ? '/salary?legacy=1' : `/salary?legacy=1&month=${m}`, {
+    router.replace(m === now ? '/hr/payroll?legacy=1' : `/hr/payroll?legacy=1&month=${m}`, {
       scroll: false,
     });
 

@@ -24,6 +24,21 @@ const nextConfig: NextConfig = {
   async rewrites() {
     return [{ source: '/api/:path*', destination: `${API_ORIGIN}/api/:path*` }];
   },
+  // HR moved under /hr; old links and bookmarks keep working (query strings are preserved).
+  async redirects() {
+    const moved: Array<[string, string]> = [
+      ['/attendance', '/hr/attendance'],
+      ['/employees', '/hr/employees'],
+      ['/leave', '/hr/leave'],
+      ['/payslips', '/hr/payslips'],
+      ['/salary', '/hr/payroll'],
+      ['/hr-settings', '/hr/masters'],
+    ];
+    return moved.flatMap(([from, to]) => [
+      { source: from, destination: to, permanent: false },
+      { source: `${from}/:path*`, destination: `${to}/:path*`, permanent: false },
+    ]);
+  },
   async headers() {
     return [{ source: '/:path*', headers: securityHeaders }];
   },

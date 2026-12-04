@@ -28,13 +28,13 @@ export function LedgerMonth({ month }: { month: string }) {
   const router = useRouter();
   const q = useLedgerMonth(month);
   const now = currentMonth();
-  const go = (m: string) => router.replace(`/attendance?summary=${m}`, { scroll: false });
+  const go = (m: string) => router.replace(`/hr/attendance?summary=${m}`, { scroll: false });
 
   return (
     <PageBody>
       <div>
         <Link
-          href="/attendance"
+          href="/hr/attendance"
           className="text-muted-foreground hover:text-foreground inline-flex items-center gap-1 text-xs"
         >
           <ArrowLeft className="size-3.5" aria-hidden /> Attendance board

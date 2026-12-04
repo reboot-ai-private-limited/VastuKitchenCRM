@@ -98,7 +98,7 @@ const STATUS: Record<
   PAID: { label: 'Paid', variant: 'outline' },
 };
 
-/** `/salary`: payroll runs. `?run=<id>` opens one; `?legacy=1` shows the old salary sheets. */
+/** `/hr/payroll`: payroll runs. `?run=<id>` opens one; `?legacy=1` shows the old salary sheets. */
 export function PayrollView() {
   const params = useSearchParams();
   const perms = useMyPermissions();
@@ -147,7 +147,7 @@ function RunList({ canEdit }: { canEdit: boolean }) {
                 disabled={create.isPending || taken.has(month)}
                 onClick={() =>
                   create.mutate(month, {
-                    onSuccess: (r) => router.push(`/salary?run=${r.id}`),
+                    onSuccess: (r) => router.push(`/hr/payroll?run=${r.id}`),
                     onError: (e) => toast.error(message(e)),
                   })
                 }
@@ -187,10 +187,10 @@ function RunList({ canEdit }: { canEdit: boolean }) {
                 <TableRow
                   key={r.id}
                   className="cursor-pointer"
-                  onClick={() => router.push(`/salary?run=${r.id}`)}
+                  onClick={() => router.push(`/hr/payroll?run=${r.id}`)}
                 >
                   <TableCell>
-                    <Link href={`/salary?run=${r.id}`} className="font-medium hover:underline">
+                    <Link href={`/hr/payroll?run=${r.id}`} className="font-medium hover:underline">
                       {monthLabel(r.month)}
                     </Link>
                     {r.kind === 'SETTLEMENT' && (
@@ -221,7 +221,7 @@ function RunList({ canEdit }: { canEdit: boolean }) {
       {loanOf && <LoansSheet person={loanOf} canEdit={canEdit} onClose={() => setLoanOf(null)} />}
       <p className="text-muted-foreground text-xs">
         Months before payroll runs:{' '}
-        <Link className="underline" href="/salary?legacy=1">
+        <Link className="underline" href="/hr/payroll?legacy=1">
           old salary sheets
         </Link>
         .
@@ -246,7 +246,7 @@ function RunDetail({ id, canEdit, isAdmin }: { id: string; canEdit: boolean; isA
     <PageBody>
       <div>
         <Link
-          href="/salary"
+          href="/hr/payroll"
           className="text-muted-foreground hover:text-foreground inline-flex items-center gap-1 text-xs"
         >
           <ArrowLeft className="size-3.5" aria-hidden /> All payroll runs
@@ -599,7 +599,7 @@ function PayslipSheet({
             </form>
           )}
           <Button variant="outline" asChild>
-            <Link href={`/payslips/${p.id}`} target="_blank">
+            <Link href={`/hr/payslips/${p.id}`} target="_blank">
               <Printer /> Printable payslip
             </Link>
           </Button>

@@ -30,7 +30,15 @@ export function buildStocksContainer(deps: StocksDeps): StocksContainer {
   const now = () => new Date();
 
   return {
-    contract: {},
+    contract: {
+      searchCatalog: async (search, limit) =>
+        (await repo.searchCatalog(search, limit)).map((i) => ({
+          id: i.id,
+          name: i.name,
+          unit: i.unit,
+          rate: i.rate,
+        })),
+    },
     buildRouter: () =>
       buildStocksRouter({
         list: c.makeList(new ListStockItemsUseCase(repo)),

@@ -43,6 +43,7 @@ export class CreateStockItemUseCase {
       name: body.name,
       category: body.category ?? null,
       unit: body.unit,
+      rate: body.rate,
       minLevel: body.minLevel,
     });
     if (body.openingQuantity <= 0) return item;
@@ -65,6 +66,7 @@ export class UpdateStockItemUseCase {
     if (body.name !== undefined) patch.name = body.name;
     if (body.category !== undefined) patch.category = body.category;
     if (body.unit !== undefined) patch.unit = body.unit;
+    if (body.rate !== undefined) patch.rate = body.rate;
     if (body.minLevel !== undefined) patch.minLevel = body.minLevel;
     if (body.archived !== undefined) patch.archived = body.archived;
     const item = await this.repo.updateItem(id, patch);

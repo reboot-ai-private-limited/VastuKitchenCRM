@@ -111,9 +111,14 @@ export const MAX_RANGE_DAYS = 92;
 /** `?from=YYYY-MM-DD&to=YYYY-MM-DD`, inclusive, from <= to, at most MAX_RANGE_DAYS days. */
 export const rangeQuerySchema = z
   .object({ from: dateStringSchema, to: dateStringSchema })
-  .refine((v) => v.from <= v.to, { message: 'The start date must not be after the end date', path: ['from'] })
+  .refine((v) => v.from <= v.to, {
+    message: 'The start date must not be after the end date',
+    path: ['from'],
+  })
   .refine(
-    (v) => (Date.parse(`${v.to}T00:00:00Z`) - Date.parse(`${v.from}T00:00:00Z`)) / 86_400_000 < MAX_RANGE_DAYS,
+    (v) =>
+      (Date.parse(`${v.to}T00:00:00Z`) - Date.parse(`${v.from}T00:00:00Z`)) / 86_400_000 <
+      MAX_RANGE_DAYS,
     { message: `Pick at most ${MAX_RANGE_DAYS} days`, path: ['to'] },
   );
 

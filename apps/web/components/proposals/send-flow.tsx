@@ -24,7 +24,7 @@ import { PhoneInput } from '@/components/ui/phone-input';
 import { ApiError } from '@/lib/api/client';
 import { useSendProposal, useSendProposalWhatsapp } from '@/lib/api/proposals';
 import { useWhatsappTemplates } from '@/lib/api/whatsapp';
-import { renderTemplatePreview, slotLabel } from '@/lib/whatsapp-template';
+import { isQuotationTemplate, renderTemplatePreview, slotLabel } from '@/lib/whatsapp-template';
 import { Input } from '@/components/ui/input';
 import { SEND_MESSAGE_FROZEN, proposalMessagePreview } from '@/lib/proposals';
 
@@ -70,7 +70,7 @@ export function SendFlow({
   const [docValues, setDocValues] = useState<Record<string, string>>({});
   const hasQuotation = proposal.items.length > 0;
   const templates = useWhatsappTemplates(open && hasQuotation);
-  const docTemplates = (templates.data ?? []).filter((t) => t.headerMedia?.format === 'DOCUMENT');
+  const docTemplates = (templates.data ?? []).filter(isQuotationTemplate);
   const docTemplate = docTemplates.find((t) => t.id === docTemplateId) ?? null;
   const docFields = (docTemplate?.variables ?? []).filter((v) => !v.id.startsWith('button.'));
   const docValue = (id: string) =>

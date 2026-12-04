@@ -25,7 +25,16 @@ export type OnboardingDraftDto = z.infer<typeof onboardingDraftSchema>;
 /* ── employee documents ───────────────────────────────────────────────────── */
 
 /** The eight kinds documents had before the master list; old files keep this as their type. */
-export const HR_DOCUMENT_TYPES = ['ID_PROOF', 'ADDRESS_PROOF', 'PHOTO', 'OFFER_LETTER', 'EDUCATION', 'EXPERIENCE', 'BANK', 'OTHER'] as const;
+export const HR_DOCUMENT_TYPES = [
+  'ID_PROOF',
+  'ADDRESS_PROOF',
+  'PHOTO',
+  'OFFER_LETTER',
+  'EDUCATION',
+  'EXPERIENCE',
+  'BANK',
+  'OTHER',
+] as const;
 export const hrDocumentTypeSchema = z.enum(HR_DOCUMENT_TYPES);
 export type HrDocumentType = z.infer<typeof hrDocumentTypeSchema>;
 /** What may be uploaded: ID scans and letters are photos or PDFs. */
@@ -67,14 +76,26 @@ export const saveHrDocTypeBodySchema = z
     name: z.string().trim().min(1, 'Give it a name').max(60),
     hasNumber: z.boolean().default(false),
     numberLabel: z.string().trim().max(40).nullable().default(null),
-    numberPattern: z.string().trim().max(120).refine(validPattern, 'Not a valid pattern').nullable().default(null),
+    numberPattern: z
+      .string()
+      .trim()
+      .max(120)
+      .refine(validPattern, 'Not a valid pattern')
+      .nullable()
+      .default(null),
     minImages: z.number().int().min(0).max(10).default(0),
     maxImages: z.number().int().min(1).max(10).default(1),
     required: z.boolean().default(false),
     active: z.boolean().default(true),
   })
-  .refine((b) => b.minImages <= b.maxImages, { path: ['minImages'], message: 'The fewest cannot be more than the most' })
-  .refine((b) => !b.required || b.minImages >= 1, { path: ['minImages'], message: 'A required document needs at least 1 image' });
+  .refine((b) => b.minImages <= b.maxImages, {
+    path: ['minImages'],
+    message: 'The fewest cannot be more than the most',
+  })
+  .refine((b) => !b.required || b.minImages >= 1, {
+    path: ['minImages'],
+    message: 'A required document needs at least 1 image',
+  });
 export type SaveHrDocTypeBodyDto = z.infer<typeof saveHrDocTypeBodySchema>;
 export const hrDocTypeParamsSchema = z.object({ id: z.string().min(1) });
 
@@ -129,4 +150,7 @@ export const setDocumentNumberBodySchema = z.object({
 });
 export type SetDocumentNumberBodyDto = z.infer<typeof setDocumentNumberBodySchema>;
 
-export const employeeDocumentParamsSchema = z.object({ userId: z.string().min(1), id: z.string().min(1) });
+export const employeeDocumentParamsSchema = z.object({
+  userId: z.string().min(1),
+  id: z.string().min(1),
+});

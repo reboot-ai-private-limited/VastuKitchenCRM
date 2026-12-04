@@ -70,7 +70,11 @@ export function MediaAttachment({ message }: { message: WhatsappMessageDto }) {
   const safe = isRenderableBlob({ type });
   const fallbackName = message.mediaFilename ?? 'attachment';
   // An allowlisted raster image only; anything else (e.g. SVG/HTML) can only be downloaded.
-  if (safe && type.startsWith('image/') && (message.type === 'image' || message.type === 'sticker')) {
+  if (
+    safe &&
+    type.startsWith('image/') &&
+    (message.type === 'image' || message.type === 'sticker')
+  ) {
     return (
       <a href={url} target="_blank" rel="noopener noreferrer" aria-label="Open image">
         {/* eslint-disable-next-line @next/next/no-img-element -- a blob: URL, not optimisable */}

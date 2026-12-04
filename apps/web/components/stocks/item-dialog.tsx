@@ -42,6 +42,7 @@ export function ItemDialog({
   const [category, setCategory] = useState(item?.category ?? '');
   const [unit, setUnit] = useState<StockUnit>(item?.unit ?? 'pcs');
   const [minLevel, setMinLevel] = useState(String(item?.minLevel ?? 0));
+  const [rate, setRate] = useState(item?.rate != null ? String(item.rate) : '');
   const [opening, setOpening] = useState('0');
   const [error, setError] = useState<string | null>(null);
   const create = useCreateStockItem();
@@ -49,7 +50,9 @@ export function ItemDialog({
   const pending = create.isPending || update.isPending;
   const min = parseQty(minLevel);
   const open0 = parseQty(opening);
-  const ready = name.trim() !== '' && min !== null && (item || open0 !== null);
+  const rateNum = rate.trim() === '' ? null : Number(rate.replace(/,/g, ''));
+  const rateOk = rateNum === null || (Number.isInteger(rateNum) && rateNum >= 0);
+  const ready = name.trim() !== '' && min !== null && rateOk && (item || open0 !== null);
 
   function done(msg: string) {
     toast.success(msg);
@@ -61,7 +64,13 @@ export function ItemDialog({
   function submit() {
     if (min === null) return;
     setError(null);
-    const base = { name: name.trim(), category: category.trim() || null, unit, minLevel: min };
+    const base = {
+      name: name.trim(),
+      category: category.trim() || null,
+      unit,
+      rate: rateNum,
+      minLevel: min,
+    };
     if (item) {
       update.mutate(
         { id: item.id, body: base },
@@ -137,6 +146,20 @@ export function ItemDialog({
                 aria-invalid={min === null}
               />
               <p className="text-muted-foreground text-xs">Marked “Low” at or below this.</p>
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="si-rate">Rate per unit (₹, optional)</Label>
+              <Input
+                id="si-rate"
+                inputMode="numeric"
+                placeholder="e.g. 2500"
+                value={rate}
+                onChange={(e) => setRate(e.target.value)}
+                aria-invalid={!rateOk}
+              />
+              <p className="text-muted-foreground text-xs">
+                Prefills the quotation builder. Leave blank to type it each time.
+              </p>
             </div>
             {!item && (
               <div className="space-y-1.5">

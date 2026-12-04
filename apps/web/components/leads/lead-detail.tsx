@@ -13,14 +13,28 @@ import {
   Palette,
   Pencil,
   Phone,
+  Calculator,
   Plus,
+  CalendarClock,
+  MessagesSquare,
+  MoreHorizontal,
+  RefreshCw,
+  UserPlus,
 } from 'lucide-react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useState, type ReactNode } from 'react';
 import { EmptyState } from '@/components/common/empty-state';
 import { SendBrochureDialog } from '@/components/leads/send-brochure-dialog';
-import { OpenWhatsappChatButton } from '@/components/whatsapp/open-chat-button';
+import { openChatHref } from '@/components/whatsapp/open-chat-button';
+import { useWhatsappConversationByPhone } from '@/lib/api/whatsapp';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { ErrorState } from '@/components/common/error-state';
 import { NotFoundView } from '@/components/common/not-found-view';
 import { PageBody } from '@/components/common/page-header';
@@ -56,7 +70,7 @@ import {
 import { CompleteDesignDialog } from './complete-design-dialog';
 import { EditLeadDialog } from './edit-lead-dialog';
 import { NewProjectDialog } from '@/components/projects/new-project-dialog';
-import { EstimatorsCard } from './estimators-card';
+import { EstimatorsCard, EstimatorsDialog } from './estimators-card';
 import { AssignDialog, StatusDialog } from './lead-dialogs';
 import { RecordVisitDialog } from './record-visit-dialog';
 
@@ -67,10 +81,11 @@ export function LeadDetail({ id }: { id: string }) {
   const changeStatus = useChangeLeadStatus();
   const projects = useLeadProjects(id, lead.data?.status === 'WON');
   const searchParams = useSearchParams();
-  const [dialog, setDialog] = useState<'status' | 'assign' | 'edit' | null>(null);
+  const [dialog, setDialog] = useState<'status' | 'assign' | 'edit' | 'estimators' | null>(null);
   const [tab, setTab] = useState('timeline');
   const [creatingProject, setCreatingProject] = useState(false);
   const [brochureOpen, setBrochureOpen] = useState(() => searchParams.get('brochure') === '1');
+  const chat = useWhatsappConversationByPhone(lead.data?.phone);
   // Office has no call or visit log access; those tabs are for Admin and Sales.
   const seesLogs = user?.role === 'ADMIN' || user?.role === 'SALES';
   const proposals = seesLogs;
@@ -93,6 +108,7 @@ export function LeadDetail({ id }: { id: string }) {
   }
   const l = lead.data;
   const locked = l.status === 'WON';
+  const canEditEstimators = canSetEstimators(user?.role, user?.isLead) && !locked;
 
   return (
     <PageBody>
@@ -122,59 +138,78 @@ export function LeadDetail({ id }: { id: string }) {
             </a>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            {can.changeStatus && (
-              <Button
-                variant="outline"
-                disabled={locked}
-                title={locked ? 'Won leads are locked' : undefined}
-                onClick={() => setDialog('status')}
-              >
-                Change status
-              </Button>
-            )}
-            {can.edit && !locked && (
-              <Button variant="outline" onClick={() => setDialog('edit')}>
-                <Pencil /> Edit
-              </Button>
-            )}
-            {can.assign && (
-              <Button variant="outline" onClick={() => setDialog('assign')}>
-                Assign
-              </Button>
-            )}
             {can.completeDesign && !locked && (
               <Button onClick={() => setTab('design')}>
                 <CheckCircle2 /> Upload design
               </Button>
             )}
-            {user?.role === 'ADMIN' && (
-              <Button variant="outline" onClick={() => setCreatingProject(true)}>
-                <FolderPlus /> Create project
+            {can.assign && (
+              <Button variant="outline" onClick={() => setDialog('assign')}>
+                <UserPlus /> Assign
               </Button>
             )}
             {proposals && (
-              <Button variant="outline" onClick={() => setBrochureOpen(true)}>
+              <Button
+                className="bg-emerald-700 text-white hover:bg-emerald-800"
+                onClick={() => setBrochureOpen(true)}
+              >
                 <BookOpen /> Send brochure
               </Button>
             )}
             {proposals && (
-              <Button asChild>
+              <Button variant="outline" asChild>
                 <Link href={`/proposals/new?leadId=${l.id}`}>
-                  <Plus /> Proposal
+                  <FileText /> Create proposal
                 </Link>
               </Button>
             )}
-            <Button variant="outline" asChild>
-              <a href={telUrl(l.phone)}>
-                <Phone /> Call
-              </a>
-            </Button>
-            <OpenWhatsappChatButton phone={l.phone} name={l.name} />
-            <Button variant="outline" asChild>
-              <a href={whatsappUrl(l.phone)} target="_blank" rel="noopener noreferrer">
-                <MessageCircle /> WhatsApp
-              </a>
-            </Button>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="outline" size="icon" aria-label="More actions">
+                  <MoreHorizontal />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-56">
+                {canEditEstimators && (
+                  <DropdownMenuItem onSelect={() => setDialog('estimators')}>
+                    <Calculator /> {l.estimators.length ? 'Change estimators' : 'Assign estimator'}
+                  </DropdownMenuItem>
+                )}
+                {can.edit && !locked && (
+                  <DropdownMenuItem onSelect={() => setDialog('edit')}>
+                    <Pencil /> Edit lead
+                  </DropdownMenuItem>
+                )}
+                {can.changeStatus && (
+                  <DropdownMenuItem disabled={locked} onSelect={() => setDialog('status')}>
+                    <RefreshCw /> Change status
+                  </DropdownMenuItem>
+                )}
+                {user?.role === 'ADMIN' && (
+                  <DropdownMenuItem onSelect={() => setCreatingProject(true)}>
+                    <FolderPlus /> Create project
+                  </DropdownMenuItem>
+                )}
+                <DropdownMenuSeparator />
+                <DropdownMenuItem asChild>
+                  <a href={telUrl(l.phone)}>
+                    <Phone /> Call
+                  </a>
+                </DropdownMenuItem>
+                {chat.data !== undefined && !chat.isError && (
+                  <DropdownMenuItem asChild>
+                    <Link href={openChatHref(l.phone, chat.data?.id, l.name)}>
+                      <MessagesSquare /> {chat.data ? 'Open chat' : 'Start chat'}
+                    </Link>
+                  </DropdownMenuItem>
+                )}
+                <DropdownMenuItem asChild>
+                  <a href={whatsappUrl(l.phone)} target="_blank" rel="noopener noreferrer">
+                    <MessageCircle /> WhatsApp
+                  </a>
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
           </div>
         </div>
       </div>
@@ -289,12 +324,61 @@ export function LeadDetail({ id }: { id: string }) {
         </Tabs>
 
         <aside className="bg-card shadow-card h-fit rounded-xl border p-4">
-          <h2 className="mb-3 text-sm font-semibold">Summary</h2>
-          <dl className="space-y-3.5 text-sm">
-            <Field label="Assigned to">{l.assignedTo?.name ?? 'Unassigned'}</Field>
+          <h2 className="mb-4 text-base font-semibold">Lead details</h2>
+          <dl className="space-y-4 text-sm">
+            <Field label="Status">
+              <StatusBadge kind="lead" value={l.status} />
+            </Field>
             <Field label="Source">{SOURCE_LABEL[l.source]}</Field>
-            <Field label="Status changed">{relativeAge(l.statusChangedAt)}</Field>
-            <Field label="Created">{formatDate(l.createdAt)}</Field>
+            <Field label="Assigned to">
+              {l.assignedTo ? (
+                <span className="inline-flex items-center gap-2">
+                  <span
+                    aria-hidden
+                    className="bg-primary-soft text-primary grid size-6 place-items-center rounded-full text-[11px] font-semibold"
+                  >
+                    {l.assignedTo.name
+                      .split(/\s+/)
+                      .map((w) => w[0])
+                      .slice(0, 2)
+                      .join('')
+                      .toUpperCase()}
+                  </span>
+                  {l.assignedTo.name}
+                </span>
+              ) : (
+                'Unassigned'
+              )}
+            </Field>
+            <Field label="Product interest">
+              {l.productsOfInterest.length > 0 ? (
+                <span className="flex flex-wrap gap-1.5 pt-0.5">
+                  {l.productsOfInterest.map((p) => (
+                    <span
+                      key={p}
+                      className="bg-secondary text-secondary-foreground rounded-full px-2.5 py-0.5 text-xs font-medium"
+                    >
+                      {PRODUCT_OF_INTEREST_LABEL[p]}
+                    </span>
+                  ))}
+                </span>
+              ) : null}
+            </Field>
+            <Field label="Created">
+              {formatDate(l.createdAt)}, {formatTime(l.createdAt)}
+            </Field>
+            <Field label="Last update">{relativeAge(l.statusChangedAt)}</Field>
+            <Field label="Next follow-up">
+              {l.nextFollowUpAt ? (
+                <span className="inline-flex items-center gap-1.5">
+                  <CalendarClock className="text-muted-foreground size-4" aria-hidden />
+                  {formatDate(l.nextFollowUpAt)}
+                  {l.nextAction ? (
+                    <span className="text-muted-foreground">· {l.nextAction}</span>
+                  ) : null}
+                </span>
+              ) : null}
+            </Field>
           </dl>
           {l.lostReason && (
             <div className="bg-danger-soft text-danger mt-4 rounded-lg p-3 text-xs">
@@ -333,6 +417,7 @@ export function LeadDetail({ id }: { id: string }) {
         />
       )}
       {brochureOpen && <SendBrochureDialog lead={l} open onOpenChange={setBrochureOpen} />}
+      {dialog === 'estimators' && <EstimatorsDialog lead={l} onClose={() => setDialog(null)} />}
       {dialog === 'edit' && <EditLeadDialog lead={l} onClose={() => setDialog(null)} />}
       {dialog === 'assign' && <AssignDialog lead={l} onClose={() => setDialog(null)} />}
     </PageBody>

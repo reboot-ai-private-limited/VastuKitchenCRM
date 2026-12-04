@@ -12,7 +12,9 @@ export function renderTemplatePreview(
       .filter((v) => v.component === 'body')
       .map((v) => values[v.id]?.trim())
       .filter(Boolean);
-    return filled.length > 0 ? `${template.name}: ${filled.join(' · ')}` : `Template: ${template.name}`;
+    return filled.length > 0
+      ? `${template.name}: ${filled.join(' · ')}`
+      : `Template: ${template.name}`;
   }
   return template.bodyText.replace(/\{\{\s*(\w+)\s*\}\}/g, (whole, token: string) => {
     const v = values[`body.${token}`]?.trim();
@@ -50,8 +52,7 @@ export function templateFormState(
   const needsHeaderLink = allowsHeaderLink && !template.headerMedia?.hasStoredFile;
   const link = headerLink.trim();
   const headerLinkInvalid = link !== '' && !/^https:\/\/\S+$/i.test(link);
-  const canSubmit =
-    missing.length === 0 && !headerLinkInvalid && !(needsHeaderLink && link === '');
+  const canSubmit = missing.length === 0 && !headerLinkInvalid && !(needsHeaderLink && link === '');
   return { missing, needsHeaderLink, allowsHeaderLink, headerLinkInvalid, canSubmit };
 }
 
@@ -87,3 +88,14 @@ export function slotLabel(id: string, templateName?: string): string {
   if (part === 'code') return 'Code';
   return id;
 }
+
+/** Brochure templates are named `brochure_*` in WA AGENT; quotation (PDF) templates `proposal_*`. */
+export const BROCHURE_TEMPLATE_PREFIX = 'brochure_';
+export const PROPOSAL_TEMPLATE_PREFIX = 'proposal_';
+
+export const isBrochureTemplate = (t: Pick<WhatsappTemplateDto, 'name' | 'headerMedia'>): boolean =>
+  t.headerMedia?.format === 'IMAGE' && t.name.startsWith(BROCHURE_TEMPLATE_PREFIX);
+
+export const isQuotationTemplate = (
+  t: Pick<WhatsappTemplateDto, 'name' | 'headerMedia'>,
+): boolean => t.headerMedia?.format === 'DOCUMENT' && t.name.startsWith(PROPOSAL_TEMPLATE_PREFIX);

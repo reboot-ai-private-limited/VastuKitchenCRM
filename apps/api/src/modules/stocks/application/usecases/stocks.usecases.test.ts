@@ -7,6 +7,7 @@ const newItem = (w: ReturnType<typeof world>, over: Record<string, unknown> = {}
     name: 'Plywood 18mm',
     category: 'Boards',
     unit: 'sheet',
+    rate: null,
     minLevel: 5,
     openingQuantity: 0,
     ...over,
@@ -115,5 +116,24 @@ describe('listing', () => {
     await w.record.execute(admin, i.id, { type: 'OUT', quantity: 1, note: null });
     const h = await w.movements.execute(i.id, { page: 1, pageSize: 20 });
     expect(h.items.map((v) => v.movement.type)).toEqual(['OUT', 'IN']);
+  });
+});
+
+describe('rate and the product catalogue', () => {
+  it('keeps an optional rate and can change or clear it', async () => {
+    const w = world();
+    const i = await newItem(w, { rate: 2500 });
+    expect(i.rate).toBe(2500);
+    expect((await w.update.execute(i.id, { rate: 2800 })).rate).toBe(2800);
+    expect((await w.update.execute(i.id, { rate: null })).rate).toBeNull();
+  });
+
+  it('searches live items by name and leaves archived ones out', async () => {
+    const w = world();
+    await newItem(w, { name: 'Soft-close hinge', unit: 'pcs', rate: 120 });
+    const old = await newItem(w, { name: 'Old hinge' });
+    await w.update.execute(old.id, { archived: true });
+    const found = await w.repo.searchCatalog('hinge', 20);
+    expect(found.map((f) => f.name)).toEqual(['Soft-close hinge']);
   });
 });

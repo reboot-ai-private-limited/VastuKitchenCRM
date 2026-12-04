@@ -45,8 +45,14 @@ export type PersonLifecycleDto = z.infer<typeof personLifecycleSchema>;
 
 export const lifecycleParamsSchema = z.object({ userId: objectId });
 
-export const confirmProbationBodySchema = z.object({ date: ymd, note: z.string().trim().max(300).nullable().default(null) });
-export const extendProbationBodySchema = z.object({ probationEndsOn: ymd, reason: z.string().trim().min(3).max(300) });
+export const confirmProbationBodySchema = z.object({
+  date: ymd,
+  note: z.string().trim().max(300).nullable().default(null),
+});
+export const extendProbationBodySchema = z.object({
+  probationEndsOn: ymd,
+  reason: z.string().trim().min(3).max(300),
+});
 export const startExitBodySchema = z
   .object({
     resignedOn: ymd,
@@ -54,11 +60,20 @@ export const startExitBodySchema = z
     reason: z.string().trim().min(2).max(300),
     noticeWaived: z.boolean().default(false),
   })
-  .refine((b) => b.lastWorkingDay >= b.resignedOn, { message: 'The last working day is before the resignation', path: ['lastWorkingDay'] });
+  .refine((b) => b.lastWorkingDay >= b.resignedOn, {
+    message: 'The last working day is before the resignation',
+    path: ['lastWorkingDay'],
+  });
 export type StartExitBodyDto = z.input<typeof startExitBodySchema>;
 export const cancelExitBodySchema = z.object({ reason: z.string().trim().min(3).max(300) });
 
-export const LIFECYCLE_ALERT_KINDS = ['PROBATION_ENDING', 'PROBATION_OVERDUE', 'CONTRACT_ENDING', 'LEAVING', 'SETTLEMENT_DUE'] as const;
+export const LIFECYCLE_ALERT_KINDS = [
+  'PROBATION_ENDING',
+  'PROBATION_OVERDUE',
+  'CONTRACT_ENDING',
+  'LEAVING',
+  'SETTLEMENT_DUE',
+] as const;
 export const lifecycleAlertSchema = z.object({
   userId: z.string(),
   name: z.string(),

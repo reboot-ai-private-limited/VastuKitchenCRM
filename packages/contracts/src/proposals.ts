@@ -10,13 +10,32 @@ export type ProposalStatus = z.infer<typeof proposalStatusSchema>;
 export const MAX_PROPOSAL_ITEMS = 50;
 
 /** Units a quotation line can be priced in. */
-export const QUOTE_UNITS = ['nos', 'sq.ft', 'r.ft', 'unit', 'set', 'job', 'lot'] as const;
+export const QUOTE_UNITS = [
+  'nos',
+  'sq.ft',
+  'r.ft',
+  'unit',
+  'set',
+  'job',
+  'lot',
+  'sheet',
+  'kg',
+  'm',
+  'box',
+  'litre',
+] as const;
 export const quoteUnitSchema = z.enum(QUOTE_UNITS);
 export type QuoteUnit = z.infer<typeof quoteUnitSchema>;
 
 /** GST slabs offered on a quotation (0 = not applicable). */
 export const GST_RATES = [0, 5, 12, 18, 28] as const;
-export const gstRateSchema = z.union([z.literal(0), z.literal(5), z.literal(12), z.literal(18), z.literal(28)]);
+export const gstRateSchema = z.union([
+  z.literal(0),
+  z.literal(5),
+  z.literal(12),
+  z.literal(18),
+  z.literal(28),
+]);
 
 /**
  * One place for the quotation maths so the web preview and the API agree to the rupee:
@@ -235,27 +254,27 @@ export type SendProposalResponseDto = z.infer<typeof sendProposalResponseSchema>
 /** Send as a WhatsApp template message. `phone` defaults to the lead's number and never changes it. */
 export const sendProposalWhatsappBodySchema = z
   .object({
-  phone: phoneSchema.optional(),
-  /**
-   * Send this WA AGENT-approved template instead of the default `proposal_share`: a brochure with
-   * its own cover image. `variables` fill the template's slots; any `button.*` slot is set to the
-   * proposal's link code by the server, and `body.1` defaults to the customer's first name.
-   */
-  template: z
-    .object({
-      id: z.string().min(1).max(200),
-      variables: z.record(z.string().max(1000)).default({}),
-      /** Public https link replacing the template's header image. */
-      headerMediaLink: z.string().url().max(1000).startsWith('https://').optional(),
-    })
-    .optional(),
-  /** One per confirm click: a double click or a retry sends once. */
-  requestId: z.string().min(8).max(64).optional(),
-  /**
-   * Attach the quotation PDF as the message's document header. Needs a `template` whose header is a
-   * document, and a proposal built from line items.
-   */
-  attachPdf: z.boolean().optional(),
+    phone: phoneSchema.optional(),
+    /**
+     * Send this WA AGENT-approved template instead of the default `proposal_share`: a brochure with
+     * its own cover image. `variables` fill the template's slots; any `button.*` slot is set to the
+     * proposal's link code by the server, and `body.1` defaults to the customer's first name.
+     */
+    template: z
+      .object({
+        id: z.string().min(1).max(200),
+        variables: z.record(z.string().max(1000)).default({}),
+        /** Public https link replacing the template's header image. */
+        headerMediaLink: z.string().url().max(1000).startsWith('https://').optional(),
+      })
+      .optional(),
+    /** One per confirm click: a double click or a retry sends once. */
+    requestId: z.string().min(8).max(64).optional(),
+    /**
+     * Attach the quotation PDF as the message's document header. Needs a `template` whose header is a
+     * document, and a proposal built from line items.
+     */
+    attachPdf: z.boolean().optional(),
   })
   .refine((v) => !v.attachPdf || v.template, {
     message: 'Choose a document template to attach the PDF.',
@@ -307,3 +326,25 @@ export const publicProposalSchema = z.object({
 export type PublicProposalDto = z.infer<typeof publicProposalSchema>;
 
 export const seenResponseSchema = z.object({});
+
+/** A product the quotation builder can pick: a stock item with its optional selling rate. */
+export const catalogItemSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  unit: quoteUnitSchema,
+  /** Whole rupees per unit, or null when none is set: the seller types it. */
+  rate: z.number().int().nullable(),
+});
+export type CatalogItemDto = z.infer<typeof catalogItemSchema>;
+
+export const catalogQuerySchema = z.object({ search: z.string().trim().max(100).optional() });
+
+/** Stock units → quotation units (a piece is a "nos", a foot a running foot). */
+export const stockUnitToQuoteUnit = (u: string): QuoteUnit =>
+  u === 'pcs'
+    ? 'nos'
+    : u === 'ft'
+      ? 'r.ft'
+      : (QUOTE_UNITS as readonly string[]).includes(u)
+        ? (u as QuoteUnit)
+        : 'nos';

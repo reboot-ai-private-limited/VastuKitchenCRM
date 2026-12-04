@@ -9,6 +9,7 @@ export interface StockItem {
   name: string;
   category: string | null;
   unit: StockUnit;
+  rate: number | null;
   quantity: number;
   minLevel: number;
   archived: boolean;
@@ -31,6 +32,7 @@ export interface NewStockItem {
   name: string;
   category: string | null;
   unit: StockUnit;
+  rate: number | null;
   minLevel: number;
 }
 

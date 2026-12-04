@@ -3,6 +3,7 @@ import { rateLimit } from 'express-rate-limit';
 import { z } from 'zod';
 import {
   addProposalFileBodySchema,
+  catalogQuerySchema,
   createProposalBodySchema,
   proposalFileParamsSchema,
   renameProposalFileBodySchema,
@@ -165,6 +166,7 @@ export interface ProposalsControllers {
   list: RequestHandler;
   get: RequestHandler;
   pdf: RequestHandler;
+  catalog: RequestHandler;
   update: RequestHandler;
   remove: RequestHandler;
   duplicate: RequestHandler;
@@ -179,6 +181,8 @@ export function buildProposalsRouter(c: ProposalsControllers): Router {
   const edit = requireSection('proposals', 'EDIT');
   router.post('/', edit, validate({ body: createProposalBodySchema }), c.create);
   router.get('/', validate({ query: listProposalsQuerySchema }), c.list);
+  // Before `/:id`, which would otherwise swallow it. Read-only product search for the builder.
+  router.get('/catalog', validate({ query: catalogQuerySchema }), c.catalog);
   router.get('/:id', id, c.get);
   router.get('/:id/quotation.pdf', id, c.pdf);
   router.patch(

@@ -1,4 +1,6 @@
 import type { Request, RequestHandler } from 'express';
+import { stockUnitToQuoteUnit, type CatalogItemDto } from '@vastu/contracts';
+import type { CatalogEntry } from '@/modules/stocks/stocks.public.js';
 import type {
   PaginatedDto,
   ProposalDto,
@@ -150,6 +152,22 @@ export function makePublicSeenController(useCase: RecordProposalSeenUseCase): Re
     );
     res.setHeader('Cache-Control', 'no-store');
     sendSuccess(req, res, {}, 'OK');
+  });
+}
+
+export function makeCatalogController(
+  search: (q: string | undefined, limit: number) => Promise<CatalogEntry[]>,
+): RequestHandler {
+  return asyncHandler(async (req, res) => {
+    const q = (req.query['search'] as string | undefined)?.trim() || undefined;
+    const rows = await search(q, 20);
+    const items: CatalogItemDto[] = rows.map((r) => ({
+      id: r.id,
+      name: r.name,
+      unit: stockUnitToQuoteUnit(r.unit),
+      rate: r.rate,
+    }));
+    sendSuccess(req, res, { items }, 'OK');
   });
 }
 

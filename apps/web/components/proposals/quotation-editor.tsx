@@ -10,6 +10,7 @@ import {
 } from '@vastu/contracts';
 import { Plus, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { ProductPicker } from './product-picker';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { formatINR } from '@/lib/format';
@@ -138,15 +139,21 @@ export function QuotationEditor({
             key={r.key}
             className="grid grid-cols-[minmax(0,1fr)_72px_84px_96px_auto] items-center gap-2 max-sm:grid-cols-2"
           >
-            <Input
-              aria-label={`Item ${i + 1} description`}
-              placeholder="Item / description"
-              value={r.title}
-              disabled={disabled}
-              maxLength={200}
-              className="max-sm:col-span-2"
-              onChange={(e) => set(r.key, { title: e.target.value })}
-            />
+            <div className="max-sm:col-span-2">
+              <ProductPicker
+                label={`Item ${i + 1} product`}
+                value={r.title}
+                disabled={disabled}
+                onPick={(p) =>
+                  set(r.key, {
+                    title: p.name,
+                    unit: p.unit,
+                    rate: p.rate !== null ? String(p.rate) : '',
+                  })
+                }
+                onCustom={(text) => set(r.key, { title: text.slice(0, 200) })}
+              />
+            </div>
             <Input
               aria-label={`Item ${i + 1} quantity`}
               inputMode="decimal"

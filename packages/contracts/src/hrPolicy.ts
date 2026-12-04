@@ -35,13 +35,25 @@ export const indiaStatutorySchema = z.object({
   }),
   esi: z.object({ employeeRate: rate, employerRate: rate, wageCeiling: rupees }),
   /** State code → slabs; `DEFAULT` applies to states without their own. */
-  pt: z.record(z.string().refine((k: string): boolean => k === 'DEFAULT' || isStateCode(k), 'Choose a state from the list'), ptStateRuleSchema),
+  pt: z.record(
+    z
+      .string()
+      .refine(
+        (k: string): boolean => k === 'DEFAULT' || isStateCode(k),
+        'Choose a state from the list',
+      ),
+    ptStateRuleSchema,
+  ),
   minWageShare: rate,
   /** Labour Welfare Fund by state (2-letter code): amounts and the months (1–12) they are taken in. */
   lwf: z
     .record(
       stateCodeSchema,
-      z.object({ employee: rupees, employer: rupees, months: z.array(z.number().int().min(1).max(12)).min(1).max(12) }),
+      z.object({
+        employee: rupees,
+        employer: rupees,
+        months: z.array(z.number().int().min(1).max(12)).min(1).max(12),
+      }),
     )
     .optional(),
   /** Most gratuity paid to one person (rupees). Missing = ₹20 lakh. */
@@ -81,27 +93,44 @@ export type WeeklyOffPolicyDto = z.infer<typeof weeklyOffPolicySchema>;
 const clock = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'A time as HH:MM');
 export const attendancePolicySchema = z
   .object({
-  /** What HR calls this shift ("General", "Factory"). */
-  name: z.string().trim().min(1).max(40).default('General'),
-  shiftStart: clock,
-  /** Shown on the Shifts table; late, full-day and half-day maths use the start and the hours below. */
-  shiftEnd: clock.nullable().default(null),
-  /** Unpaid break inside the shift, for display. */
-  breakMinutes: z.number().int().min(0).max(240).default(0),
-  /** Count the day against the shift: full day = end − start − break, break not counted as work. Off: only the hours below. */
-  useShiftHours: z.boolean().default(false),
-  graceMinutes: z.number().int().min(0).max(240),
-  /** 0 = any check-in is a full day. */
-  fullDayHours: z.number().min(0).max(24),
-  /** 0 = anything short of a full day is a half day. */
-  halfDayHours: z.number().min(0).max(24),
-  /** 0 = late marks cost nothing. */
-  lateMarksPerHalfDay: z.number().int().min(0).max(31),
-  missingCheckout: z.enum(['FULL', 'HALF']),
-})
-  .refine((p) => p.shiftEnd === null || p.shiftEnd > p.shiftStart, { message: 'The shift must end after it starts', path: ['shiftEnd'] })
-  .refine((p) => !p.useShiftHours || p.shiftEnd !== null, { message: 'Set when the shift ends to use shift hours', path: ['shiftEnd'] })
-  .refine((p) => !p.useShiftHours || p.shiftEnd === null || p.shiftEnd > p.shiftStart && (Number(p.shiftEnd.slice(0, 2)) * 60 + Number(p.shiftEnd.slice(3)) - Number(p.shiftStart.slice(0, 2)) * 60 - Number(p.shiftStart.slice(3))) > p.breakMinutes, { message: 'The break is longer than the shift', path: ['breakMinutes'] });
+    /** What HR calls this shift ("General", "Factory"). */
+    name: z.string().trim().min(1).max(40).default('General'),
+    shiftStart: clock,
+    /** Shown on the Shifts table; late, full-day and half-day maths use the start and the hours below. */
+    shiftEnd: clock.nullable().default(null),
+    /** Unpaid break inside the shift, for display. */
+    breakMinutes: z.number().int().min(0).max(240).default(0),
+    /** Count the day against the shift: full day = end − start − break, break not counted as work. Off: only the hours below. */
+    useShiftHours: z.boolean().default(false),
+    graceMinutes: z.number().int().min(0).max(240),
+    /** 0 = any check-in is a full day. */
+    fullDayHours: z.number().min(0).max(24),
+    /** 0 = anything short of a full day is a half day. */
+    halfDayHours: z.number().min(0).max(24),
+    /** 0 = late marks cost nothing. */
+    lateMarksPerHalfDay: z.number().int().min(0).max(31),
+    missingCheckout: z.enum(['FULL', 'HALF']),
+  })
+  .refine((p) => p.shiftEnd === null || p.shiftEnd > p.shiftStart, {
+    message: 'The shift must end after it starts',
+    path: ['shiftEnd'],
+  })
+  .refine((p) => !p.useShiftHours || p.shiftEnd !== null, {
+    message: 'Set when the shift ends to use shift hours',
+    path: ['shiftEnd'],
+  })
+  .refine(
+    (p) =>
+      !p.useShiftHours ||
+      p.shiftEnd === null ||
+      (p.shiftEnd > p.shiftStart &&
+        Number(p.shiftEnd.slice(0, 2)) * 60 +
+          Number(p.shiftEnd.slice(3)) -
+          Number(p.shiftStart.slice(0, 2)) * 60 -
+          Number(p.shiftStart.slice(3)) >
+          p.breakMinutes),
+    { message: 'The break is longer than the shift', path: ['breakMinutes'] },
+  );
 export type AttendancePolicyDto = z.infer<typeof attendancePolicySchema>;
 
 // ---- leaveYear ----
@@ -118,7 +147,10 @@ export const incomeTaxPolicySchema = z.object({
   /** Off: payroll takes no TDS (e.g. everyone below the tax limit). */
   enabled: z.boolean(),
   /** New regime slabs: each from a yearly income, at a rate 0–1. The first starts at 0. */
-  slabs: z.array(z.object({ from: z.number().min(0).max(1_00_00_00_000), rate })).min(1).max(15),
+  slabs: z
+    .array(z.object({ from: z.number().min(0).max(1_00_00_00_000), rate }))
+    .min(1)
+    .max(15),
   standardDeduction: rupees,
   /** Taxable income up to this pays nothing (rebate). */
   rebateLimit: z.number().min(0).max(1_00_00_00_000),
@@ -128,7 +160,13 @@ export type IncomeTaxPolicyDto = z.infer<typeof incomeTaxPolicySchema>;
 
 // ---- leaveEntitlement ----
 
-const quarterDays = (max: number) => z.number().finite().min(0).max(max).refine((n) => Number.isInteger(n * 4), 'Use whole, half or quarter days');
+const quarterDays = (max: number) =>
+  z
+    .number()
+    .finite()
+    .min(0)
+    .max(max)
+    .refine((n) => Number.isInteger(n * 4), 'Use whole, half or quarter days');
 export const entitlementOverrideSchema = z.object({
   typeCode: z.string().regex(/^[A-Z][A-Z0-9]{0,7}$/),
   /** false: this leave type is not for them. */
@@ -138,15 +176,25 @@ export const entitlementOverrideSchema = z.object({
   carryForwardMax: z.number().min(0).max(365).nullable().optional(),
   usableOnProbation: z.boolean().optional(),
   /** Extra days after N years of service (the highest reached applies). */
-  tenureBonus: z.array(z.object({ afterYears: z.number().int().min(1).max(50), extraDays: quarterDays(60) })).max(10).optional(),
+  tenureBonus: z
+    .array(z.object({ afterYears: z.number().int().min(1).max(50), extraDays: quarterDays(60) }))
+    .max(10)
+    .optional(),
 });
-export const leaveEntitlementPolicySchema = z.object({ overrides: z.array(entitlementOverrideSchema).max(30) });
+export const leaveEntitlementPolicySchema = z.object({
+  overrides: z.array(entitlementOverrideSchema).max(30),
+});
 export type LeaveEntitlementPolicyDto = z.infer<typeof leaveEntitlementPolicySchema>;
 
 // ---- overtime ----
 
 const multiplier = z.number().finite().min(0).max(5);
-const capMinutes = z.number().int().min(30).max(24 * 60 * 31).nullable();
+const capMinutes = z
+  .number()
+  .int()
+  .min(30)
+  .max(24 * 60 * 31)
+  .nullable();
 export const overtimePolicySchema = z.object({
   /** OFF: overtime is not paid (the default). */
   mode: z.enum(['OFF', 'PAY']),
@@ -171,7 +219,17 @@ export type OvertimePolicyDto = z.infer<typeof overtimePolicySchema>;
 
 // ---- registry ----
 
-export const HR_POLICY_TYPES = ['statutory.in', 'probation', 'payCycle', 'weeklyOff', 'attendance', 'leaveYear', 'incomeTax', 'leaveEntitlement', 'overtime'] as const;
+export const HR_POLICY_TYPES = [
+  'statutory.in',
+  'probation',
+  'payCycle',
+  'weeklyOff',
+  'attendance',
+  'leaveYear',
+  'incomeTax',
+  'leaveEntitlement',
+  'overtime',
+] as const;
 export const hrPolicyTypeSchema = z.enum(HR_POLICY_TYPES);
 export type HrPolicyType = z.infer<typeof hrPolicyTypeSchema>;
 
@@ -187,9 +245,17 @@ export const HR_POLICY_PAYLOAD_SCHEMAS = {
   overtime: overtimePolicySchema,
 } as const satisfies Record<HrPolicyType, z.ZodTypeAny>;
 
-export type HrPolicyPayload<T extends HrPolicyType> = z.infer<(typeof HR_POLICY_PAYLOAD_SCHEMAS)[T]>;
+export type HrPolicyPayload<T extends HrPolicyType> = z.infer<
+  (typeof HR_POLICY_PAYLOAD_SCHEMAS)[T]
+>;
 
-export const HR_SCOPE_LEVELS = ['ORG', 'EMPLOYMENT_TYPE', 'ROLE', 'DESIGNATION', 'EMPLOYEE'] as const;
+export const HR_SCOPE_LEVELS = [
+  'ORG',
+  'EMPLOYMENT_TYPE',
+  'ROLE',
+  'DESIGNATION',
+  'EMPLOYEE',
+] as const;
 export const hrScopeLevelSchema = z.enum(HR_SCOPE_LEVELS);
 export type HrScopeLevel = z.infer<typeof hrScopeLevelSchema>;
 
@@ -247,9 +313,23 @@ export const hrPolicyExplainSchema = z.object({
   value: z.unknown(),
   /** No version in force at any scope: the company default applies. */
   isDefault: z.boolean(),
-  source: z.object({ scope: hrScopeSchema, effectiveFrom: ymd, note: z.string().nullable(), changedByName: z.string().nullable() }).nullable(),
+  source: z
+    .object({
+      scope: hrScopeSchema,
+      effectiveFrom: ymd,
+      note: z.string().nullable(),
+      changedByName: z.string().nullable(),
+    })
+    .nullable(),
   /** Every scope looked at, most specific first. */
-  chain: z.array(z.object({ level: hrScopeLevelSchema, ref: z.string().nullable(), effectiveFrom: ymd.nullable(), won: z.boolean() })),
+  chain: z.array(
+    z.object({
+      level: hrScopeLevelSchema,
+      ref: z.string().nullable(),
+      effectiveFrom: ymd.nullable(),
+      won: z.boolean(),
+    }),
+  ),
 });
 export type HrPolicyExplainDto = z.infer<typeof hrPolicyExplainSchema>;
 
@@ -258,7 +338,15 @@ export const hrPolicyPreviewSchema = z.object({
   /** People the rule could reach (active staff). */
   considered: z.number().int(),
   /** The ones whose value would change, with what they have now and what they would have. */
-  changed: z.array(z.object({ userId: z.string(), name: z.string(), designation: z.string().nullable(), before: z.unknown(), after: z.unknown() })),
+  changed: z.array(
+    z.object({
+      userId: z.string(),
+      name: z.string(),
+      designation: z.string().nullable(),
+      before: z.unknown(),
+      after: z.unknown(),
+    }),
+  ),
 });
 export type HrPolicyPreviewDto = z.infer<typeof hrPolicyPreviewSchema>;
 
@@ -291,7 +379,11 @@ export const addressPartsSchema = z.object({
   line1: z.string().trim().max(150).default(''),
   city: z.string().trim().max(60).default(''),
   state: z.string().trim().max(60).default(''),
-  pin: z.string().trim().regex(/^(\d{6})?$/, 'PIN code is 6 digits').default(''),
+  pin: z
+    .string()
+    .trim()
+    .regex(/^(\d{6})?$/, 'PIN code is 6 digits')
+    .default(''),
   landmark: z.string().trim().max(100).default(''),
 });
 export type AddressPartsDto = z.infer<typeof addressPartsSchema>;
@@ -307,7 +399,9 @@ export type PreviousJobDto = z.infer<typeof previousJobSchema>;
 /** The address as one line, skipping blanks. */
 export function addressLine(a: Partial<AddressPartsDto> | null | undefined): string | null {
   if (!a) return null;
-  const parts = [a.line1, a.landmark ? `Near ${a.landmark}` : '', a.city, a.state, a.pin].map((x) => (x ?? '').trim()).filter(Boolean);
+  const parts = [a.line1, a.landmark ? `Near ${a.landmark}` : '', a.city, a.state, a.pin]
+    .map((x) => (x ?? '').trim())
+    .filter(Boolean);
   return parts.length ? parts.join(', ') : null;
 }
 
@@ -322,17 +416,46 @@ export const employeeProfileSchema = z.object({
   workState: stateCodeSchema.nullable(),
   gender: z.enum(GENDERS).nullable(),
   dateOfBirth: ymd.nullable(),
-  pan: z.string().regex(/^[A-Z]{5}[0-9]{4}[A-Z]$/, 'PAN looks like ABCDE1234F').nullable(),
-  uan: z.string().regex(/^\d{12}$/, 'UAN is 12 digits').nullable(),
-  esiNumber: z.string().regex(/^\d{10}$|^\d{17}$/, 'ESI number is 10 or 17 digits').nullable(),
+  pan: z
+    .string()
+    .regex(/^[A-Z]{5}[0-9]{4}[A-Z]$/, 'PAN looks like ABCDE1234F')
+    .nullable(),
+  uan: z
+    .string()
+    .regex(/^\d{12}$/, 'UAN is 12 digits')
+    .nullable(),
+  esiNumber: z
+    .string()
+    .regex(/^\d{10}$|^\d{17}$/, 'ESI number is 10 or 17 digits')
+    .nullable(),
   bankAccountName: optText(100),
-  bankAccountNumber: z.string().regex(/^\d{6,20}$/, 'Account number is 6–20 digits').nullable(),
-  bankIfsc: z.string().regex(/^[A-Z]{4}0[A-Z0-9]{6}$/, 'IFSC looks like HDFC0001234').nullable(),
+  bankAccountNumber: z
+    .string()
+    .regex(/^\d{6,20}$/, 'Account number is 6–20 digits')
+    .nullable(),
+  bankIfsc: z
+    .string()
+    .regex(/^[A-Z]{4}0[A-Z0-9]{6}$/, 'IFSC looks like HDFC0001234')
+    .nullable(),
   /** More about the person (onboarding step 1, 2). */
-  alternateMobile: z.string().regex(/^\d{10,15}$/, 'Digits only, 10 to 15').nullable().default(null),
+  alternateMobile: z
+    .string()
+    .regex(/^\d{10,15}$/, 'Digits only, 10 to 15')
+    .nullable()
+    .default(null),
   emergencyName: optText(100).default(null),
-  emergencyMobile: z.string().regex(/^\d{10,15}$/, 'Digits only, 10 to 15').nullable().default(null),
-  email: z.string().trim().email('That email does not look right').max(120).nullable().default(null),
+  emergencyMobile: z
+    .string()
+    .regex(/^\d{10,15}$/, 'Digits only, 10 to 15')
+    .nullable()
+    .default(null),
+  email: z
+    .string()
+    .trim()
+    .email('That email does not look right')
+    .max(120)
+    .nullable()
+    .default(null),
   presentAddress: optText(300).default(null),
   presentAddressParts: addressPartsSchema.nullable().default(null),
   /** Permanent address is the same as the present one. */

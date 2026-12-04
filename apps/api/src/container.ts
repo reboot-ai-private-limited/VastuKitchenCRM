@@ -68,8 +68,10 @@ export function buildContainers(): AppContainers {
     events,
     storage,
   });
+  const stocks = buildStocksContainer({ identity: identity.contract });
   const proposals = buildProposalsContainer({
     leads: leads.contract,
+    stocks: stocks.contract,
     identity: identity.contract,
     settings: settings.contract,
     events,
@@ -113,8 +115,11 @@ export function buildContainers(): AppContainers {
     notifications: notifications.contract,
     storage,
   });
-  const hr = buildHrContainer({ identity: identity.contract, settings: settings.contract, storage });
-  const stocks = buildStocksContainer({ identity: identity.contract });
+  const hr = buildHrContainer({
+    identity: identity.contract,
+    settings: settings.contract,
+    storage,
+  });
   const reminders = buildRemindersContainer({
     leads: leads.contract,
     proposals: proposals.contract,

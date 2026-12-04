@@ -1,6 +1,6 @@
 'use client';
 
-import type { LeadDto, ProposalDto, ProposalFileDto, ProposalFileKind } from '@vastu/contracts';
+import type { ProposalDto, ProposalFileDto, ProposalFileKind } from '@vastu/contracts';
 import {
   ArrowLeft,
   Eye,
@@ -13,7 +13,6 @@ import {
   X,
 } from 'lucide-react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
 import { useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { ConfirmButton } from '@/components/common/confirm-button';
@@ -28,12 +27,10 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import { ApiError } from '@/lib/api/client';
 import {
   signProposalFileUpload,
   useAddProposalFile,
-  useCreateProposal,
   useRemoveProposalFile,
   useRenameProposalFile,
   useUpdateProposal,
@@ -44,7 +41,6 @@ import { uploadFileToTicket } from '@/lib/upload-file';
 import { ProposalChipBadge } from './proposals-view';
 import {
   QuotationEditor,
-  emptyQuote,
   quoteFromProposal,
   quoteToBody,
   type QuoteForm,
@@ -74,143 +70,6 @@ const niceName = (file: File) =>
     .replace(/[_-]+/g, ' ')
     .trim()
     .slice(0, 120) || 'File';
-
-/** Starting a proposal for a lead: a title and, if known, the quoted amount. Files come next. */
-export function NewFilesProposal({ lead }: { lead: LeadDto }) {
-  const router = useRouter();
-  const create = useCreateProposal();
-  const [title, setTitle] = useState(`Design proposal for ${lead.name}`);
-  const [amount, setAmount] = useState('');
-  const [mode, setMode] = useState<'upload' | 'build'>('upload');
-  const [quote, setQuote] = useState<QuoteForm>(emptyQuote);
-  const [error, setError] = useState<string | null>(null);
-
-  function submit(e: React.FormEvent) {
-    e.preventDefault();
-    if (mode === 'build') {
-      const q = quoteToBody(quote);
-      if (!q.ok) return setError(q.error);
-      return create.mutate(
-        {
-          leadId: lead.id,
-          kind: 'FILES',
-          title: title.trim() || 'Quotation',
-          items: q.items,
-          discount: q.discount,
-          gstPercent: q.gstPercent,
-        },
-        {
-          onSuccess: (p) => router.replace(`/proposals/${p.id}`),
-          onError: (err) => setError(message(err)),
-        },
-      );
-    }
-    let quotedAmount: number | undefined;
-    if (amount.trim()) {
-      const parsed = parseRupees(amount);
-      if (!parsed.ok) return setError(parsed.error);
-      quotedAmount = parsed.value;
-    }
-    create.mutate(
-      {
-        leadId: lead.id,
-        kind: 'FILES',
-        title: title.trim() || 'Design proposal',
-        items: [],
-        discount: 0,
-        gstPercent: 0,
-        ...(quotedAmount !== undefined ? { quotedAmount } : {}),
-      },
-      {
-        onSuccess: (p) => router.replace(`/proposals/${p.id}`),
-        onError: (err) => setError(message(err)),
-      },
-    );
-  }
-
-  return (
-    <PageBody className={mode === 'build' ? 'max-w-3xl' : 'max-w-xl'}>
-      <Link
-        href={`/leads/${lead.id}`}
-        className="text-muted-foreground hover:text-foreground inline-flex items-center gap-1 text-xs"
-      >
-        <ArrowLeft className="size-3.5" aria-hidden /> {lead.name}
-      </Link>
-      <form onSubmit={submit} className="bg-card shadow-card space-y-4 rounded-xl border p-4">
-        <div>
-          <h1 className="text-xl font-semibold tracking-tight">New proposal</h1>
-          <p className="text-muted-foreground text-sm">
-            Send {lead.name} a quotation: upload one you already have, or build it here.
-          </p>
-        </div>
-        <div
-          className="grid grid-cols-2 gap-2"
-          role="radiogroup"
-          aria-label="How to create the proposal"
-        >
-          {(
-            [
-              ['upload', 'Upload quotation', 'Title, amount, files'],
-              ['build', 'Quotation builder', 'Items, rates, GST, PDF'],
-            ] as const
-          ).map(([m, label, hint]) => (
-            <button
-              key={m}
-              type="button"
-              role="radio"
-              aria-checked={mode === m}
-              onClick={() => {
-                setMode(m);
-                setError(null);
-              }}
-              className={`rounded-lg border p-3 text-left text-sm ${mode === m ? 'border-primary bg-primary-soft' : 'hover:bg-secondary'}`}
-            >
-              <span className="block font-medium">{label}</span>
-              <span className="text-muted-foreground text-xs">{hint}</span>
-            </button>
-          ))}
-        </div>
-        <div className="space-y-1.5">
-          <Label htmlFor="fp-title">Title</Label>
-          <Input
-            id="fp-title"
-            maxLength={200}
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-          />
-        </div>
-        {mode === 'build' && (
-          <QuotationEditor value={quote} onChange={setQuote} disabled={create.isPending} />
-        )}
-        {mode === 'upload' && (
-          <div className="space-y-1.5">
-            <Label htmlFor="fp-amount">Quoted amount (₹, optional)</Label>
-            <Input
-              id="fp-amount"
-              inputMode="numeric"
-              placeholder="e.g. 450000"
-              value={amount}
-              onChange={(e) => setAmount(e.target.value)}
-            />
-            <p className="text-muted-foreground text-xs">
-              Becomes the project’s order value when the lead is won.
-            </p>
-          </div>
-        )}
-        {error && <p className="text-danger text-sm">{error}</p>}
-        <div className="flex justify-end">
-          <Button type="submit" disabled={create.isPending}>
-            {create.isPending
-              ? 'Creating…'
-              : mode === 'build'
-                ? 'Create quotation'
-                : 'Create and add files'}
-          </Button>
-        </div>
-      </form>
-    </PageBody>
-  );
-}
 
 /**
  * A proposal: its named files (add, rename, preview, remove — also after sending), the quoted

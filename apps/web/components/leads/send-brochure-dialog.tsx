@@ -27,7 +27,7 @@ import { api, ApiError } from '@/lib/api/client';
 import { signProposalFileUpload, useCreateProposal } from '@/lib/api/proposals';
 import { useWhatsappTemplates } from '@/lib/api/whatsapp';
 import { uploadFileToTicket } from '@/lib/upload-file';
-import { renderTemplatePreview, slotLabel } from '@/lib/whatsapp-template';
+import { isBrochureTemplate, renderTemplatePreview, slotLabel } from '@/lib/whatsapp-template';
 import { useQueryClient } from '@tanstack/react-query';
 
 const MAX_PHOTOS = 10;
@@ -80,7 +80,7 @@ export function SendBrochureDialog({
   const brochures = useMemo(
     () =>
       (templates.data ?? [])
-        .filter((t) => t.headerMedia?.format === 'IMAGE')
+        .filter(isBrochureTemplate)
         .filter((t) => `${t.name} ${t.bodyText ?? ''}`.toLowerCase().includes(query.toLowerCase())),
     [templates.data, query],
   );
@@ -270,8 +270,8 @@ export function SendBrochureDialog({
                   </p>
                 ) : brochures.length === 0 ? (
                   <p className="text-muted-foreground text-sm">
-                    No approved brochure templates yet. Create one with an image header in WA AGENT
-                    and get it approved.
+                    No approved brochure templates yet. In WA AGENT, create a template named{' '}
+                    <code>brochure_…</code> with an image header and get it approved.
                   </p>
                 ) : (
                   <ul className="grid gap-2 sm:grid-cols-2">

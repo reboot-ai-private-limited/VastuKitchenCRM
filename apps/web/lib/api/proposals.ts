@@ -2,6 +2,7 @@
 
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type {
+  CatalogItemDto,
   CreateProposalBodyDto,
   PaginatedDto,
   ProposalDto,
@@ -152,3 +153,17 @@ export const useRemoveProposalFile = (id: string) =>
   useFileMutation(id, (fileId: string) =>
     api<ProposalDto>(`/proposals/${id}/files/${fileId}`, { method: 'DELETE' }),
   );
+
+/** Products for the quotation builder: stock items with their optional rate. */
+export const useCatalog = (search: string, enabled = true) =>
+  useQuery<CatalogItemDto[]>({
+    queryKey: ['proposals', 'catalog', search],
+    enabled,
+    staleTime: 30_000,
+    placeholderData: keepPreviousData,
+    queryFn: ({ signal }) =>
+      api<{ items: CatalogItemDto[] }>('/proposals/catalog', {
+        query: { search: search || undefined },
+        signal,
+      }).then((r) => r.items),
+  });

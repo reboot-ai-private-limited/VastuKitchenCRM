@@ -56,6 +56,14 @@ export class FakeStockRepo implements StockRepositoryPort {
     const start = (page.page - 1) * page.pageSize;
     return { items: all.slice(start, start + page.pageSize), total: all.length };
   }
+  async searchCatalog(search: string | undefined, limit: number) {
+    return [...this.items.values()]
+      .filter((i) => !i.archived)
+      .filter((i) => !search || i.name.toLowerCase().includes(search.toLowerCase()))
+      .sort((a, b) => a.name.localeCompare(b.name))
+      .slice(0, limit)
+      .map((i) => ({ ...i }));
+  }
   async summary(): Promise<StockSummaryDto> {
     const live = [...this.items.values()].filter((i) => !i.archived);
     return {

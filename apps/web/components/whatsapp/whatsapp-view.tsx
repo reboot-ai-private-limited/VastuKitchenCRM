@@ -165,7 +165,9 @@ export function WhatsappView() {
   const deepPhone = deep.phone;
   const deepName = deep.name;
   // `undefined` = the person has not picked a chat yet, so a deep link (if any) decides.
-  const [pickedId, setPickedId] = useState<string | null | undefined>(deepConversation ?? undefined);
+  const [pickedId, setPickedId] = useState<string | null | undefined>(
+    deepConversation ?? undefined,
+  );
   const [pendingActive, setPendingActive] = useState<WhatsappConversationDto | null>(null);
   const [statusFilter, setStatusFilter] = useState<WhatsappStatusFilter>('OPEN');
   const [templateOpen, setTemplateOpen] = useState(false);
@@ -314,7 +316,11 @@ export function WhatsappView() {
               </Button>
             </div>
           </div>
-          <div role="tablist" aria-label="Conversation status" className="bg-muted flex rounded-lg p-1">
+          <div
+            role="tablist"
+            aria-label="Conversation status"
+            className="bg-muted flex rounded-lg p-1"
+          >
             {STATUS_TABS.map((t) => (
               <button
                 key={t.value}

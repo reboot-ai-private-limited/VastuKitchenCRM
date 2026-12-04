@@ -1,3 +1,4 @@
+import type { StocksPublicContract } from '@/modules/stocks/stocks.public.js';
 import type { StoragePort } from '@/shared/storage/storage.port.js';
 import type { Router } from 'express';
 import { env } from '@/config/env.js';
@@ -56,6 +57,7 @@ import {
   makeDeleteController,
   makeDuplicateController,
   makeGetController,
+  makeCatalogController,
   makePublicPdfController,
   makeStaffPdfController,
   makeProposalFileControllers,
@@ -90,6 +92,8 @@ export interface ProposalsDeps {
   settings: SettingsPublicContract;
   events: EventBus;
   storage: StoragePort;
+  /** Read-only product search (stock items) for the quotation builder. */
+  stocks: StocksPublicContract;
 }
 
 export function buildProposalsContainer({
@@ -98,6 +102,7 @@ export function buildProposalsContainer({
   settings,
   events,
   storage,
+  stocks,
 }: ProposalsDeps): ProposalsContainer {
   // 1. Adapters
   const proposals = new MongoProposalRepository();
@@ -190,6 +195,7 @@ export function buildProposalsContainer({
         list: makeListController(list),
         get: makeGetController(get),
         pdf: makeStaffPdfController(quotationPdf),
+        catalog: makeCatalogController(stocks.searchCatalog),
         ...makeProposalFileControllers(
           new ProposalFilesUseCases(access, proposals, storage, views),
         ),

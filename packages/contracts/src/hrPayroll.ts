@@ -10,7 +10,12 @@ export const PAYROLL_STATUSES = ['DRAFT', 'FINALIZED', 'PAID'] as const;
 export const PAYSLIP_BASES = ['STRUCTURE', 'FIXED', 'DAILY', 'MONTHLY_FLAT'] as const;
 export const ADJUSTMENT_KINDS = ['EARNING', 'DEDUCTION'] as const;
 
-const totals = z.object({ gross: z.number().int(), deductions: z.number().int(), employer: z.number().int(), net: z.number().int() });
+const totals = z.object({
+  gross: z.number().int(),
+  deductions: z.number().int(),
+  employer: z.number().int(),
+  net: z.number().int(),
+});
 
 export const payslipLineSchema = z.object({
   code: z.string(),
@@ -34,9 +39,21 @@ export const payslipAdjustmentSchema = z.object({
 export type PayslipAdjustmentDto = z.infer<typeof payslipAdjustmentSchema>;
 
 const overtimeMinutes = z.object({
-  WORKING_DAY: z.number().int().min(0).max(24 * 60 * 31),
-  WEEKLY_OFF: z.number().int().min(0).max(24 * 60 * 31),
-  HOLIDAY: z.number().int().min(0).max(24 * 60 * 31),
+  WORKING_DAY: z
+    .number()
+    .int()
+    .min(0)
+    .max(24 * 60 * 31),
+  WEEKLY_OFF: z
+    .number()
+    .int()
+    .min(0)
+    .max(24 * 60 * 31),
+  HOLIDAY: z
+    .number()
+    .int()
+    .min(0)
+    .max(24 * 60 * 31),
 });
 export type OvertimeMinutesDto = z.infer<typeof overtimeMinutes>;
 
@@ -53,12 +70,23 @@ export const payslipOvertimeSchema = z.object({
   /** Worked out from the punches, whether or not it is paid. */
   system: overtimeMinutes,
   /** HR's own figures, with who and why; null = none. */
-  hr: z.object({ minutes: overtimeMinutes, note: z.string().nullable(), byName: z.string().nullable(), at: z.string() }).nullable(),
+  hr: z
+    .object({
+      minutes: overtimeMinutes,
+      note: z.string().nullable(),
+      byName: z.string().nullable(),
+      at: z.string(),
+    })
+    .nullable(),
   /** What is paid. */
   effective: overtimeMinutes,
   /** Paise. */
   amount: z.number().int(),
-  caps: z.object({ dayMinutes: z.number().nullable(), weekMinutes: z.number().nullable(), monthMinutes: z.number().nullable() }),
+  caps: z.object({
+    dayMinutes: z.number().nullable(),
+    weekMinutes: z.number().nullable(),
+    monthMinutes: z.number().nullable(),
+  }),
 });
 export type PayslipOvertimeDto = z.infer<typeof payslipOvertimeSchema>;
 
@@ -93,8 +121,16 @@ export const payslipSchema = z.object({
   adjustments: z.array(payslipAdjustmentSchema),
   totals,
   warnings: z.array(z.object({ code: z.string(), message: z.string() })),
-  bank: z.object({ accountName: z.string().nullable(), accountLast4: z.string().nullable(), ifsc: z.string().nullable() }),
-  ids: z.object({ uan: z.string().nullable(), esiNumber: z.string().nullable(), pan: z.string().nullable() }),
+  bank: z.object({
+    accountName: z.string().nullable(),
+    accountLast4: z.string().nullable(),
+    ifsc: z.string().nullable(),
+  }),
+  ids: z.object({
+    uan: z.string().nullable(),
+    esiNumber: z.string().nullable(),
+    pan: z.string().nullable(),
+  }),
   workState: z.string().nullable(),
   overtime: payslipOvertimeSchema.nullable(),
   /** For the printed payslip's letterhead. */
@@ -123,7 +159,14 @@ export const payrollRunSchema = z.object({
   finalizedByName: z.string().nullable(),
   paidOn: ymd.nullable(),
   paymentRef: z.string().nullable(),
-  history: z.array(z.object({ at: z.string(), byName: z.string().nullable(), action: z.string(), note: z.string().nullable() })),
+  history: z.array(
+    z.object({
+      at: z.string(),
+      byName: z.string().nullable(),
+      action: z.string(),
+      note: z.string().nullable(),
+    }),
+  ),
 });
 export type PayrollRunDto = z.infer<typeof payrollRunSchema>;
 
@@ -133,7 +176,9 @@ export type PayrollRunDetailDto = z.infer<typeof payrollRunDetailSchema>;
 export const createPayrollRunBodySchema = z.object({ month });
 export const payrollRunParamsSchema = z.object({ id: objectId });
 export const payslipParamsSchema = z.object({ id: objectId, userId: objectId });
-export const adjustmentParamsSchema = payslipParamsSchema.extend({ adjustmentId: z.string().min(1).max(40) });
+export const adjustmentParamsSchema = payslipParamsSchema.extend({
+  adjustmentId: z.string().min(1).max(40),
+});
 
 export const addAdjustmentBodySchema = z.object({
   label: z.string().trim().min(2).max(60),
@@ -155,7 +200,10 @@ export const setOvertimeBodySchema = z.object({
 export type SetOvertimeBodyDto = z.input<typeof setOvertimeBodySchema>;
 
 export const reopenPayrollBodySchema = z.object({ reason: z.string().trim().min(5).max(300) });
-export const markPaidBodySchema = z.object({ paidOn: ymd, reference: z.string().trim().max(80).nullable().default(null) });
+export const markPaidBodySchema = z.object({
+  paidOn: ymd,
+  reference: z.string().trim().max(80).nullable().default(null),
+});
 export type MarkPaidBodyDto = z.input<typeof markPaidBodySchema>;
 
 export const PAYROLL_EXPORTS = ['register', 'bank', 'ecr', 'esi', 'pt', 'tds'] as const;
@@ -163,6 +211,12 @@ export const payrollExportParamsSchema = z.object({ id: objectId, kind: z.enum(P
 
 export const myPayslipParamsSchema = z.object({ id: objectId });
 export const myPayslipsSchema = z.array(
-  z.object({ id: z.string(), month, status: z.enum(PAYROLL_STATUSES), net: z.number().int(), gross: z.number().int() }),
+  z.object({
+    id: z.string(),
+    month,
+    status: z.enum(PAYROLL_STATUSES),
+    net: z.number().int(),
+    gross: z.number().int(),
+  }),
 );
 export type MyPayslipsDto = z.infer<typeof myPayslipsSchema>;

@@ -148,7 +148,10 @@ export const createUserBodySchema = z.object({
 export type CreateUserBodyDto = z.infer<typeof createUserBodySchema>;
 
 /** Step 1 of onboarding: just enough to hold a draft; the rest is filled in step by step. */
-export const createDraftBodySchema = z.object({ name: z.string().trim().min(1), phone: phoneSchema });
+export const createDraftBodySchema = z.object({
+  name: z.string().trim().min(1),
+  phone: phoneSchema,
+});
 export type CreateDraftBodyDto = z.infer<typeof createDraftBodySchema>;
 
 export const updateUserBodySchema = z
@@ -199,17 +202,27 @@ export const designationSchema = z.object({
 });
 export type DesignationDto = z.infer<typeof designationSchema>;
 
-export const createDesignationBodySchema = z.object({ name: z.string().trim().min(1).max(60), role: staffRoleSchema });
+export const createDesignationBodySchema = z.object({
+  name: z.string().trim().min(1).max(60),
+  role: staffRoleSchema,
+});
 export type CreateDesignationBodyDto = z.infer<typeof createDesignationBodySchema>;
 
 export const updateDesignationBodySchema = z
-  .object({ name: z.string().trim().min(1).max(60), active: z.boolean(), role: staffRoleSchema.nullable() })
+  .object({
+    name: z.string().trim().min(1).max(60),
+    active: z.boolean(),
+    role: staffRoleSchema.nullable(),
+  })
   .partial()
   .refine((v) => Object.keys(v).length > 0, 'Nothing to update');
 export type UpdateDesignationBodyDto = z.infer<typeof updateDesignationBodySchema>;
 
 /** Give everyone who holds the designation its role. `changed` is how many were different. */
-export const applyDesignationRoleResultSchema = z.object({ changed: z.number().int(), skipped: z.number().int() });
+export const applyDesignationRoleResultSchema = z.object({
+  changed: z.number().int(),
+  skipped: z.number().int(),
+});
 export type ApplyDesignationRoleResultDto = z.infer<typeof applyDesignationRoleResultSchema>;
 
 export const listDesignationsQuerySchema = z.object({

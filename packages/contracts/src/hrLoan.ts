@@ -45,7 +45,10 @@ export const createLoanBodySchema = z
     startMonth: month,
     note: z.string().trim().max(200).nullable().default(null),
   })
-  .refine((b) => b.monthlyRecovery <= b.amount, { message: 'The monthly recovery is more than the amount', path: ['monthlyRecovery'] });
+  .refine((b) => b.monthlyRecovery <= b.amount, {
+    message: 'The monthly recovery is more than the amount',
+    path: ['monthlyRecovery'],
+  });
 export type CreateLoanBodyDto = z.input<typeof createLoanBodySchema>;
 
 export const updateLoanBodySchema = z.object({
@@ -57,4 +60,7 @@ export const updateLoanBodySchema = z.object({
 export type UpdateLoanBodyDto = z.infer<typeof updateLoanBodySchema>;
 
 export const loanParamsSchema = z.object({ id: objectId });
-export const loansQuerySchema = z.object({ userId: objectId.optional(), status: z.enum(LOAN_STATUSES).optional() });
+export const loansQuerySchema = z.object({
+  userId: objectId.optional(),
+  status: z.enum(LOAN_STATUSES).optional(),
+});

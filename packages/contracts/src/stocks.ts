@@ -21,6 +21,8 @@ export const stockItemSchema = z.object({
   name: z.string(),
   category: z.string().nullable(),
   unit: stockUnitSchema,
+  /** Optional selling rate in whole rupees per unit; prefills the quotation builder. */
+  rate: z.number().int().nullable(),
   quantity: z.number(),
   minLevel: z.number(),
   level: z.enum(['OK', 'LOW', 'OUT']),
@@ -51,6 +53,13 @@ export const createStockItemBodySchema = z.object({
     .nullish()
     .transform((v) => v || null),
   unit: stockUnitSchema,
+  rate: z
+    .number()
+    .int()
+    .min(0)
+    .max(1_000_000_000)
+    .nullish()
+    .transform((v) => v ?? null),
   minLevel: qty.default(0),
   /** Opening balance. Recorded as the first movement when above zero. */
   openingQuantity: qty.default(0),
@@ -62,6 +71,7 @@ export const updateStockItemBodySchema = z
     name: z.string().trim().min(1).max(120),
     category: z.string().trim().max(60).nullable(),
     unit: stockUnitSchema,
+    rate: z.number().int().min(0).max(1_000_000_000).nullable(),
     minLevel: qty,
     archived: z.boolean(),
   })

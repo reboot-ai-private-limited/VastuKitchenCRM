@@ -5,6 +5,7 @@ export interface StockItemDoc {
   name: string;
   category: string | null;
   unit: (typeof STOCK_UNITS)[number];
+  rate?: number | null;
   quantity: number;
   minLevel: number;
   archived: boolean;
@@ -17,6 +18,7 @@ const itemSchema = new Schema<StockItemDoc>(
     name: { type: String, required: true },
     category: { type: String, default: null },
     unit: { type: String, enum: STOCK_UNITS, required: true },
+    rate: { type: Number, default: null, min: 0 },
     quantity: { type: Number, required: true, default: 0, min: 0 },
     minLevel: { type: Number, required: true, default: 0, min: 0 },
     archived: { type: Boolean, default: false },

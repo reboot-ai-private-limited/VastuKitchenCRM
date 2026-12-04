@@ -19,6 +19,8 @@ export interface StockRepositoryPort {
     filter: StockItemFilter,
     page: { page: number; pageSize: number },
   ): Promise<{ items: StockItem[]; total: number }>;
+  /** Live (not archived) items by name, for pickers in other modules. */
+  searchCatalog(search: string | undefined, limit: number): Promise<StockItem[]>;
   summary(): Promise<StockSummaryDto>;
   /** Atomic: the balance change and the movement line succeed or fail together. */
   applyMovement(itemId: string, input: MovementInput): Promise<MovementOutcome>;

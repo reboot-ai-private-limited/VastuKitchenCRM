@@ -27,7 +27,8 @@ import { useAuth } from '@/lib/auth';
 import { formatDate, formatTime, relativeAge } from '@/lib/format';
 import { DeleteProposalDialog } from './delete-proposal-dialog';
 import { TemplateDocument } from './render/template-document';
-import { FilesProposalScreen, NewFilesProposal } from './files-proposal';
+import { FilesProposalScreen } from './files-proposal';
+import { NewProposal } from './new-proposal';
 import { SendFlow, copyLink } from './send-flow';
 
 const Loading = () => (
@@ -43,7 +44,7 @@ export function NewFilesProposalScreen({ leadId }: { leadId: string | null }) {
   if (!leadId) return <NotFoundView />;
   if (lead.isPending) return <Loading />;
   if (lead.isError) return <ErrorState error={lead.error} onRetry={() => lead.refetch()} />;
-  return <NewFilesProposal lead={lead.data} />;
+  return <NewProposal lead={lead.data} />;
 }
 
 /** `/proposals/[id]`: a draft opens the builder; a sent proposal opens the frozen view. */

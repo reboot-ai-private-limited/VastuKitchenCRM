@@ -78,7 +78,15 @@ export const regularizationsQuerySchema = z.object({
 
 // ---- day ledger ----
 
-export const LEDGER_STATUSES = ['PRESENT', 'HALF_DAY', 'ABSENT', 'WEEKLY_OFF', 'HOLIDAY', 'LEAVE', 'FUTURE'] as const;
+export const LEDGER_STATUSES = [
+  'PRESENT',
+  'HALF_DAY',
+  'ABSENT',
+  'WEEKLY_OFF',
+  'HOLIDAY',
+  'LEAVE',
+  'FUTURE',
+] as const;
 
 export const ledgerDaySchema = z.object({
   date: ymd,
@@ -121,7 +129,9 @@ export const dayLedgerSchema = z.object({
 });
 export type DayLedgerDto = z.infer<typeof dayLedgerSchema>;
 
-export const dayLedgerQuerySchema = z.object({ month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'A month as YYYY-MM') });
+export const dayLedgerQuerySchema = z.object({
+  month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'A month as YYYY-MM'),
+});
 export const dayLedgerParamsSchema = z.object({ userId: objectId });
 
 /** One person's overtime for a month, from their punches and their overtime rule. */
@@ -134,7 +144,13 @@ export const overtimeMonthSchema = z.object({
   standardMinutes: z.number(),
   byKind: z.object({ WORKING_DAY: z.number(), WEEKLY_OFF: z.number(), HOLIDAY: z.number() }),
   totalMinutes: z.number(),
-  days: z.array(z.object({ date: ymd, minutes: z.number(), kind: z.enum(['WORKING_DAY', 'WEEKLY_OFF', 'HOLIDAY']) })),
+  days: z.array(
+    z.object({
+      date: ymd,
+      minutes: z.number(),
+      kind: z.enum(['WORKING_DAY', 'WEEKLY_OFF', 'HOLIDAY']),
+    }),
+  ),
 });
 export type OvertimeMonthDto = z.infer<typeof overtimeMonthSchema>;
 

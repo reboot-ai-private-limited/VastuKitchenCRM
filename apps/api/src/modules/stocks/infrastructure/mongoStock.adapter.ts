@@ -24,6 +24,7 @@ export const toItem = (d: HydratedDocument<StockItemDoc>): StockItem => ({
   name: d.name,
   category: d.category,
   unit: d.unit,
+  rate: d.rate ?? null,
   quantity: d.quantity,
   minLevel: d.minLevel,
   archived: d.archived,
@@ -80,6 +81,13 @@ export class MongoStockRepository implements StockRepositoryPort {
       StockItemModel.countDocuments(q),
     ]);
     return { items: docs.map(toItem), total };
+  }
+
+  async searchCatalog(search: string | undefined, limit: number) {
+    const q: Record<string, unknown> = { archived: false };
+    if (search) q['name'] = { $regex: escapeRegex(search), $options: 'i' };
+    const docs = await StockItemModel.find(q).sort({ name: 1, _id: 1 }).limit(limit);
+    return docs.map(toItem);
   }
 
   async summary(): Promise<StockSummaryDto> {

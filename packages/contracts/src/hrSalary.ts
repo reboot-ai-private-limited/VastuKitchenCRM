@@ -11,16 +11,35 @@ const ymd = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'A date as YYYY-MM-DD');
 const objectId = z.string().regex(/^[a-f0-9]{24}$/);
 
 export const COMPONENT_KINDS = ['EARNING', 'DEDUCTION', 'EMPLOYER_CONTRIBUTION'] as const;
-export const STATUTORY_HANDLERS = ['EPF', 'EPF_EMPLOYER', 'ESI', 'ESI_EMPLOYER', 'PTAX', 'LWF', 'LWF_EMPLOYER'] as const;
+export const STATUTORY_HANDLERS = [
+  'EPF',
+  'EPF_EMPLOYER',
+  'ESI',
+  'ESI_EMPLOYER',
+  'PTAX',
+  'LWF',
+  'LWF_EMPLOYER',
+] as const;
 export const ROUNDINGS = ['NEAREST_RUPEE', 'UP_RUPEE', 'DOWN_RUPEE', 'PAISE'] as const;
 
 const code = z
   .string()
-  .regex(/^[A-Z][A-Z0-9_]{0,23}$/, 'Capital letters, digits and _, starting with a letter (up to 24)');
+  .regex(
+    /^[A-Z][A-Z0-9_]{0,23}$/,
+    'Capital letters, digits and _, starting with a letter (up to 24)',
+  );
 
 export const componentCalcSchema = z.discriminatedUnion('type', [
-  z.object({ type: z.literal('FIXED'), amount: z.number().finite().min(0).max(1_00_00_000), per: z.enum(['MONTH', 'YEAR']) }),
-  z.object({ type: z.literal('PERCENT_OF'), percent: z.number().finite().min(0).max(1000), of: z.array(z.string().min(1).max(24)).min(1).max(10) }),
+  z.object({
+    type: z.literal('FIXED'),
+    amount: z.number().finite().min(0).max(1_00_00_000),
+    per: z.enum(['MONTH', 'YEAR']),
+  }),
+  z.object({
+    type: z.literal('PERCENT_OF'),
+    percent: z.number().finite().min(0).max(1000),
+    of: z.array(z.string().min(1).max(24)).min(1).max(10),
+  }),
   z.object({ type: z.literal('FORMULA'), expr: z.string().trim().min(1).max(500) }),
   z.object({ type: z.literal('BALANCE') }),
   z.object({
@@ -121,7 +140,9 @@ export const salaryPreviewBodySchema = z
     state: stateCodeSchema.optional(),
     overrides: salaryOverridesSchema.optional(),
   })
-  .refine((b) => !!b.templateId !== !!b.components, { message: 'Send a templateId or components, not both' });
+  .refine((b) => !!b.templateId !== !!b.components, {
+    message: 'Send a templateId or components, not both',
+  });
 export type SalaryPreviewBodyDto = z.infer<typeof salaryPreviewBodySchema>;
 
 // ---- employee salary ----

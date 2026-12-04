@@ -109,7 +109,10 @@ describe('attaching the quotation PDF to the WhatsApp message', () => {
 
     const none = await base.create.execute(sales1, body({ kind: 'FILES' as const, items: [] }));
     await expect(
-      sendWhatsapp.execute(sales1, none.id, { attachPdf: true, template: { id: 'tpl_doc', variables: {} } }),
+      sendWhatsapp.execute(sales1, none.id, {
+        attachPdf: true,
+        template: { id: 'tpl_doc', variables: {} },
+      }),
     ).rejects.toMatchObject({ statusCode: 400 });
   });
 });

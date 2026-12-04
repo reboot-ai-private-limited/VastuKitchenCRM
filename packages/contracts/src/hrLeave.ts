@@ -5,7 +5,10 @@ import { EMPLOYMENT_TYPES } from './identity.js';
 
 const ymd = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'A date as YYYY-MM-DD');
 const objectId = z.string().regex(/^[a-f0-9]{24}$/);
-const halves = z.number().finite().refine((n) => Number.isInteger(n * 4), 'Use whole, half or quarter days');
+const halves = z
+  .number()
+  .finite()
+  .refine((n) => Number.isInteger(n * 4), 'Use whole, half or quarter days');
 
 export const LEAVE_ACCRUALS = ['MONTHLY', 'YEARLY', 'NONE'] as const;
 
@@ -37,7 +40,14 @@ export const leaveTypeSchema = leaveTypeBodySchema.extend({ id: z.string() }).re
 export type LeaveTypeDto = z.infer<typeof leaveTypeSchema>;
 export const leaveTypeParamsSchema = z.object({ id: objectId });
 
-export const LEAVE_ENTRY_KINDS = ['ACCRUAL', 'USE', 'CANCEL_USE', 'CARRY_LAPSE', 'ENCASH', 'ADJUST'] as const;
+export const LEAVE_ENTRY_KINDS = [
+  'ACCRUAL',
+  'USE',
+  'CANCEL_USE',
+  'CARRY_LAPSE',
+  'ENCASH',
+  'ADJUST',
+] as const;
 export const leaveEntrySchema = z.object({
   typeCode: z.string(),
   date: ymd,
@@ -88,7 +98,14 @@ export type PersonLeaveDto = z.infer<typeof personLeaveSchema>;
 
 export const leaveBalancesSheetSchema = z.object({
   types: z.array(z.object({ code: z.string(), name: z.string() })),
-  rows: z.array(z.object({ userId: z.string(), name: z.string(), joiningDate: ymd.nullable(), balances: z.record(z.number()) })),
+  rows: z.array(
+    z.object({
+      userId: z.string(),
+      name: z.string(),
+      joiningDate: ymd.nullable(),
+      balances: z.record(z.number()),
+    }),
+  ),
 });
 export type LeaveBalancesSheetDto = z.infer<typeof leaveBalancesSheetSchema>;
 
@@ -115,7 +132,10 @@ export const leaveRequestBodySchema = z
     reason: z.string().trim().min(3).max(300),
   })
   .refine((b) => b.to >= b.from, { message: 'The last day is before the first', path: ['to'] })
-  .refine((b) => !b.halfDay || b.from === b.to, { message: 'A half day is for one day', path: ['halfDay'] });
+  .refine((b) => !b.halfDay || b.from === b.to, {
+    message: 'A half day is for one day',
+    path: ['halfDay'],
+  });
 export type LeaveRequestBodyDto = z.input<typeof leaveRequestBodySchema>;
 
 export const leaveQuoteSchema = z.object({

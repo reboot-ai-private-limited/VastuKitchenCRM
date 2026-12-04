@@ -7,6 +7,7 @@ export const toItemDto = (i: StockItem): StockItemDto => ({
   name: i.name,
   category: i.category,
   unit: i.unit,
+  rate: i.rate,
   quantity: i.quantity,
   minLevel: i.minLevel,
   level: stockLevelOf(i.quantity, i.minLevel),

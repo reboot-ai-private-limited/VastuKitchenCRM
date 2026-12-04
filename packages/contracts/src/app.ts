@@ -16,7 +16,9 @@ export const APP_VERSION_HEADER = 'x-app-version';
 export const APP_BUILD_HEADER = 'x-app-build';
 export const APP_PLATFORM_HEADER = 'x-platform';
 
-export const appVersionSchema = z.string().regex(/^\d+(\.\d+){0,2}([-+][0-9A-Za-z.-]+)?$/, 'Use 1.2.3');
+export const appVersionSchema = z
+  .string()
+  .regex(/^\d+(\.\d+){0,2}([-+][0-9A-Za-z.-]+)?$/, 'Use 1.2.3');
 
 export const appConfigQuerySchema = z.object({ platform: appPlatformSchema.default('android') });
 export type AppConfigQueryDto = z.infer<typeof appConfigQuerySchema>;

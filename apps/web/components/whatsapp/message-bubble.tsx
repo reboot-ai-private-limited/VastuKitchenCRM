@@ -38,8 +38,7 @@ export function Ticks({ status }: { status: WhatsappDeliveryStatus }) {
     return <CheckCheck className={cn(cls, 'text-[#53bdeb]')} aria-label="Read" />;
   if (status === 'delivered')
     return <CheckCheck className={cn(cls, 'text-[#667781]')} aria-label="Delivered" />;
-  if (status === 'sent')
-    return <Check className={cn(cls, 'text-[#667781]')} aria-label="Sent" />;
+  if (status === 'sent') return <Check className={cn(cls, 'text-[#667781]')} aria-label="Sent" />;
   if (status === 'failed')
     return <AlertCircle className={cn(cls, 'text-destructive')} aria-label="Failed" />;
   if (status === 'uncertain')

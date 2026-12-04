@@ -25,7 +25,8 @@ import { cn } from '@/lib/utils';
  */
 export function EstimatorsCard({ lead, canEdit }: { lead: LeadDto; canEdit: boolean }) {
   const [open, setOpen] = useState(false);
-  if (lead.estimators.length === 0 && !canEdit) return null;
+  // With nobody assigned there is nothing to show: assigning lives in the lead's ⋯ menu.
+  if (lead.estimators.length === 0) return null;
   return (
     <div className="bg-card flex flex-wrap items-center gap-3 rounded-xl border px-4 py-2.5">
       <Calculator className="text-muted-foreground size-4" aria-hidden />
@@ -58,7 +59,7 @@ export function EstimatorsCard({ lead, canEdit }: { lead: LeadDto; canEdit: bool
   );
 }
 
-function EstimatorsDialog({ lead, onClose }: { lead: LeadDto; onClose: () => void }) {
+export function EstimatorsDialog({ lead, onClose }: { lead: LeadDto; onClose: () => void }) {
   const people = useEstimatorCandidates(true);
   const save = useSetEstimators();
   const [ids, setIds] = useState(lead.estimators.map((e) => e.id));

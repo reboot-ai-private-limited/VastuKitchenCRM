@@ -49,10 +49,20 @@ export const STATE_CODES = INDIA_STATES.map((s) => s.code) as [StateCode, ...Sta
 const CODE_SET = new Set<string>(STATE_CODES);
 export const isStateCode = (text: string): text is StateCode => CODE_SET.has(text);
 /** A known state code. A plain string in the types (records keyed by state stay easy to use), checked on input. */
-export const stateCodeSchema = z.string().refine((t): boolean => isStateCode(t), 'Choose a state from the list');
+export const stateCodeSchema = z
+  .string()
+  .refine((t): boolean => isStateCode(t), 'Choose a state from the list');
 
 /** Older or informal codes people have used, and what they mean now. */
-const ALIASES: Record<string, StateCode> = { OR: 'OD', TS: 'TG', UT: 'UK', DN: 'DH', DD: 'DH', CT: 'CG', UA: 'UK' };
+const ALIASES: Record<string, StateCode> = {
+  OR: 'OD',
+  TS: 'TG',
+  UT: 'UK',
+  DN: 'DH',
+  DD: 'DH',
+  CT: 'CG',
+  UA: 'UK',
+};
 
 /** "West Bengal (WB)", or the text itself when it is not a known code. */
 export function stateLabel(code: string | null | undefined): string {

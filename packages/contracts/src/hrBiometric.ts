@@ -58,7 +58,10 @@ export const biometricDeviceSchema = z.object({
 export type BiometricDeviceDto = z.infer<typeof biometricDeviceSchema>;
 
 export const assignDeviceBodySchema = z.object({
-  locationId: z.string().regex(/^[a-f0-9]{24}$/).nullable(),
+  locationId: z
+    .string()
+    .regex(/^[a-f0-9]{24}$/)
+    .nullable(),
 });
 export type AssignDeviceBodyDto = z.infer<typeof assignDeviceBodySchema>;
 export const deviceParamsSchema = z.object({ id: z.string().regex(/^[a-f0-9]{24}$/) });
@@ -88,7 +91,11 @@ export const employeeBiometricSchema = z.object({
 export type EmployeeBiometricDto = z.infer<typeof employeeBiometricSchema>;
 
 export const setEmployeeBiometricBodySchema = z.object({
-  locationId: z.string().regex(/^[a-f0-9]{24}$/).nullable().optional(),
+  locationId: z
+    .string()
+    .regex(/^[a-f0-9]{24}$/)
+    .nullable()
+    .optional(),
   /** Typed in when the machine could not be reached from here and the person was added by hand. */
   biometricId: z.string().trim().min(1).max(40).nullable().optional(),
 });
@@ -111,7 +118,10 @@ const ymdLoose = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 
 export const syncPunchesBodySchema = z
   .object({ from: ymdLoose.optional(), to: ymdLoose.optional() })
-  .refine((v) => !v.from || !v.to || v.from <= v.to, { message: 'The start date must not be after the end date', path: ['from'] });
+  .refine((v) => !v.from || !v.to || v.from <= v.to, {
+    message: 'The start date must not be after the end date',
+    path: ['from'],
+  });
 export type SyncPunchesBodyDto = z.infer<typeof syncPunchesBodySchema>;
 
 export const unmappedPunchSchema = z.object({

@@ -104,11 +104,6 @@ export function LeadDetail({ id }: { id: string }) {
             <h1 className="text-xl font-semibold tracking-tight">{l.name}</h1>
             <div className="flex flex-wrap items-center gap-2">
               <StatusBadge kind="lead" value={l.status} />
-              {l.isStuck && (
-                <span className="text-warning inline-flex items-center gap-1 text-xs font-medium">
-                  <Clock className="size-3.5" aria-hidden /> Stuck: no movement for a while
-                </span>
-              )}
             </div>
             <a
               href={telUrl(l.phone)}

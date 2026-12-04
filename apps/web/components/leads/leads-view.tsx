@@ -230,13 +230,6 @@ export function LeadsView() {
             </SelectContent>
           </Select>
         )}
-        <Button
-          variant={filters.stuck ? 'secondary' : 'outline'}
-          aria-pressed={filters.stuck}
-          onClick={() => setFilters({ stuck: !filters.stuck })}
-        >
-          <Clock /> Stuck
-        </Button>
         {!board && filters.status !== 'LOST' && (
           <Button
             variant={filters.showLost ? 'secondary' : 'outline'}
@@ -385,7 +378,6 @@ function LeadRow({
       <TableCell>
         <span className="inline-flex items-center gap-1.5">
           <StatusBadge kind="lead" value={lead.status} />
-          {lead.isStuck && <Clock className="text-warning size-3.5" aria-label="Stuck" />}
         </span>
       </TableCell>
       <TableCell className="hidden md:table-cell">

@@ -142,59 +142,19 @@ describe('rule 2 — opened, but nothing happened', () => {
   });
 });
 
-describe('rule 3 — stagnant lead', () => {
+describe('rule 3 — stagnant lead (disabled)', () => {
   const contacted = (over = {}) => lead({ status: 'CONTACTED', ...over });
 
-  it('repeats every window up to the maximum, then stops', async () => {
-    const w = setup(); // stuckDays 2, max 3
-    w.leads.rows.push(contacted());
-
-    expect((await w.run(at(1))).stagnant).toBe(0); //  1d: not stuck yet
-    expect((await w.run(at(2.5))).stagnant).toBe(1); // window 1
-    expect((await w.run(at(3))).stagnant).toBe(0); //   same window: no repeat
-    expect((await w.run(at(4.5))).stagnant).toBe(1); // window 2
-    expect((await w.run(at(6.5))).stagnant).toBe(1); // window 3
-    expect((await w.run(at(8.5))).stagnant).toBe(0); // window 4 > max: stops
-    expect((await w.run(at(30))).stagnant).toBe(0);
-
-    expect(w.notifier.delivered).toHaveLength(3);
-    expect(w.notifier.delivered.map((d) => d.dedupeKey.split(':').pop())).toEqual(['1', '2', '3']);
-  });
-
-  it('skips PROPOSAL_SENT (rules 1 and 2 cover those) and finished leads', async () => {
+  it('does not deliver stagnant lead notifications while rule 3 is disabled', async () => {
     const w = setup();
-    w.leads.rows.push(
-      lead({ id: 'a', status: 'PROPOSAL_SENT' }),
-      lead({ id: 'b', status: 'WON' }),
-      lead({ id: 'c', status: 'LOST' }),
-    );
-    expect((await w.run(at(3))).stagnant).toBe(0);
+    w.leads.rows.push(contacted(), contacted({ id: 'lead2', assignedToId: null }));
+
+    expect((await w.run(at(2.5))).stagnant).toBe(0);
+    expect((await w.run(at(6.5))).stagnant).toBe(0);
+    expect(w.notifier.delivered).toHaveLength(0);
   });
 
-  it('starts a fresh series when the status changes, so it can alert again', async () => {
-    const w = setup();
-    w.leads.rows.push(contacted());
-    await w.run(at(2.5));
-    expect(w.notifier.delivered).toHaveLength(1);
-
-    // Someone moves the lead on (a new statusChangedAt), and it then sits still again.
-    w.leads.rows[0] = lead({ status: 'VISIT', statusChangedAt: at(3) });
-    await w.run(at(5.5));
-    expect(w.notifier.delivered).toHaveLength(2);
-    expect(w.notifier.delivered[1]?.body).toContain('in Visit');
-  });
-
-  it('alerts Admins when an old lead was never assigned', async () => {
-    const w = setup();
-    w.leads.rows.push(contacted({ assignedToId: null }));
-    expect((await w.run(at(2.5))).stagnant).toBe(2);
-    expect(w.notifier.to('admin1')[0]).toMatchObject({
-      type: 'LEAD_STAGNANT',
-      ref: { kind: 'LEAD', id: 'lead1' },
-    });
-  });
-
-  it('uses the configured values, so demos can shrink the days to minutes', async () => {
+  it('still delivers proposal unseen reminders when configured in minutes', async () => {
     const w = setup({
       unseenDays: 0.001,
       noActionDays: 0.001,
@@ -205,8 +165,8 @@ describe('rule 3 — stagnant lead', () => {
     w.leads.rows.push(contacted());
     w.proposals.rows.push(proposal());
     w.leads.rows.push(lead({ id: 'lead1' }));
-    const result = await w.run(new Date(T0.getTime() + 2 * 60_000)); // two minutes later
-    expect(result.stagnant).toBe(1);
+    const result = await w.run(new Date(T0.getTime() + 2 * 60_000));
+    expect(result.stagnant).toBe(0);
     expect(result.unseen).toBe(1);
   });
 });

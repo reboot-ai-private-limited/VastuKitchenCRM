@@ -62,7 +62,6 @@ export class RunRemindersUseCase {
 
     result.unseen = await this.unseenProposals(now, config, adminIds);
     result.noAction = await this.noActionProposals(now, config, adminIds);
-    result.stagnant = await this.stagnantLeads(now, config, adminIds);
     result.todoOverdue = await this.overdueTodos();
     result.complaintOverdue = await this.overdueComplaints(now, config, adminIds);
     return result;

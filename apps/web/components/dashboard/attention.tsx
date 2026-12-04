@@ -33,7 +33,6 @@ const BLOCKS: Array<{
     icon: MousePointerClick,
     severity: 'warning',
   },
-  { key: 'stagnantLeads', title: 'Stagnant leads', icon: TrendingDown, severity: 'warning' },
   { key: 'overdueTodos', title: 'Overdue to-dos', icon: ListChecks, severity: 'danger' },
 ];
 

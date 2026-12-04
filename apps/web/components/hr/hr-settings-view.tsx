@@ -76,6 +76,7 @@ import { DocumentTypesPanel } from './documents/document-types-panel';
 import { EmployeeCodePanel } from './employee-code/employee-code-panel';
 import { LocationsPanel } from './biometric/locations-panel';
 import { DevicesPanel } from './biometric/devices-panel';
+import { PresetsPanel } from './presets/presets-panel';
 import { DepartmentsPanel } from './departments/departments-panel';
 import { RolesPanel } from './roles/roles-panel';
 import { DesignationsPanel } from './designations/designations-panel';
@@ -151,6 +152,7 @@ export function HrSettingsView() {
         <div className="min-w-0">
           {current === 'salary' && <SalaryTemplates canEdit={canEdit} canReapply={canReapply} />}
           {current === 'holidays' && <HolidaysPanel canEdit={canEdit} />}
+          {current === 'presets' && <PresetsPanel />}
           {current === 'departments' && <DepartmentsPanel canEdit={canEdit} />}
           {current === 'designations' && <DesignationsPanel canEdit={canEdit} />}
           {current === 'roles' && <RolesPanel />}

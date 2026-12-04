@@ -208,6 +208,7 @@ export function nextSlab(
 /** What HR settings is made of, grouped the way people think about it. */
 export type SettingsSectionId =
   | 'departments'
+  | 'presets'
   | 'salary'
   | 'statutory'
   | 'statutoryPt'
@@ -270,7 +271,10 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
     label: 'Employment policies',
     description: 'Probation and notice for new joiners.',
     layout: 'tabs',
-    items: [{ id: 'probation', label: 'Probation and notice', description: 'Probation length and notice periods.', policy: 'probation' }],
+    items: [
+      { id: 'presets', label: 'Presets', description: 'The rules each designation starts with.' },
+      { id: 'probation', label: 'Probation & notice', description: 'Probation length and notice periods.', policy: 'probation' },
+    ],
   },
   {
     slug: 'time',

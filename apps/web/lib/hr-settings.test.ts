@@ -155,10 +155,12 @@ describe('settings sections', () => {
     expect(masterSection('nope')).toBeNull();
     expect(masterSection(null)).toBeNull();
   });
-  it('every policy has exactly one section', () => {
+  it('every policy has a section; only the statutory rule is split across several', () => {
     const types = SETTINGS_ITEMS.flatMap((i) => (i.policy ? [i.policy] : []));
-    expect(new Set(types).size).toBe(types.length);
-    expect(types.sort()).toEqual([
+    const split = SETTINGS_ITEMS.filter((i) => i.policy === 'statutory.in');
+    expect(split).toHaveLength(3);
+    expect(split.every((i) => i.only && i.only.length > 0)).toBe(true);
+    expect([...new Set(types)].sort()).toEqual([
       'attendance',
       'incomeTax',
       'leaveEntitlement',

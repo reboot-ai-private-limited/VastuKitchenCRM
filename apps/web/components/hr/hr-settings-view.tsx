@@ -165,7 +165,7 @@ export function HrSettingsView() {
             ) : q.isError ? (
               <ErrorState error={q.error} onRetry={() => q.refetch()} />
             ) : policy ? (
-              <PolicyCard key={policy.type} policy={policy} canEdit={canEdit} />
+              <PolicyCard key={`${policy.type}:${item.id}`} policy={policy} canEdit={canEdit} only={item.only} />
             ) : null)}
         </div>
       </div>
@@ -228,7 +228,7 @@ function GroupPage({ group }: { group: SettingsGroup }) {
   );
 }
 
-function PolicyCard({ policy: p, canEdit }: { policy: HrPolicyDto; canEdit: boolean }) {
+function PolicyCard({ policy: p, canEdit, only }: { policy: HrPolicyDto; canEdit: boolean; only?: string[] | undefined }) {
   const [editing, setEditing] = useState(false);
   const reset = useResetHrPolicy(p.type);
   const remove = useDeleteHrPolicyVersion(p.type);
@@ -268,7 +268,9 @@ function PolicyCard({ policy: p, canEdit }: { policy: HrPolicyDto; canEdit: bool
                 : ''}
           </p>
           <FactsForm
-            facts={policyFacts(p.type, p.currentVersion ? p.currentVersion.payload : p.default)}
+            facts={policyFacts(p.type, p.currentVersion ? p.currentVersion.payload : p.default).filter(
+              (f) => !only || only.includes(f.label),
+            )}
           />
           {last && !p.isDefault && (
             <p className="text-muted-foreground text-xs">
@@ -352,6 +354,11 @@ function PolicyCard({ policy: p, canEdit }: { policy: HrPolicyDto; canEdit: bool
         <ScopedRules
           policy={p}
           canEdit={canEdit}
+          defaultRow={{
+            rule: describePolicy(p.type, p.currentVersion ? p.currentVersion.payload : p.default),
+            from: p.currentVersion?.effectiveFrom ?? null,
+            onEdit: null,
+          }}
           exclude={p.type === 'leaveEntitlement' ? ['DESIGNATION'] : []}
           renderEditor={(targets, onDone) => (
             <PolicyEditor policy={p} targets={targets} onDone={onDone} />

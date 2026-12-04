@@ -210,6 +210,8 @@ export type SettingsSectionId =
   | 'departments'
   | 'salary'
   | 'statutory'
+  | 'statutoryPt'
+  | 'gratuity'
   | 'payCycle'
   | 'incomeTax'
   | 'attendance'
@@ -234,6 +236,8 @@ export interface SettingsItem {
   /** One line shown on the category's list of screens. */
   description: string;
   policy?: HrPolicyType;
+  /** Show only these lines of the rule (one rule split across tabs). */
+  only?: string[];
 }
 export interface SettingsGroup {
   /** In the address: `?group=time`. */
@@ -307,10 +311,12 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
     label: 'Statutory compliance',
     description: 'EPF, ESI, professional tax and income tax (TDS).',
     layout: 'rows',
-    note: 'Enter verified, effective-dated values approved by your CA or compliance team. Salaries already set keep their figures until their CTC is re-applied.',
+    note: 'No statutory rates have been assumed as current. Enter verified, effective-dated values approved by your CA or compliance team. Salaries already set keep their figures until their CTC is re-applied.',
     items: [
-      { id: 'statutory', label: 'EPF, ESI and PT', description: 'Registration, eligibility, contribution rates and state slabs.', policy: 'statutory.in' },
+      { id: 'statutory', label: 'PF & ESIC', description: 'Contribution rates and wage ceilings.', policy: 'statutory.in', only: ['EPF', 'ESI'] },
+      { id: 'statutoryPt', label: 'Professional tax & LWF', description: 'State-specific slabs and contribution schedules.', policy: 'statutory.in', only: ['Professional tax', 'Labour welfare fund'] },
       { id: 'incomeTax', label: 'Income tax (TDS)', description: 'Maintain financial-year-specific salary TDS settings.', policy: 'incomeTax' },
+      { id: 'gratuity', label: 'Gratuity & bonus', description: 'Gratuity ceiling and the minimum Basic + DA share of gross.', policy: 'statutory.in', only: ['Gratuity cap', 'Basic + DA at least'] },
     ],
   },
   {

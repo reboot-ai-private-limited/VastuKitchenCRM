@@ -1,13 +1,12 @@
 'use client';
 
-import { ChevronRight, Plus, Trash2, Users } from 'lucide-react';
+import { Plus, Trash2 } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { toast } from 'sonner';
 import { STAFF_ROLES, EMPLOYMENT_TYPES, type HrPolicyDto, type HrScopeDto } from '@vastu/contracts';
 import { ConfirmButton } from '@/components/common/confirm-button';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -18,6 +17,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { ApiError } from '@/lib/api/client';
 import { useDesignationList, useEmployees } from '@/lib/api/hr';
 import { useDeleteHrPolicyVersion } from '@/lib/api/hr-settings';
@@ -54,9 +54,12 @@ export function ScopedRules({
   canEdit,
   renderEditor,
   exclude = [],
+  defaultRow,
 }: {
   policy: HrPolicyDto;
   canEdit: boolean;
+  /** The company rule as the first row of the table. */
+  defaultRow?: { rule: string; from: string | null; onEdit: (() => void) | null };
   /** Levels shown elsewhere (the designation table), left out here. */
   exclude?: HrScopeDto['level'][];
   renderEditor: (targets: HrScopeDto[], onDone: () => void) => ReactNode;
@@ -76,44 +79,50 @@ export function ScopedRules({
     toast.error(e instanceof ApiError ? e.message : 'Something went wrong. Please try again.');
 
   return (
-    <Collapsible defaultOpen={scoped.length > 0} className="bg-card rounded-xl border">
-      <CollapsibleTrigger className="group flex w-full items-center gap-2 px-4 py-3 text-left">
-        <Users className="text-muted-foreground size-4" aria-hidden />
-        <span className="text-sm font-semibold">Different for some people</span>
-        <Badge variant="secondary">{scoped.length === 0 ? 'None' : scoped.length}</Badge>
-        <ChevronRight
-          className="text-muted-foreground ml-auto size-4 transition-transform group-data-[state=open]:rotate-90"
-          aria-hidden
-        />
-      </CollapsibleTrigger>
-      <CollapsibleContent className="space-y-2 border-t px-4 py-3">
-        {scoped.length === 0 && step === 'idle' && (
-          <p className="text-muted-foreground text-xs">
-            Everyone follows the company rule. Add one for a designation, a role, an employment type
-            or one person; the most specific wins.
-          </p>
-        )}
-        {scoped.length > 0 && (
-          <ul className="divide-y rounded-lg border text-sm">
-            {scoped.map((v) => (
-              <li
-                key={`${v.scope.level}:${v.scope.ref}:${v.effectiveFrom}`}
-                className="flex items-start gap-2 px-3 py-2"
-              >
-                <div className="min-w-0 flex-1">
-                  <p>
-                    <Badge variant="outline" className="mr-1.5">
-                      {KIND_LABEL[v.scope.level as Kind] ?? v.scope.level}
-                    </Badge>
-                    <span className="font-medium">{scopeName(v.scope, v.refName)}</span> · from{' '}
-                    {formatDay(v.effectiveFrom)}
-                  </p>
-                  <p className="text-muted-foreground text-xs">
-                    {describePolicy(p.type, v.payload)}
-                    {v.note && ` · ${v.note}`}
-                    {v.changedByName && ` · by ${v.changedByName}`}
-                  </p>
-                </div>
+    <section className="bg-card overflow-hidden rounded-[10px] border">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-3">
+        <h3 className="text-sm font-semibold">
+          Who it applies to <Badge variant="secondary">{scoped.length + 1}</Badge>
+        </h3>
+      </div>
+      <Table>
+        <TableHeader>
+          <TableRow>
+            <TableHead>Applies to</TableHead>
+            <TableHead>Rule</TableHead>
+            <TableHead>From</TableHead>
+            <TableHead className="w-px">Action</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {defaultRow && (
+            <TableRow>
+              <TableCell className="font-medium">Everyone <Badge variant="outline" className="ml-1">Company rule</Badge></TableCell>
+              <TableCell className="whitespace-normal">{defaultRow.rule}</TableCell>
+              <TableCell className="text-muted-foreground">{defaultRow.from ? formatDay(defaultRow.from) : 'Default'}</TableCell>
+              <TableCell>
+                {canEdit && defaultRow.onEdit && (
+                  <Button variant="ghost" size="sm" onClick={defaultRow.onEdit}>
+                    Edit
+                  </Button>
+                )}
+              </TableCell>
+            </TableRow>
+          )}
+          {scoped.map((v) => (
+            <TableRow key={`${v.scope.level}:${v.scope.ref}:${v.effectiveFrom}`}>
+              <TableCell>
+                <Badge variant="outline" className="mr-1.5">
+                  {KIND_LABEL[v.scope.level as Kind] ?? v.scope.level}
+                </Badge>
+                <span className="font-medium">{scopeName(v.scope, v.refName)}</span>
+              </TableCell>
+              <TableCell className="whitespace-normal">
+                {describePolicy(p.type, v.payload)}
+                {v.note && <span className="text-muted-foreground"> · {v.note}</span>}
+              </TableCell>
+              <TableCell className="text-muted-foreground">{formatDay(v.effectiveFrom)}</TableCell>
+              <TableCell>
                 {canEdit && (
                   <ConfirmButton
                     title={`Remove this rule for ${scopeName(v.scope, v.refName)}?`}
@@ -125,19 +134,17 @@ export function ScopedRules({
                       )
                     }
                   >
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      aria-label={`Remove the rule for ${scopeName(v.scope, v.refName)}`}
-                    >
-                      <Trash2 />
+                    <Button variant="ghost" size="sm" aria-label={`Remove the rule for ${scopeName(v.scope, v.refName)}`}>
+                      <Trash2 /> Remove
                     </Button>
                   </ConfirmButton>
                 )}
-              </li>
-            ))}
-          </ul>
-        )}
+              </TableCell>
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
+      <div className="space-y-2 px-4 py-3 empty:hidden">
         {canEdit && step === 'idle' && (
           <Button variant="outline" size="sm" onClick={() => setStep('pick')}>
             <Plus /> Add a rule for…
@@ -167,8 +174,8 @@ export function ScopedRules({
             })}
           </div>
         )}
-      </CollapsibleContent>
-    </Collapsible>
+      </div>
+    </section>
   );
 }
 

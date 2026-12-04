@@ -1,3 +1,4 @@
+import { can, permission } from '@/shared/access/permissions.js';
 import { asyncHandler } from '@/shared/http/asyncHandler.js';
 import { sendSuccess } from '@/shared/http/response.util.js';
 import { WeeklyOffRulesUseCases } from './application/usecases/weeklyOff.usecases.js';
@@ -241,6 +242,28 @@ export function buildHrContainer(deps: HrDeps): HrContainer {
     ? new SalaryBoxProvider(env.SALARYBOX_API_KEY, env.SALARYBOX_BASE_URL)
     : new NoBiometricProvider();
   const punchSync = new PunchSyncUseCases(provider, personBio, attendance, lock, new MongoPunchSyncLogRepository(), audit, clock);
+  const myMonth = new MyMonthUseCase(staff, attendance, settings, clock);
+  const getSalarySheet = new GetSalarySheetUseCase(salary);
+  const generateSalarySheet = new GenerateSalarySheetUseCase(
+    staff,
+    attendance,
+    salary,
+    settings,
+    clock,
+    salaryStructure,
+  );
+  const editSalaryRow = new EditSalaryRowUseCase(salary, clock);
+  const finalizeSalarySheet = new FinalizeSalarySheetUseCase(salary, clock);
+  const getTargets = new GetTargetsUseCase(targets);
+  const setTarget = new SetTargetUseCase(staff, targets, clock);
+  const toLeaveViewer = (actor: { id: string; role: Parameters<typeof can>[0]; isLead?: boolean }) => ({
+    id: actor.id,
+    role: actor.role,
+    isLead: actor.isLead,
+    canViewAll: can(actor.role, 'leave', 'VIEW') && permission(actor.role, 'leave').scope === 'ALL',
+    canEditAll: can(actor.role, 'leave', 'EDIT') && permission(actor.role, 'leave').scope === 'ALL',
+  });
+
   return {
     syncPunches: () => (provider.configured() ? punchSync.sync(null) : Promise.resolve(null)),
     contract: {
@@ -271,6 +294,24 @@ export function buildHrContainer(deps: HrDeps): HrContainer {
         return [...by.values()];
       },
       targetsForMonth: (month) => targetsFor(targets, month),
+      getMyAttendanceMonth: (actor, month) => myMonth.execute(actor, month),
+      getAttendanceBoard: (date) => board.execute(date),
+      setAttendanceDay: (actor, userId, date, body) => setDay.execute(actor, userId, date, body),
+      getPersonLeave: (actor, userId) => leave.personLeave(toLeaveViewer(actor), userId),
+      listLeaveRequests: (actor, view, status) => leave.list(toLeaveViewer(actor), view, status),
+      requestLeave: (actor, body) => leave.request(toLeaveViewer(actor), body),
+      decideLeave: (actor, id, decision, note) =>
+        leave.decide(toLeaveViewer(actor), id, decision, note),
+      getSalarySheet: (month) => getSalarySheet.execute(month),
+      generateSalarySheet: (month) => generateSalarySheet.execute(month),
+      editSalaryRow: (actorId, month, userId, body) =>
+        editSalaryRow.execute(actorId, month, userId, body),
+      finalizeSalarySheet: (actorId, month) => finalizeSalarySheet.execute(actorId, month),
+      getTargetsSheet: (month) => getTargets.execute(month),
+      setTarget: (actorId, month, userId, amount) =>
+        setTarget.execute(actorId, month, userId, { amount }),
+      listPolicies: () => listPolicies.execute(),
+      savePolicy: (actorId, type, body) => savePolicy.execute(actorId, type, body),
     },
     buildAttendanceRouter: () =>
       buildAttendanceRouter({
@@ -282,7 +323,7 @@ export function buildHrContainer(deps: HrDeps): HrContainer {
         ),
         checkIn: c.makeCheckIn(new CheckInUseCase(staff, attendance, settings, clock)),
         checkOut: c.makeCheckOut(new CheckOutUseCase(staff, attendance, settings, clock)),
-        myMonth: c.makeMyMonth(new MyMonthUseCase(staff, attendance, settings, clock)),
+        myMonth: c.makeMyMonth(myMonth),
         board: c.makeBoard(board),
         range: c.makeRange(new RangeUseCase(staff, attendance, settings, clock)),
         userMonth: c.makeUserMonth(new UserMonthUseCase(staff, attendance, settings, clock)),
@@ -292,12 +333,10 @@ export function buildHrContainer(deps: HrDeps): HrContainer {
       }),
     buildSalaryRouter: () =>
       buildSalaryRouter({
-        get: c.makeGetSheet(new GetSalarySheetUseCase(salary)),
-        generate: c.makeGenerate(
-          new GenerateSalarySheetUseCase(staff, attendance, salary, settings, clock, salaryStructure),
-        ),
-        edit: c.makeEditRow(new EditSalaryRowUseCase(salary, clock)),
-        finalize: c.makeFinalize(new FinalizeSalarySheetUseCase(salary, clock)),
+        get: c.makeGetSheet(getSalarySheet),
+        generate: c.makeGenerate(generateSalarySheet),
+        edit: c.makeEditRow(editSalaryRow),
+        finalize: c.makeFinalize(finalizeSalarySheet),
         exportCsv: c.makeExportCsv(new ExportSalaryCsvUseCase(salary)),
       }),
     buildHrSettingsRouter: () => {
@@ -367,8 +406,8 @@ export function buildHrContainer(deps: HrDeps): HrContainer {
     },
     buildTargetsRouter: () =>
       buildTargetsRouter({
-        get: c.makeGetTargets(new GetTargetsUseCase(targets)),
-        set: c.makeSetTarget(new SetTargetUseCase(staff, targets, clock)),
+        get: c.makeGetTargets(getTargets),
+        set: c.makeSetTarget(setTarget),
       }),
   };
 }

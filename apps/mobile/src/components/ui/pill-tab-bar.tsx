@@ -91,10 +91,11 @@ function TabItem({ options, label, focused, onPress, onLongPress }: ItemProps) {
  * Floating pill tab bar: the focused tab expands to show its label, the rest are icon only.
  * A screen with `tabBarItemStyle: { display: 'none' }` stays routable but gets no button.
  */
-export function PillTabBar({ state, descriptors, emitter, navigateToTab, insets }: BottomTabBarProps) {
+export function PillTabBar({ state, descriptors, emitter, navigateToTab, insets, accessory }: BottomTabBarProps & { accessory?: React.ReactNode }) {
   return (
     <View style={[styles.dock, { paddingBottom: Math.max(insets.bottom, space[2]) }]}>
-      <View style={styles.pill} accessibilityRole="tablist">
+      <View style={{ flexDirection: 'row', alignItems: 'center', width: '100%', maxWidth: 420 }}>
+      <View style={[styles.pill, { flex: 1, minWidth: 0, gap: 0 }]} accessibilityRole="tablist">
         {state.routes.map((route, index) => {
           const options = descriptors[route.key]?.options;
           if (!options || StyleSheet.flatten(options.tabBarItemStyle)?.display === 'none') {
@@ -124,6 +125,8 @@ export function PillTabBar({ state, descriptors, emitter, navigateToTab, insets 
           );
         })}
       </View>
+      {accessory}
+      </View>
     </View>
   );
 }
@@ -152,6 +155,7 @@ const styles = StyleSheet.create({
   },
   item: {
     flexDirection: 'row',
+    flexShrink: 1,
     alignItems: 'center',
     justifyContent: 'center',
     minWidth: hit,

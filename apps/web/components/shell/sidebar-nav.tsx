@@ -2,12 +2,14 @@
 
 import { ChevronDown } from 'lucide-react';
 import Link from 'next/link';
+import Image from 'next/image';
 import { usePathname } from 'next/navigation';
 import { useEffect, useSyncExternalStore } from 'react';
 import type { RoleName } from '@vastu/contracts';
 import { NAV, NAV_GROUPS, isActive, navFor } from '@/lib/nav';
 import { groupOpen } from '@/lib/nav-collapse';
 import { useMyPermissions } from '@/lib/api/access';
+import { useAssistantStatus } from '@/lib/api/assistant';
 import { cn } from '@/lib/utils';
 
 // Folded groups live in memory only: every fresh load starts fully expanded, and the choice holds
@@ -38,6 +40,7 @@ const linkClass = (active: boolean) =>
 export function SidebarNav({ role, onNavigate }: { role: RoleName; onNavigate?: () => void }) {
   const pathname = usePathname();
   const perms = useMyPermissions();
+  const assistant = useAssistantStatus(role === 'ADMIN');
   const items = navFor(role, perms.data);
   const collapsed = useSyncExternalStore(subscribe, getFolded, getFolded);
   const toggle = (group: string, open: boolean) => {
@@ -102,6 +105,22 @@ export function SidebarNav({ role, onNavigate }: { role: RoleName; onNavigate?: 
           </div>
         );
       })}
+      {role === 'ADMIN' && assistant.data?.enabled && (
+        <Link
+          href="/assistant"
+          onClick={onNavigate}
+          aria-current={isActive('/assistant', pathname) ? 'page' : undefined}
+          className={cn(
+            'relative flex h-10 items-center gap-3 rounded-md px-3 transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
+            isActive('/assistant', pathname)
+              ? 'bg-sidebar-accent text-sidebar-accent-foreground font-semibold'
+              : 'text-sidebar-foreground hover:bg-primary-soft/60',
+          )}
+        >
+          <Image src="/images/vaastu-agent-sidebar.png" alt="" width={24} height={24} className="shrink-0 rounded-md" />
+          Vaastu Agent
+        </Link>
+      )}
     </nav>
   );
 }

@@ -15,6 +15,8 @@
 
 ## Added after the MVP brief
 - **Stocks** — a lean stock ledger (items, stock in/out/recount, low-stock flag) for Admin and Office. See [stocks](../02-product/stocks.md). Vendors, purchase orders, costs and per-project usage are still out.
+- **WhatsApp inbox** — two-way staff inbox through WA AGENT ([ADR-0013](../adr/0013-whatsapp-wa-agent-inbox.md)).
+- **AI CRM Agent (planned)** — staff-prompted, permission-scoped read/write assistant across CRM and WhatsApp workflows. See [assistant](../02-product/assistant.md) and [assistant-implementation](../04-roadmap/assistant-implementation.md).
 
 ## Out of scope (MVP)
 - Real biometric integration (Hikvision SDK) — live phase after pricing is final

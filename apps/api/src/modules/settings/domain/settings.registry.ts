@@ -134,4 +134,19 @@ export const SETTINGS: SettingRegistry = {
     default: COMPANY_PROFILE.phone,
     maxLength: 40,
   },
+  'ai.enabled': {
+    group: 'Assistant',
+    label: 'Turn on Vaastu Agent',
+    description: 'Lets staff ask questions and run everyday work from the Vaastu Agent page.',
+    type: 'boolean',
+    default: true,
+  },
+  'ai.requireWhatsappApproval': {
+    group: 'Assistant',
+    label: 'Ask before sending WhatsApp messages',
+    description:
+      'On: every WhatsApp reply waits for your approval first. Off: single replies go out right away when you ask.',
+    type: 'boolean',
+    default: false,
+  },
 };

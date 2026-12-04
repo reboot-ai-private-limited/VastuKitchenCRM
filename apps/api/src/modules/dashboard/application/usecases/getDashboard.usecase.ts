@@ -193,7 +193,7 @@ export class GetDashboardUseCase {
       await Promise.all([
         this.attention.unseenProposals(now, t),
         this.attention.noActionProposals(now, t),
-        this.attention.stagnantLeads(now, t),
+        Promise.resolve({ total: 0, capped: false, items: [] }),
         this.attention.overdueComplaints(now, t),
         this.attention.overdueTodos(),
       ]);

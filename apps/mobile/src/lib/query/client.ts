@@ -22,9 +22,13 @@ export const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
       staleTime: 30_000,
+      // Kept long enough for the saved copy (see persist.ts) to still have the data at next launch.
+      gcTime: 24 * 60 * 60_000,
       refetchOnReconnect: true,
-      // Reads only: 2 retries, never on 4xx. Writes are never auto-retried.
-      retry: (count, err) => !(err instanceof ApiError && err.status < 500) && count < 2,
+      // Reads only: one retry, never on 4xx, so a bad connection shows an error in ~20s, not ~45s.
+      // Writes are never auto-retried.
+      retry: (count, err) => !(err instanceof ApiError && err.status < 500) && count < 1,
+      retryDelay: 1_000,
     },
   },
 });

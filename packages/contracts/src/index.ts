@@ -48,3 +48,4 @@ export * from './hrBiometric.js';
 export * from './hrReports.js';
 export * from './hrDepartments.js';
 export * from './hrLetters.js';
+export * from './assistant.js';

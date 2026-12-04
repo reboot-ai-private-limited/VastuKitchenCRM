@@ -1,3 +1,18 @@
+import type {
+  AttendanceDayDto,
+  AttendanceMonthDto,
+  BoardDto,
+  HrPolicyDto,
+  HrPolicyType,
+  LeaveRequestDto,
+  PersonLeaveDto,
+  RoleName,
+  SalarySheetDto,
+  SetDayBodyDto,
+  TargetsSheetDto,
+  UpdateSalaryBodyDto,
+} from '@vastu/contracts';
+
 export interface HrDayCounts {
   date: string;
   /** The weekly off: nobody is expected. */
@@ -24,7 +39,7 @@ export interface HrTarget {
   carriedFrom: string | null;
 }
 
-/** The only thing another module may import from `hr/`. Read-only, for the dashboard. */
+/** The only thing another module may import from `hr/`. */
 export interface HrPublicContract {
   /** Who is present and absent on this business day (`YYYY-MM-DD`). */
   dayCounts(date: string): Promise<HrDayCounts>;
@@ -32,4 +47,56 @@ export interface HrPublicContract {
   attendanceSummary(from: string, to: string): Promise<HrUserAttendance[]>;
   /** Rupee sales targets for a month (`YYYY-MM`), carried forward from earlier months. */
   targetsForMonth(month: string): Promise<HrTarget[]>;
+  getMyAttendanceMonth(
+    actor: { id: string; role: RoleName; isLead?: boolean },
+    month?: string,
+  ): Promise<AttendanceMonthDto>;
+  getAttendanceBoard(date?: string): Promise<BoardDto>;
+  setAttendanceDay(
+    actor: { id: string; role: RoleName; isLead?: boolean },
+    userId: string,
+    date: string,
+    body: SetDayBodyDto,
+  ): Promise<AttendanceDayDto>;
+  getPersonLeave(
+    actor: { id: string; role: RoleName; isLead?: boolean },
+    userId: string,
+  ): Promise<PersonLeaveDto>;
+  listLeaveRequests(
+    actor: { id: string; role: RoleName; isLead?: boolean },
+    view: 'mine' | 'inbox' | 'all',
+    status?: 'PENDING' | 'APPROVED' | 'REJECTED' | 'CANCELLED',
+  ): Promise<LeaveRequestDto[]>;
+  requestLeave(
+    actor: { id: string; role: RoleName; isLead?: boolean },
+    body: { typeCode: string; from: string; to: string; halfDay: boolean; reason: string },
+  ): Promise<LeaveRequestDto>;
+  decideLeave(
+    actor: { id: string; role: RoleName; isLead?: boolean },
+    requestId: string,
+    decision: 'APPROVE' | 'REJECT',
+    note: string | null,
+  ): Promise<LeaveRequestDto>;
+  getSalarySheet(month: string): Promise<SalarySheetDto>;
+  generateSalarySheet(month: string): Promise<SalarySheetDto>;
+  editSalaryRow(
+    actorId: string,
+    month: string,
+    userId: string,
+    body: UpdateSalaryBodyDto,
+  ): Promise<SalarySheetDto>;
+  finalizeSalarySheet(actorId: string, month: string): Promise<SalarySheetDto>;
+  getTargetsSheet(month: string): Promise<TargetsSheetDto>;
+  setTarget(actorId: string, month: string, userId: string, amount: number): Promise<TargetsSheetDto>;
+  listPolicies(): Promise<HrPolicyDto[]>;
+  savePolicy(
+    actorId: string,
+    type: HrPolicyType,
+    body: {
+      effectiveFrom: string;
+      payload: unknown;
+      scope: { level: 'ORG' | 'EMPLOYMENT_TYPE' | 'ROLE' | 'DESIGNATION' | 'EMPLOYEE'; ref: string | null };
+      note: string | null;
+    },
+  ): Promise<HrPolicyDto>;
 }

@@ -49,8 +49,8 @@ const schema = z.object({
   CLOUDINARY_CLOUD_NAME: blankAsUnset(z.string().min(1).optional()),
   CLOUDINARY_API_KEY: blankAsUnset(z.string().min(1).optional()),
   CLOUDINARY_API_SECRET: blankAsUnset(z.string().min(1).optional()),
-  /** Every asset lives under this folder; use a different one per environment (e.g. vastu-dev). */
-  CLOUDINARY_FOLDER: z.string().min(1).default('vastu'),
+  /** Every asset lives under this folder; use a different one per environment (e.g. Vaastu-dev). */
+  CLOUDINARY_FOLDER: z.string().min(1).default('Vaastu'),
   /** Upload size and count limits (MB / count). */
   UPLOAD_MAX_IMAGE_MB: z.coerce.number().positive().default(10),
   UPLOAD_MAX_VIDEO_MB: z.coerce.number().positive().default(60),
@@ -149,7 +149,7 @@ const schema = z.object({
   APNS_KEY_P8: blankAsUnset(z.string().min(1).optional()),
   APNS_KEY_ID: blankAsUnset(z.string().trim().length(10).optional()),
   APNS_TEAM_ID: blankAsUnset(z.string().trim().length(10).optional()),
-  APNS_BUNDLE_ID: z.string().trim().min(1).default('in.vastukitchen.app'),
+  APNS_BUNDLE_ID: z.string().trim().min(1).default('in.Vaastukitchen.app'),
   APNS_PRODUCTION: z
     .enum(['true', 'false'])
     .default('true')
@@ -177,6 +177,21 @@ const schema = z.object({
     .default('false')
     .transform((value) => value === 'true' || value === '1'),
   MOBILE_MAINTENANCE_MESSAGE: z.string().default(''),
+
+  /** AI CRM assistant (OpenAI). Optional at boot: without OPENAI_API_KEY the assistant reports configured=false. */
+  OPENAI_API_KEY: blankAsUnset(z.string().min(1).optional()),
+  OPENAI_BASE_URL: z.string().url().default('https://api.openai.com/v1'),
+  OPENAI_CHAT_MODEL: z.string().min(1).default('gpt-6-luna'),
+  OPENAI_SUMMARY_MODEL: blankAsUnset(z.string().min(1).optional()),
+  OPENAI_JSON_REPAIR_MODEL: blankAsUnset(z.string().min(1).optional()),
+  OPENAI_EMBEDDING_MODEL: z.string().min(1).default('text-embedding-3-small'),
+  /** When true, restricts `/api/assistant/*` routes to ADMIN accounts during pilot rollout. */
+  AI_PILOT_ADMIN_ONLY: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((value) => value === 'true'),
+  /** Daily prompt + completion token ceiling across the deployment. */
+  AI_DAILY_TOKEN_BUDGET: z.coerce.number().int().positive().default(500_000),
 });
 
 const parsed = schema.safeParse(process.env);

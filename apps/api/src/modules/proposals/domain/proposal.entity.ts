@@ -36,6 +36,8 @@ export interface WhatsappSend {
   byId: string | null;
   /** WA AGENT's id for the message, to look up delivery later. */
   messageId: string | null;
+  /** Client request / idempotency key used for this dispatch. */
+  requestId?: string | null;
 }
 
 /** A named file on a FILES proposal (design image, video, PDF, document). */

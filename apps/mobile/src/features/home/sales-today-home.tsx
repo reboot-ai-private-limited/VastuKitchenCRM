@@ -22,7 +22,7 @@ import { PendingSyncBadge } from '@/offline';
 import { BlockError } from './block-error';
 import { listLeads } from '@/lib/api/endpoints/leads';
 import { useSession } from '@/lib/auth/session';
-import { formatPhone, formatWeekdayDate, timeAgo } from '@/lib/format';
+import { formatPhone, formatWeekdayDate } from '@/lib/format';
 
 function ActionLeadCard({ lead }: { lead: LeadDto }) {
   const router = useRouter();
@@ -39,16 +39,12 @@ function ActionLeadCard({ lead }: { lead: LeadDto }) {
             <Text variant="label" numberOfLines={1}>
               {lead.name}
             </Text>
-            {lead.isStuck ? <Badge label="Stuck" t="danger" /> : null}
             <Badge label={STATUS_LABEL[lead.status]} t={STATUS_TONE[lead.status]} />
             <PendingSyncBadge filter={(i) => i.entityKey === leadKey(lead.id)} />
           </View>
           <Text variant="caption" muted style={{ fontVariant: ['tabular-nums'] }}>
             {formatPhone(lead.phone)}
             {lead.city ? `  ·  ${lead.city}` : ''}
-          </Text>
-          <Text variant="caption" muted>
-            Updated {timeAgo(lead.statusChangedAt)}
           </Text>
         </View>
         <IconButton
@@ -72,11 +68,6 @@ export function SalesTodayHome() {
   const router = useRouter();
   const { user } = useSession();
 
-  const stuckQ = useQuery({
-    queryKey: ['leads', 'today', 'stuck'],
-    queryFn: ({ signal }) => listLeads({ page: 1, pageSize: 15, stuck: true }, signal),
-  });
-
   const followUpQ = useQuery({
     queryKey: ['leads', 'today', 'follow-up'],
     queryFn: ({ signal }) => listLeads({ page: 1, pageSize: 15, status: 'FOLLOW_UP' }, signal),
@@ -89,18 +80,16 @@ export function SalesTodayHome() {
 
   const priorityLeads = useMemo(() => {
     const map = new Map<string, LeadDto>();
-    for (const l of stuckQ.data?.items ?? []) map.set(l.id, l);
     for (const l of followUpQ.data?.items ?? []) {
       if (!map.has(l.id)) map.set(l.id, l);
     }
     return Array.from(map.values()).slice(0, 8);
-  }, [stuckQ.data, followUpQ.data]);
+  }, [followUpQ.data]);
 
   const newLeads = (newQ.data?.items ?? []).slice(0, 8);
-  const refreshing = stuckQ.isRefetching || followUpQ.isRefetching || newQ.isRefetching;
+  const refreshing = followUpQ.isRefetching || newQ.isRefetching;
 
   const refreshAll = () => {
-    void stuckQ.refetch();
     void followUpQ.refetch();
     void newQ.refetch();
   };
@@ -147,12 +136,12 @@ export function SalesTodayHome() {
           </Card>
         </PressableScale>
 
-        {/* STUCK & FOLLOW-UP */}
+        {/* FOLLOW-UP */}
         <Reveal>
           <View style={{ gap: space[2] }}>
             <View style={styles.sectionHeader}>
               <Text variant="caption" muted style={styles.eyebrow}>
-                STUCK & FOLLOW-UP ({priorityLeads.length})
+                FOLLOW-UP ({priorityLeads.length})
               </Text>
               <PressableScale onPress={() => router.push('/leads' as Href)}>
                 <Text variant="caption" color={colors.primary}>
@@ -160,18 +149,17 @@ export function SalesTodayHome() {
                 </Text>
               </PressableScale>
             </View>
-            {stuckQ.isPending || followUpQ.isPending ? (
+            {followUpQ.isPending ? (
               <Skeleton height={88} />
-            ) : (stuckQ.isError && stuckQ.data === undefined) || (followUpQ.isError && followUpQ.data === undefined) ? (
+            ) : (followUpQ.isError && followUpQ.data === undefined) ? (
               <BlockError
                 onRetry={() => {
-                  void stuckQ.refetch();
-                  void followUpQ.refetch();
+                                void followUpQ.refetch();
                 }}
               />
             ) : priorityLeads.length === 0 ? (
               <Card>
-                <Text muted>No stuck or follow-up leads waiting on you.</Text>
+                <Text muted>No follow-up leads waiting on you.</Text>
               </Card>
             ) : (
               <View style={{ gap: space[2] }}>

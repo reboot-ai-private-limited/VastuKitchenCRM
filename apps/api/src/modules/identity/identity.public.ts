@@ -1,3 +1,13 @@
+import type {
+  CreateDraftBodyDto,
+  DesignationDto,
+  ListUsersQueryDto,
+  PaginatedDto,
+  RoleName,
+  StaffRole,
+  UpdateUserBodyDto,
+  UserDto,
+} from '@vastu/contracts';
 import type { DraftMember, StaffMember, UserSummary } from './domain/user.entity.js';
 
 export type { DraftMember, StaffMember, UserSummary } from './domain/user.entity.js';
@@ -24,7 +34,30 @@ export interface IdentityPublicContract {
   discardDraft(userId: string): Promise<boolean>;
   /** Every active Admin: the fallback recipient when an alert has no one else to go to. */
   getActiveAdminIds(): Promise<string[]>;
+  /** Active ADMIN matching `phone` (normalized across +91 / +975 / +977), or null for everyone else. */
+  findActiveAdminByPhone(
+    phone: string,
+  ): Promise<{ id: string; name: string; isLead: boolean } | null>;
   /** Find-or-create the CUSTOMER account for a phone (used when a lead is won). */
   createCustomer(input: { name: string; phone: string }): Promise<UserSummary>;
   createCustomerInvite(customerId: string): Promise<CreatedCustomerInvite>;
+  listStaffUsers(
+    actor: { id: string; role: RoleName; isLead: boolean },
+    query: ListUsersQueryDto,
+  ): Promise<PaginatedDto<UserDto>>;
+  createOnboardingDraft(
+    actor: { id: string; role: RoleName; isLead: boolean },
+    body: CreateDraftBodyDto,
+  ): Promise<UserDto>;
+  updateStaffUser(
+    actor: { id: string; role: RoleName; isLead: boolean },
+    targetId: string,
+    body: UpdateUserBodyDto,
+  ): Promise<UserDto>;
+  listDesignations(includeInactive?: boolean): Promise<DesignationDto[]>;
+  createDesignation(
+    actor: { role: RoleName; isLead: boolean },
+    name: string,
+    role: StaffRole,
+  ): Promise<DesignationDto>;
 }

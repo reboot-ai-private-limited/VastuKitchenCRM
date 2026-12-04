@@ -17,6 +17,7 @@ type Props = {
   visible: boolean;
   onClose: () => void;
   title?: string;
+  titleIcon?: ReactNode;
   subtitle?: string;
   children: ReactNode;
   footer?: ReactNode;
@@ -40,7 +41,7 @@ export function BottomSheet(props: Props) {
   );
 }
 
-function SheetBody({ onClose, title, subtitle, children, footer }: Props) {
+function SheetBody({ onClose, title, titleIcon, subtitle, children, footer }: Props) {
   const insets = useSafeAreaInsets();
   return (
     <>
@@ -61,6 +62,7 @@ function SheetBody({ onClose, title, subtitle, children, footer }: Props) {
           </View>
           {title ? (
             <View style={styles.header}>
+              {titleIcon}
               <View style={{ flex: 1, gap: 2 }}>
                 <Text variant="section">{title}</Text>
                 {subtitle ? (

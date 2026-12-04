@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import type { RoleName } from '@vastu/contracts';
+import { normalizePhoneInput, type RoleName } from '@vastu/contracts';
 import { env, isProduction } from '@/config/env.js';
 import { AppError } from '@/shared/errors/AppError.js';
 import { logger } from '@/shared/logging/logger.js';
@@ -80,6 +80,7 @@ import {
   makeSetUserPasswordController,
   makeUpdateUserController,
 } from './interface/users.controller.js';
+import { toUserDto } from './interface/user.mapper.js';
 import { buildUsersRouter } from './interface/users.route.js';
 import type { IdentityPublicContract } from './identity.public.js';
 
@@ -257,8 +258,31 @@ export function buildIdentityContainer(): IdentityContainer {
         if (!active) await sessions.revokeAllForUser(userId);
       },
       getActiveAdminIds: () => users.findActiveIdsByRole('ADMIN'),
+      findActiveAdminByPhone: async (phone) => {
+        const normalized = normalizePhoneInput(phone);
+        if (!normalized) return null;
+        const u = await users.findByPhone(normalized);
+        if (!u || !u.active || u.onboarding !== null || u.role !== 'ADMIN') return null;
+        return { id: u.id, name: u.name, isLead: u.isLead };
+      },
       createCustomer: async (input) => summarise(await createCustomer.execute(input)),
       createCustomerInvite: (customerId) => createInvite.execute(customerId),
+      listStaffUsers: async (actor, query) => {
+        const { items, total } = await listUsers.execute(query);
+        return {
+          items: items.map((u) => toUserDto(u, actor.role)),
+          page: query.page,
+          pageSize: query.pageSize,
+          total,
+          totalPages: Math.max(1, Math.ceil(total / query.pageSize)),
+        };
+      },
+      createOnboardingDraft: async (actor, body) =>
+        toUserDto(await createUser.draft(actor, body), actor.role),
+      updateStaffUser: async (actor, targetId, body) =>
+        toUserDto(await updateUser.execute(actor, targetId, body), actor.role),
+      listDesignations: (includeInactive = false) => listDesignations.execute(includeInactive),
+      createDesignation: (actor, name, role) => createDesignation.execute(name, role, actor),
     },
     bootstrap: {
       seedDesignations: new SeedDesignationsUseCase(designations),

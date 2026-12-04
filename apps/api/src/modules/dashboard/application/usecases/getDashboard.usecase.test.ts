@@ -205,19 +205,13 @@ describe('what needs attention', () => {
     );
   });
 
-  it('stagnant leads skip Proposal Sent (the proposal blocks cover those) and use the stuck days setting', async () => {
+  it('stagnant leads block stays empty while stuck-lead alerts are disabled', async () => {
     const w = world();
     w.data.thresholds.stuckDays = 5;
     w.data.stuck = [lead('l1', 'FOLLOW_UP', 8)];
     const block = (await w.run.execute(ADMIN, {})).attention!.stagnantLeads;
-    expect(block.items[0]).toMatchObject({
-      title: 'Lead l1',
-      detail: 'Follow-up for 8 days',
-      ref: { kind: 'LEAD', id: 'l1' },
-    });
-    const q = w.calls['findStuck']![0]![0] as { before: Date; excludeStatuses: string[] };
-    expect(q.excludeStatuses).toEqual(['PROPOSAL_SENT']);
-    expect(at(NOW).getTime() - q.before.getTime()).toBe(5 * DAY);
+    expect(block).toEqual({ total: 0, capped: false, items: [] });
+    expect(w.calls['findStuck']).toBeUndefined();
   });
 
   it('uses the Admin-editable thresholds for each rule', async () => {

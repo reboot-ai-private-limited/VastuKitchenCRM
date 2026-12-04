@@ -15,6 +15,7 @@ import { colors, font, hit, radius, space } from '@/constants/theme';
 
 export interface PhoneFieldProps {
   value: string;
+  defaultDial?: PhoneDialCode;
   onChangeText: (value: string) => void;
   accessibilityLabel?: string;
   autoFocus?: boolean;
@@ -24,13 +25,16 @@ export interface PhoneFieldProps {
 /** Numeric mobile input with a leading country selector (India, Bhutan, Nepal). */
 export function PhoneField({
   value,
+  defaultDial,
   onChangeText,
   accessibilityLabel = 'Mobile number',
   autoFocus,
   inputRef,
 }: PhoneFieldProps) {
   const parsed = splitPhone(value);
-  const [chosenDial, setDial] = useState<PhoneDialCode>(parsed.dial);
+  const [chosenDial, setDial] = useState<PhoneDialCode>(
+    value.trim() ? parsed.dial : (defaultDial ?? parsed.dial),
+  );
   const [picking, setPicking] = useState(false);
 
   // A filled value carries its own country; the choice only matters while the field is empty.

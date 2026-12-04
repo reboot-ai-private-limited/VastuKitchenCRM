@@ -59,24 +59,41 @@ export function buildOperationsContainer(deps: OperationsDeps): OperationsContai
   const alerts = new OpsAlerts(sender, directory);
   const ctx = new OpsContext(ops, projects, views, alerts, deps.storage, undefined, today);
   const overdue = new AlertOverdueUseCase(ctx, today);
+  const listBoard = new ListOperationsUseCase(ctx, today);
+  const getProjectOps = new GetOperationsUseCase(ctx);
+  const startOps = new StartOperationsUseCase(ctx);
+  const setForecast = new SetForecastUseCase(ctx);
+  const setItem = new SetItemUseCase(ctx);
+  const completeStage = new CompleteStageUseCase(ctx);
+  const recordPayment = new RecordPaymentUseCase(ctx);
 
   return {
     contract: {
       alertOverdue: () => overdue.execute(),
       repairClearances: () => new RepairClearancesUseCase(ctx).execute(),
+      listBoard: (actor, query) => listBoard.execute(actor, query),
+      getProjectOps: (actor, projectId) => getProjectOps.execute(actor, projectId),
+      startOps: (actor, projectId) => startOps.execute(actor, projectId),
+      setForecast: (actor, projectId, stage, body) =>
+        setForecast.execute(actor, projectId, stage, body),
+      setItem: (actor, projectId, stage, item, body) =>
+        setItem.execute(actor, projectId, stage, item, body),
+      completeStage: (actor, projectId, stage, body) =>
+        completeStage.execute(actor, projectId, stage, body),
+      recordPayment: (actor, projectId, body) => recordPayment.execute(actor, projectId, body),
     },
     buildRouter: () =>
       buildOperationsRouter({
-        list: c.makeList(new ListOperationsUseCase(ctx, today)),
-        get: c.makeGet(new GetOperationsUseCase(ctx)),
-        start: c.makeStart(new StartOperationsUseCase(ctx)),
-        setForecast: c.makeSetForecast(new SetForecastUseCase(ctx)),
-        setItem: c.makeSetItem(new SetItemUseCase(ctx)),
-        complete: c.makeComplete(new CompleteStageUseCase(ctx)),
+        list: c.makeList(listBoard),
+        get: c.makeGet(getProjectOps),
+        start: c.makeStart(startOps),
+        setForecast: c.makeSetForecast(setForecast),
+        setItem: c.makeSetItem(setItem),
+        complete: c.makeComplete(completeStage),
         raise: c.makeRaise(new RaiseRequirementUseCase(ctx)),
         resolve: c.makeResolve(new ResolveRequirementUseCase(ctx)),
         signUpload: c.makeSignUpload(new SignOpsUploadUseCase(ctx)),
-        recordPayment: c.makeRecordPayment(new RecordPaymentUseCase(ctx)),
+        recordPayment: c.makeRecordPayment(recordPayment),
         removePayment: c.makeRemovePayment(new RemovePaymentUseCase(ctx)),
         setOrderValue: c.makeSetOrderValue(new SetOrderValueUseCase(ctx)),
         removeItemFile: c.makeRemoveItemFile(new RemoveItemFileUseCase(ctx)),

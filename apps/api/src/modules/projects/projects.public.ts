@@ -1,10 +1,20 @@
 import type {
+  CreatePostBodyDto,
+  CreateProjectBodyDto,
   DesignStage,
+  ListPostsQueryDto,
+  ListProjectsQueryDto,
+  PaginatedDto,
+  PostDto,
+  PostPageDto,
   ProjectActivityType,
+  ProjectDto,
   ProjectStage,
   ProjectStep,
   RoleName,
+  UpdateProjectBodyDto,
 } from '@vastu/contracts';
+import type { OperationOptions } from '@/shared/idempotency/operationIdempotency.js';
 
 /** The only thing another module may import from `projects/`. */
 export interface ProjectUserFeedActivity {
@@ -128,4 +138,40 @@ export interface ProjectsPublicContract {
     actor: { id: string; role: RoleName },
     projectIds: string[],
   ): Promise<Array<{ id: string; name: string }>>;
+  /** Ids of up to 500 projects visible to `actor` under live project access rules. */
+  listAccessibleIds(actor: { id: string; role: RoleName; isLead?: boolean }): Promise<string[]>;
+  listProjects(
+    actor: { id: string; role: RoleName; isLead?: boolean },
+    query: ListProjectsQueryDto,
+  ): Promise<PaginatedDto<ProjectDto>>;
+  createProject(
+    actor: { id: string; role: RoleName; isLead?: boolean },
+    body: CreateProjectBodyDto,
+    opts?: OperationOptions,
+  ): Promise<ProjectDto>;
+  getProject(
+    actor: { id: string; role: RoleName; isLead?: boolean },
+    projectId: string,
+  ): Promise<ProjectDto>;
+  updateProject(
+    actor: { id: string; role: RoleName; isLead?: boolean },
+    projectId: string,
+    body: UpdateProjectBodyDto,
+  ): Promise<ProjectDto>;
+  changeDesignStage(
+    actor: { id: string; role: RoleName; isLead?: boolean },
+    projectId: string,
+    designStage: DesignStage,
+  ): Promise<ProjectDto>;
+  listPosts(
+    actor: { id: string; role: RoleName; isLead?: boolean },
+    projectId: string,
+    query: ListPostsQueryDto,
+  ): Promise<PostPageDto>;
+  createPost(
+    actor: { id: string; role: RoleName; isLead?: boolean },
+    projectId: string,
+    body: CreatePostBodyDto,
+    opts?: OperationOptions,
+  ): Promise<PostDto>;
 }

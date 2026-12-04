@@ -1,4 +1,4 @@
-import type { SettingKey, SettingValue } from '@vastu/contracts';
+import type { SettingDto, SettingKey, SettingValue } from '@vastu/contracts';
 
 /**
  * The only thing another module may import from `settings/`. Typed by key: a boolean setting
@@ -6,4 +6,9 @@ import type { SettingKey, SettingValue } from '@vastu/contracts';
  */
 export interface SettingsPublicContract {
   get<K extends SettingKey>(key: K): Promise<SettingValue<K>>;
+}
+
+export interface SettingsAdminPublicContract extends SettingsPublicContract {
+  listAll(): Promise<SettingDto[]>;
+  updateValues(actorId: string, values: Record<string, unknown>): Promise<SettingDto[]>;
 }

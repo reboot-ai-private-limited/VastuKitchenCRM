@@ -1,10 +1,15 @@
-import { useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
+import { LinearGradient } from 'expo-linear-gradient';
 import Animated, {
+  Easing,
+  ReduceMotion,
   useAnimatedScrollHandler,
   useAnimatedStyle,
   useSharedValue,
+  withRepeat,
+  withTiming,
 } from 'react-native-reanimated';
 import { useRouter, type Href } from 'expo-router';
 import type { DashboardAttentionDto, DashboardCountersDto, DashboardDto, DashboardPersonDto } from '@vastu/contracts';
@@ -28,8 +33,24 @@ function Kpi({
   sub?: string;
   onPress?: () => void;
 }) {
+  const rotation = useSharedValue(0);
+  useEffect(() => {
+    rotation.value = withRepeat(withTiming(360, { duration: 8000, easing: Easing.linear, reduceMotion: ReduceMotion.System }), -1);
+    return () => { rotation.value = 0; };
+  }, [rotation]);
+  const glossStyle = useAnimatedStyle(() => ({ transform: [{ rotate: `${rotation.value}deg` }] }));
+
   return (
     <PressableScale style={styles.kpiWrap} disabled={!onPress} onPress={onPress}>
+      <View style={styles.kpiBorder}>
+        <Animated.View pointerEvents="none" style={[styles.kpiGloss, glossStyle]}>
+          <LinearGradient
+            colors={[colors.tealStrong, colors.tealStrong, colors.primaryForeground, colors.tealStrong, colors.tealStrong]}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 0 }}
+            style={StyleSheet.absoluteFill}
+          />
+        </Animated.View>
       <Card style={styles.kpi}>
         <Text variant="caption" muted numberOfLines={1}>
           {label}
@@ -43,6 +64,7 @@ function Kpi({
           </Text>
         ) : null}
       </Card>
+      </View>
     </PressableScale>
   );
 }
@@ -243,10 +265,10 @@ export function TeamCard({
             </Text>
           </View>
         </View>
-        {rows.map((p) => {
+        {rows.map((p, index) => {
           const st = statusFor(p);
           return (
-            <View key={p.userId} style={[styles.rowLine, { height: ROW_H, width: FROZEN_W, paddingHorizontal: 0 }]}>
+            <View key={p.userId} style={[styles.rowLine, { height: ROW_H, width: FROZEN_W, paddingHorizontal: 0, backgroundColor: index % 2 ? colors.primarySoft : '#FFFFFF' }]}>
               <View style={{ width: NAME_W, paddingHorizontal: space[2] }}>
                 <Text variant="label" numberOfLines={1} style={{ fontSize: 13 }}>
                   {p.name}
@@ -303,10 +325,10 @@ export function TeamCard({
                 </View>
               ))}
             </View>
-            {rows.map((p) => {
+            {rows.map((p, index) => {
               const row = cells(p);
               return (
-                <View key={p.userId} style={[styles.rowLine, { height: ROW_H }]}>
+                <View key={p.userId} style={[styles.rowLine, { height: ROW_H, backgroundColor: index % 2 ? colors.primarySoft : '#FFFFFF' }]}>
                   {COLS.map((c, i) => (
                     <View key={c.key} style={[styles.cell, { width: c.w }, c.right && { alignItems: 'flex-end' }]}>
                       {row[i]}
@@ -409,7 +431,9 @@ export function ComplaintsCard({
 const styles = StyleSheet.create({
   kpiGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: space[3] },
   kpiWrap: { width: '48%', flexGrow: 1 },
-  kpi: { gap: 4, padding: space[4] },
+  kpiBorder: { borderRadius: radius.xl, padding: 1.5, overflow: 'hidden', backgroundColor: colors.tealStrong },
+  kpiGloss: { position: 'absolute', width: 400, height: 400, alignSelf: 'center', top: '50%', marginTop: -200 },
+  kpi: { gap: 4, padding: space[4], backgroundColor: colors.primarySoft, borderWidth: 0 },
   headRow: { flexDirection: 'row', backgroundColor: colors.muted },
   headCell: { justifyContent: 'center', paddingHorizontal: space[2], backgroundColor: colors.muted },
   frozenCol: {

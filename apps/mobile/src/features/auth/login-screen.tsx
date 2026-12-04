@@ -2,7 +2,7 @@ import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { useEffect, useState } from 'react';
 import * as SecureStore from 'expo-secure-store';
 import { useNetInfo } from '@react-native-community/netinfo';
-import { ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { Image, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
 import { Feather } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
@@ -170,9 +170,15 @@ export function LoginScreen() {
         }}
       >
         <Reveal>
-        <Text variant="title">Vastu Kitchen</Text>
-        <Text muted>Sign in to your workspace or kitchen project</Text>
-      </Reveal>
+          <Image
+            source={require('../../../assets/vaastu-home-logo-transparent.png')}
+            accessibilityRole="image"
+            accessibilityLabel="Vaastu Kitchen"
+            resizeMode="contain"
+            style={styles.logo}
+          />
+          <Text muted>Sign in to your workspace or kitchen project</Text>
+        </Reveal>
 
       <View style={styles.segment}>
         {(['otp', 'password'] as const).map((m) => {
@@ -321,6 +327,7 @@ export function LoginScreen() {
 }
 
 const styles = StyleSheet.create({
+  logo: { width: 220, maxWidth: '100%', height: 34 },
   errorBox: {
     flexDirection: 'row',
     alignItems: 'center',

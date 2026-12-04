@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
+import { Image, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import Animated, { interpolate, useAnimatedStyle, useDerivedValue, withSpring } from 'react-native-reanimated';
 import { useRouter, type Href } from 'expo-router';
@@ -27,7 +27,6 @@ import {
   addDays,
   businessDate,
   businessMonth,
-  formatTime,
 } from '@/lib/format';
 
 type RangePreset = 'today' | '7d' | 'month';
@@ -46,7 +45,6 @@ const ATTENTION_META: {
   icon: keyof typeof Feather.glyphMap;
 }[] = [
   { key: 'overdueComplaints', label: 'Overdue complaints', tone: 'orange', icon: 'alert-circle' },
-  { key: 'stagnantLeads', label: 'Stagnant leads', tone: 'danger', icon: 'phone-missed' },
   { key: 'unseenProposals', label: 'Unseen quotes', tone: 'warning', icon: 'eye-off' },
   { key: 'noActionProposals', label: 'No action quotes', tone: 'info', icon: 'file-text' },
   { key: 'overdueTodos', label: 'Overdue to-dos', tone: 'violet', icon: 'check-square' },
@@ -127,14 +125,16 @@ export function AdminGlanceHome() {
         />
       }
     >
-      <View style={styles.header}>
-        <View style={{ flex: 1, gap: 2 }}>
-          <Text variant="title">Vastu Kitchen</Text>
-          <Text variant="caption" muted style={{ fontVariant: ['tabular-nums'] }}>
-            {data ? `Updated ${formatTime(data.generatedAt)}` : 'Executive glance'}
-          </Text>
-        </View>
-        {user ? (
+      <View>
+        <View style={styles.header}>
+          <Image
+            source={require('../../../assets/vaastu-home-logo-transparent.png')}
+            accessibilityLabel="Vaastu Kitchen — Modular Kitchen and Furniture"
+            accessibilityRole="image"
+            resizeMode="contain"
+            style={styles.logo}
+          />
+          {user ? (
           <Avatar
             name={user.name}
             size={36}
@@ -142,7 +142,8 @@ export function AdminGlanceHome() {
             onPress={() => router.push('/profile' as Href)}
             accessibilityLabel={`${user.name}, open profile`}
           />
-        ) : null}
+          ) : null}
+        </View>
       </View>
 
       <View style={styles.rangeRow}>
@@ -201,7 +202,7 @@ export function AdminGlanceHome() {
                     <View style={{ flex: 1 }}>
                       <Text variant="label">All caught up</Text>
                       <Text variant="caption" muted>
-                        No stagnant leads, unseen quotes, or overdue items right now.
+                        No unseen quotes or overdue items right now.
                       </Text>
                     </View>
                   </Card>
@@ -303,7 +304,13 @@ const styles = StyleSheet.create({
   header: {
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'space-between',
     gap: space[3],
+  },
+  logo: {
+    flex: 1,
+    maxWidth: 220,
+    height: 34,
   },
   rangeRow: {
     flexDirection: 'row',

@@ -51,8 +51,7 @@ function LeadRow({ lead }: { lead: LeadDto }) {
   const owner = lead.assignedTo?.name ?? 'Unassigned';
   const products = lead.productsOfInterest.map((p) => PRODUCT_LABEL[p]).join(', ');
   // Time in the current stage, not time since the last contact.
-  const stuck = lead.isStuck ? (days ? `Stuck ${days}d` : 'Stuck') : null;
-  const age = !lead.isStuck && days != null ? (days === 0 ? 'Moved today' : `${days}d in stage`) : null;
+  const age = days != null ? (days === 0 ? 'Moved today' : `${days}d in status`) : null;
 
   const open = !CLOSED_LEAD_STATUSES.includes(lead.status);
   const due = open && lead.nextFollowUpAt ? followUpDue(lead.nextFollowUpAt) : null;
@@ -69,7 +68,6 @@ function LeadRow({ lead }: { lead: LeadDto }) {
         lead.name,
         contact,
         STATUS_LABEL[lead.status],
-        lead.isStuck ? `stuck${days ? `, ${days} days in stage` : ''}` : null,
         owner,
         products,
         next,
@@ -84,14 +82,6 @@ function LeadRow({ lead }: { lead: LeadDto }) {
         <Text numberOfLines={1} color={closed ? crm.muted : crm.heading} style={styles.name}>
           {lead.name}
         </Text>
-        {stuck ? (
-          <View style={styles.stuck}>
-            <View style={styles.stuckDot} />
-            <Text color={crm.danger} style={styles.stuckText}>
-              {stuck}
-            </Text>
-          </View>
-        ) : null}
         <Feather name="chevron-right" size={16} color={crm.muted} />
       </View>
 
@@ -156,7 +146,7 @@ export function LeadsScreen() {
   const router = useRouter();
   const { user } = useSession();
   const [search, setSearch] = useState('');
-  const [view, setView] = useState<'all' | 'stuck' | 'due'>('all');
+  const [view, setView] = useState<'all' | 'due'>('all');
   const [status, setStatus] = useState<LeadStatus | undefined>();
   const [sources, setSources] = useState<LeadSource[]>([]);
   const [products, setProducts] = useState<LeadProductOfInterest[]>([]);
@@ -169,14 +159,13 @@ export function LeadsScreen() {
   const q = useLeadsList(
     debounced,
     status,
-    view === 'stuck' ? true : undefined,
+    undefined,
     products.length > 0 ? products : undefined,
     excludeLost,
     sources.length > 0 ? sources : undefined,
     view === 'due' ? true : undefined,
   );
   const total = useLeadCount({ excludeLost: countExcludeLost });
-  const stuckTotal = useLeadCount({ stuck: true, excludeLost: countExcludeLost });
   const dueTotal = useLeadCount({ followUpDue: true });
 
   const canCreate = user?.role === 'ADMIN' || user?.role === 'SALES' || user?.role === 'OFFICE';
@@ -193,7 +182,6 @@ export function LeadsScreen() {
       : 'active leads';
   const summary = [
     total.data != null ? `${total.data} ${totalWord}` : null,
-    stuckTotal.data ? `${stuckTotal.data} stuck` : null,
     dueTotal.data ? `${dueTotal.data} due` : null,
   ]
     .filter(Boolean)
@@ -202,7 +190,6 @@ export function LeadsScreen() {
   const refresh = () => {
     void q.refetch();
     void total.refetch();
-    void stuckTotal.refetch();
     void dueTotal.refetch();
   };
 
@@ -325,7 +312,6 @@ export function LeadsScreen() {
           <SlidingSwitch
             options={[
               { value: 'all', label: 'All leads' },
-              { value: 'stuck', label: 'Stuck' },
               { value: 'due', label: 'Follow-up due' },
             ]}
             value={view}
@@ -336,11 +322,11 @@ export function LeadsScreen() {
             <PressableScale
               onPress={() => setSheet('stage')}
               accessibilityRole="button"
-              accessibilityLabel={status ? `Stage filter: ${STATUS_LABEL[status]}` : 'Filter by stage'}
+              accessibilityLabel={status ? `Status filter: ${STATUS_LABEL[status]}` : 'Filter by status'}
               style={[styles.control, styles.stageControl, status && styles.controlActive]}
             >
               <Text numberOfLines={1} color={status ? crm.primaryDark : crm.heading} style={styles.controlText}>
-                {status ? STATUS_LABEL[status] : 'Stage'}
+                {status ? STATUS_LABEL[status] : 'Status'}
               </Text>
               <Feather name="chevron-down" size={16} color={status ? crm.primaryDark : crm.muted} />
             </PressableScale>
@@ -395,7 +381,7 @@ export function LeadsScreen() {
         }
       />
 
-      <BottomSheet visible={sheet === 'stage'} onClose={() => setSheet(null)} title="Stage">
+      <BottomSheet visible={sheet === 'stage'} onClose={() => setSheet(null)} title="Status">
         <SheetRow
           icon="layers"
           label="All stages"
@@ -445,7 +431,7 @@ export function LeadsScreen() {
                 </Text>
                 {status ? (
                   <Text color={crm.muted} style={styles.toggleHint}>
-                    Overridden while a stage filter is active
+                    Overridden while a status filter is active
                   </Text>
                 ) : null}
               </View>

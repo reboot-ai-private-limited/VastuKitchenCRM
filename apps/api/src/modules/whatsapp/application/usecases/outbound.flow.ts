@@ -1,4 +1,6 @@
+import type { EventBus } from '@/shared/events/appEvents.js';
 import { logger } from '@/shared/logging/logger.js';
+import { buildWhatsappRagDoc } from '@/shared/rag/ragDocuments.js';
 import { WaAgentError } from '@/shared/whatsapp/waAgentClient.js';
 import type { WhatsappConversation, WhatsappMessage } from '../../domain/conversation.entity.js';
 import type {
@@ -32,6 +34,7 @@ export async function runOutbound(
     repo: WhatsappRepositoryPort;
     messenger: WhatsappMessengerPort;
     events?: WhatsappEventPublisher | undefined;
+    appEvents?: EventBus | undefined;
   },
   ctx: { conversation: WhatsappConversation; senderUserId: string },
   reserveInput: ReserveOutboundMessageInput,
@@ -61,6 +64,20 @@ export async function runOutbound(
               providerMessageId: remote.message_id ?? reserved.providerMessageId,
             });
             emit('message.status', accepted.id);
+            const ragDoc = buildWhatsappRagDoc({
+              messageId: accepted.id,
+              conversationId: conversation.id,
+              direction: 'OUTBOUND',
+              type: accepted.type,
+              text: accepted.text,
+              status: accepted.status,
+              customerLabel:
+                conversation.customerName ??
+                conversation.customerPhone ??
+                conversation.customerAddress,
+              templateName: accepted.templateName,
+            });
+            if (ragDoc) deps.appEvents?.emit('rag.documentChanged', ragDoc);
             return { message: accepted, outcome: 'deduplicated', errorCode: null, errorMessage: null };
           }
           if (remote.status === 'failed') {
@@ -70,6 +87,10 @@ export async function runOutbound(
               errorMessage: 'WhatsApp reported that this message failed to send.',
             });
             emit('message.status', failed.id);
+            deps.appEvents?.emit('rag.documentDeleted', {
+              sourceType: 'WHATSAPP',
+              entityId: failed.id,
+            });
             return {
               message: failed,
               outcome: 'failed',
@@ -111,6 +132,18 @@ export async function runOutbound(
     });
     emit('message.status', accepted.id);
     emit('conversation.updated');
+    const ragDoc = buildWhatsappRagDoc({
+      messageId: accepted.id,
+      conversationId: conversation.id,
+      direction: 'OUTBOUND',
+      type: accepted.type,
+      text: accepted.text,
+      status: accepted.status,
+      customerLabel:
+        conversation.customerName ?? conversation.customerPhone ?? conversation.customerAddress,
+      templateName: accepted.templateName,
+    });
+    if (ragDoc) deps.appEvents?.emit('rag.documentChanged', ragDoc);
     return {
       message: accepted,
       outcome: sent.deduplicated ? 'deduplicated' : 'accepted',

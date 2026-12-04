@@ -13,10 +13,10 @@ import {
   makeUpdateSettings,
 } from './interface/settings.controller.js';
 import { buildSettingsRouter } from './interface/settings.route.js';
-import type { SettingsPublicContract } from './settings.public.js';
+import type { SettingsAdminPublicContract } from './settings.public.js';
 
 export interface SettingsContainer {
-  contract: SettingsPublicContract;
+  contract: SettingsAdminPublicContract;
   buildRouter: () => Router;
 }
 
@@ -24,13 +24,18 @@ export function buildSettingsContainer(): SettingsContainer {
   const repo = new MongoSettingRepository();
   const reader = new SettingsReader(repo, SETTINGS);
   const list = new ListSettingsUseCase(reader, SETTINGS);
+  const update = new UpdateSettingsUseCase(repo, reader, SETTINGS, list);
 
   return {
-    contract: { get: (key) => reader.get(key) },
+    contract: {
+      get: (key) => reader.get(key),
+      listAll: () => list.execute(),
+      updateValues: (actorId, values) => update.execute(actorId, values),
+    },
     buildRouter: () =>
       buildSettingsRouter({
         list: makeListSettings(list),
-        update: makeUpdateSettings(new UpdateSettingsUseCase(repo, reader, SETTINGS, list)),
+        update: makeUpdateSettings(update),
         reset: makeResetSetting(new ResetSettingUseCase(repo, reader, list)),
       }),
   };

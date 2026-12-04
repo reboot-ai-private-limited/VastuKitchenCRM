@@ -1,10 +1,11 @@
 import type React from 'react';
 import { useState } from 'react';
+import { useInfiniteQuery } from '@tanstack/react-query';
 import { FlatList, RefreshControl, StyleSheet, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { Stack, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import type { NotificationDto, RoleName } from '@vastu/contracts';
+import type { AssistantActionStatus, NotificationDto, RoleName } from '@vastu/contracts';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { PressableScale } from '@/components/ui/pressable-scale';
@@ -12,7 +13,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Text } from '@/components/ui/text';
 import { colors, font, hit, radius, space } from '@/constants/theme';
 import { SlidingSwitch } from '@/features/projects/sliding-switch';
-import { NetworkError } from '@/lib/api/client';
+import { NetworkError, request } from '@/lib/api/client';
 import { useSession } from '@/lib/auth/session';
 import { timeAgo } from '@/lib/format';
 import { routeFor } from './route-for';
@@ -22,6 +23,60 @@ import {
   useNotifications,
   useUnreadCount,
 } from './use-notifications';
+
+type AgentLog = {
+  id: string;
+  at: string;
+  by: string;
+  actions: { status: AssistantActionStatus; summary: string; beforeSummary?: string; afterSummary?: string }[];
+};
+
+const agentStatusText: Record<AssistantActionStatus, string> = {
+  SUCCEEDED: 'Done',
+  FAILED: 'Could not complete this action.',
+  SKIPPED: 'Action was skipped.',
+  PENDING_APPROVAL: 'Waiting for approval.',
+  UNKNOWN: 'Could not confirm what happened.',
+};
+
+function AgentLogs() {
+  const logs = useInfiniteQuery({
+    queryKey: ['assistant', 'logs'],
+    queryFn: ({ pageParam, signal }) => request<AgentLog[]>('GET', `/assistant/logs?page=${pageParam}`, undefined, { signal }),
+    initialPageParam: 1,
+    getNextPageParam: (last, pages) => last.length === 30 ? pages.length + 1 : undefined,
+  });
+  return (
+    <FlatList
+      data={logs.data?.pages.flat() ?? []}
+      keyExtractor={(item) => item.id}
+      renderItem={({ item }) => (
+        <View style={styles.flatRow}>
+          <View style={{ flex: 1, gap: space[1] }}>
+            <View style={styles.titleRow}>
+              <Text style={styles.title}>Vaastu Agent ? {item.by}</Text>
+              <Text variant="caption" color={colors.inkMuted}>{timeAgo(item.at)}</Text>
+            </View>
+            {item.actions.map((action, index) => (
+              <View key={index}>
+                <Text style={styles.bodyText}>{action.status === 'SUCCEEDED' ? action.summary : agentStatusText[action.status]}</Text>
+                {action.beforeSummary ? <Text variant="caption" muted>Before: {action.beforeSummary}</Text> : null}
+                {action.afterSummary ? <Text variant="caption" muted>After: {action.afterSummary}</Text> : null}
+              </View>
+            ))}
+          </View>
+        </View>
+      )}
+      ItemSeparatorComponent={() => <View style={styles.separator} />}
+      ListEmptyComponent={logs.isPending ? <Skeleton height={56} /> : logs.isError ? (
+        <View style={styles.errorWrap}><Text muted>Could not load agent logs.</Text><Button title="Retry" variant="outline" onPress={() => void logs.refetch()} /></View>
+      ) : <EmptyState icon="activity" message="No agent actions yet." />}
+      ListFooterComponent={logs.isFetchNextPageError ? <Button title="Retry loading more" variant="ghost" onPress={() => void logs.fetchNextPage()} /> : undefined}
+      onEndReached={() => { if (logs.hasNextPage && !logs.isFetchingNextPage && !logs.isFetchNextPageError) void logs.fetchNextPage(); }}
+      refreshControl={<RefreshControl refreshing={logs.isRefetching && !logs.isFetchingNextPage} onRefresh={() => void logs.refetch()} tintColor={colors.primary} />}
+    />
+  );
+}
 
 /** Phrase older stage-age alerts in past tense so they never look like current stage age. */
 function formatAlertBody(n: NotificationDto): string {
@@ -115,8 +170,10 @@ export function AlertsScreen({ standalone = false }: { standalone?: boolean }) {
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const { user } = useSession();
-  const [view, setView] = useState<'all' | 'read' | 'unread'>('all');
-  const q = useNotifications(view);
+  const [selected, setSelected] = useState<'all' | 'read' | 'unread' | 'agent'>('all');
+  const isAdmin = user?.role === 'ADMIN';
+  const view = selected === 'agent' && !isAdmin ? 'all' : selected;
+  const q = useNotifications(view === 'agent' ? 'all' : view);
   const unreadQ = useUnreadCount();
   const markAll = useMarkAllRead();
   const unreadCount = unreadQ.data ?? 0;
@@ -127,6 +184,7 @@ export function AlertsScreen({ standalone = false }: { standalone?: boolean }) {
     { value: 'all', label: 'All' },
     { value: 'read', label: 'Read' },
     { value: 'unread', label: unreadLabel },
+    ...(isAdmin ? [{ value: 'agent', label: 'Agent logs' } as const] : []),
   ] as const;
 
   let body: React.ReactElement | undefined;
@@ -147,7 +205,7 @@ export function AlertsScreen({ standalone = false }: { standalone?: boolean }) {
         <Text muted style={{ textAlign: 'center' }}>
           {q.error instanceof NetworkError
             ? 'Connection lost. Check your internet and try again.'
-            : q.error.message}
+            : 'Could not load alerts. Try again.'}
         </Text>
         <Button title="Retry" variant="outline" onPress={() => void q.refetch()} />
       </View>
@@ -186,7 +244,7 @@ export function AlertsScreen({ standalone = false }: { standalone?: boolean }) {
           <Text variant="title" color={colors.inkDeep} style={styles.heading}>
             {standalone ? 'Notifications' : 'Alerts'}
           </Text>
-          {hasUnread ? (
+          {hasUnread && view !== 'agent' ? (
             <View style={styles.headerRight}>
               <Button
                 title="Mark all read"
@@ -198,10 +256,10 @@ export function AlertsScreen({ standalone = false }: { standalone?: boolean }) {
             </View>
           ) : null}
         </View>
-        <SlidingSwitch options={viewOptions} value={view} onChange={setView} />
+        <SlidingSwitch options={viewOptions} value={view} onChange={setSelected} />
       </View>
 
-      <FlatList
+      {view === 'agent' ? <AgentLogs /> : <FlatList
         data={q.data ?? []}
         keyExtractor={(n) => n.id}
         renderItem={({ item }) => <AlertRow n={item} role={user?.role} />}
@@ -242,7 +300,7 @@ export function AlertsScreen({ standalone = false }: { standalone?: boolean }) {
             tintColor={colors.primary}
           />
         }
-      />
+      />}
     </View>
   );
 }

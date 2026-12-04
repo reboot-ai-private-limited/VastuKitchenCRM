@@ -14,6 +14,8 @@ export class AppError extends Error {
   readonly publicDetails?: unknown;
   /** False for genuine faults — what should page someone. */
   readonly isExpected: boolean;
+  /** True when an external side-effect may already have occurred and outcome cannot be safely determined. */
+  readonly uncertainOutcome: boolean;
 
   constructor(opts: {
     statusCode: number;
@@ -22,6 +24,7 @@ export class AppError extends Error {
     details?: unknown;
     publicDetails?: unknown;
     isExpected?: boolean;
+    uncertainOutcome?: boolean;
     cause?: unknown;
   }) {
     super(opts.message, opts.cause === undefined ? undefined : { cause: opts.cause });
@@ -31,6 +34,7 @@ export class AppError extends Error {
     this.details = opts.details;
     this.publicDetails = opts.publicDetails;
     this.isExpected = opts.isExpected ?? true;
+    this.uncertainOutcome = opts.uncertainOutcome ?? false;
     Error.captureStackTrace?.(this, AppError);
   }
 
@@ -52,6 +56,17 @@ export class AppError extends Error {
   /** An external dependency is unconfigured or down. Expected: the caller can retry. */
   static unavailable(message: string, details?: unknown, cause?: unknown): AppError {
     return new AppError({ statusCode: 503, code: 'SERVICE_UNAVAILABLE', message, details, cause });
+  }
+  /** An external action may have succeeded, so outcome is unknown until reconciled. */
+  static uncertain(message: string, details?: unknown, cause?: unknown): AppError {
+    return new AppError({
+      statusCode: 503,
+      code: 'SERVICE_UNAVAILABLE',
+      message,
+      details,
+      uncertainOutcome: true,
+      cause,
+    });
   }
   /** A violated invariant, not bad input. `isExpected: false` routes it to an alert. */
   static internal(code: FaultCode, details?: unknown, cause?: unknown): AppError {

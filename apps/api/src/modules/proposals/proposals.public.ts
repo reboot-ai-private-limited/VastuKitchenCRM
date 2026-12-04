@@ -1,3 +1,21 @@
+import type {
+  CreateProposalBodyDto,
+  ListProposalsQueryDto,
+  ProposalDto,
+  RoleName,
+  SendProposalResponseDto,
+  SendProposalWhatsappBodyDto,
+  SendProposalWhatsappResponseDto,
+  UpdateProposalBodyDto,
+} from '@vastu/contracts';
+import type { OperationOptions } from '@/shared/idempotency/operationIdempotency.js';
+
+export interface ProposalActor {
+  id: string;
+  role: RoleName;
+  isLead?: boolean | undefined;
+}
+
 export interface SentProposalState {
   id: string;
   number: string;
@@ -35,4 +53,31 @@ export interface ProposalsPublicContract {
   latestSentTotals(leadIds: string[]): Promise<Array<{ leadId: string; total: number }>>;
   /** Total (whole rupees) of the lead's most recently sent proposal, or null if none was sent. */
   getLatestSentTotal(leadId: string): Promise<number | null>;
+
+  listProposals(
+    actor: ProposalActor,
+    query: ListProposalsQueryDto,
+  ): Promise<{ items: ProposalDto[]; total: number }>;
+  getProposal(actor: ProposalActor, proposalId: string): Promise<ProposalDto>;
+  createDraft(
+    actor: ProposalActor,
+    body: CreateProposalBodyDto,
+    opts?: OperationOptions,
+  ): Promise<ProposalDto>;
+  updateDraft(
+    actor: ProposalActor,
+    proposalId: string,
+    body: UpdateProposalBodyDto,
+    opts?: OperationOptions,
+  ): Promise<ProposalDto>;
+  sendProposal(
+    actor: ProposalActor,
+    proposalId: string,
+    opts?: OperationOptions,
+  ): Promise<SendProposalResponseDto>;
+  sendProposalWhatsapp(
+    actor: ProposalActor,
+    proposalId: string,
+    body: SendProposalWhatsappBodyDto,
+  ): Promise<SendProposalWhatsappResponseDto>;
 }

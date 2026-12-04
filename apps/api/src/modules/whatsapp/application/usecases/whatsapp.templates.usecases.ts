@@ -1,5 +1,6 @@
 import type { WhatsappTemplateDto } from '@vastu/contracts';
 import { AppError } from '@/shared/errors/AppError.js';
+import type { EventBus } from '@/shared/events/appEvents.js';
 import { formatRecipientE164, type WaAgentTemplate } from '@/shared/whatsapp/waAgentClient.js';
 import type {
   WhatsappMessengerPort,
@@ -79,6 +80,7 @@ async function sendTemplateTo(
     repo: WhatsappRepositoryPort;
     messenger: WhatsappMessengerPort;
     events?: WhatsappEventPublisher | undefined;
+    appEvents?: EventBus | undefined;
     now: () => Date;
   },
   actor: WhatsappActor,
@@ -131,7 +133,12 @@ async function sendTemplateTo(
 
   const idempotencyKey = `crm-wa-tpl:${conversation.id}:${input.clientRequestId}`.slice(0, 255);
   return runOutbound(
-    { repo: deps.repo, messenger: deps.messenger, events: deps.events },
+    {
+      repo: deps.repo,
+      messenger: deps.messenger,
+      events: deps.events,
+      appEvents: deps.appEvents,
+    },
     { conversation, senderUserId: actor.id },
     {
       conversationId: conversation.id,
@@ -161,6 +168,7 @@ abstract class TemplateSenderBase {
     protected readonly isOutboundEnabled: () => boolean,
     protected readonly now: () => Date,
     protected readonly events?: WhatsappEventPublisher,
+    protected readonly appEvents?: EventBus,
   ) {}
 
   protected guard(): void {
@@ -178,7 +186,13 @@ abstract class TemplateSenderBase {
     input: TemplateInput,
   ): Promise<SendWhatsappMessageOutcome> {
     return sendTemplateTo(
-      { repo: this.repo, messenger: this.messenger, events: this.events, now: this.now },
+      {
+        repo: this.repo,
+        messenger: this.messenger,
+        events: this.events,
+        appEvents: this.appEvents,
+        now: this.now,
+      },
       actor,
       conversation,
       input,
@@ -211,8 +225,9 @@ export class StartWhatsappConversationUseCase extends TemplateSenderBase {
     isOutboundEnabled: () => boolean = () => true,
     now: () => Date = () => new Date(),
     events?: WhatsappEventPublisher,
+    appEvents?: EventBus,
   ) {
-    super(repo, access, messenger, isOutboundEnabled, now, events);
+    super(repo, access, messenger, isOutboundEnabled, now, events, appEvents);
   }
 
   async execute(

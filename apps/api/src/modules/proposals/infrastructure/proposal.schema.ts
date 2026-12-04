@@ -51,6 +51,7 @@ export interface ProposalDoc {
     at: Date;
     byId: Types.ObjectId | null;
     messageId: string | null;
+    requestId?: string | null;
   }>;
   createdById: Types.ObjectId;
   createdAt: Date;
@@ -132,6 +133,7 @@ const schema = new Schema<ProposalDoc>(
             at: { type: Date, required: true },
             byId: { type: Schema.Types.ObjectId, default: null },
             messageId: { type: String, default: null },
+            requestId: { type: String, default: null },
           },
           { _id: false },
         ),

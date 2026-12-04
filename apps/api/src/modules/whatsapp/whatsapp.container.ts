@@ -1,5 +1,6 @@
 import { env } from '@/config/env.js';
 import type { LeadsPublicContract } from '@/modules/leads/leads.public.js';
+import type { EventBus } from '@/shared/events/appEvents.js';
 import { WaAgentClient } from '@/shared/whatsapp/waAgentClient.js';
 import { WhatsappEventBus } from './application/services/whatsappEvents.js';
 import { StreamTicketStore } from './application/services/streamTickets.js';
@@ -45,14 +46,21 @@ import {
   makeSendMessageController,
   makeWebhookController,
 } from './interface/whatsapp.controller.js';
+import {
+  toMarkReadResultDto,
+  toSendMessageResultDto,
+  toWhatsappConversationDto,
+  toWhatsappMessageDto,
+} from './interface/whatsapp.mapper.js';
 import { buildWhatsappRouter } from './interface/whatsapp.route.js';
 import type { WhatsappContract } from './whatsapp.public.js';
 
 export interface WhatsappDeps {
   leads: LeadsPublicContract;
+  events?: EventBus;
 }
 
-export function buildWhatsappContainer({ leads }: WhatsappDeps) {
+export function buildWhatsappContainer({ leads, events }: WhatsappDeps) {
   const repo = new MongoWhatsappRepository();
   const access = new WhatsappAccess(repo, {
     findContactsByPhones: (phones) => leads.findContactsByPhones(phones),
@@ -73,7 +81,7 @@ export function buildWhatsappContainer({ leads }: WhatsappDeps) {
   const tickets = new StreamTicketStore();
   const businessNumber = env.WA_AGENT_PHONE_NUMBER_ID ?? '';
   const outboundOn = () => env.WHATSAPP_OUTBOUND_ENABLED;
-  const handleWebhook = new HandleWhatsappWebhookUseCase(repo, bus);
+  const handleWebhook = new HandleWhatsappWebhookUseCase(repo, bus, events);
   const listConversations = new ListWhatsappConversationsUseCase(repo, access);
   const listMessages = new ListWhatsappMessagesUseCase(repo, access);
   const markRead = new MarkWhatsappReadUseCase(repo, access, bus);
@@ -84,6 +92,7 @@ export function buildWhatsappContainer({ leads }: WhatsappDeps) {
     outboundOn,
     () => new Date(),
     bus,
+    events,
   );
   const listTemplates = new ListWhatsappTemplatesUseCase(messenger);
   const sendTemplate = new SendWhatsappTemplateUseCase(
@@ -93,6 +102,7 @@ export function buildWhatsappContainer({ leads }: WhatsappDeps) {
     outboundOn,
     () => new Date(),
     bus,
+    events,
   );
   const startConversation = new StartWhatsappConversationUseCase(
     repo,
@@ -102,12 +112,107 @@ export function buildWhatsappContainer({ leads }: WhatsappDeps) {
     outboundOn,
     () => new Date(),
     bus,
+    events,
   );
   const resolve = new ResolveWhatsappConversationUseCase(repo, access, bus);
   const findByPhone = new FindWhatsappConversationByPhoneUseCase(repo, access, businessNumber);
   const media = new GetWhatsappMediaUseCase(repo, access, messenger);
 
-  const contract: WhatsappContract = {};
+  const contract: WhatsappContract = {
+    listAccessibleConversationIds: async (actor) => {
+      if (actor.role === 'ADMIN') return 'ALL';
+      const allowedCustomerAddresses = await access.allowedAddressesFor(actor);
+      if (allowedCustomerAddresses !== undefined && allowedCustomerAddresses.length === 0) {
+        return [];
+      }
+      const ids: string[] = [];
+      const pageSize = 200;
+      for (let page = 1; ; page++) {
+        const res = await repo.listConversations({
+          page,
+          pageSize,
+          allowedCustomerAddresses,
+          status: 'ALL',
+        });
+        if (res.items.length === 0) break;
+        const matches = await access.resolveMatchesForAddresses(
+          res.items.map((c) => c.customerAddress),
+        );
+        for (const c of res.items) {
+          const match = matches.get(c.customerAddress) ?? {
+            contactMatchStatus: 'UNMATCHED' as const,
+            leadId: null,
+            assignedToId: null,
+            crmName: null,
+          };
+          if (access.canAccessMatch(actor, match)) {
+            ids.push(c.id);
+          }
+        }
+        if (page * pageSize >= res.total) break;
+      }
+      return ids;
+    },
+    listConversations: async (actor, query) => {
+      const res = await listConversations.execute(actor, query);
+      return { items: res.items.map(toWhatsappConversationDto), total: res.total };
+    },
+    getMessages: async (actor, conversationId, query) => {
+      const res = await listMessages.execute(actor, {
+        conversationId,
+        page: query.page,
+        pageSize: query.pageSize,
+        ...(query.before ? { before: query.before } : {}),
+      });
+      return { items: res.items.map(toWhatsappMessageDto), total: res.total };
+    },
+    findByPhone: async (actor, phone) => {
+      const found = await findByPhone.execute(actor, { phone });
+      return found ? toWhatsappConversationDto(found) : null;
+    },
+    listTemplates: () => listTemplates.execute(),
+    markRead: async (actor, conversationId, lastReadMessageId) =>
+      toMarkReadResultDto(
+        await markRead.execute(actor, {
+          conversationId,
+          ...(lastReadMessageId ? { lastReadMessageId } : {}),
+        }),
+      ),
+    resolveConversation: (actor, conversationId, resolved) =>
+      resolve.execute(actor, { conversationId, resolved }),
+    sendReply: async (actor, conversationId, body) =>
+      toSendMessageResultDto(
+        await sendMessage.execute(actor, {
+          conversationId,
+          text: body.text,
+          clientRequestId: body.clientRequestId,
+        }),
+      ),
+    sendTemplate: async (actor, conversationId, body) =>
+      toSendMessageResultDto(
+        await sendTemplate.execute(actor, {
+          conversationId,
+          templateId: body.templateId,
+          variables: body.variables,
+          ...(body.headerMediaLink ? { headerMediaLink: body.headerMediaLink } : {}),
+          clientRequestId: body.clientRequestId,
+        }),
+      ),
+    startConversation: async (actor, body) => {
+      const { conversation, result } = await startConversation.execute(actor, {
+        phone: body.phone,
+        ...(body.name ? { name: body.name } : {}),
+        templateId: body.templateId,
+        variables: body.variables,
+        ...(body.headerMediaLink ? { headerMediaLink: body.headerMediaLink } : {}),
+        clientRequestId: body.clientRequestId,
+      });
+      return {
+        ...toSendMessageResultDto(result),
+        conversation: toWhatsappConversationDto(conversation),
+      };
+    },
+  };
 
   return {
     contract,

@@ -15,6 +15,7 @@ import { cn } from '@/lib/utils';
 export interface PhoneInputProps {
   id?: string;
   value: string;
+  defaultDial?: PhoneDialCode;
   onChange: (value: string) => void;
   disabled?: boolean;
   autoFocus?: boolean;
@@ -28,6 +29,7 @@ export interface PhoneInputProps {
 export function PhoneInput({
   id,
   value,
+  defaultDial,
   onChange,
   disabled,
   autoFocus,
@@ -37,7 +39,9 @@ export function PhoneInput({
   'aria-describedby': ariaDescribedBy,
 }: PhoneInputProps) {
   const parsed = splitPhone(value);
-  const [pickedDial, setPickedDial] = useState<PhoneDialCode>(parsed.dial);
+  const [pickedDial, setPickedDial] = useState<PhoneDialCode>(
+    value.trim() ? parsed.dial : (defaultDial ?? parsed.dial),
+  );
   const dial = value.trim() ? parsed.dial : pickedDial;
   const setDial = setPickedDial;
 

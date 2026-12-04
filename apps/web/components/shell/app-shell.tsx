@@ -11,13 +11,17 @@ import { BottomTabs } from './bottom-tabs';
 import { NotificationBell } from './notification-bell';
 import { SidebarNav } from './sidebar-nav';
 import { UserMenu } from './user-menu';
+import { AgentLauncher } from './agent-launcher';
 
 /** Staff shell: sticky top bar, fixed sidebar from `lg`, drawer on tablets, bottom tabs on phones. */
 export function AppShell({ user, children }: { user: UserDto; children: ReactNode }) {
   const [drawer, setDrawer] = useState(false);
   // A project is a workspace: it fills the screen and scrolls inside its own panes, like a chat app.
   const pathname = usePathname();
-  const workspace = /^\/projects\/[^/]+\/?$/.test(pathname) || pathname === '/whatsapp';
+  const workspace =
+    /^\/projects\/[^/]+\/?$/.test(pathname) ||
+    pathname === '/whatsapp' ||
+    pathname === '/assistant';
   return (
     <div className="min-h-dvh">
       <a
@@ -69,6 +73,7 @@ export function AppShell({ user, children }: { user: UserDto; children: ReactNod
         </SheetContent>
       </Sheet>
       <BottomTabs role={user.role} />
+      {user.role === 'ADMIN' && <AgentLauncher />}
     </div>
   );
 }

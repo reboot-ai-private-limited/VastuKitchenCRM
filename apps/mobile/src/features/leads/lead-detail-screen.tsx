@@ -114,14 +114,6 @@ export function LeadDetailScreen() {
           </Text>
           <View style={styles.badgeRow}>
             <Badge label={STATUS_LABEL[lead.status]} t={STATUS_TONE[lead.status]} />
-            {lead.isStuck ? (
-              <View style={styles.stuckPill}>
-                <View style={styles.stuckDot} />
-                <Text variant="caption" color={tone.danger.fg} style={{ fontFamily: font.semibold }}>
-                  {stuckLabel(lead.statusChangedAt)}
-                </Text>
-              </View>
-            ) : null}
             <PendingSyncBadge filter={(i) => i.entityKey === leadKey(id)} />
           </View>
         </View>

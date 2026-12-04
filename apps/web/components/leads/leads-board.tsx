@@ -296,11 +296,6 @@ function LeadCard({
         <span className="bg-secondary text-secondary-foreground rounded-full px-2 py-0.5">
           {SOURCE_LABEL[lead.source]}
         </span>
-        {lead.isStuck && (
-          <span className="text-warning inline-flex items-center gap-1 font-medium">
-            <Clock className="size-3" aria-hidden /> Stuck
-          </span>
-        )}
         <span className="ml-auto">{relativeAge(lead.statusChangedAt)}</span>
       </div>
       {lead.assignedTo && (

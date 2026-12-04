@@ -36,6 +36,7 @@ const STATUS_LABEL: Record<AttendanceDayDto['status'], string> = {
 const METHOD_LABEL: Record<NonNullable<AttendanceDayDto['method']>, string> = {
   GPS: 'GPS check-in',
   BIOMETRIC_SIM: 'Biometric punch',
+  BIOMETRIC: 'Biometric machine',
   MANUAL: 'Entered by HR',
 };
 

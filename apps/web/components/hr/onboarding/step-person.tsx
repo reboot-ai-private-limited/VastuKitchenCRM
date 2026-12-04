@@ -20,6 +20,15 @@ import { useEmployeeProfile } from '@/lib/api/hr-settings';
 import { Field } from './field';
 
 const FIELDS = [
+  'alternateMobile',
+  'emergencyName',
+  'emergencyMobile',
+  'presentAddress',
+  'permanentAddress',
+  'qualification',
+  'previousEmployer',
+  'previousRole',
+  'experienceYears',
   'dateOfBirth',
   'pan',
   'uan',
@@ -79,10 +88,14 @@ function PersonForm({
   const [gender, setGender] = useState<string>((initial?.['gender'] as string | null) ?? '');
   const [rest, setRest] = useState<Record<F, string>>(
     () =>
-      Object.fromEntries(FIELDS.map((f) => [f, (initial?.[f] as string | null) ?? ''])) as Record<
+      Object.fromEntries(FIELDS.map((f) => [f, String(initial?.[f] ?? '')])) as Record<
         F,
         string
       >,
+  );
+  const [pfMember, setPfMember] = useState<string>((initial?.['pfMember'] as string | null) ?? '');
+  const [sameAddress, setSameAddress] = useState(
+    () => !initial?.['permanentAddress'] || initial['permanentAddress'] === initial['presentAddress'],
   );
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [banner, setBanner] = useState<string | null>(null);
@@ -101,8 +114,10 @@ function PersonForm({
       let id = user?.id;
       if (!id) id = (await createDraft.mutateAsync({ name: name.trim(), phone: phone.trim() })).id;
       else if (name.trim() !== user?.name) await update.mutateAsync({ name: name.trim() });
-      const body: Record<string, unknown> = { gender: gender || null };
+      const body: Record<string, unknown> = { gender: gender || null, pfMember: pfMember || null };
       for (const f of FIELDS) body[f] = rest[f].trim() || null;
+      if (sameAddress) body['permanentAddress'] = body['presentAddress'];
+      body['experienceYears'] = rest.experienceYears.trim() ? Number(rest.experienceYears) : null;
       // By the id just made: a hook bound at render time would still hold the empty one.
       setSavingProfile(true);
       try {
@@ -174,6 +189,84 @@ function PersonForm({
         </Field>
       </fieldset>
 
+      <fieldset className="grid gap-3 border-t pt-4 sm:grid-cols-3">
+        <legend className="mb-1 text-sm font-semibold sm:col-span-3">
+          Contact and emergency{' '}
+          <span className="text-muted-foreground font-normal">· optional</span>
+        </legend>
+        {(
+          [
+            ['alternateMobile', 'Alternate mobile', '10 digits'],
+            ['emergencyName', 'Emergency contact (guardian)', ''],
+            ['emergencyMobile', 'Emergency mobile', '10 digits'],
+          ] as const
+        ).map(([k, label, ph]) => (
+          <Field key={k} id={`ob-${k}`} label={label} error={errors[k]}>
+            <Input
+              id={`ob-${k}`}
+              placeholder={ph}
+              value={rest[k]}
+              onChange={(e) => setRest((r) => ({ ...r, [k]: e.target.value }))}
+            />
+          </Field>
+        ))}
+      </fieldset>
+
+      <fieldset className="grid gap-3 border-t pt-4 sm:grid-cols-2">
+        <legend className="mb-1 text-sm font-semibold sm:col-span-2">
+          Address <span className="text-muted-foreground font-normal">· optional</span>
+        </legend>
+        <Field id="ob-presentAddress" label="Present address" error={errors['presentAddress']}>
+          <Input
+            id="ob-presentAddress"
+            value={rest.presentAddress}
+            onChange={(e) => setRest((r) => ({ ...r, presentAddress: e.target.value }))}
+          />
+        </Field>
+        <Field id="ob-permanentAddress" label="Permanent address" error={errors['permanentAddress']}>
+          <Input
+            id="ob-permanentAddress"
+            disabled={sameAddress}
+            value={sameAddress ? rest.presentAddress : rest.permanentAddress}
+            onChange={(e) => setRest((r) => ({ ...r, permanentAddress: e.target.value }))}
+          />
+        </Field>
+        <label className="flex items-center gap-2 text-sm sm:col-span-2">
+          <input
+            type="checkbox"
+            checked={sameAddress}
+            onChange={(e) => setSameAddress(e.target.checked)}
+            className="accent-primary size-4"
+          />
+          Permanent address is the same as present
+        </label>
+      </fieldset>
+
+      <fieldset className="grid gap-3 border-t pt-4 sm:grid-cols-4">
+        <legend className="mb-1 text-sm font-semibold sm:col-span-4">
+          Education and experience{' '}
+          <span className="text-muted-foreground font-normal">· optional</span>
+        </legend>
+        {(
+          [
+            ['qualification', 'Highest qualification', ''],
+            ['previousEmployer', 'Previous company', ''],
+            ['previousRole', 'Previous role', ''],
+            ['experienceYears', 'Experience (years)', 'e.g. 3.5'],
+          ] as const
+        ).map(([k, label, ph]) => (
+          <Field key={k} id={`ob-${k}`} label={label} error={errors[k]}>
+            <Input
+              id={`ob-${k}`}
+              placeholder={ph}
+              inputMode={k === 'experienceYears' ? 'decimal' : undefined}
+              value={rest[k]}
+              onChange={(e) => setRest((r) => ({ ...r, [k]: e.target.value }))}
+            />
+          </Field>
+        ))}
+      </fieldset>
+
       <fieldset className="grid gap-3 border-t pt-4 sm:grid-cols-4">
         <legend className="mb-1 text-sm font-semibold sm:col-span-4">
           Date of birth and statutory numbers{' '}
@@ -188,6 +281,18 @@ function PersonForm({
             value={rest.dateOfBirth}
             onChange={(e) => setRest((r) => ({ ...r, dateOfBirth: e.target.value }))}
           />
+        </Field>
+        <Field id="ob-pfMember" label="Already in EPF at an earlier job?">
+          <Select value={pfMember || 'none'} onValueChange={(v) => setPfMember(v === 'none' ? '' : v)}>
+            <SelectTrigger id="ob-pfMember" className="w-full">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="none">Not sure</SelectItem>
+              <SelectItem value="YES">Yes (has a UAN)</SelectItem>
+              <SelectItem value="NO">No, first job</SelectItem>
+            </SelectContent>
+          </Select>
         </Field>
         {(
           [

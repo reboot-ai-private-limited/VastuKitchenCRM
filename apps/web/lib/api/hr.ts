@@ -104,6 +104,15 @@ export function useSimulateAttendance() {
   });
 }
 
+/** Active staff for a picker (up to 100), e.g. "reports to". */
+export const useStaffOptions = () =>
+  useQuery({
+    queryKey: ['hr', 'staff-options'],
+    queryFn: ({ signal }) =>
+      api<PaginatedDto<UserDto>>('/identity/users', { query: { pageSize: 100, active: 'true' }, signal }),
+    staleTime: 60_000,
+  });
+
 /* ── employees ──────────────────────────────────────────────────────────────── */
 
 export const useEmployees = (f: EmployeeFilters) =>

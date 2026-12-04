@@ -11,6 +11,7 @@ import {
   holidaysQuerySchema,
   ledgerMonthSchema,
   overtimeMonthSchema,
+  overtimeSheetSchema,
   regularizationParamsSchema,
   regularizationSchema,
   regularizationsQuerySchema,
@@ -73,6 +74,13 @@ doc(
   "One person's month, day by day, each with the reason (own, or Attendance: view all)",
   { params: dayLedgerParamsSchema, query: dayLedgerQuerySchema },
   { 200: okResponse('Days and summary', dayLedgerSchema) },
+);
+doc(
+  'get',
+  '/api/hr/overtime',
+  "Everyone's overtime for a month, who worked extra and whose rule pays it (Attendance: view all)",
+  { query: dayLedgerQuerySchema },
+  { 200: okResponse('One row per person with overtime', overtimeSheetSchema) },
 );
 doc(
   'get',
@@ -150,6 +158,7 @@ export function addHrAttendanceRoutes(router: Router, uc: HrAttendanceUseCases):
     h((req) => uc.ledger.forPerson(actor(req), String(req.params['userId']), month(req))),
   );
 
+  router.get('/overtime', viewAll, validate({ query: dayLedgerQuerySchema }), h((req) => uc.ledger.overtimeSheet(month(req))));
   router.get(
     '/employees/:userId/overtime',
     validate({ params: dayLedgerParamsSchema, query: dayLedgerQuerySchema }),

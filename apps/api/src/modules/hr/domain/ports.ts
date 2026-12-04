@@ -85,6 +85,8 @@ export interface SalesTargetRepositoryPort {
 export interface StaffRecord {
   id: string;
   name: string;
+  /** Needed only to link a person at the biometric service. */
+  phone?: string | null;
   role: RoleName;
   designation: string | null;
   attendanceType: AttendanceType | null;
@@ -244,6 +246,17 @@ export interface EmployeeProfile {
   bankAccountName: string | null;
   bankAccountNumber: string | null;
   bankIfsc: string | null;
+  alternateMobile: string | null;
+  emergencyName: string | null;
+  emergencyMobile: string | null;
+  presentAddress: string | null;
+  permanentAddress: string | null;
+  qualification: string | null;
+  previousEmployer: string | null;
+  previousRole: string | null;
+  experienceYears: number | null;
+  reportingManagerId: string | null;
+  pfMember: 'YES' | 'NO' | null;
   status: 'ACTIVE' | 'NOTICE' | 'EXITED';
   resignedOn: string | null;
   lastWorkingDay: string | null;
@@ -624,4 +637,110 @@ export interface LoanRepositoryPort {
   find(id: string): Promise<Loan | null>;
   create(l: Omit<Loan, 'id'>): Promise<Loan>;
   update(id: string, patch: Partial<Omit<Loan, 'id' | 'userId'>>): Promise<Loan | null>;
+}
+
+
+// ---- work locations and biometric machines ----
+
+export interface WorkLocation {
+  id: string;
+  name: string;
+  type: 'OFFICE' | 'FACTORY' | 'SITE';
+  state: string | null;
+  address: string | null;
+  active: boolean;
+}
+
+export interface WorkLocationRepositoryPort {
+  list(): Promise<WorkLocation[]>;
+  find(id: string): Promise<WorkLocation | null>;
+  create(l: Omit<WorkLocation, 'id'>): Promise<WorkLocation>;
+  update(id: string, patch: Partial<Omit<WorkLocation, 'id'>>): Promise<WorkLocation | null>;
+}
+
+/** A machine as the provider reports it. */
+export interface ProviderDevice {
+  serial: string;
+  name: string | null;
+  model: string | null;
+  lastActive: Date | null;
+}
+
+export interface ProviderPunch {
+  providerStaffId: string;
+  at: Date;
+  kind: 'IN' | 'OUT' | 'OTHER';
+}
+
+export type EnrolOutcome = 'added' | 'failed' | 'manual_add_needed' | 'not_attempted';
+
+/**
+ * Reads biometric machines through a service (SalaryBox first; others can be added behind the same
+ * port). Nothing here knows which one is in use.
+ */
+export interface BiometricProviderPort {
+  readonly name: 'SALARYBOX' | 'NONE';
+  configured(): boolean;
+  listDevices(): Promise<ProviderDevice[]>;
+  /** People currently on a machine, with the ID each has there. */
+  listDeviceStaff(serial: string): Promise<Array<{ providerStaffId: string; name: string; biometricId: string }>>;
+  /** Finds the person at the service by phone, or adds them; returns their service ID. */
+  ensureStaff(person: { name: string; phone: string; employeeCode: string | null }): Promise<string>;
+  /** Every punch from `from` to `to` (business dates, inclusive). */
+  listPunches(from: string, to: string): Promise<ProviderPunch[]>;
+  /** Puts people on a machine; each comes back with what happened. */
+  enrol(
+    serial: string,
+    providerStaffIds: string[],
+  ): Promise<Array<{ providerStaffId: string; biometricId: string; result: EnrolOutcome }>>;
+}
+
+export interface BiometricDevice {
+  id: string;
+  provider: string;
+  serial: string;
+  name: string | null;
+  model: string | null;
+  locationId: string | null;
+  lastActive: Date | null;
+  enrolledCount: number | null;
+  syncedAt: Date | null;
+}
+
+export interface BiometricDeviceRepositoryPort {
+  list(): Promise<BiometricDevice[]>;
+  find(id: string): Promise<BiometricDevice | null>;
+  findBySerial(provider: string, serial: string): Promise<BiometricDevice | null>;
+  create(d: Omit<BiometricDevice, 'id'>): Promise<BiometricDevice>;
+  update(id: string, patch: Partial<Omit<BiometricDevice, 'id' | 'provider' | 'serial'>>): Promise<BiometricDevice | null>;
+}
+
+export interface EmployeeBiometric {
+  userId: string;
+  locationId: string | null;
+  providerStaffId: string | null;
+  biometricId: string | null;
+  deviceId: string | null;
+  enrolledAt: Date | null;
+}
+
+export interface EmployeeBiometricRepositoryPort {
+  find(userId: string): Promise<EmployeeBiometric | null>;
+  all(): Promise<EmployeeBiometric[]>;
+  save(b: EmployeeBiometric): Promise<void>;
+}
+
+export interface PunchSyncLog {
+  at: Date;
+  from: string;
+  to: string;
+  imported: number;
+  skippedCorrected: number;
+  skippedLocked: number;
+  unmapped: Array<{ providerStaffId: string; name: string | null; punches: number }>;
+}
+
+export interface PunchSyncLogRepositoryPort {
+  latest(): Promise<PunchSyncLog | null>;
+  save(l: PunchSyncLog): Promise<void>;
 }

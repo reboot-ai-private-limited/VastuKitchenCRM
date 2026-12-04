@@ -18,12 +18,16 @@ describe('navigation per role (docs/05-design/layout-and-navigation.md)', () => 
       'To-dos',
       'Complaints',
       'Stocks',
+      'Overview',
+      'Employees',
       'Attendance',
       'Leave',
-      'Payslips',
-      'Employees',
+      'Overtime',
       'Payroll',
-      'HR settings',
+      'Payslips',
+      'HR Documents',
+      'Reports',
+      'HR Masters',
       'Settings',
     ]);
   });
@@ -31,12 +35,16 @@ describe('navigation per role (docs/05-design/layout-and-navigation.md)', () => 
   it('HR sees the dashboard (attendance view), attendance, employees, salary and HR settings only', () => {
     expect(labels('HR')).toEqual([
       'Dashboard',
+      'Overview',
+      'Employees',
       'Attendance',
       'Leave',
-      'Payslips',
-      'Employees',
+      'Overtime',
       'Payroll',
-      'HR settings',
+      'Payslips',
+      'HR Documents',
+      'Reports',
+      'HR Masters',
     ]);
   });
 
@@ -92,8 +100,8 @@ describe('navigation per role (docs/05-design/layout-and-navigation.md)', () => 
         'To-dos',
         'Complaints',
         'Attendance',
-        'Leave',
-        'Payslips',
+      'Leave',
+      'Payslips',
       ]);
       expect(landingFor(role)).toBe('/projects');
     }

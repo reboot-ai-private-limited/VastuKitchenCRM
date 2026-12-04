@@ -291,6 +291,20 @@ export const employeeProfileSchema = z.object({
   bankAccountName: optText(100),
   bankAccountNumber: z.string().regex(/^\d{6,20}$/, 'Account number is 6–20 digits').nullable(),
   bankIfsc: z.string().regex(/^[A-Z]{4}0[A-Z0-9]{6}$/, 'IFSC looks like HDFC0001234').nullable(),
+  /** More about the person (onboarding step 1, 2). */
+  alternateMobile: z.string().regex(/^\d{10,15}$/, 'Digits only, 10 to 15').nullable().default(null),
+  emergencyName: optText(100).default(null),
+  emergencyMobile: z.string().regex(/^\d{10,15}$/, 'Digits only, 10 to 15').nullable().default(null),
+  presentAddress: optText(300).default(null),
+  permanentAddress: optText(300).default(null),
+  qualification: optText(120).default(null),
+  previousEmployer: optText(120).default(null),
+  previousRole: optText(120).default(null),
+  experienceYears: z.number().min(0).max(60).nullable().default(null),
+  /** Who they report to (a staff member). */
+  reportingManagerId: z.string().nullable().default(null),
+  /** Already a PF member at an earlier job? Decides whether the UAN is asked for. */
+  pfMember: z.enum(['YES', 'NO']).nullable().default(null),
   status: z.enum(EMPLOYEE_STATUSES),
   /** Set by "start exit" (not by a profile edit). */
   resignedOn: ymd.nullable().default(null),

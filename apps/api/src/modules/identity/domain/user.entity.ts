@@ -56,6 +56,7 @@ export type NewUser = Omit<
 export interface StaffMember {
   id: string;
   name: string;
+  phone: string;
   role: RoleName;
   isLead: boolean;
   designation: string | null;

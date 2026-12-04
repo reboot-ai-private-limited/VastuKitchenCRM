@@ -118,6 +118,7 @@ export function dayLabel(d: AttendanceDayDto): string {
 export const METHOD_LABEL = {
   GPS: 'GPS check-in',
   BIOMETRIC_SIM: 'Biometric punch',
+  BIOMETRIC: 'Biometric machine',
   MANUAL: 'Entered by HR',
 } as const;
 
@@ -257,7 +258,7 @@ export function describeWeeklyOff(rule: string | null): string {
 export const MAX_RANGE_DAYS = 92;
 
 /**
- * `/attendance` URLs. The page reads: `date` (board day), `from` + `to` (everyone over a range),
+ * `/hr/attendance` URLs. The page reads: `date` (board day), `from` + `to` (everyone over a range),
  * `userId` + `month` (one person's month).
  */
 export function attendanceHref(p: {
@@ -275,7 +276,7 @@ export function attendanceHref(p: {
     q.set('to', p.to);
   } else if (!p.userId && p.date) q.set('date', p.date);
   const s = q.toString();
-  return s ? `/attendance?${s}` : '/attendance';
+  return s ? `/hr/attendance?${s}` : '/hr/attendance';
 }
 
 /** A valid, not-in-the-future range of at most MAX_RANGE_DAYS days, or null. `to` is clamped to today. */

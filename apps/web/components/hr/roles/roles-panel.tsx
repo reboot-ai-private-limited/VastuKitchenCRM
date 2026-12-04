@@ -45,7 +45,7 @@ export function RolesPanel() {
                   r.designations.map((d) => (
                     <Link
                       key={d}
-                      href="/hr-settings?section=designations"
+                      href="/hr/masters?section=designations"
                       className="bg-muted text-muted-foreground hover:text-foreground rounded-full px-2 py-0.5 text-[11px]"
                     >
                       {d}

@@ -284,7 +284,7 @@ function Exit({
           <Button
             size="sm"
             variant="outline"
-            onClick={() => router.push(`/salary?run=${d.settlementRunId}`)}
+            onClick={() => router.push(`/hr/payroll?run=${d.settlementRunId}`)}
           >
             <FileText /> Final settlement
           </Button>
@@ -315,7 +315,7 @@ function Exit({
               disabled={settle.isPending}
               onClick={() =>
                 settle.mutate(undefined, {
-                  onSuccess: (r) => router.push(`/salary?run=${r.id}`),
+                  onSuccess: (r) => router.push(`/hr/payroll?run=${r.id}`),
                   onError: (e) => toast.error(message(e)),
                 })
               }

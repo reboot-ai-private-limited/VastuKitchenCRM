@@ -48,7 +48,7 @@ export function OnboardingWizard() {
       : 'person';
   const idx = stepIndex(current);
   const go = (step: OnboardingStepId, id: string | null = draftId) =>
-    router.replace(`/employees/onboard?${id ? `draft=${id}&` : ''}step=${step}`, { scroll: false });
+    router.replace(`/hr/employees/onboard?${id ? `draft=${id}&` : ''}step=${step}`, { scroll: false });
   const move = (delta: number) => {
     setPassed((p) => new Set(p).add(current));
     go(ONBOARDING_STEPS[Math.min(ONBOARDING_STEPS.length - 1, Math.max(0, idx + delta))]!.id);
@@ -62,7 +62,7 @@ export function OnboardingWizard() {
     <PageBody className="mx-auto w-full max-w-3xl">
       <div>
         <Button asChild variant="ghost" size="sm" className="-ml-2">
-          <Link href="/employees">
+          <Link href="/hr/employees">
             <ArrowLeft /> Employees
           </Link>
         </Button>
@@ -88,7 +88,7 @@ export function OnboardingWizard() {
                   </p>
                 </div>
                 <Button asChild size="sm" variant="outline">
-                  <Link href={`/employees/onboard?draft=${d.userId}`}>Continue</Link>
+                  <Link href={`/hr/employees/onboard?draft=${d.userId}`}>Continue</Link>
                 </Button>
                 <ConfirmButton
                   title={`Throw away ${d.name}?`}
@@ -148,7 +148,7 @@ export function OnboardingWizard() {
             userId={draftId}
             draft={draft.data}
             go={(s) => go(s)}
-            onLive={() => router.push('/employees')}
+            onLive={() => router.push('/hr/employees')}
             {...nav}
           />
         )}

@@ -23,7 +23,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { ApiError } from '@/lib/api/client';
-import { useDesignationList, useUpdateDesignation, useUpdateEmployee } from '@/lib/api/hr';
+import { useDesignationList, useStaffOptions, useUpdateDesignation, useUpdateEmployee } from '@/lib/api/hr';
 import {
   useEmployeeProfile,
   useNextEmployeeCode,
@@ -78,6 +78,8 @@ function JobForm({
   const code = typedCode ?? suggestion.data?.code ?? '';
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [banner, setBanner] = useState<string | null>(null);
+  const staffList = useStaffOptions();
+  const [managerId, setManagerId] = useState((initial?.['reportingManagerId'] as string | null) ?? '');
   const busy = update.isPending || saveProfile.isPending;
   const entry = (designations.data ?? []).find((d) => d.name === designation) ?? null;
   const fromDesignation = !!role && entry?.role === role;
@@ -120,6 +122,7 @@ function JobForm({
         probationEndsOn: probationEnds || null,
         workState: workState.trim() || null,
         employeeCode: code.trim() || null,
+        reportingManagerId: managerId || null,
       };
       await saveProfile.mutateAsync(body as UpdateEmployeeProfileBodyDto);
       toast.success('Saved');
@@ -307,6 +310,24 @@ function JobForm({
           hint="Professional tax follows it."
         >
           <StatePicker id="job-state" value={workState} onChange={setWorkState} clearable />
+        </Field>
+        <Field id="job-manager" label="Reports to">
+          <Select value={managerId || 'none'} onValueChange={(v) => setManagerId(v === 'none' ? '' : v)}>
+            <SelectTrigger id="job-manager" className="w-full">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="none">No one</SelectItem>
+              {(staffList.data?.items ?? [])
+                .filter((u) => u.id !== user.id)
+                .map((u) => (
+                  <SelectItem key={u.id} value={u.id}>
+                    {u.name}
+                    {u.designation ? ` · ${u.designation}` : ''}
+                  </SelectItem>
+                ))}
+            </SelectContent>
+          </Select>
         </Field>
         <Field
           id="job-code"

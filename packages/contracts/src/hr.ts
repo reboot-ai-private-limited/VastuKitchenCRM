@@ -8,7 +8,7 @@ export const dateStringSchema = z
 export const monthStringSchema = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'Use YYYY-MM');
 
 /** How a day's attendance was recorded. */
-export const ATTENDANCE_METHODS = ['GPS', 'BIOMETRIC_SIM', 'MANUAL'] as const;
+export const ATTENDANCE_METHODS = ['GPS', 'BIOMETRIC_SIM', 'BIOMETRIC', 'MANUAL'] as const;
 export const attendanceMethodSchema = z.enum(ATTENDANCE_METHODS);
 export type AttendanceMethod = z.infer<typeof attendanceMethodSchema>;
 

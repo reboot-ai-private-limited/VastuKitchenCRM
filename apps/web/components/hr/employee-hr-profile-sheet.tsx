@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { toast } from 'sonner';
 import type { EmployeeProfileDto, UpdateEmployeeProfileBodyDto, UserDto } from '@vastu/contracts';
+import { BiometricCard } from '@/components/hr/biometric/biometric-card';
 import { StatePicker } from '@/components/common/state-picker';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -202,6 +203,7 @@ function ProfileForm({
             {banner}
           </p>
         )}
+        <BiometricCard userId={user.id} />
         {SECTIONS.map((s) => (
           <fieldset key={s.title} className="space-y-3">
             <legend className="text-sm font-semibold">{s.title}</legend>

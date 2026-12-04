@@ -1,7 +1,14 @@
 import {
   BadgeCheck,
-  BookOpen,
   CalendarCheck,
+  Plane,
+  ReceiptText,
+  SlidersHorizontal,
+  LayoutGrid,
+  Timer,
+  ScrollText,
+  Wallet,
+  BookOpen,
   FileText,
   FolderKanban,
   LayoutDashboard,
@@ -10,15 +17,12 @@ import {
   LifeBuoy,
   MessageCircle,
   ListChecks,
-  Plane,
-  ReceiptText,
   Settings,
   Users,
-  Wallet,
-  SlidersHorizontal,
   type LucideIcon,
 } from 'lucide-react';
 import type { PermissionRow, RoleName, Section } from '@vastu/contracts';
+import { canOpenHrTab, HR_TABS } from './hr-nav';
 
 /** Sidebar sections, in display order. 'Overview' has no heading. */
 export const NAV_GROUPS = ['Overview', 'Sales', 'Operations', 'HR', 'Admin'] as const;
@@ -30,6 +34,8 @@ export interface NavItem {
   icon: LucideIcon;
   roles: readonly RoleName[];
   group: NavGroup;
+  /** Own-data page: anyone with access opens it; otherwise it needs access to everyone's records. */
+  selfService?: boolean;
 }
 
 /** The operations departments (production → installation). */
@@ -52,6 +58,29 @@ const PROJECT_STAFF: readonly RoleName[] = [
 ];
 const STAFF_EXCEPT_HR = PROJECT_STAFF;
 const ALL_STAFF: readonly RoleName[] = ['HR', ...PROJECT_STAFF];
+
+const HR_ICONS: Record<string, LucideIcon> = {
+  '/hr/overview': LayoutGrid,
+  '/hr/employees': Users,
+  '/hr/attendance': CalendarCheck,
+  '/hr/leave': Plane,
+  '/hr/overtime': Timer,
+  '/hr/documents': ScrollText,
+  '/hr/reports': FileText,
+  '/hr/payroll': Wallet,
+  '/hr/payslips': ReceiptText,
+  '/hr/masters': SlidersHorizontal,
+};
+
+/** HR's pages sit directly under the HR heading; the list itself lives in lib/hr-nav.ts. */
+const HR_ITEMS: NavItem[] = HR_TABS.map((t) => ({
+  href: t.href,
+  label: t.label,
+  icon: HR_ICONS[t.href] ?? BadgeCheck,
+  roles: t.selfService ? ALL_STAFF : ['ADMIN', 'HR'],
+  group: 'HR',
+  selfService: t.selfService,
+}));
 
 /** What each role sees in the sidebar (docs/05-design/layout-and-navigation.md). Cosmetic only: the API enforces access. */
 export const NAV: readonly NavItem[] = [
@@ -125,30 +154,7 @@ export const NAV: readonly NavItem[] = [
     roles: ['ADMIN', 'OFFICE'],
     group: 'Operations',
   },
-  {
-    href: '/attendance',
-    label: 'Attendance',
-    icon: CalendarCheck,
-    roles: ALL_STAFF,
-    group: 'HR',
-  },
-  { href: '/leave', label: 'Leave', icon: Plane, roles: ALL_STAFF, group: 'HR' },
-  { href: '/payslips', label: 'Payslips', icon: ReceiptText, roles: ALL_STAFF, group: 'HR' },
-  {
-    href: '/employees',
-    label: 'Employees',
-    icon: BadgeCheck,
-    roles: ['ADMIN', 'HR'],
-    group: 'HR',
-  },
-  { href: '/salary', label: 'Payroll', icon: Wallet, roles: ['ADMIN', 'HR'], group: 'HR' },
-  {
-    href: '/hr-settings',
-    label: 'HR settings',
-    icon: SlidersHorizontal,
-    roles: ['ADMIN', 'HR'],
-    group: 'HR',
-  },
+  ...HR_ITEMS,
   { href: '/settings', label: 'Settings', icon: Settings, roles: ['ADMIN'], group: 'Admin' },
 ];
 
@@ -164,11 +170,7 @@ const SECTION_OF: Record<string, Section> = {
   '/todos': 'todos',
   '/complaints': 'complaints',
   '/stocks': 'stocks',
-  '/attendance': 'attendance',
-  '/employees': 'employees',
-  '/salary': 'salary',
-  '/leave': 'leave',
-  '/hr-settings': 'hrSettings',
+  ...Object.fromEntries(HR_TABS.map((t) => [t.href, t.section])),
   '/settings': 'settings',
 };
 
@@ -181,6 +183,8 @@ export const navFor = (role: RoleName, perms?: PermissionRow | null): NavItem[] 
   NAV.filter((i) => {
     if (role === 'CUSTOMER' || !perms) return i.roles.includes(role);
     if (role === 'ADMIN') return true;
+    const hr = HR_TABS.find((t) => t.href === i.href);
+    if (hr) return canOpenHrTab(hr, role, perms);
     const section = SECTION_OF[i.href];
     return section ? perms[section].level !== 'NONE' : i.roles.includes(role);
   });

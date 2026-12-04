@@ -8,6 +8,8 @@ import { StatCard } from '@/components/common/stat-card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { Panel, Pill } from '../ui/primitives';
 import { useOvertimeSheet } from '@/lib/api/hr-attendance';
 import { currentMonth } from '@/lib/hr';
 import { hm } from '@/lib/hr-salary';
@@ -54,35 +56,35 @@ export function OvertimeView() {
           No overtime this month.
         </p>
       ) : (
-        <div className="bg-card overflow-x-auto rounded-xl border">
-          <table className="w-full text-sm">
-            <thead className="text-muted-foreground bg-muted/50 text-left text-xs">
-              <tr>
-                <th className="px-4 py-2 font-medium">Person</th>
-                <th className="px-4 py-2 text-right font-medium">Working days</th>
-                <th className="px-4 py-2 text-right font-medium">Weekly off</th>
-                <th className="px-4 py-2 text-right font-medium">Holidays</th>
-                <th className="px-4 py-2 text-right font-medium">Total</th>
-                <th className="px-4 py-2 font-medium">Rule</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y">
+        <Panel>
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Person</TableHead>
+                <TableHead className="text-right">Working days</TableHead>
+                <TableHead className="text-right">Weekly off</TableHead>
+                <TableHead className="text-right">Holidays</TableHead>
+                <TableHead className="text-right">Total</TableHead>
+                <TableHead>Rule</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
               {rows.map((r) => (
-                <tr key={r.userId}>
-                  <td className="px-4 py-2.5">
-                    <p className="font-medium">{r.name}</p>
-                    {r.designation && <p className="text-muted-foreground text-xs">{r.designation}</p>}
-                  </td>
-                  <td className="tabular px-4 py-2.5 text-right">{hm(r.byKind.WORKING_DAY)}</td>
-                  <td className="tabular px-4 py-2.5 text-right">{hm(r.byKind.WEEKLY_OFF)}</td>
-                  <td className="tabular px-4 py-2.5 text-right">{hm(r.byKind.HOLIDAY)}</td>
-                  <td className="tabular px-4 py-2.5 text-right font-semibold">{hm(r.totalMinutes)}</td>
-                  <td className="px-4 py-2.5">{r.allowed ? <Badge>Paid</Badge> : <Badge variant="outline">Not paid</Badge>}</td>
-                </tr>
+                <TableRow key={r.userId}>
+                  <TableCell>
+                    <span className="font-medium">{r.name}</span>
+                    {r.designation && <span className="text-muted-foreground block text-xs">{r.designation}</span>}
+                  </TableCell>
+                  <TableCell className="tabular text-right">{hm(r.byKind.WORKING_DAY)}</TableCell>
+                  <TableCell className="tabular text-right">{hm(r.byKind.WEEKLY_OFF)}</TableCell>
+                  <TableCell className="tabular text-right">{hm(r.byKind.HOLIDAY)}</TableCell>
+                  <TableCell className="tabular text-right font-semibold">{hm(r.totalMinutes)}</TableCell>
+                  <TableCell>{r.allowed ? <Pill>Paid</Pill> : <Badge variant="outline">Not paid</Badge>}</TableCell>
+                </TableRow>
               ))}
-            </tbody>
-          </table>
-        </div>
+            </TableBody>
+          </Table>
+        </Panel>
       )}
     </PageBody>
   );

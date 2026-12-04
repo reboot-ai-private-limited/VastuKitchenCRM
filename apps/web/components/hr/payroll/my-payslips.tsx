@@ -7,6 +7,8 @@ import { NotFoundView } from '@/components/common/not-found-view';
 import { PageBody, PageHeader } from '@/components/common/page-header';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { Panel } from '../ui/primitives';
 import { useMyPermissions } from '@/lib/api/access';
 import { ApiError } from '@/lib/api/client';
 import { useMyPayslips, usePayslip } from '@/lib/api/hr-payroll';
@@ -39,20 +41,30 @@ export function MyPayslips() {
       ) : q.data.length === 0 ? (
         <p className="text-muted-foreground text-sm">No payslips yet.</p>
       ) : (
-        <ul className="bg-card shadow-card divide-y rounded-xl border text-sm">
-          {q.data.map((p) => (
-            <li key={p.id}>
-              <Link
-                href={`/hr/payslips/${p.id}`}
-                className="hover:bg-muted/50 flex items-center gap-3 px-4 py-3"
-              >
-                <span className="flex-1 font-medium">{monthLabel(p.month)}</span>
-                <span className="text-muted-foreground text-xs">Gross {rupeesOf(p.gross)}</span>
-                <span className="tabular font-semibold">{rupeesOf(p.net)}</span>
-              </Link>
-            </li>
-          ))}
-        </ul>
+        <Panel>
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Month</TableHead>
+                <TableHead className="text-right">Gross</TableHead>
+                <TableHead className="text-right">Net pay</TableHead>
+                <TableHead className="w-px">Action</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {q.data.map((p) => (
+                <TableRow key={p.id}>
+                  <TableCell className="font-medium">{monthLabel(p.month)}</TableCell>
+                  <TableCell className="tabular text-right">{rupeesOf(p.gross)}</TableCell>
+                  <TableCell className="tabular text-right font-semibold">{rupeesOf(p.net)}</TableCell>
+                  <TableCell>
+                    <Link href={`/hr/payslips/${p.id}`}>View</Link>
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </Panel>
       )}
     </PageBody>
   );

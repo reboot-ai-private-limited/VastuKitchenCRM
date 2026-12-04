@@ -728,12 +728,12 @@ export function InfoSheet({ project, user, visible, onClose, onNeedFinalDelivery
                 options={STAGE_OPTIONS}
                 value={project.stage === 'CLOSED' ? 'SITE' : project.stage}
                 disabled={stage.isPending}
-                onChange={(s) => stage.mutate(s, { onError: fail('Could not change the stage') })}
+                onChange={(s) => stage.mutate(s, { onError: fail('Could not change the status') })}
               />
             ) : (
               <View style={styles.statusRow}>
                 <Text variant="caption" color={colors.inkMuted}>
-                  Stage
+                  Status
                 </Text>
                 <Badge
                   label={

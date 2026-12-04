@@ -150,6 +150,7 @@ export const NAV: readonly NavItem[] = [
     group: 'HR',
   },
   { href: '/settings', label: 'Settings', icon: Settings, roles: ['ADMIN'], group: 'Admin' },
+  { href: '/agent-usage', label: 'Agent evaluation & cost', icon: SlidersHorizontal, roles: ['ADMIN'], group: 'Admin' },
 ];
 
 /** Which section of the roles & permissions matrix each page belongs to. */

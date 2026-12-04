@@ -1,0 +1,43 @@
+.launcher {
+  cursor: grab;
+  animation: glow 3s ease-in-out infinite;
+  transition: left 180ms ease, top 180ms ease;
+}
+
+.launcher[data-dragging='true'] {
+  transition: none;
+}
+.launcher:active {
+  cursor: grabbing;
+}
+
+.icon {
+  animation: float 3s ease-in-out infinite;
+}
+
+@keyframes glow {
+  0%,
+  100% {
+    box-shadow: 0 3px 12px rgb(8 122 103 / 25%);
+  }
+  50% {
+    box-shadow: 0 4px 22px rgb(8 122 103 / 55%);
+  }
+}
+
+@keyframes float {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-4px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .launcher,
+  .icon {
+    animation: none;
+  }
+}

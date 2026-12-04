@@ -22,7 +22,7 @@ import { PendingSyncBadge } from '@/offline';
 import { BlockError } from './block-error';
 import { listLeads } from '@/lib/api/endpoints/leads';
 import { useSession } from '@/lib/auth/session';
-import { formatPhone, formatWeekdayDate, timeAgo } from '@/lib/format';
+import { formatPhone, formatWeekdayDate } from '@/lib/format';
 
 function ActionLeadCard({ lead }: { lead: LeadDto }) {
   const router = useRouter();
@@ -45,9 +45,6 @@ function ActionLeadCard({ lead }: { lead: LeadDto }) {
           <Text variant="caption" muted style={{ fontVariant: ['tabular-nums'] }}>
             {formatPhone(lead.phone)}
             {lead.city ? `  ·  ${lead.city}` : ''}
-          </Text>
-          <Text variant="caption" muted>
-            Updated {timeAgo(lead.statusChangedAt)}
           </Text>
         </View>
         <IconButton

@@ -27,7 +27,6 @@ import {
   addDays,
   businessDate,
   businessMonth,
-  formatTime,
 } from '@/lib/format';
 
 type RangePreset = 'today' | '7d' | 'month';
@@ -145,9 +144,6 @@ export function AdminGlanceHome() {
           />
           ) : null}
         </View>
-        <Text variant="caption" muted style={styles.updatedAt}>
-          {data ? `Updated ${formatTime(data.generatedAt)}` : 'Executive glance'}
-        </Text>
       </View>
 
       <View style={styles.rangeRow}>
@@ -316,7 +312,6 @@ const styles = StyleSheet.create({
     maxWidth: 220,
     height: 34,
   },
-  updatedAt: { marginTop: space[2], fontVariant: ['tabular-nums'] },
   rangeRow: {
     flexDirection: 'row',
     gap: space[2],

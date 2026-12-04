@@ -25,6 +25,7 @@ describe('navigation per role (docs/05-design/layout-and-navigation.md)', () => 
       'Payroll',
       'HR settings',
       'Settings',
+      'Agent evaluation & cost',
     ]);
   });
 

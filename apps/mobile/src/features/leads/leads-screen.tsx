@@ -51,7 +51,7 @@ function LeadRow({ lead }: { lead: LeadDto }) {
   const owner = lead.assignedTo?.name ?? 'Unassigned';
   const products = lead.productsOfInterest.map((p) => PRODUCT_LABEL[p]).join(', ');
   // Time in the current stage, not time since the last contact.
-  const age = days != null ? (days === 0 ? 'Moved today' : `${days}d in stage`) : null;
+  const age = days != null ? (days === 0 ? 'Moved today' : `${days}d in status`) : null;
 
   const open = !CLOSED_LEAD_STATUSES.includes(lead.status);
   const due = open && lead.nextFollowUpAt ? followUpDue(lead.nextFollowUpAt) : null;
@@ -322,11 +322,11 @@ export function LeadsScreen() {
             <PressableScale
               onPress={() => setSheet('stage')}
               accessibilityRole="button"
-              accessibilityLabel={status ? `Stage filter: ${STATUS_LABEL[status]}` : 'Filter by stage'}
+              accessibilityLabel={status ? `Status filter: ${STATUS_LABEL[status]}` : 'Filter by status'}
               style={[styles.control, styles.stageControl, status && styles.controlActive]}
             >
               <Text numberOfLines={1} color={status ? crm.primaryDark : crm.heading} style={styles.controlText}>
-                {status ? STATUS_LABEL[status] : 'Stage'}
+                {status ? STATUS_LABEL[status] : 'Status'}
               </Text>
               <Feather name="chevron-down" size={16} color={status ? crm.primaryDark : crm.muted} />
             </PressableScale>
@@ -381,7 +381,7 @@ export function LeadsScreen() {
         }
       />
 
-      <BottomSheet visible={sheet === 'stage'} onClose={() => setSheet(null)} title="Stage">
+      <BottomSheet visible={sheet === 'stage'} onClose={() => setSheet(null)} title="Status">
         <SheetRow
           icon="layers"
           label="All stages"
@@ -431,7 +431,7 @@ export function LeadsScreen() {
                 </Text>
                 {status ? (
                   <Text color={crm.muted} style={styles.toggleHint}>
-                    Overridden while a stage filter is active
+                    Overridden while a status filter is active
                   </Text>
                 ) : null}
               </View>

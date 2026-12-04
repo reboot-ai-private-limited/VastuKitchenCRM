@@ -4,6 +4,8 @@ import { STAFF_ROLES, type StaffRole } from '@vastu/contracts';
 import Link from 'next/link';
 import { ErrorState } from '@/components/common/error-state';
 import { Skeleton } from '@/components/ui/skeleton';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { Panel, Pill } from '../ui/primitives';
 import { useDesignationList } from '@/lib/api/hr';
 import { useAuth } from '@/lib/auth';
 import { ROLE_LABEL } from '@/lib/hr';
@@ -31,31 +33,38 @@ export function RolesPanel() {
       ) : q.isError ? (
         <ErrorState error={q.error} onRetry={() => q.refetch()} />
       ) : (
-        <ul className="bg-card divide-y rounded-xl border">
-          {rows.map((r) => (
-            <li key={r.role} className="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-2.5">
-              <span className="w-44 font-medium">{ROLE_LABEL[r.role as StaffRole]}</span>
-              <span className="text-muted-foreground w-20 text-xs tabular-nums">
-                {r.people} {r.people === 1 ? 'person' : 'people'}
-              </span>
-              <span className="flex min-w-0 flex-1 flex-wrap gap-1">
-                {r.designations.length === 0 ? (
-                  <span className="text-muted-foreground text-xs">No designation uses it yet</span>
-                ) : (
-                  r.designations.map((d) => (
-                    <Link
-                      key={d}
-                      href="/hr/masters?section=designations"
-                      className="bg-muted text-muted-foreground hover:text-foreground rounded-full px-2 py-0.5 text-[11px]"
-                    >
-                      {d}
-                    </Link>
-                  ))
-                )}
-              </span>
-            </li>
-          ))}
-        </ul>
+        <Panel>
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Role</TableHead>
+                <TableHead className="text-right">People</TableHead>
+                <TableHead>Designations that use it</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {rows.map((r) => (
+                <TableRow key={r.role}>
+                  <TableCell className="font-medium">{ROLE_LABEL[r.role as StaffRole]}</TableCell>
+                  <TableCell className="tabular text-right">{r.people}</TableCell>
+                  <TableCell>
+                    {r.designations.length === 0 ? (
+                      <span className="text-muted-foreground">None yet</span>
+                    ) : (
+                      <span className="flex flex-wrap gap-1">
+                        {r.designations.map((d) => (
+                          <Link key={d} href="/hr/masters?section=designations">
+                            <Pill>{d}</Pill>
+                          </Link>
+                        ))}
+                      </span>
+                    )}
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </Panel>
       )}
       {user?.role === 'ADMIN' && (
         <p className="text-muted-foreground text-xs">

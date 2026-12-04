@@ -1,7 +1,7 @@
 'use client';
 
 import { saveWorkLocationBodySchema, WORK_LOCATION_TYPES, type WorkLocationDto } from '@vastu/contracts';
-import { Building2, Plus } from 'lucide-react';
+import { Plus } from 'lucide-react';
 import { useState } from 'react';
 import { toast } from 'sonner';
 import { ErrorState } from '@/components/common/error-state';
@@ -13,6 +13,8 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { Panel, Pill } from '../ui/primitives';
 import { Switch } from '@/components/ui/switch';
 import { ApiError } from '@/lib/api/client';
 import { useDevices, useLocations, useSaveLocation } from '@/lib/api/hr-biometric';
@@ -54,46 +56,64 @@ export function LocationsPanel({ canEdit }: { canEdit: boolean }) {
           No locations yet. Add the office and the factory to start.
         </p>
       ) : (
-        <ul className="bg-card divide-y rounded-xl border">
-          {q.data.map((l) => (
-            <li key={l.id} className="space-y-1.5 px-4 py-3">
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                <Building2 className="text-muted-foreground size-4" aria-hidden />
-                <p className={cn('flex-1 text-sm font-medium', !l.active && 'text-muted-foreground line-through')}>
-                  {l.name}
-                </p>
-                <Badge variant="secondary">{LOCATION_TYPE_LABEL[l.type]}</Badge>
-                {!l.active && <Badge variant="outline">Off</Badge>}
-                {canEdit && (
-                  <Button variant="ghost" size="sm" onClick={() => setEditing(l)}>
-                    Edit
-                  </Button>
-                )}
-              </div>
-              <p className="text-muted-foreground pl-7 text-xs">
-                {l.employeeCount} {l.employeeCount === 1 ? 'person' : 'people'} · {l.deviceCount}{' '}
-                {l.deviceCount === 1 ? 'machine' : 'machines'}
-                {l.address ? ` · ${l.address}` : ''}
-              </p>
-              {(devices.data ?? []).filter((d) => d.locationId === l.id).length > 0 && (
-                <ul className="space-y-0.5 pl-7 text-xs">
-                  {devices.data!.filter((d) => d.locationId === l.id).map((d) => (
-                    <li key={d.id} className="flex items-center gap-2">
-                      <span
-                        aria-hidden
-                        className={cn('size-1.5 rounded-full', d.status === 'ONLINE' ? 'bg-success' : d.status === 'STALE' ? 'bg-warning' : 'bg-muted-foreground')}
-                      />
-                      {d.name ?? d.serial}
-                      <span className="text-muted-foreground">
-                        {d.status === 'ONLINE' ? 'online' : d.status === 'STALE' ? 'no punches for over a day' : 'never reported'}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </li>
-          ))}
-        </ul>
+        <Panel>
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Location</TableHead>
+                <TableHead>Kind</TableHead>
+                <TableHead>State</TableHead>
+                <TableHead className="text-right">People</TableHead>
+                <TableHead>Biometric machines</TableHead>
+                <TableHead className="w-px">Action</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {q.data.map((l) => {
+                const here = (devices.data ?? []).filter((d) => d.locationId === l.id);
+                return (
+                  <TableRow key={l.id}>
+                    <TableCell className={cn('font-medium', !l.active && 'text-muted-foreground line-through')}>
+                      {l.name}
+                      {!l.active && <Badge variant="outline" className="ml-2">Off</Badge>}
+                      {l.address && <span className="text-muted-foreground block text-xs font-normal">{l.address}</span>}
+                    </TableCell>
+                    <TableCell><Pill>{LOCATION_TYPE_LABEL[l.type]}</Pill></TableCell>
+                    <TableCell>{l.state ?? '—'}</TableCell>
+                    <TableCell className="tabular text-right">{l.employeeCount}</TableCell>
+                    <TableCell>
+                      {here.length === 0 ? (
+                        <span className="text-muted-foreground">None</span>
+                      ) : (
+                        <ul className="space-y-0.5">
+                          {here.map((d) => (
+                            <li key={d.id} className="flex items-center gap-2">
+                              <span
+                                aria-hidden
+                                className={cn('size-1.5 rounded-full', d.status === 'ONLINE' ? 'bg-success' : d.status === 'STALE' ? 'bg-warning' : 'bg-muted-foreground')}
+                              />
+                              {d.name ?? d.serial}
+                              <span className="text-muted-foreground text-xs">
+                                {d.status === 'ONLINE' ? 'online' : d.status === 'STALE' ? 'no punches for over a day' : 'never reported'}
+                              </span>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </TableCell>
+                    <TableCell>
+                      {canEdit && (
+                        <Button variant="ghost" size="sm" onClick={() => setEditing(l)}>
+                          Edit
+                        </Button>
+                      )}
+                    </TableCell>
+                  </TableRow>
+                );
+              })}
+            </TableBody>
+          </Table>
+        </Panel>
       )}
       {editing && (
         <LocationDialog key={editing === 'new' ? 'new' : editing.id} location={editing === 'new' ? null : editing} onClose={() => setEditing(null)} />

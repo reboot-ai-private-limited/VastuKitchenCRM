@@ -19,6 +19,8 @@ import {
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Skeleton } from '@/components/ui/skeleton';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { Pill } from '../ui/primitives';
 import { Switch } from '@/components/ui/switch';
 import { ApiError } from '@/lib/api/client';
 import {
@@ -159,39 +161,25 @@ export function DesignationsPanel({ canEdit }: { canEdit: boolean }) {
             description="Add the first one above."
           />
         ) : (
-          <ul className="divide-y">
-            {list.map((d) => (
-              <li key={d.id} className="flex items-center gap-3 px-4 py-2.5">
-                <div className="min-w-0 flex-1">
-                  <span
-                    className={cn(
-                      'block truncate font-medium',
-                      !d.active && 'text-muted-foreground line-through',
-                    )}
-                  >
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Designation</TableHead>
+                <TableHead className="text-right">People</TableHead>
+                <TableHead>Works as</TableHead>
+                <TableHead>Own rules</TableHead>
+                <TableHead>Active</TableHead>
+                <TableHead className="w-px">Action</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {list.map((d) => (
+                <TableRow key={d.id}>
+                  <TableCell className={cn('font-medium', !d.active && 'text-muted-foreground line-through')}>
                     {d.name}
-                  </span>
-                  <div className="flex flex-wrap gap-1">
-                    {designationRuleChips(policies.data ?? [], d.name).map((c) => (
-                      <Link
-                        key={c.section}
-                        href={`/hr/masters?section=${c.section}`}
-                        className="bg-muted text-muted-foreground hover:text-foreground rounded-full px-2 py-0.5 text-[11px]"
-                      >
-                        Own {c.label}
-                      </Link>
-                    ))}
-                  </div>
-                </div>
-                {!d.active && (
-                  <span className="bg-neutral-soft text-neutral rounded-full px-2 py-0.5 text-xs">
-                    Inactive
-                  </span>
-                )}
-                <span className="text-muted-foreground w-16 text-right text-xs tabular-nums">
-                  {d.people} {d.people === 1 ? 'person' : 'people'}
-                </span>
-                <div className="w-40">
+                  </TableCell>
+                  <TableCell className="tabular text-right">{d.people}</TableCell>
+                  <TableCell className="w-44">
                   <Select
                     value={d.role ?? ''}
                     disabled={!canEdit || update.isPending || roles.length === 0}
@@ -225,7 +213,35 @@ export function DesignationsPanel({ canEdit }: { canEdit: boolean }) {
                       ))}
                     </SelectContent>
                   </Select>
-                </div>
+                  </TableCell>
+                  <TableCell>
+                    <span className="flex flex-wrap gap-1">
+                      {designationRuleChips(policies.data ?? [], d.name).map((c) => (
+                        <Link key={c.section} href={`/hr/masters?section=${c.section}`}>
+                          <Pill>Own {c.label}</Pill>
+                        </Link>
+                      ))}
+                    </span>
+                  </TableCell>
+                  <TableCell>
+                <Switch
+                  aria-label={`${d.name} is active`}
+                  checked={d.active}
+                  disabled={!canEdit || update.isPending}
+                  onCheckedChange={(on) => {
+                    if (!on) return setDeactivate(d);
+                    update.mutate(
+                      { id: d.id, active: true },
+                      {
+                        onSuccess: () => toast.success(`“${d.name}” is active again`),
+                        onError: (e) => toast.error(message(e)),
+                      },
+                    );
+                  }}
+                />
+                  </TableCell>
+                  <TableCell>
+                    <span className="flex items-center gap-1">
                 {canEdit && d.role && d.people > 0 && (
                   <ConfirmButton
                     title={`Give the ${d.people} ${d.people === 1 ? 'person' : 'people'} in “${d.name}” ${ROLE_LABEL[d.role]} access?`}
@@ -248,29 +264,17 @@ export function DesignationsPanel({ canEdit }: { canEdit: boolean }) {
                     </Button>
                   </ConfirmButton>
                 )}
-                {canEdit && (
-                  <Button variant="ghost" size="sm" onClick={() => setRename(d)}>
-                    Rename
-                  </Button>
-                )}
-                <Switch
-                  aria-label={`${d.name} is active`}
-                  checked={d.active}
-                  disabled={!canEdit || update.isPending}
-                  onCheckedChange={(on) => {
-                    if (!on) return setDeactivate(d);
-                    update.mutate(
-                      { id: d.id, active: true },
-                      {
-                        onSuccess: () => toast.success(`“${d.name}” is active again`),
-                        onError: (e) => toast.error(message(e)),
-                      },
-                    );
-                  }}
-                />
-              </li>
-            ))}
-          </ul>
+                      {canEdit && (
+                        <Button variant="ghost" size="sm" onClick={() => setRename(d)}>
+                          Rename
+                        </Button>
+                      )}
+                    </span>
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
         )}
       </div>
 

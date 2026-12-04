@@ -33,9 +33,7 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/component
 import {
   Select,
   SelectContent,
-  SelectGroup,
   SelectItem,
-  SelectLabel,
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
@@ -100,42 +98,42 @@ export function HrSettingsView() {
   const item = SETTINGS_ITEMS.find((i) => i.id === current)!;
   const policy = item.policy ? q.data?.find((p) => p.type === item.policy) : undefined;
 
+  const group = SETTINGS_GROUPS.find((g) => g.items.some((i) => i.id === current))!;
   return (
     <PageBody>
-      <PageHeader
-        title="HR Masters"
-        description="Each change starts on a date you choose; months already paid keep the rules they were paid under."
-        actions={
-          <Button variant="outline" size="sm" onClick={() => router.replace('/hr/masters', { scroll: false })}>
-            All masters
-          </Button>
-        }
-      />
-      <div className="grid items-start gap-5 md:grid-cols-[13rem_minmax(0,1fr)]">
-        <div className="md:hidden">
-          <Label htmlFor="settings-section" className="sr-only">
-            Setting
-          </Label>
-          <Select value={current} onValueChange={go}>
-            <SelectTrigger id="settings-section" className="w-full">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {SETTINGS_GROUPS.map((g) => (
-                <SelectGroup key={g.label}>
-                  <SelectLabel>{g.label}</SelectLabel>
-                  {g.items.map((i) => (
-                    <SelectItem key={i.id} value={i.id}>
-                      {i.label}
-                    </SelectItem>
-                  ))}
-                </SelectGroup>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-        <SettingsTree current={current} onPick={go} />
-
+      <div>
+        <p className="text-muted-foreground mb-3 text-xs">
+          <button type="button" className="text-primary" onClick={() => router.replace('/hr/masters', { scroll: false })}>
+            HR Masters
+          </button>{' '}
+          › {group.label}
+        </p>
+        <PageHeader
+          title={group.label}
+          description={`${group.description} Each change starts on a date you choose; months already paid keep the rules they were paid under.`}
+        />
+      </div>
+      {group.items.length > 1 && (
+        <nav aria-label={group.label} className="flex flex-wrap gap-1.5">
+          {group.items.map((i) => (
+            <button
+              key={i.id}
+              type="button"
+              onClick={() => go(i.id)}
+              aria-current={i.id === current ? 'page' : undefined}
+              className={cn(
+                'rounded-md border px-3 py-1.5 text-sm transition-colors',
+                i.id === current
+                  ? 'border-[#c6e3d8] bg-accent text-accent-foreground font-medium'
+                  : 'text-muted-foreground hover:bg-accent/50 bg-card',
+              )}
+            >
+              {i.label}
+            </button>
+          ))}
+        </nav>
+      )}
+      <div className="grid items-start gap-5">
         <div className="min-w-0">
           {current === 'salary' && <SalaryTemplates canEdit={canEdit} canReapply={canReapply} />}
           {current === 'holidays' && <HolidaysPanel canEdit={canEdit} />}
@@ -181,56 +179,6 @@ function MastersHub() {
         ))}
       </Panel>
     </PageBody>
-  );
-}
-
-/** Groups as a tree: bold headings that open and close, the sections hanging off a line below. */
-function SettingsTree({ current, onPick }: { current: string; onPick: (id: string) => void }) {
-  const owner = SETTINGS_GROUPS.find((g) => g.items.some((i) => i.id === current))?.label;
-  // The group holding the open section is always open; others stay as the person left them.
-  const [open, setOpen] = useState<Record<string, boolean>>(() => (owner ? { [owner]: true } : {}));
-  return (
-    <nav aria-label="HR settings" className="sticky top-4 hidden space-y-1 md:block">
-      {SETTINGS_GROUPS.map((g) => {
-        const isOpen = open[g.label] ?? g.label === owner;
-        return (
-          <Collapsible
-            key={g.label}
-            open={isOpen}
-            onOpenChange={(o) => setOpen((m) => ({ ...m, [g.label]: o }))}
-          >
-            <CollapsibleTrigger className="hover:bg-accent/50 group flex w-full items-center gap-1.5 rounded-md px-2 py-1.5 text-left text-sm font-semibold">
-              <ChevronRight
-                className="text-muted-foreground size-4 shrink-0 transition-transform group-data-[state=open]:rotate-90"
-                aria-hidden
-              />
-              {g.label}
-            </CollapsibleTrigger>
-            <CollapsibleContent>
-              <ul className="border-border mt-0.5 mb-1 ml-4 space-y-0.5 border-l pl-2">
-                {g.items.map((i) => (
-                  <li key={i.id}>
-                    <button
-                      type="button"
-                      onClick={() => onPick(i.id)}
-                      aria-current={i.id === current ? 'page' : undefined}
-                      className={cn(
-                        'w-full rounded-md px-2 py-1.5 text-left text-sm transition-colors',
-                        i.id === current
-                          ? 'bg-accent text-accent-foreground font-medium'
-                          : 'text-muted-foreground hover:bg-accent/50 hover:text-foreground',
-                      )}
-                    >
-                      {i.label}
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            </CollapsibleContent>
-          </Collapsible>
-        );
-      })}
-    </nav>
   );
 }
 

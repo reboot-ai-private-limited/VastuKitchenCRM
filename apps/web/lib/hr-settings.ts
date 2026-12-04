@@ -207,6 +207,7 @@ export function nextSlab(
 
 /** What HR settings is made of, grouped the way people think about it. */
 export type SettingsSectionId =
+  | 'departments'
   | 'salary'
   | 'statutory'
   | 'payCycle'
@@ -236,6 +237,7 @@ export const SETTINGS_GROUPS: Array<{
     label: 'Organisation',
     description: 'Designations, roles, work locations and employee codes.',
     items: [
+      { id: 'departments', label: 'Departments' },
       { id: 'designations', label: 'Designations' },
       { id: 'roles', label: 'Roles' },
       { id: 'locations', label: 'Work locations' },

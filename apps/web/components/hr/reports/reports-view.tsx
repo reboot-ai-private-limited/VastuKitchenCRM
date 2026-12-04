@@ -34,8 +34,8 @@ export function ReportsView() {
       build: () => {
         const rows = register.data!.rows;
         return toCsv([
-          ['Code', 'Name', 'Phone', 'Designation', 'Role', 'Type', 'Joined', 'Confirmed', 'State', 'Reports to', 'Status', 'Last working day'],
-          ...rows.map((r) => [r.employeeCode ?? '', r.name, r.phone ?? '', r.designation ?? '', r.role, r.employmentType, r.joiningDate ?? '', r.confirmedOn ?? '', r.workState ?? '', r.reportingManager ?? '', r.active ? r.status : 'INACTIVE', r.lastWorkingDay ?? '']),
+          ['Code', 'Name', 'Phone', 'Department', 'Designation', 'Role', 'Type', 'Joined', 'Confirmed', 'State', 'Reports to', 'Status', 'Last working day'],
+          ...rows.map((r) => [r.employeeCode ?? '', r.name, r.phone ?? '', r.department ?? '', r.designation ?? '', r.role, r.employmentType, r.joiningDate ?? '', r.confirmedOn ?? '', r.workState ?? '', r.reportingManager ?? '', r.active ? r.status : 'INACTIVE', r.lastWorkingDay ?? '']),
         ]);
       },
       file: 'employee-register.csv',

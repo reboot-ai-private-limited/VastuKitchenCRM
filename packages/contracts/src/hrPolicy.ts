@@ -303,6 +303,7 @@ export const employeeProfileSchema = z.object({
   experienceYears: z.number().min(0).max(60).nullable().default(null),
   /** Who they report to (a staff member). */
   reportingManagerId: z.string().nullable().default(null),
+  departmentId: z.string().nullable().default(null),
   /** Already a PF member at an earlier job? Decides whether the UAN is asked for. */
   pfMember: z.enum(['YES', 'NO']).nullable().default(null),
   status: z.enum(EMPLOYEE_STATUSES),

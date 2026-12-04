@@ -8,6 +8,7 @@ export const employeeRegisterSchema = z.object({
       employeeCode: z.string().nullable(),
       name: z.string(),
       phone: z.string().nullable(),
+      department: z.string().nullable(),
       designation: z.string().nullable(),
       role: z.string(),
       employmentType: z.string(),

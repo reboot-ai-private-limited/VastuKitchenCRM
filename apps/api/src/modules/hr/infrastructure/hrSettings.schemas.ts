@@ -66,6 +66,7 @@ export interface EmployeeProfileDoc {
   previousRole?: string | null;
   experienceYears?: number | null;
   reportingManagerId?: string | null;
+  departmentId?: string | null;
   pfMember?: 'YES' | 'NO' | null;
   status: (typeof EMPLOYEE_STATUSES)[number];
   resignedOn: string | null;
@@ -105,6 +106,7 @@ const employeeProfileSchema = new Schema<EmployeeProfileDoc>(
     previousRole: str,
     experienceYears: { type: Number, default: null },
     reportingManagerId: str,
+    departmentId: str,
     pfMember: str,
     status: { type: String, enum: EMPLOYEE_STATUSES, default: 'ACTIVE' },
     resignedOn: str,

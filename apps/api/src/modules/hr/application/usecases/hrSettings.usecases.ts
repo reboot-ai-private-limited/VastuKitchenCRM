@@ -328,6 +328,7 @@ const EMPTY_PROFILE = (userId: string): EmployeeProfile => ({
   previousRole: null,
   experienceYears: null,
   reportingManagerId: null,
+  departmentId: null,
   pfMember: null,
   status: 'ACTIVE',
   resignedOn: null,

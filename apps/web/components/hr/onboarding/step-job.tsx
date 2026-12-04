@@ -24,6 +24,7 @@ import {
 } from '@/components/ui/select';
 import { ApiError } from '@/lib/api/client';
 import { useDesignationList, useStaffOptions, useUpdateDesignation, useUpdateEmployee } from '@/lib/api/hr';
+import { useDepartments } from '@/lib/api/hr-departments';
 import {
   useEmployeeProfile,
   useNextEmployeeCode,
@@ -79,6 +80,8 @@ function JobForm({
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [banner, setBanner] = useState<string | null>(null);
   const staffList = useStaffOptions();
+  const departments = useDepartments();
+  const [departmentId, setDepartmentId] = useState((initial?.['departmentId'] as string | null) ?? '');
   const [managerId, setManagerId] = useState((initial?.['reportingManagerId'] as string | null) ?? '');
   const busy = update.isPending || saveProfile.isPending;
   const entry = (designations.data ?? []).find((d) => d.name === designation) ?? null;
@@ -123,6 +126,7 @@ function JobForm({
         workState: workState.trim() || null,
         employeeCode: code.trim() || null,
         reportingManagerId: managerId || null,
+        departmentId: departmentId || null,
       };
       await saveProfile.mutateAsync(body as UpdateEmployeeProfileBodyDto);
       toast.success('Saved');
@@ -310,6 +314,23 @@ function JobForm({
           hint="Professional tax follows it."
         >
           <StatePicker id="job-state" value={workState} onChange={setWorkState} clearable />
+        </Field>
+        <Field id="job-department" label="Department">
+          <Select value={departmentId || 'none'} onValueChange={(v) => setDepartmentId(v === 'none' ? '' : v)}>
+            <SelectTrigger id="job-department" className="w-full">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="none">Not set</SelectItem>
+              {(departments.data ?? [])
+                .filter((d) => d.active || d.id === departmentId)
+                .map((d) => (
+                  <SelectItem key={d.id} value={d.id}>
+                    {d.name}
+                  </SelectItem>
+                ))}
+            </SelectContent>
+          </Select>
         </Field>
         <Field id="job-manager" label="Reports to">
           <Select value={managerId || 'none'} onValueChange={(v) => setManagerId(v === 'none' ? '' : v)}>

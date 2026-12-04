@@ -8,7 +8,7 @@ import { LifecycleUseCases, SettlementCompletion } from './lifecycle.usecases.js
 const NoPolicies: HrPolicyRepositoryPort = { list: async () => [], listAll: async () => [], upsert: async () => {}, remove: async () => false };
 const base = (userId: string, over: Partial<EmployeeProfile> = {}): EmployeeProfile => ({
   userId, employeeCode: null, joiningDate: '2026-06-01', probationEndsOn: '2026-11-30', confirmedOn: null, contractEndsOn: null, workState: null, gender: null, dateOfBirth: null,
-  pan: null, uan: null, esiNumber: null, bankAccountName: null, bankAccountNumber: null, bankIfsc: null, alternateMobile: null, emergencyName: null, emergencyMobile: null, presentAddress: null, permanentAddress: null, qualification: null, previousEmployer: null, previousRole: null, experienceYears: null, reportingManagerId: null, pfMember: null, status: 'ACTIVE', resignedOn: null, lastWorkingDay: null, exitReason: null,
+  pan: null, uan: null, esiNumber: null, bankAccountName: null, bankAccountNumber: null, bankIfsc: null, alternateMobile: null, emergencyName: null, emergencyMobile: null, presentAddress: null, permanentAddress: null, qualification: null, previousEmployer: null, previousRole: null, experienceYears: null, reportingManagerId: null, departmentId: null, pfMember: null, status: 'ACTIVE', resignedOn: null, lastWorkingDay: null, exitReason: null,
   noticeWaived: false, updatedById: null, updatedAt: null, ...over,
 });
 

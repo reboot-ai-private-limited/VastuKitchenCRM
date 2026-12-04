@@ -95,6 +95,9 @@ import { DocumentTypeUseCases } from './application/usecases/documentTypes.useca
 import { EmployeeCodeUseCases } from './application/usecases/employeeCode.usecases.js';
 import { HrReportUseCases } from './application/usecases/reports.usecases.js';
 import { addHrReportRoutes } from './interface/hrReports.route.js';
+import { DepartmentUseCases } from './application/usecases/departments.usecases.js';
+import { MongoDepartmentRepository } from './infrastructure/department.schema.js';
+import { addHrDepartmentRoutes } from './interface/hrDepartments.route.js';
 import { addHrBiometricRoutes } from './interface/hrBiometric.route.js';
 import { PunchSyncUseCases } from './application/usecases/punchSync.usecases.js';
 import { BiometricUseCases, WorkLocationUseCases } from './application/usecases/biometric.usecases.js';
@@ -227,6 +230,7 @@ export function buildHrContainer(deps: HrDeps): HrContainer {
   );
   const loans = new LoanUseCases(loanRepo, payrollRepo, staff, people, audit, clock);
   const lifecycle = new LifecycleUseCases(profiles, lifecycleEvents, staff, policyReader, people, audit, clock, payroll);
+  const departmentRepo = new MongoDepartmentRepository();
   const locationRepo = new MongoWorkLocationRepository();
   const deviceRepo = new MongoBiometricDeviceRepository();
   const personBio = new MongoEmployeeBiometricRepository();
@@ -329,7 +333,8 @@ export function buildHrContainer(deps: HrDeps): HrContainer {
       addHrPayrollRoutes(router, payroll);
       addHrLifecycleRoutes(router, lifecycle, payroll);
       addHrLoanRoutes(router, loans);
-      addHrReportRoutes(router, new HrReportUseCases(staff, profiles));
+      addHrReportRoutes(router, new HrReportUseCases(staff, profiles, departmentRepo));
+      addHrDepartmentRoutes(router, new DepartmentUseCases(departmentRepo, profiles, audit, clock));
       addHrBiometricRoutes(
         router,
         new WorkLocationUseCases(locationRepo, deviceRepo, personBio, audit, clock),

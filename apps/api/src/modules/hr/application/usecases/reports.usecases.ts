@@ -1,15 +1,17 @@
 import type { EmployeeRegisterDto } from '@vastu/contracts';
-import type { EmployeeProfileRepositoryPort, StaffDirectoryPort } from '../../domain/ports.js';
+import type { DepartmentRepositoryPort, EmployeeProfileRepositoryPort, StaffDirectoryPort } from '../../domain/ports.js';
 
 /** Read-only reports that join staff with their HR records. */
 export class HrReportUseCases {
   constructor(
     private readonly staff: StaffDirectoryPort,
     private readonly profiles: EmployeeProfileRepositoryPort,
+    private readonly departments?: DepartmentRepositoryPort,
   ) {}
 
   async employeeRegister(): Promise<EmployeeRegisterDto> {
-    const [people, profiles] = await Promise.all([this.staff.all(), this.profiles.all()]);
+    const [people, profiles, depts] = await Promise.all([this.staff.all(), this.profiles.all(), this.departments?.list() ?? Promise.resolve([])]);
+    const deptName = new Map(depts.map((d) => [d.id, d.name]));
     const byId = new Map(profiles.map((p) => [p.userId, p]));
     const name = new Map(people.map((s) => [s.id, s.name]));
     const rows = people
@@ -20,6 +22,7 @@ export class HrReportUseCases {
           employeeCode: p?.employeeCode ?? null,
           name: s.name,
           phone: s.phone ?? null,
+          department: p?.departmentId ? (deptName.get(p.departmentId) ?? null) : null,
           designation: s.designation,
           role: s.role,
           employmentType: s.employmentType,

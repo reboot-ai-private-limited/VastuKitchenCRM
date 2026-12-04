@@ -256,6 +256,7 @@ export interface EmployeeProfile {
   previousRole: string | null;
   experienceYears: number | null;
   reportingManagerId: string | null;
+  departmentId: string | null;
   pfMember: 'YES' | 'NO' | null;
   status: 'ACTIVE' | 'NOTICE' | 'EXITED';
   resignedOn: string | null;
@@ -743,4 +744,20 @@ export interface PunchSyncLog {
 export interface PunchSyncLogRepositoryPort {
   latest(): Promise<PunchSyncLog | null>;
   save(l: PunchSyncLog): Promise<void>;
+}
+
+// ---- departments ----
+
+export interface Department {
+  id: string;
+  name: string;
+  head: string | null;
+  active: boolean;
+}
+
+export interface DepartmentRepositoryPort {
+  list(): Promise<Department[]>;
+  find(id: string): Promise<Department | null>;
+  create(d: Omit<Department, 'id'>): Promise<Department>;
+  update(id: string, patch: Partial<Omit<Department, 'id'>>): Promise<Department | null>;
 }

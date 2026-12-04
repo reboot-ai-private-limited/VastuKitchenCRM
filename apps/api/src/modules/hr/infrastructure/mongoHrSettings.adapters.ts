@@ -103,6 +103,7 @@ const toProfile = (d: EmployeeProfileDoc): EmployeeProfile => ({
   previousRole: d.previousRole ?? null,
   experienceYears: d.experienceYears ?? null,
   reportingManagerId: d.reportingManagerId ?? null,
+  departmentId: d.departmentId ?? null,
   pfMember: d.pfMember ?? null,
   status: d.status,
   resignedOn: d.resignedOn ?? null,

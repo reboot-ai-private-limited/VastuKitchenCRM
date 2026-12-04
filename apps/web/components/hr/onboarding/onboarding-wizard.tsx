@@ -1,6 +1,6 @@
 'use client';
 
-import { ArrowLeft, Trash2 } from 'lucide-react';
+import { Trash2 } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useState } from 'react';
@@ -59,13 +59,14 @@ export function OnboardingWizard() {
   const broken = draftId && (user.isError || draft.isError);
 
   return (
-    <PageBody className="mx-auto w-full max-w-3xl">
+    <PageBody>
       <div>
-        <Button asChild variant="ghost" size="sm" className="-ml-2">
-          <Link href="/hr/employees">
-            <ArrowLeft /> Employees
-          </Link>
-        </Button>
+        <p className="text-muted-foreground mb-3 text-xs">
+          <Link href="/hr/employees" className="text-primary">
+            Employees
+          </Link>{' '}
+          › Onboarding
+        </p>
         <PageHeader
           title={user.data ? `Onboarding ${user.data.name}` : 'Add an employee'}
           description="Step by step. Each step is saved, so you can stop and come back; they go live only at the end."
@@ -122,8 +123,8 @@ export function OnboardingWizard() {
         }
       />
 
-      <div className="bg-card rounded-xl border p-4">
-        <h2 className="mb-3 text-base font-semibold">
+      <div className="bg-card rounded-[10px] border p-5">
+        <h2 className="mb-4 text-base font-semibold">
           {idx + 1}. {ONBOARDING_STEPS[idx]!.label}
         </h2>
         {loading ? (
@@ -134,7 +135,7 @@ export function OnboardingWizard() {
             onRetry={() => void Promise.all([user.refetch(), draft.refetch()])}
           />
         ) : current === 'person' ? (
-          <StepPerson user={user.data ?? null} onSaved={(id) => go('documents', id)} />
+          <StepPerson user={user.data ?? null} onSaved={(id) => go('job', id)} />
         ) : !draftId || !user.data || !draft.data ? null : current === 'documents' ? (
           <StepDocuments userId={draftId} {...nav} />
         ) : current === 'job' ? (

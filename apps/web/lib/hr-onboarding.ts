@@ -2,12 +2,12 @@ import type { OnboardingDraftDto } from '@vastu/contracts';
 
 /** The six steps of onboarding, in order. */
 export const ONBOARDING_STEPS = [
-  { id: 'person', label: 'Person' },
+  { id: 'person', label: 'Personal & address' },
+  { id: 'job', label: 'Employment' },
+  { id: 'rules', label: 'Time & leave' },
   { id: 'documents', label: 'Documents' },
-  { id: 'job', label: 'Job' },
-  { id: 'rules', label: 'Time and leave' },
-  { id: 'pay', label: 'Pay' },
-  { id: 'finish', label: 'Login and review' },
+  { id: 'pay', label: 'Salary & bank' },
+  { id: 'finish', label: 'Review & activate' },
 ] as const;
 export type OnboardingStepId = (typeof ONBOARDING_STEPS)[number]['id'];
 

@@ -1,6 +1,7 @@
 import type { PublicProposalDto } from '@vastu/contracts';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
+import { PublicBrochure } from '@/components/proposals/public-brochure';
 import { PublicFilesProposal } from '@/components/proposals/public-files';
 import { TemplateDocument } from '@/components/proposals/render/template-document';
 import { playfair } from '@/lib/fonts';
@@ -43,7 +44,9 @@ export default async function PublicProposalPage({
       className={`${playfair.variable} bg-secondary/60 min-h-dvh px-3 py-6 sm:px-6 sm:py-10 print:bg-white print:p-0`}
     >
       <div className="mx-auto max-w-[794px] space-y-4">
-        {p.kind === 'FILES' || p.files.length > 0 ? (
+        {p.kind === 'BROCHURE' && p.files.length > 0 ? (
+          <PublicBrochure p={p} />
+        ) : p.kind === 'FILES' || p.files.length > 0 ? (
           <PublicFilesProposal
             p={p}
             pdfUrl={`/api/public/proposals/${encodeURIComponent(token)}/quotation.pdf`}

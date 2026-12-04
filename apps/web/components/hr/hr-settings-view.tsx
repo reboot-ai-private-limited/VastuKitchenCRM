@@ -187,10 +187,9 @@ function MastersHub() {
         description="Set up your company once, before onboarding employees. Changes start on a date you choose."
       />
       <Panel>
-        {SETTINGS_GROUPS.map((g, n) => (
+        {SETTINGS_GROUPS.map((g) => (
           <ListRow
             key={g.slug}
-            lead={String(n + 1)}
             title={g.label}
             sub={`${g.description} ${g.items.map((i) => i.label).join(' · ')}`}
             onClick={() => router.push(g.layout === 'rows' ? `/hr/masters?group=${g.slug}` : `/hr/masters?section=${g.items[0]!.id}`)}
@@ -204,7 +203,6 @@ function MastersHub() {
 /** A category that is a list of screens: id, title, one line, a chevron. */
 function GroupPage({ group }: { group: SettingsGroup }) {
   const router = useRouter();
-  const n = SETTINGS_GROUPS.indexOf(group) + 1;
   return (
     <PageBody>
       <div>
@@ -217,10 +215,9 @@ function GroupPage({ group }: { group: SettingsGroup }) {
         <PageHeader title={group.label} description={group.description} />
       </div>
       <Panel>
-        {group.items.map((i, k) => (
+        {group.items.map((i) => (
           <ListRow
             key={i.id}
-            lead={`${n}.${k + 1}`}
             title={i.label}
             sub={i.description}
             onClick={() => router.push(`/hr/masters?section=${i.id}`)}

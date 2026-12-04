@@ -19,11 +19,11 @@ import { NoteBox, Panel } from '../ui/primitives';
 import { ReportGrid } from './report-grid';
 
 export const REPORTS = [
-  { slug: 'employee-register', id: '2.1', title: 'Employee register', text: 'Employee master, joining and exit details.' },
-  { slug: 'attendance-overtime', id: '2.2', title: 'Attendance & overtime report', text: 'Monthly attendance and approved overtime.' },
-  { slug: 'salary-register', id: '2.3', title: 'Salary register & bank sheet', text: 'Review employee-wise payments and department cost.' },
-  { slug: 'statutory', id: '2.4', title: 'Statutory reports', text: 'PF / ECR, ESIC, PT, LWF and TDS summaries.' },
-  { slug: 'leave-history', id: '2.5', title: 'Leave & HR history', text: 'Leave balances, joining, confirmation and exit dates.' },
+  { slug: 'employee-register', title: 'Employee register', text: 'Employee master, joining and exit details.' },
+  { slug: 'attendance-overtime', title: 'Attendance & overtime report', text: 'Monthly attendance and approved overtime.' },
+  { slug: 'salary-register', title: 'Salary register & bank sheet', text: 'Review employee-wise payments and department cost.' },
+  { slug: 'statutory', title: 'Statutory reports', text: 'PF / ECR, ESIC, PT, LWF and TDS summaries.' },
+  { slug: 'leave-history', title: 'Leave & HR history', text: 'Leave balances, joining, confirmation and exit dates.' },
 ] as const;
 
 const rupees = (v: unknown) => (typeof v === 'number' ? formatINR(v) : '');

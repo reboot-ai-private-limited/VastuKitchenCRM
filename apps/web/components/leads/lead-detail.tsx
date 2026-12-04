@@ -74,6 +74,10 @@ import { EstimatorsCard, EstimatorsDialog } from './estimators-card';
 import { AssignDialog, StatusDialog } from './lead-dialogs';
 import { RecordVisitDialog } from './record-visit-dialog';
 
+/** Underline tabs: roomy, one line, the active one marked with the brand colour. */
+const tabCls =
+  'h-10 flex-none rounded-none px-3.5 text-sm after:absolute after:inset-x-0 after:-bottom-px after:h-0.5 after:bg-transparent data-active:text-primary data-active:after:bg-primary';
+
 export function LeadDetail({ id }: { id: string }) {
   const { user } = useAuth();
   const can = leadPermissions(user?.role, user?.isLead);
@@ -251,13 +255,34 @@ export function LeadDetail({ id }: { id: string }) {
 
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_280px]">
         <Tabs value={tab} onValueChange={setTab} className="min-w-0">
-          <TabsList>
-            <TabsTrigger value="timeline">Timeline</TabsTrigger>
-            {proposals && <TabsTrigger value="proposals">Proposals</TabsTrigger>}
-            {seesLogs && <TabsTrigger value="calls">Calls</TabsTrigger>}
-            {can.viewVisits && <TabsTrigger value="visits">Visits</TabsTrigger>}
-            <TabsTrigger value="design">Design</TabsTrigger>
-            <TabsTrigger value="details">Details</TabsTrigger>
+          <TabsList
+            variant="line"
+            className="h-auto w-full justify-start gap-1 overflow-x-auto border-b pb-0"
+          >
+            <TabsTrigger value="timeline" className={tabCls}>
+              Timeline
+            </TabsTrigger>
+            {proposals && (
+              <TabsTrigger value="proposals" className={tabCls}>
+                Proposals
+              </TabsTrigger>
+            )}
+            {seesLogs && (
+              <TabsTrigger value="calls" className={tabCls}>
+                Calls
+              </TabsTrigger>
+            )}
+            {can.viewVisits && (
+              <TabsTrigger value="visits" className={tabCls}>
+                Visits
+              </TabsTrigger>
+            )}
+            <TabsTrigger value="design" className={tabCls}>
+              Design
+            </TabsTrigger>
+            <TabsTrigger value="details" className={tabCls}>
+              Details
+            </TabsTrigger>
           </TabsList>
           <TabsContent value="timeline">
             <Panel>

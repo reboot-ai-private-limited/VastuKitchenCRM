@@ -7,11 +7,11 @@ const t = (name: string, format: 'IMAGE' | 'DOCUMENT' | 'VIDEO' | null) => ({
 });
 
 describe('template kinds', () => {
-  it('brochures are brochure_* with an image header', () => {
+  it('brochures are brochure_* templates, with or without an image header', () => {
     expect(isBrochureTemplate(t('brochure_wardrobe', 'IMAGE'))).toBe(true);
+    expect(isBrochureTemplate(t('brochure_wardrobe', null))).toBe(true);
     expect(isBrochureTemplate(t('order_shipped', 'IMAGE'))).toBe(false);
-    expect(isBrochureTemplate(t('brochure_x', 'VIDEO'))).toBe(false);
-    expect(isBrochureTemplate(t('brochure_x', null))).toBe(false);
+    expect(isBrochureTemplate(t('verification_code', null))).toBe(false);
   });
   it('quotation templates are proposal_* with a document header', () => {
     expect(isQuotationTemplate(t('proposal_quotation', 'DOCUMENT'))).toBe(true);

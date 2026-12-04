@@ -11,7 +11,7 @@ export function ReportsView() {
       <PageHeader title="Reports" description="Select a report and export after filtering." />
       <Panel>
         {REPORTS.map((r) => (
-          <ListRow key={r.slug} lead={r.id} title={r.title} sub={r.text} href={`/hr/reports/${r.slug}`} />
+          <ListRow key={r.slug} title={r.title} sub={r.text} href={`/hr/reports/${r.slug}`} />
         ))}
       </Panel>
     </PageBody>

@@ -68,11 +68,11 @@ export function HrOverview() {
         </ul>
       </section>
       <Panel>
-        <ListRow lead="4" title="Employees" sub={`${staff.data?.total ?? '—'} active staff.`} href="/hr/employees" />
-        <ListRow lead="5.2" title="Attendance corrections" sub="Handle missing punches and manual site attendance." href="/hr/attendance?tab=corrections" />
-        <ListRow lead="6.1" title="Leave approvals" sub="Review requests before payroll." href="/hr/leave" />
-        <ListRow lead="7" title="Overtime" sub="Review extra hours detected from attendance." href="/hr/overtime" />
-        <ListRow lead="8" title="Payroll" sub="Run, review and pay monthly salaries." href="/hr/payroll" />
+        <ListRow title="Employees" sub={`${staff.data?.total ?? '—'} active staff.`} href="/hr/employees" />
+        <ListRow title="Attendance corrections" sub="Handle missing punches and manual site attendance." href="/hr/attendance?tab=corrections" />
+        <ListRow title="Leave approvals" sub="Review requests before payroll." href="/hr/leave" />
+        <ListRow title="Overtime" sub="Review extra hours detected from attendance." href="/hr/overtime" />
+        <ListRow title="Payroll" sub="Run, review and pay monthly salaries." href="/hr/payroll" />
       </Panel>
       <NoteBox>Dashboard only; the sales and operations overview is separate.</NoteBox>
       {(alerts.data?.length ?? 0) > 0 && (

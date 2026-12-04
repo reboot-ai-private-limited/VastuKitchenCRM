@@ -14,20 +14,16 @@ export function ListRow({
   sub,
   href,
   onClick,
-  lead,
 }: {
   title: string;
   sub?: string;
   href?: string;
   onClick?: () => void;
-  /** A short green id, e.g. `1.1`. */
-  lead?: string;
 }) {
   const cls =
     'hover:bg-accent/60 flex w-full items-center gap-3 border-b px-5 py-4 text-left transition-colors last:border-0';
   const body = (
     <>
-      {lead && <span className="text-primary min-w-8 text-[11px] font-semibold">{lead}</span>}
       <span className="min-w-0 flex-1">
         <span className="block text-[15px] font-semibold">{title}</span>
         {sub && <span className="text-muted-foreground mt-0.5 block text-[13px]">{sub}</span>}

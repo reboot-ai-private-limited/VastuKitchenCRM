@@ -297,8 +297,8 @@ export function AttendanceBoard({ date }: { date: string }) {
         />
       )}
       <Panel>
-        <ListRow lead="5.2" title="Attendance corrections" sub="Handle missing punches and manual site attendance." href="/hr/attendance?tab=corrections" />
-        <ListRow lead="5.3" title="Device logs" sub="Check last sync, imported punches and unmapped employees." href="/hr/attendance/device-logs" />
+        <ListRow title="Attendance corrections" sub="Handle missing punches and manual site attendance." href="/hr/attendance?tab=corrections" />
+        <ListRow title="Device logs" sub="Check last sync, imported punches and unmapped employees." href="/hr/attendance/device-logs" />
       </Panel>
     </PageBody>
   );

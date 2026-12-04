@@ -50,7 +50,7 @@ export function StepPay({ user, next, back }: StepProps & { user: UserDto }) {
 function BuilderRow() {
   return (
     <Panel>
-      <ListRow lead="1.5.1.1" title="Salary structure builder" sub="CTC-to-breakup templates; statutory calculation is separate." href="/hr/masters?section=salary" />
+      <ListRow title="Salary structure builder" sub="CTC-to-breakup templates; statutory calculation is separate." href="/hr/masters?section=salary" />
     </Panel>
   );
 }

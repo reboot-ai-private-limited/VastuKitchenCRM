@@ -70,8 +70,8 @@ export function LettersView() {
         />
       )}
       <Panel>
-        {canEdit && <ListRow lead="10.1" title="Generate HR letter" sub="Select a template, employee and effective date." href="/hr/documents/new" />}
-        {canTemplates && <ListRow lead="1.7.1" title="Letter templates" sub="Maintain approved reusable HR letter formats." href="/hr/masters?section=letterTemplates" />}
+        {canEdit && <ListRow title="Generate HR letter" sub="Select a template, employee and effective date." href="/hr/documents/new" />}
+        {canTemplates && <ListRow title="Letter templates" sub="Maintain approved reusable HR letter formats." href="/hr/masters?section=letterTemplates" />}
       </Panel>
     </PageBody>
   );

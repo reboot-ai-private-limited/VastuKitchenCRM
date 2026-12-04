@@ -9,7 +9,7 @@ import {
   type SendProposalWhatsappResponseDto,
   type WhatsappTemplateDto,
 } from '@vastu/contracts';
-import { Check, ImagePlus, Search, Send, X } from 'lucide-react';
+import { BookOpen, Check, ChevronDown, FileText, ImagePlus, Send, X } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
@@ -21,11 +21,13 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
+import { Textarea } from '@/components/ui/textarea';
 import { Label } from '@/components/ui/label';
 import { PhoneInput } from '@/components/ui/phone-input';
 import { api, ApiError } from '@/lib/api/client';
 import { signProposalFileUpload, useCreateProposal } from '@/lib/api/proposals';
 import { useWhatsappTemplates } from '@/lib/api/whatsapp';
+import { fileKindOf } from '@/components/proposals/files-proposal';
 import { uploadFileToTicket } from '@/lib/upload-file';
 import { isBrochureTemplate, renderTemplatePreview, slotLabel } from '@/lib/whatsapp-template';
 import { useQueryClient } from '@tanstack/react-query';
@@ -41,7 +43,8 @@ const newRequestId = () =>
 interface Photo {
   key: string;
   file: File;
-  preview: string;
+  /** Object URL for images; null for a PDF. */
+  preview: string | null;
 }
 
 /**
@@ -63,11 +66,10 @@ export function SendBrochureDialog({
   const qc = useQueryClient();
   const firstName = lead.name.split(/\s+/)[0] ?? lead.name;
 
-  const [query, setQuery] = useState('');
   const [templateId, setTemplateId] = useState<string | null>(null);
   const [values, setValues] = useState<Record<string, string>>({});
   const [photos, setPhotos] = useState<Photo[]>([]);
-  const [coverFromPhoto, setCoverFromPhoto] = useState(true);
+  const [message, setMessage] = useState('');
   const [phone, setPhone] = useState(lead.phone);
   const [busy, setBusy] = useState(false);
   const [stage, setStage] = useState('');
@@ -76,13 +78,10 @@ export function SendBrochureDialog({
   const requestId = useRef(newRequestId());
   const picker = useRef<HTMLInputElement>(null);
 
-  // A brochure template has a picture in its header; the rest are ordinary messages.
+  // Brochure templates are the ones named brochure_…; every other template is an ordinary message.
   const brochures = useMemo(
-    () =>
-      (templates.data ?? [])
-        .filter(isBrochureTemplate)
-        .filter((t) => `${t.name} ${t.bodyText ?? ''}`.toLowerCase().includes(query.toLowerCase())),
-    [templates.data, query],
+    () => (templates.data ?? []).filter(isBrochureTemplate),
+    [templates.data],
   );
   const template: WhatsappTemplateDto | null =
     (templates.data ?? []).find((t) => t.id === templateId) ?? null;
@@ -90,12 +89,20 @@ export function SendBrochureDialog({
   const fillable = (template?.variables ?? []).filter((v) => !v.id.startsWith('button.'));
   const buttonSlots = (template?.variables ?? []).filter((v) => v.id.startsWith('button.'));
   const effective = (id: string) => (values[id] ?? (id === 'body.1' ? firstName : '')).trim();
+  // {{1}} is the customer's first name; only other slots are asked for.
+  const extra = fillable.filter((v) => v.id !== 'body.1');
   const missing = fillable.filter((v) => !effective(v.id));
   const parsedPhone = phoneSchema.safeParse(phone);
-  const needsCover = !!template?.headerMedia && !template.headerMedia.hasStoredFile;
-  const coverOk = !needsCover || (coverFromPhoto && photos.length > 0);
+  // Only a template with an image header has a cover; the first photo fills it.
+  const hasCover = template?.headerMedia?.format === 'IMAGE';
+  const firstImage = photos.find((p) => p.preview);
   const canSend =
-    !!template && missing.length === 0 && parsedPhone.success && coverOk && !busy && !sentTo;
+    !!template &&
+    missing.length === 0 &&
+    photos.length > 0 &&
+    parsedPhone.success &&
+    !busy &&
+    !sentTo;
 
   function pick(t: WhatsappTemplateDto) {
     setTemplateId(t.id);
@@ -106,13 +113,21 @@ export function SendBrochureDialog({
 
   function addPhotos(list: FileList | null) {
     const room = MAX_PHOTOS - photos.length;
-    const chosen = [...(list ?? [])].filter((f) => f.type.startsWith('image/'));
-    const tooBig = chosen.filter((f) => f.size > MAX_BYTES);
-    if (tooBig.length > 0) toast.error('Photos must be 10 MB or smaller.');
+    const chosen = [...(list ?? [])].filter((f) => {
+      const k = fileKindOf(f);
+      return k === 'IMAGE' || k === 'PDF';
+    });
+    if (chosen.length < (list?.length ?? 0))
+      toast.error('Only JPG, PNG and PDF files can be added.');
+    if (chosen.some((f) => f.size > MAX_BYTES)) toast.error('Files must be 10 MB or smaller.');
     const ok = chosen.filter((f) => f.size <= MAX_BYTES).slice(0, room);
     setPhotos((p) => [
       ...p,
-      ...ok.map((file) => ({ key: newRequestId(), file, preview: URL.createObjectURL(file) })),
+      ...ok.map((file) => ({
+        key: newRequestId(),
+        file,
+        preview: fileKindOf(file) === 'IMAGE' ? URL.createObjectURL(file) : null,
+      })),
     ]);
   }
 
@@ -121,11 +136,11 @@ export function SendBrochureDialog({
   }
 
   function reset() {
-    photos.forEach((p) => URL.revokeObjectURL(p.preview));
+    photos.forEach((p) => p.preview && URL.revokeObjectURL(p.preview));
     setPhotos([]);
     setTemplateId(null);
     setValues({});
-    setQuery('');
+    setMessage('');
     setError(null);
     setSentTo(null);
     setStage('');
@@ -152,13 +167,15 @@ export function SendBrochureDialog({
         items: [],
         discount: 0,
         gstPercent: 0,
+        ...(message.trim() ? { notes: message.trim() } : {}),
       });
       let n = 0;
       for (const photo of photos) {
         n += 1;
-        setStage(`Uploading photo ${n} of ${photos.length}…`);
+        setStage(`Uploading file ${n} of ${photos.length}…`);
         const ticket = await signProposalFileUpload(proposal.id);
         const up = await uploadFileToTicket(ticket, photo.file, () => {});
+        const kind = fileKindOf(photo.file);
         const ext = photo.file.name.includes('.')
           ? photo.file.name.split('.').pop()!.toLowerCase()
           : undefined;
@@ -170,11 +187,11 @@ export function SendBrochureDialog({
                 .replace(/\.[^.]+$/, '')
                 .replace(/[_-]+/g, ' ')
                 .slice(0, 120) || 'Photo',
-            kind: 'IMAGE',
+            kind,
             publicId: up.publicId,
             bytes: up.bytes,
             ...(ext && ext.length <= 20 ? { format: ext } : {}),
-            resourceType: up.resourceType ?? 'image',
+            resourceType: up.resourceType ?? (kind === 'IMAGE' ? 'image' : 'raw'),
           },
         });
       }
@@ -182,7 +199,7 @@ export function SendBrochureDialog({
       const variables: Record<string, string> = {};
       for (const v of fillable) variables[v.id] = effective(v.id);
       for (const v of buttonSlots) variables[v.id] = '';
-      const cover = coverFromPhoto ? proposal.files[0]?.url : undefined;
+      const cover = hasCover ? proposal.files.find((f) => f.kind === 'IMAGE')?.url : undefined;
       const body: SendProposalWhatsappBodyDto = {
         phone: parsedPhone.data,
         requestId: requestId.current,
@@ -225,13 +242,10 @@ export function SendBrochureDialog({
 
   return (
     <Dialog open={open} onOpenChange={close}>
-      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-4xl">
+      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-xl">
         <DialogHeader>
-          <DialogTitle>Send brochure on WhatsApp</DialogTitle>
-          <DialogDescription>
-            Choose a WhatsApp-approved brochure and send it to {lead.name}. Add your own photos to
-            show a gallery.
-          </DialogDescription>
+          <DialogTitle>Send brochure</DialogTitle>
+          <DialogDescription>To {lead.name} on WhatsApp</DialogDescription>
         </DialogHeader>
 
         {sentTo ? (
@@ -244,156 +258,185 @@ export function SendBrochureDialog({
             <Button onClick={() => close(false)}>Done</Button>
           </div>
         ) : (
-          <div className="grid gap-5 md:grid-cols-[minmax(0,1fr)_280px]">
-            <div className="min-w-0 space-y-4">
-              <div className="space-y-2">
-                <div className="flex items-center justify-between gap-2">
-                  <Label>Brochure templates</Label>
-                  <div className="relative w-48">
-                    <Search
-                      className="text-muted-foreground absolute top-2.5 left-2 size-4"
-                      aria-hidden
-                    />
-                    <Input
-                      className="pl-8"
-                      placeholder="Search…"
-                      value={query}
-                      onChange={(e) => setQuery(e.target.value)}
-                    />
-                  </div>
+          <div className="space-y-6">
+            <section className="space-y-2.5">
+              <StepTitle n={1}>Choose a brochure</StepTitle>
+              {templates.isLoading ? (
+                <p className="text-muted-foreground text-sm">Loading…</p>
+              ) : templates.error ? (
+                <p role="alert" className="text-destructive text-sm">
+                  Brochures could not be loaded. Check the WhatsApp connection.
+                </p>
+              ) : brochures.length === 0 ? (
+                <div className="text-muted-foreground flex flex-col items-center gap-2 rounded-xl border border-dashed px-4 py-8 text-center text-sm">
+                  <BookOpen className="size-6" aria-hidden />
+                  <p className="text-foreground font-medium">No brochure templates yet</p>
+                  <p className="max-w-xs text-xs">
+                    In WA AGENT, create and get approved a template whose name starts with{' '}
+                    <code className="bg-secondary rounded px-1">brochure_</code>.
+                  </p>
                 </div>
-                {templates.isLoading ? (
-                  <p className="text-muted-foreground text-sm">Loading templates…</p>
-                ) : templates.error ? (
-                  <p role="alert" className="text-destructive text-sm">
-                    Templates could not be loaded. Check the WhatsApp connection.
-                  </p>
-                ) : brochures.length === 0 ? (
-                  <p className="text-muted-foreground text-sm">
-                    No approved brochure templates yet. In WA AGENT, create a template named{' '}
-                    <code>brochure_…</code> with an image header and get it approved.
-                  </p>
-                ) : (
-                  <ul className="grid gap-2 sm:grid-cols-2">
-                    {brochures.map((t) => (
+              ) : (
+                <ul className="grid gap-2 sm:grid-cols-2">
+                  {brochures.map((t) => {
+                    const on = t.id === templateId;
+                    return (
                       <li key={t.id}>
                         <button
                           type="button"
                           onClick={() => pick(t)}
-                          aria-pressed={t.id === templateId}
-                          className={`w-full rounded-lg border p-3 text-left text-sm transition ${
-                            t.id === templateId
-                              ? 'border-primary bg-primary-soft'
-                              : 'hover:bg-secondary'
+                          aria-pressed={on}
+                          className={`flex w-full items-center gap-3 rounded-xl border px-3.5 py-3 text-left transition ${
+                            on ? 'border-primary bg-primary-soft' : 'hover:bg-secondary'
                           }`}
                         >
-                          <span className="block font-medium">{t.name.replace(/[_-]+/g, ' ')}</span>
-                          <span className="text-muted-foreground mt-1 line-clamp-3 block text-xs">
-                            {t.bodyText ?? 'Approved WhatsApp template'}
+                          <span className="min-w-0 flex-1 text-sm font-medium capitalize">
+                            {t.name.replace(/^brochure[_-]?/, '').replace(/[_-]+/g, ' ') || t.name}
+                          </span>
+                          <span
+                            className={`grid size-5 shrink-0 place-items-center rounded-full border ${
+                              on ? 'bg-primary border-primary text-primary-foreground' : ''
+                            }`}
+                          >
+                            {on && <Check className="size-3" aria-hidden />}
                           </span>
                         </button>
                       </li>
-                    ))}
-                  </ul>
-                )}
-              </div>
-
-              {template && (
-                <>
-                  <div className="grid gap-3 sm:grid-cols-2">
-                    {fillable.map((v) => (
-                      <div key={v.id} className="space-y-1">
-                        <Label htmlFor={`bro-${v.id}`}>{slotLabel(v.id, template.name)}</Label>
-                        <Input
-                          id={`bro-${v.id}`}
-                          value={values[v.id] ?? (v.id === 'body.1' ? firstName : '')}
-                          onChange={(e) => setValues((s) => ({ ...s, [v.id]: e.target.value }))}
-                        />
-                      </div>
-                    ))}
-                  </div>
-
-                  <div className="space-y-2">
-                    <div className="flex items-center justify-between">
-                      <Label>
-                        Photos {photos.length}/{MAX_PHOTOS}
-                      </Label>
-                      <span className="text-muted-foreground text-xs">
-                        JPG or PNG, up to 10 MB each. Optional
-                        {needsCover ? ' — a cover photo is required for this template' : ''}.
-                      </span>
+                    );
+                  })}
+                </ul>
+              )}
+              {extra.length > 0 && (
+                <div className="grid gap-3 pt-1 sm:grid-cols-2">
+                  {extra.map((v) => (
+                    <div key={v.id} className="space-y-1">
+                      <Label htmlFor={`bro-${v.id}`}>{slotLabel(v.id, template!.name)}</Label>
+                      <Input
+                        id={`bro-${v.id}`}
+                        value={values[v.id] ?? ''}
+                        onChange={(e) => setValues((x) => ({ ...x, [v.id]: e.target.value }))}
+                      />
                     </div>
-                    <div className="grid grid-cols-4 gap-2 sm:grid-cols-5">
-                      {photos.map((p, i) => (
-                        <div
-                          key={p.key}
-                          className="relative aspect-square overflow-hidden rounded-md border"
-                        >
-                          {/* eslint-disable-next-line @next/next/no-img-element */}
-                          <img src={p.preview} alt="" className="size-full object-cover" />
-                          {i === 0 && coverFromPhoto && (
-                            <span className="bg-primary text-primary-foreground absolute bottom-0 left-0 rounded-tr px-1 text-[10px]">
-                              Cover
-                            </span>
-                          )}
-                          <button
-                            type="button"
-                            aria-label="Remove photo"
-                            onClick={() => removePhoto(p.key)}
-                            className="absolute top-1 right-1 rounded-full bg-black/60 p-0.5 text-white"
-                          >
-                            <X className="size-3" />
-                          </button>
-                        </div>
-                      ))}
-                      {photos.length < MAX_PHOTOS && (
-                        <button
-                          type="button"
-                          onClick={() => picker.current?.click()}
-                          className="text-muted-foreground hover:bg-secondary flex aspect-square flex-col items-center justify-center rounded-md border border-dashed text-xs"
-                        >
-                          <ImagePlus className="size-5" aria-hidden />
-                          Add photos
-                        </button>
+                  ))}
+                </div>
+              )}
+            </section>
+
+            <section className="space-y-2.5">
+              <StepTitle n={2}>Add photos or a PDF</StepTitle>
+              <button
+                type="button"
+                onClick={() => picker.current?.click()}
+                onDragOver={(e) => e.preventDefault()}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  addPhotos(e.dataTransfer.files);
+                }}
+                disabled={photos.length >= MAX_PHOTOS}
+                className="text-muted-foreground hover:bg-secondary flex w-full flex-col items-center gap-1 rounded-xl border border-dashed px-4 py-6 text-sm"
+              >
+                <ImagePlus className="size-5" aria-hidden />
+                <span className="text-foreground font-medium">Drop files or browse</span>
+                <span className="text-xs">JPG, PNG or PDF · up to 10 MB each</span>
+              </button>
+              <input
+                ref={picker}
+                type="file"
+                accept="image/jpeg,image/png,application/pdf"
+                multiple
+                hidden
+                onChange={(e) => {
+                  addPhotos(e.target.files);
+                  e.target.value = '';
+                }}
+              />
+              {photos.length > 0 && (
+                <ul className="flex flex-wrap gap-2">
+                  {photos.map((p) => (
+                    <li
+                      key={p.key}
+                      className="relative size-16 overflow-hidden rounded-lg border"
+                      title={p.file.name}
+                    >
+                      {p.preview ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img src={p.preview} alt="" className="size-full object-cover" />
+                      ) : (
+                        <span className="text-muted-foreground flex size-full flex-col items-center justify-center gap-0.5 text-[10px]">
+                          <FileText className="size-5" aria-hidden />
+                          PDF
+                        </span>
                       )}
-                    </div>
-                    <input
-                      ref={picker}
-                      type="file"
-                      accept="image/jpeg,image/png"
-                      multiple
-                      hidden
-                      onChange={(e) => {
-                        addPhotos(e.target.files);
-                        e.target.value = '';
-                      }}
+                      {p === firstImage && hasCover && (
+                        <span className="bg-primary text-primary-foreground absolute bottom-0 left-0 rounded-tr px-1 text-[10px]">
+                          Cover
+                        </span>
+                      )}
+                      <button
+                        type="button"
+                        aria-label={`Remove ${p.file.name}`}
+                        onClick={() => removePhoto(p.key)}
+                        className="absolute top-0.5 right-0.5 rounded-full bg-black/60 p-0.5 text-white"
+                      >
+                        <X className="size-3" />
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <Textarea
+                rows={2}
+                maxLength={500}
+                placeholder="Add a short message for the page (optional)"
+                value={message}
+                onChange={(e) => setMessage(e.target.value)}
+              />
+            </section>
+
+            <section className="space-y-2.5">
+              <StepTitle n={3}>Send to</StepTitle>
+              <PhoneInput id="bro-phone" value={phone} onChange={setPhone} />
+              {template && (
+                <details className="group text-sm">
+                  <summary className="text-muted-foreground hover:text-foreground flex cursor-pointer list-none items-center gap-1 text-xs">
+                    <ChevronDown
+                      className="size-3.5 transition group-open:rotate-180"
+                      aria-hidden
                     />
-                    {photos.length > 0 && (
-                      <label className="flex items-center gap-2 text-sm">
-                        <input
-                          type="checkbox"
-                          checked={coverFromPhoto}
-                          onChange={(e) => setCoverFromPhoto(e.target.checked)}
+                    Preview the message
+                  </summary>
+                  <div className="mt-2 rounded-2xl bg-[#e5ddd5] p-3">
+                    <div className="space-y-2 rounded-lg bg-[#d9fdd3] p-2 shadow-sm">
+                      {hasCover && firstImage?.preview && (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img
+                          src={firstImage.preview}
+                          alt=""
+                          className="aspect-video w-full rounded object-cover"
                         />
-                        Use the first photo as the message’s cover image
-                      </label>
-                    )}
+                      )}
+                      <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{preview}</p>
+                    </div>
                   </div>
-
-                  <div className="space-y-1">
-                    <Label htmlFor="bro-phone">Send to</Label>
-                    <PhoneInput id="bro-phone" value={phone} onChange={setPhone} />
-                  </div>
-                </>
+                </details>
               )}
+            </section>
 
-              {error && (
-                <p role="alert" className="text-destructive text-sm break-words">
-                  {error}
-                </p>
-              )}
+            {error && (
+              <p role="alert" className="text-destructive text-sm break-words">
+                {error}
+              </p>
+            )}
 
-              <div className="flex justify-end gap-2">
+            <div className="flex items-center justify-between gap-3">
+              <p className="text-muted-foreground text-xs">
+                {!template
+                  ? 'Choose a brochure.'
+                  : photos.length === 0
+                    ? 'Add at least one photo or PDF.'
+                    : ''}
+              </p>
+              <div className="flex gap-2">
                 <Button variant="outline" onClick={() => close(false)} disabled={busy}>
                   Cancel
                 </Button>
@@ -402,40 +445,20 @@ export function SendBrochureDialog({
                 </Button>
               </div>
             </div>
-
-            <aside className="space-y-2" aria-label="WhatsApp preview">
-              <p className="text-muted-foreground text-xs">How it looks for the customer</p>
-              <div className="rounded-2xl bg-[#e5ddd5] p-3">
-                <div className="space-y-2 rounded-lg bg-[#d9fdd3] p-2 text-sm shadow-sm">
-                  {template ? (
-                    <>
-                      {photos[0] && coverFromPhoto && (
-                        // eslint-disable-next-line @next/next/no-img-element
-                        <img
-                          src={photos[0].preview}
-                          alt=""
-                          className="aspect-video w-full rounded object-cover"
-                        />
-                      )}
-                      <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{preview}</p>
-                      <p className="bg-white/70 rounded py-1.5 text-center text-xs font-medium text-[#027eb5]">
-                        View brochure
-                      </p>
-                    </>
-                  ) : (
-                    <p className="text-muted-foreground text-xs">Pick a template to preview it.</p>
-                  )}
-                </div>
-              </div>
-              {photos.length > 1 && (
-                <p className="text-muted-foreground text-xs">
-                  The button opens a gallery with all {photos.length} photos.
-                </p>
-              )}
-            </aside>
           </div>
         )}
       </DialogContent>
     </Dialog>
+  );
+}
+
+function StepTitle({ n, children }: { n: number; children: React.ReactNode }) {
+  return (
+    <h3 className="flex items-center gap-2 text-sm font-semibold">
+      <span className="bg-primary/10 text-primary grid size-5 place-items-center rounded-full text-[11px]">
+        {n}
+      </span>
+      {children}
+    </h3>
   );
 }

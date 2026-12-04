@@ -232,10 +232,10 @@ function RunList({ canEdit }: { canEdit: boolean }) {
       )}
       {focus && (
         <HrPanel>
-          <ListRow lead="8.1" title="Prepare payroll" sub="Check attendance, leave and overtime." href={stepHref('prepare')} />
-          <ListRow lead="8.2" title="Monthly adjustments" sub="Add approved variable earnings or deductions." href={stepHref('adjust')} />
-          <ListRow lead="8.3" title="Salary register & review" sub="Inspect employee-level breakup before approval." href={stepHref('review')} />
-          <ListRow lead="8.4" title="Approval & payment" sub="Finalize payroll, record payment and publish payslips." href={stepHref('pay')} />
+          <ListRow title="Prepare payroll" sub="Check attendance, leave and overtime." href={stepHref('prepare')} />
+          <ListRow title="Monthly adjustments" sub="Add approved variable earnings or deductions." href={stepHref('adjust')} />
+          <ListRow title="Salary register & review" sub="Inspect employee-level breakup before approval." href={stepHref('review')} />
+          <ListRow title="Approval & payment" sub="Finalize payroll, record payment and publish payslips." href={stepHref('pay')} />
         </HrPanel>
       )}
       <section className="space-y-2">

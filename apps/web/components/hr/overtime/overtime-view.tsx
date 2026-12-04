@@ -68,8 +68,8 @@ export function OvertimeView() {
         />
       )}
       <Panel>
-        <ListRow lead="7.1" title="Overtime approval" sub="Confirm recorded hours and applicable rate in the payroll draft." href="/hr/payroll" />
-        <ListRow lead="1.3.4" title="Overtime policies" sub="Define eligibility and approval rules." href="/hr/masters?section=overtime" />
+        <ListRow title="Overtime approval" sub="Confirm recorded hours and applicable rate in the payroll draft." href="/hr/payroll" />
+        <ListRow title="Overtime policies" sub="Define eligibility and approval rules." href="/hr/masters?section=overtime" />
       </Panel>
     </PageBody>
   );

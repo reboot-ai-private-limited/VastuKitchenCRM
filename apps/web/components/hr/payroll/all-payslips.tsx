@@ -57,7 +57,7 @@ export function AllPayslips() {
         empty="No payslips yet. They appear once a month's payroll is finalized."
       />
       <Panel>
-        <ListRow lead="9.1" title="Payslip preview" sub="Open any row to see the payslip, ready to print or save as PDF." href={rows[0] ? `/hr/payslips/${String(rows[0]['_id'])}` : undefined} />
+        <ListRow title="Payslip preview" sub="Open any row to see the payslip, ready to print or save as PDF." href={rows[0] ? `/hr/payslips/${String(rows[0]['_id'])}` : undefined} />
       </Panel>
     </PageBody>
   );

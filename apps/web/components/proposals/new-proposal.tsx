@@ -1,7 +1,7 @@
 'use client';
 
 import type { LeadDto, ProposalDto } from '@vastu/contracts';
-import { ArrowLeft, FileText, Hammer, Receipt, Upload, X } from 'lucide-react';
+import { ArrowLeft, FileText, Hammer, Upload, X } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useRef, useState } from 'react';
@@ -12,8 +12,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { api, ApiError } from '@/lib/api/client';
 import { signProposalFileUpload, useCreateProposal } from '@/lib/api/proposals';
-import { formatDate, formatINR } from '@/lib/format';
-import { PRODUCT_OF_INTEREST_LABEL } from '@/lib/leads';
+import { formatINR } from '@/lib/format';
 import { parseRupees } from '@/lib/hr';
 import { uploadFileToTicket } from '@/lib/upload-file';
 import { fileKindOf } from './files-proposal';
@@ -28,12 +27,6 @@ import {
 const message = (e: unknown) =>
   e instanceof ApiError ? e.message : 'Something went wrong. Please try again.';
 
-/** "Modular Kitchen Quotation", from what the customer asked about. */
-export function autoTitle(lead: Pick<LeadDto, 'productsOfInterest'>): string {
-  const first = lead.productsOfInterest[0];
-  return first ? `${PRODUCT_OF_INTEREST_LABEL[first]} Quotation` : 'Quotation';
-}
-
 const niceName = (file: File) =>
   file.name
     .replace(/\.[^.]+$/, '')
@@ -47,9 +40,9 @@ const validUntil = () => new Date(Date.now() + VALID_DAYS * 86_400_000).toISOStr
 type Mode = 'upload' | 'build';
 
 /**
- * New proposal, in one place: a fixed-width centred card with a mode switch, the form on the left
- * and a live quotation on the right, so switching modes moves nothing sideways. The title is made
- * for you from the lead's product of interest.
+ * New proposal, in one place: a fixed-width centred card with a full-width Quotation builder /
+ * Upload switch, so changing modes moves nothing sideways. No title to type: it is just
+ * "Quotation", and the number identifies it.
  */
 export function NewProposal({ lead }: { lead: LeadDto }) {
   const router = useRouter();
@@ -61,7 +54,6 @@ export function NewProposal({ lead }: { lead: LeadDto }) {
   const [stage, setStage] = useState('');
   const [error, setError] = useState<string | null>(null);
   const picker = useRef<HTMLInputElement>(null);
-  const title = autoTitle(lead);
   const totals = quoteTotals(quote);
   const parsedAmount = amount.trim() ? parseRupees(amount) : null;
   const uploadTotal = parsedAmount?.ok ? parsedAmount.value : null;
@@ -112,7 +104,7 @@ export function NewProposal({ lead }: { lead: LeadDto }) {
       const p = await create.mutateAsync({
         leadId: lead.id,
         kind: 'FILES',
-        title,
+        title: 'Quotation',
         validUntil: new Date(validUntil()),
         ...body,
       });
@@ -136,7 +128,7 @@ export function NewProposal({ lead }: { lead: LeadDto }) {
   const total = mode === 'build' ? totals.total : uploadTotal;
 
   return (
-    <PageBody className="mx-auto w-full max-w-5xl">
+    <PageBody className="mx-auto w-full max-w-3xl">
       <Link
         href={`/leads/${lead.id}`}
         className="text-muted-foreground hover:text-foreground inline-flex items-center gap-1 text-xs"
@@ -151,7 +143,7 @@ export function NewProposal({ lead }: { lead: LeadDto }) {
             Send {lead.name} a quotation: upload one you already have, or build it here.
           </p>
           <div
-            className="bg-secondary mt-4 grid max-w-md grid-cols-2 gap-1 rounded-xl p-1"
+            className="bg-secondary mt-4 grid w-full grid-cols-2 gap-1 rounded-xl p-1"
             role="radiogroup"
             aria-label="How to create the proposal"
           >
@@ -184,7 +176,7 @@ export function NewProposal({ lead }: { lead: LeadDto }) {
           </div>
         </div>
 
-        <div className="grid lg:grid-cols-[minmax(0,1fr)_340px]">
+        <div>
           <div className="min-w-0 space-y-5 p-5 sm:p-6">
             {mode === 'build' ? (
               <QuotationEditor value={quote} onChange={setQuote} disabled={busy} />
@@ -262,109 +254,6 @@ export function NewProposal({ lead }: { lead: LeadDto }) {
               </>
             )}
           </div>
-
-          <aside
-            className="bg-secondary/50 border-t p-5 lg:border-t-0 lg:border-l"
-            aria-label="Quotation preview"
-          >
-            <p className="text-muted-foreground mb-3 flex items-center gap-1.5 text-xs font-medium">
-              <Receipt className="size-3.5" aria-hidden /> Live preview
-            </p>
-            <div className="bg-card space-y-3 rounded-lg border p-4 text-xs shadow-sm lg:sticky lg:top-20">
-              <div className="flex items-start justify-between border-b pb-2">
-                <div>
-                  <p className="text-primary text-sm font-semibold">Vastu Kitchen</p>
-                  <p className="text-muted-foreground">Modular Kitchen & Furniture</p>
-                </div>
-                <div className="text-right">
-                  <p className="font-semibold">QUOTATION</p>
-                  <p className="text-muted-foreground">{formatDate(new Date())}</p>
-                </div>
-              </div>
-              <div className="grid grid-cols-2 gap-2">
-                <div>
-                  <p className="text-primary text-[10px] uppercase">Prepared for</p>
-                  <p className="font-medium">{lead.name}</p>
-                  {lead.city && <p className="text-muted-foreground">{lead.city}</p>}
-                </div>
-                <div>
-                  <p className="text-primary text-[10px] uppercase">Project</p>
-                  <p className="font-medium">{title}</p>
-                  <p className="text-muted-foreground">Valid {VALID_DAYS} days</p>
-                </div>
-              </div>
-              {mode === 'build' ? (
-                <>
-                  <ul className="divide-y">
-                    {quote.rows
-                      .filter((r) => r.title.trim())
-                      .map((r) => (
-                        <li key={r.key} className="flex justify-between gap-2 py-1.5">
-                          <span className="min-w-0 truncate">
-                            {r.title}
-                            <span className="text-muted-foreground">
-                              {' '}
-                              · {r.quantity || 0} {r.unit}
-                            </span>
-                          </span>
-                          <span className="tabular shrink-0">
-                            {formatINR(
-                              Math.round(
-                                (Number(r.quantity.replace(/,/g, '')) || 0) *
-                                  Math.round(Number(r.rate.replace(/,/g, '')) || 0),
-                              ),
-                            )}
-                          </span>
-                        </li>
-                      ))}
-                    {quote.rows.every((r) => !r.title.trim()) && (
-                      <li className="text-muted-foreground py-3 text-center">
-                        Items you add appear here.
-                      </li>
-                    )}
-                  </ul>
-                  <div className="space-y-1 border-t pt-2">
-                    <div className="flex justify-between">
-                      <span className="text-muted-foreground">Subtotal</span>
-                      <span className="tabular">{formatINR(totals.subtotal)}</span>
-                    </div>
-                    {totals.subtotal - totals.taxable > 0 && (
-                      <div className="flex justify-between">
-                        <span className="text-muted-foreground">Discount</span>
-                        <span className="tabular">
-                          − {formatINR(totals.subtotal - totals.taxable)}
-                        </span>
-                      </div>
-                    )}
-                    {quote.gst > 0 && (
-                      <div className="flex justify-between">
-                        <span className="text-muted-foreground">GST ({quote.gst}%)</span>
-                        <span className="tabular">{formatINR(totals.taxAmount)}</span>
-                      </div>
-                    )}
-                    <div className="text-primary flex justify-between pt-1 text-sm font-semibold">
-                      <span>Total</span>
-                      <span className="tabular">{formatINR(totals.total)}</span>
-                    </div>
-                  </div>
-                </>
-              ) : (
-                <div className="space-y-2 border-t pt-2">
-                  <div className="flex justify-between text-sm font-semibold">
-                    <span>Quoted amount</span>
-                    <span className="tabular text-primary">
-                      {uploadTotal !== null ? formatINR(uploadTotal) : '—'}
-                    </span>
-                  </div>
-                  <p className="text-muted-foreground">
-                    {files.length === 0
-                      ? 'Your uploaded quotation and files are shared as they are.'
-                      : `${files.length} file${files.length === 1 ? '' : 's'} will be shared.`}
-                  </p>
-                </div>
-              )}
-            </div>
-          </aside>
         </div>
 
         <div className="bg-card flex flex-wrap items-center justify-between gap-3 border-t px-5 py-3.5 sm:px-6">

@@ -9,15 +9,36 @@ import {
   type LeadSource,
   type LeadStatus,
 } from '@vastu/contracts';
-import { Archive, Clock, Columns3, FileUp, Plus, Rows3, Search, Users } from 'lucide-react';
+import {
+  Archive,
+  Clock,
+  Columns3,
+  ExternalLink,
+  FileText,
+  FileUp,
+  MoreHorizontal,
+  Plus,
+  RefreshCw,
+  Rows3,
+  Search,
+  UserPlus,
+  Users,
+} from 'lucide-react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { EmptyState } from '@/components/common/empty-state';
 import { ErrorState } from '@/components/common/error-state';
 import { PageBody, PageHeader } from '@/components/common/page-header';
 import { StatusBadge } from '@/components/common/status-badge';
 import { Button } from '@/components/ui/button';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
 import {
   Select,
@@ -348,7 +369,6 @@ function LeadRow({
   const router = useRouter();
   const href = `/leads/${lead.id}`;
   const actions = leadRowActions(can, lead.status);
-  const label = { status: 'Change status', assign: 'Assign', proposal: 'Send proposal' } as const;
   // The whole row opens the lead; the name stays a real link (keyboard, middle-click) and the
   // action links stop the click so they do not also navigate.
   return (
@@ -403,32 +423,57 @@ function LeadRow({
         {relativeAge(lead.createdAt)}
       </TableCell>
       <TableCell onClick={(e) => e.stopPropagation()}>
-        <div className="flex items-center justify-end gap-2 text-sm whitespace-nowrap">
-          {actions.map((a, i) => (
-            <Fragment key={a}>
-              {i > 0 && (
-                <span aria-hidden className="text-muted-foreground/50">
-                  |
-                </span>
-              )}
-              {a === 'proposal' ? (
-                <Link
-                  href={`/proposals/new?leadId=${lead.id}`}
-                  className="text-primary hover:underline focus-visible:underline focus-visible:outline-none"
-                >
-                  {label[a]}
+        <div className="flex items-center justify-end gap-1 whitespace-nowrap">
+          {actions.includes('proposal') && (
+            <>
+              <Link
+                href={`${href}?brochure=1`}
+                className="text-primary hover:bg-primary/10 rounded-md px-2 py-1 text-sm font-medium"
+              >
+                Send brochure
+              </Link>
+              <Link
+                href={`/proposals/new?leadId=${lead.id}`}
+                className="text-primary hover:bg-primary/10 hidden rounded-md px-2 py-1 text-sm font-medium xl:inline"
+              >
+                Create proposal
+              </Link>
+            </>
+          )}
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="ghost" size="icon" aria-label={`Actions for ${lead.name}`}>
+                <MoreHorizontal />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-48">
+              <DropdownMenuItem asChild>
+                <Link href={href}>
+                  <ExternalLink /> Open lead
                 </Link>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => onAction(a)}
-                  className="text-primary cursor-pointer hover:underline focus-visible:underline focus-visible:outline-none"
-                >
-                  {label[a]}
-                </button>
+              </DropdownMenuItem>
+              {actions.includes('status') && (
+                <DropdownMenuItem onSelect={() => onAction('status')}>
+                  <RefreshCw /> Change status
+                </DropdownMenuItem>
               )}
-            </Fragment>
-          ))}
+              {actions.includes('assign') && (
+                <DropdownMenuItem onSelect={() => onAction('assign')}>
+                  <UserPlus /> Assign
+                </DropdownMenuItem>
+              )}
+              {actions.includes('proposal') && (
+                <>
+                  <DropdownMenuSeparator className="xl:hidden" />
+                  <DropdownMenuItem asChild className="xl:hidden">
+                    <Link href={`/proposals/new?leadId=${lead.id}`}>
+                      <FileText /> Create proposal
+                    </Link>
+                  </DropdownMenuItem>
+                </>
+              )}
+            </DropdownMenuContent>
+          </DropdownMenu>
         </div>
       </TableCell>
     </TableRow>

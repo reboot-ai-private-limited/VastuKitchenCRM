@@ -93,8 +93,9 @@ export function slotLabel(id: string, templateName?: string): string {
 export const BROCHURE_TEMPLATE_PREFIX = 'brochure_';
 export const PROPOSAL_TEMPLATE_PREFIX = 'proposal_';
 
-export const isBrochureTemplate = (t: Pick<WhatsappTemplateDto, 'name' | 'headerMedia'>): boolean =>
-  t.headerMedia?.format === 'IMAGE' && t.name.startsWith(BROCHURE_TEMPLATE_PREFIX);
+/** By name only: a brochure may have an image header (a cover) or none. */
+export const isBrochureTemplate = (t: Pick<WhatsappTemplateDto, 'name'>): boolean =>
+  t.name.startsWith(BROCHURE_TEMPLATE_PREFIX);
 
 export const isQuotationTemplate = (
   t: Pick<WhatsappTemplateDto, 'name' | 'headerMedia'>,

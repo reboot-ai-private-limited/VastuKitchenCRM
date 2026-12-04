@@ -228,73 +228,107 @@ export type SettingsSectionId =
   | 'devices';
 
 /** A section is a policy (its id is the policy type) or one of the panels. */
-export const SETTINGS_GROUPS: Array<{
+export interface SettingsItem {
+  id: SettingsSectionId;
+  label: string;
+  /** One line shown on the category's list of screens. */
+  description: string;
+  policy?: HrPolicyType;
+}
+export interface SettingsGroup {
+  /** In the address: `?group=time`. */
+  slug: string;
   label: string;
   description: string;
-  items: Array<{ id: SettingsSectionId; label: string; policy?: HrPolicyType }>;
-}> = [
+  /** `rows`: the category is a list of screens (id, title, description, ›); `tabs`: it opens on its first tab. */
+  layout: 'rows' | 'tabs';
+  /** A grey note under the list of screens. */
+  note?: string;
+  items: SettingsItem[];
+}
+
+export const SETTINGS_GROUPS: SettingsGroup[] = [
   {
+    slug: 'organisation',
     label: 'Organisation',
     description: 'Departments, designations, roles, work locations and employee codes.',
+    layout: 'tabs',
     items: [
-      { id: 'departments', label: 'Departments' },
-      { id: 'designations', label: 'Designations' },
-      { id: 'roles', label: 'Roles' },
-      { id: 'locations', label: 'Work locations' },
-      { id: 'employeeCode', label: 'Employee code' },
+      { id: 'departments', label: 'Departments', description: 'The groups people belong to, each with a head.' },
+      { id: 'designations', label: 'Designations', description: 'Map a job title to its default role and rules.' },
+      { id: 'roles', label: 'Roles', description: 'What each kind of employee can open in the app.' },
+      { id: 'locations', label: 'Work locations', description: 'Office, factory and site, and the machines at each.' },
+      { id: 'employeeCode', label: 'Employee code', description: 'The format of new employee codes.' },
     ],
   },
   {
+    slug: 'employment',
     label: 'Employment policies',
     description: 'Probation and notice for new joiners.',
-    items: [{ id: 'probation', label: 'Probation and notice', policy: 'probation' }],
+    layout: 'tabs',
+    items: [{ id: 'probation', label: 'Probation and notice', description: 'Probation length and notice periods.', policy: 'probation' }],
   },
   {
+    slug: 'time',
     label: 'Time & attendance',
     description: 'Attendance rules, weekly offs, holidays, overtime and biometric machines.',
+    layout: 'rows',
     items: [
-      { id: 'attendance', label: 'Attendance rules', policy: 'attendance' },
-      { id: 'weeklyOff', label: 'Weekly days off', policy: 'weeklyOff' },
-      { id: 'holidays', label: 'Holidays' },
-      { id: 'overtime', label: 'Overtime', policy: 'overtime' },
-      { id: 'devices', label: 'Biometric machines' },
+      { id: 'attendance', label: 'Attendance rules', description: 'Set work hours and late / half-day rules.', policy: 'attendance' },
+      { id: 'weeklyOff', label: 'Weekly days off', description: 'Create reusable weekly-off patterns.', policy: 'weeklyOff' },
+      { id: 'holidays', label: 'Holidays', description: 'Maintain the company holiday calendar.' },
+      { id: 'overtime', label: 'Overtime', description: 'Define eligibility and rates.', policy: 'overtime' },
+      { id: 'devices', label: 'Biometric machines', description: 'Connect the device API and map employees.' },
     ],
   },
   {
+    slug: 'leave',
     label: 'Leave',
     description: 'Leave types, entitlement by designation and the leave year.',
+    layout: 'tabs',
     items: [
-      { id: 'leaveTypes', label: 'Leave types' },
-      { id: 'leaveEntitlement', label: 'Leave by designation', policy: 'leaveEntitlement' },
-      { id: 'leaveYear', label: 'Leave year', policy: 'leaveYear' },
+      { id: 'leaveTypes', label: 'Leave types', description: 'Casual, sick, earned and unpaid leave.' },
+      { id: 'leaveEntitlement', label: 'Leave by designation', description: 'Days a year for each designation.', policy: 'leaveEntitlement' },
+      { id: 'leaveYear', label: 'Leave year', description: 'When the leave year starts.', policy: 'leaveYear' },
     ],
   },
   {
+    slug: 'payroll',
     label: 'Salary & payroll',
     description: 'Salary structures, components and the pay cycle.',
+    layout: 'rows',
     items: [
-      { id: 'salary', label: 'Salary structure' },
-      { id: 'payCycle', label: 'Pay cycle', policy: 'payCycle' },
+      { id: 'salary', label: 'Salary structure', description: 'Choose a ready-made structure and adjust components.' },
+      { id: 'payCycle', label: 'Pay cycle', description: 'Payroll month, proration and payment date.', policy: 'payCycle' },
     ],
   },
   {
+    slug: 'statutory',
     label: 'Statutory compliance',
     description: 'EPF, ESI, professional tax and income tax (TDS).',
+    layout: 'rows',
+    note: 'Enter verified, effective-dated values approved by your CA or compliance team. Salaries already set keep their figures until their CTC is re-applied.',
     items: [
-      { id: 'statutory', label: 'EPF, ESI and PT', policy: 'statutory.in' },
-      { id: 'incomeTax', label: 'Income tax (TDS)', policy: 'incomeTax' },
+      { id: 'statutory', label: 'EPF, ESI and PT', description: 'Registration, eligibility, contribution rates and state slabs.', policy: 'statutory.in' },
+      { id: 'incomeTax', label: 'Income tax (TDS)', description: 'Maintain financial-year-specific salary TDS settings.', policy: 'incomeTax' },
     ],
   },
   {
+    slug: 'documents',
     label: 'Document templates',
     description: 'The documents asked for when someone joins.',
-    items: [{ id: 'documentTypes', label: 'Documents' }],
+    layout: 'tabs',
+    items: [{ id: 'documentTypes', label: 'Documents', description: 'Which documents are asked for, and which are required.' }],
   },
 ];
 
 export const SETTINGS_ITEMS = SETTINGS_GROUPS.flatMap((g) => g.items);
 
 /** The section named in the address, or null (the Masters overview lists the groups). */
+/** The category named in the address (`?group=`), or null. */
+export const masterGroup = (slug: string | null | undefined): SettingsGroup | null =>
+  SETTINGS_GROUPS.find((g) => g.slug === slug) ?? null;
+
 export const masterSection = (id: string | null | undefined): SettingsSectionId | null =>
   SETTINGS_ITEMS.find((i) => i.id === id)?.id ?? null;
 

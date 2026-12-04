@@ -25,7 +25,7 @@ import { ConfirmButton } from '@/components/common/confirm-button';
 import { ErrorState } from '@/components/common/error-state';
 import { PageBody, PageHeader } from '@/components/common/page-header';
 import { Badge } from '@/components/ui/badge';
-import { ListRow, Panel } from './ui/primitives';
+import { ListRow, NoteBox, Panel } from './ui/primitives';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -56,6 +56,8 @@ import {
   describePolicy,
   policyFacts,
   SETTINGS_GROUPS,
+  masterGroup,
+  type SettingsGroup,
   SETTINGS_ITEMS,
   masterSection,
   nextSlab,
@@ -92,10 +94,11 @@ export function HrSettingsView() {
   const router = useRouter();
   const search = useSearchParams();
   const current = masterSection(search.get('section'));
+  const listed = masterGroup(search.get('group'));
   const canEdit = user?.role === 'ADMIN' || perms.data?.hrSettings.level === 'EDIT';
   const canReapply = user?.role === 'ADMIN' || perms.data?.salary.level === 'EDIT';
   const go = (id: string) => router.replace(`/hr/masters?section=${id}`, { scroll: false });
-  if (!current) return <MastersHub />;
+  if (!current) return listed?.layout === 'rows' ? <GroupPage group={listed} /> : <MastersHub />;
   const item = SETTINGS_ITEMS.find((i) => i.id === current)!;
   const policy = item.policy ? q.data?.find((p) => p.type === item.policy) : undefined;
 
@@ -107,7 +110,17 @@ export function HrSettingsView() {
           <button type="button" className="text-primary" onClick={() => router.replace('/hr/masters', { scroll: false })}>
             HR Masters
           </button>{' '}
-          › {group.label}
+          ›{' '}
+          {group.layout === 'rows' ? (
+            <>
+              <button type="button" className="text-primary" onClick={() => router.replace(`/hr/masters?group=${group.slug}`, { scroll: false })}>
+                {group.label}
+              </button>{' '}
+              › {item.label}
+            </>
+          ) : (
+            group.label
+          )}
         </p>
         <PageHeader
           title={group.label}
@@ -172,14 +185,45 @@ function MastersHub() {
       <Panel>
         {SETTINGS_GROUPS.map((g, n) => (
           <ListRow
-            key={g.label}
+            key={g.slug}
             lead={String(n + 1)}
             title={g.label}
             sub={`${g.description} ${g.items.map((i) => i.label).join(' · ')}`}
-            onClick={() => router.push(`/hr/masters?section=${g.items[0]!.id}`)}
+            onClick={() => router.push(g.layout === 'rows' ? `/hr/masters?group=${g.slug}` : `/hr/masters?section=${g.items[0]!.id}`)}
           />
         ))}
       </Panel>
+    </PageBody>
+  );
+}
+
+/** A category that is a list of screens: id, title, one line, a chevron. */
+function GroupPage({ group }: { group: SettingsGroup }) {
+  const router = useRouter();
+  const n = SETTINGS_GROUPS.indexOf(group) + 1;
+  return (
+    <PageBody>
+      <div>
+        <p className="text-muted-foreground mb-3 text-xs">
+          <button type="button" className="text-primary" onClick={() => router.replace('/hr/masters', { scroll: false })}>
+            HR Masters
+          </button>{' '}
+          › {group.label}
+        </p>
+        <PageHeader title={group.label} description={group.description} />
+      </div>
+      <Panel>
+        {group.items.map((i, k) => (
+          <ListRow
+            key={i.id}
+            lead={`${n}.${k + 1}`}
+            title={i.label}
+            sub={i.description}
+            onClick={() => router.push(`/hr/masters?section=${i.id}`)}
+          />
+        ))}
+      </Panel>
+      {group.note && <NoteBox>{group.note}</NoteBox>}
     </PageBody>
   );
 }

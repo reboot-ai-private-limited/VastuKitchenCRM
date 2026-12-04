@@ -8,8 +8,8 @@ import type { AssistantConversationDetailDto, AssistantConversationListDto, Assi
 import { BottomSheet } from '@/components/ui/bottom-sheet';
 import { Text } from '@/components/ui/text';
 import { colors } from '@/constants/theme';
-import { request } from '@/lib/api/client';
-import { session, useSession } from '@/lib/auth/session';
+import { ensureAccessToken, request } from '@/lib/api/client';
+import { useSession } from '@/lib/auth/session';
 import { API_URL } from '@/lib/config';
 import { AgentOrbit } from './agent-orbit';
 import { MobileAgentFormMessagePill, MobileAgentFormPopup } from './agent-form-card';
@@ -83,12 +83,13 @@ export function AgentLauncher() {
         id = created.id;
         setConversation(id);
       }
-      await request<AssistantStatusDto>('GET', '/assistant/status');
+      const token = await ensureAccessToken();
+      if (!token) throw new Error('Session expired. Please sign in again.');
       setDraft('');
       setPendingMessage(text);
       const response = await fetch(`${API_URL}/assistant/conversations/${id}/messages`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'X-Client': 'mobile', Authorization: `Bearer ${session.accessToken()}` },
+        headers: { 'Content-Type': 'application/json', 'X-Client': 'mobile', Authorization: `Bearer ${token}` },
         body: JSON.stringify({ content: text }),
       });
       const body = await response.text();

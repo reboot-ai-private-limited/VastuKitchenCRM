@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { Image } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Stack } from 'expo-router';
@@ -32,6 +32,7 @@ export default function RootLayout() {
   useAppConfigBootstrap();
   // A forced update or maintenance mode replaces every other screen (never set while offline).
   const blocked = useAppGate() !== null;
+  const [cacheHydrated, setCacheHydrated] = useState(false);
   const [fontsLoaded, fontError] = useFonts({
     Roboto_400Regular,
     Roboto_500Medium,
@@ -40,8 +41,17 @@ export default function RootLayout() {
   });
 
   useEffect(() => {
-    // Refresh the access token while the rest of the app is still starting.
-    void session.restore().then(warmSession);
+    // Restore session, kick off token refresh in parallel, and hydrate persisted query cache
+    // BEFORE mounting screens so cached data renders immediately without skeleton waterfalls.
+    void (async () => {
+      await session.restore();
+      warmSession();
+      const restored = session.getState();
+      if (restored.status === 'signedIn' && restored.user?.id) {
+        await startQueryPersistence(restored.user.id);
+      }
+      setCacheHydrated(true);
+    })();
   }, []);
 
   useEffect(() => {
@@ -60,7 +70,7 @@ export default function RootLayout() {
     }
   }, [status, userId]);
 
-  const ready = status !== 'booting' && (fontsLoaded || !!fontError);
+  const ready = status !== 'booting' && cacheHydrated && (fontsLoaded || !!fontError);
   useEffect(() => {
     if (ready) void SplashScreen.hideAsync();
   }, [ready]);

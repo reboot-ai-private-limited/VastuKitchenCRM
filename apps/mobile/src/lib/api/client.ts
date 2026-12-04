@@ -51,15 +51,23 @@ type Opts = {
 };
 
 const APP_VERSION = Constants.expoConfig?.version ?? '0';
+const READ_TIMEOUT_MS = 20_000;
+const WRITE_TIMEOUT_MS = 25_000;
+const REFRESH_TIMEOUT_MS = 12_000;
 
 async function send<T>(method: string, path: string, body: unknown, token: string | null, o: Opts) {
+  if (!API_URL) {
+    throw new ApiError(0, 'MISCONFIGURED', 'EXPO_PUBLIC_API_URL is not configured.');
+  }
   if (o.signal?.aborted) throw new NetworkError('Request cancelled');
   const ctl = new AbortController();
   const onAbort = () => ctl.abort();
   o.signal?.addEventListener('abort', onAbort);
-  // The timeout covers headers AND the body read.
-  // Reads fail fast (the user is waiting on a spinner); writes get longer.
-  const timer = setTimeout(() => ctl.abort(), o.timeoutMs ?? (method === 'GET' ? 10_000 : 15_000));
+  // The timeout covers TLS handshake, headers, and body download over cellular + CDN hops.
+  const timer = setTimeout(
+    () => ctl.abort(),
+    o.timeoutMs ?? (method === 'GET' ? READ_TIMEOUT_MS : WRITE_TIMEOUT_MS),
+  );
   try {
     let res: Response;
     try {
@@ -113,7 +121,13 @@ function refreshTokens(): Promise<boolean> {
     const rt = session.refreshToken();
     if (!rt) return false;
     try {
-      const next = await send<AuthTokensDto>('POST', '/identity/auth/refresh', { refreshToken: rt }, null, {});
+      const next = await send<AuthTokensDto>(
+        'POST',
+        '/identity/auth/refresh',
+        { refreshToken: rt },
+        null,
+        { timeoutMs: REFRESH_TIMEOUT_MS },
+      );
       await session.setTokens(next);
       return true;
     } catch (e) {
@@ -150,4 +164,12 @@ export async function request<T>(method: string, path: string, body?: unknown, o
  */
 export function warmSession(): void {
   if (session.refreshToken() && session.needsRefresh()) void refreshTokens().catch(() => undefined);
+}
+
+/** Ensures a valid access token for raw streaming `fetch` callers (e.g. SSE). */
+export async function ensureAccessToken(): Promise<string | null> {
+  if (session.needsRefresh()) {
+    if (!(await refreshTokens())) return null;
+  }
+  return session.accessToken();
 }

@@ -149,7 +149,7 @@ const schema = z.object({
   APNS_KEY_P8: blankAsUnset(z.string().min(1).optional()),
   APNS_KEY_ID: blankAsUnset(z.string().trim().length(10).optional()),
   APNS_TEAM_ID: blankAsUnset(z.string().trim().length(10).optional()),
-  APNS_BUNDLE_ID: z.string().trim().min(1).default('in.Vaastukitchen.app'),
+  APNS_BUNDLE_ID: z.string().trim().min(1).default('in.vastukitchen.app'),
   APNS_PRODUCTION: z
     .enum(['true', 'false'])
     .default('true')

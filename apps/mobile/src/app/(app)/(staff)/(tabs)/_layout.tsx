@@ -42,7 +42,7 @@ export default function StaffTabsLayout() {
   return (
     <Tabs
       tabBar={(props) => <PillTabBar {...props} accessory={<AgentLauncher />} />}
-      screenOptions={{ headerShown: false, animation: 'fade' }}
+      screenOptions={{ headerShown: false, animation: 'fade', lazy: true }}
     >
       {CONTENT_TABS.map((t) => {
         const title = t.key === 'home' ? homeMeta.title : t.title;

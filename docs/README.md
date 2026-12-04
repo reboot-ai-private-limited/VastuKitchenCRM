@@ -1,4 +1,4 @@
-# Vastu Kitchen CRM — Documentation
+# Vaastu Kitchen CRM — Documentation
 
 All-in-one CRM for a modular kitchen & interior company: leads, proposals, project feed, complaints, HR, admin dashboard. **Status: monorepo scaffolded (api + contracts + config); modules follow the [roadmap](04-roadmap/roadmap.md).** Setup and commands: [root README](../README.md).
 
@@ -8,7 +8,7 @@ All-in-one CRM for a modular kitchen & interior company: leads, proposals, proje
 2. [MVP Scope](01-scope/mvp-scope.md) — in / out / open questions
 3. Product specs (`02-product/`): [Leads](02-product/leads.md) · [Proposals](02-product/proposals.md) · [Projects Feed](02-product/projects-feed.md) · [To-dos](02-product/todos.md) · [Docs](02-product/docs.md) · [Complaints](02-product/complaints.md) · [HR](02-product/hr.md) · [Dashboard](02-product/dashboard.md) · [AI Assistant](02-product/assistant.md)
 4. Architecture (`03-architecture/`): [Overview](03-architecture/overview.md) · [Data Model](03-architecture/data-model.md) · [Auth & Roles](03-architecture/auth-and-roles.md) · [Notifications & Cron](03-architecture/notifications-and-cron.md) · [Deployment](03-architecture/deployment.md) · [Settings](03-architecture/settings.md) · [AI Assistant & RAG](03-architecture/assistant-and-rag.md)
-5. Roadmap (`04-roadmap/`): [Roadmap](04-roadmap/roadmap.md) · [Risks](04-roadmap/risks.md)
+5. Roadmap (`04-roadmap/`): [Roadmap](04-roadmap/roadmap.md) · [Risks](04-roadmap/risks.md) · [AI Agent Implementation Tracker](04-roadmap/assistant-implementation.md)
 6. [Decisions (ADRs)](adr/) — why we chose what we chose
 7. Demo (`demo/`): [Demo script](demo/demo-script.md) · [API walkthrough](demo/api-walkthrough.md) · [Dummy data](demo/dummy-data.md)
 

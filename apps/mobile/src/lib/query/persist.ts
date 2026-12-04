@@ -29,17 +29,20 @@ const ALLOWED = new Set([
 type Saved = { userId: string; savedAt: number; state: ReturnType<typeof dehydrate> };
 
 let userId: string | null = null;
+/** Bumped on every sign-out / user change; an async step that started under an older value is stale. */
+let generation = 0;
 let timer: ReturnType<typeof setTimeout> | undefined;
 let started = false;
 
 async function save() {
   if (!userId) return;
+  const gen = generation;
   try {
     const state = dehydrate(queryClient, {
       shouldDehydrateQuery: (q) => q.state.status === 'success' && ALLOWED.has(String(q.queryKey[0])),
     });
     const raw = JSON.stringify({ userId, savedAt: Date.now(), state } satisfies Saved);
-    if (raw.length <= MAX_BYTES) await AsyncStorage.setItem(KEY, raw);
+    if (raw.length <= MAX_BYTES && gen === generation) await AsyncStorage.setItem(KEY, raw);
   } catch {
     // The cache is an optimisation only.
   }
@@ -52,9 +55,17 @@ function scheduleSave() {
 
 /** Loads this person's saved cache (if fresh) and starts saving changes. Call once signed in. */
 export async function startQueryPersistence(id: string): Promise<void> {
+  // A different person than the one the in-memory cache belongs to: nothing of theirs may stay.
+  if (userId && userId !== id) {
+    generation++;
+    queryClient.clear();
+  }
   userId = id;
+  const gen = generation;
   try {
     const raw = await AsyncStorage.getItem(KEY);
+    // Signed out (or switched user) while the read was in flight: do not load into the new state.
+    if (gen !== generation || userId !== id) return;
     if (raw) {
       const saved = JSON.parse(raw) as Saved;
       if (saved.userId === id && Date.now() - saved.savedAt < MAX_AGE_MS) hydrate(queryClient, saved.state);
@@ -76,6 +87,7 @@ export async function startQueryPersistence(id: string): Promise<void> {
 
 /** Sign-out: forget the saved copy so the next person on this phone never sees it. */
 export async function clearQueryPersistence(): Promise<void> {
+  generation++;
   userId = null;
   clearTimeout(timer);
   await AsyncStorage.removeItem(KEY).catch(() => undefined);

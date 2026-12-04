@@ -17,7 +17,10 @@ export function AppShell({ user, children }: { user: UserDto; children: ReactNod
   const [drawer, setDrawer] = useState(false);
   // A project is a workspace: it fills the screen and scrolls inside its own panes, like a chat app.
   const pathname = usePathname();
-  const workspace = /^\/projects\/[^/]+\/?$/.test(pathname) || pathname === '/whatsapp';
+  const workspace =
+    /^\/projects\/[^/]+\/?$/.test(pathname) ||
+    pathname === '/whatsapp' ||
+    pathname === '/assistant';
   return (
     <div className="min-h-dvh">
       <a

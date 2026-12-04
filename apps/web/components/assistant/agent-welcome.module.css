@@ -1,0 +1,75 @@
+.scene {
+  --radius: 100px;
+  --orbit-duration: 30s;
+  height: 252px;
+  perspective: 700px;
+  transform-style: preserve-3d;
+}
+
+.orbit {
+  inset: 50% auto auto 50%;
+  width: calc(var(--radius) * 2);
+  aspect-ratio: 1;
+  translate: -50% -50%;
+  transform-style: preserve-3d;
+  animation: orbit var(--orbit-duration) linear infinite;
+}
+
+.satellite {
+  position: absolute;
+  inset: 50% auto auto 50%;
+  transform: rotateZ(var(--angle)) translateX(var(--radius));
+  transform-style: preserve-3d;
+}
+
+.task {
+  translate: -50% -50%;
+  transform-style: preserve-3d;
+  animation: counter-orbit var(--orbit-duration) linear infinite;
+}
+
+.mascot {
+  inset: 50% auto auto 50%;
+  translate: -50% -50%;
+  transform: translateZ(1px);
+  animation: float 4.8s ease-in-out infinite;
+}
+
+@media (min-width: 640px) {
+  .scene {
+    --radius: 122px;
+    height: 300px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .orbit,
+  .task,
+  .mascot {
+    animation: none;
+  }
+}
+
+@keyframes orbit {
+  from {
+    transform: rotateZ(-15deg) rotateX(65deg) rotateZ(0deg);
+  }
+  to {
+    transform: rotateZ(-15deg) rotateX(65deg) rotateZ(1turn);
+  }
+}
+
+@keyframes counter-orbit {
+  from {
+    transform: rotateZ(calc(-1 * var(--angle))) rotateX(-65deg) rotateZ(15deg);
+  }
+  to {
+    transform: rotateZ(calc(-1 * var(--angle) - 360deg)) rotateX(-65deg) rotateZ(15deg);
+  }
+}
+
+@keyframes float {
+  50% {
+    transform: translateY(-8px) translateZ(1px);
+  }
+}

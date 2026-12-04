@@ -1,7 +1,7 @@
 'use client';
 
 import type { LeadDto, ProposalDto, ProposalKind, ProposalStatus } from '@vastu/contracts';
-import { FileText, LayoutTemplate, Plus, Search } from 'lucide-react';
+import { FileText, Plus, Search } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useMemo, useState } from 'react';
@@ -34,6 +34,7 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
+import { useDebounced } from '@/hooks/use-debounced';
 import { useLeads } from '@/lib/api/leads';
 import { PROPOSAL_PAGE_SIZE, useProposals } from '@/lib/api/proposals';
 import { useAuth } from '@/lib/auth';
@@ -68,7 +69,9 @@ export function ProposalsView({ kind = 'FILES' }: { kind?: ProposalKind }) {
   // Admin can delete anything (a sent one also disappears for the customer); the person who made a draft can delete it.
   const canDelete = (p: ProposalDto) =>
     user?.role === 'ADMIN' || (p.status === 'DRAFT' && p.createdBy?.id === user?.id);
-  const q = useProposals({ page, status, kind });
+  const [text, setText] = useState('');
+  const search = useDebounced(text.trim(), 300);
+  const q = useProposals({ page, status, kind, search });
   const data = q.data;
 
   const go = (next: { status?: ProposalStatus | null; page?: number }) => {
@@ -86,13 +89,6 @@ export function ProposalsView({ kind = 'FILES' }: { kind?: ProposalKind }) {
         description={data ? `${data.total} ${data.total === 1 ? T.one : T.many}` : undefined}
         actions={
           <>
-            {user?.role === 'ADMIN' && kind === 'BROCHURE' && (
-              <Button asChild variant="outline">
-                <Link href="/proposals/templates">
-                  <LayoutTemplate /> Templates
-                </Link>
-              </Button>
-            )}
             <Button onClick={() => setPicking(true)}>
               <Plus /> New {T.one}
             </Button>
@@ -100,6 +96,22 @@ export function ProposalsView({ kind = 'FILES' }: { kind?: ProposalKind }) {
         }
       />
       <div className="flex flex-wrap items-center gap-2">
+        <div className="relative min-w-52 flex-1 sm:max-w-sm">
+          <Search
+            className="text-muted-foreground pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2"
+            aria-hidden
+          />
+          <Input
+            aria-label={`Search ${T.many}`}
+            placeholder={`Search ${T.many}…`}
+            className="pl-8"
+            value={text}
+            onChange={(e) => {
+              setText(e.target.value);
+              if (page > 1) go({ page: 1 });
+            }}
+          />
+        </div>
         <Select
           value={status ?? ALL}
           onValueChange={(v) => go({ status: v === ALL ? null : (v as ProposalStatus), page: 1 })}
@@ -127,7 +139,7 @@ export function ProposalsView({ kind = 'FILES' }: { kind?: ProposalKind }) {
         ) : data && data.items.length === 0 ? (
           <EmptyState
             icon={FileText}
-            title={status ? `No ${T.many} here` : `No ${T.many} yet`}
+            title={status || search ? `No ${T.many} here` : `No ${T.many} yet`}
             description={
               kind === 'FILES'
                 ? 'Make one from a lead: add the design images, videos and PDFs, then send it on WhatsApp.'
@@ -170,7 +182,9 @@ export function ProposalsView({ kind = 'FILES' }: { kind?: ProposalKind }) {
                       >
                         <span className="tabular">{p.number}</span>
                       </Link>
-                      <span className="text-muted-foreground block text-xs">{p.customer.name}</span>
+                      <span className="text-muted-foreground block text-xs">
+                        {p.title} · {p.customer.name}
+                      </span>
                     </TableCell>
                     {kind === 'FILES' && (
                       <TableCell className="tabular text-right font-medium">
@@ -298,7 +312,13 @@ function LeadPicker({
                 <button
                   type="button"
                   className="hover:bg-primary-soft/50 focus-visible:bg-primary-soft/50 flex w-full items-center justify-between gap-3 px-3 py-2.5 text-left outline-none"
-                  onClick={() => router.push(`${KIND_TEXT[kind].base}/new?leadId=${l.id}`)}
+                  onClick={() =>
+                    router.push(
+                      kind === 'BROCHURE'
+                        ? `/leads/${l.id}?brochure=1`
+                        : `/proposals/new?leadId=${l.id}`,
+                    )
+                  }
                 >
                   <span className="min-w-0">
                     <span className="block truncate font-semibold">{l.name}</span>

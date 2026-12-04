@@ -26,7 +26,6 @@ import { useDuplicateProposal, useProposal } from '@/lib/api/proposals';
 import { useAuth } from '@/lib/auth';
 import { formatDate, formatTime, relativeAge } from '@/lib/format';
 import { DeleteProposalDialog } from './delete-proposal-dialog';
-import { ProposalBuilder } from './proposal-builder';
 import { TemplateDocument } from './render/template-document';
 import { FilesProposalScreen, NewFilesProposal } from './files-proposal';
 import { SendFlow, copyLink } from './send-flow';
@@ -45,20 +44,6 @@ export function NewFilesProposalScreen({ leadId }: { leadId: string | null }) {
   if (lead.isPending) return <Loading />;
   if (lead.isError) return <ErrorState error={lead.error} onRetry={() => lead.refetch()} />;
   return <NewFilesProposal lead={lead.data} />;
-}
-
-/** A new BROCHURE (template, no pricing) for a lead. */
-export function NewProposalScreen({ leadId }: { leadId: string | null }) {
-  const lead = useLead(leadId ?? '', !!leadId);
-  if (!leadId) return <NotFoundView />;
-  if (lead.isPending) return <Loading />;
-  if (lead.isError)
-    return lead.error instanceof ApiError && lead.error.isNotFound ? (
-      <NotFoundView />
-    ) : (
-      <ErrorState error={lead.error} onRetry={() => lead.refetch()} />
-    );
-  return <ProposalBuilder proposal={null} lead={lead.data} onSend={() => undefined} />;
 }
 
 /** `/proposals/[id]`: a draft opens the builder; a sent proposal opens the frozen view. */
@@ -91,8 +76,7 @@ export function ProposalScreen({ id }: { id: string }) {
   return (
     <>
       {p.status === 'DRAFT' ? (
-        // Keyed by id so opening another draft never reuses this one's form state.
-        <ProposalBuilder key={p.id} proposal={p} lead={null} onSend={() => setSending(true)} />
+        <OldBrochureDraft proposal={p} />
       ) : (
         <SentView proposal={p} onShare={() => setSending(true)} />
       )}
@@ -231,6 +215,38 @@ function SentView({ proposal: p, onShare }: { proposal: ProposalDto; onShare: ()
             </div>
           )}
         </aside>
+      </div>
+      {deleting && (
+        <DeleteProposalDialog
+          proposal={p}
+          onClose={() => setDeleting(false)}
+          onDeleted={() => router.replace('/brochures')}
+        />
+      )}
+    </PageBody>
+  );
+}
+
+/** Drafts left over from the retired template builder: they can no longer be edited or sent. */
+function OldBrochureDraft({ proposal: p }: { proposal: ProposalDto }) {
+  const router = useRouter();
+  const [deleting, setDeleting] = useState(false);
+  return (
+    <PageBody className="max-w-xl">
+      <div className="bg-card shadow-card space-y-3 rounded-xl border p-5">
+        <h1 className="tabular text-lg font-semibold">{p.number}</h1>
+        <p className="text-muted-foreground text-sm">
+          This is a draft from the old brochure builder, which has been retired. Delete it and send
+          a new brochure from the lead page: pick a WhatsApp brochure and add your photos.
+        </p>
+        <div className="flex flex-wrap gap-2">
+          <Button asChild>
+            <Link href={`/leads/${p.leadId}?brochure=1`}>Send a new brochure</Link>
+          </Button>
+          <Button variant="outline" className="text-danger" onClick={() => setDeleting(true)}>
+            <Trash2 /> Delete draft
+          </Button>
+        </div>
       </div>
       {deleting && (
         <DeleteProposalDialog

@@ -23,6 +23,7 @@ export const useProposals = (f: {
   status: ProposalStatus | null;
   leadId?: string | null;
   kind?: ProposalKind;
+  search?: string;
 }) =>
   useQuery({
     queryKey: ['proposals', 'list', f],
@@ -34,6 +35,7 @@ export const useProposals = (f: {
           status: f.status,
           leadId: f.leadId,
           kind: f.kind,
+          search: f.search || undefined,
         },
         signal,
       }),

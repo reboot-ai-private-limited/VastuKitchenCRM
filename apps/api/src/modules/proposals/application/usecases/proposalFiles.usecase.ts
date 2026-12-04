@@ -32,7 +32,7 @@ export class ProposalFilesUseCases {
 
   private async loadFiles(actor: ActorRef, id: string): Promise<Proposal> {
     const p = await this.access.load(id, actor);
-    if (p.kind !== 'FILES') throw AppError.badRequest('Files go on a proposal, not a brochure.');
+    // A proposal holds any files; a brochure holds the photos of its gallery.
     return p;
   }
 

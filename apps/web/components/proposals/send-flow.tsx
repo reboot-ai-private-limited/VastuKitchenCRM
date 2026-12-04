@@ -23,6 +23,9 @@ import { Label } from '@/components/ui/label';
 import { PhoneInput } from '@/components/ui/phone-input';
 import { ApiError } from '@/lib/api/client';
 import { useSendProposal, useSendProposalWhatsapp } from '@/lib/api/proposals';
+import { useWhatsappTemplates } from '@/lib/api/whatsapp';
+import { renderTemplatePreview, slotLabel } from '@/lib/whatsapp-template';
+import { Input } from '@/components/ui/input';
 import { SEND_MESSAGE_FROZEN, proposalMessagePreview } from '@/lib/proposals';
 
 export async function copyLink(url: string) {
@@ -37,6 +40,8 @@ export async function copyLink(url: string) {
 type Result =
   | { kind: 'sent'; data: SendProposalWhatsappResponseDto }
   | { kind: 'manual'; data: SendProposalResponseDto };
+
+const firstNameOf = (p: ProposalDto) => p.customer.name.split(/\s+/)[0] ?? p.customer.name;
 
 const newRequestId = () =>
   typeof crypto !== 'undefined' && 'randomUUID' in crypto
@@ -61,6 +66,16 @@ export function SendFlow({
   const sendWhatsapp = useSendProposalWhatsapp(proposal.id);
   const sendManual = useSendProposal(proposal.id);
   const [phone, setPhone] = useState(proposal.customer.phone);
+  const [docTemplateId, setDocTemplateId] = useState('');
+  const [docValues, setDocValues] = useState<Record<string, string>>({});
+  const hasQuotation = proposal.items.length > 0;
+  const templates = useWhatsappTemplates(open && hasQuotation);
+  const docTemplates = (templates.data ?? []).filter((t) => t.headerMedia?.format === 'DOCUMENT');
+  const docTemplate = docTemplates.find((t) => t.id === docTemplateId) ?? null;
+  const docFields = (docTemplate?.variables ?? []).filter((v) => !v.id.startsWith('button.'));
+  const docValue = (id: string) =>
+    (docValues[id] ?? (id === 'body.1' ? firstNameOf(proposal) : '')).trim();
+  const docMissing = docFields.some((v) => !docValue(v.id));
   const [result, setResult] = useState<Result | null>(null);
   const [error, setError] = useState<string | null>(null);
   const draft = proposal.status === 'DRAFT';
@@ -82,7 +97,26 @@ export function SendFlow({
       return setError('Enter a valid mobile number (India +91, Bhutan +975, or Nepal +977).');
     setError(null);
     sendWhatsapp.mutate(
-      { phone: parsed.data, requestId: newRequestId() },
+      {
+        phone: parsed.data,
+        requestId: newRequestId(),
+        ...(docTemplate
+          ? {
+              attachPdf: true,
+              template: {
+                id: docTemplate.id,
+                variables: {
+                  ...Object.fromEntries(docFields.map((v) => [v.id, docValue(v.id)])),
+                  ...Object.fromEntries(
+                    docTemplate.variables
+                      .filter((v) => v.id.startsWith('button.'))
+                      .map((v) => [v.id, '']),
+                  ),
+                },
+              },
+            }
+          : {}),
+      },
       {
         onSuccess: (data) => setResult({ kind: 'sent', data }),
         onError: (e) =>
@@ -187,6 +221,52 @@ export function SendFlow({
               </div>
             </div>
 
+            {hasQuotation && docTemplates.length > 0 && (
+              <div className="min-w-0 space-y-2">
+                <Label htmlFor="wa-doc-template">Attach the quotation PDF</Label>
+                <select
+                  id="wa-doc-template"
+                  className="border-input bg-background h-9 w-full rounded-md border px-2 text-sm"
+                  value={docTemplateId}
+                  onChange={(e) => {
+                    setDocTemplateId(e.target.value);
+                    setDocValues({});
+                  }}
+                >
+                  <option value="">No — send the link message</option>
+                  {docTemplates.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      Yes — {t.name.replace(/[_-]+/g, ' ')}
+                    </option>
+                  ))}
+                </select>
+                {docTemplate && (
+                  <>
+                    {docFields.map((v) => (
+                      <div key={v.id} className="space-y-1">
+                        <Label htmlFor={`wa-doc-${v.id}`}>
+                          {slotLabel(v.id, docTemplate.name)}
+                        </Label>
+                        <Input
+                          id={`wa-doc-${v.id}`}
+                          value={
+                            docValues[v.id] ?? (v.id === 'body.1' ? firstNameOf(proposal) : '')
+                          }
+                          onChange={(e) => setDocValues((s) => ({ ...s, [v.id]: e.target.value }))}
+                        />
+                      </div>
+                    ))}
+                    <p className="bg-secondary rounded-xl p-3 text-sm whitespace-pre-wrap">
+                      {renderTemplatePreview(docTemplate, {
+                        'body.1': firstNameOf(proposal),
+                        ...docValues,
+                      })}
+                    </p>
+                  </>
+                )}
+              </div>
+            )}
+
             <button
               type="button"
               disabled={busy}
@@ -205,7 +285,10 @@ export function SendFlow({
               <Button variant="outline" onClick={close} disabled={busy}>
                 Cancel
               </Button>
-              <Button disabled={busy || !parsed.success} onClick={sendTemplate}>
+              <Button
+                disabled={busy || !parsed.success || (!!docTemplate && docMissing)}
+                onClick={sendTemplate}
+              >
                 <Send />
                 {sendWhatsapp.isPending ? 'Sending…' : 'Send on WhatsApp'}
               </Button>

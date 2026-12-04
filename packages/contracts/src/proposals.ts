@@ -9,6 +9,31 @@ export type ProposalStatus = z.infer<typeof proposalStatusSchema>;
 
 export const MAX_PROPOSAL_ITEMS = 50;
 
+/** Units a quotation line can be priced in. */
+export const QUOTE_UNITS = ['nos', 'sq.ft', 'r.ft', 'unit', 'set', 'job', 'lot'] as const;
+export const quoteUnitSchema = z.enum(QUOTE_UNITS);
+export type QuoteUnit = z.infer<typeof quoteUnitSchema>;
+
+/** GST slabs offered on a quotation (0 = not applicable). */
+export const GST_RATES = [0, 5, 12, 18, 28] as const;
+export const gstRateSchema = z.union([z.literal(0), z.literal(5), z.literal(12), z.literal(18), z.literal(28)]);
+
+/**
+ * One place for the quotation maths so the web preview and the API agree to the rupee:
+ * lines = round(qty × rate); taxable = subtotal − discount; tax = round(taxable × gst%); total = taxable + tax.
+ */
+export function computeQuotationTotals(
+  items: Array<{ quantity: number; unitPrice: number }>,
+  discount: number,
+  gstPercent: number,
+) {
+  const lines = items.map((i) => Math.round(i.quantity * i.unitPrice));
+  const subtotal = lines.reduce((a, b) => a + b, 0);
+  const taxable = subtotal - discount;
+  const taxAmount = Math.round((Math.max(0, taxable) * gstPercent) / 100);
+  return { lines, subtotal, taxable, taxAmount, total: taxable + taxAmount };
+}
+
 /**
  * Two kinds of document share this module and its sending machinery (link, WhatsApp, seen):
  *  - BROCHURE: the template-built company brochure. NO pricing. Sending it sets BROCHURE_SENT.
@@ -64,6 +89,8 @@ export const proposalItemInputSchema = z.object({
   title: z.string().trim().min(1).max(200),
   description: z.string().trim().min(1).max(1000).optional(),
   quantity: z.number().positive().max(100_000),
+  /** Unit the rate is per. Omitted: `nos`. */
+  unit: quoteUnitSchema.optional(),
   unitPrice: rupees,
 });
 export type ProposalItemInputDto = z.infer<typeof proposalItemInputSchema>;
@@ -72,6 +99,7 @@ export const proposalItemSchema = z.object({
   title: z.string(),
   description: z.string().nullable(),
   quantity: z.number(),
+  unit: quoteUnitSchema,
   unitPrice: z.number().int(),
   /** `round(quantity × unitPrice)`, in rupees. */
   lineTotal: z.number().int(),
@@ -101,6 +129,8 @@ export const createProposalBodySchema = z.object({
   /** FILES: the price quoted, in whole rupees (optional). */
   quotedAmount: rupees.optional(),
   discount: proposalFields.discount.default(0),
+  /** GST % added after the discount (quotation builder). */
+  gstPercent: gstRateSchema.default(0),
   notes: proposalFields.notes.optional(),
   terms: proposalFields.terms.optional(),
   validUntil: proposalFields.validUntil.optional(),
@@ -116,6 +146,7 @@ export const updateProposalBodySchema = z
     siteAddress: proposalFields.siteAddress.nullable(),
     items: proposalFields.items,
     discount: proposalFields.discount,
+    gstPercent: gstRateSchema,
     quotedAmount: rupees.nullable(),
     notes: proposalFields.notes.nullable(),
     terms: proposalFields.terms,
@@ -136,6 +167,8 @@ export const listProposalsQuerySchema = z.object({
   leadId: z.string().min(1).optional(),
   status: proposalStatusSchema.optional(),
   kind: proposalKindSchema.optional(),
+  /** Matches the number, title, customer name or phone. */
+  search: z.string().trim().min(1).max(100).optional(),
 });
 export type ListProposalsQueryDto = z.infer<typeof listProposalsQuerySchema>;
 
@@ -155,8 +188,11 @@ export const proposalSchema = z.object({
   items: z.array(proposalItemSchema),
   subtotal: z.number().int(),
   discount: z.number().int(),
+  gstPercent: z.number().int(),
+  taxAmount: z.number().int(),
+  /** Grand total: subtotal − discount + GST. */
   total: z.number().int(),
-  /** FILES: the quoted amount (₹), or null. */
+  /** FILES: the quoted amount (₹), or null. With a built quotation it equals `total`. */
   quotedAmount: z.number().int().nullable(),
   /** FILES: the files, in order. */
   files: z.array(proposalFileSchema),
@@ -197,11 +233,34 @@ export const sendProposalResponseSchema = z.object({
 export type SendProposalResponseDto = z.infer<typeof sendProposalResponseSchema>;
 
 /** Send as a WhatsApp template message. `phone` defaults to the lead's number and never changes it. */
-export const sendProposalWhatsappBodySchema = z.object({
+export const sendProposalWhatsappBodySchema = z
+  .object({
   phone: phoneSchema.optional(),
+  /**
+   * Send this WA AGENT-approved template instead of the default `proposal_share`: a brochure with
+   * its own cover image. `variables` fill the template's slots; any `button.*` slot is set to the
+   * proposal's link code by the server, and `body.1` defaults to the customer's first name.
+   */
+  template: z
+    .object({
+      id: z.string().min(1).max(200),
+      variables: z.record(z.string().max(1000)).default({}),
+      /** Public https link replacing the template's header image. */
+      headerMediaLink: z.string().url().max(1000).startsWith('https://').optional(),
+    })
+    .optional(),
   /** One per confirm click: a double click or a retry sends once. */
   requestId: z.string().min(8).max(64).optional(),
-});
+  /**
+   * Attach the quotation PDF as the message's document header. Needs a `template` whose header is a
+   * document, and a proposal built from line items.
+   */
+  attachPdf: z.boolean().optional(),
+  })
+  .refine((v) => !v.attachPdf || v.template, {
+    message: 'Choose a document template to attach the PDF.',
+    path: ['template'],
+  });
 export type SendProposalWhatsappBodyDto = z.infer<typeof sendProposalWhatsappBodySchema>;
 
 export const sendProposalWhatsappResponseSchema = sendProposalResponseSchema.extend({
@@ -228,6 +287,8 @@ export const publicProposalSchema = z.object({
   items: z.array(proposalItemSchema),
   subtotal: z.number().int(),
   discount: z.number().int(),
+  gstPercent: z.number().int(),
+  taxAmount: z.number().int(),
   total: z.number().int(),
   quotedAmount: z.number().int().nullable(),
   files: z.array(proposalFileSchema),

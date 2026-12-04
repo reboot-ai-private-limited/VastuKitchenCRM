@@ -42,6 +42,14 @@ import { formatINR, relativeAge } from '@/lib/format';
 import { parseRupees } from '@/lib/hr';
 import { uploadFileToTicket } from '@/lib/upload-file';
 import { ProposalChipBadge } from './proposals-view';
+import {
+  QuotationEditor,
+  emptyQuote,
+  quoteFromProposal,
+  quoteToBody,
+  type QuoteForm,
+} from './quotation-editor';
+import { apiBlob } from '@/lib/api/client';
 
 const message = (e: unknown) =>
   e instanceof ApiError ? e.message : 'Something went wrong. Please try again.';
@@ -73,10 +81,30 @@ export function NewFilesProposal({ lead }: { lead: LeadDto }) {
   const create = useCreateProposal();
   const [title, setTitle] = useState(`Design proposal for ${lead.name}`);
   const [amount, setAmount] = useState('');
+  const [mode, setMode] = useState<'upload' | 'build'>('upload');
+  const [quote, setQuote] = useState<QuoteForm>(emptyQuote);
   const [error, setError] = useState<string | null>(null);
 
   function submit(e: React.FormEvent) {
     e.preventDefault();
+    if (mode === 'build') {
+      const q = quoteToBody(quote);
+      if (!q.ok) return setError(q.error);
+      return create.mutate(
+        {
+          leadId: lead.id,
+          kind: 'FILES',
+          title: title.trim() || 'Quotation',
+          items: q.items,
+          discount: q.discount,
+          gstPercent: q.gstPercent,
+        },
+        {
+          onSuccess: (p) => router.replace(`/proposals/${p.id}`),
+          onError: (err) => setError(message(err)),
+        },
+      );
+    }
     let quotedAmount: number | undefined;
     if (amount.trim()) {
       const parsed = parseRupees(amount);
@@ -90,6 +118,7 @@ export function NewFilesProposal({ lead }: { lead: LeadDto }) {
         title: title.trim() || 'Design proposal',
         items: [],
         discount: 0,
+        gstPercent: 0,
         ...(quotedAmount !== undefined ? { quotedAmount } : {}),
       },
       {
@@ -100,7 +129,7 @@ export function NewFilesProposal({ lead }: { lead: LeadDto }) {
   }
 
   return (
-    <PageBody className="max-w-xl">
+    <PageBody className={mode === 'build' ? 'max-w-3xl' : 'max-w-xl'}>
       <Link
         href={`/leads/${lead.id}`}
         className="text-muted-foreground hover:text-foreground inline-flex items-center gap-1 text-xs"
@@ -111,8 +140,35 @@ export function NewFilesProposal({ lead }: { lead: LeadDto }) {
         <div>
           <h1 className="text-xl font-semibold tracking-tight">New proposal</h1>
           <p className="text-muted-foreground text-sm">
-            The design files you send {lead.name}: images, videos, PDFs. You add the files next.
+            Send {lead.name} a quotation: upload one you already have, or build it here.
           </p>
+        </div>
+        <div
+          className="grid grid-cols-2 gap-2"
+          role="radiogroup"
+          aria-label="How to create the proposal"
+        >
+          {(
+            [
+              ['upload', 'Upload quotation', 'Title, amount, files'],
+              ['build', 'Quotation builder', 'Items, rates, GST, PDF'],
+            ] as const
+          ).map(([m, label, hint]) => (
+            <button
+              key={m}
+              type="button"
+              role="radio"
+              aria-checked={mode === m}
+              onClick={() => {
+                setMode(m);
+                setError(null);
+              }}
+              className={`rounded-lg border p-3 text-left text-sm ${mode === m ? 'border-primary bg-primary-soft' : 'hover:bg-secondary'}`}
+            >
+              <span className="block font-medium">{label}</span>
+              <span className="text-muted-foreground text-xs">{hint}</span>
+            </button>
+          ))}
         </div>
         <div className="space-y-1.5">
           <Label htmlFor="fp-title">Title</Label>
@@ -123,23 +179,32 @@ export function NewFilesProposal({ lead }: { lead: LeadDto }) {
             onChange={(e) => setTitle(e.target.value)}
           />
         </div>
-        <div className="space-y-1.5">
-          <Label htmlFor="fp-amount">Quoted amount (₹, optional)</Label>
-          <Input
-            id="fp-amount"
-            inputMode="numeric"
-            placeholder="e.g. 450000"
-            value={amount}
-            onChange={(e) => setAmount(e.target.value)}
-          />
-          <p className="text-muted-foreground text-xs">
-            Becomes the project’s order value when the lead is won.
-          </p>
-        </div>
+        {mode === 'build' && (
+          <QuotationEditor value={quote} onChange={setQuote} disabled={create.isPending} />
+        )}
+        {mode === 'upload' && (
+          <div className="space-y-1.5">
+            <Label htmlFor="fp-amount">Quoted amount (₹, optional)</Label>
+            <Input
+              id="fp-amount"
+              inputMode="numeric"
+              placeholder="e.g. 450000"
+              value={amount}
+              onChange={(e) => setAmount(e.target.value)}
+            />
+            <p className="text-muted-foreground text-xs">
+              Becomes the project’s order value when the lead is won.
+            </p>
+          </div>
+        )}
         {error && <p className="text-danger text-sm">{error}</p>}
         <div className="flex justify-end">
           <Button type="submit" disabled={create.isPending}>
-            {create.isPending ? 'Creating…' : 'Create and add files'}
+            {create.isPending
+              ? 'Creating…'
+              : mode === 'build'
+                ? 'Create quotation'
+                : 'Create and add files'}
           </Button>
         </div>
       </form>
@@ -246,29 +311,33 @@ export function FilesProposalScreen({
                 </a>
               </Button>
             )}
-            <Button onClick={onSend} disabled={p.files.length === 0}>
+            <Button onClick={onSend} disabled={p.files.length === 0 && p.items.length === 0}>
               <Send /> {draft ? 'Send proposal' : 'Send again'}
             </Button>
           </div>
         </div>
       </div>
 
-      <section className="bg-card shadow-card flex flex-wrap items-center justify-between gap-3 rounded-xl border p-4">
-        <div>
-          <p className="text-muted-foreground text-xs">Quoted amount</p>
-          <p className="tabular text-lg font-semibold">
-            {p.quotedAmount === null ? 'Not given' : formatINR(p.quotedAmount)}
-          </p>
-          <p className="text-muted-foreground text-xs">
-            Becomes the project’s order value when the lead is won.
-          </p>
-        </div>
-        {draft && (
-          <Button variant="outline" size="sm" onClick={() => setEditingAmount(true)}>
-            <Pencil /> Change
-          </Button>
-        )}
-      </section>
+      {p.items.length > 0 && <QuotationCard p={p} draft={draft} />}
+
+      {p.items.length === 0 && (
+        <section className="bg-card shadow-card flex flex-wrap items-center justify-between gap-3 rounded-xl border p-4">
+          <div>
+            <p className="text-muted-foreground text-xs">Quoted amount</p>
+            <p className="tabular text-lg font-semibold">
+              {p.quotedAmount === null ? 'Not given' : formatINR(p.quotedAmount)}
+            </p>
+            <p className="text-muted-foreground text-xs">
+              Becomes the project’s order value when the lead is won.
+            </p>
+          </div>
+          {draft && (
+            <Button variant="outline" size="sm" onClick={() => setEditingAmount(true)}>
+              <Pencil /> Change
+            </Button>
+          )}
+        </section>
+      )}
 
       <section className="bg-card shadow-card space-y-3 rounded-xl border p-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -507,5 +576,135 @@ function AmountDialog({
         </form>
       </DialogContent>
     </Dialog>
+  );
+}
+
+/** A built quotation: its items and totals, the branded PDF, and (on a draft) editing. */
+function QuotationCard({ p, draft }: { p: ProposalDto; draft: boolean }) {
+  const update = useUpdateProposal(p.id);
+  const [editing, setEditing] = useState(false);
+  const [form, setForm] = useState<QuoteForm>(() => quoteFromProposal(p));
+  const [error, setError] = useState<string | null>(null);
+  const [pdfBusy, setPdfBusy] = useState(false);
+
+  async function openPdf() {
+    setPdfBusy(true);
+    try {
+      const blob = await apiBlob(`/proposals/${p.id}/quotation.pdf`);
+      window.open(URL.createObjectURL(blob), '_blank', 'noopener');
+    } catch (e) {
+      toast.error(message(e));
+    } finally {
+      setPdfBusy(false);
+    }
+  }
+
+  function save() {
+    const q = quoteToBody(form);
+    if (!q.ok) return setError(q.error);
+    setError(null);
+    update.mutate(
+      { items: q.items, discount: q.discount, gstPercent: q.gstPercent },
+      {
+        onSuccess: () => {
+          setEditing(false);
+          toast.success('Quotation saved');
+        },
+        onError: (e) => setError(message(e)),
+      },
+    );
+  }
+
+  return (
+    <section className="bg-card shadow-card space-y-3 rounded-xl border p-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h2 className="font-semibold">Quotation</h2>
+          <p className="text-muted-foreground text-xs">
+            The grand total is the quoted amount and becomes the project’s order value when the lead
+            is won.
+          </p>
+        </div>
+        <div className="flex gap-2">
+          <Button variant="outline" size="sm" onClick={() => void openPdf()} disabled={pdfBusy}>
+            <FileText /> {pdfBusy ? 'Preparing…' : 'Preview PDF'}
+          </Button>
+          {draft && !editing && (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                setForm(quoteFromProposal(p));
+                setEditing(true);
+              }}
+            >
+              <Pencil /> Edit
+            </Button>
+          )}
+        </div>
+      </div>
+
+      {editing ? (
+        <>
+          <QuotationEditor value={form} onChange={setForm} disabled={update.isPending} />
+          {error && <p className="text-danger text-sm">{error}</p>}
+          <div className="flex justify-end gap-2">
+            <Button variant="outline" onClick={() => setEditing(false)} disabled={update.isPending}>
+              Cancel
+            </Button>
+            <Button onClick={save} disabled={update.isPending}>
+              {update.isPending ? 'Saving…' : 'Save quotation'}
+            </Button>
+          </div>
+        </>
+      ) : (
+        <>
+          <table className="w-full text-sm">
+            <thead className="text-muted-foreground text-left text-xs">
+              <tr>
+                <th className="py-1 font-normal">Item</th>
+                <th className="py-1 font-normal">Qty</th>
+                <th className="py-1 text-right font-normal">Rate</th>
+                <th className="py-1 text-right font-normal">Amount</th>
+              </tr>
+            </thead>
+            <tbody>
+              {p.items.map((i, idx) => (
+                <tr key={idx} className="border-t">
+                  <td className="py-1.5">{i.title}</td>
+                  <td className="tabular py-1.5">
+                    {i.quantity} {i.unit}
+                  </td>
+                  <td className="tabular py-1.5 text-right">{formatINR(i.unitPrice)}</td>
+                  <td className="tabular py-1.5 text-right">{formatINR(i.lineTotal)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <dl className="ml-auto w-full max-w-xs space-y-1 text-sm">
+            <div className="flex justify-between">
+              <dt className="text-muted-foreground">Subtotal</dt>
+              <dd className="tabular">{formatINR(p.subtotal)}</dd>
+            </div>
+            {p.discount > 0 && (
+              <div className="flex justify-between">
+                <dt className="text-muted-foreground">Discount</dt>
+                <dd className="tabular">− {formatINR(p.discount)}</dd>
+              </div>
+            )}
+            {p.gstPercent > 0 && (
+              <div className="flex justify-between">
+                <dt className="text-muted-foreground">GST ({p.gstPercent}%)</dt>
+                <dd className="tabular">{formatINR(p.taxAmount)}</dd>
+              </div>
+            )}
+            <div className="flex justify-between border-t pt-1.5 text-base font-semibold">
+              <dt>Grand total</dt>
+              <dd className="tabular text-primary">{formatINR(p.total)}</dd>
+            </div>
+          </dl>
+        </>
+      )}
+    </section>
   );
 }

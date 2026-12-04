@@ -20,20 +20,44 @@ export class WaAgentProposalMessenger implements ProposalMessengerPort {
     companyName: string;
     token: string;
     idempotencyKey?: string;
+    template?: { id: string; variables: Record<string, string>; headerMediaLink?: string };
   }): Promise<{ messageId: string | null }> {
+    const chosen = input.template;
+    const variables = chosen
+      ? brochureVariables(chosen.variables, input.firstName, input.token)
+      : {
+          'body.1': input.firstName,
+          'body.2': input.number,
+          'body.3': input.companyName,
+          'button.0.1': encodeURIComponent(input.token),
+        };
     const sent = await this.client.sendTemplate({
       to: input.to,
-      template: this.template,
-      variables: {
-        'body.1': input.firstName,
-        'body.2': input.number,
-        'body.3': input.companyName,
-        'button.0.1': encodeURIComponent(input.token),
-      },
+      template: chosen ? { id: chosen.id } : this.template,
+      variables,
+      ...(chosen?.headerMediaLink ? { headerMediaLink: chosen.headerMediaLink } : {}),
       ...(input.idempotencyKey ? { idempotencyKey: input.idempotencyKey } : {}),
     });
     return { messageId: sent.messageId ?? sent.wamid };
   }
+}
+
+/**
+ * Variables for a chosen template: what staff typed, `body.1` defaulting to the customer's first
+ * name, and every URL-button slot the caller listed set to the proposal link code (Meta appends it to the approved
+ * URL, so it is percent-encoded).
+ */
+export function brochureVariables(
+  typed: Record<string, string>,
+  firstName: string,
+  token: string,
+): Record<string, string> {
+  const out: Record<string, string> = { ...typed };
+  if (!out['body.1']?.trim()) out['body.1'] = firstName;
+  for (const key of Object.keys(out)) {
+    if (key.startsWith('button.')) out[key] = encodeURIComponent(token);
+  }
+  return out;
 }
 
 /** Used when WA AGENT is not configured: says so, and the UI offers the manual link instead. */

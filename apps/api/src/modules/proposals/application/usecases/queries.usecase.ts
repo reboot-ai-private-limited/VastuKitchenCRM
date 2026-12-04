@@ -41,6 +41,7 @@ export class ListProposalsUseCase {
       kind: query.kind,
       leadId: query.leadId,
       status: query.status,
+      search: query.search,
       // Without a lead filter, someone limited to "assigned" sees only the proposals they made.
       createdById:
         !query.leadId && scopeFor(actor, 'proposals') === 'assigned' ? actor.id : undefined,

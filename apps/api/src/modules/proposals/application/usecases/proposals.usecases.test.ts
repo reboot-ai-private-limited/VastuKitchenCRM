@@ -54,6 +54,7 @@ const body = (over = {}) => ({
   title: 'Kitchen',
   kind: 'BROCHURE' as const,
   discount: 0,
+  gstPercent: 0 as const,
   items: [item()],
   ...over,
 });
@@ -65,7 +66,7 @@ describe('totals', () => {
       { title: 'Chimney', quantity: 1, unitPrice: 20_000 },
     ]);
     expect(items[0]?.lineTotal).toBe(15_013); // 12.5 × 1201 = 15012.5 → 15013
-    expect(computeTotals(items, 5_000)).toEqual({ subtotal: 35_013, total: 30_013 });
+    expect(computeTotals(items, 5_000)).toEqual({ subtotal: 35_013, taxAmount: 0, total: 30_013 });
   });
 
   it('refuses a discount larger than the subtotal', () => {
@@ -79,6 +80,59 @@ describe('totals', () => {
     expect(isExpired(day, new Date('2026-11-10T23:00:00Z'))).toBe(false);
     expect(isExpired(day, new Date('2026-11-11T00:00:00Z'))).toBe(true);
     expect(isExpired(null, NOW)).toBe(false);
+  });
+});
+
+describe('attaching the quotation PDF to the WhatsApp message', () => {
+  it('sends the public PDF link as the template header, and refuses it without items or a template', async () => {
+    const { FakeMessenger } = await import('../testing/fakes.js');
+    const base = setup();
+    const messenger = new FakeMessenger();
+    const sendWhatsapp = new SendProposalWhatsappUseCase(
+      base.send,
+      base.w.proposals,
+      messenger,
+      base.w.settings,
+      base.w.views,
+      base.w.links,
+      base.w.now,
+    );
+    const p = await base.create.execute(sales1, body({ kind: 'FILES' as const }));
+    await sendWhatsapp.execute(sales1, p.id, {
+      attachPdf: true,
+      template: { id: 'tpl_doc', variables: {} },
+    });
+    const sent = messenger.sent[0] as unknown as { template?: { headerMediaLink?: string } };
+    expect(sent.template?.headerMediaLink).toBe(
+      `https://admin.example.com/api/public/proposals/${p.token}/quotation.pdf`,
+    );
+
+    const none = await base.create.execute(sales1, body({ kind: 'FILES' as const, items: [] }));
+    await expect(
+      sendWhatsapp.execute(sales1, none.id, { attachPdf: true, template: { id: 'tpl_doc', variables: {} } }),
+    ).rejects.toMatchObject({ statusCode: 400 });
+  });
+});
+
+describe('GST on a built quotation', () => {
+  it('adds GST after the discount and makes the grand total the quoted amount for a proposal', async () => {
+    const { create, update } = setup();
+    const p = await create.execute(
+      sales1,
+      body({
+        kind: 'FILES' as const,
+        items: [{ title: 'Base cabinets', quantity: 60, unitPrice: 2_500, unit: 'sq.ft' as const }],
+        discount: 10_000,
+        gstPercent: 18 as const,
+      }),
+    );
+    // 150000 − 10000 = 140000; 18% = 25200; total 165200
+    expect([p.subtotal, p.taxAmount, p.total, p.quotedAmount]).toEqual([
+      150_000, 25_200, 165_200, 165_200,
+    ]);
+    expect(p.items[0]?.unit).toBe('sq.ft');
+    const u = await update.execute(sales1, p.id, { gstPercent: 0 });
+    expect([u.taxAmount, u.total, u.quotedAmount]).toEqual([0, 140_000, 140_000]);
   });
 });
 
@@ -357,6 +411,7 @@ describe('ListProposalsUseCase', () => {
       items: [],
       discount: 0,
       quotedAmount: 300000,
+      gstPercent: 0 as const,
     });
     const filesOnly = await list.execute(sales1, { page: 1, pageSize: 20, kind: 'FILES' });
     expect(filesOnly.total).toBe(1);
@@ -377,6 +432,7 @@ describe('sending on WhatsApp', () => {
       messenger,
       base.w.settings,
       base.w.views,
+      base.w.links,
       base.w.now,
     );
     return { ...base, messenger, sendWhatsapp };
@@ -470,13 +526,13 @@ describe('brochures and file proposals', () => {
     const brochure = await create.execute(sales1, body({ items: [] }));
     expect(brochure.kind).toBe('BROCHURE');
     expect(brochure.total).toBe(0);
-    await expect(
-      files.add(sales1, brochure.id, {
-        name: 'x',
-        kind: 'IMAGE',
-        publicId: `test/proposals/${brochure.id}/x`,
-      }),
-    ).rejects.toMatchObject({ statusCode: 400 });
+    // A brochure may hold gallery photos (still no price).
+    const withPhoto = await files.add(sales1, brochure.id, {
+      name: 'x',
+      kind: 'IMAGE',
+      publicId: `test/proposals/${brochure.id}/x`,
+    });
+    expect(withPhoto.proposal.files).toHaveLength(1);
 
     const p = await create.execute(sales1, {
       leadId: 'lead1',
@@ -484,6 +540,7 @@ describe('brochures and file proposals', () => {
       items: [],
       discount: 0,
       quotedAmount: 450000,
+      gstPercent: 0 as const,
     });
     expect(p).toMatchObject({ kind: 'FILES', quotedAmount: 450000, title: 'Design proposal' });
     await expect(

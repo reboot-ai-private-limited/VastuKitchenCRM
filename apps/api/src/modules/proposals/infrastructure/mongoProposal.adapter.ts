@@ -33,11 +33,14 @@ export function toEntity(doc: HydratedDocument<ProposalDoc>): Proposal {
       title: i.title,
       description: i.description,
       quantity: i.quantity,
+      unit: i.unit ?? 'nos',
       unitPrice: i.unitPrice,
       lineTotal: i.lineTotal,
     })),
     subtotal: doc.subtotal,
     discount: doc.discount,
+    gstPercent: doc.gstPercent ?? 0,
+    taxAmount: doc.taxAmount ?? 0,
     total: doc.total,
     quotedAmount: doc.quotedAmount ?? null,
     files: (doc.files ?? []).map((f) => ({
@@ -206,6 +209,16 @@ export class MongoProposalRepository implements ProposalRepositoryPort {
     if (filter.createdById) query['createdById'] = filter.createdById;
     if (filter.kind === 'FILES') query['kind'] = 'FILES';
     else if (filter.kind === 'BROCHURE') query['kind'] = { $ne: 'FILES' };
+
+    if (filter.search) {
+      const re = new RegExp(filter.search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
+      query['$or'] = [
+        { number: re },
+        { title: re },
+        { 'customer.name': re },
+        { 'customer.phone': re },
+      ];
+    }
 
     const [docs, total] = await Promise.all([
       ProposalModel.find(query)

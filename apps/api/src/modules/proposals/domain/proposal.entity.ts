@@ -2,6 +2,8 @@ import {
   DEFAULT_PROPOSAL_TEMPLATE_KEY,
   findBuiltinTemplate,
   type ProposalFileKind,
+  type QuoteUnit,
+  computeQuotationTotals,
   type ProposalItemInputDto,
   type ProposalKind,
   type ProposalStatus,
@@ -13,6 +15,7 @@ export interface ProposalItem {
   title: string;
   description: string | null;
   quantity: number;
+  unit: QuoteUnit;
   unitPrice: number;
   /** `round(quantity × unitPrice)`, whole rupees. */
   lineTotal: number;
@@ -61,8 +64,12 @@ export interface Proposal {
   items: ProposalItem[];
   subtotal: number;
   discount: number;
+  /** GST % on (subtotal − discount); 0 when not applicable. */
+  gstPercent: number;
+  taxAmount: number;
+  /** Grand total: subtotal − discount + GST. */
   total: number;
-  /** FILES: the quoted amount (₹). */
+  /** FILES: the quoted amount (₹). Equals `total` when the proposal is a built quotation. */
   quotedAmount: number | null;
   files: ProposalFile[];
   notes: string | null;
@@ -97,6 +104,8 @@ export type ProposalPatch = Partial<
     | 'items'
     | 'subtotal'
     | 'discount'
+    | 'gstPercent'
+    | 'taxAmount'
     | 'total'
     | 'quotedAmount'
     | 'files'
@@ -113,23 +122,30 @@ export function buildItems(inputs: ProposalItemInputDto[]): ProposalItem[] {
     title: i.title,
     description: i.description ?? null,
     quantity: i.quantity,
+    unit: i.unit ?? 'nos',
     unitPrice: i.unitPrice,
     lineTotal: Math.round(i.quantity * i.unitPrice),
   }));
 }
 
-/** Subtotal and total in whole rupees. The discount may not exceed the subtotal. */
+/** Subtotal, GST and grand total in whole rupees. The discount may not exceed the subtotal. */
 export function computeTotals(
   items: ProposalItem[],
   discount: number,
-): { subtotal: number; total: number } {
+  gstPercent = 0,
+): { subtotal: number; taxAmount: number; total: number } {
   const subtotal = items.reduce((sum, i) => sum + i.lineTotal, 0);
   if (discount > subtotal) {
     throw AppError.badRequest('The discount cannot be more than the subtotal.', [
       { path: ['discount'], message: 'More than the subtotal' },
     ]);
   }
-  return { subtotal, total: subtotal - discount };
+  const { taxAmount, total } = computeQuotationTotals(
+    items.map((i) => ({ quantity: 1, unitPrice: i.lineTotal })),
+    discount,
+    gstPercent,
+  );
+  return { subtotal, taxAmount, total };
 }
 
 const DAY_MS = 86_400_000;

@@ -11,6 +11,7 @@ export interface ProposalDoc {
     title: string;
     description: string | null;
     quantity: number;
+    unit?: 'nos' | 'sq.ft' | 'r.ft' | 'unit' | 'set' | 'job' | 'lot' | null;
     unitPrice: number;
     lineTotal: number;
   }>;
@@ -29,6 +30,9 @@ export interface ProposalDoc {
   }>;
   subtotal: number;
   discount: number;
+  /** Absent on proposals made before GST existed (= 0). */
+  gstPercent?: number | null;
+  taxAmount?: number | null;
   total: number;
   notes: string | null;
   terms: string;
@@ -57,6 +61,7 @@ const itemSchema = new Schema(
     title: { type: String, required: true },
     description: { type: String, default: null },
     quantity: { type: Number, required: true },
+    unit: { type: String, default: 'nos' },
     unitPrice: { type: Number, required: true },
     lineTotal: { type: Number, required: true },
   },
@@ -105,6 +110,8 @@ const schema = new Schema<ProposalDoc>(
     },
     subtotal: { type: Number, required: true },
     discount: { type: Number, required: true },
+    gstPercent: { type: Number, default: 0 },
+    taxAmount: { type: Number, default: 0 },
     total: { type: Number, required: true },
     notes: { type: String, default: null },
     terms: { type: String, required: true },

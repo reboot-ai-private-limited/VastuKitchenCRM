@@ -14,6 +14,7 @@ export interface ProposalListFilter {
   status?: ProposalStatus | undefined;
   createdById?: string | undefined;
   kind?: ProposalKind | undefined;
+  search?: string | undefined;
 }
 
 export interface ProposalRepositoryPort {

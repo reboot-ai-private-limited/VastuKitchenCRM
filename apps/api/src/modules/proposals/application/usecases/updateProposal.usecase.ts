@@ -44,12 +44,19 @@ export class UpdateProposalUseCase {
 
     if (input.quotedAmount !== undefined && current.kind === 'FILES')
       patch.quotedAmount = input.quotedAmount;
-    // Items or discount changed: recompute the totals from the final values of both.
-    if (input.items !== undefined || input.discount !== undefined) {
+    // Items, discount or GST changed: recompute the totals from the final values of all three.
+    if (
+      input.items !== undefined ||
+      input.discount !== undefined ||
+      input.gstPercent !== undefined
+    ) {
       const items = input.items !== undefined ? buildItems(input.items) : current.items;
       const discount = input.discount ?? current.discount;
-      const { subtotal, total } = computeTotals(items, discount);
-      Object.assign(patch, { items, discount, subtotal, total });
+      const gstPercent = input.gstPercent ?? current.gstPercent;
+      const { subtotal, taxAmount, total } = computeTotals(items, discount, gstPercent);
+      Object.assign(patch, { items, discount, gstPercent, subtotal, taxAmount, total });
+      // A built quotation: the grand total is the quoted amount.
+      if (current.kind === 'FILES' && items.length > 0) patch.quotedAmount = total;
     }
 
     // Atomic on status: if it was sent in the meantime this returns null, not a silent overwrite.

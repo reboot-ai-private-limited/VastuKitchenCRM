@@ -76,6 +76,7 @@ const body = (over = {}) => ({
   title: 'Kitchen',
   kind: 'BROCHURE' as const,
   discount: 0,
+  gstPercent: 0 as const,
   items: [item()],
   ...over,
 });

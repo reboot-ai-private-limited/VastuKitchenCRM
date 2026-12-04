@@ -41,6 +41,8 @@ export class DuplicateProposalUseCase {
       items: source.items,
       subtotal: source.subtotal,
       discount: source.discount,
+      gstPercent: source.gstPercent,
+      taxAmount: source.taxAmount,
       total: source.total,
       quotedAmount: source.quotedAmount,
       // Files are not copied: the copy gets its own uploads.

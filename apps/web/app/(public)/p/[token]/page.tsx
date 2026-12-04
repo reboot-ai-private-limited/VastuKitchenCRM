@@ -43,8 +43,11 @@ export default async function PublicProposalPage({
       className={`${playfair.variable} bg-secondary/60 min-h-dvh px-3 py-6 sm:px-6 sm:py-10 print:bg-white print:p-0`}
     >
       <div className="mx-auto max-w-[794px] space-y-4">
-        {p.kind === 'FILES' ? (
-          <PublicFilesProposal p={p} />
+        {p.kind === 'FILES' || p.files.length > 0 ? (
+          <PublicFilesProposal
+            p={p}
+            pdfUrl={`/api/public/proposals/${encodeURIComponent(token)}/quotation.pdf`}
+          />
         ) : (
           <>
             <div className="flex justify-end print:hidden">

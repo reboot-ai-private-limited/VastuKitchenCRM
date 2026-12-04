@@ -56,6 +56,8 @@ import {
   makeDeleteController,
   makeDuplicateController,
   makeGetController,
+  makePublicPdfController,
+  makeStaffPdfController,
   makeProposalFileControllers,
   makeListController,
   makePublicGetController,
@@ -64,6 +66,8 @@ import {
   makeSendWhatsappController,
   makeUpdateController,
 } from './interface/proposals.controller.js';
+import { QuotationPdfUseCases } from './application/usecases/quotationPdf.usecase.js';
+import { ReactPdfQuotation } from './infrastructure/reactPdfQuotation.adapter.js';
 import { makeTemplateControllers } from './interface/templates.controller.js';
 import { buildTemplatesRouter } from './interface/templates.route.js';
 import { buildProposalsRouter, buildPublicProposalsRouter } from './interface/proposals.route.js';
@@ -147,6 +151,13 @@ export function buildProposalsContainer({
     messenger,
     proposalSettings,
     views,
+    links,
+  );
+  const quotationPdf = new QuotationPdfUseCases(
+    proposals,
+    access,
+    new ReactPdfQuotation(),
+    proposalSettings,
   );
   const reminderQueries = new ProposalReminderQueriesUseCase(proposals);
   const getPublic = new GetPublicProposalUseCase(proposals, directory, proposalSettings, storage);
@@ -178,6 +189,7 @@ export function buildProposalsContainer({
         create: makeCreateController(create, views),
         list: makeListController(list),
         get: makeGetController(get),
+        pdf: makeStaffPdfController(quotationPdf),
         ...makeProposalFileControllers(
           new ProposalFilesUseCases(access, proposals, storage, views),
         ),
@@ -191,6 +203,7 @@ export function buildProposalsContainer({
     buildPublicRouter: () =>
       buildPublicProposalsRouter({
         get: makePublicGetController(getPublic),
+        pdf: makePublicPdfController(quotationPdf),
         seen: makePublicSeenController(recordSeen),
       }),
   };

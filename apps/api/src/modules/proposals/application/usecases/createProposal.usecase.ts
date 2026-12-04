@@ -34,9 +34,12 @@ export class CreateProposalUseCase {
 
     const files = input.kind === 'FILES';
     const chosen = await this.templates.resolve(files ? undefined : input.templateKey);
-    // A brochure carries no pricing; a proposal's price is its quoted amount.
-    const items = files ? [] : buildItems(input.items);
-    const { subtotal, total } = computeTotals(items, files ? 0 : input.discount);
+    // Brochures are sent without prices by the UI. A proposal either states a quoted amount (uploaded quotation)
+    // or is built from line items, in which case the grand total IS the quoted amount.
+    const items = buildItems(input.items);
+    const gstPercent = items.length > 0 ? input.gstPercent : 0;
+    const discount = items.length > 0 ? input.discount : 0;
+    const { subtotal, taxAmount, total } = computeTotals(items, discount, gstPercent);
 
     return this.proposals.create({
       number: formatNumber(now.getFullYear(), await this.numbers.next(now.getFullYear())),
@@ -52,9 +55,11 @@ export class CreateProposalUseCase {
       title: input.title ?? (files ? 'Design proposal' : 'Vastu Kitchen brochure'),
       items,
       subtotal,
-      discount: files ? 0 : input.discount,
+      discount,
+      gstPercent,
+      taxAmount,
       total,
-      quotedAmount: files ? (input.quotedAmount ?? null) : null,
+      quotedAmount: files ? (items.length > 0 ? total : (input.quotedAmount ?? null)) : null,
       notes: input.notes ?? null,
       terms: input.terms ?? (await this.settings.defaultTerms()),
       templateKey: chosen.key,

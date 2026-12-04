@@ -13,7 +13,7 @@ const SHEETS = ['xls', 'xlsx', 'csv', 'ods'];
  * as a tile that opens full screen (photos zoom, videos play, PDFs show their first page) with a
  * download.
  */
-export function PublicFilesProposal({ p }: { p: PublicProposalDto }) {
+export function PublicFilesProposal({ p, pdfUrl }: { p: PublicProposalDto; pdfUrl?: string }) {
   const [open, setOpen] = useState<number | null>(null);
   const first = p.customer.name.split(/\s+/)[0] ?? p.customer.name;
   const items: ViewerItem[] = p.files.map((f) => ({
@@ -43,17 +43,79 @@ export function PublicFilesProposal({ p }: { p: PublicProposalDto }) {
       </header>
       <div className="space-y-6 p-6 sm:p-8">
         <p>
-          Namaste {first}, here is your design proposal. Tap any file to see it full screen or
-          download it.
+          Namaste {first},{' '}
+          {p.kind === 'BROCHURE'
+            ? 'here are some of our designs for you. Tap any photo to see it full screen.'
+            : 'here is your design proposal. Tap any file to see it full screen or download it.'}
         </p>
-        {p.quotedAmount !== null && (
+        {p.quotedAmount !== null && p.items.length === 0 && (
           <div className="bg-primary-soft rounded-xl p-4">
             <p className="text-muted-foreground text-xs uppercase">Quoted amount</p>
             <p className="tabular text-2xl font-semibold">{formatINR(p.quotedAmount)}</p>
           </div>
         )}
+        {p.items.length > 0 && (
+          <div className="space-y-3">
+            <table className="w-full text-sm">
+              <thead className="text-muted-foreground text-left text-xs">
+                <tr>
+                  <th className="py-1 font-normal">Item</th>
+                  <th className="py-1 font-normal">Qty</th>
+                  <th className="py-1 text-right font-normal">Rate</th>
+                  <th className="py-1 text-right font-normal">Amount</th>
+                </tr>
+              </thead>
+              <tbody>
+                {p.items.map((i, idx) => (
+                  <tr key={idx} className="border-t">
+                    <td className="py-1.5">{i.title}</td>
+                    <td className="tabular py-1.5">
+                      {i.quantity} {i.unit}
+                    </td>
+                    <td className="tabular py-1.5 text-right">{formatINR(i.unitPrice)}</td>
+                    <td className="tabular py-1.5 text-right">{formatINR(i.lineTotal)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <dl className="ml-auto w-full max-w-xs space-y-1 text-sm">
+              <div className="flex justify-between">
+                <dt className="text-muted-foreground">Subtotal</dt>
+                <dd className="tabular">{formatINR(p.subtotal)}</dd>
+              </div>
+              {p.discount > 0 && (
+                <div className="flex justify-between">
+                  <dt className="text-muted-foreground">Discount</dt>
+                  <dd className="tabular">− {formatINR(p.discount)}</dd>
+                </div>
+              )}
+              {p.gstPercent > 0 && (
+                <div className="flex justify-between">
+                  <dt className="text-muted-foreground">GST ({p.gstPercent}%)</dt>
+                  <dd className="tabular">{formatINR(p.taxAmount)}</dd>
+                </div>
+              )}
+              <div className="flex justify-between border-t pt-1.5 text-base font-semibold">
+                <dt>Total</dt>
+                <dd className="tabular">{formatINR(p.total)}</dd>
+              </div>
+            </dl>
+            {pdfUrl && (
+              <a
+                href={pdfUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="text-primary inline-flex items-center gap-1 text-sm font-medium underline"
+              >
+                <Download className="size-4" aria-hidden /> Download quotation (PDF)
+              </a>
+            )}
+          </div>
+        )}
         {p.files.length === 0 ? (
-          <p className="text-muted-foreground text-sm">The files will appear here shortly.</p>
+          p.items.length === 0 && (
+            <p className="text-muted-foreground text-sm">The files will appear here shortly.</p>
+          )
         ) : (
           <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3">
             {p.files.map((f, i) => (

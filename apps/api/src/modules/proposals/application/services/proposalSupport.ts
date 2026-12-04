@@ -25,6 +25,11 @@ export class ProposalLinks {
     return `${this.webBaseUrl.replace(/\/+$/, '')}/p/${token}`;
   }
 
+  /** The quotation PDF, public and https: WhatsApp fetches it itself when the message is sent. */
+  pdfUrl(token: string): string {
+    return `${this.webBaseUrl.replace(/\/+$/, '')}/api/public/proposals/${encodeURIComponent(token)}/quotation.pdf`;
+  }
+
   whatsappUrl(proposal: Proposal, companyName: string): string {
     const firstName = proposal.customer.name.split(/\s+/)[0] ?? proposal.customer.name;
     const message =

@@ -16,8 +16,10 @@ import {
   Plus,
 } from 'lucide-react';
 import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
 import { useState, type ReactNode } from 'react';
 import { EmptyState } from '@/components/common/empty-state';
+import { SendBrochureDialog } from '@/components/leads/send-brochure-dialog';
 import { OpenWhatsappChatButton } from '@/components/whatsapp/open-chat-button';
 import { ErrorState } from '@/components/common/error-state';
 import { NotFoundView } from '@/components/common/not-found-view';
@@ -64,9 +66,11 @@ export function LeadDetail({ id }: { id: string }) {
   const lead = useLead(id);
   const changeStatus = useChangeLeadStatus();
   const projects = useLeadProjects(id, lead.data?.status === 'WON');
+  const searchParams = useSearchParams();
   const [dialog, setDialog] = useState<'status' | 'assign' | 'edit' | null>(null);
   const [tab, setTab] = useState('timeline');
   const [creatingProject, setCreatingProject] = useState(false);
+  const [brochureOpen, setBrochureOpen] = useState(() => searchParams.get('brochure') === '1');
   // Office has no call or visit log access; those tabs are for Admin and Sales.
   const seesLogs = user?.role === 'ADMIN' || user?.role === 'SALES';
   const proposals = seesLogs;
@@ -149,10 +153,8 @@ export function LeadDetail({ id }: { id: string }) {
               </Button>
             )}
             {proposals && (
-              <Button variant="outline" asChild>
-                <Link href={`/brochures/new?leadId=${l.id}`}>
-                  <BookOpen /> Brochure
-                </Link>
+              <Button variant="outline" onClick={() => setBrochureOpen(true)}>
+                <BookOpen /> Send brochure
               </Button>
             )}
             {proposals && (
@@ -330,6 +332,7 @@ export function LeadDetail({ id }: { id: string }) {
           initial={{ kind: 'lead', lead: l }}
         />
       )}
+      {brochureOpen && <SendBrochureDialog lead={l} open onOpenChange={setBrochureOpen} />}
       {dialog === 'edit' && <EditLeadDialog lead={l} onClose={() => setDialog(null)} />}
       {dialog === 'assign' && <AssignDialog lead={l} onClose={() => setDialog(null)} />}
     </PageBody>

@@ -1,9 +1,10 @@
 import type { SendProposalWhatsappBodyDto } from '@vastu/contracts';
+import { AppError } from '@/shared/errors/AppError.js';
 import type { ActorRef } from '../../domain/leadsGateway.port.js';
 import type { ProposalMessengerPort } from '../../domain/proposalMessenger.port.js';
 import type { ProposalRepositoryPort } from '../../domain/proposal.repository.port.js';
 import type { ProposalSettingsPort } from '../../domain/settings.port.js';
-import type { ProposalViewBuilder } from '../services/proposalSupport.js';
+import type { ProposalLinks, ProposalViewBuilder } from '../services/proposalSupport.js';
 import type { SendProposalUseCase, SendResult } from './sendProposal.usecase.js';
 
 export interface WhatsappSendResult extends SendResult {
@@ -24,6 +25,7 @@ export class SendProposalWhatsappUseCase {
     private readonly messenger: ProposalMessengerPort,
     private readonly settings: ProposalSettingsPort,
     private readonly views: ProposalViewBuilder,
+    private readonly links: ProposalLinks,
     private readonly now: () => Date = () => new Date(),
   ) {}
 
@@ -40,13 +42,28 @@ export class SendProposalWhatsappUseCase {
       return { ...frozen, sentTo: to, delivery: 'not_configured' };
     }
 
+    if (input.attachPdf && proposal.items.length === 0) {
+      throw AppError.badRequest('Only a quotation built from items has a PDF to attach.');
+    }
     const company = await this.settings.company();
+    const headerMediaLink = input.attachPdf
+      ? this.links.pdfUrl(proposal.token)
+      : input.template?.headerMediaLink;
     const { messageId } = await this.messenger.sendLink({
       to,
       firstName: proposal.customer.name.split(/\s+/)[0] ?? proposal.customer.name,
       number: proposal.number,
       companyName: company.name,
       token: proposal.token,
+      ...(input.template
+        ? {
+            template: {
+              id: input.template.id,
+              variables: input.template.variables,
+              ...(headerMediaLink ? { headerMediaLink } : {}),
+            },
+          }
+        : {}),
       // One confirm click = one message: a double click or a retry with the same id sends once.
       ...(input.requestId ? { idempotencyKey: `proposal-${proposal.id}-${input.requestId}` } : {}),
     });

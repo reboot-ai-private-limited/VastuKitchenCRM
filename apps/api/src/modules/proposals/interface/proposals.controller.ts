@@ -20,6 +20,7 @@ import type {
   GetPublicProposalUseCase,
   RecordProposalSeenUseCase,
 } from '../application/usecases/publicProposal.usecase.js';
+import type { QuotationPdfUseCases } from '../application/usecases/quotationPdf.usecase.js';
 import type { ProposalFilesUseCases } from '../application/usecases/proposalFiles.usecase.js';
 import type { SendProposalUseCase } from '../application/usecases/sendProposal.usecase.js';
 import type { SendProposalWhatsappUseCase } from '../application/usecases/sendProposalWhatsapp.usecase.js';
@@ -150,6 +151,22 @@ export function makePublicSeenController(useCase: RecordProposalSeenUseCase): Re
     res.setHeader('Cache-Control', 'no-store');
     sendSuccess(req, res, {}, 'OK');
   });
+}
+
+function sendPdf(res: Parameters<RequestHandler>[1], r: { buffer: Buffer; filename: string }) {
+  res.setHeader('Content-Type', 'application/pdf');
+  res.setHeader('Content-Disposition', `inline; filename="${r.filename}"`);
+  res.setHeader('Cache-Control', 'no-store');
+  res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+  res.end(r.buffer);
+}
+
+export function makePublicPdfController(uc: QuotationPdfUseCases): RequestHandler {
+  return asyncHandler(async (req, res) => sendPdf(res, await uc.forToken(tokenOf(req))));
+}
+
+export function makeStaffPdfController(uc: QuotationPdfUseCases): RequestHandler {
+  return asyncHandler(async (req, res) => sendPdf(res, await uc.forStaff(actorOf(req), idOf(req))));
 }
 
 const fileIdOf = (req: Parameters<RequestHandler>[0]) => String(req.params['fileId']);

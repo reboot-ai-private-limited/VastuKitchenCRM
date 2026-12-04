@@ -27,6 +27,7 @@
   },
   "dependencies": {
     "@asteasolutions/zod-to-openapi": "^7.3.4",
+    "@react-pdf/renderer": "^4.9.2",
     "@vastu/contracts": "workspace:*",
     "bcryptjs": "^3.0.3",
     "cookie-parser": "^1.4.7",
@@ -40,6 +41,7 @@
     "mongoose": "^8.9.5",
     "pino": "^9.6.0",
     "prompts": "^2.4.2",
+    "react": "^19.3.1",
     "swagger-ui-express": "^5.0.1",
     "uuid": "^11.0.5",
     "zod": "^3.24.1"

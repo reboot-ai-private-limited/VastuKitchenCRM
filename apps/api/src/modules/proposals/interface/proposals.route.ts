@@ -164,6 +164,7 @@ export interface ProposalsControllers {
   create: RequestHandler;
   list: RequestHandler;
   get: RequestHandler;
+  pdf: RequestHandler;
   update: RequestHandler;
   remove: RequestHandler;
   duplicate: RequestHandler;
@@ -179,6 +180,7 @@ export function buildProposalsRouter(c: ProposalsControllers): Router {
   router.post('/', edit, validate({ body: createProposalBodySchema }), c.create);
   router.get('/', validate({ query: listProposalsQuerySchema }), c.list);
   router.get('/:id', id, c.get);
+  router.get('/:id/quotation.pdf', id, c.pdf);
   router.patch(
     '/:id',
     edit,
@@ -202,7 +204,12 @@ export function buildProposalsRouter(c: ProposalsControllers): Router {
     validate({ params: proposalFileParamsSchema, body: renameProposalFileBodySchema }),
     c.renameFile,
   );
-  router.delete('/:id/files/:fileId', edit, validate({ params: proposalFileParamsSchema }), c.removeFile);
+  router.delete(
+    '/:id/files/:fileId',
+    edit,
+    validate({ params: proposalFileParamsSchema }),
+    c.removeFile,
+  );
   router.post(
     '/:id/send-whatsapp',
     edit,
@@ -230,6 +237,7 @@ const publicLimiter = rateLimit({
 
 export interface PublicProposalsControllers {
   get: RequestHandler;
+  pdf: RequestHandler;
   seen: RequestHandler;
 }
 
@@ -238,6 +246,7 @@ export function buildPublicProposalsRouter(c: PublicProposalsControllers): Route
   router.use(publicLimiter);
   const token = validate({ params: proposalTokenParamsSchema });
   router.get('/:token', token, c.get);
+  router.get('/:token/quotation.pdf', token, c.pdf);
   router.post('/:token/seen', optionalAuthenticate, token, c.seen);
   return router;
 }

@@ -203,6 +203,30 @@ describe('employee HR profile', () => {
     return { store, audit, uc: new EmployeeProfileUseCases(store, staff, people, new HrPolicyReader(repo, HR_POLICIES), audit, clock('2026-12-01')) };
   }
 
+  it('makes the one-line address from its parts, and copies the present one when asked', async () => {
+    const { uc } = profiles();
+    const p = await uc.update('admin', 'u9', {
+      presentAddressParts: { line1: '12 MG Road', city: 'Pune', state: 'Maharashtra', pin: '411001', landmark: 'City Mall' },
+      addressSame: true,
+    });
+    expect(p.presentAddress).toBe('12 MG Road, Near City Mall, Pune, Maharashtra, 411001');
+    expect(p.permanentAddressParts?.city).toBe('Pune');
+    expect(p.permanentAddress).toBe(p.presentAddress);
+  });
+
+  it('keeps the earlier-employer summary in step with the list of earlier jobs', async () => {
+    const { uc } = profiles();
+    const p = await uc.update('admin', 'u9', {
+      previousJobs: [
+        { employer: 'Acme Interiors', role: 'Designer', years: 2.5 },
+        { employer: 'Beta Woodworks', role: '', years: 1 },
+      ],
+    });
+    expect(p).toMatchObject({ previousEmployer: 'Acme Interiors', previousRole: 'Designer', experienceYears: 3.5 });
+    const cleared = await uc.update('admin', 'u9', { previousJobs: [] });
+    expect(cleared).toMatchObject({ previousEmployer: null, experienceYears: null });
+  });
+
   it('fills probation end from the policy when a joining date is set', async () => {
     const { uc } = profiles();
     const p = await uc.update('admin', 'u9', { joiningDate: '2026-08-31', employeeCode: 'VK-001' });

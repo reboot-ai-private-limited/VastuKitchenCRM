@@ -1,4 +1,6 @@
 import type {
+  AddressPartsDto,
+  PreviousJobDto,
   EmployeeCodeConfigDto,
   AttendanceMethod,
   AttendanceType,
@@ -249,9 +251,17 @@ export interface EmployeeProfile {
   alternateMobile: string | null;
   emergencyName: string | null;
   emergencyMobile: string | null;
+  email: string | null;
   presentAddress: string | null;
+  presentAddressParts: AddressPartsDto | null;
+  addressSame: boolean;
+  permanentAddressParts: AddressPartsDto | null;
   permanentAddress: string | null;
   qualification: string | null;
+  course: string | null;
+  passingYear: number | null;
+  skills: string | null;
+  previousJobs: PreviousJobDto[];
   previousEmployer: string | null;
   previousRole: string | null;
   experienceYears: number | null;

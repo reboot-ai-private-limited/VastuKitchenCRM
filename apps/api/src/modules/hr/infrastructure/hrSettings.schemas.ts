@@ -1,5 +1,13 @@
 import mongoose, { Schema, type Model, type Types } from 'mongoose';
-import { EMPLOYEE_STATUSES, GENDERS, HR_DOCUMENT_TYPES, HR_POLICY_TYPES, HR_SCOPE_LEVELS } from '@vastu/contracts';
+import {
+  EMPLOYEE_STATUSES,
+  GENDERS,
+  HR_DOCUMENT_TYPES,
+  HR_POLICY_TYPES,
+  HR_SCOPE_LEVELS,
+  type AddressPartsDto,
+  type PreviousJobDto,
+} from '@vastu/contracts';
 
 /**
  * HR Settings, employee profiles and the HR audit trail (ADR-0013). Every collection carries a
@@ -59,9 +67,17 @@ export interface EmployeeProfileDoc {
   alternateMobile?: string | null;
   emergencyName?: string | null;
   emergencyMobile?: string | null;
+  email?: string | null;
   presentAddress?: string | null;
+  presentAddressParts?: AddressPartsDto | null;
+  addressSame?: boolean;
+  permanentAddressParts?: AddressPartsDto | null;
   permanentAddress?: string | null;
   qualification?: string | null;
+  course?: string | null;
+  passingYear?: number | null;
+  skills?: string | null;
+  previousJobs?: PreviousJobDto[];
   previousEmployer?: string | null;
   previousRole?: string | null;
   experienceYears?: number | null;
@@ -78,6 +94,8 @@ export interface EmployeeProfileDoc {
 }
 
 const str = { type: String, default: null };
+const addressSchema = new Schema({ line1: String, city: String, state: String, pin: String, landmark: String }, { _id: false });
+const previousJobSchema = new Schema({ employer: { type: String, required: true }, role: String, years: { type: Number, default: null } }, { _id: false });
 const employeeProfileSchema = new Schema<EmployeeProfileDoc>(
   {
     tenantId: { type: String, required: true, default: DEFAULT_TENANT },
@@ -99,9 +117,17 @@ const employeeProfileSchema = new Schema<EmployeeProfileDoc>(
     alternateMobile: str,
     emergencyName: str,
     emergencyMobile: str,
+    email: str,
     presentAddress: str,
+    presentAddressParts: { type: addressSchema, default: null },
+    addressSame: { type: Boolean, default: false },
+    permanentAddressParts: { type: addressSchema, default: null },
     permanentAddress: str,
     qualification: str,
+    course: str,
+    passingYear: { type: Number, default: null },
+    skills: str,
+    previousJobs: { type: [previousJobSchema], default: [] },
     previousEmployer: str,
     previousRole: str,
     experienceYears: { type: Number, default: null },

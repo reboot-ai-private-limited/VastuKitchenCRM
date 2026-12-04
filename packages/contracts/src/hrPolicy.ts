@@ -286,6 +286,31 @@ export const GENDERS = ['FEMALE', 'MALE', 'OTHER'] as const;
 
 const optText = (max: number) => z.string().trim().max(max).nullable();
 
+/** An address in parts; the one-line text is made from them. */
+export const addressPartsSchema = z.object({
+  line1: z.string().trim().max(150).default(''),
+  city: z.string().trim().max(60).default(''),
+  state: z.string().trim().max(60).default(''),
+  pin: z.string().trim().regex(/^(\d{6})?$/, 'PIN code is 6 digits').default(''),
+  landmark: z.string().trim().max(100).default(''),
+});
+export type AddressPartsDto = z.infer<typeof addressPartsSchema>;
+
+/** One earlier job. */
+export const previousJobSchema = z.object({
+  employer: z.string().trim().min(1, 'Company name').max(120),
+  role: z.string().trim().max(120).default(''),
+  years: z.number().min(0).max(60).nullable().default(null),
+});
+export type PreviousJobDto = z.infer<typeof previousJobSchema>;
+
+/** The address as one line, skipping blanks. */
+export function addressLine(a: Partial<AddressPartsDto> | null | undefined): string | null {
+  if (!a) return null;
+  const parts = [a.line1, a.landmark ? `Near ${a.landmark}` : '', a.city, a.state, a.pin].map((x) => (x ?? '').trim()).filter(Boolean);
+  return parts.length ? parts.join(', ') : null;
+}
+
 export const employeeProfileSchema = z.object({
   userId: z.string(),
   employeeCode: optText(32),
@@ -307,9 +332,19 @@ export const employeeProfileSchema = z.object({
   alternateMobile: z.string().regex(/^\d{10,15}$/, 'Digits only, 10 to 15').nullable().default(null),
   emergencyName: optText(100).default(null),
   emergencyMobile: z.string().regex(/^\d{10,15}$/, 'Digits only, 10 to 15').nullable().default(null),
+  email: z.string().trim().email('That email does not look right').max(120).nullable().default(null),
   presentAddress: optText(300).default(null),
+  presentAddressParts: addressPartsSchema.nullable().default(null),
+  /** Permanent address is the same as the present one. */
+  addressSame: z.boolean().default(false),
+  permanentAddressParts: addressPartsSchema.nullable().default(null),
   permanentAddress: optText(300).default(null),
   qualification: optText(120).default(null),
+  course: optText(120).default(null),
+  passingYear: z.number().int().min(1950).max(2100).nullable().default(null),
+  skills: optText(500).default(null),
+  /** Earlier jobs, most recent first. The summary fields below follow it. */
+  previousJobs: z.array(previousJobSchema).max(12).default([]),
   previousEmployer: optText(120).default(null),
   previousRole: optText(120).default(null),
   experienceYears: z.number().min(0).max(60).nullable().default(null),

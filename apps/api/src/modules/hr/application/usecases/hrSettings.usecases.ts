@@ -9,6 +9,7 @@ import {
   type HrPolicyType,
   type HrPolicyVersionDto,
   type HrScopeDto,
+  addressLine,
   type UpdateEmployeeProfileBodyDto,
 } from '@vastu/contracts';
 import { AppError } from '@/shared/errors/AppError.js';
@@ -321,9 +322,17 @@ const EMPTY_PROFILE = (userId: string): EmployeeProfile => ({
   alternateMobile: null,
   emergencyName: null,
   emergencyMobile: null,
+  email: null,
   presentAddress: null,
+  presentAddressParts: null,
+  addressSame: false,
+  permanentAddressParts: null,
   permanentAddress: null,
   qualification: null,
+  course: null,
+  passingYear: null,
+  skills: null,
+  previousJobs: [],
   previousEmployer: null,
   previousRole: null,
   experienceYears: null,
@@ -390,6 +399,19 @@ export class EmployeeProfileUseCases {
     const before = (await this.profiles.find(userId)) ?? EMPTY_PROFILE(userId);
     const next: EmployeeProfile = { ...before };
     for (const [k, v] of Object.entries(body)) if (v !== undefined) (next as unknown as Record<string, unknown>)[k] = v;
+
+    // The one-line addresses and the earlier-job summary follow the parts that were typed.
+    if (body.presentAddressParts !== undefined) next.presentAddress = addressLine(next.presentAddressParts);
+    if (next.addressSame) next.permanentAddressParts = next.presentAddressParts;
+    if (body.permanentAddressParts !== undefined || body.addressSame !== undefined || body.presentAddressParts !== undefined)
+      next.permanentAddress = addressLine(next.permanentAddressParts);
+    if (body.previousJobs !== undefined) {
+      const jobs = next.previousJobs;
+      next.previousEmployer = jobs[0]?.employer ?? null;
+      next.previousRole = jobs[0]?.role || null;
+      const known = jobs.filter((j) => j.years !== null);
+      next.experienceYears = known.length ? Math.round(known.reduce((n, j) => n + (j.years ?? 0), 0) * 10) / 10 : null;
+    }
 
     if (next.employeeCode) {
       const clash = await this.profiles.findByCode(next.employeeCode);

@@ -23,7 +23,7 @@ import { useDesignationList, useEmployees } from '@/lib/api/hr';
 import { useDeleteHrPolicyVersion } from '@/lib/api/hr-settings';
 import { formatDay } from '@/lib/format';
 import { DEFAULT_EMPLOYEE_FILTERS, ROLE_LABEL } from '@/lib/hr';
-import { describePolicy } from '@/lib/hr-settings';
+import { describePolicy, shiftCells } from '@/lib/hr-settings';
 
 const KIND_LABEL = {
   DESIGNATION: 'Designation',
@@ -59,12 +59,13 @@ export function ScopedRules({
   policy: HrPolicyDto;
   canEdit: boolean;
   /** The company rule as the first row of the table. */
-  defaultRow?: { rule: string; from: string | null; onEdit: (() => void) | null };
+  defaultRow?: { rule: string; payload?: unknown; from: string | null; onEdit: (() => void) | null };
   /** Levels shown elsewhere (the designation table), left out here. */
   exclude?: HrScopeDto['level'][];
   renderEditor: (targets: HrScopeDto[], onDone: () => void) => ReactNode;
 }) {
   const remove = useDeleteHrPolicyVersion(p.type);
+  const shifts = p.type === 'attendance';
   const [step, setStep] = useState<'idle' | 'pick' | 'edit'>('idle');
   const [targets, setTargets] = useState<HrScopeDto[]>([]);
   const scoped = p.versions
@@ -88,8 +89,22 @@ export function ScopedRules({
       <Table>
         <TableHeader>
           <TableRow>
-            <TableHead>Applies to</TableHead>
-            <TableHead>Rule</TableHead>
+            {shifts ? (
+              <>
+                <TableHead>Shift</TableHead>
+                <TableHead>Start – end</TableHead>
+                <TableHead>Break</TableHead>
+                <TableHead>Grace</TableHead>
+                <TableHead>Full day</TableHead>
+                <TableHead>Half day</TableHead>
+                <TableHead>Applies to</TableHead>
+              </>
+            ) : (
+              <>
+                <TableHead>Applies to</TableHead>
+                <TableHead>Rule</TableHead>
+              </>
+            )}
             <TableHead>From</TableHead>
             <TableHead className="w-px">Action</TableHead>
           </TableRow>
@@ -97,8 +112,14 @@ export function ScopedRules({
         <TableBody>
           {defaultRow && (
             <TableRow>
-              <TableCell className="font-medium">Everyone <Badge variant="outline" className="ml-1">Company rule</Badge></TableCell>
-              <TableCell className="whitespace-normal">{defaultRow.rule}</TableCell>
+              {shifts && defaultRow.payload ? (
+                <ShiftCells payload={defaultRow.payload} who={<span className="font-medium">Everyone <Badge variant="outline" className="ml-1">Company rule</Badge></span>} />
+              ) : (
+                <>
+                  <TableCell className="font-medium">Everyone <Badge variant="outline" className="ml-1">Company rule</Badge></TableCell>
+                  <TableCell className="whitespace-normal">{defaultRow.rule}</TableCell>
+                </>
+              )}
               <TableCell className="text-muted-foreground">{defaultRow.from ? formatDay(defaultRow.from) : 'Default'}</TableCell>
               <TableCell>
                 {canEdit && defaultRow.onEdit && (
@@ -111,16 +132,32 @@ export function ScopedRules({
           )}
           {scoped.map((v) => (
             <TableRow key={`${v.scope.level}:${v.scope.ref}:${v.effectiveFrom}`}>
-              <TableCell>
-                <Badge variant="outline" className="mr-1.5">
-                  {KIND_LABEL[v.scope.level as Kind] ?? v.scope.level}
-                </Badge>
-                <span className="font-medium">{scopeName(v.scope, v.refName)}</span>
-              </TableCell>
-              <TableCell className="whitespace-normal">
-                {describePolicy(p.type, v.payload)}
-                {v.note && <span className="text-muted-foreground"> · {v.note}</span>}
-              </TableCell>
+              {shifts ? (
+                <ShiftCells
+                  payload={v.payload}
+                  who={
+                    <>
+                      <Badge variant="outline" className="mr-1.5">
+                        {KIND_LABEL[v.scope.level as Kind] ?? v.scope.level}
+                      </Badge>
+                      <span className="font-medium">{scopeName(v.scope, v.refName)}</span>
+                    </>
+                  }
+                />
+              ) : (
+                <>
+                  <TableCell>
+                    <Badge variant="outline" className="mr-1.5">
+                      {KIND_LABEL[v.scope.level as Kind] ?? v.scope.level}
+                    </Badge>
+                    <span className="font-medium">{scopeName(v.scope, v.refName)}</span>
+                  </TableCell>
+                  <TableCell className="whitespace-normal">
+                    {describePolicy(p.type, v.payload)}
+                    {v.note && <span className="text-muted-foreground"> · {v.note}</span>}
+                  </TableCell>
+                </>
+              )}
               <TableCell className="text-muted-foreground">{formatDay(v.effectiveFrom)}</TableCell>
               <TableCell>
                 {canEdit && (
@@ -176,6 +213,21 @@ export function ScopedRules({
         )}
       </div>
     </section>
+  );
+}
+
+function ShiftCells({ payload, who }: { payload: unknown; who: ReactNode }) {
+  const c = shiftCells(payload);
+  return (
+    <>
+      <TableCell className="font-medium">{c.name}</TableCell>
+      <TableCell className="tabular">{c.hours}</TableCell>
+      <TableCell>{c.breakText}</TableCell>
+      <TableCell>{c.grace}</TableCell>
+      <TableCell>{c.fullDay}</TableCell>
+      <TableCell>{c.halfDay}</TableCell>
+      <TableCell>{who}</TableCell>
+    </>
   );
 }
 

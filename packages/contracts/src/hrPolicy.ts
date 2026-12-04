@@ -79,8 +79,15 @@ export type WeeklyOffPolicyDto = z.infer<typeof weeklyOffPolicySchema>;
 // ---- attendance ----
 
 const clock = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'A time as HH:MM');
-export const attendancePolicySchema = z.object({
+export const attendancePolicySchema = z
+  .object({
+  /** What HR calls this shift ("General", "Factory"). */
+  name: z.string().trim().min(1).max(40).default('General'),
   shiftStart: clock,
+  /** Shown on the Shifts table; late, full-day and half-day maths use the start and the hours below. */
+  shiftEnd: clock.nullable().default(null),
+  /** Unpaid break inside the shift, for display. */
+  breakMinutes: z.number().int().min(0).max(240).default(0),
   graceMinutes: z.number().int().min(0).max(240),
   /** 0 = any check-in is a full day. */
   fullDayHours: z.number().min(0).max(24),
@@ -89,7 +96,8 @@ export const attendancePolicySchema = z.object({
   /** 0 = late marks cost nothing. */
   lateMarksPerHalfDay: z.number().int().min(0).max(31),
   missingCheckout: z.enum(['FULL', 'HALF']),
-});
+})
+  .refine((p) => p.shiftEnd === null || p.shiftEnd > p.shiftStart, { message: 'The shift must end after it starts', path: ['shiftEnd'] });
 export type AttendancePolicyDto = z.infer<typeof attendancePolicySchema>;
 
 // ---- leaveYear ----

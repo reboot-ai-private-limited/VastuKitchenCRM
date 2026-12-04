@@ -358,6 +358,7 @@ function PolicyCard({ policy: p, canEdit, only }: { policy: HrPolicyDto; canEdit
           canEdit={canEdit}
           defaultRow={{
             rule: describePolicy(p.type, p.currentVersion ? p.currentVersion.payload : p.default),
+            payload: p.currentVersion ? p.currentVersion.payload : p.default,
             from: p.currentVersion?.effectiveFrom ?? null,
             onEdit: null,
           }}
@@ -1266,6 +1267,29 @@ function AttendanceEditor({
   return (
     <div className="space-y-4">
       <div className="grid gap-3 sm:grid-cols-3">
+        <div className="space-y-1.5">
+          <Label htmlFor="att-name" className="text-xs">
+            Shift name
+          </Label>
+          <Input id="att-name" maxLength={40} value={v.name ?? ''} onChange={(e) => onChange({ ...v, name: e.target.value })} />
+        </div>
+        <div className="space-y-1.5">
+          <Label htmlFor="att-end" className="text-xs">
+            Day ends at (optional)
+          </Label>
+          <Input
+            id="att-end"
+            type="time"
+            value={v.shiftEnd ?? ''}
+            onChange={(e) => onChange({ ...v, shiftEnd: e.target.value || null })}
+          />
+        </div>
+        <NumberField
+          id="att-break"
+          label="Break (minutes)"
+          value={v.breakMinutes ?? 0}
+          onChange={(x) => onChange({ ...v, breakMinutes: num(x) })}
+        />
         <div className="space-y-1.5">
           <Label htmlFor="att-start" className="text-xs">
             Day starts at

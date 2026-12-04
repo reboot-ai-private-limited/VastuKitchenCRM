@@ -8,8 +8,14 @@
  */
 
 export interface AttendanceRules {
+  /** The shift's name, for the Shifts table. */
+  name: string;
   /** `HH:MM` the day starts; used for late marks. */
   shiftStart: string;
+  /** `HH:MM` the shift ends, or null; shown, not used in the maths. */
+  shiftEnd: string | null;
+  /** Unpaid break in minutes; shown, not used in the maths. */
+  breakMinutes: number;
   /** Minutes after the start that still count as on time. */
   graceMinutes: number;
   /** Hours worked for a full day; 0 = any punch is a full day. */
@@ -24,7 +30,10 @@ export interface AttendanceRules {
 
 /** How the business has always worked: a check-in is a full day. */
 export const DEFAULT_ATTENDANCE_RULES: AttendanceRules = {
+  name: 'General',
   shiftStart: '10:00',
+  shiftEnd: null,
+  breakMinutes: 0,
   graceMinutes: 15,
   fullDayHours: 0,
   halfDayHours: 0,

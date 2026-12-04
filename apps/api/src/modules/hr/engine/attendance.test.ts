@@ -7,7 +7,7 @@ const punch = (inAt: string, outAt: string | null) => {
   const m = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3));
   return { inMin: m(inAt), outMin: outAt ? m(outAt) : null };
 };
-const strict: AttendanceRules = { shiftStart: '10:00', graceMinutes: 15, fullDayHours: 8, halfDayHours: 4, lateMarksPerHalfDay: 3, missingCheckout: 'HALF' };
+const strict: AttendanceRules = { ...D, shiftStart: '10:00', graceMinutes: 15, fullDayHours: 8, halfDayHours: 4, lateMarksPerHalfDay: 3, missingCheckout: 'HALF' };
 
 describe('resolveDay with the default rules (how it has always worked)', () => {
   it('a check-in is a full day, short or late or without a check-out', () => {

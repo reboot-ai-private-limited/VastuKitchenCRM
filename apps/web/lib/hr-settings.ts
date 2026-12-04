@@ -131,7 +131,8 @@ export function describePolicy(type: HrPolicyDto['type'], payload: unknown): str
         p.lateMarksPerHalfDay > 0
           ? `every ${p.lateMarksPerHalfDay} late marks cost a half day`
           : 'late marks cost nothing';
-      return `${day} · late after ${p.shiftStart} + ${p.graceMinutes} min, ${late} · no check-out counts as a ${p.missingCheckout === 'HALF' ? 'half' : 'full'} day`;
+      const hours = p.shiftEnd ? `${p.name} ${p.shiftStart}–${p.shiftEnd}${p.breakMinutes > 0 ? `, ${p.breakMinutes} min break` : ''} · ` : '';
+      return `${hours}${day} · late after ${p.shiftStart} + ${p.graceMinutes} min, ${late} · no check-out counts as a ${p.missingCheckout === 'HALF' ? 'half' : 'full'} day`;
     }
   }
 }
@@ -282,7 +283,7 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
     description: 'Attendance rules, weekly offs, holidays, overtime and biometric machines.',
     layout: 'rows',
     items: [
-      { id: 'attendance', label: 'Attendance rules', description: 'Set work hours and late / half-day rules.', policy: 'attendance' },
+      { id: 'attendance', label: 'Shifts', description: 'Set work hours and late / half-day rules.', policy: 'attendance' },
       { id: 'weeklyOff', label: 'Weekly days off', description: 'Create reusable weekly-off patterns.', policy: 'weeklyOff' },
       { id: 'holidays', label: 'Holidays', description: 'Maintain the company holiday calendar.' },
       { id: 'overtime', label: 'Overtime', description: 'Define eligibility and rates.', policy: 'overtime' },
@@ -335,6 +336,19 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
 export const SETTINGS_ITEMS = SETTINGS_GROUPS.flatMap((g) => g.items);
 
 /** The section named in the address, or null (the Masters overview lists the groups). */
+/** A shift's values as table cells for the Shifts screen. */
+export function shiftCells(payload: unknown): { name: string; hours: string; breakText: string; grace: string; fullDay: string; halfDay: string } {
+  const p = payload as AttendancePolicyDto;
+  return {
+    name: p.name ?? 'General',
+    hours: p.shiftEnd ? `${p.shiftStart} – ${p.shiftEnd}` : `${p.shiftStart} –`,
+    breakText: p.breakMinutes > 0 ? `${p.breakMinutes} min` : '—',
+    grace: `${p.graceMinutes} min`,
+    fullDay: p.fullDayHours > 0 ? `${p.fullDayHours} h` : 'Any check-in',
+    halfDay: p.halfDayHours > 0 ? `${p.halfDayHours} h` : 'Any',
+  };
+}
+
 /** The category named in the address (`?group=`), or null. */
 export const masterGroup = (slug: string | null | undefined): SettingsGroup | null =>
   SETTINGS_GROUPS.find((g) => g.slug === slug) ?? null;

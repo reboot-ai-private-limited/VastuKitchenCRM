@@ -235,7 +235,7 @@ export const SETTINGS_GROUPS: Array<{
 }> = [
   {
     label: 'Organisation',
-    description: 'Designations, roles, work locations and employee codes.',
+    description: 'Departments, designations, roles, work locations and employee codes.',
     items: [
       { id: 'departments', label: 'Departments' },
       { id: 'designations', label: 'Designations' },

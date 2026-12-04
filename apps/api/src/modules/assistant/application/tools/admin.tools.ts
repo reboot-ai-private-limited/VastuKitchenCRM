@@ -143,7 +143,12 @@ export function registerAdminTools(
     section: 'employees',
     requiredLevel: 'EDIT',
     riskTier: 'WRITE_APPROVAL',
-    preview: (args) => `Update staff user ${args.userId}`,
+    preview: async (args) => {
+      const [user] = await deps.identity.getUserSummaries([args.userId]);
+      if (!user) throw new Error('Staff user not found.');
+      const change = args.active === false ? 'Deactivate' : args.active === true ? 'Activate' : 'Update';
+      return `${change} ${user.name} (${user.role})`;
+    },
     parameters: {
       type: 'object',
       properties: {

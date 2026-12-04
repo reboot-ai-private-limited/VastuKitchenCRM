@@ -316,7 +316,7 @@ export class ToolRegistry implements ToolExecutorPort {
 
     if (resolvedTier === 'WRITE_APPROVAL') {
       const previewSummary = tool.preview
-        ? tool.preview(parsed.data)
+        ? await tool.preview(parsed.data)
         : `${tool.name} (${tool.section ?? 'general'})`;
       const frozenArgs = structuredClone(parsed.data) as Record<string, unknown>;
       const pendingApproval = await this.repo.createPendingAction({

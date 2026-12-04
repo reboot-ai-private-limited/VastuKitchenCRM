@@ -47,7 +47,7 @@ export interface RegisteredTool<TArgs = unknown> {
   actorGuard?: (actor: AiActor) => boolean;
   parameters: Record<string, unknown>;
   schema: z.ZodType<TArgs, z.ZodTypeDef, unknown>;
-  preview?: (args: TArgs) => string;
+  preview?: (args: TArgs) => string | Promise<string>;
   reconcile?: (
     args: TArgs,
     ctx: ToolExecutionContext,

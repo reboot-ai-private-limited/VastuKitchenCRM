@@ -20,8 +20,8 @@ const STARTER_PROMPTS: AssistantQuickPromptDto[] = [
   },
   {
     id: 'deals-at-risk',
-    label: 'Stuck leads and quotes',
-    prompt: 'Which leads are stuck or have sent proposals with no reply?',
+    label: 'Quotes awaiting a reply',
+    prompt: 'Which proposals have been sent without a reply?',
     section: 'leads',
   },
   {

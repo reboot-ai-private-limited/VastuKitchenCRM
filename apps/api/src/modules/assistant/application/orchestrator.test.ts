@@ -13,8 +13,8 @@ import {
 import { RunAssistantTurnUseCase } from './orchestrator.usecase.js';
 import { FakeAssistantRepository, ScriptedLlmAdapter } from './testing/fakes.js';
 
-const USER_A: AiActor = { id: '507f1f77bcf86cd799439011', role: 'SALES', isLead: false };
-const USER_B: AiActor = { id: '507f1f77bcf86cd799439012', role: 'SALES', isLead: false };
+const USER_A: AiActor = { id: '507f1f77bcf86cd799439011', role: 'ADMIN', isLead: true };
+const USER_B: AiActor = { id: '507f1f77bcf86cd799439012', role: 'ADMIN', isLead: false };
 
 class FakeSettings implements SettingsPublicContract {
   enabled = true;

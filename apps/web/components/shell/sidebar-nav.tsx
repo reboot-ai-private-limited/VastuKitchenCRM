@@ -12,8 +12,8 @@ import { cn } from '@/lib/utils';
 export function SidebarNav({ role, onNavigate }: { role: RoleName; onNavigate?: () => void }) {
   const pathname = usePathname();
   const perms = useMyPermissions();
-  const assistantStatus = useAssistantStatus(role !== 'CUSTOMER');
-  const showAssistant = role !== 'CUSTOMER' && Boolean(assistantStatus.data?.enabled);
+  const assistantStatus = useAssistantStatus(role === 'ADMIN');
+  const showAssistant = role === 'ADMIN' && Boolean(assistantStatus.data?.enabled);
   const assistantActive = isActive('/assistant', pathname);
   const items = navFor(role, perms.data);
   return (

@@ -23,7 +23,7 @@ export function registerLeadsAndCustomersTools(
   registry.register({
     name: 'leads_search',
     description:
-      'Search or list CRM leads with optional filters (search name/phone, status, stuck, followUpDue).',
+      'Search or list CRM leads with optional filters (search name/phone, status, followUpDue).',
     section: 'leads',
     requiredLevel: 'VIEW',
     riskTier: 'READ',
@@ -32,7 +32,6 @@ export function registerLeadsAndCustomersTools(
       properties: {
         search: { type: 'string', description: 'Customer name or phone substring.' },
         status: { type: 'string', enum: [...LEAD_STATUSES] },
-        stuck: { type: 'boolean' },
         followUpDue: { type: 'boolean' },
         limit: { type: 'number', description: 'Max rows (1-50).' },
       },
@@ -42,7 +41,6 @@ export function registerLeadsAndCustomersTools(
       .object({
         search: z.string().trim().min(1).optional(),
         status: leadStatusSchema.optional(),
-        stuck: z.boolean().optional(),
         followUpDue: z.boolean().optional(),
         limit: z.number().int().min(1).max(50).optional(),
       })
@@ -53,7 +51,6 @@ export function registerLeadsAndCustomersTools(
         pageSize: args.limit ?? 20,
         ...(args.search ? { search: args.search } : {}),
         ...(args.status ? { status: args.status } : {}),
-        ...(args.stuck !== undefined ? { stuck: args.stuck } : {}),
         ...(args.followUpDue !== undefined ? { followUpDue: args.followUpDue } : {}),
       });
       return {

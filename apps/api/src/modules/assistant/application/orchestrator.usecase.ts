@@ -84,8 +84,8 @@ export class RunAssistantTurnUseCase {
 
   async execute(input: RunAssistantTurnInput): Promise<RunAssistantTurnResult> {
     const startedMs = Date.now();
-    if (input.actor.role === 'CUSTOMER') {
-      throw AppError.forbidden('Vaastu Agent is available to staff only.');
+    if (input.actor.role !== 'ADMIN') {
+      throw AppError.forbidden('Vaastu Agent is available to admins only.');
     }
     const enabled = await this.settings.get('ai.enabled');
     if (!enabled) {

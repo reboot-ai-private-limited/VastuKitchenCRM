@@ -19,6 +19,7 @@ import { RunAssistantTurnUseCase } from './orchestrator.usecase.js';
 import { ToolRegistry } from './services/toolRegistry.js';
 import { FakeAssistantRepository, ScriptedLlmAdapter } from './testing/fakes.js';
 
+const ADMIN_ACTOR: AiActor = { id: '507f1f77bcf86cd799439010', role: 'ADMIN', isLead: true };
 const SALES_ACTOR: AiActor = { id: '507f1f77bcf86cd799439011', role: 'SALES', isLead: false };
 const HR_ACTOR: AiActor = { id: '507f1f77bcf86cd799439012', role: 'HR', isLead: false };
 const DESIGNER_ACTOR: AiActor = { id: '507f1f77bcf86cd799439013', role: 'DESIGNER', isLead: false };
@@ -146,10 +147,10 @@ describe('ToolRegistry permissions, money redaction & 3-item partial-failure bat
       },
     ]);
 
-    const conv = await new CreateConversationUseCase(repo).execute(SALES_ACTOR, {});
+    const conv = await new CreateConversationUseCase(repo).execute(ADMIN_ACTOR, {});
     const orchestrator = new RunAssistantTurnUseCase(repo, llm, registry, settings);
     const out = await orchestrator.execute({
-      actor: SALES_ACTOR,
+      actor: ADMIN_ACTOR,
       conversationId: conv.id,
       content: 'Touch L1, L2, L3',
     });
@@ -174,12 +175,15 @@ describe('WRITE_APPROVAL freeze, live permission re-check, expiry & idempotency'
     const registry = new ToolRegistry(repo, () => now);
     const executedIds: string[] = [];
 
+    let allowMarkLost = true;
+
     registry.register({
       name: 'leads_mark_lost',
       description: 'Mark lead LOST',
       section: 'leads',
       requiredLevel: 'EDIT',
       riskTier: 'WRITE_APPROVAL',
+      actorGuard: () => allowMarkLost,
       parameters: { type: 'object', properties: { leadId: { type: 'string' } } },
       schema: z.object({ leadId: z.string().min(1) }).strict(),
       preview: (args) => `Mark lead ${args.leadId} as LOST`,
@@ -193,7 +197,7 @@ describe('WRITE_APPROVAL freeze, live permission re-check, expiry & idempotency'
       },
     });
 
-    const conv = await new CreateConversationUseCase(repo).execute(SALES_ACTOR, {});
+    const conv = await new CreateConversationUseCase(repo).execute(ADMIN_ACTOR, {});
     const llm = new ScriptedLlmAdapter([
       {
         content: null,
@@ -217,7 +221,7 @@ describe('WRITE_APPROVAL freeze, live permission re-check, expiry & idempotency'
 
     const orchestrator = new RunAssistantTurnUseCase(repo, llm, registry, settings);
     const turn = await orchestrator.execute({
-      actor: SALES_ACTOR,
+      actor: ADMIN_ACTOR,
       conversationId: conv.id,
       content: 'Mark L9, L10, L11 lost',
     });
@@ -230,35 +234,32 @@ describe('WRITE_APPROVAL freeze, live permission re-check, expiry & idempotency'
     const confirmUc = new ConfirmPendingApprovalUseCase(repo, registry, () => now);
     const rejectUc = new RejectPendingApprovalUseCase(repo, () => now);
 
-    // Another user cannot confirm SALES_ACTOR's approval (404)
+    // Another user cannot confirm ADMIN_ACTOR's approval (404)
     await expect(confirmUc.execute(HR_ACTOR, pa1!.id)).rejects.toMatchObject({ statusCode: 404 });
 
     // Confirm pa1 -> executes once; second confirm is idempotent
-    const first = await confirmUc.execute(SALES_ACTOR, pa1!.id);
+    const first = await confirmUc.execute(ADMIN_ACTOR, pa1!.id);
     expect(first.alreadyProcessed).toBe(false);
     expect(first.approval.status).toBe('EXECUTED');
     expect(executedIds).toEqual(['L9']);
 
-    const second = await confirmUc.execute(SALES_ACTOR, pa1!.id);
+    const second = await confirmUc.execute(ADMIN_ACTOR, pa1!.id);
     expect(second.alreadyProcessed).toBe(true);
     expect(executedIds).toEqual(['L9']);
 
     // Reject pa2 -> marks REJECTED without executing
-    const rejected = await rejectUc.execute(SALES_ACTOR, pa2!.id);
+    const rejected = await rejectUc.execute(ADMIN_ACTOR, pa2!.id);
     expect(rejected.approval.status).toBe('REJECTED');
     expect(executedIds).toEqual(['L9']);
 
-    // Revoke SALES leads EDIT permission in live matrix -> confirm pa3 fails with 403
-    const revokedMatrix: PermissionMatrix = {
-      ...DEFAULT_MATRIX,
-      SALES: { ...DEFAULT_MATRIX.SALES, leads: { level: 'VIEW', scope: 'OWN' } },
-    };
-    useMatrix(revokedMatrix);
+    // Revoke live actorGuard / permission -> confirm pa3 fails with 403
+    allowMarkLost = false;
     try {
-      await expect(confirmUc.execute(SALES_ACTOR, pa3!.id)).rejects.toMatchObject({
+      await expect(confirmUc.execute(ADMIN_ACTOR, pa3!.id)).rejects.toMatchObject({
         statusCode: 403,
       });
     } finally {
+      allowMarkLost = true;
       useMatrix(DEFAULT_MATRIX);
     }
 
@@ -266,7 +267,7 @@ describe('WRITE_APPROVAL freeze, live permission re-check, expiry & idempotency'
     const paTampered = await repo.createPendingAction({
       runId: turn.runId,
       conversationId: conv.id,
-      requestedById: SALES_ACTOR.id,
+      requestedById: ADMIN_ACTOR.id,
       toolName: 'leads_mark_lost',
       section: 'leads',
       frozenArgs: { leadId: '', unexpectedField: true },
@@ -274,7 +275,7 @@ describe('WRITE_APPROVAL freeze, live permission re-check, expiry & idempotency'
       idempotencyKey: 'tamper_key',
       expiresAt: new Date(now.getTime() + 3600_000),
     });
-    await expect(confirmUc.execute(SALES_ACTOR, paTampered.id)).rejects.toMatchObject({
+    await expect(confirmUc.execute(ADMIN_ACTOR, paTampered.id)).rejects.toMatchObject({
       statusCode: 400,
     });
 
@@ -282,7 +283,7 @@ describe('WRITE_APPROVAL freeze, live permission re-check, expiry & idempotency'
     const pa4 = await repo.createPendingAction({
       runId: turn.runId,
       conversationId: conv.id,
-      requestedById: SALES_ACTOR.id,
+      requestedById: ADMIN_ACTOR.id,
       toolName: 'leads_mark_lost',
       section: 'leads',
       frozenArgs: { leadId: 'L12' },
@@ -291,7 +292,7 @@ describe('WRITE_APPROVAL freeze, live permission re-check, expiry & idempotency'
       expiresAt: new Date(now.getTime() + 3600_000),
     });
     now = new Date(now.getTime() + 25 * 3600_000);
-    await expect(confirmUc.execute(SALES_ACTOR, pa4.id)).rejects.toMatchObject({
+    await expect(confirmUc.execute(ADMIN_ACTOR, pa4.id)).rejects.toMatchObject({
       statusCode: 409,
     });
     expect((await repo.findPendingActionById(pa4.id))?.status).toBe('EXPIRED');

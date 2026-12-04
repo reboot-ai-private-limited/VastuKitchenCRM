@@ -51,6 +51,9 @@ import {
 } from './domain/rag.types.js';
 import type { EmbeddingPort, LlmPort } from './domain/llm.port.js';
 import { MongoAssistantAdapter } from './infrastructure/mongoAssistant.adapter.js';
+import { AiAuditLogModel } from './infrastructure/assistant.schemas.js';
+import { asyncHandler } from '@/shared/http/asyncHandler.js';
+import { sendSuccess } from '@/shared/http/response.util.js';
 import { MongoKnowledgeAdapter } from './infrastructure/mongoKnowledge.adapter.js';
 import {
   DisabledEmbeddingAdapter,
@@ -188,7 +191,7 @@ export function buildAssistantContainer(deps: AssistantContainerDeps) {
     settings: deps.settings,
   });
 
-  const isPilotAdminOnly = () => env.AI_PILOT_ADMIN_ONLY;
+  const isPilotAdminOnly = () => true;
   const getStatus = new GetAssistantStatusUseCase(deps.settings, llm, isPilotAdminOnly);
   const createConversation = new CreateConversationUseCase(repo);
   const listConversations = new ListConversationsUseCase(repo);
@@ -228,6 +231,24 @@ export function buildAssistantContainer(deps: AssistantContainerDeps) {
     buildRouter: () =>
       buildAssistantRouter({
         status: makeGetAssistantStatusController(getStatus),
+        agentLogs: asyncHandler(async (req, res) => {
+          const page = Math.max(1, Math.min(10000, Number.parseInt(String(req.query['page'] ?? '1'), 10) || 1));
+          const logs = await AiAuditLogModel.find({ actions: { $elemMatch: { riskTier: { $ne: 'READ' } } } })
+            .sort({ createdAt: -1, _id: -1 }).skip((page - 1) * 30).limit(30).lean();
+          const users = await deps.identity.getUserSummaries([...new Set(logs.map((log) => String(log.userId)))]);
+          const names = new Map(users.map((user) => [user.id, user.name]));
+          sendSuccess(req, res, logs.map((log) => ({
+            id: String(log._id),
+            at: log.createdAt.toISOString(),
+            by: names.get(String(log.userId)) ?? 'Unknown',
+            actions: log.actions.filter((action) => action.riskTier !== 'READ').map((action) => ({
+              status: action.status,
+              summary: action.summary,
+              beforeSummary: action.beforeSummary,
+              afterSummary: action.afterSummary,
+            })),
+          })).filter((log) => log.actions.length > 0), 'OK');
+        }),
         createConversation: makeCreateConversationController(createConversation),
         listConversations: makeListConversationsController(listConversations),
         getConversation: makeGetConversationController(getConversation),
@@ -238,6 +259,10 @@ export function buildAssistantContainer(deps: AssistantContainerDeps) {
         rejectApproval: makeRejectApprovalController(rejectApproval),
         reindex: makeReindexController(runReindex),
         isPilotAdminOnly,
+        verifyAdmin: async (id) => {
+          const [user] = await deps.identity.getUserSummaries([id]);
+          return Boolean(user?.active && user.role === 'ADMIN');
+        },
       }),
   };
 }

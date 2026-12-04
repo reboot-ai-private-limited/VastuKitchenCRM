@@ -119,28 +119,36 @@ describe('POST /api/assistant/approvals/:id/confirm & /reject', () => {
       expiresAt: new Date(Date.now() + 3600_000),
     });
 
-    const salesToken = signAccessToken(SALES_ID, 'SALES', false);
+    const adminAToken = signAccessToken(SALES_ID, 'ADMIN', true);
+    const adminBToken = signAccessToken(HR_ID, 'ADMIN', false);
     const hrToken = signAccessToken(HR_ID, 'HR', false);
 
-    // HR gets 404 on Sales user's approval
-    const wrong = await fetch(`${base}/api/assistant/approvals/${paConfirm.id}/confirm`, {
+    // Non-Admin gets 403
+    const nonAdmin = await fetch(`${base}/api/assistant/approvals/${paConfirm.id}/confirm`, {
       method: 'POST',
       headers: { Authorization: `Bearer ${hrToken}` },
     });
+    expect(nonAdmin.status).toBe(403);
+
+    // Another Admin gets 404 on Admin A's approval
+    const wrong = await fetch(`${base}/api/assistant/approvals/${paConfirm.id}/confirm`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${adminBToken}` },
+    });
     expect(wrong.status).toBe(404);
 
-    // Sales confirms paConfirm
+    // Admin A confirms paConfirm
     const okConfirm = await fetch(`${base}/api/assistant/approvals/${paConfirm.id}/confirm`, {
       method: 'POST',
-      headers: { Authorization: `Bearer ${salesToken}` },
+      headers: { Authorization: `Bearer ${adminAToken}` },
     });
     expect(okConfirm.status).toBe(200);
     expect(executed).toEqual(['L50']);
 
-    // Sales rejects paReject
+    // Admin A rejects paReject
     const okReject = await fetch(`${base}/api/assistant/approvals/${paReject.id}/reject`, {
       method: 'POST',
-      headers: { Authorization: `Bearer ${salesToken}` },
+      headers: { Authorization: `Bearer ${adminAToken}` },
     });
     expect(okReject.status).toBe(200);
     expect(executed).toEqual(['L50']);

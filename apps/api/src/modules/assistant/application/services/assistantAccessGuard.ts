@@ -20,11 +20,8 @@ export class LiveAssistantAccessGuard implements AssistantAccessGuardPort {
       }
       liveActor = { id: user.id, role: user.role, isLead: user.isLead };
     }
-    if (liveActor.role === 'CUSTOMER') {
-      throw AppError.forbidden('Vaastu Agent is available to staff accounts only.');
-    }
-    if (this.isPilotAdminOnly() && liveActor.role !== 'ADMIN') {
-      throw AppError.forbidden('Vaastu Agent is currently restricted to pilot admins.');
+    if (liveActor.role !== 'ADMIN') {
+      throw AppError.forbidden('Vaastu Agent is available to active admins only.');
     }
     return liveActor;
   }

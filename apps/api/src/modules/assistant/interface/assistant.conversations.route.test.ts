@@ -104,9 +104,17 @@ describe('Assistant conversation & SSE routes', () => {
     );
   });
 
-  it('creates a conversation, streams SSE events on message POST, enforces 404 isolation, and records feedback', async () => {
-    const tokenA = signAccessToken(SALES_A_ID, 'SALES', false);
-    const tokenB = signAccessToken(SALES_B_ID, 'SALES', false);
+  it('creates a conversation for Admin, blocks non-Admin (403), streams SSE events, enforces 404 isolation, and records feedback', async () => {
+    const salesToken = signAccessToken(SALES_A_ID, 'SALES', false);
+    const salesBlocked = await fetch(`${base}/api/assistant/conversations`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${salesToken}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({}),
+    });
+    expect(salesBlocked.status).toBe(403);
+
+    const tokenA = signAccessToken(SALES_A_ID, 'ADMIN', true);
+    const tokenB = signAccessToken(SALES_B_ID, 'ADMIN', false);
 
     const createRes = await fetch(`${base}/api/assistant/conversations`, {
       method: 'POST',

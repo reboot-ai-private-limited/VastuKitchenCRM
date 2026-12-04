@@ -146,6 +146,7 @@ openApiRegistry.registerPath({
 
 export interface AssistantControllers {
   status: RequestHandler;
+  agentLogs?: RequestHandler;
   createConversation?: RequestHandler;
   listConversations?: RequestHandler;
   getConversation?: RequestHandler;
@@ -156,23 +157,26 @@ export interface AssistantControllers {
   rejectApproval?: RequestHandler;
   reindex?: RequestHandler;
   isPilotAdminOnly?: () => boolean;
+  verifyAdmin?: (id: string) => Promise<boolean>;
 }
 
 export function buildAssistantRouter(c: AssistantControllers): Router {
   const router = Router();
 
-  router.use(authenticate, (req, _res, next) => {
+  router.use(authenticate, async (req, _res, next) => {
+    try {
     if (!req.user) return next(AppError.unauthenticated());
-    if (req.user.role === 'CUSTOMER') {
-      return next(AppError.forbidden('Vaastu Agent is available to staff accounts only.'));
-    }
-    if (c.isPilotAdminOnly?.() && req.user.role !== 'ADMIN') {
-      return next(AppError.forbidden('Vaastu Agent is currently restricted to pilot admins.'));
+    if (req.user.role !== 'ADMIN' || (c.verifyAdmin && !(await c.verifyAdmin(req.user.sub)))) {
+      return next(AppError.forbidden('Vaastu Agent is available to active admins only.'));
     }
     next();
+    } catch (error) {
+      next(error);
+    }
   });
 
   router.get('/status', c.status);
+  if (c.agentLogs) router.get('/logs', c.agentLogs);
 
   if (c.createConversation) {
     router.post(

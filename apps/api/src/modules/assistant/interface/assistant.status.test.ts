@@ -118,39 +118,20 @@ describe('GET /api/assistant/status', () => {
     }
   });
 
-  it('returns status flags and filters quickPrompts to sections the caller may view', async () => {
-    llmConfigured = false;
-    settings.values['ai.enabled'] = true;
-    settings.values['ai.requireWhatsappApproval'] = true;
-
-    const salesToken = signAccessToken(SALES_ID, 'SALES', false);
-    const salesRes = await fetch(`${base}/api/assistant/status`, {
-      headers: { Authorization: `Bearer ${salesToken}` },
+  it('allows admins and blocks staff even when pilot mode is disabled', async () => {
+    pilotAdminOnly = false;
+    for (const role of ['SALES', 'HR'] as const) {
+      const id = role === 'SALES' ? SALES_ID : HR_ID;
+      const token = signAccessToken(id, role, false);
+      const res = await fetch(`${base}/api/assistant/status`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      expect(res.status).toBe(403);
+    }
+    const token = signAccessToken(ADMIN_ID, 'ADMIN', true);
+    const res = await fetch(`${base}/api/assistant/status`, {
+      headers: { Authorization: `Bearer ${token}` },
     });
-    expect(salesRes.status).toBe(200);
-    const salesJson = (await salesRes.json()) as {
-      data: {
-        enabled: boolean;
-        configured: boolean;
-        requireWhatsappApproval: boolean;
-        quickPrompts: Array<{ id: string; section?: string }>;
-      };
-    };
-    expect(salesJson.data.enabled).toBe(true);
-    expect(salesJson.data.configured).toBe(false);
-    expect(salesJson.data.requireWhatsappApproval).toBe(true);
-    expect(salesJson.data.quickPrompts.some((p) => p.section === 'whatsapp')).toBe(true);
-    expect(salesJson.data.quickPrompts.some((p) => p.section === 'stocks')).toBe(false);
-
-    const hrToken = signAccessToken(HR_ID, 'HR', false);
-    const hrRes = await fetch(`${base}/api/assistant/status`, {
-      headers: { Authorization: `Bearer ${hrToken}` },
-    });
-    expect(hrRes.status).toBe(200);
-    const hrJson = (await hrRes.json()) as {
-      data: { quickPrompts: Array<{ id: string; section?: string }> };
-    };
-    expect(hrJson.data.quickPrompts.some((p) => p.section === 'attendance')).toBe(true);
-    expect(hrJson.data.quickPrompts.some((p) => p.section === 'whatsapp')).toBe(false);
+    expect(res.status).toBe(200);
   });
 });

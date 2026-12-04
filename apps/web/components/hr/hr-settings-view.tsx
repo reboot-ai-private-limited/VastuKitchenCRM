@@ -58,7 +58,7 @@ import {
   policyFacts,
   SETTINGS_GROUPS,
   SETTINGS_ITEMS,
-  settingsSection,
+  masterSection,
   nextSlab,
   offRuleText,
   orgTimeline,
@@ -89,18 +89,24 @@ export function HrSettingsView() {
   const perms = useMyPermissions();
   const router = useRouter();
   const search = useSearchParams();
-  const current = settingsSection(search.get('section'));
-  const item = SETTINGS_ITEMS.find((i) => i.id === current)!;
+  const current = masterSection(search.get('section'));
   const canEdit = user?.role === 'ADMIN' || perms.data?.hrSettings.level === 'EDIT';
   const canReapply = user?.role === 'ADMIN' || perms.data?.salary.level === 'EDIT';
   const go = (id: string) => router.replace(`/hr/masters?section=${id}`, { scroll: false });
+  if (!current) return <MastersHub />;
+  const item = SETTINGS_ITEMS.find((i) => i.id === current)!;
   const policy = item.policy ? q.data?.find((p) => p.type === item.policy) : undefined;
 
   return (
     <PageBody>
       <PageHeader
-        title="HR settings"
+        title="HR Masters"
         description="Each change starts on a date you choose; months already paid keep the rules they were paid under."
+        actions={
+          <Button variant="outline" size="sm" onClick={() => router.replace('/hr/masters', { scroll: false })}>
+            All masters
+          </Button>
+        }
       />
       <div className="grid items-start gap-5 md:grid-cols-[13rem_minmax(0,1fr)]">
         <div className="md:hidden">
@@ -145,6 +151,40 @@ export function HrSettingsView() {
             ) : null)}
         </div>
       </div>
+    </PageBody>
+  );
+}
+
+/** The Masters landing page: each group with what it holds; a click opens its first section. */
+function MastersHub() {
+  const router = useRouter();
+  return (
+    <PageBody>
+      <PageHeader
+        title="HR Masters"
+        description="Set up your company once, before onboarding employees. Changes start on a date you choose."
+      />
+      <ul className="bg-card divide-y overflow-hidden rounded-xl border">
+        {SETTINGS_GROUPS.map((g, n) => (
+          <li key={g.label}>
+            <button
+              type="button"
+              onClick={() => router.push(`/hr/masters?section=${g.items[0]!.id}`)}
+              className="hover:bg-muted/50 flex w-full items-center gap-3 px-4 py-4 text-left"
+            >
+              <span className="text-primary w-6 text-xs font-semibold">{n + 1}</span>
+              <span className="min-w-0 flex-1">
+                <span className="block font-medium">{g.label}</span>
+                <span className="text-muted-foreground block text-sm">{g.description}</span>
+                <span className="text-muted-foreground mt-0.5 block text-xs">
+                  {g.items.map((i) => i.label).join(' · ')}
+                </span>
+              </span>
+              <ChevronRight className="text-muted-foreground size-5 shrink-0" aria-hidden />
+            </button>
+          </li>
+        ))}
+      </ul>
     </PageBody>
   );
 }

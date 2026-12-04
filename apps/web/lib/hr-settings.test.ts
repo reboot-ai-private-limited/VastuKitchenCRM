@@ -7,7 +7,7 @@ import {
   parseOffRule,
   ptSlabProblem,
   SETTINGS_ITEMS,
-  settingsSection,
+  masterSection,
   policyFacts,
 } from './hr-settings';
 
@@ -147,13 +147,13 @@ describe('overtime summary', () => {
 
 describe('settings sections', () => {
   it('opens the named section, or the first', () => {
-    expect(settingsSection('overtime')).toBe('overtime');
-    expect(settingsSection('designations')).toBe('designations');
-    expect(settingsSection('roles')).toBe('roles');
-    expect(settingsSection('employeeCode')).toBe('employeeCode');
-    expect(settingsSection('documentTypes')).toBe('documentTypes');
-    expect(settingsSection('nope')).toBe('salary');
-    expect(settingsSection(null)).toBe('salary');
+    expect(masterSection('overtime')).toBe('overtime');
+    expect(masterSection('designations')).toBe('designations');
+    expect(masterSection('roles')).toBe('roles');
+    expect(masterSection('employeeCode')).toBe('employeeCode');
+    expect(masterSection('documentTypes')).toBe('documentTypes');
+    expect(masterSection('nope')).toBeNull();
+    expect(masterSection(null)).toBeNull();
   });
   it('every policy has exactly one section', () => {
     const types = SETTINGS_ITEMS.flatMap((i) => (i.policy ? [i.policy] : []));

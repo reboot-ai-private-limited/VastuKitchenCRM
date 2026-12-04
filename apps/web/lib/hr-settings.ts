@@ -227,19 +227,26 @@ export type SettingsSectionId =
 /** A section is a policy (its id is the policy type) or one of the panels. */
 export const SETTINGS_GROUPS: Array<{
   label: string;
+  description: string;
   items: Array<{ id: SettingsSectionId; label: string; policy?: HrPolicyType }>;
 }> = [
   {
-    label: 'Pay',
+    label: 'Organisation',
+    description: 'Designations, roles and employee codes.',
     items: [
-      { id: 'salary', label: 'Salary structure' },
-      { id: 'statutory', label: 'EPF, ESI and PT', policy: 'statutory.in' },
-      { id: 'payCycle', label: 'Pay cycle', policy: 'payCycle' },
-      { id: 'incomeTax', label: 'Income tax (TDS)', policy: 'incomeTax' },
+      { id: 'designations', label: 'Designations' },
+      { id: 'roles', label: 'Roles' },
+      { id: 'employeeCode', label: 'Employee code' },
     ],
   },
   {
-    label: 'Time and attendance',
+    label: 'Employment policies',
+    description: 'Probation and notice for new joiners.',
+    items: [{ id: 'probation', label: 'Probation and notice', policy: 'probation' }],
+  },
+  {
+    label: 'Time & attendance',
+    description: 'Attendance rules, weekly offs, holidays and overtime.',
     items: [
       { id: 'attendance', label: 'Attendance rules', policy: 'attendance' },
       { id: 'weeklyOff', label: 'Weekly days off', policy: 'weeklyOff' },
@@ -249,6 +256,7 @@ export const SETTINGS_GROUPS: Array<{
   },
   {
     label: 'Leave',
+    description: 'Leave types, entitlement by designation and the leave year.',
     items: [
       { id: 'leaveTypes', label: 'Leave types' },
       { id: 'leaveEntitlement', label: 'Leave by designation', policy: 'leaveEntitlement' },
@@ -256,22 +264,33 @@ export const SETTINGS_GROUPS: Array<{
     ],
   },
   {
-    label: 'People',
+    label: 'Salary & payroll',
+    description: 'Salary structures, components and the pay cycle.',
     items: [
-      { id: 'designations', label: 'Designations' },
-      { id: 'roles', label: 'Roles' },
-      { id: 'employeeCode', label: 'Employee code' },
-      { id: 'documentTypes', label: 'Documents' },
-      { id: 'probation', label: 'Probation and notice', policy: 'probation' },
+      { id: 'salary', label: 'Salary structure' },
+      { id: 'payCycle', label: 'Pay cycle', policy: 'payCycle' },
     ],
+  },
+  {
+    label: 'Statutory compliance',
+    description: 'EPF, ESI, professional tax and income tax (TDS).',
+    items: [
+      { id: 'statutory', label: 'EPF, ESI and PT', policy: 'statutory.in' },
+      { id: 'incomeTax', label: 'Income tax (TDS)', policy: 'incomeTax' },
+    ],
+  },
+  {
+    label: 'Document templates',
+    description: 'The documents asked for when someone joins.',
+    items: [{ id: 'documentTypes', label: 'Documents' }],
   },
 ];
 
 export const SETTINGS_ITEMS = SETTINGS_GROUPS.flatMap((g) => g.items);
 
-/** The section named in the address, or the first one. */
-export const settingsSection = (id: string | null | undefined): SettingsSectionId =>
-  SETTINGS_ITEMS.find((i) => i.id === id)?.id ?? 'salary';
+/** The section named in the address, or null (the Masters overview lists the groups). */
+export const masterSection = (id: string | null | undefined): SettingsSectionId | null =>
+  SETTINGS_ITEMS.find((i) => i.id === id)?.id ?? null;
 
 export interface PolicyFact {
   label: string;

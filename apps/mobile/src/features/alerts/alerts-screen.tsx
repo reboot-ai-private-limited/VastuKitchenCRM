@@ -5,7 +5,7 @@ import { FlatList, RefreshControl, StyleSheet, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { Stack, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import type { NotificationDto, RoleName } from '@vastu/contracts';
+import type { AssistantActionStatus, NotificationDto, RoleName } from '@vastu/contracts';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { PressableScale } from '@/components/ui/pressable-scale';
@@ -28,7 +28,15 @@ type AgentLog = {
   id: string;
   at: string;
   by: string;
-  actions: { status: string; summary: string; beforeSummary?: string; afterSummary?: string }[];
+  actions: { status: AssistantActionStatus; summary: string; beforeSummary?: string; afterSummary?: string }[];
+};
+
+const agentStatusText: Record<AssistantActionStatus, string> = {
+  SUCCEEDED: 'Done',
+  FAILED: 'Could not complete this action.',
+  SKIPPED: 'Action was skipped.',
+  PENDING_APPROVAL: 'Waiting for approval.',
+  UNKNOWN: 'Could not confirm what happened.',
 };
 
 function AgentLogs() {
@@ -51,7 +59,7 @@ function AgentLogs() {
             </View>
             {item.actions.map((action, index) => (
               <View key={index}>
-                <Text style={styles.bodyText}>{action.summary} ({action.status.toLowerCase().replaceAll('_', ' ')})</Text>
+                <Text style={styles.bodyText}>{action.status === 'SUCCEEDED' ? action.summary : agentStatusText[action.status]}</Text>
                 {action.beforeSummary ? <Text variant="caption" muted>Before: {action.beforeSummary}</Text> : null}
                 {action.afterSummary ? <Text variant="caption" muted>After: {action.afterSummary}</Text> : null}
               </View>
@@ -162,9 +170,10 @@ export function AlertsScreen({ standalone = false }: { standalone?: boolean }) {
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const { user } = useSession();
-  const [section, setSection] = useState<'alerts' | 'agent'>('alerts');
-  const [view, setView] = useState<'all' | 'read' | 'unread'>('all');
-  const q = useNotifications(view);
+  const [selected, setSelected] = useState<'all' | 'read' | 'unread' | 'agent'>('all');
+  const isAdmin = user?.role === 'ADMIN';
+  const view = selected === 'agent' && !isAdmin ? 'all' : selected;
+  const q = useNotifications(view === 'agent' ? 'all' : view);
   const unreadQ = useUnreadCount();
   const markAll = useMarkAllRead();
   const unreadCount = unreadQ.data ?? 0;
@@ -175,6 +184,7 @@ export function AlertsScreen({ standalone = false }: { standalone?: boolean }) {
     { value: 'all', label: 'All' },
     { value: 'read', label: 'Read' },
     { value: 'unread', label: unreadLabel },
+    ...(isAdmin ? [{ value: 'agent', label: 'Agent logs' } as const] : []),
   ] as const;
 
   let body: React.ReactElement | undefined;
@@ -195,7 +205,7 @@ export function AlertsScreen({ standalone = false }: { standalone?: boolean }) {
         <Text muted style={{ textAlign: 'center' }}>
           {q.error instanceof NetworkError
             ? 'Connection lost. Check your internet and try again.'
-            : q.error.message}
+            : 'Could not load alerts. Try again.'}
         </Text>
         <Button title="Retry" variant="outline" onPress={() => void q.refetch()} />
       </View>
@@ -234,7 +244,7 @@ export function AlertsScreen({ standalone = false }: { standalone?: boolean }) {
           <Text variant="title" color={colors.inkDeep} style={styles.heading}>
             {standalone ? 'Notifications' : 'Alerts'}
           </Text>
-          {hasUnread && section === 'alerts' ? (
+          {hasUnread && view !== 'agent' ? (
             <View style={styles.headerRight}>
               <Button
                 title="Mark all read"
@@ -246,11 +256,10 @@ export function AlertsScreen({ standalone = false }: { standalone?: boolean }) {
             </View>
           ) : null}
         </View>
-        {user?.role === 'ADMIN' ? <SlidingSwitch options={[{ value: 'alerts', label: 'Alerts' }, { value: 'agent', label: 'Agent logs' }] as const} value={section} onChange={setSection} /> : null}
-        {section === 'alerts' ? <SlidingSwitch options={viewOptions} value={view} onChange={setView} /> : null}
+        <SlidingSwitch options={viewOptions} value={view} onChange={setSelected} />
       </View>
 
-      {section === 'agent' ? <AgentLogs /> : <FlatList
+      {view === 'agent' ? <AgentLogs /> : <FlatList
         data={q.data ?? []}
         keyExtractor={(n) => n.id}
         renderItem={({ item }) => <AlertRow n={item} role={user?.role} />}

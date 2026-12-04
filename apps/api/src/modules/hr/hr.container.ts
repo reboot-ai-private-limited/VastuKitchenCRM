@@ -94,10 +94,12 @@ import {
 import { DocumentTypeUseCases } from './application/usecases/documentTypes.usecases.js';
 import { EmployeeCodeUseCases } from './application/usecases/employeeCode.usecases.js';
 import { addHrBiometricRoutes } from './interface/hrBiometric.route.js';
+import { PunchSyncUseCases } from './application/usecases/punchSync.usecases.js';
 import { BiometricUseCases, WorkLocationUseCases } from './application/usecases/biometric.usecases.js';
 import {
   MongoBiometricDeviceRepository,
   MongoEmployeeBiometricRepository,
+  MongoPunchSyncLogRepository,
   MongoWorkLocationRepository,
 } from './infrastructure/biometric.schema.js';
 import { NoBiometricProvider, SalaryBoxProvider } from './infrastructure/salarybox.provider.js';
@@ -117,6 +119,8 @@ import type { HrPublicContract, HrUserAttendance } from './hr.public.js';
 
 export interface HrContainer {
   contract: HrPublicContract;
+  /** The scheduled punch import (a no-op until a biometric service is connected). */
+  syncPunches: () => Promise<unknown>;
   /** Mounted at `/api/attendance`. */
   buildAttendanceRouter: () => Router;
   /** Mounted at `/api/salary`. */
@@ -221,7 +225,15 @@ export function buildHrContainer(deps: HrDeps): HrContainer {
   );
   const loans = new LoanUseCases(loanRepo, payrollRepo, staff, people, audit, clock);
   const lifecycle = new LifecycleUseCases(profiles, lifecycleEvents, staff, policyReader, people, audit, clock, payroll);
+  const locationRepo = new MongoWorkLocationRepository();
+  const deviceRepo = new MongoBiometricDeviceRepository();
+  const personBio = new MongoEmployeeBiometricRepository();
+  const provider = env.SALARYBOX_API_KEY
+    ? new SalaryBoxProvider(env.SALARYBOX_API_KEY, env.SALARYBOX_BASE_URL)
+    : new NoBiometricProvider();
+  const punchSync = new PunchSyncUseCases(provider, personBio, attendance, lock, new MongoPunchSyncLogRepository(), audit, clock);
   return {
+    syncPunches: () => (provider.configured() ? punchSync.sync(null) : Promise.resolve(null)),
     contract: {
       async dayCounts(date) {
         const b = await board.execute(date);
@@ -315,16 +327,11 @@ export function buildHrContainer(deps: HrDeps): HrContainer {
       addHrPayrollRoutes(router, payroll);
       addHrLifecycleRoutes(router, lifecycle, payroll);
       addHrLoanRoutes(router, loans);
-      const locationRepo = new MongoWorkLocationRepository();
-      const deviceRepo = new MongoBiometricDeviceRepository();
-      const personBio = new MongoEmployeeBiometricRepository();
-      const provider = env.SALARYBOX_API_KEY
-        ? new SalaryBoxProvider(env.SALARYBOX_API_KEY, env.SALARYBOX_BASE_URL)
-        : new NoBiometricProvider();
       addHrBiometricRoutes(
         router,
         new WorkLocationUseCases(locationRepo, deviceRepo, personBio, audit, clock),
         new BiometricUseCases(provider, deviceRepo, locationRepo, personBio, staff, audit, clock),
+        punchSync,
       );
       const documentRepo = new MongoEmployeeDocumentRepository();
       const docTypes = new MongoDocTypeRepository();

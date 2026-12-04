@@ -19,7 +19,7 @@ async function start() {
   const jobs: IntervalJob[] = [];
   let ready: Promise<void> = Promise.resolve();
   const app = createApp({
-    onContainers: ({ reminders, access, operations }) => {
+    onContainers: ({ reminders, access, operations, hr }) => {
       // The Admin's roles & permissions matrix, before the first request is served.
       ready = access.load();
       operations.contract
@@ -34,6 +34,8 @@ async function start() {
             reminders.contract.run(),
           ),
         );
+        // Biometric punches into attendance, every few minutes (idempotent; skips corrected days).
+        jobs.push(startIntervalJob('biometric-punches', env.BIOMETRIC_SYNC_MINUTES * 60_000, () => hr.syncPunches()));
       } else {
         logger.info('scheduled jobs are off (ENABLE_CRON=false)');
       }

@@ -666,6 +666,12 @@ export interface ProviderDevice {
   lastActive: Date | null;
 }
 
+export interface ProviderPunch {
+  providerStaffId: string;
+  at: Date;
+  kind: 'IN' | 'OUT' | 'OTHER';
+}
+
 export type EnrolOutcome = 'added' | 'failed' | 'manual_add_needed' | 'not_attempted';
 
 /**
@@ -680,6 +686,8 @@ export interface BiometricProviderPort {
   listDeviceStaff(serial: string): Promise<Array<{ providerStaffId: string; name: string; biometricId: string }>>;
   /** Finds the person at the service by phone, or adds them; returns their service ID. */
   ensureStaff(person: { name: string; phone: string; employeeCode: string | null }): Promise<string>;
+  /** Every punch from `from` to `to` (business dates, inclusive). */
+  listPunches(from: string, to: string): Promise<ProviderPunch[]>;
   /** Puts people on a machine; each comes back with what happened. */
   enrol(
     serial: string,
@@ -720,4 +728,19 @@ export interface EmployeeBiometricRepositoryPort {
   find(userId: string): Promise<EmployeeBiometric | null>;
   all(): Promise<EmployeeBiometric[]>;
   save(b: EmployeeBiometric): Promise<void>;
+}
+
+export interface PunchSyncLog {
+  at: Date;
+  from: string;
+  to: string;
+  imported: number;
+  skippedCorrected: number;
+  skippedLocked: number;
+  unmapped: Array<{ providerStaffId: string; name: string | null; punches: number }>;
+}
+
+export interface PunchSyncLogRepositoryPort {
+  latest(): Promise<PunchSyncLog | null>;
+  save(l: PunchSyncLog): Promise<void>;
 }

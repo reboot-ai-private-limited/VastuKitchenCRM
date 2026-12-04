@@ -104,3 +104,34 @@ export const enrolResultSchema = z.object({
   biometric: employeeBiometricSchema,
 });
 export type EnrolResultDto = z.infer<typeof enrolResultSchema>;
+
+// ---- importing punches into attendance ----
+
+const ymdLoose = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+
+export const syncPunchesBodySchema = z
+  .object({ from: ymdLoose.optional(), to: ymdLoose.optional() })
+  .refine((v) => !v.from || !v.to || v.from <= v.to, { message: 'The start date must not be after the end date', path: ['from'] });
+export type SyncPunchesBodyDto = z.infer<typeof syncPunchesBodySchema>;
+
+export const unmappedPunchSchema = z.object({
+  /** The person's ID at the biometric service. */
+  providerStaffId: z.string(),
+  name: z.string().nullable(),
+  punches: z.number().int(),
+});
+
+export const punchSyncSchema = z.object({
+  at: z.string(),
+  from: z.string(),
+  to: z.string(),
+  /** Person-days written to attendance. */
+  imported: z.number().int(),
+  /** Days left alone because HR had set or corrected them. */
+  skippedCorrected: z.number().int(),
+  /** Days left alone because that payroll month is locked. */
+  skippedLocked: z.number().int(),
+  /** Punches from people not linked to anyone here. */
+  unmapped: z.array(unmappedPunchSchema),
+});
+export type PunchSyncDto = z.infer<typeof punchSyncSchema>;

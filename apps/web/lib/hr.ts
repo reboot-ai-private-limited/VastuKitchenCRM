@@ -118,6 +118,7 @@ export function dayLabel(d: AttendanceDayDto): string {
 export const METHOD_LABEL = {
   GPS: 'GPS check-in',
   BIOMETRIC_SIM: 'Biometric punch',
+  BIOMETRIC: 'Biometric machine',
   MANUAL: 'Entered by HR',
 } as const;
 

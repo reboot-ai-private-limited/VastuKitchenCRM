@@ -76,6 +76,9 @@ export function AttendanceBoard({ date }: { date: string }) {
                 Month summary
               </Link>
             </Button>
+            <Button variant="outline" asChild>
+              <Link href="/hr/attendance/device-logs">Device logs</Link>
+            </Button>
             <WeeklyOffButton />
             {DEMO && (
               <Button

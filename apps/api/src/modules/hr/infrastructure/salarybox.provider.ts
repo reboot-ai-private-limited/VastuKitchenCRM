@@ -1,5 +1,6 @@
 import { AppError } from '@/shared/errors/AppError.js';
-import type { BiometricProviderPort, EnrolOutcome, ProviderDevice } from '../domain/ports.js';
+import { addDays } from '@/shared/time/businessDate.js';
+import type { BiometricProviderPort, EnrolOutcome, ProviderDevice, ProviderPunch } from '../domain/ports.js';
 
 /**
  * SalaryBox Customer API (https://docs.salarybox.in). The key acts as the Admin who made it, so it
@@ -96,6 +97,25 @@ export class SalaryBoxProvider implements BiometricProviderPort {
     return created.data.salarybox_id;
   }
 
+  async listPunches(from: string, to: string): Promise<ProviderPunch[]> {
+    const out: ProviderPunch[] = [];
+    // The API answers for at most 60 days at a time.
+    for (let start = from; start <= to; start = addDays(start, 60)) {
+      const end = addDays(start, 59) < to ? addDays(start, 59) : to;
+      const days = await this.pages<{ date: string; employees: Array<{ salarybox_id: string; punches: Array<{ type: string; time: string }> }> }>(
+        '/attendance/time-entry',
+        { start_date: start, end_date: end },
+      );
+      for (const day of days)
+        for (const e of day.employees)
+          for (const p of e.punches) {
+            const kind = p.type === 'IN' ? 'IN' : p.type === 'OUT' ? 'OUT' : 'OTHER';
+            out.push({ providerStaffId: e.salarybox_id, at: new Date(p.time), kind });
+          }
+    }
+    return out;
+  }
+
   async enrol(serial: string, providerStaffIds: string[]) {
     const r = await this.call<{
       data: { entries: Array<{ salarybox_id: string; biometric_employee_id: string; result: EnrolOutcome }> };
@@ -124,6 +144,9 @@ export class NoBiometricProvider implements BiometricProviderPort {
     return this.off();
   }
   ensureStaff(): never {
+    return this.off();
+  }
+  listPunches(): never {
     return this.off();
   }
   enrol(): never {

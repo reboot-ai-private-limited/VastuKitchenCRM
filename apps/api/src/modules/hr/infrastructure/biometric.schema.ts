@@ -5,6 +5,8 @@ import type {
   BiometricDeviceRepositoryPort,
   EmployeeBiometric,
   EmployeeBiometricRepositoryPort,
+  PunchSyncLog,
+  PunchSyncLogRepositoryPort,
   WorkLocation,
   WorkLocationRepositoryPort,
 } from '../domain/ports.js';
@@ -191,5 +193,38 @@ export class MongoEmployeeBiometricRepository implements EmployeeBiometricReposi
       },
       { upsert: true },
     );
+  }
+}
+
+// ---- the last punch import ----
+
+interface PunchSyncDoc extends PunchSyncLog {
+  tenantId: string;
+}
+const punchSyncSchema = new Schema<PunchSyncDoc>(
+  {
+    tenantId: { type: String, required: true, default: DEFAULT_TENANT },
+    at: { type: Date, required: true },
+    from: String,
+    to: String,
+    imported: Number,
+    skippedCorrected: Number,
+    skippedLocked: Number,
+    unmapped: { type: [{ providerStaffId: String, name: { type: String, default: null }, punches: Number, _id: false }], default: [] },
+  },
+  { collection: 'hr_punch_syncs' },
+);
+punchSyncSchema.index({ tenantId: 1, at: -1 });
+const PunchSyncModel = model('HrPunchSync', punchSyncSchema);
+
+export class MongoPunchSyncLogRepository implements PunchSyncLogRepositoryPort {
+  constructor(private readonly tenantId = DEFAULT_TENANT) {}
+  async latest() {
+    const d = await PunchSyncModel.findOne({ tenantId: this.tenantId }).sort({ at: -1 }).lean();
+    if (!d) return null;
+    return { at: d.at, from: d.from, to: d.to, imported: d.imported, skippedCorrected: d.skippedCorrected, skippedLocked: d.skippedLocked, unmapped: d.unmapped };
+  }
+  async save(l: PunchSyncLog) {
+    await PunchSyncModel.create({ ...l, tenantId: this.tenantId });
   }
 }

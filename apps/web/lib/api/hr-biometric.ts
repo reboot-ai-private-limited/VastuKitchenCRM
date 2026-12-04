@@ -7,6 +7,8 @@ import type {
   BiometricProviderDto,
   EmployeeBiometricDto,
   EnrolResultDto,
+  PunchSyncDto,
+  SyncPunchesBodyDto,
   SaveWorkLocationBodyDto,
   SetEmployeeBiometricBodyDto,
   SyncDevicesResultDto,
@@ -89,5 +91,20 @@ export function useEnrol(userId: string) {
       qc.setQueryData(personKey(userId), r.biometric);
       void qc.invalidateQueries({ queryKey: DEVICES });
     },
+  });
+}
+
+export const useLastPunchSync = () =>
+  useQuery({
+    queryKey: ['hr', 'biometric', 'punches', 'last'],
+    queryFn: ({ signal }) => api<PunchSyncDto | null>('/hr/biometric/punches/last', { signal }),
+  });
+
+/** Imports punches into attendance, so every attendance view refreshes. */
+export function useSyncPunches() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: SyncPunchesBodyDto) => api<PunchSyncDto>('/hr/biometric/punches/sync', { method: 'POST', body }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['hr'] }),
   });
 }

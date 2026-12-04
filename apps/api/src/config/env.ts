@@ -159,6 +159,8 @@ const schema = z.object({
   /** Mobile app config defaults returned by `GET /api/app/config`. */
   /** Biometric machines are read through SalaryBox (https://docs.salarybox.in). Optional: HR works without. */
   SALARYBOX_API_KEY: blankAsUnset(z.string().min(1).optional()),
+  /** How often punches are pulled from the biometric service (needs ENABLE_CRON). */
+  BIOMETRIC_SYNC_MINUTES: z.coerce.number().positive().default(15),
   SALARYBOX_BASE_URL: z.string().url().default('https://api.salaryboxapp.com/v2/customer/v1'),
 
   MOBILE_MIN_VERSION: blankAsUnset(z.string().min(1).default('0.0.1')),

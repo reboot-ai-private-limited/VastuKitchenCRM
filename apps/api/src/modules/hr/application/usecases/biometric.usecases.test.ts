@@ -52,6 +52,7 @@ function provider(result: EnrolOutcome = 'added'): BiometricProviderPort & { enr
       ];
     },
     async listDeviceStaff(serial) { return serial === 'A1' ? [{ providerStaffId: 's1', name: 'Amit', biometricId: '7' }] : []; },
+    async listPunches() { return []; },
     async ensureStaff() { this.created++; return 'sb-1'; },
     async enrol(serial, ids) { this.enrolled.push(serial); return ids.map((providerStaffId) => ({ providerStaffId, biometricId: '12', result })); },
   };

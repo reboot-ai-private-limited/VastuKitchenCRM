@@ -22,6 +22,7 @@ export class IdentityStaffDirectory implements StaffDirectoryPort {
       ? {
           id: d.id,
           name: d.name,
+          phone: d.phone,
           role: d.role,
           designation: d.designation,
           attendanceType: d.attendanceType,

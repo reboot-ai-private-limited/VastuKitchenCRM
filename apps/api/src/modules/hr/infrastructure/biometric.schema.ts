@@ -1,0 +1,195 @@
+import mongoose, { Schema, Types, type Model } from 'mongoose';
+import { WORK_LOCATION_TYPES } from '@vastu/contracts';
+import type {
+  BiometricDevice,
+  BiometricDeviceRepositoryPort,
+  EmployeeBiometric,
+  EmployeeBiometricRepositoryPort,
+  WorkLocation,
+  WorkLocationRepositoryPort,
+} from '../domain/ports.js';
+import { DEFAULT_TENANT } from './hrSettings.schemas.js';
+
+const model = <T>(name: string, schema: Schema<T>): Model<T> =>
+  (mongoose.models[name] as Model<T>) ?? mongoose.model<T>(name, schema);
+const oid = (v: string | null) => (v ? new Types.ObjectId(v) : null);
+const idOf = (v: Types.ObjectId | null) => (v ? v.toString() : null);
+
+// ---- work locations ----
+
+interface LocationDoc {
+  tenantId: string;
+  name: string;
+  type: (typeof WORK_LOCATION_TYPES)[number];
+  state: string | null;
+  address: string | null;
+  active: boolean;
+}
+const locationSchema = new Schema<LocationDoc>(
+  {
+    tenantId: { type: String, required: true, default: DEFAULT_TENANT },
+    name: { type: String, required: true, trim: true },
+    type: { type: String, enum: WORK_LOCATION_TYPES, required: true },
+    state: { type: String, default: null },
+    address: { type: String, default: null },
+    active: { type: Boolean, default: true },
+  },
+  { collection: 'hr_work_locations' },
+);
+locationSchema.index({ tenantId: 1, name: 1 });
+const LocationModel = model('HrWorkLocation', locationSchema);
+
+const toLocation = (d: LocationDoc & { _id: Types.ObjectId }): WorkLocation => ({
+  id: d._id.toString(),
+  name: d.name,
+  type: d.type,
+  state: d.state,
+  address: d.address,
+  active: d.active,
+});
+
+export class MongoWorkLocationRepository implements WorkLocationRepositoryPort {
+  constructor(private readonly tenantId = DEFAULT_TENANT) {}
+  async list() {
+    return (await LocationModel.find({ tenantId: this.tenantId }).sort({ name: 1 }).lean()).map(toLocation);
+  }
+  async find(id: string) {
+    const d = await LocationModel.findOne({ tenantId: this.tenantId, _id: id }).lean();
+    return d ? toLocation(d) : null;
+  }
+  async create(l: Omit<WorkLocation, 'id'>) {
+    return toLocation((await LocationModel.create({ ...l, tenantId: this.tenantId })).toObject());
+  }
+  async update(id: string, patch: Partial<Omit<WorkLocation, 'id'>>) {
+    const d = await LocationModel.findOneAndUpdate({ tenantId: this.tenantId, _id: id }, { $set: patch }, { new: true }).lean();
+    return d ? toLocation(d) : null;
+  }
+}
+
+// ---- biometric machines ----
+
+interface DeviceDoc {
+  tenantId: string;
+  provider: string;
+  serial: string;
+  name: string | null;
+  model: string | null;
+  locationId: Types.ObjectId | null;
+  lastActive: Date | null;
+  enrolledCount: number | null;
+  syncedAt: Date | null;
+}
+const deviceSchema = new Schema<DeviceDoc>(
+  {
+    tenantId: { type: String, required: true, default: DEFAULT_TENANT },
+    provider: { type: String, required: true },
+    serial: { type: String, required: true },
+    name: { type: String, default: null },
+    model: { type: String, default: null },
+    locationId: { type: Schema.Types.ObjectId, default: null },
+    lastActive: { type: Date, default: null },
+    enrolledCount: { type: Number, default: null },
+    syncedAt: { type: Date, default: null },
+  },
+  { collection: 'hr_biometric_devices' },
+);
+deviceSchema.index({ tenantId: 1, provider: 1, serial: 1 }, { unique: true, name: 'device_per_provider_serial' });
+const DeviceModel = model('HrBiometricDevice', deviceSchema);
+
+const toDevice = (d: DeviceDoc & { _id: Types.ObjectId }): BiometricDevice => ({
+  id: d._id.toString(),
+  provider: d.provider,
+  serial: d.serial,
+  name: d.name,
+  model: d.model,
+  locationId: idOf(d.locationId),
+  lastActive: d.lastActive,
+  enrolledCount: d.enrolledCount,
+  syncedAt: d.syncedAt,
+});
+
+export class MongoBiometricDeviceRepository implements BiometricDeviceRepositoryPort {
+  constructor(private readonly tenantId = DEFAULT_TENANT) {}
+  async list() {
+    return (await DeviceModel.find({ tenantId: this.tenantId }).sort({ serial: 1 }).lean()).map(toDevice);
+  }
+  async find(id: string) {
+    const d = await DeviceModel.findOne({ tenantId: this.tenantId, _id: id }).lean();
+    return d ? toDevice(d) : null;
+  }
+  async findBySerial(provider: string, serial: string) {
+    const d = await DeviceModel.findOne({ tenantId: this.tenantId, provider, serial }).lean();
+    return d ? toDevice(d) : null;
+  }
+  async create(d: Omit<BiometricDevice, 'id'>) {
+    return toDevice((await DeviceModel.create({ ...d, locationId: oid(d.locationId), tenantId: this.tenantId })).toObject());
+  }
+  async update(id: string, patch: Partial<Omit<BiometricDevice, 'id' | 'provider' | 'serial'>>) {
+    const { locationId, ...rest } = patch;
+    const set: Record<string, unknown> = { ...rest };
+    if (locationId !== undefined) set['locationId'] = oid(locationId);
+    const d = await DeviceModel.findOneAndUpdate({ tenantId: this.tenantId, _id: id }, { $set: set }, { new: true }).lean();
+    return d ? toDevice(d) : null;
+  }
+}
+
+// ---- a person's location and machine ID ----
+
+interface EmployeeBiometricDoc {
+  tenantId: string;
+  userId: Types.ObjectId;
+  locationId: Types.ObjectId | null;
+  providerStaffId: string | null;
+  biometricId: string | null;
+  deviceId: Types.ObjectId | null;
+  enrolledAt: Date | null;
+}
+const employeeSchema = new Schema<EmployeeBiometricDoc>(
+  {
+    tenantId: { type: String, required: true, default: DEFAULT_TENANT },
+    userId: { type: Schema.Types.ObjectId, required: true },
+    locationId: { type: Schema.Types.ObjectId, default: null },
+    providerStaffId: { type: String, default: null },
+    biometricId: { type: String, default: null },
+    deviceId: { type: Schema.Types.ObjectId, default: null },
+    enrolledAt: { type: Date, default: null },
+  },
+  { collection: 'hr_employee_biometric' },
+);
+employeeSchema.index({ tenantId: 1, userId: 1 }, { unique: true, name: 'one_per_person' });
+const EmployeeBiometricModel = model('HrEmployeeBiometric', employeeSchema);
+
+const toEmployee = (d: EmployeeBiometricDoc): EmployeeBiometric => ({
+  userId: d.userId.toString(),
+  locationId: idOf(d.locationId),
+  providerStaffId: d.providerStaffId,
+  biometricId: d.biometricId,
+  deviceId: idOf(d.deviceId),
+  enrolledAt: d.enrolledAt,
+});
+
+export class MongoEmployeeBiometricRepository implements EmployeeBiometricRepositoryPort {
+  constructor(private readonly tenantId = DEFAULT_TENANT) {}
+  async find(userId: string) {
+    const d = await EmployeeBiometricModel.findOne({ tenantId: this.tenantId, userId }).lean();
+    return d ? toEmployee(d) : null;
+  }
+  async all() {
+    return (await EmployeeBiometricModel.find({ tenantId: this.tenantId }).lean()).map(toEmployee);
+  }
+  async save(b: EmployeeBiometric) {
+    await EmployeeBiometricModel.updateOne(
+      { tenantId: this.tenantId, userId: b.userId },
+      {
+        $set: {
+          locationId: oid(b.locationId),
+          providerStaffId: b.providerStaffId,
+          biometricId: b.biometricId,
+          deviceId: oid(b.deviceId),
+          enrolledAt: b.enrolledAt,
+        },
+      },
+      { upsert: true },
+    );
+  }
+}

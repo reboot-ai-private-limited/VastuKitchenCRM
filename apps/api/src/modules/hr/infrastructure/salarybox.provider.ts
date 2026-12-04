@@ -1,0 +1,132 @@
+import { AppError } from '@/shared/errors/AppError.js';
+import type { BiometricProviderPort, EnrolOutcome, ProviderDevice } from '../domain/ports.js';
+
+/**
+ * SalaryBox Customer API (https://docs.salarybox.in). The key acts as the Admin who made it, so it
+ * stays on the server. Devices are added and removed in the SalaryBox app, not here.
+ */
+export class SalaryBoxProvider implements BiometricProviderPort {
+  readonly name = 'SALARYBOX' as const;
+
+  constructor(
+    private readonly apiKey: string | undefined,
+    private readonly baseUrl: string,
+    private readonly fetchFn: typeof fetch = fetch,
+  ) {}
+
+  configured(): boolean {
+    return !!this.apiKey;
+  }
+
+  private async call<T>(method: 'GET' | 'POST', path: string, query: Record<string, string | number> = {}, body?: unknown): Promise<T> {
+    if (!this.apiKey) throw AppError.unavailable('The biometric service is not connected yet. Add the SalaryBox API key on the server.');
+    const url = new URL(`${this.baseUrl.replace(/\/$/, '')}${path}`);
+    for (const [k, v] of Object.entries(query)) url.searchParams.set(k, String(v));
+    let res: Response;
+    try {
+      res = await this.fetchFn(url, {
+        method,
+        headers: {
+          Authorization: `Api-Key ${this.apiKey}`,
+          'Client-Platform': 'vastu-hr',
+          ...(body ? { 'Content-Type': 'application/json' } : {}),
+        },
+        ...(body ? { body: JSON.stringify(body) } : {}),
+        signal: AbortSignal.timeout(60_000),
+      });
+    } catch {
+      throw AppError.unavailable('Could not reach SalaryBox. Try again in a moment.');
+    }
+    const json = (await res.json().catch(() => ({}))) as { message?: string } & Record<string, unknown>;
+    if (res.status === 401) throw AppError.unavailable('SalaryBox did not accept the API key.');
+    if (res.status === 403) throw AppError.unavailable(json.message ?? 'SalaryBox says there is no active plan.');
+    if (!res.ok) throw AppError.badRequest(json.message ?? `SalaryBox refused the request (${res.status}).`);
+    return json as T;
+  }
+
+  /** Every page of a list endpoint. */
+  private async pages<T>(path: string, query: Record<string, string | number> = {}): Promise<T[]> {
+    const out: T[] = [];
+    for (let page = 1; page < 200; page++) {
+      const r = await this.call<{ data: T[]; next: string | null }>('GET', path, { ...query, page, page_size: 500 });
+      out.push(...r.data);
+      if (!r.next) break;
+    }
+    return out;
+  }
+
+  async listDevices(): Promise<ProviderDevice[]> {
+    const rows = await this.pages<{ serial_number: string; device_name: string | null; model_name: string | null; last_active: string | null }>(
+      '/attendance/biometric/device',
+    );
+    return rows.map((d) => ({
+      serial: d.serial_number,
+      name: d.device_name,
+      model: d.model_name,
+      lastActive: d.last_active ? new Date(d.last_active) : null,
+    }));
+  }
+
+  async listDeviceStaff(serial: string) {
+    const rows = await this.pages<{ salarybox_id: string; name: string; biometric_employee_id: string }>(
+      '/attendance/biometric/staff',
+      { serial_number: serial },
+    );
+    return rows.map((r) => ({ providerStaffId: r.salarybox_id, name: r.name, biometricId: r.biometric_employee_id }));
+  }
+
+  async ensureStaff(person: { name: string; phone: string; employeeCode: string | null }): Promise<string> {
+    const digits = person.phone.replace(/\D/g, '').slice(-10);
+    // The directory masks all but the last four digits, so match on those and then on the name.
+    const found = await this.pages<{ salarybox_id: string; name: string; phone_number: string }>('/staff/', {
+      phone_number: digits.slice(-4),
+    });
+    const mine = found.filter(
+      (s) => s.phone_number.slice(-4) === digits.slice(-4) && s.name.trim().toLowerCase() === person.name.trim().toLowerCase(),
+    );
+    if (mine.length === 1) return mine[0]!.salarybox_id;
+    if (mine.length > 1) throw AppError.conflict('More than one person at SalaryBox matches this name and number. Link them there first.');
+    const created = await this.call<{ data: { salarybox_id: string } }>('POST', '/staff/', {}, {
+      name: person.name,
+      phone_number: digits,
+      dial_code: '91',
+      ...(person.employeeCode ? { employee_id: person.employeeCode } : {}),
+      notify_staff: false,
+    });
+    return created.data.salarybox_id;
+  }
+
+  async enrol(serial: string, providerStaffIds: string[]) {
+    const r = await this.call<{
+      data: { entries: Array<{ salarybox_id: string; biometric_employee_id: string; result: EnrolOutcome }> };
+    }>('POST', '/attendance/biometric/staff', { serial_number: serial }, { staff: providerStaffIds.map((salarybox_id) => ({ salarybox_id })) });
+    return r.data.entries.map((e) => ({
+      providerStaffId: e.salarybox_id,
+      biometricId: e.biometric_employee_id,
+      result: e.result,
+    }));
+  }
+}
+
+/** Used until a provider is configured: every read says so plainly. */
+export class NoBiometricProvider implements BiometricProviderPort {
+  readonly name = 'NONE' as const;
+  configured() {
+    return false;
+  }
+  private off(): never {
+    throw AppError.unavailable('No biometric service is connected. Set SALARYBOX_API_KEY on the server.');
+  }
+  listDevices(): never {
+    return this.off();
+  }
+  listDeviceStaff(): never {
+    return this.off();
+  }
+  ensureStaff(): never {
+    return this.off();
+  }
+  enrol(): never {
+    return this.off();
+  }
+}

@@ -93,6 +93,14 @@ import {
 } from './infrastructure/mongoSalaryStructure.adapters.js';
 import { DocumentTypeUseCases } from './application/usecases/documentTypes.usecases.js';
 import { EmployeeCodeUseCases } from './application/usecases/employeeCode.usecases.js';
+import { addHrBiometricRoutes } from './interface/hrBiometric.route.js';
+import { BiometricUseCases, WorkLocationUseCases } from './application/usecases/biometric.usecases.js';
+import {
+  MongoBiometricDeviceRepository,
+  MongoEmployeeBiometricRepository,
+  MongoWorkLocationRepository,
+} from './infrastructure/biometric.schema.js';
+import { NoBiometricProvider, SalaryBoxProvider } from './infrastructure/salarybox.provider.js';
 import { buildHrSettingsRouter } from './interface/hrSettings.route.js';
 import {
   MongoAttendanceRepository,
@@ -307,6 +315,17 @@ export function buildHrContainer(deps: HrDeps): HrContainer {
       addHrPayrollRoutes(router, payroll);
       addHrLifecycleRoutes(router, lifecycle, payroll);
       addHrLoanRoutes(router, loans);
+      const locationRepo = new MongoWorkLocationRepository();
+      const deviceRepo = new MongoBiometricDeviceRepository();
+      const personBio = new MongoEmployeeBiometricRepository();
+      const provider = env.SALARYBOX_API_KEY
+        ? new SalaryBoxProvider(env.SALARYBOX_API_KEY, env.SALARYBOX_BASE_URL)
+        : new NoBiometricProvider();
+      addHrBiometricRoutes(
+        router,
+        new WorkLocationUseCases(locationRepo, deviceRepo, personBio, audit, clock),
+        new BiometricUseCases(provider, deviceRepo, locationRepo, personBio, staff, audit, clock),
+      );
       const documentRepo = new MongoEmployeeDocumentRepository();
       const docTypes = new MongoDocTypeRepository();
       const documents = new EmployeeDocumentUseCases(documentRepo, docTypes, deps.storage, staff, people, audit, clock);

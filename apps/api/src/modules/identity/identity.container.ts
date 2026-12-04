@@ -211,6 +211,7 @@ export function buildIdentityContainer(): IdentityContainer {
         (await users.findStaff()).map((u) => ({
           id: u.id,
           name: u.name,
+          phone: u.phone,
           role: u.role,
           isLead: u.isLead,
           designation: u.designation,

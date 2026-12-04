@@ -29,6 +29,7 @@ const ZERO_STATUS: Record<LeadStatus, number> = {
 export const staff = (
   over: Partial<StaffMember> & Pick<StaffMember, 'id' | 'name'>,
 ): StaffMember => ({
+  phone: '9000000000',
   role: 'SALES',
   isLead: false,
   employmentType: 'SALARIED',

@@ -1345,6 +1345,20 @@ function AttendanceEditor({
           </Select>
         </div>
       </div>
+      <div className="flex items-start gap-2">
+        <Switch
+          id="att-shift-hours"
+          checked={v.useShiftHours ?? false}
+          onCheckedChange={(on) => onChange({ ...v, useShiftHours: on })}
+        />
+        <Label htmlFor="att-shift-hours" className="space-y-0.5 text-sm font-normal">
+          <span className="block font-medium">Use shift hours</span>
+          <span className="text-muted-foreground block text-xs">
+            A full day is the shift length without the break, a half day is half of it (or the hours above), the break is not counted
+            as work, and leaving before the end time is marked. Needs the end time.
+          </span>
+        </Label>
+      </div>
       <p className="text-muted-foreground text-xs">
         Reads as: {describePolicy('attendance', v)}. A change applies from the first month that
         starts on or after its date.

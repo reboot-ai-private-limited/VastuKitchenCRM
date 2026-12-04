@@ -131,7 +131,7 @@ export function describePolicy(type: HrPolicyDto['type'], payload: unknown): str
         p.lateMarksPerHalfDay > 0
           ? `every ${p.lateMarksPerHalfDay} late marks cost a half day`
           : 'late marks cost nothing';
-      const hours = p.shiftEnd ? `${p.name} ${p.shiftStart}–${p.shiftEnd}${p.breakMinutes > 0 ? `, ${p.breakMinutes} min break` : ''} · ` : '';
+      const hours = p.shiftEnd ? `${p.name} ${p.shiftStart}–${p.shiftEnd}${p.breakMinutes > 0 ? `, ${p.breakMinutes} min break` : ''}${p.useShiftHours ? ', counted by shift hours' : ''} · ` : '';
       return `${hours}${day} · late after ${p.shiftStart} + ${p.graceMinutes} min, ${late} · no check-out counts as a ${p.missingCheckout === 'HALF' ? 'half' : 'full'} day`;
     }
   }
@@ -344,8 +344,8 @@ export function shiftCells(payload: unknown): { name: string; hours: string; bre
     hours: p.shiftEnd ? `${p.shiftStart} – ${p.shiftEnd}` : `${p.shiftStart} –`,
     breakText: p.breakMinutes > 0 ? `${p.breakMinutes} min` : '—',
     grace: `${p.graceMinutes} min`,
-    fullDay: p.fullDayHours > 0 ? `${p.fullDayHours} h` : 'Any check-in',
-    halfDay: p.halfDayHours > 0 ? `${p.halfDayHours} h` : 'Any',
+    fullDay: p.useShiftHours && p.shiftEnd ? 'Shift hours' : p.fullDayHours > 0 ? `${p.fullDayHours} h` : 'Any check-in',
+    halfDay: p.useShiftHours && p.shiftEnd ? (p.halfDayHours > 0 ? `${p.halfDayHours} h` : 'Half the shift') : p.halfDayHours > 0 ? `${p.halfDayHours} h` : 'Any',
   };
 }
 

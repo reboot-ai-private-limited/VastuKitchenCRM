@@ -21,6 +21,8 @@ import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { ApiError } from '@/lib/api/client';
 import { useMyMonth, useUserMonth } from '@/lib/api/hr';
+import { usePersonLedger } from '@/lib/api/hr-attendance';
+import { useAuth } from '@/lib/auth';
 import { businessDate, formatDay, formatTime } from '@/lib/format';
 import {
   METHOD_LABEL,
@@ -67,6 +69,8 @@ export function AttendanceMonth({
   const mine = useMyMonth(month, userId === null);
   const theirs = useUserMonth(userId ?? '', month, userId !== null);
   const q = userId === null ? mine : theirs;
+  const { user: me } = useAuth();
+  const ledger = usePersonLedger(userId ?? me?.id ?? '', month, userId !== null || !!me);
   const now = currentMonth();
   const go = (m: string) =>
     router.replace(
@@ -139,6 +143,7 @@ export function AttendanceMonth({
           canEdit={canEdit}
           canRequest={canRequest}
           stale={q.isPlaceholderData}
+          ledgerDays={ledger.data?.days ?? []}
         />
       ) : null}
     </PageBody>
@@ -151,8 +156,10 @@ function MonthBody({
   canEdit,
   canRequest,
   stale,
+  ledgerDays,
 }: {
   data: AttendanceMonthDto;
+  ledgerDays: Array<{ date: string; reason: string }>;
   userId: string | null;
   canEdit: boolean;
   canRequest: boolean;
@@ -170,6 +177,7 @@ function MonthBody({
         ? today
         : (data.days[0]?.date ?? null);
   const sel = data.days.find((d) => d.date === selectedDate) ?? null;
+  const ledgerDay = ledgerDays.find((d) => d.date === selectedDate) ?? null;
   const target = userId ?? data.userId;
 
   return (
@@ -262,6 +270,7 @@ function MonthBody({
               <Row label="In">{sel.inAt ? formatTime(sel.inAt) : '—'}</Row>
               <Row label="Out">{sel.outAt ? formatTime(sel.outAt) : '—'}</Row>
               {sel.method && <Row label="Recorded by">{METHOD_LABEL[sel.method]}</Row>}
+              {ledgerDay && <Row label="Counted as">{ledgerDay.reason}</Row>}
             </dl>
             {sel.missingOut && (
               <p className="text-warning flex items-center gap-1.5 text-xs">

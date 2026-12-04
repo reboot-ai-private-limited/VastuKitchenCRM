@@ -63,7 +63,7 @@ export function OnboardingWizard() {
 
   return (
     <PageBody>
-      <div className="w-full max-w-4xl space-y-4">
+      <div className="mx-auto w-full max-w-4xl space-y-4">
         <div>
           <p className="text-muted-foreground mb-3 text-xs">
             <Link href="/hr/employees" className="text-primary">

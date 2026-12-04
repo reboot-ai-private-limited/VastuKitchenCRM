@@ -24,13 +24,13 @@ export function Stepper({
     return (
       <ol className={cn('flex gap-1 overflow-x-auto', className)} aria-label="Steps">
         {steps.map((s, i) => (
-          <li key={s.id} className="min-w-24 flex-1">
+          <li key={s.id} className="min-w-fit flex-1">
             <button
               type="button"
               onClick={() => onPick?.(s.id)}
               aria-current={s.state === 'current' ? 'step' : undefined}
               className={cn(
-                'w-full border-b-2 px-2 py-2 text-xs transition-colors',
+                'w-full border-b-2 px-3 py-2 text-xs whitespace-nowrap transition-colors',
                 s.state === 'current'
                   ? 'border-primary text-foreground font-semibold'
                   : s.state === 'done'

@@ -213,8 +213,8 @@ function PolicyCard({ policy: p, canEdit }: { policy: HrPolicyDto; canEdit: bool
         <p className="text-muted-foreground max-w-prose text-sm">{p.description}</p>
       </div>
 
-      <div className="bg-card space-y-3 rounded-xl border p-4">
-        <div className="space-y-1">
+      <div className="bg-card space-y-4 rounded-[10px] border p-[18px]">
+        <div className="space-y-3">
           <p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
             In force now
             {p.isDefault
@@ -223,7 +223,7 @@ function PolicyCard({ policy: p, canEdit }: { policy: HrPolicyDto; canEdit: bool
                 ? ` · from ${formatDay(p.currentVersion.effectiveFrom)}`
                 : ''}
           </p>
-          <Facts
+          <FactsForm
             facts={policyFacts(p.type, p.currentVersion ? p.currentVersion.payload : p.default)}
           />
           {last && !p.isDefault && (
@@ -315,6 +315,21 @@ function PolicyCard({ policy: p, canEdit }: { policy: HrPolicyDto; canEdit: bool
         />
       )}
     </section>
+  );
+}
+
+/** The prototype's read-only form: label above a boxed value, two columns. */
+function FactsForm({ facts }: { facts: Array<{ label: string; value: string }> }) {
+  if (facts.every((f) => f.label === '')) return <Facts facts={facts} />;
+  return (
+    <dl className="grid gap-x-4 gap-y-3.5 sm:grid-cols-2">
+      {facts.map((f) => (
+        <div key={f.label}>
+          <dt className="mb-1 text-xs font-semibold">{f.label}</dt>
+          <dd className="bg-muted/40 min-h-[37px] rounded-[7px] border px-2.5 py-2 text-sm">{f.value}</dd>
+        </div>
+      ))}
+    </dl>
   );
 }
 

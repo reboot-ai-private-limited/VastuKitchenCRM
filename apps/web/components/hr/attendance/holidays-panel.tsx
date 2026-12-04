@@ -9,6 +9,7 @@ import { StatesPicker } from '@/components/common/state-picker';
 import { ErrorState } from '@/components/common/error-state';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import {
   Dialog,
   DialogContent,
@@ -83,46 +84,54 @@ export function HolidaysPanel({ canEdit }: { canEdit: boolean }) {
       ) : q.data.length === 0 ? (
         <p className="text-muted-foreground px-4 py-6 text-sm">No holidays in {year} yet.</p>
       ) : (
-        <ul className="divide-y text-sm">
-          {q.data.map((h) => (
-            <li key={h.id} className="flex items-center gap-3 px-4 py-2.5">
-              <span className="tabular text-muted-foreground w-28 shrink-0">
-                {weekday(h.date)}, {formatDay(h.date).replace(/ \d{4}$/, '')}
-              </span>
-              <span className="min-w-0 flex-1 font-medium">{h.name}</span>
-              {h.optional && <Badge variant="outline">Optional</Badge>}
-              <span className="text-muted-foreground text-xs">
-                {h.states.length ? h.states.map(stateLabel).join(', ') : 'All states'}
-              </span>
-              {canEdit && (
-                <>
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    aria-label={`Edit ${h.name}`}
-                    onClick={() => setEditing(h)}
-                  >
-                    <Pencil />
-                  </Button>
-                  <ConfirmButton
-                    title={`Remove ${h.name}?`}
-                    description="That day becomes a working day again, including in months already worked out."
-                    onConfirm={() =>
-                      remove.mutate(h.id, {
-                        onSuccess: () => toast.success('Holiday removed'),
-                        onError: (e) => toast.error(message(e)),
-                      })
-                    }
-                  >
-                    <Button variant="ghost" size="icon" aria-label={`Remove ${h.name}`}>
-                      <Trash2 />
-                    </Button>
-                  </ConfirmButton>
-                </>
-              )}
-            </li>
-          ))}
-        </ul>
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Date</TableHead>
+              <TableHead>Holiday</TableHead>
+              <TableHead>Applies to</TableHead>
+              <TableHead className="w-px">Action</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {q.data.map((h) => (
+              <TableRow key={h.id}>
+                <TableCell className="tabular text-muted-foreground">
+                  {weekday(h.date)}, {formatDay(h.date).replace(/ \d{4}$/, '')}
+                </TableCell>
+                <TableCell className="font-medium">
+                  {h.name} {h.optional && <Badge variant="outline">Optional</Badge>}
+                </TableCell>
+                <TableCell className="text-muted-foreground">
+                  {h.states.length ? h.states.map(stateLabel).join(', ') : 'All states'}
+                </TableCell>
+                <TableCell>
+                  {canEdit && (
+                    <span className="flex items-center gap-1">
+                      <Button variant="ghost" size="sm" onClick={() => setEditing(h)}>
+                        Edit
+                      </Button>
+                      <ConfirmButton
+                        title={`Remove ${h.name}?`}
+                        description="That day becomes a working day again, including in months already worked out."
+                        onConfirm={() =>
+                          remove.mutate(h.id, {
+                            onSuccess: () => toast.success('Holiday removed'),
+                            onError: (e) => toast.error(message(e)),
+                          })
+                        }
+                      >
+                        <Button variant="ghost" size="icon" aria-label={`Remove ${h.name}`}>
+                          <Trash2 />
+                        </Button>
+                      </ConfirmButton>
+                    </span>
+                  )}
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
       )}
       {editing && (
         <HolidayDialog

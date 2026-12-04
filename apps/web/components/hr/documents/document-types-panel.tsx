@@ -7,6 +7,8 @@ import { toast } from 'sonner';
 import { ErrorState } from '@/components/common/error-state';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { Panel, Pill } from '../ui/primitives';
 import {
   Dialog,
   DialogContent,
@@ -50,33 +52,39 @@ export function DocumentTypesPanel({ canEdit }: { canEdit: boolean }) {
       ) : q.isError ? (
         <ErrorState error={q.error} onRetry={() => q.refetch()} />
       ) : (
-        <ul className="bg-card divide-y rounded-xl border">
-          {q.data.map((t) => (
-            <li key={t.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2.5">
-              <div className="min-w-0 flex-1">
-                <p
-                  className={cn(
-                    'text-sm font-medium',
-                    !t.active && 'text-muted-foreground line-through',
-                  )}
-                >
-                  {t.name}
-                </p>
-                <p className="text-muted-foreground text-xs">
-                  {limitsText(t)}
-                  {t.hasNumber && ` · asks for ${t.numberLabel ?? 'a number'}`}
-                </p>
-              </div>
-              {t.required && <Badge variant="secondary">Required</Badge>}
-              {!t.active && <Badge variant="outline">Off</Badge>}
-              {canEdit && (
-                <Button variant="ghost" size="sm" onClick={() => setEditing(t)}>
-                  Edit
-                </Button>
-              )}
-            </li>
-          ))}
-        </ul>
+        <Panel>
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Document</TableHead>
+                <TableHead>Files</TableHead>
+                <TableHead>Required</TableHead>
+                <TableHead className="w-px">Action</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {q.data.map((t) => (
+                <TableRow key={t.id}>
+                  <TableCell className={cn('font-medium', !t.active && 'text-muted-foreground line-through')}>
+                    {t.name} {!t.active && <Badge variant="outline">Off</Badge>}
+                  </TableCell>
+                  <TableCell className="text-muted-foreground whitespace-normal text-xs">
+                    {limitsText(t)}
+                    {t.hasNumber && ` · asks for ${t.numberLabel ?? 'a number'}`}
+                  </TableCell>
+                  <TableCell>{t.required ? <Pill>Required</Pill> : <span className="text-muted-foreground">Optional</span>}</TableCell>
+                  <TableCell>
+                    {canEdit && (
+                      <Button variant="ghost" size="sm" onClick={() => setEditing(t)}>
+                        Edit
+                      </Button>
+                    )}
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </Panel>
       )}
       {editing && (
         <TypeDialog

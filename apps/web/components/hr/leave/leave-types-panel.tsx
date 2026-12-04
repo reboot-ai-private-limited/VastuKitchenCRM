@@ -1,12 +1,13 @@
 'use client';
 
-import { Pencil, Plus, Sparkles } from 'lucide-react';
+import { Plus, Sparkles } from 'lucide-react';
 import { useState } from 'react';
 import { toast } from 'sonner';
 import type { LeaveTypeBodyDto, LeaveTypeDto } from '@vastu/contracts';
 import { ErrorState } from '@/components/common/error-state';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import {
   Dialog,
   DialogContent,
@@ -78,36 +79,41 @@ export function LeaveTypesPanel({ canEdit }: { canEdit: boolean }) {
           No leave types yet. Start with the usual ones and change them to fit.
         </p>
       ) : (
-        <ul className="divide-y text-sm">
-          {q.data.map((t) => (
-            <li key={t.id} className="flex items-center gap-3 px-4 py-3">
-              <span className="w-12 font-mono font-semibold">{t.code}</span>
-              <div className="min-w-0 flex-1">
-                <p className="font-medium">
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Code</TableHead>
+              <TableHead>Leave type</TableHead>
+              <TableHead>Rule</TableHead>
+              <TableHead className="w-px">Action</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {q.data.map((t) => (
+              <TableRow key={t.id}>
+                <TableCell className="font-mono font-semibold">{t.code}</TableCell>
+                <TableCell className="font-medium">
                   {t.name} {!t.active && <Badge variant="outline">Archived</Badge>}
-                </p>
-                <p className="text-muted-foreground text-xs">
+                </TableCell>
+                <TableCell className="text-muted-foreground whitespace-normal text-xs">
                   {describeLeaveType(t)}
                   {!t.usableOnProbation && ' · after probation'}
                   {t.encashOnExit && ' · paid out on leaving'}
                   {t.countOffDays && ' · counts weekly offs inside'}
                   {t.employmentTypes.length > 0 &&
                     ` · ${t.employmentTypes.map((e) => e.toLowerCase()).join(', ')} only`}
-                </p>
-              </div>
-              {canEdit && (
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  aria-label={`Edit ${t.name}`}
-                  onClick={() => setEditing(t)}
-                >
-                  <Pencil />
-                </Button>
-              )}
-            </li>
-          ))}
-        </ul>
+                </TableCell>
+                <TableCell>
+                  {canEdit && (
+                    <Button variant="ghost" size="sm" onClick={() => setEditing(t)}>
+                      Edit
+                    </Button>
+                  )}
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
       )}
       {editing && (
         <LeaveTypeDialog

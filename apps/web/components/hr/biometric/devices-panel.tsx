@@ -4,10 +4,11 @@ import type { BiometricDeviceDto } from '@vastu/contracts';
 import { RefreshCw } from 'lucide-react';
 import { toast } from 'sonner';
 import { ErrorState } from '@/components/common/error-state';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { Panel, Pill } from '../ui/primitives';
 import { ApiError } from '@/lib/api/client';
 import { useBiometricStatus, useDevices, useLocations, usePlaceDevice, useSyncDevices } from '@/lib/api/hr-biometric';
 import { formatDate } from '@/lib/format';
@@ -66,11 +67,25 @@ export function DevicesPanel({ canEdit }: { canEdit: boolean }) {
           No machines yet.{connected ? ' Press Refresh to read them from SalaryBox.' : ''}
         </p>
       ) : (
-        <ul className="bg-card divide-y rounded-xl border">
-          {q.data.map((d) => (
-            <DeviceRow key={d.id} device={d} canEdit={canEdit} />
-          ))}
-        </ul>
+        <Panel>
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Machine</TableHead>
+                <TableHead>Serial</TableHead>
+                <TableHead className="text-right">People</TableHead>
+                <TableHead>Last punch</TableHead>
+                <TableHead>Status</TableHead>
+                <TableHead>Location</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {q.data.map((d) => (
+                <DeviceRow key={d.id} device={d} canEdit={canEdit} />
+              ))}
+            </TableBody>
+          </Table>
+        </Panel>
       )}
     </div>
   );
@@ -81,44 +96,46 @@ function DeviceRow({ device: d, canEdit }: { device: BiometricDeviceDto; canEdit
   const place = usePlaceDevice(d.id);
   const s = STATUS[d.status];
   return (
-    <li className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3">
-      <div className="min-w-0 flex-1">
-        <p className="text-sm font-medium">{d.name ?? d.serial}</p>
-        <p className="text-muted-foreground text-xs">
-          {[d.model, `Serial ${d.serial}`, d.enrolledCount !== null ? `${d.enrolledCount} people on it` : null]
-            .filter(Boolean)
-            .join(' · ')}
-        </p>
-        <p className="mt-0.5 flex items-center gap-1.5 text-xs">
+    <TableRow>
+      <TableCell className="font-medium">
+        {d.name ?? d.serial}
+        {d.model && <span className="text-muted-foreground block text-xs font-normal">{d.model}</span>}
+      </TableCell>
+      <TableCell className="text-muted-foreground">{d.serial}</TableCell>
+      <TableCell className="tabular text-right">{d.enrolledCount ?? '—'}</TableCell>
+      <TableCell className="text-muted-foreground">{d.lastActive ? formatDate(d.lastActive) : '—'}</TableCell>
+      <TableCell>
+        <span className="flex items-center gap-1.5">
           <span aria-hidden className={cn('size-1.5 rounded-full', s.dot)} />
           {s.text}
-          {d.lastActive && <span className="text-muted-foreground">· last punch {formatDate(d.lastActive)}</span>}
-        </p>
-      </div>
-      {canEdit ? (
-        <Select
-          value={d.locationId ?? NONE}
-          onValueChange={(v) =>
-            place.mutate(
-              { locationId: v === NONE ? null : v },
-              { onError: (e) => toast.error(e instanceof ApiError ? e.message : 'Could not save.') },
-            )
-          }
-          disabled={place.isPending}
-        >
-          <SelectTrigger className="w-48" aria-label={`Location of ${d.name ?? d.serial}`}>
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value={NONE}>Not placed</SelectItem>
-            {(locations.data ?? []).filter((l) => l.active).map((l) => (
-              <SelectItem key={l.id} value={l.id}>{l.name}</SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      ) : (
-        <Badge variant="secondary">{d.locationName ?? 'Not placed'}</Badge>
-      )}
-    </li>
+        </span>
+      </TableCell>
+      <TableCell>
+        {canEdit ? (
+          <Select
+            value={d.locationId ?? NONE}
+            onValueChange={(v) =>
+              place.mutate(
+                { locationId: v === NONE ? null : v },
+                { onError: (e) => toast.error(e instanceof ApiError ? e.message : 'Could not save.') },
+              )
+            }
+            disabled={place.isPending}
+          >
+            <SelectTrigger size="sm" className="w-44" aria-label={`Location of ${d.name ?? d.serial}`}>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={NONE}>Not placed</SelectItem>
+              {(locations.data ?? []).filter((l) => l.active).map((l) => (
+                <SelectItem key={l.id} value={l.id}>{l.name}</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        ) : (
+          <Pill>{d.locationName ?? 'Not placed'}</Pill>
+        )}
+      </TableCell>
+    </TableRow>
   );
 }

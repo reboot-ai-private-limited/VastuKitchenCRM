@@ -1,6 +1,7 @@
 import {
   AssistantResponseSchema,
   assistantModelOutputSchema,
+  type AssistantFormRequestDto,
   type AssistantModelOutputDto,
   type AssistantResponseDto,
   type AssistantSseEventDto,
@@ -34,6 +35,7 @@ const SYSTEM_PROMPT = [
   '3. When a batch has partial failures or pending approvals, report clearly what succeeded, what failed (and why), and what awaits confirmation.',
   'Before assigning a lead, look up the lead and active SALES user in this turn and use their exact IDs from tool results. Never guess IDs from names or prior answers. If the lookup is ambiguous, ask the user to clarify.',
   'Do not claim an approval is pending unless a tool returned a pending approval. Do not change a staff account to resolve an assignment failure unless the user explicitly requested that change.',
+  'When the user asks to add or create a single Lead, Project, Complaint, To-do, Customer, Stock item, or Staff onboarding draft and `agent_open_form` is available, ALWAYS call `agent_open_form` with `kind` (CREATE_LEAD | CREATE_PROJECT | RAISE_COMPLAINT | CREATE_TODO | CREATE_CUSTOMER | CREATE_STOCK_ITEM | CREATE_STAFF_DRAFT), optional `search` if they named a person or project, and `initialValues` containing ONLY the fields the user explicitly provided — never invent missing values and never ask plain-text questions instead of opening the form. Invite the user concisely to review and submit the form below, and never claim the record was created until a creation tool or form submission actually succeeds. Use direct creation tools (`leads_create`, `projects_create`, `complaints_raise`, `todos_create`, `customers_create`, `stocks_create_item`, `admin_onboarding_draft_create`) only for multi-record batch workflows (such as WhatsApp inbox triage) or when `agent_open_form` is unavailable (on WhatsApp, ask for any missing required fields in text first).',
   '4. When you are ready to give your final reply (no more tool calls), respond ONLY with a JSON object matching: {"answer":"...","citations":[{"kind":"LEAD|CUSTOMER|PROPOSAL|PROJECT|OPS|POST|DOC|TODO|COMPLAINT|WHATSAPP|STOCK|EMPLOYEE","id":"...","label":"..."}],"needsClarification":false}.',
 ].join('\n');
 
@@ -64,6 +66,7 @@ export interface RunAssistantTurnInput {
   actor: AiActor;
   conversationId: string;
   content: string;
+  channel?: 'ui' | 'whatsapp';
   emit?: (event: AssistantSseEventDto) => void;
 }
 
@@ -156,6 +159,12 @@ export class RunAssistantTurnUseCase {
     });
 
     const llmMessages: LlmMessage[] = [{ role: 'system', content: SYSTEM_PROMPT }];
+    if (input.channel === 'whatsapp') {
+      llmMessages.push({
+        role: 'system',
+        content: 'WhatsApp lead creation: collect the customer name, phone number and lead source across messages. Ask for missing required details together, offer the supported sources if needed, and use details already supplied in this conversation. Do not guess missing values or create the lead until all three are supplied. Optional city, alternate phone, email, products and notes may be included when provided. After a successful leads_create call, confirm the actual result. If creation fails, report the error and do not claim success.',
+      });
+    }
     if (runningSummary) {
       llmMessages.push({
         role: 'system',
@@ -163,13 +172,26 @@ export class RunAssistantTurnUseCase {
       });
     }
     for (const m of historyWindow) {
-      llmMessages.push({ role: m.role, content: m.content });
+      const submittedNotes = (m.formRequests ?? [])
+        .filter((f) => f.status === 'SUBMITTED' && f.submittedSummary)
+        .map(
+          (f) =>
+            `[User submitted ${f.title} form -> ${f.submittedSummary}${
+              f.submittedRef ? ` (${f.submittedRef.kind} id=${f.submittedRef.id})` : ''
+            }]`,
+        );
+      const historyContent = submittedNotes.length
+        ? `${m.content}\n\n${submittedNotes.join('\n')}`
+        : m.content;
+      llmMessages.push({ role: m.role, content: historyContent });
     }
     llmMessages.push({ role: 'user', content: input.content });
 
-    const availableTools = this.tools.listToolsForActor(input.actor);
+    const channel = input.channel ?? 'ui';
+    const availableTools = this.tools.listToolsForActor(input.actor, { channel });
     const recordedActions: AiRunAction[] = [];
     const createdApprovals: AiPendingAction[] = [];
+    const createdForms: AssistantFormRequestDto[] = [];
     const retrievedChunkIds = new Set<string>();
     let finalModelOutput: AssistantModelOutputDto | null = null;
 
@@ -211,6 +233,7 @@ export class RunAssistantTurnUseCase {
                     step,
                     callIndex,
                     idempotencyKey: `${run.id}:${step}:${callIndex}`,
+                    channel,
                   },
                   call,
                 );
@@ -227,6 +250,13 @@ export class RunAssistantTurnUseCase {
                 emit({
                   type: 'approval_required',
                   approval: mapPendingApproval(out.pendingApproval),
+                });
+              }
+              if (out.formRequest) {
+                createdForms.push(out.formRequest);
+                emit({
+                  type: 'form_request',
+                  form: out.formRequest,
                 });
               }
               for (const cid of out.retrievedChunkIds ?? []) {
@@ -274,7 +304,9 @@ export class RunAssistantTurnUseCase {
         throw AppError.unavailable(`AI run reached maximum step ceiling (${MAX_STEPS}).`);
       }
 
-      const succeeded = recordedActions.filter((a) => a.status === 'SUCCEEDED');
+      const succeeded = recordedActions.filter(
+        (a) => a.status === 'SUCCEEDED' && a.toolName !== 'agent_open_form',
+      );
       const failedOrSkipped = recordedActions.filter(
         (a) => a.status === 'FAILED' || a.status === 'SKIPPED',
       );
@@ -298,6 +330,7 @@ export class RunAssistantTurnUseCase {
         actionsTaken: succeeded.map(mapActionItem),
         partialFailures: failedOrSkipped.map(mapActionItem),
         pendingApprovals: createdApprovals.map(mapPendingApproval),
+        ...(createdForms.length > 0 ? { formRequests: createdForms } : {}),
         retrievalFound: retrievedChunkIds.size > 0,
         citationsValid,
       });
@@ -324,6 +357,7 @@ export class RunAssistantTurnUseCase {
         actionsTaken: succeeded,
         partialFailures: failedOrSkipped,
         pendingApprovalIds: createdApprovals.map((a) => a.id),
+        ...(createdForms.length > 0 ? { formRequests: createdForms } : {}),
       });
 
       const nextTitle =

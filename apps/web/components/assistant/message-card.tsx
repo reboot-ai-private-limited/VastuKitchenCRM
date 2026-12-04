@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { useSubmitAssistantFeedback } from '@/lib/api/assistant';
 import { citationHref } from '@/lib/assistant-stream';
 import { cn } from '@/lib/utils';
+import { AgentFormMessagePill } from './agent-form-card';
 import { ApprovalCard } from './approval-card';
 import { AssistantAnswer } from './assistant-answer';
 
@@ -37,7 +38,13 @@ function ReferenceLink({ citation }: { citation: AssistantCitationDto }) {
   );
 }
 
-export function MessageCard({ message }: { message: AssistantMessageDto }) {
+export function MessageCard({
+  message,
+  onOpenForm,
+}: {
+  message: AssistantMessageDto;
+  onOpenForm?: (formId: string) => void;
+}) {
   const feedback = useSubmitAssistantFeedback();
 
   if (message.role === 'user') {
@@ -85,6 +92,14 @@ export function MessageCard({ message }: { message: AssistantMessageDto }) {
         <div className="space-y-2 pt-1">
           {message.pendingApprovals.map((pa) => (
             <ApprovalCard key={pa.id} approval={pa} />
+          ))}
+        </div>
+      )}
+
+      {message.formRequests && message.formRequests.length > 0 && (
+        <div className="space-y-2 pt-1">
+          {message.formRequests.map((form) => (
+            <AgentFormMessagePill key={form.id} form={form} onOpen={onOpenForm} />
           ))}
         </div>
       )}

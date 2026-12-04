@@ -98,6 +98,8 @@ export function registerLeadsAndCustomersTools(
       properties: {
         name: { type: 'string' },
         phone: { type: 'string' },
+        altPhone: { type: 'string' },
+        email: { type: 'string' },
         city: { type: 'string' },
         notes: { type: 'string' },
         source: { type: 'string', enum: [...LEAD_SOURCES] },

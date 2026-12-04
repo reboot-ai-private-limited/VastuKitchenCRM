@@ -28,6 +28,10 @@ import {
   ListConversationsUseCase,
   SubmitMessageFeedbackUseCase,
 } from './application/conversations.usecases.js';
+import {
+  CancelAssistantFormUseCase,
+  SubmitAssistantFormUseCase,
+} from './application/forms.usecases.js';
 import { RunAssistantTurnUseCase } from './application/orchestrator.usecase.js';
 import { KnowledgeIndexerService } from './application/rag/indexer.service.js';
 import { registerSearchKnowledgeTool } from './application/rag/searchKnowledge.tool.js';
@@ -35,6 +39,7 @@ import { DailyTokenBudgetGuard } from './application/services/budgetGuard.js';
 import { ToolRegistry } from './application/services/toolRegistry.js';
 import { registerAdminTools } from './application/tools/admin.tools.js';
 import { registerComplaintsTools } from './application/tools/complaints.tools.js';
+import { registerFormTools } from './application/tools/forms.tools.js';
 import { registerHrAndStocksTools } from './application/tools/hr-stocks.tools.js';
 import { registerLeadsAndCustomersTools } from './application/tools/leads-customers.tools.js';
 import { registerProjectsAndOpsTools } from './application/tools/projects-ops.tools.js';
@@ -51,7 +56,7 @@ import {
 } from './domain/rag.types.js';
 import type { EmbeddingPort, LlmPort } from './domain/llm.port.js';
 import { MongoAssistantAdapter } from './infrastructure/mongoAssistant.adapter.js';
-import { AiAuditLogModel } from './infrastructure/assistant.schemas.js';
+import { AiAuditLogModel, AiRunModel } from './infrastructure/assistant.schemas.js';
 import { asyncHandler } from '@/shared/http/asyncHandler.js';
 import { sendSuccess } from '@/shared/http/response.util.js';
 import { MongoKnowledgeAdapter } from './infrastructure/mongoKnowledge.adapter.js';
@@ -62,6 +67,7 @@ import {
   OpenAiLlmAdapter,
 } from './infrastructure/openaiLlm.adapter.js';
 import {
+  makeCancelAssistantFormController,
   makeConfirmApprovalController,
   makeCreateConversationController,
   makeDeleteConversationController,
@@ -70,6 +76,7 @@ import {
   makeListConversationsController,
   makeReindexController,
   makeRejectApprovalController,
+  makeSubmitAssistantFormController,
   makeSubmitMessageFeedbackController,
 } from './interface/assistant.controller.js';
 import { buildAssistantRouter } from './interface/assistant.route.js';
@@ -190,6 +197,12 @@ export function buildAssistantContainer(deps: AssistantContainerDeps) {
     access: deps.access,
     settings: deps.settings,
   });
+  registerFormTools(registry, {
+    leads: deps.leads,
+    customers: deps.customers,
+    projects: deps.projects,
+    identity: deps.identity,
+  });
 
   const isPilotAdminOnly = () => true;
   const getStatus = new GetAssistantStatusUseCase(deps.settings, llm, isPilotAdminOnly);
@@ -198,6 +211,17 @@ export function buildAssistantContainer(deps: AssistantContainerDeps) {
   const getConversation = new GetConversationUseCase(repo);
   const deleteConversation = new DeleteConversationUseCase(repo);
   const submitFeedback = new SubmitMessageFeedbackUseCase(repo);
+  const submitForm = new SubmitAssistantFormUseCase({
+    repo,
+    leads: deps.leads,
+    projects: deps.projects,
+    complaints: deps.complaints,
+    todos: deps.todos,
+    customers: deps.customers,
+    stocks: deps.stocks,
+    identity: deps.identity,
+  });
+  const cancelForm = new CancelAssistantFormUseCase(repo);
   const confirmApproval = new ConfirmPendingApprovalUseCase(repo, registry);
   const rejectApproval = new RejectPendingApprovalUseCase(repo);
   const budgetGuard = new DailyTokenBudgetGuard(repo, () => env.AI_DAILY_TOKEN_BUDGET);
@@ -231,6 +255,26 @@ export function buildAssistantContainer(deps: AssistantContainerDeps) {
     buildRouter: () =>
       buildAssistantRouter({
         status: makeGetAssistantStatusController(getStatus),
+        usage: asyncHandler(async (req, res) => {
+          const since = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
+          const [usage, runs] = await Promise.all([
+            AiAuditLogModel.aggregate<{ input: number; output: number }>([
+              { $match: { createdAt: { $gte: since } } },
+              { $group: { _id: null, input: { $sum: '$promptTokens' }, output: { $sum: '$completionTokens' } } },
+            ]),
+            AiRunModel.aggregate<{ _id: string; count: number }>([
+              { $match: { startedAt: { $gte: since } } },
+              { $group: { _id: '$status', count: { $sum: 1 } } },
+            ]),
+          ]);
+          sendSuccess(req, res, {
+            since: since.toISOString(),
+            model: env.OPENAI_CHAT_MODEL,
+            inputTokens: usage[0]?.input ?? 0,
+            outputTokens: usage[0]?.output ?? 0,
+            runs: runs.map((item) => ({ status: item._id, count: item.count })),
+          });
+        }),
         agentLogs: asyncHandler(async (req, res) => {
           const page = Math.max(1, Math.min(10000, Number.parseInt(String(req.query['page'] ?? '1'), 10) || 1));
           const logs = await AiAuditLogModel.find({ actions: { $elemMatch: { riskTier: { $ne: 'READ' } } } })
@@ -255,6 +299,8 @@ export function buildAssistantContainer(deps: AssistantContainerDeps) {
         deleteConversation: makeDeleteConversationController(deleteConversation),
         sendMessage: makeStreamAssistantMessageController(runTurn),
         submitFeedback: makeSubmitMessageFeedbackController(submitFeedback),
+        submitForm: makeSubmitAssistantFormController(submitForm),
+        cancelForm: makeCancelAssistantFormController(cancelForm),
         confirmApproval: makeConfirmApprovalController(confirmApproval),
         rejectApproval: makeRejectApprovalController(rejectApproval),
         reindex: makeReindexController(runReindex),

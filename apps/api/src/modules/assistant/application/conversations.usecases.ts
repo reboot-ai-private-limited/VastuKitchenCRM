@@ -107,6 +107,7 @@ export class GetConversationUseCase {
           const hit = approvalsById.get(id);
           return hit ? [hit] : [];
         }),
+        ...(m.formRequests && m.formRequests.length > 0 ? { formRequests: m.formRequests } : {}),
         feedback: m.feedback,
         createdAt: m.createdAt.toISOString(),
       })),

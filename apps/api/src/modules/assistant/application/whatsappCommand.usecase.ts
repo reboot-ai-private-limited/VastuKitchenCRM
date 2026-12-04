@@ -287,6 +287,7 @@ export class HandleWhatsappAdminPromptUseCase {
       actor,
       conversationId: thread.id,
       content: trimmed,
+      channel: 'whatsapp',
     });
 
     const bodyLines: string[] = [out.response.answer];

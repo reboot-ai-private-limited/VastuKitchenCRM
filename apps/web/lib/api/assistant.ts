@@ -7,6 +7,8 @@ import type {
   AssistantConversationListDto,
   AssistantConversationSummaryDto,
   AssistantFeedbackRating,
+  AssistantFormKind,
+  AssistantFormSubmitResultDto,
   AssistantMessageFeedbackDto,
   AssistantStatusDto,
 } from '@vastu/contracts';
@@ -133,6 +135,69 @@ export const useRejectAssistantApproval = () => {
     }) =>
       api<AssistantApprovalDecisionResultDto>(
         `/assistant/approvals/${encodeURIComponent(approvalId)}/reject`,
+        { method: 'POST', body: {} },
+      ).then((res) => ({ res, conversationId })),
+    onSettled: (_d, _e, vars) => {
+      void queryClient.invalidateQueries({
+        queryKey: ['assistant', 'conversation', vars.conversationId],
+      });
+    },
+  });
+};
+
+const FORM_QUERY_KEYS: Record<AssistantFormKind, readonly string[]> = {
+  CREATE_LEAD: ['leads'],
+  CREATE_PROJECT: ['projects'],
+  RAISE_COMPLAINT: ['complaints'],
+  CREATE_TODO: ['todos'],
+  CREATE_CUSTOMER: ['customers'],
+  CREATE_STOCK_ITEM: ['stocks'],
+  CREATE_STAFF_DRAFT: ['users'],
+};
+
+export const useSubmitAssistantForm = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      messageId,
+      formId,
+      kind,
+      conversationId,
+      values,
+    }: {
+      messageId: string;
+      formId: string;
+      kind: AssistantFormKind;
+      conversationId: string;
+      values: Record<string, unknown>;
+    }) =>
+      api<AssistantFormSubmitResultDto>(
+        `/assistant/messages/${encodeURIComponent(messageId)}/forms/${encodeURIComponent(formId)}/submit`,
+        { method: 'POST', body: { values } },
+      ).then((res) => ({ res, conversationId, kind })),
+    onSuccess: ({ conversationId, kind }) => {
+      void queryClient.invalidateQueries({
+        queryKey: ['assistant', 'conversation', conversationId],
+      });
+      void queryClient.invalidateQueries({ queryKey: FORM_QUERY_KEYS[kind] });
+    },
+  });
+};
+
+export const useCancelAssistantForm = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      messageId,
+      formId,
+      conversationId,
+    }: {
+      messageId: string;
+      formId: string;
+      conversationId: string;
+    }) =>
+      api<AssistantFormSubmitResultDto>(
+        `/assistant/messages/${encodeURIComponent(messageId)}/forms/${encodeURIComponent(formId)}/cancel`,
         { method: 'POST', body: {} },
       ).then((res) => ({ res, conversationId })),
     onSettled: (_d, _e, vars) => {

@@ -12,6 +12,7 @@ import { request } from '@/lib/api/client';
 import { session, useSession } from '@/lib/auth/session';
 import { API_URL } from '@/lib/config';
 import { AgentOrbit } from './agent-orbit';
+import { MobileAgentFormMessagePill, MobileAgentFormPopup } from './agent-form-card';
 
 export function AgentLauncher() {
   const queryClient = useQueryClient();
@@ -24,6 +25,8 @@ export function AgentLauncher() {
   const sendingRef = useRef(false);
   const [pendingMessage, setPendingMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [minimizedForms, setMinimizedForms] = useState<Record<string, boolean>>({});
+  const [forcedOpenFormId, setForcedOpenFormId] = useState<string | null>(null);
   const status = useQuery({ queryKey: ['assistant', 'status', user?.id], queryFn: () => request<AssistantStatusDto>('GET', '/assistant/status'), enabled: user?.role === 'ADMIN', retry: false });
   const history = useQuery({
     queryKey: ['assistant', 'conversations', user?.id],
@@ -47,6 +50,26 @@ export function AgentLauncher() {
   });
 
   if (user?.role !== 'ADMIN' || !status.data?.enabled) return null;
+
+  const messages = detail.data?.messages ?? [];
+  const activePopup = (() => {
+    if (!conversation) return null;
+    if (forcedOpenFormId) {
+      for (const m of messages) {
+        const hit = m.formRequests?.find((f) => f.id === forcedOpenFormId && f.status === 'OPEN');
+        if (hit) return { form: hit, messageId: m.id, conversationId: conversation };
+      }
+    }
+    const lastAssistant = [...messages].reverse().find((m) => m.role === 'assistant');
+    const latestOpen = lastAssistant?.formRequests?.find(
+      (f) => f.status === 'OPEN' && !minimizedForms[f.id],
+    );
+    if (latestOpen && lastAssistant) {
+      return { form: latestOpen, messageId: lastAssistant.id, conversationId: conversation };
+    }
+    return null;
+  })();
+
   const send = async (prompt?: string) => {
     const text = (prompt ?? draft).trim();
     if (!text || sendingRef.current || !status.data?.configured) return;
@@ -75,7 +98,13 @@ export function AgentLauncher() {
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not reach Vaastu Agent.');
     } finally {
-      if (id) await queryClient.invalidateQueries({ queryKey: ['assistant', 'conversation', id] });
+      if (id) {
+        await queryClient.fetchQuery({
+          queryKey: ['assistant', 'conversation', id],
+          queryFn: () =>
+            request<AssistantConversationDetailDto>('GET', `/assistant/conversations/${id}`),
+        });
+      }
       await queryClient.invalidateQueries({ queryKey: ['assistant', 'conversations'] });
       setPendingMessage(null);
       setSending(false);
@@ -94,7 +123,7 @@ export function AgentLauncher() {
         title="Vaastu Agent"
         titleIcon={<Image source={require('../../../assets/vaastu-agent-round.png')} style={styles.headerIcon} />}
         subtitle="Your CRM assistant"
-        footer={tab === 'chat' ? (
+        footer={tab === 'chat' && !activePopup ? (
           <View style={styles.composer}>
             <TextInput accessibilityLabel="Message Vaastu Agent" value={draft} onChangeText={setDraft} multiline placeholder="Ask about your work..." placeholderTextColor={colors.mutedForeground} style={styles.input} editable={!sending && status.data.configured} />
             <Pressable accessibilityRole="button" accessibilityLabel="Send message" accessibilityState={{ disabled: sending || !draft.trim() || !status.data.configured }} disabled={sending || !draft.trim() || !status.data.configured} onPress={() => void send()} style={[styles.send, (sending || !draft.trim() || !status.data.configured) && styles.sendDisabled]}>
@@ -127,6 +156,20 @@ export function AgentLauncher() {
                 </Pressable>
               ))}
             </View>
+          ) : activePopup ? (
+            <MobileAgentFormPopup
+              key={activePopup.form.id}
+              form={activePopup.form}
+              messageId={activePopup.messageId}
+              conversationId={activePopup.conversationId}
+              onMinimize={() => {
+                setMinimizedForms((prev) => ({ ...prev, [activePopup.form.id]: true }));
+                if (forcedOpenFormId === activePopup.form.id) setForcedOpenFormId(null);
+              }}
+              onCompleted={() => {
+                if (forcedOpenFormId === activePopup.form.id) setForcedOpenFormId(null);
+              }}
+            />
           ) : <>
           {!conversation && (
             <View style={styles.welcome}>
@@ -163,6 +206,17 @@ export function AgentLauncher() {
                       <Pressable accessibilityRole="button" disabled={approvalDecision.isPending} onPress={() => approvalDecision.mutate({ id: approval.id, decision: 'reject' })} style={styles.cancelButton}><Text>Cancel</Text></Pressable>
                     </View>}
                   </View>
+                ))}
+                {message.formRequests?.map((form) => (
+                  <MobileAgentFormMessagePill
+                    key={form.id}
+                    form={form}
+                    onOpen={(formId) => {
+                      setMinimizedForms((prev) => ({ ...prev, [formId]: false }));
+                      setForcedOpenFormId(formId);
+                    }}
+                    onNavigate={() => setVisible(false)}
+                  />
                 ))}
                 {message.role === 'assistant' && <View style={styles.feedback}>
                   <Pressable accessibilityRole="button" accessibilityLabel="Helpful answer" disabled={feedback.isPending} onPress={() => feedback.mutate({ id: message.id, rating: 'up' })}><Feather name="thumbs-up" size={18} color={message.feedback?.rating === 'up' ? colors.primary : colors.mutedForeground} /></Pressable>

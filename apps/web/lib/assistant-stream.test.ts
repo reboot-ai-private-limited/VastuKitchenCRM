@@ -95,6 +95,22 @@ describe('applyAssistantSseEvent', () => {
     expect(state.answer).toBe('Completed triage.');
     expect(state.citations).toHaveLength(1);
   });
+
+  it('tracks inline form_request SSE events through turn completion', () => {
+    let state = initialLiveTurnState();
+    state = applyAssistantSseEvent(state, {
+      type: 'form_request',
+      form: {
+        id: 'form_r1_0_0',
+        kind: 'CREATE_LEAD',
+        title: 'Add lead',
+        status: 'OPEN',
+        initialValues: { name: 'Anita', source: 'WEBSITE' },
+      },
+    });
+    expect(state.forms).toHaveLength(1);
+    expect(state.forms[0]?.kind).toBe('CREATE_LEAD');
+  });
 });
 
 describe('citationHref', () => {

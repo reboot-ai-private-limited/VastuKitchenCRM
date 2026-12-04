@@ -4,12 +4,15 @@ import {
   assistantConversationDetailSchema,
   assistantConversationListSchema,
   assistantConversationSummarySchema,
+  assistantFormParamsSchema,
+  assistantFormSubmitResultSchema,
   assistantIdParamsSchema,
   assistantMessageFeedbackBodySchema,
   assistantMessageFeedbackSchema,
   assistantStatusSchema,
   createAssistantConversationBodySchema,
   sendAssistantMessageBodySchema,
+  submitAssistantFormBodySchema,
 } from '@vastu/contracts';
 import { AppError } from '@/shared/errors/AppError.js';
 import { authenticate } from '@/shared/http/authenticate.middleware.js';
@@ -118,6 +121,37 @@ openApiRegistry.registerPath({
 
 openApiRegistry.registerPath({
   method: 'post',
+  path: '/api/assistant/messages/{id}/forms/{formId}/submit',
+  tags: TAG,
+  security,
+  summary: 'Validate and submit an inline Vaastu Agent creation form',
+  request: {
+    params: assistantFormParamsSchema,
+    body: { content: { 'application/json': { schema: submitAssistantFormBodySchema } } },
+  },
+  responses: {
+    200: okResponse('Form submitted', assistantFormSubmitResultSchema),
+    400: errorResponse('Validation failed'),
+    404: errorResponse('Form not found'),
+    409: errorResponse('Form cancelled or duplicate'),
+  },
+});
+
+openApiRegistry.registerPath({
+  method: 'post',
+  path: '/api/assistant/messages/{id}/forms/{formId}/cancel',
+  tags: TAG,
+  security,
+  summary: 'Cancel an open inline Vaastu Agent creation form',
+  request: { params: assistantFormParamsSchema },
+  responses: {
+    200: okResponse('Form cancelled', assistantFormSubmitResultSchema),
+    404: errorResponse('Form not found'),
+  },
+});
+
+openApiRegistry.registerPath({
+  method: 'post',
   path: '/api/assistant/approvals/{id}/confirm',
   tags: TAG,
   security,
@@ -147,12 +181,15 @@ openApiRegistry.registerPath({
 export interface AssistantControllers {
   status: RequestHandler;
   agentLogs?: RequestHandler;
+  usage?: RequestHandler;
   createConversation?: RequestHandler;
   listConversations?: RequestHandler;
   getConversation?: RequestHandler;
   deleteConversation?: RequestHandler;
   sendMessage?: RequestHandler;
   submitFeedback?: RequestHandler;
+  submitForm?: RequestHandler;
+  cancelForm?: RequestHandler;
   confirmApproval?: RequestHandler;
   rejectApproval?: RequestHandler;
   reindex?: RequestHandler;
@@ -177,6 +214,7 @@ export function buildAssistantRouter(c: AssistantControllers): Router {
 
   router.get('/status', c.status);
   if (c.agentLogs) router.get('/logs', c.agentLogs);
+  if (c.usage) router.get('/usage', c.usage);
 
   if (c.createConversation) {
     router.post(
@@ -214,6 +252,20 @@ export function buildAssistantRouter(c: AssistantControllers): Router {
       '/messages/:id/feedback',
       validate({ params: assistantIdParamsSchema, body: assistantMessageFeedbackBodySchema }),
       c.submitFeedback,
+    );
+  }
+  if (c.submitForm) {
+    router.post(
+      '/messages/:id/forms/:formId/submit',
+      validate({ params: assistantFormParamsSchema, body: submitAssistantFormBodySchema }),
+      c.submitForm,
+    );
+  }
+  if (c.cancelForm) {
+    router.post(
+      '/messages/:id/forms/:formId/cancel',
+      validate({ params: assistantFormParamsSchema }),
+      c.cancelForm,
     );
   }
   if (c.confirmApproval) {

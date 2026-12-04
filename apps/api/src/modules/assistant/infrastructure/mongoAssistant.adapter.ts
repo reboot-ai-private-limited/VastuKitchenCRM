@@ -1,5 +1,10 @@
 import mongoose from 'mongoose';
-import type { AssistantApprovalStatus, RoleName } from '@vastu/contracts';
+import type {
+  AssistantApprovalStatus,
+  AssistantCitationDto,
+  AssistantFormRequestDto,
+  RoleName,
+} from '@vastu/contracts';
 import type {
   AiAuditLogEntry,
   AiConversation,
@@ -56,6 +61,7 @@ function toMsg(doc: AiMessageDoc & { _id: mongoose.Types.ObjectId }): AiMessage 
     actionsTaken: doc.actionsTaken ?? [],
     partialFailures: doc.partialFailures ?? [],
     pendingApprovalIds: doc.pendingApprovalIds ?? [],
+    formRequests: doc.formRequests ?? [],
     feedback: doc.feedback ?? null,
     createdAt: doc.createdAt,
   };
@@ -156,6 +162,7 @@ export class MongoAssistantAdapter implements AssistantRepositoryPort {
       actionsTaken: input.actionsTaken,
       partialFailures: input.partialFailures,
       pendingApprovalIds: input.pendingApprovalIds,
+      formRequests: input.formRequests ?? [],
       feedback: null,
     });
     return toMsg(doc);
@@ -178,6 +185,29 @@ export class MongoAssistantAdapter implements AssistantRepositoryPort {
   async setMessageFeedback(messageId: string, feedback: AiMessageFeedback): Promise<void> {
     if (!validOid(messageId)) return;
     await AiMessageModel.updateOne({ _id: oid(messageId) }, { $set: { feedback } });
+  }
+
+  async updateMessageForms(
+    messageId: string,
+    patch: {
+      formRequests: AssistantFormRequestDto[];
+      actionsTaken?: AiRunAction[];
+      citations?: AssistantCitationDto[];
+    },
+  ): Promise<AiMessage | null> {
+    if (!validOid(messageId)) return null;
+    const doc = await AiMessageModel.findOneAndUpdate(
+      { _id: oid(messageId) },
+      {
+        $set: {
+          formRequests: patch.formRequests,
+          ...(patch.actionsTaken ? { actionsTaken: patch.actionsTaken } : {}),
+          ...(patch.citations ? { citations: patch.citations } : {}),
+        },
+      },
+      { new: true },
+    ).lean();
+    return doc ? toMsg(doc) : null;
   }
 
   async createRun(input: {

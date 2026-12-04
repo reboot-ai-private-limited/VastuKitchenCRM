@@ -2,6 +2,7 @@ import {
   assistantSseEventSchema,
   type AssistantActionItemDto,
   type AssistantCitationDto,
+  type AssistantFormRequestDto,
   type AssistantPendingApprovalDto,
   type AssistantSseEventDto,
 } from '@vastu/contracts';
@@ -14,6 +15,7 @@ export interface LiveTurnState {
   activeToolNames: string[];
   actions: AssistantActionItemDto[];
   approvals: AssistantPendingApprovalDto[];
+  forms: AssistantFormRequestDto[];
   citations: AssistantCitationDto[];
   answer: string;
   done: boolean;
@@ -28,6 +30,7 @@ export function initialLiveTurnState(): LiveTurnState {
     activeToolNames: [],
     actions: [],
     approvals: [],
+    forms: [],
     citations: [],
     answer: '',
     done: false,
@@ -96,6 +99,11 @@ export function applyAssistantSseEvent(
         ...state,
         approvals: [...state.approvals, event.approval],
       };
+    case 'form_request':
+      return {
+        ...state,
+        forms: [...state.forms, event.form],
+      };
     case 'delta':
       return {
         ...state,
@@ -113,6 +121,7 @@ export function applyAssistantSseEvent(
         messageId: event.messageId,
         answer: event.response.answer,
         citations: event.response.citations,
+        forms: event.response.formRequests ?? state.forms,
       };
     case 'error':
       return {

@@ -2,6 +2,7 @@ import type {
   AccessLevel,
   AssistantActionStatus,
   AssistantCitationDto,
+  AssistantFormRequestDto,
   AssistantRiskTier,
   Section,
 } from '@vastu/contracts';
@@ -16,6 +17,7 @@ export interface ToolExecutionContext {
   step: number;
   callIndex: number;
   idempotencyKey: string;
+  channel?: 'ui' | 'whatsapp';
   turnToolCalls?: readonly LlmToolCall[];
   priorRunActions?: readonly AiRunAction[];
   recordSubAction?: (subAction: AiRunAction) => Promise<void>;
@@ -33,6 +35,7 @@ export interface ToolSuccessOutput {
   errorMessage?: string;
   retrievedChunkIds?: string[];
   subActions?: AiRunAction[];
+  formRequest?: AssistantFormRequestDto;
 }
 
 export interface RegisteredTool<TArgs = unknown> {
@@ -44,7 +47,7 @@ export interface RegisteredTool<TArgs = unknown> {
   riskTier:
     | AssistantRiskTier
     | ((args: TArgs, ctx: ToolExecutionContext) => Promise<AssistantRiskTier> | AssistantRiskTier);
-  actorGuard?: (actor: AiActor) => boolean;
+  actorGuard?: (actor: AiActor, opts?: { channel?: 'ui' | 'whatsapp' }) => boolean;
   parameters: Record<string, unknown>;
   schema: z.ZodType<TArgs, z.ZodTypeDef, unknown>;
   preview?: (args: TArgs) => string | Promise<string>;
@@ -60,6 +63,7 @@ export interface ToolCallExecutionOutput {
   action: AiRunAction;
   subActions?: AiRunAction[];
   pendingApproval?: AiPendingAction;
+  formRequest?: AssistantFormRequestDto;
   llmPayload: Record<string, unknown>;
   retrievedChunkIds?: string[];
 }
@@ -70,6 +74,6 @@ export interface ApprovedActionExecutionResult {
 }
 
 export interface ToolExecutorPort {
-  listToolsForActor(actor: AiActor): LlmToolDefinition[];
+  listToolsForActor(actor: AiActor, opts?: { channel?: 'ui' | 'whatsapp' }): LlmToolDefinition[];
   executeCall(ctx: ToolExecutionContext, call: LlmToolCall): Promise<ToolCallExecutionOutput>;
 }

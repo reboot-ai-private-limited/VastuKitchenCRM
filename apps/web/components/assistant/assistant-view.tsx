@@ -29,6 +29,7 @@ import {
   type LiveTurnState,
 } from '@/lib/assistant-stream';
 import { cn } from '@/lib/utils';
+import { AgentFormMessagePill, AgentFormPopup } from './agent-form-card';
 import { AgentWelcome } from './agent-welcome';
 import { ApprovalCard } from './approval-card';
 import { AssistantAnswer } from './assistant-answer';
@@ -48,6 +49,8 @@ export function AssistantView() {
   const [pendingUserPrompt, setPendingUserPrompt] = useState<string | null>(null);
   const [liveTurn, setLiveTurn] = useState<LiveTurnState | null>(null);
   const [sendError, setSendError] = useState<string | null>(null);
+  const [minimizedForms, setMinimizedForms] = useState<Record<string, boolean>>({});
+  const [forcedOpenFormId, setForcedOpenFormId] = useState<string | null>(null);
 
   const createConv = useCreateAssistantConversation();
   const deleteConv = useDeleteAssistantConversation();
@@ -146,6 +149,36 @@ export function AssistantView() {
   const messages = detailQuery.data?.messages ?? [];
   const activeTitle = detailQuery.data?.conversation.title ?? 'Vaastu Agent';
 
+  const activePopup = (() => {
+    if (!selectedId) return null;
+    if (forcedOpenFormId) {
+      for (const m of messages) {
+        const hit = m.formRequests?.find((f) => f.id === forcedOpenFormId && f.status === 'OPEN');
+        if (hit) return { form: hit, messageId: m.id, conversationId: selectedId };
+      }
+      const liveHit = liveTurn?.forms.find(
+        (f) => f.id === forcedOpenFormId && f.status === 'OPEN',
+      );
+      if (liveHit) {
+        return { form: liveHit, messageId: liveTurn?.messageId ?? null, conversationId: selectedId };
+      }
+    }
+
+    const liveOpen = liveTurn?.forms.find((f) => f.status === 'OPEN' && !minimizedForms[f.id]);
+    if (liveOpen) {
+      return { form: liveOpen, messageId: liveTurn?.messageId ?? null, conversationId: selectedId };
+    }
+
+    const lastAssistant = [...messages].reverse().find((m) => m.role === 'assistant');
+    const latestOpen = lastAssistant?.formRequests?.find(
+      (f) => f.status === 'OPEN' && !minimizedForms[f.id],
+    );
+    if (latestOpen && lastAssistant) {
+      return { form: latestOpen, messageId: lastAssistant.id, conversationId: selectedId };
+    }
+    return null;
+  })();
+
   return (
     <div className="grid h-full min-h-0 grid-cols-1 md:grid-cols-[240px_minmax(0,1fr)]">
       <aside
@@ -221,7 +254,7 @@ export function AssistantView() {
 
       <section
         className={cn(
-          'bg-background flex h-full min-h-0 flex-col',
+          'bg-background relative flex h-full min-h-0 flex-col',
           mobileListOpen && selectedId && 'hidden md:flex',
         )}
       >
@@ -262,7 +295,14 @@ export function AssistantView() {
             )}
 
             {messages.map((m) => (
-              <MessageCard key={m.id} message={m} />
+              <MessageCard
+                key={m.id}
+                message={m}
+                onOpenForm={(formId) => {
+                  setMinimizedForms((prev) => ({ ...prev, [formId]: false }));
+                  setForcedOpenFormId(formId);
+                }}
+              />
             ))}
 
             {pendingUserPrompt && (
@@ -302,6 +342,17 @@ export function AssistantView() {
 
                 {liveTurn.approvals.map((pa) => (
                   <ApprovalCard key={pa.id} approval={pa} />
+                ))}
+
+                {liveTurn.forms.map((form) => (
+                  <AgentFormMessagePill
+                    key={form.id}
+                    form={form}
+                    onOpen={(formId) => {
+                      setMinimizedForms((prev) => ({ ...prev, [formId]: false }));
+                      setForcedOpenFormId(formId);
+                    }}
+                  />
                 ))}
 
                 {liveTurn.answer && (
@@ -381,6 +432,22 @@ export function AssistantView() {
             </form>
           </div>
         </footer>
+
+        {activePopup && (
+          <AgentFormPopup
+            key={activePopup.form.id}
+            form={activePopup.form}
+            messageId={activePopup.messageId}
+            conversationId={activePopup.conversationId}
+            onMinimize={() => {
+              setMinimizedForms((prev) => ({ ...prev, [activePopup.form.id]: true }));
+              if (forcedOpenFormId === activePopup.form.id) setForcedOpenFormId(null);
+            }}
+            onCompleted={() => {
+              if (forcedOpenFormId === activePopup.form.id) setForcedOpenFormId(null);
+            }}
+          />
+        )}
       </section>
     </div>
   );

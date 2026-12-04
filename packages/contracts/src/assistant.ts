@@ -84,6 +84,57 @@ export const assistantPendingApprovalSchema = z
   .strict();
 export type AssistantPendingApprovalDto = z.infer<typeof assistantPendingApprovalSchema>;
 
+export const ASSISTANT_FORM_KINDS = [
+  'CREATE_LEAD',
+  'CREATE_PROJECT',
+  'RAISE_COMPLAINT',
+  'CREATE_TODO',
+  'CREATE_CUSTOMER',
+  'CREATE_STOCK_ITEM',
+  'CREATE_STAFF_DRAFT',
+] as const;
+export const assistantFormKindSchema = z.enum(ASSISTANT_FORM_KINDS);
+export type AssistantFormKind = z.infer<typeof assistantFormKindSchema>;
+
+export const ASSISTANT_FORM_STATUSES = ['OPEN', 'SUBMITTED', 'CANCELLED'] as const;
+export const assistantFormStatusSchema = z.enum(ASSISTANT_FORM_STATUSES);
+export type AssistantFormStatus = z.infer<typeof assistantFormStatusSchema>;
+
+export const assistantFormOptionSchema = z
+  .object({
+    id: z.string().min(1),
+    label: z.string().min(1),
+    sublabel: z.string().optional(),
+  })
+  .strict();
+export type AssistantFormOptionDto = z.infer<typeof assistantFormOptionSchema>;
+
+export const assistantFormOptionsMapSchema = z
+  .object({
+    projects: z.array(assistantFormOptionSchema).optional(),
+    leads: z.array(assistantFormOptionSchema).optional(),
+    customers: z.array(assistantFormOptionSchema).optional(),
+    staff: z.array(assistantFormOptionSchema).optional(),
+  })
+  .strict();
+export type AssistantFormOptionsMapDto = z.infer<typeof assistantFormOptionsMapSchema>;
+
+export const assistantFormRequestSchema = z
+  .object({
+    id: z.string().min(1),
+    kind: assistantFormKindSchema,
+    title: z.string().min(1),
+    description: z.string().optional(),
+    status: assistantFormStatusSchema,
+    initialValues: z.record(z.string(), z.unknown()).default({}),
+    options: assistantFormOptionsMapSchema.optional(),
+    submittedValues: z.record(z.string(), z.unknown()).optional(),
+    submittedRef: assistantCitationSchema.optional(),
+    submittedSummary: z.string().optional(),
+  })
+  .strict();
+export type AssistantFormRequestDto = z.infer<typeof assistantFormRequestSchema>;
+
 /** Final turn structured output requested from the LLM before server-verified ledger attachment. */
 export const assistantModelOutputSchema = z
   .object({
@@ -103,6 +154,7 @@ export const AssistantResponseSchema = z
     actionsTaken: z.array(assistantActionItemSchema),
     partialFailures: z.array(assistantActionItemSchema),
     pendingApprovals: z.array(assistantPendingApprovalSchema),
+    formRequests: z.array(assistantFormRequestSchema).optional(),
     retrievalFound: z.boolean(),
     citationsValid: z.boolean(),
   })
@@ -181,6 +233,7 @@ export const assistantMessageDtoSchema = z.object({
   actionsTaken: z.array(assistantActionItemSchema),
   partialFailures: z.array(assistantActionItemSchema),
   pendingApprovals: z.array(assistantPendingApprovalSchema),
+  formRequests: z.array(assistantFormRequestSchema).optional(),
   feedback: assistantMessageFeedbackSchema.nullable(),
   createdAt: z.string(),
 });
@@ -223,6 +276,23 @@ export type AssistantApprovalDecisionResultDto = z.infer<
   typeof assistantApprovalDecisionResultSchema
 >;
 
+export const assistantFormParamsSchema = z.object({
+  id: z.string().min(1),
+  formId: z.string().min(1),
+});
+export type AssistantFormParamsDto = z.infer<typeof assistantFormParamsSchema>;
+
+export const submitAssistantFormBodySchema = z.object({
+  values: z.record(z.string(), z.unknown()),
+});
+export type SubmitAssistantFormBodyDto = z.infer<typeof submitAssistantFormBodySchema>;
+
+export const assistantFormSubmitResultSchema = z.object({
+  form: assistantFormRequestSchema,
+  action: assistantActionItemSchema.nullable(),
+});
+export type AssistantFormSubmitResultDto = z.infer<typeof assistantFormSubmitResultSchema>;
+
 export const assistantSseEventSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('status'), message: z.string() }),
   z.object({
@@ -238,6 +308,7 @@ export const assistantSseEventSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('delta'), text: z.string() }),
   z.object({ type: z.literal('citation'), citation: assistantCitationSchema }),
   z.object({ type: z.literal('approval_required'), approval: assistantPendingApprovalSchema }),
+  z.object({ type: z.literal('form_request'), form: assistantFormRequestSchema }),
   z.object({
     type: z.literal('done'),
     messageId: z.string(),

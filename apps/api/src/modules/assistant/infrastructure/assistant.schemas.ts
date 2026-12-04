@@ -7,6 +7,7 @@ import {
   SECTIONS,
   type AssistantCitationDto,
   type AssistantFeedbackRating,
+  type AssistantFormRequestDto,
   type RoleName,
   type Section,
 } from '@vastu/contracts';
@@ -94,6 +95,7 @@ export interface AiMessageDoc {
   actionsTaken: AiRunAction[];
   partialFailures: AiRunAction[];
   pendingApprovalIds: string[];
+  formRequests?: AssistantFormRequestDto[];
   feedback: { rating: AssistantFeedbackRating; reason: string | null } | null;
   createdAt: Date;
 }
@@ -108,6 +110,7 @@ const aiMessageSchema = new Schema<AiMessageDoc>(
     actionsTaken: { type: [runActionSubSchema], default: [] },
     partialFailures: { type: [runActionSubSchema], default: [] },
     pendingApprovalIds: { type: [String], default: [] },
+    formRequests: { type: [Schema.Types.Mixed], default: [] },
     feedback: {
       type: new Schema(
         {

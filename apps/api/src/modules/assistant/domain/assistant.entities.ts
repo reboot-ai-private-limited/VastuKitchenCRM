@@ -3,6 +3,7 @@ import type {
   AssistantApprovalStatus,
   AssistantCitationDto,
   AssistantFeedbackRating,
+  AssistantFormRequestDto,
   AssistantRiskTier,
   RoleName,
   Section,
@@ -95,6 +96,7 @@ export interface AiMessage {
   actionsTaken: AiRunAction[];
   partialFailures: AiRunAction[];
   pendingApprovalIds: string[];
+  formRequests?: AssistantFormRequestDto[];
   feedback: AiMessageFeedback | null;
   createdAt: Date;
 }

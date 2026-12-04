@@ -1,4 +1,9 @@
-import type { AssistantApprovalStatus, RoleName } from '@vastu/contracts';
+import type {
+  AssistantApprovalStatus,
+  AssistantCitationDto,
+  AssistantFormRequestDto,
+  RoleName,
+} from '@vastu/contracts';
 import type {
   AiAuditLogEntry,
   AiConversation,
@@ -118,6 +123,7 @@ export class FakeAssistantRepository implements AssistantRepositoryPort {
       actionsTaken: input.actionsTaken,
       partialFailures: input.partialFailures,
       pendingApprovalIds: input.pendingApprovalIds,
+      formRequests: input.formRequests ? structuredClone(input.formRequests) : [],
       feedback: null,
       createdAt: new Date(),
     };
@@ -138,6 +144,22 @@ export class FakeAssistantRepository implements AssistantRepositoryPort {
   async setMessageFeedback(messageId: string, feedback: AiMessageFeedback): Promise<void> {
     const msg = this.messages.get(messageId);
     if (msg) msg.feedback = feedback;
+  }
+
+  async updateMessageForms(
+    messageId: string,
+    patch: {
+      formRequests: AssistantFormRequestDto[];
+      actionsTaken?: AiRunAction[];
+      citations?: AssistantCitationDto[];
+    },
+  ): Promise<AiMessage | null> {
+    const msg = this.messages.get(messageId);
+    if (!msg) return null;
+    msg.formRequests = structuredClone(patch.formRequests);
+    if (patch.actionsTaken) msg.actionsTaken = structuredClone(patch.actionsTaken);
+    if (patch.citations) msg.citations = structuredClone(patch.citations);
+    return { ...msg };
   }
 
   async createRun(input: {

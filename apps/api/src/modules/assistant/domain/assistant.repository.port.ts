@@ -9,7 +9,13 @@ import type {
   AiRunStatus,
   AiWhatsappApprovalBinding,
 } from './assistant.entities.js';
-import type { AssistantApprovalStatus, RoleName, Section } from '@vastu/contracts';
+import type {
+  AssistantApprovalStatus,
+  AssistantCitationDto,
+  AssistantFormRequestDto,
+  RoleName,
+  Section,
+} from '@vastu/contracts';
 
 export interface AppendAiMessageInput {
   conversationId: string;
@@ -20,6 +26,7 @@ export interface AppendAiMessageInput {
   actionsTaken: AiRunAction[];
   partialFailures: AiRunAction[];
   pendingApprovalIds: string[];
+  formRequests?: AssistantFormRequestDto[];
 }
 
 export interface CreatePendingActionInput {
@@ -53,6 +60,14 @@ export interface AssistantRepositoryPort {
   listMessages(conversationId: string): Promise<AiMessage[]>;
   findMessageById(messageId: string): Promise<AiMessage | null>;
   setMessageFeedback(messageId: string, feedback: AiMessageFeedback): Promise<void>;
+  updateMessageForms(
+    messageId: string,
+    patch: {
+      formRequests: AssistantFormRequestDto[];
+      actionsTaken?: AiRunAction[];
+      citations?: AssistantCitationDto[];
+    },
+  ): Promise<AiMessage | null>;
 
   createRun(input: {
     conversationId: string;

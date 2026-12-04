@@ -157,6 +157,14 @@ export function buildProjectsContainer(deps: ProjectsDeps): ProjectsContainer {
   const feedViews = new FeedViewBuilder(directory, comments, deps.storage);
 
   const contractUseCases = new ProjectContractUseCases(access, projects, activities);
+  const createProject = new CreateProjectUseCase(
+    projects,
+    leads,
+    proposals,
+    directory,
+    alerts,
+    projectViews,
+  );
   const listProjects = new ListProjectsUseCase(projects, leads, projectViews);
   const getProject = new GetProjectUseCase(access, projectViews);
   const updateProject = new UpdateProjectUseCase(access, projects, projectViews);
@@ -233,6 +241,10 @@ export function buildProjectsContainer(deps: ProjectsDeps): ProjectsContainer {
           totalPages: Math.max(1, Math.ceil(total / query.pageSize)),
         };
       },
+      createProject: (actor, body, opts) =>
+        withOperationIdempotency('projects.createProject', actor.id, opts?.idempotencyKey, async () =>
+          toProjectDto(await createProject.execute(actor, body), actor),
+        ),
       getProject: async (actor, projectId) =>
         toProjectDto(await getProject.execute(actor, projectId), actor),
       updateProject: async (actor, projectId, body) =>
@@ -250,9 +262,7 @@ export function buildProjectsContainer(deps: ProjectsDeps): ProjectsContainer {
     },
     buildRouter: () =>
       buildProjectsRouter({
-        create: c.makeCreateProject(
-          new CreateProjectUseCase(projects, leads, proposals, directory, alerts, projectViews),
-        ),
+        create: c.makeCreateProject(createProject),
         list: c.makeListProjects(listProjects),
         get: c.makeGetProject(getProject),
         update: c.makeUpdateProject(updateProject),

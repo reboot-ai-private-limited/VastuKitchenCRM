@@ -7,6 +7,7 @@ import {
   POST_VISIBILITIES,
   PROJECT_STAGES,
   PROJECT_STEPS,
+  createProjectBodySchema,
   designStageSchema,
   opsItemKeySchema,
   opsStageKeySchema,
@@ -78,6 +79,38 @@ export function registerProjectsAndOpsTools(
           id: p.id,
           label: p.name,
         })),
+      };
+    },
+  });
+
+  registry.register({
+    name: 'projects_create',
+    description:
+      'Create a new project for an existing customerId or leadId (provide exactly one of customerId or leadId).',
+    section: 'projects',
+    requiredLevel: 'EDIT',
+    riskTier: 'WRITE_STANDARD',
+    parameters: {
+      type: 'object',
+      properties: {
+        customerId: { type: 'string' },
+        leadId: { type: 'string' },
+        name: { type: 'string' },
+        siteAddress: { type: 'string' },
+        value: { type: 'number', description: 'Whole rupees.' },
+      },
+      required: ['name'],
+      additionalProperties: false,
+    },
+    schema: createProjectBodySchema,
+    execute: async (args, ctx) => {
+      const created = await deps.projects.createProject(ctx.actor, args, {
+        idempotencyKey: ctx.idempotencyKey,
+      });
+      return {
+        summary: `Created project "${created.name}"`,
+        data: created,
+        targetRef: { kind: 'PROJECT', id: created.id, label: created.name },
       };
     },
   });

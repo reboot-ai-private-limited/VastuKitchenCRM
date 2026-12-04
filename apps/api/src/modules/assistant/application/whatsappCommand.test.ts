@@ -23,6 +23,49 @@ class FakeSettings implements SettingsPublicContract {
 }
 
 describe('HandleWhatsappAdminPromptUseCase (automated Admin WhatsApp channel, no prefix)', () => {
+  it('carries lead details across WhatsApp turns and creates only after required details arrive', async () => {
+    const repo = new FakeAssistantRepository();
+    const settings = new FakeSettings();
+    const registry = new ToolRegistry(repo);
+    const created: Array<{ name: string; phone: string; source: string }> = [];
+    registry.register({
+      name: 'leads_create',
+      description: 'Create lead',
+      section: 'leads',
+      requiredLevel: 'EDIT',
+      riskTier: 'WRITE_STANDARD',
+      parameters: { type: 'object', properties: {} },
+      schema: z.object({ name: z.string().min(1), phone: z.string().min(10), source: z.string().min(1) }),
+      execute: async (args) => {
+        created.push(args);
+        return { summary: 'Created lead Asha', data: { id: 'lead_1' } };
+      },
+    });
+    const usage = { promptTokens: 1, completionTokens: 1 };
+    const llm = new ScriptedLlmAdapter([
+      { content: JSON.stringify({ answer: 'What is the name, phone number and lead source?', citations: [], needsClarification: true }), toolCalls: [], usage },
+      { content: JSON.stringify({ answer: 'What is the lead source?', citations: [], needsClarification: true }), toolCalls: [], usage },
+      { content: null, toolCalls: [{ id: 'create', name: 'leads_create', rawArguments: JSON.stringify({ name: 'Asha', phone: '9876543210', source: 'REFERRAL' }) }], usage },
+      { content: JSON.stringify({ answer: 'Created lead Asha.', citations: [], needsClarification: false }), toolCalls: [], usage },
+    ]);
+    const replies: string[] = [];
+    const identity = { findActiveAdminByPhone: async () => ({ id: ADMIN_ID, name: 'Owner', isLead: true }) } as Partial<IdentityPublicContract> as IdentityPublicContract;
+    const whatsapp = { sendReply: async (_actor, _id, body) => { replies.push(body.text); return {} as never; } } as Partial<WhatsappContract> as WhatsappContract;
+    const handler = new HandleWhatsappAdminPromptUseCase({
+      repo, identity, whatsapp,
+      runTurn: new RunAssistantTurnUseCase(repo, llm, registry, settings),
+      confirmApproval: new ConfirmPendingApprovalUseCase(repo, registry),
+      rejectApproval: new RejectPendingApprovalUseCase(repo),
+    });
+    const event = { conversationId: 'wa_admin', customerPhone: '+919876543210' };
+    await handler.execute({ ...event, messageId: 'm1', text: 'Add a lead' });
+    await handler.execute({ ...event, messageId: 'm2', text: 'Asha, 9876543210' });
+    expect(created).toHaveLength(0);
+    await handler.execute({ ...event, messageId: 'm3', text: 'Referral' });
+    expect(created).toEqual([{ name: 'Asha', phone: '9876543210', source: 'REFERRAL' }]);
+    expect(replies[2]).toContain('Created lead Asha');
+    expect(llm.calls[2]?.messages.some((message) => message.content?.includes('Asha, 9876543210'))).toBe(true);
+  });
   it('ignores customers, unknown numbers, inactive Admins, and non-Admin staff with zero outbound messages', async () => {
     const repo = new FakeAssistantRepository();
     const settings = new FakeSettings();

@@ -132,17 +132,24 @@ export class ToolRegistry implements ToolExecutorPort {
     return this.tools.get(name);
   }
 
-  isPermitted(actor: AiActor, tool: RegisteredTool<unknown>): boolean {
+  isPermitted(
+    actor: AiActor,
+    tool: RegisteredTool<unknown>,
+    opts?: { channel?: 'ui' | 'whatsapp' },
+  ): boolean {
     if (actor.role === 'CUSTOMER') return false;
     if (tool.section !== null && !can(actor.role, tool.section, tool.requiredLevel)) return false;
-    if (tool.actorGuard && !tool.actorGuard(actor)) return false;
+    if (tool.actorGuard && !tool.actorGuard(actor, opts)) return false;
     return true;
   }
 
-  listToolsForActor(actor: AiActor): LlmToolDefinition[] {
+  listToolsForActor(
+    actor: AiActor,
+    opts?: { channel?: 'ui' | 'whatsapp' },
+  ): LlmToolDefinition[] {
     const allowed: LlmToolDefinition[] = [];
     for (const tool of this.tools.values()) {
-      if (!this.isPermitted(actor, tool)) continue;
+      if (!this.isPermitted(actor, tool, opts)) continue;
       allowed.push({
         name: tool.name,
         description: tool.description,
@@ -191,7 +198,7 @@ export class ToolRegistry implements ToolExecutorPort {
     };
 
     const tool = this.tools.get(call.name);
-    if (!tool || !this.isPermitted(liveActor, tool)) {
+    if (!tool || !this.isPermitted(liveActor, tool, ctx.channel ? { channel: ctx.channel } : undefined)) {
       const action: AiRunAction = {
         callId: call.id,
         step: ctx.step,
@@ -380,6 +387,7 @@ export class ToolRegistry implements ToolExecutorPort {
       return {
         action,
         ...(result.subActions?.length ? { subActions: result.subActions } : {}),
+        ...(result.formRequest ? { formRequest: result.formRequest } : {}),
         llmPayload: ok
           ? { ok: true, data: safeData }
           : {

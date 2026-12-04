@@ -13,6 +13,10 @@ import type {
   ListConversationsUseCase,
   SubmitMessageFeedbackUseCase,
 } from '../application/conversations.usecases.js';
+import type {
+  CancelAssistantFormUseCase,
+  SubmitAssistantFormUseCase,
+} from '../application/forms.usecases.js';
 import type { ReindexSummary } from '../application/rag/indexer.service.js';
 import type { GetAssistantStatusUseCase } from '../application/usecases/getAssistantStatus.usecase.js';
 import type { AiActor } from '../domain/assistant.entities.js';
@@ -72,6 +76,31 @@ export const makeSubmitMessageFeedbackController = (
       await feedback.execute(actorOf(req), String(req.params['id']), req.body),
       'Feedback saved.',
     );
+  });
+
+export const makeSubmitAssistantFormController = (
+  submitForm: SubmitAssistantFormUseCase,
+): RequestHandler =>
+  asyncHandler(async (req, res) => {
+    const data = await submitForm.execute(
+      actorOf(req),
+      String(req.params['id']),
+      String(req.params['formId']),
+      (req.body as { values: Record<string, unknown> }).values,
+    );
+    sendSuccess(req, res, data, 'Created.');
+  });
+
+export const makeCancelAssistantFormController = (
+  cancelForm: CancelAssistantFormUseCase,
+): RequestHandler =>
+  asyncHandler(async (req, res) => {
+    const data = await cancelForm.execute(
+      actorOf(req),
+      String(req.params['id']),
+      String(req.params['formId']),
+    );
+    sendSuccess(req, res, data, 'Form cancelled.');
   });
 
 export const makeConfirmApprovalController = (

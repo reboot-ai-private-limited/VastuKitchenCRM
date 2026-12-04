@@ -1,5 +1,6 @@
 import type {
   CreatePostBodyDto,
+  CreateProjectBodyDto,
   DesignStage,
   ListPostsQueryDto,
   ListProjectsQueryDto,
@@ -143,6 +144,11 @@ export interface ProjectsPublicContract {
     actor: { id: string; role: RoleName; isLead?: boolean },
     query: ListProjectsQueryDto,
   ): Promise<PaginatedDto<ProjectDto>>;
+  createProject(
+    actor: { id: string; role: RoleName; isLead?: boolean },
+    body: CreateProjectBodyDto,
+    opts?: OperationOptions,
+  ): Promise<ProjectDto>;
   getProject(
     actor: { id: string; role: RoleName; isLead?: boolean },
     projectId: string,

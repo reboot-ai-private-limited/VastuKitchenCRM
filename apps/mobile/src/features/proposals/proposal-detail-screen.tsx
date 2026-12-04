@@ -23,7 +23,7 @@ import { imageProblem, postToTicket, type PickedImage } from '@/lib/api/upload';
 import { useSession } from '@/lib/auth/session';
 import { formatDate, formatINR, formatPhone, timeAgo } from '@/lib/format';
 import { softTick } from '@/lib/haptics';
-import { normalizePhone, openLink, whatsappUrlFor } from '@/lib/phone';
+import { normalizePhone, openLink } from '@/lib/phone';
 import { newRequestId } from '@/lib/request-id';
 import {
   classifyProposalFileKind,
@@ -70,11 +70,12 @@ function ProposalDetail() {
   const [phone, setPhone] = useState('');
   const [requestId, setRequestId] = useState('');
   const [waNote, setWaNote] = useState<string | null>(null);
-  const [manualResult, setManualResult] = useState<{ publicUrl: string; whatsappUrl?: string } | null>(null);
+  const [manualResult, setManualResult] = useState<{ publicUrl: string; whatsappUrl?: string; delivery: 'sent' | 'not_configured' | 'manual'; sentTo?: string } | null>(null);
   const [copiedLink, setCopiedLink] = useState(false);
   const [shareConfirmOpen, setShareConfirmOpen] = useState(false);
   const [attachingPhoto, setAttachingPhoto] = useState(false);
   const [attachingDoc, setAttachingDoc] = useState(false);
+  const [addFilesOpen, setAddFilesOpen] = useState(false);
   const [fileError, setFileError] = useState<string | null>(null);
   const autoOpenedSend = useRef(false);
   const phoneOk = normalizePhone(phone) !== null;
@@ -95,7 +96,7 @@ function ProposalDetail() {
   };
 
   useEffect(() => {
-    if (sendParam === '1' && p && !autoOpenedSend.current) {
+    if (sendParam === '1' && p && (p.kind !== 'FILES' || p.files.length > 0) && !autoOpenedSend.current) {
       autoOpenedSend.current = true;
       setPhone(p.customer.phone);
       setRequestId(newRequestId());
@@ -113,15 +114,7 @@ function ProposalDetail() {
       { requestId, ...(same ? {} : { phone: normalized }) },
       {
         onSuccess: (res) => {
-          if (res.delivery === 'not_configured') {
-            setManualResult({
-              publicUrl: res.proposal.publicUrl ?? res.whatsappUrl,
-              whatsappUrl: res.whatsappUrl,
-            });
-            return;
-          }
-          setWaOpen(false);
-          setWaNote(`Sent on WhatsApp to ${formatPhone(res.sentTo)}`);
+          setManualResult({ publicUrl: res.publicUrl, whatsappUrl: res.whatsappUrl, delivery: res.delivery, sentTo: res.sentTo });
         },
       },
     );
@@ -129,20 +122,12 @@ function ProposalDetail() {
 
   const shareMyselfFromWa = () => {
     if (!p) return;
-    if (p.publicUrl) {
-      setManualResult({
-        publicUrl: p.publicUrl,
-        whatsappUrl: whatsappUrlFor(phone, `${p.title} (${p.number}): ${p.publicUrl}`) ?? undefined,
-      });
-      return;
-    }
     send.mutate(undefined, {
       onSuccess: (res) => {
         setManualResult({
           publicUrl: res.publicUrl,
-          whatsappUrl:
-            whatsappUrlFor(phone, `${res.proposal.title} (${res.proposal.number}): ${res.publicUrl}`) ??
-            undefined,
+          whatsappUrl: res.whatsappUrl,
+          delivery: 'manual',
         });
       },
     });
@@ -323,14 +308,6 @@ function ProposalDetail() {
         : '—'
       : formatINR(p.total)
     : null;
-  const waAmountLabel = p
-    ? p.kind === 'FILES'
-      ? p.quotedAmount !== null
-        ? formatINR(p.quotedAmount)
-        : null
-      : formatINR(p.total)
-    : null;
-
   let body;
   if (q.isPending) {
     body = (
@@ -366,11 +343,111 @@ function ProposalDetail() {
           </View>
         </Reveal>
 
+        <Reveal index={3}>
+          {p.kind === 'FILES' ? (
+            <View style={{ gap: space[3] }}>
+            <Card style={{ gap: space[3] }}>
+              <View style={styles.totalLine}>
+                <Text variant="section">Quoted amount</Text>
+                <Text variant="title" style={{ fontVariant: ['tabular-nums'] }}>
+                  {p.quotedAmount !== null ? formatINR(p.quotedAmount) : 'Not set'}
+                </Text>
+              </View>
+              <Text variant="caption" muted>Becomes the project’s order value when the lead is won.</Text>
+              {p.status === 'DRAFT' ? <Button title="Change amount" variant="outline" onPress={() => router.push({ pathname: '/proposals/edit/[id]', params: { id: p.id } } as Href)} /> : null}
+            </Card>
+            <Card style={{ gap: space[3] }}>
+              <View style={styles.totalLine}>
+                <Text variant="section">Files ({p.files.length})</Text>
+              </View>
+              <Text variant="caption" muted>The customer sees these files in this order.</Text>
+              {p.files.length > 0 ? p.files.map((f) => (
+                  <View key={f.id} style={[styles.itemRow, { alignItems: 'center' }]}>
+                    <PressableScale
+                      onPress={() => void Linking.openURL(f.url).catch(() => undefined)}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Open ${f.name}`}
+                      style={{ flex: 1, gap: 2, minHeight: hit, justifyContent: 'center' }}
+                    >
+                      <Text variant="label" numberOfLines={1} color={colors.primary}>{f.name}</Text>
+                      <Text variant="caption" muted>{f.kind}{f.format ? ` · ${f.format.toUpperCase()}` : ''} · Tap to open</Text>
+                    </PressableScale>
+                    <PressableScale onPress={() => confirmRemoveFile(f.id, f.name)} disabled={removeFile.isPending} accessibilityRole="button" accessibilityLabel={`Remove ${f.name}`} hitSlop={8} style={{ padding: space[2] }}>
+                      <Feather name="trash-2" size={16} color={colors.destructive} />
+                    </PressableScale>
+                  </View>
+                )) : null}
+                <PressableScale
+                  onPress={() => { setFileError(null); setAddFilesOpen(true); }}
+                  disabled={attachingPhoto || attachingDoc}
+                  accessibilityRole="button"
+                  accessibilityLabel="Add proposal files"
+                  style={styles.uploadArea}
+                >
+                  <Feather name="upload-cloud" size={26} color={colors.primary} />
+                  <Text variant="label" color={colors.inkDeep} style={{ textAlign: 'center' }}>{p.files.length ? 'Add more proposal files' : 'Add your proposal files'}</Text>
+                  <Text variant="caption" muted style={{ textAlign: 'center' }}>Images, videos, PDFs and documents</Text>
+                </PressableScale>
+              {fileError ? (
+                <Text variant="caption" color={colors.destructive} accessibilityRole="alert">
+                  {fileError}
+                </Text>
+              ) : null}
+              {attachingPhoto || attachingDoc ? <Text variant="caption" color={colors.primary} accessibilityRole="alert">Uploading files…</Text> : null}
+            </Card>
+            </View>
+          ) : (
+            <Card style={{ gap: space[3] }}>
+              <Text variant="section">Items</Text>
+              {p.items.map((item, idx) => (
+                <View key={`${item.title}-${idx}`} style={styles.itemRow}>
+                  <View style={{ flex: 1, gap: 2 }}>
+                    <Text variant="label">{item.title}</Text>
+                    {item.description ? (
+                      <Text variant="caption" muted>
+                        {item.description}
+                      </Text>
+                    ) : null}
+                    <Text variant="caption" muted style={{ fontVariant: ['tabular-nums'] }}>
+                      {item.quantity} × {formatINR(item.unitPrice)}
+                    </Text>
+                  </View>
+                  <Text variant="label" style={{ fontVariant: ['tabular-nums'] }}>
+                    {formatINR(item.lineTotal)}
+                  </Text>
+                </View>
+              ))}
+
+              <View style={styles.divider} />
+
+              <View style={styles.totalLine}>
+                <Text muted>Subtotal</Text>
+                <Text style={{ fontVariant: ['tabular-nums'] }}>{formatINR(p.subtotal)}</Text>
+              </View>
+              {p.discount > 0 ? (
+                <View style={styles.totalLine}>
+                  <Text muted>Discount</Text>
+                  <Text color={colors.primary} style={{ fontVariant: ['tabular-nums'] }}>
+                    − {formatINR(p.discount)}
+                  </Text>
+                </View>
+              ) : null}
+              <View style={styles.totalLine}>
+                <Text variant="section">Total</Text>
+                <Text variant="title" style={{ fontVariant: ['tabular-nums'] }}>
+                  {formatINR(p.total)}
+                </Text>
+              </View>
+            </Card>
+          )}
+        </Reveal>
+
         <Reveal index={1}>
           <View style={{ gap: space[2] }}>
             <Button
               title={p.status === 'DRAFT' ? 'Send via WhatsApp' : 'Send again on WhatsApp'}
               size="lg"
+              disabled={p.kind === 'FILES' && p.files.length === 0}
               onPress={openWaSheet}
               fullWidth
             />
@@ -379,6 +456,7 @@ function ProposalDetail() {
                 <Button
                   title="Share link"
                   variant="outline"
+                  disabled={p.kind === 'FILES' && p.files.length === 0}
                   onPress={handleShareLink}
                   accessibilityHint={p.status === 'DRAFT' ? 'Asks before marking the draft as sent' : undefined}
                   fullWidth
@@ -528,124 +606,6 @@ function ProposalDetail() {
           </Card>
         </Reveal>
 
-        <Reveal index={3}>
-          {p.kind === 'FILES' ? (
-            <Card style={{ gap: space[3] }}>
-              <View style={styles.totalLine}>
-                <Text variant="section">Quoted amount</Text>
-                <Text variant="title" style={{ fontVariant: ['tabular-nums'] }}>
-                  {p.quotedAmount !== null ? formatINR(p.quotedAmount) : 'Not set'}
-                </Text>
-              </View>
-              <View style={styles.divider} />
-              <View style={styles.totalLine}>
-                <Text variant="section">Files ({p.files.length})</Text>
-              </View>
-              {p.files.length === 0 ? (
-                <Text muted>No files attached yet.</Text>
-              ) : (
-                p.files.map((f) => (
-                  <View key={f.id} style={[styles.itemRow, { alignItems: 'center' }]}>
-                    <PressableScale
-                      onPress={() => void Linking.openURL(f.url).catch(() => undefined)}
-                      accessibilityRole="button"
-                      accessibilityLabel={`Open ${f.name}`}
-                      style={{ flex: 1, gap: 2, minHeight: hit, justifyContent: 'center' }}
-                    >
-                      <Text variant="label" numberOfLines={1} color={colors.primary}>
-                        {f.name}
-                      </Text>
-                      <Text variant="caption" muted>
-                        {f.kind}
-                        {f.format ? ` · ${f.format.toUpperCase()}` : ''} · Tap to open
-                      </Text>
-                    </PressableScale>
-                    <PressableScale
-                      onPress={() => confirmRemoveFile(f.id, f.name)}
-                      disabled={removeFile.isPending}
-                      accessibilityRole="button"
-                      accessibilityLabel={`Remove ${f.name}`}
-                      hitSlop={8}
-                      style={{ padding: space[2] }}
-                    >
-                      <Feather name="trash-2" size={16} color={colors.destructive} />
-                    </PressableScale>
-                  </View>
-                ))
-              )}
-              {fileError ? (
-                <Text variant="caption" color={colors.destructive} accessibilityRole="alert">
-                  {fileError}
-                </Text>
-              ) : null}
-              <View style={{ flexDirection: 'row', gap: space[3] }}>
-                <View style={{ flex: 1 }}>
-                  <Button
-                    title="Attach photo"
-                    variant="outline"
-                    loading={attachingPhoto}
-                    disabled={attachingDoc}
-                    onPress={() => void attachPhoto()}
-                    fullWidth
-                  />
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Button
-                    title="Attach PDF / doc"
-                    variant="outline"
-                    loading={attachingDoc}
-                    disabled={attachingPhoto}
-                    onPress={() => void attachDocument()}
-                    fullWidth
-                  />
-                </View>
-              </View>
-            </Card>
-          ) : (
-            <Card style={{ gap: space[3] }}>
-              <Text variant="section">Items</Text>
-              {p.items.map((item, idx) => (
-                <View key={`${item.title}-${idx}`} style={styles.itemRow}>
-                  <View style={{ flex: 1, gap: 2 }}>
-                    <Text variant="label">{item.title}</Text>
-                    {item.description ? (
-                      <Text variant="caption" muted>
-                        {item.description}
-                      </Text>
-                    ) : null}
-                    <Text variant="caption" muted style={{ fontVariant: ['tabular-nums'] }}>
-                      {item.quantity} × {formatINR(item.unitPrice)}
-                    </Text>
-                  </View>
-                  <Text variant="label" style={{ fontVariant: ['tabular-nums'] }}>
-                    {formatINR(item.lineTotal)}
-                  </Text>
-                </View>
-              ))}
-
-              <View style={styles.divider} />
-
-              <View style={styles.totalLine}>
-                <Text muted>Subtotal</Text>
-                <Text style={{ fontVariant: ['tabular-nums'] }}>{formatINR(p.subtotal)}</Text>
-              </View>
-              {p.discount > 0 ? (
-                <View style={styles.totalLine}>
-                  <Text muted>Discount</Text>
-                  <Text color={colors.primary} style={{ fontVariant: ['tabular-nums'] }}>
-                    − {formatINR(p.discount)}
-                  </Text>
-                </View>
-              ) : null}
-              <View style={styles.totalLine}>
-                <Text variant="section">Total</Text>
-                <Text variant="title" style={{ fontVariant: ['tabular-nums'] }}>
-                  {formatINR(p.total)}
-                </Text>
-              </View>
-            </Card>
-          )}
-        </Reveal>
 
         {p.whatsappSends.length > 0 ? (
           <Card style={{ gap: space[2] }}>
@@ -728,12 +688,29 @@ function ProposalDetail() {
       </ScrollView>
 
       <BottomSheet
+        visible={addFilesOpen}
+        onClose={() => setAddFilesOpen(false)}
+        title="Add proposal files"
+        subtitle="Choose where to select the files you want to share."
+      >
+        <View style={{ gap: space[2] }}>
+          <Button title="Choose photos" variant="outline" onPress={() => { setAddFilesOpen(false); void attachPhoto(); }} fullWidth />
+          <Button title="Choose files or videos" variant="outline" onPress={() => { setAddFilesOpen(false); void attachDocument(); }} fullWidth />
+          <Text variant="caption" muted>Files and videos selected from your device can be up to 25 MB each.</Text>
+        </View>
+      </BottomSheet>
+
+      <BottomSheet
         visible={waOpen}
-        onClose={() => setWaOpen(false)}
-        title={manualResult ? 'Share proposal link' : 'Send on WhatsApp'}
+        onClose={() => { if (!send.isPending && !sendWa.isPending) setWaOpen(false); }}
+        title={manualResult?.delivery === 'sent' ? `Sent to ${formatPhone(manualResult.sentTo ?? '')}` : manualResult ? 'Share proposal link' : p?.status === 'DRAFT' ? 'Send on WhatsApp' : 'Send on WhatsApp again'}
         subtitle={
-          manualResult
-            ? 'Copy the link or open WhatsApp to send it directly.'
+          manualResult?.delivery === 'sent'
+            ? 'The customer receives a WhatsApp message with a button to open the proposal.'
+            : manualResult?.delivery === 'not_configured'
+              ? 'WhatsApp sending is not set up, so nothing was sent. Share the link yourself.'
+              : manualResult
+                ? 'The customer’s link stays the same each time you send this proposal.'
             : p?.status === 'DRAFT'
               ? 'Sending marks this proposal as sent and freezes it.'
               : 'The customer gets the proposal link as a WhatsApp message.'
@@ -775,11 +752,13 @@ function ProposalDetail() {
               onPress={() => copyPublicUrl(manualResult.publicUrl)}
               fullWidth
             />
-            {manualResult.whatsappUrl ? (
+            {manualResult.whatsappUrl && manualResult.delivery !== 'sent' ? (
               <Button
                 title="Open WhatsApp"
                 variant="outline"
-                onPress={() => void openLink(manualResult.whatsappUrl!)}
+                onPress={() => void openLink(manualResult.whatsappUrl!).then((opened) => {
+                  if (!opened) Alert.alert('Could not open WhatsApp', 'Copy the link and share it manually.');
+                })}
                 fullWidth
               />
             ) : null}
@@ -792,9 +771,9 @@ function ProposalDetail() {
                   Message preview
                 </Text>
                 <Text variant="caption" color={colors.inkDeep}>
-                  Hi {p.customer.name.split(' ')[0]}, your proposal {p.number}
-                  {waAmountLabel ? ` (${waAmountLabel})` : ''} from Vastu Kitchen is ready. Tap “View proposal” to review it.
+                  Hello {p.customer.name.split(/\s+/)[0]}, your proposal {p.number} from [your company] is ready to view. Tap the button below to open it.
                 </Text>
+                <Text variant="caption" color={colors.primary}>View proposal</Text>
               </View>
             ) : null}
             <View style={{ gap: space[1] }}>
@@ -881,6 +860,18 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+  },
+  uploadArea: {
+    minHeight: 140,
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: colors.primary,
+    borderRadius: radius.lg,
+    backgroundColor: colors.pageSoft,
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: space[4],
+    gap: space[2],
   },
   waPreview: {
     padding: space[3],

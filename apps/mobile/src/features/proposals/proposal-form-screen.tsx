@@ -1,5 +1,5 @@
 import type React from 'react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Alert, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
@@ -212,6 +212,11 @@ function ProposalForm({ leadId, existing }: { leadId: string; existing?: Proposa
   const customerName = existing?.customer.name ?? leadQ.data?.name ?? null;
   const customerPhone = existing?.customer.phone ?? leadQ.data?.phone ?? null;
   const customerCity = existing?.customer.city ?? leadQ.data?.city ?? null;
+  useEffect(() => {
+    if (!existing && leadQ.data?.name) {
+      setTitle((current) => current === 'Modular kitchen proposal' ? `Design proposal for ${leadQ.data!.name}` : current);
+    }
+  }, [existing, leadQ.data?.name]);
   const templates = templatesQ.data?.items ?? [];
   const canDeleteDraft =
     !!existing && (user?.role === 'ADMIN' || existing.createdBy?.id === user?.id);
@@ -308,11 +313,10 @@ function ProposalForm({ leadId, existing }: { leadId: string; existing?: Proposa
           ? {
               leadId,
               kind: 'FILES' as const,
-              title: title.trim(),
+              title: title.trim() || 'Design proposal',
               ...(parsedQuoted !== null && parsedQuoted !== 'invalid'
                 ? { quotedAmount: parsedQuoted }
                 : {}),
-              ...(validIso ? { validUntil: validIso } : {}),
               ...(siteAddress.trim() ? { siteAddress: siteAddress.trim() } : {}),
               ...(notes.trim() ? { notes: notes.trim() } : {}),
               ...(terms.trim() ? { terms: terms.trim() } : {}),
@@ -363,6 +367,35 @@ function ProposalForm({ leadId, existing }: { leadId: string; existing?: Proposa
     : null;
 
   const previewValidIso = parsedValidUntil();
+
+  if (!existing && kind === 'FILES') {
+    return (
+      <>
+        <Stack.Screen options={{ headerShown: true, title: 'New proposal', headerShadowVisible: false, headerTintColor: colors.primary }} />
+        <KeyboardAvoidingView behavior="padding" style={{ flex: 1, backgroundColor: colors.background }}>
+          <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: space[4], paddingBottom: insets.bottom + space[8] }}>
+            <Card style={{ gap: space[4] }}>
+              <View style={{ gap: space[1] }}>
+                <Text variant="section">New proposal</Text>
+                <Text muted>The design files you send {customerName ?? 'your customer'}: images, videos, PDFs. You add the files next.</Text>
+              </View>
+              {leadQ.isPending ? <Skeleton height={48} /> : leadQ.isError ? <Text color={colors.destructive} accessibilityRole="alert">Could not load this lead. <Text onPress={() => void leadQ.refetch()}>Retry</Text></Text> : null}
+              <Field label="Title">
+                <TextInput value={title} onChangeText={setTitle} maxLength={200} style={styles.input} accessibilityLabel="Title" />
+              </Field>
+              <Field label="Quoted amount (₹, optional)">
+                <TextInput value={quotedAmount} onChangeText={(value) => setQuotedAmount(value.replace(/[^0-9,\s]/g, ''))} keyboardType="number-pad" placeholder="e.g. 450000" placeholderTextColor={colors.placeholder} style={styles.input} accessibilityLabel="Quoted amount" />
+                <Text variant="caption" muted>Becomes the project’s order value when the lead is won.</Text>
+              </Field>
+              {error || apiError ? <Text variant="caption" color={colors.destructive} accessibilityRole="alert">{error ?? apiError}</Text> : null}
+              <Button title="Create and add files" size="lg" loading={create.isPending} disabled={!leadQ.data} onPress={() => submit(false)} fullWidth />
+              <Button title="Create a brochure instead" variant="ghost" onPress={() => setKind('BROCHURE')} fullWidth />
+            </Card>
+          </ScrollView>
+        </KeyboardAvoidingView>
+      </>
+    );
+  }
 
   return (
     <>

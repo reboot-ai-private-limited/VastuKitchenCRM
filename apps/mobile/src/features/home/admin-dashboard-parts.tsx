@@ -243,10 +243,10 @@ export function TeamCard({
             </Text>
           </View>
         </View>
-        {rows.map((p) => {
+        {rows.map((p, index) => {
           const st = statusFor(p);
           return (
-            <View key={p.userId} style={[styles.rowLine, { height: ROW_H, width: FROZEN_W, paddingHorizontal: 0 }]}>
+            <View key={p.userId} style={[styles.rowLine, { height: ROW_H, width: FROZEN_W, paddingHorizontal: 0, backgroundColor: index % 2 ? colors.primarySoft : '#FFFFFF' }]}>
               <View style={{ width: NAME_W, paddingHorizontal: space[2] }}>
                 <Text variant="label" numberOfLines={1} style={{ fontSize: 13 }}>
                   {p.name}
@@ -303,10 +303,10 @@ export function TeamCard({
                 </View>
               ))}
             </View>
-            {rows.map((p) => {
+            {rows.map((p, index) => {
               const row = cells(p);
               return (
-                <View key={p.userId} style={[styles.rowLine, { height: ROW_H }]}>
+                <View key={p.userId} style={[styles.rowLine, { height: ROW_H, backgroundColor: index % 2 ? colors.primarySoft : '#FFFFFF' }]}>
                   {COLS.map((c, i) => (
                     <View key={c.key} style={[styles.cell, { width: c.w }, c.right && { alignItems: 'flex-end' }]}>
                       {row[i]}

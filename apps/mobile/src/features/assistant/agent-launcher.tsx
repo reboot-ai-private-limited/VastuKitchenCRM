@@ -1,0 +1,227 @@
+import { useRef, useState } from 'react';
+import { ActivityIndicator, Image, Pressable, StyleSheet, TextInput, View } from 'react-native';
+import { Feather } from '@expo/vector-icons';
+import { LinearGradient } from 'expo-linear-gradient';
+import Markdown from 'react-native-markdown-display';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import type { AssistantConversationDetailDto, AssistantConversationListDto, AssistantConversationSummaryDto, AssistantStatusDto } from '@vastu/contracts';
+import { BottomSheet } from '@/components/ui/bottom-sheet';
+import { Text } from '@/components/ui/text';
+import { colors } from '@/constants/theme';
+import { request } from '@/lib/api/client';
+import { session, useSession } from '@/lib/auth/session';
+import { API_URL } from '@/lib/config';
+import { AgentOrbit } from './agent-orbit';
+
+export function AgentLauncher() {
+  const queryClient = useQueryClient();
+  const { user } = useSession();
+  const [visible, setVisible] = useState(false);
+  const [tab, setTab] = useState<'chat' | 'history'>('chat');
+  const [conversation, setConversation] = useState<string | null>(null);
+  const [draft, setDraft] = useState('');
+  const [sending, setSending] = useState(false);
+  const sendingRef = useRef(false);
+  const [pendingMessage, setPendingMessage] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const status = useQuery({ queryKey: ['assistant', 'status', user?.id], queryFn: () => request<AssistantStatusDto>('GET', '/assistant/status'), enabled: user?.role === 'ADMIN', retry: false });
+  const history = useQuery({
+    queryKey: ['assistant', 'conversations', user?.id],
+    queryFn: () => request<AssistantConversationListDto>('GET', '/assistant/conversations'),
+    enabled: visible && tab === 'history' && user?.role === 'ADMIN',
+  });
+  const detail = useQuery({
+    queryKey: ['assistant', 'conversation', conversation],
+    queryFn: () => request<AssistantConversationDetailDto>('GET', `/assistant/conversations/${conversation}`),
+    enabled: visible && !!conversation,
+  });
+  const approvalDecision = useMutation({
+    mutationFn: ({ id, decision }: { id: string; decision: 'confirm' | 'reject' }) =>
+      request('POST', `/assistant/approvals/${encodeURIComponent(id)}/${decision}`, {}),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ['assistant', 'conversation', conversation] }),
+  });
+  const feedback = useMutation({
+    mutationFn: ({ id, rating }: { id: string; rating: 'up' | 'down' }) =>
+      request('POST', `/assistant/messages/${encodeURIComponent(id)}/feedback`, { rating }),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ['assistant', 'conversation', conversation] }),
+  });
+
+  if (user?.role !== 'ADMIN' || !status.data?.enabled) return null;
+  const send = async (prompt?: string) => {
+    const text = (prompt ?? draft).trim();
+    if (!text || sendingRef.current || !status.data?.configured) return;
+    sendingRef.current = true;
+    setSending(true);
+    setError(null);
+    let id = conversation;
+    try {
+      if (!id) {
+        const created = await request<AssistantConversationSummaryDto>('POST', '/assistant/conversations', { title: text.slice(0, 60) });
+        id = created.id;
+        setConversation(id);
+      }
+      await request<AssistantStatusDto>('GET', '/assistant/status');
+      setDraft('');
+      setPendingMessage(text);
+      const response = await fetch(`${API_URL}/assistant/conversations/${id}/messages`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Client': 'mobile', Authorization: `Bearer ${session.accessToken()}` },
+        body: JSON.stringify({ content: text }),
+      });
+      const body = await response.text();
+      if (!response.ok || !/event:\s*done(?:\r?\n)/.test(body)) {
+        throw new Error('The response was interrupted. Check the conversation before retrying.');
+      }
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not reach Vaastu Agent.');
+    } finally {
+      if (id) await queryClient.invalidateQueries({ queryKey: ['assistant', 'conversation', id] });
+      await queryClient.invalidateQueries({ queryKey: ['assistant', 'conversations'] });
+      setPendingMessage(null);
+      setSending(false);
+      sendingRef.current = false;
+    }
+  };
+
+  return (
+    <>
+      <Pressable accessibilityRole="button" accessibilityLabel="Open Vaastu Agent" onPress={() => setVisible(true)} style={styles.launcher}>
+        <Image source={require('../../../assets/vaastu-agent-round.png')} style={styles.icon} />
+      </Pressable>
+      <BottomSheet
+        visible={visible}
+        onClose={() => setVisible(false)}
+        title="Vaastu Agent"
+        titleIcon={<Image source={require('../../../assets/vaastu-agent-round.png')} style={styles.headerIcon} />}
+        subtitle="Your CRM assistant"
+        footer={tab === 'chat' ? (
+          <View style={styles.composer}>
+            <TextInput accessibilityLabel="Message Vaastu Agent" value={draft} onChangeText={setDraft} multiline placeholder="Ask about your work..." placeholderTextColor={colors.mutedForeground} style={styles.input} editable={!sending && status.data.configured} />
+            <Pressable accessibilityRole="button" accessibilityLabel="Send message" accessibilityState={{ disabled: sending || !draft.trim() || !status.data.configured }} disabled={sending || !draft.trim() || !status.data.configured} onPress={() => void send()} style={[styles.send, (sending || !draft.trim() || !status.data.configured) && styles.sendDisabled]}>
+              {sending ? <ActivityIndicator color={colors.primaryForeground} /> : <Feather name="arrow-up" size={20} color={colors.primaryForeground} />}
+            </Pressable>
+          </View>
+        ) : undefined}
+      >
+        <View style={styles.content}>
+          <View style={styles.tabs} accessibilityRole="tablist">
+            {(['chat', 'history'] as const).map((item) => (
+              <Pressable key={item} accessibilityRole="tab" accessibilityState={{ selected: tab === item }} onPress={() => setTab(item)} style={[styles.tab, tab === item && styles.activeTab]}>
+                <Text variant="caption" color={tab === item ? colors.primaryForeground : colors.foreground}>{item === 'chat' ? 'Current chat' : 'Chat history'}</Text>
+              </Pressable>
+            ))}
+          </View>
+          {tab === 'history' ? (
+            <View style={styles.history}>
+              <Pressable accessibilityRole="button" disabled={sending} onPress={() => { setConversation(null); setDraft(''); setError(null); setTab('chat'); }} style={styles.newChat}>
+                <Feather name="plus" size={18} color={colors.primary} /><Text color={colors.primary}>New chat</Text>
+              </Pressable>
+              {history.isLoading && <ActivityIndicator color={colors.primary} />}
+              {history.isError && <Pressable accessibilityRole="button" onPress={() => void history.refetch()}><Text color={colors.destructive}>Could not load chats. Tap to retry.</Text></Pressable>}
+              {history.data?.items.length === 0 && <Text muted>No previous chats yet.</Text>}
+              {history.data?.items.map((item) => (
+                <Pressable key={item.id} accessibilityRole="button" disabled={sending} onPress={() => { setConversation(item.id); setError(null); setTab('chat'); }} style={styles.historyItem}>
+                  <Feather name="message-circle" size={18} color={colors.primary} />
+                  <Text numberOfLines={2} style={styles.historyTitle}>{item.title}</Text>
+                  <Feather name="chevron-right" size={18} color={colors.mutedForeground} />
+                </Pressable>
+              ))}
+            </View>
+          ) : <>
+          {!conversation && (
+            <View style={styles.welcome}>
+              <AgentOrbit prompts={status.data.quickPrompts} />
+              <Text variant="section">How can I help you today?</Text>
+              <Text muted>Choose a suggestion or ask your own question.</Text>
+            </View>
+          )}
+          {!conversation && <View style={styles.suggestions}>{status.data.quickPrompts.map((prompt) => (
+            <LinearGradient key={prompt.id} colors={[colors.primarySoft, colors.primary, colors.primarySoft]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.suggestionOutline}>
+              <Pressable accessibilityRole="button" disabled={sending || !status.data.configured} onPress={() => void send(prompt.prompt)} style={styles.suggestion}>
+                <Text>{prompt.label}</Text>
+              </Pressable>
+            </LinearGradient>
+          ))}</View>}
+            {detail.isLoading && conversation && <ActivityIndicator color={colors.primary} />}
+            {detail.isError && <Text color={colors.destructive}>Could not load this conversation. Close and reopen Vaastu Agent to retry.</Text>}
+            {detail.data?.messages.map((message) => (
+              <View key={message.id} style={[styles.message, message.role === 'user' && styles.userMessage]}>
+                {message.role === 'assistant' && <View style={styles.agentLabel}><Image source={require('../../../assets/vaastu-agent-round.png')} style={styles.messageIcon} /><Text variant="caption" color={colors.primary}>Vaastu Agent</Text></View>}
+                {message.role === 'assistant' ? <Markdown style={markdownStyles}>{message.content}</Markdown> : <Text>{message.content}</Text>}
+                {message.actionsTaken.map((action) => (
+                  <View key={action.callId} style={styles.result}><Feather name="check-circle" size={15} color={colors.primary} /><Text style={styles.resultText}>{action.summary}</Text></View>
+                ))}
+                {message.partialFailures.map((action) => (
+                  <View key={action.callId} style={styles.result}><Feather name="alert-circle" size={15} color={colors.destructive} /><Text color={colors.destructive} style={styles.resultText}>{action.summary}</Text></View>
+                ))}
+                {message.pendingApprovals.map((approval) => (
+                  <View key={approval.id} style={styles.approval}>
+                    <Text>{approval.previewSummary}</Text>
+                    <Text variant="caption" muted>{approval.status === 'PENDING' ? 'Waiting for approval' : approval.status}</Text>
+                    {approval.status === 'PENDING' && <View style={styles.approvalActions}>
+                      <Pressable accessibilityRole="button" disabled={approvalDecision.isPending} onPress={() => approvalDecision.mutate({ id: approval.id, decision: 'confirm' })} style={styles.approveButton}><Text color={colors.primaryForeground}>Approve</Text></Pressable>
+                      <Pressable accessibilityRole="button" disabled={approvalDecision.isPending} onPress={() => approvalDecision.mutate({ id: approval.id, decision: 'reject' })} style={styles.cancelButton}><Text>Cancel</Text></Pressable>
+                    </View>}
+                  </View>
+                ))}
+                {message.role === 'assistant' && <View style={styles.feedback}>
+                  <Pressable accessibilityRole="button" accessibilityLabel="Helpful answer" disabled={feedback.isPending} onPress={() => feedback.mutate({ id: message.id, rating: 'up' })}><Feather name="thumbs-up" size={18} color={message.feedback?.rating === 'up' ? colors.primary : colors.mutedForeground} /></Pressable>
+                  <Pressable accessibilityRole="button" accessibilityLabel="Not helpful" disabled={feedback.isPending} onPress={() => feedback.mutate({ id: message.id, rating: 'down' })}><Feather name="thumbs-down" size={18} color={message.feedback?.rating === 'down' ? colors.destructive : colors.mutedForeground} /></Pressable>
+                </View>}
+              </View>
+            ))}
+          {approvalDecision.error && <Text color={colors.destructive}>{approvalDecision.error.message}</Text>}
+          {feedback.error && <Text color={colors.destructive}>{feedback.error.message}</Text>}
+          {pendingMessage && <View style={[styles.message, styles.userMessage]}><Text>{pendingMessage}</Text></View>}
+          {sending && <View style={styles.thinking}><ActivityIndicator size="small" color={colors.primary} /><Text muted>Vaastu Agent is working...</Text></View>}
+          {error && <Text color={colors.destructive}>{error}</Text>}
+          </>}
+        </View>
+      </BottomSheet>
+    </>
+  );
+}
+
+const styles = StyleSheet.create({
+  launcher: { width: 48, height: 48, borderRadius: 24, overflow: 'hidden', marginLeft: 6 },
+  icon: { width: 48, height: 48, borderRadius: 24 },
+  headerIcon: { width: 40, height: 40, borderRadius: 20 },
+  content: { minHeight: 320, gap: 10, paddingBottom: 12 },
+  tabs: { flexDirection: 'row', backgroundColor: colors.muted, padding: 3, borderRadius: 12 },
+  tab: { flex: 1, minHeight: 40, alignItems: 'center', justifyContent: 'center', borderRadius: 9 },
+  activeTab: { backgroundColor: colors.primary },
+  history: { gap: 8 },
+  newChat: { flexDirection: 'row', alignItems: 'center', gap: 8, padding: 12 },
+  historyItem: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, borderRadius: 12, backgroundColor: colors.pageSoft },
+  historyTitle: { flex: 1 },
+  welcome: { alignItems: 'center', gap: 8, paddingVertical: 22 },
+  suggestions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  suggestionOutline: { alignSelf: 'flex-start', borderRadius: 20, padding: 1.5 },
+  suggestion: { backgroundColor: colors.card, borderRadius: 19, paddingHorizontal: 16, paddingVertical: 10 },
+  message: { alignSelf: 'stretch', padding: 14, gap: 6, borderRadius: 16, backgroundColor: colors.pageSoft, borderWidth: 1, borderColor: colors.border },
+  userMessage: { alignSelf: 'flex-end', maxWidth: '88%', backgroundColor: colors.primarySoft, borderColor: colors.primarySoft },
+  agentLabel: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 2 },
+  messageIcon: { width: 24, height: 24, borderRadius: 12 },
+  result: { flexDirection: 'row', alignItems: 'flex-start', gap: 8, paddingTop: 5 },
+  resultText: { flex: 1 },
+  approval: { gap: 8, backgroundColor: colors.primarySoft, padding: 12, borderRadius: 12 },
+  approvalActions: { flexDirection: 'row', gap: 8 },
+  approveButton: { backgroundColor: colors.primary, borderRadius: 10, paddingHorizontal: 16, paddingVertical: 10 },
+  cancelButton: { borderWidth: 1, borderColor: colors.border, borderRadius: 10, paddingHorizontal: 16, paddingVertical: 10 },
+  feedback: { flexDirection: 'row', gap: 20, paddingTop: 10 },
+  thinking: { flexDirection: 'row', alignItems: 'center', gap: 8, padding: 8 },
+  composer: { flexDirection: 'row', alignItems: 'flex-end', borderWidth: 1, borderColor: colors.border, backgroundColor: colors.pageSoft, borderRadius: 20, padding: 6 },
+  input: { flex: 1, minHeight: 44, maxHeight: 120, paddingHorizontal: 8, color: colors.foreground },
+  send: { width: 44, height: 44, borderRadius: 14, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center' },
+  sendDisabled: { opacity: 0.45 },
+});
+
+const markdownStyles = {
+  body: { color: colors.foreground, fontSize: 14, lineHeight: 21 },
+  heading1: { color: colors.foreground, fontSize: 18 },
+  heading2: { color: colors.foreground, fontSize: 16 },
+  heading3: { color: colors.foreground, fontSize: 15 },
+  paragraph: { marginTop: 4, marginBottom: 8 },
+  bullet_list: { marginVertical: 4 },
+  ordered_list: { marginVertical: 4 },
+};

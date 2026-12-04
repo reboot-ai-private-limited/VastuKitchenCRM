@@ -1,6 +1,7 @@
 import { Tabs } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
 import { PillTabBar } from '@/components/ui/pill-tab-bar';
+import { AgentLauncher } from '@/features/assistant/agent-launcher';
 import {
   HOME_TAB_META,
   isStaffRole,
@@ -40,7 +41,7 @@ export default function StaffTabsLayout() {
 
   return (
     <Tabs
-      tabBar={(props) => <PillTabBar {...props} />}
+      tabBar={(props) => <PillTabBar {...props} accessory={<AgentLauncher />} />}
       screenOptions={{ headerShown: false, animation: 'fade' }}
     >
       {CONTENT_TABS.map((t) => {

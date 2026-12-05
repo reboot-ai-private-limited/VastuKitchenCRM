@@ -467,15 +467,15 @@
 }
 [data-hr] [data-slot='table-head'] {
   height: auto;
-  padding: 12px 15px;
-  font-size: 12px;
+  padding: var(--tbl-pad-y) 0.9375rem;
+  font-size: calc(var(--tbl) - 0.125rem);
   font-weight: 550;
   color: var(--muted-foreground);
   white-space: nowrap;
 }
 [data-hr] [data-slot='table-cell'] {
-  padding: 12px 15px;
-  font-size: 13px;
+  padding: var(--tbl-pad-y) 0.9375rem;
+  font-size: var(--tbl);
 }
 [data-hr] [data-slot='table-row']:hover {
   background: #f4faf7;

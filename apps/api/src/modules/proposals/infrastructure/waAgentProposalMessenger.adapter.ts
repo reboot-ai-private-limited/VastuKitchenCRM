@@ -23,6 +23,22 @@ export class WaAgentProposalMessenger implements ProposalMessengerPort {
     this.pdfConfigured = pdfTemplateId !== null;
   }
 
+  /**
+   * The template may use fewer slots than the usual three (e.g. the company name written into the
+   * wording): WA AGENT refuses values for slots a template does not declare, so send only declared
+   * ones. If the template cannot be looked up, send them all as before.
+   */
+  private async onlyDeclared(
+    templateId: string | null,
+    all: Record<string, string>,
+  ): Promise<Record<string, string>> {
+    const { link, pdf } = await this.describeTemplates();
+    const tpl = [link, pdf].find((t) => t && templateId && t.id === templateId);
+    if (!tpl || tpl.variables.length === 0) return all;
+    const declared = new Set(tpl.variables.map((v) => v.id));
+    return Object.fromEntries(Object.entries(all).filter(([k]) => declared.has(k)));
+  }
+
   async describeTemplates(): Promise<{ link: WaAgentTemplate | null; pdf: WaAgentTemplate | null }> {
     try {
       if (!this.cache || this.now() - this.cache.at > DESCRIBE_TTL_MS) {
@@ -61,11 +77,11 @@ export class WaAgentProposalMessenger implements ProposalMessengerPort {
       const sent = await this.client.sendTemplate({
         to: input.to,
         template: { id: this.pdfTemplateId },
-        variables: {
+        variables: await this.onlyDeclared(this.pdfTemplateId, {
           'body.1': input.firstName,
           'body.2': input.number,
           'body.3': input.companyName,
-        },
+        }),
         headerMediaLink: input.pdf.headerMediaLink,
         ...(input.idempotencyKey ? { idempotencyKey: input.idempotencyKey } : {}),
       });
@@ -74,12 +90,12 @@ export class WaAgentProposalMessenger implements ProposalMessengerPort {
     const chosen = input.template;
     const variables = chosen
       ? brochureVariables(chosen.variables, input.firstName, input.token)
-      : {
+      : await this.onlyDeclared('id' in this.template ? this.template.id : null, {
           'body.1': input.firstName,
           'body.2': input.number,
           'body.3': input.companyName,
           'button.0.1': encodeURIComponent(input.token),
-        };
+        });
     const sent = await this.client.sendTemplate({
       to: input.to,
       template: chosen ? { id: chosen.id } : this.template,

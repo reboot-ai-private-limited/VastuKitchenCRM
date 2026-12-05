@@ -60,7 +60,12 @@ describe('WaAgentProposalMessenger', () => {
 
   it('sends the PDF template with the quotation link as the document header', async () => {
     const sendTemplate = vi.fn(async () => ({ wamid: 'w1', messageId: 'm1', deduplicated: false }));
-    const m = new WaAgentProposalMessenger({ sendTemplate } as unknown as WaAgentClient, { id: 'link1' }, 'pdf1');
+    const listTemplates = vi.fn(async () => [{ ...tpl('pdf1'), variables: [] }]);
+    const m = new WaAgentProposalMessenger(
+      { sendTemplate, listTemplates } as unknown as WaAgentClient,
+      { id: 'link1' },
+      'pdf1',
+    );
     const res = await m.sendLink({
       to: '9000000000',
       firstName: 'Anita',
@@ -78,5 +83,35 @@ describe('WaAgentProposalMessenger', () => {
       headerMediaLink: 'https://x.test/q.pdf',
       idempotencyKey: 'k',
     });
+  });
+
+  it('sends only the slots the link template declares', async () => {
+    const sendTemplate = vi.fn(async () => ({ wamid: 'w1', messageId: 'm1', deduplicated: false }));
+    const listTemplates = vi.fn(async () => [
+      {
+        ...tpl('link1'),
+        variables: ['body.1', 'body.2', 'button.0.1'].map((id) => ({
+          id,
+          component: id.split('.')[0]!,
+          token: '1',
+        })),
+      },
+    ]);
+    const m = new WaAgentProposalMessenger(
+      { sendTemplate, listTemplates } as unknown as WaAgentClient,
+      { id: 'link1' },
+    );
+    await m.sendLink({
+      to: '9000000000',
+      firstName: 'Anita',
+      number: 'P-1',
+      companyName: 'Vastu',
+      token: 'a b',
+    });
+    expect(sendTemplate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        variables: { 'body.1': 'Anita', 'body.2': 'P-1', 'button.0.1': 'a%20b' },
+      }),
+    );
   });
 });

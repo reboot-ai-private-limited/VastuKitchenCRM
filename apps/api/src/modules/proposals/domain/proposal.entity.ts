@@ -55,7 +55,7 @@ export interface ProposalFile {
 
 export interface Proposal {
   id: string;
-  /** `VK-2026-0001`. */
+  /** `VK-BR-2026-0001` (brochure) or `VK-PR-2026-0001` (proposal). */
   number: string;
   /** BROCHURE (template, no pricing) or FILES (the proposal: files + quoted amount). */
   kind: ProposalKind;

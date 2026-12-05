@@ -150,11 +150,21 @@ describe('GST on a built quotation', () => {
 });
 
 describe('CreateProposalUseCase', () => {
+  it('numbers brochures and proposals separately: VK-BR-… and VK-PR-…', async () => {
+    const { create } = setup();
+    const b1 = await create.execute(sales1, body());
+    const p1 = await create.execute(sales1, body({ kind: 'FILES' as const }));
+    const b2 = await create.execute(sales1, body());
+    const p2 = await create.execute(sales1, body({ kind: 'FILES' as const }));
+    expect([b1.number, b2.number]).toEqual(['VK-BR-2026-0001', 'VK-BR-2026-0002']);
+    expect([p1.number, p2.number]).toEqual(['VK-PR-2026-0001', 'VK-PR-2026-0002']);
+  });
+
   it('snapshots the customer, numbers sequentially, and starts as a draft with default terms', async () => {
     const { w, create } = setup();
     const a = await create.execute(sales1, body());
     const b = await create.execute(sales1, body());
-    expect([a.number, b.number]).toEqual(['VK-2026-0001', 'VK-2026-0002']);
+    expect([a.number, b.number]).toEqual(['VK-BR-2026-0001', 'VK-BR-2026-0002']);
     expect(a.status).toBe('DRAFT');
     expect(a.customer).toEqual({
       name: 'Mrs Rao Devi',
@@ -246,9 +256,9 @@ describe('SendProposalUseCase', () => {
     expect(r.whatsappUrl.startsWith('https://wa.me/919876500001?text=')).toBe(true);
     const text = decodeURIComponent(r.whatsappUrl.split('?text=')[1]!);
     expect(text).toBe(
-      `Namaste Mrs, here is your brochure VK-2026-0001 from Vaastu Kitchen: ${r.publicUrl}`,
+      `Namaste Mrs, here is your brochure VK-BR-2026-0001 from Vaastu Kitchen: ${r.publicUrl}`,
     );
-    expect(w.gateway.sent).toEqual([{ leadId: 'lead1', number: 'VK-2026-0001', by: 'sales1' }]);
+    expect(w.gateway.sent).toEqual([{ leadId: 'lead1', number: 'VK-BR-2026-0001', by: 'sales1' }]);
   });
 
   it('sending again returns the SAME links and does not touch the lead again', async () => {
@@ -277,7 +287,7 @@ describe('duplicate', () => {
     await send.execute(sales1, p.id);
     const copy = await duplicate.execute(sales1, p.id);
     expect(copy.status).toBe('DRAFT');
-    expect(copy.number).toBe('VK-2026-0002');
+    expect(copy.number).toBe('VK-BR-2026-0002');
     expect(copy.token).not.toBe(p.token);
     expect([copy.total, copy.discount, copy.notes]).toEqual([445_000, 5_000, 'keep']);
     expect([copy.sentAt, copy.firstSeenAt, copy.seenCount]).toEqual([null, null, 0]);
@@ -326,12 +336,12 @@ describe('public page and seen tracking', () => {
     await seen.execute(p.token, 'Mozilla/5.0 (Windows) Edge');
 
     expect(w.proposals.rows[0]?.seenCount).toBe(3);
-    expect(w.gateway.seen).toEqual([{ leadId: 'lead1', number: 'VK-2026-0001' }]);
+    expect(w.gateway.seen).toEqual([{ leadId: 'lead1', number: 'VK-BR-2026-0001' }]);
     expect(w.events.seen).toEqual([
       {
         proposalId: p.id,
         leadId: 'lead1',
-        number: 'VK-2026-0001',
+        number: 'VK-BR-2026-0001',
         sentById: 'sales1',
         customerName: 'Mrs Rao Devi',
       },

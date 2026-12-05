@@ -27,7 +27,7 @@ export class DuplicateProposalUseCase {
     const year = this.now().getFullYear();
 
     return this.proposals.create({
-      number: formatNumber(year, await this.numbers.next(year)),
+      number: formatNumber(year, await this.numbers.next(year, source.kind), source.kind),
       kind: source.kind,
       leadId: source.leadId,
       status: 'DRAFT',

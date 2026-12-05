@@ -9,7 +9,6 @@ import { monthLabel } from '@/lib/hr';
 import type { Column, Row } from '@/lib/hr-report-grid';
 import { rupeesOf } from '@/lib/hr-salary';
 import { ReportGrid } from '../reports/report-grid';
-import { ListRow, Panel } from '../ui/primitives';
 
 const STATUS = { DRAFT: 'Draft', FINALIZED: 'Finalized', PAID: 'Paid' } as const;
 
@@ -56,9 +55,6 @@ export function AllPayslips() {
         ]}
         empty="No payslips yet. They appear once a month's payroll is finalized."
       />
-      <Panel>
-        <ListRow title="Payslip preview" sub="Open any row to see the payslip, ready to print or save as PDF." href={rows[0] ? `/hr/payslips/${String(rows[0]['_id'])}` : undefined} />
-      </Panel>
     </PageBody>
   );
 }

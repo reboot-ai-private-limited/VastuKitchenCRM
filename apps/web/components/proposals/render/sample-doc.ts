@@ -22,7 +22,7 @@ export function sampleDocument(): DocumentView {
   }));
   const subtotal = items.reduce((s, i) => s + i.lineTotal, 0);
   return {
-    number: 'VK-2026-0042',
+    number: 'VK-PR-2026-0042',
     title: 'Modular kitchen and interiors',
     issuedAt: '2026-11-12T09:00:00.000Z',
     validUntil: '2026-12-12T00:00:00.000Z',

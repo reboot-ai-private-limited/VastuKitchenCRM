@@ -397,19 +397,21 @@
   animation: soon-shimmer 2.8s ease-in-out infinite;
 }
 
-/* Printing a payslip: only the sheet, on a clean A4 page (the app shell stays on screen only). */
+/* Printing a payslip or an HR letter: only the sheet, on a clean A4 page (the app shell stays on screen only). */
 @media print {
-  body:has(.payslip-sheet) * {
+  body:has(.payslip-sheet, .print-sheet) * {
     visibility: hidden;
   }
-  body:has(.payslip-sheet) .payslip-sheet,
-  body:has(.payslip-sheet) .payslip-sheet * {
+  body:has(.payslip-sheet, .print-sheet) :is(.payslip-sheet, .print-sheet),
+  body:has(.payslip-sheet, .print-sheet) :is(.payslip-sheet, .print-sheet) * {
     visibility: visible;
   }
-  body:has(.payslip-sheet) .payslip-sheet {
+  body:has(.payslip-sheet, .print-sheet) :is(.payslip-sheet, .print-sheet) {
     position: absolute;
     inset: 0 auto auto 0;
     width: 100%;
+    max-width: none;
+    margin: 0;
     box-shadow: none;
     border: 0;
   }

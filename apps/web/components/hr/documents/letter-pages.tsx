@@ -34,8 +34,8 @@ const crumb = (label: string) => (
 /** The letter on paper: company, wording, signatory. Shown only when printing. */
 function Paper({ company, text }: { company: string; text: string }) {
   return (
-    <article className="bg-card hidden rounded-xl border p-8 text-sm leading-relaxed whitespace-pre-wrap print:block print:border-0">
-      <p className="mb-6 font-semibold">{company}</p>
+    <article className="print-sheet bg-card hidden rounded-xl border p-8 text-sm leading-relaxed whitespace-pre-wrap print:block">
+      <p className="mb-6 border-b pb-3 text-lg font-semibold">{company}</p>
       {text}
       <p className="mt-12">Authorised signatory</p>
     </article>
@@ -205,10 +205,11 @@ export function LetterPage({ id }: { id: string }) {
         <Link href="/hr/documents" className="text-muted-foreground hover:text-foreground mt-2 inline-flex items-center gap-1 text-xs print:hidden">
           <ArrowLeft className="size-3.5" aria-hidden /> All letters
         </Link>
-        <article className="bg-card shadow-card mt-3 rounded-xl border p-8 text-sm leading-relaxed whitespace-pre-wrap print:border-0 print:shadow-none">
-          <p className="mb-6 font-semibold">{typeof company === 'string' ? company : ''}</p>
+        <article className="print-sheet bg-card shadow-card mt-3 rounded-xl border p-8 text-sm leading-relaxed whitespace-pre-wrap">
+          <p className="mb-6 border-b pb-3 text-lg font-semibold">{typeof company === 'string' ? company : ''}</p>
           {letter.text}
           <p className="mt-12">Authorised signatory</p>
+          <p className="text-muted-foreground mt-1 text-xs">{typeof company === 'string' ? company : ''}</p>
         </article>
       </div>
     </PageBody>

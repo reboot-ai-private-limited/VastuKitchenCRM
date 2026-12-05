@@ -93,6 +93,9 @@ export function LeadDetail({ id }: { id: string }) {
   // Office has no call or visit log access; those tabs are for Admin and Sales.
   const seesLogs = user?.role === 'ADMIN' || user?.role === 'SALES';
   const proposals = seesLogs;
+  // Brochures and proposals are different things with their own numbers: two lists, two tabs.
+  const brochures = useProposals({ page: 1, status: null, leadId: id, kind: 'BROCHURE' });
+  const quotes = useProposals({ page: 1, status: null, leadId: id, kind: 'FILES' });
   const canMarkEstimateDone =
     user?.role === 'ADMIN' ||
     user?.role === 'SALES' ||
@@ -258,8 +261,13 @@ export function LeadDetail({ id }: { id: string }) {
               Timeline
             </TabsTrigger>
             {proposals && (
+              <TabsTrigger value="brochures" className={tabCls}>
+                Brochures{brochures.data ? ` (${brochures.data.total})` : ''}
+              </TabsTrigger>
+            )}
+            {proposals && (
               <TabsTrigger value="proposals" className={tabCls}>
-                Proposals
+                Proposals{quotes.data ? ` (${quotes.data.total})` : ''}
               </TabsTrigger>
             )}
             {seesLogs && (
@@ -285,9 +293,20 @@ export function LeadDetail({ id }: { id: string }) {
             </Panel>
           </TabsContent>
           {proposals && (
+            <TabsContent value="brochures">
+              <Panel>
+                <LeadProposals
+                  kind="BROCHURE"
+                  query={brochures}
+                  onSendBrochure={() => setBrochureOpen(true)}
+                />
+              </Panel>
+            </TabsContent>
+          )}
+          {proposals && (
             <TabsContent value="proposals">
               <Panel>
-                <LeadProposals leadId={id} active={tab === 'proposals'} />
+                <LeadProposals kind="FILES" query={quotes} leadId={id} />
               </Panel>
             </TabsContent>
           )}
@@ -769,22 +788,37 @@ const ListSkeleton = () => (
   </div>
 );
 
-function LeadProposals({ leadId, active }: { leadId: string; active: boolean }) {
-  const q = useProposals({ page: 1, status: null, leadId });
-  if (!active && !q.data) return null;
+function LeadProposals({
+  kind,
+  query: q,
+  leadId,
+  onSendBrochure,
+}: {
+  kind: 'BROCHURE' | 'FILES';
+  query: ReturnType<typeof useProposals>;
+  leadId?: string;
+  onSendBrochure?: () => void;
+}) {
+  const brochure = kind === 'BROCHURE';
   if (q.isPending) return <ListSkeleton />;
   if (q.isError) return <ErrorState error={q.error} onRetry={() => q.refetch()} />;
   if (q.data.items.length === 0) {
     return (
       <EmptyState
-        icon={FileText}
-        title="No brochures or proposals yet"
+        icon={brochure ? BookOpen : FileText}
+        title={brochure ? 'No brochures sent yet' : 'No proposals yet'}
         action={
-          <Button asChild>
-            <Link href={`/proposals/new?leadId=${leadId}`}>
-              <Plus /> New proposal
-            </Link>
-          </Button>
+          brochure ? (
+            <Button onClick={onSendBrochure}>
+              <BookOpen /> Send brochure
+            </Button>
+          ) : (
+            <Button asChild>
+              <Link href={`/proposals/new?leadId=${leadId}`}>
+                <Plus /> New proposal
+              </Link>
+            </Button>
+          )
         }
       />
     );
@@ -799,11 +833,8 @@ function LeadProposals({ leadId, active }: { leadId: string; active: boolean }) 
           >
             <span className="tabular font-semibold">{p.number}</span>
             <ProposalChipBadge p={p} />
-            <span className="text-muted-foreground text-xs">
-              {p.kind === 'BROCHURE' ? 'Brochure' : 'Proposal'}
-            </span>
             <span className="tabular ml-auto font-medium">
-              {p.kind === 'FILES' && p.quotedAmount !== null ? formatINR(p.quotedAmount) : ''}
+              {!brochure && p.quotedAmount !== null ? formatINR(p.quotedAmount) : ''}
             </span>
             <span className="text-muted-foreground hidden shrink-0 text-xs sm:inline">
               {p.firstSeenAt

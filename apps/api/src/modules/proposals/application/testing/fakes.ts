@@ -162,10 +162,11 @@ export class FakeTemplateStore implements ProposalTemplateStorePort {
 }
 
 export class FakeNumbers implements NumberSequencePort {
-  private seqs = new Map<number, number>();
-  async next(year: number) {
-    const n = (this.seqs.get(year) ?? 0) + 1;
-    this.seqs.set(year, n);
+  private seqs = new Map<string, number>();
+  async next(year: number, kind: 'BROCHURE' | 'FILES') {
+    const key = `${kind}-${year}`;
+    const n = (this.seqs.get(key) ?? 0) + 1;
+    this.seqs.set(key, n);
     return n;
   }
 }

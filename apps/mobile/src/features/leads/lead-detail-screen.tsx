@@ -81,10 +81,16 @@ export function LeadDetailScreen() {
       </View>
     );
   } else if (q.isError || !lead) {
-    const notFound = q.error instanceof ApiError && (q.error.status === 404 || q.error.status === 403);
+    const apiError = q.error instanceof ApiError ? q.error : null;
+    const notFound = apiError?.status === 404 || apiError?.status === 403;
     content = (
       <View style={{ gap: space[3], alignItems: 'center', paddingVertical: space[8] }}>
-        <Text muted>{notFound ? 'This lead could not be found.' : 'Could not load this lead.'}</Text>
+        <Text muted accessibilityRole="alert">
+          {notFound ? 'This lead could not be found.' : q.error?.message ?? 'Could not load this lead.'}
+        </Text>
+        {apiError?.requestId ? (
+          <Text muted selectable>HTTP {apiError.status} · Request {apiError.requestId}</Text>
+        ) : null}
         {!notFound ? <Button title="Retry" variant="outline" onPress={() => void q.refetch()} /> : null}
       </View>
     );

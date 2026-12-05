@@ -16,7 +16,6 @@ import { PressableScale } from '@/components/ui/pressable-scale';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Text } from '@/components/ui/text';
 import { colors, font, hit, radius, space } from '@/constants/theme';
-import { NetworkError } from '@/lib/api/client';
 import { listProjects } from '@/lib/api/endpoints/projects';
 import { useSession } from '@/lib/auth/session';
 import { timeAgo } from '@/lib/format';
@@ -147,9 +146,7 @@ export function ComplaintsScreen() {
     body = (
       <View style={styles.errorWrap}>
         <Text muted style={{ textAlign: 'center' }}>
-          {q.error instanceof NetworkError
-            ? 'Connection lost. Check your internet and try again.'
-            : q.error.message}
+          {q.error.message}
         </Text>
         <Button title="Retry" variant="outline" onPress={() => void q.refetch()} />
       </View>

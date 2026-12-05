@@ -204,7 +204,7 @@ export function AlertsScreen({ standalone = false }: { standalone?: boolean }) {
       <View style={styles.errorWrap}>
         <Text muted style={{ textAlign: 'center' }}>
           {q.error instanceof NetworkError
-            ? 'Connection lost. Check your internet and try again.'
+            ? q.error.message
             : 'Could not load alerts. Try again.'}
         </Text>
         <Button title="Retry" variant="outline" onPress={() => void q.refetch()} />

@@ -23,6 +23,7 @@ export class ApiError extends Error {
     readonly data?: unknown,
     /** From the Retry-After header on 429/503, in ms. */
     readonly retryAfterMs?: number,
+    readonly requestId?: string,
   ) {
     super(message);
   }
@@ -41,6 +42,7 @@ export class ApiError extends Error {
 }
 /** No HTTP response (offline, timeout). Never signs the user out. */
 export class NetworkError extends Error {}
+export class RequestTimeoutError extends NetworkError {}
 
 type Opts = {
   anonymous?: boolean;
@@ -64,10 +66,19 @@ async function send<T>(method: string, path: string, body: unknown, token: strin
   const onAbort = () => ctl.abort();
   o.signal?.addEventListener('abort', onAbort);
   // The timeout covers TLS handshake, headers, and body download over cellular + CDN hops.
-  const timer = setTimeout(
-    () => ctl.abort(),
-    o.timeoutMs ?? (method === 'GET' ? READ_TIMEOUT_MS : WRITE_TIMEOUT_MS),
-  );
+  const timeoutMs = o.timeoutMs ?? (method === 'GET' ? READ_TIMEOUT_MS : WRITE_TIMEOUT_MS);
+  let timedOut = false;
+  const timer = setTimeout(() => {
+    timedOut = true;
+    ctl.abort();
+  }, timeoutMs);
+  function transportError() {
+    if (timedOut) {
+      const action = path === '/identity/auth/refresh' ? 'Session refresh' : 'The request';
+      return new RequestTimeoutError(`${action} timed out after ${timeoutMs / 1000} seconds.`);
+    }
+    return new NetworkError(o.signal?.aborted ? 'Request cancelled' : 'Cannot reach the server');
+  }
   try {
     let res: Response;
     try {
@@ -85,14 +96,14 @@ async function send<T>(method: string, path: string, body: unknown, token: strin
         body: body === undefined ? undefined : JSON.stringify(body),
       });
     } catch {
-      throw new NetworkError('Cannot reach the server');
+      throw transportError();
     }
     if (res.status === 204) return undefined as T;
     let json: { success?: boolean; code?: string; message?: string; data?: unknown } | null;
     try {
       json = await res.json();
     } catch {
-      if (ctl.signal.aborted) throw new NetworkError('Cannot reach the server');
+      if (ctl.signal.aborted) throw transportError();
       json = null;
     }
     if (!res.ok || !json?.success) {
@@ -106,6 +117,7 @@ async function send<T>(method: string, path: string, body: unknown, token: strin
           (res.status >= 500 ? 'Something went wrong on our side' : 'Request failed'),
         json?.data,
         retryAfterMs(res),
+        res.headers.get('x-request-id') ?? undefined,
       );
     }
     return json.data as T;

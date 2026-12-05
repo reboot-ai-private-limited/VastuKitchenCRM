@@ -15,7 +15,6 @@ import { Text } from '@/components/ui/text';
 import { colors, font, hit, radius, space, tone, type Tone } from '@/constants/theme';
 import { BottomBar } from '@/features/projects/bottom-bar';
 import { SlidingSwitch } from '@/features/projects/sliding-switch';
-import { NetworkError } from '@/lib/api/client';
 import { useSession } from '@/lib/auth/session';
 import { addDays, businessDate, formatDay } from '@/lib/format';
 import { softTick } from '@/lib/haptics';
@@ -179,9 +178,7 @@ export function TodosScreen() {
     content = (
       <View style={styles.errorWrap}>
         <Text muted style={{ textAlign: 'center' }}>
-          {q.error instanceof NetworkError
-            ? 'Connection lost. Check your internet and try again.'
-            : q.error.message}
+          {q.error.message}
         </Text>
         <Button title="Retry" variant="outline" onPress={() => void q.refetch()} />
       </View>

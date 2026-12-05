@@ -17,7 +17,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Text } from '@/components/ui/text';
 import { colors, font, hit, radius, space } from '@/constants/theme';
 import { useDebouncedValue } from '@/hooks/use-debounced-value';
-import { ApiError, NetworkError } from '@/lib/api/client';
+import { ApiError } from '@/lib/api/client';
 import { listCustomers } from '@/lib/api/endpoints/customers';
 import { listUsers } from '@/lib/api/endpoints/users';
 import { useSession } from '@/lib/auth/session';
@@ -208,9 +208,7 @@ export function ProjectsScreen() {
     body = (
       <View style={{ alignItems: 'center', gap: space[3], paddingVertical: space[8] }}>
         <Text muted style={{ textAlign: 'center' }}>
-          {q.error instanceof NetworkError
-            ? 'Connection lost. Check your internet and try again.'
-            : q.error.message}
+          {q.error.message}
         </Text>
         <Button title="Retry" variant="outline" onPress={() => void q.refetch()} />
       </View>

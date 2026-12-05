@@ -15,7 +15,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Text } from '@/components/ui/text';
 import { colors, font, hit, radius, space, type Tone } from '@/constants/theme';
 import { SlidingSwitch } from '@/features/projects/sliding-switch';
-import { ApiError, NetworkError } from '@/lib/api/client';
+import { ApiError } from '@/lib/api/client';
 import { useSession } from '@/lib/auth/session';
 import { formatINR, timeAgo } from '@/lib/format';
 import { softTick } from '@/lib/haptics';
@@ -165,9 +165,7 @@ function ProposalsList() {
     empty = (
       <View style={styles.errorWrap}>
         <Text muted style={{ textAlign: 'center' }}>
-          {q.error instanceof NetworkError
-            ? 'Connection lost. Check your internet and try again.'
-            : q.error.message}
+          {q.error.message}
         </Text>
         <Button title="Retry" variant="outline" onPress={() => void q.refetch()} />
       </View>

@@ -11,7 +11,7 @@ export function BlockError({ error, onRetry }: { error?: unknown; onRetry: () =>
     <Card style={{ flexDirection: 'row', alignItems: 'center', gap: space[3] }}>
       <View style={{ flex: 1 }}>
         <Text muted>
-          {error instanceof NetworkError ? 'No connection. Could not load this.' : 'Could not load this.'}
+          {error instanceof NetworkError ? error.message : 'Could not load this.'}
         </Text>
       </View>
       <Button title="Retry" size="sm" variant="outline" onPress={onRetry} />

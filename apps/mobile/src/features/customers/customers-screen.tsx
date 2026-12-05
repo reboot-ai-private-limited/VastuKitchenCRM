@@ -285,9 +285,7 @@ function CustomersList() {
     empty = (
       <View style={styles.errorWrap}>
         <Text muted style={{ textAlign: 'center' }}>
-          {q.error instanceof NetworkError
-            ? 'Connection lost. Check your internet and try again.'
-            : q.error.message}
+          {q.error.message}
         </Text>
         <Button title="Retry" variant="outline" onPress={() => void q.refetch()} />
       </View>

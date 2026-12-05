@@ -23,7 +23,6 @@ import { crm, font, hit, radius, space, stageTone, tone as themeTone } from '@/c
 import { SheetRow } from '@/features/projects/sheet-row';
 import { SlidingSwitch } from '@/features/projects/sliding-switch';
 import { useDebouncedValue } from '@/hooks/use-debounced-value';
-import { NetworkError } from '@/lib/api/client';
 import { useSession } from '@/lib/auth/session';
 import { formatPhone, timeAgo } from '@/lib/format';
 import { softTick } from '@/lib/haptics';
@@ -229,11 +228,7 @@ export function LeadsScreen() {
     empty = (
       <Notice
         title="Could not load leads"
-        message={
-          q.error instanceof NetworkError
-            ? 'Connection lost. Check your internet and try again.'
-            : q.error.message
-        }
+        message={q.error.message}
         action={<Button title="Retry" variant="outline" onPress={refresh} />}
       />
     );

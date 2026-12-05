@@ -10,7 +10,6 @@ import { Text } from '@/components/ui/text';
 import { colors, space } from '@/constants/theme';
 import { ComplaintRow } from '@/features/complaints/complaints-screen';
 import { useComplaintsList } from '@/features/complaints/use-complaints';
-import { NetworkError } from '@/lib/api/client';
 import { CustomerHeader, useActiveCustomerProject } from './customer-shell-shared';
 
 export function CustomerComplaintsScreen() {
@@ -36,9 +35,7 @@ export function CustomerComplaintsScreen() {
     empty = (
       <View style={{ alignItems: 'center', gap: space[3], paddingVertical: space[8] }}>
         <Text muted style={{ textAlign: 'center' }}>
-          {q.error instanceof NetworkError
-            ? 'Connection lost. Check your internet and try again.'
-            : q.error.message}
+          {q.error.message}
         </Text>
         <Button title="Retry" variant="outline" onPress={() => void q.refetch()} />
       </View>

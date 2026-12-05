@@ -19,7 +19,6 @@ import { colors, font, radius, space, tone, type Tone } from '@/constants/theme'
 import { routeFor } from '@/features/alerts/route-for';
 import { CheckInCard } from '@/features/attendance/check-in-card';
 import { KpiRow, TeamCard } from './admin-dashboard-parts';
-import { NetworkError } from '@/lib/api/client';
 import { getDashboard } from '@/lib/api/endpoints/dashboard';
 import { useSession } from '@/lib/auth/session';
 import { softTick } from '@/lib/haptics';
@@ -166,9 +165,7 @@ export function AdminGlanceHome() {
       ) : q.isError ? (
         <Card style={{ alignItems: 'center', gap: space[3], paddingVertical: space[6] }}>
           <Text muted style={{ textAlign: 'center' }}>
-            {q.error instanceof NetworkError
-              ? 'Connection lost. Check your internet and try again.'
-              : q.error.message}
+            {q.error.message}
           </Text>
           <Button title="Retry" variant="outline" onPress={() => void q.refetch()} />
         </Card>

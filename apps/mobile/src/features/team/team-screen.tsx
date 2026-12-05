@@ -42,7 +42,7 @@ import { colors, font, hit, radius, space } from '@/constants/theme';
 import { BottomBar } from '@/features/projects/bottom-bar';
 import { SlidingSwitch } from '@/features/projects/sliding-switch';
 import { useDebouncedValue } from '@/hooks/use-debounced-value';
-import { ApiError, NetworkError } from '@/lib/api/client';
+import { ApiError } from '@/lib/api/client';
 import { useSession } from '@/lib/auth/session';
 import { addMonths, businessMonth, formatINR, formatMonthLabel, formatPhone } from '@/lib/format';
 import { softTick } from '@/lib/haptics';
@@ -476,9 +476,7 @@ function TeamList() {
     empty = (
       <View style={{ alignItems: 'center', gap: space[3], paddingVertical: space[8] }}>
         <Text muted style={{ textAlign: 'center' }}>
-          {q.error instanceof NetworkError
-            ? 'Connection lost. Check your internet and try again.'
-            : q.error.message}
+          {q.error.message}
         </Text>
         <Button title="Retry" variant="outline" onPress={() => void q.refetch()} />
       </View>

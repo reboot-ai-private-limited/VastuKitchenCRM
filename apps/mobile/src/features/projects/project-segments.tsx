@@ -1,3 +1,4 @@
+import { QueryLoading, QueryRefreshNotice, hasReadError } from '@/components/ui/query-feedback';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Alert,
@@ -359,7 +360,7 @@ export function TodosSegment({ project }: { project: ProjectDto }) {
   };
 
   const isPending = listsQ.isPending || todosQ.isPending;
-  const isError = listsQ.isError || todosQ.isError;
+  const isError = hasReadError(listsQ) || hasReadError(todosQ);
   const refetch = () => Promise.all([listsQ.refetch(), todosQ.refetch()]);
 
   return (
@@ -418,6 +419,7 @@ export function TodosSegment({ project }: { project: ProjectDto }) {
 
       <FlatList
         data={sections}
+        ListHeaderComponent={<><QueryRefreshNotice query={listsQ} /><QueryRefreshNotice query={todosQ} /></>}
         keyExtractor={(s) => s.list.id}
         contentContainerStyle={[pad, { gap: space[3] }]}
         refreshControl={
@@ -425,7 +427,7 @@ export function TodosSegment({ project }: { project: ProjectDto }) {
         }
         ListEmptyComponent={
           isPending ? (
-            <Loading />
+            <QueryLoading query={listsQ.isPending ? listsQ : todosQ}><Loading /></QueryLoading>
           ) : isError ? (
             <Failed onRetry={refetch} />
           ) : (
@@ -737,9 +739,9 @@ export function ComplaintsSegment({ project, active }: { project: ProjectDto; ac
           <PullRefresh onRefresh={() => q.refetch()} />
         }
         ListEmptyComponent={
-          q.isPending ? (
+          q.isPending ? <QueryLoading query={q}>{(
             <Loading />
-          ) : q.isError ? (
+          )}</QueryLoading> : hasReadError(q) ? (
             <Failed onRetry={() => void q.refetch()} />
           ) : (
             <EmptyState icon="life-buoy" message="No complaints on this project" />
@@ -1083,9 +1085,9 @@ export function DocsSegment({
           <PullRefresh onRefresh={refetch} />
         }
         ListEmptyComponent={
-          filesQ.isPending ? (
+          filesQ.isPending ? <QueryLoading query={filesQ}>{(
             <Loading />
-          ) : filesQ.isError ? (
+          )}</QueryLoading> : hasReadError(filesQ) ? (
             <Failed onRetry={refetch} />
           ) : (
             <EmptyState

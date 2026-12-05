@@ -1,4 +1,5 @@
 import { ScrollView, StyleSheet, View } from 'react-native';
+import { QueryLoading, QueryRefreshNotice, hasReadError } from '@/components/ui/query-feedback';
 import { Feather } from '@expo/vector-icons';
 import { useRouter, type Href } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -91,9 +92,9 @@ export function DesignerTodayHome() {
               </Text>
             </PressableScale>
           </View>
-          {waitingQ.isPending ? (
+          {<><QueryRefreshNotice query={waitingQ} />{waitingQ.isPending ? <QueryLoading query={waitingQ}>{(
             <Skeleton height={84} />
-          ) : waitingQ.isError && waitingQ.data === undefined ? (
+          )}</QueryLoading> : hasReadError(waitingQ) && waitingQ.data === undefined ? (
             <BlockError error={waitingQ.error} onRetry={() => void waitingQ.refetch()} />
           ) : (waitingQ.data?.items ?? []).length === 0 ? (
             <Card>
@@ -123,7 +124,7 @@ export function DesignerTodayHome() {
                 </PressableScale>
               ))}
             </View>
-          )}
+          )}</>}
         </View>
       </Reveal>
 
@@ -140,9 +141,9 @@ export function DesignerTodayHome() {
               </Text>
             </PressableScale>
           </View>
-          {todosQ.isPending ? (
+          {<><QueryRefreshNotice query={todosQ} />{todosQ.isPending ? <QueryLoading query={todosQ}>{(
             <Skeleton height={90} />
-          ) : todosQ.isError && todosQ.data === undefined ? (
+          )}</QueryLoading> : hasReadError(todosQ) && todosQ.data === undefined ? (
             <BlockError error={todosQ.error} onRetry={() => void todosQ.refetch()} />
           ) : todos.length === 0 ? (
             <Card>
@@ -154,7 +155,7 @@ export function DesignerTodayHome() {
                 <CompactTodoRow key={t.id} todo={t} />
               ))}
             </View>
-          )}
+          )}</>}
         </View>
       </Reveal>
 
@@ -171,9 +172,9 @@ export function DesignerTodayHome() {
               </Text>
             </PressableScale>
           </View>
-          {complaintsQ.isPending ? (
+          {<><QueryRefreshNotice query={complaintsQ} />{complaintsQ.isPending ? <QueryLoading query={complaintsQ}>{(
             <Skeleton height={80} />
-          ) : complaintsQ.isError && complaintsQ.data === undefined ? (
+          )}</QueryLoading> : hasReadError(complaintsQ) && complaintsQ.data === undefined ? (
             <BlockError error={complaintsQ.error} onRetry={() => void complaintsQ.refetch()} />
           ) : (complaintsQ.data ?? []).length === 0 ? (
             <Card>
@@ -185,7 +186,7 @@ export function DesignerTodayHome() {
                 <ComplaintRow key={c.id} c={c} />
               ))}
             </View>
-          )}
+          )}</>}
         </View>
       </Reveal>
     </ScrollView>

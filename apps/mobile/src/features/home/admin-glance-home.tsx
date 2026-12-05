@@ -1,3 +1,4 @@
+import { QueryLoading, QueryRefreshNotice, hasReadError } from '@/components/ui/query-feedback';
 import { useMemo, useState } from 'react';
 import { Image, ScrollView, StyleSheet, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
@@ -153,16 +154,16 @@ export function AdminGlanceHome() {
 
       <CheckInCard />
 
-      {q.isPending ? (
+      {<><QueryRefreshNotice query={q} />{q.isPending ? <QueryLoading query={q}>{(
         <View style={{ gap: space[3] }}>
           <Skeleton height={140} />
           <Skeleton height={76} />
           <Skeleton height={180} />
         </View>
-      ) : q.isError ? (
+      )}</QueryLoading> : hasReadError(q) ? (
         <Card style={{ alignItems: 'center', gap: space[3], paddingVertical: space[6] }}>
           <Text muted style={{ textAlign: 'center' }}>
-            {q.error.message}
+            {q.error?.message}
           </Text>
           <Button title="Retry" variant="outline" onPress={() => void q.refetch()} />
         </Card>
@@ -288,7 +289,7 @@ export function AdminGlanceHome() {
             </Reveal>
           ) : null}
         </>
-      ) : null}
+      ) : null}</>}
     </ScrollView>
   );
 }

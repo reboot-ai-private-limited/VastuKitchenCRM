@@ -1,3 +1,4 @@
+import { QueryRefreshNotice, QueryLoading, hasReadError } from '@/components/ui/query-feedback';
 import type React from 'react';
 import { useState } from 'react';
 import { useInfiniteQuery } from '@tanstack/react-query';
@@ -69,10 +70,10 @@ function AgentLogs() {
         </View>
       )}
       ItemSeparatorComponent={() => <View style={styles.separator} />}
-      ListEmptyComponent={logs.isPending ? <Skeleton height={56} /> : logs.isError ? (
+      ListEmptyComponent={logs.isPending ? <QueryLoading query={logs}><Skeleton height={56} /></QueryLoading> : hasReadError(logs) ? (
         <View style={styles.errorWrap}><Text muted>Could not load agent logs.</Text><Button title="Retry" variant="outline" onPress={() => void logs.refetch()} /></View>
       ) : <EmptyState icon="activity" message="No agent actions yet." />}
-      ListFooterComponent={logs.isFetchNextPageError ? <Button title="Retry loading more" variant="ghost" onPress={() => void logs.fetchNextPage()} /> : undefined}
+      ListFooterComponent={<><QueryRefreshNotice query={logs} />{logs.isFetchNextPageError ? <Button title="Retry loading more" variant="ghost" onPress={() => void logs.fetchNextPage()} /> : undefined}</>}
       onEndReached={() => { if (logs.hasNextPage && !logs.isFetchingNextPage && !logs.isFetchNextPageError) void logs.fetchNextPage(); }}
       refreshControl={<PullRefresh onRefresh={() => logs.refetch()} />}
     />
@@ -191,27 +192,27 @@ export function AlertsScreen({ standalone = false }: { standalone?: boolean }) {
   let body: React.ReactElement | undefined;
   if (q.isPending) {
     body = (
-      <View>
+      <QueryLoading query={q}><View>
         {[0, 1, 2, 3].map((i) => (
           <View key={i} style={[styles.skeletonRow, i > 0 && styles.divider]}>
             <Skeleton height={16} width="50%" />
             <Skeleton height={14} width="82%" />
           </View>
         ))}
-      </View>
+      </View></QueryLoading>
     );
-  } else if (q.isError) {
+  } else if (hasReadError(q)) {
     body = (
       <View style={styles.errorWrap}>
         <Text muted style={{ textAlign: 'center' }}>
           {q.error instanceof NetworkError
-            ? q.error.message
+            ? q.error?.message
             : 'Could not load alerts. Try again.'}
         </Text>
         <Button title="Retry" variant="outline" onPress={() => void q.refetch()} />
       </View>
     );
-  } else if (q.data.length === 0) {
+  } else if ((q.data ?? []).length === 0) {
     body = (
       <EmptyState
         icon="bell"
@@ -262,7 +263,7 @@ export function AlertsScreen({ standalone = false }: { standalone?: boolean }) {
         ItemSeparatorComponent={() => <View style={styles.separator} />}
         ListEmptyComponent={body}
         ListFooterComponent={
-          q.isFetchingNextPage ? (
+          <><QueryRefreshNotice query={q} />{q.isFetchingNextPage ? (
             <View style={styles.footer}>
               <Skeleton height={56} />
             </View>
@@ -279,7 +280,7 @@ export function AlertsScreen({ standalone = false }: { standalone?: boolean }) {
                 · Retry
               </Text>
             </PressableScale>
-          ) : undefined
+          ) : undefined}</>
         }
         contentContainerStyle={{ flexGrow: 1, paddingBottom: insets.bottom + space[8] }}
         onEndReached={() =>

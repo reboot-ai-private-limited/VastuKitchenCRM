@@ -1,4 +1,5 @@
 import { isValidObjectId, type HydratedDocument } from 'mongoose';
+import type { NotificationType } from '@vastu/contracts';
 import { isDuplicateKey } from '@/shared/db/mongoErrors.js';
 import type {
   NewNotification,
@@ -29,7 +30,12 @@ const toEntity = (doc: HydratedDocument<NotificationDoc>): Notification => ({
 });
 
 export class MongoNotificationRepository implements NotificationRepositoryPort {
+  constructor(
+    private readonly allowedTypes: (userId: string) => Promise<readonly NotificationType[]>,
+  ) {}
+
   async createIfNew(notification: NewNotification): Promise<Notification | null> {
+    if (!(await this.allowedTypes(notification.userId)).includes(notification.type)) return null;
     try {
       return toEntity(await NotificationModel.create(notification));
     } catch (err) {
@@ -41,7 +47,10 @@ export class MongoNotificationRepository implements NotificationRepositoryPort {
 
   async list(userId: string, filter: NotificationListFilter) {
     if (!isValidObjectId(userId)) return { items: [], total: 0 };
-    const query: Record<string, unknown> = { userId };
+    const query: Record<string, unknown> = {
+      userId,
+      type: { $in: await this.allowedTypes(userId) },
+    };
     if (filter.unreadOnly) query['readAt'] = null;
     else if (filter.readOnly) query['readAt'] = { $ne: null };
     const [docs, total] = await Promise.all([
@@ -56,20 +65,27 @@ export class MongoNotificationRepository implements NotificationRepositoryPort {
 
   async countUnread(userId: string): Promise<number> {
     if (!isValidObjectId(userId)) return 0;
-    return NotificationModel.countDocuments({ userId, readAt: null });
+    return NotificationModel.countDocuments({
+      userId,
+      readAt: null,
+      type: { $in: await this.allowedTypes(userId) },
+    });
   }
 
   async markRead(userId: string, id: string, at: Date): Promise<boolean> {
     if (!isValidObjectId(userId) || !isValidObjectId(id)) return false;
     // Matching the owner in the filter means one person can never mark another's as read.
-    const res = await NotificationModel.updateOne({ _id: id, userId }, { $set: { readAt: at } });
+    const res = await NotificationModel.updateOne(
+      { _id: id, userId, type: { $in: await this.allowedTypes(userId) } },
+      { $set: { readAt: at } },
+    );
     return res.matchedCount === 1;
   }
 
   async markAllRead(userId: string, at: Date): Promise<number> {
     if (!isValidObjectId(userId)) return 0;
     const res = await NotificationModel.updateMany(
-      { userId, readAt: null },
+      { userId, readAt: null, type: { $in: await this.allowedTypes(userId) } },
       { $set: { readAt: at } },
     );
     return res.modifiedCount;

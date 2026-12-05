@@ -1,3 +1,4 @@
+import { QueryLoading, QueryRefreshNotice, hasReadError } from '@/components/ui/query-feedback';
 import type React from 'react';
 import { FlatList, StyleSheet, View } from 'react-native';
 import { useRouter, type Href } from 'expo-router';
@@ -16,14 +17,17 @@ import { CustomerHeader, useActiveCustomerProject } from './customer-shell-share
 export function CustomerComplaintsScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
-  const { projects, project, setProjectId, isPending: projectsPending } = useActiveCustomerProject();
+  const { query: projectsQuery, projects, project, setProjectId, isPending: projectsPending } = useActiveCustomerProject();
 
   // Wait for the projects so the list is fetched once, for the chosen project, not first for all.
   const q = useComplaintsList(undefined, project?.id, undefined, !projectsPending);
 
   let empty: React.ReactElement | undefined;
-  if (projectsPending || q.isPending) {
+  if (hasReadError(projectsQuery)) {
+    empty = <Button title="Retry loading projects" variant="outline" onPress={() => void projectsQuery.refetch()} />;
+  } else if (projectsPending || (project && q.isPending)) {
     empty = (
+      <QueryLoading query={projectsPending ? projectsQuery : q}>
       <View style={{ gap: space[3] }}>
         {[0, 1].map((i) => (
           <Card key={i} style={{ gap: space[2] }}>
@@ -32,12 +36,13 @@ export function CustomerComplaintsScreen() {
           </Card>
         ))}
       </View>
+      </QueryLoading>
     );
-  } else if (q.isError) {
+  } else if (hasReadError(q)) {
     empty = (
       <View style={{ alignItems: 'center', gap: space[3], paddingVertical: space[8] }}>
         <Text muted style={{ textAlign: 'center' }}>
-          {q.error.message}
+          {q.error?.message}
         </Text>
         <Button title="Retry" variant="outline" onPress={() => void q.refetch()} />
       </View>
@@ -65,6 +70,7 @@ export function CustomerComplaintsScreen() {
       renderItem={({ item }) => <ComplaintRow c={item} />}
       ListHeaderComponent={
         <View style={{ gap: space[4], paddingBottom: space[1] }}>
+          <QueryRefreshNotice query={projectsQuery} />
           <CustomerHeader
             project={project}
             projects={projects}
@@ -89,8 +95,8 @@ export function CustomerComplaintsScreen() {
         </View>
       }
       ListEmptyComponent={empty}
-      ListFooterComponent={q.isFetchingNextPage ? <Skeleton height={80} /> : undefined}
-      onEndReached={() => q.hasNextPage && !q.isFetchingNextPage && void q.fetchNextPage()}
+      ListFooterComponent={<><QueryRefreshNotice query={q} />{q.isFetchingNextPage ? <Skeleton height={80} /> : q.isFetchNextPageError ? <Button title="Retry loading more" variant="outline" onPress={() => void q.fetchNextPage()} /> : null}</>}
+      onEndReached={() => q.hasNextPage && !q.isFetchingNextPage && !q.isFetchNextPageError && void q.fetchNextPage()}
       onEndReachedThreshold={0.5}
       refreshControl={
         <PullRefresh onRefresh={() => q.refetch()} />

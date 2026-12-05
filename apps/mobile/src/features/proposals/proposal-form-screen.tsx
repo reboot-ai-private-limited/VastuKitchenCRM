@@ -1,3 +1,4 @@
+import { QueryLoading, QueryRefreshNotice, hasReadError } from '@/components/ui/query-feedback';
 import type React from 'react';
 import { useState } from 'react';
 import { Alert, ScrollView, StyleSheet, TextInput, View } from 'react-native';
@@ -59,8 +60,8 @@ function FormRouter() {
 
 function EditLoader({ id }: { id: string }) {
   const q = useProposalDetail(id);
-  if (q.isPending) return <Loading />;
-  if (q.isError || !q.data) {
+  if (q.isPending) return <QueryLoading query={q}><Loading /></QueryLoading>;
+  if (hasReadError(q) || !q.data) {
     return (
       <Centered>
         <Text muted>Could not load this proposal.</Text>
@@ -134,8 +135,8 @@ function LeadPicker() {
           accessibilityLabel="Search leads"
           style={styles.input}
         />
-        {q.isPending ? <Skeleton height={64} /> : null}
-        {q.isError ? <Text color={colors.destructive}>Could not load leads.</Text> : null}
+        {<><QueryRefreshNotice query={q} />{q.isPending ? <QueryLoading query={q}><Skeleton height={64} /></QueryLoading> : null}</>}
+        {hasReadError(q) ? <Text color={colors.destructive}>Could not load leads.</Text> : null}
         {q.data?.items.length === 0 ? <Text muted>No leads found.</Text> : null}
         {q.data?.items.map((l) => (
           <PressableScale

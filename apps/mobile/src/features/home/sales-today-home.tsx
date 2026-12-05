@@ -1,3 +1,4 @@
+import { QueryLoading, QueryRefreshNotice, hasReadError } from '@/components/ui/query-feedback';
 import { useMemo } from 'react';
 import { Linking, ScrollView, StyleSheet, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
@@ -145,9 +146,9 @@ export function SalesTodayHome() {
                 </Text>
               </PressableScale>
             </View>
-            {followUpQ.isPending ? (
+            {<><QueryRefreshNotice query={followUpQ} />{followUpQ.isPending ? <QueryLoading query={followUpQ}>{(
               <Skeleton height={88} />
-            ) : (followUpQ.isError && followUpQ.data === undefined) ? (
+            )}</QueryLoading> : (hasReadError(followUpQ) && followUpQ.data === undefined) ? (
               <BlockError
                 onRetry={() => {
                                 void followUpQ.refetch();
@@ -163,7 +164,7 @@ export function SalesTodayHome() {
                   <ActionLeadCard key={lead.id} lead={lead} />
                 ))}
               </View>
-            )}
+            )}</>}
           </View>
         </Reveal>
 
@@ -180,9 +181,9 @@ export function SalesTodayHome() {
                 </Text>
               </PressableScale>
             </View>
-            {newQ.isPending ? (
+            {<><QueryRefreshNotice query={newQ} />{newQ.isPending ? <QueryLoading query={newQ}>{(
               <Skeleton height={88} />
-            ) : newQ.isError && newQ.data === undefined ? (
+            )}</QueryLoading> : hasReadError(newQ) && newQ.data === undefined ? (
               <BlockError error={newQ.error} onRetry={() => void newQ.refetch()} />
             ) : newLeads.length === 0 ? (
               <Card>
@@ -194,7 +195,7 @@ export function SalesTodayHome() {
                   <ActionLeadCard key={lead.id} lead={lead} />
                 ))}
               </View>
-            )}
+            )}</>}
           </View>
         </Reveal>
       </ScrollView>

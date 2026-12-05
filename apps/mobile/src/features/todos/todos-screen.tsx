@@ -1,3 +1,4 @@
+import { QueryRefreshNotice, QueryLoading, hasReadError } from '@/components/ui/query-feedback';
 import type React from 'react';
 import { useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
@@ -167,20 +168,20 @@ export function TodosScreen() {
   let content: React.ReactElement;
   if (q.isPending) {
     content = (
-      <View>
+      <QueryLoading query={q}><View>
         {[0, 1, 2, 3].map((i) => (
           <View key={i} style={[styles.skeletonRow, i > 0 && styles.rowDivider]}>
             <Skeleton height={18} width="65%" />
             <Skeleton height={14} width="45%" />
           </View>
         ))}
-      </View>
+      </View></QueryLoading>
     );
-  } else if (q.isError) {
+  } else if (hasReadError(q)) {
     content = (
       <View style={styles.errorWrap}>
         <Text muted style={{ textAlign: 'center' }}>
-          {q.error.message}
+          {q.error?.message}
         </Text>
         <Button title="Retry" variant="outline" onPress={() => void q.refetch()} />
       </View>
@@ -261,6 +262,8 @@ export function TodosScreen() {
           <PullRefresh onRefresh={() => q.refetch()} />
         }
       >
+        <QueryRefreshNotice query={q} />
+
         {content}
       </ScrollView>
 

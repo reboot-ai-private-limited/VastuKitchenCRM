@@ -1,3 +1,4 @@
+import { QueryLoading, QueryRefreshNotice, hasReadError } from '@/components/ui/query-feedback';
 import type React from 'react';
 import { useState } from 'react';
 import { FlatList, ScrollView, StyleSheet, View } from 'react-native';
@@ -549,16 +550,16 @@ export function AttendanceBoardView({ standalone = false }: { standalone?: boole
   let empty: React.ReactElement | undefined;
   if (activeQ.isPending) {
     empty = (
-      <View style={{ gap: space[3] }}>
+      <QueryLoading query={activeQ}><View style={{ gap: space[3] }}>
         {[0, 1, 2, 3].map((i) => (
           <Card key={i} style={{ gap: space[2] }}>
             <Skeleton height={18} width="55%" />
             <Skeleton width="35%" />
           </Card>
         ))}
-      </View>
+      </View></QueryLoading>
     );
-  } else if (activeQ.isError) {
+  } else if (hasReadError(activeQ)) {
     empty = (
       <View style={{ alignItems: 'center', gap: space[3], paddingVertical: space[8] }}>
         <Text muted style={{ textAlign: 'center' }}>
@@ -566,7 +567,7 @@ export function AttendanceBoardView({ standalone = false }: { standalone?: boole
             ? 'Connection lost. Check your internet and try again.'
             : activeQ.error instanceof ApiError && activeQ.error.status === 403
               ? 'Only people who can see everyone’s attendance can open this.'
-              : activeQ.error.message}
+              : activeQ.error?.message}
         </Text>
         <Button title="Retry" variant="outline" onPress={() => void activeQ.refetch()} />
       </View>
@@ -603,7 +604,7 @@ export function AttendanceBoardView({ standalone = false }: { standalone?: boole
               }
             />
           )}
-          ListHeaderComponent={header}
+          ListHeaderComponent={<>{header}<QueryRefreshNotice query={activeQ} /></>}
           ListEmptyComponent={empty}
           refreshControl={
             <PullRefresh onRefresh={() => dayQ.refetch()} />
@@ -637,7 +638,7 @@ export function AttendanceBoardView({ standalone = false }: { standalone?: boole
           data={rangeQ.data?.items ?? []}
           keyExtractor={(it) => it.userId}
           renderItem={({ item }) => <RangeRow item={item} toMonth={toDate.slice(0, 7)} />}
-          ListHeaderComponent={header}
+          ListHeaderComponent={<>{header}<QueryRefreshNotice query={activeQ} /></>}
           ListEmptyComponent={empty}
           refreshControl={
             <PullRefresh onRefresh={() => rangeQ.refetch()} />

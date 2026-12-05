@@ -1,3 +1,4 @@
+import { QueryLoading, QueryRefreshNotice, hasReadError } from '@/components/ui/query-feedback';
 import { useCallback, useState } from 'react';
 import { Linking, StyleSheet, TextInput, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
@@ -274,15 +275,15 @@ export function VisitLog({ leadId, canAdd }: { leadId: string; canAdd: boolean }
         </View>
       ) : null}
 
-      {visits.isPending ? (
+      {<><QueryRefreshNotice query={visits} />{visits.isPending ? <QueryLoading query={visits}>{(
         <Text variant="caption" muted>
           Loading visits...
         </Text>
-      ) : visits.isError ? (
+      )}</QueryLoading> : hasReadError(visits) ? (
         <Text variant="caption" muted onPress={() => void visits.refetch()}>
           Could not load visits. Tap to retry.
         </Text>
-      ) : visits.data.length === 0 ? (
+      ) : (visits.data ?? []).length === 0 ? (
         pending.length > 0 ? null : (
           <Text variant="caption" muted>
             No visits yet.{canAdd ? ' Log a visit with notes, photos or videos.' : ''}
@@ -290,7 +291,7 @@ export function VisitLog({ leadId, canAdd }: { leadId: string; canAdd: boolean }
         )
       ) : (
         <View style={styles.group}>
-          {visits.data.map((v, i) => {
+          {(visits.data ?? []).map((v, i) => {
             const images = v.media.filter((m) => m.kind === 'IMAGE');
             const videos = v.media.filter((m) => m.kind === 'VIDEO');
             return (
@@ -342,7 +343,7 @@ export function VisitLog({ leadId, canAdd }: { leadId: string; canAdd: boolean }
             );
           })}
         </View>
-      )}
+      )}</>}
 
       {canAdd ? (
         <BottomSheet

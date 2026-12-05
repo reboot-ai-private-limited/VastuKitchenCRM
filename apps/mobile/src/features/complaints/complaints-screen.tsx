@@ -1,3 +1,4 @@
+import { QueryLoading, QueryRefreshNotice, hasReadError } from '@/components/ui/query-feedback';
 import type React from 'react';
 import { useState } from 'react';
 import { FlatList, ScrollView, StyleSheet, View } from 'react-native';
@@ -134,7 +135,7 @@ export function ComplaintsScreen() {
   let body: React.ReactElement | undefined;
   if (q.isPending) {
     body = (
-      <View style={{ gap: 10 }}>
+      <QueryLoading query={q}><View style={{ gap: 10 }}>
         {[0, 1, 2, 3].map((i) => (
           <View key={i} style={styles.cardRow}>
             <Skeleton height={18} width="55%" />
@@ -142,18 +143,18 @@ export function ComplaintsScreen() {
             <Skeleton height={13} width="45%" />
           </View>
         ))}
-      </View>
+      </View></QueryLoading>
     );
-  } else if (q.isError) {
+  } else if (hasReadError(q)) {
     body = (
       <View style={styles.errorWrap}>
         <Text muted style={{ textAlign: 'center' }}>
-          {q.error.message}
+          {q.error?.message}
         </Text>
         <Button title="Retry" variant="outline" onPress={() => void q.refetch()} />
       </View>
     );
-  } else if (q.data.length === 0) {
+  } else if ((q.data ?? []).length === 0) {
     body = <EmptyState icon="check-circle" message="No complaints here." />;
   }
 
@@ -308,11 +309,11 @@ export function ComplaintsScreen() {
         renderItem={({ item }) => <ComplaintRow c={item} flat />}
         ListEmptyComponent={body}
         ListFooterComponent={
-          q.isFetchingNextPage ? (
+          <><QueryRefreshNotice query={q} />{q.isFetchingNextPage ? (
             <View style={{ paddingVertical: space[3] }}>
               <Skeleton height={76} />
             </View>
-          ) : undefined
+          ) : q.isFetchNextPageError ? <Button title="Retry loading more" variant="outline" onPress={() => void q.fetchNextPage()} /> : null}</>
         }
         contentContainerStyle={{
           flexGrow: 1,
@@ -321,7 +322,7 @@ export function ComplaintsScreen() {
           paddingBottom: insets.bottom + space[8],
           gap: 10,
         }}
-        onEndReached={() => q.hasNextPage && !q.isFetchingNextPage && void q.fetchNextPage()}
+        onEndReached={() => q.hasNextPage && !q.isFetchingNextPage && !q.isFetchNextPageError && void q.fetchNextPage()}
         onEndReachedThreshold={0.5}
         refreshControl={
           <PullRefresh onRefresh={() => Promise.all([q.refetch(), countsQ.refetch()])} />
@@ -346,7 +347,7 @@ export function ComplaintsScreen() {
             </Text>
             {!projectId ? <Feather name="check" size={16} color={colors.primary} /> : null}
           </PressableScale>
-          {projectsQ.isPending ? <Skeleton height={48} /> : null}
+          {<><QueryRefreshNotice query={projectsQ} />{projectsQ.isPending ? <QueryLoading query={projectsQ}><Skeleton height={48} /></QueryLoading> : null}</>}
           {projects.map((p) => (
             <PressableScale
               key={p.id}

@@ -127,9 +127,11 @@ async function send<T>(method: string, path: string, body: unknown, token: strin
   }
 }
 
-let refreshing: Promise<boolean> | null = null;
-function refreshTokens(): Promise<boolean> {
-  return (refreshing ??= (async () => {
+let refreshing: { generation: number; promise: Promise<boolean> } | null = null;
+function refreshTokens(current = session.generation()): Promise<boolean> {
+  if (current !== session.generation()) return Promise.resolve(false);
+  if (refreshing?.generation === current) return refreshing.promise;
+  const promise = (async () => {
     const rt = session.refreshToken();
     if (!rt) return false;
     try {
@@ -140,33 +142,55 @@ function refreshTokens(): Promise<boolean> {
         null,
         { timeoutMs: REFRESH_TIMEOUT_MS },
       );
-      await session.setTokens(next);
-      return true;
+      return await session.setTokens(next, current);
     } catch (e) {
       if (e instanceof ApiError && e.status === 401) {
-        await session.expire();
+        await session.expire(current);
         return false;
       }
       throw e; // network errors keep the session
     }
   })().finally(() => {
-    refreshing = null;
-  }));
+    if (refreshing?.promise === promise) refreshing = null;
+  });
+  refreshing = { generation: current, promise };
+  return promise;
 }
 
-export async function request<T>(method: string, path: string, body?: unknown, o: Opts = {}): Promise<T> {
+export async function request<T>(
+  method: string,
+  path: string,
+  body?: unknown,
+  o: Opts = {},
+): Promise<T> {
   if (o.anonymous) return send<T>(method, path, body, null, o);
+  if (o.signal?.aborted) throw new NetworkError('Request cancelled');
+  const current = session.generation();
   if (session.needsRefresh()) {
-    if (!(await refreshTokens())) {
+    if (!(await refreshTokens(current))) {
       throw new ApiError(401, 'UNAUTHENTICATED', 'Session expired. Please sign in again.');
     }
   }
+  if (current !== session.generation())
+    throw new ApiError(401, 'UNAUTHENTICATED', 'Session changed.');
+  const token = session.accessToken();
   try {
-    return await send<T>(method, path, body, session.accessToken(), o);
+    const result = await send<T>(method, path, body, token, o);
+    if (current !== session.generation())
+      throw new ApiError(401, 'UNAUTHENTICATED', 'Session changed.');
+    return result;
   } catch (e) {
     if (!(e instanceof ApiError) || e.status !== 401 || e.code !== 'UNAUTHENTICATED') throw e;
-    if (!(await refreshTokens())) throw e;
-    return send<T>(method, path, body, session.accessToken(), o);
+    if (o.signal?.aborted) throw new NetworkError('Request cancelled');
+    if (current !== session.generation()) throw e;
+    if (session.accessToken() === token || session.needsRefresh()) {
+      if (!(await refreshTokens(current))) throw e;
+    }
+    if (current !== session.generation()) throw e;
+    const result = await send<T>(method, path, body, session.accessToken(), o);
+    if (current !== session.generation())
+      throw new ApiError(401, 'UNAUTHENTICATED', 'Session changed.');
+    return result;
   }
 }
 
@@ -180,8 +204,9 @@ export function warmSession(): void {
 
 /** Ensures a valid access token for raw streaming `fetch` callers (e.g. SSE). */
 export async function ensureAccessToken(): Promise<string | null> {
+  const current = session.generation();
   if (session.needsRefresh()) {
-    if (!(await refreshTokens())) return null;
+    if (!(await refreshTokens(current))) return null;
   }
-  return session.accessToken();
+  return current === session.generation() ? session.accessToken() : null;
 }

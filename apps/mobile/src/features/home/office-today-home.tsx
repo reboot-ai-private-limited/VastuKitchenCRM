@@ -1,4 +1,5 @@
 import { ScrollView, StyleSheet, View } from 'react-native';
+import { QueryLoading, QueryRefreshNotice, hasReadError } from '@/components/ui/query-feedback';
 import { Feather } from '@expo/vector-icons';
 import { useRouter, type Href } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -87,9 +88,9 @@ export function OfficeTodayHome() {
                 </Text>
               </PressableScale>
             </View>
-            {newLeadsQ.isPending ? (
+            {<><QueryRefreshNotice query={newLeadsQ} />{newLeadsQ.isPending ? <QueryLoading query={newLeadsQ}>{(
               <Skeleton height={84} />
-            ) : newLeadsQ.isError && newLeadsQ.data === undefined ? (
+            )}</QueryLoading> : hasReadError(newLeadsQ) && newLeadsQ.data === undefined ? (
             <BlockError error={newLeadsQ.error} onRetry={() => void newLeadsQ.refetch()} />
           ) : (newLeadsQ.data?.items ?? []).length === 0 ? (
               <Card>
@@ -124,7 +125,7 @@ export function OfficeTodayHome() {
                   </PressableScale>
                 ))}
               </View>
-            )}
+            )}</>}
           </View>
         </Reveal>
 
@@ -141,9 +142,9 @@ export function OfficeTodayHome() {
                 </Text>
               </PressableScale>
             </View>
-            {openComplaintsQ.isPending ? (
+            {<><QueryRefreshNotice query={openComplaintsQ} />{openComplaintsQ.isPending ? <QueryLoading query={openComplaintsQ}>{(
               <Skeleton height={84} />
-            ) : openComplaintsQ.isError && openComplaintsQ.data === undefined ? (
+            )}</QueryLoading> : hasReadError(openComplaintsQ) && openComplaintsQ.data === undefined ? (
             <BlockError error={openComplaintsQ.error} onRetry={() => void openComplaintsQ.refetch()} />
           ) : (openComplaintsQ.data?.items ?? []).length === 0 ? (
               <Card>
@@ -155,7 +156,7 @@ export function OfficeTodayHome() {
                   <ComplaintRow key={c.id} c={c} />
                 ))}
               </View>
-            )}
+            )}</>}
           </View>
         </Reveal>
 
@@ -172,9 +173,9 @@ export function OfficeTodayHome() {
                 </Text>
               </PressableScale>
             </View>
-            {todosQ.isPending ? (
+            {<><QueryRefreshNotice query={todosQ} />{todosQ.isPending ? <QueryLoading query={todosQ}>{(
               <Skeleton height={84} />
-            ) : todosQ.isError && todosQ.data === undefined ? (
+            )}</QueryLoading> : hasReadError(todosQ) && todosQ.data === undefined ? (
             <BlockError error={todosQ.error} onRetry={() => void todosQ.refetch()} />
           ) : (todosQ.data ?? []).length === 0 ? (
               <Card>
@@ -186,7 +187,7 @@ export function OfficeTodayHome() {
                   <CompactTodoRow key={t.id} todo={t} />
                 ))}
               </View>
-            )}
+            )}</>}
           </View>
         </Reveal>
       </ScrollView>

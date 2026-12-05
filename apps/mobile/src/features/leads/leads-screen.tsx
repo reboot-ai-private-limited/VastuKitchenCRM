@@ -1,3 +1,4 @@
+import { QueryRefreshNotice, QueryLoading, hasReadError } from '@/components/ui/query-feedback';
 import type React from 'react';
 import { useState } from 'react';
 import { FlatList, Pressable, StyleSheet, Switch, TextInput, View } from 'react-native';
@@ -212,7 +213,7 @@ export function LeadsScreen() {
   let empty: React.ReactElement;
   if (q.isPending) {
     empty = (
-      <View accessibilityLabel="Loading leads">
+      <QueryLoading query={q}><View accessibilityLabel="Loading leads">
         {[0, 1, 2, 3, 4, 5].map((i) => (
           <View key={i} style={[styles.row, styles.skeletonRow, i > 0 && styles.divider]}>
             <Skeleton height={16} width="48%" />
@@ -220,13 +221,13 @@ export function LeadsScreen() {
             <Skeleton height={20} width={96} />
           </View>
         ))}
-      </View>
+      </View></QueryLoading>
     );
-  } else if (q.isError) {
+  } else if (hasReadError(q)) {
     empty = (
       <Notice
         title="Could not load leads"
-        message={q.error.message}
+        message={q.error?.message ?? 'Could not load leads.'}
         action={<Button title="Retry" variant="outline" onPress={() => void refresh()} />}
       />
     );
@@ -338,7 +339,7 @@ export function LeadsScreen() {
         ItemSeparatorComponent={() => <View style={styles.separator} />}
         ListEmptyComponent={empty}
         ListFooterComponent={
-          q.isFetchingNextPage ? (
+          <><QueryRefreshNotice query={q} />{q.isFetchingNextPage ? (
             <View style={styles.footer}>
               <Skeleton height={56} />
             </View>
@@ -346,7 +347,7 @@ export function LeadsScreen() {
             <View style={styles.footer}>
               <Button title="Could not load more. Retry" variant="outline" onPress={() => void q.fetchNextPage()} />
             </View>
-          ) : undefined
+          ) : undefined}</>
         }
         style={[styles.content, styles.list]}
         contentContainerStyle={styles.listContent}

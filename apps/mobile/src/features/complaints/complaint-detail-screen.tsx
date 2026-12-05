@@ -1,3 +1,4 @@
+import { QueryLoading, QueryRefreshNotice, hasReadError } from '@/components/ui/query-feedback';
 import { Fragment, useCallback, useRef, useState } from 'react';
 import { Alert, ScrollView, StyleSheet, View, type ScrollViewInstance } from 'react-native';
 import { Feather } from '@expo/vector-icons';
@@ -185,12 +186,12 @@ export function ComplaintDetailScreen() {
   let content;
   if (q.isPending) {
     content = (
-      <View style={{ gap: space[3] }}>
+      <QueryLoading query={q}><View style={{ gap: space[3] }}>
         <Skeleton height={70} width="85%" />
         <Skeleton height={140} />
-      </View>
+      </View></QueryLoading>
     );
-  } else if (q.isError || !c) {
+  } else if (hasReadError(q) || !c) {
     const notFound = q.error instanceof ApiError && (q.error.status === 404 || q.error.status === 403);
     content = (
       <View style={{ gap: space[3], alignItems: 'center', paddingVertical: space[8] }}>
@@ -384,6 +385,8 @@ export function ComplaintDetailScreen() {
           contentContainerStyle={{ padding: space[4], paddingBottom: space[6] }}
           keyboardShouldPersistTaps="handled"
         >
+          <QueryRefreshNotice query={q} />
+
           {content}
         </ScrollView>
         {c && c.status !== 'CLOSED' ? (
@@ -476,8 +479,8 @@ export function ComplaintDetailScreen() {
         title="Assign to"
         subtitle="Pick an active staff member"
       >
-        {staffQ.isPending ? <Skeleton height={80} /> : null}
-        {staffQ.isError ? <Text muted>Could not load staff. Try again.</Text> : null}
+        {<><QueryRefreshNotice query={staffQ} />{staffQ.isPending ? <QueryLoading query={staffQ}><Skeleton height={80} /></QueryLoading> : null}</>}
+        {hasReadError(staffQ) ? <Text muted>Could not load staff. Try again.</Text> : null}
         {(staffQ.data ?? []).map((u) => {
           const selected = c?.assignedTo?.id === u.id;
           return (

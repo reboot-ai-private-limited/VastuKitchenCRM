@@ -1,3 +1,4 @@
+import { QueryRefreshNotice, QueryLoading, hasReadError } from '@/components/ui/query-feedback';
 import { useState } from 'react';
 import { Linking, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
@@ -74,13 +75,13 @@ export function LeadDetailScreen() {
   let content;
   if (q.isPending) {
     content = (
-      <View style={{ gap: space[3] }}>
+      <QueryLoading query={q}><View style={{ gap: space[3] }}>
         <Skeleton height={28} width="60%" />
         <Skeleton height={44} />
         <Skeleton height={120} />
-      </View>
+      </View></QueryLoading>
     );
-  } else if (q.isError || !lead) {
+  } else if (hasReadError(q) || !lead) {
     const apiError = q.error instanceof ApiError ? q.error : null;
     const notFound = apiError?.status === 404 || apiError?.status === 403;
     content = (
@@ -355,6 +356,8 @@ export function LeadDetailScreen() {
         }}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} tintColor={colors.primary} />}
       >
+        <QueryRefreshNotice query={q} />
+
         {content}
       </ScrollView>
 

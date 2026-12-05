@@ -26,6 +26,7 @@ export function CustomerProjectScreen() {
   const { user } = useSession();
   const screenActive = useScreenActive();
   const {
+    query,
     projects,
     project,
     setProjectId,
@@ -47,11 +48,14 @@ export function CustomerProjectScreen() {
         <CustomerHeader project={project} projects={projects} onSelectProject={setProjectId} />
       </View>
 
+      <QueryRefreshNotice query={query} />
       {isPending ? (
+        <QueryLoading query={query}>
         <View style={{ gap: space[3], padding: space[4] }}>
           <Skeleton height={90} />
           <Skeleton height={140} />
         </View>
+        </QueryLoading>
       ) : isError ? (
         <View style={{ padding: space[4] }}>
           <Card style={{ alignItems: 'center', gap: space[3], paddingVertical: space[6] }}>
@@ -96,3 +100,4 @@ export function CustomerProjectScreen() {
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.background },
 });
+import { QueryLoading, QueryRefreshNotice } from '@/components/ui/query-feedback';

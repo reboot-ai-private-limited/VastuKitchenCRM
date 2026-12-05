@@ -1,3 +1,4 @@
+import { hasReadError } from '@/components/ui/query-feedback';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
@@ -70,11 +71,12 @@ export function useActiveCustomerProject(overrideProjectId?: string) {
   const project = projects.find((p) => p.id === activeId) ?? preferredDefault;
 
   return {
+    query: q,
     projects,
     project,
     setProjectId: setSelectedProjectId,
     isPending: q.isPending,
-    isError: q.isError,
+    isError: hasReadError(q),
     error: q.error,
     isRefetching: q.isRefetching,
     refetch: q.refetch,

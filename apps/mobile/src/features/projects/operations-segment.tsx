@@ -1,3 +1,4 @@
+import { QueryLoading, QueryRefreshNotice, hasReadError } from '@/components/ui/query-feedback';
 import { useState } from 'react';
 import { Alert, ScrollView, StyleSheet, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
@@ -287,15 +288,15 @@ export function OperationsSegment({
 
   if (q.isPending) {
     return (
-      <View style={[styles.root, { padding: space[4], gap: space[3] }]}>
+      <QueryLoading query={q}><View style={[styles.root, { padding: space[4], gap: space[3] }]}>
         {[0, 1, 2].map((i) => (
           <Skeleton key={i} height={96} />
         ))}
-      </View>
+      </View></QueryLoading>
     );
   }
 
-  if (q.isError && q.error instanceof ApiError && (q.error.status === 404 || q.error.status === 403)) {
+  if (hasReadError(q) && q.error instanceof ApiError && (q.error.status === 404 || q.error.status === 403)) {
     const forbidden = q.error.status === 403;
     return (
       <View style={styles.centerState}>
@@ -326,7 +327,7 @@ export function OperationsSegment({
     );
   }
 
-  if (q.isError || !q.data) {
+  if (hasReadError(q) || !q.data) {
     return (
       <View style={styles.centerState}>
         <Text muted style={{ textAlign: 'center' }}>
@@ -352,6 +353,7 @@ export function OperationsSegment({
           <PullRefresh onRefresh={() => q.refetch()} />
         }
       >
+        <QueryRefreshNotice query={q} />
         <View style={[styles.banner, isOffline ? styles.offlineBanner : undefined]}>
           <Feather
             name={isOffline ? 'wifi-off' : 'cloud'}

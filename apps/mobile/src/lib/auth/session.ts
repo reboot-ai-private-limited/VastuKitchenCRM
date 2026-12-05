@@ -14,7 +14,18 @@ let accessToken: string | null = null;
 let expiresAt = 0;
 let refreshToken: string | null = null;
 let expiredFlag = false;
+let generation = 0;
+let storageQueue: Promise<void> = Promise.resolve();
 const listeners = new Set<() => void>();
+
+function serialize<T>(operation: () => Promise<T>): Promise<T> {
+  const result = storageQueue.then(operation);
+  storageQueue = result.then(
+    () => undefined,
+    () => undefined,
+  );
+  return result;
+}
 
 function emit(next: State) {
   state = next;
@@ -38,81 +49,114 @@ export const session = {
   getState: () => state,
   accessToken: () => accessToken,
   refreshToken: () => refreshToken,
+  generation: () => generation,
   needsRefresh: () => !accessToken || Date.now() >= expiresAt - EARLY_MS,
 
   /** Restore from SecureStore. Signed in immediately with the cached user (offline-first). */
-  async restore() {
-    try {
-      const [rt, rawUser] = await Promise.all([
-        SecureStore.getItemAsync(RT_KEY),
-        SecureStore.getItemAsync(USER_KEY),
-      ]);
-      if (!rt) return emit({ status: 'signedOut', user: null });
-      refreshToken = rt;
-      let user: UserDto | null = null;
+  restore() {
+    const current = generation;
+    return serialize(async () => {
       try {
-        user = rawUser ? slim(JSON.parse(rawUser) as UserDto) : null;
+        const [rt, rawUser] = await Promise.all([
+          SecureStore.getItemAsync(RT_KEY),
+          SecureStore.getItemAsync(USER_KEY),
+        ]);
+        if (generation !== current) return;
+        if (!rt) return emit({ status: 'signedOut', user: null });
+        refreshToken = rt;
+        let user: UserDto | null = null;
+        try {
+          user = rawUser ? slim(JSON.parse(rawUser) as UserDto) : null;
+        } catch {
+          user = null;
+        }
+        if (!user) {
+          // Token without a usable cached user: unusable session, drop the token.
+          refreshToken = null;
+          await Promise.all([
+            SecureStore.deleteItemAsync(RT_KEY),
+            SecureStore.deleteItemAsync(USER_KEY),
+          ]).catch(() => undefined);
+          if (generation !== current) return;
+          return emit({ status: 'signedOut', user: null });
+        }
+        emit({ status: 'signedIn', user });
       } catch {
-        user = null;
-      }
-      if (!user) {
-        // Token without a usable cached user: unusable session, drop the token.
+        if (generation !== current) return;
         refreshToken = null;
-        await Promise.all([SecureStore.deleteItemAsync(RT_KEY), SecureStore.deleteItemAsync(USER_KEY)]).catch(
-          () => undefined,
-        );
-        return emit({ status: 'signedOut', user: null });
+        emit({ status: 'signedOut', user: null });
       }
+    });
+  },
+
+  set(res: LoginResponseDto) {
+    const current = ++generation;
+    accessToken = null;
+    refreshToken = null;
+    expiresAt = 0;
+    return serialize(async () => {
+      if (generation !== current) return;
+      // Persist the rotated refresh token BEFORE the new access token is used.
+      if (res.refreshToken) {
+        await SecureStore.setItemAsync(RT_KEY, res.refreshToken);
+        if (generation !== current) return;
+        refreshToken = res.refreshToken;
+      }
+      const user = slim(res.user);
+      await SecureStore.setItemAsync(USER_KEY, JSON.stringify(user));
+      if (generation !== current) return;
+      accessToken = res.accessToken;
+      expiresAt = Date.now() + res.expiresIn * 1000;
       emit({ status: 'signedIn', user });
-    } catch {
-      refreshToken = null;
-      emit({ status: 'signedOut', user: null });
-    }
+    });
   },
 
-  async set(res: LoginResponseDto) {
-    // Persist the rotated refresh token BEFORE the new access token is used.
-    if (res.refreshToken) {
-      await SecureStore.setItemAsync(RT_KEY, res.refreshToken);
-      refreshToken = res.refreshToken;
-    }
-    accessToken = res.accessToken;
-    expiresAt = Date.now() + res.expiresIn * 1000;
-    const user = slim(res.user);
-    await SecureStore.setItemAsync(USER_KEY, JSON.stringify(user));
-    emit({ status: 'signedIn', user });
+  setTokens(t: { accessToken: string; refreshToken?: string; expiresIn: number }, current: number) {
+    return serialize(async () => {
+      if (generation !== current) return false;
+      if (t.refreshToken) {
+        await SecureStore.setItemAsync(RT_KEY, t.refreshToken);
+        if (generation !== current) return false;
+        refreshToken = t.refreshToken;
+      }
+      accessToken = t.accessToken;
+      expiresAt = Date.now() + t.expiresIn * 1000;
+      return true;
+    });
   },
 
-  async setTokens(t: { accessToken: string; refreshToken?: string; expiresIn: number }) {
-    if (t.refreshToken) {
-      await SecureStore.setItemAsync(RT_KEY, t.refreshToken);
-      refreshToken = t.refreshToken;
-    }
-    accessToken = t.accessToken;
-    expiresAt = Date.now() + t.expiresIn * 1000;
-  },
-
-  async updateUser(user: UserDto) {
+  updateUser(user: UserDto) {
     if (state.status !== 'signedIn') return;
+    const current = generation;
     const slimmed = slim(user);
-    await SecureStore.setItemAsync(USER_KEY, JSON.stringify(slimmed));
-    emit({ status: 'signedIn', user: slimmed });
+    return serialize(async () => {
+      if (generation !== current) return;
+      await SecureStore.setItemAsync(USER_KEY, JSON.stringify(slimmed));
+      if (generation !== current) return;
+      emit({ status: 'signedIn', user: slimmed });
+    });
   },
 
   /** Forced logout (refresh rejected): clear and remember to tell the user once. */
-  async expire() {
-    expiredFlag = true;
-    await session.clear();
+  async expire(current: number) {
+    if (generation !== current) return;
+    await session.clear(current, true);
   },
 
-  async clear() {
+  clear(expected?: number, expired = false) {
+    if (expected !== undefined && generation !== expected) return Promise.resolve();
+    if (expired) expiredFlag = true;
+    ++generation;
     accessToken = null;
     refreshToken = null;
     expiresAt = 0;
     emit({ status: 'signedOut', user: null });
-    await Promise.all([SecureStore.deleteItemAsync(RT_KEY), SecureStore.deleteItemAsync(USER_KEY)]).catch(
-      () => undefined,
-    );
+    return serialize(async () => {
+      await Promise.all([
+        SecureStore.deleteItemAsync(RT_KEY),
+        SecureStore.deleteItemAsync(USER_KEY),
+      ]).catch(() => undefined);
+    });
   },
 };
 

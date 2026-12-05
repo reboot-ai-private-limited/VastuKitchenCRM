@@ -202,8 +202,12 @@ export function useChatFeed(id: string, mode: FeedMode, active: boolean) {
 
   return {
     items,
-    isPending: pages.isPending && latest.isPending,
+    isPending: !pages.data && !latest.data && (pages.isPending || latest.isPending),
     isError: pages.isError && latest.isError,
+    fetchStatus: pages.fetchStatus === 'fetching' || latest.fetchStatus === 'fetching'
+      ? 'fetching' as const
+      : pages.fetchStatus === 'paused' || latest.fetchStatus === 'paused' ? 'paused' as const : 'idle' as const,
+    isFetchNextPageError: pages.isFetchNextPageError,
     hasNextPage: pages.hasNextPage,
     isFetchingNextPage: pages.isFetchingNextPage,
     fetchNextPage: () => void pages.fetchNextPage(),

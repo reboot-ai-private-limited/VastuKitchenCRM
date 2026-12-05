@@ -1,4 +1,6 @@
 import type { Router } from 'express';
+import { NOTIFICATION_TYPES } from '@vastu/contracts';
+import type { IdentityPublicContract } from '@/modules/identity/identity.public.js';
 import { env } from '@/config/env.js';
 import { logger } from '@/shared/logging/logger.js';
 import {
@@ -29,14 +31,22 @@ import {
 } from './interface/notifications.controller.js';
 import { buildNotificationsRouter } from './interface/notifications.route.js';
 import type { NotificationsPublicContract } from './notifications.public.js';
+import { canReceiveNotification } from './application/services/notificationAccess.js';
 
 export interface NotificationsContainer {
   contract: NotificationsPublicContract;
   buildRouter: () => Router;
 }
 
-export function buildNotificationsContainer(): NotificationsContainer {
-  const notifications = new MongoNotificationRepository();
+export function buildNotificationsContainer(
+  identity: Pick<IdentityPublicContract, 'getUserSummaries'>,
+): NotificationsContainer {
+  const notifications = new MongoNotificationRepository(async (userId) => {
+    const [user] = await identity.getUserSummaries([userId]);
+    return user?.active
+      ? NOTIFICATION_TYPES.filter((type) => canReceiveNotification(user.role, type))
+      : [];
+  });
 
   const devices = new MongoDeviceRepository();
   const senders: PushSenders = {};

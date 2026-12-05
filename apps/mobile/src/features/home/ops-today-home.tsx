@@ -1,4 +1,5 @@
 import { ScrollView, StyleSheet, View } from 'react-native';
+import { QueryLoading, QueryRefreshNotice, hasReadError } from '@/components/ui/query-feedback';
 import { Feather } from '@expo/vector-icons';
 import { useRouter, type Href } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -80,9 +81,9 @@ export function OpsTodayHome() {
               </Text>
             </PressableScale>
           </View>
-          {projectsQ.isPending ? (
+          {<><QueryRefreshNotice query={projectsQ} />{projectsQ.isPending ? <QueryLoading query={projectsQ}>{(
             <Skeleton height={84} />
-          ) : projectsQ.isError && projectsQ.data === undefined ? (
+          )}</QueryLoading> : hasReadError(projectsQ) && projectsQ.data === undefined ? (
             <BlockError error={projectsQ.error} onRetry={() => void projectsQ.refetch()} />
           ) : (projectsQ.data?.items ?? []).length === 0 ? (
             <Card>
@@ -112,7 +113,7 @@ export function OpsTodayHome() {
                 </PressableScale>
               ))}
             </View>
-          )}
+          )}</>}
         </View>
       </Reveal>
 
@@ -128,9 +129,9 @@ export function OpsTodayHome() {
               </Text>
             </PressableScale>
           </View>
-          {todosQ.isPending ? (
+          {<><QueryRefreshNotice query={todosQ} />{todosQ.isPending ? <QueryLoading query={todosQ}>{(
             <Skeleton height={90} />
-          ) : todosQ.isError && todosQ.data === undefined ? (
+          )}</QueryLoading> : hasReadError(todosQ) && todosQ.data === undefined ? (
             <BlockError error={todosQ.error} onRetry={() => void todosQ.refetch()} />
           ) : todos.length === 0 ? (
             <Card>
@@ -142,7 +143,7 @@ export function OpsTodayHome() {
                 <CompactTodoRow key={t.id} todo={t} />
               ))}
             </View>
-          )}
+          )}</>}
         </View>
       </Reveal>
     </ScrollView>

@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { Linking, ScrollView, StyleSheet, View } from 'react-native';
+import { hasReadError, QueryLoading, QueryRefreshNotice } from '@/components/ui/query-feedback';
 import { Feather } from '@expo/vector-icons';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -125,6 +126,7 @@ function MonthBody({
   onNext,
   canNext,
   isPending,
+  fetchStatus,
   isError,
   error,
   onRetry,
@@ -141,6 +143,7 @@ function MonthBody({
   onNext: () => void;
   canNext: boolean;
   isPending: boolean;
+  fetchStatus: 'fetching' | 'paused' | 'idle';
   isError: boolean;
   error: Error | null;
   onRetry: () => void;
@@ -203,11 +206,13 @@ function MonthBody({
       </Card>
 
       {isPending ? (
+        <QueryLoading query={{ fetchStatus }}>
         <View style={{ gap: space[3] }}>
           <Skeleton height={80} />
           <Skeleton height={180} />
           <Skeleton height={64} />
         </View>
+        </QueryLoading>
       ) : notTracked ? (
         <EmptyState icon="calendar" message="Attendance is not tracked for this account." />
       ) : isError || !data ? (
@@ -391,13 +396,15 @@ export function MyAttendanceScreen() {
           subtitle="Your check-ins and monthly record"
           onBack={router.canGoBack() ? () => router.back() : undefined}
         />
+        <QueryRefreshNotice query={q} />
         <MonthBody
           month={month}
           onPrev={() => setMonth((m) => addMonths(m, -1))}
           onNext={() => month < current && setMonth((m) => addMonths(m, 1))}
           canNext={month < current}
           isPending={q.isPending}
-          isError={q.isError}
+          fetchStatus={q.fetchStatus}
+          isError={hasReadError(q)}
           error={q.error}
           onRetry={() => void q.refetch()}
           data={q.data}
@@ -449,13 +456,15 @@ export function PersonAttendanceScreen({ userId }: { userId: string }) {
           <PullRefresh onRefresh={() => Promise.all([q.refetch(), ledger.refetch()])} />
         }
       >
+        <QueryRefreshNotice query={q} />
         <MonthBody
           month={month}
           onPrev={() => setMonth((m) => addMonths(m, -1))}
           onNext={() => month < current && setMonth((m) => addMonths(m, 1))}
           canNext={month < current}
           isPending={q.isPending}
-          isError={q.isError}
+          fetchStatus={q.fetchStatus}
+          isError={hasReadError(q)}
           error={q.error}
           onRetry={() => void q.refetch()}
           data={q.data}

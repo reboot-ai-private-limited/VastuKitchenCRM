@@ -1,3 +1,4 @@
+import { QueryLoading, QueryRefreshNotice, hasReadError } from '@/components/ui/query-feedback';
 import { useState } from 'react';
 import { Alert, ScrollView, Share, StyleSheet, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
@@ -124,12 +125,12 @@ function CustomerDetail() {
   let body;
   if (q.isPending) {
     body = (
-      <View style={{ gap: space[3] }}>
+      <QueryLoading query={q}><View style={{ gap: space[3] }}>
         <Skeleton height={28} width="60%" />
         <Skeleton height={120} />
-      </View>
+      </View></QueryLoading>
     );
-  } else if (q.isError || !c) {
+  } else if (hasReadError(q) || !c) {
     const notFound = q.error instanceof ApiError && (q.error.status === 404 || q.error.status === 403);
     body = (
       <View style={{ gap: space[3], alignItems: 'center', paddingVertical: space[8] }}>
@@ -229,9 +230,9 @@ function CustomerDetail() {
               />
             ) : null}
           </View>
-          {phonesQ.isPending ? (
+          {<><QueryRefreshNotice query={phonesQ} />{phonesQ.isPending ? <QueryLoading query={phonesQ}>{(
             <Skeleton height={52} />
-          ) : phonesQ.isError ? (
+          )}</QueryLoading> : hasReadError(phonesQ) ? (
             <View style={{ gap: space[2], alignItems: 'flex-start' }}>
               <Text variant="caption" muted>
                 Could not load login numbers.
@@ -266,7 +267,7 @@ function CustomerDetail() {
                 </View>
               ))}
             </View>
-          )}
+          )}</>}
         </View>
 
         {canInvite ? (
@@ -355,16 +356,16 @@ function CustomerDetail() {
 
         <View style={{ gap: space[3] }}>
           <Text variant="section">Activity timeline</Text>
-          {timeline.isPending ? (
+          {<><QueryRefreshNotice query={timeline} />{timeline.isPending ? <QueryLoading query={timeline}>{(
             <Skeleton height={80} />
-          ) : timeline.isError ? (
+          )}</QueryLoading> : hasReadError(timeline) ? (
             <View style={{ gap: space[2], alignItems: 'flex-start' }}>
               <Text muted>
                 {timeline.error instanceof ApiError && timeline.error.status === 403
                   ? 'Timeline unavailable for your role.'
                   : timeline.error instanceof NetworkError
                     ? 'Connection lost. Check your internet and try again.'
-                    : `Could not load the timeline: ${timeline.error.message}`}
+                    : `Could not load the timeline: ${timeline.error?.message}`}
               </Text>
               <Button title="Retry" variant="outline" size="sm" onPress={() => void timeline.refetch()} />
             </View>
@@ -404,7 +405,7 @@ function CustomerDetail() {
                 );
               })}
             </View>
-          )}
+          )}</>}
         </View>
       </>
     );
@@ -431,6 +432,8 @@ function CustomerDetail() {
           <PullRefresh onRefresh={() => Promise.all([q.refetch(), phonesQ.refetch(), timeline.refetch()])} />
         }
       >
+        <QueryRefreshNotice query={q} />
+
         {body}
       </ScrollView>
 

@@ -32,11 +32,12 @@ function wrapLogout() {
   if (wrapped) return;
   wrapped = true;
   const original = session.clear.bind(session);
-  session.clear = async () => {
+  session.clear = async (expected?: number, expired = false) => {
+    const current = expected ?? session.generation();
     // Skip when the access token is stale (forced logout): unregistering would wait on a refresh
     // that is itself waiting on this clear.
-    if (!session.needsRefresh()) await unregisterPush();
-    await original();
+    if (!expired && current === session.generation() && !session.needsRefresh()) await unregisterPush();
+    await original(current, expired);
   };
 }
 
@@ -90,7 +91,7 @@ export function usePush() {
     if (!userId) return;
     void ensureChannel();
     void registerForPush(userId);
-    const sub = Notifications.addPushTokenListener(() => void registerForPush(userId));
+    const sub = Notifications.addPushTokenListener((token) => void registerForPush(userId, String(token.data)));
     // The server deletes a phone whose token Apple/Google rejected, and this phone would never
     // know. Registering again when the app comes back to the foreground brings it back (the call
     // just refreshes the existing record).

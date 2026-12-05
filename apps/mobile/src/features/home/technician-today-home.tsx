@@ -1,4 +1,5 @@
 import { ScrollView, StyleSheet, View } from 'react-native';
+import { QueryLoading, QueryRefreshNotice, hasReadError } from '@/components/ui/query-feedback';
 import { Feather } from '@expo/vector-icons';
 import { useRouter, type Href } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -85,9 +86,9 @@ export function TechnicianTodayHome() {
               </Text>
             </PressableScale>
           </View>
-          {complaintsQ.isPending ? (
+          {<><QueryRefreshNotice query={complaintsQ} />{complaintsQ.isPending ? <QueryLoading query={complaintsQ}>{(
             <Skeleton height={100} />
-          ) : complaintsQ.isError && complaintsQ.data === undefined ? (
+          )}</QueryLoading> : hasReadError(complaintsQ) && complaintsQ.data === undefined ? (
             <BlockError error={complaintsQ.error} onRetry={() => void complaintsQ.refetch()} />
           ) : (complaintsQ.data ?? []).length === 0 ? (
             <Card>
@@ -120,7 +121,7 @@ export function TechnicianTodayHome() {
                 </Card>
               ))}
             </View>
-          )}
+          )}</>}
         </View>
       </Reveal>
 
@@ -137,9 +138,9 @@ export function TechnicianTodayHome() {
               </Text>
             </PressableScale>
           </View>
-          {todosQ.isPending ? (
+          {<><QueryRefreshNotice query={todosQ} />{todosQ.isPending ? <QueryLoading query={todosQ}>{(
             <Skeleton height={88} />
-          ) : todosQ.isError && todosQ.data === undefined ? (
+          )}</QueryLoading> : hasReadError(todosQ) && todosQ.data === undefined ? (
             <BlockError error={todosQ.error} onRetry={() => void todosQ.refetch()} />
           ) : (todosQ.data ?? []).length === 0 ? (
             <Card>
@@ -151,7 +152,7 @@ export function TechnicianTodayHome() {
                 <CompactTodoRow key={t.id} todo={t} />
               ))}
             </View>
-          )}
+          )}</>}
         </View>
       </Reveal>
 
@@ -168,9 +169,9 @@ export function TechnicianTodayHome() {
               </Text>
             </PressableScale>
           </View>
-          {projectsQ.isPending ? (
+          {<><QueryRefreshNotice query={projectsQ} />{projectsQ.isPending ? <QueryLoading query={projectsQ}>{(
             <Skeleton height={84} />
-          ) : projectsQ.isError && projectsQ.data === undefined ? (
+          )}</QueryLoading> : hasReadError(projectsQ) && projectsQ.data === undefined ? (
             <BlockError error={projectsQ.error} onRetry={() => void projectsQ.refetch()} />
           ) : (projectsQ.data ?? []).length === 0 ? (
             <Card>
@@ -200,7 +201,7 @@ export function TechnicianTodayHome() {
                 </PressableScale>
               ))}
             </View>
-          )}
+          )}</>}
         </View>
       </Reveal>
     </ScrollView>

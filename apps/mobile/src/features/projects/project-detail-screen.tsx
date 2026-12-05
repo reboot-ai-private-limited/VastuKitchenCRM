@@ -1,3 +1,4 @@
+import { QueryLoading, QueryRefreshNotice, hasReadError } from '@/components/ui/query-feedback';
 import { useCallback, useEffect, useState } from 'react';
 import { BackHandler, StyleSheet, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
@@ -151,31 +152,34 @@ export function ProjectDetailScreen() {
     </DetailHeader>
   );
 
-  if (q.isPending) {
+  if (id && q.isPending) {
     return (
       <View style={styles.root}>
         {stackScreen}
         {topBar}
         <View style={{ padding: space[4], gap: space[3] }}>
-          <Skeleton height={28} width="65%" />
-          <Skeleton height={44} />
-          <Skeleton height={140} />
+          <QueryLoading query={q}>
+            <Skeleton height={28} width="65%" />
+            <Skeleton height={44} />
+            <Skeleton height={140} />
+          </QueryLoading>
         </View>
       </View>
     );
   }
-  if (q.isError || !p) {
-    const notFound =
-      q.error instanceof ApiError && (q.error.status === 404 || q.error.status === 403);
+  if (hasReadError(q) || !p) {
+    const status = q.error instanceof ApiError ? q.error.status : undefined;
+    let message = "Couldn't load this project. Try again.";
+    if (!id) message = 'This link is missing the project ID. Open the project from your list.';
+    else if (status === 403) message = 'Your account does not have access to this project.';
+    else if (status === 404) message = 'This project may have been removed, or your account may no longer have access.';
     return (
       <View style={styles.root}>
         {stackScreen}
         {topBar}
-        <View style={{ gap: space[3], alignItems: 'center', paddingVertical: space[8] }}>
-          <Text muted>
-            {notFound ? "This project isn't available." : "Couldn't load this project."}
-          </Text>
-          {!notFound ? (
+        <View style={{ gap: space[3], alignItems: 'center', padding: space[8] }}>
+          <Text muted style={{ textAlign: 'center' }}>{message}</Text>
+          {id && status !== 403 && status !== 404 ? (
             <Button title="Try again" variant="outline" onPress={() => void q.refetch()} />
           ) : null}
         </View>
@@ -198,6 +202,7 @@ export function ProjectDetailScreen() {
     <View style={styles.root}>
       {stackScreen}
       {topBar}
+      <QueryRefreshNotice query={q} />
 
       <BottomSheet visible={menuOpen} onClose={() => setMenuOpen(false)} title="Project">
         <View style={{ gap: 2 }}>

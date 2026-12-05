@@ -1,3 +1,4 @@
+import { QueryRefreshNotice, QueryLoading, hasReadError } from '@/components/ui/query-feedback';
 import { useEffect, useRef, useState } from 'react';
 import { Alert, Linking, ScrollView, Share, StyleSheet, TextInput, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
@@ -364,12 +365,12 @@ function ProposalDetail() {
   let body;
   if (q.isPending) {
     body = (
-      <View style={{ gap: space[3] }}>
+      <QueryLoading query={q}><View style={{ gap: space[3] }}>
         <Skeleton height={28} width="65%" />
         <Skeleton height={160} />
-      </View>
+      </View></QueryLoading>
     );
-  } else if (q.isError || !p) {
+  } else if (hasReadError(q) || !p) {
     const notFound = q.error instanceof ApiError && (q.error.status === 404 || q.error.status === 403);
     body = (
       <View style={{ gap: space[3], alignItems: 'center', paddingVertical: space[8] }}>
@@ -729,6 +730,8 @@ function ProposalDetail() {
           <PullRefresh onRefresh={() => q.refetch()} />
         }
       >
+        <QueryRefreshNotice query={q} />
+
         {body}
         {p ? (
           <ProposalPreview

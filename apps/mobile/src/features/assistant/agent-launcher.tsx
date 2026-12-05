@@ -1,3 +1,4 @@
+import { hasReadError } from '@/components/ui/query-feedback';
 import { useRef, useState } from 'react';
 import { ActivityIndicator, Image, Pressable, StyleSheet, TextInput, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
@@ -147,7 +148,7 @@ export function AgentLauncher() {
                 <Feather name="plus" size={18} color={colors.primary} /><Text color={colors.primary}>New chat</Text>
               </Pressable>
               {history.isLoading && <ActivityIndicator color={colors.primary} />}
-              {history.isError && <Pressable accessibilityRole="button" onPress={() => void history.refetch()}><Text color={colors.destructive}>Could not load chats. Tap to retry.</Text></Pressable>}
+              {hasReadError(history) && <Pressable accessibilityRole="button" onPress={() => void history.refetch()}><Text color={colors.destructive}>Could not load chats. Tap to retry.</Text></Pressable>}
               {history.data?.items.length === 0 && <Text muted>No previous chats yet.</Text>}
               {history.data?.items.map((item) => (
                 <Pressable key={item.id} accessibilityRole="button" disabled={sending} onPress={() => { setConversation(item.id); setError(null); setTab('chat'); }} style={styles.historyItem}>
@@ -187,7 +188,7 @@ export function AgentLauncher() {
             </LinearGradient>
           ))}</View>}
             {detail.isLoading && conversation && <ActivityIndicator color={colors.primary} />}
-            {detail.isError && <Text color={colors.destructive}>Could not load this conversation. Close and reopen Vaastu Agent to retry.</Text>}
+            {hasReadError(detail) && <Text color={colors.destructive}>Could not load this conversation. Close and reopen Vaastu Agent to retry.</Text>}
             {detail.data?.messages.map((message) => (
               <View key={message.id} style={[styles.message, message.role === 'user' && styles.userMessage]}>
                 {message.role === 'assistant' && <View style={styles.agentLabel}><Image source={require('../../../assets/vaastu-agent-round.png')} style={styles.messageIcon} /><Text variant="caption" color={colors.primary}>Vaastu Agent</Text></View>}

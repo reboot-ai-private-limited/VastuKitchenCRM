@@ -1,3 +1,4 @@
+import { QueryLoading, QueryRefreshNotice, hasReadError } from '@/components/ui/query-feedback';
 import { useState } from 'react';
 import { StyleSheet, TextInput, View } from 'react-native';
 import {
@@ -107,8 +108,8 @@ export function AssignSheet({ lead, visible, onClose }: { lead: LeadDto; visible
   return (
     <BottomSheet visible={visible} onClose={onClose} title="Assign lead" subtitle="Choose a salesperson">
       <View style={{ gap: space[2] }}>
-        {users.isPending ? <Text muted>Loading...</Text> : null}
-        {users.isError ? (
+        {<><QueryRefreshNotice query={users} />{users.isPending ? <QueryLoading query={users}>{<Text muted>Loading...</Text>}</QueryLoading> : null}</>}
+        {hasReadError(users) ? (
           <Button title="Could not load staff. Retry" variant="outline" onPress={() => void users.refetch()} />
         ) : null}
         {users.data?.items.map((u) => {

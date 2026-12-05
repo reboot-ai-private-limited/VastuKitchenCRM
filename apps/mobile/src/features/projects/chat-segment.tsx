@@ -699,11 +699,13 @@ export function ChatSegment({
   let empty = null;
   if (feed.isPending) {
     empty = (
+      <QueryLoading query={feed}>
       <View style={{ gap: space[3] }}>
         {[0, 1, 2, 3].map((i) => (
           <Skeleton key={i} height={70} width={i % 2 ? '70%' : '85%'} />
         ))}
       </View>
+      </QueryLoading>
     );
   } else if (feed.isError) {
     empty = (
@@ -777,13 +779,15 @@ export function ChatSegment({
                   Loading older messages...
                 </Text>
               </View>
+            ) : feed.isFetchNextPageError ? (
+              <Button title="Retry loading older messages" variant="outline" onPress={feed.fetchNextPage} />
             ) : !feed.hasNextPage && stream.length > 0 ? (
               <Text variant="caption" muted style={{ textAlign: 'center', padding: space[3] }}>
                 Start of the conversation
               </Text>
             ) : undefined
           }
-          onEndReached={() => feed.hasNextPage && !feed.isFetchingNextPage && feed.fetchNextPage()}
+          onEndReached={() => feed.hasNextPage && !feed.isFetchingNextPage && !feed.isFetchNextPageError && feed.fetchNextPage()}
           onEndReachedThreshold={0.4}
           onScrollToIndexFailed={(info) => {
             listRef.current?.scrollToOffset({ offset: info.averageItemLength * info.index, animated: false });
@@ -1159,3 +1163,4 @@ const styles = StyleSheet.create({
     backgroundColor: colors.primary,
   },
 });
+import { QueryLoading } from '@/components/ui/query-feedback';

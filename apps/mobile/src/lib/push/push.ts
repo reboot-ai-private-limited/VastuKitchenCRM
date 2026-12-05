@@ -67,7 +67,7 @@ export async function askForPermission(userId: string): Promise<void> {
 }
 
 /** Registers this phone if permission is already granted. Never throws; never prompts. */
-export async function registerForPush(userId: string): Promise<void> {
+export async function registerForPush(userId: string, pushToken?: string): Promise<void> {
   try {
     if (!Device.isDevice) return; // simulators and emulators cannot receive remote push
     await ensureChannel();
@@ -80,8 +80,7 @@ export async function registerForPush(userId: string): Promise<void> {
     // first API call can fail the same way; try a few times before giving up until the next launch.
     for (let attempt = 0; attempt < 3; attempt++) {
       try {
-        const { data } = await Notifications.getDevicePushTokenAsync();
-        const token = String(data);
+        const token = pushToken ?? String((await Notifications.getDevicePushTokenAsync()).data);
         const device = await registerDevice({
           platform: ios ? 'ios' : 'android',
           provider: ios ? 'apns' : 'fcm',

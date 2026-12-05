@@ -1,3 +1,4 @@
+import { QueryLoading, QueryRefreshNotice, hasReadError } from '@/components/ui/query-feedback';
 import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { useCallback, useState } from 'react';
 import {
@@ -103,9 +104,9 @@ export function RaiseComplaintScreen() {
         }}
         keyboardShouldPersistTaps="handled"
       >
-        {projectsQ.isPending ? (
+        {<><QueryRefreshNotice query={projectsQ} />{projectsQ.isPending ? <QueryLoading query={projectsQ}>{(
           <Skeleton height={120} />
-        ) : projectsQ.isError ? (
+        )}</QueryLoading> : hasReadError(projectsQ) ? (
           <View style={{ alignItems: 'center', gap: space[3], paddingVertical: space[8] }}>
             <Text muted style={{ textAlign: 'center' }}>
               {projectsQ.error instanceof NetworkError
@@ -208,7 +209,7 @@ export function RaiseComplaintScreen() {
               fullWidth
             />
           </>
-        )}
+        )}</>}
       </ScrollView>
     </KeyboardAvoidingView>
   );

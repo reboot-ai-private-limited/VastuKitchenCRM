@@ -1,3 +1,4 @@
+import { hasReadError, QueryLoading, QueryRefreshNotice } from '@/components/ui/query-feedback';
 import { useEffect, useRef } from 'react';
 import type React from 'react';
 import { FlatList, Linking, Share, StyleSheet, View } from 'react-native';
@@ -78,6 +79,7 @@ export function CustomerDocsScreen() {
   const { projectId: paramProjectId, file: fileParam } = useLocalSearchParams<{ projectId?: string; file?: string }>();
   const insets = useSafeAreaInsets();
   const {
+    query: projectsQuery,
     projects,
     project,
     setProjectId,
@@ -105,6 +107,7 @@ export function CustomerDocsScreen() {
   // failed to load) it stays "pending" for good, so it must not hold the skeleton.
   if (projectsPending || (project && filesQ.isPending)) {
     empty = (
+      <QueryLoading query={projectsPending ? projectsQuery : filesQ}>
       <View style={{ gap: space[3] }}>
         {[0, 1, 2].map((i) => (
           <Card key={i} style={{ gap: space[2] }}>
@@ -113,6 +116,7 @@ export function CustomerDocsScreen() {
           </Card>
         ))}
       </View>
+      </QueryLoading>
     );
   } else if (!project && projectsFailed) {
     empty = (
@@ -125,13 +129,13 @@ export function CustomerDocsScreen() {
         <Button title="Retry" variant="outline" onPress={() => void refetchProjects()} />
       </View>
     );
-  } else if (project && filesQ.isError) {
+  } else if (project && hasReadError(filesQ)) {
     empty = (
       <View style={{ alignItems: 'center', gap: space[3], paddingVertical: space[8] }}>
         <Text muted style={{ textAlign: 'center' }}>
           {filesQ.error instanceof NetworkError
             ? 'Connection lost. Check your internet and try again.'
-            : filesQ.error.message}
+            : filesQ.error?.message}
         </Text>
         <Button title="Retry" variant="outline" onPress={() => void filesQ.refetch()} />
       </View>
@@ -163,6 +167,8 @@ export function CustomerDocsScreen() {
       )}
       ListHeaderComponent={
         <View style={{ gap: space[3], paddingBottom: space[2] }}>
+          <QueryRefreshNotice query={projectsQuery} />
+          <QueryRefreshNotice query={filesQ} />
           <CustomerHeader
             project={project}
             projects={projects}

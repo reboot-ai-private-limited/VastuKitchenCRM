@@ -1,3 +1,4 @@
+import { QueryLoading, QueryRefreshNotice, hasReadError } from '@/components/ui/query-feedback';
 import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { Fragment, useRef, useState } from 'react';
 import { Alert, ScrollView, StyleSheet, View, type ScrollViewInstance } from 'react-native';
@@ -209,12 +210,12 @@ export function TodoDetailScreen() {
   let body;
   if (q.isPending) {
     body = (
-      <View style={{ gap: space[3] }}>
+      <QueryLoading query={q}><View style={{ gap: space[3] }}>
         <Skeleton height={70} width="85%" />
         <Skeleton height={140} />
-      </View>
+      </View></QueryLoading>
     );
-  } else if (q.isError || !todo) {
+  } else if (hasReadError(q) || !todo) {
     const notFound = q.error instanceof ApiError && (q.error.status === 404 || q.error.status === 403);
     body = (
       <View style={{ gap: space[3], alignItems: 'center', paddingVertical: space[8] }}>
@@ -302,15 +303,15 @@ export function TodoDetailScreen() {
             );
           })}
 
-          {comments.isPending ? (
+          {<><QueryRefreshNotice query={comments} />{comments.isPending ? <QueryLoading query={comments}>{(
             <Skeleton height={70} width="85%" />
-          ) : comments.isError ? (
+          )}</QueryLoading> : hasReadError(comments) ? (
             <Button title="Retry comments" variant="outline" size="sm" onPress={() => void comments.refetch()} />
           ) : (comments.data ?? []).length === 0 ? (
             <Text variant="caption" muted style={{ textAlign: 'center', paddingVertical: space[3] }}>
               No comments yet.
             </Text>
-          ) : null}
+          ) : null}</>}
         </Reveal>
       </>
     );
@@ -373,6 +374,8 @@ export function TodoDetailScreen() {
         contentContainerStyle={{ padding: space[4], paddingBottom: space[6], gap: space[3] }}
         keyboardShouldPersistTaps="handled"
       >
+        <QueryRefreshNotice query={q} />
+
         {body}
       </ScrollView>
 

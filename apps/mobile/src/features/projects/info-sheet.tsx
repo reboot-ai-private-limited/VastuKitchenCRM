@@ -1,3 +1,4 @@
+import { QueryLoading, QueryRefreshNotice, hasReadError } from '@/components/ui/query-feedback';
 import type React from 'react';
 import { useState } from 'react';
 import { Alert, Linking, Share, StyleSheet, View } from 'react-native';
@@ -552,13 +553,13 @@ export function InfoSheet({ project, user, visible, onClose, onNeedFinalDelivery
           <Text variant="caption" muted>
             Select team members with access to this project. Tap Designer to assign the lead designer.
           </Text>
-          {staffQ.isPending ? (
+          {<><QueryRefreshNotice query={staffQ} />{staffQ.isPending ? <QueryLoading query={staffQ}>{(
             <View style={{ gap: space[2] }}>
               <Skeleton height={48} />
               <Skeleton height={48} />
               <Skeleton height={48} />
             </View>
-          ) : (
+          )}</QueryLoading> : (
             <View style={styles.group}>
               {staff.map((u, i) => {
                 const isMember = pickedMembers.includes(u.id);
@@ -600,7 +601,7 @@ export function InfoSheet({ project, user, visible, onClose, onNeedFinalDelivery
                 );
               })}
             </View>
-          )}
+          )}</>}
         </View>
       ) : mode === 'invite' && inviteData ? (
         <View style={styles.body}>
@@ -653,13 +654,13 @@ export function InfoSheet({ project, user, visible, onClose, onNeedFinalDelivery
         </View>
       ) : mode === 'journey' ? (
         <View style={styles.body}>
-          {journeyQ.isPending ? (
+          {<><QueryRefreshNotice query={journeyQ} />{journeyQ.isPending ? <QueryLoading query={journeyQ}>{(
             <View style={{ gap: space[3] }}>
               <Skeleton height={44} />
               <Skeleton height={44} />
               <Skeleton height={44} />
             </View>
-          ) : journeyQ.isError ? (
+          )}</QueryLoading> : hasReadError(journeyQ) ? (
             <Text variant="caption" muted>
               Could not load lead journey.
             </Text>
@@ -696,7 +697,7 @@ export function InfoSheet({ project, user, visible, onClose, onNeedFinalDelivery
                 );
               })}
             </View>
-          )}
+          )}</>}
         </View>
       ) : (
         <View style={styles.body}>

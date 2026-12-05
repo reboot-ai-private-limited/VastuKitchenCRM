@@ -1,3 +1,4 @@
+import { QueryLoading, QueryRefreshNotice, hasReadError } from '@/components/ui/query-feedback';
 import type React from 'react';
 import { useState } from 'react';
 import { Alert, FlatList, StyleSheet, View } from 'react-native';
@@ -155,7 +156,7 @@ function ProposalsList() {
   let empty: React.ReactElement | undefined;
   if (q.isPending) {
     empty = (
-      <View>
+      <QueryLoading query={q}><View>
         {[0, 1, 2, 3].map((i) => (
           <View key={i} style={[styles.flatRow, i > 0 && styles.divider]}>
             <Skeleton height={18} width="55%" />
@@ -163,13 +164,13 @@ function ProposalsList() {
             <Skeleton height={20} width={92} />
           </View>
         ))}
-      </View>
+      </View></QueryLoading>
     );
-  } else if (q.isError) {
+  } else if (hasReadError(q)) {
     empty = (
       <View style={styles.errorWrap}>
         <Text muted style={{ textAlign: 'center' }}>
-          {q.error.message}
+          {q.error?.message}
         </Text>
         <Button title="Retry" variant="outline" onPress={() => void q.refetch()} />
       </View>
@@ -259,14 +260,14 @@ function ProposalsList() {
         ItemSeparatorComponent={() => <View style={styles.separator} />}
         ListEmptyComponent={empty}
         ListFooterComponent={
-          q.isFetchingNextPage ? (
+          <><QueryRefreshNotice query={q} />{q.isFetchingNextPage ? (
             <View style={{ padding: space[4] }}>
               <Skeleton height={56} />
             </View>
-          ) : undefined
+          ) : q.isFetchNextPageError ? <Button title="Retry loading more" variant="outline" onPress={() => void q.fetchNextPage()} /> : null}</>
         }
         contentContainerStyle={{ flexGrow: 1, paddingBottom: insets.bottom + space[8] }}
-        onEndReached={() => q.hasNextPage && !q.isFetchingNextPage && void q.fetchNextPage()}
+        onEndReached={() => q.hasNextPage && !q.isFetchingNextPage && !q.isFetchNextPageError && void q.fetchNextPage()}
         onEndReachedThreshold={0.5}
         refreshControl={
           <PullRefresh onRefresh={() => q.refetch()} />
@@ -280,7 +281,7 @@ function ProposalsList() {
         subtitle="Built-in and custom layouts available when creating proposals"
       >
         <View style={{ gap: space[2] }}>
-          {templatesQ.isPending ? <Skeleton height={64} /> : null}
+          {<><QueryRefreshNotice query={templatesQ} />{templatesQ.isPending ? <QueryLoading query={templatesQ}><Skeleton height={64} /></QueryLoading> : null}</>}
           {(templatesQ.data?.items ?? []).map((t) => (
             <View key={t.key} style={styles.tplCard}>
               <View style={{ flex: 1, gap: 2 }}>

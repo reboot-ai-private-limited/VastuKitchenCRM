@@ -9,6 +9,7 @@ import { buildApiRouter } from './routes.js';
 import { registerSubscribers } from './subscribers.js';
 import { errorHandler, notFoundHandler } from '@/shared/http/error-handler.js';
 import { requestIdMiddleware } from '@/shared/http/request-id.middleware.js';
+import { requestTiming } from '@/shared/http/request-timing.middleware.js';
 import { mountSwagger } from '@/shared/http/swagger.util.js';
 
 export interface CreateAppOptions {
@@ -23,6 +24,7 @@ export function createApp(options: CreateAppOptions = {}): Express {
 
   // Request-id FIRST so even a request rejected by helmet/cors is traceable.
   app.use(requestIdMiddleware());
+  app.use(requestTiming);
   app.use(helmet());
   // `credentials: true` lets the browser send the refresh cookie; origins are an explicit allowlist.
   app.use(

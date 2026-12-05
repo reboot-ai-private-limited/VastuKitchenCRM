@@ -1,3 +1,4 @@
+import { QueryLoading, QueryRefreshNotice, hasReadError } from '@/components/ui/query-feedback';
 import { Alert, Modal, ScrollView, StyleSheet, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { useKeyboardAvoid } from '@/hooks/use-keyboard-avoid';
@@ -70,27 +71,27 @@ export function PostThread({ projectId, post, mine, hideAudience = false, closed
               {comments.isPending
                 ? 'Loading replies…'
                 : comments.data
-                  ? `${comments.data.length} ${comments.data.length === 1 ? 'reply' : 'replies'}`
+                  ? `${(comments.data ?? []).length} ${(comments.data ?? []).length === 1 ? 'reply' : 'replies'}`
                   : 'Replies'}
             </Text>
             <View style={styles.dividerLine} />
           </View>
 
-          {comments.isPending ? (
+          {<><QueryRefreshNotice query={comments} />{comments.isPending ? <QueryLoading query={comments}>{(
             <Skeleton height={60} />
-          ) : comments.isError ? (
+          )}</QueryLoading> : hasReadError(comments) ? (
             <Text muted>Could not load the replies.</Text>
-          ) : comments.data.length === 0 ? (
+          ) : (comments.data ?? []).length === 0 ? (
             <Text muted style={{ textAlign: 'center', paddingVertical: space[3] }}>
               No replies yet. Start the discussion below.
             </Text>
           ) : (
-            comments.data.map((c, idx) => (
+            (comments.data ?? []).map((c, idx) => (
               <TimelineEntryRow
                 key={c.id}
                 authorName={c.author.name}
                 connectAbove={idx > 0}
-                connectBelow={idx < comments.data.length - 1}
+                connectBelow={idx < (comments.data ?? []).length - 1}
               >
                 <PressableScale
                   disabled={!c.canDelete}
@@ -129,7 +130,7 @@ export function PostThread({ projectId, post, mine, hideAudience = false, closed
                 </PressableScale>
               </TimelineEntryRow>
             ))
-          )}
+          )}</>}
         </ScrollView>
         {!closed && post ? (
           <View style={[styles.composer, { paddingBottom: (kbOpen ? 0 : insets.bottom) + space[3] }]}>

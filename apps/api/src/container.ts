@@ -63,7 +63,7 @@ export function buildContainers(): AppContainers {
   // Built bottom-up, by tier: a module may only be given contracts of modules below it.
   const settings = buildSettingsContainer();
   const identity = buildIdentityContainer();
-  const notifications = buildNotificationsContainer();
+  const notifications = buildNotificationsContainer(identity.contract);
   const storage = createStorage();
   const leads = buildLeadsContainer({
     identity: identity.contract,

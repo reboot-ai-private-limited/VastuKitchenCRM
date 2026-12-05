@@ -1,3 +1,4 @@
+import { QueryLoading, QueryRefreshNotice, hasReadError } from '@/components/ui/query-feedback';
 import type React from 'react';
 import { useMemo, useState } from 'react';
 import {
@@ -458,20 +459,20 @@ function TeamList() {
   let empty: React.ReactElement | undefined;
   if (q.isPending) {
     empty = (
-      <View style={{ gap: space[3] }}>
+      <QueryLoading query={q}><View style={{ gap: space[3] }}>
         {[0, 1, 2].map((i) => (
           <Card key={i} style={{ gap: space[2] }}>
             <Skeleton height={18} width="55%" />
             <Skeleton width="40%" />
           </Card>
         ))}
-      </View>
+      </View></QueryLoading>
     );
-  } else if (q.isError) {
+  } else if (hasReadError(q)) {
     empty = (
       <View style={{ alignItems: 'center', gap: space[3], paddingVertical: space[8] }}>
         <Text muted style={{ textAlign: 'center' }}>
-          {q.error.message}
+          {q.error?.message}
         </Text>
         <Button title="Retry" variant="outline" onPress={() => void q.refetch()} />
       </View>
@@ -524,8 +525,8 @@ function TeamList() {
         )}
         ListHeaderComponent={header}
         ListEmptyComponent={empty}
-        ListFooterComponent={q.isFetchingNextPage ? <Skeleton height={80} /> : undefined}
-        onEndReached={() => q.hasNextPage && !q.isFetchingNextPage && void q.fetchNextPage()}
+        ListFooterComponent={<><QueryRefreshNotice query={q} />{q.isFetchingNextPage ? <Skeleton height={80} /> : q.isFetchNextPageError ? <Button title="Retry loading more" variant="outline" onPress={() => void q.fetchNextPage()} /> : null}</>}
+        onEndReached={() => q.hasNextPage && !q.isFetchingNextPage && !q.isFetchNextPageError && void q.fetchNextPage()}
         onEndReachedThreshold={0.5}
         keyboardShouldPersistTaps="handled"
         refreshControl={
@@ -689,9 +690,9 @@ function TeamList() {
               <Text variant="label" color={colors.inkDeep}>
                 Designation
               </Text>
-              {activeDesQ.isPending ? (
+              {<><QueryRefreshNotice query={activeDesQ} />{activeDesQ.isPending ? <QueryLoading query={activeDesQ}>{(
                 <Skeleton height={36} width="70%" />
-              ) : (
+              )}</QueryLoading> : (
                 <View style={styles.chipWrap}>
                   {(activeDesQ.data ?? []).map((d) => {
                     const active = empDesignation === d.name;
@@ -712,7 +713,7 @@ function TeamList() {
                     );
                   })}
                 </View>
-              )}
+              )}</>}
             </View>
 
             <View style={{ gap: space[2] }}>
@@ -862,7 +863,7 @@ function TeamList() {
                 disabled={!newDesName.trim()}
               />
             </View>
-            {allDesQ.isPending ? <Skeleton height={64} /> : null}
+            {<><QueryRefreshNotice query={allDesQ} />{allDesQ.isPending ? <QueryLoading query={allDesQ}><Skeleton height={64} /></QueryLoading> : null}</>}
             <View style={styles.desGroup}>
               {(allDesQ.data ?? []).map((d, i) => (
                 <View key={d.id} style={[styles.desRow, i > 0 && styles.desDivider]}>

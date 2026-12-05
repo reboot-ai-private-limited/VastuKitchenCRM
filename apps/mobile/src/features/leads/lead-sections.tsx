@@ -1,3 +1,4 @@
+import { QueryLoading, QueryRefreshNotice, hasReadError } from '@/components/ui/query-feedback';
 import { useCallback, useState, type ReactNode } from 'react';
 import { Linking, StyleSheet, TextInput, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
@@ -86,13 +87,13 @@ export function CallsSection({ leadId, onLog }: { leadId: string; onLog?: () => 
           ))}
         </View>
       ) : null}
-      {q.isPending ? (
+      {<><QueryRefreshNotice query={q} />{q.isPending ? <QueryLoading query={q}>{(
         <Text variant="caption" muted>
           Loading calls...
         </Text>
-      ) : q.isError ? (
+      )}</QueryLoading> : hasReadError(q) ? (
         <Failed what="calls" onRetry={() => void q.refetch()} />
-      ) : q.data.length === 0 ? (
+      ) : (q.data ?? []).length === 0 ? (
         pending.length > 0 ? null : (
           <Text variant="caption" muted>
             No calls logged yet.
@@ -100,7 +101,7 @@ export function CallsSection({ leadId, onLog }: { leadId: string; onLog?: () => 
         )
       ) : (
         <View style={styles.group}>
-          {q.data.map((c, i) => (
+          {(q.data ?? []).map((c, i) => (
             <View key={c.id} style={[styles.item, i > 0 && styles.divider]}>
               <Text variant="label" color={colors.inkDeep}>
                 {c.answered ? `Answered (${formatDuration(c.durationSec)})` : 'Not answered'}
@@ -113,7 +114,7 @@ export function CallsSection({ leadId, onLog }: { leadId: string; onLog?: () => 
             </View>
           ))}
         </View>
-      )}
+      )}</>}
     </View>
   );
 }
@@ -144,13 +145,13 @@ export function ProposalsSection({ leadId, canCreate }: { leadId: string; canCre
           ) : null
         }
       />
-      {q.isPending ? (
+      {<><QueryRefreshNotice query={q} />{q.isPending ? <QueryLoading query={q}>{(
         <Text variant="caption" muted>
           Loading proposals...
         </Text>
-      ) : q.isError ? (
+      )}</QueryLoading> : hasReadError(q) ? (
         <Failed what="proposals" onRetry={() => void q.refetch()} />
-      ) : q.data.items.length === 0 ? (
+      ) : !q.data?.items.length ? (
         <Text variant="caption" muted>
           No proposals yet.
         </Text>
@@ -176,7 +177,7 @@ export function ProposalsSection({ leadId, canCreate }: { leadId: string; canCre
             </PressableScale>
           ))}
         </View>
-      )}
+      )}</>}
     </View>
   );
 }
@@ -346,19 +347,19 @@ export function DesignsSection({ leadId, canComplete }: { leadId: string; canCom
         title="Designs"
         action={canComplete ? <Button title="Upload design" size="sm" onPress={begin} /> : null}
       />
-      {q.isPending ? (
+      {<><QueryRefreshNotice query={q} />{q.isPending ? <QueryLoading query={q}>{(
         <Text variant="caption" muted>
           Loading designs...
         </Text>
-      ) : q.isError ? (
+      )}</QueryLoading> : hasReadError(q) ? (
         <Failed what="designs" onRetry={() => void q.refetch()} />
-      ) : q.data.length === 0 ? (
+      ) : (q.data ?? []).length === 0 ? (
         <Text variant="caption" muted>
           No designs uploaded yet.
         </Text>
       ) : (
         <View style={styles.group}>
-          {q.data.map((d, i) => {
+          {(q.data ?? []).map((d, i) => {
             const images = d.media.filter((m) => m.kind === 'IMAGE');
             const videos = d.media.filter((m) => m.kind === 'VIDEO');
             const files = d.media.filter((m) => m.kind === 'FILE');
@@ -412,7 +413,7 @@ export function DesignsSection({ leadId, canComplete }: { leadId: string; canCom
             );
           })}
         </View>
-      )}
+      )}</>}
 
       {canComplete ? (
         <BottomSheet
@@ -511,19 +512,19 @@ export function TimelineSection({ leadId }: { leadId: string }) {
   return (
     <View style={{ gap: space[2] }}>
       <SectionHead title="Timeline" />
-      {q.isPending ? (
+      {<><QueryRefreshNotice query={q} />{q.isPending ? <QueryLoading query={q}>{(
         <Text variant="caption" muted>
           Loading timeline...
         </Text>
-      ) : q.isError ? (
+      )}</QueryLoading> : hasReadError(q) ? (
         <Failed what="the timeline" onRetry={() => void q.refetch()} />
-      ) : q.data.length === 0 ? (
+      ) : (q.data ?? []).length === 0 ? (
         <Text variant="caption" muted>
           Nothing has happened on this lead yet.
         </Text>
       ) : (
         <View>
-          {q.data.map((a, i) => {
+          {(q.data ?? []).map((a, i) => {
             const { title, detail } = describeActivity(a);
             const actor = a.by?.name ?? 'System';
             const cleanedDetail = detail
@@ -532,7 +533,7 @@ export function TimelineSection({ leadId }: { leadId: string }) {
                   .filter((part) => !a.by?.name || part !== `By ${a.by.name}`)
                   .join(' · ')
               : '';
-            const isLast = i === q.data.length - 1;
+            const isLast = i === (q.data ?? []).length - 1;
             return (
               <View key={a.id} style={styles.timelineRow}>
                 <View style={styles.timelineRail}>
@@ -556,7 +557,7 @@ export function TimelineSection({ leadId }: { leadId: string }) {
             );
           })}
         </View>
-      )}
+      )}</>}
     </View>
   );
 }

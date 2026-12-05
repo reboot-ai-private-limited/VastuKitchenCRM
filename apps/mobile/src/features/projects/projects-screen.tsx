@@ -1,3 +1,4 @@
+import { QueryLoading, QueryRefreshNotice, hasReadError } from '@/components/ui/query-feedback';
 import type React from 'react';
 import { useMemo, useState } from 'react';
 import { Alert, FlatList, ScrollView, StyleSheet, TextInput, View } from 'react-native';
@@ -196,7 +197,7 @@ export function ProjectsScreen() {
   let body: React.ReactElement | undefined;
   if (q.isPending) {
     body = (
-      <View style={{ gap: 11 }}>
+      <QueryLoading query={q}><View style={{ gap: 11 }}>
         {[0, 1, 2].map((i) => (
           <View key={i} style={styles.projectCard}>
             <Skeleton height={18} width="60%" />
@@ -204,13 +205,13 @@ export function ProjectsScreen() {
             <Skeleton height={20} width={100} />
           </View>
         ))}
-      </View>
+      </View></QueryLoading>
     );
-  } else if (q.isError) {
+  } else if (hasReadError(q)) {
     body = (
       <View style={{ alignItems: 'center', gap: space[3], paddingVertical: space[8] }}>
         <Text muted style={{ textAlign: 'center' }}>
-          {q.error.message}
+          {q.error?.message}
         </Text>
         <Button title="Retry" variant="outline" onPress={() => void q.refetch()} />
       </View>
@@ -336,8 +337,8 @@ export function ProjectsScreen() {
           />
         )}
         ListEmptyComponent={body}
-        ListFooterComponent={q.isFetchingNextPage ? <Skeleton height={80} /> : undefined}
-        onEndReached={() => q.hasNextPage && !q.isFetchingNextPage && void q.fetchNextPage()}
+        ListFooterComponent={<><QueryRefreshNotice query={q} />{q.isFetchingNextPage ? <Skeleton height={80} /> : q.isFetchNextPageError ? <Button title="Retry loading more" variant="outline" onPress={() => void q.fetchNextPage()} /> : null}</>}
+        onEndReached={() => q.hasNextPage && !q.isFetchingNextPage && !q.isFetchNextPageError && void q.fetchNextPage()}
         onEndReachedThreshold={0.5}
         keyboardShouldPersistTaps="handled"
         refreshControl={
@@ -413,9 +414,9 @@ export function ProjectsScreen() {
               <Text variant="label" color={colors.inkDeep}>
                 Designer
               </Text>
-              {designersQ.isPending ? (
+              {<><QueryRefreshNotice query={designersQ} />{designersQ.isPending ? <QueryLoading query={designersQ}>{(
                 <Skeleton height={36} width="70%" />
-              ) : designers.length === 0 ? (
+              )}</QueryLoading> : designers.length === 0 ? (
                 <Text variant="caption" muted>
                   No designers found.
                 </Text>
@@ -452,7 +453,7 @@ export function ProjectsScreen() {
                     );
                   })}
                 </View>
-              )}
+              )}</>}
             </View>
           ) : null}
         </View>
@@ -508,9 +509,9 @@ export function ProjectsScreen() {
                   placeholder="Search customer by name or phone"
                 />
                 <View style={styles.pickerList}>
-                  {customersQ.isPending ? (
+                  {<><QueryRefreshNotice query={customersQ} />{customersQ.isPending ? <QueryLoading query={customersQ}>{(
                     <Skeleton height={44} />
-                  ) : customers.length === 0 ? (
+                  )}</QueryLoading> : customers.length === 0 ? (
                     <Text variant="caption" muted style={{ padding: space[3] }}>
                       No matching customers
                     </Text>
@@ -534,7 +535,7 @@ export function ProjectsScreen() {
                         </PressableScale>
                       ))}
                     </ScrollView>
-                  )}
+                  )}</>}
                 </View>
               </View>
             )}

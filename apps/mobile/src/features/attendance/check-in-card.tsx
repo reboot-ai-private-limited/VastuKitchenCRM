@@ -1,3 +1,4 @@
+import { QueryLoading, hasReadError } from '@/components/ui/query-feedback';
 import { Linking, StyleSheet, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { useRouter, type Href } from 'expo-router';
@@ -29,14 +30,14 @@ export function CheckInCard({ showHistoryLink = true }: { showHistoryLink?: bool
 
   if (q.isPending) {
     return (
-      <Card style={{ gap: space[2] }}>
+      <QueryLoading query={q}><Card style={{ gap: space[2] }}>
         <Skeleton height={18} width="45%" />
         <Skeleton height={44} />
-      </Card>
+      </Card></QueryLoading>
     );
   }
 
-  if (q.isError && q.error instanceof ApiError && q.error.status === 404) {
+  if (hasReadError(q) && q.error instanceof ApiError && q.error.status === 404) {
     return null;
   }
 

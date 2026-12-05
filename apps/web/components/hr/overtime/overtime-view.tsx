@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useState } from 'react';
 import { ErrorState } from '@/components/common/error-state';
 import { PageBody, PageHeader } from '@/components/common/page-header';
@@ -67,8 +68,11 @@ export function OvertimeView() {
           empty="No overtime this month."
         />
       )}
+      <p className="text-muted-foreground text-xs">
+        Paid hours reach the payroll draft by themselves. To change one person&apos;s hours, open the
+        month in <Link className="text-primary underline" href="/hr/payroll">Payroll</Link>.
+      </p>
       <Panel>
-        <ListRow title="Overtime approval" sub="Confirm recorded hours and applicable rate in the payroll draft." href="/hr/payroll" />
         <ListRow title="Overtime policies" sub="Define eligibility and approval rules." href="/hr/masters?section=overtime" />
       </Panel>
     </PageBody>

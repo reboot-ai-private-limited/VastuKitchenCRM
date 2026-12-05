@@ -2,6 +2,7 @@
 
 import {
   ArrowLeft,
+  ArrowRight,
   CheckCircle2,
   Download,
   Lock,
@@ -22,7 +23,6 @@ import { ConfirmButton } from '@/components/common/confirm-button';
 import { ErrorState } from '@/components/common/error-state';
 import { PageBody, PageHeader } from '@/components/common/page-header';
 import { StatCard } from '@/components/common/stat-card';
-import { ListRow, Panel as HrPanel } from '../ui/primitives';
 import { Stepper } from '@/components/common/stepper';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -49,13 +49,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
-} from '@/components/ui/sheet';
 import { Skeleton } from '@/components/ui/skeleton';
 import {
   Table,
@@ -129,7 +122,6 @@ function RunList({ canEdit }: { canEdit: boolean }) {
   const taken = new Set((q.data ?? []).filter((r) => r.kind === 'REGULAR').map((r) => r.month));
   // The month being worked on: the newest draft, else the newest run.
   const focus = (q.data ?? []).find((r) => r.status === 'DRAFT') ?? (q.data ?? [])[0];
-  const stepHref = (step: string) => (focus ? `/hr/payroll?run=${focus.id}&step=${step}` : undefined);
 
   return (
     <PageBody>
@@ -172,6 +164,15 @@ function RunList({ canEdit }: { canEdit: boolean }) {
           <StatCard label="Employees" value={focus.totals.people} />
           <StatCard label={focus.status === 'DRAFT' ? 'Draft payroll' : 'Latest payroll'} value={monthLabel(focus.month)} href={`/hr/payroll?run=${focus.id}`} />
           <StatCard label="Exceptions" value={focus.totals.warnings} />
+        </div>
+      )}
+      {focus?.status === 'DRAFT' && (
+        <div>
+          <Button asChild>
+            <Link href={`/hr/payroll?run=${focus.id}`}>
+              Continue {monthLabel(focus.month)} payroll <ArrowRight />
+            </Link>
+          </Button>
         </div>
       )}
       {q.isPending ? (
@@ -229,14 +230,6 @@ function RunList({ canEdit }: { canEdit: boolean }) {
             </TableBody>
           </Table>
         </div>
-      )}
-      {focus && (
-        <HrPanel>
-          <ListRow title="Prepare payroll" sub="Check attendance, leave and overtime." href={stepHref('prepare')} />
-          <ListRow title="Monthly adjustments" sub="Add approved variable earnings or deductions." href={stepHref('adjust')} />
-          <ListRow title="Salary register & review" sub="Inspect employee-level breakup before approval." href={stepHref('review')} />
-          <ListRow title="Approval & payment" sub="Finalize payroll, record payment and publish payslips." href={stepHref('pay')} />
-        </HrPanel>
       )}
       <section className="space-y-2">
         <h2 className="text-sm font-semibold">Loans and advances being recovered</h2>
@@ -696,16 +689,18 @@ function PayslipSheet({
     );
   }
   return (
-    <Sheet open onOpenChange={(o) => !o && onClose()}>
-      <SheetContent className="w-full overflow-y-auto sm:max-w-3xl">
-        <SheetHeader>
-          <SheetTitle>{p.name}</SheetTitle>
-          <SheetDescription>
-            {monthLabel(p.month)} · {p.factorExplain}
-            {p.ctcAnnual ? ` · CTC ₹${p.ctcAnnual.toLocaleString('en-IN')} a year` : ''}
-          </SheetDescription>
-        </SheetHeader>
-        <div className="space-y-4 px-4 pb-6">
+    <>
+      <Dialog open onOpenChange={(o) => !o && onClose()}>
+        <DialogContent className="max-h-[92dvh] overflow-y-auto sm:max-w-5xl">
+          <DialogHeader>
+            <DialogTitle>{p.name}</DialogTitle>
+            <DialogDescription>
+              {monthLabel(p.month)} · {p.factorExplain}
+              {p.ctcAnnual ? ` · CTC ₹${p.ctcAnnual.toLocaleString('en-IN')} a year` : ''}
+            </DialogDescription>
+          </DialogHeader>
+          <div className="grid gap-6 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
+            <div className="min-w-0 space-y-4">
           {p.warnings.length > 0 && (
             <ul className="bg-warning-soft text-warning space-y-1 rounded-md p-3 text-xs">
               {p.warnings.map((w) => (
@@ -713,7 +708,9 @@ function PayslipSheet({
               ))}
             </ul>
           )}
-          <PayslipDocument p={p} className="border-0 p-0 sm:p-0" />
+              <PayslipDocument p={p} preview className="p-4 sm:p-5" />
+            </div>
+            <div className="min-w-0 space-y-4">
           <OvertimeSection
             key={`${p.id}-${p.overtime?.hr?.at ?? 'none'}`}
             run={run}
@@ -809,14 +806,18 @@ function PayslipSheet({
               </Button>
             </form>
           )}
-          <Button variant="outline" asChild>
-            <Link href={`/hr/payslips/${p.id}`} target="_blank">
-              <Printer /> Printable payslip
-            </Link>
-          </Button>
-        </div>
-      </SheetContent>
-    </Sheet>
+              <Button variant="outline" onClick={() => window.print()}>
+                <Printer /> Print payslip
+              </Button>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
+      {/* What the printer gets: the payslip alone, outside the dialog. */}
+      <div className="hidden print:block">
+        <PayslipDocument p={p} />
+      </div>
+    </>
   );
 }
 

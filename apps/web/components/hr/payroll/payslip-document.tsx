@@ -9,7 +9,16 @@ const monthName = (month: string) =>
 const d = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(1));
 
 /** A payslip as it is handed over: A4, earnings beside deductions, net in words-free big type. */
-export function PayslipDocument({ p, className }: { p: PayslipDto; className?: string }) {
+/** `preview`: shown on screen inside another view; the print rules then ignore it (a separate copy is printed). */
+export function PayslipDocument({
+  p,
+  className,
+  preview,
+}: {
+  p: PayslipDto;
+  className?: string;
+  preview?: boolean;
+}) {
   const earnings = [
     ...p.lines
       .filter((l) => l.kind === 'EARNING')
@@ -32,7 +41,8 @@ export function PayslipDocument({ p, className }: { p: PayslipDto; className?: s
   return (
     <article
       className={cn(
-        'payslip-sheet bg-card text-card-foreground mx-auto max-w-[794px] rounded-xl border p-6 text-sm sm:p-8',
+        preview ? 'payslip-preview' : 'payslip-sheet',
+        'bg-card text-card-foreground mx-auto max-w-[794px] rounded-xl border p-6 text-sm sm:p-8',
         className,
       )}
     >

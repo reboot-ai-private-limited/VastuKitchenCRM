@@ -24,7 +24,7 @@ export function BreakdownTable({
           {w.message}
         </p>
       ))}
-      <table className="w-full">
+      <table className="data-table w-full">
         <thead>
           <tr className="text-muted-foreground text-xs">
             <th className="py-1 text-left font-medium">Part</th>

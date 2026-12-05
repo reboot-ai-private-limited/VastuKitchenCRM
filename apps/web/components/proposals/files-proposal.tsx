@@ -518,7 +518,7 @@ function QuotationCard({ p, draft }: { p: ProposalDto; draft: boolean }) {
         </>
       ) : (
         <>
-          <table className="w-full text-sm">
+          <table className="data-table w-full text-sm">
             <thead className="text-muted-foreground text-left text-xs">
               <tr>
                 <th className="py-1 font-normal">Item</th>

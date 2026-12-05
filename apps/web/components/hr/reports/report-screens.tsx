@@ -234,7 +234,7 @@ function SalaryRegister() {
       {byDept.length > 0 && (
         <Panel>
           <h2 className="border-b px-4 py-3 text-sm font-semibold">Department cost · {monthLabel(month)}</h2>
-          <table className="w-full text-[0.8125rem]">
+          <table className="data-table w-full text-[0.8125rem]">
             <thead className="bg-[#f3f6f4] text-xs">
               <tr>
                 <th className="text-muted-foreground px-4 py-2 text-left font-medium">Department</th>

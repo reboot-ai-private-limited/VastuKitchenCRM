@@ -196,7 +196,7 @@ export function PeopleBlock({
     <>
       {/* Tablet and up: a table */}
       <div className="hidden overflow-x-auto md:block">
-        <table className="w-full text-left">
+        <table className="data-table w-full text-left">
           <thead className="bg-muted text-muted-foreground text-xs">
             <tr>
               <SortHeader label="Employee" k="name" sort={sort} onSort={onSort} />

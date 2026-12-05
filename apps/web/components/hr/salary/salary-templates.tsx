@@ -191,7 +191,7 @@ function ComponentList({
 }) {
   return (
     <div className="mt-3 overflow-x-auto">
-      <table className="w-full text-sm">
+      <table className="data-table w-full text-sm">
         <thead>
           <tr className="text-muted-foreground border-b text-left text-xs">
             <th className="py-1.5 pr-2 font-medium">Name</th>
@@ -462,7 +462,7 @@ function ReapplyDialog({
         {preview.isPending && <Skeleton className="h-32 w-full" />}
         {preview.isError && <p className="text-danger text-sm">{message(preview.error)}</p>}
         {result && (
-          <table className="w-full text-sm">
+          <table className="data-table w-full text-sm">
             <thead>
               <tr className="text-muted-foreground border-b text-left text-xs">
                 <th className="py-1.5 font-medium">Person</th>

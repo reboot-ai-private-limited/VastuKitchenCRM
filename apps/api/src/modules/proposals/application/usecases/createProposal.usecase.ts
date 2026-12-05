@@ -1,4 +1,4 @@
-import { type CreateProposalBodyDto } from '@vastu/contracts';
+import { type CreateProposalBodyDto, type ProposalKind } from '@vastu/contracts';
 import {
   assertNotInPast,
   buildItems,
@@ -12,8 +12,9 @@ import type { PublicTokenPort } from '../../domain/publicToken.port.js';
 import type { ProposalSettingsPort } from '../../domain/settings.port.js';
 import type { TemplateResolver } from '../services/templateResolver.js';
 
-export function formatNumber(year: number, seq: number): string {
-  return `VK-${year}-${String(seq).padStart(4, '0')}`;
+/** `VK-BR-2026-0001` for a brochure, `VK-PR-2026-0001` for a proposal. */
+export function formatNumber(year: number, seq: number, kind: ProposalKind): string {
+  return `VK-${kind === 'FILES' ? 'PR' : 'BR'}-${year}-${String(seq).padStart(4, '0')}`;
 }
 
 export class CreateProposalUseCase {
@@ -42,7 +43,11 @@ export class CreateProposalUseCase {
     const { subtotal, taxAmount, total } = computeTotals(items, discount, gstPercent);
 
     return this.proposals.create({
-      number: formatNumber(now.getFullYear(), await this.numbers.next(now.getFullYear())),
+      number: formatNumber(
+        now.getFullYear(),
+        await this.numbers.next(now.getFullYear(), input.kind),
+        input.kind,
+      ),
       kind: input.kind,
       leadId: lead.id,
       status: 'DRAFT',

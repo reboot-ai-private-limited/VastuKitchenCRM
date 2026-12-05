@@ -94,7 +94,7 @@ async function main() {
   if (notImage.status === 403) ok('a PDF sent to a photo ticket is rejected');
   else bad('photo ticket accepted a non-image', `HTTP ${notImage.status}`);
   const empty = await upload(storage.signImageUpload(photoFolder), 'empty.png', Buffer.alloc(0), 'image/png');
-  if (empty.status === 403) ok('an empty file is rejected');
+  if (empty.status === 400 || empty.status === 403) ok('an empty file is rejected');
   else bad('empty file accepted', `HTTP ${empty.status}`);
 
   console.warn('\nDocument upload (any file type)');

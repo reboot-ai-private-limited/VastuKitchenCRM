@@ -1,7 +1,7 @@
 import { AppState, Platform } from 'react-native';
 import NetInfo from '@react-native-community/netinfo';
 import { focusManager, onlineManager, QueryClient } from '@tanstack/react-query';
-import { ApiError, RequestTimeoutError } from '@/lib/api/client';
+import { shouldRetryRead } from './retry';
 
 if (Platform.OS !== 'web') {
   focusManager.setEventListener((handleFocus) => {
@@ -27,9 +27,8 @@ export const queryClient = new QueryClient({
       // Kept long enough for the saved copy (see persist.ts) to still have the data at next launch.
       gcTime: 24 * 60 * 60_000,
       refetchOnReconnect: true,
-      // A deadline already used the full wait budget. Leave the next attempt to the user.
-      retry: (count, err) =>
-        count < 1 && !(err instanceof RequestTimeoutError) && !(err instanceof ApiError && err.status < 500),
+      // One more try, also after a timeout: see retry.ts.
+      retry: shouldRetryRead,
       retryDelay: 1_000,
     },
   },

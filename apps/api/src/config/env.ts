@@ -63,6 +63,7 @@ const schema = z.object({
    */
   WA_AGENT_API_KEY: blankAsUnset(z.string().min(1).optional()),
   WA_AGENT_PHONE_NUMBER_ID: blankAsUnset(z.string().min(1).optional()),
+  WHATSAPP_META_ACCESS_TOKEN: blankAsUnset(z.string().min(1).optional()),
   /** The login-code (AUTHENTICATION) template: its id from the portal, or its name (+ language). */
   WA_AGENT_OTP_TEMPLATE_ID: blankAsUnset(z.string().min(1).optional()),
   WA_AGENT_OTP_TEMPLATE: blankAsUnset(z.string().min(1).optional()),

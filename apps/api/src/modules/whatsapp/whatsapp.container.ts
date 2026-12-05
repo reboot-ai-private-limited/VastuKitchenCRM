@@ -1,6 +1,7 @@
 import { env } from '@/config/env.js';
 import type { LeadsPublicContract } from '@/modules/leads/leads.public.js';
 import type { EventBus } from '@/shared/events/appEvents.js';
+import { logger } from '@/shared/logging/logger.js';
 import { WaAgentClient } from '@/shared/whatsapp/waAgentClient.js';
 import { WhatsappEventBus } from './application/services/whatsappEvents.js';
 import { StreamTicketStore } from './application/services/streamTickets.js';
@@ -119,6 +120,31 @@ export function buildWhatsappContainer({ leads, events }: WhatsappDeps) {
   const media = new GetWhatsappMediaUseCase(repo, access, messenger);
 
   const contract: WhatsappContract = {
+    ...(env.WHATSAPP_META_ACCESS_TOKEN && businessNumber
+      ? {
+          showTyping: async (phoneNumberId: string, wamid: string) => {
+            if (phoneNumberId !== businessNumber || !/^\d+$/.test(phoneNumberId)) return;
+            const response = await fetch(`https://graph.facebook.com/v25.0/${phoneNumberId}/messages`, {
+              method: 'POST',
+              headers: {
+                Authorization: `Bearer ${env.WHATSAPP_META_ACCESS_TOKEN}`,
+                'Content-Type': 'application/json',
+              },
+              body: JSON.stringify({
+                messaging_product: 'whatsapp',
+                status: 'read',
+                message_id: wamid,
+                typing_indicator: { type: 'text' },
+              }),
+              redirect: 'error',
+              signal: AbortSignal.timeout(3000),
+            });
+            if (!response.ok) {
+              logger.warn({ status: response.status }, 'Meta rejected WhatsApp typing indicator');
+            }
+          },
+        }
+      : {}),
     listAccessibleConversationIds: async (actor) => {
       if (actor.role === 'ADMIN') return 'ALL';
       const allowedCustomerAddresses = await access.allowedAddressesFor(actor);

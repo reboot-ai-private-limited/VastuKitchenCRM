@@ -21,6 +21,7 @@ export interface WhatsappPublicActor {
 
 /** Public contract for the WhatsApp inbox module. */
 export interface WhatsappContract {
+  showTyping?(businessPhoneNumberId: string, wamid: string): Promise<void>;
   listAccessibleConversationIds(actor: WhatsappPublicActor): Promise<string[] | 'ALL'>;
   listConversations(
     actor: WhatsappPublicActor,

@@ -107,6 +107,8 @@ export interface RagDocumentDeletedEvent {
 export interface WhatsappInboundTextReceivedEvent {
   conversationId: string;
   messageId: string;
+  wamid?: string;
+  businessPhoneNumberId?: string;
   customerPhone: string | null;
   text: string;
 }

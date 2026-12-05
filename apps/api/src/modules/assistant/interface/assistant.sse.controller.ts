@@ -1,7 +1,9 @@
 import type { RequestHandler } from 'express';
 import type { AssistantSseEventDto } from '@vastu/contracts';
 import { AppError } from '@/shared/errors/AppError.js';
+import { logger } from '@/shared/logging/logger.js';
 import type { RunAssistantTurnUseCase } from '../application/orchestrator.usecase.js';
+import { getAssistantTurnErrorMessage } from '../application/turnError.js';
 import { actorOf } from './assistant.controller.js';
 
 export function makeStreamAssistantMessageController(
@@ -39,16 +41,20 @@ export function makeStreamAssistantMessageController(
         err instanceof AppError
           ? err
           : AppError.internal('INTERNAL', undefined, err);
+      const message = getAssistantTurnErrorMessage(err);
+      if (appErr.statusCode >= 500) {
+        logger.warn({ err, conversationId: req.params['id'] }, 'In-app assistant request failed');
+      }
 
       if (!headersFlushed) {
         res.status(appErr.statusCode).json({
           success: false,
-          error: { code: appErr.code, message: appErr.message },
+          error: { code: appErr.code, message },
         });
         return;
       }
 
-      writeSse({ type: 'error', code: appErr.code, message: appErr.message });
+      writeSse({ type: 'error', code: appErr.code, message });
       if (!res.writableEnded) res.end();
     }
   };

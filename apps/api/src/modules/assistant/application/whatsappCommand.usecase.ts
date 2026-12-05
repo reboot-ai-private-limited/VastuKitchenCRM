@@ -2,7 +2,8 @@ import { createHash } from 'node:crypto';
 import type { AssistantPendingApprovalDto } from '@vastu/contracts';
 import type { IdentityPublicContract } from '@/modules/identity/identity.public.js';
 import type { WhatsappContract } from '@/modules/whatsapp/whatsapp.public.js';
-import { AppError } from '@/shared/errors/AppError.js';
+import type { WhatsappInboundTextReceivedEvent } from '@/shared/events/appEvents.js';
+import { logger } from '@/shared/logging/logger.js';
 import type { AiActor, AiConversation } from '../domain/assistant.entities.js';
 import type { AssistantRepositoryPort } from '../domain/assistant.repository.port.js';
 import type {
@@ -10,6 +11,7 @@ import type {
   RejectPendingApprovalUseCase,
 } from './approvals.usecases.js';
 import type { RunAssistantTurnUseCase } from './orchestrator.usecase.js';
+import { getAssistantTurnErrorMessage } from './turnError.js';
 
 const WHATSAPP_THREAD_TITLE = 'WhatsApp Agent';
 export const MAX_WHATSAPP_CHARS = 3900;
@@ -108,12 +110,7 @@ export class HandleWhatsappAdminPromptUseCase {
     return this.deps.repo.createConversation({ userId, title: WHATSAPP_THREAD_TITLE });
   }
 
-  async execute(event: {
-    conversationId: string;
-    messageId: string;
-    customerPhone: string | null;
-    text: string;
-  }): Promise<{ handled: boolean }> {
+  async execute(event: WhatsappInboundTextReceivedEvent): Promise<{ handled: boolean }> {
     const trimmed = event.text.trim();
     if (!event.customerPhone || !trimmed) {
       return { handled: false };
@@ -125,7 +122,24 @@ export class HandleWhatsappAdminPromptUseCase {
     }
 
     const actor: AiActor = { id: admin.id, role: 'ADMIN', isLead: admin.isLead };
-    const thread = await this.getOrCreateAdminWhatsappThread(admin.id);
+    try {
+      return await this.handleAdminPrompt(actor, event, trimmed);
+    } catch (err) {
+      logger.warn({ err, messageId: event.messageId }, 'WhatsApp assistant request failed');
+      await this.deps.whatsapp.sendReply(actor, event.conversationId, {
+        text: getAssistantTurnErrorMessage(err),
+        clientRequestId: clientReqId(event.messageId),
+      });
+      return { handled: true };
+    }
+  }
+
+  private async handleAdminPrompt(
+    actor: AiActor,
+    event: WhatsappInboundTextReceivedEvent,
+    trimmed: string,
+  ): Promise<{ handled: boolean }> {
+    const thread = await this.getOrCreateAdminWhatsappThread(actor.id);
     const upper = trimmed.toUpperCase();
 
     if (upper === 'NEW CHAT') {
@@ -133,7 +147,7 @@ export class HandleWhatsappAdminPromptUseCase {
         title: `${WHATSAPP_THREAD_TITLE} (${new Date().toISOString().slice(0, 10)})`,
         whatsappApprovalBinding: null,
       });
-      await this.deps.repo.createConversation({ userId: admin.id, title: WHATSAPP_THREAD_TITLE });
+      await this.deps.repo.createConversation({ userId: actor.id, title: WHATSAPP_THREAD_TITLE });
       await this.deps.whatsapp.sendReply(actor, event.conversationId, {
         text: 'Started a new chat. How can I help?',
         clientRequestId: clientReqId(event.messageId),
@@ -235,7 +249,7 @@ export class HandleWhatsappAdminPromptUseCase {
               }
             }
           } catch (err) {
-            const msg = err instanceof AppError ? err.message : 'Execution failed.';
+            const msg = getAssistantTurnErrorMessage(err);
             lines.push(`⚠ ${pa.previewSummary} — ${msg}`);
           }
         }
@@ -283,17 +297,34 @@ export class HandleWhatsappAdminPromptUseCase {
       await this.deps.repo.updateConversation(thread.id, { whatsappApprovalBinding: null });
     }
 
-    const out = await this.deps.runTurn.execute({
-      actor,
-      conversationId: thread.id,
-      content: trimmed,
-      channel: 'whatsapp',
-    });
+    const { wamid, businessPhoneNumberId } = event;
+    let typingTimer: ReturnType<typeof setInterval> | undefined;
+    if (wamid && businessPhoneNumberId && this.deps.whatsapp.showTyping) {
+      const showTyping = () => {
+        void this.deps.whatsapp.showTyping?.(businessPhoneNumberId, wamid).catch(() => {
+          logger.warn('Could not send WhatsApp typing indicator');
+        });
+      };
+      showTyping();
+      typingTimer = setInterval(showTyping, 25_000);
+    }
+
+    const out = await this.deps.runTurn
+      .execute({
+        actor,
+        conversationId: thread.id,
+        content: trimmed,
+        channel: 'whatsapp',
+      })
+      .finally(() => clearInterval(typingTimer));
 
     const bodyLines: string[] = [out.response.answer];
 
     if (out.response.actionsTaken.length > 0) {
-      bodyLines.push('', ...out.response.actionsTaken.map((a) => `✓ ${a.summary}`));
+      const actions = [...out.response.actionsTaken].sort(
+        (a, b) => Number(a.riskTier === 'READ') - Number(b.riskTier === 'READ'),
+      );
+      bodyLines.push('', ...actions.map((a) => `✓ ${a.summary}`));
     }
 
     if (out.response.partialFailures.length > 0) {

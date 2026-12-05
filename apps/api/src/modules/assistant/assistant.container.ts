@@ -39,7 +39,6 @@ import { DailyTokenBudgetGuard } from './application/services/budgetGuard.js';
 import { ToolRegistry } from './application/services/toolRegistry.js';
 import { registerAdminTools } from './application/tools/admin.tools.js';
 import { registerComplaintsTools } from './application/tools/complaints.tools.js';
-import { registerFormTools } from './application/tools/forms.tools.js';
 import { registerHrAndStocksTools } from './application/tools/hr-stocks.tools.js';
 import { registerLeadsAndCustomersTools } from './application/tools/leads-customers.tools.js';
 import { registerProjectsAndOpsTools } from './application/tools/projects-ops.tools.js';
@@ -199,12 +198,6 @@ export function buildAssistantContainer(deps: AssistantContainerDeps) {
     identity: deps.identity,
     access: deps.access,
     settings: deps.settings,
-  });
-  registerFormTools(registry, {
-    leads: deps.leads,
-    customers: deps.customers,
-    projects: deps.projects,
-    identity: deps.identity,
   });
 
   const isPilotAdminOnly = () => true;

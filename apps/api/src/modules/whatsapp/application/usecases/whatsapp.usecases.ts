@@ -133,6 +133,8 @@ export class HandleWhatsappWebhookUseCase {
           this.appEvents?.emit('whatsapp.inboundTextReceived', {
             conversationId: conversation.id,
             messageId: inserted.message.id,
+            ...(inserted.message.wamid ? { wamid: inserted.message.wamid } : {}),
+            businessPhoneNumberId,
             customerPhone: addr.customerPhone,
             text: messageText,
           });

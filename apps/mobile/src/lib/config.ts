@@ -1,3 +1,3 @@
-const configuredApiUrl = process.env.EXPO_PUBLIC_API_URL?.trim();
-if (!configuredApiUrl) throw new Error('EXPO_PUBLIC_API_URL must be set when building or starting the app.');
-export const API_URL = configuredApiUrl.replace(/\/+$/, '');
+import { normalizeApiUrl } from './api-url';
+
+export const API_URL = normalizeApiUrl(process.env.EXPO_PUBLIC_API_URL, __DEV__);

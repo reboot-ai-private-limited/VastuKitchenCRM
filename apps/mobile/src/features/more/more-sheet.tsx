@@ -1,3 +1,4 @@
+import Constants from 'expo-constants';
 import { StyleSheet, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { useRouter, type Href } from 'expo-router';
@@ -9,6 +10,8 @@ import { PressableScale } from '@/components/ui/pressable-scale';
 import { Text } from '@/components/ui/text';
 import { moreGroupsForUser, ROLE_LABEL } from '@/constants/roles';
 import { colors, font, radius, space } from '@/constants/theme';
+import { apiHostOf } from '@/lib/api-url';
+import { API_URL } from '@/lib/config';
 import { useConfirmSignOut } from '@/lib/auth/sign-out';
 import { useSession } from '@/lib/auth/session';
 import { formatPhone } from '@/lib/format';
@@ -78,6 +81,11 @@ export function MoreMenuContent({ onNavigate }: { onNavigate?: () => void }) {
           onPress={() => confirmSignOut(onNavigate)}
         />
       </View>
+
+      {/* Which server this build talks to: makes a wrongly configured build obvious. */}
+      <Text variant="caption" color={colors.inkMuted} style={styles.buildInfo}>
+        v{Constants.expoConfig?.version ?? '0'} · {apiHostOf(API_URL)}
+      </Text>
     </View>
   );
 }
@@ -130,5 +138,9 @@ const styles = StyleSheet.create({
   },
   signOutGroup: {
     marginTop: space[1],
+  },
+  buildInfo: {
+    textAlign: 'center',
+    marginTop: space[2],
   },
 });

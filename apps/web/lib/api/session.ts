@@ -1,3 +1,4 @@
+import { API_BASE, API_CREDENTIALS } from './base';
 /**
  * The browser-side session: the short-lived ACCESS token lives in memory only (never localStorage,
  * so a script injected into the page cannot steal a long-lived credential). The long-lived REFRESH
@@ -11,7 +12,7 @@
  *   - never retry a refresh that failed on the network (the server may already have rotated).
  */
 
-const REFRESH_URL = '/api/identity/auth/refresh';
+const REFRESH_URL = `${API_BASE}/api/identity/auth/refresh`;
 const LOCK_NAME = 'vastu-refresh';
 const CHANNEL_NAME = 'vastu-session';
 /** Refresh this long before the token expires, so a request never goes out with a dead token. */
@@ -91,7 +92,7 @@ async function callRefresh(): Promise<string | null> {
     res = await fetch(REFRESH_URL, {
       method: 'POST',
       headers: { 'X-Client': 'web' },
-      credentials: 'same-origin',
+      credentials: API_CREDENTIALS,
     });
   } catch {
     // Offline, or the request died in flight. The server may or may not have rotated the cookie,

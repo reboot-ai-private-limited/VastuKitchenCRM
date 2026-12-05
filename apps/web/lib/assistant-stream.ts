@@ -8,6 +8,7 @@ import {
 } from '@vastu/contracts';
 import { ApiError } from './api/client';
 import { clearSession, getAccessToken, hasFreshToken, refreshAccessToken } from './api/session';
+import { API_BASE, API_CREDENTIALS } from './api/base';
 
 export interface LiveTurnState {
   statusText: string;
@@ -174,14 +175,14 @@ export async function streamAssistantMessage(opts: {
   if (!token) throw new ApiError(401, 'UNAUTHENTICATED', 'Please sign in to continue.');
 
   const doPost = (bearer: string) =>
-    fetch(`/api/assistant/conversations/${encodeURIComponent(opts.conversationId)}/messages`, {
+    fetch(`${API_BASE}/api/assistant/conversations/${encodeURIComponent(opts.conversationId)}/messages`, {
       method: 'POST',
       headers: {
         'X-Client': 'web',
         'Content-Type': 'application/json',
         Authorization: `Bearer ${bearer}`,
       },
-      credentials: 'same-origin',
+      credentials: API_CREDENTIALS,
       body: JSON.stringify({ content: opts.content }),
       ...(opts.signal ? { signal: opts.signal } : {}),
     });

@@ -29,6 +29,8 @@ export function createApp(options: CreateAppOptions = {}): Express {
     cors({
       origin: env.CORS_ORIGINS,
       credentials: true,
+      // Browsers cache the preflight, so a cross-origin web app pays for it once a day, not per call.
+      maxAge: 86_400,
       allowedHeaders: [
         'Content-Type',
         'Authorization',

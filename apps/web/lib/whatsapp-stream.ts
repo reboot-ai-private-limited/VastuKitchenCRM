@@ -5,6 +5,7 @@ import { WHATSAPP_STREAM_EVENT_TYPES, type WhatsappStreamEventDto } from '@vastu
 import { useEffect, useState } from 'react';
 import { api } from './api/client';
 import { queryKeysForStreamEvent } from './api/whatsapp';
+import { API_BASE } from './api/base';
 
 /** 1s, 2s, 4s ... capped at 30s. */
 export function streamBackoffMs(attempt: number): number {
@@ -59,7 +60,7 @@ export function useWhatsappStream(enabled = true): { connected: boolean } {
           method: 'POST',
         });
         if (stopped) return;
-        const es = new EventSource(`/api/whatsapp/stream?ticket=${encodeURIComponent(ticket)}`);
+        const es = new EventSource(`${API_BASE}/api/whatsapp/stream?ticket=${encodeURIComponent(ticket)}`);
         source = es;
         es.onopen = () => {
           attempt = 0;

@@ -1,4 +1,5 @@
 import { clearSession, getAccessToken, hasFreshToken, refreshAccessToken } from './session';
+import { API_BASE, API_CREDENTIALS } from './base';
 
 /** What the API said went wrong, in a shape forms can use. */
 export class ApiError extends Error {
@@ -60,10 +61,10 @@ async function send(path: string, opts: RequestOptions, token: string | null): P
   const headers: Record<string, string> = { 'X-Client': 'web' };
   if (opts.body !== undefined) headers['Content-Type'] = 'application/json';
   if (token) headers['Authorization'] = `Bearer ${token}`;
-  return fetch(`/api${withQuery(path, opts.query)}`, {
+  return fetch(`${API_BASE}/api${withQuery(path, opts.query)}`, {
     method: opts.method ?? 'GET',
     headers,
-    credentials: 'same-origin',
+    credentials: API_CREDENTIALS,
     ...(opts.body !== undefined ? { body: JSON.stringify(opts.body) } : {}),
     ...(opts.signal ? { signal: opts.signal } : {}),
   });

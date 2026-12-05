@@ -1,55 +1,105 @@
-import { createHash } from 'node:crypto';
+import { createHmac } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
-import { CloudinaryStorage, UnconfiguredStorage, signParams } from './cloudinaryStorage.adapter.js';
 import { isInFolder, projectFilesFolder, projectFolder } from './folders.js';
+import { S3Storage, sigV4PresignGet } from './s3Storage.adapter.js';
+import { UnconfiguredStorage } from './unconfiguredStorage.js';
 
-const storage = new CloudinaryStorage({
-  cloudName: 'demo',
-  apiKey: 'key123',
-  apiSecret: 'shh',
+const config = {
+  bucket: 'vastu-dev-files',
+  region: 'ap-south-1',
+  accessKeyId: 'AKIAEXAMPLE',
+  secretAccessKey: 'shh-secret',
   rootFolder: 'vastu-dev',
-});
-const NOW = new Date('2026-11-11T10:00:00Z');
+  maxImageBytes: 10 * 1024 * 1024,
+  maxFileBytes: 60 * 1024 * 1024,
+};
+const storage = new S3Storage(config);
+const NOW = new Date('2026-11-11T10:20:30Z');
 
-describe('Cloudinary signing', () => {
-  it('signs the parameters sorted by name, with the secret appended, as SHA-1', () => {
-    const expected = createHash('sha1').update('folder=f&timestamp=1&zzz=9secret').digest('hex');
-    // Given in a different order: the signature must not depend on it.
-    expect(signParams({ zzz: '9', timestamp: '1', folder: 'f' }, 'secret')).toBe(expected);
-  });
-
-  it('builds a ticket whose signature covers the folder and timestamp, but not the api key', () => {
+describe('S3 upload tickets', () => {
+  it('fixes the key inside the folder and returns it as publicId', () => {
     const t = storage.signImageUpload('vastu-dev/projects/p1', NOW);
-    const ts = String(Math.floor(NOW.getTime() / 1000));
-    expect(t.url).toBe('https://api.cloudinary.com/v1_1/demo/image/upload');
-    expect(t.fields['folder']).toBe('vastu-dev/projects/p1');
-    expect(t.fields['timestamp']).toBe(ts);
-    expect(t.fields['api_key']).toBe('key123');
-    expect(t.fields['signature']).toBe(
-      signParams(
-        {
-          allowed_formats: 'jpg,jpeg,png,webp,heic,heif',
-          folder: 'vastu-dev/projects/p1',
-          timestamp: ts,
-        },
-        'shh',
-      ),
-    );
-    // The secret itself must never reach the client.
-    expect(JSON.stringify(t)).not.toContain('shh');
-    expect(t.expiresAt).toBe('2026-11-11T10:55:00.000Z');
+    expect(t.url).toBe('https://vastu-dev-files.s3.ap-south-1.amazonaws.com/');
+    expect(t.fields['key']).toBe(t.publicId);
+    expect(isInFolder(t.publicId as string, 'vastu-dev/projects/p1')).toBe(true);
+    expect(t.expiresAt).toBe('2026-11-11T11:15:30.000Z');
   });
 
-  it('builds display URLs with automatic format and quality', () => {
+  it('signs a policy that caps size and type, and never leaks the secret', () => {
+    const t = storage.signImageUpload('vastu-dev/projects/p1', NOW);
+    const policy = JSON.parse(Buffer.from(t.fields['policy'] as string, 'base64').toString());
+    expect(policy.conditions).toContainEqual(['content-length-range', 1, config.maxImageBytes]);
+    expect(policy.conditions).toContainEqual(['starts-with', '$Content-Type', 'image/']);
+    expect(policy.conditions).toContainEqual({ key: t.publicId });
+    // Independent re-computation of the SigV4 policy signature.
+    const k = (d: string, key: Buffer | string) => createHmac('sha256', key).update(d).digest();
+    const signingKey = k('aws4_request', k('s3', k('ap-south-1', k('20261111', 'AWS4shh-secret'))));
+    expect(t.fields['x-amz-signature']).toBe(
+      createHmac('sha256', signingKey).update(t.fields['policy'] as string).digest('hex'),
+    );
+    expect(JSON.stringify(t)).not.toContain('shh-secret');
+  });
+
+  it('allows any type for documents, with the larger size cap', () => {
+    const t = storage.signFileUpload('vastu-dev/projects/p1/files', NOW);
+    const policy = JSON.parse(Buffer.from(t.fields['policy'] as string, 'base64').toString());
+    expect(policy.conditions).toContainEqual(['starts-with', '$Content-Type', '']);
+    expect(policy.conditions).toContainEqual(['content-length-range', 1, config.maxFileBytes]);
+  });
+
+  it('gives every upload its own key', () => {
+    const a = storage.signFileUpload('f', NOW).publicId;
+    const b = storage.signFileUpload('f', NOW).publicId;
+    expect(a).not.toBe(b);
+  });
+});
+
+describe('S3 display URLs', () => {
+  it("reproduces AWS's published presigned-GET example exactly", () => {
+    // https://docs.aws.amazon.com/AmazonS3/latest/API/sigv4-query-string-auth.html
+    const url = sigV4PresignGet({
+      host: 'examplebucket.s3.amazonaws.com',
+      region: 'us-east-1',
+      accessKeyId: 'AKIAIOSFODNN7EXAMPLE',
+      secretAccessKey: 'wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY',
+      key: 'test.txt',
+      date: new Date('2013-05-24T00:00:00Z'),
+      expiresSeconds: 86400,
+    });
+    expect(new URL(url).searchParams.get('X-Amz-Signature')).toBe(
+      'aeeed9bbccd4d02ee5c0109b86d86835f995330da4c265957d157751f604d404',
+    );
+  });
+
+  it('escapes keys and the download header the way SigV4 requires', () => {
+    const url = new URL(
+      storage.presignGet("vastu-dev/p/it's (a) file!.pdf", NOW, 'attachment; filename="d.pdf"'),
+    );
+    expect(url.pathname).toBe('/vastu-dev/p/it%27s%20%28a%29%20file%21.pdf');
+    expect(url.searchParams.get('response-content-disposition')).toBe('attachment; filename="d.pdf"');
+  });
+
+  it('keeps the same URL within the hour so clients can cache it, and lasts 6+ hours', () => {
+    const a = storage.presignGet('k/1', new Date('2026-11-11T10:00:01Z'));
+    const b = storage.presignGet('k/1', new Date('2026-11-11T10:59:59Z'));
+    expect(a).toBe(b);
+    expect(new URL(a).searchParams.get('X-Amz-Expires')).toBe(String(7 * 3600));
+  });
+
+  it('serves photos as thumbnails of themselves, and documents without a preview', () => {
     const u = storage.imageUrls('vastu-dev/projects/p1/abc');
-    expect(u.url).toBe(
-      'https://res.cloudinary.com/demo/image/upload/f_auto,q_auto/vastu-dev/projects/p1/abc',
-    );
-    expect(u.thumbUrl).toContain('c_limit,w_480');
+    expect(u.thumbUrl).toBe(u.url);
+    const pdf = storage.fileUrls('vastu-dev/projects/p1/files/abc', 'FILE', { format: 'pdf' });
+    expect(pdf.thumbUrl).toBeNull();
+    expect(pdf.previewUrl).toBeNull();
+    expect(decodeURIComponent(pdf.downloadUrl)).toContain('attachment; filename="download.pdf"');
   });
+});
 
+describe('unconfigured storage', () => {
   it('refuses to sign when storage is not configured, with a clear message', () => {
     expect(() => new UnconfiguredStorage('vastu').signImageUpload()).toThrowError(/not set up/);
+    expect(() => new UnconfiguredStorage('vastu').signFileUpload()).toThrowError(/not set up/);
   });
 });
 
@@ -66,40 +116,12 @@ describe('folder rules', () => {
   });
 });
 
-describe('document uploads', () => {
-  it('signs a ticket for ANY file type (auto resource type), with no format list', () => {
-    const t = storage.signFileUpload('vastu-dev/projects/p1/files', NOW);
-    const ts = String(Math.floor(NOW.getTime() / 1000));
-    expect(t.url).toBe('https://api.cloudinary.com/v1_1/demo/auto/upload');
-    expect(t.fields['allowed_formats']).toBeUndefined();
-    expect(t.fields['signature']).toBe(
-      signParams({ folder: 'vastu-dev/projects/p1/files', timestamp: ts }, 'shh'),
-    );
-    expect(JSON.stringify(t)).not.toContain('shh');
-  });
-
-  it('builds view / preview / download URLs, with a preview for images only', () => {
-    const img = storage.fileUrls('vastu-dev/projects/p1/a1', 'IMAGE');
-    expect(img.url).toContain('/image/upload/f_auto,q_auto/');
-    expect(img.thumbUrl).toContain('w_480');
-    expect(img.downloadUrl).toContain('/image/upload/fl_attachment/');
-    const pdf = storage.fileUrls('vastu-dev/projects/p1/files/plan.pdf', 'FILE');
-    expect(pdf.url).toBe(
-      'https://res.cloudinary.com/demo/raw/upload/vastu-dev/projects/p1/files/plan.pdf',
-    );
-    expect(pdf.thumbUrl).toBeNull();
-    expect(pdf.downloadUrl).toContain('/raw/upload/fl_attachment/');
-  });
-
+describe('document folders', () => {
   it('keeps the photo folder and the documents folder apart', () => {
     const photos = projectFolder('vastu-dev', 'p1');
     const files = projectFilesFolder('vastu-dev', 'p1');
     expect(isInFolder(`${files}/doc.pdf`, files)).toBe(true);
     expect(isInFolder(`${files}/doc.pdf`, photos)).toBe(false); // a document id is not a photo id
     expect(isInFolder(`${photos}/a1`, files)).toBe(false); //     and a photo id is not a document id
-  });
-
-  it('refuses to sign file uploads when storage is not configured', () => {
-    expect(() => new UnconfiguredStorage('vastu').signFileUpload()).toThrowError(/not set up/);
   });
 });

@@ -1,6 +1,6 @@
 # ADR-0003: Cloudinary for MVP file storage
 
-**Status:** Accepted
+**Status:** Superseded by ADR-0014 (AWS S3)
 
 ## Context
 Project feed needs many photos; fastest path is a managed service with image transforms.

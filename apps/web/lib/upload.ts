@@ -1,7 +1,6 @@
 import type { ImageInputDto, UploadTicketDto } from '@vastu/contracts';
 import { MAX_IMAGES_PER_COMMENT, MAX_IMAGES_PER_POST, MAX_MEDIA_PER_VISIT } from '@vastu/contracts';
 import { api } from './api/client';
-import { getAccessToken, hasFreshToken, refreshAccessToken } from './api/session';
 
 function positiveEnv(raw: string | undefined, fallback: number): number {
   const n = Number(raw);
@@ -17,12 +16,33 @@ export const VISIT_MAX_MEDIA = Math.floor(
 );
 export { MAX_IMAGES_PER_COMMENT, MAX_IMAGES_PER_POST };
 
-/** Uploads go through our API (which streams them to storage), never straight from the browser. */
-export async function openRelay(xhr: XMLHttpRequest, ticketUrl: string): Promise<void> {
-  const token = hasFreshToken() ? getAccessToken() : await refreshAccessToken(getAccessToken());
-  xhr.open('POST', `/api/uploads/relay?target=${encodeURIComponent(ticketUrl)}`);
-  if (token) xhr.setRequestHeader('Authorization', `Bearer ${token}`);
-  xhr.setRequestHeader('X-Client', 'web');
+/**
+ * S3 answers a successful upload with an empty 204, so what the old provider reported in its JSON
+ * (`public_id`, size, type) is rebuilt here: the id comes from the ticket, the rest from the file.
+ */
+export function ticketResponse(
+  ticket: UploadTicketDto,
+  file: Pick<File, 'type' | 'size'>,
+): { public_id: string; bytes: number; resource_type: 'image' | 'video' | 'raw' } {
+  if (!ticket.publicId) throw new Error('The upload ticket has no file id.');
+  return {
+    public_id: ticket.publicId,
+    bytes: file.size,
+    resource_type: file.type.startsWith('image/')
+      ? 'image'
+      : file.type.startsWith('video/')
+        ? 'video'
+        : 'raw',
+  };
+}
+
+/** The form S3 expects: the ticket's fields, then the file's own type (the policy checks it), then the file. */
+export function ticketForm(ticket: UploadTicketDto, file: File): FormData {
+  const form = new FormData();
+  for (const [k, v] of Object.entries(ticket.fields)) form.append(k, v);
+  form.append('Content-Type', file.type || 'application/octet-stream');
+  form.append(ticket.fileField, file);
+  return form;
 }
 
 /** Why a file can't be attached, or null if it can. Checked before any upload starts. */
@@ -33,7 +53,7 @@ export function imageProblem(file: Pick<File, 'type' | 'size' | 'name'>): string
 }
 
 /**
- * Sends one file to the storage provider using a signed ticket, relayed by our API.
+ * Sends one file straight to S3 using a presigned ticket.
  * `fields` go first, exactly as given, then the file. XMLHttpRequest because `fetch` has no upload progress.
  */
 export function uploadToTicket(
@@ -43,9 +63,7 @@ export function uploadToTicket(
   signal?: AbortSignal,
 ): Promise<ImageInputDto> {
   return new Promise((resolve, reject) => {
-    const form = new FormData();
-    for (const [k, v] of Object.entries(ticket.fields)) form.append(k, v);
-    form.append(ticket.fileField, file);
+    const form = ticketForm(ticket, file);
     const xhr = new XMLHttpRequest();
     xhr.upload.onprogress = (e) => e.lengthComputable && onProgress(e.loaded / e.total);
     xhr.onerror = () => reject(new Error('Upload failed. Check your connection and retry.'));
@@ -65,7 +83,7 @@ export function uploadToTicket(
         return reject(new Error(reason));
       }
       try {
-        const r = JSON.parse(xhr.responseText) as {
+        const r = ticketResponse(ticket, file) as {
           public_id: string;
           width?: number;
           height?: number;
@@ -82,7 +100,8 @@ export function uploadToTicket(
       }
     };
     signal?.addEventListener('abort', () => xhr.abort());
-    openRelay(xhr, ticket.url).then(() => xhr.send(form), reject);
+    xhr.open('POST', ticket.url);
+    xhr.send(form);
   });
 }
 

@@ -51,11 +51,12 @@ const login = async (phone: string, password: string): Promise<string> =>
 async function sendToStorage(ticket: any, name: string, bytes: Buffer, type: string) {
   const form = new FormData();
   for (const [k, v] of Object.entries<string>(ticket.fields)) form.append(k, v);
+  form.append('Content-Type', type);
   form.append(ticket.fileField, new Blob([new Uint8Array(bytes)], { type }), name);
   const res = await fetch(ticket.url, { method: 'POST', body: form });
-  const body: any = await res.json();
-  if (!res.ok || !body.public_id) throw new Error(`storage upload failed: ${JSON.stringify(body)}`);
-  return body;
+  // S3 answers 204 with no body; the ticket already says what the file is called.
+  if (!res.ok || !ticket.publicId) throw new Error(`storage upload failed: HTTP ${res.status} ${await res.text()}`);
+  return { public_id: ticket.publicId as string, resource_type: 'raw' };
 }
 
 const manifest: Array<{ file: string; tags: string[] }> = existsSync(join(ASSETS, 'manifest.json'))

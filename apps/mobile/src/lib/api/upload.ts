@@ -53,6 +53,8 @@ export function postToTicket(
   return new Promise((resolve, reject) => {
     const form = new FormData();
     for (const [k, v] of Object.entries(ticket.fields)) form.append(k, v);
+    // S3's policy checks the file's type, so it is sent as its own field ahead of the file.
+    form.append('Content-Type', img.type || 'application/octet-stream');
     form.append(ticket.fileField, { uri: img.uri, name: img.name, type: img.type } as unknown as Blob);
     const xhr = new XMLHttpRequest();
     xhr.timeout = 120_000;
@@ -70,11 +72,13 @@ export function postToTicket(
         }
         return reject(new Error(reason));
       }
-      try {
-        resolve(JSON.parse(xhr.responseText) as TicketResponse);
-      } catch {
-        reject(new Error('The photo could not be uploaded. Try again.'));
-      }
+      // S3 answers 204 with no body: the id comes from the ticket, the rest from the picked file.
+      if (!ticket.publicId) return reject(new Error('The photo could not be uploaded. Try again.'));
+      resolve({
+        public_id: ticket.publicId,
+        ...(img.size ? { bytes: img.size } : {}),
+        resource_type: img.type.startsWith('image/') ? 'image' : img.type.startsWith('video/') ? 'video' : 'raw',
+      });
     };
     xhr.open(ticket.method, ticket.url);
     xhr.send(form);

@@ -3,7 +3,7 @@ import { z } from 'zod';
 /**
  * Photos and files never pass through the API: the app asks for a signed ticket, uploads straight
  * to the storage provider, then sends the returned `publicId` with the post. The ticket shape is
- * provider-neutral (a URL + form fields), so moving from Cloudinary to S3 changes no client code.
+ * provider-neutral (a URL + form fields), so the storage provider can change without touching the screens.
  */
 export const uploadTicketSchema = z.object({
   /** POST the file here as multipart/form-data. */
@@ -13,6 +13,8 @@ export const uploadTicketSchema = z.object({
   fileField: z.string(),
   /** Extra form fields to send before the file, exactly as given. */
   fields: z.record(z.string()),
+  /** The id the file will have once uploaded (S3 answers an upload with an empty body). */
+  publicId: z.string().optional(),
   /** The ticket stops working after this moment. */
   expiresAt: z.string(),
 });

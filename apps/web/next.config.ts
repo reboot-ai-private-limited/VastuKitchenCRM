@@ -42,7 +42,7 @@ const nextConfig: NextConfig = {
   async headers() {
     return [{ source: '/:path*', headers: securityHeaders }];
   },
-  images: { remotePatterns: [{ protocol: 'https', hostname: 'res.cloudinary.com' }] },
+  images: { remotePatterns: [{ protocol: 'https', hostname: '**.s3.**.amazonaws.com' }] },
   turbopack: { root: path.resolve(import.meta.dirname, '../..') },
   // The shared contracts are written for Node's ESM rules (`import './http.js'` means http.ts).
   // Turbopack cannot map that yet, so this app builds with webpack (`next dev/build --webpack`).

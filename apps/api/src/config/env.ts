@@ -43,14 +43,15 @@ const schema = z.object({
   COOKIE_DOMAIN: z.string().min(1).optional(),
 
   /**
-   * Photo/file storage (Cloudinary). Optional at boot: every other route works without it, and
-   * only signing an upload fails (with a clear 503). Put the real values in `.env`, never in git.
+   * Photo/file storage (AWS S3, private bucket). Optional at boot: every other route works without
+   * it, and only signing an upload fails (with a clear 503). Put the real values in `.env`, never in git.
    */
-  CLOUDINARY_CLOUD_NAME: blankAsUnset(z.string().min(1).optional()),
-  CLOUDINARY_API_KEY: blankAsUnset(z.string().min(1).optional()),
-  CLOUDINARY_API_SECRET: blankAsUnset(z.string().min(1).optional()),
-  /** Every asset lives under this folder; use a different one per environment (e.g. Vaastu-dev). */
-  CLOUDINARY_FOLDER: z.string().min(1).default('Vaastu'),
+  S3_BUCKET: blankAsUnset(z.string().min(1).optional()),
+  S3_REGION: blankAsUnset(z.string().min(1).optional()),
+  AWS_ACCESS_KEY_ID: blankAsUnset(z.string().min(1).optional()),
+  AWS_SECRET_ACCESS_KEY: blankAsUnset(z.string().min(1).optional()),
+  /** Every object lives under this folder; use a different one per environment (e.g. Vaastu-dev). */
+  STORAGE_ROOT_FOLDER: z.string().min(1).default('Vaastu'),
   /** Upload size and count limits (MB / count). */
   UPLOAD_MAX_IMAGE_MB: z.coerce.number().positive().default(10),
   UPLOAD_MAX_VIDEO_MB: z.coerce.number().positive().default(60),

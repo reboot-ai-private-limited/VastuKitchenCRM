@@ -347,7 +347,7 @@ async function main() {
   await call('POST', `/projects/${A.id}/folders`, tok['Dev'], { name: 'Drawings' });
   const file = (folderId: string | undefined, name: string, visibility: string) =>
     call('POST', `/projects/${A.id}/files`, tok['Dev'], {
-      publicId: `${env.CLOUDINARY_FOLDER}/projects/${A.id}/files/${name}.pdf`,
+      publicId: `${env.STORAGE_ROOT_FOLDER}/projects/${A.id}/files/${name}.pdf`,
       format: 'pdf',
       originalName: `${name}.pdf`,
       bytes: 2_400_000,
@@ -364,7 +364,7 @@ async function main() {
     'Handover day — your kitchen is complete. Thank you for choosing Vaastu Kitchen!',
     {
       kind: 'FINAL_DELIVERY',
-      images: [{ publicId: `${env.CLOUDINARY_FOLDER}/projects/${C.id}/demo-delivery` }],
+      images: [{ publicId: `${env.STORAGE_ROOT_FOLDER}/projects/${C.id}/demo-delivery` }],
     },
   );
   await call('POST', `/projects/${C.id}/close`, admin);
@@ -374,7 +374,7 @@ async function main() {
   const hinge = await call('POST', '/complaints', sen, {
     projectId: C.id,
     description: 'Soft-close hinge on the corner cabinet is loose and the door sags.',
-    images: [{ publicId: `${env.CLOUDINARY_FOLDER}/projects/${C.id}/demo-hinge` }],
+    images: [{ publicId: `${env.STORAGE_ROOT_FOLDER}/projects/${C.id}/demo-hinge` }],
   });
   await call('POST', `/complaints/${hinge.id}/assign`, admin, { assigneeId: id['Bikash'] });
   const light = await call('POST', '/complaints', tok['Rita'], {
@@ -384,7 +384,7 @@ async function main() {
   await call('POST', `/complaints/${light.id}/assign`, admin, { assigneeId: id['Tarun'] });
   await call('POST', `/complaints/${light.id}/resolve`, tok['Tarun'], {
     note: 'Loose neutral at the junction box — tightened and tested on all speeds.',
-    images: [{ publicId: `${env.CLOUDINARY_FOLDER}/projects/${C.id}/demo-fixed` }],
+    images: [{ publicId: `${env.STORAGE_ROOT_FOLDER}/projects/${C.id}/demo-fixed` }],
   });
 
   // ── people: attendance and salary ────────────────────────────────────────

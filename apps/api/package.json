@@ -28,6 +28,7 @@
   },
   "dependencies": {
     "@asteasolutions/zod-to-openapi": "^7.3.4",
+    "@aws-sdk/client-s3": "^3.1184.0",
     "@react-pdf/renderer": "^4.9.2",
     "@vastu/contracts": "workspace:*",
     "bcryptjs": "^3.0.3",

@@ -7,16 +7,16 @@ Targets: **API on our VPS**, **web on Vercel**, **mobile as a direct APK**. The 
 ```
 Android APK ─┐
              ├─► HTTPS ─► Nginx (VPS) ─► api :4000 (PM2 or Docker) ─► MongoDB Atlas
-Next.js web ─┘ (Vercel)                         └─► Cloudinary
+Next.js web ─┘ (Vercel)                         └─► AWS S3 (private bucket)
 ```
 
 - Nginx reverse proxy + Let's Encrypt SSL on a domain/subdomain (e.g. `api.<domain>`). HTTPS is required for the APK and Vercel web.
-- MongoDB Atlas (allow the VPS IP). Cloudinary via env keys.
+- MongoDB Atlas (allow the VPS IP). AWS S3 via env keys (`S3_BUCKET`, `S3_REGION`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`).
 
 ## Common rules (both modes)
 
 - One build artifact: `pnpm --filter @vastu/api build` → `apps/api/dist`.
-- Config only via env vars (`.env`, never committed; `.env.example` is). Includes `PORT`, `MONGO_URI`, `JWT_*`, `CLOUDINARY_*`, `CORS_ORIGINS`, reminder thresholds.
+- Config only via env vars (`.env`, never committed; `.env.example` is). Includes `PORT`, `MONGO_URI`, `JWT_*`, `S3_*`, `AWS_*`, `STORAGE_ROOT_FOLDER`, `CORS_ORIGINS`, reminder thresholds.
 - First-time setup on a new database: `node dist/scripts/seed.js` (or `pnpm --filter @vastu/api seed` in dev) adds the default designations and creates the first Admin, prompting for the password (never read from `.env`).
 - Health endpoint `GET /api/health` for checks.
 - **Run exactly one instance that runs cron** (see below).

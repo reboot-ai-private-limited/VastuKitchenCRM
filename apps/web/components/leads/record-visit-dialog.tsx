@@ -23,7 +23,8 @@ import {
   MAX_IMAGE_MB,
   MAX_VIDEO_BYTES,
   MAX_VIDEO_MB,
-  openRelay,
+  ticketForm,
+  ticketResponse,
   VISIT_MAX_MEDIA,
 } from '@/lib/upload';
 
@@ -43,9 +44,7 @@ function uploadMediaToTicket(
   onProgress: (fraction: number) => void,
 ): Promise<VisitMediaInputDto> {
   return new Promise((resolve, reject) => {
-    const form = new FormData();
-    for (const [k, v] of Object.entries(ticket.fields)) form.append(k, v);
-    form.append(ticket.fileField, file);
+    const form = ticketForm(ticket, file);
     const xhr = new XMLHttpRequest();
     xhr.upload.onprogress = (e) => e.lengthComputable && onProgress(e.loaded / e.total);
     xhr.onerror = () => reject(new Error('Upload failed. Check your connection and retry.'));
@@ -65,7 +64,7 @@ function uploadMediaToTicket(
         return reject(new Error(reason));
       }
       try {
-        const r = JSON.parse(xhr.responseText) as {
+        const r = ticketResponse(ticket, file) as {
           public_id: string;
           resource_type?: string;
           width?: number;
@@ -87,7 +86,8 @@ function uploadMediaToTicket(
         reject(new Error('Could not read upload response.'));
       }
     };
-    openRelay(xhr, ticket.url).then(() => xhr.send(form), reject);
+    xhr.open('POST', ticket.url);
+    xhr.send(form);
   });
 }
 

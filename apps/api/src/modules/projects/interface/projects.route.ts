@@ -149,7 +149,7 @@ doc(
     200: okResponse('Upload ticket', uploadTicketSchema),
     503: errorResponse('Storage not configured'),
   },
-  'POST each file to `url` as multipart/form-data with the `fields` first and the file in `fileField`. Then send the returned `public_id` as `images[].publicId` when you create a post.',
+  'POST each file to `url` as multipart/form-data with the `fields` first and the file in `fileField`. Then send the ticket\'s `publicId` as `images[].publicId` when you create a post.',
 );
 doc(
   'get',

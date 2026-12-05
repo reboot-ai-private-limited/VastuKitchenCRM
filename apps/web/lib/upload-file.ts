@@ -1,5 +1,5 @@
 import type { UploadTicketDto } from '@vastu/contracts';
-import { openRelay } from './upload';
+import { ticketForm, ticketResponse } from './upload';
 
 /** What storage answered for a document (`auto/upload`): the id and size we register with the API. */
 export interface UploadedFile {
@@ -10,7 +10,7 @@ export interface UploadedFile {
 }
 
 /**
- * Sends one document to storage with a signed ticket, relayed by our API. `fields` first,
+ * Sends one document to storage with a presigned ticket. `fields` first,
  * then the file. Like lib/upload.ts but for documents: no width/height, and `bytes` falls back to the
  * file's own size because raw uploads may omit it.
  */
@@ -20,9 +20,7 @@ export function uploadFileToTicket(
   onProgress: (fraction: number) => void,
 ): Promise<UploadedFile> {
   return new Promise((resolve, reject) => {
-    const form = new FormData();
-    for (const [k, v] of Object.entries(ticket.fields)) form.append(k, v);
-    form.append(ticket.fileField, file);
+    const form = ticketForm(ticket, file);
     const xhr = new XMLHttpRequest();
     xhr.upload.onprogress = (e) => e.lengthComputable && onProgress(e.loaded / e.total);
     xhr.onerror = () => reject(new Error('Upload failed. Check your connection and retry.'));
@@ -43,7 +41,7 @@ export function uploadFileToTicket(
         return reject(new Error(reason));
       }
       try {
-        const r = JSON.parse(xhr.responseText) as {
+        const r = ticketResponse(ticket, file) as {
           public_id: string;
           bytes?: number;
           resource_type?: string;
@@ -59,6 +57,7 @@ export function uploadFileToTicket(
         reject(new Error('The file couldn’t be uploaded. Try again.'));
       }
     };
-    openRelay(xhr, ticket.url).then(() => xhr.send(form), reject);
+    xhr.open('POST', ticket.url);
+    xhr.send(form);
   });
 }

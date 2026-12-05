@@ -85,19 +85,9 @@ export class RegisterFileUseCase {
         { path: ['format'], message: `.${input.format} files are not accepted` },
       ]);
     }
-    // A raw stored document's id ends in its extension; make sure the claimed type is the real one.
-    // PDFs and photos are stored as `image` assets whose ids have no extension, so a client that
-    // says `resourceType: 'image'` is not held to that rule (its format is still on the allow list).
+    // Storage keys carry no extension (S3 objects are named `<folder>/<uuid>`); the format is the
+    // allow-listed one the client reports. `resourceType` is a Cloudinary leftover kept on old rows.
     const resourceType = input.resourceType ?? 'raw';
-    if (
-      resourceType === 'raw' &&
-      !isImageFormat(input.format) &&
-      !input.publicId.toLowerCase().endsWith(`.${input.format}`)
-    ) {
-      throw AppError.badRequest('The file type does not match the upload.', [
-        { path: ['format'], message: 'Does not match the uploaded file' },
-      ]);
-    }
     const maxMb = await this.settings.maxFileMb();
     if (input.bytes > maxMb * MB) {
       throw AppError.badRequest(`Files can be at most ${maxMb} MB.`, [

@@ -89,7 +89,7 @@ export const SETTINGS: SettingRegistry = {
     group: 'Documents',
     label: 'Largest document that can be uploaded (MB)',
     description:
-      "Files above this size are refused. Cloudinary's free plan allows about 10 MB; raise it only if your storage plan does.",
+      "Files above this size are refused. Photos are capped separately (UPLOAD_MAX_IMAGE_MB); raise this only if your storage can hold bigger files.",
     type: 'number',
     default: 10,
     min: 1,

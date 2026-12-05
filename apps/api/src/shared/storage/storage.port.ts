@@ -20,7 +20,7 @@ export interface FileUrlExtra {
 /**
  * Where photos live. Provider-neutral on purpose: the API never touches file bytes — it hands out
  * a signed ticket, the client uploads straight to the provider, then reports the `publicId`.
- * Swapping Cloudinary for S3 means one new adapter behind this port.
+ * Backed by S3 (see s3Storage.adapter.ts); another provider means one new adapter behind this port.
  */
 export interface StoragePort {
   /** A ticket for uploading images into `folder` (every asset must live under a folder we choose). */

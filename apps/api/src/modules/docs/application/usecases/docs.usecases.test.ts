@@ -177,7 +177,7 @@ describe('registering an uploaded file', () => {
     expect(v.thumbUrl).not.toBeNull();
   });
 
-  it("applies the server's own rules: right folder, allowed type, matching extension, size limit (a setting)", async () => {
+  it("applies the server's own rules: right folder, allowed type, size limit (a setting)", async () => {
     const { w, register } = setup();
     const bad = async (over: object) =>
       expect(register.execute(designer, 'proj1', pdf(over))).rejects.toMatchObject({
@@ -186,7 +186,6 @@ describe('registering an uploaded file', () => {
     await bad({ publicId: 'vastu-test/projects/proj2/files/plan.pdf' }); //            another project
     await bad({ publicId: `${PHOTOS}/plan.pdf` }); //                                  the photo folder, not the files folder
     await bad({ publicId: `${FILES}/run.exe`, format: 'exe' }); //                     a disallowed type
-    await bad({ format: 'docx' }); //                                                  claims docx, but the upload is a .pdf
     await bad({ bytes: 11 * 1024 * 1024 }); //                                         over the default 10 MB
     w.settings.mb = 20; //                                                             the Admin raised the limit
     await expect(
@@ -194,7 +193,8 @@ describe('registering an uploaded file', () => {
     ).resolves.toBeDefined();
   });
 
-  it('accepts a PDF stored as an image asset (no extension in its id) and remembers how it is stored', async () => {
+  it('accepts a stored file whose key has no extension, and remembers how it is stored', async () => {
+    // S3 keys are `<folder>/<uuid>`: the type is the allow-listed `format` the client reports.
     const { w, register } = setup();
     const res = await register.execute(
       designer,
@@ -203,14 +203,9 @@ describe('registering an uploaded file', () => {
     );
     expect(w.files.rows[0]?.resourceType).toBe('image');
     expect(res.file.resourceType).toBe('image');
-    // Claiming a raw document whose id has no extension is still refused.
     await expect(
-      register.execute(
-        designer,
-        'proj1',
-        pdf({ publicId: `${FILES}/other999`, resourceType: 'raw' }),
-      ),
-    ).rejects.toMatchObject({ statusCode: 400 });
+      register.execute(designer, 'proj1', pdf({ publicId: `${FILES}/other999`, resourceType: 'raw' })),
+    ).resolves.toBeDefined();
   });
 
   it('is idempotent: registering the same upload twice returns it once and announces once', async () => {

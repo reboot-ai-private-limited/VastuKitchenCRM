@@ -3,6 +3,7 @@ import type { PaginatedDto, UserDto } from '@vastu/contracts';
 import { AppError } from '@/shared/errors/AppError.js';
 import { asyncHandler } from '@/shared/http/asyncHandler.js';
 import { sendSuccess } from '@/shared/http/response.util.js';
+import type { DeleteAccountUseCase } from '../application/usecases/deleteAccount.usecase.js';
 import type { CreateUserUseCase } from '../application/usecases/createUser.usecase.js';
 import type { GetUserUseCase } from '../application/usecases/getUser.usecase.js';
 import type { ListUsersUseCase } from '../application/usecases/listUsers.usecase.js';
@@ -44,6 +45,21 @@ export function makeCreateUserController(useCase: CreateUserUseCase): RequestHan
     const actor = actorOf(req);
     const user = await useCase.execute(actor, req.body);
     sendSuccess(req, res, toUserDto(user, actor.role), 'User created.', 201);
+  });
+}
+
+export function makeCreateAccountController(useCase: CreateUserUseCase): RequestHandler {
+  return asyncHandler(async (req, res) => {
+    const actor = actorOf(req);
+    const user = await useCase.account(actor, req.body);
+    sendSuccess(req, res, toUserDto(user, actor.role), 'Account created.', 201);
+  });
+}
+
+export function makeDeleteAccountController(useCase: DeleteAccountUseCase): RequestHandler {
+  return asyncHandler(async (req, res) => {
+    await useCase.execute(actorOf(req), String(req.params['id']));
+    sendSuccess(req, res, {}, 'Account deleted.');
   });
 }
 

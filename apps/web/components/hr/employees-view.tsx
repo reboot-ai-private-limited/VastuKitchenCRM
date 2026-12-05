@@ -1,7 +1,7 @@
 'use client';
 
 import { STAFF_ROLES, type StaffRole, type UserDto } from '@vastu/contracts';
-import { MoreHorizontal, Plus, Search, Tags, Users } from 'lucide-react';
+import { KeyRound, MoreHorizontal, Plus, Search, Tags, Users } from 'lucide-react';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import Link from 'next/link';
 import { useDrafts } from '@/lib/api/hr-onboarding';
@@ -48,6 +48,7 @@ import {
 } from '@/lib/hr';
 import { formatPhone } from '@/lib/leads';
 import { cn } from '@/lib/utils';
+import { AccountDialog, DeleteAccountDialog, EditAccountDialog, isLoginOnly } from './account-dialog';
 import { DeactivateDialog, PasswordDialog, TargetDialog } from './employee-dialogs';
 import { EmployeeSheet } from './employee-sheet';
 import { LifecycleAlerts } from './lifecycle/lifecycle';
@@ -69,6 +70,8 @@ type Dialog =
       user: UserDto;
     }
   | { kind: 'add' }
+  | { kind: 'account' }
+  | { kind: 'editAccount' | 'deleteAccount'; user: UserDto }
   | null;
 
 /** Headcount at a glance: from the active staff (a company's worth fits one page of 100). */
@@ -142,6 +145,12 @@ export function EmployeesView() {
             {(drafts.data?.length ?? 0) > 0 && (
               <Button variant="outline" asChild>
                 <Link href="/hr/employees/onboard">Unfinished ({drafts.data!.length})</Link>
+              </Button>
+            )}
+            {/* Login-only accounts are Admin-only: HR never sees this. */}
+            {me?.role === 'ADMIN' && (
+              <Button variant="outline" onClick={() => setDialog({ kind: 'account' })}>
+                <KeyRound /> Add admin
               </Button>
             )}
             <Button asChild>
@@ -241,7 +250,8 @@ export function EmployeesView() {
             <Table className={cn(q.isPlaceholderData && 'opacity-60 transition-opacity')}>
               <TableHeader>
                 <TableRow>
-                  <TableHead>Person</TableHead>
+                  <TableHead>Name</TableHead>
+                  <TableHead className="hidden md:table-cell">Phone</TableHead>
                   <TableHead>Role</TableHead>
                   <TableHead className="hidden lg:table-cell">Department</TableHead>
                   <TableHead className="hidden md:table-cell">Designation</TableHead>
@@ -303,6 +313,13 @@ export function EmployeesView() {
       {dialog?.kind === 'add' && (
         <EmployeeSheet key="add" user={null} open onOpenChange={(o) => !o && setDialog(null)} />
       )}
+      {dialog?.kind === 'account' && <AccountDialog onClose={() => setDialog(null)} />}
+      {dialog?.kind === 'editAccount' && (
+        <EditAccountDialog user={dialog.user} onClose={() => setDialog(null)} />
+      )}
+      {dialog?.kind === 'deleteAccount' && (
+        <DeleteAccountDialog user={dialog.user} onClose={() => setDialog(null)} />
+      )}
       {dialog?.kind === 'target' && (
         <TargetDialog user={dialog.user} initialMonth={month} onClose={() => setDialog(null)} />
       )}
@@ -331,7 +348,7 @@ function EmployeeRow({
   /** This month's target in rupees; null when none has been set. */
   target: number | null;
   onTarget: () => void;
-  onAction: (kind: 'password' | 'deactivate') => void;
+  onAction: (kind: 'password' | 'deactivate' | 'editAccount' | 'deleteAccount') => void;
   department: string | null;
 }) {
   const update = useUpdateEmployee(u.id);
@@ -340,18 +357,31 @@ function EmployeeRow({
   return (
     <TableRow className={cn(!u.active && 'text-muted-foreground')}>
       <TableCell>
-        <Link href={`/hr/employees/${u.id}`} className="font-semibold hover:underline">
-          {u.name}
-        </Link>
+        {isLoginOnly(u) && canManage ? (
+          <button
+            type="button"
+            onClick={() => onAction('editAccount')}
+            className="font-semibold hover:underline"
+          >
+            {u.name}
+          </button>
+        ) : (
+          <Link href={`/hr/employees/${u.id}`} className="font-semibold hover:underline">
+            {u.name}
+          </Link>
+        )}
         {isMe && <span className="text-muted-foreground ml-1 text-xs">(you)</span>}
-        <span className="tabular text-muted-foreground block text-xs">
+        {!u.canLogin && (
+          <span className="bg-secondary text-secondary-foreground ml-2 rounded-full px-1.5 text-xs">
+            No login
+          </span>
+        )}
+        <span className="tabular text-muted-foreground block text-xs md:hidden">
           {formatPhone(u.phone)}
-          {!u.canLogin && (
-            <span className="bg-secondary text-secondary-foreground ml-2 rounded-full px-1.5">
-              No login
-            </span>
-          )}
         </span>
+      </TableCell>
+      <TableCell className="tabular hidden whitespace-nowrap md:table-cell">
+        {formatPhone(u.phone)}
       </TableCell>
       <TableCell>{ROLE_LABEL[u.role]}</TableCell>
       <TableCell className="hidden lg:table-cell">{department ?? '—'}</TableCell>
@@ -407,8 +437,16 @@ function EmployeeRow({
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
+                {canManage && isLoginOnly(u) && (
+                  <DropdownMenuItem onSelect={() => onAction('editAccount')}>Edit admin</DropdownMenuItem>
+                )}
                 {canManage && <DropdownMenuItem onSelect={() => onAction('password')}>{u.canLogin ? 'Reset password' : 'Create login'}</DropdownMenuItem>}
                 {u.attendanceType !== null && <DropdownMenuItem onSelect={onTarget}>Set target</DropdownMenuItem>}
+                {canManage && !isMe && isLoginOnly(u) && (
+                  <DropdownMenuItem className="text-danger" onSelect={() => onAction('deleteAccount')}>
+                    Delete admin
+                  </DropdownMenuItem>
+                )}
               </DropdownMenuContent>
             </DropdownMenu>
           )}

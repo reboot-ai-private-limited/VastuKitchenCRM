@@ -33,6 +33,11 @@ export function canAssignRole(actor: Manager, role: StaffRole): boolean {
   return false;
 }
 
+/** Login-only accounts (no HR profile) are created by an Admin and nobody else, HR included. */
+export function canCreateAccount(actor: Manager): boolean {
+  return actor.role === 'ADMIN';
+}
+
 /** May `actor` edit or reset the password of an existing account that has `targetRole`? */
 export function canManageUser(actor: Manager, targetRole: RoleName): boolean {
   if (actor.role === 'ADMIN') return targetRole !== 'ADMIN' || actor.isSuper;

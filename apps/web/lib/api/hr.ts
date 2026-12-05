@@ -5,6 +5,7 @@ import type {
   ApplyDesignationRoleResultDto,
   AttendanceMonthDto,
   BoardDto,
+  CreateAccountBodyDto,
   CreateDesignationBodyDto,
   CreateUserBodyDto,
   RangeDto,
@@ -161,6 +162,22 @@ export function useCreateEmployee() {
   return useMutation({
     mutationFn: (body: CreateUserBodyDto) =>
       api<UserDto>('/identity/users', { method: 'POST', body }),
+    onSuccess: refresh,
+  });
+}
+/** Admin-only: a login-only account with no HR profile (not in attendance or payroll). */
+export function useCreateAccount() {
+  const refresh = useRefreshPeople();
+  return useMutation({
+    mutationFn: (body: CreateAccountBodyDto) =>
+      api<UserDto>('/identity/users/account', { method: 'POST', body }),
+    onSuccess: refresh,
+  });
+}
+export function useDeleteAccount(id: string) {
+  const refresh = useRefreshPeople();
+  return useMutation({
+    mutationFn: () => api<unknown>(`/identity/users/${id}`, { method: 'DELETE' }),
     onSuccess: refresh,
   });
 }

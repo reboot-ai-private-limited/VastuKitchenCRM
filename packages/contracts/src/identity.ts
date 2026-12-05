@@ -154,6 +154,19 @@ export const createDraftBodySchema = z.object({
 });
 export type CreateDraftBodyDto = z.infer<typeof createDraftBodySchema>;
 
+/**
+ * A login-only account (an admin): no designation, pay or attendance, so
+ * it never appears in attendance or payroll. Admin-only; the password is set by the admin.
+ */
+export const createAccountBodySchema = z.object({
+  name: z.string().trim().min(1),
+  phone: phoneSchema,
+  role: z.literal('ADMIN'),
+  isLead: z.boolean().default(false),
+  password: passwordSchema,
+});
+export type CreateAccountBodyDto = z.infer<typeof createAccountBodySchema>;
+
 export const updateUserBodySchema = z
   .object({
     name: z.string().trim().min(1),

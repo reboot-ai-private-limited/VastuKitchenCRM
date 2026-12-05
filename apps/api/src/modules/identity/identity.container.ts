@@ -18,6 +18,7 @@ import {
   BootstrapAdminUseCase,
   SeedDesignationsUseCase,
 } from './application/usecases/bootstrap.usecase.js';
+import { DeleteAccountUseCase } from './application/usecases/deleteAccount.usecase.js';
 import { CreateUserUseCase } from './application/usecases/createUser.usecase.js';
 import {
   ApplyDesignationRoleUseCase,
@@ -74,6 +75,8 @@ import {
 import { buildDesignationsRouter } from './interface/designations.route.js';
 import {
   makeCreateUserController,
+  makeCreateAccountController,
+  makeDeleteAccountController,
   makeCreateDraftController,
   makeGetUserController,
   makeListUsersController,
@@ -167,6 +170,7 @@ export function buildIdentityContainer(): IdentityContainer {
   const getUser = new GetUserUseCase(users);
   const changePassword = new ChangePasswordUseCase(users, hasher, sessions);
   const createUser = new CreateUserUseCase(users, designations, hasher);
+  const deleteAccount = new DeleteAccountUseCase(users, sessions);
   const updateUser = new UpdateUserUseCase(users, designations, sessions);
   const setUserPassword = new SetUserPasswordUseCase(users, hasher, sessions);
   const listUsers = new ListUsersUseCase(users);
@@ -310,6 +314,8 @@ export function buildIdentityContainer(): IdentityContainer {
           get: makeGetUserController(getUser),
           create: makeCreateUserController(createUser),
           createDraft: makeCreateDraftController(createUser),
+          createAccount: makeCreateAccountController(createUser),
+          deleteAccount: makeDeleteAccountController(deleteAccount),
           update: makeUpdateUserController(updateUser),
           setPassword: makeSetUserPasswordController(setUserPassword),
         }),

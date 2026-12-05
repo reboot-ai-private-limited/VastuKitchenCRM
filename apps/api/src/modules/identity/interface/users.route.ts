@@ -1,6 +1,7 @@
 import { Router, type RequestHandler } from 'express';
 import { z } from 'zod';
 import {
+  createAccountBodySchema,
   createDraftBodySchema,
   createUserBodySchema,
   listUsersQuerySchema,
@@ -50,6 +51,21 @@ openApiRegistry.registerPath({
 });
 openApiRegistry.registerPath({
   method: 'post',
+  path: '/api/identity/users/account',
+  tags: TAG,
+  summary: 'Create a login-only account: owner, admin, back-office (Admin only)',
+  description:
+    'No designation, pay or attendance, so it is left out of attendance and payroll. The admin sets the password. HR gets 403.',
+  security,
+  request: { body: json(createAccountBodySchema) },
+  responses: {
+    201: okResponse('Created', userSchema),
+    403: errorResponse('Not an Admin, or Super admin needed for the Admin role'),
+    409: errorResponse('Phone number already in use'),
+  },
+});
+openApiRegistry.registerPath({
+  method: 'post',
   path: '/api/identity/users/draft',
   tags: TAG,
   summary: 'Start onboarding someone: a draft with a name and phone (HR, Admin)',
@@ -82,6 +98,21 @@ openApiRegistry.registerPath({
   },
 });
 openApiRegistry.registerPath({
+  method: 'delete',
+  path: '/api/identity/users/{id}',
+  tags: TAG,
+  summary: 'Delete a login-only account made by mistake (Admin only)',
+  description: 'Employees are never deleted: deactivate them instead.',
+  security,
+  request: { params: userIdParamsSchema },
+  responses: {
+    200: okResponse('Deleted', z.object({})),
+    400: errorResponse('Not a login-only account'),
+    403: errorResponse('Not allowed'),
+    404: errorResponse('Not found'),
+  },
+});
+openApiRegistry.registerPath({
   method: 'put',
   path: '/api/identity/users/{id}/password',
   tags: TAG,
@@ -96,6 +127,8 @@ export interface UsersControllers {
   get: RequestHandler;
   create: RequestHandler;
   createDraft: RequestHandler;
+  createAccount: RequestHandler;
+  deleteAccount: RequestHandler;
   update: RequestHandler;
   setPassword: RequestHandler;
 }
@@ -107,6 +140,7 @@ export function buildUsersRouter(c: UsersControllers): Router {
   const edit = requireSection('employees', 'EDIT');
   router.get('/', validate({ query: listUsersQuerySchema }), c.list);
   router.post('/', edit, validate({ body: createUserBodySchema }), c.create);
+  router.post('/account', edit, validate({ body: createAccountBodySchema }), c.createAccount);
   router.post('/draft', edit, validate({ body: createDraftBodySchema }), c.createDraft);
   router.get('/:id', validate({ params: userIdParamsSchema }), c.get);
   router.patch(
@@ -115,6 +149,7 @@ export function buildUsersRouter(c: UsersControllers): Router {
     validate({ params: userIdParamsSchema, body: updateUserBodySchema }),
     c.update,
   );
+  router.delete('/:id', edit, validate({ params: userIdParamsSchema }), c.deleteAccount);
   router.put(
     '/:id/password',
     edit,

@@ -1,10 +1,10 @@
-import type { CreateDraftBodyDto, CreateUserBodyDto } from '@vastu/contracts';
+import type { CreateAccountBodyDto, CreateDraftBodyDto, CreateUserBodyDto } from '@vastu/contracts';
 import { AppError } from '@/shared/errors/AppError.js';
 import type { DesignationRepositoryPort } from '../../domain/designation.repository.port.js';
 import type { PasswordHasherPort } from '../../domain/passwordHasher.port.js';
 import type { User } from '../../domain/user.entity.js';
 import type { UserRepositoryPort } from '../../domain/user.repository.port.js';
-import { canAssignRole, canSetLead } from '../../domain/userManagement.policy.js';
+import { canAssignRole, canCreateAccount, canSetLead } from '../../domain/userManagement.policy.js';
 import { managerOf, type ActingUser } from '../services/manager.js';
 import { checkWeeklyOff } from '../services/weeklyOffRule.js';
 
@@ -36,6 +36,37 @@ export class CreateUserUseCase {
       passwordHash: null,
       active: false,
       onboarding: 'DRAFT',
+    });
+  }
+
+  /**
+   * A login-only account. Admin-only. `attendanceType: null` is what keeps it out of attendance,
+   * payroll and salary, which all skip people without one.
+   */
+  async account(actor: ActingUser, input: CreateAccountBodyDto): Promise<User> {
+    const manager = await managerOf(this.users, actor);
+    if (!canCreateAccount(manager)) {
+      throw AppError.forbidden('Only an Admin can create login accounts.');
+    }
+    if (!canAssignRole(manager, input.role)) {
+      throw AppError.forbidden('Only a Super admin can create another Admin.');
+    }
+    if (input.isLead && !canSetLead(manager, input.role)) {
+      throw AppError.forbidden('Only a Super admin can make another Super admin.');
+    }
+    if (await this.users.findByPhone(input.phone)) {
+      throw AppError.conflict('A user with this phone number already exists.');
+    }
+    return this.users.create({
+      name: input.name,
+      phone: input.phone,
+      role: input.role,
+      isLead: input.isLead,
+      designation: null,
+      attendanceType: null,
+      fixedSalary: 0,
+      passwordHash: await this.hasher.hash(input.password),
+      active: true,
     });
   }
 

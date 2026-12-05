@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { CreateUserBodyDto } from '@vastu/contracts';
+import { DeleteAccountUseCase } from './deleteAccount.usecase.js';
 import { CreateUserUseCase } from './createUser.usecase.js';
 import { UpdateUserUseCase } from './updateUser.usecase.js';
 import { SetUserPasswordUseCase } from './setUserPassword.usecase.js';
@@ -88,6 +89,51 @@ describe('CreateUserUseCase', () => {
     const { create } = await setup();
     await create.execute(ADMIN, body());
     await expect(create.execute(ADMIN, body())).rejects.toMatchObject({ statusCode: 409 });
+  });
+});
+
+describe('login-only accounts', () => {
+  const acct = { name: 'Owner', phone: '9876500077', role: 'ADMIN' as const, isLead: false, password: 'Str0ng!Pass99' };
+
+  it('lets an Admin create one with no attendance, designation or pay', async () => {
+    const { create } = await setup();
+    const u = await create.account(ADMIN, acct);
+    expect(u).toMatchObject({ attendanceType: null, designation: null, active: true });
+    expect(u.passwordHash).not.toBeNull();
+  });
+
+  it('refuses HR and every non-Admin role', async () => {
+    const { create } = await setup();
+    await expect(create.account(HR, acct)).rejects.toMatchObject({ statusCode: 403 });
+    await expect(create.account({ role: 'SALES', isLead: true }, acct)).rejects.toMatchObject({
+      statusCode: 403,
+    });
+  });
+
+  it('needs a Super admin to create another Admin', async () => {
+    const { create, users } = await setup();
+    await addUser(users, { role: 'ADMIN', isLead: true });
+    await expect(create.account(ADMIN, acct)).rejects.toMatchObject({ statusCode: 403 });
+    await expect(create.account(SUPER, acct)).resolves.toMatchObject({ role: 'ADMIN' });
+  });
+
+  it('deletes a login-only account and frees the phone', async () => {
+    const { create, users, sessions } = await setup();
+    const u = await create.account(ADMIN, acct);
+    const del = new DeleteAccountUseCase(users, sessions);
+    await del.execute({ ...ADMIN, id: 'someone-else' }, u.id);
+    expect(await users.findByPhone(acct.phone)).toBeNull();
+    await expect(create.account(ADMIN, acct)).resolves.toMatchObject({ role: 'ADMIN' });
+  });
+
+  it('never deletes an employee, yourself, or as HR', async () => {
+    const { create, users, sessions } = await setup();
+    const del = new DeleteAccountUseCase(users, sessions);
+    const emp = await create.execute(ADMIN, body());
+    await expect(del.execute({ ...ADMIN, id: 'x' }, emp.id)).rejects.toMatchObject({ statusCode: 400 });
+    const acc = await create.account(ADMIN, acct);
+    await expect(del.execute({ ...ADMIN, id: acc.id }, acc.id)).rejects.toMatchObject({ statusCode: 403 });
+    await expect(del.execute({ ...HR, id: 'x' }, acc.id)).rejects.toMatchObject({ statusCode: 403 });
   });
 });
 

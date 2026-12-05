@@ -38,6 +38,9 @@ const GREETING: WaAgentTemplate = {
   category: 'UTILITY',
   status: 'APPROVED',
   bodyText: 'Hi {{1}}, your order {{2}} has shipped.',
+  headerText: null,
+  footerText: null,
+  buttons: [],
   variables: [
     { id: 'body.1', component: 'body', token: '1' },
     { id: 'body.2', component: 'body', token: '2' },
@@ -57,7 +60,7 @@ const INVOICE: WaAgentTemplate = {
   id: 'tpl_invoice',
   name: 'invoice',
   variables: [],
-  headerMedia: { format: 'DOCUMENT', hasStoredFile: false },
+  headerMedia: { format: 'DOCUMENT', hasStoredFile: false, hasPreview: false, sampleUrl: null },
 };
 const PENDING: WaAgentTemplate = { ...GREETING, id: 'tpl_pending', status: 'PENDING' };
 

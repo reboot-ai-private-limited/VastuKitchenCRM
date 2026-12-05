@@ -26,7 +26,10 @@ import {
 import { ProposalReminderQueriesUseCase } from './application/usecases/reminderQueries.usecase.js';
 import { ProposalFilesUseCases } from './application/usecases/proposalFiles.usecase.js';
 import { SendProposalUseCase } from './application/usecases/sendProposal.usecase.js';
-import { SendProposalWhatsappUseCase } from './application/usecases/sendProposalWhatsapp.usecase.js';
+import {
+  GetProposalWhatsappTemplatesUseCase,
+  SendProposalWhatsappUseCase,
+} from './application/usecases/sendProposalWhatsapp.usecase.js';
 import {
   UnconfiguredProposalMessenger,
   WaAgentProposalMessenger,
@@ -68,6 +71,7 @@ import {
   makePublicSeenController,
   makeSendController,
   makeSendWhatsappController,
+  makeWhatsappTemplatesController,
   makeUpdateController,
 } from './interface/proposals.controller.js';
 import { QuotationPdfUseCases } from './application/usecases/quotationPdf.usecase.js';
@@ -221,6 +225,7 @@ export function buildProposalsContainer({
             baseUrl: env.WA_AGENT_BASE_URL,
           }),
           proposalTemplate,
+          env.WA_AGENT_PROPOSAL_PDF_TEMPLATE_ID ?? null,
         )
       : new UnconfiguredProposalMessenger();
   const sendWhatsapp = new SendProposalWhatsappUseCase(
@@ -314,6 +319,9 @@ export function buildProposalsContainer({
         duplicate: makeDuplicateController(duplicate, views),
         send: makeSendController(send),
         sendWhatsapp: makeSendWhatsappController(sendWhatsapp),
+        whatsappTemplates: makeWhatsappTemplatesController(
+          new GetProposalWhatsappTemplatesUseCase(messenger, proposalSettings),
+        ),
       }),
     buildTemplatesRouter: () => buildTemplatesRouter(templateControllers),
     buildPublicRouter: () =>

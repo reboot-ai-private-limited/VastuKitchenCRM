@@ -41,6 +41,10 @@ export class WaAgentInboxMessenger implements WhatsappMessengerPort {
     return this.client.fetchMedia(mediaId);
   }
 
+  fetchTemplateHeader(templateId: string): Promise<WaAgentMedia> {
+    return this.client.fetchTemplateHeader(templateId);
+  }
+
   async getMessage(id: string): Promise<{
     id: string | null;
     message_id: string;
@@ -71,6 +75,10 @@ export class UnconfiguredInboxMessenger implements WhatsappMessengerPort {
   }
 
   async fetchMedia(): Promise<never> {
+    throw new Error('WhatsApp messenger is not configured');
+  }
+
+  async fetchTemplateHeader(): Promise<never> {
     throw new Error('WhatsApp messenger is not configured');
   }
 }

@@ -71,6 +71,7 @@ export interface WhatsappMessengerPort {
     idempotencyKey: string;
   }): Promise<{ wamid: string | null; messageId: string | null; deduplicated: boolean }>;
   fetchMedia(mediaId: string): Promise<WaAgentMedia>;
+  fetchTemplateHeader(templateId: string): Promise<WaAgentMedia>;
   getMessage(id: string): Promise<{
     id: string | null;
     message_id: string;

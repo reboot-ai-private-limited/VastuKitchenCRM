@@ -73,6 +73,11 @@ const schema = z.object({
   WA_AGENT_PROPOSAL_TEMPLATE_ID: blankAsUnset(z.string().min(1).optional()),
   WA_AGENT_PROPOSAL_TEMPLATE: blankAsUnset(z.string().min(1).optional()),
   WA_AGENT_PROPOSAL_LANGUAGE: z.string().min(1).default('en'),
+  /**
+   * The quotation-PDF template (DOCUMENT header): same slots as the link template (body.1 name,
+   * body.2 number, body.3 company). Optional: without it the "attach PDF" choice is not offered.
+   */
+  WA_AGENT_PROPOSAL_PDF_TEMPLATE_ID: blankAsUnset(z.string().min(1).optional()),
   WA_AGENT_BASE_URL: z.string().url().default('https://api.waagent.in/v1'),
   /** Signing secret from WA AGENT portal (API & Webhooks -> Webhooks) to verify webhook signatures. */
   WA_AGENT_WEBHOOK_SECRET: blankAsUnset(z.string().min(1).optional()),

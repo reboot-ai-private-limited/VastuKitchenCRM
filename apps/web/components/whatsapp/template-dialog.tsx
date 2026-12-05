@@ -26,7 +26,8 @@ import {
   useStartWhatsappConversation,
   useWhatsappTemplates,
 } from '@/lib/api/whatsapp';
-import { renderTemplatePreview, slotLabel, templateFormState } from '@/lib/whatsapp-template';
+import { slotLabel, templateFormState } from '@/lib/whatsapp-template';
+import { TemplatePreview } from './template-preview';
 
 function newRequestId(): string {
   return typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
@@ -233,19 +234,11 @@ export function TemplateDialog({
                   </p>
                 </div>
               )}
-              <div className="bg-muted rounded-lg p-3 text-sm">
-                <p className="text-muted-foreground mb-1 text-[0.6875rem] uppercase tracking-wide">
+              <div className="space-y-1">
+                <p className="text-muted-foreground text-[0.6875rem] uppercase tracking-wide">
                   Preview
                 </p>
-                <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">
-                  {renderTemplatePreview(template, values)}
-                </p>
-                {!template.bodyText && (
-                  <p className="text-muted-foreground mt-2 text-xs">
-                    WhatsApp sends the approved wording of this template; its text is not shown
-                    here. Your values are filled into its numbered fields in order.
-                  </p>
-                )}
+                <TemplatePreview template={template} values={values} />
               </div>
             </>
           )}

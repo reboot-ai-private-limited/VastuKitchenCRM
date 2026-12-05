@@ -16,5 +16,16 @@ export function proposalChip(p: Pick<ProposalDto, 'status' | 'firstSeenAt'>): Pr
 export const proposalMessagePreview = (firstName: string, number: string): string =>
   `Hello ${firstName}, your proposal ${number} from [your company] is ready to view. Tap the button below to open it.`;
 
+/** The slots both proposal templates share: {{1}} first name, {{2}} proposal number, {{3}} company. */
+export const proposalTemplateValues = (
+  firstName: string,
+  number: string,
+  companyName: string,
+): Record<string, string> => ({
+  'body.1': firstName,
+  'body.2': number,
+  ...(companyName ? { 'body.3': companyName } : {}),
+});
+
 export const SEND_MESSAGE_FROZEN =
   'This freezes the proposal. To change prices you will duplicate it.';

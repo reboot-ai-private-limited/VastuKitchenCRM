@@ -172,6 +172,7 @@ export interface ProposalsControllers {
   duplicate: RequestHandler;
   send: RequestHandler;
   sendWhatsapp: RequestHandler;
+  whatsappTemplates: RequestHandler;
 }
 
 export function buildProposalsRouter(c: ProposalsControllers): Router {
@@ -183,6 +184,7 @@ export function buildProposalsRouter(c: ProposalsControllers): Router {
   router.get('/', validate({ query: listProposalsQuerySchema }), c.list);
   // Before `/:id`, which would otherwise swallow it. Read-only product search for the builder.
   router.get('/catalog', validate({ query: catalogQuerySchema }), c.catalog);
+  router.get('/whatsapp-templates', c.whatsappTemplates);
   router.get('/:id', id, c.get);
   router.get('/:id/quotation.pdf', id, c.pdf);
   router.patch(

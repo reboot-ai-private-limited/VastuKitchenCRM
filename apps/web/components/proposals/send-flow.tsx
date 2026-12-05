@@ -22,16 +22,13 @@ import {
 import { Label } from '@/components/ui/label';
 import { PhoneInput } from '@/components/ui/phone-input';
 import { ApiError } from '@/lib/api/client';
-import { useSendProposal, useSendProposalWhatsapp } from '@/lib/api/proposals';
-import { useWhatsappTemplates } from '@/lib/api/whatsapp';
 import {
-  isQuotationTemplate,
-  quotationAttachment,
-  renderTemplatePreview,
-  slotLabel,
-} from '@/lib/whatsapp-template';
-import { Input } from '@/components/ui/input';
-import { SEND_MESSAGE_FROZEN, proposalMessagePreview } from '@/lib/proposals';
+  useProposalWhatsappTemplates,
+  useSendProposal,
+  useSendProposalWhatsapp,
+} from '@/lib/api/proposals';
+import { TemplatePreview } from '@/components/whatsapp/template-preview';
+import { SEND_MESSAGE_FROZEN, proposalMessagePreview, proposalTemplateValues } from '@/lib/proposals';
 
 export async function copyLink(url: string) {
   try {
@@ -45,8 +42,6 @@ export async function copyLink(url: string) {
 type Result =
   | { kind: 'sent'; data: SendProposalWhatsappResponseDto }
   | { kind: 'manual'; data: SendProposalResponseDto };
-
-const firstNameOf = (p: ProposalDto) => p.customer.name.split(/\s+/)[0] ?? p.customer.name;
 
 const newRequestId = () =>
   typeof crypto !== 'undefined' && 'randomUUID' in crypto
@@ -71,16 +66,12 @@ export function SendFlow({
   const sendWhatsapp = useSendProposalWhatsapp(proposal.id);
   const sendManual = useSendProposal(proposal.id);
   const [phone, setPhone] = useState(proposal.customer.phone);
-  const [docTemplateId, setDocTemplateId] = useState('');
-  const [docValues, setDocValues] = useState<Record<string, string>>({});
+  const [attachPdf, setAttachPdf] = useState(false);
   const hasQuotation = proposal.items.length > 0;
-  const templates = useWhatsappTemplates(open && hasQuotation);
-  const docTemplates = (templates.data ?? []).filter(isQuotationTemplate);
-  const docTemplate = docTemplates.find((t) => t.id === docTemplateId) ?? null;
-  const docFields = (docTemplate?.variables ?? []).filter((v) => !v.id.startsWith('button.'));
-  const docValue = (id: string) =>
-    (docValues[id] ?? (id === 'body.1' ? firstNameOf(proposal) : '')).trim();
-  const docMissing = docFields.some((v) => !docValue(v.id));
+  const templates = useProposalWhatsappTemplates(open);
+  const canAttachPdf = hasQuotation && !!templates.data?.pdf;
+  const usePdf = canAttachPdf && attachPdf;
+  const shown = usePdf ? templates.data?.pdf : templates.data?.link;
   const [result, setResult] = useState<Result | null>(null);
   const [error, setError] = useState<string | null>(null);
   const draft = proposal.status === 'DRAFT';
@@ -105,7 +96,7 @@ export function SendFlow({
       {
         phone: parsed.data,
         requestId: newRequestId(),
-        ...(docTemplate ? quotationAttachment(docTemplate, docValues, firstNameOf(proposal)) : {}),
+        ...(usePdf ? { attachPdf: true } : {}),
       },
       {
         onSuccess: (data) => setResult({ kind: 'sent', data }),
@@ -203,58 +194,34 @@ export function SendFlow({
 
             <div className="min-w-0 space-y-1.5">
               <p className="text-muted-foreground text-xs font-medium">The message they get</p>
-              <div className="bg-secondary space-y-2 rounded-xl p-3 text-sm">
-                <p>{proposalMessagePreview(firstName, proposal.number)}</p>
-                <span className="bg-card text-primary inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium">
-                  <ExternalLink className="size-3.5" aria-hidden /> View proposal
-                </span>
-              </div>
+              {shown ? (
+                <TemplatePreview
+                  template={shown}
+                  values={proposalTemplateValues(
+                    firstName,
+                    proposal.number,
+                    templates.data?.companyName ?? '',
+                  )}
+                />
+              ) : (
+                <div className="bg-secondary space-y-2 rounded-xl p-3 text-sm">
+                  <p>{proposalMessagePreview(firstName, proposal.number)}</p>
+                  <span className="bg-card text-primary inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium">
+                    <ExternalLink className="size-3.5" aria-hidden /> View proposal
+                  </span>
+                </div>
+              )}
             </div>
 
-            {hasQuotation && docTemplates.length > 0 && (
-              <div className="min-w-0 space-y-2">
-                <Label htmlFor="wa-doc-template">Attach the quotation PDF</Label>
-                <select
-                  id="wa-doc-template"
-                  className="border-input bg-background h-9 w-full rounded-md border px-2 text-sm"
-                  value={docTemplateId}
-                  onChange={(e) => {
-                    setDocTemplateId(e.target.value);
-                    setDocValues({});
-                  }}
-                >
-                  <option value="">No — send the link message</option>
-                  {docTemplates.map((t) => (
-                    <option key={t.id} value={t.id}>
-                      Yes — {t.name.replace(/[_-]+/g, ' ')}
-                    </option>
-                  ))}
-                </select>
-                {docTemplate && (
-                  <>
-                    {docFields.map((v) => (
-                      <div key={v.id} className="space-y-1">
-                        <Label htmlFor={`wa-doc-${v.id}`}>
-                          {slotLabel(v.id, docTemplate.name)}
-                        </Label>
-                        <Input
-                          id={`wa-doc-${v.id}`}
-                          value={
-                            docValues[v.id] ?? (v.id === 'body.1' ? firstNameOf(proposal) : '')
-                          }
-                          onChange={(e) => setDocValues((s) => ({ ...s, [v.id]: e.target.value }))}
-                        />
-                      </div>
-                    ))}
-                    <p className="bg-secondary rounded-xl p-3 text-sm whitespace-pre-wrap">
-                      {renderTemplatePreview(docTemplate, {
-                        'body.1': firstNameOf(proposal),
-                        ...docValues,
-                      })}
-                    </p>
-                  </>
-                )}
-              </div>
+            {canAttachPdf && (
+              <label className="flex items-center gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  checked={attachPdf}
+                  onChange={(e) => setAttachPdf(e.target.checked)}
+                />
+                Attach the quotation as a PDF
+              </label>
             )}
 
             <button
@@ -276,7 +243,7 @@ export function SendFlow({
                 Cancel
               </Button>
               <Button
-                disabled={busy || !parsed.success || (!!docTemplate && docMissing)}
+                disabled={busy || !parsed.success}
                 onClick={sendTemplate}
               >
                 <Send />

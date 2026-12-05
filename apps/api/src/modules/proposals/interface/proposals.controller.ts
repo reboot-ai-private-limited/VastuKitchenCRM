@@ -25,7 +25,10 @@ import type {
 import type { QuotationPdfUseCases } from '../application/usecases/quotationPdf.usecase.js';
 import type { ProposalFilesUseCases } from '../application/usecases/proposalFiles.usecase.js';
 import type { SendProposalUseCase } from '../application/usecases/sendProposal.usecase.js';
-import type { SendProposalWhatsappUseCase } from '../application/usecases/sendProposalWhatsapp.usecase.js';
+import type {
+  GetProposalWhatsappTemplatesUseCase,
+  SendProposalWhatsappUseCase,
+} from '../application/usecases/sendProposalWhatsapp.usecase.js';
 import type {
   DeleteProposalUseCase,
   UpdateProposalUseCase,
@@ -110,6 +113,14 @@ export function makeSendController(useCase: SendProposalUseCase): RequestHandler
       whatsappUrl: result.whatsappUrl,
     };
     sendSuccess(req, res, data, 'Proposal ready to send.');
+  });
+}
+
+export function makeWhatsappTemplatesController(
+  useCase: GetProposalWhatsappTemplatesUseCase,
+): RequestHandler {
+  return asyncHandler(async (req, res) => {
+    sendSuccess(req, res, await useCase.execute(), 'OK');
   });
 }
 

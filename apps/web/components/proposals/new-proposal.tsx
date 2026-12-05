@@ -22,8 +22,7 @@ import { signProposalFileUpload, useCreateProposal } from '@/lib/api/proposals';
 import { formatINR } from '@/lib/format';
 import { parseRupees } from '@/lib/hr';
 import { uploadFileToTicket } from '@/lib/upload-file';
-import { useWhatsappTemplates } from '@/lib/api/whatsapp';
-import { isQuotationTemplate, quotationAttachment, slotLabel } from '@/lib/whatsapp-template';
+import { useProposalWhatsappTemplates } from '@/lib/api/proposals';
 import { fileKindOf } from './files-proposal';
 import { copyLink } from './send-flow';
 import {
@@ -73,17 +72,13 @@ export function NewProposal({ lead }: { lead: LeadDto }) {
   const [filesDone, setFilesDone] = useState(false);
   const [phone, setPhone] = useState(lead.phone);
   const [attachPdf, setAttachPdf] = useState(true);
-  const [docValues, setDocValues] = useState<Record<string, string>>({});
   const [result, setResult] = useState<SendProposalWhatsappResponseDto | null>(null);
   const requestId = useRef(newRequestId());
-  const templates = useWhatsappTemplates(mode === 'build');
-  const docTemplate = (templates.data ?? []).find(isQuotationTemplate) ?? null;
-  const docExtra = (docTemplate?.variables ?? []).filter(
-    (v) => !v.id.startsWith('button.') && v.id !== 'body.1',
-  );
-  const firstName = lead.name.split(/\s+/)[0] ?? lead.name;
+  // The PDF goes out with the template the server is set up with (nothing to choose here).
+  const templates = useProposalWhatsappTemplates(mode === 'build');
+  const hasPdfTemplate = !!templates.data?.pdf;
   const parsedPhone = phoneSchema.safeParse(phone);
-  const usePdf = mode === 'build' && attachPdf && !!docTemplate;
+  const usePdf = mode === 'build' && attachPdf && hasPdfTemplate;
   const picker = useRef<HTMLInputElement>(null);
   const totals = quoteTotals(quote);
   const parsedAmount = amount.trim() ? parseRupees(amount) : null;
@@ -158,7 +153,7 @@ export function NewProposal({ lead }: { lead: LeadDto }) {
         body: {
           phone: parsedPhone.data,
           requestId: requestId.current,
-          ...(usePdf && docTemplate ? quotationAttachment(docTemplate, docValues, firstName) : {}),
+          ...(usePdf ? { attachPdf: true } : {}),
         },
       });
       void qc.invalidateQueries({ queryKey: ['proposals'] });
@@ -359,28 +354,15 @@ export function NewProposal({ lead }: { lead: LeadDto }) {
               {lead.name}’s number. Changing it only affects this message.
             </p>
           </div>
-          {mode === 'build' && docTemplate && (
-            <div className="space-y-2">
-              <label className="flex items-center gap-2 text-sm">
-                <input
-                  type="checkbox"
-                  checked={attachPdf}
-                  onChange={(e) => setAttachPdf(e.target.checked)}
-                />
-                Attach the quotation as a PDF
-              </label>
-              {usePdf &&
-                docExtra.map((v) => (
-                  <div key={v.id} className="space-y-1">
-                    <Label htmlFor={`np-${v.id}`}>{slotLabel(v.id, docTemplate.name)}</Label>
-                    <Input
-                      id={`np-${v.id}`}
-                      value={docValues[v.id] ?? ''}
-                      onChange={(e) => setDocValues((x) => ({ ...x, [v.id]: e.target.value }))}
-                    />
-                  </div>
-                ))}
-            </div>
+          {mode === 'build' && hasPdfTemplate && (
+            <label className="flex items-center gap-2 text-sm">
+              <input
+                type="checkbox"
+                checked={attachPdf}
+                onChange={(e) => setAttachPdf(e.target.checked)}
+              />
+              Attach the quotation as a PDF
+            </label>
           )}
         </div>
 

@@ -96,6 +96,9 @@ beforeAll(async () => {
       category: 'UTILITY',
       status: 'APPROVED',
       bodyText: 'Hi {{1}}',
+      headerText: null,
+      footerText: null,
+      buttons: [],
       variables: [{ id: 'body.1', component: 'body', token: '1' }],
       headerMedia: null,
     },
@@ -126,6 +129,7 @@ beforeAll(async () => {
     buildWhatsappRouter({
       webhook: makeWebhookController(handleWebhook, () => webhookSecret),
       listConversations: makeListConversationsController(listConversations),
+      templateHeader: ((_req, res) => void res.sendStatus(404)) as express.RequestHandler,
       listMessages: makeListMessagesController(listMessages),
       markRead: makeMarkReadController(markRead),
       sendMessage: makeSendMessageController(sendMessage),

@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { phoneSchema } from './identity.js';
 import { paginatedSchema } from './pagination.js';
 import { proposalTemplateSchema } from './proposalTemplates.js';
+import { whatsappTemplateSchema } from './whatsapp.js';
 
 export const PROPOSAL_STATUSES = ['DRAFT', 'SENT'] as const;
 export const proposalStatusSchema = z.enum(PROPOSAL_STATUSES);
@@ -271,15 +272,22 @@ export const sendProposalWhatsappBodySchema = z
     /** One per confirm click: a double click or a retry sends once. */
     requestId: z.string().min(8).max(64).optional(),
     /**
-     * Attach the quotation PDF as the message's document header. Needs a `template` whose header is a
-     * document, and a proposal built from line items.
+     * Attach the quotation PDF as the message's document header, using the server's configured PDF
+     * template (`WA_AGENT_PROPOSAL_PDF_TEMPLATE_ID`). Needs a proposal built from line items.
      */
     attachPdf: z.boolean().optional(),
-  })
-  .refine((v) => !v.attachPdf || v.template, {
-    message: 'Choose a document template to attach the PDF.',
-    path: ['template'],
   });
+/** The configured proposal WhatsApp templates, with their wording and picture for the preview. */
+export const proposalWhatsappTemplatesSchema = z.object({
+  /** The message with the proposal link (`WA_AGENT_PROPOSAL_TEMPLATE_ID`); `null` when not found. */
+  link: whatsappTemplateSchema.nullable(),
+  /** The message with the quotation PDF attached; `null` when none is configured. */
+  pdf: whatsappTemplateSchema.nullable(),
+  /** `{{3}}` in both templates: the company name the customer sees. */
+  companyName: z.string(),
+});
+export type ProposalWhatsappTemplatesDto = z.infer<typeof proposalWhatsappTemplatesSchema>;
+
 export type SendProposalWhatsappBodyDto = z.infer<typeof sendProposalWhatsappBodySchema>;
 
 export const sendProposalWhatsappResponseSchema = sendProposalResponseSchema.extend({

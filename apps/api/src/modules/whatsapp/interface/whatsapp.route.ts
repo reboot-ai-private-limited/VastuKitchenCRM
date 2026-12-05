@@ -168,6 +168,7 @@ export interface WhatsappControllers {
   markRead: RequestHandler;
   sendMessage: RequestHandler;
   listTemplates: RequestHandler;
+  templateHeader: RequestHandler;
   sendTemplate: RequestHandler;
   startConversation: RequestHandler;
   resolve: RequestHandler;
@@ -196,6 +197,11 @@ export function buildWhatsappRouter(c: WhatsappControllers): Router {
   });
 
   router.get('/templates', c.listTemplates);
+  router.get(
+    '/templates/:id/header',
+    validate({ params: whatsappConversationIdParamsSchema }),
+    c.templateHeader,
+  );
   router.post('/stream-ticket', c.streamTicket);
   router.get(
     '/conversations/by-phone',

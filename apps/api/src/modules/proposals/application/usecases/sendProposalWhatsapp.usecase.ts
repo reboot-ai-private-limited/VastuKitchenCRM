@@ -52,6 +52,12 @@ export class SendProposalWhatsappUseCase {
     if (input.attachPdf && proposal.items.length === 0) {
       throw AppError.badRequest('Only a quotation built from items has a PDF to attach.');
     }
+    // The PDF goes out with the server's own PDF template; a client-chosen document template (older
+    // callers) still works.
+    const serverPdf = input.attachPdf && !input.template;
+    if (serverPdf && !this.messenger.pdfConfigured) {
+      throw AppError.badRequest('Sending the quotation as a PDF is not set up.');
+    }
     const company = await this.settings.company();
     const headerMediaLink = input.attachPdf
       ? this.links.pdfUrl(proposal.token)
@@ -62,6 +68,7 @@ export class SendProposalWhatsappUseCase {
       number: proposal.number,
       companyName: company.name,
       token: proposal.token,
+      ...(serverPdf && headerMediaLink ? { pdf: { headerMediaLink } } : {}),
       ...(input.template
         ? {
             template: {
@@ -92,5 +99,21 @@ export class SendProposalWhatsappUseCase {
         err,
       );
     }
+  }
+}
+
+/** The configured proposal templates (wording and picture), so staff preview what the customer gets. */
+export class GetProposalWhatsappTemplatesUseCase {
+  constructor(
+    private readonly messenger: ProposalMessengerPort,
+    private readonly settings: ProposalSettingsPort,
+  ) {}
+
+  async execute() {
+    const [templates, company] = await Promise.all([
+      this.messenger.describeTemplates(),
+      this.settings.company(),
+    ]);
+    return { ...templates, companyName: company.name };
   }
 }

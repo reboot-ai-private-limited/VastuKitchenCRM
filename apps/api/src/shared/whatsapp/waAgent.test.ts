@@ -465,6 +465,60 @@ describe('WaAgentClient templates and media', () => {
     expect(list[1]).toMatchObject({ id: 't2', name: 't2', headerMedia: null, variables: [] });
   });
 
+  it('listTemplates reads the preview content: header/footer text, buttons and the stored header', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      mockJsonResponse(200, {
+        data: [
+          {
+            id: 't1',
+            name: 'proposal_share_image',
+            body_text: 'Hi {{1}}, your proposal {{2}} is ready.',
+            header_text: null,
+            footer_text: 'Vastu Kitchen',
+            header_media: {
+              format: 'IMAGE',
+              has_stored_file: true,
+              preview_url: 'https://api.waagent.in/v1/templates/t1/header',
+            },
+            buttons: [
+              { index: 0, type: 'URL', text: 'View proposal', url: 'https://x.test/p/{{1}}' },
+              { index: 1, type: 'PHONE_NUMBER', text: 'Call us', phone_number: '+919000000000' },
+              { index: 2, type: 'QUICK_REPLY' },
+            ],
+          },
+          { id: 't2', header_media: { format: 'IMAGE', sample_url: 'https://meta.test/s.jpg' } },
+        ],
+      }),
+    );
+    const [a, b] = await client.listTemplates();
+    expect(a).toMatchObject({
+      footerText: 'Vastu Kitchen',
+      headerText: null,
+      headerMedia: { format: 'IMAGE', hasStoredFile: true, hasPreview: true, sampleUrl: null },
+    });
+    expect(a!.buttons).toEqual([
+      { index: 0, type: 'URL', text: 'View proposal', url: 'https://x.test/p/{{1}}', phoneNumber: null },
+      { index: 1, type: 'PHONE_NUMBER', text: 'Call us', url: null, phoneNumber: '+919000000000' },
+    ]);
+    expect(b!.headerMedia).toEqual({
+      format: 'IMAGE',
+      hasStoredFile: false,
+      hasPreview: false,
+      sampleUrl: 'https://meta.test/s.jpg',
+    });
+  });
+
+  it('fetchTemplateHeader sends the key to WA AGENT and maps 404 to not found', async () => {
+    const spy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(new Response('img', { status: 200, headers: { 'content-type': 'image/jpeg' } }))
+      .mockResolvedValueOnce(new Response('', { status: 404 }));
+    const media = await client.fetchTemplateHeader('t 1');
+    expect(String(spy.mock.calls[0]![0])).toBe('https://api.waagent.in/v1/templates/t%201/header');
+    expect(media.contentType).toBe('image/jpeg');
+    await expect(client.fetchTemplateHeader('t1')).rejects.toMatchObject({ httpStatus: 404 });
+  });
+
   it('listTemplates fails as a service error when the provider refuses', async () => {
     vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(mockJsonResponse(401, { error: {} }));
     await expect(client.listTemplates()).rejects.toBeInstanceOf(WaAgentError);

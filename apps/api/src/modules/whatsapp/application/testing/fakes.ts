@@ -90,6 +90,11 @@ export class FakeWhatsappMessenger implements WhatsappMessengerPort {
     throw new Error('no media configured');
   }
 
+  async fetchTemplateHeader(): Promise<WaAgentMedia> {
+    if (this.nextMedia) return this.nextMedia();
+    throw new Error('no media configured');
+  }
+
   async getMessage(id: string): Promise<{
     id: string | null;
     message_id: string;

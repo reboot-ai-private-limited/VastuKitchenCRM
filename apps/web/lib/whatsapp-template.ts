@@ -22,6 +22,34 @@ export function renderTemplatePreview(
   });
 }
 
+export interface PreviewPart {
+  text: string;
+  /** False for a `{{n}}` nobody has filled yet: shown as a highlighted placeholder. */
+  filled: boolean;
+}
+
+/**
+ * Splits approved template text into plain and filled/unfilled pieces so the preview can highlight
+ * what is still missing. `prefix` is the slot component (`body`, `header`).
+ */
+export function previewParts(
+  text: string,
+  values: Record<string, string>,
+  prefix: 'body' | 'header' = 'body',
+): PreviewPart[] {
+  const parts: PreviewPart[] = [];
+  let last = 0;
+  for (const m of text.matchAll(/\{\{\s*(\w+)\s*\}\}/g)) {
+    const at = m.index ?? 0;
+    if (at > last) parts.push({ text: text.slice(last, at), filled: true });
+    const v = values[`${prefix}.${m[1]}`]?.trim();
+    parts.push({ text: v ? v : m[0], filled: !!v });
+    last = at + m[0].length;
+  }
+  if (last < text.length) parts.push({ text: text.slice(last), filled: true });
+  return parts;
+}
+
 export interface TemplateFormState {
   /** Slot ids still blank. */
   missing: string[];
@@ -89,32 +117,9 @@ export function slotLabel(id: string, templateName?: string): string {
   return id;
 }
 
-/** Brochure templates are named `brochure_*` in WA AGENT; quotation (PDF) templates `proposal_*`. */
+/** Brochure templates are named `brochure_*` in WA AGENT. Proposal templates come from the server's env ids. */
 export const BROCHURE_TEMPLATE_PREFIX = 'brochure_';
-export const PROPOSAL_TEMPLATE_PREFIX = 'proposal_';
 
 /** By name only: a brochure may have an image header (a cover) or none. */
 export const isBrochureTemplate = (t: Pick<WhatsappTemplateDto, 'name'>): boolean =>
   t.name.startsWith(BROCHURE_TEMPLATE_PREFIX);
-
-export const isQuotationTemplate = (
-  t: Pick<WhatsappTemplateDto, 'name' | 'headerMedia'>,
-): boolean => t.headerMedia?.format === 'DOCUMENT' && t.name.startsWith(PROPOSAL_TEMPLATE_PREFIX);
-
-/**
- * The send body's "attach the quotation PDF" part: the document template with its body slots filled
- * (`{{1}}` is the customer's first name unless typed) and any button slots sent empty.
- */
-export function quotationAttachment(
-  template: Pick<WhatsappTemplateDto, 'id' | 'variables'>,
-  values: Record<string, string>,
-  firstName: string,
-): { attachPdf: true; template: { id: string; variables: Record<string, string> } } {
-  const variables: Record<string, string> = {};
-  for (const v of template.variables) {
-    variables[v.id] = v.id.startsWith('button.')
-      ? ''
-      : (values[v.id] ?? (v.id === 'body.1' ? firstName : '')).trim();
-  }
-  return { attachPdf: true, template: { id: template.id, variables } };
-}

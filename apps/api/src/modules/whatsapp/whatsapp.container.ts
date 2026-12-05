@@ -11,6 +11,7 @@ import {
   ResolveWhatsappConversationUseCase,
 } from './application/usecases/whatsapp.ops.usecases.js';
 import {
+  GetWhatsappTemplateHeaderUseCase,
   ListWhatsappTemplatesUseCase,
   SendWhatsappTemplateUseCase,
   StartWhatsappConversationUseCase,
@@ -19,6 +20,7 @@ import {
   makeFindByPhoneController,
   makeListTemplatesController,
   makeMediaController,
+  makeTemplateHeaderController,
   makeResolveController,
   makeSendTemplateController,
   makeStartConversationController,
@@ -96,6 +98,7 @@ export function buildWhatsappContainer({ leads, events }: WhatsappDeps) {
     events,
   );
   const listTemplates = new ListWhatsappTemplatesUseCase(messenger);
+  const templateHeader = new GetWhatsappTemplateHeaderUseCase(messenger);
   const sendTemplate = new SendWhatsappTemplateUseCase(
     repo,
     access,
@@ -250,6 +253,7 @@ export function buildWhatsappContainer({ leads, events }: WhatsappDeps) {
         markRead: makeMarkReadController(markRead),
         sendMessage: makeSendMessageController(sendMessage),
         listTemplates: makeListTemplatesController(listTemplates),
+        templateHeader: makeTemplateHeaderController(templateHeader),
         sendTemplate: makeSendTemplateController(sendTemplate),
         startConversation: makeStartConversationController(startConversation),
         resolve: makeResolveController(resolve),

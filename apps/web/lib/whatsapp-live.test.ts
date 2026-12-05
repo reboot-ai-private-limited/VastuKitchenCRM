@@ -19,6 +19,9 @@ const greeting: WhatsappTemplateDto = {
   category: 'UTILITY',
   status: 'APPROVED',
   bodyText: 'Hi {{1}}, order {{2}} shipped.',
+  headerText: null,
+  footerText: null,
+  buttons: [],
   variables: [
     { id: 'body.1', component: 'body', token: '1' },
     { id: 'body.2', component: 'body', token: '2' },
@@ -82,12 +85,12 @@ describe('template form', () => {
   });
 
   it('requires a header link only for a media template with no stored file, and it must be https', () => {
-    const noFile = { ...greeting, variables: [], headerMedia: { format: 'DOCUMENT' as const, hasStoredFile: false } };
+    const noFile = { ...greeting, variables: [], headerMedia: { format: 'DOCUMENT' as const, hasStoredFile: false, hasPreview: false, sampleUrl: null } };
     expect(templateFormState(noFile, {}, '').canSubmit).toBe(false);
     expect(templateFormState(noFile, {}, 'http://x.com/a.pdf').headerLinkInvalid).toBe(true);
     expect(templateFormState(noFile, {}, 'https://x.com/a.pdf').canSubmit).toBe(true);
 
-    const stored = { ...noFile, headerMedia: { format: 'DOCUMENT' as const, hasStoredFile: true } };
+    const stored = { ...noFile, headerMedia: { format: 'DOCUMENT' as const, hasStoredFile: true, hasPreview: false, sampleUrl: null } };
     expect(templateFormState(stored, {}, '').canSubmit).toBe(true);
     expect(templateFormState(stored, {}, '').allowsHeaderLink).toBe(true);
     expect(templateFormState(greeting, { 'body.1': 'A', 'body.2': 'B' }, '').allowsHeaderLink).toBe(false);

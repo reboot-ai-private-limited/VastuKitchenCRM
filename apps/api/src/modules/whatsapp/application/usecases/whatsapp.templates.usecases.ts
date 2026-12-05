@@ -1,7 +1,7 @@
 import type { WhatsappTemplateDto } from '@vastu/contracts';
 import { AppError } from '@/shared/errors/AppError.js';
 import type { EventBus } from '@/shared/events/appEvents.js';
-import { formatRecipientE164, type WaAgentTemplate } from '@/shared/whatsapp/waAgentClient.js';
+import { formatRecipientE164, type WaAgentMedia, type WaAgentTemplate } from '@/shared/whatsapp/waAgentClient.js';
 import type {
   WhatsappMessengerPort,
   WhatsappRepositoryPort,
@@ -27,7 +27,10 @@ export function toTemplateDto(t: WaAgentTemplate): WhatsappTemplateDto {
     category: t.category,
     status: t.status,
     bodyText: t.bodyText,
+    headerText: t.headerText,
+    footerText: t.footerText,
     variables: t.variables,
+    buttons: t.buttons,
     headerMedia: t.headerMedia,
   };
 }
@@ -65,6 +68,18 @@ export class ListWhatsappTemplatesUseCase {
     }
     const all = await this.messenger.listTemplates();
     return all.filter(isInboxSendable).map(toTemplateDto);
+  }
+}
+
+/** The stored header image of an approved template, streamed so the API key stays on the server. */
+export class GetWhatsappTemplateHeaderUseCase {
+  constructor(private readonly messenger: WhatsappMessengerPort) {}
+
+  async execute(templateId: string): Promise<WaAgentMedia> {
+    if (!this.messenger.configured) {
+      throw AppError.unavailable('WhatsApp messaging is not configured on the server.');
+    }
+    return this.messenger.fetchTemplateHeader(templateId);
   }
 }
 

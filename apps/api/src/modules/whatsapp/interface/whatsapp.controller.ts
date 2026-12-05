@@ -27,6 +27,7 @@ import type {
   ResolveWhatsappConversationUseCase,
 } from '../application/usecases/whatsapp.ops.usecases.js';
 import type {
+  GetWhatsappTemplateHeaderUseCase,
   ListWhatsappTemplatesUseCase,
   SendWhatsappTemplateUseCase,
   StartWhatsappConversationUseCase,
@@ -207,6 +208,27 @@ export function makeSendMessageController(useCase: SendWhatsappMessageUseCase): 
 export function makeListTemplatesController(useCase: ListWhatsappTemplatesUseCase): RequestHandler {
   return asyncHandler(async (req, res) => {
     sendSuccess(req, res, await useCase.execute(), 'OK');
+  });
+}
+
+export function makeTemplateHeaderController(
+  useCase: GetWhatsappTemplateHeaderUseCase,
+): RequestHandler {
+  return asyncHandler(async (req, res) => {
+    const media = await useCase.execute(String(req.params['id']));
+    // Shown in an <img> on our own pages: raster types only, anything else is not rendered inline.
+    const inline = isSafeInlineMediaType(media.contentType);
+    res.status(200).set({
+      'Content-Type': safeMediaContentType(media.contentType),
+      'Content-Security-Policy': "sandbox; default-src 'none'",
+      ...(media.contentLength ? { 'Content-Length': String(media.contentLength) } : {}),
+      'Content-Disposition': inline ? 'inline' : 'attachment',
+      'Cache-Control': 'private, max-age=3600',
+      'X-Content-Type-Options': 'nosniff',
+    });
+    media.stream.on('error', () => res.destroy());
+    res.on('close', () => media.stream.destroy());
+    media.stream.pipe(res);
   });
 }
 

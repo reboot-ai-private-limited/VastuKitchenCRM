@@ -107,6 +107,16 @@ describe('attaching the quotation PDF to the WhatsApp message', () => {
       `https://admin.example.com/api/public/proposals/${p.token}/quotation.pdf`,
     );
 
+    // The server's own PDF template is used when the client sends only `attachPdf`.
+    await sendWhatsapp.execute(sales1, p.id, { attachPdf: true });
+    expect(messenger.sent[1]?.pdf?.headerMediaLink).toBe(
+      `https://admin.example.com/api/public/proposals/${p.token}/quotation.pdf`,
+    );
+    messenger.pdfConfigured = false;
+    await expect(sendWhatsapp.execute(sales1, p.id, { attachPdf: true })).rejects.toMatchObject({
+      statusCode: 400,
+    });
+
     const none = await base.create.execute(sales1, body({ kind: 'FILES' as const, items: [] }));
     await expect(
       sendWhatsapp.execute(sales1, none.id, {

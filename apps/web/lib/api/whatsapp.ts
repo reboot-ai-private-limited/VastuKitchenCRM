@@ -168,6 +168,26 @@ export const useWhatsappTemplates = (enabled: boolean) =>
     queryFn: ({ signal }) => api<WhatsappTemplateDto[]>('/whatsapp/templates', { signal }),
   });
 
+/**
+ * The stored header picture of a template, for the live preview. The browser cannot send the bearer
+ * header from an <img>, so it is downloaded as a blob. Templates without a stored file use WhatsApp's
+ * own sample picture when it gave one.
+ */
+export const useTemplateHeaderImage = (template: WhatsappTemplateDto | null) =>
+  useQuery({
+    queryKey: ['whatsapp', 'template-header', template?.id ?? ''],
+    enabled: template?.headerMedia?.format === 'IMAGE' && template.headerMedia.hasPreview,
+    staleTime: 60 * 60_000,
+    gcTime: 60 * 60_000,
+    retry: false,
+    queryFn: async (): Promise<string> => {
+      const blob = toSafeBlob(
+        await apiBlob(`/whatsapp/templates/${encodeURIComponent(template!.id)}/header`),
+      );
+      return URL.createObjectURL(blob);
+    },
+  });
+
 export interface SendTemplateVars {
   templateId: string;
   variables: Record<string, string>;

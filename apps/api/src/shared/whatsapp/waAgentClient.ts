@@ -29,8 +29,25 @@ export interface WaAgentTemplate {
   category: string;
   status: string;
   bodyText: string | null;
+  headerText: string | null;
+  footerText: string | null;
   variables: Array<{ id: string; component: string; token: string }>;
-  headerMedia: { format: 'IMAGE' | 'VIDEO' | 'DOCUMENT'; hasStoredFile: boolean } | null;
+  /** Every button in order. Only a URL button carries a variable (`button.<index>.1`). */
+  buttons: Array<{
+    index: number;
+    type: string;
+    text: string;
+    url: string | null;
+    phoneNumber: string | null;
+  }>;
+  headerMedia: {
+    format: 'IMAGE' | 'VIDEO' | 'DOCUMENT';
+    hasStoredFile: boolean;
+    /** True when `GET /templates/{id}/header` serves the stored file (needs the API key). */
+    hasPreview: boolean;
+    /** WhatsApp's own sample for a template made in WhatsApp Manager; may expire. */
+    sampleUrl: string | null;
+  } | null;
 }
 
 export interface WaAgentMedia {
@@ -232,6 +249,49 @@ export class WaAgentClient {
       });
     }
     return parseTemplates(body);
+  }
+
+  /**
+   * The stored header file (image/video/document) of a template, for a preview. Needs the API key,
+   * so the browser never calls WA AGENT: our own route streams it.
+   */
+  async fetchTemplateHeader(templateId: string): Promise<WaAgentMedia> {
+    let res: Response;
+    try {
+      res = await fetch(`${this.config.baseUrl}/templates/${encodeURIComponent(templateId)}/header`, {
+        headers: { Authorization: `Bearer ${this.config.apiKey}` },
+        redirect: 'manual',
+        signal: AbortSignal.timeout(20_000),
+      });
+    } catch (err) {
+      logger.error({ err }, 'WA AGENT unreachable during template header download');
+      throw new WaAgentError({
+        statusCode: 503,
+        code: 'SERVICE_UNAVAILABLE',
+        message: 'The template image could not be loaded right now.',
+        uncertain: true,
+        cause: err,
+      });
+    }
+    if (!res.ok || !res.body) {
+      const missing = res.status === 404;
+      throw new WaAgentError({
+        statusCode: missing ? 404 : 503,
+        code: missing ? 'NOT_FOUND' : 'SERVICE_UNAVAILABLE',
+        message: missing
+          ? 'This template has no stored image.'
+          : 'The template image could not be loaded right now.',
+        httpStatus: res.status,
+        uncertain: false,
+      });
+    }
+    const length = Number(res.headers.get('content-length'));
+    return {
+      stream: Readable.fromWeb(res.body as never),
+      contentType: res.headers.get('content-type') ?? 'application/octet-stream',
+      contentLength: Number.isFinite(length) && length > 0 ? length : null,
+      filename: null,
+    };
   }
 
   /**
@@ -511,6 +571,18 @@ function parseTemplates(body: unknown): WaAgentTemplate[] {
       .filter((v) => v.id);
     const hm = t['header_media'] as Record<string, unknown> | null | undefined;
     const format = str(hm?.['format'])?.toUpperCase() ?? str(t['header_format'])?.toUpperCase();
+    const buttons = (Array.isArray(t['buttons']) ? t['buttons'] : [])
+      .map((b, i) => {
+        const o = (b ?? {}) as Record<string, unknown>;
+        return {
+          index: typeof o['index'] === 'number' ? o['index'] : i,
+          type: (str(o['type']) ?? '').toUpperCase(),
+          text: str(o['text']) ?? '',
+          url: str(o['url']),
+          phoneNumber: str(o['phone_number']),
+        };
+      })
+      .filter((b) => b.text);
     out.push({
       id,
       name: str(t['name']) ?? id,
@@ -518,10 +590,18 @@ function parseTemplates(body: unknown): WaAgentTemplate[] {
       category: str(t['category']) ?? '',
       status: str(t['status']) ?? '',
       bodyText: str(t['body_text']) ?? str(t['body']) ?? str(t['text']),
+      headerText: str(t['header_text']),
+      footerText: str(t['footer_text']),
       variables,
+      buttons,
       headerMedia:
         format === 'IMAGE' || format === 'VIDEO' || format === 'DOCUMENT'
-          ? { format, hasStoredFile: hm?.['has_stored_file'] === true }
+          ? {
+              format,
+              hasStoredFile: hm?.['has_stored_file'] === true,
+              hasPreview: hm?.['has_stored_file'] === true && str(hm?.['preview_url']) !== null,
+              sampleUrl: str(hm?.['sample_url']),
+            }
           : null,
     });
   }

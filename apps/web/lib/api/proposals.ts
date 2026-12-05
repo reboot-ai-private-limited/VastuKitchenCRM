@@ -6,6 +6,7 @@ import type {
   CreateProposalBodyDto,
   PaginatedDto,
   ProposalDto,
+  ProposalWhatsappTemplatesDto,
   AddProposalFileBodyDto,
   UploadTicketDto,
   ProposalKind,
@@ -166,4 +167,13 @@ export const useCatalog = (search: string, enabled = true) =>
         query: { search: search || undefined },
         signal,
       }).then((r) => r.items),
+  });
+
+/** The WhatsApp templates proposals are sent with (set on the server), with wording and picture. */
+export const useProposalWhatsappTemplates = (enabled: boolean) =>
+  useQuery({
+    queryKey: ['proposals', 'whatsapp-templates'],
+    enabled,
+    staleTime: 5 * 60_000,
+    queryFn: ({ signal }) => api<ProposalWhatsappTemplatesDto>('/proposals/whatsapp-templates', { signal }),
   });

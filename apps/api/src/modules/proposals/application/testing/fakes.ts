@@ -284,6 +284,7 @@ export const item = (over = {}) => ({
 /** Records what would be sent as a WhatsApp message; can be switched off or made to fail. */
 export class FakeMessenger implements ProposalMessengerPort {
   configured = true;
+  pdfConfigured = true;
   fail = false;
   sent: Array<{
     to: string;
@@ -292,7 +293,11 @@ export class FakeMessenger implements ProposalMessengerPort {
     companyName: string;
     token: string;
     idempotencyKey?: string;
+    pdf?: { headerMediaLink: string };
   }> = [];
+  async describeTemplates() {
+    return { link: null, pdf: null };
+  }
   async sendLink(input: (typeof this.sent)[number]) {
     if (this.fail) throw AppError.unavailable('WhatsApp could not send the message.');
     this.sent.push(input);

@@ -147,12 +147,30 @@ export const whatsappTemplateSchema = z.object({
   category: z.string(),
   status: z.string(),
   bodyText: z.string().nullable(),
+  /** The approved wording of a text header and of the footer, for the preview. */
+  headerText: z.string().nullable().default(null),
+  footerText: z.string().nullable().default(null),
   variables: z.array(whatsappTemplateVariableSchema),
+  buttons: z
+    .array(
+      z.object({
+        index: z.number().int(),
+        type: z.string(),
+        text: z.string(),
+        url: z.string().nullable(),
+        phoneNumber: z.string().nullable(),
+      }),
+    )
+    .default([]),
   /** `null` when the template header is not an image, video or document. */
   headerMedia: z
     .object({
       format: z.enum(['IMAGE', 'VIDEO', 'DOCUMENT']),
       hasStoredFile: z.boolean(),
+      /** The stored file can be previewed through `GET /whatsapp/templates/:id/header`. */
+      hasPreview: z.boolean().default(false),
+      /** WhatsApp's own sample picture (templates made in WhatsApp Manager); may expire. */
+      sampleUrl: z.string().nullable().default(null),
     })
     .nullable(),
 });

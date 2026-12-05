@@ -1,4 +1,5 @@
-import type { TemplateRef, WaAgentClient } from '@/shared/whatsapp/waAgentClient.js';
+import type { TemplateRef, WaAgentClient, WaAgentTemplate } from '@/shared/whatsapp/waAgentClient.js';
+import { logger } from '@/shared/logging/logger.js';
 import type { ProposalMessengerPort } from '../domain/proposalMessenger.port.js';
 
 /**
@@ -6,12 +7,44 @@ import type { ProposalMessengerPort } from '../domain/proposalMessenger.port.js'
  * name, and the URL button's variable (`button.0.1`) is the proposal token, which the template
  * appends to `<domain>/p/`. The token is percent-encoded because WhatsApp appends it, not substitutes it.
  */
+const DESCRIBE_TTL_MS = 5 * 60_000;
+
 export class WaAgentProposalMessenger implements ProposalMessengerPort {
   readonly configured = true;
+  readonly pdfConfigured: boolean;
+  private cache: { at: number; list: WaAgentTemplate[] } | null = null;
+
   constructor(
     private readonly client: WaAgentClient,
     private readonly template: TemplateRef,
-  ) {}
+    private readonly pdfTemplateId: string | null = null,
+    private readonly now: () => number = Date.now,
+  ) {
+    this.pdfConfigured = pdfTemplateId !== null;
+  }
+
+  async describeTemplates(): Promise<{ link: WaAgentTemplate | null; pdf: WaAgentTemplate | null }> {
+    try {
+      if (!this.cache || this.now() - this.cache.at > DESCRIBE_TTL_MS) {
+        this.cache = { at: this.now(), list: await this.client.listTemplates() };
+      }
+    } catch (err) {
+      logger.warn({ err }, 'Proposal templates could not be loaded for the preview');
+      return { link: null, pdf: null };
+    }
+    const list = this.cache.list;
+    const approved = (t: WaAgentTemplate | undefined) =>
+      t && t.status.toUpperCase() === 'APPROVED' ? t : null;
+    const link = approved(
+      list.find((t) =>
+        'id' in this.template
+          ? t.id === this.template.id
+          : t.name === this.template.name && t.language === this.template.language,
+      ),
+    );
+    const pdf = this.pdfTemplateId ? approved(list.find((t) => t.id === this.pdfTemplateId)) : null;
+    return { link, pdf };
+  }
 
   async sendLink(input: {
     to: string;
@@ -21,7 +54,23 @@ export class WaAgentProposalMessenger implements ProposalMessengerPort {
     token: string;
     idempotencyKey?: string;
     template?: { id: string; variables: Record<string, string>; headerMediaLink?: string };
+    pdf?: { headerMediaLink: string };
   }): Promise<{ messageId: string | null }> {
+    if (input.pdf) {
+      if (!this.pdfTemplateId) throw new Error('No quotation PDF template is configured');
+      const sent = await this.client.sendTemplate({
+        to: input.to,
+        template: { id: this.pdfTemplateId },
+        variables: {
+          'body.1': input.firstName,
+          'body.2': input.number,
+          'body.3': input.companyName,
+        },
+        headerMediaLink: input.pdf.headerMediaLink,
+        ...(input.idempotencyKey ? { idempotencyKey: input.idempotencyKey } : {}),
+      });
+      return { messageId: sent.messageId ?? sent.wamid };
+    }
     const chosen = input.template;
     const variables = chosen
       ? brochureVariables(chosen.variables, input.firstName, input.token)
@@ -63,6 +112,10 @@ export function brochureVariables(
 /** Used when WA AGENT is not configured: says so, and the UI offers the manual link instead. */
 export class UnconfiguredProposalMessenger implements ProposalMessengerPort {
   readonly configured = false;
+  readonly pdfConfigured = false;
+  async describeTemplates(): Promise<{ link: null; pdf: null }> {
+    return { link: null, pdf: null };
+  }
   async sendLink(): Promise<{ messageId: string | null }> {
     return { messageId: null };
   }

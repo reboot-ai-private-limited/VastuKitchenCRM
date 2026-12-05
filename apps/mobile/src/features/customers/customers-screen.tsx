@@ -1,6 +1,6 @@
 import type React from 'react';
 import { useState } from 'react';
-import { Alert, FlatList, RefreshControl, StyleSheet, TextInput, View } from 'react-native';
+import { Alert, FlatList, StyleSheet, TextInput, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import * as DocumentPicker from 'expo-document-picker';
 import { useRouter, type Href } from 'expo-router';
@@ -17,7 +17,9 @@ import { BottomSheet } from '@/components/ui/bottom-sheet';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { IconButton } from '@/components/ui/icon-button';
+import { PageHeader } from '@/components/ui/page-header';
 import { PhoneField } from '@/components/ui/phone-field';
+import { PullRefresh } from '@/components/ui/pull-refresh';
 import { PressableScale } from '@/components/ui/pressable-scale';
 import { RoleGate } from '@/components/ui/role-gate';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -297,9 +299,7 @@ function CustomersList() {
   return (
     <View style={styles.root}>
       <View style={[styles.stickyHeader, { paddingTop: insets.top + space[4] }]}>
-        <Text variant="title" color={colors.inkDeep} style={styles.heading}>
-          Customers
-        </Text>
+        <PageHeader title="Customers" subtitle="People who bought a kitchen from you" />
         <View style={styles.searchRow}>
           <View style={styles.search}>
             <Feather name="search" size={17} color={colors.inkMuted} />
@@ -365,11 +365,7 @@ function CustomersList() {
         onEndReachedThreshold={0.5}
         keyboardShouldPersistTaps="handled"
         refreshControl={
-          <RefreshControl
-            refreshing={q.isRefetching && !q.isFetchingNextPage}
-            onRefresh={() => void q.refetch()}
-            tintColor={colors.primary}
-          />
+          <PullRefresh onRefresh={() => q.refetch()} />
         }
       />
 
@@ -526,9 +522,6 @@ const styles = StyleSheet.create({
     gap: space[3],
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: colors.border,
-  },
-  heading: {
-    textAlign: 'center',
   },
   searchRow: {
     flexDirection: 'row',

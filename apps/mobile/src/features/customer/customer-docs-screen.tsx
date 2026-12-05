@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import type React from 'react';
-import { FlatList, Linking, RefreshControl, Share, StyleSheet, View } from 'react-native';
+import { FlatList, Linking, Share, StyleSheet, View } from 'react-native';
 import { Image } from 'expo-image';
 import { Feather } from '@expo/vector-icons';
 import { useLocalSearchParams } from 'expo-router';
@@ -12,6 +12,7 @@ import { Card } from '@/components/ui/card';
 import { EmptyState } from '@/components/ui/empty-state';
 import { IconButton } from '@/components/ui/icon-button';
 import { PressableScale } from '@/components/ui/pressable-scale';
+import { PullRefresh } from '@/components/ui/pull-refresh';
 import { Reveal } from '@/components/ui/reveal';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Text } from '@/components/ui/text';
@@ -76,8 +77,15 @@ function SharedFileCard({ file, index, highlighted }: { file: DocFileDto; index:
 export function CustomerDocsScreen() {
   const { projectId: paramProjectId, file: fileParam } = useLocalSearchParams<{ projectId?: string; file?: string }>();
   const insets = useSafeAreaInsets();
-  const { projects, project, setProjectId, isPending: projectsPending } =
-    useActiveCustomerProject(paramProjectId);
+  const {
+    projects,
+    project,
+    setProjectId,
+    isPending: projectsPending,
+    isError: projectsFailed,
+    error: projectsError,
+    refetch: refetchProjects,
+  } = useActiveCustomerProject(paramProjectId);
 
   const filesQ = useQuery({
     queryKey: ['customer', 'files', project?.id],
@@ -93,7 +101,9 @@ export function CustomerDocsScreen() {
   }, [fileParam, files]);
 
   let empty: React.ReactElement | undefined;
-  if (projectsPending || filesQ.isPending) {
+  // The files query only runs once there is a project. Without one (none yet, or the projects
+  // failed to load) it stays "pending" for good, so it must not hold the skeleton.
+  if (projectsPending || (project && filesQ.isPending)) {
     empty = (
       <View style={{ gap: space[3] }}>
         {[0, 1, 2].map((i) => (
@@ -104,7 +114,18 @@ export function CustomerDocsScreen() {
         ))}
       </View>
     );
-  } else if (filesQ.isError) {
+  } else if (!project && projectsFailed) {
+    empty = (
+      <View style={{ alignItems: 'center', gap: space[3], paddingVertical: space[8] }}>
+        <Text muted style={{ textAlign: 'center' }}>
+          {projectsError instanceof NetworkError
+            ? 'Connection lost. Check your internet and try again.'
+            : (projectsError?.message ?? 'Could not load your project.')}
+        </Text>
+        <Button title="Retry" variant="outline" onPress={() => void refetchProjects()} />
+      </View>
+    );
+  } else if (project && filesQ.isError) {
     empty = (
       <View style={{ alignItems: 'center', gap: space[3], paddingVertical: space[8] }}>
         <Text muted style={{ textAlign: 'center' }}>
@@ -155,11 +176,7 @@ export function CustomerDocsScreen() {
       }
       ListEmptyComponent={empty}
       refreshControl={
-        <RefreshControl
-          refreshing={filesQ.isRefetching}
-          onRefresh={() => void filesQ.refetch()}
-          tintColor={colors.primary}
-        />
+        <PullRefresh onRefresh={() => Promise.all([refetchProjects(), project ? filesQ.refetch() : null])} />
       }
     />
   );

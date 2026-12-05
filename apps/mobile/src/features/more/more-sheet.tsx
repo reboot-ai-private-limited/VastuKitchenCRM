@@ -10,6 +10,7 @@ import { PressableScale } from '@/components/ui/pressable-scale';
 import { Text } from '@/components/ui/text';
 import { moreGroupsForUser, ROLE_LABEL } from '@/constants/roles';
 import { colors, font, radius, space } from '@/constants/theme';
+import { useHrAccess, usePendingApprovals } from '@/features/hr/use-hr';
 import { apiHostOf } from '@/lib/api-url';
 import { API_URL } from '@/lib/config';
 import { useConfirmSignOut } from '@/lib/auth/sign-out';
@@ -21,7 +22,9 @@ export function MoreMenuContent({ onNavigate }: { onNavigate?: () => void }) {
   const confirmSignOut = useConfirmSignOut();
   const { user } = useSession();
   const router = useRouter();
-  const groups = moreGroupsForUser(user);
+  const hr = useHrAccess();
+  const waiting = usePendingApprovals(hr.approvals);
+  const groups = moreGroupsForUser(user, hr);
 
   const go = (href: Href) => {
     onNavigate?.();
@@ -64,7 +67,9 @@ export function MoreMenuContent({ onNavigate }: { onNavigate?: () => void }) {
                 key={item.key}
                 icon={item.icon}
                 title={item.title}
-                subtitle={item.subtitle}
+                subtitle={
+                  item.key === 'hr-approvals' && waiting > 0 ? `${waiting} waiting on you` : item.subtitle
+                }
                 divider={idx < group.items.length - 1}
                 onPress={() => go(item.href)}
               />

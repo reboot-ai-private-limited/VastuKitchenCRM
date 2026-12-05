@@ -1,6 +1,6 @@
 import type React from 'react';
 import { useMemo, useState } from 'react';
-import { RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { useRouter, type Href } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -9,7 +9,9 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { EmptyState } from '@/components/ui/empty-state';
+import { PageHeader } from '@/components/ui/page-header';
 import { PressableScale } from '@/components/ui/pressable-scale';
+import { PullRefresh } from '@/components/ui/pull-refresh';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Text } from '@/components/ui/text';
 import { colors, font, hit, radius, space, tone, type Tone } from '@/constants/theme';
@@ -237,16 +239,10 @@ export function TodosScreen() {
   return (
     <View style={styles.root}>
       <View style={[styles.stickyHeader, { paddingTop: insets.top + space[4] }]}>
-        <View style={{ alignItems: 'center' }}>
-          <Text variant="title" color={colors.inkDeep} style={{ textAlign: 'center' }}>
-            {isAdmin && scope === 'all' ? 'All to-dos' : 'My to-dos'}
-          </Text>
-          {q.data && filter !== 'done' ? (
-            <Text variant="caption" color={colors.inkMuted} style={{ fontVariant: ['tabular-nums'] }}>
-              {openCount} open
-            </Text>
-          ) : null}
-        </View>
+        <PageHeader
+          title={isAdmin && scope === 'all' ? 'All to-dos' : 'My to-dos'}
+          subtitle={q.data && filter !== 'done' ? `${openCount} open` : 'Tasks across your projects'}
+        />
         {isAdmin ? (
           <SlidingSwitch
             options={[
@@ -262,11 +258,7 @@ export function TodosScreen() {
       <ScrollView
         contentContainerStyle={{ paddingBottom: space[6], flexGrow: 1 }}
         refreshControl={
-          <RefreshControl
-            refreshing={q.isRefetching}
-            onRefresh={() => void q.refetch()}
-            tintColor={colors.primary}
-          />
+          <PullRefresh onRefresh={() => q.refetch()} />
         }
       >
         {content}

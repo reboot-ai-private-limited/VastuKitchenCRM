@@ -24,6 +24,7 @@ export default function AppLayout() {
           <Stack.Screen name="proposals/index" />
           <Stack.Screen name="proposals/[id]" />
           <Stack.Screen name="proposals/new" />
+          <Stack.Screen name="proposals/brochure" />
           <Stack.Screen name="proposals/edit/[id]" />
           <Stack.Screen name="customers/[id]" />
           <Stack.Screen name="leads/new" />
@@ -31,6 +32,10 @@ export default function AppLayout() {
           <Stack.Screen name="attendance/index" />
           <Stack.Screen name="attendance/board" />
           <Stack.Screen name="attendance/[userId]" />
+          <Stack.Screen name="hr/leave" />
+          <Stack.Screen name="hr/approvals" />
+          <Stack.Screen name="hr/payslips/index" />
+          <Stack.Screen name="hr/payslips/[id]" />
           <Stack.Screen name="todos/[id]" />
           <Stack.Screen name="projects/[id]" />
         </Stack.Protected>

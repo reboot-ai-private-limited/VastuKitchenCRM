@@ -1,4 +1,4 @@
-import { RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { useRouter, type Href } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -9,6 +9,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { PressableScale } from '@/components/ui/pressable-scale';
+import { PullRefresh } from '@/components/ui/pull-refresh';
 import { Reveal } from '@/components/ui/reveal';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Text } from '@/components/ui/text';
@@ -42,12 +43,7 @@ export function TechnicianTodayHome() {
     select: (d) => d.items.filter((p) => p.stage !== 'CLOSED'),
   });
 
-  const refreshing = complaintsQ.isRefetching || todosQ.isRefetching || projectsQ.isRefetching;
-  const refreshAll = () => {
-    void complaintsQ.refetch();
-    void todosQ.refetch();
-    void projectsQ.refetch();
-  };
+  const refreshAll = () => Promise.all([complaintsQ.refetch(), todosQ.refetch(), projectsQ.refetch()]);
 
   return (
     <ScrollView
@@ -59,7 +55,7 @@ export function TechnicianTodayHome() {
         gap: space[5],
       }}
       refreshControl={
-        <RefreshControl refreshing={refreshing} onRefresh={refreshAll} tintColor={colors.primary} />
+        <PullRefresh onRefresh={refreshAll} />
       }
     >
       <View style={styles.header}>

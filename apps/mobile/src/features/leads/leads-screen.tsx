@@ -1,6 +1,6 @@
 import type React from 'react';
 import { useState } from 'react';
-import { FlatList, Pressable, RefreshControl, StyleSheet, Switch, TextInput, View } from 'react-native';
+import { FlatList, Pressable, StyleSheet, Switch, TextInput, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { useRouter, type Href } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -16,7 +16,9 @@ import {
 } from '@vastu/contracts';
 import { BottomSheet } from '@/components/ui/bottom-sheet';
 import { Button } from '@/components/ui/button';
+import { PageHeader } from '@/components/ui/page-header';
 import { PressableScale } from '@/components/ui/pressable-scale';
+import { PullRefresh } from '@/components/ui/pull-refresh';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Text } from '@/components/ui/text';
 import { crm, font, hit, radius, space, stageTone, tone as themeTone } from '@/constants/theme';
@@ -186,11 +188,7 @@ export function LeadsScreen() {
     .filter(Boolean)
     .join(' \u00b7 ');
 
-  const refresh = () => {
-    void q.refetch();
-    void total.refetch();
-    void dueTotal.refetch();
-  };
+  const refresh = () => Promise.all([q.refetch(), total.refetch(), dueTotal.refetch()]);
 
   const clearExtraFilters = () => {
     setProducts([]);
@@ -229,7 +227,7 @@ export function LeadsScreen() {
       <Notice
         title="Could not load leads"
         message={q.error.message}
-        action={<Button title="Retry" variant="outline" onPress={refresh} />}
+        action={<Button title="Retry" variant="outline" onPress={() => void refresh()} />}
       />
     );
   } else if (filtered) {
@@ -253,16 +251,7 @@ export function LeadsScreen() {
     <View style={styles.root}>
       <View style={[styles.header, { paddingTop: insets.top + space[3] }]}>
         <View style={styles.content}>
-          <View style={styles.titleRow}>
-            <View style={styles.titleBlock}>
-              <Text accessibilityRole="header" color={crm.heading} style={styles.title}>
-                Leads
-              </Text>
-              <Text numberOfLines={1} color={crm.muted} style={styles.summary}>
-                {summary || ' '}
-              </Text>
-            </View>
-          </View>
+          <PageHeader title="Leads" subtitle={summary || 'Your sales pipeline'} />
 
           <View style={styles.searchRow}>
             <View style={styles.search}>
@@ -368,11 +357,7 @@ export function LeadsScreen() {
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
         refreshControl={
-          <RefreshControl
-            refreshing={q.isRefetching && !q.isFetchingNextPage}
-            onRefresh={refresh}
-            tintColor={crm.primary}
-          />
+          <PullRefresh onRefresh={refresh} tintColor={crm.primary} />
         }
       />
 
@@ -548,10 +533,6 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: crm.border,
   },
-  titleRow: { justifyContent: 'center', alignItems: 'center', minHeight: 40 },
-  titleBlock: { alignItems: 'center' },
-  title: { fontFamily: font.semibold, fontSize: 24, lineHeight: 30, textAlign: 'center' },
-  summary: { fontFamily: font.regular, fontSize: 13, lineHeight: 18, fontVariant: ['tabular-nums'], textAlign: 'center' },
   add: {
     height: hit,
     flexDirection: 'row',

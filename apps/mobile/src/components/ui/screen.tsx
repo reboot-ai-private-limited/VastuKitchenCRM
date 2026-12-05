@@ -1,8 +1,8 @@
 import type { ReactNode } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { ScrollView, StyleSheet } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors, space } from '@/constants/theme';
-import { Text } from './text';
+import { PageHeader } from './page-header';
 import { Reveal } from './reveal';
 
 export function Screen({ title, subtitle, children }: { title: string; subtitle?: string; children: ReactNode }) {
@@ -15,16 +15,7 @@ export function Screen({ title, subtitle, children }: { title: string; subtitle?
       contentInsetAdjustmentBehavior="never"
     >
       <Reveal>
-        <View style={{ gap: space[1], alignItems: 'center' }}>
-          <Text variant="title" style={{ textAlign: 'center' }}>
-            {title}
-          </Text>
-          {subtitle ? (
-            <Text muted style={{ textAlign: 'center' }}>
-              {subtitle}
-            </Text>
-          ) : null}
-        </View>
+        <PageHeader title={title} subtitle={subtitle} />
       </Reveal>
       {children}
     </ScrollView>

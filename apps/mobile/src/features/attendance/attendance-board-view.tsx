@@ -1,10 +1,10 @@
 import type React from 'react';
 import { useState } from 'react';
-import { FlatList, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
+import { FlatList, ScrollView, StyleSheet, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { useRouter, type Href } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import type { BoardDto, RangeDto } from '@vastu/contracts';
+import type { BoardDto, LedgerMonthDto, RangeDto } from '@vastu/contracts';
 import { Avatar } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { BottomSheet } from '@/components/ui/bottom-sheet';
@@ -13,22 +13,33 @@ import { Card } from '@/components/ui/card';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Input } from '@/components/ui/input';
 import { PressableScale } from '@/components/ui/pressable-scale';
+import { PullRefresh } from '@/components/ui/pull-refresh';
 import { Reveal } from '@/components/ui/reveal';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Text } from '@/components/ui/text';
 import { colors, font, hit, radius, space, tone, type Tone } from '@/constants/theme';
+import { formatDays } from '@/features/hr/hr-helpers';
+import { useLedgerMonth } from '@/features/hr/use-hr';
 import { SlidingSwitch } from '@/features/projects/sliding-switch';
-import { NetworkError } from '@/lib/api/client';
+import { ApiError, NetworkError } from '@/lib/api/client';
 import { useSession } from '@/lib/auth/session';
-import { addDays, addMonths, businessDate, formatDay, formatTime } from '@/lib/format';
+import {
+  addDays,
+  addMonths,
+  businessDate,
+  formatDay,
+  formatMonthLabel,
+  formatTime,
+} from '@/lib/format';
 import { CheckInCard } from './check-in-card';
 import { CorrectDaySheet, type CorrectDayTarget } from './correct-day-sheet';
 import { useAttendanceBoard, useAttendanceRange } from './use-attendance';
 
 type Filter = 'all' | 'present' | 'absent' | 'missingOut';
-type Mode = 'day' | 'range';
+type Mode = 'day' | 'range' | 'month';
 type BoardItem = BoardDto['items'][number];
 type RangeItem = RangeDto['items'][number];
+type MonthRowItem = LedgerMonthDto['rows'][number];
 
 const DAY_TONE: Record<BoardItem['day']['status'], Tone> = {
   PRESENT: 'success',
@@ -80,7 +91,12 @@ function BoardRow({
   const timeText = day.inAt
     ? `${formatTime(day.inAt)}${day.outAt ? ` – ${formatTime(day.outAt)}` : ''}`
     : null;
-  const subParts = [item.designation, TYPE_LABEL[item.attendanceType], timeText].filter(Boolean);
+  const subParts = [
+    item.designation,
+    TYPE_LABEL[item.attendanceType],
+    day.holiday && !day.inAt ? day.holiday : null,
+    timeText,
+  ].filter(Boolean);
 
   return (
     <Reveal>
@@ -107,6 +123,7 @@ function BoardRow({
             {day.status !== 'FUTURE' ? (
               <Badge label={DAY_LABEL[day.status]} t={DAY_TONE[day.status]} />
             ) : null}
+            {day.holiday && !day.inAt ? <Badge label="Holiday" t="info" /> : null}
             {day.missingOut ? <Badge label="No out" t="warning" /> : null}
             {day.corrected ? <Badge label="Corrected" t="info" /> : null}
           </View>
@@ -124,6 +141,55 @@ function BoardRow({
           <Feather name="chevron-right" size={16} color={colors.mutedForeground} />
         )}
       </Card>
+    </Reveal>
+  );
+}
+
+/** One person's month as payroll sees it: paid days, unpaid days, leave, late. */
+function MonthRow({ item, month }: { item: MonthRowItem; month: string }) {
+  const router = useRouter();
+  const s = item.summary;
+  const cells: { label: string; value: string; color?: string }[] = [
+    { label: 'Paid', value: String(s.paidDays), color: tone.success.fg },
+    { label: 'Unpaid', value: String(s.lopDays), color: s.lopDays > 0 ? tone.danger.fg : colors.inkMuted },
+    { label: 'Leave', value: String(s.leave) },
+    { label: 'Late', value: String(s.late), color: s.late > 0 ? tone.warning.fg : colors.inkMuted },
+  ];
+  return (
+    <Reveal>
+      <PressableScale
+        onPress={() =>
+          router.push({ pathname: '/attendance/[userId]', params: { userId: item.userId, month } } as Href)
+        }
+      >
+        <Card style={{ gap: space[2] }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: space[3] }}>
+            <Avatar name={item.name} size={36} />
+            <View style={{ flex: 1 }}>
+              <Text variant="label" numberOfLines={1}>
+                {item.name}
+              </Text>
+              <Text variant="caption" muted numberOfLines={1}>
+                Present {s.present}
+                {s.halfDays > 0 ? ` · ${formatDays(s.halfDays)} half` : ''} · Absent {s.absent}
+              </Text>
+            </View>
+            <Feather name="chevron-right" size={16} color={colors.mutedForeground} />
+          </View>
+          <View style={styles.rangeStats}>
+            {cells.map((c) => (
+              <View key={c.label} style={styles.statCell}>
+                <Text variant="caption" muted>
+                  {c.label}
+                </Text>
+                <Text variant="label" color={c.color ?? colors.inkDeep} style={styles.tabular}>
+                  {c.value}
+                </Text>
+              </View>
+            ))}
+          </View>
+        </Card>
+      </PressableScale>
     </Reveal>
   );
 }
@@ -222,9 +288,12 @@ export function AttendanceBoardView({ standalone = false }: { standalone?: boole
   const [fromInput, setFromInput] = useState(initialMonth.from);
   const [toInput, setToInput] = useState(initialMonth.to);
 
+  const [month, setMonth] = useState(today.slice(0, 7));
   const dayQ = useAttendanceBoard(date);
   const rangeQ = useAttendanceRange(fromDate, toDate, mode === 'range');
+  const monthQ = useLedgerMonth(month, mode === 'month');
   const canGoForward = date < today;
+  const canNextMonth = month < today.slice(0, 7);
 
   const dayItems = (dayQ.data?.items ?? []).filter((it) => {
     if (filter === 'present') return it.day.status === 'PRESENT';
@@ -274,7 +343,7 @@ export function AttendanceBoardView({ standalone = false }: { standalone?: boole
           <View style={{ flex: 1 }}>
             <Text variant="title">Attendance</Text>
             <Text variant="caption" muted>
-              {mode === 'day' ? 'Daily staff board' : 'Range summary'}
+              {mode === 'day' ? 'Daily staff board' : mode === 'range' ? 'Range summary' : 'Month summary'}
             </Text>
           </View>
           {user ? (
@@ -289,6 +358,7 @@ export function AttendanceBoardView({ standalone = false }: { standalone?: boole
         options={[
           { value: 'day' as const, label: 'Day' },
           { value: 'range' as const, label: 'Range' },
+          { value: 'month' as const, label: 'Month' },
         ]}
         value={mode}
         onChange={setMode}
@@ -401,6 +471,32 @@ export function AttendanceBoardView({ standalone = false }: { standalone?: boole
             })}
           </ScrollView>
         </>
+      ) : mode === 'month' ? (
+        <>
+          <Card style={styles.stepperCard}>
+            <PressableScale
+              onPress={() => setMonth((m) => addMonths(m, -1))}
+              accessibilityLabel="Previous month"
+              style={styles.stepBtn}
+            >
+              <Feather name="chevron-left" size={20} color={colors.foreground} />
+            </PressableScale>
+            <View style={{ alignItems: 'center', flex: 1 }}>
+              <Text variant="section">{formatMonthLabel(month)}</Text>
+              <Text variant="caption" muted>
+                Paid days and loss of pay, as payroll sees them
+              </Text>
+            </View>
+            <PressableScale
+              onPress={() => canNextMonth && setMonth((m) => addMonths(m, 1))}
+              disabled={!canNextMonth}
+              accessibilityLabel="Next month"
+              style={[styles.stepBtn, !canNextMonth && { opacity: 0.35 }]}
+            >
+              <Feather name="chevron-right" size={20} color={colors.foreground} />
+            </PressableScale>
+          </Card>
+        </>
       ) : (
         <>
           <Card style={{ gap: space[2] }}>
@@ -449,7 +545,7 @@ export function AttendanceBoardView({ standalone = false }: { standalone?: boole
     </View>
   );
 
-  const activeQ = mode === 'day' ? dayQ : rangeQ;
+  const activeQ = mode === 'day' ? dayQ : mode === 'range' ? rangeQ : monthQ;
   let empty: React.ReactElement | undefined;
   if (activeQ.isPending) {
     empty = (
@@ -468,7 +564,9 @@ export function AttendanceBoardView({ standalone = false }: { standalone?: boole
         <Text muted style={{ textAlign: 'center' }}>
           {activeQ.error instanceof NetworkError
             ? 'Connection lost. Check your internet and try again.'
-            : activeQ.error.message}
+            : activeQ.error instanceof ApiError && activeQ.error.status === 403
+              ? 'Only people who can see everyone’s attendance can open this.'
+              : activeQ.error.message}
         </Text>
         <Button title="Retry" variant="outline" onPress={() => void activeQ.refetch()} />
       </View>
@@ -508,12 +606,24 @@ export function AttendanceBoardView({ standalone = false }: { standalone?: boole
           ListHeaderComponent={header}
           ListEmptyComponent={empty}
           refreshControl={
-            <RefreshControl
-              refreshing={dayQ.isRefetching}
-              onRefresh={() => void dayQ.refetch()}
-              tintColor={colors.primary}
-            />
+            <PullRefresh onRefresh={() => dayQ.refetch()} />
           }
+        />
+      ) : mode === 'month' ? (
+        <FlatList
+          style={styles.root}
+          contentContainerStyle={{
+            paddingTop: standalone ? space[2] : insets.top + space[4],
+            paddingHorizontal: space[4],
+            paddingBottom: insets.bottom + space[8],
+            gap: space[3],
+          }}
+          data={monthQ.data?.rows ?? []}
+          keyExtractor={(it) => it.userId}
+          renderItem={({ item }) => <MonthRow item={item} month={month} />}
+          ListHeaderComponent={header}
+          ListEmptyComponent={empty}
+          refreshControl={<PullRefresh onRefresh={() => monthQ.refetch()} />}
         />
       ) : (
         <FlatList
@@ -530,11 +640,7 @@ export function AttendanceBoardView({ standalone = false }: { standalone?: boole
           ListHeaderComponent={header}
           ListEmptyComponent={empty}
           refreshControl={
-            <RefreshControl
-              refreshing={rangeQ.isRefetching}
-              onRefresh={() => void rangeQ.refetch()}
-              tintColor={colors.primary}
-            />
+            <PullRefresh onRefresh={() => rangeQ.refetch()} />
           }
         />
       )}

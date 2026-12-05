@@ -3,7 +3,6 @@ import { useMemo, useState } from 'react';
 import {
   Alert,
   FlatList,
-  RefreshControl,
   ScrollView,
   StyleSheet,
   TextInput,
@@ -28,6 +27,8 @@ import { BottomSheet } from '@/components/ui/bottom-sheet';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Chip } from '@/components/ui/chip';
+import { PageHeader } from '@/components/ui/page-header';
+import { PullRefresh } from '@/components/ui/pull-refresh';
 import { EmptyState } from '@/components/ui/empty-state';
 import { IconButton } from '@/components/ui/icon-button';
 import { Input } from '@/components/ui/input';
@@ -381,16 +382,10 @@ function TeamList() {
 
   const header = (
     <View style={{ gap: space[3], paddingBottom: space[2] }}>
-      <View style={{ alignItems: 'center', gap: 2 }}>
-        <Text variant="title" style={{ textAlign: 'center' }}>
-          Team
-        </Text>
-        {q.data ? (
-          <Text variant="caption" muted style={{ fontVariant: ['tabular-nums'] }}>
-            {people.length} {people.length === 1 ? 'person' : 'people'}
-          </Text>
-        ) : null}
-      </View>
+      <PageHeader
+        title="Team"
+        subtitle={q.data ? `${people.length} ${people.length === 1 ? 'person' : 'people'}` : 'Staff and their roles'}
+      />
 
       <View style={styles.searchRow}>
         <View style={styles.search}>
@@ -534,14 +529,7 @@ function TeamList() {
         onEndReachedThreshold={0.5}
         keyboardShouldPersistTaps="handled"
         refreshControl={
-          <RefreshControl
-            refreshing={q.isRefetching && !q.isFetchingNextPage}
-            onRefresh={() => {
-              void q.refetch();
-              void targetsQ.refetch();
-            }}
-            tintColor={colors.primary}
-          />
+          <PullRefresh onRefresh={() => Promise.all([q.refetch(), targetsQ.refetch()])} />
         }
       />
 

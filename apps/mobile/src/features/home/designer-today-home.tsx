@@ -1,4 +1,4 @@
-import { RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { useRouter, type Href } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -8,6 +8,7 @@ import { Avatar } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { Card } from '@/components/ui/card';
 import { PressableScale } from '@/components/ui/pressable-scale';
+import { PullRefresh } from '@/components/ui/pull-refresh';
 import { Reveal } from '@/components/ui/reveal';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Text } from '@/components/ui/text';
@@ -48,12 +49,7 @@ export function DesignerTodayHome() {
   const overdueCount = todos.filter((t) => t.bucket === 'OVERDUE').length;
   const todayCount = todos.filter((t) => t.bucket === 'TODAY').length;
 
-  const refreshing = waitingQ.isRefetching || todosQ.isRefetching || complaintsQ.isRefetching;
-  const refreshAll = () => {
-    void waitingQ.refetch();
-    void todosQ.refetch();
-    void complaintsQ.refetch();
-  };
+  const refreshAll = () => Promise.all([waitingQ.refetch(), todosQ.refetch(), complaintsQ.refetch()]);
 
   return (
     <ScrollView
@@ -65,7 +61,7 @@ export function DesignerTodayHome() {
         gap: space[5],
       }}
       refreshControl={
-        <RefreshControl refreshing={refreshing} onRefresh={refreshAll} tintColor={colors.primary} />
+        <PullRefresh onRefresh={refreshAll} />
       }
     >
       <View style={styles.header}>

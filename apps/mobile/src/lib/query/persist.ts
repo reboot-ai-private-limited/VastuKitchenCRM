@@ -53,8 +53,22 @@ function scheduleSave() {
   timer = setTimeout(() => void save(), SAVE_DELAY_MS);
 }
 
-/** Loads this person's saved cache (if fresh) and starts saving changes. Call once signed in. */
-export async function startQueryPersistence(id: string): Promise<void> {
+/** The load already done (or running) for this person in this generation, so it is not repeated. */
+let loaded: { id: string; gen: number; done: Promise<void> } | null = null;
+
+/**
+ * Loads this person's saved cache (if fresh) and starts saving changes. Call once signed in.
+ * Launch calls it before mounting screens and again when the session reports "signed in": the
+ * second call shares the first load instead of reading and parsing the saved copy again.
+ */
+export function startQueryPersistence(id: string): Promise<void> {
+  if (loaded && loaded.id === id && loaded.gen === generation) return loaded.done;
+  const done = load(id);
+  loaded = { id, gen: generation, done };
+  return done;
+}
+
+async function load(id: string): Promise<void> {
   // A different person than the one the in-memory cache belongs to: nothing of theirs may stay.
   if (userId && userId !== id) {
     generation++;

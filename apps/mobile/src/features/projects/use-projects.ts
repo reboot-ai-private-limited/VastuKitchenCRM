@@ -160,19 +160,38 @@ async function fetchFeedPage(id: string, mode: FeedMode, before: string | undefi
 }
 
 export function useChatFeed(id: string, mode: FeedMode, active: boolean) {
+  const qc = useQueryClient();
   const base = ['projects', 'posts', id, mode] as const;
+  const latestKey = [...base, 'latest'] as const;
+  // History. The newest items are kept fresh by `latest` (polled), so reopening the chat or
+  // returning to the app does not reload every loaded page again; saves and pulls still do.
   const pages = useInfiniteQuery({
     queryKey: [...base, 'pages'],
     queryFn: ({ pageParam, signal }) => fetchFeedPage(id, mode, pageParam, signal),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (last) => last.nextCursor ?? undefined,
+    refetchOnMount: false,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
   });
   const latest = useQuery({
-    queryKey: [...base, 'latest'],
+    queryKey: latestKey,
     queryFn: ({ signal }) => fetchFeedPage(id, mode, undefined, signal),
     refetchInterval: active ? FEED_POLL_MS : false,
-    refetchOnMount: 'always',
+    staleTime: FEED_POLL_MS,
+    // On a first open the history load fetches the same newest page: wait for it and reuse it
+    // (seeded below) instead of asking for it twice. Fetch on its own only if that load failed.
+    enabled: qc.getQueryData(latestKey) !== undefined || pages.isError,
   });
+
+  const firstPage = pages.data?.pages[0];
+  useEffect(() => {
+    if (firstPage && qc.getQueryData(latestKey) === undefined) {
+      qc.setQueryData(latestKey, firstPage, { updatedAt: pages.dataUpdatedAt });
+    }
+    // latestKey is rebuilt each render from id and mode.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [firstPage, id, mode, qc]);
 
   const items = useMemo(() => {
     const map = new Map<string, TimelineItemDto>();

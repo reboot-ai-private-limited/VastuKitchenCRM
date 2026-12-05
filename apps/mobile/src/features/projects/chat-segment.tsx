@@ -4,7 +4,6 @@ import {
   Alert,
   FlatList,
   Keyboard,
-  RefreshControl,
   StyleSheet,
   View,
   type NativeScrollEvent,
@@ -21,6 +20,7 @@ import type { CommentDto, ComplaintDto, PostDto, ProjectDto } from '@vastu/contr
 import { BottomSheet } from '@/components/ui/bottom-sheet';
 import { Button } from '@/components/ui/button';
 import { PressableScale } from '@/components/ui/pressable-scale';
+import { PullRefresh } from '@/components/ui/pull-refresh';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Text } from '@/components/ui/text';
 import { colors, font, hit, radius, space, tone } from '@/constants/theme';
@@ -793,7 +793,7 @@ export function ChatSegment({
             );
           }}
           refreshControl={
-            <RefreshControl refreshing={feed.isRefetching} onRefresh={() => void feed.refetch()} tintColor={colors.primary} />
+            <PullRefresh onRefresh={feed.refetch} />
           }
         />
         {toast ? (

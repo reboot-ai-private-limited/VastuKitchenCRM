@@ -1,36 +1,46 @@
-import { useState } from 'react';
-import { Linking, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
+import { useState, type ReactNode } from 'react';
+import { Linking, ScrollView, StyleSheet, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import type { AttendanceDayDto } from '@vastu/contracts';
+import type { AttendanceDayDto, DayLedgerDto } from '@vastu/contracts';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { EmptyState } from '@/components/ui/empty-state';
+import { PageHeader } from '@/components/ui/page-header';
 import { PressableScale } from '@/components/ui/pressable-scale';
+import { PullRefresh } from '@/components/ui/pull-refresh';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Text } from '@/components/ui/text';
-import { colors, font, hit, radius, space, tone, type Tone } from '@/constants/theme';
+import { colors, font, hit, radius, space, tone } from '@/constants/theme';
 import { ApiError, NetworkError } from '@/lib/api/client';
 import { useSession } from '@/lib/auth/session';
 import { addMonths, businessDate, businessMonth, formatDay, formatMonthLabel, formatTime } from '@/lib/format';
+import {
+  DAY_STATUS_LABEL,
+  DAY_STATUS_TONE,
+  formatDays,
+  ledgerNotes,
+  mergeLedger,
+  type MergedDay,
+} from '@/features/hr/hr-helpers';
+import { PersonLeaveCard } from '@/features/hr/person-leave-card';
+import { useDayLedger } from '@/features/hr/use-hr';
 import { CheckInCard } from './check-in-card';
 import { CorrectDaySheet, type CorrectDayTarget } from './correct-day-sheet';
+import { MyCorrections, OvertimeCard, RequestCorrectionSheet } from './corrections';
 import { useMyAttendanceMonth, useUserAttendanceMonth } from './use-attendance';
 
-const STATUS_TONE: Record<AttendanceDayDto['status'], Tone> = {
-  PRESENT: 'success',
-  ABSENT: 'danger',
-  OFF: 'neutral',
-  FUTURE: 'neutral',
-};
-
-const STATUS_LABEL: Record<AttendanceDayDto['status'], string> = {
-  PRESENT: 'Present',
-  ABSENT: 'Absent',
-  OFF: 'Weekly off',
-  FUTURE: 'Upcoming',
+/** Calendar cell colours per day status (the ledger's verdict, or the punches without one). */
+const CELL: Record<MergedDay['dayStatus'], { bg: string; fg: string }> = {
+  PRESENT: { bg: tone.success.bg, fg: tone.success.fg },
+  HALF_DAY: { bg: tone.warning.bg, fg: tone.warning.fg },
+  ABSENT: { bg: tone.danger.bg, fg: tone.danger.fg },
+  WEEKLY_OFF: { bg: colors.muted, fg: colors.inkMuted },
+  HOLIDAY: { bg: tone.info.bg, fg: tone.info.fg },
+  LEAVE: { bg: tone.accent.bg, fg: tone.accent.fg },
+  FUTURE: { bg: 'transparent', fg: colors.placeholder },
 };
 
 const METHOD_LABEL: Record<NonNullable<AttendanceDayDto['method']>, string> = {
@@ -49,7 +59,7 @@ function MonthCalendarGrid({
   onSelect,
 }: {
   month: string;
-  days: AttendanceDayDto[];
+  days: MergedDay[];
   selectedDate: string | null;
   onSelect: (date: string) => void;
 }) {
@@ -57,7 +67,7 @@ function MonthCalendarGrid({
   const firstDow = new Date(Date.UTC(y ?? 2026, (m ?? 1) - 1, 1)).getUTCDay();
   const leadingBlanks = (firstDow + 6) % 7; // Mon = 0 .. Sun = 6
 
-  const cells: (AttendanceDayDto | null)[] = [
+  const cells: (MergedDay | null)[] = [
     ...Array.from({ length: leadingBlanks }, () => null),
     ...days,
   ];
@@ -78,27 +88,13 @@ function MonthCalendarGrid({
             if (!d) return <View key={colIdx} style={styles.calCell} />;
             const dayNum = Number(d.date.slice(8, 10));
             const selected = selectedDate === d.date;
-            const cellBg =
-              d.status === 'PRESENT'
-                ? tone.success.bg
-                : d.status === 'ABSENT'
-                  ? tone.danger.bg
-                  : d.status === 'OFF'
-                    ? colors.muted
-                    : 'transparent';
-            const cellFg =
-              d.status === 'PRESENT'
-                ? tone.success.fg
-                : d.status === 'ABSENT'
-                  ? tone.danger.fg
-                  : d.status === 'FUTURE'
-                    ? colors.placeholder
-                    : colors.inkMuted;
+            const { bg: cellBg, fg: cellFg } = CELL[d.dayStatus];
 
             return (
               <PressableScale
                 key={d.date}
                 onPress={() => onSelect(d.date)}
+                accessibilityLabel={`${d.date}: ${DAY_STATUS_LABEL[d.dayStatus]}`}
                 style={[
                   styles.calCell,
                   { backgroundColor: cellBg },
@@ -133,9 +129,12 @@ function MonthBody({
   error,
   onRetry,
   data,
+  ledger,
   showCheckIn,
   canEdit,
   onEditDay,
+  onRequestCorrection,
+  footer,
 }: {
   month: string;
   onPrev: () => void;
@@ -152,16 +151,23 @@ function MonthBody({
     missingOutDays: number;
     days: AttendanceDayDto[];
   };
+  /** The same month from the day ledger (status, paid and unpaid days). Missing: the punches decide. */
+  ledger?: DayLedgerDto;
   showCheckIn?: boolean;
   canEdit?: boolean;
   onEditDay?: (day: AttendanceDayDto) => void;
+  /** Own attendance: ask HR or the lead to correct a day. */
+  onRequestCorrection?: (day: AttendanceDayDto) => void;
+  footer?: ReactNode;
 }) {
   const today = businessDate();
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
   const notTracked = isError && error instanceof ApiError && error.status === 404;
+  const days = mergeLedger(data?.days ?? [], ledger?.days);
+  const sum = ledger?.summary;
 
-  const visibleDays = (data?.days ?? [])
-    .filter((d) => (selectedDate ? d.date === selectedDate : d.status !== 'FUTURE'))
+  const visibleDays = days
+    .filter((d) => (selectedDate ? d.date === selectedDate : d.dayStatus !== 'FUTURE'))
     .slice()
     .reverse();
 
@@ -215,36 +221,30 @@ function MonthBody({
         </View>
       ) : (
         <>
-          <View style={styles.summaryRow}>
-            <Card style={styles.summaryTile}>
-              <Text variant="caption" muted>
-                Present
-              </Text>
-              <Text variant="counter" color={colors.primary} style={{ fontVariant: ['tabular-nums'] }}>
-                {data.presentDays}
-              </Text>
-            </Card>
-            <Card style={styles.summaryTile}>
-              <Text variant="caption" muted>
-                Working
-              </Text>
-              <Text variant="counter" style={{ fontVariant: ['tabular-nums'] }}>
-                {data.workingDays}
-              </Text>
-            </Card>
-            <Card style={styles.summaryTile}>
-              <Text variant="caption" muted>
-                No out
-              </Text>
-              <Text variant="counter" style={{ fontVariant: ['tabular-nums'] }}>
-                {data.missingOutDays}
-              </Text>
-            </Card>
-          </View>
+          {sum ? (
+            <>
+              <View style={styles.summaryRow}>
+                <Tile label="Present" value={sum.present + sum.halfDays / 2} strong />
+                <Tile label="Paid days" value={sum.paidDays} />
+                <Tile label="Unpaid" value={sum.lopDays} />
+              </View>
+              <View style={styles.summaryRow}>
+                <Tile label="Leave" value={sum.leave} />
+                <Tile label="Late" value={sum.late} />
+                <Tile label="No out" value={data.missingOutDays} />
+              </View>
+            </>
+          ) : (
+            <View style={styles.summaryRow}>
+              <Tile label="Present" value={data.presentDays} strong />
+              <Tile label="Working" value={data.workingDays} />
+              <Tile label="No out" value={data.missingOutDays} />
+            </View>
+          )}
 
           <MonthCalendarGrid
             month={month}
-            days={data.days}
+            days={days}
             selectedDate={selectedDate}
             onSelect={(d) => setSelectedDate((cur) => (cur === d ? null : d))}
           />
@@ -259,7 +259,10 @@ function MonthBody({
 
           <View style={{ gap: space[2] }}>
             {visibleDays.map((d) => {
-              const editable = !!canEdit && d.status !== 'FUTURE' && d.date <= today;
+              const past = d.dayStatus !== 'FUTURE' && d.date <= today;
+              const editable = !!canEdit && past;
+              const askable = !!onRequestCorrection && past;
+              const notes = ledgerNotes(d.ledger);
               return (
                 <Card key={d.date} style={styles.dayCard}>
                   <View style={{ flex: 1, gap: 2 }}>
@@ -269,12 +272,15 @@ function MonthBody({
                     <Text variant="caption" muted style={{ fontVariant: ['tabular-nums'] }}>
                       {d.inAt
                         ? `In ${formatTime(d.inAt)}${d.outAt ? `  ·  Out ${formatTime(d.outAt)}` : ''}`
-                        : d.offDay
-                          ? 'Weekly off'
-                          : d.status === 'FUTURE'
-                            ? 'Upcoming'
-                            : 'No check-in recorded'}
+                        : d.dayStatus === 'WEEKLY_OFF' || d.dayStatus === 'HOLIDAY' || d.dayStatus === 'LEAVE'
+                          ? DAY_STATUS_LABEL[d.dayStatus]
+                          : 'No check-in recorded'}
                     </Text>
+                    {notes.length > 0 ? (
+                      <Text variant="caption" muted>
+                        {notes.join('  ·  ')}
+                      </Text>
+                    ) : null}
                     {d.method ? (
                       <Text variant="caption" muted>
                         {METHOD_LABEL[d.method]}
@@ -301,9 +307,20 @@ function MonthBody({
                     ) : null}
                   </View>
                   <View style={{ alignItems: 'flex-end', gap: 6 }}>
-                    <Badge label={STATUS_LABEL[d.status]} t={STATUS_TONE[d.status]} />
+                    <Badge label={DAY_STATUS_LABEL[d.dayStatus]} t={DAY_STATUS_TONE[d.dayStatus]} />
+                    {d.ledger && d.ledger.paid > 0 && d.ledger.paid < 1 ? (
+                      <Badge label={`Paid ${formatDays(d.ledger.paid)}`} t="neutral" />
+                    ) : null}
                     {d.missingOut ? <Badge label="Missing out" t="warning" /> : null}
                     {d.corrected ? <Badge label="Corrected" t="info" /> : null}
+                    {askable ? (
+                      <PressableScale onPress={() => onRequestCorrection!(d)} style={styles.editLink}>
+                        <Feather name="edit-3" size={12} color={colors.primary} />
+                        <Text variant="caption" color={colors.primary} style={{ fontFamily: font.semibold }}>
+                          Request correction
+                        </Text>
+                      </PressableScale>
+                    ) : null}
                     {editable && onEditDay ? (
                       <PressableScale
                         onPress={() => onEditDay(d)}
@@ -322,16 +339,37 @@ function MonthBody({
           </View>
         </>
       )}
+      {footer}
     </View>
+  );
+}
+
+function Tile({ label, value, strong }: { label: string; value: number; strong?: boolean }) {
+  return (
+    <Card style={styles.summaryTile}>
+      <Text variant="caption" muted>
+        {label}
+      </Text>
+      <Text
+        variant="counter"
+        color={strong ? colors.primary : undefined}
+        style={{ fontVariant: ['tabular-nums'] }}
+      >
+        {Number.isInteger(value) ? value : value.toFixed(1)}
+      </Text>
+    </Card>
   );
 }
 
 export function MyAttendanceScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
+  const { user } = useSession();
   const current = businessMonth();
   const [month, setMonth] = useState(current);
+  const [asking, setAsking] = useState<AttendanceDayDto | null>(null);
   const q = useMyAttendanceMonth(month, true);
+  const ledger = useDayLedger(user?.id, month);
 
   return (
     <>
@@ -345,29 +383,14 @@ export function MyAttendanceScreen() {
           gap: space[4],
         }}
         refreshControl={
-          <RefreshControl
-            refreshing={q.isRefetching}
-            onRefresh={() => void q.refetch()}
-            tintColor={colors.primary}
-          />
+          <PullRefresh onRefresh={() => Promise.all([q.refetch(), ledger.refetch()])} />
         }
       >
-        <View style={{ justifyContent: 'center', alignItems: 'center', minHeight: 32 }}>
-          {router.canGoBack() ? (
-            <PressableScale
-              onPress={() => router.back()}
-              accessibilityRole="button"
-              accessibilityLabel="Go back"
-              hitSlop={8}
-              style={{ position: 'absolute', left: 0, minWidth: hit, minHeight: 32, justifyContent: 'center' }}
-            >
-              <Feather name="arrow-left" size={20} color={colors.inkDeep} />
-            </PressableScale>
-          ) : null}
-          <Text variant="title" color={colors.inkDeep} style={{ textAlign: 'center' }}>
-            My attendance
-          </Text>
-        </View>
+        <PageHeader
+          title="My attendance"
+          subtitle="Your check-ins and monthly record"
+          onBack={router.canGoBack() ? () => router.back() : undefined}
+        />
         <MonthBody
           month={month}
           onPrev={() => setMonth((m) => addMonths(m, -1))}
@@ -378,9 +401,20 @@ export function MyAttendanceScreen() {
           error={q.error}
           onRetry={() => void q.refetch()}
           data={q.data}
+          ledger={ledger.data}
           showCheckIn
+          onRequestCorrection={setAsking}
+          footer={
+            user ? (
+              <View style={{ gap: space[4] }}>
+                <OvertimeCard userId={user.id} month={month} />
+                <MyCorrections />
+              </View>
+            ) : null
+          }
         />
       </ScrollView>
+      <RequestCorrectionSheet day={asking} onClose={() => setAsking(null)} />
     </>
   );
 }
@@ -395,6 +429,7 @@ export function PersonAttendanceScreen({ userId }: { userId: string }) {
   const [month, setMonth] = useState(initialMonth);
   const [correctTarget, setCorrectTarget] = useState<CorrectDayTarget | null>(null);
   const q = useUserAttendanceMonth(userId, month);
+  const ledger = useDayLedger(userId, month);
   const canEdit = user?.role === 'ADMIN' || user?.role === 'HR';
 
   return (
@@ -411,11 +446,7 @@ export function PersonAttendanceScreen({ userId }: { userId: string }) {
         style={{ flex: 1, backgroundColor: colors.background }}
         contentContainerStyle={{ padding: space[4], paddingBottom: insets.bottom + space[8] }}
         refreshControl={
-          <RefreshControl
-            refreshing={q.isRefetching}
-            onRefresh={() => void q.refetch()}
-            tintColor={colors.primary}
-          />
+          <PullRefresh onRefresh={() => Promise.all([q.refetch(), ledger.refetch()])} />
         }
       >
         <MonthBody
@@ -428,7 +459,14 @@ export function PersonAttendanceScreen({ userId }: { userId: string }) {
           error={q.error}
           onRetry={() => void q.refetch()}
           data={q.data}
+          ledger={ledger.data}
           canEdit={canEdit}
+          footer={
+            <View style={{ gap: space[4] }}>
+              <OvertimeCard userId={userId} month={month} />
+              <PersonLeaveCard userId={userId} />
+            </View>
+          }
           onEditDay={(day) =>
             setCorrectTarget({
               userId,

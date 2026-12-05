@@ -1,17 +1,19 @@
 import { useEffect, useRef, useState } from 'react';
-import { Alert, Linking, RefreshControl, ScrollView, Share, StyleSheet, View } from 'react-native';
+import { Alert, Linking, ScrollView, Share, StyleSheet, TextInput, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import * as Clipboard from 'expo-clipboard';
 import * as DocumentPicker from 'expo-document-picker';
 import * as ImagePicker from 'expo-image-picker';
 import { Stack, useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import type { ProposalDto } from '@vastu/contracts';
 import { Badge } from '@/components/ui/badge';
 import { BottomSheet } from '@/components/ui/bottom-sheet';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { PhoneField } from '@/components/ui/phone-field';
 import { PressableScale } from '@/components/ui/pressable-scale';
+import { PullRefresh } from '@/components/ui/pull-refresh';
 import { Reveal } from '@/components/ui/reveal';
 import { RoleGate } from '@/components/ui/role-gate';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -32,6 +34,15 @@ import {
   resourceTypeForProposalFile,
   validateProposalDocument,
 } from './proposal-file-helpers';
+import {
+  fillableSlots,
+  isBrochureTemplate,
+  isQuotationTemplate,
+  renderTemplatePreview,
+  slotLabel,
+  templateFormState,
+  templatePayload,
+} from '@/lib/whatsapp-template';
 import { ProposalPreview } from './proposal-preview';
 import {
   useAddProposalFile,
@@ -41,6 +52,7 @@ import {
   useRemoveProposalFile,
   useSendProposal,
   useSendProposalWhatsapp,
+  useWhatsappTemplates,
 } from './use-proposals';
 
 export function ProposalDetailScreen() {
@@ -70,6 +82,9 @@ function ProposalDetail() {
   const [phone, setPhone] = useState('');
   const [requestId, setRequestId] = useState('');
   const [waNote, setWaNote] = useState<string | null>(null);
+  const [templateId, setTemplateId] = useState('');
+  const [tplValues, setTplValues] = useState<Record<string, string>>({});
+  const [headerLink, setHeaderLink] = useState('');
   const [manualResult, setManualResult] = useState<{ publicUrl: string; whatsappUrl?: string; delivery: 'sent' | 'not_configured' | 'manual'; sentTo?: string } | null>(null);
   const [copiedLink, setCopiedLink] = useState(false);
   const [shareConfirmOpen, setShareConfirmOpen] = useState(false);
@@ -79,6 +94,16 @@ function ProposalDetail() {
   const [fileError, setFileError] = useState<string | null>(null);
   const autoOpenedSend = useRef(false);
   const phoneOk = normalizePhone(phone) !== null;
+  const templatesQ = useWhatsappTemplates(waOpen);
+  // A brochure sends one of its brochure_* templates; a quotation built from items can attach its PDF.
+  const hasQuotation = !!p && p.kind === 'FILES' && p.items.length > 0;
+  const templateChoices = (templatesQ.data ?? []).filter(
+    p?.kind === 'BROCHURE' ? isBrochureTemplate : hasQuotation ? isQuotationTemplate : () => false,
+  );
+  const template = templateChoices.find((t) => t.id === templateId) ?? null;
+  const firstName = p ? (p.customer.name.split(/\s+/)[0] ?? p.customer.name) : '';
+  const tplState = templateFormState(template, tplValues, headerLink);
+  const tplValue = (id: string) => tplValues[id] ?? (id === 'body.1' ? firstName : '');
 
   const canDelete =
     !!p && (user?.role === 'ADMIN' || (p.status === 'DRAFT' && p.createdBy?.id === user?.id));
@@ -89,6 +114,9 @@ function ProposalDetail() {
     setRequestId(newRequestId());
     setWaNote(null);
     setManualResult(null);
+    setTemplateId('');
+    setTplValues({});
+    setHeaderLink('');
     setCopiedLink(false);
     sendWa.reset();
     send.reset();
@@ -96,7 +124,7 @@ function ProposalDetail() {
   };
 
   useEffect(() => {
-    if (sendParam === '1' && p && (p.kind !== 'FILES' || p.files.length > 0) && !autoOpenedSend.current) {
+    if (sendParam === '1' && p && !nothingToSend(p) && !autoOpenedSend.current) {
       autoOpenedSend.current = true;
       setPhone(p.customer.phone);
       setRequestId(newRequestId());
@@ -111,7 +139,21 @@ function ProposalDetail() {
     // Only send `phone` when it differs from the lead's number (the API never changes the lead's number).
     const same = normalized === normalizePhone(p?.customer.phone ?? '');
     sendWa.mutate(
-      { requestId, ...(same ? {} : { phone: normalized }) },
+      {
+        requestId,
+        ...(same ? {} : { phone: normalized }),
+        ...(template
+          ? {
+              template: templatePayload(
+                template,
+                Object.fromEntries(fillableSlots(template).map((v) => [v.id, tplValue(v.id)])),
+                firstName,
+                headerLink,
+              ),
+              ...(hasQuotation ? { attachPdf: true } : {}),
+            }
+          : {}),
+      },
       {
         onSuccess: (res) => {
           setManualResult({ publicUrl: res.publicUrl, whatsappUrl: res.whatsappUrl, delivery: res.delivery, sentTo: res.sentTo });
@@ -306,7 +348,9 @@ function ProposalDetail() {
       ? p.quotedAmount !== null
         ? formatINR(p.quotedAmount)
         : '—'
-      : formatINR(p.total)
+      : p.total > 0
+        ? formatINR(p.total)
+        : '—'
     : null;
   let body;
   if (q.isPending) {
@@ -346,6 +390,13 @@ function ProposalDetail() {
         <Reveal index={3}>
           {p.kind === 'FILES' ? (
             <View style={{ gap: space[3] }}>
+            {p.items.length > 0 ? (
+              <QuotationCard
+                p={p}
+                onEdit={() => router.push({ pathname: '/proposals/edit/[id]', params: { id: p.id } } as Href)}
+                onPreview={() => setPreviewOpen(true)}
+              />
+            ) : (
             <Card style={{ gap: space[3] }}>
               <View style={styles.totalLine}>
                 <Text variant="section">Quoted amount</Text>
@@ -356,9 +407,10 @@ function ProposalDetail() {
               <Text variant="caption" muted>Becomes the project’s order value when the lead is won.</Text>
               {p.status === 'DRAFT' ? <Button title="Change amount" variant="outline" onPress={() => router.push({ pathname: '/proposals/edit/[id]', params: { id: p.id } } as Href)} /> : null}
             </Card>
+            )}
             <Card style={{ gap: space[3] }}>
               <View style={styles.totalLine}>
-                <Text variant="section">Files ({p.files.length})</Text>
+                <Text variant="section">{p.items.length > 0 ? 'Attachments' : 'Files'} ({p.files.length})</Text>
               </View>
               <Text variant="caption" muted>The customer sees these files in this order.</Text>
               {p.files.length > 0 ? p.files.map((f) => (
@@ -396,6 +448,13 @@ function ProposalDetail() {
               {attachingPhoto || attachingDoc ? <Text variant="caption" color={colors.primary} accessibilityRole="alert">Uploading files…</Text> : null}
             </Card>
             </View>
+          ) : p.items.length === 0 ? (
+            <Card style={{ gap: space[1] }}>
+              <Text variant="section">Brochure</Text>
+              <Text variant="caption" muted>
+                A brochure has no prices. It is sent as a WhatsApp template with a link to the customer’s page.
+              </Text>
+            </Card>
           ) : (
             <Card style={{ gap: space[3] }}>
               <Text variant="section">Items</Text>
@@ -447,7 +506,7 @@ function ProposalDetail() {
             <Button
               title={p.status === 'DRAFT' ? 'Send via WhatsApp' : 'Send again on WhatsApp'}
               size="lg"
-              disabled={p.kind === 'FILES' && p.files.length === 0}
+              disabled={nothingToSend(p)}
               onPress={openWaSheet}
               fullWidth
             />
@@ -456,13 +515,13 @@ function ProposalDetail() {
                 <Button
                   title="Share link"
                   variant="outline"
-                  disabled={p.kind === 'FILES' && p.files.length === 0}
+                  disabled={nothingToSend(p)}
                   onPress={handleShareLink}
                   accessibilityHint={p.status === 'DRAFT' ? 'Asks before marking the draft as sent' : undefined}
                   fullWidth
                 />
               </View>
-              {p.kind !== 'FILES' ? (
+              {p.kind !== 'FILES' || p.items.length > 0 ? (
                 <View style={{ flex: 1 }}>
                   <Button title="Preview" variant="outline" onPress={() => setPreviewOpen(true)} fullWidth />
                 </View>
@@ -658,11 +717,7 @@ function ProposalDetail() {
           gap: space[5],
         }}
         refreshControl={
-          <RefreshControl
-            refreshing={q.isRefetching}
-            onRefresh={() => void q.refetch()}
-            tintColor={colors.primary}
-          />
+          <PullRefresh onRefresh={() => q.refetch()} />
         }
       >
         {body}
@@ -679,6 +734,7 @@ function ProposalDetail() {
               siteAddress: p.customer.siteAddress,
               items: p.items,
               discount: p.discount,
+              gstPercent: p.gstPercent,
               notes: p.notes,
               terms: p.terms,
               validUntil: p.validUntil,
@@ -724,7 +780,7 @@ function ProposalDetail() {
                 title="Confirm and send"
                 size="lg"
                 loading={sendWa.isPending}
-                disabled={!phoneOk || send.isPending}
+                disabled={!phoneOk || send.isPending || !tplState.canSubmit}
                 onPress={confirmWa}
                 fullWidth
               />
@@ -765,15 +821,90 @@ function ProposalDetail() {
           </View>
         ) : (
           <View style={{ gap: space[3] }}>
+            {templatesQ.isPending && templatesQ.fetchStatus !== 'idle' ? <Skeleton height={36} /> : null}
+            {templateChoices.length > 0 ? (
+              <View style={{ gap: space[2] }}>
+                <Text variant="caption" muted>
+                  {hasQuotation ? 'Attach the quotation PDF' : 'Message template'}
+                </Text>
+                <View style={styles.chipWrap}>
+                  {[{ id: '', name: hasQuotation ? 'No, send the link' : 'Default message' }, ...templateChoices].map((t) => {
+                    const active = templateId === t.id;
+                    return (
+                      <PressableScale
+                        key={t.id || 'default'}
+                        onPress={() => {
+                          setTemplateId(t.id);
+                          setTplValues({});
+                          setHeaderLink('');
+                        }}
+                        accessibilityRole="button"
+                        accessibilityState={{ selected: active }}
+                        style={[styles.chip, active && styles.chipActive]}
+                      >
+                        <Text variant="caption" color={active ? colors.primaryForeground : colors.inkDeep}>
+                          {t.name.replace(/[_-]+/g, ' ')}
+                        </Text>
+                      </PressableScale>
+                    );
+                  })}
+                </View>
+              </View>
+            ) : null}
+            {template ? (
+              <View style={{ gap: space[2] }}>
+                {fillableSlots(template).map((v) => (
+                  <View key={v.id} style={{ gap: space[1] }}>
+                    <Text variant="caption" muted>{slotLabel(v.id)}</Text>
+                    <TextInput
+                      value={tplValue(v.id)}
+                      onChangeText={(t) => setTplValues((s) => ({ ...s, [v.id]: t }))}
+                      style={styles.input}
+                      accessibilityLabel={slotLabel(v.id)}
+                    />
+                  </View>
+                ))}
+                {tplState.needsHeaderLink ? (
+                  <View style={{ gap: space[1] }}>
+                    <Text variant="caption" muted>Cover image link (https)</Text>
+                    <TextInput
+                      value={headerLink}
+                      onChangeText={setHeaderLink}
+                      autoCapitalize="none"
+                      autoCorrect={false}
+                      keyboardType="url"
+                      placeholder="https://"
+                      placeholderTextColor={colors.placeholder}
+                      style={styles.input}
+                      accessibilityLabel="Cover image link"
+                    />
+                    {tplState.headerLinkInvalid ? (
+                      <Text variant="caption" color={colors.destructive}>The link must start with https://</Text>
+                    ) : null}
+                  </View>
+                ) : null}
+              </View>
+            ) : null}
             {p ? (
               <View style={styles.waPreview}>
                 <Text variant="caption" color={colors.inkMuted}>
                   Message preview
                 </Text>
-                <Text variant="caption" color={colors.inkDeep}>
-                  Hello {p.customer.name.split(/\s+/)[0]}, your proposal {p.number} from [your company] is ready to view. Tap the button below to open it.
-                </Text>
-                <Text variant="caption" color={colors.primary}>View proposal</Text>
+                {template ? (
+                  <Text variant="caption" color={colors.inkDeep}>
+                    {renderTemplatePreview(
+                      template,
+                      Object.fromEntries(template.variables.map((v) => [v.id, tplValue(v.id)])),
+                    )}
+                  </Text>
+                ) : (
+                  <>
+                    <Text variant="caption" color={colors.inkDeep}>
+                      Hello {firstName}, your proposal {p.number} is ready to view. Tap the button below to open it.
+                    </Text>
+                    <Text variant="caption" color={colors.primary}>View proposal</Text>
+                  </>
+                )}
               </View>
             ) : null}
             <View style={{ gap: space[1] }}>
@@ -790,7 +921,7 @@ function ProposalDetail() {
                 <Text variant="caption" color={colors.destructive} accessibilityRole="alert">
                   {sendWa.error.message}
                   {p?.status === 'DRAFT'
-                    ? ' Note: if the draft was already frozen, refresh to copy or resend the link.'
+                    ? ' The proposal is now frozen: you can try again or share the link yourself.'
                     : ''}
                 </Text>
               ) : null}
@@ -829,7 +960,118 @@ function ProposalDetail() {
   );
 }
 
+/** A proposal with no files and no quotation lines has nothing for the customer to open yet. */
+const nothingToSend = (p: ProposalDto) =>
+  p.kind === 'FILES' && p.files.length === 0 && p.items.length === 0;
+
+/** The quotation PDF the customer gets: public once the proposal is sent (same link base as the page). */
+const quotationPdfUrl = (publicUrl: string | null) =>
+  publicUrl ? publicUrl.replace(/\/p\/([^/?#]+).*$/, '/api/public/proposals/$1/quotation.pdf') : null;
+
+/** A quotation built from line items: units, rates, discount, GST and the grand total. */
+function QuotationCard({
+  p,
+  onEdit,
+  onPreview,
+}: {
+  p: ProposalDto;
+  onEdit: () => void;
+  onPreview: () => void;
+}) {
+  const pdfUrl = quotationPdfUrl(p.publicUrl);
+  return (
+    <Card style={{ gap: space[3] }}>
+      <Text variant="section">Quotation</Text>
+      {p.items.map((item, idx) => (
+        <View key={`${item.title}-${idx}`} style={styles.itemRow}>
+          <View style={{ flex: 1, gap: 2 }}>
+            <Text variant="label">{item.title}</Text>
+            <Text variant="caption" muted style={{ fontVariant: ['tabular-nums'] }}>
+              {item.quantity} {item.unit} × {formatINR(item.unitPrice)}
+            </Text>
+          </View>
+          <Text variant="label" style={{ fontVariant: ['tabular-nums'] }}>
+            {formatINR(item.lineTotal)}
+          </Text>
+        </View>
+      ))}
+      <View style={styles.divider} />
+      <View style={styles.totalLine}>
+        <Text muted>Subtotal</Text>
+        <Text style={{ fontVariant: ['tabular-nums'] }}>{formatINR(p.subtotal)}</Text>
+      </View>
+      {p.discount > 0 ? (
+        <View style={styles.totalLine}>
+          <Text muted>Discount</Text>
+          <Text color={colors.primary} style={{ fontVariant: ['tabular-nums'] }}>
+            − {formatINR(p.discount)}
+          </Text>
+        </View>
+      ) : null}
+      {p.gstPercent > 0 ? (
+        <View style={styles.totalLine}>
+          <Text muted>GST {p.gstPercent}%</Text>
+          <Text style={{ fontVariant: ['tabular-nums'] }}>{formatINR(p.taxAmount)}</Text>
+        </View>
+      ) : null}
+      <View style={styles.totalLine}>
+        <Text variant="section">Grand total</Text>
+        <Text variant="title" style={{ fontVariant: ['tabular-nums'] }}>
+          {formatINR(p.total)}
+        </Text>
+      </View>
+      <Text variant="caption" muted>Becomes the project’s order value when the lead is won.</Text>
+      <View style={{ flexDirection: 'row', gap: space[3] }}>
+        <View style={{ flex: 1 }}>
+          {pdfUrl ? (
+            <Button
+              title="Open PDF"
+              variant="outline"
+              onPress={() =>
+                void Linking.openURL(pdfUrl).catch(() =>
+                  Alert.alert('Could not open the PDF', 'Try again in a moment.'),
+                )
+              }
+              fullWidth
+            />
+          ) : (
+            <Button title="Preview" variant="outline" onPress={onPreview} fullWidth />
+          )}
+        </View>
+        {p.status === 'DRAFT' ? (
+          <View style={{ flex: 1 }}>
+            <Button title="Edit quotation" variant="outline" onPress={onEdit} fullWidth />
+          </View>
+        ) : null}
+      </View>
+    </Card>
+  );
+}
+
 const styles = StyleSheet.create({
+  input: {
+    minHeight: hit,
+    paddingHorizontal: space[3],
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    borderColor: colors.input,
+    fontFamily: font.regular,
+    fontSize: 16,
+    color: colors.foreground,
+  },
+  chipWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: space[2] },
+  chip: {
+    minHeight: 34,
+    paddingHorizontal: space[3],
+    paddingVertical: 6,
+    borderRadius: radius.full,
+    borderWidth: 1,
+    borderColor: colors.cardBorder,
+    backgroundColor: colors.pageSoft,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  chipActive: { backgroundColor: colors.tealStrong, borderColor: colors.tealStrong },
   phoneInput: {
     height: hit,
     paddingHorizontal: space[3],

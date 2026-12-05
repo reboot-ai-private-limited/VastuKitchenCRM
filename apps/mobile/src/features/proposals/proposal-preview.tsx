@@ -13,8 +13,16 @@ export type PreviewData = {
   customerPhone?: string | null;
   city?: string | null;
   siteAddress?: string | null;
-  items: { title: string; description?: string | null; quantity: number; unitPrice: number }[];
+  items: {
+    title: string;
+    description?: string | null;
+    quantity: number;
+    unit?: string;
+    unitPrice: number;
+  }[];
   discount: number;
+  /** GST % added after the discount (quotations). */
+  gstPercent?: number;
   notes?: string | null;
   terms?: string | null;
   validUntil?: string | Date | null;
@@ -48,7 +56,11 @@ function Body({ onClose, data }: Props) {
   });
   const subtotal = lines.reduce((s, l) => s + l.lineTotal, 0);
   const discount = Number.isFinite(data.discount) ? data.discount : 0;
-  const total = Math.max(0, subtotal - discount);
+  // Same maths as the server: GST on (subtotal − discount), rounded to the rupee.
+  const gst = data.gstPercent ?? 0;
+  const taxable = Math.max(0, subtotal - discount);
+  const taxAmount = Math.round((taxable * gst) / 100);
+  const total = taxable + taxAmount;
   const valid = data.validUntil ? formatDate(typeof data.validUntil === 'string' ? data.validUntil : data.validUntil.toISOString()) : null;
 
   return (
@@ -111,7 +123,8 @@ function Body({ onClose, data }: Props) {
                     </Text>
                   ) : null}
                   <Text variant="caption" muted>
-                    {l.quantity} × {money(l.unitPrice)}
+                    {l.quantity}
+                    {l.unit ? ` ${l.unit}` : ''} × {money(l.unitPrice)}
                   </Text>
                 </View>
                 <Text variant="label" style={styles.amount}>
@@ -130,6 +143,12 @@ function Body({ onClose, data }: Props) {
               <View style={styles.totalRow}>
                 <Text muted>Discount</Text>
                 <Text style={styles.amount}>− {money(discount)}</Text>
+              </View>
+            ) : null}
+            {gst > 0 ? (
+              <View style={styles.totalRow}>
+                <Text muted>GST {gst}%</Text>
+                <Text style={styles.amount}>{money(taxAmount)}</Text>
               </View>
             ) : null}
             <View style={styles.totalRow}>

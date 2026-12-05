@@ -1,5 +1,6 @@
 import type {
   AddProposalFileBodyDto,
+  CatalogItemDto,
   CreateProposalBodyDto,
   UpdateProposalBodyDto,
   PaginatedDto,
@@ -98,3 +99,19 @@ export const duplicateProposalTemplate = (key: string, name?: string) =>
 
 export const deleteProposalTemplate = (key: string) =>
   request<unknown>('DELETE', `/proposal-templates/${encodeURIComponent(key)}`);
+
+/** Products for the quotation builder: stock items with their optional rate. */
+export const listCatalog = (search: string, signal?: AbortSignal) =>
+  request<{ items: CatalogItemDto[] }>(
+    'GET',
+    `/proposals/catalog${qs({ search: search || undefined })}`,
+    undefined,
+    { signal },
+  ).then((r) => r.items);
+
+export const renameProposalFile = (id: string, fileId: string, name: string) =>
+  request<ProposalDto>(
+    'PATCH',
+    `/proposals/${encodeURIComponent(id)}/files/${encodeURIComponent(fileId)}`,
+    { name },
+  );

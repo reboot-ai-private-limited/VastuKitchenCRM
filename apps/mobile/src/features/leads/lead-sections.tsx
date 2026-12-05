@@ -127,12 +127,20 @@ export function ProposalsSection({ leadId, canCreate }: { leadId: string; canCre
         title="Proposals"
         action={
           canCreate ? (
-            <Button
-              title="+ Proposal"
-              size="sm"
-              variant="outline"
-              onPress={() => router.push(`/proposals/new?leadId=${encodeURIComponent(leadId)}` as Href)}
-            />
+            <View style={{ flexDirection: 'row', gap: space[2] }}>
+              <Button
+                title="+ Brochure"
+                size="sm"
+                variant="outline"
+                onPress={() => router.push(`/proposals/brochure?leadId=${encodeURIComponent(leadId)}` as Href)}
+              />
+              <Button
+                title="+ Proposal"
+                size="sm"
+                variant="outline"
+                onPress={() => router.push(`/proposals/new?leadId=${encodeURIComponent(leadId)}` as Href)}
+              />
+            </View>
           ) : null
         }
       />

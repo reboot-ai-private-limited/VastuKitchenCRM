@@ -169,7 +169,7 @@ export function HrSettingsView() {
             ) : q.isError ? (
               <ErrorState error={q.error} onRetry={() => q.refetch()} />
             ) : policy ? (
-              <PolicyCard key={`${policy.type}:${item.id}`} policy={policy} canEdit={canEdit} only={item.only} />
+              <PolicyCard key={`${policy.type}:${item.id}`} policy={policy} canEdit={canEdit} only={item.only} sections={item.sections} inline={item.inline} />
             ) : null)}
         </div>
       </div>
@@ -229,8 +229,22 @@ function GroupPage({ group }: { group: SettingsGroup }) {
   );
 }
 
-function PolicyCard({ policy: p, canEdit, only }: { policy: HrPolicyDto; canEdit: boolean; only?: string[] | undefined }) {
+function PolicyCard({
+  policy: p,
+  canEdit,
+  only,
+  sections,
+  inline,
+}: {
+  policy: HrPolicyDto;
+  canEdit: boolean;
+  only?: string[] | undefined;
+  sections?: string[] | undefined;
+  /** The form is shown straight away; there is no "change" button to press first. */
+  inline?: boolean | undefined;
+}) {
   const [editing, setEditing] = useState(false);
+  const formOpen = canEdit && (inline || editing);
   const reset = useResetHrPolicy(p.type);
   const remove = useDeleteHrPolicyVersion(p.type);
   const timeline = orgTimeline(p);
@@ -268,11 +282,13 @@ function PolicyCard({ policy: p, canEdit, only }: { policy: HrPolicyDto; canEdit
                 ? ` · from ${formatDay(p.currentVersion.effectiveFrom)}`
                 : ''}
           </p>
-          <FactsForm
-            facts={policyFacts(p.type, p.currentVersion ? p.currentVersion.payload : p.default).filter(
-              (f) => !only || only.includes(f.label),
-            )}
-          />
+          {!(canEdit && inline) && (
+            <FactsForm
+              facts={policyFacts(p.type, p.currentVersion ? p.currentVersion.payload : p.default).filter(
+                (f) => !only || only.includes(f.label),
+              )}
+            />
+          )}
           {last && !p.isDefault && (
             <p className="text-muted-foreground text-xs">
               Last changed by {last.changedByName ?? 'someone'} on {formatDate(last.changedAt)}
@@ -296,7 +312,7 @@ function PolicyCard({ policy: p, canEdit, only }: { policy: HrPolicyDto; canEdit
             ))}
           </ol>
         )}
-        {canEdit && !editing && (
+        {canEdit && !formOpen && (
           <div className="flex flex-wrap gap-2">
             <Button onClick={() => setEditing(true)}>
               <CalendarClock /> Change from a date
@@ -320,7 +336,31 @@ function PolicyCard({ policy: p, canEdit, only }: { policy: HrPolicyDto; canEdit
             )}
           </div>
         )}
-        {editing && <PolicyEditor policy={p} onDone={() => setEditing(false)} />}
+        {formOpen && (
+          <PolicyEditor
+            policy={p}
+            sections={sections}
+            inline={inline}
+            onDone={() => setEditing(false)}
+          />
+        )}
+        {canEdit && inline && !p.isDefault && (
+          <ConfirmButton
+            title="Back to the default from today?"
+            description="Earlier dates keep the rules that applied then."
+            confirmLabel="Reset"
+            onConfirm={() =>
+              reset.mutate(undefined, {
+                onSuccess: () => toast.success('Back to the default'),
+                onError: fail,
+              })
+            }
+          >
+            <Button variant="ghost" disabled={reset.isPending}>
+              <RotateCcw /> Reset to default
+            </Button>
+          </ConfirmButton>
+        )}
         {earlier.length > 0 && (
           <Collapsible>
             <CollapsibleTrigger className="text-muted-foreground hover:text-foreground group flex items-center gap-1 text-xs">
@@ -506,9 +546,15 @@ export function PolicyEditor({
   policy: p,
   onDone,
   targets,
+  sections,
+  inline,
 }: {
   policy: HrPolicyDto;
   onDone: () => void;
+  /** Statutory only: which blocks of the rule this form shows (all when omitted). */
+  sections?: string[] | undefined;
+  /** Always on screen: there is nothing to cancel. */
+  inline?: boolean | undefined;
   /** Rules for specific people: one version per target. Empty = the whole company. */ targets?: HrScopeDto[];
 }) {
   const save = useSaveHrPolicy(p.type);
@@ -575,7 +621,7 @@ export function PolicyEditor({
   return (
     <form onSubmit={submit} className="space-y-4">
       {p.type === 'statutory.in' && (
-        <StatutoryEditor value={payload as IndiaStatutoryDto} onChange={setPayload} />
+        <StatutoryEditor value={payload as IndiaStatutoryDto} onChange={setPayload} sections={sections} />
       )}
       {p.type === 'probation' && (
         <ProbationEditor value={payload as ProbationPolicyDto} onChange={setPayload} />
@@ -680,9 +726,11 @@ export function PolicyEditor({
         <Button type="submit" disabled={save.isPending || !from}>
           {save.isPending ? 'Saving…' : 'Save'}
         </Button>
-        <Button type="button" variant="ghost" onClick={onDone} disabled={save.isPending}>
-          Cancel
-        </Button>
+        {!inline && (
+          <Button type="button" variant="ghost" onClick={onDone} disabled={save.isPending}>
+            Cancel
+          </Button>
+        )}
       </div>
     </form>
   );
@@ -758,10 +806,14 @@ const num = (v: number | null): number => (v === null ? NaN : v);
 function StatutoryEditor({
   value: v,
   onChange,
+  sections,
 }: {
   value: IndiaStatutoryDto;
   onChange: (v: IndiaStatutoryDto) => void;
+  /** Only these blocks (by title) are shown, all open; every block when omitted. */
+  sections?: string[] | undefined;
 }) {
+  const show = (title: string) => !sections || sections.includes(title);
   const [newState, setNewState] = useState('');
   const set = (fn: (d: IndiaStatutoryDto) => void) => {
     const d = structuredClone(v);
@@ -777,6 +829,7 @@ function StatutoryEditor({
 
   return (
     <div className="space-y-2">
+      {show('EPF') && (
       <EditorSection
         title="EPF"
         summary={`${+(v.epf.employeeRate * 100).toFixed(2)}% + ${+(v.epf.employerRate * 100).toFixed(2)}%, up to ₹${v.epf.wageCeiling.toLocaleString('en-IN')}`}
@@ -826,8 +879,11 @@ function StatutoryEditor({
           </Label>
         </div>
       </EditorSection>
+      )}
 
+      {show('ESI') && (
       <EditorSection
+        defaultOpen={!!sections}
         title="ESI"
         summary={`${+(v.esi.employeeRate * 100).toFixed(2)}% + ${+(v.esi.employerRate * 100).toFixed(2)}%, gross up to ₹${v.esi.wageCeiling.toLocaleString('en-IN')}`}
       >
@@ -860,8 +916,11 @@ function StatutoryEditor({
           Payroll warns, and never blocks, when a covered employee has no ESI number.
         </p>
       </EditorSection>
+      )}
 
+      {show('Professional tax') && (
       <EditorSection
+        defaultOpen={!!sections}
         title="Professional tax"
         summary={`${Object.keys(v.pt).length} ${Object.keys(v.pt).length === 1 ? 'list' : 'lists'} of bands`}
       >
@@ -910,8 +969,11 @@ function StatutoryEditor({
           </Button>
         </div>
       </EditorSection>
+      )}
 
+      {show('Labour Welfare Fund') && (
       <EditorSection
+        defaultOpen={!!sections}
         title="Labour Welfare Fund"
         summary={Object.keys(v.lwf ?? {}).join(', ') || 'None'}
       >
@@ -978,8 +1040,11 @@ function StatutoryEditor({
           taken={Object.keys(v.lwf ?? {})}
         />
       </EditorSection>
+      )}
 
+      {show('Gratuity') && (
       <EditorSection
+        defaultOpen={!!sections}
         title="Gratuity"
         summary={`Up to ₹${(v.gratuityCap ?? 2000000).toLocaleString('en-IN')}`}
       >
@@ -997,8 +1062,11 @@ function StatutoryEditor({
           final settlement.
         </p>
       </EditorSection>
+      )}
 
+      {show('Code on Wages') && (
       <EditorSection
+        defaultOpen={!!sections}
         title="Code on Wages"
         summary={`Basic + DA at least ${+(v.minWageShare * 100).toFixed(2)}% of gross`}
       >
@@ -1013,6 +1081,7 @@ function StatutoryEditor({
           />
         </div>
       </EditorSection>
+      )}
     </div>
   );
 }

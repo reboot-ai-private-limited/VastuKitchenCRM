@@ -5,6 +5,7 @@ export interface SessionDoc {
   userId: Types.ObjectId;
   tokenHash: string;
   client: (typeof CLIENT_KINDS)[number];
+  family?: string | null;
   expiresAt: Date;
   revokedAt: Date | null;
   rotatedAt: Date | null;
@@ -16,6 +17,7 @@ const schema = new Schema<SessionDoc>(
     userId: { type: Schema.Types.ObjectId, required: true, index: true },
     tokenHash: { type: String, required: true, unique: true },
     client: { type: String, enum: CLIENT_KINDS, required: true },
+    family: { type: String, default: null, index: true },
     expiresAt: { type: Date, required: true },
     revokedAt: { type: Date, default: null },
     rotatedAt: { type: Date, default: null },

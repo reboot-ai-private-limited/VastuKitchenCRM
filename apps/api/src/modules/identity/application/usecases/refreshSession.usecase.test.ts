@@ -10,7 +10,7 @@ async function setup() {
   const user = await addUser(users);
   const first = await issuer.issue(user, 'mobile');
   const refresh = new RefreshSessionUseCase(sessions, users, tokens, issuer);
-  return { users, sessions, refresh, first, user };
+  return { users, sessions, refresh, first, user, issuer };
 }
 
 describe('RefreshSessionUseCase', () => {
@@ -21,17 +21,35 @@ describe('RefreshSessionUseCase', () => {
     await expect(refresh.execute(second.refreshToken, 'mobile')).resolves.toBeDefined();
   });
 
-  it('treats reuse of a spent token as theft and revokes every session of that user', async () => {
+  it('treats reuse of a spent token as theft and revokes that login chain', async () => {
     const { refresh, first, sessions, user } = await setup();
     const second = await refresh.execute(first.refreshToken, 'mobile');
     await expect(refresh.execute(first.refreshToken, 'mobile')).rejects.toMatchObject({
       code: 'TOKEN_INVALID',
     });
-    // The legitimate holder of the new token is signed out too.
+    // The chain's newest token is signed out too: it cannot be told apart from the thief's.
     await expect(refresh.execute(second.refreshToken, 'mobile')).rejects.toMatchObject({
       code: 'TOKEN_INVALID',
     });
     expect(sessions.rows.filter((s) => s.userId === user.id).every((s) => s.revokedAt)).toBe(true);
+  });
+
+  it('a replay signs out only its own device, not the user’s other logins', async () => {
+    const { refresh, first, sessions, user, issuer } = await setup();
+    const other = await issuer.issue(user, 'web'); // a second device, its own family
+    await refresh.execute(first.refreshToken, 'mobile');
+    await expect(refresh.execute(first.refreshToken, 'mobile')).rejects.toMatchObject({
+      code: 'TOKEN_INVALID',
+    });
+    await expect(refresh.execute(other.refreshToken, 'web')).resolves.toBeDefined();
+    expect(sessions.rows.some((s) => s.client === 'web' && !s.revokedAt)).toBe(true);
+  });
+
+  it('keeps the same family through every refresh', async () => {
+    const { refresh, first, sessions } = await setup();
+    const second = await refresh.execute(first.refreshToken, 'mobile');
+    await refresh.execute(second.refreshToken, 'mobile');
+    expect(new Set(sessions.rows.map((s) => s.family)).size).toBe(1);
   });
 
   it('refuses an unknown token', async () => {

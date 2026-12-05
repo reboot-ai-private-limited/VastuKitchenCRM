@@ -156,18 +156,18 @@
 /*
  * Tables on big screens. The root size already grows with the screen, but table text stays the
  * smallest on the page (cells text-sm, headers and sub-lines text-xs), so it takes one more,
- * continuous step: today's size at 1440px wide, +14% at 1920 (22"/24"), +29% at 2560 (QHD), then
- * back to normal at 4K where the root is already ~26px+. Unlayered on purpose: it must beat the
+ * continuous step: today's size at 1366px wide, +28% at 1920 (22"/24"), +57% at 2560 (QHD), then
+ * eased back at 4K where the root is already ~26px+. Unlayered on purpose: it must beat the
  * utility classes on the same elements.
  */
 :root {
-  --tbl: clamp(0.875rem, calc(0.875rem + (100vw - 1440px) * 0.00022), 1.125rem);
-  --tbl-pad-y: clamp(0.625rem, calc(0.625rem + (100vw - 1440px) * 0.0003), 0.95rem);
+  --tbl: clamp(0.875rem, calc(0.875rem + (100vw - 1366px) * 0.00045), 1.375rem);
+  --tbl-pad-y: clamp(0.625rem, calc(0.625rem + (100vw - 1366px) * 0.0004), 1.1rem);
 }
 @media (min-width: 3200px) {
   :root {
-    --tbl: 1rem;
-    --tbl-pad-y: 0.75rem;
+    --tbl: 1.125rem;
+    --tbl-pad-y: 0.875rem;
   }
 }
 [data-slot='table'],

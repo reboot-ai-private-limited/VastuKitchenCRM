@@ -124,6 +124,7 @@ describe('UpdateUserUseCase', () => {
       userId: sales.id,
       tokenHash: 'h',
       client: 'mobile',
+      family: 'f1',
       expiresAt: new Date(Date.now() + 1e9),
     });
     await update.execute({ id: 'admin', role: 'ADMIN', isLead: false }, sales.id, {

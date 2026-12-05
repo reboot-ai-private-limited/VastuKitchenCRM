@@ -29,7 +29,8 @@ export class SessionIssuer {
     private readonly now: () => Date = () => new Date(),
   ) {}
 
-  async issue(user: User, client: ClientKind): Promise<IssuedSession> {
+  /** `family` continues an existing login (a refresh); omitted, a fresh login starts its own. */
+  async issue(user: User, client: ClientKind, family?: string): Promise<IssuedSession> {
     const { token, hash } = this.tokens.generate();
     const days = user.role === 'CUSTOMER' ? this.lifetimes.customerDays : this.lifetimes.staffDays;
     const refreshExpiresAt = new Date(this.now().getTime() + days * 86_400_000);
@@ -38,6 +39,7 @@ export class SessionIssuer {
       userId: user.id,
       tokenHash: hash,
       client,
+      family: family ?? this.tokens.generate().hash,
       expiresAt: refreshExpiresAt,
     });
     const access = this.signer.sign(user.id, user.role, user.isLead);

@@ -158,6 +158,10 @@ export class FakeSessions implements SessionRepositoryPort {
     const s = this.rows.find((x) => x.tokenHash === h);
     if (s && !s.revokedAt) s.revokedAt = new Date();
   }
+  async revokeFamily(userId: string, family: string) {
+    for (const s of this.rows)
+      if (s.userId === userId && s.family === family && !s.revokedAt) s.revokedAt = new Date();
+  }
   async revokeAllForUser(userId: string) {
     for (const s of this.rows) if (s.userId === userId && !s.revokedAt) s.revokedAt = new Date();
   }

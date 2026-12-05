@@ -14,5 +14,7 @@ export interface SessionRepositoryPort {
    */
   claimGrace(tokenHash: string, now: Date, windowMs: number): Promise<Session | null>;
   revokeByTokenHash(tokenHash: string): Promise<void>;
+  /** Signs out one login chain (one device) and leaves the user's other devices alone. */
+  revokeFamily(userId: string, family: string): Promise<void>;
   revokeAllForUser(userId: string): Promise<void>;
 }

@@ -1,10 +1,13 @@
 import type { ClientKind } from '@vastu/contracts';
 import { AppError } from '@/shared/errors/AppError.js';
+import { logger } from '@/shared/logging/logger.js';
 import type { Session } from '../../domain/session.entity.js';
 import type { SessionRepositoryPort } from '../../domain/session.repository.port.js';
 import type { TokenGeneratorPort } from '../../domain/tokenGenerator.port.js';
 import type { UserRepositoryPort } from '../../domain/user.repository.port.js';
 import type { IssuedSession, SessionIssuer } from '../services/sessionIssuer.js';
+
+type RefreshRejection = 'unknown_token' | 'expired' | 'replay_revoked' | 'inactive_user';
 
 const invalid = () =>
   new AppError({
@@ -15,8 +18,8 @@ const invalid = () =>
 
 /**
  * Rotates the refresh token: the presented one is spent and a new one issued. Presenting a token
- * that was ALREADY spent means it leaked (or a device replayed it), so every session of that
- * user is revoked and they must sign in again.
+ * that was ALREADY spent means it leaked (or a device replayed it), so that login's whole chain
+ * (its family) is revoked: that device signs in again, the user's other devices are untouched.
  *
  * Grace window: a token spent by a refresh may be presented ONCE more within `graceMs` (a lost
  * response, a second tab). That replay gets a fresh session and revokes nothing; any further
@@ -36,7 +39,7 @@ export class RefreshSessionUseCase {
   async execute(refreshToken: string, client: ClientKind): Promise<IssuedSession> {
     const hash = this.tokens.hash(refreshToken);
     const session = await this.sessions.findByTokenHash(hash);
-    if (!session) throw invalid();
+    if (!session) return this.reject('unknown_token', client);
 
     let consumed: Session | null;
     if (session.revokedAt) {
@@ -46,18 +49,18 @@ export class RefreshSessionUseCase {
           ? await this.sessions.claimGrace(hash, this.now(), this.graceMs)
           : null;
       if (!replay) {
-        await this.sessions.revokeAllForUser(session.userId);
-        throw invalid();
+        await this.sessions.revokeFamily(session.userId, session.family ?? session.id);
+        return this.reject('replay_revoked', client, session);
       }
       consumed = replay;
     } else {
-      if (session.expiresAt <= this.now()) throw invalid();
+      if (session.expiresAt <= this.now()) return this.reject('expired', client, session);
       // Atomic: of two concurrent refreshes with the same token, only one gets the session back.
       consumed = await this.sessions.consume(hash, this.now());
       if (!consumed) {
         const replay =
           this.graceMs > 0 ? await this.sessions.claimGrace(hash, this.now(), this.graceMs) : null;
-        if (!replay) throw invalid();
+        if (!replay) return this.reject('replay_revoked', client, session);
         consumed = replay;
       }
     }
@@ -65,8 +68,17 @@ export class RefreshSessionUseCase {
     const user = await this.users.findById(consumed.userId);
     if (!user || !user.active) {
       await this.sessions.revokeAllForUser(consumed.userId);
-      throw invalid();
+      return this.reject('inactive_user', client, consumed);
     }
-    return this.issuer.issue(user, client);
+    return this.issuer.issue(user, client, consumed.family ?? consumed.id);
+  }
+
+  /** Always throws; says why in the log (never the token) so a surprise sign-out can be explained. */
+  private reject(reason: RefreshRejection, client: ClientKind, session?: Session): never {
+    logger.warn(
+      { reason, client, userId: session?.userId, sessionId: session?.id },
+      'refresh rejected',
+    );
+    throw invalid();
   }
 }

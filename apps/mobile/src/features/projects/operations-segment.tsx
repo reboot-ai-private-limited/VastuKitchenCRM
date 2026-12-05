@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Alert, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
+import { Alert, ScrollView, StyleSheet, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { useNetInfo } from '@react-native-community/netinfo';
 import {
@@ -16,6 +16,7 @@ import {
 import { Badge } from '@/components/ui/badge';
 import { BottomSheet } from '@/components/ui/bottom-sheet';
 import { Button } from '@/components/ui/button';
+import { PullRefresh } from '@/components/ui/pull-refresh';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Input } from '@/components/ui/input';
 import { PressableScale } from '@/components/ui/pressable-scale';
@@ -348,11 +349,7 @@ export function OperationsSegment({
       <ScrollView
         contentContainerStyle={styles.scrollContent}
         refreshControl={
-          <RefreshControl
-            refreshing={q.isRefetching}
-            onRefresh={() => void q.refetch()}
-            tintColor={colors.primary}
-          />
+          <PullRefresh onRefresh={() => q.refetch()} />
         }
       >
         <View style={[styles.banner, isOffline ? styles.offlineBanner : undefined]}>

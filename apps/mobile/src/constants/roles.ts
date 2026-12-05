@@ -146,10 +146,37 @@ const ITEM_CATALOG = {
     tone: 'neutral',
     href: '/team' as Href,
   },
+  myLeave: {
+    key: 'my-leave',
+    title: 'Leave',
+    subtitle: 'Balances, apply, holidays',
+    icon: 'sun',
+    tone: 'neutral',
+    href: '/hr/leave' as Href,
+  },
+  payslips: {
+    key: 'payslips',
+    title: 'Payslips',
+    subtitle: 'Your monthly salary slips',
+    icon: 'credit-card',
+    tone: 'neutral',
+    href: '/hr/payslips' as Href,
+  },
+  approvals: {
+    key: 'hr-approvals',
+    title: 'Approvals',
+    subtitle: 'Leave and attendance corrections',
+    icon: 'check-circle',
+    tone: 'neutral',
+    href: '/hr/approvals' as Href,
+  },
 } satisfies Record<string, MoreItem>;
 
+/** The HR self-service items the person may open (see `hrAccess`). Omitted: none. */
+export type HrMenuAccess = { leave: boolean; payslips: boolean; approvals: boolean };
+
 /** Grouped "In More" destinations per staff persona (profile is accessed via the top account card). */
-export function moreGroupsForUser(user: UserDto | null): MoreGroup[] {
+export function moreGroupsForUser(user: UserDto | null, hr?: HrMenuAccess): MoreGroup[] {
   if (!user || !isStaffRole(user.role)) return [];
   const hasAttendance = user.attendanceType !== null;
   const work: MoreItem[] = [];
@@ -205,12 +232,19 @@ export function moreGroupsForUser(user: UserDto | null): MoreGroup[] {
     people.push(ITEM_CATALOG.myAttendance);
   }
 
+  // HR self-service, as on the web's HR menu: own leave and payslips, and approvals for leads/HR.
+  const hrItems: MoreItem[] = [];
+  if (hr?.leave) hrItems.push(ITEM_CATALOG.myLeave);
+  if (hr?.payslips) hrItems.push(ITEM_CATALOG.payslips);
+  if (hr?.approvals) hrItems.push(ITEM_CATALOG.approvals);
+
   const groups: MoreGroup[] = [];
   if (work.length > 0) groups.push({ key: 'work', title: 'Work', items: work });
   if (people.length > 0) groups.push({ key: 'people', title: 'People', items: people });
+  if (hrItems.length > 0) groups.push({ key: 'hr', title: 'HR', items: hrItems });
   return groups;
 }
 
-export function moreItemsForUser(user: UserDto | null): MoreItem[] {
-  return moreGroupsForUser(user).flatMap((g) => g.items);
+export function moreItemsForUser(user: UserDto | null, hr?: HrMenuAccess): MoreItem[] {
+  return moreGroupsForUser(user, hr).flatMap((g) => g.items);
 }

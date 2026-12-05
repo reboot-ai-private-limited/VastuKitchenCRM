@@ -17,9 +17,11 @@ export const useComplaintsList = (
   status?: ComplaintStatus,
   projectId?: string,
   assignedTo?: string,
+  enabled = true,
 ) =>
   useInfiniteQuery({
     queryKey: ['complaints', 'list', { status, projectId, assignedTo }],
+    enabled,
     queryFn: ({ pageParam, signal }) =>
       listComplaints({ page: pageParam, status, projectId, assignedTo }, undefined, signal),
     initialPageParam: 1,

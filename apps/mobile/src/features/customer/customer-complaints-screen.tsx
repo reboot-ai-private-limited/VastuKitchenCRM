@@ -1,10 +1,11 @@
 import type React from 'react';
-import { FlatList, RefreshControl, StyleSheet, View } from 'react-native';
+import { FlatList, StyleSheet, View } from 'react-native';
 import { useRouter, type Href } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { EmptyState } from '@/components/ui/empty-state';
+import { PullRefresh } from '@/components/ui/pull-refresh';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Text } from '@/components/ui/text';
 import { colors, space } from '@/constants/theme';
@@ -17,7 +18,8 @@ export function CustomerComplaintsScreen() {
   const router = useRouter();
   const { projects, project, setProjectId, isPending: projectsPending } = useActiveCustomerProject();
 
-  const q = useComplaintsList(undefined, project?.id);
+  // Wait for the projects so the list is fetched once, for the chosen project, not first for all.
+  const q = useComplaintsList(undefined, project?.id, undefined, !projectsPending);
 
   let empty: React.ReactElement | undefined;
   if (projectsPending || q.isPending) {
@@ -91,11 +93,7 @@ export function CustomerComplaintsScreen() {
       onEndReached={() => q.hasNextPage && !q.isFetchingNextPage && void q.fetchNextPage()}
       onEndReachedThreshold={0.5}
       refreshControl={
-        <RefreshControl
-          refreshing={q.isRefetching && !q.isFetchingNextPage}
-          onRefresh={() => void q.refetch()}
-          tintColor={colors.primary}
-        />
+        <PullRefresh onRefresh={() => q.refetch()} />
       }
     />
   );

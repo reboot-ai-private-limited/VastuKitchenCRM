@@ -1,4 +1,4 @@
-import { RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { useRouter, type Href } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -8,6 +8,7 @@ import { Avatar } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { Card } from '@/components/ui/card';
 import { PressableScale } from '@/components/ui/pressable-scale';
+import { PullRefresh } from '@/components/ui/pull-refresh';
 import { Reveal } from '@/components/ui/reveal';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Text } from '@/components/ui/text';
@@ -38,11 +39,7 @@ export function OpsTodayHome() {
   const todosQ = useMyTodos('open');
 
   const todos = todosQ.data ?? [];
-  const refreshing = projectsQ.isRefetching || todosQ.isRefetching;
-  const refreshAll = () => {
-    void projectsQ.refetch();
-    void todosQ.refetch();
-  };
+  const refreshAll = () => Promise.all([projectsQ.refetch(), todosQ.refetch()]);
 
   return (
     <ScrollView
@@ -54,7 +51,7 @@ export function OpsTodayHome() {
         gap: space[5],
       }}
       refreshControl={
-        <RefreshControl refreshing={refreshing} onRefresh={refreshAll} tintColor={colors.primary} />
+        <PullRefresh onRefresh={refreshAll} />
       }
     >
       <View style={styles.header}>

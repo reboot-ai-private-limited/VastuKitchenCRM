@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Image, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
+import { Image, ScrollView, StyleSheet, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import Animated, { interpolate, useAnimatedStyle, useDerivedValue, withSpring } from 'react-native-reanimated';
 import { useRouter, type Href } from 'expo-router';
@@ -11,6 +11,7 @@ import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Chip } from '@/components/ui/chip';
 import { PressableScale } from '@/components/ui/pressable-scale';
+import { PullRefresh } from '@/components/ui/pull-refresh';
 import { Reveal } from '@/components/ui/reveal';
 import { Skeleton } from '@/components/ui/skeleton';
 import { StackedActivityCards } from '@/components/ui/stacked-activity-cards';
@@ -117,11 +118,7 @@ export function AdminGlanceHome() {
         gap: space[5],
       }}
       refreshControl={
-        <RefreshControl
-          refreshing={q.isRefetching}
-          onRefresh={() => void q.refetch()}
-          tintColor={colors.primary}
-        />
+        <PullRefresh onRefresh={() => q.refetch()} />
       }
     >
       <View>

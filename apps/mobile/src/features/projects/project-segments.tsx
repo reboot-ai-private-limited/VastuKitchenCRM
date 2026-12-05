@@ -3,7 +3,6 @@ import {
   Alert,
   FlatList,
   Linking,
-  RefreshControl,
   ScrollView,
   StyleSheet,
   TextInput,
@@ -20,6 +19,7 @@ import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Input } from '@/components/ui/input';
 import { PressableScale } from '@/components/ui/pressable-scale';
+import { PullRefresh } from '@/components/ui/pull-refresh';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Text } from '@/components/ui/text';
 import { colors, font, hit, radius, space, tone } from '@/constants/theme';
@@ -360,10 +360,7 @@ export function TodosSegment({ project }: { project: ProjectDto }) {
 
   const isPending = listsQ.isPending || todosQ.isPending;
   const isError = listsQ.isError || todosQ.isError;
-  const refetch = () => {
-    void listsQ.refetch();
-    void todosQ.refetch();
-  };
+  const refetch = () => Promise.all([listsQ.refetch(), todosQ.refetch()]);
 
   return (
     <View style={styles.root}>
@@ -424,11 +421,7 @@ export function TodosSegment({ project }: { project: ProjectDto }) {
         keyExtractor={(s) => s.list.id}
         contentContainerStyle={[pad, { gap: space[3] }]}
         refreshControl={
-          <RefreshControl
-            refreshing={todosQ.isRefetching || listsQ.isRefetching}
-            onRefresh={refetch}
-            tintColor={colors.primary}
-          />
+          <PullRefresh onRefresh={refetch} />
         }
         ListEmptyComponent={
           isPending ? (
@@ -741,11 +734,7 @@ export function ComplaintsSegment({ project, active }: { project: ProjectDto; ac
         keyExtractor={(c) => c.id}
         contentContainerStyle={pad}
         refreshControl={
-          <RefreshControl
-            refreshing={q.isRefetching}
-            onRefresh={() => void q.refetch()}
-            tintColor={colors.primary}
-          />
+          <PullRefresh onRefresh={() => q.refetch()} />
         }
         ListEmptyComponent={
           q.isPending ? (
@@ -994,10 +983,7 @@ export function DocsSegment({
     ]);
   };
 
-  const refetch = () => {
-    void filesQ.refetch();
-    if (isStaff) void foldersQ.refetch();
-  };
+  const refetch = () => Promise.all([filesQ.refetch(), isStaff ? foldersQ.refetch() : null]);
 
   return (
     <View style={styles.root}>
@@ -1094,11 +1080,7 @@ export function DocsSegment({
         keyExtractor={(item) => item.key}
         contentContainerStyle={[pad, { gap: space[2] }]}
         refreshControl={
-          <RefreshControl
-            refreshing={filesQ.isRefetching || foldersQ.isRefetching}
-            onRefresh={refetch}
-            tintColor={colors.primary}
-          />
+          <PullRefresh onRefresh={refetch} />
         }
         ListEmptyComponent={
           filesQ.isPending ? (

@@ -1,6 +1,6 @@
 import type React from 'react';
 import { useMemo, useState } from 'react';
-import { Alert, FlatList, RefreshControl, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { Alert, FlatList, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { useQuery } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
@@ -11,7 +11,9 @@ import { BottomSheet } from '@/components/ui/bottom-sheet';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Input } from '@/components/ui/input';
+import { PageHeader } from '@/components/ui/page-header';
 import { PressableScale } from '@/components/ui/pressable-scale';
+import { PullRefresh } from '@/components/ui/pull-refresh';
 import { Reveal } from '@/components/ui/reveal';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Text } from '@/components/ui/text';
@@ -238,9 +240,7 @@ export function ProjectsScreen() {
           { paddingTop: insets.top + space[4] },
         ]}
       >
-        <Text variant="title" color={colors.inkDeep} style={{ textAlign: 'center' }}>
-          Projects
-        </Text>
+        <PageHeader title="Projects" subtitle="Every kitchen, from design to handover" />
         <View style={styles.searchRow}>
           <View style={styles.search}>
             <Feather name="search" size={17} color={colors.inkMuted} />
@@ -341,11 +341,7 @@ export function ProjectsScreen() {
         onEndReachedThreshold={0.5}
         keyboardShouldPersistTaps="handled"
         refreshControl={
-          <RefreshControl
-            refreshing={q.isRefetching && !q.isFetchingNextPage}
-            onRefresh={() => void q.refetch()}
-            tintColor={colors.primary}
-          />
+          <PullRefresh onRefresh={() => q.refetch()} />
         }
       />
 

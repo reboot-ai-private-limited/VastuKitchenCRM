@@ -3,7 +3,7 @@ import { MoreMenuContent } from './more-sheet';
 
 export function MoreScreen() {
   return (
-    <Screen title="More">
+    <Screen title="More" subtitle="Other tools and your account">
       <MoreMenuContent />
     </Screen>
   );

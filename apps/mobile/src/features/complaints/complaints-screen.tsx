@@ -1,6 +1,6 @@
 import type React from 'react';
 import { useState } from 'react';
-import { FlatList, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
+import { FlatList, ScrollView, StyleSheet, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { useQuery } from '@tanstack/react-query';
 import { Image } from 'expo-image';
@@ -12,7 +12,9 @@ import { BottomSheet } from '@/components/ui/bottom-sheet';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { EmptyState } from '@/components/ui/empty-state';
+import { PageHeader } from '@/components/ui/page-header';
 import { PressableScale } from '@/components/ui/pressable-scale';
+import { PullRefresh } from '@/components/ui/pull-refresh';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Text } from '@/components/ui/text';
 import { colors, font, hit, radius, space } from '@/constants/theme';
@@ -158,16 +160,14 @@ export function ComplaintsScreen() {
   return (
     <View style={styles.root}>
       <View style={[styles.stickyHeader, { paddingTop: insets.top + space[4] }]}>
-        <View style={{ alignItems: 'center', gap: 2 }}>
-          <Text variant="title" color={colors.inkDeep} style={styles.heading}>
-            Complaints
-          </Text>
-          {needAttention !== null && counts ? (
-            <Text variant="caption" color={colors.inkMuted} style={{ fontVariant: ['tabular-nums'] }}>
-              {needAttention} need attention · {counts.RESOLVED} resolved
-            </Text>
-          ) : null}
-        </View>
+        <PageHeader
+          title="Complaints"
+          subtitle={
+            needAttention !== null && counts
+              ? `${needAttention} need attention · ${counts.RESOLVED} resolved`
+              : 'Service requests from customers'
+          }
+        />
 
         <View style={styles.controlsRow}>
           {isStaff ? (
@@ -324,14 +324,7 @@ export function ComplaintsScreen() {
         onEndReached={() => q.hasNextPage && !q.isFetchingNextPage && void q.fetchNextPage()}
         onEndReachedThreshold={0.5}
         refreshControl={
-          <RefreshControl
-            refreshing={q.isRefetching && !q.isFetchingNextPage}
-            onRefresh={() => {
-              void q.refetch();
-              void countsQ.refetch();
-            }}
-            tintColor={colors.primary}
-          />
+          <PullRefresh onRefresh={() => Promise.all([q.refetch(), countsQ.refetch()])} />
         }
       />
 
@@ -390,7 +383,6 @@ const styles = StyleSheet.create({
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: colors.cardBorder,
   },
-  heading: { textAlign: 'center' },
   controlsRow: {
     flexDirection: 'row',
     alignItems: 'center',

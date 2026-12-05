@@ -1,14 +1,15 @@
 import type React from 'react';
 import { useState } from 'react';
 import { useInfiniteQuery } from '@tanstack/react-query';
-import { FlatList, RefreshControl, StyleSheet, View } from 'react-native';
-import { Feather } from '@expo/vector-icons';
+import { FlatList, StyleSheet, View } from 'react-native';
 import { Stack, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { AssistantActionStatus, NotificationDto, RoleName } from '@vastu/contracts';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
+import { PageHeader } from '@/components/ui/page-header';
 import { PressableScale } from '@/components/ui/pressable-scale';
+import { PullRefresh } from '@/components/ui/pull-refresh';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Text } from '@/components/ui/text';
 import { colors, font, hit, radius, space } from '@/constants/theme';
@@ -73,7 +74,7 @@ function AgentLogs() {
       ) : <EmptyState icon="activity" message="No agent actions yet." />}
       ListFooterComponent={logs.isFetchNextPageError ? <Button title="Retry loading more" variant="ghost" onPress={() => void logs.fetchNextPage()} /> : undefined}
       onEndReached={() => { if (logs.hasNextPage && !logs.isFetchingNextPage && !logs.isFetchNextPageError) void logs.fetchNextPage(); }}
-      refreshControl={<RefreshControl refreshing={logs.isRefetching && !logs.isFetchingNextPage} onRefresh={() => void logs.refetch()} tintColor={colors.primary} />}
+      refreshControl={<PullRefresh onRefresh={() => logs.refetch()} />}
     />
   );
 }
@@ -229,23 +230,18 @@ export function AlertsScreen({ standalone = false }: { standalone?: boolean }) {
     <View style={styles.root}>
       {standalone ? <Stack.Screen options={{ headerShown: false }} /> : null}
       <View style={[styles.stickyHeader, { paddingTop: insets.top + space[4] }]}>
-        <View style={styles.headerRow}>
-          {standalone && router.canGoBack() ? (
-            <PressableScale
-              onPress={() => router.back()}
-              accessibilityRole="button"
-              accessibilityLabel="Go back"
-              hitSlop={8}
-              style={styles.headerLeft}
-            >
-              <Feather name="arrow-left" size={20} color={colors.inkDeep} />
-            </PressableScale>
-          ) : null}
-          <Text variant="title" color={colors.inkDeep} style={styles.heading}>
-            {standalone ? 'Notifications' : 'Alerts'}
-          </Text>
-          {hasUnread && view !== 'agent' ? (
-            <View style={styles.headerRight}>
+        <PageHeader
+          title={standalone ? 'Notifications' : 'Alerts'}
+          subtitle={
+            unreadQ.data === undefined
+              ? 'Updates on your work'
+              : unreadCount > 0
+                ? `${unreadCount} unread`
+                : 'You are all caught up'
+          }
+          onBack={standalone && router.canGoBack() ? () => router.back() : undefined}
+          right={
+            hasUnread && view !== 'agent' ? (
               <Button
                 title="Mark all read"
                 variant="ghost"
@@ -253,9 +249,9 @@ export function AlertsScreen({ standalone = false }: { standalone?: boolean }) {
                 loading={markAll.isPending}
                 onPress={() => markAll.mutate()}
               />
-            </View>
-          ) : null}
-        </View>
+            ) : null
+          }
+        />
         <SlidingSwitch options={viewOptions} value={view} onChange={setSelected} />
       </View>
 
@@ -291,14 +287,7 @@ export function AlertsScreen({ standalone = false }: { standalone?: boolean }) {
         }
         onEndReachedThreshold={0.5}
         refreshControl={
-          <RefreshControl
-            refreshing={q.isRefetching && !q.isFetchingNextPage}
-            onRefresh={() => {
-              void q.refetch();
-              void unreadQ.refetch();
-            }}
-            tintColor={colors.primary}
-          />
+          <PullRefresh onRefresh={() => Promise.all([q.refetch(), unreadQ.refetch()])} />
         }
       />}
     </View>
@@ -322,25 +311,6 @@ const styles = StyleSheet.create({
     paddingBottom: space[3],
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: colors.border,
-  },
-  headerRow: {
-    justifyContent: 'center',
-    alignItems: 'center',
-    minHeight: 32,
-  },
-  heading: {
-    textAlign: 'center',
-  },
-  headerLeft: {
-    position: 'absolute',
-    left: 0,
-    minWidth: hit,
-    minHeight: 32,
-    justifyContent: 'center',
-  },
-  headerRight: {
-    position: 'absolute',
-    right: 0,
   },
   flatRow: {
     flexDirection: 'row',

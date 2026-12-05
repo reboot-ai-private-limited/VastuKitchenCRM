@@ -1,6 +1,6 @@
 import type React from 'react';
 import { useState } from 'react';
-import { Alert, FlatList, RefreshControl, StyleSheet, View } from 'react-native';
+import { Alert, FlatList, StyleSheet, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { Stack, useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -9,7 +9,9 @@ import { Badge } from '@/components/ui/badge';
 import { BottomSheet } from '@/components/ui/bottom-sheet';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
+import { PageHeader } from '@/components/ui/page-header';
 import { PressableScale } from '@/components/ui/pressable-scale';
+import { PullRefresh } from '@/components/ui/pull-refresh';
 import { RoleGate } from '@/components/ui/role-gate';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Text } from '@/components/ui/text';
@@ -49,7 +51,9 @@ function ProposalRow({
       ? proposal.quotedAmount !== null
         ? formatINR(proposal.quotedAmount)
         : '—'
-      : formatINR(proposal.total);
+      : proposal.total > 0
+        ? formatINR(proposal.total)
+        : '—';
   const kindLabel =
     proposal.kind === 'FILES' ? `Files · ${proposal.files.length}` : 'Brochure';
 
@@ -179,22 +183,11 @@ function ProposalsList() {
       <Stack.Screen options={{ headerShown: false }} />
 
       <View style={[styles.stickyBar, { paddingTop: insets.top + space[4] }]}>
-        <View style={{ justifyContent: 'center', alignItems: 'center', minHeight: 32 }}>
-          {router.canGoBack() ? (
-            <PressableScale
-              onPress={() => router.back()}
-              accessibilityRole="button"
-              accessibilityLabel="Go back"
-              hitSlop={8}
-              style={{ position: 'absolute', left: 0, minWidth: hit, minHeight: 32, justifyContent: 'center' }}
-            >
-              <Feather name="arrow-left" size={20} color={colors.inkDeep} />
-            </PressableScale>
-          ) : null}
-          <Text variant="title" color={colors.inkDeep} style={styles.heading}>
-            Proposals
-          </Text>
-        </View>
+        <PageHeader
+          title="Proposals"
+          subtitle="Quotes and brochures for your leads"
+          onBack={router.canGoBack() ? () => router.back() : undefined}
+        />
         <View style={styles.barRow}>
           <SlidingSwitch
             options={[
@@ -276,11 +269,7 @@ function ProposalsList() {
         onEndReached={() => q.hasNextPage && !q.isFetchingNextPage && void q.fetchNextPage()}
         onEndReachedThreshold={0.5}
         refreshControl={
-          <RefreshControl
-            refreshing={q.isRefetching && !q.isFetchingNextPage}
-            onRefresh={() => void q.refetch()}
-            tintColor={colors.primary}
-          />
+          <PullRefresh onRefresh={() => q.refetch()} />
         }
       />
 
@@ -403,9 +392,6 @@ const styles = StyleSheet.create({
     backgroundColor: colors.card,
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: colors.border,
-  },
-  heading: {
-    textAlign: 'center',
   },
   barRow: {
     flexDirection: 'row',

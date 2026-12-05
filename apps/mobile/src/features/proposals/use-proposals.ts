@@ -16,6 +16,7 @@ import {
   duplicateProposal,
   duplicateProposalTemplate,
   getProposal,
+  listCatalog,
   listProposals,
   listProposalTemplates,
   removeProposalFile,
@@ -23,6 +24,7 @@ import {
   sendProposalWhatsapp,
   updateProposal,
 } from '@/lib/api/endpoints/proposals';
+import { listWhatsappTemplates } from '@/lib/api/endpoints/whatsapp';
 
 export const useProposalsList = (status?: ProposalStatus, leadId?: string, kind?: ProposalKind) =>
   useInfiniteQuery({
@@ -165,3 +167,25 @@ export function useRemoveProposalFile(id: string) {
     },
   });
 }
+
+/**
+ * Approved WhatsApp templates for the send sheet. Staff without the WhatsApp section get a 403 here:
+ * the sheet then simply offers the default message, so this never retries.
+ */
+export const useWhatsappTemplates = (enabled: boolean) =>
+  useQuery({
+    queryKey: ['whatsapp', 'templates'],
+    queryFn: ({ signal }) => listWhatsappTemplates(signal),
+    enabled,
+    staleTime: 60_000,
+    retry: false,
+  });
+
+/** Product search for the quotation builder. Empty search lists the first products. */
+export const useCatalog = (search: string, enabled: boolean) =>
+  useQuery({
+    queryKey: ['proposals', 'catalog', search],
+    queryFn: ({ signal }) => listCatalog(search, signal),
+    enabled,
+    staleTime: 30_000,
+  });

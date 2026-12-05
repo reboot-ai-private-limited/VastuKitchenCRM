@@ -22,6 +22,18 @@ export const colors = {
   backdrop: 'rgba(15, 28, 26, 0.42)',
 } as const;
 
+/** WhatsApp-style template preview bubble palette (matches apps/web TemplatePreview). */
+export const whatsappPreview = {
+  wallpaper: '#e5ddd5',
+  bubble: '#ffffff',
+  mediaPlaceholder: 'rgba(0, 0, 0, 0.05)',
+  highlightBg: '#fde68a',
+  highlightFg: '#451a03',
+  link: '#0284c7',
+  check: '#0ea5e9',
+  overlayClose: 'rgba(0, 0, 0, 0.6)',
+} as const;
+
 export const tone = {
   info: { fg: '#1d5fa8', bg: '#e8f1fb' },
   success: { fg: '#1e7a46', bg: '#e7f5ec' },

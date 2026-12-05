@@ -3,12 +3,13 @@ import { Alert, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import * as Clipboard from 'expo-clipboard';
 import * as DocumentPicker from 'expo-document-picker';
+import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
 import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { Stack, useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import type { ProposalDto, SendProposalWhatsappResponseDto } from '@vastu/contracts';
+import type { ProposalDto, SendProposalWhatsappResponseDto, WhatsappTemplateDto } from '@vastu/contracts';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { PhoneField } from '@/components/ui/phone-field';
@@ -16,7 +17,8 @@ import { PressableScale } from '@/components/ui/pressable-scale';
 import { RoleGate } from '@/components/ui/role-gate';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Text } from '@/components/ui/text';
-import { colors, font, hit, radius, space } from '@/constants/theme';
+import { TemplatePreview } from '@/components/whatsapp/template-preview';
+import { colors, font, hit, radius, space, whatsappPreview } from '@/constants/theme';
 import { ApiError } from '@/lib/api/client';
 import { getLead } from '@/lib/api/endpoints/leads';
 import {
@@ -29,9 +31,9 @@ import { formatPhone } from '@/lib/format';
 import { normalizePhone, openLink } from '@/lib/phone';
 import { newRequestId } from '@/lib/request-id';
 import {
+  brochureTitle,
   fillableSlots,
   isBrochureTemplate,
-  renderTemplatePreview,
   slotLabel,
 } from '@/lib/whatsapp-template';
 import { classifyProposalFileKind, extensionOf, niceProposalFileName } from './proposal-file-helpers';
@@ -51,9 +53,9 @@ export function BrochureSendScreen() {
 }
 
 /**
- * Send brochure, the same three steps as the web: pick a brochure template, add photos or a PDF
- * (with an optional note for the page), confirm the number. It creates the brochure, uploads the
- * files, then sends the template on WhatsApp. The first photo becomes the template's cover image.
+ * Send brochure, matching the web flow: searchable card picker with live WhatsApp previews, then
+ * editable message slots (including the customer name), photos/PDF attachments (first photo fills
+ * an image cover), phone number, and live WhatsApp preview.
  */
 function BrochureSend() {
   const { leadId } = useLocalSearchParams<{ leadId: string }>();
@@ -72,6 +74,7 @@ function BrochureSend() {
   const [values, setValues] = useState<Record<string, string>>({});
   const [files, setFiles] = useState<Picked[]>([]);
   const [message, setMessage] = useState('');
+  const [query, setQuery] = useState('');
   const [phone, setPhone] = useState<string | null>(null);
   const [requestId, setRequestId] = useState(newRequestId);
   const [stage, setStage] = useState('');
@@ -89,10 +92,24 @@ function BrochureSend() {
   const template = brochures.find((t) => t.id === templateId) ?? null;
   const fillable = template ? fillableSlots(template) : [];
   const valueOf = (id: string) => (values[id] ?? (id === 'body.1' ? firstName : '')).trim();
-  // {{1}} is the customer's first name; only the other slots are asked for.
-  const extra = fillable.filter((v) => v.id !== 'body.1');
+  // {{1}} starts as the lead's first name but can be changed (e.g. "Mr Sen"); every slot is editable.
+  const extra = fillable;
   const missing = fillable.filter((v) => !valueOf(v.id));
+  const hasCover = template?.headerMedia?.format === 'IMAGE';
+  const firstImage = files.find((f) => f.isImage);
   const canSend = !!template && missing.length === 0 && files.length > 0 && phoneOk && !busy && !!lead;
+
+  const shown = brochures.filter((t) =>
+    brochureTitle(t).toLowerCase().includes(query.trim().toLowerCase()),
+  );
+  const previewValues = { 'body.1': firstName, ...values };
+
+  const pick = (t: WhatsappTemplateDto) => {
+    setTemplateId(t.id);
+    setValues({});
+    setError(null);
+    setRequestId(newRequestId());
+  };
 
   const addFiles = (picked: Picked[]) => {
     const tooBig = picked.some((f) => f.size && f.size > MAX_BYTES);
@@ -185,10 +202,7 @@ function BrochureSend() {
         variables[v.id] = v.id.startsWith('button.') ? '' : valueOf(v.id);
       }
       // Only a template with an image header has a cover; the first photo fills it.
-      const cover =
-        template.headerMedia?.format === 'IMAGE'
-          ? proposal.files.find((x) => x.kind === 'IMAGE')?.url
-          : undefined;
+      const cover = hasCover ? proposal.files.find((x) => x.kind === 'IMAGE')?.url : undefined;
       setStage('Sending on WhatsApp…');
       const same = to === normalizePhone(lead.phone);
       const res = await sendProposalWhatsapp(proposal.id, {
@@ -209,16 +223,9 @@ function BrochureSend() {
     }
   };
 
-  const preview = template
-    ? renderTemplatePreview(
-        template,
-        Object.fromEntries(template.variables.map((v) => [v.id, valueOf(v.id)])),
-      )
-    : null;
-
   const header = (
     <Stack.Screen
-      options={{ headerShown: true, title: 'Send brochure', headerShadowVisible: false, headerTintColor: colors.primary }}
+      options={{ headerShown: true, title: 'Send brochure on WhatsApp', headerShadowVisible: false, headerTintColor: colors.primary }}
     />
   );
 
@@ -281,136 +288,252 @@ function BrochureSend() {
           contentContainerStyle={{ padding: space[4], gap: space[4], paddingBottom: insets.bottom + space[8] }}
         >
           <Text muted>
-            {lead ? `To ${lead.name} on WhatsApp` : leadQ.isError ? 'Could not load this lead.' : ' '}
+            {lead
+              ? template
+                ? `To ${lead.name}. The preview shows what they will get.`
+                : `Choose a WhatsApp-approved brochure to send to ${lead.name}.`
+              : leadQ.isError
+                ? 'Could not load this lead.'
+                : ' '}
           </Text>
 
-          <Text variant="section">1 · Choose a brochure</Text>
-          {templatesQ.isPending ? (
-            <Skeleton height={48} />
-          ) : templatesQ.isError ? (
-            <Card style={{ gap: space[2] }}>
-              <Text accessibilityRole="alert">
-                {templatesQ.error instanceof ApiError && templatesQ.error.status === 403
-                  ? 'Your account cannot send WhatsApp templates. Ask an admin for WhatsApp access.'
-                  : 'Could not load the brochure templates.'}
-              </Text>
-              <Button title="Retry" variant="outline" onPress={() => void templatesQ.refetch()} />
-            </Card>
-          ) : brochures.length === 0 ? (
-            <Text muted>
-              No brochure templates yet. In WA AGENT, create and get approved a template whose name starts with
-              “brochure_”.
-            </Text>
-          ) : (
-            <View style={styles.chipWrap}>
-              {brochures.map((t) => {
-                const active = t.id === templateId;
-                return (
+          {!template ? (
+            <View style={{ gap: space[3] }}>
+              <View style={styles.searchBox}>
+                <Feather name="search" size={16} color={colors.mutedForeground} />
+                <TextInput
+                  value={query}
+                  onChangeText={setQuery}
+                  placeholder="Search brochures…"
+                  placeholderTextColor={colors.placeholder}
+                  returnKeyType="search"
+                  autoCorrect={false}
+                  style={styles.searchInput}
+                  accessibilityLabel="Search brochures"
+                />
+                {query.length > 0 ? (
                   <PressableScale
-                    key={t.id}
-                    onPress={() => {
-                      setTemplateId(t.id);
-                      setValues({});
-                      setError(null);
-                      setRequestId(newRequestId());
-                    }}
+                    onPress={() => setQuery('')}
                     accessibilityRole="button"
-                    accessibilityState={{ selected: active }}
-                    style={[styles.chip, active && styles.chipActive]}
+                    accessibilityLabel="Clear search"
+                    hitSlop={8}
                   >
-                    <Text
-                      variant="caption"
-                      color={active ? colors.primaryForeground : colors.inkDeep}
-                      style={{ fontFamily: active ? font.semibold : font.medium }}
-                    >
-                      {t.name.replace(/^brochure_/, '').replace(/[_-]+/g, ' ')}
-                    </Text>
+                    <Feather name="x" size={16} color={colors.mutedForeground} />
                   </PressableScale>
-                );
-              })}
-            </View>
-          )}
-          {extra.map((v) => (
-            <View key={v.id} style={{ gap: space[1] }}>
-              <Text variant="caption" muted>{slotLabel(v.id)}</Text>
-              <TextInput
-                value={values[v.id] ?? ''}
-                onChangeText={(t) => setValues((s) => ({ ...s, [v.id]: t }))}
-                style={styles.input}
-                accessibilityLabel={slotLabel(v.id)}
+                ) : null}
+              </View>
+
+              {templatesQ.isPending ? (
+                <View style={{ gap: space[3] }}>
+                  <Skeleton height={180} />
+                  <Skeleton height={180} />
+                </View>
+              ) : templatesQ.isError ? (
+                <Card style={{ gap: space[2] }}>
+                  <Text accessibilityRole="alert">
+                    {templatesQ.error instanceof ApiError && templatesQ.error.status === 403
+                      ? 'Your account cannot send WhatsApp templates. Ask an admin for WhatsApp access.'
+                      : 'Brochures could not be loaded. Check the WhatsApp connection.'}
+                  </Text>
+                  <Button title="Retry" variant="outline" onPress={() => void templatesQ.refetch()} />
+                </Card>
+              ) : brochures.length === 0 ? (
+                <View style={styles.emptyCard}>
+                  <Feather name="book-open" size={24} color={colors.mutedForeground} />
+                  <Text variant="label" style={{ textAlign: 'center' }}>
+                    No brochure templates yet
+                  </Text>
+                  <Text variant="caption" muted style={{ textAlign: 'center' }}>
+                    In WA AGENT, create and get approved a template whose name starts with “brochure_”.
+                  </Text>
+                </View>
+              ) : shown.length === 0 ? (
+                <Text muted>No brochure matches “{query}”.</Text>
+              ) : (
+                <View style={{ gap: space[3] }}>
+                  {shown.map((t) => (
+                    <Card key={t.id} style={{ gap: space[3] }}>
+                      <TemplatePreview template={t} values={{ 'body.1': firstName }} />
+                      <Text variant="label" style={styles.brochureTitle}>
+                        {brochureTitle(t)}
+                      </Text>
+                      <Button title="Select" onPress={() => pick(t)} fullWidth />
+                    </Card>
+                  ))}
+                </View>
+              )}
+
+              <Button
+                title="Send a quotation instead"
+                variant="ghost"
+                disabled={busy}
+                onPress={() =>
+                  router.replace({ pathname: '/proposals/new', params: { leadId } } as unknown as Href)
+                }
+                fullWidth
               />
             </View>
-          ))}
+          ) : (
+            <View style={{ gap: space[4] }}>
+              <View style={{ gap: space[3] }}>
+                <View style={styles.selectedHead}>
+                  <Text variant="section" style={[styles.brochureTitle, { flex: 1 }]}>
+                    1 · {brochureTitle(template)}
+                  </Text>
+                  <PressableScale
+                    disabled={busy}
+                    onPress={() => setTemplateId('')}
+                    accessibilityRole="button"
+                    accessibilityLabel="Change brochure"
+                    hitSlop={8}
+                    style={styles.changeBtn}
+                  >
+                    <Feather name="arrow-left" size={14} color={colors.primary} />
+                    <Text variant="caption" color={colors.primary}>
+                      Change
+                    </Text>
+                  </PressableScale>
+                </View>
 
-          <Text variant="section">2 · Add photos or a PDF</Text>
-          <View style={{ flexDirection: 'row', gap: space[3] }}>
-            <View style={{ flex: 1 }}>
-              <Button title="Photos" variant="outline" disabled={busy || files.length >= MAX_FILES} onPress={() => void pickPhotos()} fullWidth />
-            </View>
-            <View style={{ flex: 1 }}>
-              <Button title="PDF" variant="outline" disabled={busy || files.length >= MAX_FILES} onPress={() => void pickPdf()} fullWidth />
-            </View>
-          </View>
-          <Text variant="caption" muted>JPG, PNG or PDF · up to 10 MB each · up to {MAX_FILES} files. The first photo becomes the cover.</Text>
-          {files.map((f) => (
-            <View key={f.key} style={styles.fileRow}>
-              <Feather name={f.isImage ? 'image' : 'file-text'} size={16} color={colors.inkDeep} />
-              <Text variant="label" numberOfLines={1} style={{ flex: 1 }}>{f.name}</Text>
-              <PressableScale
-                onPress={() => setFiles((cur) => cur.filter((x) => x.key !== f.key))}
+                {extra.map((v) => {
+                  const label =
+                    v.id === 'body.1' ? 'Name in the message' : slotLabel(v.id, template.name);
+                  return (
+                    <View key={v.id} style={{ gap: space[1] }}>
+                      <Text variant="caption" muted>{label}</Text>
+                      <TextInput
+                        value={values[v.id] ?? (v.id === 'body.1' ? firstName : '')}
+                        onChangeText={(t) => setValues((s) => ({ ...s, [v.id]: t }))}
+                        editable={!busy}
+                        style={styles.input}
+                        accessibilityLabel={label}
+                      />
+                    </View>
+                  );
+                })}
+              </View>
+
+              <View style={{ gap: space[2] }}>
+                <Text variant="section">2 · Add photos or a PDF</Text>
+                <View style={{ flexDirection: 'row', gap: space[3] }}>
+                  <View style={{ flex: 1 }}>
+                    <Button
+                      title="Photos"
+                      variant="outline"
+                      disabled={busy || files.length >= MAX_FILES}
+                      onPress={() => void pickPhotos()}
+                      fullWidth
+                    />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Button
+                      title="PDF"
+                      variant="outline"
+                      disabled={busy || files.length >= MAX_FILES}
+                      onPress={() => void pickPdf()}
+                      fullWidth
+                    />
+                  </View>
+                </View>
+                <Text variant="caption" muted>
+                  JPG, PNG or PDF · up to 10 MB each · up to {MAX_FILES} files.
+                  {hasCover ? ' The first photo replaces the cover image.' : ''}
+                </Text>
+
+                {files.length > 0 ? (
+                  <View style={styles.thumbGrid}>
+                    {files.map((f) => (
+                      <View key={f.key} style={styles.thumbCard}>
+                        {f.isImage ? (
+                          <Image source={{ uri: f.uri }} contentFit="cover" style={styles.thumbImage} />
+                        ) : (
+                          <View style={styles.pdfThumb}>
+                            <Feather name="file-text" size={20} color={colors.mutedForeground} />
+                            <Text variant="caption" muted numberOfLines={1} style={styles.pdfLabel}>
+                              {f.name}
+                            </Text>
+                          </View>
+                        )}
+                        {f === firstImage && hasCover ? (
+                          <View style={styles.coverBadge}>
+                            <Text style={styles.coverBadgeText}>Cover</Text>
+                          </View>
+                        ) : null}
+                        <PressableScale
+                          onPress={() => setFiles((cur) => cur.filter((x) => x.key !== f.key))}
+                          disabled={busy}
+                          accessibilityRole="button"
+                          accessibilityLabel={`Remove ${f.name}`}
+                          hitSlop={6}
+                          style={styles.removeThumb}
+                        >
+                          <Feather name="x" size={12} color={colors.primaryForeground} />
+                        </PressableScale>
+                      </View>
+                    ))}
+                  </View>
+                ) : null}
+
+                <TextInput
+                  value={message}
+                  onChangeText={setMessage}
+                  editable={!busy}
+                  multiline
+                  maxLength={500}
+                  placeholder="Add a short message for the page (optional)"
+                  placeholderTextColor={colors.placeholder}
+                  style={[styles.input, { height: 88, paddingTop: space[2], textAlignVertical: 'top' }]}
+                  accessibilityLabel="Message for the page"
+                />
+              </View>
+
+              <View style={{ gap: space[2] }}>
+                <Text variant="section">3 · Send to</Text>
+                <PhoneField value={phoneValue} onChangeText={setPhone} accessibilityLabel="WhatsApp number" />
+                {!phoneOk ? (
+                  <Text variant="caption" color={colors.destructive}>
+                    Enter a valid mobile number (India +91, Bhutan +975, or Nepal +977)
+                  </Text>
+                ) : null}
+              </View>
+
+              <View style={{ gap: space[2] }}>
+                <Text variant="caption" muted>Live preview</Text>
+                <TemplatePreview
+                  template={template}
+                  values={previewValues}
+                  headerImageUrl={hasCover ? firstImage?.uri : null}
+                />
+                {hasCover && !firstImage ? (
+                  <Text variant="caption" muted>
+                    Your first photo replaces the cover image.
+                  </Text>
+                ) : null}
+              </View>
+
+              {error ? <Text variant="caption" color={colors.destructive} accessibilityRole="alert">{error}</Text> : null}
+              {files.length === 0 ? (
+                <Text variant="caption" muted>Add at least one photo or PDF.</Text>
+              ) : null}
+              <Button
+                title={busy ? stage || 'Sending…' : 'Send brochure'}
+                size="lg"
+                loading={busy}
+                disabled={!canSend}
+                onPress={() => void send()}
+                fullWidth
+              />
+              <Button
+                title="Send a quotation instead"
+                variant="ghost"
                 disabled={busy}
-                accessibilityRole="button"
-                accessibilityLabel={`Remove ${f.name}`}
-                hitSlop={8}
-              >
-                <Feather name="x" size={18} color={colors.destructive} />
-              </PressableScale>
+                onPress={() =>
+                  router.replace({ pathname: '/proposals/new', params: { leadId } } as unknown as Href)
+                }
+                fullWidth
+              />
             </View>
-          ))}
-          <TextInput
-            value={message}
-            onChangeText={setMessage}
-            multiline
-            maxLength={2000}
-            placeholder="Add a short message for the page (optional)"
-            placeholderTextColor={colors.placeholder}
-            style={[styles.input, { height: 88, paddingTop: space[2], textAlignVertical: 'top' }]}
-            accessibilityLabel="Message for the page"
-          />
-
-          <Text variant="section">3 · Send to</Text>
-          <PhoneField value={phoneValue} onChangeText={setPhone} accessibilityLabel="WhatsApp number" />
-          {!phoneOk ? (
-            <Text variant="caption" color={colors.destructive}>
-              Enter a valid mobile number (India +91, Bhutan +975, or Nepal +977)
-            </Text>
-          ) : null}
-
-          {preview ? (
-            <View style={styles.preview}>
-              <Text variant="caption" color={colors.inkMuted}>Message preview</Text>
-              <Text variant="caption" color={colors.inkDeep}>{preview}</Text>
-            </View>
-          ) : null}
-
-          {error ? <Text variant="caption" color={colors.destructive} accessibilityRole="alert">{error}</Text> : null}
-          <Button
-            title={busy ? stage : 'Send on WhatsApp'}
-            size="lg"
-            loading={busy}
-            disabled={!canSend}
-            onPress={() => void send()}
-            fullWidth
-          />
-          <Button
-            title="Send a quotation instead"
-            variant="ghost"
-            disabled={busy}
-            onPress={() =>
-              router.replace({ pathname: '/proposals/new', params: { leadId } } as unknown as Href)
-            }
-            fullWidth
-          />
+          )}
         </ScrollView>
       </KeyboardAvoidingView>
     </>
@@ -428,33 +551,102 @@ const styles = StyleSheet.create({
     fontSize: 16,
     color: colors.foreground,
   },
-  chipWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: space[2] },
-  chip: {
-    minHeight: 40,
-    paddingHorizontal: space[4],
-    paddingVertical: 8,
-    borderRadius: radius.full,
-    borderWidth: 1,
-    borderColor: colors.cardBorder,
-    backgroundColor: colors.pageSoft,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  chipActive: { backgroundColor: colors.tealStrong, borderColor: colors.tealStrong },
-  fileRow: {
+  searchBox: {
+    minHeight: hit,
     flexDirection: 'row',
     alignItems: 'center',
     gap: space[2],
-    minHeight: hit,
     paddingHorizontal: space[3],
     borderRadius: radius.lg,
     borderWidth: 1,
     borderColor: colors.cardBorder,
-  },
-  preview: {
-    gap: space[1],
-    padding: space[3],
-    borderRadius: radius.lg,
     backgroundColor: colors.pageSoft,
+  },
+  searchInput: {
+    flex: 1,
+    height: '100%',
+    fontFamily: font.regular,
+    fontSize: 15,
+    color: colors.foreground,
+  },
+  emptyCard: {
+    alignItems: 'center',
+    gap: space[2],
+    paddingHorizontal: space[4],
+    paddingVertical: space[8],
+    borderRadius: radius.xl,
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: colors.cardBorder,
+  },
+  brochureTitle: {
+    textTransform: 'capitalize',
+  },
+  selectedHead: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space[2],
+  },
+  changeBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: space[2],
+    paddingVertical: space[1],
+  },
+  thumbGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: space[2],
+  },
+  thumbCard: {
+    width: 72,
+    height: 72,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    borderColor: colors.cardBorder,
+    overflow: 'hidden',
+    backgroundColor: colors.pageSoft,
+  },
+  thumbImage: {
+    width: '100%',
+    height: '100%',
+  },
+  pdfThumb: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 2,
+    paddingHorizontal: 4,
+  },
+  pdfLabel: {
+    fontSize: 10,
+    lineHeight: 12,
+  },
+  coverBadge: {
+    position: 'absolute',
+    bottom: 0,
+    left: 0,
+    backgroundColor: colors.primary,
+    paddingHorizontal: 5,
+    paddingVertical: 1,
+    borderTopRightRadius: radius.sm,
+  },
+  coverBadgeText: {
+    fontFamily: font.semibold,
+    fontSize: 10,
+    lineHeight: 13,
+    color: colors.primaryForeground,
+  },
+  removeThumb: {
+    position: 'absolute',
+    top: 3,
+    right: 3,
+    width: 20,
+    height: 20,
+    borderRadius: radius.full,
+    backgroundColor: whatsappPreview.overlayClose,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
 });

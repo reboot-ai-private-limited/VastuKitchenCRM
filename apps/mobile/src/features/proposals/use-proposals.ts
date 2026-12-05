@@ -7,6 +7,7 @@ import type {
   ProposalStatus,
   UpdateProposalBodyDto,
   SendProposalWhatsappBodyDto,
+  WhatsappTemplateDto,
 } from '@vastu/contracts';
 import {
   addProposalFile,
@@ -24,7 +25,7 @@ import {
   sendProposalWhatsapp,
   updateProposal,
 } from '@/lib/api/endpoints/proposals';
-import { listWhatsappTemplates } from '@/lib/api/endpoints/whatsapp';
+import { getTemplateHeaderImageSource, listWhatsappTemplates } from '@/lib/api/endpoints/whatsapp';
 
 export const useProposalsList = (status?: ProposalStatus, leadId?: string, kind?: ProposalKind) =>
   useInfiniteQuery({
@@ -179,6 +180,20 @@ export const useWhatsappTemplates = (enabled: boolean) =>
     enabled,
     staleTime: 60_000,
     retry: false,
+  });
+
+/**
+ * The stored header picture of a template, for the live preview. Uses an authenticated source
+ * against `GET /whatsapp/templates/:id/header`; falls back to `sampleUrl` when unavailable.
+ */
+export const useTemplateHeaderImage = (template: WhatsappTemplateDto | null) =>
+  useQuery({
+    queryKey: ['whatsapp', 'template-header', template?.id ?? ''],
+    enabled: template?.headerMedia?.format === 'IMAGE' && template.headerMedia.hasPreview,
+    staleTime: 60 * 60_000,
+    gcTime: 60 * 60_000,
+    retry: false,
+    queryFn: () => getTemplateHeaderImageSource(template!.id),
   });
 
 /** Product search for the quotation builder. Empty search lists the first products. */

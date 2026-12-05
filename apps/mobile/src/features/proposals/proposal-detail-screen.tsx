@@ -18,6 +18,7 @@ import { Reveal } from '@/components/ui/reveal';
 import { RoleGate } from '@/components/ui/role-gate';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Text } from '@/components/ui/text';
+import { TemplatePreview } from '@/components/whatsapp/template-preview';
 import { colors, font, hit, radius, space } from '@/constants/theme';
 import { ApiError } from '@/lib/api/client';
 import { signProposalFileUpload } from '@/lib/api/endpoints/proposals';
@@ -35,10 +36,10 @@ import {
   validateProposalDocument,
 } from './proposal-file-helpers';
 import {
+  brochureTitle,
   fillableSlots,
   isBrochureTemplate,
   isQuotationTemplate,
-  renderTemplatePreview,
   slotLabel,
   templateFormState,
   templatePayload,
@@ -102,8 +103,16 @@ function ProposalDetail() {
   );
   const template = templateChoices.find((t) => t.id === templateId) ?? null;
   const firstName = p ? (p.customer.name.split(/\s+/)[0] ?? p.customer.name) : '';
-  const tplState = templateFormState(template, tplValues, headerLink);
   const tplValue = (id: string) => tplValues[id] ?? (id === 'body.1' ? firstName : '');
+  const brochureCover =
+    p?.kind === 'BROCHURE' && template?.headerMedia?.format === 'IMAGE'
+      ? (p.files.find((f) => f.kind === 'IMAGE')?.url ?? '')
+      : '';
+  const effectiveHeaderLink = headerLink.trim() || brochureCover;
+  const tplResolvedValues = template
+    ? Object.fromEntries(fillableSlots(template).map((v) => [v.id, tplValue(v.id)]))
+    : {};
+  const tplState = templateFormState(template, tplResolvedValues, effectiveHeaderLink);
 
   const canDelete =
     !!p && (user?.role === 'ADMIN' || (p.status === 'DRAFT' && p.createdBy?.id === user?.id));
@@ -146,9 +155,9 @@ function ProposalDetail() {
           ? {
               template: templatePayload(
                 template,
-                Object.fromEntries(fillableSlots(template).map((v) => [v.id, tplValue(v.id)])),
+                tplResolvedValues,
                 firstName,
-                headerLink,
+                effectiveHeaderLink,
               ),
               ...(hasQuotation ? { attachPdf: true } : {}),
             }
@@ -842,8 +851,12 @@ function ProposalDetail() {
                         accessibilityState={{ selected: active }}
                         style={[styles.chip, active && styles.chipActive]}
                       >
-                        <Text variant="caption" color={active ? colors.primaryForeground : colors.inkDeep}>
-                          {t.name.replace(/[_-]+/g, ' ')}
+                        <Text
+                          variant="caption"
+                          color={active ? colors.primaryForeground : colors.inkDeep}
+                          style={p?.kind === 'BROCHURE' && t.id ? styles.brochureChipText : undefined}
+                        >
+                          {p?.kind === 'BROCHURE' && t.id ? brochureTitle(t) : t.name.replace(/[_-]+/g, ' ')}
                         </Text>
                       </PressableScale>
                     );
@@ -853,17 +866,23 @@ function ProposalDetail() {
             ) : null}
             {template ? (
               <View style={{ gap: space[2] }}>
-                {fillableSlots(template).map((v) => (
-                  <View key={v.id} style={{ gap: space[1] }}>
-                    <Text variant="caption" muted>{slotLabel(v.id)}</Text>
-                    <TextInput
-                      value={tplValue(v.id)}
-                      onChangeText={(t) => setTplValues((s) => ({ ...s, [v.id]: t }))}
-                      style={styles.input}
-                      accessibilityLabel={slotLabel(v.id)}
-                    />
-                  </View>
-                ))}
+                {fillableSlots(template).map((v) => {
+                  const label =
+                    v.id === 'body.1' && p?.kind === 'BROCHURE'
+                      ? 'Name in the message'
+                      : slotLabel(v.id, template.name);
+                  return (
+                    <View key={v.id} style={{ gap: space[1] }}>
+                      <Text variant="caption" muted>{label}</Text>
+                      <TextInput
+                        value={tplValue(v.id)}
+                        onChangeText={(t) => setTplValues((s) => ({ ...s, [v.id]: t }))}
+                        style={styles.input}
+                        accessibilityLabel={label}
+                      />
+                    </View>
+                  );
+                })}
                 {tplState.needsHeaderLink ? (
                   <View style={{ gap: space[1] }}>
                     <Text variant="caption" muted>Cover image link (https)</Text>
@@ -886,26 +905,26 @@ function ProposalDetail() {
               </View>
             ) : null}
             {p ? (
-              <View style={styles.waPreview}>
-                <Text variant="caption" color={colors.inkMuted}>
-                  Message preview
-                </Text>
-                {template ? (
-                  <Text variant="caption" color={colors.inkDeep}>
-                    {renderTemplatePreview(
-                      template,
-                      Object.fromEntries(template.variables.map((v) => [v.id, tplValue(v.id)])),
-                    )}
+              template ? (
+                <View style={{ gap: space[1] }}>
+                  <Text variant="caption" muted>Live preview</Text>
+                  <TemplatePreview
+                    template={template}
+                    values={{ 'body.1': firstName, ...tplValues }}
+                    headerImageUrl={effectiveHeaderLink || null}
+                  />
+                </View>
+              ) : (
+                <View style={styles.waPreview}>
+                  <Text variant="caption" color={colors.inkMuted}>
+                    Message preview
                   </Text>
-                ) : (
-                  <>
-                    <Text variant="caption" color={colors.inkDeep}>
-                      Hello {firstName}, your proposal {p.number} is ready to view. Tap the button below to open it.
-                    </Text>
-                    <Text variant="caption" color={colors.primary}>View proposal</Text>
-                  </>
-                )}
-              </View>
+                  <Text variant="caption" color={colors.inkDeep}>
+                    Hello {firstName}, your proposal {p.number} is ready to view. Tap the button below to open it.
+                  </Text>
+                  <Text variant="caption" color={colors.primary}>View proposal</Text>
+                </View>
+              )
             ) : null}
             <View style={{ gap: space[1] }}>
               <Text variant="caption" muted>
@@ -1072,6 +1091,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   chipActive: { backgroundColor: colors.tealStrong, borderColor: colors.tealStrong },
+  brochureChipText: { textTransform: 'capitalize' },
   phoneInput: {
     height: hit,
     paddingHorizontal: space[3],

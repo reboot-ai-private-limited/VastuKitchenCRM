@@ -4,6 +4,7 @@ import { hidesMoney } from '@/shared/access/permissions.js';
 import { projectFolder } from '@/shared/storage/folders.js';
 import type { IdentityPublicContract } from '@/modules/identity/identity.public.js';
 import type { NotificationsPublicContract } from '@/modules/notifications/notifications.public.js';
+import type { OperationsPublicContract } from '@/modules/operations/operations.public.js';
 import type { ProjectsPublicContract } from '@/modules/projects/projects.public.js';
 import type { EventBus } from '@/shared/events/appEvents.js';
 import { withOperationIdempotency } from '@/shared/idempotency/operationIdempotency.js';
@@ -43,6 +44,7 @@ import {
 import {
   IdentityUserDirectory,
   NotificationsAlertSender,
+  OperationsProduction,
   ProjectsGateway,
 } from './infrastructure/gateways.adapter.js';
 import {
@@ -68,6 +70,7 @@ export interface TodosDeps {
   identity: IdentityPublicContract;
   notifications: NotificationsPublicContract;
   storage: StoragePort;
+  operations: OperationsPublicContract;
   events?: EventBus;
 }
 
@@ -164,7 +167,17 @@ export function buildTodosContainer(deps: TodosDeps): TodosContainer {
     rawTodos.list({ projectId, status: 'all' }),
   );
   const master = new MongoTodoMasterRepository();
-  const plan = new TodoPlan(master, todos, lists, projects, directory, alerts, today);
+  const plan = new TodoPlan(
+    master,
+    todos,
+    lists,
+    projects,
+    directory,
+    alerts,
+    today,
+    undefined,
+    new OperationsProduction(deps.operations),
+  );
   const override = new OverrideTodoUseCase(access, todos, projects, plan, views);
 
   const overdue = new FindOverdueTodosUseCase(todos, projects, today);
@@ -192,6 +205,7 @@ export function buildTodosContainer(deps: TodosDeps): TodosContainer {
     deps.storage,
     alerts,
     views,
+    plan,
   );
   const completeTodo = new CompleteTodoUseCase(
     access,
@@ -208,6 +222,7 @@ export function buildTodosContainer(deps: TodosDeps): TodosContainer {
 
   return {
     contract: {
+      onDesignApproved: (projectId) => plan.sync(projectId),
       onProjectCreated: (projectId, byId) => plan.onProjectCreated(projectId, byId),
       findOverdue: (window) => overdue.execute(window),
       listMyTodos: async (actor, query) => (await mine.execute(actor, query)).map(toMyTodoDto),

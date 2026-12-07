@@ -13,6 +13,21 @@ import type {
 
 /** The only thing another module may import from `operations/`. */
 export interface OperationsPublicContract {
+  /** What the locked to-dos need to know about a project's Production record. */
+  todoState(projectId: string): Promise<{
+    /** Started by hand in Production: the to-dos must not take it over. */
+    inProduction: boolean;
+    /** The record follows the to-dos. */
+    driven: boolean;
+    payments: number;
+    openRequirements: number;
+  }>;
+  /** Makes Production say what the project's locked to-dos say. */
+  mirrorTodos(
+    projectId: string,
+    byId: string,
+    todos: Array<{ key: string; done: boolean; dueOn: string | null }>,
+  ): Promise<void>;
   /**
    * For the reminders run: alerts every stage past its forecast and not done. Safe to repeat: once
    * per stage per day. Returns how many alerts went out.

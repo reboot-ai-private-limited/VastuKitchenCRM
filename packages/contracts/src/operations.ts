@@ -219,6 +219,8 @@ export const opsRequirementSchema = z.object({
 export type OpsRequirementDto = z.infer<typeof opsRequirementSchema>;
 
 export const opsProjectSchema = z.object({
+  /** Its stages follow the project's locked to-dos: only payments and requirements are worked here. */
+  fromTodos: z.boolean(),
   projectId: z.string(),
   projectName: z.string(),
   customer: z.object({ name: z.string() }),

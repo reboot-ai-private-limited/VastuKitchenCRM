@@ -151,3 +151,71 @@ describe('master to-dos', () => {
     expect(s.sender.sent.some((m) => m.alert.title === 'Date at risk: Second')).toBe(true);
   });
 });
+
+describe('real-world conditions', () => {
+  const keyed = (key: string, title: string) => ({ ...base, key, title, waitsFor: [] });
+
+  async function real() {
+    const w = world();
+    const state = { inProduction: false, driven: true, payments: 0, openRequirements: 1 };
+    const production = { state: async () => state, mirror: async () => {} };
+    const items = [
+      keyed('DESIGN_APPROVED', 'Design'),
+      keyed('PAYMENT', 'Payment'),
+      keyed('HANDOVER', 'Handover'),
+    ];
+    const plan = new TodoPlan(
+      { get: async () => ({ autoCreate: false, items }), save: async () => {} },
+      w.todos,
+      w.lists,
+      w.projects,
+      w.directory,
+      w.alerts,
+      today,
+      () => NOW,
+      production,
+    );
+    const complete = new CompleteTodoUseCase(
+      w.access,
+      w.todos,
+      w.projects,
+      w.directory,
+      w.alerts,
+      w.views,
+      () => NOW,
+      plan,
+    );
+    const byTitle = (title: string) => w.todos.rows.find((t) => t.title === title)!;
+    const run = (title: string) => complete.execute(admin, byTitle(title).id);
+    return { ...w, state, plan, byTitle, run };
+  }
+
+  it('ticks the design to-do from the Design tab, not by hand', async () => {
+    const s = await real();
+    await s.plan.addTo('proj1', 'admin1');
+    await expect(s.run('Design')).rejects.toThrow(/Design tab/);
+    s.projects.designStage = 'APPROVED';
+    await s.plan.sync('proj1');
+    expect(s.byTitle('Design').completedAt).not.toBeNull();
+  });
+
+  it('needs a recorded payment, and no open requirements before handover closes', async () => {
+    const s = await real();
+    await s.plan.addTo('proj1', 'admin1');
+    await expect(s.run('Payment')).rejects.toThrow(/Record the payment/);
+    await expect(s.run('Handover')).rejects.toThrow(/requirement/);
+    expect(s.projects.closed).toEqual([]);
+    s.state.payments = 1;
+    s.state.openRequirements = 0;
+    await s.run('Payment');
+    await s.run('Handover');
+    expect(s.projects.closed).toEqual(['proj1']);
+  });
+
+  it('will not take over a project already running in Production', async () => {
+    const s = await real();
+    s.state.inProduction = true;
+    await expect(s.plan.addTo('proj1', 'admin1')).rejects.toThrow(/already running/);
+    expect(s.todos.rows).toHaveLength(0);
+  });
+});

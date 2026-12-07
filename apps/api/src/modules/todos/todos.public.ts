@@ -24,6 +24,8 @@ export interface OverdueTodoState {
 
 /** The only thing another module may import from `todos/`. */
 export interface TodosPublicContract {
+  /** The design was approved: tick that to-do and open what waits for it. */
+  onDesignApproved(projectId: string): Promise<void>;
   /** A project was made: give it the master to-dos, if that is switched on. */
   onProjectCreated(projectId: string, byId: string): Promise<void>;
   /**

@@ -100,6 +100,36 @@ export function OpsJob({
   };
   const payStage = job.stages.find((s) => s.key === 'PAYMENT');
 
+  // Run from the To-dos tab: the stages are there, so only money and site requirements stay here.
+  if (job.fromTodos)
+    return (
+      <div className="mx-auto w-full max-w-2xl space-y-4 p-4">
+        <p className="bg-muted/60 flex flex-wrap items-center justify-between gap-2 rounded-xl px-4 py-3 text-sm">
+          The work on this project is ticked off in its to-dos. Payments and extra requirements stay
+          here.
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => router.replace(`${pathname}?tab=todos`, { scroll: false })}
+          >
+            Open to-dos <ArrowRight />
+          </Button>
+        </p>
+        {job.money && (
+          <PaymentPanel
+            projectId={projectId}
+            money={job.money}
+            canClear={false}
+            onClear={() => {}}
+          />
+        )}
+        <Requirements job={job} onRaise={() => setDialog({ kind: 'requirement' })} />
+        {dialog?.kind === 'requirement' && (
+          <RequirementDialog projectId={projectId} onClose={() => setDialog(null)} />
+        )}
+      </div>
+    );
+
   return (
     <div className="@container p-4">
       <div className="grid items-start gap-4 @3xl:grid-cols-[14rem_minmax(0,1fr)] @6xl:grid-cols-[14rem_minmax(0,1fr)_20rem] @3xl:gap-6">

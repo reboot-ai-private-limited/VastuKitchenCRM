@@ -123,6 +123,7 @@ export class UpdateTodoUseCase {
     private readonly storage: StoragePort,
     private readonly alerts: TodoAlerts,
     private readonly views: TodoViewBuilder,
+    private readonly plan?: TodoPlan,
   ) {}
 
   async execute(actor: ActorRef, todoId: string, input: UpdateTodoBodyDto): Promise<TodoView> {
@@ -229,6 +230,7 @@ export class UpdateTodoUseCase {
         });
       await this.alerts.dueChanged(updated, actorName, actor.id, membership.name);
       if (system && updated.dueOn) await this.warnLaterDates(updated, membership.name);
+      if (system) await this.plan?.sync(updated.projectId);
     }
 
     return (await this.views.build([updated], { id: actor.id, isAdmin }))[0]!;
@@ -268,6 +270,7 @@ export class CompleteTodoUseCase {
       if (isLocked(todo)) throw AppError.conflict('This to-do is still waiting for earlier work.');
       if (todo.system?.needsFile && todo.files.length === 0 && todo.images.length === 0)
         throw AppError.conflict('Attach the file first, then mark it done.');
+      await this.plan?.beforeComplete(actor, todo);
     }
 
     // Atomic: of two simultaneous taps only one wins, and only the winner announces it.
@@ -305,6 +308,8 @@ export class ReopenTodoUseCase {
     const { todo, isAdmin } = await this.access.loadTodo(todoId, actor);
     if (todo.system?.skippedReason && !isAdmin)
       throw AppError.forbidden('Only an Admin can bring back a to-do marked "Not needed".');
+    if (todo.system && (await this.projects.basics(todo.projectId))?.stage === 'CLOSED')
+      throw AppError.conflict('This project is closed.');
     const reopened = await this.todos.reopen(todoId);
     if (reopened) {
       if (reopened.system?.skippedReason)
@@ -316,6 +321,7 @@ export class ReopenTodoUseCase {
           data: { todoId, todoTitle: reopened.title },
         });
       await this.plan?.reopened(reopened);
+      if (reopened.system) await this.plan?.sync(reopened.projectId);
     }
     const current = reopened ?? (await this.todos.findById(todoId)) ?? todo;
     return (await this.views.build([current], { id: actor.id, isAdmin }))[0]!;

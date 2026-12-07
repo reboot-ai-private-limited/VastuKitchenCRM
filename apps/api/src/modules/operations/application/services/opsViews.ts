@@ -46,6 +46,7 @@ export class OpsViewBuilder {
     const current = visibleCurrent(record, money);
 
     return {
+      fromTodos: record.fromTodos ?? false,
       projectId: project.id,
       projectName: project.name,
       customer: { name: names.get(project.customerId) ?? 'Customer' },

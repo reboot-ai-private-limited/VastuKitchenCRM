@@ -76,6 +76,13 @@ export interface ProjectsDeps {
 export function buildProjectsContainer(deps: ProjectsDeps): ProjectsContainer {
   // 1. Adapters
   const projects = new MongoProjectRepository();
+  const update = projects.update.bind(projects);
+  projects.update = async (id, patch) => {
+    const project = await update(id, patch);
+    if (project && patch.designStage === 'APPROVED')
+      deps.events?.emit('project.designApproved', { projectId: id });
+    return project;
+  };
   const announce = (project: { id: string; createdById: string | null }) => {
     if (project.createdById)
       deps.events?.emit('project.created', {

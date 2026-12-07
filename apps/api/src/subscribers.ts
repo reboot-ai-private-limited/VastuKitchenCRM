@@ -15,6 +15,10 @@ export function registerSubscribers({
   assistant,
   todos,
 }: AppContainers): void {
+  events.on('project.designApproved', async (e) => {
+    await todos.contract.onDesignApproved(e.projectId);
+  });
+
   // A project was made → give it the locked to-dos, if the Admin switched that on.
   events.on('project.created', async (e) => {
     await todos.contract.onProjectCreated(e.projectId, e.byUserId);

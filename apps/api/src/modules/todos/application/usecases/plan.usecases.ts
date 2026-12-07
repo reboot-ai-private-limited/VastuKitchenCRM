@@ -69,6 +69,8 @@ export class OverrideTodoUseCase {
   async skip(actor: ActorRef, todoId: string, reason: string): Promise<TodoView> {
     const todo = await this.load(actor, todoId);
     if (todo.completedAt) throw AppError.conflict('This to-do is already done.');
+    if (todo.system!.key === 'HANDOVER')
+      throw AppError.conflict('Handover closes the project, so it cannot be skipped.');
     await this.todos.update(todoId, { system: { ...todo.system!, skippedReason: reason } });
     await this.todos.complete(todoId, actor.id, this.now());
     await this.record(actor, todoId, 'TODO_SKIPPED', reason);

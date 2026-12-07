@@ -1,8 +1,11 @@
 import type { MasterTodoDto } from '@vastu/contracts';
+import { AppError } from '@/shared/errors/AppError.js';
 import { addDays } from '@/shared/time/businessDate.js';
 import { downstreamOf, hasWork, isLocked, pendingFor } from '../../domain/plan.rules.js';
 import type {
+  ActorRef,
   BusinessToday,
+  ProductionPort,
   ProjectBasics,
   ProjectsGatewayPort,
   TodoListRepositoryPort,
@@ -14,6 +17,7 @@ import type { SystemTodo, Todo } from '../../domain/todo.entity.js';
 import type { TodoAlerts } from './todoAlerts.js';
 
 export const PLAN_LIST_NAME = 'Project plan';
+const DESIGN_KEY = 'DESIGN_APPROVED';
 
 const systemOf = (m: MasterTodoDto): SystemTodo => ({
   key: m.key,
@@ -43,6 +47,7 @@ export class TodoPlan {
     private readonly alerts: TodoAlerts,
     private readonly today: BusinessToday,
     private readonly now: () => Date = () => new Date(),
+    private readonly production?: ProductionPort,
   ) {}
 
   private all(projectId: string): Promise<Todo[]> {
@@ -57,6 +62,10 @@ export class TodoPlan {
     const have = new Set((await this.all(projectId)).map((t) => t.system?.key));
     const missing = items.filter((i) => !have.has(i.key));
     if (missing.length === 0) return;
+    if ((await this.production?.state(projectId))?.inProduction)
+      throw AppError.conflict(
+        'This project is already running in Production. Master to-dos cannot take it over yet.',
+      );
 
     const list =
       (await this.lists.listByProject(projectId, true)).find((l) => l.name === PLAN_LIST_NAME) ??
@@ -88,24 +97,75 @@ export class TodoPlan {
   /** Opens every to-do that has nothing left to wait for, and staffs open ones that have nobody. */
   async sync(projectId: string): Promise<void> {
     const project = await this.projects.basics(projectId);
-    if (!project || project.stage === 'CLOSED') return;
-    const all = await this.all(projectId);
+    if (!project) return;
+    let all = await this.all(projectId);
+    if (!all.some((t) => t.system)) return;
+    if (project.stage !== 'CLOSED' && project.designStage === 'APPROVED') {
+      const design = all.find((t) => t.system?.key === DESIGN_KEY && !t.completedAt);
+      if (design) {
+        await this.todos.complete(design.id, design.createdById, this.now());
+        all = await this.all(projectId);
+      }
+    }
+    // Before opening anything: clearing payment is what lets Dispatch onto the project.
+    await this.mirror(projectId, all);
+    if (project.stage === 'CLOSED') return;
+    // Mirroring may have just added people to the project.
+    const team = (await this.projects.basics(projectId)) ?? project;
     for (const todo of all) {
       const system = todo.system;
       if (!system || todo.completedAt) continue;
       const waiting = pendingFor(todo, all).length > 0;
       if (isLocked(todo)) {
-        if (!waiting) await this.open(todo, project);
+        if (!waiting) await this.open(todo, team);
       } else if (system.checkAgain && !waiting) {
         await this.todos.update(todo.id, { system: { ...system, checkAgain: false } });
       } else if (system.assign === 'TEAM' && todo.assigneeIds.length === 0) {
         // The department was put on the project after this opened.
-        const { assigneeIds, tell } = await this.people(system, project);
+        const { assigneeIds, tell } = await this.people(system, team);
         if (assigneeIds.length > 0) {
           await this.todos.update(todo.id, { assigneeIds });
-          await this.alerts.opened(todo, tell, project.name);
+          await this.alerts.opened(todo, tell, team.name);
         }
       }
+    }
+  }
+
+  private async mirror(projectId: string, all: Todo[]): Promise<void> {
+    const locked = all.filter((t) => t.system);
+    await this.production?.mirror(
+      projectId,
+      locked[0]!.createdById,
+      locked.map((t) => ({
+        key: t.system!.key,
+        done: t.completedAt !== null,
+        dueOn: t.dueOn,
+      })),
+    );
+  }
+
+  /** The real-world conditions a locked to-do has before it may be ticked. */
+  async beforeComplete(actor: ActorRef, todo: Todo): Promise<void> {
+    const key = todo.system?.key;
+    if (!key || !this.production) return;
+    if (key === DESIGN_KEY) {
+      const project = await this.projects.basics(todo.projectId);
+      if (project?.designStage !== 'APPROVED')
+        throw AppError.conflict('Approve the design on the Design tab; this then ticks itself.');
+      return;
+    }
+    if (key !== 'PAYMENT' && key !== 'HANDOVER') return;
+    const state = await this.production.state(todo.projectId);
+    if (!state.driven) throw AppError.conflict('The design has to be approved first.');
+    if (key === 'PAYMENT' && state.payments === 0)
+      throw AppError.conflict(
+        'Record the payment on the Production tab first. An Admin can use "Not needed" with a reason.',
+      );
+    if (key === 'HANDOVER') {
+      if (state.openRequirements > 0)
+        throw AppError.conflict('Resolve every additional requirement before handover.');
+      // Close first: if the Final Delivery post is missing, nothing changes.
+      await this.projects.close(actor, todo.projectId);
     }
   }
 

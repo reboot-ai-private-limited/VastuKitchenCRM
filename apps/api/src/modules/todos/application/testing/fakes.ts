@@ -209,12 +209,19 @@ export class FakeProjects implements ProjectsGatewayPort {
       .map((id) => ({ id, name: "Mrs Rao's project" }));
   }
   leadIds: string[] = [];
+  stage: 'DESIGN' | 'CLOSED' = 'DESIGN';
+  designStage: 'NOT_STARTED' | 'APPROVED' = 'NOT_STARTED';
+  closed: string[] = [];
+  async close(_actor: ActorRef, projectId: string) {
+    this.closed.push(projectId);
+  }
   async basics(projectId: string) {
     if (projectId !== 'proj1') return null;
     return {
       id: 'proj1',
       name: "Mrs Rao's project",
-      stage: 'DESIGN' as const,
+      stage: this.stage,
+      designStage: this.designStage,
       memberIds: this.members,
       leadIds: this.leadIds,
     };

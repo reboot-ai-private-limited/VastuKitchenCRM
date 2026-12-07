@@ -43,6 +43,7 @@ function toEntity(doc: HydratedDocument<OpsDoc>): OpsRecord {
     ],
     startedAt: o.startedAt,
     startedById: o.startedById,
+    fromTodos: o.fromTodos ?? false,
   };
 }
 

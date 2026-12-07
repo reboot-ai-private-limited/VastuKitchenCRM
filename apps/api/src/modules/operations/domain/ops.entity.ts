@@ -86,6 +86,8 @@ export interface OpsRecord {
   payments: OpsPayment[];
   startedAt: Date;
   startedById: string;
+  /** Stages mirror the project's locked to-dos. */
+  fromTodos?: boolean;
 }
 
 export type NewOpsRecord = Omit<OpsRecord, 'id'>;

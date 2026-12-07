@@ -1,6 +1,7 @@
 import { logger } from '@/shared/logging/logger.js';
 import type { IdentityPublicContract } from '@/modules/identity/identity.public.js';
 import type { NotificationsPublicContract } from '@/modules/notifications/notifications.public.js';
+import type { OperationsPublicContract } from '@/modules/operations/operations.public.js';
 import type { ProjectsPublicContract } from '@/modules/projects/projects.public.js';
 import type {
   ActorRef,
@@ -8,6 +9,7 @@ import type {
   AlertSenderPort,
   DirectoryUser,
   Membership,
+  ProductionPort,
   ProjectsGatewayPort,
   UserDirectoryPort,
 } from '../domain/ports.js';
@@ -28,6 +30,10 @@ export class ProjectsGateway implements ProjectsGatewayPort {
     return this.projects.recordActivity(projectId, activity);
   }
 
+  close(actor: ActorRef, projectId: string) {
+    return this.projects.closeProject(actor, projectId);
+  }
+
   basics(projectId: string) {
     return this.projects.getProjectBasics(projectId);
   }
@@ -38,6 +44,18 @@ export class ProjectsGateway implements ProjectsGatewayPort {
 
   names(projectIds: string[]) {
     return this.projects.getProjectNames(projectIds);
+  }
+}
+
+export class OperationsProduction implements ProductionPort {
+  constructor(private readonly operations: OperationsPublicContract) {}
+
+  state(projectId: string) {
+    return this.operations.todoState(projectId);
+  }
+
+  mirror(projectId: string, byId: string, todos: Parameters<ProductionPort['mirror']>[2]) {
+    return this.operations.mirrorTodos(projectId, byId, todos);
   }
 }
 

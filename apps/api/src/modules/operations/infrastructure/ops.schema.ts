@@ -127,6 +127,7 @@ const schema = new Schema<OpsDoc>(
     payments: { type: [payment], default: [] },
     startedAt: { type: Date, required: true },
     startedById: { type: String, required: true },
+    fromTodos: { type: Boolean, default: false },
   },
   { timestamps: true, collection: 'project_ops' },
 );

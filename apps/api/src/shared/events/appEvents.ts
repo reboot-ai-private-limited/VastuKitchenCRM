@@ -120,6 +120,7 @@ export interface ProjectCreatedEvent {
 
 export interface AppEventMap {
   'project.created': ProjectCreatedEvent;
+  'project.designApproved': { projectId: string };
   'lead.created': LeadCreatedEvent;
   'lead.won': LeadWonEvent;
   'lead.assigned': LeadAssignedEvent;

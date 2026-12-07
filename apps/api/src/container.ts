@@ -90,11 +90,18 @@ export function buildContainers(): AppContainers {
     storage,
     events,
   });
+  const operations = buildOperationsContainer({
+    projects: projects.contract,
+    identity: identity.contract,
+    notifications: notifications.contract,
+    storage,
+  });
   const todos = buildTodosContainer({
     projects: projects.contract,
     identity: identity.contract,
     notifications: notifications.contract,
     storage,
+    operations: operations.contract,
     events,
   });
   const docs = buildDocsContainer({
@@ -116,12 +123,6 @@ export function buildContainers(): AppContainers {
     leads: leads.contract,
     projects: projects.contract,
     identity: identity.contract,
-  });
-  const operations = buildOperationsContainer({
-    projects: projects.contract,
-    identity: identity.contract,
-    notifications: notifications.contract,
-    storage,
   });
   const hr = buildHrContainer({
     identity: identity.contract,

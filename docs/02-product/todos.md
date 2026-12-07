@@ -17,7 +17,12 @@ Settings → **Projects** → Master to-do list holds the to-dos every project i
 - Reopening one locks later untouched to-dos again; ones with work on them are marked **Check again**.
 - **Money** to-dos are visible only to roles that may see payments, and write nothing in the project chat.
 
-Not yet connected to the Production tab: completing these does not record payments, release Dispatch/Installation, move the project's step or close it. Existing projects are not migrated.
+**Connected to Production.** Once the design is approved (which ticks "Design approved" itself), a Production record is opened that **mirrors the to-dos**, so project status, the board and Dispatch release work as before:
+- The Production tab then shows only **payments** and **extra requirements**.
+- "Payment cleared" needs a recorded payment (or an Admin's "Not needed" with a reason); it lets Dispatch and Installation onto the project.
+- "Handover" needs every requirement resolved and the Final Delivery post, closes the project, and cannot be skipped.
+
+Projects already running in Production are not touched, and the master to-dos cannot be added to them yet.
 
 ## Notifications
 Only the people involved are told, never the person who did it — and, unlike the project feed, **not every Admin** (to keep the owner's phone quiet).

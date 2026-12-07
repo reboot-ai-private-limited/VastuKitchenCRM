@@ -29,6 +29,7 @@ import {
   stageOf,
   unlock,
 } from '../../domain/ops.rules.js';
+import { mirrorTodos, type MirroredTodo } from '../../domain/ops.mirror.js';
 import type {
   ActorRef,
   OpsRepositoryPort,
@@ -116,6 +117,58 @@ export class OpsContext {
         byId,
       };
     });
+  }
+}
+
+function assertNotFromTodos(record: OpsRecord): void {
+  if (record.fromTodos) throw AppError.conflict('This project is run from its To-dos tab.');
+}
+
+/**
+ * Keeps the Production record in step with a project's locked to-dos, so dispatch release, project
+ * status and the board keep working from one set of rules. Records started by hand are left alone.
+ */
+export class MirrorTodosUseCase {
+  constructor(private readonly c: OpsContext) {}
+
+  async state(projectId: string) {
+    const record = await this.c.ops.findByProject(projectId);
+    return {
+      inProduction: !!record && !record.fromTodos,
+      driven: !!record?.fromTodos,
+      payments: record?.payments.length ?? 0,
+      openRequirements: record?.requirements.filter((q) => q.status === 'OPEN').length ?? 0,
+    };
+  }
+
+  async execute(projectId: string, byId: string, todos: MirroredTodo[]): Promise<void> {
+    const project = await this.c.projects.basics(projectId);
+    if (!project) return;
+    let record = await this.c.ops.findByProject(projectId);
+    const now = this.c.now();
+    if (!record) {
+      if (project.stage === 'CLOSED' || project.designStage !== 'APPROVED') return;
+      record = await this.c.ops.create({
+        projectId,
+        stages: newStages(now),
+        requirements: [],
+        payments: [],
+        startedAt: now,
+        startedById: byId,
+        fromTodos: true,
+      });
+      await this.c.projects.setStage(projectId, 'PRODUCTION');
+    }
+    if (!record.fromTodos) return;
+
+    const before = JSON.stringify(record.stages);
+    mirrorTodos(record, todos, now);
+    if (JSON.stringify(record.stages) === before) return;
+    await this.c.save(record);
+    if (stageOf(record, 'PAYMENT').status === 'DONE')
+      await this.c.projects.markPaymentCleared(projectId);
+    if (stageOf(record, 'DISPATCH').status === 'DONE')
+      await this.c.projects.setStage(projectId, 'SITE');
   }
 }
 
@@ -214,6 +267,7 @@ export class SetForecastUseCase {
     input: SetForecastBodyDto,
   ): Promise<OpsProjectDto> {
     const { record, project } = await this.c.loadToAct(actor, projectId, key);
+    assertNotFromTodos(record);
     const stage = stageOf(record, key);
     if (stage.status === 'DONE') throw AppError.conflict('This stage is already done.');
     const from = stage.forecastOn;
@@ -265,6 +319,7 @@ export class SetItemUseCase {
     input: SetItemBodyDto,
   ): Promise<OpsProjectDto> {
     const { record, project } = await this.c.loadToAct(actor, projectId, key);
+    assertNotFromTodos(record);
     const why = cannotTick(record, key, itemKey, input.done);
     if (why) throw AppError.conflict(why);
 
@@ -308,6 +363,7 @@ export class CompleteStageUseCase {
     input: CompleteStageBodyDto,
   ): Promise<OpsProjectDto> {
     const { record, project } = await this.c.loadToAct(actor, projectId, key);
+    assertNotFromTodos(record);
     const why = cannotComplete(record, key);
     if (why) throw AppError.conflict(why);
     const stage = stageOf(record, key);
@@ -441,7 +497,8 @@ export class AlertOverdueUseCase {
     let sent = 0;
     for (const record of records) {
       const project = await this.c.projects.basics(record.projectId);
-      if (!project || project.stage === 'CLOSED') continue;
+      // A to-do project's late work is already reminded to-do by to-do.
+      if (!project || project.stage === 'CLOSED' || record.fromTodos) continue;
       for (const stage of record.stages) {
         if (stage.status === 'DONE' || healthOf(stage, today) !== 'LATE') continue;
         sent += await this.c.alerts.overdue(project, record, stage, today);

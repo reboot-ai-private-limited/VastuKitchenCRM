@@ -12,6 +12,7 @@ import {
   CompleteStageUseCase,
   GetOperationsUseCase,
   ListOperationsUseCase,
+  MirrorTodosUseCase,
   OpsContext,
   RepairClearancesUseCase,
   RaiseRequirementUseCase,
@@ -66,9 +67,12 @@ export function buildOperationsContainer(deps: OperationsDeps): OperationsContai
   const setItem = new SetItemUseCase(ctx);
   const completeStage = new CompleteStageUseCase(ctx);
   const recordPayment = new RecordPaymentUseCase(ctx);
+  const mirror = new MirrorTodosUseCase(ctx);
 
   return {
     contract: {
+      todoState: (projectId) => mirror.state(projectId),
+      mirrorTodos: (projectId, byId, todos) => mirror.execute(projectId, byId, todos),
       alertOverdue: () => overdue.execute(),
       repairClearances: () => new RepairClearancesUseCase(ctx).execute(),
       listBoard: (actor, query) => listBoard.execute(actor, query),

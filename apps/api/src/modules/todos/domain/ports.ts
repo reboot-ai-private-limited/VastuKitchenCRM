@@ -1,4 +1,5 @@
 import type {
+  DesignStage,
   NotificationRefDto,
   NotificationType,
   ProjectActivityType,
@@ -81,6 +82,7 @@ export interface ProjectBasics {
   id: string;
   name: string;
   stage: ProjectStage;
+  designStage: DesignStage;
   memberIds: string[];
   /** One team lead per department. */
   leadIds: string[];
@@ -94,12 +96,29 @@ export interface ProjectsGatewayPort {
     projectId: string,
     activity: { type: ProjectActivityType; actorId: string | null; data: Record<string, unknown> },
   ): Promise<void>;
+  /** Handover: closes the project like the Close button (needs the Final Delivery post). */
+  close(actor: ActorRef, projectId: string): Promise<void>;
   /** No access check: for the system's own work. */
   basics(projectId: string): Promise<ProjectBasics | null>;
   /** The projects `actor` may use as staff, with names. */
   accessible(actor: ActorRef, projectIds: string[]): Promise<Array<{ id: string; name: string }>>;
   /** Names of projects, whoever asks (for reminders). */
   names(projectIds: string[]): Promise<Array<{ id: string; name: string }>>;
+}
+
+/** What to-dos needs from Production (payments, extra requirements, the mirrored record). */
+export interface ProductionPort {
+  state(projectId: string): Promise<{
+    inProduction: boolean;
+    driven: boolean;
+    payments: number;
+    openRequirements: number;
+  }>;
+  mirror(
+    projectId: string,
+    byId: string,
+    todos: Array<{ key: string; done: boolean; dueOn: string | null }>,
+  ): Promise<void>;
 }
 
 export interface DirectoryUser {

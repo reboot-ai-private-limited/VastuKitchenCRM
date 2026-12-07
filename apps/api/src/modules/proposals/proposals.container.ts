@@ -210,7 +210,16 @@ export function buildProposalsContainer({
   const get = new GetProposalUseCase(access, views);
   const list = new ListProposalsUseCase(proposals, gateway, views);
   const duplicate = new DuplicateProposalUseCase(access, proposals, gateway, numbers, tokens);
-  const send = new SendProposalUseCase(access, proposals, gateway, links, views, proposalSettings);
+  const send = new SendProposalUseCase(
+    access,
+    proposals,
+    gateway,
+    links,
+    views,
+    proposalSettings,
+    () => new Date(),
+    proposalEvents,
+  );
   const proposalTemplate = env.WA_AGENT_PROPOSAL_TEMPLATE_ID
     ? { id: env.WA_AGENT_PROPOSAL_TEMPLATE_ID }
     : env.WA_AGENT_PROPOSAL_TEMPLATE

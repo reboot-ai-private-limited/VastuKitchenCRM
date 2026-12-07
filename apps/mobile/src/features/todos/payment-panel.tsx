@@ -13,7 +13,6 @@ import { colors, font, hit, radius, space, tone } from '@/constants/theme';
 import {
   useRecordOpsPayment,
   useRemoveOpsPayment,
-  useSetOpsOrderValue,
 } from '@/features/projects/use-projects';
 import { ApiError } from '@/lib/api/client';
 import { businessDate, formatDay, formatINR } from '@/lib/format';
@@ -53,7 +52,7 @@ function Amount({ label, value, color }: { label: string; value: string; color?:
 }
 
 export function PaymentPanel({ projectId, money }: { projectId: string; money: Money }) {
-  const [sheet, setSheet] = useState<'value' | 'payment' | null>(null);
+  const [sheet, setSheet] = useState<'payment' | null>(null);
   const remove = useRemoveOpsPayment(projectId);
 
   const confirmRemove = (id: string, amount: number) =>
@@ -111,68 +110,15 @@ export function PaymentPanel({ projectId, money }: { projectId: string; money: M
       {money.canEdit ? (
         <View style={styles.actions}>
           <View style={{ flex: 1 }}>
-            <Button title="Order value" variant="outline" onPress={() => setSheet('value')} />
-          </View>
-          <View style={{ flex: 1 }}>
             <Button title="Record payment" onPress={() => setSheet('payment')} />
           </View>
         </View>
       ) : null}
 
-      {sheet === 'value' ? (
-        <OrderValueSheet
-          projectId={projectId}
-          current={money.orderValue}
-          onClose={() => setSheet(null)}
-        />
-      ) : null}
       {sheet === 'payment' ? (
         <PaymentSheet projectId={projectId} onClose={() => setSheet(null)} />
       ) : null}
     </View>
-  );
-}
-
-function OrderValueSheet({
-  projectId,
-  current,
-  onClose,
-}: {
-  projectId: string;
-  current: number | null;
-  onClose: () => void;
-}) {
-  const [text, setText] = useState(current === null ? '' : String(current));
-  const [error, setError] = useState<string | null>(null);
-  const save = useSetOpsOrderValue(projectId);
-
-  const submit = () => {
-    const value = parseRupees(text);
-    if (value === null) return setError('Enter the amount in whole rupees.');
-    setError(null);
-    save.mutate(value, { onSuccess: onClose, onError: (e) => setError(messageOf(e)) });
-  };
-
-  return (
-    <BottomSheet
-      visible
-      onClose={onClose}
-      title="Order value"
-      footer={<Button title="Save" onPress={submit} loading={save.isPending} fullWidth />}
-    >
-      <Input
-        label="Order value (₹)"
-        value={text}
-        onChangeText={setText}
-        keyboardType="number-pad"
-        placeholder="e.g. 250000"
-      />
-      {error ? (
-        <Text variant="caption" color={colors.destructive} accessibilityRole="alert">
-          {error}
-        </Text>
-      ) : null}
-    </BottomSheet>
   );
 }
 

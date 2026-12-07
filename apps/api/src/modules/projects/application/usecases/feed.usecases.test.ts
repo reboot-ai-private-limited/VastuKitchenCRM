@@ -27,14 +27,7 @@ function setup() {
     list: new ListPostsUseCase(w.access, w.posts, w.feedViews),
     post: new CreatePostUseCase(w.access, w.posts, w.storage, w.alerts, w.directory, w.feedViews),
     del: new DeletePostUseCase(w.access, w.posts),
-    approve: new ApprovePostUseCase(
-      w.access,
-      w.posts,
-      w.alerts,
-      w.directory,
-      w.feedViews,
-      () => new Date('2026-11-10T10:00:00Z'),
-    ),
+    approve: new ApprovePostUseCase(w.access, w.posts),
     comment: new CreateCommentUseCase(
       w.access,
       w.posts,
@@ -251,53 +244,13 @@ describe('approval', () => {
     return { ...s, p, render };
   }
 
-  it("is the customer's alone, once, and announces to the team only the first time", async () => {
-    const { w, approve, p, render } = await shared();
-    await expect(approve.execute(designer, p.id, render.post.id)).rejects.toMatchObject({
-      statusCode: 403,
-    });
-    await expect(approve.execute(admin, p.id, render.post.id)).rejects.toMatchObject({
-      statusCode: 403,
-    });
-
-    const first = await approve.execute(cust1, p.id, render.post.id);
-    expect(first.post.approvedById).toBe('cust1');
-    expect(first.canApprove).toBe(false);
-    const again = await approve.execute(cust1, p.id, render.post.id);
-    expect(again.post.approvedAt).toEqual(first.post.approvedAt);
-
-    const alerts = w.sender.ofType('PROJECT_APPROVED');
-    expect(alerts).toHaveLength(1);
-    expect(alerts[0]?.userIds).toEqual(['admin1', 'admin2', 'designer1', 'tech1']); // not the customer
-    expect(alerts[0]?.alert.body).toBe("Mrs Rao approved a design in Mrs Rao's project");
-  });
-
-  it('needs a design to approve: a photo, on a CLIENT post from the team', async () => {
-    const { w, post, approve, p } = await shared();
-    const textOnly = await post.execute(
-      designer,
-      p.id,
-      body({ text: 'just words', visibility: 'CLIENT' }),
-    );
-    const theirs = await post.execute(
-      cust1,
-      p.id,
-      body({ text: 'my own idea', images: [photo(p.id, 'mine')] }),
-    );
-    await expect(approve.execute(cust1, p.id, textOnly.post.id)).rejects.toMatchObject({
-      statusCode: 400,
-    });
-    await expect(approve.execute(cust1, p.id, theirs.post.id)).rejects.toMatchObject({
-      statusCode: 400,
+  it('is never offered or accepted from the chat, even for the customer', async () => {
+    const { w, list, approve, p, render } = await shared();
+    expect((await list.execute(cust1, p.id, q)).items[0]?.canApprove).toBe(false);
+    await expect(approve.execute(cust1, p.id, render.post.id)).rejects.toMatchObject({
+      statusCode: 409,
     });
     expect(w.sender.ofType('PROJECT_APPROVED')).toHaveLength(0);
-  });
-
-  it('only offers the Approve button to the customer, on an unapproved design', async () => {
-    const { list, p, render } = await shared();
-    expect((await list.execute(cust1, p.id, q)).items[0]?.canApprove).toBe(true);
-    expect((await list.execute(designer, p.id, q)).items[0]?.canApprove).toBe(false);
-    expect(render.canApprove).toBe(false);
   });
 });
 

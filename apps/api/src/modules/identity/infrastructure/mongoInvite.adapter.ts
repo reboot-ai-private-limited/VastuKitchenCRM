@@ -7,6 +7,7 @@ const toEntity = (doc: HydratedDocument<CustomerInviteDoc>): CustomerInvite => (
   id: doc.id as string,
   userId: doc.userId.toString(),
   tokenHash: doc.tokenHash,
+  phone: doc.phone ?? null,
   expiresAt: doc.expiresAt,
   usedAt: doc.usedAt,
 });
@@ -25,9 +26,9 @@ export class MongoInviteRepository implements InviteRepositoryPort {
     return doc ? toEntity(doc) : null;
   }
 
-  async revokeAllForUser(userId: string): Promise<void> {
+  async revokeFor(userId: string, phones: Array<string | null>): Promise<void> {
     await CustomerInviteModel.updateMany(
-      { userId, usedAt: null },
+      { userId, usedAt: null, phone: { $in: phones } },
       { $set: { usedAt: new Date() } },
     );
   }

@@ -153,38 +153,17 @@ export class DeletePostUseCase {
 }
 
 /** The customer says "yes, this design". Once per post; repeating it changes and announces nothing. */
+/** Retired: designs are approved from the to-do. Older apps still get a clear answer. */
 export class ApprovePostUseCase {
   constructor(
     private readonly access: ProjectAccess,
     private readonly posts: PostRepositoryPort,
-    private readonly alerts: ProjectAlerts,
-    private readonly directory: UserDirectoryPort,
-    private readonly views: FeedViewBuilder,
-    private readonly now: () => Date = () => new Date(),
   ) {}
 
   async execute(actor: ActorRef, projectId: string, postId: string): Promise<PostView> {
     const { project, viewer } = await this.access.loadAsMember(projectId, actor);
-    if (!viewer.isCustomer) throw AppError.forbidden('Only the customer can approve a design.');
-
-    const post = await loadVisiblePost(this.posts, project, viewer, postId);
-    if (
-      post.visibility !== 'CLIENT' ||
-      post.images.length === 0 ||
-      post.authorId === project.customerId
-    ) {
-      throw AppError.badRequest('There is no design to approve on this post.');
-    }
-
-    // Atomic: of two simultaneous taps only one wins, and only the winner announces it.
-    const approved = await this.posts.approve(postId, actor.id, this.now());
-    if (approved) {
-      const [customer] = await this.directory.find([actor.id]);
-      await this.alerts.approved(project, approved, customer?.name ?? 'The customer');
-    }
-    const current = approved ?? (await this.posts.findById(postId));
-    if (!current) throw notFoundPost();
-    return this.views.post(project, viewer, current);
+    await loadVisiblePost(this.posts, project, viewer, postId);
+    throw AppError.conflict('Designs are no longer approved from the chat.');
   }
 }
 

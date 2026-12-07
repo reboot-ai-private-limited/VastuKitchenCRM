@@ -1,3 +1,4 @@
+import { folderTree } from './folder-tree';
 import { QueryLoading, hasReadError } from '@/components/ui/query-feedback';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -160,7 +161,7 @@ type DocModalState =
   | null;
 
 type DocListItem =
-  | { type: 'folder'; key: string; folder: FolderDto }
+  | { type: 'folder'; key: string; folder: FolderDto; depth: number; hasChildren: boolean }
   | { type: 'file'; key: string; file: DocFileDto };
 
 export function DocsSegment({
@@ -216,14 +217,19 @@ export function DocsSegment({
     return chain;
   }, [activeFolderId, folderById]);
 
+  const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
+  const toggleExpanded = (id: string) =>
+    setExpanded((cur) => {
+      const next = new Set(cur);
+      if (!next.delete(id)) next.add(id);
+      return next;
+    });
+
   const rows = useMemo<DocListItem[]>(() => {
     const out: DocListItem[] = [];
     if (isStaff && !isSearching) {
-      const children = allFolders
-        .filter((f) => f.parentId === activeFolderId)
-        .sort((a, b) => a.name.localeCompare(b.name));
-      for (const folder of children) {
-        out.push({ type: 'folder', key: `folder:${folder.id}`, folder });
+      for (const row of folderTree(allFolders, activeFolderId, expanded)) {
+        out.push({ type: 'folder', key: `folder:${row.folder.id}`, ...row });
       }
     }
     const files = [...(filesQ.data ?? [])].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
@@ -231,7 +237,7 @@ export function DocsSegment({
       out.push({ type: 'file', key: `file:${file.id}`, file });
     }
     return out;
-  }, [isStaff, isSearching, allFolders, activeFolderId, filesQ.data]);
+  }, [isStaff, isSearching, allFolders, activeFolderId, expanded, filesQ.data]);
 
   const openFile = (f: DocFileDto) => {
     if (f.kind === 'IMAGE') {
@@ -467,7 +473,21 @@ export function DocsSegment({
           if (item.type === 'folder') {
             const f = item.folder;
             return (
-              <View style={styles.docCard}>
+              <View style={[styles.docCard, { marginLeft: item.depth * space[4] }]}>
+                {item.hasChildren ? (
+                  <PressableScale
+                    onPress={() => toggleExpanded(f.id)}
+                    accessibilityLabel={`${expanded.has(f.id) ? 'Collapse' : 'Expand'} ${f.name}`}
+                    accessibilityState={{ expanded: expanded.has(f.id) }}
+                    style={{ width: 32, height: 44, alignItems: 'center', justifyContent: 'center' }}
+                  >
+                    <Feather
+                      name={expanded.has(f.id) ? 'chevron-down' : 'chevron-right'}
+                      size={18}
+                      color={colors.inkMuted}
+                    />
+                  </PressableScale>
+                ) : null}
                 <PressableScale
                   onPress={() => {
                     softTick();
@@ -492,7 +512,6 @@ export function DocsSegment({
                       {f.fileCount} {f.fileCount === 1 ? 'file' : 'files'}
                     </Text>
                   </View>
-                  <Feather name="chevron-right" size={16} color={colors.inkMuted} />
                 </PressableScale>
                 {!closed ? (
                   <PressableScale

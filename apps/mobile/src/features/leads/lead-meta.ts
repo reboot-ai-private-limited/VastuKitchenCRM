@@ -158,9 +158,14 @@ export function describeActivity(a: LeadActivityDto): { title: string; detail?: 
         detail: who ? `By ${who}` : undefined,
       };
     case 'PROPOSAL_SENT':
-      return { title: `Proposal ${str(d['number']) ?? ''} sent`.replace('  ', ' '), detail: who ? `By ${who}` : undefined };
+      return {
+        title: `${d['kind'] === 'BROCHURE' ? 'Brochure' : 'Proposal'} ${str(d['number']) ?? ''} sent`.replace('  ', ' '),
+        detail: who ? `By ${who}` : undefined,
+      };
     case 'PROPOSAL_SEEN':
-      return { title: `Customer opened proposal ${str(d['number']) ?? ''}`.trim() };
+      return {
+        title: `Customer opened ${d['kind'] === 'BROCHURE' ? 'brochure' : 'proposal'} ${str(d['number']) ?? ''}`.trim(),
+      };
     case 'PROJECT_CREATED':
       return { title: `Project created${str(d['projectName']) ? `: ${str(d['projectName'])}` : ''}` };
     case 'PROJECT_CLOSED':

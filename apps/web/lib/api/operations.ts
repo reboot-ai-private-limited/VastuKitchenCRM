@@ -14,6 +14,7 @@ import type {
   SetItemBodyDto,
   UploadTicketDto,
 } from '@vastu/contracts';
+import type { AddValueEntryBodyDto, ProjectValueDto } from '@vastu/contracts';
 import { api } from './client';
 
 const base = (projectId: string) => `/operations/${projectId}`;
@@ -125,3 +126,24 @@ export const useRemoveRequirementMedia = (projectId: string) =>
       query: { publicId: v.publicId },
     }),
   );
+
+export const useProjectValue = (projectId: string) =>
+  useQuery({
+    queryKey: ['operations', 'value', projectId],
+    queryFn: () => api<ProjectValueDto>(`${base(projectId)}/value`),
+    // People who may not see money get "not found": show nothing, ask once.
+    retry: false,
+  });
+
+export function useAddValue(projectId: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (body: AddValueEntryBodyDto) =>
+      api<ProjectValueDto>(`${base(projectId)}/value`, { method: 'POST', body }),
+    onSuccess: () => {
+      void client.invalidateQueries({ queryKey: ['operations'] });
+      void client.invalidateQueries({ queryKey: ['projects'] });
+      void client.invalidateQueries({ queryKey: ['todos'] });
+    },
+  });
+}

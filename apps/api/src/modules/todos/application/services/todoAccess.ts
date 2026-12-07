@@ -49,6 +49,13 @@ export class TodoAccessService {
     return { list, membership: await this.projects.membership(actor, list.projectId) };
   }
 
+  /** Like `loadTodo`, for anything that changes it: a closed project is read-only. */
+  async loadTodoForChange(todoId: string, actor: ActorRef): Promise<TodoAccess> {
+    const access = await this.loadTodo(todoId, actor);
+    assertOpen(access.membership);
+    return access;
+  }
+
   async loadTodo(todoId: string, actor: ActorRef): Promise<TodoAccess> {
     const todo = await this.todos.findById(todoId);
     if (!todo || !this.canSee(actor, todo)) throw AppError.notFound('To-do not found.');
@@ -57,9 +64,16 @@ export class TodoAccessService {
   }
 }
 
+export function assertOpen(membership: Membership): void {
+  if (membership.stage === 'CLOSED')
+    throw AppError.conflict('This project is closed. Reopen it to change its to-dos.');
+}
+
 /**
  * Assignees and the "notify when done" people must be able to open the to-do: active staff who are
  * members of the project, or an Admin. Otherwise someone would get an alert they cannot follow.
+ * People waiting for payment clearance (Dispatch, Installation) may be chosen too: their alerts
+ * wait until they join.
  */
 export async function assertPeople(
   directory: UserDirectoryPort,
@@ -76,7 +90,9 @@ export async function assertPeople(
       !!user &&
       user.active &&
       user.role !== 'CUSTOMER' &&
-      (user.role === 'ADMIN' || membership.memberIds.includes(id));
+      (user.role === 'ADMIN' ||
+        membership.memberIds.includes(id) ||
+        membership.pendingMemberIds.includes(id));
     if (!allowed) {
       throw AppError.badRequest('Choose people who are on this project.', [
         { path: [field, index], message: 'Not an active member of this project' },

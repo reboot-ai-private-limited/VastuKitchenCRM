@@ -58,17 +58,22 @@ export class CreateCustomerInviteUseCase {
     private readonly now: () => Date = () => new Date(),
   ) {}
 
-  async execute(customerId: string): Promise<CreatedInvite> {
+  async execute(customerId: string, phone?: string): Promise<CreatedInvite> {
     const customer = await this.users.findById(customerId);
     if (!customer || customer.role !== 'CUSTOMER') throw AppError.notFound('Customer not found.');
     if (!customer.active) throw AppError.badRequest('This customer is deactivated.');
 
-    // A new link replaces any earlier one.
-    await this.invites.revokeAllForUser(customerId);
+    const to = phone ?? customer.phone;
+    // A family member's number becomes one of this customer's login numbers.
+    if (to !== customer.phone && !customer.additionalPhones.includes(to))
+      await new AddCustomerPhoneUseCase(this.users).execute(customerId, to);
+
+    // Each person has their own link: a new one replaces only theirs.
+    await this.invites.revokeFor(customerId, to === customer.phone ? [to, null] : [to]);
 
     const { token, hash } = this.tokens.generate();
     const expiresAt = new Date(this.now().getTime() + this.ttlDays * 86_400_000);
-    await this.invites.create({ userId: customerId, tokenHash: hash, expiresAt });
+    await this.invites.create({ userId: customerId, tokenHash: hash, phone: to, expiresAt });
 
     const base = this.webBaseUrl.replace(/\/+$/, '');
     return { token, url: `${base}/invite/${token}`, expiresAt };

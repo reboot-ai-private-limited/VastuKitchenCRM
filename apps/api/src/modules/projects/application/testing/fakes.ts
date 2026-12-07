@@ -199,6 +199,7 @@ export class FakeActivities implements ActivityRepositoryPort {
   async list(q: ActivityListQuery) {
     return this.rows
       .filter((a) => a.projectId === q.projectId && (!q.before || a.at < q.before))
+      .filter((a) => (q.todoId ? a.data['todoId'] === q.todoId : !a.hidden))
       .sort((a, b) => b.at.getTime() - a.at.getTime())
       .slice(0, q.limit);
   }

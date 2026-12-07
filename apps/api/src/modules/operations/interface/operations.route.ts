@@ -8,6 +8,8 @@ import {
   recordPaymentBodySchema,
   removeFileQuerySchema,
   setOrderValueBodySchema,
+  addValueEntryBodySchema,
+  projectValueSchema,
   opsItemParamsSchema,
   opsProjectParamsSchema,
   opsProjectSchema,
@@ -129,6 +131,20 @@ doc(
   { 201: okResponse('Recorded', opsProjectSchema) },
 );
 doc(
+  'get',
+  `${base}/{projectId}/value`,
+  'Project value history, received and due',
+  { params: opsProjectParamsSchema },
+  ok(projectValueSchema),
+);
+doc(
+  'post',
+  `${base}/{projectId}/value`,
+  'Add to (or reduce) the project value — Accounts/Admin',
+  { params: opsProjectParamsSchema, body: json(addValueEntryBodySchema) },
+  ok(projectValueSchema),
+);
+doc(
   'patch',
   `${base}/{projectId}/order-value`,
   'Set the order value (what the customer owes)',
@@ -149,6 +165,8 @@ export interface OperationsControllers {
   recordPayment: RequestHandler;
   removePayment: RequestHandler;
   setOrderValue: RequestHandler;
+  getValue: RequestHandler;
+  addValue: RequestHandler;
   removeItemFile: RequestHandler;
   removeRequirementMedia: RequestHandler;
 }
@@ -203,6 +221,12 @@ export function buildOperationsRouter(c: OperationsControllers): Router {
     '/:projectId/payments/:paymentId',
     validate({ params: opsPaymentParamsSchema }),
     c.removePayment,
+  );
+  r.get('/:projectId/value', validate({ params: opsProjectParamsSchema }), c.getValue);
+  r.post(
+    '/:projectId/value',
+    validate({ params: opsProjectParamsSchema, body: addValueEntryBodySchema }),
+    c.addValue,
   );
   r.patch(
     '/:projectId/order-value',

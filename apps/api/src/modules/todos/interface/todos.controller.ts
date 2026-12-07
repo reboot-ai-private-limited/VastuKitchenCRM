@@ -24,6 +24,7 @@ import type {
   CompleteTodoUseCase,
   CreateTodoUseCase,
   DeleteTodoUseCase,
+  GetTodoHistoryUseCase,
   GetTodoUseCase,
   ListTodosUseCase,
   ReopenTodoUseCase,
@@ -93,6 +94,11 @@ export const makeCreateTodo = (uc: CreateTodoUseCase): RequestHandler =>
 export const makeGetTodo = (uc: GetTodoUseCase): RequestHandler =>
   asyncHandler(async (req, res) => {
     sendSuccess(req, res, toTodoDto(await uc.execute(actorOf(req), p(req, 'todoId'))), 'OK');
+  });
+
+export const makeTodoHistory = (uc: GetTodoHistoryUseCase): RequestHandler =>
+  asyncHandler(async (req, res) => {
+    sendSuccess(req, res, await uc.execute(actorOf(req), p(req, 'todoId')), 'OK');
   });
 
 export const makeUpdateTodo = (uc: UpdateTodoUseCase): RequestHandler =>

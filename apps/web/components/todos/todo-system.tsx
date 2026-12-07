@@ -6,6 +6,7 @@ import { useState } from 'react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { Switch } from '@/components/ui/switch';
 import { PaymentPanel } from '@/components/operations/payment-panel';
 import { VoiceRecorder } from '@/components/operations/voice-recorder';
 import { ApiError } from '@/lib/api/client';
@@ -31,13 +32,24 @@ export function TodoSystem({ todo }: { todo: TodoDto }) {
     payment && !s?.locked && !todo.completed && ['ADMIN', 'ACCOUNTS'].includes(user?.role ?? '');
   const [reason, setReason] = useState('');
   const [uploading, setUploading] = useState(false);
+  // A "needs a file" to-do: finish it with this upload, or keep it open for more files.
+  const offerDone = !!s?.needsFile && !todo.completed && !s.locked;
+  const [markDone, setMarkDone] = useState(true);
   const files = todo.files.map(({ publicId, fileName, resourceType }) => ({
     publicId,
     fileName,
     resourceType,
   }));
-  const save = (next: typeof files) =>
-    update.mutate({ files: next }, { onError: (e) => fail(e, 'Couldn’t save the file.') });
+  const save = (next: typeof files, done = false) =>
+    update.mutate(
+      { files: next, ...(done ? { markDone: true } : {}) },
+      {
+        onSuccess: (t) => {
+          if (done && t.completed) toast.success('Files saved and marked done');
+        },
+        onError: (e) => fail(e, 'Couldn’t save the file.'),
+      },
+    );
 
   /** Uploads every chosen file, then saves them together; one failure doesn't lose the rest. */
   async function attach(chosen: File[]) {
@@ -50,7 +62,7 @@ export function TodoSystem({ todo }: { todo: TodoDto }) {
         fail(e, `Couldn’t upload ${file.name}.`);
       }
     }
-    if (added.length > 0) save([...files, ...added]);
+    if (added.length > 0) save([...files, ...added], offerDone && markDone);
     setUploading(false);
   }
 
@@ -124,6 +136,19 @@ export function TodoSystem({ todo }: { todo: TodoDto }) {
         </label>
         {todo.siteRequirement && (
           <VoiceRecorder disabled={uploading} onRecorded={(file) => void attach([file])} />
+        )}
+        {offerDone && (
+          <label className="ml-auto inline-flex items-center gap-2 text-sm">
+            <Switch
+              checked={markDone}
+              onCheckedChange={setMarkDone}
+              aria-describedby={`md-${todo.id}`}
+            />
+            Mark done after upload
+            <span id={`md-${todo.id}`} className="sr-only">
+              Turn off to add more files first and tick it done later.
+            </span>
+          </label>
         )}
       </div>
 

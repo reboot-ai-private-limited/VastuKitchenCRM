@@ -2,6 +2,7 @@ import type {
   DesignStage,
   NotificationRefDto,
   NotificationType,
+  ProjectActivityDto,
   ProjectActivityType,
   ProjectStage,
   RoleName,
@@ -75,6 +76,8 @@ export interface Membership {
   id: string;
   name: string;
   memberIds: string[];
+  /** Assigned, but join only once payment is cleared (Dispatch, Installation). */
+  pendingMemberIds: string[];
   stage: ProjectStage;
 }
 
@@ -86,6 +89,8 @@ export interface ProjectBasics {
   memberIds: string[];
   /** One team lead per department. */
   leadIds: string[];
+  /** Assigned, but join only once payment is cleared (Dispatch, Installation). */
+  pendingMemberIds: string[];
 }
 
 /** What to-dos needs from projects (the adapter wraps projects' public contract). */
@@ -94,8 +99,20 @@ export interface ProjectsGatewayPort {
   membership(actor: ActorRef, projectId: string): Promise<Membership>;
   recordActivity(
     projectId: string,
-    activity: { type: ProjectActivityType; actorId: string | null; data: Record<string, unknown> },
+    activity: {
+      type: ProjectActivityType;
+      actorId: string | null;
+      data: Record<string, unknown>;
+      /** Kept out of the project chat (payment to-dos); still in the to-do's own history. */
+      hidden?: boolean;
+    },
   ): Promise<void>;
+  /** One to-do's history lines, oldest first. No access check: the caller has done it. */
+  history(projectId: string, todoId: string): Promise<ProjectActivityDto[]>;
+  /** Sets the design to Approved as `actor`, with the projects module's own permission check. */
+  approveDesign(actor: ActorRef, projectId: string): Promise<void>;
+  /** Design marked "Not needed" on its to-do, or brought back. */
+  setDesignNotNeeded(projectId: string, notNeeded: boolean): Promise<void>;
   /** Handover: closes the project like the Close button (needs the Final Delivery post). */
   close(actor: ActorRef, projectId: string): Promise<void>;
   /** No access check: for the system's own work. */

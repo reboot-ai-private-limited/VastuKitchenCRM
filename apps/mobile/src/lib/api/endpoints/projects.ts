@@ -12,6 +12,8 @@ import type {
   ProjectDto,
   ProjectStage,
   SetMembersBodyDto,
+  StaffRole,
+  TeamCandidateDto,
   TimelinePageDto,
   TodoDto,
   UpdateProjectBodyDto,
@@ -62,6 +64,22 @@ export const updateProject = (id: string, body: UpdateProjectBodyDto) =>
 
 export const setProjectMembers = (id: string, body: SetMembersBodyDto) =>
   request<ProjectDto>('PUT', `/projects/${encodeURIComponent(id)}/members`, body);
+
+/** Active staff of one department who may be put on the project (Admin, or that department's lead). */
+export const listTeamCandidates = (id: string, dept: StaffRole, signal?: AbortSignal) =>
+  request<TeamCandidateDto[]>(
+    'GET',
+    `/projects/${encodeURIComponent(id)}/team/${dept}/candidates`,
+    undefined,
+    { signal },
+  );
+
+/** Replaces one department's people on the project and names their team lead. */
+export const setProjectTeam = (
+  id: string,
+  dept: StaffRole,
+  body: { userIds: string[]; leadId: string | null },
+) => request<ProjectDto>('PUT', `/projects/${encodeURIComponent(id)}/team/${dept}`, body);
 
 export const getProjectJourney = (id: string, signal?: AbortSignal) =>
   request<LeadActivityDto[]>('GET', `/projects/${encodeURIComponent(id)}/journey`, undefined, { signal });
@@ -131,11 +149,11 @@ export const changeDesignStage = (id: string, designStage: DesignStage) =>
 export const closeProject = (id: string) =>
   request<ProjectDto>('POST', `/projects/${encodeURIComponent(id)}/close`, {});
 
-export const inviteCustomer = (customerId: string) =>
+export const inviteCustomer = ({ customerId, phone }: { customerId: string; phone: string }) =>
   request<{ url: string; expiresAt: string }>(
     'POST',
     `/identity/customers/${encodeURIComponent(customerId)}/invite`,
-    {},
+    { phone },
   );
 
 export const listProjectTodos = (

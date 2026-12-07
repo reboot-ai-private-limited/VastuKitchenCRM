@@ -20,6 +20,7 @@ export const DESIGN_LABEL: Record<DesignStage, string> = {
   IN_DESIGN: 'In design',
   SHARED: 'Design shared',
   APPROVED: 'Design approved',
+  NOT_NEEDED: 'No design needed',
 };
 /** Short design sub-status for pairing right next to a `Design` stage badge. */
 export const DESIGN_SUB_LABEL: Record<DesignStage, string> = {
@@ -27,12 +28,14 @@ export const DESIGN_SUB_LABEL: Record<DesignStage, string> = {
   IN_DESIGN: 'In progress',
   SHARED: 'Shared',
   APPROVED: 'Approved',
+  NOT_NEEDED: 'Not needed',
 };
 export const DESIGN_TONE: Record<DesignStage, Tone> = {
   NOT_STARTED: 'neutral',
   IN_DESIGN: 'info',
   SHARED: 'warning',
   APPROVED: 'success',
+  NOT_NEEDED: 'neutral',
 };
 
 /** Who can read a chat post. Team only is the default so nothing reaches the customer by accident. */

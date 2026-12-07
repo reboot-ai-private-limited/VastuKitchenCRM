@@ -23,7 +23,9 @@ The public link is an unguessable token stored as-is (it must be resendable unch
 - `GET /public/proposals/:token` returns the page data and **records nothing** — WhatsApp (and other chat apps) fetch links to build previews, which would otherwise mark every proposal "seen" the moment it is sent.
 - The customer's browser then sends `POST /public/proposals/:token/seen` after the page renders. Crawlers do not run JavaScript, and known bot user agents are ignored too.
 - The sales person previews through the logged-in `GET /proposals/:id`, which never counts.
-- **First view only:** sets `firstSeenAt`, writes "proposal seen" on the lead timeline and emits a `proposal.seen` event. The notifications module turns that into the in-app alert; later views only bump `lastSeenAt` and `seenCount`.
+- **First view only:** sets `firstSeenAt`, writes "proposal seen" on the lead timeline and emits a `proposal.seen` event. The notifications module turns that into the in-app alert ("Brochure seen" or "Proposal seen") for the sender and the lead's owner; later views only bump `lastSeenAt` and `seenCount`. Staff opening the link while signed in never count.
+- **Sent:** the first send emits `proposal.sent`; the lead's owner is told when someone else sent it. A resend is silent.
+- **Admins** get neither alert unless Settings → Proposals → "Tell Admins when…" is switched on (two switches, off by default).
 
 ## Public page content
 Company block (name, tagline, address, company phone), proposal number and date, customer name, items with line totals, subtotal / discount / total, notes, terms, validity, and the **name** of the sales person who sent it. No lead ids, no staff phone numbers, no other customers' data. An expired proposal is still viewable with a notice.

@@ -11,13 +11,21 @@ import type {
   UserDirectoryPort,
 } from '../../domain/ports.js';
 import type { Post } from '../../domain/post.entity.js';
+import type { StoragePort } from '@/shared/storage/storage.port.js';
+import { activityFiles, type ActivityFilePreview } from '../services/activityFiles.js';
 import type { FeedViewBuilder, PostView } from '../services/feedViews.js';
 import type { ProjectAccess } from '../services/projectAccess.js';
 import { visibleTabs } from '../services/projectAccess.js';
 
 export type TimelineEntry =
   | { kind: 'POST'; at: Date; post: PostView }
-  | { kind: 'ACTIVITY'; at: Date; activity: ProjectActivity; actorName: string | null };
+  | {
+      kind: 'ACTIVITY';
+      at: Date;
+      activity: ProjectActivity;
+      actorName: string | null;
+      files?: ActivityFilePreview[] | undefined;
+    };
 
 /**
  * ONE stream of posts and team activity (to-do created / completed …), newest first. The customer
@@ -31,6 +39,7 @@ export class GetTimelineUseCase {
     private readonly activities: ActivityRepositoryPort,
     private readonly directory: UserDirectoryPort,
     private readonly feedViews: FeedViewBuilder,
+    private readonly storage?: StoragePort,
   ) {}
 
   async execute(
@@ -88,6 +97,7 @@ export class GetTimelineUseCase {
             at: m.at,
             activity: m.activity,
             actorName: m.activity.actorId ? (names.get(m.activity.actorId)?.name ?? null) : null,
+            files: activityFiles(m.activity, this.storage),
           },
     );
     return {
@@ -104,7 +114,31 @@ export class ProjectContractUseCases {
     private readonly access: ProjectAccess,
     private readonly projects: ProjectRepositoryPort,
     private readonly activities: ActivityRepositoryPort,
+    private readonly directory?: UserDirectoryPort,
+    private readonly storage?: StoragePort,
   ) {}
+
+  /**
+   * One to-do's own history, oldest first, payment lines included. No access check: the to-dos
+   * module has already decided the caller may see this to-do.
+   */
+  async todoActivity(projectId: string, todoId: string): Promise<TimelineEntry[]> {
+    const rows = (await this.activities.list({ projectId, todoId, limit: 500 })).reverse();
+    const ids = [...new Set(rows.flatMap((r) => (r.actorId ? [r.actorId] : [])))];
+    const names = new Map(
+      (this.directory && ids.length > 0 ? await this.directory.find(ids) : []).map((u) => [
+        u.id,
+        u.name,
+      ]),
+    );
+    return rows.map((r) => ({
+      kind: 'ACTIVITY' as const,
+      at: r.at,
+      activity: r,
+      actorName: r.actorId ? (names.get(r.actorId) ?? null) : null,
+      files: activityFiles(r, this.storage),
+    }));
+  }
 
   /** Admin or member only: the customer has no to-dos (they are team-only). NOT FOUND for everyone else. */
   async getMembership(actor: ActorRef, projectId: string) {
@@ -114,6 +148,7 @@ export class ProjectContractUseCases {
       id: project.id,
       name: project.name,
       memberIds: project.memberIds,
+      pendingMemberIds: project.pendingMemberIds,
       stage: project.stage,
     };
   }
@@ -128,6 +163,7 @@ export class ProjectContractUseCases {
       type: activity.type,
       actorId: activity.actorId,
       data: activity.data,
+      ...(activity.hidden ? { hidden: true } : {}),
     });
   }
 
@@ -160,6 +196,7 @@ export class ProjectContractUseCases {
           designerId: p.designerId,
           siteAddress: p.siteAddress,
           leadIds: p.leadIds,
+          pendingMemberIds: p.pendingMemberIds,
           value: p.value,
         }
       : null;

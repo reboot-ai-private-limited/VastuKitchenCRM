@@ -349,7 +349,7 @@ function Rail({
                 </SelectTrigger>
                 <SelectContent>
                   {DESIGN_STAGES.map((s) => (
-                    <SelectItem key={s} value={s}>
+                    <SelectItem key={s} value={s} disabled={s === 'NOT_NEEDED'}>
                       {DESIGN_STAGE_LABEL[s]}
                     </SelectItem>
                   ))}

@@ -1,14 +1,25 @@
 /** Online-only changes to a to-do: files, the Admin's ways past a lock, and extra requirements. */
 import { useCallback, useState } from 'react';
+import { Alert } from 'react-native';
 import * as DocumentPicker from 'expo-document-picker';
 import * as ImagePicker from 'expo-image-picker';
 import { useMutation, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { DOC_EXTENSIONS, type CreateTodoBodyDto, type TodoDto } from '@vastu/contracts';
 import { useMyPermissions } from '@/features/hr/use-hr';
-import { createTodo, createTodoList, listProjectTodoLists, overrideTodo, signTodoFile, updateTodo } from '@/lib/api/endpoints/todos';
+import { ApiError } from '@/lib/api/client';
+import {
+  completeTodo,
+  createTodo,
+  createTodoList,
+  listProjectTodoLists,
+  overrideTodo,
+  signTodoFile,
+  updateTodo,
+} from '@/lib/api/endpoints/todos';
 import { postToTicket, type PickedImage } from '@/lib/api/upload';
 import { useSession } from '@/lib/auth/session';
 import { mayRecordPayments } from './todo-helpers';
+import { useToggleTodo } from './use-todos';
 
 export const MAX_TODO_FILES = 30;
 const MAX_FILE_BYTES = 25 * 1024 * 1024;
@@ -34,6 +45,41 @@ export function useOverrideTodo(todoId: string) {
     networkMode: 'always',
     onSettled: () => refreshTodos(qc),
   });
+}
+
+/**
+ * Ticking / unticking a to-do. The "Design approved" step approves the project's design, so it is
+ * confirmed first and sent online (the server decides who may: Admin, Design lead, a designer on
+ * the project); everything else goes through the offline outbox as before.
+ */
+export function useTickTodo() {
+  const qc = useQueryClient();
+  const toggle = useToggleTodo();
+  const approve = useMutation({
+    mutationFn: (todoId: string) => completeTodo(todoId),
+    networkMode: 'always',
+    onSuccess: () => refreshTodos(qc),
+    onError: (e) =>
+      Alert.alert(
+        'Could not approve the design',
+        e instanceof ApiError ? e.message : 'Could not reach the server. Try again.',
+      ),
+  });
+  const tick = (todo: TodoDto, isDone: boolean) => {
+    if (!isDone && todo.system?.approvesDesign) {
+      Alert.alert(
+        'Approve the design?',
+        'This approves the design and opens production. The next steps become ready for their teams.',
+        [
+          { text: 'Cancel', style: 'cancel' },
+          { text: 'Approve design', onPress: () => approve.mutate(todo.id) },
+        ],
+      );
+      return;
+    }
+    toggle.mutate({ id: todo.id, done: !isDone });
+  };
+  return { tick, isPending: toggle.isPending || approve.isPending };
 }
 
 /** An extra requirement goes on an ordinary list, never on the master "Project plan". */
@@ -94,7 +140,7 @@ const asInput = ({ publicId, fileName, resourceType }: TodoDto['files'][number])
   resourceType,
 });
 
-export function useTodoFiles(todo: TodoDto) {
+export function useTodoFiles(todo: TodoDto, markDone = false) {
   const qc = useQueryClient();
   const [progress, setProgress] = useState<string | null>(null);
   const [removing, setRemoving] = useState(false);
@@ -137,7 +183,10 @@ export function useTodoFiles(todo: TodoDto) {
         }
         if (added.length > 0) {
           try {
-            await updateTodo(todo.id, { files: [...files.map(asInput), ...added] });
+            await updateTodo(todo.id, {
+              files: [...files.map(asInput), ...added],
+              ...(markDone ? { markDone: true } : {}),
+            });
           } catch (e) {
             problems.push(e instanceof Error ? e.message : 'Could not save the files.');
           }
@@ -148,7 +197,7 @@ export function useTodoFiles(todo: TodoDto) {
       }
       return problems.length ? problems.join('\n') : null;
     },
-    [files, qc, todo.id, todo.projectId],
+    [files, markDone, qc, todo.id, todo.projectId],
   );
 
   const remove = useCallback(

@@ -196,9 +196,10 @@ export function useCloseProject(id: string) {
 }
 export function useInviteCustomer() {
   return useMutation({
-    mutationFn: (customerId: string) =>
+    mutationFn: ({ customerId, phone }: { customerId: string; phone: string }) =>
       api<{ url: string; expiresAt: string }>(`/identity/customers/${customerId}/invite`, {
         method: 'POST',
+        body: { phone },
       }),
   });
 }

@@ -30,6 +30,7 @@ import {
   CompleteTodoUseCase,
   CreateTodoUseCase,
   DeleteTodoUseCase,
+  GetTodoHistoryUseCase,
   GetTodoUseCase,
   ListTodosUseCase,
   ReopenTodoUseCase,
@@ -162,7 +163,10 @@ export function buildTodosContainer(deps: TodosDeps): TodosContainer {
   // 2. Services and use cases, depending only on ports
   const today = (now: Date) => todayIn(env.BUSINESS_TIMEZONE, now);
   const access = new TodoAccessService(todos, lists, projects, (actor) => !hidesMoney(actor.role));
-  const alerts = new TodoAlerts(sender);
+  const alerts = new TodoAlerts(
+    sender,
+    async (projectId) => (await projects.basics(projectId))?.pendingMemberIds ?? [],
+  );
   const views = new TodoViewBuilder(directory, deps.storage, today, undefined, (projectId) =>
     rawTodos.list({ projectId, status: 'all' }),
   );
@@ -277,6 +281,7 @@ export function buildTodosContainer(deps: TodosDeps): TodosContainer {
         createTodo: c.makeCreateTodo(createTodo),
         mine: c.makeMine(mine),
         getTodo: c.makeGetTodo(new GetTodoUseCase(access, views)),
+        history: c.makeTodoHistory(new GetTodoHistoryUseCase(access, projects)),
         updateTodo: c.makeUpdateTodo(updateTodo),
         complete: c.makeCompleteTodo(completeTodo),
         reopen: c.makeReopenTodo(reopenTodo),

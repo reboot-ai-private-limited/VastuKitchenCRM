@@ -4,11 +4,29 @@ import { createEventBus } from '@/shared/events/appEvents.js';
 import type { AppContainers } from './container.js';
 import { registerSubscribers } from './subscribers.js';
 
-function setup() {
+function setup(opts: { owner?: string | null; adminsSeen?: boolean; adminsSent?: boolean } = {}) {
   const events = createEventBus();
   const sent: NotifyInput[] = [];
   const containers = {
     events,
+    leads: {
+      contract: {
+        getLeadStates: async (ids: string[]) =>
+          ids.map((id) => ({ id, assignedToId: opts.owner ?? null })),
+      },
+    },
+    identity: {
+      contract: {
+        getActiveAdminIds: async () => ['admin1', 'admin2'],
+        getUserSummaries: async (ids: string[]) => ids.map((id) => ({ id, name: 'Ravi' })),
+      },
+    },
+    settings: {
+      contract: {
+        get: async (key: string) =>
+          key === 'proposals.alertAdminsSeen' ? !!opts.adminsSeen : !!opts.adminsSent,
+      },
+    },
     notifications: {
       contract: {
         notify: async (input: NotifyInput) => {
@@ -30,6 +48,7 @@ describe('event subscribers', () => {
       proposalId: 'p1',
       leadId: 'l1',
       number: 'VK-2026-0001',
+      kind: 'FILES',
       sentById: 'sales1',
       customerName: 'Mrs Rao',
     });
@@ -44,6 +63,55 @@ describe('event subscribers', () => {
         dedupeKey: 'proposal-seen:p1',
       },
     ]);
+  });
+
+  it('says "brochure" for a brochure and also tells the lead owner; Admins only when switched on', async () => {
+    const off = setup({ owner: 'sales2' });
+    const e = {
+      proposalId: 'b1',
+      leadId: 'l1',
+      number: 'VK-BR-2026-0001',
+      kind: 'BROCHURE' as const,
+      sentById: 'sales1',
+      customerName: 'Mrs Rao',
+    };
+    off.events.emit('proposal.seen', e);
+    await off.settle();
+    expect(off.sent.map((n) => n.userId)).toEqual(['sales1', 'sales2']);
+    expect(off.sent[0]).toMatchObject({
+      title: 'Brochure seen',
+      body: 'Mrs Rao just opened brochure VK-BR-2026-0001.',
+    });
+
+    const on = setup({ owner: 'sales1', adminsSeen: true });
+    on.events.emit('proposal.seen', e);
+    await on.settle();
+    expect(on.sent.map((n) => n.userId)).toEqual(['sales1', 'admin1', 'admin2']);
+  });
+
+  it('tells the lead owner when someone else sends, never the sender', async () => {
+    const e = {
+      proposalId: 'p1',
+      leadId: 'l1',
+      number: 'VK-PR-2026-0001',
+      kind: 'FILES' as const,
+      sentById: 'sales1',
+      customerName: 'Mrs Rao',
+    };
+    const self = setup({ owner: 'sales1' });
+    self.events.emit('proposal.sent', e);
+    await self.settle();
+    expect(self.sent).toEqual([]);
+
+    const other = setup({ owner: 'sales2', adminsSent: true });
+    other.events.emit('proposal.sent', { ...e, sentById: 'admin1' });
+    await other.settle();
+    expect(other.sent.map((n) => n.userId)).toEqual(['sales2', 'admin2']);
+    expect(other.sent[0]).toMatchObject({
+      type: 'PROPOSAL_SENT',
+      title: 'Proposal sent',
+      body: 'Proposal VK-PR-2026-0001 sent to Mrs Rao by Ravi.',
+    });
   });
 
   it('tells the new assignee, but not on self-assignment or unassignment', async () => {

@@ -1,3 +1,4 @@
+import { designSettled } from '@vastu/contracts';
 import {
   DESIGN_STAGES,
   PROJECT_STAGES,
@@ -19,6 +20,7 @@ export const DESIGN_STAGE_LABEL: Record<DesignStage, string> = {
   IN_DESIGN: 'In design',
   SHARED: 'Shared with client',
   APPROVED: 'Approved',
+  NOT_NEEDED: 'Not needed',
 };
 
 export interface ProjectFilters {
@@ -81,7 +83,12 @@ export function projectPermissions(
     (p.myAccess === 'MEMBER' ||
       p.myAccess === 'ADMIN' ||
       (!!userId && p.members.some((m) => m.id === userId && !m.waiting)));
-  const isDesigner = !!p && !!userId && p.designer?.id === userId;
+  // The lead designer, any designer on the project's Design team, or the Design team lead.
+  const isDesigner =
+    !!p &&
+    !!userId &&
+    (p.designer?.id === userId ||
+      (role === 'DESIGNER' && (!!lead || p.members.some((m) => m.id === userId))));
   return {
     isAdmin,
     isCustomer,
@@ -104,4 +111,4 @@ export function projectPermissions(
 
 /** A project is "on the design board" until the customer approves the design. */
 export const isOnDesignBoard = (p: Pick<ProjectDto, 'designStage' | 'stage'>) =>
-  p.stage !== 'CLOSED' && p.designStage !== 'APPROVED';
+  p.stage !== 'CLOSED' && !designSettled(p.designStage);

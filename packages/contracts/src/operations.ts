@@ -341,6 +341,43 @@ export const setOrderValueBodySchema = z.object({
 });
 export type SetOrderValueBodyDto = z.infer<typeof setOrderValueBodySchema>;
 
+/* ── project value history ────────────────────────────────────────────────── */
+
+export const addValueEntryBodySchema = z.object({
+  /** Rupees added; negative for a reduction (needs a note). */
+  amount: z
+    .number()
+    .int()
+    .min(-10_000_000_000)
+    .max(10_000_000_000)
+    .refine((n) => n !== 0, 'Enter an amount.'),
+  on: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/)
+    .optional(),
+  note: z.string().trim().min(1).max(500).optional(),
+});
+export type AddValueEntryBodyDto = z.infer<typeof addValueEntryBodySchema>;
+
+export const projectValueSchema = z.object({
+  startingValue: z.number().int().nullable(),
+  entries: z.array(
+    z.object({
+      id: z.string(),
+      amount: z.number().int(),
+      on: z.string(),
+      note: z.string().nullable(),
+      byName: z.string().nullable(),
+    }),
+  ),
+  extras: z.number().int(),
+  total: z.number().int().nullable(),
+  received: z.number().int(),
+  due: z.number().int().nullable(),
+  canEdit: z.boolean(),
+});
+export type ProjectValueDto = z.infer<typeof projectValueSchema>;
+
 export const opsPaymentParamsSchema = z.object({
   projectId: z.string().min(1),
   paymentId: z.string().min(1),

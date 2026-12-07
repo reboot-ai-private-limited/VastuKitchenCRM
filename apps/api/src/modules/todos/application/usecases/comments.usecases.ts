@@ -49,7 +49,7 @@ export class CreateTodoCommentUseCase {
     todoId: string,
     input: CreateTodoCommentBodyDto,
   ): Promise<TodoCommentView> {
-    const { todo, isAdmin } = await this.access.loadTodo(todoId, actor);
+    const { todo, isAdmin } = await this.access.loadTodoForChange(todoId, actor);
 
     // Who has spoken so far is read BEFORE this comment is added.
     const earlier = (await this.comments.listByTodo(todoId)).map((c) => c.authorId);
@@ -104,7 +104,7 @@ export class DeleteTodoCommentUseCase {
   ) {}
 
   async execute(actor: ActorRef, todoId: string, commentId: string): Promise<void> {
-    const { isAdmin } = await this.access.loadTodo(todoId, actor);
+    const { isAdmin } = await this.access.loadTodoForChange(todoId, actor);
     const comment = await this.comments.findById(commentId);
     if (!comment || comment.todoId !== todoId) throw AppError.notFound('Comment not found.');
     if (!isAdmin && comment.authorId !== actor.id)

@@ -117,7 +117,10 @@ export function describeActivity(a: LeadActivityDto): { title: string; detail?: 
         detail: who ? `By ${who}` : undefined,
       };
     case 'PROPOSAL_SEEN':
-      return { title: `Customer opened proposal ${str(d['number']) ?? ''}`.trim() };
+      return {
+        title:
+          `Customer opened ${d['kind'] === 'BROCHURE' ? 'brochure' : 'proposal'} ${str(d['number']) ?? ''}`.trim(),
+      };
     case 'PROJECT_CREATED':
       return {
         title: `Project created${str(d['projectName']) ? `: ${str(d['projectName'])}` : ''}`,

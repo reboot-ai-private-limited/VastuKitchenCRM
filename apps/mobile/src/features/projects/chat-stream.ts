@@ -7,6 +7,7 @@ import type {
   ProjectActivityDto,
   TimelineItemDto,
 } from '@vastu/contracts';
+import { activityDetail } from '@/features/todos/todo-history';
 import { addDays, businessDate, formatWeekdayDate } from '@/lib/format';
 
 export type FileBatchEntry = {
@@ -43,9 +44,10 @@ export type StreamItem =
 const first = (v: unknown): string | null => (typeof v === 'string' && v ? v : null);
 
 export function activityText(a: ProjectActivityDto): string {
-  const who = a.actor?.name ?? 'Someone';
+  const who = a.actor?.name ?? (a.data['auto'] === 'DESIGN' ? 'Design approval' : 'Someone');
   const subject = first(a.data['todoTitle']) ?? first(a.data['fileName']) ?? first(a.data['name']) ?? first(a.data['title']);
-  const tail = subject ? `: ${subject}` : '';
+  const detail = a.type.startsWith('TODO_') ? activityDetail(a) : null;
+  const tail = (subject ? `: ${subject}` : '') + (detail ? ` · ${detail}` : '');
   switch (a.type) {
     case 'TODO_CREATED':
       return `${who} added a to-do${tail}`;
@@ -63,6 +65,10 @@ export function activityText(a: ProjectActivityDto): string {
       return `${who} started a to-do early${tail}`;
     case 'TODO_SKIPPED':
       return `${who} marked a to-do not needed${tail}`;
+    case 'TODO_FILES_ADDED':
+      return `${who} added files to a to-do${tail}`;
+    case 'TODO_CLEARED':
+      return `${who} cleared a payment with money due${tail}`;
     case 'FILE_ADDED':
       return `${who} added a file${tail}`;
     case 'FILE_SHARED':

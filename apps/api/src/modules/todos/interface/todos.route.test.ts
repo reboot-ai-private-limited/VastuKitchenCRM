@@ -21,6 +21,7 @@ const stubs = Object.fromEntries(
     'createTodo',
     'mine',
     'getTodo',
+    'history',
     'updateTodo',
     'complete',
     'reopen',

@@ -27,6 +27,8 @@ import { colors, font, hit, radius, space, tone } from '@/constants/theme';
 import { formatTime } from '@/lib/format';
 import { softTick } from '@/lib/haptics';
 import { buildStream, activityText, withoutActor, type StreamItem } from './chat-stream';
+import { activityDetail } from '@/features/todos/todo-history';
+import { ActivityFiles } from './activity-files';
 import { ComplaintCard } from './complaint-card';
 import { PostThread } from './post-thread';
 import { AudienceChip, PhotoGrid, PostCard, type OpenPhotos } from './post-card';
@@ -183,6 +185,8 @@ const TODO_ACTION_LABEL: Record<string, string> = {
   TODO_OPENED: 'Ready',
   TODO_OVERRIDDEN: 'Started early',
   TODO_SKIPPED: 'Not needed',
+  TODO_FILES_ADDED: 'Files',
+  TODO_CLEARED: 'Cleared',
 };
 
 function TodoEventCard({
@@ -202,13 +206,25 @@ function TodoEventCard({
     (typeof activity.data['title'] === 'string' && activity.data['title']) ||
     withoutActor(activityText(activity), actor);
   const action = TODO_ACTION_LABEL[activity.type] ?? 'Updated';
+  const detail = activityDetail(activity);
+  const reason = typeof activity.data['reason'] === 'string' ? activity.data['reason'] : null;
 
   return (
     <PressableScale disabled={!onPress} onPress={onPress} accessibilityLabel="Open to-do">
       <View style={[styles.eventCard, { backgroundColor: tone.violet.bg }]}>
         <View style={styles.eventCardHeader}>
           <Text variant="label" color={colors.inkDeep} numberOfLines={1} style={styles.eventAuthor}>
-            {mine ? 'You' : activity.type === 'TODO_OPENED' ? 'Next step' : actor}
+            {mine
+              ? 'You'
+              : activity.type === 'TODO_OPENED'
+                ? 'Next step'
+                : activity.actor
+                  ? actor
+                  : activity.data['auto'] === 'DESIGN'
+                    ? 'Design approval'
+                    : activity.data['auto'] === 'PAYMENT'
+                      ? 'Payments'
+                      : actor}
           </Text>
           <Text variant="caption" color={tone.violet.fg} style={{ fontFamily: font.semibold }}>
             TO-DO · {action.toUpperCase()}
@@ -217,6 +233,12 @@ function TodoEventCard({
         <Text color={colors.inkDeep} numberOfLines={2}>
           {title}
         </Text>
+        {detail || reason ? (
+          <Text variant="caption" color={colors.inkDeep}>
+            {[detail, reason ? `(${reason})` : null].filter(Boolean).join(' ')}
+          </Text>
+        ) : null}
+        {activity.files && activity.files.length > 0 ? <ActivityFiles files={activity.files} /> : null}
         <Text variant="caption" color={colors.inkMuted}>
           {formatTime(at)}
         </Text>

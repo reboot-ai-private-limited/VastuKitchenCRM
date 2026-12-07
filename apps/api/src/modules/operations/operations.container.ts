@@ -28,6 +28,8 @@ import {
   SignOpsUploadUseCase,
   RetiredStartUseCase,
 } from './application/usecases/ops.usecases.js';
+import { ProjectValueUseCase } from './application/usecases/projectValue.usecases.js';
+import { MongoValueEntryRepository } from './infrastructure/valueEntry.adapter.js';
 import {
   IdentityUserDirectory,
   NotificationsAlertSender,
@@ -87,6 +89,13 @@ export function buildOperationsContainer(deps: OperationsDeps): OperationsContai
   announce(recordPayment);
   announce(removePayment);
   announce(setOrderValue);
+  const projectValue = new ProjectValueUseCase(ctx, new MongoValueEntryRepository(), directory);
+  const addValue = projectValue.add.bind(projectValue);
+  projectValue.add = async (actor, projectId, input) => {
+    const result = await addValue(actor, projectId, input);
+    deps.events?.emit('project.paymentsChanged', { projectId });
+    return result;
+  };
 
   return {
     contract: {
@@ -126,6 +135,8 @@ export function buildOperationsContainer(deps: OperationsDeps): OperationsContai
         recordPayment: c.makeRecordPayment(recordPayment),
         removePayment: c.makeRemovePayment(removePayment),
         setOrderValue: c.makeSetOrderValue(setOrderValue),
+        getValue: c.makeGetValue(projectValue),
+        addValue: c.makeAddValue(projectValue),
         removeItemFile: c.makeRemoveItemFile(new RemoveItemFileUseCase(ctx)),
         removeRequirementMedia: c.makeRemoveRequirementMedia(
           new RemoveRequirementMediaUseCase(ctx),

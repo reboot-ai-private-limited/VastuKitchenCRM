@@ -30,6 +30,19 @@ export class ProjectsGateway implements ProjectsGatewayPort {
     return this.projects.recordActivity(projectId, activity);
   }
 
+  history(projectId: string, todoId: string) {
+    return this.projects.todoActivity(projectId, todoId);
+  }
+
+  async approveDesign(actor: ActorRef, projectId: string): Promise<void> {
+    const who = { id: actor.id, role: actor.role, ...(actor.isLead ? { isLead: true } : {}) };
+    await this.projects.changeDesignStage(who, projectId, 'APPROVED');
+  }
+
+  setDesignNotNeeded(projectId: string, notNeeded: boolean) {
+    return this.projects.setDesignNotNeeded(projectId, notNeeded);
+  }
+
   close(actor: ActorRef, projectId: string) {
     return this.projects.closeProject(actor, projectId);
   }

@@ -81,13 +81,9 @@ export class FeedViewBuilder {
         ),
         approvedByName: post.approvedById ? (users.get(post.approvedById)?.name ?? null) : null,
         canDelete: viewer.isAdmin || post.authorId === viewer.actor.id,
-        // The customer approves a design the team shared with them, once.
-        canApprove:
-          viewer.isCustomer &&
-          post.visibility === 'CLIENT' &&
-          post.images.length > 0 &&
-          post.approvedAt === null &&
-          post.authorId !== project.customerId,
+        // Designs are approved from the "Design approved" to-do, never from the chat. Kept so
+        // installed apps (which read it) simply show no button.
+        canApprove: false,
       };
     });
   }

@@ -2,7 +2,6 @@
 
 import type { RoleName, TodoDto } from '@vastu/contracts';
 import { ROLE_LABEL } from '@/lib/hr';
-import { Checkbox } from '@/components/ui/checkbox';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { initials } from '@/lib/format';
 import { dueChip } from '@/lib/todos';
@@ -51,26 +50,6 @@ export function AssigneeStack({ people }: { people: Array<{ id: string; name: st
         </span>
       )}
     </span>
-  );
-}
-
-/** The check box. Controlled by the data: the optimistic update flips it before the API answers. */
-export function TodoCheck({
-  todo,
-  onToggle,
-  disabled,
-}: {
-  todo: Pick<TodoDto, 'title' | 'completed'>;
-  onToggle: (done: boolean) => void;
-  disabled?: boolean;
-}) {
-  return (
-    <Checkbox
-      checked={todo.completed !== null}
-      disabled={disabled}
-      aria-label={`${todo.completed ? 'Reopen' : 'Complete'}: ${todo.title}`}
-      onCheckedChange={(c) => onToggle(c === true)}
-    />
   );
 }
 

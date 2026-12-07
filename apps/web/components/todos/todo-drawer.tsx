@@ -29,16 +29,19 @@ import {
   useDeleteTodo,
   useDeleteTodoComment,
   useTodo,
-  useTodoComments,
   useToggleTodo,
   useUpdateTodo,
 } from '@/lib/api/todos';
+import { useProject } from '@/lib/api/projects';
 import { useAuth } from '@/lib/auth';
+import { ROLE_LABEL } from '@/lib/hr';
 import { formatDate, initials, relativeAge } from '@/lib/format';
 import { RowTime } from '@/components/projects/feed-rows';
 import { cn } from '@/lib/utils';
 import { MAX_IMAGES_PER_COMMENT } from '@/lib/upload';
 import { DueBadge } from './todo-bits';
+import { useDesignApproval } from './design-approval';
+import { DayMarker, TodoHistoryLine, useTodoStream } from './todo-history';
 import { TodoSystem } from './todo-system';
 
 type Member = ProjectDto['members'][number];
@@ -97,6 +100,7 @@ function Body({
   const { user } = useAuth();
   const update = useUpdateTodo(todo.id);
   const toggle = useToggleTodo();
+  const approval = useDesignApproval();
   const remove = useDeleteTodo();
   const [title, setTitle] = useState(todo.title);
   const [notes, setNotes] = useState(todo.notes ?? '');
@@ -107,6 +111,14 @@ function Body({
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [dueReason, setDueReason] = useState('');
+  const closed = useProject(projectId).data?.stage === 'CLOSED';
+  // Waiting and payment to-dos are not ticked by hand; a file to-do needs its file first.
+  const s = todo.system;
+  const canTick =
+    !!todo.completed ||
+    (!s?.locked &&
+      s?.paymentPercent == null &&
+      !(s?.needsFile && todo.files.length + todo.images.length === 0));
   const needsReason = !!todo.system && !!todo.dueOn && due !== todo.dueOn;
   const up = useImageUploader(projectId, Math.max(0, MAX_TODO_IMAGES - kept.length));
 
@@ -150,29 +162,8 @@ function Body({
 
   return (
     <div className="space-y-6 p-4">
+      {approval.dialog}
       <div className="flex items-start gap-3">
-        <button
-          type="button"
-          role="checkbox"
-          aria-checked={todo.completed !== null}
-          aria-label={todo.completed ? 'Reopen this to-do' : 'Mark this to-do done'}
-          disabled={toggle.isPending || !user || !!todo.system?.locked}
-          onClick={() =>
-            user &&
-            toggle.mutate(
-              { todo, done: !todo.completed, by: { id: user.id, name: user.name } },
-              { onError: (e) => fail(e, 'Couldn’t update the to-do.') },
-            )
-          }
-          className={cn(
-            'focus-visible:ring-ring mt-0.5 grid size-9 shrink-0 place-items-center rounded-lg border-2 transition-colors outline-none focus-visible:ring-2',
-            todo.completed
-              ? 'border-success bg-success text-white'
-              : 'border-border hover:border-primary text-transparent hover:text-primary/40',
-          )}
-        >
-          <Check className="size-5" aria-hidden />
-        </button>
         <div className="min-w-0 flex-1">
           <Input
             id="td-title"
@@ -199,7 +190,7 @@ function Body({
         >
           <ChevronUp />
         </Button>
-        {todo.canDelete && (
+        {todo.canDelete && !closed && (
           <Button
             variant="ghost"
             size="icon-sm"
@@ -212,6 +203,13 @@ function Body({
         )}
       </div>
 
+      {closed && (
+        <p className="bg-secondary text-muted-foreground rounded-md px-3 py-2 text-sm">
+          This project is closed. Reopen it to change its to-dos.
+        </p>
+      )}
+      {/* A disabled fieldset switches off every control inside it. */}
+      <fieldset disabled={closed} className="min-w-0 space-y-6">
       <TodoSystem todo={todo} />
 
       <dl className="space-y-4 text-sm">
@@ -327,9 +325,29 @@ function Body({
         >
           {update.isPending ? 'Saving…' : up.busy ? 'Uploading…' : 'Save'}
         </Button>
+        {canTick && (
+          <Button
+            variant={todo.completed ? 'outline' : 'default'}
+            className={cn(!todo.completed && 'bg-success hover:bg-success/90 text-white')}
+            disabled={toggle.isPending || !user}
+            onClick={() =>
+              user &&
+              approval.guard(todo, !todo.completed, () =>
+                toggle.mutate(
+                  { todo, done: !todo.completed, by: { id: user.id, name: user.name } },
+                  { onError: (e) => fail(e, 'Couldn’t update the to-do.') },
+                ),
+              )
+            }
+          >
+            {!todo.completed && <Check />}
+            {todo.completed ? 'Reopen' : todo.system?.approvesDesign ? 'Approve design' : 'Mark done'}
+          </Button>
+        )}
       </div>
+      </fieldset>
 
-      <Discussion todoId={todo.id} projectId={projectId} />
+      <Discussion todoId={todo.id} projectId={projectId} closed={closed} />
 
       <Dialog open={confirmDelete} onOpenChange={(o) => !remove.isPending && setConfirmDelete(o)}>
         <DialogContent>
@@ -392,7 +410,10 @@ function PeopleRow({
   empty: string;
   onChange: (id: string, on: boolean) => void;
 }) {
+  const [query, setQuery] = useState('');
   const people = members.filter((m) => chosen.includes(m.id));
+  const label = (m: Member) => `${m.name} (${ROLE_LABEL[m.role] ?? m.role})`;
+  const found = members.filter((m) => label(m).toLowerCase().includes(query.trim().toLowerCase()));
   return (
     <Popover>
       <PopoverTrigger asChild>
@@ -408,17 +429,29 @@ function PeopleRow({
                 <Avatar className="size-6">
                   <AvatarFallback className="text-[0.5625rem]">{initials(m.name)}</AvatarFallback>
                 </Avatar>
-                {m.name}
+                {label(m)}
+                {m.waiting && <WaitingTag />}
               </span>
             ))
           )}
         </button>
       </PopoverTrigger>
-      <PopoverContent align="start" className="w-64 space-y-1 p-2">
+      <PopoverContent align="start" className="max-h-80 w-72 space-y-1 overflow-y-auto p-2">
+        {members.length > 0 && (
+          <Input
+            aria-label="Search people"
+            placeholder="Search name or team"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+          />
+        )}
+        {members.length > 0 && found.length === 0 && (
+          <p className="text-muted-foreground p-1 text-xs">Nobody on this project matches.</p>
+        )}
         {members.length === 0 ? (
           <p className="text-muted-foreground p-1 text-xs">Add staff to the project team first.</p>
         ) : (
-          members.map((m) => (
+          found.map((m) => (
             <label
               key={m.id}
               className="hover:bg-muted flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-sm"
@@ -427,7 +460,8 @@ function PeopleRow({
                 checked={chosen.includes(m.id)}
                 onCheckedChange={(c) => onChange(m.id, c === true)}
               />
-              {m.name}
+              <span className="min-w-0 flex-1">{label(m)}</span>
+              {m.waiting && <WaitingTag />}
             </label>
           ))
         )}
@@ -436,8 +470,30 @@ function PeopleRow({
   );
 }
 
-function Discussion({ todoId, projectId }: { todoId: string; projectId: string }) {
-  const q = useTodoComments(todoId);
+/** Dispatch / Installation people join once payment is cleared; until then their alerts wait. */
+function WaitingTag() {
+  return (
+    <span
+      className="bg-warning-soft text-warning rounded-full px-1.5 text-[0.6875rem] font-medium"
+      title="Added to the team; joins the project once payment is cleared. Alerts wait until then."
+    >
+      joins after payment
+    </span>
+  );
+}
+
+/** Comments and the to-do's history (assigned, dates, files, done …) in one chat-style stream. */
+function Discussion({
+  todoId,
+  projectId,
+  closed,
+}: {
+  todoId: string;
+  projectId: string;
+  closed: boolean;
+}) {
+  const stream = useTodoStream(todoId);
+  const q = stream.comments;
   const { user } = useAuth();
   const [text, setText] = useState('');
   const up = useImageUploader(projectId, MAX_IMAGES_PER_COMMENT);
@@ -469,45 +525,25 @@ function Discussion({ todoId, projectId }: { todoId: string; projectId: string }
         <ErrorState error={q.error} onRetry={() => q.refetch()} />
       ) : (
         <ul>
-          {q.data.map((c: TodoCommentDto) => (
-            <li key={c.id} className="group flex gap-3 border-b py-4">
-              <RowTime iso={c.createdAt} />
-              <Avatar className="size-8 shrink-0">
-                <AvatarFallback className="text-[0.625rem]">
-                  {initials(c.author.name)}
-                </AvatarFallback>
-              </Avatar>
-              <div className="min-w-0 flex-1">
-                <p className="flex items-baseline gap-2">
-                  <span className="font-semibold">{c.author.name}</span>
-                  <time dateTime={c.createdAt} className="text-muted-foreground text-xs sm:hidden">
-                    {relativeAge(c.createdAt)}
-                  </time>
-                  {c.canDelete && (
-                    <button
-                      type="button"
-                      className="text-muted-foreground hover:text-danger ml-auto text-xs md:opacity-0 md:group-hover:opacity-100 md:focus-visible:opacity-100"
-                      disabled={del.isPending}
-                      onClick={() =>
-                        del.mutate(c.id, { onError: (e) => fail(e, 'Couldn’t delete.') })
-                      }
-                    >
-                      Delete
-                    </button>
-                  )}
-                </p>
-                {c.text && <p className="whitespace-pre-line">{c.text}</p>}
-                {c.images.length > 0 && (
-                  <div className="mt-2 max-w-xs">
-                    <PhotoGrid images={c.images} />
-                  </div>
-                )}
-              </div>
-            </li>
-          ))}
+          {stream.items.map((it) =>
+            it.kind === 'day' ? (
+              <DayMarker key={`day-${it.at}`} label={it.label} />
+            ) : it.kind === 'line' ? (
+              <TodoHistoryLine key={it.line.id} line={it.line} />
+            ) : (
+              <Comment
+                key={it.comment.id}
+                c={it.comment}
+                deleting={del.isPending}
+                onDelete={() =>
+                  del.mutate(it.comment.id, { onError: (e) => fail(e, 'Couldn’t delete.') })
+                }
+              />
+            ),
+          )}
         </ul>
       )}
-      <div className="space-y-2 py-4">
+      <fieldset disabled={closed} hidden={closed} className="min-w-0 space-y-2 py-4">
         <div className="flex items-start gap-3 sm:pl-[4.75rem]">
           <Avatar className="size-8 shrink-0">
             <AvatarFallback className="text-[0.625rem]">
@@ -542,7 +578,50 @@ function Discussion({ todoId, projectId }: { todoId: string; projectId: string }
             )}
           </div>
         </div>
-      </div>
+      </fieldset>
     </section>
+  );
+}
+
+function Comment({
+  c,
+  deleting,
+  onDelete,
+}: {
+  c: TodoCommentDto;
+  deleting: boolean;
+  onDelete: () => void;
+}) {
+  return (
+    <li className="group flex gap-3 border-b py-4">
+      <RowTime iso={c.createdAt} />
+      <Avatar className="size-8 shrink-0">
+        <AvatarFallback className="text-[0.625rem]">{initials(c.author.name)}</AvatarFallback>
+      </Avatar>
+      <div className="min-w-0 flex-1">
+        <p className="flex items-baseline gap-2">
+          <span className="font-semibold">{c.author.name}</span>
+          <time dateTime={c.createdAt} className="text-muted-foreground text-xs sm:hidden">
+            {relativeAge(c.createdAt)}
+          </time>
+          {c.canDelete && (
+            <button
+              type="button"
+              className="text-muted-foreground hover:text-danger ml-auto text-xs md:opacity-0 md:group-hover:opacity-100 md:focus-visible:opacity-100"
+              disabled={deleting}
+              onClick={onDelete}
+            >
+              Delete
+            </button>
+          )}
+        </p>
+        {c.text && <p className="whitespace-pre-line">{c.text}</p>}
+        {c.images.length > 0 && (
+          <div className="mt-2 max-w-xs">
+            <PhotoGrid images={c.images} />
+          </div>
+        )}
+      </div>
+    </li>
   );
 }

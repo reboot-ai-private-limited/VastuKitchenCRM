@@ -4,19 +4,17 @@ import type { MyTodoDto } from '@vastu/contracts';
 import { ExternalLink, ListChecks } from 'lucide-react';
 import Link from 'next/link';
 import { useMemo, useState } from 'react';
-import { toast } from 'sonner';
 import { EmptyState } from '@/components/common/empty-state';
 import { ErrorState } from '@/components/common/error-state';
 import { PageBody, PageHeader } from '@/components/common/page-header';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
-import { ApiError } from '@/lib/api/client';
 import { useProject } from '@/lib/api/projects';
-import { useMyTodos, useToggleTodo } from '@/lib/api/todos';
+import { useMyTodos } from '@/lib/api/todos';
 import { useAuth } from '@/lib/auth';
 import { groupByProject } from '@/lib/todos';
 import { cn } from '@/lib/utils';
-import { AssigneeStack, DueBadge, TodoCheck } from './todo-bits';
+import { AssigneeStack, DueBadge } from './todo-bits';
 import { TodoDetail } from './todo-drawer';
 
 /** The project's to-do list, opened at this to-do, with a way back to this page. */
@@ -36,7 +34,6 @@ export function MyTodosView() {
   const [openId, setOpenId] = useState<string | null>(null);
   const scope = isAdmin && everyone ? 'all' : 'mine';
   const q = useMyTodos(showDone ? 'all' : 'open', scope);
-  const toggle = useToggleTodo();
   const groups = useMemo(() => (q.data ? groupByProject(q.data) : []), [q.data]);
   const open = q.data?.filter((t) => !t.completed).length;
 
@@ -137,24 +134,6 @@ export function MyTodosView() {
                     </li>
                   ) : (
                     <li key={t.id} className="flex items-center gap-3 px-4 py-2.5">
-                      <TodoCheck
-                        todo={t}
-                        disabled={!user}
-                        onToggle={(done) =>
-                          user &&
-                          toggle.mutate(
-                            { todo: t, done, by: { id: user.id, name: user.name } },
-                            {
-                              onError: (e) =>
-                                toast.error(
-                                  e instanceof ApiError
-                                    ? e.message
-                                    : 'Couldn’t update the to-do. It was put back.',
-                                ),
-                            },
-                          )
-                        }
-                      />
                       <button
                         type="button"
                         onClick={() => setOpenId(t.id)}

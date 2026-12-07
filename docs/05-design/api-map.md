@@ -143,7 +143,7 @@ Day `status`: `PRESENT`, `ABSENT`, `OFF` (weekly off), `FUTURE`; plus `missingOu
 ## 10. Notifications, deep links
 
 `GET /notifications?unread=true&page` · `GET …/unread-count` · `POST …/{id}/read` · `POST …/read-all`.
-Types: `LEAD_ASSIGNED`, `LEAD_WON`, `PROPOSAL_SEEN`/`_UNSEEN`/`_NO_ACTION`, `LEAD_STAGNANT`, `PROJECT_CREATED|ASSIGNED|POST|COMMENT|APPROVED|CLOSED`, `TODO_ASSIGNED|DUE_CHANGED|COMPLETED|COMMENT|OVERDUE`, `FILE_ADDED|SHARED`, `COMPLAINT_RAISED|ASSIGNED|RESOLVED|REOPENED|CLOSED|OVERDUE`.
+Types: `LEAD_ASSIGNED`, `LEAD_WON`, `PROPOSAL_SEEN`/`_SENT`/`_UNSEEN`/`_NO_ACTION`, `LEAD_STAGNANT`, `PROJECT_CREATED|ASSIGNED|POST|COMMENT|APPROVED|CLOSED`, `TODO_ASSIGNED|DUE_CHANGED|COMPLETED|COMMENT|OVERDUE`, `FILE_ADDED|SHARED`, `COMPLAINT_RAISED|ASSIGNED|RESOLVED|REOPENED|CLOSED|OVERDUE`.
 
 `ref.kind` → route: `LEAD → /leads/{id}` · `PROPOSAL → /proposals/{id}` · `PROJECT → /projects/{id}?post={postId}` (scroll to the post; `?file={fileId}` for documents) · `TODO → /projects/{projectId}?tab=todos&todo={id}` · `COMPLAINT → /complaints/{id}`.
 

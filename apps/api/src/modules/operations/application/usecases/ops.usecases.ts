@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import {
+  designSettled,
   OPS_ITEM_LABEL,
   OPS_STAGE_LABEL,
   type CompleteStageBodyDto,
@@ -181,7 +182,7 @@ export class MirrorTodosUseCase {
     let record = await this.c.ops.findByProject(projectId);
     const now = this.c.now();
     if (!record) {
-      if (project.stage === 'CLOSED' || project.designStage !== 'APPROVED') return;
+      if (project.stage === 'CLOSED' || !designSettled(project.designStage)) return;
       record = await this.c.ops.create({
         projectId,
         stages: newStages(now),
@@ -228,7 +229,7 @@ export class StartOperationsUseCase {
     if (!project) throw AppError.notFound('Project not found.');
     if (!canStart(actor, project)) throw AppError.forbidden();
     if (project.stage === 'CLOSED') throw AppError.conflict('This project is closed.');
-    if (project.designStage !== 'APPROVED')
+    if (!designSettled(project.designStage))
       throw AppError.conflict('The design must be approved before production starts.');
     if (await this.c.ops.findByProject(projectId))
       throw AppError.conflict('This project is already in production.');

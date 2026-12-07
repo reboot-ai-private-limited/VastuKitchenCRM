@@ -3,10 +3,9 @@ import type React from 'react';
 import { useState } from 'react';
 import { Alert, Linking, Share, StyleSheet, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
-import { useQuery } from '@tanstack/react-query';
 import * as Clipboard from 'expo-clipboard';
 import { useRouter } from 'expo-router';
-import type { DesignStage, ProjectDto, RoleName } from '@vastu/contracts';
+import type { DesignStage, ProjectDto, RoleName, StaffRole } from '@vastu/contracts';
 import { Avatar } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { BottomSheet } from '@/components/ui/bottom-sheet';
@@ -18,7 +17,6 @@ import { Text } from '@/components/ui/text';
 import { colors, font, hit, radius, space, tone } from '@/constants/theme';
 import { describeActivity } from '@/features/leads/lead-meta';
 import { ApiError } from '@/lib/api/client';
-import { listUsers } from '@/lib/api/endpoints/users';
 import { formatDate, formatINR, formatTime } from '@/lib/format';
 import { softTick } from '@/lib/haptics';
 import { openLink, telUrl, whatsappUrlFor } from '@/lib/phone';
@@ -29,14 +27,16 @@ import {
   STAGE_LABEL,
   STAGE_TONE,
 } from './project-meta';
+import { TeamEditor, TeamList } from './project-team';
 import { SlidingSwitch } from './sliding-switch';
+import { ROLE_LABEL } from '@/constants/roles';
 import {
   useChangeDesignStage,
   useChangeStage,
   useCloseProject,
   useInviteCustomer,
   useProjectJourney,
-  useSetMembers,
+  useSetTeam,
   useUpdateProject,
 } from './use-projects';
 
@@ -60,14 +60,18 @@ export function projectPermissions(
     project.myAccess === 'MEMBER' ||
     project.myAccess === 'ADMIN' ||
     (!!user && project.members.some((m) => m.id === user.id && !m.waiting));
-  const isDesigner = !!user && project.designer?.id === user.id;
+  // The lead designer, or any designer on the project's Design team.
+  const isDesigner =
+    !!user &&
+    (project.designer?.id === user.id ||
+      project.members.some((m) => m.id === user.id && m.role === 'DESIGNER'));
   return {
     isAdmin,
     isMember,
     isStaff: !!role && role !== 'CUSTOMER',
     seesTeam: isAdmin || isMember,
-    /** Route allows ADMIN + DESIGNER; the use case then needs Admin or this project's own designer. */
-    canChangeDesignStage: isAdmin || (role === 'DESIGNER' && isDesigner),
+    /** Admin, the Design team lead, or a designer on this project (same rule as the web and API). */
+    canChangeDesignStage: isAdmin || (role === 'DESIGNER' && (user?.isLead === true || isDesigner)),
     canChangeStage: isAdmin,
     canClose: isAdmin,
     canInvite: role === 'ADMIN' || role === 'SALES',
@@ -77,7 +81,7 @@ export function projectPermissions(
 
 type Props = {
   project: ProjectDto;
-  user: { id: string; role: RoleName } | null;
+  user: { id: string; role: RoleName; isLead?: boolean } | null;
   visible: boolean;
   onClose: () => void;
   /** The server refused to close without a Final delivery post: open the chat in that mode. */
@@ -269,24 +273,20 @@ export function InfoSheet({ project, user, visible, onClose, onNeedFinalDelivery
   const close = useCloseProject(project.id);
   const invite = useInviteCustomer();
   const updateMut = useUpdateProject(project.id);
-  const membersMut = useSetMembers(project.id);
+  const teamMut = useSetTeam(project.id);
 
   const [mode, setMode] = useState<SheetMode>('overview');
   const [editName, setEditName] = useState(project.name);
   const [editSite, setEditSite] = useState(project.siteAddress ?? '');
   const [editValue, setEditValue] = useState(project.value != null ? String(project.value) : '');
-  const [pickedMembers, setPickedMembers] = useState<string[]>([]);
-  const [pickedDesigner, setPickedDesigner] = useState<string | null>(null);
-  const [inviteData, setInviteData] = useState<{ url: string; expiresAt: string } | null>(null);
-  const [copied, setCopied] = useState(false);
-
-  const staffQ = useQuery({
-    queryKey: ['users', 'staff-all'],
-    queryFn: ({ signal }) => listUsers({ active: true, pageSize: 100 }, signal),
-    enabled: visible && mode === 'team' && perms.isAdmin,
-    staleTime: 60_000,
+  const [teamDept, setTeamDept] = useState<StaffRole | null>(null);
+  const [teamPick, setTeamPick] = useState<{ ids: string[]; lead: string | null }>({
+    ids: [],
+    lead: null,
   });
-  const staff = (staffQ.data?.items ?? []).filter((u) => u.role !== 'CUSTOMER');
+  const [inviteData, setInviteData] = useState<{ url: string; expiresAt: string; phone: string } | null>(null);
+  const [invitePhone, setInvitePhone] = useState('');
+  const [copied, setCopied] = useState(false);
 
   const journeyQ = useProjectJourney(project.id, visible && mode === 'journey' && !!project.leadId);
 
@@ -325,39 +325,25 @@ export function InfoSheet({ project, user, visible, onClose, onNeedFinalDelivery
     );
   };
 
-  const openTeam = () => {
-    setPickedMembers(project.members.map((m) => m.id));
-    setPickedDesigner(project.designer?.id ?? null);
+  const openTeam = (dept: StaffRole) => {
+    const current = project.members.filter((m) => m.role === dept);
+    setTeamDept(dept);
+    setTeamPick({
+      ids: current.map((m) => m.id),
+      lead: current.find((m) => m.teamLead)?.id ?? null,
+    });
     setMode('team');
   };
 
-  const toggleMember = (id: string) => {
-    softTick();
-    setPickedMembers((prev) => {
-      if (prev.includes(id)) {
-        if (pickedDesigner === id) setPickedDesigner(null);
-        return prev.filter((x) => x !== id);
-      }
-      return [...prev, id];
-    });
-  };
-
-  const selectDesigner = (id: string) => {
-    softTick();
-    if (pickedDesigner === id) {
-      setPickedDesigner(null);
-    } else {
-      setPickedDesigner(id);
-      setPickedMembers((prev) => (prev.includes(id) ? prev : [...prev, id]));
-    }
-  };
-
   const saveTeam = () => {
-    membersMut.mutate(
-      { memberIds: pickedMembers, designerId: pickedDesigner },
+    if (!teamDept) return;
+    const { ids, lead } = teamPick;
+    const leadId = lead && ids.includes(lead) ? lead : (ids[0] ?? null);
+    teamMut.mutate(
+      { dept: teamDept, userIds: ids, leadId },
       {
         onSuccess: () => setMode('overview'),
-        onError: fail('Could not update team'),
+        onError: fail('Could not save the team'),
       },
     );
   };
@@ -392,15 +378,25 @@ export function InfoSheet({ project, user, visible, onClose, onNeedFinalDelivery
       },
     ]);
 
-  const sendInvite = () =>
-    invite.mutate(project.customer.id, {
-      onSuccess: (r) => {
-        setInviteData(r);
-        setCopied(false);
-        setMode('invite');
+  const openInvite = () => {
+    setInvitePhone(project.customer.phone);
+    setInviteData(null);
+    setMode('invite');
+  };
+
+  const sendInvite = () => {
+    const phone = invitePhone.replace(/[\s-]/g, '');
+    invite.mutate(
+      { customerId: project.customer.id, phone },
+      {
+        onSuccess: (r) => {
+          setInviteData({ ...r, phone });
+          setCopied(false);
+        },
+        onError: fail('Could not create the invite'),
       },
-      onError: fail('Could not create the invite'),
-    });
+    );
+  };
 
   const mapsUrl = project.siteAddress
     ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(project.siteAddress)}`
@@ -435,8 +431,7 @@ export function InfoSheet({ project, user, visible, onClose, onNeedFinalDelivery
       key: 'invite',
       icon: 'user-plus',
       label: 'Invite customer',
-      disabled: invite.isPending,
-      onPress: sendInvite,
+      onPress: openInvite,
     });
   }
   if (perms.isStaff && !closed) {
@@ -466,7 +461,9 @@ export function InfoSheet({ project, user, visible, onClose, onNeedFinalDelivery
     mode === 'edit'
       ? 'Edit project'
       : mode === 'team'
-        ? 'Manage team'
+        ? teamDept
+          ? `${ROLE_LABEL[teamDept]} team`
+          : 'Team'
         : mode === 'invite'
           ? 'Customer invite'
           : mode === 'journey'
@@ -497,7 +494,7 @@ export function InfoSheet({ project, user, visible, onClose, onNeedFinalDelivery
           <Button title="Back" variant="outline" onPress={() => setMode('overview')} fullWidth />
         </View>
         <View style={{ flex: 1 }}>
-          <Button title="Save team" onPress={saveTeam} loading={membersMut.isPending} fullWidth />
+          <Button title="Save team" onPress={saveTeam} loading={teamMut.isPending} fullWidth />
         </View>
       </View>
     ) : mode === 'invite' ? (
@@ -548,66 +545,32 @@ export function InfoSheet({ project, user, visible, onClose, onNeedFinalDelivery
             keyboardType="number-pad"
           />
         </View>
-      ) : mode === 'team' ? (
+      ) : mode === 'team' && teamDept ? (
         <View style={styles.body}>
-          <Text variant="caption" muted>
-            Select team members with access to this project. Tap Designer to assign the lead designer.
-          </Text>
-          {<><QueryRefreshNotice query={staffQ} />{staffQ.isPending ? <QueryLoading query={staffQ}>{(
-            <View style={{ gap: space[2] }}>
-              <Skeleton height={48} />
-              <Skeleton height={48} />
-              <Skeleton height={48} />
-            </View>
-          )}</QueryLoading> : (
-            <View style={styles.group}>
-              {staff.map((u, i) => {
-                const isMember = pickedMembers.includes(u.id);
-                const isDes = pickedDesigner === u.id;
-                return (
-                  <View key={u.id} style={[styles.teamPickRow, i > 0 && styles.rowDivider]}>
-                    <PressableScale
-                      onPress={() => toggleMember(u.id)}
-                      style={styles.teamPickMain}
-                      accessibilityRole="checkbox"
-                      accessibilityState={{ checked: isMember }}
-                    >
-                      <View style={[styles.checkbox, isMember && styles.checkboxChecked]}>
-                        {isMember ? <Feather name="check" size={13} color={colors.primaryForeground} /> : null}
-                      </View>
-                      <Avatar name={u.name} size={32} accent={u.id === user?.id} />
-                      <View style={{ flex: 1 }}>
-                        <Text variant="label" color={colors.inkDeep} numberOfLines={1}>
-                          {u.name}
-                        </Text>
-                        <Text variant="caption" color={colors.inkMuted} numberOfLines={1}>
-                          {u.designation ?? u.role}
-                        </Text>
-                      </View>
-                    </PressableScale>
-                    <PressableScale
-                      onPress={() => selectDesigner(u.id)}
-                      style={[styles.designerPill, isDes && styles.designerPillActive]}
-                    >
-                      <Text
-                        variant="caption"
-                        color={isDes ? colors.primaryForeground : colors.inkMuted}
-                        style={{ fontFamily: isDes ? font.semibold : font.medium }}
-                      >
-                        Designer
-                      </Text>
-                    </PressableScale>
-                  </View>
-                );
-              })}
-            </View>
-          )}</>}
+          <TeamEditor
+            project={project}
+            dept={teamDept}
+            user={user}
+            ids={teamPick.ids}
+            lead={teamPick.lead}
+            onChange={setTeamPick}
+          />
         </View>
-      ) : mode === 'invite' && inviteData ? (
+      ) : mode === 'invite' ? (
         <View style={styles.body}>
           <Text variant="caption" muted>
-            Share this one-time link with {project.customer.name} so they can view updates and documents.
+            Each number gets its own one-time link. Change the number to invite a family member.
           </Text>
+          <Input label="Phone number" value={invitePhone} onChangeText={setInvitePhone} keyboardType="phone-pad" />
+          <Button
+            title="Create link"
+            onPress={sendInvite}
+            loading={invite.isPending}
+            disabled={!invitePhone.trim()}
+            fullWidth
+          />
+          {inviteData ? (
+          <>
           <View style={styles.inviteBox}>
             <Text variant="caption" color={colors.inkDeep} selectable>
               {inviteData.url}
@@ -633,8 +596,8 @@ export function InfoSheet({ project, user, visible, onClose, onNeedFinalDelivery
               onPress={() =>
                 void openLink(
                   whatsappUrlFor(
-                    project.customer.phone,
-                    `Hi ${project.customer.name}, here is your Vastu Kitchen project link: ${inviteData.url}`,
+                    inviteData.phone,
+                    `Hi, here is your Vastu Kitchen project link: ${inviteData.url}`,
                   ),
                 )
               }
@@ -651,6 +614,8 @@ export function InfoSheet({ project, user, visible, onClose, onNeedFinalDelivery
               fullWidth
             />
           </View>
+          </>
+          ) : null}
         </View>
       ) : mode === 'journey' ? (
         <View style={styles.body}>
@@ -786,41 +751,8 @@ export function InfoSheet({ project, user, visible, onClose, onNeedFinalDelivery
               <Text variant="label" color={colors.inkDeep} style={styles.groupTitle}>
                 Team{project.members.length > 0 ? ` (${project.members.length})` : ''}
               </Text>
-              {perms.isAdmin && !closed ? (
-                <PressableScale onPress={openTeam} style={styles.manageLink}>
-                  <Text variant="caption" color={colors.tealStrong} style={{ fontFamily: font.semibold }}>
-                    Manage
-                  </Text>
-                </PressableScale>
-              ) : null}
             </View>
-            {project.members.length === 0 ? (
-              <Text variant="caption" muted>
-                No team members assigned
-              </Text>
-            ) : (
-              <View style={styles.group}>
-                {project.members.map((m, i) => {
-                  const isDesigner = project.designer?.id === m.id;
-                  return (
-                    <View key={m.id} style={[styles.member, i > 0 && styles.rowDivider]}>
-                      <Avatar name={m.name} size={32} accent={m.id === user?.id} />
-                      <View style={{ flex: 1 }}>
-                        <Text variant="label" color={colors.inkDeep} numberOfLines={1}>
-                          {m.name}
-                        </Text>
-                        {m.designation ? (
-                          <Text variant="caption" color={colors.inkMuted} numberOfLines={1}>
-                            {m.designation}
-                          </Text>
-                        ) : null}
-                      </View>
-                      {isDesigner ? <Badge label="Designer" t="accent" /> : null}
-                    </View>
-                  );
-                })}
-              </View>
-            )}
+            <TeamList project={project} user={user} editable={!closed} onEdit={openTeam} />
           </View>
 
           {actions.length > 0 ? (
@@ -981,12 +913,6 @@ const styles = StyleSheet.create({
   tabular: {
     fontVariant: ['tabular-nums'],
   },
-  member: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: space[3],
-    paddingVertical: space[2],
-  },
   listRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1002,50 +928,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-  },
-  manageLink: {
-    minHeight: 32,
-    justifyContent: 'center',
-    paddingHorizontal: space[2],
-  },
-  teamPickRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: space[2],
-    paddingVertical: space[2],
-  },
-  teamPickMain: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: space[2],
-    minHeight: hit,
-  },
-  checkbox: {
-    width: 22,
-    height: 22,
-    borderRadius: 6,
-    borderWidth: 1.5,
-    borderColor: colors.border,
-    backgroundColor: colors.card,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  checkboxChecked: {
-    backgroundColor: colors.tealStrong,
-    borderColor: colors.tealStrong,
-  },
-  designerPill: {
-    paddingHorizontal: space[2],
-    paddingVertical: 6,
-    borderRadius: radius.full,
-    borderWidth: 1,
-    borderColor: colors.border,
-    backgroundColor: colors.card,
-  },
-  designerPillActive: {
-    backgroundColor: colors.tealStrong,
-    borderColor: colors.tealStrong,
   },
   inviteBox: {
     padding: space[3],

@@ -14,11 +14,41 @@ const without = (ids: Iterable<string>, ...excluded: Array<string | null | undef
  * the project feed) NOT every Admin, to keep the owner's phone quiet.
  */
 export class TodoAlerts {
-  constructor(private readonly sender: AlertSenderPort) {}
+  constructor(
+    private readonly sender: AlertSenderPort,
+    /** People on the project who join only after payment clearance: their alerts wait. */
+    private readonly waiting: (projectId: string) => Promise<string[]> = async () => [],
+  ) {}
 
   /** Nobody to tell (e.g. only the author was involved): do nothing rather than send an empty alert. */
   private async deliver(userIds: string[], alert: Alert): Promise<void> {
-    if (userIds.length > 0) await this.sender.send(userIds, alert);
+    if (userIds.length === 0) return;
+    const held =
+      alert.ref.kind === 'TODO' && alert.ref.projectId
+        ? await this.waiting(alert.ref.projectId)
+        : [];
+    const to = userIds.filter((id) => !held.includes(id));
+    if (to.length > 0) await this.sender.send(to, alert);
+  }
+
+  /** Someone who waited for payment clearance has joined: what is already theirs to do. */
+  joined(userId: string, todos: Todo[], projectName: string): Promise<void> {
+    const first = todos[0]!;
+    return this.sender.send([userId], {
+      type: 'TODO_ASSIGNED',
+      title:
+        todos.length === 1
+          ? `Assigned to you: ${first.title}`
+          : `You have ${todos.length} to-dos on ${projectName}`,
+      body:
+        todos.length === 1
+          ? `${projectName} · payment cleared, you are on the project now`
+          : todos
+              .slice(0, 3)
+              .map((t) => t.title)
+              .join(', ') + (todos.length > 3 ? '…' : ''),
+      ref: { kind: 'TODO', id: first.id, projectId: first.projectId },
+    });
   }
 
   private ref(todo: Todo) {

@@ -21,9 +21,10 @@ import {
 import { useComplaints } from '@/lib/api/complaints';
 import { DEFAULT_COMPLAINT_FILTERS } from '@/lib/complaints';
 import { useCreatePost, usePosts, useTimeline } from '@/lib/api/projects';
-import { describeProjectActivity } from '@/lib/project-activity';
+import { activityDetail, describeProjectActivity } from '@/lib/project-activity';
 import { MAX_IMAGES_PER_POST } from '@/lib/upload';
 import { cn } from '@/lib/utils';
+import { ActivityFiles } from './activity-files';
 import { ActivityRow } from './feed-rows';
 import { PhotoAttach } from './photos';
 import { PostCard } from './post-card';
@@ -332,16 +333,19 @@ function ActivityLine({
   activity: Extract<TimelineItemDto, { kind: 'ACTIVITY' }>['activity'];
 }) {
   const d = describeProjectActivity(activity);
+  const detail = activityDetail(activity);
   return (
     <>
       <span className="text-foreground font-medium">{d.who}</span> {d.what}
       {d.subject && <>: {d.subject}</>}
+      {detail && <> · {detail}</>}
       {activity.data.highImpact === true && (
         <span className="bg-danger-soft text-danger ml-1.5 rounded-full px-1.5 text-xs font-medium">
           High impact
         </span>
       )}
       {typeof activity.data.reason === 'string' && <> ({activity.data.reason})</>}
+      {activity.files && activity.files.length > 0 && <ActivityFiles files={activity.files} />}
     </>
   );
 }

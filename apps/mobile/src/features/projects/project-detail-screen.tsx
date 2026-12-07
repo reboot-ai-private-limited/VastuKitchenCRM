@@ -304,7 +304,7 @@ export function ProjectDetailScreen() {
 
       <InfoSheet
         project={p}
-        user={user ? { id: user.id, role: user.role } : null}
+        user={user ? { id: user.id, role: user.role, isLead: user.isLead } : null}
         visible={infoOpen}
         onClose={() => setInfoOpen(false)}
         onNeedFinalDelivery={() => {

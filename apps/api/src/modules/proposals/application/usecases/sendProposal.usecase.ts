@@ -1,6 +1,7 @@
 import { AppError } from '@/shared/errors/AppError.js';
 import { assertNotInPast, type Proposal } from '../../domain/proposal.entity.js';
 import type { ActorRef, LeadsGatewayPort } from '../../domain/leadsGateway.port.js';
+import type { ProposalEventsPort } from '../../domain/proposalEvents.port.js';
 import type { ProposalRepositoryPort } from '../../domain/proposal.repository.port.js';
 import type { ProposalSettingsPort } from '../../domain/settings.port.js';
 import type {
@@ -30,6 +31,7 @@ export class SendProposalUseCase {
     private readonly views: ProposalViewBuilder,
     private readonly settings: ProposalSettingsPort,
     private readonly now: () => Date = () => new Date(),
+    private readonly events?: ProposalEventsPort,
   ) {}
 
   async execute(actor: ActorRef, id: string): Promise<SendResult> {
@@ -48,6 +50,14 @@ export class SendProposalUseCase {
         proposal = sent;
         // Only the request that really flipped DRAFT → SENT touches the lead.
         await this.leads.recordSent(actor, proposal.leadId, proposal.number, proposal.kind);
+        this.events?.proposalSent({
+          proposalId: proposal.id,
+          leadId: proposal.leadId,
+          number: proposal.number,
+          kind: proposal.kind,
+          sentById: actor.id,
+          customerName: proposal.customer.name,
+        });
       }
     }
 

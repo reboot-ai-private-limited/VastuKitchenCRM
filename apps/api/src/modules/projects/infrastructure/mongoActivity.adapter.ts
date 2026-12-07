@@ -16,6 +16,9 @@ export class MongoActivityRepository implements ActivityRepositoryPort {
     if (!isValidObjectId(q.projectId)) return [];
     const filter: Record<string, unknown> = { projectId: q.projectId };
     if (q.before) filter['at'] = { $lt: q.before };
+    // The chat never shows hidden lines; a to-do's own history does.
+    if (q.todoId) filter['data.todoId'] = q.todoId;
+    else filter['hidden'] = { $ne: true };
     const docs = await ProjectActivityModel.find(filter).sort({ at: -1, _id: -1 }).limit(q.limit);
     return docs.map((d) => ({
       id: d.id as string,
@@ -24,6 +27,7 @@ export class MongoActivityRepository implements ActivityRepositoryPort {
       actorId: d.actorId ? d.actorId.toString() : null,
       at: d.at,
       data: d.data,
+      ...(d.hidden ? { hidden: true } : {}),
     }));
   }
 }

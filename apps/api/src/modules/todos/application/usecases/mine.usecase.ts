@@ -62,6 +62,8 @@ export class MyTodosUseCase {
     );
     const views = await this.views.build(visible, {
       id: actor.id,
+      role: actor.role,
+      isLead: actor.isLead,
       isAdmin: actor.role === 'ADMIN',
     });
 

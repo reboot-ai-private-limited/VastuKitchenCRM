@@ -16,7 +16,19 @@ export const PROJECT_STAGES = ['DESIGN', 'PRODUCTION', 'SITE', 'CLOSED'] as cons
 export const projectStageSchema = z.enum(PROJECT_STAGES);
 export type ProjectStage = z.infer<typeof projectStageSchema>;
 
-export const DESIGN_STAGES = ['NOT_STARTED', 'IN_DESIGN', 'SHARED', 'APPROVED'] as const;
+export const DESIGN_STAGES = [
+  'NOT_STARTED',
+  'IN_DESIGN',
+  'SHARED',
+  'APPROVED',
+  /** Set only by marking the "Design approved" to-do "Not needed". */
+  'NOT_NEEDED',
+] as const;
+/** The stages a person may choose. */
+export const PICKABLE_DESIGN_STAGES = ['NOT_STARTED', 'IN_DESIGN', 'SHARED', 'APPROVED'] as const;
+/** Nothing is waiting on design any more: production, payments and extras may go ahead. */
+export const designSettled = (stage: string): boolean =>
+  stage === 'APPROVED' || stage === 'NOT_NEEDED';
 export const designStageSchema = z.enum(DESIGN_STAGES);
 export type DesignStage = z.infer<typeof designStageSchema>;
 
@@ -177,7 +189,9 @@ export const setMembersBodySchema = z.object({
 export type SetMembersBodyDto = z.infer<typeof setMembersBodySchema>;
 
 export const changeStageBodySchema = z.object({ stage: z.enum(['DESIGN', 'PRODUCTION', 'SITE']) });
-export const changeDesignStageBodySchema = z.object({ designStage: designStageSchema });
+export const changeDesignStageBodySchema = z.object({
+  designStage: z.enum(PICKABLE_DESIGN_STAGES),
+});
 
 export const listProjectsQuerySchema = z.object({
   page: z.coerce.number().int().min(1).default(1),
@@ -299,6 +313,10 @@ export const PROJECT_ACTIVITY_TYPES = [
   'TODO_OPENED',
   'TODO_OVERRIDDEN',
   'TODO_SKIPPED',
+  /** Files or photos added to a to-do: `data.files` lists them, `files` on the DTO previews them. */
+  'TODO_FILES_ADDED',
+  /** Accounts let a payment to-do through with money still due (`data.reason`). */
+  'TODO_CLEARED',
   'FILE_ADDED',
   'FILE_SHARED',
   'FILES_SAVED',
@@ -324,6 +342,17 @@ export const projectActivitySchema = z.object({
   actor: person.nullable(),
   /** Type-specific, e.g. `{ todoId, todoTitle }`. */
   data: z.record(z.unknown()),
+  /** TODO_FILES_ADDED only: the files, with short-lived links to show or open them. */
+  files: z
+    .array(
+      z.object({
+        fileName: z.string(),
+        image: z.boolean(),
+        url: z.string(),
+        thumbUrl: z.string().nullable(),
+      }),
+    )
+    .optional(),
 });
 export type ProjectActivityDto = z.infer<typeof projectActivitySchema>;
 

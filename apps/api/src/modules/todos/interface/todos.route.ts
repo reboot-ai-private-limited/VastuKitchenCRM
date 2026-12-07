@@ -8,6 +8,7 @@ import {
   listTodosQuerySchema,
   myTodoSchema,
   myTodosQuerySchema,
+  projectActivitySchema,
   todoCommentParamsSchema,
   todoCommentSchema,
   todoIdParamsSchema,
@@ -137,6 +138,14 @@ doc('delete', '/api/todos/{todoId}', 'Delete a to-do (its creator, or Admin)', t
   403: errorResponse('Not yours'),
   404: notFound,
 });
+doc(
+  'get',
+  '/api/todos/{todoId}/history',
+  "The to-do's history, oldest first",
+  todo,
+  { 200: okResponse('History', z.array(projectActivitySchema)), 404: notFound },
+  'Every change to this to-do (created, assigned, due date moved and why, files added, done, reopened, started early, not needed, cleared) as the same lines the project chat shows. Payment to-dos keep theirs here only. Merge with the comments by `at` for one chat-style stream.',
+);
 doc('get', '/api/todos/{todoId}/comments', 'The discussion, oldest first', todo, {
   200: okResponse('Comments', z.array(todoCommentSchema)),
   404: notFound,
@@ -205,6 +214,7 @@ export interface TodosControllers {
   createTodo: RequestHandler;
   mine: RequestHandler;
   getTodo: RequestHandler;
+  history: RequestHandler;
   updateTodo: RequestHandler;
   complete: RequestHandler;
   reopen: RequestHandler;
@@ -289,6 +299,12 @@ export function buildTodosRouter(c: TodosControllers): Router {
     authenticate,
     validate({ params: todoIdParamsSchema }),
     c.deleteTodo,
+  );
+  router.get(
+    '/todos/:todoId/history',
+    authenticate,
+    validate({ params: todoIdParamsSchema }),
+    c.history,
   );
   router.get(
     '/todos/:todoId/comments',

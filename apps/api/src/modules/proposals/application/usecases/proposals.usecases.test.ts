@@ -34,6 +34,7 @@ function setup() {
       w.views,
       w.settings,
       w.now,
+      w.events,
     ),
     duplicate: new DuplicateProposalUseCase(
       w.access,
@@ -314,6 +315,25 @@ describe('who counts as a viewer', () => {
   });
 });
 
+describe('sent alert', () => {
+  it('announces proposal.sent once, on the first send only (a resend is silent)', async () => {
+    const { w, create, send } = setup();
+    const p = await create.execute(sales1, body());
+    await send.execute(sales1, p.id);
+    await send.execute(sales1, p.id);
+    expect(w.events.sent).toEqual([
+      {
+        proposalId: p.id,
+        leadId: 'lead1',
+        number: 'VK-BR-2026-0001',
+        kind: 'BROCHURE',
+        sentById: 'sales1',
+        customerName: 'Mrs Rao Devi',
+      },
+    ]);
+  });
+});
+
 describe('public page and seen tracking', () => {
   it('never shows a draft, and loading the page records nothing', async () => {
     const { w, create, send, getPublic } = setup();
@@ -342,6 +362,7 @@ describe('public page and seen tracking', () => {
         proposalId: p.id,
         leadId: 'lead1',
         number: 'VK-BR-2026-0001',
+        kind: 'BROCHURE',
         sentById: 'sales1',
         customerName: 'Mrs Rao Devi',
       },

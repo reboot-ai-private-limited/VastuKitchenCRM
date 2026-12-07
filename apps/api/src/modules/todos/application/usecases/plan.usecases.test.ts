@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_TODO_MASTER, todoMasterSchema, type TodoMasterDto } from '@vastu/contracts';
 import { TodoPlan } from '../services/todoPlan.js';
-import { NOW, admin, designer, office, today, world } from '../testing/fakes.js';
+import { NOW, admin, designer, office, tech, today, world } from '../testing/fakes.js';
 import { AddMasterTodosUseCase, OverrideTodoUseCase } from './plan.usecases.js';
 import {
   CompleteTodoUseCase,
@@ -108,14 +108,25 @@ describe('master to-dos', () => {
     expect(s.byTitle('Payment').system?.openedAt).toBeNull();
   });
 
-  it('cannot be deleted; only an Admin can skip it or start it early', async () => {
+  it('cannot be deleted; only an Admin or its team lead can skip it or start it early', async () => {
     const s = await setup();
     await s.add.execute(admin, 'proj1');
     const del = new DeleteTodoUseCase(s.access, s.todos);
     await expect(del.execute(admin, s.byTitle('First').id)).rejects.toThrow(/locked/);
-    await expect(s.override.start(designer, s.byTitle('Second').id, 'rush')).rejects.toThrow();
+    await expect(s.override.start(designer, s.byTitle('Second').id, 'rush')).rejects.toThrow(
+      /team lead/,
+    );
     await s.override.start(admin, s.byTitle('Second').id, 'rush job');
     expect(s.byTitle('Second').system?.overrideReason).toBe('rush job');
+    // The team lead of the to-do's department (Design here) may too; another team's lead may not.
+    const lead = { ...designer, isLead: true };
+    const techLead = { ...tech, isLead: true };
+    s.projects.members.push('designer1');
+    await expect(
+      s.override.skip(techLead, s.byTitle('Second').id, 'not for this job'),
+    ).rejects.toThrow(/team lead/);
+    const seen = await s.override.skip(lead, s.byTitle('Second').id, 'not for this job');
+    expect(seen.system?.skippedReason).toBe('not for this job');
     await s.override.skip(admin, s.byTitle('First').id, 'not for this job');
     expect(s.byTitle('Payment').system?.openedAt).not.toBeNull();
   });
@@ -127,7 +138,8 @@ describe('master to-dos', () => {
     const list = new ListTodosUseCase(s.access, s.todos, s.views, s.plan);
     const seen = await list.execute(designer, 'proj1', { status: 'all' });
     expect(seen.map((v) => v.todo.title)).not.toContain('Payment');
-    expect(JSON.stringify(s.projects.activities)).not.toContain('Payment');
+    // Its lines exist for the to-do's own history, but none of them reaches the project chat.
+    expect(JSON.stringify(s.projects.activities.filter((a) => !a.hidden))).not.toContain('Payment');
     await expect(s.complete.execute(office, s.byTitle('Payment').id)).rejects.toThrow(/not found/);
   });
 
@@ -208,16 +220,34 @@ describe('real-world conditions', () => {
     );
     const byTitle = (title: string) => w.todos.rows.find((t) => t.title === title)!;
     const run = (title: string) => complete.execute(admin, byTitle(title).id);
-    return { ...w, state, plan, byTitle, run, shared };
+    return { ...w, state, plan, byTitle, run, shared, complete };
   }
 
-  it('ticks the design to-do from the Design tab, not by hand', async () => {
+  it('ticking "Design approved" approves the design, for the people allowed to', async () => {
     const s = await real();
     await s.plan.addTo('proj1', 'admin1');
-    await expect(s.run('Design')).rejects.toThrow(/Design tab/);
+    const design = s.byTitle('Design').id;
+    // A technician on the project may not approve the design.
+    await expect(s.complete.execute(tech, design)).rejects.toThrow(/Design team lead/);
+    expect(s.projects.designStage).toBe('NOT_STARTED');
+    // A designer on the project's Design team may.
+    const view = await s.complete.execute(designer, design);
+    expect(s.projects.designStage).toBe('APPROVED');
+    expect(s.projects.approvals).toEqual(['designer1']);
+    expect(view.todo.completedById).toBe('designer1');
+    expect(view.system?.approvesDesign).toBe(true);
+    expect(s.projects.types()).toContain('TODO_COMPLETED');
+  });
+
+  it('still ticks itself when the design is approved elsewhere', async () => {
+    const s = await real();
+    await s.plan.addTo('proj1', 'admin1');
     s.projects.designStage = 'APPROVED';
     await s.plan.sync('proj1');
     expect(s.byTitle('Design').completedAt).not.toBeNull();
+    expect(s.projects.activities.find((a) => a.type === 'TODO_COMPLETED')?.data['auto']).toBe(
+      'DESIGN',
+    );
   });
 
   it('needs a recorded payment, and no open requirements before handover closes', async () => {
@@ -272,5 +302,27 @@ describe('real-world conditions', () => {
     expect(s.byTitle('Design').completedAt).not.toBeNull();
     expect(s.byTitle('Payment').completedAt).not.toBeNull();
     expect(s.byTitle('Handover').completedAt).toBeNull();
+  });
+});
+
+describe('closed projects and a design that is not needed', () => {
+  it('changes nothing on a closed project', async () => {
+    const s = await setup();
+    await s.add.execute(admin, 'proj1');
+    s.projects.stage = 'CLOSED';
+    await expect(s.complete.execute(admin, s.byTitle('First').id)).rejects.toThrow(/closed/);
+    await expect(s.override.skip(admin, s.byTitle('First').id, 'late')).rejects.toThrow(/closed/);
+    expect(s.byTitle('First').completedAt).toBeNull();
+  });
+
+  it('"Not needed" on the design to-do settles the design, and bringing it back unsettles it', async () => {
+    const s = await setup();
+    await s.add.execute(admin, 'proj1');
+    const first = s.byTitle('First');
+    await s.todos.update(first.id, { system: { ...first.system!, key: 'DESIGN_APPROVED' } });
+    await s.override.skip(admin, first.id, 'customer has a drawing');
+    expect(s.projects.designStage).toBe('NOT_NEEDED');
+    await s.reopen.execute(admin, first.id);
+    expect(s.projects.designStage).toBe('NOT_STARTED');
   });
 });

@@ -7,6 +7,7 @@ import type { ProjectDto, TodoDto } from '@vastu/contracts';
 import { BottomSheet } from '@/components/ui/bottom-sheet';
 import { Button } from '@/components/ui/button';
 import { Chip } from '@/components/ui/chip';
+import { DateField } from '@/components/ui/date-field';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Input } from '@/components/ui/input';
 import { PressableScale } from '@/components/ui/pressable-scale';
@@ -25,11 +26,12 @@ import {
 } from '@/features/projects/use-projects';
 import { ApiError } from '@/lib/api/client';
 import { useSession } from '@/lib/auth/session';
-import { addDays, businessDate } from '@/lib/format';
 import { ExtraSheet } from './extra-sheet';
+import { PeoplePicker } from './people-picker';
 import { ProjectMoney } from './project-money';
 import { groupTodos, productionCount, type TodoFilter } from './todo-helpers';
 import { TodoRow } from './todo-row';
+import { ValueHistory } from './value-history';
 
 function Group({
   title,
@@ -79,13 +81,17 @@ export function TodosSegment({ project }: { project: ProjectDto }) {
   const router = useRouter();
   const closed = project.stage === 'CLOSED';
   const [filter, setFilter] = useState<TodoFilter>('all');
-  const [mine, setMine] = useState(false);
+  const { user } = useSession();
+  const [mine, setMine] = useState(true);
   const [showDone, setShowDone] = useState(true);
   const [adding, setAdding] = useState<'todo' | 'extra' | null>(null);
 
-  const q = useProjectTodos(project.id, 'all', mine);
+  const q = useProjectTodos(project.id, 'all', false);
   const todos = q.data ?? [];
-  const groups = groupTodos(todos, filter);
+  const groups = groupTodos(
+    mine ? todos.filter((t) => t.assignees.some((a) => a.id === user?.id)) : todos,
+    filter,
+  );
   const count = productionCount(todos);
   const nothing =
     groups.ready.length + groups.waiting.length + groups.done.length + groups.extras.length === 0;
@@ -130,10 +136,13 @@ export function TodosSegment({ project }: { project: ProjectDto }) {
         ) : (
           <>
             {nothing ? (
-              <EmptyState
-                icon="check-square"
-                message={mine ? 'Nothing assigned to you' : 'No to-dos here yet'}
-              />
+              <>
+                <EmptyState
+                  icon="check-square"
+                  message={mine ? 'Nothing assigned to you' : 'No to-dos here yet'}
+                />
+                {mine ? <Button title="Show all to-dos" variant="outline" onPress={() => setMine(false)} /> : null}
+              </>
             ) : null}
             <Group title="Ready" todos={groups.ready} closed={closed} />
             <Group title="Waiting" todos={groups.waiting} closed={closed} />
@@ -146,7 +155,10 @@ export function TodosSegment({ project }: { project: ProjectDto }) {
               onToggleFold={() => setShowDone((v) => !v)}
             />
             {filter === 'production' ? null : (
-              <ProjectMoney projectId={project.id} closed={closed} />
+              <>
+                <ValueHistory projectId={project.id} />
+                <ProjectMoney projectId={project.id} closed={closed} />
+              </>
             )}
           </>
         )}
@@ -190,18 +202,11 @@ function NewTodoSheet({ project, onClose }: { project: ProjectDto; onClose: () =
   const [assignees, setAssignees] = useState<string[]>([]);
   const [notify, setNotify] = useState<string[]>([]);
 
-  const toggle = (list: string[], id: string) =>
-    list.includes(id) ? list.filter((x) => x !== id) : [...list, id];
-
   const fail = (e: unknown) =>
     Alert.alert('Could not add to-do', e instanceof ApiError ? e.message : 'Check your connection.');
 
   const submit = async () => {
-    const value = due.trim();
-    if (value && !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
-      Alert.alert('Invalid due date', 'Use YYYY-MM-DD (e.g. 2026-12-05).');
-      return;
-    }
+    const value = due;
     try {
       // Ordinary to-dos stay off the master "Project plan" list.
       const listId =
@@ -222,19 +227,6 @@ function NewTodoSheet({ project, onClose }: { project: ProjectDto; onClose: () =
     }
   };
 
-  const people = (selected: string[], set: (next: string[]) => void) => (
-    <View style={styles.chips}>
-      {project.members.map((m) => (
-        <Chip
-          key={m.id}
-          label={m.id === user?.id ? `${m.name} (You)` : m.name}
-          active={selected.includes(m.id)}
-          onPress={() => set(toggle(selected, m.id))}
-        />
-      ))}
-    </View>
-  );
-
   return (
     <BottomSheet
       visible
@@ -252,29 +244,11 @@ function NewTodoSheet({ project, onClose }: { project: ProjectDto; onClose: () =
     >
       <Input label="Title" value={title} onChangeText={setTitle} placeholder="What needs to be done?" />
       <Input label="Notes (optional)" value={notes} onChangeText={setNotes} multiline />
-      <Input label="Due date (optional)" value={due} onChangeText={setDue} placeholder="YYYY-MM-DD" />
-      <View style={styles.chips}>
-        {[
-          { label: 'Today', days: 0 },
-          { label: 'Tomorrow', days: 1 },
-          { label: 'In 1 week', days: 7 },
-        ].map((d) => {
-          const day = addDays(businessDate(), d.days);
-          return (
-            <Chip key={d.label} label={d.label} active={due === day} onPress={() => setDue(due === day ? '' : day)} />
-          );
-        })}
-      </View>
+      <DateField label="Due date (optional)" value={due} onChange={setDue} />
       {project.members.length > 0 ? (
         <>
-          <Text variant="label" color={colors.inkDeep}>
-            Assign to
-          </Text>
-          {people(assignees, setAssignees)}
-          <Text variant="label" color={colors.inkDeep}>
-            Notify when done
-          </Text>
-          {people(notify, setNotify)}
+          <PeoplePicker label="Assign to" members={project.members} selected={assignees} onChange={setAssignees} meId={user?.id} />
+          <PeoplePicker label="Notify when done" members={project.members} selected={notify} onChange={setNotify} meId={user?.id} />
         </>
       ) : null}
     </BottomSheet>
@@ -299,6 +273,5 @@ const styles = StyleSheet.create({
     borderRadius: radius.lg,
   },
   actions: { flexDirection: 'row', gap: space[2] },
-  chips: { flexDirection: 'row', flexWrap: 'wrap', columnGap: space[2] },
   error: { alignItems: 'center', gap: space[3], paddingVertical: space[8] },
 });

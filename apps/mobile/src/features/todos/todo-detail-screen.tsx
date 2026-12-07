@@ -1,11 +1,18 @@
+import { DateField } from '@/components/ui/date-field';
+import { PeoplePicker } from './people-picker';
 import { QueryLoading, QueryRefreshNotice, hasReadError } from '@/components/ui/query-feedback';
 import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
-import { Fragment, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { Alert, ScrollView, StyleSheet, View, type ScrollViewInstance } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { Stack, useLocalSearchParams, useRouter, type Href } from 'expo-router';
-import { MAX_IMAGES_PER_COMMENT, MAX_TODO_IMAGES, type ImageDto } from '@vastu/contracts';
+import {
+  MAX_IMAGES_PER_COMMENT,
+  MAX_TODO_IMAGES,
+  type ImageDto,
+  type ProjectActivityDto,
+} from '@vastu/contracts';
 import { Avatar } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { BottomSheet } from '@/components/ui/bottom-sheet';
@@ -19,7 +26,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Text } from '@/components/ui/text';
 import { colors, font, radius, space, tone } from '@/constants/theme';
 import { BottomBar } from '@/features/projects/bottom-bar';
-import { dayLabel } from '@/features/projects/chat-stream';
+import { ActivityFiles } from '@/features/projects/activity-files';
 import { CommentCard } from '@/features/projects/comment-card';
 import { DetailHeader, headerMutedText } from '@/features/projects/detail-header';
 import { MessageBar } from '@/features/projects/message-bar';
@@ -34,10 +41,12 @@ import { usePhotoAttachments } from '@/features/projects/use-photo-attachments';
 import { useProjectDetail } from '@/features/projects/use-projects';
 import { ApiError } from '@/lib/api/client';
 import { useSession } from '@/lib/auth/session';
-import { addDays, businessDate, formatDay, formatTime } from '@/lib/format';
+import { businessDate, formatDay, formatTime } from '@/lib/format';
+import { describeTodoLine, historyDayLabel, mergeTodoStream } from './todo-history';
 import { PendingSyncBadge } from '@/offline';
-import { cardAction, needsDueReason } from './todo-helpers';
-import { TodoSystemSection } from './todo-system';
+import { cardAction, needsDueReason, } from './todo-helpers';
+import { FileActionBar, TodoSystemSection, waitsOnFile } from './todo-system';
+import { useTickTodo } from './use-todo-actions';
 import {
   useAddTodoComment,
   useDeleteTodoComment,
@@ -45,12 +54,28 @@ import {
   usePendingTodoDone,
   useTodoComments,
   useTodoDetail,
-  useToggleTodo,
+  useTodoHistory,
   useUpdateTodoDetail,
 } from './use-todos';
 
-function addDaysIso(days: number): string {
-  return addDays(businessDate(), days);
+/** One grey history line: "Asha changed the due date: 14 Dec → 18 Dec (material late) · 3:40 PM". */
+function HistoryLine({ line }: { line: ProjectActivityDto }) {
+  const d = describeTodoLine(line);
+  const done = line.type === 'TODO_COMPLETED';
+  return (
+    <View style={styles.historyRow}>
+      <View style={[styles.historyDot, done && { backgroundColor: tone.success.fg }]} />
+      <View style={{ flex: 1 }}>
+        <Text variant="caption" color={colors.inkMuted}>
+          <Text variant="caption" color={colors.inkDeep} style={{ fontFamily: font.medium }}>
+            {d.who}
+          </Text>{' '}
+          {d.what} · {formatTime(line.at)}
+        </Text>
+        {line.files && line.files.length > 0 ? <ActivityFiles files={line.files} /> : null}
+      </View>
+    </View>
+  );
 }
 
 /** A titled line of people in the details card. */
@@ -84,7 +109,8 @@ export function TodoDetailScreen() {
   const todo = q.data;
   const projectQ = useProjectDetail(todo?.projectId ?? '');
   const comments = useTodoComments(id);
-  const toggle = useToggleTodo();
+  const history = useTodoHistory(id);
+  const toggle = useTickTodo();
   const addComment = useAddTodoComment(id);
   const delComment = useDeleteTodoComment(id);
   const updateMut = useUpdateTodoDetail(id, todo?.projectId);
@@ -113,6 +139,7 @@ export function TodoDetailScreen() {
   const isDone = pendingDone ?? !!todo?.completed;
   const members = projectQ.data?.members ?? [];
   const action = todo ? cardAction(todo, isDone) : null;
+  const closed = projectQ.data?.stage === 'CLOSED';
   const askDueReason = !!todo && needsDueReason(todo, editDue.trim());
 
   const canSendComment =
@@ -159,10 +186,6 @@ export function TodoDetailScreen() {
       return;
     }
     const due = editDue.trim();
-    if (due && !/^\d{4}-\d{2}-\d{2}$/.test(due)) {
-      Alert.alert('Invalid due date', 'Use YYYY-MM-DD (e.g. 2026-12-05).');
-      return;
-    }
     if (editPhotos.busy || !editPhotos.uploadsDone) {
       Alert.alert('Photos still uploading', 'Wait for uploads to finish before saving.');
       return;
@@ -214,9 +237,6 @@ export function TodoDetailScreen() {
     ]);
   };
 
-  const toggleId = (arr: string[], uid: string) =>
-    arr.includes(uid) ? arr.filter((x) => x !== uid) : [...arr, uid];
-
   const goBack = () => (router.canGoBack() ? router.back() : router.replace('/'));
 
   let body;
@@ -237,11 +257,11 @@ export function TodoDetailScreen() {
     );
   } else {
     const author = todo.createdBy?.name ?? 'Someone';
-    const completed = isDone ? todo.completed : null;
-    const items = [
-      ...(comments.data ?? []).map((c) => ({ key: c.id, at: c.createdAt, comment: c })),
-      ...(completed ? [{ key: 'completed', at: completed.at, comment: null }] : []),
-    ].sort((a, b) => a.at.localeCompare(b.at));
+    // "Added this to-do" is the card at the top; the stream holds what happened after.
+    const lines = (history.data ?? []).filter((l) => l.type !== 'TODO_CREATED');
+    const items = mergeTodoStream(comments.data ?? [], lines);
+    // A tick still waiting to sync has no history line yet.
+    const unsyncedTick = pendingDone !== null;
 
     body = (
       <>
@@ -254,7 +274,7 @@ export function TodoDetailScreen() {
           </View>
         </Reveal>
 
-        <TodoSystemSection todo={todo} />
+        <TodoSystemSection todo={todo} closed={closed} />
 
         <SheetRow
           icon="layers"
@@ -267,7 +287,7 @@ export function TodoDetailScreen() {
         />
 
         <Reveal index={1}>
-          <DaySeparator label={dayLabel(todo.createdAt)} />
+          <DaySeparator label={historyDayLabel(todo.createdAt)} />
           <View style={styles.item}>
             <TimelineEntryRow authorName={author} accentAvatar={todo.createdBy?.id === user?.id}>
               <TimelineEntryHeader text={`${author} added a to-do`} meta={formatTime(todo.createdAt)} />
@@ -285,37 +305,49 @@ export function TodoDetailScreen() {
           </View>
 
           {items.map((item, i) => {
-            const previousAt = items[i - 1]?.at ?? todo.createdAt;
-            const newDay = businessDate(previousAt) !== businessDate(item.at);
+            if (item.kind === 'day') {
+              // The creation card already opened this day.
+              const sameAsCreated = i === 0 && businessDate(item.at) === businessDate(todo.createdAt);
+              return sameAsCreated ? null : <DaySeparator key={item.key} label={item.label} />;
+            }
+            if (item.kind === 'line') {
+              return (
+                <View key={item.key} style={styles.item}>
+                  <HistoryLine line={item.line} />
+                </View>
+              );
+            }
             const c = item.comment;
             return (
-              <Fragment key={item.key}>
-                {newDay ? <DaySeparator label={dayLabel(item.at)} /> : null}
-                <View style={styles.item}>
-                  {c ? (
-                    <TimelineEntryRow authorName={c.author.name} accentAvatar={c.author.id === user?.id}>
-                      <CommentCard
-                        author={c.author.name}
-                        at={c.createdAt}
-                        text={c.text}
-                        {...(c.canDelete ? { onDelete: () => delComment.mutate(c.id) } : {})}
-                        deleting={delComment.isPending}
-                      >
-                        <PhotoGrid images={c.images} label={`Photo from ${c.author.name}`} />
-                      </CommentCard>
-                    </TimelineEntryRow>
-                  ) : (
-                    <TimelineEventRow
-                      text={`${completed?.by.name ?? 'Someone'} completed this to-do`}
-                      at={item.at}
-                      highlighted
-                      highlightTone="success"
-                    />
-                  )}
-                </View>
-              </Fragment>
+              <View key={item.key} style={styles.item}>
+                <TimelineEntryRow authorName={c.author.name} accentAvatar={c.author.id === user?.id}>
+                  <CommentCard
+                    author={c.author.name}
+                    at={c.createdAt}
+                    text={c.text}
+                    {...(c.canDelete && !closed ? { onDelete: () => delComment.mutate(c.id) } : {})}
+                    deleting={delComment.isPending}
+                  >
+                    <PhotoGrid images={c.images} label={`Photo from ${c.author.name}`} />
+                  </CommentCard>
+                </TimelineEntryRow>
+              </View>
             );
           })}
+
+          {unsyncedTick ? (
+            <View style={styles.item}>
+              <TimelineEventRow
+                text={isDone ? 'You marked it done · waiting to sync' : 'You reopened it · waiting to sync'}
+                highlighted
+                highlightTone={isDone ? 'success' : 'accent'}
+              />
+            </View>
+          ) : null}
+
+          {hasReadError(history) ? (
+            <Button title="Retry history" variant="outline" size="sm" onPress={() => void history.refetch()} />
+          ) : null}
 
           {<><QueryRefreshNotice query={comments} />{comments.isPending ? <QueryLoading query={comments}>{(
             <Skeleton height={70} width="85%" />
@@ -338,7 +370,7 @@ export function TodoDetailScreen() {
         title="To-do"
         onBack={goBack}
         right={
-          todo ? (
+          todo && !closed ? (
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
               <PressableScale
                 onPress={openEdit}
@@ -395,15 +427,23 @@ export function TodoDetailScreen() {
         {body}
       </ScrollView>
 
-      {todo ? (
+      {todo && closed ? (
         <BottomBar>
-          {/* Waiting, payment and file to-dos have no tick: the section above says why. */}
-          {action === 'done' || action === 'reopen' ? (
+          <Text variant="caption" muted style={{ textAlign: 'center', paddingVertical: space[1] }}>
+            This project is closed.
+          </Text>
+        </BottomBar>
+      ) : todo ? (
+        <BottomBar>
+          {/* Waiting and payment to-dos have no button: the section above says why. */}
+          {waitsOnFile(todo) && !isDone ? (
+            <FileActionBar todo={todo} marking={toggle.isPending} onMarkDone={() => toggle.tick(todo, false)} />
+          ) : action === 'done' || action === 'reopen' ? (
             <Button
-              title={isDone ? 'Reopen to-do' : 'Mark complete'}
-              variant={isDone ? 'outline' : 'default'}
+              title={isDone ? 'Reopen to-do' : todo.system?.approvesDesign ? 'Approve design' : 'Mark done'}
+              variant={isDone ? 'outline' : 'success'}
               loading={toggle.isPending}
-              onPress={() => toggle.mutate({ id: todo.id, done: !isDone })}
+              onPress={() => toggle.tick(todo, isDone)}
               fullWidth
             />
           ) : null}
@@ -481,31 +521,7 @@ export function TodoDetailScreen() {
             multiline
           />
           <View style={{ gap: space[2] }}>
-            <Input
-              label="Due date (optional)"
-              value={editDue}
-              onChangeText={setEditDue}
-              placeholder="YYYY-MM-DD"
-            />
-            <View style={styles.chipWrap}>
-              <PressableScale onPress={() => setEditDue(addDaysIso(0))} style={styles.chip}>
-                <Text variant="caption" color={colors.inkDeep}>
-                  Today
-                </Text>
-              </PressableScale>
-              <PressableScale onPress={() => setEditDue(addDaysIso(1))} style={styles.chip}>
-                <Text variant="caption" color={colors.inkDeep}>
-                  Tomorrow
-                </Text>
-              </PressableScale>
-              {editDue ? (
-                <PressableScale onPress={() => setEditDue('')} style={styles.chip}>
-                  <Text variant="caption" color={colors.destructive}>
-                    Clear
-                  </Text>
-                </PressableScale>
-              ) : null}
-            </View>
+            <DateField label="Due date (optional)" value={editDue} onChange={setEditDue} />
             {askDueReason ? (
               <Input
                 label="Why is the date changing?"
@@ -518,57 +534,8 @@ export function TodoDetailScreen() {
 
           {members.length > 0 ? (
             <>
-              <View style={{ gap: space[2] }}>
-                <Text variant="label" color={colors.inkDeep}>
-                  Assign to
-                </Text>
-                <View style={styles.chipWrap}>
-                  {members.map((m) => {
-                    const active = editAssignees.includes(m.id);
-                    return (
-                      <PressableScale
-                        key={m.id}
-                        onPress={() => setEditAssignees((prev) => toggleId(prev, m.id))}
-                        style={[styles.chip, active && styles.chipActive]}
-                      >
-                        <Text
-                          variant="caption"
-                          color={active ? colors.primaryForeground : colors.inkDeep}
-                          style={{ fontFamily: active ? font.semibold : font.medium }}
-                        >
-                          {m.name}
-                        </Text>
-                      </PressableScale>
-                    );
-                  })}
-                </View>
-              </View>
-
-              <View style={{ gap: space[2] }}>
-                <Text variant="label" color={colors.inkDeep}>
-                  Notify when done
-                </Text>
-                <View style={styles.chipWrap}>
-                  {members.map((m) => {
-                    const active = editNotify.includes(m.id);
-                    return (
-                      <PressableScale
-                        key={m.id}
-                        onPress={() => setEditNotify((prev) => toggleId(prev, m.id))}
-                        style={[styles.chip, active && styles.chipActive]}
-                      >
-                        <Text
-                          variant="caption"
-                          color={active ? colors.primaryForeground : colors.inkDeep}
-                          style={{ fontFamily: active ? font.semibold : font.medium }}
-                        >
-                          {m.name}
-                        </Text>
-                      </PressableScale>
-                    );
-                  })}
-                </View>
-              </View>
+              <PeoplePicker label="Assign to" members={members} selected={editAssignees} onChange={setEditAssignees} meId={user?.id} />
+              <PeoplePicker label="Notify when done" members={members} selected={editNotify} onChange={setEditNotify} meId={user?.id} />
             </>
           ) : null}
 
@@ -618,6 +585,14 @@ export function TodoDetailScreen() {
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.pageSoft },
   item: { marginVertical: space[2] },
+  historyRow: { flexDirection: 'row', alignItems: 'flex-start', gap: space[2], paddingLeft: space[3] },
+  historyDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    marginTop: 6,
+    backgroundColor: colors.mutedForeground,
+  },
   headerIconBtn: {
     width: 34,
     height: 34,

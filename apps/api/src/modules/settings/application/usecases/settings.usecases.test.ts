@@ -91,6 +91,20 @@ const REGISTRY: SettingRegistry = {
     max: 100,
     integer: true,
   },
+  'proposals.alertAdminsSeen': {
+    group: 'Proposals',
+    label: 'Seen',
+    description: 'd',
+    type: 'boolean',
+    default: false,
+  },
+  'proposals.alertAdminsSent': {
+    group: 'Proposals',
+    label: 'Sent',
+    description: 'd',
+    type: 'boolean',
+    default: false,
+  },
   'proposals.defaultTerms': {
     group: 'Proposals',
     label: 'T',
@@ -242,7 +256,7 @@ describe('listing', () => {
     const { list, update } = setup();
     await update.execute('admin1', { 'leads.stuckDays': 5, 'company.name': 'Vaastu' });
     const all = await list.execute();
-    expect(all).toHaveLength(16);
+    expect(all).toHaveLength(18);
     const byKey = Object.fromEntries(all.map((s) => [s.key, s]));
     expect(byKey['leads.stuckDays']).toMatchObject({
       value: 5,

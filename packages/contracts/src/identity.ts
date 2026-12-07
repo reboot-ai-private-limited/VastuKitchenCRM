@@ -264,6 +264,9 @@ export const customerInviteSchema = z.object({
 });
 export type CustomerInviteDto = z.infer<typeof customerInviteSchema>;
 
+/** Omit `phone` for the customer's own number. Another number is saved as an extra login number. */
+export const createCustomerInviteBodySchema = z.object({ phone: phoneSchema.optional() });
+
 export const redeemInviteBodySchema = z.object({ token: z.string().min(1) });
 export type RedeemInviteBodyDto = z.infer<typeof redeemInviteBodySchema>;
 

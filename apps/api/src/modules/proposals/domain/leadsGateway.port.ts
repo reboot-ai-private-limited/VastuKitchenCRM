@@ -25,5 +25,5 @@ export interface LeadsGatewayPort {
     number: string,
     kind: 'BROCHURE' | 'FILES',
   ): Promise<void>;
-  recordSeen(leadId: string, number: string): Promise<void>;
+  recordSeen(leadId: string, number: string, kind: 'BROCHURE' | 'FILES'): Promise<void>;
 }

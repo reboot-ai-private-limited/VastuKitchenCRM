@@ -1,6 +1,6 @@
 import type { TodoMasterDto } from '@vastu/contracts';
 import { AppError } from '@/shared/errors/AppError.js';
-import { isLocked } from '../../domain/plan.rules.js';
+import { isLocked, mayOverride } from '../../domain/plan.rules.js';
 import type {
   ActorRef,
   ProjectsGatewayPort,
@@ -53,7 +53,10 @@ export class AddMasterTodosUseCase {
   }
 }
 
-/** "Start anyway" and "Not needed": the Admin's way past a lock, always with a reason. */
+/**
+ * "Start anyway" and "Not needed": the way past a lock for the Admin or the team lead of the
+ * to-do's department, always with a reason.
+ */
 export class OverrideTodoUseCase {
   constructor(
     private readonly access: TodoAccessService,
@@ -89,21 +92,29 @@ export class OverrideTodoUseCase {
 
   /** Accounts let a payment through with money still due, saying why. */
   async clear(actor: ActorRef, todoId: string, reason: string): Promise<TodoView> {
-    const { todo } = await this.access.loadTodo(todoId, actor);
+    const { todo } = await this.access.loadTodoForChange(todoId, actor);
     if (!this.canClear(actor)) throw AppError.forbidden('Only Accounts or an Admin can do that.');
     if (!todo.system?.money) throw AppError.conflict('This is not a payment to-do.');
     if (todo.completedAt) throw AppError.conflict('This to-do is already done.');
     if (isLocked(todo)) throw AppError.conflict('This to-do is still waiting for earlier work.');
     await this.todos.update(todoId, { system: { ...todo.system, clearedReason: reason } });
     await this.todos.complete(todoId, actor.id, this.now());
+    // A payment line: kept for the to-do's history, never in the project chat.
+    await this.projects.recordActivity(todo.projectId, {
+      type: 'TODO_CLEARED',
+      actorId: actor.id,
+      data: { ...this.plan.line(todo), reason },
+      hidden: true,
+    });
     await this.plan.sync(todo.projectId);
     return this.view(actor, todoId);
   }
 
   private async load(actor: ActorRef, todoId: string) {
-    assertAdmin(actor);
-    const { todo } = await this.access.loadTodo(todoId, actor);
+    const { todo, isAdmin } = await this.access.loadTodoForChange(todoId, actor);
     if (!todo.system) throw AppError.conflict('Only to-dos from the master list can be locked.');
+    if (!mayOverride({ ...actor, isAdmin }, todo.system.team))
+      throw AppError.forbidden('Only an Admin or the team lead can do that.');
     return todo;
   }
 
@@ -114,16 +125,23 @@ export class OverrideTodoUseCase {
     reason: string,
   ): Promise<void> {
     const todo = (await this.todos.findById(todoId))!;
-    if (todo.system?.money) return;
     await this.projects.recordActivity(todo.projectId, {
       type,
       actorId: actor.id,
       data: { ...this.plan.line(todo), reason },
+      ...(todo.system?.money ? { hidden: true } : {}),
     });
   }
 
   private async view(actor: ActorRef, todoId: string): Promise<TodoView> {
     const { todo, isAdmin } = await this.access.loadTodo(todoId, actor);
-    return (await this.views.build([todo], { id: actor.id, isAdmin }))[0]!;
+    return (
+      await this.views.build([todo], {
+        id: actor.id,
+        role: actor.role,
+        isLead: actor.isLead,
+        isAdmin,
+      })
+    )[0]!;
   }
 }

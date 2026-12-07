@@ -1,4 +1,5 @@
 /** Something more the site needs: what, who does it, and (for payment people) what it costs. */
+import { designSettled } from '@vastu/contracts';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { STAFF_ROLES, type ProjectDto, type StaffRole } from '@vastu/contracts';
@@ -25,7 +26,7 @@ export function ExtraSheet({
 }) {
   const mayRecord = useMayRecordPayments();
   // A charge is only accepted once the design is approved.
-  const canCharge = mayRecord && project.designStage === 'APPROVED';
+  const canCharge = mayRecord && designSettled(project.designStage);
   const [title, setTitle] = useState('');
   const [team, setTeam] = useState<StaffRole | null>(null);
   const [charge, setCharge] = useState('');

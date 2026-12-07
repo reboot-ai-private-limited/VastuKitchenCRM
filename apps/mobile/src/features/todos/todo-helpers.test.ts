@@ -101,3 +101,16 @@ describe('parseRupees', () => {
     for (const bad of ['', '0', '-5', '10.5', 'abc']) assert.equal(parseRupees(bad), null, bad);
   });
 });
+
+describe('pickerName', () => {
+  it('marks you and people who join after payment', async () => {
+    const { pickerName } = await import('./todo-helpers');
+    assert.equal(pickerName({ id: 'u1', name: 'Asha' }, 'u1'), 'Asha (You)');
+    assert.equal(
+      pickerName({ id: 'u2', name: 'Rakesh Thapa', waiting: true }),
+      'Rakesh Thapa · joins after payment',
+    );
+    assert.equal(pickerName({ id: 'u3', name: 'Dev', waiting: false }), 'Dev');
+    assert.equal(pickerName({ id: 'u4', name: 'Mina', role: 'DISPATCH' }), 'Mina (Dispatch)');
+  });
+});

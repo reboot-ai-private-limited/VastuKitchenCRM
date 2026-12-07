@@ -180,8 +180,9 @@ export class FakeInvites implements InviteRepositoryPort {
     i.usedAt = now;
     return i;
   }
-  async revokeAllForUser(userId: string) {
-    for (const i of this.rows) if (i.userId === userId && !i.usedAt) i.usedAt = new Date();
+  async revokeFor(userId: string, phones: Array<string | null>) {
+    for (const i of this.rows)
+      if (i.userId === userId && !i.usedAt && phones.includes(i.phone)) i.usedAt = new Date();
   }
 }
 

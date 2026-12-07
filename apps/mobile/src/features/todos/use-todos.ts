@@ -8,6 +8,7 @@ import {
   getTodo,
   listMyTodos,
   listTodoComments,
+  listTodoHistory,
   updateTodo,
 } from '@/lib/api/endpoints/todos';
 import { enqueueOutbox, usePendingOutbox, type TodoPayload } from '@/offline';
@@ -30,6 +31,15 @@ export const useTodoComments = (id: string) =>
     queryKey: ['todos', 'comments', id],
     queryFn: ({ signal }) => listTodoComments(id, signal),
     enabled: !!id,
+  });
+
+/** Its history lines. File links in them are short-lived, so they are never kept for long. */
+export const useTodoHistory = (id: string) =>
+  useQuery({
+    queryKey: ['todos', 'history', id],
+    queryFn: ({ signal }) => listTodoHistory(id, signal),
+    enabled: !!id,
+    gcTime: 5 * 60_000,
   });
 
 /**
@@ -87,6 +97,7 @@ export function useUpdateTodoDetail(todoId: string, projectId?: string) {
     mutationFn: (body: UpdateTodoBodyDto) => updateTodo(todoId, body),
     onSuccess: (updated) => {
       qc.setQueryData(['todos', 'detail', todoId], updated);
+      void qc.invalidateQueries({ queryKey: ['todos', 'history', todoId] });
       void qc.invalidateQueries({ queryKey: ['todos', 'mine'] });
       if (projectId) {
         void qc.invalidateQueries({ queryKey: ['projects', 'todos', projectId] });

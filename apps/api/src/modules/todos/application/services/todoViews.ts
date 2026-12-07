@@ -1,7 +1,13 @@
 import type { TodoDto } from '@vastu/contracts';
 import { hidesMoney } from '@/shared/access/permissions.js';
 import type { StoragePort } from '@/shared/storage/storage.port.js';
-import { dateAtRisk, isLocked, pendingFor } from '../../domain/plan.rules.js';
+import {
+  DESIGN_KEY,
+  dateAtRisk,
+  isLocked,
+  mayOverride,
+  pendingFor,
+} from '../../domain/plan.rules.js';
 import type { BusinessToday, DirectoryUser, UserDirectoryPort } from '../../domain/ports.js';
 import type { Todo } from '../../domain/todo.entity.js';
 
@@ -37,7 +43,16 @@ export function isOverdue(todo: Pick<Todo, 'dueOn' | 'completedAt'>, today: stri
   return todo.completedAt === null && todo.dueOn !== null && todo.dueOn < today;
 }
 
-function systemView(todo: Todo, siblings: Todo[], isAdmin: boolean): TodoDto['system'] {
+/** Who is looking: the Admin flag, and their department and lead flag for team-lead powers. */
+export interface TodoViewer {
+  id: string;
+  isAdmin: boolean;
+  role?: string | undefined;
+  isLead?: boolean | undefined;
+}
+
+function systemView(todo: Todo, siblings: Todo[], who: TodoViewer): TodoDto['system'] {
+  const isAdmin = who.isAdmin;
   const s = todo.system;
   if (!s) return null;
   return {
@@ -55,7 +70,8 @@ function systemView(todo: Todo, siblings: Todo[], isAdmin: boolean): TodoDto['sy
     overrideReason: s.overrideReason,
     checkAgain: s.checkAgain,
     dateAtRisk: dateAtRisk(todo, siblings),
-    canOverride: isAdmin && !todo.completedAt,
+    canOverride: mayOverride(who, s.team) && !todo.completedAt,
+    ...(s.key === DESIGN_KEY ? { approvesDesign: true } : {}),
   };
 }
 
@@ -75,7 +91,7 @@ export class TodoViewBuilder {
     return user ? !hidesMoney(user.role) : false;
   }
 
-  async build(todos: Todo[], who: { id: string; isAdmin: boolean }): Promise<TodoView[]> {
+  async build(todos: Todo[], who: TodoViewer): Promise<TodoView[]> {
     const viewer = { ...who, seesMoney: await this.seesMoney(who.id, who.isAdmin) };
     const ids = new Set<string>();
     for (const t of todos) {
@@ -121,7 +137,7 @@ export class TodoViewBuilder {
         }).url,
       })),
       charge: viewer.seesMoney ? (todo.charge ?? null) : null,
-      system: systemView(todo, projects.get(todo.projectId) ?? [], viewer.isAdmin),
+      system: systemView(todo, projects.get(todo.projectId) ?? [], who),
     }));
   }
 }

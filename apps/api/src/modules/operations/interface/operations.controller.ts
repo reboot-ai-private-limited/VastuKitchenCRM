@@ -20,6 +20,7 @@ import type {
   SignOpsUploadUseCase,
   StartOperationsUseCase,
 } from '../application/usecases/ops.usecases.js';
+import type { ProjectValueUseCase } from '../application/usecases/projectValue.usecases.js';
 
 function actorOf(req: Request): ActorRef {
   if (!req.user) throw AppError.unauthenticated();
@@ -145,6 +146,16 @@ export const makeSetOrderValue = (uc: SetOrderValueUseCase): RequestHandler =>
       await uc.execute(actorOf(req), p(req, 'projectId'), req.body.orderValue),
       'Order value saved.',
     );
+  });
+
+export const makeGetValue = (uc: ProjectValueUseCase): RequestHandler =>
+  asyncHandler(async (req, res) => {
+    sendSuccess(req, res, await uc.get(actorOf(req), p(req, 'projectId')), 'Project value.');
+  });
+
+export const makeAddValue = (uc: ProjectValueUseCase): RequestHandler =>
+  asyncHandler(async (req, res) => {
+    sendSuccess(req, res, await uc.add(actorOf(req), p(req, 'projectId'), req.body), 'Value updated.');
   });
 
 const publicIdOf = (req: Request) => String((req.query as { publicId: string }).publicId);

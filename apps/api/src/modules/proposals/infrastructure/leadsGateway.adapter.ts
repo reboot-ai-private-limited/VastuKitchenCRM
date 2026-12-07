@@ -19,7 +19,7 @@ export class LeadsGateway implements LeadsGatewayPort {
     return this.leads.recordProposalSent(actor, leadId, { number, kind });
   }
 
-  recordSeen(leadId: string, number: string): Promise<void> {
-    return this.leads.recordProposalSeen(leadId, { number });
+  recordSeen(leadId: string, number: string, kind: 'BROCHURE' | 'FILES'): Promise<void> {
+    return this.leads.recordProposalSeen(leadId, { number, kind });
   }
 }

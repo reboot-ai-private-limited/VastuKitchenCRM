@@ -1,7 +1,7 @@
 'use client';
 
 import { PAYMENT_MODES, type OpsMoneyDto, type PaymentMode } from '@vastu/contracts';
-import { CheckCircle2, Pencil, Plus, Trash2, Wallet } from 'lucide-react';
+import { CheckCircle2, Plus, Trash2, Wallet } from 'lucide-react';
 import { useState } from 'react';
 import { toast } from 'sonner';
 import { ConfirmButton } from '@/components/common/confirm-button';
@@ -24,7 +24,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { ApiError } from '@/lib/api/client';
-import { useRecordPayment, useRemovePayment, useSetOrderValue } from '@/lib/api/operations';
+import { useRecordPayment, useRemovePayment } from '@/lib/api/operations';
 import { formatINR } from '@/lib/format';
 import { parseRupees } from '@/lib/hr';
 import { PAYMENT_MODE_LABEL, shortDate, todayIso } from '@/lib/operations';
@@ -50,7 +50,6 @@ export function PaymentPanel({
   onClear: () => void;
 }) {
   const [adding, setAdding] = useState(false);
-  const [editingValue, setEditingValue] = useState(false);
   const remove = useRemovePayment(projectId);
   const pct =
     money.orderValue && money.orderValue > 0
@@ -86,16 +85,6 @@ export function PaymentPanel({
         <div className="bg-muted/50 rounded-lg p-2">
           <dt className="text-muted-foreground flex items-center gap-1 text-xs">
             Order value
-            {money.canEdit && (
-              <button
-                type="button"
-                aria-label="Change order value"
-                className="hover:text-foreground"
-                onClick={() => setEditingValue(true)}
-              >
-                <Pencil className="size-3" />
-              </button>
-            )}
           </dt>
           <dd className="tabular font-semibold">
             {money.orderValue === null ? 'Not set' : formatINR(money.orderValue)}
@@ -128,12 +117,6 @@ export function PaymentPanel({
         >
           <div className="bg-success h-full rounded-full" style={{ width: `${pct}%` }} />
         </div>
-      )}
-
-      {money.orderValue === null && money.canEdit && (
-        <Button size="sm" onClick={() => setEditingValue(true)}>
-          Set order value
-        </Button>
       )}
 
       {money.payments.length === 0 ? (
@@ -184,13 +167,6 @@ export function PaymentPanel({
 
       {adding && (
         <AddPaymentDialog projectId={projectId} money={money} onClose={() => setAdding(false)} />
-      )}
-      {editingValue && (
-        <OrderValueDialog
-          projectId={projectId}
-          money={money}
-          onClose={() => setEditingValue(false)}
-        />
       )}
     </section>
   );
@@ -313,61 +289,6 @@ function AddPaymentDialog({
             </Button>
             <Button type="submit" disabled={record.isPending}>
               {record.isPending ? 'Saving…' : 'Record payment'}
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-function OrderValueDialog({
-  projectId,
-  money,
-  onClose,
-}: {
-  projectId: string;
-  money: OpsMoneyDto;
-  onClose: () => void;
-}) {
-  const save = useSetOrderValue(projectId);
-  const [value, setValue] = useState(money.orderValue === null ? '' : String(money.orderValue));
-  const [error, setError] = useState<string | null>(null);
-  return (
-    <Dialog open onOpenChange={(o) => !o && !save.isPending && onClose()}>
-      <DialogContent>
-        <form
-          className="space-y-4"
-          onSubmit={(e) => {
-            e.preventDefault();
-            const parsed = parseRupees(value);
-            if (!parsed.ok) return setError(parsed.error);
-            save.mutate(parsed.value, {
-              onSuccess: () => {
-                toast.success('Order value saved');
-                onClose();
-              },
-              onError: (err) => setError(message(err)),
-            });
-          }}
-        >
-          <DialogHeader>
-            <DialogTitle>Order value</DialogTitle>
-            <DialogDescription>What the customer owes in total for this project.</DialogDescription>
-          </DialogHeader>
-          <Input
-            aria-label="Order value in rupees"
-            inputMode="numeric"
-            value={value}
-            onChange={(e) => setValue(e.target.value)}
-          />
-          {error && <p className="text-danger text-sm">{error}</p>}
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={onClose} disabled={save.isPending}>
-              Cancel
-            </Button>
-            <Button type="submit" disabled={save.isPending}>
-              {save.isPending ? 'Saving…' : 'Save'}
             </Button>
           </DialogFooter>
         </form>

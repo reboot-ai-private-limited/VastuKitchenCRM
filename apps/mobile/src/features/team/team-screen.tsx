@@ -190,6 +190,7 @@ function TeamList() {
 
   // Designation form state
   const [newDesName, setNewDesName] = useState('');
+  const [newDesRole, setNewDesRole] = useState<StaffRole | null>(null);
   const [renameDesName, setRenameDesName] = useState('');
 
   const debouncedSearch = useDebouncedValue(search.trim(), 300);
@@ -357,11 +358,14 @@ function TeamList() {
 
   const submitNewDesignation = () => {
     const name = newDesName.trim();
-    if (!name) return;
+    if (!name || !newDesRole) return;
     createDes.mutate(
-      { name },
+      { name, role: newDesRole },
       {
-        onSuccess: () => setNewDesName(''),
+        onSuccess: () => {
+          setNewDesName('');
+          setNewDesRole(null);
+        },
         onError: fail('Could not add designation'),
       },
     );
@@ -863,8 +867,18 @@ function TeamList() {
                 title="Add"
                 onPress={submitNewDesignation}
                 loading={createDes.isPending}
-                disabled={!newDesName.trim()}
+                disabled={!newDesName.trim() || !newDesRole}
               />
+            </View>
+            <View style={{ gap: space[2] }}>
+              <Text variant="label" color={colors.inkDeep}>
+                Department
+              </Text>
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: space[2] }}>
+                {allowedRoles.map((r) => (
+                  <Chip key={r} label={ROLE_LABEL[r]} active={newDesRole === r} onPress={() => setNewDesRole(r)} />
+                ))}
+              </View>
             </View>
             {<><QueryRefreshNotice query={allDesQ} />{allDesQ.isPending ? <QueryLoading query={allDesQ}><Skeleton height={64} /></QueryLoading> : null}</>}
             <View style={styles.desGroup}>

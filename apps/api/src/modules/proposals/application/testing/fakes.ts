@@ -1,6 +1,6 @@
 import type { StoragePort } from '@/shared/storage/storage.port.js';
 import { AppError } from '@/shared/errors/AppError.js';
-import type { ProposalSeenEvent } from '@/shared/events/appEvents.js';
+import type { ProposalSeenEvent, ProposalSentEvent } from '@/shared/events/appEvents.js';
 import type { ActorRef, LeadInfo, LeadsGatewayPort } from '../../domain/leadsGateway.port.js';
 import type { NumberSequencePort } from '../../domain/numberSequence.port.js';
 import type { ProposalTemplate } from '@vastu/contracts';
@@ -218,8 +218,12 @@ export class FakeDirectory implements UserDirectoryPort {
 
 export class FakeEvents implements ProposalEventsPort {
   seen: ProposalSeenEvent[] = [];
+  sent: ProposalSentEvent[] = [];
   proposalSeen(e: ProposalSeenEvent) {
     this.seen.push(e);
+  }
+  proposalSent(e: ProposalSentEvent) {
+    this.sent.push(e);
   }
 }
 

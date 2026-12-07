@@ -57,7 +57,8 @@ The person who did the action is never alerted about it.
 | "Estimate done — ready to send proposal" | Lead reaches Estimate done | The owner (else Admins) + the team |
 | Follow-up today / missed (`LEAD_FOLLOW_UP`) | 9 am on the follow-up day | The owner, else every Admin |
 | Lead stuck (`LEAD_STAGNANT`) | No status change for N days | The owner, else every Admin |
-| Proposal seen | Customer first opens it | Who sent it |
+| Brochure / Proposal seen | Customer first opens it | Who sent it + lead owner (+ Admins if switched on) |
+| Brochure / Proposal sent | First send | Lead owner if someone else sent it (+ Admins if switched on) |
 | Proposal unseen / no action | N days after sending / after seen | Who sent it (owner), else Admins |
 | Lead won — no project yet | Won while auto-create is off | Every Admin |
 | New project / added to project | Project made / member added | Admins / the new member |

@@ -15,7 +15,29 @@ export function registerSubscribers({
   assistant,
   todos,
   docs,
+  settings,
 }: AppContainers): void {
+  /**
+   * Who hears about a brochure/proposal: the sender and the lead's owner, and every Admin only when
+   * the Admin switched that on in Settings. `skip` (whoever did it) is never told.
+   */
+  const proposalAudience = async (
+    e: { leadId: string; sentById: string | null },
+    adminSetting: 'proposals.alertAdminsSeen' | 'proposals.alertAdminsSent',
+    skip: string | null,
+  ): Promise<string[]> => {
+    const [lead] = await leads.contract.getLeadStates([e.leadId]);
+    const ids = new Set<string>();
+    if (e.sentById) ids.add(e.sentById);
+    if (lead?.assignedToId) ids.add(lead.assignedToId);
+    if (await settings.contract.get(adminSetting))
+      for (const id of await identity.contract.getActiveAdminIds()) ids.add(id);
+    if (skip) ids.delete(skip);
+    return [...ids];
+  };
+  const kindWord = (kind: 'BROCHURE' | 'FILES') => (kind === 'BROCHURE' ? 'brochure' : 'proposal');
+  const capital = (w: string) => w[0]!.toUpperCase() + w.slice(1);
+
   events.on('project.designApproved', async (e) => {
     await todos.contract.onDesignApproved(e.projectId);
   });
@@ -45,18 +67,37 @@ export function registerSubscribers({
     });
   });
 
-  // The customer opened a proposal → tell the person who sent it.
+  // The customer opened a brochure or proposal → tell the sender and the lead owner (Admins: setting).
   events.on('proposal.seen', async (e) => {
-    if (e.sentById === null) return;
-    await notifications.contract.notify({
-      userId: e.sentById,
-      type: 'PROPOSAL_SEEN',
-      title: 'Proposal seen',
-      body: `${e.customerName} just opened proposal ${e.number}.`,
-      ref: { kind: 'PROPOSAL', id: e.proposalId },
-      // A proposal's first view happens once; the key makes even a replayed event harmless.
-      dedupeKey: `proposal-seen:${e.proposalId}`,
-    });
+    const word = kindWord(e.kind);
+    for (const userId of await proposalAudience(e, 'proposals.alertAdminsSeen', null)) {
+      await notifications.contract.notify({
+        userId,
+        type: 'PROPOSAL_SEEN',
+        title: `${capital(word)} seen`,
+        body: `${e.customerName} just opened ${word} ${e.number}.`,
+        ref: { kind: 'PROPOSAL', id: e.proposalId },
+        // A first view happens once; the key (per person) makes even a replayed event harmless.
+        dedupeKey: `proposal-seen:${e.proposalId}`,
+      });
+    }
+  });
+
+  // A brochure or proposal went out → tell the lead owner if someone else sent it (Admins: setting).
+  events.on('proposal.sent', async (e) => {
+    const word = kindWord(e.kind);
+    const [sender] = await identity.contract.getUserSummaries([e.sentById]);
+    const by = sender ? ` by ${sender.name}` : '';
+    for (const userId of await proposalAudience(e, 'proposals.alertAdminsSent', e.sentById)) {
+      await notifications.contract.notify({
+        userId,
+        type: 'PROPOSAL_SENT',
+        title: `${capital(word)} sent`,
+        body: `${capital(word)} ${e.number} sent to ${e.customerName}${by}.`,
+        ref: { kind: 'PROPOSAL', id: e.proposalId },
+        dedupeKey: `proposal-sent:${e.proposalId}`,
+      });
+    }
   });
 
   // A lead was assigned → tell the new assignee (not when you assign to yourself, or unassign).

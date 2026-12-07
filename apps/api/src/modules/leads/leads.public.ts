@@ -118,7 +118,10 @@ export interface LeadsPublicContract {
     info: { number: string; kind?: 'BROCHURE' | 'FILES' },
   ): Promise<void>;
   /** Logs that the customer opened the proposal (no actor: it happened on the public page). */
-  recordProposalSeen(leadId: string, info: { number: string }): Promise<void>;
+  recordProposalSeen(
+    leadId: string,
+    info: { number: string; kind?: 'BROCHURE' | 'FILES' },
+  ): Promise<void>;
 
   /** A project was created or closed for this lead: adds it to the lead's timeline. */
   recordProjectEvent(

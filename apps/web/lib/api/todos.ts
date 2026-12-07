@@ -5,6 +5,7 @@ import type {
   CreateTodoBodyDto,
   CreateTodoCommentBodyDto,
   MyTodoDto,
+  ProjectActivityDto,
   TodoCommentDto,
   TodoDto,
   TodoListDto,
@@ -18,7 +19,7 @@ import { uploadFileToTicket } from '@/lib/upload-file';
 import { api } from './client';
 
 /* Query keys: ['todos','lists',projectId] · ['todos','project',projectId,assignee] · ['todos','detail',id]
-   · ['todos','comments',id] · ['todos','mine',status] */
+   · ['todos','comments',id] · ['todos','history',id] · ['todos','mine',status] */
 
 export const useTodoLists = (projectId: string) =>
   useQuery({
@@ -48,6 +49,14 @@ export const useTodoComments = (id: string | null) =>
   useQuery({
     queryKey: ['todos', 'comments', id],
     queryFn: ({ signal }) => api<TodoCommentDto[]>(`/todos/${id}/comments`, { signal }),
+    enabled: !!id,
+  });
+
+/** Every change to the to-do (assigned, dates, files, done …), oldest first. */
+export const useTodoHistory = (id: string | null) =>
+  useQuery({
+    queryKey: ['todos', 'history', id],
+    queryFn: ({ signal }) => api<ProjectActivityDto[]>(`/todos/${id}/history`, { signal }),
     enabled: !!id,
   });
 
@@ -127,7 +136,7 @@ export function useToggleTodo() {
       todo,
       done,
     }: {
-      todo: Pick<TodoDto, 'id' | 'listId'>;
+      todo: Pick<TodoDto, 'id' | 'listId'> & Partial<Pick<TodoDto, 'system'>>;
       done: boolean;
       by: { id: string; name: string };
     }) => api<TodoDto>(`/todos/${todo.id}/${done ? 'complete' : 'reopen'}`, { method: 'POST' }),
@@ -150,7 +159,15 @@ export function useToggleTodo() {
     onError: (_e, _v, ctx) => {
       for (const [key, data] of ctx?.snapshot ?? []) qc.setQueryData(key, data);
     },
-    onSettled: afterChange(qc),
+    onSettled: async (_d, _e, { todo }) => {
+      await afterChange(qc)();
+      // Ticking "Design approved" approved the design: the project's stage and production moved.
+      if (todo.system?.approvesDesign)
+        await Promise.all([
+          qc.invalidateQueries({ queryKey: ['projects'] }),
+          qc.invalidateQueries({ queryKey: ['operations'] }),
+        ]);
+    },
   });
 }
 

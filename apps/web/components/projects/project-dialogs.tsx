@@ -294,44 +294,63 @@ export function CloseDialog({
   );
 }
 
-/** Each press makes a NEW one-time link, so it is an explicit button, never automatic. */
+/** One one-time link per phone number: the customer, and any family members. */
 export function InviteDialog({ project, onClose }: { project: ProjectDto; onClose: () => void }) {
   const invite = useInviteCustomer();
-  const link = invite.data;
-  const text = link
-    ? `Hello ${project.customer.name}, here is your Vaastu Kitchen sign-in link to follow your project: ${link.url}`
-    : '';
+  const [phone, setPhone] = useState(project.customer.phone);
+  const [links, setLinks] = useState<{ phone: string; url: string; expiresAt: string }[]>([]);
+
+  function create(e: React.FormEvent) {
+    e.preventDefault();
+    const to = phone.replace(/[\s-]/g, '');
+    invite.mutate(
+      { customerId: project.customer.id, phone: to },
+      {
+        onSuccess: (link) => {
+          setLinks((all) => [...all.filter((l) => l.phone !== to), { ...link, phone: to }]);
+          setPhone('');
+        },
+      },
+    );
+  }
+  const text = (url: string) =>
+    `Hello, here is your Vaastu Kitchen sign-in link to follow the project: ${url}`;
+
   return (
     <Dialog open onOpenChange={(o) => !o && !invite.isPending && onClose()}>
       <DialogContent>
         <DialogHeader>
           <DialogTitle>Invite {project.customer.name}</DialogTitle>
           <DialogDescription>
-            A one-time link that signs the customer in to see their project.{' '}
-            {formatPhone(project.customer.phone)}
+            Each number gets its own one-time sign-in link. Add family members one by one.
           </DialogDescription>
         </DialogHeader>
-        {link ? (
-          <div className="space-y-2">
-            <p className="bg-secondary tabular rounded-md p-2.5 text-xs break-all">{link.url}</p>
-            <p className="text-muted-foreground text-xs">
-              Valid until {formatDate(link.expiresAt)}. Creating another link makes a new one.
-            </p>
-          </div>
-        ) : null}
-        <Err text={invite.isError ? message(invite.error) : null} />
-        <DialogFooter className="sm:justify-between">
-          <Button variant="outline" onClick={onClose}>
-            Close
+        <form onSubmit={create} className="flex gap-2">
+          <Input
+            aria-label="Phone number to invite"
+            inputMode="tel"
+            placeholder="Phone number"
+            value={phone}
+            onChange={(e) => setPhone(e.target.value)}
+          />
+          <Button type="submit" disabled={invite.isPending || phone.trim() === ''}>
+            {invite.isPending ? 'Creating…' : 'Create link'}
           </Button>
-          {link ? (
+        </form>
+        <Err text={invite.isError ? message(invite.error) : null} />
+        {links.map((l) => (
+          <div key={l.phone} className="bg-secondary space-y-2 rounded-md p-2.5 text-xs">
+            <p className="font-semibold">
+              {formatPhone(l.phone)} · valid until {formatDate(l.expiresAt)}
+            </p>
+            <p className="tabular break-all">{l.url}</p>
             <div className="flex gap-2">
-              <Button variant="outline" onClick={() => void copyLink(link.url)}>
+              <Button size="sm" variant="outline" onClick={() => void copyLink(l.url)}>
                 <Copy /> Copy link
               </Button>
-              <Button asChild>
+              <Button size="sm" asChild>
                 <a
-                  href={`${whatsappUrl(project.customer.phone)}?text=${encodeURIComponent(text)}`}
+                  href={`${whatsappUrl(l.phone)}?text=${encodeURIComponent(text(l.url))}`}
                   target="_blank"
                   rel="noopener noreferrer"
                 >
@@ -339,11 +358,12 @@ export function InviteDialog({ project, onClose }: { project: ProjectDto; onClos
                 </a>
               </Button>
             </div>
-          ) : (
-            <Button disabled={invite.isPending} onClick={() => invite.mutate(project.customer.id)}>
-              {invite.isPending ? 'Creating…' : 'Create sign-in link'}
-            </Button>
-          )}
+          </div>
+        ))}
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose}>
+            Close
+          </Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

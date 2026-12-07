@@ -14,6 +14,7 @@ import type {
   ProjectStage,
   RecordPaymentBodyDto,
   SetMembersBodyDto,
+  StaffRole,
   TimelineItemDto,
   UpdateFileBodyDto,
   UpdateFolderBodyDto,
@@ -56,7 +57,9 @@ import {
   listPosts,
   listProjects,
   listProjectTodos,
+  listTeamCandidates,
   setProjectMembers,
+  setProjectTeam,
   updateProject,
 } from '@/lib/api/endpoints/projects';
 import {
@@ -401,12 +404,24 @@ export const useUpdateProject = (id: string) =>
   useProjectChange(id, (body: UpdateProjectBodyDto) => updateProject(id, body));
 export const useSetMembers = (id: string) =>
   useProjectChange(id, (body: SetMembersBodyDto) => setProjectMembers(id, body));
+/** Active staff of one department, to put on the project. */
+export const useTeamCandidates = (projectId: string, dept: StaffRole | null) =>
+  useQuery({
+    queryKey: ['projects', 'team-candidates', projectId, dept],
+    queryFn: ({ signal }) => listTeamCandidates(projectId, dept!, signal),
+    enabled: dept !== null,
+    staleTime: 60_000,
+  });
+export const useSetTeam = (id: string) =>
+  useProjectChange(id, (v: { dept: StaffRole; userIds: string[]; leadId: string | null }) =>
+    setProjectTeam(id, v.dept, { userIds: v.userIds, leadId: v.leadId }),
+  );
 export const useChangeStage = (id: string) =>
   useProjectChange(id, (s: 'DESIGN' | 'PRODUCTION' | 'SITE') => changeStage(id, s));
 export const useChangeDesignStage = (id: string) =>
   useProjectChange(id, (s: DesignStage) => changeDesignStage(id, s));
 export const useCloseProject = (id: string) => useProjectChange(id, () => closeProject(id));
-export const useInviteCustomer = () => useMutation({ mutationFn: (customerId: string) => inviteCustomer(customerId) });
+export const useInviteCustomer = () => useMutation({ mutationFn: inviteCustomer });
 
 /* ── Production / Operations (online-only) ─────────────────────────────────── */
 

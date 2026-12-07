@@ -189,6 +189,18 @@ describe('creating a project by hand', () => {
 });
 
 describe('members and stages', () => {
+  it('never puts someone waiting for payment into the joined list as well', async () => {
+    const { w, setMembers } = setup();
+    const p = await seedProject(w, { memberIds: ['tech1'], designerId: null });
+    await w.projects.update(p.id, { pendingMemberIds: ['office1'] });
+    const view = await setMembers.execute(admin, p.id, {
+      memberIds: ['tech1', 'office1'],
+      designerId: null,
+    });
+    expect(view.project.memberIds).toEqual(['tech1']);
+    expect(view.members.map((m) => m.id)).toEqual(['tech1', 'office1']);
+  });
+
   it('adds only active staff, never a customer; the designer becomes a member; only NEW members are alerted', async () => {
     const { w, setMembers } = setup();
     const p = await seedProject(w, { memberIds: [], designerId: null });
@@ -223,6 +235,14 @@ describe('members and stages', () => {
       statusCode: 404,
     }); // not even a member
     expect(w.projects.rows[0]?.designStage).toBe('SHARED');
+  });
+
+  it('also lets a designer on the Design team (not the lead designer) approve the design', async () => {
+    const { w, designStage } = setup();
+    const p = await seedProject(w);
+    w.projects.rows[0]!.memberIds.push('designer2');
+    await expect(designStage.execute(designer2, p.id, 'APPROVED')).resolves.toBeDefined();
+    expect(w.projects.rows[0]?.designStage).toBe('APPROVED');
   });
 });
 

@@ -1,12 +1,12 @@
 import { ActivityIndicator, StyleSheet } from 'react-native';
-import { colors, control, radius } from '@/constants/theme';
+import { colors, control, radius, tone } from '@/constants/theme';
 import { PressableScale } from './pressable-scale';
 import { Text } from './text';
 
 type Props = {
   title: string;
   onPress?: () => void;
-  variant?: 'default' | 'outline' | 'ghost' | 'destructive';
+  variant?: 'default' | 'success' | 'outline' | 'ghost' | 'destructive';
   size?: keyof typeof control;
   loading?: boolean;
   disabled?: boolean;
@@ -16,7 +16,7 @@ type Props = {
 };
 
 export function Button({ title, onPress, variant = 'default', size = 'md', loading, disabled, fullWidth, accessibilityLabel, accessibilityHint }: Props) {
-  const isSolid = variant === 'default' || variant === 'destructive';
+  const isSolid = variant === 'default' || variant === 'destructive' || variant === 'success';
   return (
     <PressableScale
       onPress={onPress}
@@ -31,6 +31,7 @@ export function Button({ title, onPress, variant = 'default', size = 'md', loadi
         fullWidth && styles.full,
         variant === 'default' && { backgroundColor: colors.primary },
         variant === 'destructive' && { backgroundColor: colors.destructive },
+        variant === 'success' && { backgroundColor: tone.success.fg },
         variant === 'outline' && { borderWidth: 1, borderColor: colors.input, backgroundColor: colors.background },
         (disabled || loading) && { opacity: 0.55 },
       ]}

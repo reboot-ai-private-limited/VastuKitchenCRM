@@ -20,7 +20,10 @@ export function makeCreateCustomerController(useCase: CreateCustomerUseCase): Re
 
 export function makeCreateInviteController(useCase: CreateCustomerInviteUseCase): RequestHandler {
   return asyncHandler(async (req, res) => {
-    const invite = await useCase.execute(String(req.params['id']));
+    const invite = await useCase.execute(
+      String(req.params['id']),
+      (req.body as { phone?: string } | undefined)?.phone,
+    );
     const data: CustomerInviteDto = {
       token: invite.token,
       url: invite.url,

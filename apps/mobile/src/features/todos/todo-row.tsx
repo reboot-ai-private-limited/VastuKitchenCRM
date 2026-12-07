@@ -9,9 +9,8 @@ import { Text } from '@/components/ui/text';
 import { ROLE_LABEL } from '@/constants/roles';
 import { colors, font, hit, radius, space, tone, type Tone } from '@/constants/theme';
 import { formatDate, formatDay, formatINR } from '@/lib/format';
-import { softTick } from '@/lib/haptics';
 import { cardAction } from './todo-helpers';
-import { usePendingTodoDone, useToggleTodo } from './use-todos';
+import { usePendingTodoDone } from './use-todos';
 
 export const teamLabel = (team: string): string =>
   (ROLE_LABEL as Record<string, string>)[team] ?? team;
@@ -54,11 +53,9 @@ export function TodoRow({
   closed?: boolean;
 }) {
   const router = useRouter();
-  const toggle = useToggleTodo();
   const pendingDone = usePendingTodoDone(todo.id);
   const isDone = pendingDone ?? todo.completed !== null;
   const action = cardAction(todo, isDone);
-  const ticks = action === 'done' || action === 'reopen';
   const flags = todoFlags(todo);
   const open = () => router.push({ pathname: '/todos/[id]', params: { id: todo.id } } as Href);
 
@@ -73,42 +70,21 @@ export function TodoRow({
 
   return (
     <View style={styles.row}>
-      <PressableScale
-        disabled={closed || action === 'waiting'}
-        onPress={() => {
-          softTick();
-          if (ticks) toggle.mutate({ id: todo.id, done: !isDone });
-          else open();
-        }}
-        accessibilityRole={ticks ? 'checkbox' : 'button'}
-        accessibilityState={ticks ? { checked: isDone, disabled: closed } : { disabled: closed }}
-        accessibilityLabel={
-          action === 'waiting'
-            ? `${todo.title} is waiting`
-            : action === 'payment'
-              ? `Record payment for ${todo.title}`
-              : action === 'upload'
-                ? `Upload a file for ${todo.title}`
-                : isDone
-                  ? `Reopen ${todo.title}`
-                  : `Complete ${todo.title}`
-        }
-        style={styles.lead}
-      >
-        {ticks ? (
-          <View style={[styles.checkbox, isDone && styles.checkboxDone]}>
-            {isDone ? <Feather name="check" size={14} color={colors.primaryForeground} /> : null}
-          </View>
+      <View style={styles.lead}>
+        {action === 'reopen' ? (
+          <Feather name="check-circle" size={19} color={tone.success.fg} />
         ) : action === 'waiting' ? (
           <Feather name="lock" size={18} color={colors.mutedForeground} />
         ) : action === 'upload' ? (
           <Feather name="upload" size={19} color={colors.tealStrong} />
-        ) : (
+        ) : action === 'payment' ? (
           <Text color={colors.tealStrong} style={styles.rupee}>
             ₹
           </Text>
+        ) : (
+          <Feather name="chevron-right" size={18} color={colors.inkMuted} />
         )}
-      </PressableScale>
+      </View>
 
       <View style={styles.body}>
         <PressableScale onPress={open} accessibilityLabel={`Open ${todo.title}`} style={styles.text}>
@@ -162,16 +138,6 @@ export function TodoRow({
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'flex-start', paddingVertical: space[2], paddingRight: space[3] },
   lead: { width: hit, height: hit, alignItems: 'center', justifyContent: 'center' },
-  checkbox: {
-    width: 22,
-    height: 22,
-    borderRadius: radius.sm,
-    borderWidth: 1.5,
-    borderColor: colors.inkMuted,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  checkboxDone: { backgroundColor: colors.primary, borderColor: colors.primary },
   rupee: { fontSize: 20, lineHeight: 26, fontFamily: font.semibold },
   body: { flex: 1, gap: space[2], paddingTop: space[1] },
   text: { gap: 4 },

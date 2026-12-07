@@ -21,7 +21,12 @@ import type {
 } from '../../domain/ports.js';
 import type { Project } from '../../domain/project.entity.js';
 import type { ProjectAlerts } from '../services/projectAlerts.js';
-import { OVERSEEN_STAGES, viewerOf, waitsForClearance, type ProjectAccess } from '../services/projectAccess.js';
+import {
+  OVERSEEN_STAGES,
+  viewerOf,
+  waitsForClearance,
+  type ProjectAccess,
+} from '../services/projectAccess.js';
 import type { ProjectView, ProjectViewBuilder } from '../services/projectViews.js';
 
 const one = async (views: ProjectViewBuilder, project: Project): Promise<ProjectView> =>
@@ -362,8 +367,11 @@ export class SetMembersUseCase {
     }
 
     const previous = new Set(project.memberIds);
+    // Anyone waiting for payment clearance keeps waiting: never in both lists at once.
+    const pendingMemberIds = project.pendingMemberIds.filter((m) => wanted.includes(m));
     const updated = await this.projects.update(id, {
-      memberIds: wanted,
+      memberIds: wanted.filter((m) => !pendingMemberIds.includes(m)),
+      pendingMemberIds,
       designerId: input.designerId,
       // A team lead who is no longer on the project stops being one.
       leadIds: project.leadIds.filter((l) => wanted.includes(l)),
@@ -408,6 +416,21 @@ export class ChangeStageUseCase {
   }
 }
 
+/**
+ * Who may move (and approve) a project's design: besides the Admin, the Design team lead, the
+ * project's lead designer, or any designer on its Design team.
+ */
+export function mayApproveDesign(
+  project: Pick<Project, 'designerId' | 'memberIds'>,
+  actor: ActorRef,
+): boolean {
+  if (actor.role === 'ADMIN') return true;
+  if (actor.role !== 'DESIGNER') return project.designerId === actor.id;
+  return (
+    actor.isLead === true || project.designerId === actor.id || project.memberIds.includes(actor.id)
+  );
+}
+
 export class ChangeDesignStageUseCase {
   constructor(
     private readonly access: ProjectAccess,
@@ -421,11 +444,7 @@ export class ChangeDesignStageUseCase {
     designStage: Project['designStage'],
   ): Promise<ProjectView> {
     const { project, viewer } = await this.access.loadAsMember(id, actor);
-    // The Admin, Design Team Lead, or the project's own designer.
-    const isDesignLead = actor.role === 'DESIGNER' && actor.isLead === true;
-    if (!viewer.isAdmin && !isDesignLead && project.designerId !== actor.id) {
-      throw AppError.forbidden();
-    }
+    if (!viewer.isAdmin && !mayApproveDesign(project, actor)) throw AppError.forbidden();
     const updated = await this.projects.update(id, { designStage });
     if (!updated) throw AppError.notFound('Project not found.');
     return one(this.views, updated);

@@ -189,22 +189,56 @@ export class FakeComments implements TodoCommentRepositoryPort {
 /** proj1: members designer1, tech1, office1. The Admin sees every project; the customer and outsiders get NOT FOUND. */
 export class FakeProjects implements ProjectsGatewayPort {
   members = ['designer1', 'tech1', 'office1'];
+  /** Waiting for payment clearance (Dispatch, Installation). */
+  pending: string[] = [];
   activities: Array<{
     projectId: string;
     type: string;
     actorId: string | null;
     data: Record<string, unknown>;
+    hidden?: boolean;
+    at?: Date;
   }> = [];
+  /** Who may approve the design, like the projects module: Admin, a designer lead or a project designer. */
+  approvals: string[] = [];
+  async approveDesign(actor: ActorRef, _projectId: string) {
+    const ok =
+      actor.role === 'ADMIN' ||
+      (actor.role === 'DESIGNER' && (actor.isLead === true || this.members.includes(actor.id)));
+    if (!ok) throw AppError.forbidden();
+    this.designStage = 'APPROVED';
+    this.approvals.push(actor.id);
+  }
+  async setDesignNotNeeded(_projectId: string, notNeeded: boolean) {
+    if (this.designStage !== 'APPROVED') this.designStage = notNeeded ? 'NOT_NEEDED' : 'NOT_STARTED';
+  }
+  async history(projectId: string, todoId: string) {
+    return this.activities
+      .filter((a) => a.projectId === projectId && a.data['todoId'] === todoId)
+      .map((a, i) => ({
+        id: `a${i}`,
+        type: a.type as never,
+        at: (a.at ?? new Date(0)).toISOString(),
+        actor: a.actorId ? { id: a.actorId, name: a.actorId } : null,
+        data: a.data,
+      }));
+  }
   async membership(actor: ActorRef, projectId: string): Promise<Membership> {
     const ok = projectId === 'proj1' && (actor.role === 'ADMIN' || this.members.includes(actor.id));
     if (!ok) throw AppError.notFound('Project not found.');
-    return { id: 'proj1', name: "Mrs Rao's project", memberIds: this.members, stage: 'DESIGN' };
+    return {
+      id: 'proj1',
+      name: "Mrs Rao's project",
+      memberIds: this.members,
+      pendingMemberIds: this.pending,
+      stage: this.stage,
+    };
   }
   async recordActivity(
     projectId: string,
-    a: { type: string; actorId: string | null; data: Record<string, unknown> },
+    a: { type: string; actorId: string | null; data: Record<string, unknown>; hidden?: boolean },
   ) {
-    this.activities.push({ projectId, ...a });
+    this.activities.push({ projectId, ...a, at: new Date() });
   }
   async accessible(actor: ActorRef, projectIds: string[]) {
     return projectIds
@@ -213,7 +247,7 @@ export class FakeProjects implements ProjectsGatewayPort {
   }
   leadIds: string[] = [];
   stage: 'DESIGN' | 'CLOSED' = 'DESIGN';
-  designStage: 'NOT_STARTED' | 'APPROVED' = 'NOT_STARTED';
+  designStage: 'NOT_STARTED' | 'APPROVED' | 'NOT_NEEDED' = 'NOT_STARTED';
   closed: string[] = [];
   async close(_actor: ActorRef, projectId: string) {
     this.closed.push(projectId);
@@ -227,6 +261,7 @@ export class FakeProjects implements ProjectsGatewayPort {
       designStage: this.designStage,
       memberIds: this.members,
       leadIds: this.leadIds,
+      pendingMemberIds: this.pending,
     };
   }
   async names(projectIds: string[]) {
@@ -247,6 +282,8 @@ export class FakeDirectory implements UserDirectoryPort {
     { id: 'designer2', name: 'Deepa', role: 'DESIGNER', active: true },
     { id: 'tech1', name: 'Tarun', role: 'TECHNICIAN', active: true },
     { id: 'office1', name: 'Rita', role: 'OFFICE', active: true },
+    { id: 'dispatch1', name: 'Rakesh', role: 'DISPATCH', active: true },
+    { id: 'tech2', name: 'Tanu', role: 'TECHNICIAN', active: true },
     { id: 'gone1', name: 'Left', role: 'OFFICE', active: false },
     { id: 'cust1', name: 'Mrs Rao', role: 'CUSTOMER', active: true },
   ];
@@ -327,7 +364,7 @@ export function world() {
   const sender = new FakeSender();
   const storage = new FakeStorage();
   const access = new TodoAccessService(todos, lists, projects);
-  const alerts = new TodoAlerts(sender);
+  const alerts = new TodoAlerts(sender, async () => projects.pending);
   const views = new TodoViewBuilder(directory, storage, today, () => NOW);
   return { lists, todos, comments, projects, directory, sender, storage, access, alerts, views };
 }

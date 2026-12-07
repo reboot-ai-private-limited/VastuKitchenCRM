@@ -1,7 +1,13 @@
 import type { MasterTodoDto } from '@vastu/contracts';
 import { AppError } from '@/shared/errors/AppError.js';
 import { addDays } from '@/shared/time/businessDate.js';
-import { downstreamOf, hasWork, isLocked, pendingFor } from '../../domain/plan.rules.js';
+import {
+  DESIGN_KEY,
+  downstreamOf,
+  hasWork,
+  isLocked,
+  pendingFor,
+} from '../../domain/plan.rules.js';
 import type {
   ActorRef,
   BusinessToday,
@@ -27,7 +33,6 @@ function paymentReached(
 }
 
 export const PLAN_LIST_NAME = 'Project plan';
-const DESIGN_KEY = 'DESIGN_APPROVED';
 
 const systemOf = (m: MasterTodoDto): SystemTodo => ({
   key: m.key,
@@ -122,6 +127,7 @@ export class TodoPlan {
     if (project.stage === 'CLOSED') return;
     // Mirroring may have just added people to the project.
     const team = (await this.projects.basics(projectId)) ?? project;
+    await this.welcome(project, team);
     for (const todo of all) {
       const system = todo.system;
       if (!system || todo.completedAt) continue;
@@ -147,10 +153,18 @@ export class TodoPlan {
    */
   private async settle(project: ProjectBasics, all: Todo[]): Promise<boolean> {
     let changed = false;
+    const designTodo = all.find((t) => t.system?.key === DESIGN_KEY);
+    const notNeeded = !!designTodo?.system?.skippedReason;
+    if (designTodo && notNeeded !== (project.designStage === 'NOT_NEEDED'))
+      await this.projects.setDesignNotNeeded(project.id, notNeeded);
     if (project.designStage === 'APPROVED') {
       const design = all.find((t) => t.system?.key === DESIGN_KEY && !t.completedAt);
-      if (design) {
-        await this.todos.complete(design.id, design.createdById, this.now());
+      if (design && (await this.todos.complete(design.id, design.createdById, this.now()))) {
+        await this.projects.recordActivity(project.id, {
+          type: 'TODO_COMPLETED',
+          actorId: null,
+          data: { ...this.line(design), auto: 'DESIGN' },
+        });
         changed = true;
       }
     }
@@ -162,11 +176,25 @@ export class TodoPlan {
       const system = todo.system!;
       const reached = paymentReached(state, system.paymentPercent);
       if (!todo.completedAt && reached && !isLocked(todo)) {
-        await this.todos.complete(todo.id, todo.createdById, this.now());
+        if (await this.todos.complete(todo.id, todo.createdById, this.now()))
+          await this.projects.recordActivity(project.id, {
+            type: 'TODO_COMPLETED',
+            actorId: null,
+            data: { ...this.line(todo), auto: 'PAYMENT' },
+            hidden: true,
+          });
         changed = true;
       } else if (todo.completedAt && !reached && !system.skippedReason && !system.clearedReason) {
         const reopened = await this.todos.reopen(todo.id);
-        if (reopened) await this.reopened(reopened);
+        if (reopened) {
+          await this.projects.recordActivity(project.id, {
+            type: 'TODO_REOPENED',
+            actorId: null,
+            data: { ...this.line(reopened), auto: 'PAYMENT' },
+            hidden: true,
+          });
+          await this.reopened(reopened);
+        }
         changed = true;
       }
     }
@@ -259,16 +287,30 @@ export class TodoPlan {
   /** The real-world conditions a locked to-do has before it may be ticked. */
   async beforeComplete(actor: ActorRef, todo: Todo): Promise<void> {
     const key = todo.system?.key;
-    if (!key || !this.production) return;
+    if (!key) return;
     if (key === DESIGN_KEY) {
       const project = await this.projects.basics(todo.projectId);
-      if (project?.designStage !== 'APPROVED')
-        throw AppError.conflict('Approve the design on the Design tab; this then ticks itself.');
+      if (project?.designStage === 'APPROVED') return;
+      // Ticking it IS the approval: the projects module checks who may approve.
+      try {
+        await this.projects.approveDesign(actor, todo.projectId);
+      } catch (err) {
+        if (err instanceof AppError && err.statusCode === 403)
+          throw AppError.forbidden(
+            'Only the Admin, the Design team lead or a designer on this project can approve the design.',
+          );
+        throw err;
+      }
       return;
     }
     const money = todo.system!.money;
-    if (!money && key !== 'HANDOVER') return;
-    const state = await this.production.state(todo.projectId);
+    if ((!money && key !== 'HANDOVER') || !this.production) return;
+    let state = await this.production.state(todo.projectId);
+    // A design marked "Not needed" before this was understood: open production now.
+    if (!state.driven) {
+      await this.sync(todo.projectId);
+      state = await this.production.state(todo.projectId);
+    }
     if (!state.driven) throw AppError.conflict('The design has to be approved first.');
     if (money && !paymentReached(state, todo.system!.paymentPercent))
       throw AppError.conflict(
@@ -300,14 +342,14 @@ export class TodoPlan {
           : null),
     });
     if (!updated) return;
-    // Payment to-dos never reach the project chat: not everyone there may know about money.
-    if (!system.money) {
-      await this.projects.recordActivity(updated.projectId, {
-        type: 'TODO_OPENED',
-        actorId: null,
-        data: this.line(updated),
-      });
-    }
+    // Payment to-dos never reach the project chat (not everyone there may know about money); the
+    // line is still kept for the to-do's own history.
+    await this.projects.recordActivity(updated.projectId, {
+      type: 'TODO_OPENED',
+      actorId: null,
+      data: this.line(updated),
+      ...(system.money ? { hidden: true } : {}),
+    });
     // Nobody on it: the Admins have to hand it out, or it sits unnoticed.
     const recipients = updated.assigneeIds.length > 0 ? tell : await this.directory.adminIds();
     await this.alerts.opened(updated, recipients, project.name);
@@ -331,6 +373,20 @@ export class TodoPlan {
           ...(system.dueFrom === 'OPEN' ? { dueOn: null } : {}),
         });
       }
+    }
+  }
+
+  /**
+   * People who were waiting for payment clearance and have just joined: one alert each about the
+   * open to-dos already assigned to them (their earlier alerts were held back).
+   */
+  private async welcome(before: ProjectBasics, after: ProjectBasics): Promise<void> {
+    const joined = before.pendingMemberIds.filter((id) => after.memberIds.includes(id));
+    if (joined.length === 0) return;
+    const open = await this.todos.list({ projectId: after.id, status: 'open' });
+    for (const userId of joined) {
+      const mine = open.filter((t) => t.assigneeIds.includes(userId));
+      if (mine.length > 0) await this.alerts.joined(userId, mine, after.name);
     }
   }
 

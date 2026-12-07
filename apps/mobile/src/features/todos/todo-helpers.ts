@@ -1,4 +1,5 @@
 /** Pure to-do rules for the phone. No React Native imports, so they can be unit tested. */
+import { ROLE_LABEL } from '../../constants/roles';
 import type { PermissionRow, RoleName, TodoDto } from '@vastu/contracts';
 
 /** The one thing you can do to a to-do from its row. */
@@ -47,6 +48,24 @@ export function productionCount(todos: TodoDto[]): { done: number; total: number
 /** The server wants a reason to move a due date a master-list to-do already has. */
 export const needsDueReason = (todo: TodoDto, nextDue: string): boolean =>
   !!todo.system && !!todo.dueOn && nextDue !== todo.dueOn;
+
+/**
+ * A person in a to-do's people picker. Dispatch / Installation added before payment is cleared can
+ * be chosen; they are told once they join.
+ */
+export function pickerName(
+  m: { id: string; name: string; role?: string; waiting?: boolean },
+  meId?: string | null,
+): string {
+  const team = m.role ? ((ROLE_LABEL as Record<string, string>)[m.role] ?? m.role) : null;
+  const who = [team, m.id === meId ? 'You' : null].filter(Boolean).join(', ');
+  const name = who ? `${m.name} (${who})` : m.name;
+  return m.waiting ? `${name} · joins after payment` : name;
+}
+
+/** Search by name or team. */
+export const matchesPerson = (m: { name: string; role?: string }, query: string): boolean =>
+  pickerName({ id: '', ...m }).toLowerCase().includes(query.trim().toLowerCase());
 
 /** Whole positive rupees; commas and spaces are fine. */
 export function parseRupees(text: string): number | null {

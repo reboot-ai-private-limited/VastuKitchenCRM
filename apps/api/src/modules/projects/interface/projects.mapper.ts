@@ -6,7 +6,13 @@ import type { Project } from '../domain/project.entity.js';
 function accessOf(p: Project, actor?: ActorRef): ProjectDto['myAccess'] {
   if (!actor) return 'SUMMARY';
   const v = viewerOf(p, actor);
-  return v.isAdmin ? 'ADMIN' : v.isCustomer ? 'CUSTOMER' : v.isMember || v.seesAll ? 'MEMBER' : 'SUMMARY';
+  return v.isAdmin
+    ? 'ADMIN'
+    : v.isCustomer
+      ? 'CUSTOMER'
+      : v.isMember || v.seesAll
+        ? 'MEMBER'
+        : 'SUMMARY';
 }
 import type {
   CommentDto,
@@ -101,5 +107,6 @@ export const toTimelineItemDto = (e: TimelineEntry): TimelineItemDto =>
             ? { id: e.activity.actorId, name: e.actorName ?? 'Unknown' }
             : null,
           data: e.activity.data,
+          ...(e.files ? { files: e.files } : {}),
         },
       };

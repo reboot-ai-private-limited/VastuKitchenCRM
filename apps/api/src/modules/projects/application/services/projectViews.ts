@@ -42,7 +42,7 @@ export class ProjectViewBuilder {
           phone: customer?.phone ?? '',
         },
         designer: designer ? { id: designer.id, name: designer.name } : null,
-        members: [...project.memberIds, ...project.pendingMemberIds]
+        members: [...new Set([...project.memberIds, ...project.pendingMemberIds])]
           .map((id) => users.get(id))
           .filter((u): u is DirectoryUser => u !== undefined)
           .map((u) => ({
@@ -53,7 +53,8 @@ export class ProjectViewBuilder {
             teamLead:
               project.leadIds.includes(u.id) ||
               (u.role === 'DESIGNER' && project.designerId === u.id),
-            waiting: project.pendingMemberIds.includes(u.id),
+            waiting:
+              project.pendingMemberIds.includes(u.id) && !project.memberIds.includes(u.id),
           })),
       };
     });

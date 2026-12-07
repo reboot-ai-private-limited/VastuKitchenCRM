@@ -40,13 +40,17 @@ export class FindOverdueTodosUseCase {
         p.name,
       ]),
     );
+    // People still waiting for payment clearance cannot open the project yet: no reminder for them.
+    const waiting = new Map<string, string[]>();
+    for (const id of new Set(found.map((t) => t.projectId)))
+      waiting.set(id, (await this.projects.basics(id))?.pendingMemberIds ?? []);
     return found.map((t) => ({
       id: t.id,
       title: t.title,
       projectId: t.projectId,
       projectName: names.get(t.projectId) ?? 'the project',
       dueOn: t.dueOn!,
-      assigneeIds: t.assigneeIds,
+      assigneeIds: t.assigneeIds.filter((id) => !waiting.get(t.projectId)?.includes(id)),
       createdById: t.createdById,
     }));
   }

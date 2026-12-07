@@ -7,6 +7,7 @@ import type {
   PaginatedDto,
   PostDto,
   PostPageDto,
+  ProjectActivityDto,
   ProjectActivityType,
   ProjectDto,
   ProjectStage,
@@ -74,6 +75,8 @@ export interface ProjectsPublicContract {
     id: string;
     name: string;
     memberIds: string[];
+    /** Assigned, but join only once payment is cleared (Dispatch, Installation). */
+    pendingMemberIds: string[];
     stage: ProjectStage;
   }>;
   /**
@@ -106,6 +109,8 @@ export interface ProjectsPublicContract {
     siteAddress: string | null;
     /** One team lead per department. */
     leadIds: string[];
+    /** Assigned, but join only once payment is cleared (Dispatch, Installation). */
+    pendingMemberIds: string[];
     /** The order value (₹), what the customer owes in total. */
     value: number | null;
   } | null>;
@@ -113,6 +118,8 @@ export interface ProjectsPublicContract {
   setValue(projectId: string, value: number): Promise<void>;
   /** Operations cleared the payment: Dispatch / Installation people waiting on it join now. */
   markPaymentCleared(projectId: string): Promise<void>;
+  /** The "Design approved" to-do was marked (or unmarked) "Not needed". Never undoes an approval. */
+  setDesignNotNeeded(projectId: string, notNeeded: boolean): Promise<void>;
   /** Operations moves the project's stage (never touches a CLOSED project). */
   setStageFromOps(projectId: string, stage: 'PRODUCTION' | 'SITE'): Promise<void>;
   /** Operations sets the project's status: its current production step and whether it is late. */
@@ -131,8 +138,12 @@ export interface ProjectsPublicContract {
       type: ProjectActivityType;
       actorId: string | null;
       data: Record<string, unknown>;
+      /** Kept out of the project chat; still in the to-do's own history. */
+      hidden?: boolean;
     },
   ): Promise<void>;
+  /** One to-do's history lines, oldest first, hidden ones included. No access check. */
+  todoActivity(projectId: string, todoId: string): Promise<ProjectActivityDto[]>;
   /** Of these projects, the ones `actor` may use as staff (Admin: all; otherwise a member), with names. */
   filterAccessible(
     actor: { id: string; role: RoleName },

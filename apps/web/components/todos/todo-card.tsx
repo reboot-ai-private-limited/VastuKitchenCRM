@@ -1,7 +1,7 @@
 'use client';
 
 import type { RoleName, TodoDto } from '@vastu/contracts';
-import { Check, IndianRupee, Lock, MessageCircle, Paperclip } from 'lucide-react';
+import { IndianRupee, Lock, MessageCircle, Paperclip } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { formatDate, formatINR } from '@/lib/format';
 import { ROLE_LABEL } from '@/lib/hr';
@@ -12,14 +12,12 @@ import { AssigneeStack, DueBadge, SystemLine } from './todo-bits';
 export function TodoCard({
   todo: t,
   onOpen,
-  onToggle,
 }: {
   todo: TodoDto;
   onOpen: () => void;
-  onToggle: (done: boolean) => void;
 }) {
   const s = t.system;
-  // File and payment to-dos finish by themselves: their button opens the place to do that.
+  // Nothing is ticked off from the card: marking done happens inside the to-do.
   const action =
     t.completed || s?.locked
       ? null
@@ -27,7 +25,7 @@ export function TodoCard({
         ? { label: 'Record payment', icon: IndianRupee, run: onOpen }
         : s?.needsFile && t.files.length === 0
           ? { label: 'Upload file', icon: Paperclip, run: onOpen }
-          : { label: 'Mark done', icon: Check, run: () => onToggle(true) };
+          : null;
 
   return (
     <li
@@ -72,16 +70,6 @@ export function TodoCard({
         {action && (
           <Button size="sm" variant="outline" className="ml-auto" onClick={action.run}>
             <action.icon /> {action.label}
-          </Button>
-        )}
-        {t.completed && (
-          <Button
-            size="sm"
-            variant="ghost"
-            className="text-muted-foreground ml-auto"
-            onClick={() => onToggle(false)}
-          >
-            Reopen
           </Button>
         )}
       </div>

@@ -76,11 +76,12 @@ export class RecordProposalSeenUseCase {
     if (!result?.first) return;
 
     const { proposal } = result;
-    await this.leads.recordSeen(proposal.leadId, proposal.number);
+    await this.leads.recordSeen(proposal.leadId, proposal.number, proposal.kind);
     this.events.proposalSeen({
       proposalId: proposal.id,
       leadId: proposal.leadId,
       number: proposal.number,
+      kind: proposal.kind,
       sentById: proposal.sentById,
       customerName: proposal.customer.name,
     });

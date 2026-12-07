@@ -23,6 +23,7 @@ import { cn } from '@/lib/utils';
 /** Departments in the order a kitchen job goes through them. */
 export const TEAM_ORDER: readonly StaffRole[] = [
   'SALES',
+  'MEASUREMENT',
   'DESIGNER',
   'TECHNICIAN',
   'ESTIMATION',

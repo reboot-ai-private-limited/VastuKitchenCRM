@@ -6,6 +6,7 @@ import { useState } from 'react';
 import { toast } from 'sonner';
 import { EmptyState } from '@/components/common/empty-state';
 import { ErrorState } from '@/components/common/error-state';
+import { ValueHistory } from '@/components/operations/value-history';
 import { Requirements } from '@/components/operations/requirements';
 import { RequirementDialog } from '@/components/operations/ops-dialogs';
 import { Button } from '@/components/ui/button';
@@ -21,7 +22,6 @@ import {
   useCreateTodo,
   useProjectTodos,
   useTodoLists,
-  useToggleTodo,
 } from '@/lib/api/todos';
 import { useAuth } from '@/lib/auth';
 import { cn } from '@/lib/utils';
@@ -61,7 +61,7 @@ export function TodosTab({
 }) {
   const { user } = useAuth();
   const [tab, setTab] = useState<Tab>('all');
-  const [mine, setMine] = useState(false);
+  const [mine, setMine] = useState(true);
   const [showDone, setShowDone] = useState(true);
   const [title, setTitle] = useState('');
   const [extra, setExtra] = useState(false);
@@ -71,18 +71,20 @@ export function TodosTab({
   const setOpen = onTodoChange ?? setLocalOpen;
 
   const lists = useTodoLists(projectId);
-  const todos = useProjectTodos(projectId, mine);
+  const todos = useProjectTodos(projectId, false);
   const job = useOpsJob(projectId);
   const createList = useCreateList(projectId);
   const create = useCreateTodo();
-  const toggle = useToggleTodo();
   const addMaster = useAddMasterTodos(projectId);
   const adopt = useAdoptProduction(projectId);
   const adding = createList.isPending || create.isPending;
 
-  const all = todos.data ?? [];
-  const planned = all.some((t) => t.system);
-  const production = all.filter((t) => t.system);
+  const everything = todos.data ?? [];
+  const all = mine
+    ? everything.filter((t) => t.assignees.some((a) => a.id === user?.id))
+    : everything;
+  const planned = everything.some((t) => t.system);
+  const production = everything.filter((t) => t.system);
   // Extra requirements have their own section.
   const extras = all.filter((t) => t.siteRequirement);
   const shown = all.filter((t) => !t.siteRequirement && inTab(t, tab));
@@ -91,7 +93,7 @@ export function TodosTab({
     { label: 'Waiting', items: shown.filter((t) => !t.completed && t.system?.locked) },
     { label: 'Done', items: shown.filter((t) => t.completed) },
   ].filter((g) => g.items.length > 0);
-  const current = all.find((t) => t.id === open);
+  const current = everything.find((t) => t.id === open);
   // Run by hand in Production: it has to be moved, not given a second set of to-dos.
   const byHand = job.data?.fromTodos === false;
   const isAdmin = user?.role === 'ADMIN';
@@ -110,13 +112,6 @@ export function TodosTab({
       fail(er, 'Couldn’t add the to-do.');
     }
   }
-
-  const complete = (t: TodoDto, done: boolean) =>
-    user &&
-    toggle.mutate(
-      { todo: t, done, by: { id: user.id, name: user.name } },
-      { onError: (e) => fail(e, 'Couldn’t update the to-do. It was put back.') },
-    );
 
   return (
     <div className="mx-auto w-full max-w-5xl space-y-4">
@@ -151,7 +146,7 @@ export function TodosTab({
         >
           Assigned to me
         </Button>
-        {isAdmin && !closed && !planned && !mine && todos.isSuccess && !job.isPending && (
+        {isAdmin && !closed && !planned && todos.isSuccess && !job.isPending && (
           <Button
             variant="outline"
             size="sm"
@@ -207,6 +202,13 @@ export function TodosTab({
             icon={ListChecks}
             title={mine ? 'Nothing assigned to you' : 'No to-dos here yet'}
           />
+          {mine && (
+            <div className="flex justify-center pb-4">
+              <Button variant="outline" size="sm" onClick={() => setMine(false)}>
+                Show all to-dos
+              </Button>
+            </div>
+          )}
         </div>
       ) : (
         groups.map((g) => {
@@ -229,7 +231,6 @@ export function TodosTab({
                       key={t.id}
                       todo={t}
                       onOpen={() => setOpen(t.id)}
-                      onToggle={(done) => complete(t, done)}
                     />
                   ))}
                 </ul>
@@ -253,12 +254,13 @@ export function TodosTab({
                 key={t.id}
                 todo={t}
                 onOpen={() => setOpen(t.id)}
-                onToggle={(done) => complete(t, done)}
               />
             ))}
           </ul>
         </section>
       )}
+
+      {tab !== 'production' && <ValueHistory projectId={projectId} />}
 
       {extra && (
         <ExtraDialog

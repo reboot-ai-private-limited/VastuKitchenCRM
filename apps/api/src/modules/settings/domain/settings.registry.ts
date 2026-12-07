@@ -113,6 +113,22 @@ export const SETTINGS: SettingRegistry = {
     type: 'longText',
     default: DEFAULT_PROPOSAL_TERMS,
   },
+  'proposals.alertAdminsSeen': {
+    group: 'Proposals',
+    label: 'Tell Admins when a customer opens a brochure or proposal',
+    description:
+      'The sender and the lead owner are always told. On: every Admin is told too (once per brochure or proposal).',
+    type: 'boolean',
+    default: false,
+  },
+  'proposals.alertAdminsSent': {
+    group: 'Proposals',
+    label: 'Tell Admins when a brochure or proposal is sent',
+    description:
+      'The lead owner is told when someone else sends one. On: every Admin is told too (not the one who sent it).',
+    type: 'boolean',
+    default: false,
+  },
   'company.name': {
     group: 'Company',
     label: 'Company name',

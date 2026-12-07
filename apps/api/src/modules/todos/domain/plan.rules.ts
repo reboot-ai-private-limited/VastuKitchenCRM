@@ -2,6 +2,18 @@ import type { Todo } from './todo.entity.js';
 
 /** The pure rules of locked to-dos. No I/O. */
 
+/** The master step that finishes when the design is approved. */
+export const DESIGN_KEY = 'DESIGN_APPROVED';
+
+/**
+ * "Start anyway" and "Not needed": the Admin, or the team lead of the department the to-do belongs
+ * to (a Factory lead for a Factory step).
+ */
+export const mayOverride = (
+  who: { isAdmin: boolean; role?: string | undefined; isLead?: boolean | undefined },
+  team: string,
+): boolean => who.isAdmin || (who.isLead === true && who.role === team);
+
 export const isLocked = (t: Todo): boolean =>
   t.system !== null && t.completedAt === null && t.system.openedAt === null;
 

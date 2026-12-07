@@ -89,8 +89,10 @@ export const todoSystemSchema = z.object({
   checkAgain: z.boolean(),
   /** A to-do it waits for is now due on or after this one. */
   dateAtRisk: z.boolean(),
-  /** The viewer may use "Start anyway" / "Not needed". */
+  /** The viewer may use "Start anyway" / "Not needed" (the Admin, or the team lead of its team). */
   canOverride: z.boolean(),
+  /** The "Design approved" step: ticking it approves the project's design and opens production. */
+  approvesDesign: z.boolean().optional(),
 });
 
 export const todoOverrideBodySchema = z.object({ reason: z.string().trim().min(3).max(500) });
@@ -157,6 +159,8 @@ export const updateTodoBodySchema = z
     files: z.array(todoFileInputSchema).max(30),
     /** Required to move the due date of a to-do from the master list. */
     dueReason: z.string().trim().min(3).max(500),
+    /** With new `files` on a "needs a file" to-do: mark it done once they are saved. */
+    markDone: z.boolean(),
   })
   .partial()
   .refine((v) => Object.keys(v).length > 0, 'Nothing to update');

@@ -86,3 +86,18 @@ describe('customers', () => {
     await expect(invite.execute(staff.id)).rejects.toMatchObject({ statusCode: 404 });
   });
 });
+
+describe('family invites', () => {
+  it('gives each number its own link, and replaces only that number\u2019s', async () => {
+    const { create, invite, redeem, users } = setup();
+    const c = await create.execute({ name: 'Mrs Rao', phone: '9876500001' });
+    const mine = await invite.execute(c.id);
+    const family = await invite.execute(c.id, '9876500002');
+    expect(users.rows.find((u) => u.id === c.id)?.additionalPhones).toEqual(['9876500002']);
+    const newer = await invite.execute(c.id, '9876500002');
+
+    await expect(redeem.execute(family.token, 'web')).rejects.toMatchObject({ statusCode: 401 });
+    await expect(redeem.execute(mine.token, 'web')).resolves.toBeDefined();
+    await expect(redeem.execute(newer.token, 'web')).resolves.toBeDefined();
+  });
+});

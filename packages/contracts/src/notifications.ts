@@ -3,6 +3,7 @@ import { paginatedSchema } from './pagination.js';
 
 export const NOTIFICATION_TYPES = [
   'PROPOSAL_SEEN',
+  'PROPOSAL_SENT',
   'PROPOSAL_UNSEEN',
   'PROPOSAL_NO_ACTION',
   'LEAD_STAGNANT',

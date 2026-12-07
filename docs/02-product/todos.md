@@ -6,19 +6,21 @@ Basecamp-style to-dos inside each project, for the **team** (never the customer)
 - **Lists** group to-dos ("Procurement", "Site work") and show **"3/8 completed"**. A list can be renamed or archived (hidden, nothing deleted).
 - A **to-do** has: title, notes, photos, one or more **assignees**, a **"when done, notify"** list, a **due date** (a plain calendar date, `YYYY-MM-DD`), and a **comment thread**. It can be completed, reopened, moved to another list of the same project, or deleted (by its creator or an Admin).
 - **Who can use them:** the Admin and the project's members. The customer, and anyone not on the project, are told "not found".
-- **Assignees and the notify list** must be active members of the project (or an Admin), so nobody gets an alert about something they cannot open.
+- **Assignees and the notify list** must be active members of the project (or an Admin), so nobody gets an alert about something they cannot open. People added to Dispatch or Installation before payment is cleared ("joins after payment" in the picker) may be chosen too: their alerts are held, and when payment clears and they join, each gets **one** alert about the open to-dos already theirs. Overdue reminders skip them until then.
 
 ## Locked to-dos (the master list)
 Settings → **Projects** → **Production to-do** holds the to-dos every project is given. Each project gets its own copy, so editing the master never changes a project that already has them. "Add these to every new project" is **off by default**; an Admin can also add them to one project from its To-dos tab.
 
 - Per to-do: team, **waits for** (any number of others), due **N days after it opens** or **after the project starts**, assign to **nobody / department team / one person**, and the switches **needs a file**, **high impact**, **money**.
-- They cannot be renamed, moved or deleted. A waiting one cannot be completed. An Admin may **Start anyway** or mark it **Not needed**, with a reason.
+- They cannot be renamed, moved or deleted. A waiting one cannot be completed. The Admin, or the **team lead of the to-do's department** (e.g. the Factory lead for a Factory step), may **Start anyway** or mark it **Not needed**, with a reason, and bring a "Not needed" one back.
 - Moving a due date needs a reason. Later dates never move by themselves; they show **Date at risk** and their people are told.
 - Reopening one locks later untouched to-dos again; ones with work on them are marked **Check again**.
 - **Money** to-dos are visible only to roles that may see payments, and write nothing in the project chat.
 
-**Connected to Production.** Once the design is approved (which ticks "Design approved" itself), a Production record is opened that **mirrors the to-dos**, so project status, the board and Dispatch release work as before:
-- **How it gets done:** someone ticks it; or **uploading a file** finishes it; or a **payment** to-do finishes once its share of the order value is received (reopening if a receipt is removed). Accounts may "Clear with balance due" with a reason. Payments are recorded inside the to-do.
+**Design approved.** Ticking the "Design approved" to-do **is** the approval (after a confirm: "This approves the design and opens production"): the Admin, the Design team lead, the lead designer or any designer on the project's Design team may do it; anyone else is told who can. Approving the design any other way (the Design stage menu, the customer approving a design post) still ticks it by itself.
+
+**Connected to Production.** Once the design is approved, a Production record is opened that **mirrors the to-dos**, so project status, the board and Dispatch release work as before:
+- **How it gets done:** someone ticks it; or, on a "needs a file" to-do, uploading with **Mark done after upload** (on by default) finishes it — switch it off to add more files and tick it later; it can never be ticked with no file; or a **payment** to-do finishes once its share of the order value is received (reopening if a receipt is removed). Accounts may "Clear with balance due" with a reason. Payments are recorded inside the to-do.
 - **Extra requirement:** its own section and dialog (what, which team, optional charge). Photos, files and voice notes attach to it. A charge (Accounts/Admin only, after design approval) is added to the order value, so **Due** includes it. Handover waits for all of them.
 - "Handover" also needs the Final Delivery post, closes the project, and cannot be skipped.
 
@@ -26,12 +28,26 @@ Settings → **Projects** → **Production to-do** holds the to-dos every projec
 
 The project's To-dos tab shows cards under **All / Production / Other**. There is **no Production tab**. A project still run by hand in Production gets **Move to to-dos** (Admin), or `src/scripts/move-to-todos.ts` moves them all, keeping finished steps, dates and files. "Start production" is refused everywhere. Not built yet: mobile screens ([what the app has to change](../mobile/features/todos-and-production.md)), and completion by scanning a code.
 
+## Ticking, closing and defaults
+- A to-do is marked done only from inside it (green **Mark done**); lists and cards have no tick boxes.
+- Project To-dos tabs open on **Assigned to me**.
+- A **closed project is read-only**: no edits, ticks or comments until it is reopened.
+- "Design approved" marked **Not needed** sets the design to *Not needed*, so production, payments and extra charges still open.
+- Customers are never offered "Approve design" on chat posts.
+
+## Project value
+The value is a history of amounts (date, note, who), shown with **Total** (value + extras), **Received** and **Due**. Admin and Accounts add entries; a reduction needs a note. Anything set before the history appears as **Starting value**.
+
+## Customer invites
+One one-time link per phone number. A family member's number is saved as an extra login number; a new link replaces only that number's earlier one.
+
 ## Notifications
 Only the people involved are told, never the person who did it — and, unlike the project feed, **not every Admin** (to keep the owner's phone quiet).
 
 | Event | Told |
 |---|---|
-| Assigned (at creation or later) | the **newly** added assignees |
+| Assigned (at creation or later) | the **newly** added assignees (held for people waiting on payment clearance) |
+| Joined after payment clearance | each joiner, once: their open to-dos on the project |
 | Due date changed or removed | the assignees |
 | **Completed** | the creator **and** everyone on "when done, notify" |
 | Comment | assignees, the creator and earlier commenters |
@@ -45,8 +61,10 @@ Completing is **idempotent and atomic**: five simultaneous taps complete it once
 ## My assignments
 `GET /api/todos/mine` lists everything assigned to me across projects, **most urgent first**, each with its project and list and a `bucket`: **OVERDUE**, **TODAY**, **UPCOMING** or **NO_DATE** (completed items are NO_DATE). A person removed from a project stops seeing its to-dos.
 
-## Project timeline
-Every to-do action — created, assigned, due date changed, completed, reopened — writes a **compact activity line** on the project's timeline (the "change log"). `GET /api/projects/:id/timeline` returns **posts and activity in one stream**, newest first, with a time cursor. The customer's timeline is posts only (their Client tab); activity is team-only.
+## Project timeline and the to-do's own history
+Every to-do action — created, assigned / unassigned, due date set or moved (with the reason), **files or photos added** (`TODO_FILES_ADDED`, with previews), done, reopened, ready to start, started early, not needed, **cleared with money due** (`TODO_CLEARED`) — writes a **compact activity line**. `GET /api/projects/:id/timeline` returns **posts and activity in one stream** (the project chat), newest first, with a time cursor. The customer's timeline is posts only (their Client tab); activity is team-only.
+
+Inside a to-do, **comments and its history lines share one chat-style stream**, oldest first, with "Today" / "Yesterday" / "5 Dec" markers (`GET /api/todos/:id/history` + the comments). **Payment** to-dos' lines are stored as *hidden*: never in the project chat, but in the to-do's own history for the people who may open it. Files lines store only file ids; links are made fresh each time they are read.
 
 ## Out of scope (for now)
 Subscribe-to-a-list, groups within a list, hill chart, drag-and-drop ordering, recurring to-dos, assigning to people outside the project.

@@ -1,4 +1,6 @@
 import type {
+  AddValueEntryBodyDto,
+  ProjectValueDto,
   ListOpsQueryDto,
   OpsCardDto,
   OpsProjectDto,
@@ -37,3 +39,9 @@ export const removeOpsPayment = (projectId: string, paymentId: string) =>
 
 export const setOpsOrderValue = (projectId: string, orderValue: number) =>
   request<OpsProjectDto>('PATCH', `${base(projectId)}/order-value`, { orderValue });
+
+export const getProjectValue = (projectId: string, signal?: AbortSignal) =>
+  request<ProjectValueDto>('GET', `${base(projectId)}/value`, undefined, { signal });
+
+export const addProjectValue = (projectId: string, body: AddValueEntryBodyDto) =>
+  request<ProjectValueDto>('POST', `${base(projectId)}/value`, body);

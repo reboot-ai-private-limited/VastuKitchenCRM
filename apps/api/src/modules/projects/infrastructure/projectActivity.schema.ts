@@ -7,6 +7,7 @@ export interface ProjectActivityDoc {
   actorId: Types.ObjectId | null;
   at: Date;
   data: Record<string, unknown>;
+  hidden: boolean;
 }
 
 const schema = new Schema<ProjectActivityDoc>(
@@ -16,10 +17,12 @@ const schema = new Schema<ProjectActivityDoc>(
     actorId: { type: Schema.Types.ObjectId, default: null },
     at: { type: Date, required: true },
     data: { type: Schema.Types.Mixed, default: {} },
+    hidden: { type: Boolean, default: false },
   },
   { timestamps: false },
 );
 schema.index({ projectId: 1, at: -1 });
+schema.index({ 'data.todoId': 1, at: -1 }, { sparse: true });
 
 export const ProjectActivityModel: Model<ProjectActivityDoc> =
   (mongoose.models['ProjectActivity'] as Model<ProjectActivityDoc>) ??

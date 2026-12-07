@@ -2,6 +2,7 @@ import type {
   CreateTodoBodyDto,
   CreateTodoCommentBodyDto,
   MyTodoDto,
+  ProjectActivityDto,
   TodoCommentDto,
   TodoDto,
   TodoListDto,
@@ -62,6 +63,12 @@ export const signTodoFile = (projectId: string) =>
 
 export const listTodoComments =(todoId: string, signal?: AbortSignal) =>
   request<TodoCommentDto[]>('GET', `/todos/${encodeURIComponent(todoId)}/comments`, undefined, { signal });
+
+/** The to-do's own history (assigned, dates, files, done…), oldest first. */
+export const listTodoHistory = (todoId: string, signal?: AbortSignal) =>
+  request<ProjectActivityDto[]>('GET', `/todos/${encodeURIComponent(todoId)}/history`, undefined, {
+    signal,
+  });
 
 export const addTodoComment = (todoId: string, body: CreateTodoCommentBodyDto) =>
   request<TodoCommentDto>('POST', `/todos/${encodeURIComponent(todoId)}/comments`, body);

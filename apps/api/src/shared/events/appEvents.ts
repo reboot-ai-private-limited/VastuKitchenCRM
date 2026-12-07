@@ -24,8 +24,20 @@ export interface ProposalSeenEvent {
   proposalId: string;
   leadId: string;
   number: string;
+  /** BROCHURE or FILES (the priced proposal): decides the alert's wording. */
+  kind: 'BROCHURE' | 'FILES';
   /** The sales person who sent it, i.e. who should be told. */
   sentById: string | null;
+  customerName: string;
+}
+
+/** A draft was sent for the first time (a resend changes nothing and announces nothing). */
+export interface ProposalSentEvent {
+  proposalId: string;
+  leadId: string;
+  number: string;
+  kind: 'BROCHURE' | 'FILES';
+  sentById: string;
   customerName: string;
 }
 
@@ -143,6 +155,7 @@ export interface AppEventMap {
   'lead.estimatorsAssigned': LeadEstimatorsAssignedEvent;
   'lead.teamAdded': LeadTeamAddedEvent;
   'proposal.seen': ProposalSeenEvent;
+  'proposal.sent': ProposalSentEvent;
   'rag.documentChanged': RagDocumentChangedEvent;
   'rag.documentDeleted': RagDocumentDeletedEvent;
   'whatsapp.inboundTextReceived': WhatsappInboundTextReceivedEvent;

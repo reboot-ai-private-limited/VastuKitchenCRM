@@ -3,6 +3,7 @@ import {
   addCustomerPhoneBodySchema,
   createCustomerBodySchema,
   customerInviteSchema,
+  createCustomerInviteBodySchema,
   removeCustomerPhoneParamsSchema,
   userIdParamsSchema,
   userSchema,
@@ -36,7 +37,7 @@ openApiRegistry.registerPath({
   tags: TAG,
   summary: 'Create a one-time sign-in link for a customer (Admin, Sales)',
   description:
-    'Valid for the configured number of days; replaces any earlier link. Send it with the wa.me button.',
+    'Valid for the configured number of days; replaces the earlier link for the same number. Send it with the wa.me button.',
   security,
   request: { params: userIdParamsSchema },
   responses: {
@@ -87,7 +88,7 @@ export function buildCustomersRouter(
     '/:id/invite',
     requireRole('ADMIN', 'SALES'),
     requireSection('customers', 'EDIT'),
-    validate({ params: userIdParamsSchema }),
+    validate({ params: userIdParamsSchema, body: createCustomerInviteBodySchema }),
     guardCustomer,
     c.invite,
   );

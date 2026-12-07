@@ -1,4 +1,5 @@
 import type { Router } from 'express';
+import type { TimelineItemDto } from '@vastu/contracts';
 import type { IdentityPublicContract } from '@/modules/identity/identity.public.js';
 import type { LeadsPublicContract } from '@/modules/leads/leads.public.js';
 import type { NotificationsPublicContract } from '@/modules/notifications/notifications.public.js';
@@ -53,7 +54,7 @@ import { MongoProjectInsights } from './infrastructure/mongoInsights.adapter.js'
 import { MongoPostRepository } from './infrastructure/mongoPost.adapter.js';
 import { MongoProjectRepository } from './infrastructure/mongoProject.adapter.js';
 import * as c from './interface/projects.controller.js';
-import { toPostDto, toProjectDto } from './interface/projects.mapper.js';
+import { toPostDto, toProjectDto, toTimelineItemDto } from './interface/projects.mapper.js';
 import { buildProjectsRouter } from './interface/projects.route.js';
 import type { ProjectsPublicContract } from './projects.public.js';
 
@@ -183,7 +184,13 @@ export function buildProjectsContainer(deps: ProjectsDeps): ProjectsContainer {
   const projectViews = new ProjectViewBuilder(directory);
   const feedViews = new FeedViewBuilder(directory, comments, deps.storage);
 
-  const contractUseCases = new ProjectContractUseCases(access, projects, activities);
+  const contractUseCases = new ProjectContractUseCases(
+    access,
+    projects,
+    activities,
+    directory,
+    deps.storage,
+  );
   const createProject = new CreateProjectUseCase(
     projects,
     leads,
@@ -240,8 +247,19 @@ export function buildProjectsContainer(deps: ProjectsDeps): ProjectsContainer {
       getProjectBasics: (projectId) => contractUseCases.basics(projectId),
       getProjectNames: (ids) => contractUseCases.names(ids),
       recordActivity: (projectId, activity) => contractUseCases.recordActivity(projectId, activity),
+      todoActivity: async (projectId, todoId) =>
+        (await contractUseCases.todoActivity(projectId, todoId)).map(
+          (e) => (toTimelineItemDto(e) as Extract<TimelineItemDto, { kind: 'ACTIVITY' }>).activity,
+        ),
       filterAccessible: (actor, ids) => contractUseCases.filterAccessible(actor, ids),
       setStageFromOps: (projectId, stage) => contractUseCases.setStageFromOps(projectId, stage),
+      setDesignNotNeeded: async (projectId, notNeeded) => {
+        const project = await projects.findById(projectId);
+        if (!project || project.stage === 'CLOSED' || project.designStage === 'APPROVED') return;
+        await projects.update(projectId, {
+          designStage: notNeeded ? 'NOT_NEEDED' : 'NOT_STARTED',
+        });
+      },
       markPaymentCleared: (projectId) => contractUseCases.markPaymentCleared(projectId),
       setStep: (projectId, step, late) => contractUseCases.setStep(projectId, step, late),
       setValue: (projectId, value) => contractUseCases.setValue(projectId, value),
@@ -269,8 +287,11 @@ export function buildProjectsContainer(deps: ProjectsDeps): ProjectsContainer {
         };
       },
       createProject: (actor, body, opts) =>
-        withOperationIdempotency('projects.createProject', actor.id, opts?.idempotencyKey, async () =>
-          toProjectDto(await createProject.execute(actor, body), actor),
+        withOperationIdempotency(
+          'projects.createProject',
+          actor.id,
+          opts?.idempotencyKey,
+          async () => toProjectDto(await createProject.execute(actor, body), actor),
         ),
       getProject: async (actor, projectId) =>
         toProjectDto(await getProject.execute(actor, projectId), actor),
@@ -304,13 +325,13 @@ export function buildProjectsContainer(deps: ProjectsDeps): ProjectsContainer {
         journey: c.makeJourney(new GetJourneyUseCase(access, leads)),
         signUpload: c.makeSignUpload(new SignUploadUseCase(access, deps.storage)),
         timeline: c.makeTimeline(
-          new GetTimelineUseCase(access, posts, activities, directory, feedViews),
+          new GetTimelineUseCase(access, posts, activities, directory, feedViews, deps.storage),
         ),
         listPosts: c.makeListPosts(listPosts),
         createPost: c.makeCreatePost(createPost),
         deletePost: c.makeDeletePost(new DeletePostUseCase(access, posts)),
         approvePost: c.makeApprovePost(
-          new ApprovePostUseCase(access, posts, alerts, directory, feedViews),
+          new ApprovePostUseCase(access, posts),
         ),
         listComments: c.makeListComments(
           new ListCommentsUseCase(access, posts, comments, feedViews),

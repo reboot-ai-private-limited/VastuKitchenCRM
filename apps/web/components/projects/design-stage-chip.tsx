@@ -7,6 +7,7 @@ const TONE = {
   IN_DESIGN: 'violet',
   SHARED: 'warning',
   APPROVED: 'success',
+  NOT_NEEDED: 'neutral',
 } as const;
 
 export const DesignStageChip = ({ value }: { value: DesignStage }) => (

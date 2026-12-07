@@ -83,13 +83,13 @@ export class RecordProposalSeenUseCase {
     private readonly now: () => Date = () => new Date(),
   ) {}
 
-  async execute(leadId: string, info: { number: string }): Promise<void> {
+  async execute(leadId: string, info: { number: string; kind?: 'BROCHURE' | 'FILES' }): Promise<void> {
     await this.activities.add({
       leadId,
       type: 'PROPOSAL_SEEN',
       byUserId: null,
       at: this.now(),
-      data: { number: info.number },
+      data: { number: info.number, kind: info.kind ?? 'FILES' },
     });
   }
 }

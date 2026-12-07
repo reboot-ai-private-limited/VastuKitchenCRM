@@ -1,4 +1,4 @@
-import type { PunchPushDto } from '@vastu/contracts';
+import type { PunchPushDto, WriteBackDto } from '@vastu/contracts';
 import { addDays } from '@/shared/time/businessDate.js';
 import type {
   AttendanceRepositoryPort,
@@ -48,20 +48,34 @@ export class PunchPushUseCases {
       const theirs = (await this.provider.listPunches(date, date))
         .filter((p) => p.providerStaffId === providerStaffId)
         .sort((a, b) => a.at.getTime() - b.at.getTime());
+      // The service reads a day as its first in and last out, so those are what must agree.
+      const warnings: string[] = [];
       const send = async (type: 'IN' | 'OUT', at: Date) => {
         const same = theirs.filter((p) => p.kind === type);
-        if (same.some((p) => Math.abs(p.at.getTime() - at.getTime()) < SAME_MS)) return;
         const current = type === 'IN' ? same[0] : same.at(-1);
+        if (current && Math.abs(current.at.getTime() - at.getTime()) < SAME_MS) return;
         if (current?.time) await this.provider.movePunch({ providerStaffId, date, type, time: current.time, at });
         else await this.provider.addPunch({ providerStaffId, date, type, at });
+        const outside = same.some(
+          (p) => p !== current && (type === 'IN' ? at.getTime() - p.at.getTime() : p.at.getTime() - at.getTime()) >= SAME_MS,
+        );
+        if (outside)
+          warnings.push(`SalaryBox also has ${type === 'IN' ? 'an earlier in' : 'a later out'}-punch; check the day there.`);
       };
       await send('IN', record.inAt);
       if (record.outAt) await send('OUT', record.outAt);
-      const leftOver = !record.outAt && theirs.some((p) => p.kind === 'OUT');
-      await save('SENT', leftOver ? 'SalaryBox still has an out-punch; it cannot be removed from here.' : null);
+      else if (theirs.some((p) => p.kind === 'OUT'))
+        warnings.push('SalaryBox still has an out-punch; it cannot be removed from here.');
+      await save('SENT', warnings.join(' ') || null);
     } catch (cause) {
       await save('FAILED', cause instanceof Error ? cause.message : 'Something went wrong.');
     }
+  }
+
+  /** What will happen to a correction for this person, to say so before it is made. */
+  async preview(userId: string): Promise<WriteBackDto> {
+    const linked = this.provider.configured() && !!(await this.people.find(userId))?.providerStaffId;
+    return { linked, sending: await this.enabled() };
   }
 
   async recent(): Promise<PunchPushDto[]> {

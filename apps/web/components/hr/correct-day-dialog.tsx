@@ -16,6 +16,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { ApiError } from '@/lib/api/client';
 import { useRemoveDay, useSetDay } from '@/lib/api/hr';
+import { useWriteBack } from '@/lib/api/hr-biometric';
 import { formatDay } from '@/lib/format';
 import { clockToInstant, correctionProblem, instantToClock } from '@/lib/hr';
 
@@ -41,6 +42,7 @@ export function CorrectDayDialog({
   onClose: () => void;
 }) {
   const set = useSetDay(userId);
+  const writeBack = useWriteBack(userId);
   const hasRecord = !!day?.inAt;
   const [inAt, setInAt] = useState(day?.inAt ? instantToClock(day.inAt) : '');
   const [outAt, setOutAt] = useState(day?.outAt ? instantToClock(day.outAt) : '');
@@ -110,6 +112,13 @@ export function CorrectDayDialog({
               Shown on the day as “corrected”. There is no change history, so say why.
             </p>
           </div>
+          {writeBack.data?.linked && (
+            <p className="bg-muted rounded-md p-2 text-xs" role="status">
+              {writeBack.data.sending
+                ? 'These times will also be sent to SalaryBox. A punch sent there cannot be removed.'
+                : 'Sending to SalaryBox is off, so this changes our records only.'}
+            </p>
+          )}
           {error && (
             <p role="alert" className="text-danger text-sm">
               {error}
@@ -141,6 +150,7 @@ export function RemoveDayDialog({
   onClose: () => void;
 }) {
   const remove = useRemoveDay(userId);
+  const writeBack = useWriteBack(userId);
   const [error, setError] = useState<string | null>(null);
   return (
     <Dialog open onOpenChange={(o) => !o && !remove.isPending && onClose()}>
@@ -151,6 +161,11 @@ export function RemoveDayDialog({
             {name}’s attendance for {formatDay(date)} is removed, and the day counts as absent
             (unless it is a weekly off). Salary that has not been finalized will follow.
           </DialogDescription>
+          {writeBack.data?.linked && (
+            <p className="text-muted-foreground text-xs">
+              SalaryBox keeps its punches for this day. The day stays removed here.
+            </p>
+          )}
         </DialogHeader>
         {error && (
           <p role="alert" className="text-danger text-sm">

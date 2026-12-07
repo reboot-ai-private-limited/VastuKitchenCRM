@@ -87,6 +87,10 @@ export class MongoAttendanceRepository implements AttendanceRepositoryPort {
     return d ? toRecord(d) : null;
   }
 
+  async mirror(userId: string, date: string, inAt: Date, outAt: Date | null) {
+    await AttendanceModel.updateOne({ userId: oid(userId), date }, { $set: { inAt, outAt } });
+  }
+
   async setDay(i: Parameters<AttendanceRepositoryPort['setDay']>[0]) {
     const key = { userId: oid(i.userId), date: i.date };
     const d = await AttendanceModel.findOneAndUpdate(

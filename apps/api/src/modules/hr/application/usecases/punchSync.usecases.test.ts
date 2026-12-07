@@ -10,6 +10,7 @@ import type {
   ProviderPunch,
   PunchSyncLog,
   PunchSyncLogRepositoryPort,
+  RemovedDayRepositoryPort,
 } from '../../domain/ports.js';
 import { PunchSyncUseCases } from './punchSync.usecases.js';
 
@@ -17,7 +18,7 @@ const clock = { ...createBusinessClock('Asia/Kolkata'), now: () => new Date('202
 const audit: HrAuditPort = { async record() {}, async list() { return []; } };
 const at = (iso: string) => new Date(iso);
 
-function setup(punches: ProviderPunch[], lockedMonths: string[] = []) {
+function setup(punches: ProviderPunch[], lockedMonths: string[] = [], removed: RemovedDayRepositoryPort | null = null) {
   const people: EmployeeBiometricRepositoryPort = {
     async find() { return null; },
     async all(): Promise<EmployeeBiometric[]> {
@@ -32,7 +33,7 @@ function setup(punches: ProviderPunch[], lockedMonths: string[] = []) {
   };
   const provider = { name: 'SALARYBOX', configured: () => true, listPunches: async () => punches, listStaff: async () => [] } as unknown as BiometricProviderPort;
   const attendance = new FakeAttendance();
-  const uc = new PunchSyncUseCases(provider, people, attendance, { isLocked: async (m) => lockedMonths.includes(m) }, logs, audit, clock);
+  const uc = new PunchSyncUseCases(provider, people, attendance, { isLocked: async (m) => lockedMonths.includes(m) }, logs, audit, clock, removed);
   return { uc, attendance, logs };
 }
 
@@ -94,5 +95,36 @@ describe('importing one person after linking', () => {
     ]);
     expect(await t.uc.importFor('a', 'u1')).toBe(1);
     expect(t.logs.saved).toHaveLength(0);
+  });
+});
+
+describe('HR days and the import', () => {
+  const day = { userId: 'u1', date: '2026-12-03' };
+  const both: ProviderPunch[] = [
+    { providerStaffId: 'sb1', at: IN, kind: 'IN' },
+    { providerStaffId: 'sb1', at: OUT, kind: 'OUT' },
+  ];
+  const hrIn = at('2026-12-03T05:00:00Z');
+  const range = { from: '2026-12-01', to: '2026-12-04' };
+
+  it('fills the out of a day HR gave only the in, keeping the in', async () => {
+    const t = setup(both);
+    await t.attendance.setDay({ ...day, inAt: hrIn, outAt: null, method: 'BIOMETRIC_SIM', byId: 'hr', note: null, at: IN });
+    t.attendance.rows[0]!.correctedById = 'hr';
+    await t.uc.sync('a', range);
+    expect(t.attendance.rows[0]).toMatchObject({ inAt: hrIn, outAt: OUT });
+  });
+  it('an untouched imported day follows the service, earlier times too', async () => {
+    const t = setup(both);
+    await t.attendance.checkIn({ ...day, inAt: hrIn, outAt: null, method: 'BIOMETRIC', inLocation: null, outLocation: null });
+    await t.attendance.checkOut('u1', day.date, at('2026-12-03T13:00:00Z'), null);
+    await t.uc.sync('a', range);
+    expect(t.attendance.rows[0]).toMatchObject({ inAt: IN, outAt: OUT });
+  });
+  it('does not bring back a day HR removed', async () => {
+    const t = setup(both, [], { add: async () => {}, clear: async () => {}, has: async () => true });
+    const r = await t.uc.sync('a', range);
+    expect(r).toMatchObject({ imported: 0, skippedCorrected: 1 });
+    expect(t.attendance.rows).toHaveLength(0);
   });
 });

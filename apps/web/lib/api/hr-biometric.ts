@@ -13,6 +13,7 @@ import type {
   EnrolResultDto,
   PunchPushDto,
   PunchSyncDto,
+  WriteBackDto,
   SyncPunchesBodyDto,
   SaveWorkLocationBodyDto,
   SetEmployeeBiometricBodyDto,
@@ -168,3 +169,9 @@ export function useRetryPush() {
     onSuccess: (d) => qc.setQueryData(['hr', 'biometric', 'pushes'], d),
   });
 }
+
+export const useWriteBack = (userId: string) =>
+  useQuery({
+    queryKey: ['hr', 'biometric', 'write-back', userId],
+    queryFn: ({ signal }) => api<WriteBackDto>(`/hr/employees/${userId}/biometric/write-back`, { signal }),
+  });

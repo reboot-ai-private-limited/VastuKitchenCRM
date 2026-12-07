@@ -10,6 +10,7 @@ import type {
   ProviderPunch,
   PunchSyncLog,
   PunchSyncLogRepositoryPort,
+  RemovedDayRepositoryPort,
 } from '../../domain/ports.js';
 import type { BusinessClock } from '../services/clock.js';
 
@@ -29,6 +30,7 @@ export class PunchSyncUseCases {
     private readonly logs: PunchSyncLogRepositoryPort,
     private readonly audit: HrAuditPort,
     private readonly clock: BusinessClock,
+    private readonly removed: RemovedDayRepositoryPort | null = null,
   ) {}
 
   private toDto(l: PunchSyncLog): PunchSyncDto {
@@ -85,7 +87,10 @@ export class PunchSyncUseCases {
         continue;
       }
       const existing = await this.attendance.find(day.userId, day.date);
-      if (existing && (existing.correctedById || existing.method === 'MANUAL')) {
+      // HR's entry wins for what HR entered; a day HR removed stays removed.
+      const hrOwns = !!existing && (!!existing.correctedById || existing.method === 'MANUAL');
+      const awaitingOut = !!existing?.correctedById && !existing.outAt;
+      if ((hrOwns && !awaitingOut) || (!existing && (await this.removed?.has(day.userId, day.date)))) {
         skippedCorrected++;
         continue;
       }
@@ -96,10 +101,24 @@ export class PunchSyncUseCases {
       const lastOut = outs.length ? Math.max(...outs) : times.length > 1 ? times.at(-1)! : null;
       const outAt = lastOut !== null && lastOut > inAt.getTime() ? new Date(lastOut) : null;
 
-      if (!existing) {
-        await this.attendance.checkIn({ userId: day.userId, date: day.date, inAt, outAt: null, method: 'BIOMETRIC', inLocation: null, outLocation: null });
+      if (existing && awaitingOut) {
+        // HR gave the in-time only: take the out when it is punched, and nothing else.
+        const later = lastOut !== null && lastOut > existing.inAt.getTime() ? new Date(lastOut) : null;
+        if (!later) {
+          skippedCorrected++;
+          continue;
+        }
+        await this.attendance.checkOut(day.userId, day.date, later, null);
+      } else if (existing?.method === 'BIOMETRIC') {
+        // Nobody here touched it, so it follows the service, earlier times included.
+        if (existing.inAt.getTime() !== inAt.getTime() || existing.outAt?.getTime() !== outAt?.getTime())
+          await this.attendance.mirror(day.userId, day.date, inAt, outAt);
+      } else {
+        if (!existing) {
+          await this.attendance.checkIn({ userId: day.userId, date: day.date, inAt, outAt: null, method: 'BIOMETRIC', inLocation: null, outLocation: null });
+        }
+        if (outAt && (!existing?.outAt || outAt > existing.outAt)) await this.attendance.checkOut(day.userId, day.date, outAt, null);
       }
-      if (outAt && (!existing?.outAt || outAt > existing.outAt)) await this.attendance.checkOut(day.userId, day.date, outAt, null);
       imported++;
     }
 

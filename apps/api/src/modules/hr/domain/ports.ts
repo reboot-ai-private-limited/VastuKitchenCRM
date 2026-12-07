@@ -33,6 +33,8 @@ export interface AttendanceRepositoryPort {
   ): Promise<AttendanceRecord | null>;
   find(userId: string, date: string): Promise<AttendanceRecord | null>;
   /** Admin/HR sets a day: creates it, or changes it and marks it corrected. */
+  /** Sets an imported day to what the machines say now, without marking it as HR's. */
+  mirror(userId: string, date: string, inAt: Date, outAt: Date | null): Promise<void>;
   setDay(input: {
     userId: string;
     date: string;
@@ -785,6 +787,13 @@ export interface PunchPushRepositoryPort {
   /** One row per person and day. */
   save(p: PunchPush): Promise<void>;
   recent(limit: number): Promise<PunchPush[]>;
+}
+
+/** Days HR removed, so the punch import does not bring them back. */
+export interface RemovedDayRepositoryPort {
+  add(userId: string, date: string): Promise<void>;
+  clear(userId: string, date: string): Promise<void>;
+  has(userId: string, date: string): Promise<boolean>;
 }
 
 // ---- departments ----

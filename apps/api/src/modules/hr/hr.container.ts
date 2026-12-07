@@ -112,6 +112,7 @@ import {
   MongoEmployeeBiometricRepository,
   MongoPunchSyncLogRepository,
   MongoPunchPushRepository,
+  MongoRemovedDayRepository,
   MongoWorkLocationRepository,
 } from './infrastructure/biometric.schema.js';
 import { NoBiometricProvider, SalaryBoxProvider } from './infrastructure/salarybox.provider.js';
@@ -211,7 +212,8 @@ export function buildHrContainer(deps: HrDeps): HrContainer {
   const changed = (userId: string, date: string) => {
     void punchPush.push(userId, date).catch((cause: unknown) => logger.error({ err: String(cause) }, 'could not record a punch push'));
   };
-  const setDay = new SetDayUseCase(staff, attendance, settings, clock, lock, changed);
+  const removedDays = new MongoRemovedDayRepository();
+  const setDay = new SetDayUseCase(staff, attendance, settings, clock, lock, changed, removedDays);
   const dayLedger = new DayLedgerUseCases(staff, attendance, settings, policyReader, clock, leave);
   const payroll = new PayrollUseCases(
     payrollRepo,
@@ -248,7 +250,7 @@ export function buildHrContainer(deps: HrDeps): HrContainer {
   const provider = env.SALARYBOX_API_KEY
     ? new SalaryBoxProvider(env.SALARYBOX_API_KEY, env.SALARYBOX_BASE_URL)
     : new NoBiometricProvider();
-  const punchSync = new PunchSyncUseCases(provider, personBio, attendance, lock, new MongoPunchSyncLogRepository(), audit, clock);
+  const punchSync = new PunchSyncUseCases(provider, personBio, attendance, lock, new MongoPunchSyncLogRepository(), audit, clock, removedDays);
   const punchPush = new PunchPushUseCases(provider, personBio, attendance, new MongoPunchPushRepository(), staff, clock, () => deps.settings.get('hr.salaryboxWriteBack'));
   const myMonth = new MyMonthUseCase(staff, attendance, settings, clock);
   const getSalarySheet = new GetSalarySheetUseCase(salary);
@@ -336,7 +338,7 @@ export function buildHrContainer(deps: HrDeps): HrContainer {
         range: c.makeRange(new RangeUseCase(staff, attendance, settings, clock)),
         userMonth: c.makeUserMonth(new UserMonthUseCase(staff, attendance, settings, clock)),
         setDay: c.makeSetDay(setDay),
-        deleteDay: c.makeDeleteDay(new DeleteDayUseCase(attendance, lock, changed)),
+        deleteDay: c.makeDeleteDay(new DeleteDayUseCase(attendance, lock, changed, removedDays)),
         simulate: c.makeSimulate(new SimulateAttendanceUseCase(staff, attendance, settings, clock)),
       }),
     buildSalaryRouter: () =>

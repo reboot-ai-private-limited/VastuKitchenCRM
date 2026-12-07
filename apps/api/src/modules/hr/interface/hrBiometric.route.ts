@@ -18,6 +18,7 @@ import {
   providerPersonSchema,
   punchPushParamsSchema,
   punchPushSchema,
+  writeBackSchema,
   saveWorkLocationBodySchema,
   setEmployeeBiometricBodySchema,
   syncDevicesResultSchema,
@@ -53,6 +54,7 @@ doc('get', '/api/hr/biometric/people', 'Everyone at the biometric service (Emplo
 doc('get', '/api/hr/biometric/devices/{id}/people', 'Everyone on one machine with a day of punches (Employees: view)', { params: deviceParamsSchema, query: devicePeopleQuerySchema }, { 200: okResponse('The machine', devicePeopleSchema) });
 doc('post', '/api/hr/employees/{userId}/biometric/link', 'Say who an employee is at the biometric service (Employees: edit)', { params: onboardingParamsSchema, body: json(linkBiometricBodySchema) }, { 200: okResponse('Linked', linkBiometricResultSchema) });
 doc('delete', '/api/hr/employees/{userId}/biometric/link', 'Remove that link (Employees: edit)', { params: onboardingParamsSchema }, { 200: okResponse('Unlinked', employeeBiometricSchema) });
+doc('get', '/api/hr/employees/{userId}/biometric/write-back', 'Whether a correction for this person goes to the biometric service (Attendance: edit)', { params: onboardingParamsSchema }, { 200: okResponse('Linked and sending', writeBackSchema) });
 doc('get', '/api/hr/biometric/pushes', 'Corrections sent back to the biometric service (Attendance: edit)', undefined, { 200: okResponse('Latest first', punchPushSchema.array()) });
 doc('post', '/api/hr/biometric/pushes/{userId}/{date}/retry', 'Send one day again (Attendance: edit)', { params: punchPushParamsSchema }, { 200: okResponse('Latest first', punchPushSchema.array()) });
 doc('post', '/api/hr/biometric/punches/sync', 'Bring punches from the biometric service into attendance (Attendance: edit)', { body: json(syncPunchesBodySchema) }, { 200: okResponse('What was imported', punchSyncSchema), 400: errorResponse('Bad date range'), 503: errorResponse('Service not connected or unreachable') });
@@ -84,6 +86,7 @@ export function addHrBiometricRoutes(router: Router, locations: WorkLocationUseC
 
   router.get('/employees/:userId/biometric', employeesView, validate({ params: onboardingParamsSchema }), h((req) => bio.forEmployee(uid(req))));
   router.put('/employees/:userId/biometric', employeesEdit, validate({ params: onboardingParamsSchema, body: setEmployeeBiometricBodySchema }), h((req) => bio.setForEmployee(actorId(req), uid(req), req.body), 'Saved.'));
+  router.get('/employees/:userId/biometric/write-back', attendanceEdit, validate({ params: onboardingParamsSchema }), h((req) => pushes.preview(uid(req))));
   router.get('/biometric/pushes', attendanceEdit, h(() => pushes.recent()));
   router.post('/biometric/pushes/:userId/:date/retry', attendanceEdit, validate({ params: punchPushParamsSchema }), h(async (req) => {
     await pushes.push(uid(req), String(req.params['date']));

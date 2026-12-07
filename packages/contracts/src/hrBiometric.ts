@@ -224,3 +224,11 @@ export const punchPushParamsSchema = z.object({
   userId: z.string().regex(/^[a-f0-9]{24}$/),
   date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
 });
+
+export const writeBackSchema = z.object({
+  /** Linked to a person at the biometric service. */
+  linked: z.boolean(),
+  /** Corrections are being sent (the Super admin's setting). */
+  sending: z.boolean(),
+});
+export type WriteBackDto = z.infer<typeof writeBackSchema>;

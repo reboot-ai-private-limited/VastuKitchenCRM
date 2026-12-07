@@ -62,3 +62,14 @@ describe('sending a corrected day', () => {
     expect(t.saved[0]).toMatchObject({ status: 'FAILED', reason: 'SalaryBox refused' });
   });
 });
+
+describe('a day with extra punches', () => {
+  it('moves the first in even when a later one already matches, and says what is left', async () => {
+    const early = new Date('2026-12-04T03:00:00Z');
+    const middle = new Date('2026-12-04T03:30:00Z');
+    const t = setup([punch('IN', early), punch('IN', middle), punch('IN', IN), punch('OUT', OUT)]);
+    await t.uc.push('u1', '2026-12-04');
+    expect(t.calls).toEqual([`move IN ${early.toISOString()}`]);
+    expect(t.saved[0]?.reason).toContain('earlier in-punch');
+  });
+});

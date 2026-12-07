@@ -66,6 +66,10 @@ export class FakeAttendance implements AttendanceRepositoryPort {
     const r = this.at(userId, date);
     return r ? structuredClone(r) : null;
   }
+  async mirror(userId: string, date: string, inAt: Date, outAt: Date | null) {
+    const r = this.at(userId, date);
+    if (r) Object.assign(r, { inAt, outAt });
+  }
   async setDay(i: Parameters<AttendanceRepositoryPort['setDay']>[0]) {
     const existing = this.at(i.userId, i.date);
     if (existing) {

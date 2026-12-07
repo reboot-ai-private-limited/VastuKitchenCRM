@@ -8,6 +8,7 @@ import type {
   PunchPush,
   PunchPushRepositoryPort,
   PunchSyncLog,
+  RemovedDayRepositoryPort,
   PunchSyncLogRepositoryPort,
   WorkLocation,
   WorkLocationRepositoryPort,
@@ -268,5 +269,32 @@ export class MongoPunchPushRepository implements PunchPushRepositoryPort {
   async recent(limit: number) {
     const rows = await PunchPushModel.find({ tenantId: this.tenantId }).sort({ at: -1 }).limit(limit).lean();
     return rows.map((d) => ({ userId: d.userId.toString(), date: d.date, status: d.status, reason: d.reason, at: d.at }));
+  }
+}
+
+// ---- days HR removed ----
+
+const removedSchema = new Schema<{ tenantId: string; userId: Types.ObjectId; date: string }>(
+  {
+    tenantId: { type: String, required: true, default: DEFAULT_TENANT },
+    userId: { type: Schema.Types.ObjectId, required: true },
+    date: { type: String, required: true },
+  },
+  { collection: 'hr_removed_days' },
+);
+removedSchema.index({ tenantId: 1, userId: 1, date: 1 }, { unique: true, name: 'one_per_person_day' });
+const RemovedDayModel = model('HrRemovedDay', removedSchema);
+
+export class MongoRemovedDayRepository implements RemovedDayRepositoryPort {
+  constructor(private readonly tenantId = DEFAULT_TENANT) {}
+  async add(userId: string, date: string) {
+    const key = { tenantId: this.tenantId, userId, date };
+    await RemovedDayModel.updateOne(key, { $setOnInsert: key }, { upsert: true });
+  }
+  async clear(userId: string, date: string) {
+    await RemovedDayModel.deleteOne({ tenantId: this.tenantId, userId, date });
+  }
+  async has(userId: string, date: string) {
+    return (await RemovedDayModel.exists({ tenantId: this.tenantId, userId, date })) !== null;
   }
 }

@@ -16,6 +16,7 @@ import type {
   HrSettingsPort,
   StaffDirectoryPort,
   StaffRecord,
+  RemovedDayRepositoryPort,
 } from '../../domain/ports.js';
 import { dayView, loadCalendars } from '../services/attendanceCalendar.js';
 import type { BusinessClock } from '../services/clock.js';
@@ -289,6 +290,7 @@ export class SetDayUseCase {
     private readonly lock: PayrollLockPort | null = null,
     /** Told after HR's change is saved (not awaited: it must not slow or fail the save). */
     private readonly changed: ((userId: string, date: string) => void) | null = null,
+    private readonly removed: RemovedDayRepositoryPort | null = null,
   ) {}
 
   async execute(
@@ -326,6 +328,7 @@ export class SetDayUseCase {
       note: input.note ?? null,
       at: now,
     });
+    await this.removed?.clear(userId, date);
     this.changed?.(userId, date);
     return dayView(date, record, (await loadCalendars(this.settings)).of(member), today);
   }
@@ -336,6 +339,7 @@ export class DeleteDayUseCase {
     private readonly attendance: AttendanceRepositoryPort,
     private readonly lock: PayrollLockPort | null = null,
     private readonly changed: ((userId: string, date: string) => void) | null = null,
+    private readonly removed: RemovedDayRepositoryPort | null = null,
   ) {}
 
   async execute(userId: string, date: string): Promise<void> {
@@ -343,6 +347,7 @@ export class DeleteDayUseCase {
       throw AppError.conflict('The payroll for that month is finalized, so its days cannot change. An Admin can reopen it.');
     if (!(await this.attendance.deleteDay(userId, date)))
       throw AppError.notFound('Nothing recorded for that day.');
+    await this.removed?.add(userId, date);
     this.changed?.(userId, date);
   }
 }

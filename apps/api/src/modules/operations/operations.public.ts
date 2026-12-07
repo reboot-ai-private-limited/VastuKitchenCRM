@@ -19,9 +19,26 @@ export interface OperationsPublicContract {
     inProduction: boolean;
     /** The record follows the to-dos. */
     driven: boolean;
-    payments: number;
+    paid: number;
+    orderValue: number | null;
     openRequirements: number;
   }>;
+  todoSnapshot(projectId: string): Promise<{
+    items: Array<{
+      key: string;
+      done: boolean;
+      dueOn: string | null;
+      files: Array<{ publicId: string; fileName: string; resourceType: 'image' | 'raw' }>;
+    }>;
+  }>;
+  /** False when the project has no Production record yet to charge it to. */
+  setCharge(
+    projectId: string,
+    todoId: string,
+    label: string,
+    amount: number | null,
+  ): Promise<boolean>;
+  takeOverByTodos(projectId: string): Promise<void>;
   /** Makes Production say what the project's locked to-dos say. */
   mirrorTodos(
     projectId: string,

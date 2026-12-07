@@ -185,7 +185,7 @@ export function useAddMasterTodos(projectId: string) {
 export function useOverrideTodo(todoId: string) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ action, reason }: { action: 'start' | 'skip'; reason: string }) =>
+    mutationFn: ({ action, reason }: { action: 'start' | 'skip' | 'clear'; reason: string }) =>
       api<TodoDto>(`/todos/${todoId}/${action}`, { method: 'POST', body: { reason } }),
     onSuccess: afterChange(qc),
   });
@@ -215,5 +215,15 @@ export function useSaveTodoMaster() {
     mutationFn: (body: TodoMasterDto) =>
       api<TodoMasterDto>('/todo-master', { method: 'PUT', body }),
     onSuccess: (saved) => qc.setQueryData(['todo-master'], saved),
+  });
+}
+
+/** "Move to to-dos": a project that was being run by hand in Production. */
+export function useAdoptProduction(projectId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => api(`/projects/${projectId}/todos/adopt`, { method: 'POST' }),
+    onSuccess: () =>
+      Promise.all([afterChange(qc)(), qc.invalidateQueries({ queryKey: ['operations'] })]),
   });
 }

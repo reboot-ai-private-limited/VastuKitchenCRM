@@ -9,6 +9,8 @@ export interface DocFolderDoc {
   nameKey: string;
   createdById: Types.ObjectId;
   createdAt: Date;
+  tag?: 'PRODUCTION' | 'EXTRA' | null;
+  restricted?: boolean;
 }
 
 const folderSchema = new Schema<DocFolderDoc>(
@@ -17,6 +19,8 @@ const folderSchema = new Schema<DocFolderDoc>(
     parentId: { type: Schema.Types.ObjectId, default: null },
     name: { type: String, required: true, trim: true },
     nameKey: { type: String, required: true },
+    tag: { type: String, default: null },
+    restricted: { type: Boolean, default: false },
     createdById: { type: Schema.Types.ObjectId, required: true },
   },
   { timestamps: true },
@@ -40,6 +44,8 @@ export interface DocFileDoc {
   visibility: (typeof POST_VISIBILITIES)[number];
   uploadedById: Types.ObjectId;
   deletedAt: Date | null;
+  todoId?: string | null;
+  restricted?: boolean;
   createdAt: Date;
 }
 
@@ -57,6 +63,8 @@ const fileSchema = new Schema<DocFileDoc>(
     visibility: { type: String, enum: POST_VISIBILITIES, required: true, default: 'TEAM' },
     uploadedById: { type: Schema.Types.ObjectId, required: true },
     deletedAt: { type: Date, default: null },
+    todoId: { type: String, default: null },
+    restricted: { type: Boolean, default: false },
   },
   { timestamps: true },
 );

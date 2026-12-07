@@ -9,6 +9,8 @@ import type {
   SaveResultDto,
 } from '@vastu/contracts';
 
+import type { TodoFiles } from './application/usecases/todoFiles.usecase.js';
+
 /** The only thing another module may import from `docs/`. */
 export interface DocsPublicContract {
   listFolders(
@@ -35,6 +37,8 @@ export interface DocsPublicContract {
     projectId: string,
     body: SaveFromPhotosBodyDto,
   ): Promise<SaveResultDto>;
+  /** Mirrors the files on a to-do into Docs → To-dos. */
+  syncTodoFiles(input: TodoFiles): Promise<void>;
   deleteFile(
     actor: { id: string; role: RoleName; isLead?: boolean },
     fileId: string,

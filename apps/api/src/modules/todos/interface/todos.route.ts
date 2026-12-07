@@ -218,6 +218,8 @@ export interface TodosControllers {
   start: RequestHandler;
   skip: RequestHandler;
   signFile: RequestHandler;
+  adopt: RequestHandler;
+  clear: RequestHandler;
 }
 
 /**
@@ -311,10 +313,12 @@ export function buildTodosRouter(c: TodosControllers): Router {
   router.put('/todo-master', authenticate, validate({ body: todoMasterSchema }), c.saveMaster);
   const projectParams = validate({ params: todoProjectParamsSchema });
   router.post('/projects/:projectId/todos/from-master', authenticate, projectParams, c.addMaster);
+  router.post('/projects/:projectId/todos/adopt', authenticate, projectParams, c.adopt);
   router.post('/projects/:projectId/todo-files/sign', authenticate, projectParams, c.signFile);
   for (const [path, handler] of [
     ['start', c.start],
     ['skip', c.skip],
+    ['clear', c.clear],
   ] as const) {
     router.post(
       `/todos/:todoId/${path}`,

@@ -1,3 +1,4 @@
+import { hidesMoney } from '@/shared/access/permissions.js';
 import { AppError } from '@/shared/errors/AppError.js';
 import type {
   ActorRef,
@@ -55,7 +56,8 @@ export class DocsAccessService {
     if (!folder) throw AppError.notFound('Folder not found.');
     const access = await this.forProject(folder.projectId, actor);
     // The customer does not see folders at all.
-    if (!access.viewer.isStaff) throw AppError.notFound('Folder not found.');
+    if (!access.viewer.isStaff || (folder.restricted && hidesMoney(actor.role)))
+      throw AppError.notFound('Folder not found.');
     return { ...access, folder };
   }
 
@@ -64,7 +66,10 @@ export class DocsAccessService {
     if (!file) throw AppError.notFound('File not found.');
     const access = await this.forProject(file.projectId, actor);
     // A customer only ever finds the files shared with them.
-    if (access.viewer.isCustomer && file.visibility !== 'CLIENT')
+    if (
+      (access.viewer.isCustomer && file.visibility !== 'CLIENT') ||
+      (access.viewer.isStaff && file.restricted && hidesMoney(actor.role))
+    )
       throw AppError.notFound('File not found.');
     return { ...access, file };
   }

@@ -58,7 +58,6 @@ import { TodosTab } from '@/components/todos/todos-tab';
 import { canRaiseComplaint } from '@/lib/complaints';
 import { ComplaintsTab } from './complaints-tab';
 import { ROLE_LABEL } from '@/lib/hr';
-import { OpsJob } from '@/components/operations/ops-job';
 import { StepBadge } from './step-badge';
 import { WorkspaceNav, type WorkspaceSection } from './workspace-nav';
 import { DesignStageChip } from './design-stage-chip';
@@ -72,7 +71,7 @@ const BACK_LINKS = [
   { href: '/complaints', label: 'Complaints' },
   { href: '/todos', label: 'My to-dos' },
 ];
-const SECTIONS: readonly WorkspaceSection[] = ['feed', 'todos', 'production', 'complaints', 'docs'];
+const SECTIONS: readonly WorkspaceSection[] = ['feed', 'todos', 'complaints', 'docs'];
 
 export function ProjectDetail({ id }: { id: string }) {
   const { user } = useAuth();
@@ -112,11 +111,11 @@ export function ProjectDetail({ id }: { id: string }) {
 
   const p = q.data;
   const can = projectPermissions(user?.role, user?.id, p, user?.isLead);
-  const allowed = SECTIONS.filter((t) =>
-    t === 'todos' || t === 'production' ? can.seesTeam : true,
-  );
+  const allowed = SECTIONS.filter((t) => (t === 'todos' ? can.seesTeam : true));
   // Chat is what opens by default.
-  const tab: WorkspaceSection = allowed.find((t) => t === wanted) ?? 'feed';
+  const tab: WorkspaceSection =
+    allowed.find((t) => t === wanted) ??
+    (wanted === 'production' && can.seesTeam ? 'todos' : 'feed');
   const setTab = (t: string) =>
     setParams({ tab: t === 'feed' ? null : t, todo: null, complaint: null, stage: null });
   const raisable = canRaiseComplaint(user?.role) && !can.summaryOnly;
@@ -226,17 +225,6 @@ export function ProjectDetail({ id }: { id: string }) {
                 members={p.members}
                 todoId={todoParam}
                 onTodoChange={(id) => setParams({ tab: 'todos', todo: id })}
-              />
-            )}
-            {tab === 'production' && can.seesTeam && (
-              <OpsJob
-                projectId={p.id}
-                startable={can.sendToProduction && !closed}
-                startBlocked={
-                  p.designStage !== 'APPROVED'
-                    ? 'The design has to be approved before it can go to production.'
-                    : undefined
-                }
               />
             )}
             {tab === 'complaints' && (
@@ -380,7 +368,9 @@ function Rail({
           <ul className="space-y-2">
             {TEAM_ORDER.filter((d) => p.members.some((m) => m.role === d)).map((d) => (
               <li key={d}>
-                <p className="text-muted-foreground text-[0.6875rem] font-medium">{ROLE_LABEL[d]}</p>
+                <p className="text-muted-foreground text-[0.6875rem] font-medium">
+                  {ROLE_LABEL[d]}
+                </p>
                 <TeamNames project={p} dept={d} />
               </li>
             ))}

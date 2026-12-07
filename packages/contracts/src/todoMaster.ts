@@ -26,6 +26,10 @@ export const masterTodoSchema = z.object({
   highImpact: z.boolean(),
   /** About payment: shown only to people who may see payments. */
   money: z.boolean(),
+  /** Payment to-dos: done once this share of the order value is received (all of it if unset). */
+  paymentPercent: z.number().int().min(1).max(100).nullable().optional(),
+  /** Its files also appear under Docs → To-dos (on unless switched off). */
+  keepInDocs: z.boolean().optional(),
 });
 export type MasterTodoDto = z.infer<typeof masterTodoSchema>;
 
@@ -33,6 +37,8 @@ export const todoMasterSchema = z
   .object({
     /** Add these to every new project. */
     autoCreate: z.boolean(),
+    /** The same for every to-do that is not from this list (on unless switched off). */
+    otherFilesInDocs: z.boolean().optional(),
     items: z.array(masterTodoSchema).max(60),
   })
   .superRefine((master, ctx) => {
@@ -96,7 +102,7 @@ export const DEFAULT_TODO_MASTER: TodoMasterDto = {
     item('EDGE_BINDING', 'Edge binding', 'FACTORY', ['CUTTING'], 1),
     item('BORING', 'Boring', 'FACTORY', ['EDGE_BINDING'], 1),
     item('PACKING', 'Packing', 'FACTORY', ['BORING'], 1),
-    item('PAYMENT', 'Payment cleared', 'ACCOUNTS', ['PACKING'], 2, { money: true, ...high }),
+    item('PAYMENT', 'Payment cleared', 'ACCOUNTS', ['PACKING'], 2, { money: true, paymentPercent: 100, ...high }),
     item('DISPATCH', 'Dispatch', 'DISPATCH', ['PACKING', 'PAYMENT'], 2, high),
     item('INSTALLATION', 'Installation', 'INSTALLATION', ['DISPATCH'], 3, high),
     item('HANDOVER', 'Handover', 'SALES', ['INSTALLATION'], 2, high),

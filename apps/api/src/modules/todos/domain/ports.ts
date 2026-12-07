@@ -106,14 +106,50 @@ export interface ProjectsGatewayPort {
   names(projectIds: string[]): Promise<Array<{ id: string; name: string }>>;
 }
 
+export interface ProductionSnapshot {
+  items: Array<{
+    key: string;
+    done: boolean;
+    dueOn: string | null;
+    files: Array<{ publicId: string; fileName: string; resourceType: 'image' | 'raw' }>;
+  }>;
+}
+
+/** The files a to-do holds now, for the project's Docs. */
+export interface TodoFilesChange {
+  projectId: string;
+  todoId: string;
+  title: string;
+  tag: 'PRODUCTION' | 'EXTRA' | null;
+  /** A payment to-do: only people who may see money. */
+  restricted: boolean;
+  /** False when the Admin switched Docs off: new files are not added, removed ones still go. */
+  add: boolean;
+  byId: string;
+  files: Array<{ publicId: string; fileName: string; resourceType: 'image' | 'raw' }>;
+}
+
 /** What to-dos needs from Production (payments, extra requirements, the mirrored record). */
 export interface ProductionPort {
   state(projectId: string): Promise<{
     inProduction: boolean;
     driven: boolean;
-    payments: number;
+    paid: number;
+    /** The order value; null until someone sets it. */
+    orderValue: number | null;
     openRequirements: number;
   }>;
+  /** What a hand-run Production record has finished, to carry over into to-dos. */
+  snapshot(projectId: string): Promise<ProductionSnapshot>;
+  /** From now on the record follows the to-dos. */
+  takeOver(projectId: string): Promise<void>;
+  /** Adds (or with null, drops) an extra's price; false before Production has a record. */
+  setCharge(
+    projectId: string,
+    todoId: string,
+    label: string,
+    amount: number | null,
+  ): Promise<boolean>;
   mirror(
     projectId: string,
     byId: string,

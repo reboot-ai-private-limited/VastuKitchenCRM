@@ -112,8 +112,9 @@ export class OpsViewBuilder {
     const pay = record.stages.find((s) => s.key === 'PAYMENT');
     return {
       orderValue: project.value,
+      extras: chargesOf(record),
       paid,
-      balance: project.value === null ? null : project.value - paid,
+      balance: project.value === null ? null : project.value + chargesOf(record) - paid,
       payments: record.payments.map((p) => ({
         id: p.id,
         amount: p.amount,
@@ -228,6 +229,9 @@ const base = (m: OpsMedia) => ({
   format: m.format ?? m.fileName?.split('.').pop()?.toLowerCase() ?? null,
   durationSec: m.durationSec,
 });
+
+const chargesOf = (record: OpsRecord) =>
+  (record.charges ?? []).reduce((sum, c) => sum + c.amount, 0);
 
 /** Without money rights the PAYMENT stage is not there at all. */
 export function visibleStages(record: OpsRecord, money: boolean): OpsStage[] {

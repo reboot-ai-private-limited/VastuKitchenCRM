@@ -29,7 +29,7 @@ import {
   stageOf,
   unlock,
 } from '../../domain/ops.rules.js';
-import { mirrorTodos, type MirroredTodo } from '../../domain/ops.mirror.js';
+import { mirrorTodos, snapshotOf, type MirroredTodo } from '../../domain/ops.mirror.js';
 import type {
   ActorRef,
   OpsRepositoryPort,
@@ -49,6 +49,11 @@ import type { OpsAlerts } from '../services/opsAlerts.js';
 import { visibleCurrent, visibleStages, type OpsViewBuilder } from '../services/opsViews.js';
 
 /** Shared plumbing: load a project's record, check the viewer may see it, save + build the view. */
+function withCharges(value: number | null, record: OpsRecord | null): number | null {
+  if (value === null) return null;
+  return (record?.charges ?? []).reduce((sum, c) => sum + c.amount, value);
+}
+
 export class OpsContext {
   constructor(
     readonly ops: OpsRepositoryPort,
@@ -136,9 +141,38 @@ export class MirrorTodosUseCase {
     return {
       inProduction: !!record && !record.fromTodos,
       driven: !!record?.fromTodos,
-      payments: record?.payments.length ?? 0,
+      paid: record?.payments.reduce((sum, p) => sum + p.amount, 0) ?? 0,
+      orderValue: withCharges((await this.c.projects.basics(projectId))?.value ?? null, record),
       openRequirements: record?.requirements.filter((q) => q.status === 'OPEN').length ?? 0,
     };
+  }
+
+  /** Sets (or with null, drops) what one extra requirement costs the customer. */
+  async setCharge(
+    projectId: string,
+    todoId: string,
+    label: string,
+    amount: number | null,
+  ): Promise<boolean> {
+    const record = await this.c.ops.findByProject(projectId);
+    if (!record) return false;
+    const rest = (record.charges ?? []).filter((c) => c.todoId !== todoId);
+    if (amount === null && rest.length === (record.charges ?? []).length) return true;
+    record.charges = amount === null ? rest : [...rest, { todoId, label, amount }];
+    await this.c.ops.save(record);
+    return true;
+  }
+
+  async snapshot(projectId: string) {
+    const record = await this.c.ops.findByProject(projectId);
+    return { items: record ? snapshotOf(record) : [] };
+  }
+
+  async takeOver(projectId: string): Promise<void> {
+    const record = await this.c.ops.findByProject(projectId);
+    if (!record || record.fromTodos) return;
+    record.fromTodos = true;
+    await this.c.ops.save(record);
   }
 
   async execute(projectId: string, byId: string, todos: MirroredTodo[]): Promise<void> {
@@ -555,10 +589,10 @@ export class RecordPaymentUseCase {
     });
     await this.c.save(record);
     const paid = record.payments.reduce((sum, p) => sum + p.amount, 0);
-    const balance = project.value === null ? null : project.value - paid;
+    const balance = project.value === null ? null : withCharges(project.value, record)! - paid;
     await this.c.alerts.paymentReceived(
       project,
-      `${rupees(input.amount)} received${balance === null ? '' : ` · balance ${rupees(balance)}`}`,
+      `${rupees(input.amount)} received${balance === null ? '' : ` · due ${rupees(balance)}`}`,
       actor.id,
     );
     return this.c.view(actor, record, project);

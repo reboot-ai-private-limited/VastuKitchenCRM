@@ -216,7 +216,7 @@ export function SettingsView() {
               <div role="tablist" aria-label="Projects" className="mb-4 flex gap-4 border-b">
                 {[
                   { id: 'settings', label: 'Settings' },
-                  { id: 'master', label: 'Master to-do' },
+                  { id: 'master', label: 'Production to-do' },
                 ].map((t) => {
                   const on = (t.id === 'master') === masterTab;
                   return (

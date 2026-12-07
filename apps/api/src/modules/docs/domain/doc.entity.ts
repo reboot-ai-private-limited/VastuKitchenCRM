@@ -8,9 +8,13 @@ export interface DocFolder {
   name: string;
   createdById: string;
   createdAt: Date;
+  tag?: 'PRODUCTION' | 'EXTRA' | null;
+  restricted?: boolean;
 }
 
 export interface DocFile {
+  todoId?: string | null;
+  restricted?: boolean;
   id: string;
   projectId: string;
   /** Null at the top level. */
@@ -31,7 +35,10 @@ export interface DocFile {
   createdAt: Date;
 }
 
-export type NewDocFolder = Pick<DocFolder, 'projectId' | 'parentId' | 'name' | 'createdById'>;
+export type NewDocFolder = Pick<
+  DocFolder,
+  'projectId' | 'parentId' | 'name' | 'createdById' | 'tag' | 'restricted'
+>;
 export type NewDocFile = Omit<DocFile, 'id' | 'createdAt'>;
 export type DocFilePatch = Partial<Pick<DocFile, 'name' | 'folderId' | 'visibility'>>;
 

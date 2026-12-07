@@ -18,6 +18,8 @@ export interface TodoList {
 }
 
 export interface StoredFile {
+  addedById?: string | null;
+  addedAt?: Date | null;
   publicId: string;
   fileName: string;
   resourceType: 'image' | 'raw';
@@ -35,6 +37,9 @@ export interface SystemTodo {
   needsFile: boolean;
   highImpact: boolean;
   money: boolean;
+  paymentPercent?: number | null;
+  clearedReason?: string | null;
+  keepInDocs?: boolean;
   /** Null while it is still waiting. */
   openedAt: Date | null;
   overrideReason: string | null;
@@ -61,14 +66,29 @@ export interface Todo {
   commentCount: number;
   files: StoredFile[];
   system: SystemTodo | null;
+  siteRequirement?: boolean;
+  extraTeam?: string | null;
+  charge?: number | null;
   createdAt: Date;
 }
 
 export type NewTodoList = Pick<TodoList, 'projectId' | 'name' | 'createdById'>;
 export type NewTodo = Omit<
   Todo,
-  'id' | 'createdAt' | 'commentCount' | 'completedById' | 'completedAt' | 'files' | 'system'
-> & { system?: SystemTodo };
+  | 'id'
+  | 'createdAt'
+  | 'commentCount'
+  | 'completedById'
+  | 'completedAt'
+  | 'files'
+  | 'system'
+  | 'siteRequirement'
+> & {
+  system?: SystemTodo;
+  siteRequirement?: boolean;
+  extraTeam?: string | null;
+  charge?: number | null;
+};
 export type TodoPatch = Partial<
   Pick<
     Todo,

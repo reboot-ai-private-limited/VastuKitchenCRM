@@ -91,6 +91,7 @@ export function buildContainers(): AppContainers {
     events,
   });
   const operations = buildOperationsContainer({
+    events,
     projects: projects.contract,
     identity: identity.contract,
     notifications: notifications.contract,

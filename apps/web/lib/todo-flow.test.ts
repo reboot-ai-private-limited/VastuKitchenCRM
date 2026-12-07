@@ -1,6 +1,6 @@
 import { DEFAULT_TODO_MASTER, todoMasterSchema } from '@vastu/contracts';
 import { describe, expect, it } from 'vitest';
-import { addAtEnd, columnsOf, insertBetween, removeTodo, visibleEdges } from './todo-flow';
+import { addAtEnd, columnsOf, insertBetween, lanesOf, removeTodo, visibleEdges } from './todo-flow';
 
 const items = DEFAULT_TODO_MASTER.items;
 const valid = (next: typeof items) =>
@@ -12,6 +12,13 @@ describe('to-do flow', () => {
     const columns = columnsOf(items).map((c) => c.map((i) => i.key));
     expect(columns[2]).toEqual(['CUT_LIST', 'HARDWARE_BOQ', 'APPLIANCES_LIST', 'STONE_LIST']);
     expect(columns[0]).toEqual(['DESIGN_APPROVED']);
+  });
+
+  it('keeps a card on its line when a step is inserted before it', () => {
+    const next = insertBetween(items, { from: 'FINAL_BOQ', to: 'HARDWARE_BOQ' }, 'X');
+    const lanes = lanesOf(columnsOf(next));
+    expect(lanes.get('X')).toBe(1);
+    expect(lanes.get('HARDWARE_BOQ')).toBe(1);
   });
 
   it('does not draw a link already implied through another card', () => {

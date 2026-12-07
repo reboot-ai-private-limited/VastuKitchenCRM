@@ -1,3 +1,4 @@
+import { hidesMoney } from '@/shared/access/permissions.js';
 import {
   MAX_FOLDER_DEPTH,
   type CreateFolderBodyDto,
@@ -65,7 +66,10 @@ export class ListFoldersUseCase {
       this.folders.listByProject(projectId),
       this.files.countByFolder(projectId),
     ]);
-    return folders.map((folder) => ({ folder, fileCount: counts.get(folder.id) ?? 0 }));
+    const money = !hidesMoney(actor.role);
+    return folders
+      .filter((folder) => money || !folder.restricted)
+      .map((folder) => ({ folder, fileCount: counts.get(folder.id) ?? 0 }));
   }
 }
 

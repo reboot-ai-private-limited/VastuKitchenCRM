@@ -5,6 +5,7 @@ import type {
   UpdateFileBodyDto,
   UploadTicketDto,
 } from '@vastu/contracts';
+import { hidesMoney } from '@/shared/access/permissions.js';
 import { AppError } from '@/shared/errors/AppError.js';
 import { isInFolder, projectFilesFolder, projectFolder } from '@/shared/storage/folders.js';
 import type { StoragePort } from '@/shared/storage/storage.port.js';
@@ -231,7 +232,11 @@ export class ListFilesUseCase {
       search: query.search,
       visibilities: viewer.isCustomer || query.shared === true ? ['CLIENT'] : ['CLIENT', 'TEAM'],
     });
-    return this.views.build(items, viewer);
+    const money = !viewer.isCustomer && !hidesMoney(actor.role);
+    return this.views.build(
+      items.filter((f) => !f.restricted || money || viewer.isCustomer),
+      viewer,
+    );
   }
 }
 
@@ -303,6 +308,8 @@ export class DeleteFileUseCase {
 
   async execute(actor: ActorRef, fileId: string): Promise<void> {
     const { file, viewer } = await this.access.loadFile(fileId, actor);
+    if (file.todoId)
+      throw AppError.conflict('This file belongs to a to-do. Remove it from the to-do.');
     if (!viewer.isAdmin && file.uploadedById !== actor.id)
       throw AppError.forbidden('You can only delete files you added.');
     if (!(await this.files.softDelete(fileId))) throw AppError.notFound('File not found.');

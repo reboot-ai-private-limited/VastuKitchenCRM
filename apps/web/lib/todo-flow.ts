@@ -55,6 +55,7 @@ export const newTodo = (key: string, waitsFor: string[]): MasterTodoDto => ({
   needsFile: false,
   highImpact: false,
   money: false,
+  paymentPercent: null,
 });
 
 /** A new step between two linked cards. */
@@ -94,4 +95,22 @@ export function removeTodo(items: Items, key: string): Items {
           }
         : i,
     );
+}
+
+/**
+ * Which line each card sits on: that of the card it follows, else the next free one below. So a card
+ * pushed later by an insert stays on its line instead of looking replaced.
+ */
+export function lanesOf(columns: Items[]): Map<string, number> {
+  const lanes = new Map<string, number>();
+  for (const column of columns) {
+    const taken = new Set<number>();
+    for (const item of column) {
+      let lane = lanes.get(item.waitsFor[0] ?? '') ?? 0;
+      while (taken.has(lane)) lane++;
+      taken.add(lane);
+      lanes.set(item.key, lane);
+    }
+  }
+  return lanes;
 }

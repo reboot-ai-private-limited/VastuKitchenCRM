@@ -83,8 +83,10 @@ export function SystemLine({ t }: { t: TodoDto }) {
   ];
   if (s.highImpact) parts.push({ text: 'High impact', tone: 'text-danger font-medium' });
   if (s.skippedReason) parts.push({ text: 'Not needed' });
-  if (s.locked) parts.push({ text: `Waits for ${s.waitingFor.join(', ')}` });
-  else if (!t.completed && t.assignees.length === 0)
+  if (s.locked) {
+    parts.push({ text: `Waits for ${s.waitingFor.join(', ')}` });
+    parts.push({ text: `Goes to ${ROLE_LABEL[s.team as RoleName] ?? s.team} team when it opens` });
+  } else if (!t.completed && t.assignees.length === 0)
     parts.push({ text: 'Nobody assigned', tone: 'text-warning' });
   if (s.needsFile && !t.completed && t.files.length === 0) parts.push({ text: 'Needs file' });
   if (s.checkAgain) parts.push({ text: 'Check again', tone: 'text-warning font-medium' });

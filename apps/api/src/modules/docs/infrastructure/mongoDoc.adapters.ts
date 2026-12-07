@@ -23,6 +23,8 @@ const toFolder = (d: HydratedDocument<DocFolderDoc>): DocFolder => ({
   name: d.name,
   createdById: d.createdById.toString(),
   createdAt: d.createdAt,
+  tag: d.tag ?? null,
+  restricted: d.restricted ?? false,
 });
 
 const toFile = (d: HydratedDocument<DocFileDoc>): DocFile => ({
@@ -38,6 +40,8 @@ const toFile = (d: HydratedDocument<DocFileDoc>): DocFile => ({
   bytes: d.bytes,
   visibility: d.visibility,
   uploadedById: d.uploadedById.toString(),
+  todoId: d.todoId ?? null,
+  restricted: d.restricted ?? false,
   createdAt: d.createdAt,
 });
 

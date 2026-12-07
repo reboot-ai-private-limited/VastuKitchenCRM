@@ -43,6 +43,14 @@ export class AddMasterTodosUseCase {
     if (project.stage === 'CLOSED') throw AppError.conflict('This project is closed.');
     await this.plan.addTo(projectId, actor.id);
   }
+
+  /** "Move to to-dos": a project run by hand in Production, keeping what is finished. */
+  async adopt(actor: ActorRef, projectId: string): Promise<void> {
+    assertAdmin(actor);
+    const project = await this.access.forProject(projectId, actor);
+    if (project.stage === 'CLOSED') throw AppError.conflict('This project is closed.');
+    await this.plan.adopt(projectId, actor.id);
+  }
 }
 
 /** "Start anyway" and "Not needed": the Admin's way past a lock, always with a reason. */
@@ -54,6 +62,7 @@ export class OverrideTodoUseCase {
     private readonly plan: TodoPlan,
     private readonly views: TodoViewBuilder,
     private readonly now: () => Date = () => new Date(),
+    private readonly canClear: (actor: ActorRef) => boolean = (actor) => actor.role === 'ADMIN',
   ) {}
 
   async start(actor: ActorRef, todoId: string, reason: string): Promise<TodoView> {
@@ -74,6 +83,19 @@ export class OverrideTodoUseCase {
     await this.todos.update(todoId, { system: { ...todo.system!, skippedReason: reason } });
     await this.todos.complete(todoId, actor.id, this.now());
     await this.record(actor, todoId, 'TODO_SKIPPED', reason);
+    await this.plan.sync(todo.projectId);
+    return this.view(actor, todoId);
+  }
+
+  /** Accounts let a payment through with money still due, saying why. */
+  async clear(actor: ActorRef, todoId: string, reason: string): Promise<TodoView> {
+    const { todo } = await this.access.loadTodo(todoId, actor);
+    if (!this.canClear(actor)) throw AppError.forbidden('Only Accounts or an Admin can do that.');
+    if (!todo.system?.money) throw AppError.conflict('This is not a payment to-do.');
+    if (todo.completedAt) throw AppError.conflict('This to-do is already done.');
+    if (isLocked(todo)) throw AppError.conflict('This to-do is still waiting for earlier work.');
+    await this.todos.update(todoId, { system: { ...todo.system, clearedReason: reason } });
+    await this.todos.complete(todoId, actor.id, this.now());
     await this.plan.sync(todo.projectId);
     return this.view(actor, todoId);
   }

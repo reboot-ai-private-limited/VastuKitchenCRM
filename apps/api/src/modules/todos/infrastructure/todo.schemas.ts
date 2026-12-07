@@ -66,6 +66,9 @@ export interface TodoDoc {
   commentCount: number;
   files: StoredFile[];
   system: SystemTodo | null;
+  siteRequirement?: boolean;
+  extraTeam?: string | null;
+  charge?: number | null;
   position: number;
   deletedAt: Date | null;
   createdAt: Date;
@@ -83,6 +86,8 @@ const imageSchema = new Schema(
 
 const fileSchema = new Schema(
   {
+    addedById: { type: String, default: null },
+    addedAt: { type: Date, default: null },
     publicId: { type: String, required: true },
     fileName: { type: String, required: true },
     resourceType: { type: String, required: true },
@@ -102,6 +107,9 @@ const systemSchema = new Schema(
     needsFile: { type: Boolean, default: false },
     highImpact: { type: Boolean, default: false },
     money: { type: Boolean, default: false },
+    paymentPercent: { type: Number, default: null },
+    clearedReason: { type: String, default: null },
+    keepInDocs: { type: Boolean, default: true },
     openedAt: { type: Date, default: null },
     overrideReason: { type: String, default: null },
     skippedReason: { type: String, default: null },
@@ -126,6 +134,9 @@ const todoSchema = new Schema<TodoDoc>(
     commentCount: { type: Number, default: 0, min: 0 },
     files: { type: [fileSchema], default: [] },
     system: { type: systemSchema, default: null },
+    siteRequirement: { type: Boolean, default: false },
+    extraTeam: { type: String, default: null },
+    charge: { type: Number, default: null },
     position: { type: Number, required: true },
     deletedAt: { type: Date, default: null },
   },

@@ -76,6 +76,9 @@ export class FakeTodos implements TodoRepositoryPort {
       completedAt: null,
       files: [],
       system: t.system ?? null,
+      siteRequirement: t.siteRequirement ?? false,
+      extraTeam: t.extraTeam ?? null,
+      charge: t.charge ?? null,
       createdAt: new Date((this.clock += 60_000)),
       deleted: false,
     };

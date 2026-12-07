@@ -121,6 +121,17 @@ export interface ProjectCreatedEvent {
 export interface AppEventMap {
   'project.created': ProjectCreatedEvent;
   'project.designApproved': { projectId: string };
+  'project.paymentsChanged': { projectId: string };
+  'todo.filesChanged': {
+    projectId: string;
+    todoId: string;
+    title: string;
+    tag: 'PRODUCTION' | 'EXTRA' | null;
+    restricted: boolean;
+    add: boolean;
+    byId: string;
+    files: Array<{ publicId: string; fileName: string; resourceType: 'image' | 'raw' }>;
+  };
   'lead.created': LeadCreatedEvent;
   'lead.won': LeadWonEvent;
   'lead.assigned': LeadAssignedEvent;

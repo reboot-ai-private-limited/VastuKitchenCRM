@@ -54,6 +54,18 @@ export class OperationsProduction implements ProductionPort {
     return this.operations.todoState(projectId);
   }
 
+  snapshot(projectId: string) {
+    return this.operations.todoSnapshot(projectId);
+  }
+
+  setCharge(projectId: string, todoId: string, label: string, amount: number | null) {
+    return this.operations.setCharge(projectId, todoId, label, amount);
+  }
+
+  takeOver(projectId: string) {
+    return this.operations.takeOverByTodos(projectId);
+  }
+
   mirror(projectId: string, byId: string, todos: Parameters<ProductionPort['mirror']>[2]) {
     return this.operations.mirrorTodos(projectId, byId, todos);
   }

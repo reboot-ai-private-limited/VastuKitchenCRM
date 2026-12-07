@@ -180,6 +180,13 @@ export function makePlan(
       await add.execute(actorOf(req), p(req, 'projectId'));
       return {};
     }, 'To-dos added.'),
+    adopt: handle(async (req) => {
+      await add.adopt(actorOf(req), p(req, 'projectId'));
+      return {};
+    }, 'Moved to to-dos.'),
+    clear: handle(async (req) =>
+      toTodoDto(await override.clear(actorOf(req), p(req, 'todoId'), req.body.reason)),
+    ),
     start: handle(async (req) =>
       toTodoDto(await override.start(actorOf(req), p(req, 'todoId'), req.body.reason)),
     ),

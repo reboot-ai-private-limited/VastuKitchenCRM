@@ -26,6 +26,9 @@ export const toTodoDto = (v: TodoView): TodoDto => ({
   commentCount: v.todo.commentCount,
   files: v.files,
   system: v.system,
+  siteRequirement: v.todo.siteRequirement ?? false,
+  extraTeam: v.todo.extraTeam ?? null,
+  charge: v.charge,
   canDelete: v.canDelete,
   createdAt: v.todo.createdAt.toISOString(),
 });

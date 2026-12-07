@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import type { DocFileDto, FolderDto, ReminderRunResultDto, TodoDto, TodoListDto } from '@vastu/contracts';
+import type {
+  DocFileDto,
+  FolderDto,
+  ReminderRunResultDto,
+  TodoDto,
+  TodoListDto,
+} from '@vastu/contracts';
 import type { DocsPublicContract } from '@/modules/docs/docs.public.js';
 import type { RemindersPublicContract } from '@/modules/reminders/reminders.public.js';
 import type { TodosPublicContract } from '@/modules/todos/todos.public.js';
@@ -29,6 +35,9 @@ const SAMPLE_TODO: TodoDto = {
   commentCount: 0,
   files: [],
   system: null,
+  siteRequirement: false,
+  extraTeam: null,
+  charge: null,
   canDelete: true,
   createdAt: '2026-12-04T09:00:00.000Z',
 };
@@ -67,7 +76,10 @@ describe('To-dos, Reminders & Docs tools', () => {
       completeTodo: async (_actor, todoId) => ({
         ...SAMPLE_TODO,
         id: todoId,
-        completed: { by: { id: DESIGNER_MEMBER.id, name: 'Priya' }, at: '2026-12-04T10:00:00.000Z' },
+        completed: {
+          by: { id: DESIGNER_MEMBER.id, name: 'Priya' },
+          at: '2026-12-04T10:00:00.000Z',
+        },
       }),
       deleteTodo: async () => {
         deletedTodos += 1;
@@ -85,6 +97,8 @@ describe('To-dos, Reminders & Docs tools', () => {
             projectId: 'proj_1',
             parentId: null,
             name: 'Drawings',
+            tag: null,
+            restricted: false,
             fileCount: 0,
             createdAt: '2026-12-01T00:00:00.000Z',
           } satisfies FolderDto,
@@ -103,6 +117,7 @@ describe('To-dos, Reminders & Docs tools', () => {
             kind: 'IMAGE',
             format: 'jpg',
             bytes: 12000,
+            fromTodo: false,
             visibility: body.visibility,
             uploadedBy: { id: DESIGNER_MEMBER.id, name: 'Priya' },
             url: 'https://cdn.example/photo.jpg',

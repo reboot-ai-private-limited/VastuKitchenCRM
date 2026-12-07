@@ -3,6 +3,7 @@ import { env } from '@/config/env.js';
 import type { IdentityPublicContract } from '@/modules/identity/identity.public.js';
 import type { NotificationsPublicContract } from '@/modules/notifications/notifications.public.js';
 import type { ProjectsPublicContract } from '@/modules/projects/projects.public.js';
+import type { EventBus } from '@/shared/events/appEvents.js';
 import type { StoragePort } from '@/shared/storage/storage.port.js';
 import { todayIn } from '@/shared/time/businessDate.js';
 import { OpsAlerts } from './application/services/opsAlerts.js';
@@ -35,6 +36,7 @@ import {
 import { MongoOpsRepository } from './infrastructure/mongoOps.adapter.js';
 import * as c from './interface/operations.controller.js';
 import { buildOperationsRouter } from './interface/operations.route.js';
+import type { ActorRef } from './domain/ports.js';
 import type { OperationsPublicContract } from './operations.public.js';
 
 export interface OperationsContainer {
@@ -47,6 +49,7 @@ export interface OperationsDeps {
   identity: IdentityPublicContract;
   notifications: NotificationsPublicContract;
   storage: StoragePort;
+  events?: EventBus;
 }
 
 export function buildOperationsContainer(deps: OperationsDeps): OperationsContainer {
@@ -68,10 +71,33 @@ export function buildOperationsContainer(deps: OperationsDeps): OperationsContai
   const completeStage = new CompleteStageUseCase(ctx);
   const recordPayment = new RecordPaymentUseCase(ctx);
   const mirror = new MirrorTodosUseCase(ctx);
+  const removePayment = new RemovePaymentUseCase(ctx);
+  const setOrderValue = new SetOrderValueUseCase(ctx);
+  // Money moved: payment to-dos finish (or reopen) by themselves.
+  const announce = <A extends unknown[], R>(useCase: {
+    execute: (actor: ActorRef, projectId: string, ...rest: A) => Promise<R>;
+  }) => {
+    const run = useCase.execute.bind(useCase);
+    useCase.execute = async (actor, projectId, ...rest) => {
+      const result = await run(actor, projectId, ...rest);
+      deps.events?.emit('project.paymentsChanged', { projectId });
+      return result;
+    };
+  };
+  announce(recordPayment);
+  announce(removePayment);
+  announce(setOrderValue);
 
   return {
     contract: {
       todoState: (projectId) => mirror.state(projectId),
+      setCharge: async (projectId, todoId, label, amount) => {
+        const saved = await mirror.setCharge(projectId, todoId, label, amount);
+        deps.events?.emit('project.paymentsChanged', { projectId });
+        return saved;
+      },
+      todoSnapshot: (projectId) => mirror.snapshot(projectId),
+      takeOverByTodos: (projectId) => mirror.takeOver(projectId),
       mirrorTodos: (projectId, byId, todos) => mirror.execute(projectId, byId, todos),
       alertOverdue: () => overdue.execute(),
       repairClearances: () => new RepairClearancesUseCase(ctx).execute(),
@@ -98,8 +124,8 @@ export function buildOperationsContainer(deps: OperationsDeps): OperationsContai
         resolve: c.makeResolve(new ResolveRequirementUseCase(ctx)),
         signUpload: c.makeSignUpload(new SignOpsUploadUseCase(ctx)),
         recordPayment: c.makeRecordPayment(recordPayment),
-        removePayment: c.makeRemovePayment(new RemovePaymentUseCase(ctx)),
-        setOrderValue: c.makeSetOrderValue(new SetOrderValueUseCase(ctx)),
+        removePayment: c.makeRemovePayment(removePayment),
+        setOrderValue: c.makeSetOrderValue(setOrderValue),
         removeItemFile: c.makeRemoveItemFile(new RemoveItemFileUseCase(ctx)),
         removeRequirementMedia: c.makeRemoveRequirementMedia(
           new RemoveRequirementMediaUseCase(ctx),

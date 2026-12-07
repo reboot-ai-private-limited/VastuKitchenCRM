@@ -29,7 +29,7 @@ export function buildUploadRelayRouter(deps: UploadRelayDeps): Router {
       const storage = createStorage();
       const publicId = typeof req.query.publicId === 'string' ? req.query.publicId : '';
       const shape = new RegExp(
-        `^${escapeRegExp(storage.rootFolder)}/(projects/[a-f0-9]{24}/(files/|ops/)?|leads/[a-f0-9]{24}/(visits|design)/|proposals/[a-f0-9]{24}/)[^/]+$`,
+        `^${escapeRegExp(storage.rootFolder)}/(projects/[a-f0-9]{24}/(files/|ops/|todos/)?|leads/[a-f0-9]{24}/(visits|design)/|proposals/[a-f0-9]{24}/)[^/]+$`,
       );
       if (!shape.test(publicId) || publicId.includes('..')) {
         throw AppError.badRequest('Unknown file.');

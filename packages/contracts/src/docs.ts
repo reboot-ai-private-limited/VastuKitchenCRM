@@ -44,6 +44,10 @@ export const folderSchema = z.object({
   /** Null at the top level. */
   parentId: z.string().nullable(),
   name: z.string(),
+  /** On the folder of a to-do's files: what kind of to-do. */
+  tag: z.enum(['PRODUCTION', 'EXTRA']).nullable(),
+  /** Only people who may see money see it. */
+  restricted: z.boolean(),
   /** Files directly in this folder (not in its subfolders). */
   fileCount: z.number().int(),
   createdAt: z.string(),
@@ -76,6 +80,8 @@ export const docFileSchema = z.object({
   kind: z.enum(['IMAGE', 'FILE']),
   format: z.string().nullable(),
   bytes: z.number().int().nullable(),
+  /** Attached to a to-do: it is removed there, not here. */
+  fromTodo: z.boolean(),
   /** `CLIENT` = shared with the customer; `TEAM` = staff only. */
   visibility: postVisibilitySchema,
   uploadedBy: person.nullable(),

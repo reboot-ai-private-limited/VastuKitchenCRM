@@ -19,6 +19,8 @@ const f = (id: string, parentId: string | null, name = id): FolderDto => ({
   projectId: 'p',
   parentId,
   name,
+  tag: null,
+  restricted: false,
   fileCount: 0,
   createdAt: '2026-01-01T00:00:00Z',
 });

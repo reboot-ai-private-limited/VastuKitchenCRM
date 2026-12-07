@@ -165,6 +165,8 @@ export type OpsPaymentDto = z.infer<typeof opsPaymentSchema>;
 export const opsMoneySchema = z.object({
   /** What the customer owes in total (the project's order value); null until set. */
   orderValue: z.number().int().nullable(),
+  /** Chargeable extra requirements, on top of the order value. */
+  extras: z.number().int(),
   paid: z.number().int(),
   /** Null while the order value is unknown. */
   balance: z.number().int().nullable(),

@@ -40,7 +40,7 @@ export class DocViewBuilder {
         thumbUrl: urls.thumbUrl,
         previewUrl: urls.previewUrl ?? null,
         downloadUrl: urls.downloadUrl,
-        canDelete: viewer.isAdmin || file.uploadedById === viewer.actor.id,
+        canDelete: !file.todoId && (viewer.isAdmin || file.uploadedById === viewer.actor.id),
         folderId: viewer.isCustomer ? null : file.folderId,
       };
     });

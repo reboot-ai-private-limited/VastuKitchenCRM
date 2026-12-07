@@ -25,11 +25,13 @@ import { cn } from '@/lib/utils';
 import { TodoFlow } from './todo-flow';
 
 const SELECT = 'border-input bg-card h-9 w-full min-w-0 rounded-md border px-2 text-sm';
-const FLAGS = [
-  ['highImpact', 'High impact'],
-  ['needsFile', 'Needs a file to be done'],
-  ['money', 'Money: hidden from those who can’t see payments'],
-] as const;
+/** How a to-do gets done. Stored as the two switches it implies. */
+const DONE_BY = {
+  TICK: { label: 'Someone ticks it', needsFile: false, money: false },
+  FILE: { label: 'Uploading a file', needsFile: true, money: false },
+  PAYMENT: { label: 'Receiving payment', needsFile: false, money: true },
+} as const;
+const doneBy = (i: MasterTodoDto) => (i.money ? 'PAYMENT' : i.needsFile ? 'FILE' : 'TICK');
 
 /** The locked to-dos every project is given: what, who, when, and what each one waits for. */
 export function TodoMasterEditor() {
@@ -76,7 +78,7 @@ function Editor({ saved }: { saved: TodoMasterDto }) {
     <section aria-labelledby="todo-master-title" className="bg-card shadow-card rounded-xl border">
       <div className="bg-muted/70 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-t-xl border-b px-4 py-2.5">
         <h2 id="todo-master-title" className="text-sm font-semibold">
-          Master to-do list
+          Production to-do list
         </h2>
         <span className="text-muted-foreground text-xs">{draft.items.length} to-dos</span>
         <label className="ml-auto flex items-center gap-2 text-sm">
@@ -84,6 +86,13 @@ function Editor({ saved }: { saved: TodoMasterDto }) {
           <Switch
             checked={draft.autoCreate}
             onCheckedChange={(c) => setDraft((d) => ({ ...d, autoCreate: c }))}
+          />
+        </label>
+        <label className="flex items-center gap-2 text-sm">
+          Keep other to-do files in Docs
+          <Switch
+            checked={draft.otherFilesInDocs ?? true}
+            onCheckedChange={(c) => setDraft((d) => ({ ...d, otherFilesInDocs: c }))}
           />
         </label>
       </div>
@@ -97,7 +106,10 @@ function Editor({ saved }: { saved: TodoMasterDto }) {
           items={draft.items}
           selected={openKey}
           onSelect={setOpenKey}
-          onInsert={(edge) => addWith((items, key) => insertBetween(items, edge, key))}
+          onInsert={(edge) => {
+            addWith((items, key) => insertBetween(items, edge, key));
+            toast.info(`Added before ${draft.items.find((x) => x.key === edge.to)?.title}`);
+          }}
           onParallel={(sibling) => addWith((items, key) => addParallel(items, sibling, key))}
         />
       </div>
@@ -129,6 +141,42 @@ function Editor({ saved }: { saved: TodoMasterDto }) {
                   ))}
                 </select>
               </Field>
+              <Field label="How it gets done">
+                <select
+                  className={SELECT}
+                  value={doneBy(i)}
+                  onChange={(e) => {
+                    const { needsFile, money } = DONE_BY[e.target.value as keyof typeof DONE_BY];
+                    change(i.key, {
+                      needsFile,
+                      money,
+                      paymentPercent: money ? (i.paymentPercent ?? 100) : null,
+                    });
+                  }}
+                >
+                  {Object.entries(DONE_BY).map(([id, d]) => (
+                    <option key={id} value={id}>
+                      {d.label}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+              {i.money && (
+                <Field label="Share of order value to receive (%)">
+                  <Input
+                    type="number"
+                    min={1}
+                    max={100}
+                    value={i.paymentPercent ?? 100}
+                    onChange={(e) =>
+                      change(i.key, { paymentPercent: Number(e.target.value) || null })
+                    }
+                  />
+                  <span className="text-muted-foreground mt-1 block text-xs">
+                    Hidden from people who can’t see payments.
+                  </span>
+                </Field>
+              )}
               <Field label="Assign to">
                 <select
                   className={SELECT}
@@ -217,15 +265,20 @@ function Editor({ saved }: { saved: TodoMasterDto }) {
               </fieldset>
 
               <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
-                {FLAGS.map(([flag, label]) => (
-                  <label key={flag} className="flex items-center gap-2">
-                    <Checkbox
-                      checked={i[flag]}
-                      onCheckedChange={(c) => change(i.key, { [flag]: c === true })}
-                    />
-                    {label}
-                  </label>
-                ))}
+                <label className="flex items-center gap-2">
+                  <Checkbox
+                    checked={i.highImpact}
+                    onCheckedChange={(c) => change(i.key, { highImpact: c === true })}
+                  />
+                  High impact
+                </label>
+                <label className="flex items-center gap-2">
+                  <Checkbox
+                    checked={i.keepInDocs ?? true}
+                    onCheckedChange={(c) => change(i.key, { keepInDocs: c === true })}
+                  />
+                  Keep its files in Docs
+                </label>
                 <Button
                   variant="ghost"
                   size="sm"

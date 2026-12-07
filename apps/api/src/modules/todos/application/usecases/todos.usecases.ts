@@ -1,6 +1,7 @@
 import type { CreateTodoBodyDto, ListTodosQueryDto, UpdateTodoBodyDto } from '@vastu/contracts';
+import { can } from '@/shared/access/permissions.js';
 import { AppError } from '@/shared/errors/AppError.js';
-import { isInFolder, projectFolder } from '@/shared/storage/folders.js';
+import { isInFolder, projectFolder, projectTodoFilesFolder } from '@/shared/storage/folders.js';
 import type { StoragePort } from '@/shared/storage/storage.port.js';
 import type {
   ActorRef,
@@ -59,6 +60,7 @@ export class CreateTodoUseCase {
     private readonly storage: StoragePort,
     private readonly alerts: TodoAlerts,
     private readonly views: TodoViewBuilder,
+    private readonly plan?: TodoPlan,
   ) {}
 
   async execute(actor: ActorRef, listId: string, input: CreateTodoBodyDto): Promise<TodoView> {
@@ -79,6 +81,19 @@ export class CreateTodoUseCase {
       'notifyOnDoneIds',
     );
     const images = checkImages(this.storage, list.projectId, input.images);
+    if (input.charge !== undefined) {
+      if (!input.siteRequirement)
+        throw AppError.badRequest('Only an extra requirement can be charged.');
+      if (!can(actor.role, 'payments', 'EDIT'))
+        throw AppError.forbidden('Only people who handle payments can add a charge.');
+    }
+    // The department's people on this project, when nobody was named.
+    if (input.team && assigneeIds.length === 0) {
+      const members = await this.directory.find(membership.memberIds);
+      assigneeIds.push(
+        ...members.filter((u) => u.active && u.role === input.team).map((u) => u.id),
+      );
+    }
 
     const todo = await this.todos.create({
       projectId: list.projectId,
@@ -90,7 +105,18 @@ export class CreateTodoUseCase {
       notifyOnDoneIds,
       dueOn: input.dueOn ?? null,
       createdById: actor.id,
+      ...(input.siteRequirement ? { siteRequirement: true } : {}),
+      ...(input.team ? { extraTeam: input.team } : {}),
+      ...(input.charge !== undefined ? { charge: input.charge } : {}),
     });
+    if (input.charge !== undefined) {
+      const saved = await this.plan?.charge(todo, input.charge);
+      if (saved === false) {
+        await this.todos.softDelete(todo.id);
+        throw AppError.conflict('A charge can be added once the design is approved.');
+      }
+    }
+    if (images.length > 0) await this.plan?.announceFiles(todo, actor.id);
 
     const people = await this.directory.find([actor.id, ...assigneeIds]);
     const actorName = names(people, [actor.id])[0]!;
@@ -124,12 +150,14 @@ export class UpdateTodoUseCase {
     private readonly alerts: TodoAlerts,
     private readonly views: TodoViewBuilder,
     private readonly plan?: TodoPlan,
+    private readonly complete?: CompleteTodoUseCase,
   ) {}
 
   async execute(actor: ActorRef, todoId: string, input: UpdateTodoBodyDto): Promise<TodoView> {
     const { todo: before, membership, isAdmin } = await this.access.loadTodo(todoId, actor);
     // Captured now: a repository may hand back a live object that the update below mutates.
     const previous = { assigneeIds: [...before.assigneeIds], dueOn: before.dueOn };
+    const hadFiles = new Set(before.files.map((f) => f.publicId));
 
     const system = before.system;
     if (system) {
@@ -153,10 +181,14 @@ export class UpdateTodoUseCase {
 
     const patch: TodoPatch = {};
     if (input.files !== undefined) {
-      const folder = projectFolder(this.storage.rootFolder, before.projectId);
-      if (input.files.some((f) => !isInFolder(f.publicId, folder)))
+      const folder = projectTodoFilesFolder(this.storage.rootFolder, before.projectId);
+      const kept = new Map(before.files.map((f) => [f.publicId, f]));
+      // Only newly added ids are checked: carried-over Production files live elsewhere.
+      if (input.files.some((f) => !kept.has(f.publicId) && !isInFolder(f.publicId, folder)))
         throw AppError.badRequest('A file does not belong to this project.');
-      patch.files = input.files;
+      patch.files = input.files.map(
+        (f) => kept.get(f.publicId) ?? { ...f, addedById: actor.id, addedAt: new Date() },
+      );
     }
     if (input.title !== undefined) patch.title = input.title;
     if (input.notes !== undefined) patch.notes = input.notes;
@@ -232,6 +264,19 @@ export class UpdateTodoUseCase {
       if (system && updated.dueOn) await this.warnLaterDates(updated, membership.name);
       if (system) await this.plan?.sync(updated.projectId);
     }
+
+    if (patch.files !== undefined || patch.images !== undefined)
+      await this.plan?.announceFiles(updated, actor.id);
+
+    // A "File" to-do is done the moment its file arrives.
+    if (
+      this.complete &&
+      updated.system?.needsFile &&
+      !updated.completedAt &&
+      !isLocked(updated) &&
+      updated.files.some((f) => !hadFiles.has(f.publicId))
+    )
+      return this.complete.execute(actor, todoId);
 
     return (await this.views.build([updated], { id: actor.id, isAdmin }))[0]!;
   }
@@ -332,6 +377,7 @@ export class DeleteTodoUseCase {
   constructor(
     private readonly access: TodoAccessService,
     private readonly todos: TodoRepositoryPort,
+    private readonly plan?: TodoPlan,
   ) {}
 
   async execute(actor: ActorRef, todoId: string): Promise<void> {
@@ -340,7 +386,11 @@ export class DeleteTodoUseCase {
       throw AppError.conflict('This to-do is locked. An Admin can mark it "Not needed".');
     if (!isAdmin && todo.createdById !== actor.id)
       throw AppError.forbidden('You can only delete to-dos you created.');
+    if (todo.charge && !isAdmin && !can(actor.role, 'payments', 'EDIT'))
+      throw AppError.forbidden('This extra is charged: ask Accounts or an Admin to remove it.');
     if (!(await this.todos.softDelete(todoId))) throw AppError.notFound('To-do not found.');
+    if (todo.charge) await this.plan?.charge(todo, null);
+    await this.plan?.announceFiles({ ...todo, files: [], images: [] }, actor.id);
   }
 }
 

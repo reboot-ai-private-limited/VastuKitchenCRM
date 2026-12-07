@@ -9,7 +9,7 @@ Basecamp-style to-dos inside each project, for the **team** (never the customer)
 - **Assignees and the notify list** must be active members of the project (or an Admin), so nobody gets an alert about something they cannot open.
 
 ## Locked to-dos (the master list)
-Settings → **Projects** → Master to-do list holds the to-dos every project is given. Each project gets its own copy, so editing the master never changes a project that already has them. "Add these to every new project" is **off by default**; an Admin can also add them to one project from its To-dos tab.
+Settings → **Projects** → **Production to-do** holds the to-dos every project is given. Each project gets its own copy, so editing the master never changes a project that already has them. "Add these to every new project" is **off by default**; an Admin can also add them to one project from its To-dos tab.
 
 - Per to-do: team, **waits for** (any number of others), due **N days after it opens** or **after the project starts**, assign to **nobody / department team / one person**, and the switches **needs a file**, **high impact**, **money**.
 - They cannot be renamed, moved or deleted. A waiting one cannot be completed. An Admin may **Start anyway** or mark it **Not needed**, with a reason.
@@ -18,11 +18,13 @@ Settings → **Projects** → Master to-do list holds the to-dos every project i
 - **Money** to-dos are visible only to roles that may see payments, and write nothing in the project chat.
 
 **Connected to Production.** Once the design is approved (which ticks "Design approved" itself), a Production record is opened that **mirrors the to-dos**, so project status, the board and Dispatch release work as before:
-- The Production tab then shows only **payments** and **extra requirements**.
-- "Payment cleared" needs a recorded payment (or an Admin's "Not needed" with a reason); it lets Dispatch and Installation onto the project.
-- "Handover" needs every requirement resolved and the Final Delivery post, closes the project, and cannot be skipped.
+- **How it gets done:** someone ticks it; or **uploading a file** finishes it; or a **payment** to-do finishes once its share of the order value is received (reopening if a receipt is removed). Accounts may "Clear with balance due" with a reason. Payments are recorded inside the to-do.
+- **Extra requirement:** its own section and dialog (what, which team, optional charge). Photos, files and voice notes attach to it. A charge (Accounts/Admin only, after design approval) is added to the order value, so **Due** includes it. Handover waits for all of them.
+- "Handover" also needs the Final Delivery post, closes the project, and cannot be skipped.
 
-Projects already running in Production are not touched, and the master to-dos cannot be added to them yet.
+**Files:** several at once, up to 30 a to-do, each with who added it and when. Files and photos also appear under **Docs → To-dos → <to-do>**, marked Production or Extra; nothing is copied, and they are removed from the to-do, not from Docs. A payment to-do's folder is restricted to people who see money. Voice notes and videos stay on the to-do. The Admin can switch Docs off per master to-do and for other to-dos.
+
+The project's To-dos tab shows cards under **All / Production / Other**. There is **no Production tab**. A project still run by hand in Production gets **Move to to-dos** (Admin), or `src/scripts/move-to-todos.ts` moves them all, keeping finished steps, dates and files. Not built yet: mobile screens, and completion by scanning a code.
 
 ## Notifications
 Only the people involved are told, never the person who did it — and, unlike the project feed, **not every Admin** (to keep the owner's phone quiet).

@@ -125,6 +125,10 @@ const schema = new Schema<OpsDoc>(
     stages: { type: [stage], default: [] },
     requirements: { type: [requirement], default: [] },
     payments: { type: [payment], default: [] },
+    charges: {
+      type: [new Schema({ todoId: String, label: String, amount: Number }, { _id: false })],
+      default: [],
+    },
     startedAt: { type: Date, required: true },
     startedById: { type: String, required: true },
     fromTodos: { type: Boolean, default: false },

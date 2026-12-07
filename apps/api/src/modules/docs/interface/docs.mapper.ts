@@ -11,6 +11,7 @@ export const toFileDto = (v: FileView): DocFileDto => ({
   kind: v.file.kind,
   format: v.file.format,
   bytes: v.file.bytes,
+  fromTodo: !!v.file.todoId,
   visibility: v.file.visibility,
   uploadedBy: v.uploaderName ? { id: v.file.uploadedById, name: v.uploaderName } : null,
   url: v.url,
@@ -26,6 +27,8 @@ export const toFolderDto = (v: FolderView): FolderDto => ({
   projectId: v.folder.projectId,
   parentId: v.folder.parentId,
   name: v.folder.name,
+  tag: v.folder.tag ?? null,
+  restricted: v.folder.restricted ?? false,
   fileCount: v.fileCount,
   createdAt: v.folder.createdAt.toISOString(),
 });

@@ -24,6 +24,7 @@ import {
   SignFileUploadUseCase,
   UpdateFileUseCase,
 } from './application/usecases/files.usecases.js';
+import { SyncTodoFilesUseCase } from './application/usecases/todoFiles.usecase.js';
 import {
   IdentityUserDirectory,
   NotificationsAlertSender,
@@ -62,7 +63,7 @@ export function buildDocsContainer(deps: DocsDeps): DocsContainer {
   const sender = new NotificationsAlertSender(deps.notifications);
 
   const emitDocRag = async (file: Awaited<ReturnType<typeof rawFiles.findById>>) => {
-    if (!file || !deps.events) return;
+    if (!file || !deps.events || file.restricted) return;
     const [projNames, folder] = await Promise.all([
       deps.projects.getProjectNames([file.projectId]),
       file.folderId ? folders.findById(file.folderId) : Promise.resolve(null),
@@ -151,6 +152,7 @@ export function buildDocsContainer(deps: DocsDeps): DocsContainer {
           created: r.created,
         })),
       deleteFile: (actor, fileId) => deleteFile.execute(actor, fileId),
+      syncTodoFiles: (input) => new SyncTodoFilesUseCase(files, folders).execute(input),
     },
     buildRouter: () =>
       buildDocsRouter({

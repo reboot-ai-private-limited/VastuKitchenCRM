@@ -15,6 +15,11 @@ export function projectFilesFolder(root: string, projectId: string): string {
   return `${root}/projects/${projectId}/files`;
 }
 
+/** Where files attached to a project's to-dos are uploaded. */
+export function projectTodoFilesFolder(root: string, projectId: string): string {
+  return `${root}/projects/${projectId}/todos`;
+}
+
 /** Where a project's operations files live: production lists, site photos, voice notes. */
 export function projectOpsFolder(root: string, projectId: string): string {
   return `${root}/projects/${projectId}/ops`;

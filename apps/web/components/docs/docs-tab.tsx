@@ -177,6 +177,13 @@ function TeamDocs({ projectId }: { projectId: string }) {
                   <TreeItem
                     key={f.id}
                     label={f.name}
+                    tag={
+                      f.tag === 'PRODUCTION'
+                        ? 'Production'
+                        : f.tag === 'EXTRA'
+                          ? 'Extra'
+                          : undefined
+                    }
                     count={f.fileCount}
                     icon={<Folder className="size-4" />}
                     depth={o.depth}
@@ -341,6 +348,7 @@ function TeamDocs({ projectId }: { projectId: string }) {
 
 function TreeItem({
   label,
+  tag,
   count,
   icon,
   depth,
@@ -348,6 +356,7 @@ function TreeItem({
   onClick,
 }: {
   label: string;
+  tag?: string | undefined;
   count?: number;
   icon: React.ReactNode;
   depth: number;
@@ -367,6 +376,11 @@ function TreeItem({
     >
       <span className="text-muted-foreground shrink-0">{icon}</span>
       <span className="min-w-0 flex-1 truncate">{label}</span>
+      {tag && (
+        <span className="bg-info-soft text-info rounded-full px-1.5 py-0.5 text-[0.625rem] font-medium">
+          {tag}
+        </span>
+      )}
       {count !== undefined && count > 0 && (
         <span className="text-muted-foreground tabular text-xs">{count}</span>
       )}

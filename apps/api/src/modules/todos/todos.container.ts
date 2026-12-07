@@ -1,7 +1,7 @@
 import type { Router } from 'express';
 import { env } from '@/config/env.js';
-import { hidesMoney } from '@/shared/access/permissions.js';
-import { projectFolder } from '@/shared/storage/folders.js';
+import { can, hidesMoney } from '@/shared/access/permissions.js';
+import { projectTodoFilesFolder } from '@/shared/storage/folders.js';
 import type { IdentityPublicContract } from '@/modules/identity/identity.public.js';
 import type { NotificationsPublicContract } from '@/modules/notifications/notifications.public.js';
 import type { OperationsPublicContract } from '@/modules/operations/operations.public.js';
@@ -177,8 +177,19 @@ export function buildTodosContainer(deps: TodosDeps): TodosContainer {
     today,
     undefined,
     new OperationsProduction(deps.operations),
+    async (change) => {
+      deps.events?.emit('todo.filesChanged', change);
+    },
   );
-  const override = new OverrideTodoUseCase(access, todos, projects, plan, views);
+  const override = new OverrideTodoUseCase(
+    access,
+    todos,
+    projects,
+    plan,
+    views,
+    undefined,
+    (actor) => can(actor.role, 'payments', 'EDIT'),
+  );
 
   const overdue = new FindOverdueTodosUseCase(todos, projects, today);
   const listLists = new ListTodoListsUseCase(access, lists, todos);
@@ -192,20 +203,10 @@ export function buildTodosContainer(deps: TodosDeps): TodosContainer {
     deps.storage,
     alerts,
     views,
+    plan,
   );
   const mine = new MyTodosUseCase(todos, lists, projects, views, today, undefined, (actor, todo) =>
     access.canSee(actor, todo),
-  );
-  const updateTodo = new UpdateTodoUseCase(
-    access,
-    todos,
-    lists,
-    projects,
-    directory,
-    deps.storage,
-    alerts,
-    views,
-    plan,
   );
   const completeTodo = new CompleteTodoUseCase(
     access,
@@ -217,12 +218,26 @@ export function buildTodosContainer(deps: TodosDeps): TodosContainer {
     undefined,
     plan,
   );
+  const updateTodo = new UpdateTodoUseCase(
+    access,
+    todos,
+    lists,
+    projects,
+    directory,
+    deps.storage,
+    alerts,
+    views,
+    plan,
+    completeTodo,
+  );
   const reopenTodo = new ReopenTodoUseCase(access, todos, projects, views, plan);
-  const deleteTodo = new DeleteTodoUseCase(access, todos);
+  const deleteTodo = new DeleteTodoUseCase(access, todos, plan);
 
   return {
     contract: {
+      adoptProduction: (projectId, byId) => plan.adopt(projectId, byId),
       onDesignApproved: (projectId) => plan.sync(projectId),
+      onPaymentsChanged: (projectId) => plan.sync(projectId),
       onProjectCreated: (projectId, byId) => plan.onProjectCreated(projectId, byId),
       findOverdue: (window) => overdue.execute(window),
       listMyTodos: async (actor, query) => (await mine.execute(actor, query)).map(toMyTodoDto),
@@ -251,7 +266,7 @@ export function buildTodosContainer(deps: TodosDeps): TodosContainer {
           async (actor, projectId) => {
             await access.forProject(projectId, actor);
             return deps.storage.signFileUpload(
-              `${projectFolder(deps.storage.rootFolder, projectId)}/todos`,
+              projectTodoFilesFolder(deps.storage.rootFolder, projectId),
             );
           },
         ),

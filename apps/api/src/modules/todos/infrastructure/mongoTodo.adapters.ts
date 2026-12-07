@@ -60,11 +60,16 @@ const toTodo = (d: HydratedDocument<TodoDoc>): Todo => ({
   createdById: d.createdById.toString(),
   commentCount: d.commentCount,
   files: (d.files ?? []).map((f) => ({
+    addedById: f.addedById ?? null,
+    addedAt: f.addedAt ?? null,
     publicId: f.publicId,
     fileName: f.fileName,
     resourceType: f.resourceType,
   })),
   system: d.system ? toSystem(d.system) : null,
+  siteRequirement: d.siteRequirement ?? false,
+  extraTeam: d.extraTeam ?? null,
+  charge: d.charge ?? null,
   createdAt: d.createdAt,
 });
 
@@ -79,6 +84,9 @@ const toSystem = (s: SystemTodo): SystemTodo => ({
   needsFile: s.needsFile,
   highImpact: s.highImpact,
   money: s.money,
+  paymentPercent: s.paymentPercent ?? null,
+  clearedReason: s.clearedReason ?? null,
+  keepInDocs: s.keepInDocs ?? true,
   openedAt: s.openedAt,
   overrideReason: s.overrideReason,
   skippedReason: s.skippedReason,

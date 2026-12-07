@@ -2,7 +2,6 @@
 
 import {
   CalendarClock,
-  Factory,
   FileText,
   LifeBuoy,
   ListChecks,
@@ -13,12 +12,11 @@ import {
 import { cn } from '@/lib/utils';
 
 export type WorkspaceSection =
-  'feed' | 'todos' | 'production' | 'complaints' | 'docs' | 'announcements' | 'meetings';
+  'feed' | 'todos' | 'complaints' | 'docs' | 'announcements' | 'meetings';
 
 const ITEMS: Array<{ id: WorkspaceSection; label: string; icon: LucideIcon; soon?: boolean }> = [
   { id: 'feed', label: 'Chat', icon: MessagesSquare },
   { id: 'todos', label: 'To-do', icon: ListChecks },
-  { id: 'production', label: 'Production', icon: Factory },
   { id: 'complaints', label: 'Complaints', icon: LifeBuoy },
   { id: 'docs', label: 'Docs', icon: FileText },
   { id: 'announcements', label: 'Announcements', icon: Megaphone, soon: true },

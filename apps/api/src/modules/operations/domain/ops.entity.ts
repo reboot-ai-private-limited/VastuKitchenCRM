@@ -84,6 +84,8 @@ export interface OpsRecord {
   requirements: OpsRequirement[];
   /** Receipts, oldest first. Recorded any time after "Send to production". */
   payments: OpsPayment[];
+  /** Chargeable extra requirements, added to the order value. */
+  charges?: Array<{ todoId: string; label: string; amount: number }>;
   startedAt: Date;
   startedById: string;
   /** Stages mirror the project's locked to-dos. */

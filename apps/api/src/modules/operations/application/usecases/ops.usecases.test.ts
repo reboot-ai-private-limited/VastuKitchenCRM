@@ -526,9 +526,7 @@ describe('removing files', () => {
     expect(
       await s2.uc.list.execute(PROD, { view: 'all', stage: 'PAYMENT', lateOnly: false }),
     ).toEqual([]);
-    expect(
-      await s2.uc.list.execute(PROD, { view: 'all', lateOnly: true }),
-    ).toEqual([]);
+    expect(await s2.uc.list.execute(PROD, { view: 'all', lateOnly: true })).toEqual([]);
 
     // Factory ordered unticking blocked when removing last file of step 1 while step 2 is done
     const s3 = setup();

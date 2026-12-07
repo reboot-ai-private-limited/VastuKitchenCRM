@@ -48,6 +48,8 @@ function useJobMutation<V>(projectId: string, call: (v: V) => Promise<OpsProject
     onSuccess: (job) => {
       qc.setQueryData(['operations', 'job', projectId], job);
       void qc.invalidateQueries({ queryKey: ['operations', 'list'] });
+      // Payment to-dos finish (or reopen) when money moves.
+      void qc.invalidateQueries({ queryKey: ['todos'] });
       void qc.invalidateQueries({ queryKey: ['projects'] });
     },
   });

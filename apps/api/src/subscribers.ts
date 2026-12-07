@@ -14,9 +14,19 @@ export function registerSubscribers({
   leads,
   assistant,
   todos,
+  docs,
 }: AppContainers): void {
   events.on('project.designApproved', async (e) => {
     await todos.contract.onDesignApproved(e.projectId);
+  });
+
+  // Files attached to a to-do also show under Docs → To-dos.
+  events.on('todo.filesChanged', async (e) => {
+    await docs.contract.syncTodoFiles(e);
+  });
+
+  events.on('project.paymentsChanged', async (e) => {
+    await todos.contract.onPaymentsChanged(e.projectId);
   });
 
   // A project was made → give it the locked to-dos, if the Admin switched that on.

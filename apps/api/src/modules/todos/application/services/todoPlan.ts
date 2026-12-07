@@ -8,6 +8,7 @@ import type {
   ProductionPort,
   ProjectBasics,
   ProjectsGatewayPort,
+  TodoFilesChange,
   TodoListRepositoryPort,
   TodoMasterRepositoryPort,
   TodoRepositoryPort,
@@ -15,6 +16,15 @@ import type {
 } from '../../domain/ports.js';
 import type { SystemTodo, Todo } from '../../domain/todo.entity.js';
 import type { TodoAlerts } from './todoAlerts.js';
+
+/** Has the share of the order value this to-do asks for been received? */
+function paymentReached(
+  state: { paid: number; orderValue: number | null },
+  percent: number | null | undefined,
+): boolean {
+  if (!state.orderValue) return false;
+  return state.paid * 100 >= state.orderValue * (percent ?? 100);
+}
 
 export const PLAN_LIST_NAME = 'Project plan';
 const DESIGN_KEY = 'DESIGN_APPROVED';
@@ -30,6 +40,9 @@ const systemOf = (m: MasterTodoDto): SystemTodo => ({
   needsFile: m.needsFile,
   highImpact: m.highImpact,
   money: m.money,
+  paymentPercent: m.money ? (m.paymentPercent ?? 100) : null,
+  clearedReason: null,
+  keepInDocs: m.keepInDocs ?? true,
   openedAt: null,
   overrideReason: null,
   skippedReason: null,
@@ -48,6 +61,7 @@ export class TodoPlan {
     private readonly today: BusinessToday,
     private readonly now: () => Date = () => new Date(),
     private readonly production?: ProductionPort,
+    private readonly filesChanged?: (change: TodoFilesChange) => Promise<void>,
   ) {}
 
   private all(projectId: string): Promise<Todo[]> {
@@ -55,16 +69,16 @@ export class TodoPlan {
   }
 
   /** Adds the master to-dos a project does not have yet. Safe to repeat. */
-  async addTo(projectId: string, byId: string): Promise<void> {
+  async addTo(projectId: string, byId: string, adopting = false): Promise<void> {
     const project = await this.projects.basics(projectId);
     if (!project || project.stage === 'CLOSED') return;
     const { items } = await this.master.get();
     const have = new Set((await this.all(projectId)).map((t) => t.system?.key));
     const missing = items.filter((i) => !have.has(i.key));
     if (missing.length === 0) return;
-    if ((await this.production?.state(projectId))?.inProduction)
+    if (!adopting && (await this.production?.state(projectId))?.inProduction)
       throw AppError.conflict(
-        'This project is already running in Production. Master to-dos cannot take it over yet.',
+        'This project is already running in Production. Use "Move to to-dos" instead.',
       );
 
     const list =
@@ -86,7 +100,7 @@ export class TodoPlan {
         system: systemOf(item),
       });
     }
-    await this.sync(projectId);
+    if (!adopting) await this.sync(projectId);
   }
 
   /** The "new project" hook: only when the Admin switched it on. */
@@ -100,12 +114,8 @@ export class TodoPlan {
     if (!project) return;
     let all = await this.all(projectId);
     if (!all.some((t) => t.system)) return;
-    if (project.stage !== 'CLOSED' && project.designStage === 'APPROVED') {
-      const design = all.find((t) => t.system?.key === DESIGN_KEY && !t.completedAt);
-      if (design) {
-        await this.todos.complete(design.id, design.createdById, this.now());
-        all = await this.all(projectId);
-      }
+    if (project.stage !== 'CLOSED') {
+      if (await this.settle(project, all)) all = await this.all(projectId);
     }
     // Before opening anything: clearing payment is what lets Dispatch onto the project.
     await this.mirror(projectId, all);
@@ -131,6 +141,108 @@ export class TodoPlan {
     }
   }
 
+  /**
+   * The to-dos that finish by themselves: the design once approved, and payments once enough money
+   * is in (which reopen if a receipt is removed). Says whether anything changed.
+   */
+  private async settle(project: ProjectBasics, all: Todo[]): Promise<boolean> {
+    let changed = false;
+    if (project.designStage === 'APPROVED') {
+      const design = all.find((t) => t.system?.key === DESIGN_KEY && !t.completedAt);
+      if (design) {
+        await this.todos.complete(design.id, design.createdById, this.now());
+        changed = true;
+      }
+    }
+    const money = all.filter((t) => t.system?.money);
+    if (money.length === 0 || !this.production) return changed;
+    const state = await this.production.state(project.id);
+    if (!state.driven) return changed;
+    for (const todo of money) {
+      const system = todo.system!;
+      const reached = paymentReached(state, system.paymentPercent);
+      if (!todo.completedAt && reached && !isLocked(todo)) {
+        await this.todos.complete(todo.id, todo.createdById, this.now());
+        changed = true;
+      } else if (todo.completedAt && !reached && !system.skippedReason && !system.clearedReason) {
+        const reopened = await this.todos.reopen(todo.id);
+        if (reopened) await this.reopened(reopened);
+        changed = true;
+      }
+    }
+    return changed;
+  }
+
+  /** Takes over a project that was being run by hand in Production, keeping what is finished. */
+  async adopt(projectId: string, byId: string): Promise<void> {
+    if (!this.production) return;
+    const { items } = await this.production.snapshot(projectId);
+    await this.addTo(projectId, byId, true);
+    const done = new Map(items.map((i) => [i.key, i]));
+    const project = await this.projects.basics(projectId);
+    for (const todo of await this.all(projectId)) {
+      const system = todo.system;
+      if (!system) continue;
+      // Production only starts after the design is approved.
+      const was =
+        system.key === DESIGN_KEY ? { done: true, dueOn: null, files: [] } : done.get(system.key);
+      if (!was) continue;
+      await this.todos.update(todo.id, {
+        ...(was.files.length > 0 ? { files: was.files } : {}),
+        ...(was.dueOn ? { dueOn: was.dueOn } : {}),
+        ...(was.done
+          ? {
+              system: {
+                ...system,
+                openedAt: system.openedAt ?? this.now(),
+                clearedReason: system.money ? 'Cleared before moving to to-dos' : null,
+              },
+            }
+          : {}),
+      });
+      if (was.done) await this.todos.complete(todo.id, byId, this.now());
+    }
+    for (const todo of await this.all(projectId)) await this.announceFiles(todo, byId);
+    // Only now: mirroring half-copied to-dos would undo finished stages.
+    await this.production.takeOver(projectId);
+    if (project) await this.sync(projectId);
+  }
+
+  /** Puts an extra requirement's price on the order (null takes it off). */
+  async charge(todo: Todo, amount: number | null): Promise<boolean> {
+    return this.production?.setCharge(todo.projectId, todo.id, todo.title, amount) ?? false;
+  }
+
+  /** Tells Docs what a to-do holds now. */
+  async announceFiles(todo: Todo, byId: string): Promise<void> {
+    if (!this.filesChanged) return;
+    const system = todo.system;
+    const add = system
+      ? (system.keepInDocs ?? true)
+      : ((await this.master.get()).otherFilesInDocs ?? true);
+    await this.filesChanged({
+      projectId: todo.projectId,
+      todoId: todo.id,
+      title: todo.title,
+      tag: system ? 'PRODUCTION' : todo.siteRequirement ? 'EXTRA' : null,
+      restricted: system?.money === true,
+      add,
+      byId,
+      files: [
+        ...todo.files.map(({ publicId, fileName, resourceType }) => ({
+          publicId,
+          fileName,
+          resourceType,
+        })),
+        ...todo.images.map((image, i) => ({
+          publicId: image.publicId,
+          fileName: `Photo ${i + 1}.jpg`,
+          resourceType: 'image' as const,
+        })),
+      ],
+    });
+  }
+
   private async mirror(projectId: string, all: Todo[]): Promise<void> {
     const locked = all.filter((t) => t.system);
     await this.production?.mirror(
@@ -154,16 +266,18 @@ export class TodoPlan {
         throw AppError.conflict('Approve the design on the Design tab; this then ticks itself.');
       return;
     }
-    if (key !== 'PAYMENT' && key !== 'HANDOVER') return;
+    const money = todo.system!.money;
+    if (!money && key !== 'HANDOVER') return;
     const state = await this.production.state(todo.projectId);
     if (!state.driven) throw AppError.conflict('The design has to be approved first.');
-    if (key === 'PAYMENT' && state.payments === 0)
+    if (money && !paymentReached(state, todo.system!.paymentPercent))
       throw AppError.conflict(
-        'Record the payment on the Production tab first. An Admin can use "Not needed" with a reason.',
+        'Not enough has been received yet. Record the payment, or use "Clear with amount due".',
       );
     if (key === 'HANDOVER') {
-      if (state.openRequirements > 0)
-        throw AppError.conflict('Resolve every additional requirement before handover.');
+      const open = await this.todos.list({ projectId: todo.projectId, status: 'open' });
+      if (state.openRequirements > 0 || open.some((t) => t.siteRequirement))
+        throw AppError.conflict('Finish every site requirement before handover.');
       // Close first: if the Final Delivery post is missing, nothing changes.
       await this.projects.close(actor, todo.projectId);
     }

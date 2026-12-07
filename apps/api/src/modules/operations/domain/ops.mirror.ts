@@ -48,3 +48,28 @@ export function mirrorTodos(record: OpsRecord, todos: MirroredTodo[], now: Date)
     stage.startedAt ??= now;
   }
 }
+
+/** The other direction, once: what a hand-run record has finished, one entry per to-do. */
+export function snapshotOf(record: OpsRecord) {
+  // Older records started at the lists: their estimate was already behind them.
+  const estimated = record.stages.some((s) => s.key === 'FINAL_ESTIMATE')
+    ? []
+    : [{ key: 'FINAL_BOQ', done: true, dueOn: null, files: [] }];
+  const stages = record.stages.flatMap((stage) => {
+    const entries =
+      stage.items.length > 0
+        ? stage.items.map((i) => ({ key: i.key as string, done: i.done, files: i.files }))
+        : [{ key: STAGE_TODO[stage.key]!, done: stage.status === 'DONE', files: [] }];
+    return entries.map((e) => ({
+      key: e.key,
+      done: e.done,
+      dueOn: e.done ? null : stage.forecastOn,
+      files: e.files.map((f) => ({
+        publicId: f.publicId,
+        fileName: f.fileName ?? 'file',
+        resourceType: f.resourceType === 'image' ? ('image' as const) : ('raw' as const),
+      })),
+    }));
+  });
+  return [...estimated, ...stages];
+}

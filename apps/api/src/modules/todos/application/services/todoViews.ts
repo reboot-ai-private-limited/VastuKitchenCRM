@@ -1,4 +1,5 @@
 import type { TodoDto } from '@vastu/contracts';
+import { hidesMoney } from '@/shared/access/permissions.js';
 import type { StoragePort } from '@/shared/storage/storage.port.js';
 import { dateAtRisk, isLocked, pendingFor } from '../../domain/plan.rules.js';
 import type { BusinessToday, DirectoryUser, UserDirectoryPort } from '../../domain/ports.js';
@@ -19,7 +20,15 @@ export interface TodoView {
   }>;
   isOverdue: boolean;
   canDelete: boolean;
-  files: Array<Todo['files'][number] & { url: string }>;
+  files: Array<{
+    publicId: string;
+    fileName: string;
+    resourceType: 'image' | 'raw';
+    url: string;
+    addedBy: string | null;
+    addedAt: string | null;
+  }>;
+  charge: number | null;
   system: TodoDto['system'];
 }
 
@@ -35,6 +44,8 @@ function systemView(todo: Todo, siblings: Todo[], isAdmin: boolean): TodoDto['sy
     team: s.team,
     highImpact: s.highImpact,
     needsFile: s.needsFile,
+    paymentPercent: s.money ? (s.paymentPercent ?? 100) : null,
+    clearedReason: s.clearedReason ?? null,
     locked: isLocked(todo),
     // A hidden payment step is named only as "Office".
     waitingFor: todo.completedAt
@@ -58,13 +69,21 @@ export class TodoViewBuilder {
     private readonly siblings: (projectId: string) => Promise<Todo[]> = async () => [],
   ) {}
 
-  async build(todos: Todo[], viewer: { id: string; isAdmin: boolean }): Promise<TodoView[]> {
+  private async seesMoney(userId: string, isAdmin: boolean): Promise<boolean> {
+    if (isAdmin) return true;
+    const user = (await this.directory.find([userId]))[0];
+    return user ? !hidesMoney(user.role) : false;
+  }
+
+  async build(todos: Todo[], who: { id: string; isAdmin: boolean }): Promise<TodoView[]> {
+    const viewer = { ...who, seesMoney: await this.seesMoney(who.id, who.isAdmin) };
     const ids = new Set<string>();
     for (const t of todos) {
       t.assigneeIds.forEach((i) => ids.add(i));
       t.notifyOnDoneIds.forEach((i) => ids.add(i));
       ids.add(t.createdById);
       if (t.completedById) ids.add(t.completedById);
+      t.files.forEach((f) => f.addedById && ids.add(f.addedById));
     }
     const users = new Map<string, DirectoryUser>(
       (await this.directory.find([...ids])).map((u) => [u.id, u]),
@@ -91,12 +110,17 @@ export class TodoViewBuilder {
       isOverdue: isOverdue(todo, today),
       canDelete: !todo.system && (viewer.isAdmin || todo.createdById === viewer.id),
       files: todo.files.map((f) => ({
-        ...f,
+        publicId: f.publicId,
+        fileName: f.fileName,
+        resourceType: f.resourceType,
+        addedBy: f.addedById ? (users.get(f.addedById)?.name ?? null) : null,
+        addedAt: f.addedAt?.toISOString() ?? null,
         url: this.storage.fileUrls(f.publicId, 'FILE', {
           resourceType: f.resourceType,
           format: f.fileName.split('.').pop() ?? null,
         }).url,
       })),
+      charge: viewer.seesMoney ? (todo.charge ?? null) : null,
       system: systemView(todo, projects.get(todo.projectId) ?? [], viewer.isAdmin),
     }));
   }

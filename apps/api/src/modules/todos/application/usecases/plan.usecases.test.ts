@@ -157,11 +157,29 @@ describe('real-world conditions', () => {
 
   async function real() {
     const w = world();
-    const state = { inProduction: false, driven: true, payments: 0, openRequirements: 1 };
-    const production = { state: async () => state, mirror: async () => {} };
+    const state = {
+      inProduction: false,
+      driven: true,
+      paid: 0,
+      orderValue: 1000 as number | null,
+      openRequirements: 1,
+    };
+    const snapshot = {
+      items: [{ key: 'PAYMENT', done: true, dueOn: null, files: [] }],
+    };
+    const production = {
+      state: async () => state,
+      mirror: async () => {},
+      snapshot: async () => snapshot,
+      setCharge: async () => true,
+      takeOver: async () => {
+        state.inProduction = false;
+      },
+    };
+    const shared: unknown[] = [];
     const items = [
       keyed('DESIGN_APPROVED', 'Design'),
-      keyed('PAYMENT', 'Payment'),
+      { ...keyed('PAYMENT', 'Payment'), money: true, paymentPercent: 50 },
       keyed('HANDOVER', 'Handover'),
     ];
     const plan = new TodoPlan(
@@ -174,6 +192,9 @@ describe('real-world conditions', () => {
       today,
       () => NOW,
       production,
+      async (change) => {
+        shared.push(change);
+      },
     );
     const complete = new CompleteTodoUseCase(
       w.access,
@@ -187,7 +208,7 @@ describe('real-world conditions', () => {
     );
     const byTitle = (title: string) => w.todos.rows.find((t) => t.title === title)!;
     const run = (title: string) => complete.execute(admin, byTitle(title).id);
-    return { ...w, state, plan, byTitle, run };
+    return { ...w, state, plan, byTitle, run, shared };
   }
 
   it('ticks the design to-do from the Design tab, not by hand', async () => {
@@ -202,12 +223,13 @@ describe('real-world conditions', () => {
   it('needs a recorded payment, and no open requirements before handover closes', async () => {
     const s = await real();
     await s.plan.addTo('proj1', 'admin1');
-    await expect(s.run('Payment')).rejects.toThrow(/Record the payment/);
+    await expect(s.run('Payment')).rejects.toThrow(/Not enough/);
     await expect(s.run('Handover')).rejects.toThrow(/requirement/);
     expect(s.projects.closed).toEqual([]);
-    s.state.payments = 1;
+    s.state.paid = 500;
     s.state.openRequirements = 0;
-    await s.run('Payment');
+    await s.plan.sync('proj1');
+    expect(s.byTitle('Payment').completedAt).not.toBeNull();
     await s.run('Handover');
     expect(s.projects.closed).toEqual(['proj1']);
   });
@@ -217,5 +239,38 @@ describe('real-world conditions', () => {
     s.state.inProduction = true;
     await expect(s.plan.addTo('proj1', 'admin1')).rejects.toThrow(/already running/);
     expect(s.todos.rows).toHaveLength(0);
+  });
+
+  it('puts a payment file in a restricted Docs folder', async () => {
+    const s = await real();
+    await s.plan.addTo('proj1', 'admin1');
+    await s.plan.announceFiles(
+      {
+        ...s.byTitle('Payment'),
+        files: [{ publicId: 'p1', fileName: 'r.pdf', resourceType: 'raw' }],
+      },
+      'admin1',
+    );
+    expect(s.shared.at(-1)).toMatchObject({ tag: 'PRODUCTION', restricted: true, add: true });
+  });
+
+  it('reopens a payment when its receipt is removed', async () => {
+    const s = await real();
+    await s.plan.addTo('proj1', 'admin1');
+    s.state.paid = 600;
+    await s.plan.sync('proj1');
+    s.state.paid = 0;
+    await s.plan.sync('proj1');
+    expect(s.byTitle('Payment').completedAt).toBeNull();
+  });
+
+  it('moves a hand-run project across, keeping what was finished', async () => {
+    const s = await real();
+    s.state.inProduction = true;
+    s.projects.designStage = 'APPROVED';
+    await s.plan.adopt('proj1', 'admin1');
+    expect(s.byTitle('Design').completedAt).not.toBeNull();
+    expect(s.byTitle('Payment').completedAt).not.toBeNull();
+    expect(s.byTitle('Handover').completedAt).toBeNull();
   });
 });

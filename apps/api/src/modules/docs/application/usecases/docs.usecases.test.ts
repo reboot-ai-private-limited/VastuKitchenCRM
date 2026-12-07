@@ -204,7 +204,11 @@ describe('registering an uploaded file', () => {
     expect(w.files.rows[0]?.resourceType).toBe('image');
     expect(res.file.resourceType).toBe('image');
     await expect(
-      register.execute(designer, 'proj1', pdf({ publicId: `${FILES}/other999`, resourceType: 'raw' })),
+      register.execute(
+        designer,
+        'proj1',
+        pdf({ publicId: `${FILES}/other999`, resourceType: 'raw' }),
+      ),
     ).resolves.toBeDefined();
   });
 

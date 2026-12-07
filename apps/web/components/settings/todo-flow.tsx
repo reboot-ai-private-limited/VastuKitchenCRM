@@ -4,7 +4,7 @@ import type { MasterTodoDto } from '@vastu/contracts';
 import { Plus } from 'lucide-react';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { ROLE_LABEL } from '@/lib/hr';
-import { columnsOf, visibleEdges, type Edge } from '@/lib/todo-flow';
+import { columnsOf, lanesOf, visibleEdges, type Edge } from '@/lib/todo-flow';
 import { cn } from '@/lib/utils';
 
 const CARD = 176;
@@ -78,6 +78,7 @@ export function TodoFlow({
   const active = hover ?? selected;
 
   const columns = columnsOf(items);
+  const lanes = lanesOf(columns);
   const perRow = Math.max(1, Math.floor(width / (CARD + GAP)));
   const narrow = perRow < 2;
   const rows = Array.from({ length: Math.ceil(columns.length / perRow) }, (_, r) =>
@@ -155,15 +156,15 @@ export function TodoFlow({
           <div
             key={r}
             data-row
-            className={cn('flex', narrow ? 'flex-col gap-6' : 'items-start')}
-            style={narrow ? undefined : { columnGap: GAP }}
+            className={cn(narrow ? 'flex flex-col gap-6' : 'grid items-start')}
+            style={
+              narrow
+                ? undefined
+                : { gridTemplateColumns: `repeat(${perRow}, ${CARD}px)`, columnGap: GAP, rowGap: 8 }
+            }
           >
             {row.map((column, c) => (
-              <div
-                key={column[0]!.key}
-                className="flex flex-col gap-2"
-                style={narrow ? undefined : { width: CARD }}
-              >
+              <div key={column[0]!.key} className={narrow ? 'flex flex-col gap-2' : 'contents'}>
                 {column.map((i) => (
                   <button
                     key={i.key}
@@ -173,6 +174,9 @@ export function TodoFlow({
                     onClick={() => onSelect(i.key)}
                     onPointerEnter={() => setHover(i.key)}
                     onPointerLeave={() => setHover(null)}
+                    style={
+                      narrow ? undefined : { gridColumn: c + 1, gridRow: lanes.get(i.key)! + 1 }
+                    }
                     className={cn(
                       'bg-card shadow-card hover:border-primary focus-visible:ring-ring relative rounded-xl border p-3 text-left outline-none transition focus-visible:ring-2',
                       i.highImpact && 'border-l-danger border-l-4',
@@ -212,6 +216,14 @@ export function TodoFlow({
                   aria-label={`Add a to-do at the same time as ${column[0]!.title}`}
                   title="Add one that runs at the same time"
                   onClick={() => onParallel(column[0]!)}
+                  style={
+                    narrow
+                      ? undefined
+                      : {
+                          gridColumn: c + 1,
+                          gridRow: Math.max(...column.map((i) => lanes.get(i.key)!)) + 2,
+                        }
+                  }
                   className="text-muted-foreground hover:border-primary hover:text-primary flex justify-center rounded-lg border border-dashed py-1 opacity-40 transition hover:opacity-100 focus-visible:opacity-100"
                 >
                   <Plus className="size-3.5" />

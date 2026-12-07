@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { staffRoleSchema } from './identity.js';
 import {
   MAX_IMAGES_PER_COMMENT,
   MAX_IMAGES_PER_POST,
@@ -60,13 +61,22 @@ export const todoFileInputSchema = z.object({
   fileName: z.string().trim().min(1).max(200),
   resourceType: z.enum(['image', 'raw']),
 });
-export const todoFileSchema = todoFileInputSchema.extend({ url: z.string() });
+export const todoFileSchema = todoFileInputSchema.extend({
+  url: z.string(),
+  /** Null on files carried over from Production. */
+  addedBy: z.string().nullable(),
+  addedAt: z.string().nullable(),
+});
 
 /** Present only on a locked to-do that came from the master list. */
 export const todoSystemSchema = z.object({
   team: z.string(),
   highImpact: z.boolean(),
   needsFile: z.boolean(),
+  /** A payment to-do and the share of the order value that completes it; null otherwise. */
+  paymentPercent: z.number().int().nullable(),
+  /** Accounts cleared it with a balance still due. */
+  clearedReason: z.string().nullable(),
   /** Waiting on other to-dos: cannot be completed yet. */
   locked: z.boolean(),
   /** What it is still waiting for, by title. */
@@ -106,6 +116,12 @@ export const todoSchema = z.object({
   createdBy: person.nullable(),
   commentCount: z.number().int(),
   files: z.array(todoFileSchema),
+  /** Something more the site needs: handover waits for all of them. */
+  siteRequirement: z.boolean(),
+  /** Extra requirement: the department doing it, and what the customer pays for it. */
+  extraTeam: z.string().nullable(),
+  /** Null when free, and for people who may not see money. */
+  charge: z.number().int().nullable(),
   system: todoSystemSchema.nullable(),
   /** The creator or an Admin; never a locked to-do from the master list. */
   canDelete: z.boolean(),
@@ -121,6 +137,10 @@ export const createTodoBodySchema = z.object({
   assigneeIds: z.array(z.string().min(1)).max(20).default([]),
   notifyOnDoneIds: z.array(z.string().min(1)).max(20).default([]),
   dueOn: todoDueSchema.optional(),
+  siteRequirement: z.boolean().optional(),
+  team: staffRoleSchema.optional(),
+  /** Rupees added to the order value; only for people who may record payments. */
+  charge: z.number().int().min(1).max(100_000_000).optional(),
 });
 export type CreateTodoBodyDto = z.infer<typeof createTodoBodySchema>;
 
@@ -134,7 +154,7 @@ export const updateTodoBodySchema = z
     notifyOnDoneIds: z.array(z.string().min(1)).max(20),
     dueOn: todoDueSchema.nullable(),
     listId: z.string().min(1),
-    files: z.array(todoFileInputSchema).max(10),
+    files: z.array(todoFileInputSchema).max(30),
     /** Required to move the due date of a to-do from the master list. */
     dueReason: z.string().trim().min(3).max(500),
   })

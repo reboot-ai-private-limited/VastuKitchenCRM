@@ -54,7 +54,7 @@ export function PaymentPanel({
   const remove = useRemovePayment(projectId);
   const pct =
     money.orderValue && money.orderValue > 0
-      ? Math.min(100, Math.round((money.paid / money.orderValue) * 100))
+      ? Math.min(100, Math.round((money.paid / (money.orderValue + money.extras)) * 100))
       : null;
 
   return (
@@ -99,6 +99,11 @@ export function PaymentPanel({
           </dt>
           <dd className="tabular font-semibold">
             {money.orderValue === null ? 'Not set' : formatINR(money.orderValue)}
+            {money.extras > 0 && (
+              <span className="text-muted-foreground block text-xs font-normal">
+                + {formatINR(money.extras)} extras
+              </span>
+            )}
           </dd>
         </div>
         <div className="bg-success-soft/50 rounded-lg p-2">
@@ -106,7 +111,7 @@ export function PaymentPanel({
           <dd className="tabular text-success font-semibold">{formatINR(money.paid)}</dd>
         </div>
         <div className={cn('rounded-lg p-2', money.balance ? 'bg-warning-soft/50' : 'bg-muted/50')}>
-          <dt className="text-muted-foreground text-xs">Balance</dt>
+          <dt className="text-muted-foreground text-xs">Due</dt>
           <dd className="tabular font-semibold">
             {money.balance === null ? '—' : formatINR(money.balance)}
           </dd>
@@ -123,6 +128,12 @@ export function PaymentPanel({
         >
           <div className="bg-success h-full rounded-full" style={{ width: `${pct}%` }} />
         </div>
+      )}
+
+      {money.orderValue === null && money.canEdit && (
+        <Button size="sm" onClick={() => setEditingValue(true)}>
+          Set order value
+        </Button>
       )}
 
       {money.payments.length === 0 ? (
@@ -236,7 +247,7 @@ function AddPaymentDialog({
           <DialogHeader>
             <DialogTitle>Add payment</DialogTitle>
             <DialogDescription>
-              Part or full. Balance now:{' '}
+              Part or full. Due now:{' '}
               {money.balance === null ? 'order value not set' : formatINR(money.balance)}.
             </DialogDescription>
           </DialogHeader>

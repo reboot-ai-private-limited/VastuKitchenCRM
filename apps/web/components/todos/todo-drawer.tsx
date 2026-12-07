@@ -212,7 +212,7 @@ function Body({
         )}
       </div>
 
-      {todo.system && <TodoSystem todo={todo} />}
+      <TodoSystem todo={todo} />
 
       <dl className="space-y-4 text-sm">
         <Row label="Assigned to">

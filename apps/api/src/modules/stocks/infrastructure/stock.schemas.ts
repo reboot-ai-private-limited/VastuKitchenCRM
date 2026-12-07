@@ -9,6 +9,8 @@ export interface StockItemDoc {
   quantity: number;
   minLevel: number;
   archived: boolean;
+  /** The latest movement request ids, so a retry is never counted twice. */
+  requestIds?: string[];
   updatedAt: Date;
   createdAt: Date;
 }
@@ -22,6 +24,7 @@ const itemSchema = new Schema<StockItemDoc>(
     quantity: { type: Number, required: true, default: 0, min: 0 },
     minLevel: { type: Number, required: true, default: 0, min: 0 },
     archived: { type: Boolean, default: false },
+    requestIds: { type: [String], default: [] },
   },
   { timestamps: true },
 );
@@ -40,6 +43,7 @@ export interface StockMovementDoc {
   note: string | null;
   byId: Types.ObjectId | null;
   createdAt: Date;
+  requestId?: string | null;
 }
 
 const movementSchema = new Schema<StockMovementDoc>(
@@ -51,6 +55,7 @@ const movementSchema = new Schema<StockMovementDoc>(
     note: { type: String, default: null },
     byId: { type: Schema.Types.ObjectId, default: null },
     createdAt: { type: Date, required: true },
+    requestId: { type: String, default: null },
   },
   { versionKey: false },
 );

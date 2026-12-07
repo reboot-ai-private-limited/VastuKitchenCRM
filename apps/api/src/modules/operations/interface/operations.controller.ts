@@ -43,7 +43,7 @@ export const makeGet = (uc: GetOperationsUseCase): RequestHandler =>
     sendSuccess(req, res, await uc.execute(actorOf(req), p(req, 'projectId')), 'OK');
   });
 
-export const makeStart = (uc: StartOperationsUseCase): RequestHandler =>
+export const makeStart = (uc: Pick<StartOperationsUseCase, 'execute'>): RequestHandler =>
   asyncHandler(async (req, res) => {
     sendSuccess(
       req,

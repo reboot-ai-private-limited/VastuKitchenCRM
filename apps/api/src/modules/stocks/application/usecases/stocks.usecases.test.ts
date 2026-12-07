@@ -30,6 +30,16 @@ describe('adding an item', () => {
 });
 
 describe('recording stock', () => {
+  it('counts a repeated request once', async () => {
+    const w = world();
+    const i = await newItem(w);
+    const body = { type: 'IN' as const, quantity: 10, note: null, requestId: 'retry-0001' };
+    await w.record.execute(admin, i.id, body);
+    const again = await w.record.execute(admin, i.id, body);
+    expect(again.item.quantity).toBe(10);
+    expect(w.repo.movements).toHaveLength(1);
+  });
+
   it('IN adds, OUT removes, and each line keeps the balance after it', async () => {
     const w = world();
     const i = await newItem(w);

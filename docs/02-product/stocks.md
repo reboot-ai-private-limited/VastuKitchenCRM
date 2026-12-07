@@ -14,7 +14,7 @@ Name, optional category, a unit (`pcs`, `sheet`, `kg`, `m`, `ft`, `box`, `set`, 
 | `OUT` | amount used or issued | subtracts; refused with `409` if more than is in stock |
 | `ADJUST` | the counted total | sets the balance; the line stores the signed difference |
 
-Every line keeps the balance after it, who recorded it, and an optional note (for example the project it went to). The balance change is one atomic update, so two people acting at once can never push stock below zero.
+Every line keeps the balance after it, who recorded it, and an optional note (for example the project it went to). The balance change is one atomic update, so two people acting at once can never push stock below zero. A movement sent with a `requestId` is counted once, however often it is retried.
 
 ## API
 `GET /stocks/summary`, `GET|POST /stocks/items`, `PATCH /stocks/items/:itemId`, `GET|POST /stocks/items/:itemId/movements`.

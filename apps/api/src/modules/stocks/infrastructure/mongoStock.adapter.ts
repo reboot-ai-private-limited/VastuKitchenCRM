@@ -108,22 +108,40 @@ export class MongoStockRepository implements StockRepositoryPort {
     // can never push it below zero or lose a count.
     let after: HydratedDocument<StockItemDoc> | null;
     let delta = input.quantity;
+    // The request id is checked and remembered by the same update that moves the stock, so two
+    // copies of one request can never both count.
+    const id = input.requestId;
+    const fresh = id ? { requestIds: { $ne: id } } : {};
+    const remember = id ? { $push: { requestIds: { $each: [id], $slice: -50 } } } : {};
     if (input.type === 'IN') {
       after = await StockItemModel.findOneAndUpdate(
-        { _id, archived: false },
-        { $inc: { quantity: input.quantity } },
+        { _id, archived: false, ...fresh },
+        { $inc: { quantity: input.quantity }, ...remember },
         { new: true },
       );
     } else if (input.type === 'OUT') {
       after = await StockItemModel.findOneAndUpdate(
-        { _id, archived: false, quantity: { $gte: input.quantity } },
-        { $inc: { quantity: -input.quantity } },
+        { _id, archived: false, quantity: { $gte: input.quantity }, ...fresh },
+        { $inc: { quantity: -input.quantity }, ...remember },
         { new: true },
       );
     } else {
       const before = await StockItemModel.findOneAndUpdate(
-        { _id, archived: false },
-        [{ $set: { quantity: input.quantity } }],
+        { _id, archived: false, ...fresh },
+        [
+          {
+            $set: {
+              quantity: input.quantity,
+              ...(id
+                ? {
+                    requestIds: {
+                      $slice: [{ $concatArrays: [{ $ifNull: ['$requestIds', []] }, [id]] }, -50],
+                    },
+                  }
+                : {}),
+            },
+          },
+        ],
         { new: false },
       );
       if (before) delta = input.quantity - before.quantity;
@@ -132,6 +150,11 @@ export class MongoStockRepository implements StockRepositoryPort {
     if (!after) {
       const cur = await StockItemModel.findById(_id);
       if (!cur) return { ok: false, reason: 'NOT_FOUND' };
+      if (id && cur.requestIds?.includes(id)) {
+        const first = await StockMovementModel.findOne({ itemId: _id, requestId: id });
+        if (!first) return { ok: false, reason: 'IN_PROGRESS' };
+        return { ok: true, item: toItem(cur), movement: toMovement(first) };
+      }
       if (cur.archived) return { ok: false, reason: 'ARCHIVED' };
       return { ok: false, reason: 'INSUFFICIENT', available: cur.quantity };
     }
@@ -143,6 +166,7 @@ export class MongoStockRepository implements StockRepositoryPort {
       note: input.note,
       byId: oid(input.byId),
       createdAt: input.at,
+      requestId: id ?? null,
     });
     return { ok: true, item: toItem(after), movement: toMovement(line) };
   }

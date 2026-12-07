@@ -131,6 +131,8 @@ Verdicts: INCLUDE = ship as is, ADAPT = ship redesigned for the phone, LATER = a
 | Dashboard (HR) | ADAPT | HR | Attendance only = the day board plus a "present today" card. [P §5] | [dashboard-glance](features/dashboard-glance.md) |
 | Dashboard range picker | ADAPT | ADMIN, HR | Presets: Today, 7 days, This month. [P §10] | [dashboard-glance](features/dashboard-glance.md) |
 | Notification bell + list | INCLUDE | all | Alerts tab (staff) or header bell (customer); push added. [P §6] | [notifications](features/notifications.md) |
+| Stock | INCLUDE | roles with the `stocks` section | Added by owner 2026-12-07. | [stock](features/stock.md) |
+| WhatsApp inbox, HR administration | EXCLUDE | all | Owner decision 2026-12-07. | none |
 | Settings, reminders run | EXCLUDE | ADMIN | Owner decision M3. [P §7] | none |
 | Login: OTP and password | INCLUDE | all | OTP default; password for staff. Sends `X-Client: mobile`. [F §1.5] | [auth-and-account](features/auth-and-account.md) |
 | Invite redeem `/invite/[token]` | INCLUDE | CUSTOMER | App Link or pasted token; single use. [F §1.5] | [auth-and-account](features/auth-and-account.md) |

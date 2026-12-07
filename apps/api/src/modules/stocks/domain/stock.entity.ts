@@ -50,9 +50,14 @@ export interface MovementInput {
   note: string | null;
   byId: string;
   at: Date;
+  requestId?: string | undefined;
 }
 
 /** Why a movement was refused, so the use case can pick the right error. */
 export type MovementOutcome =
   | { ok: true; item: StockItem; movement: StockMovement }
-  | { ok: false; reason: 'NOT_FOUND' | 'ARCHIVED' | 'INSUFFICIENT'; available?: number };
+  | {
+      ok: false;
+      reason: 'NOT_FOUND' | 'ARCHIVED' | 'INSUFFICIENT' | 'IN_PROGRESS';
+      available?: number;
+    };

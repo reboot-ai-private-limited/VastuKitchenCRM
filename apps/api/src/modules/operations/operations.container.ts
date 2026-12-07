@@ -26,7 +26,7 @@ import {
   RemoveRequirementMediaUseCase,
   SetOrderValueUseCase,
   SignOpsUploadUseCase,
-  StartOperationsUseCase,
+  RetiredStartUseCase,
 } from './application/usecases/ops.usecases.js';
 import {
   IdentityUserDirectory,
@@ -65,7 +65,7 @@ export function buildOperationsContainer(deps: OperationsDeps): OperationsContai
   const overdue = new AlertOverdueUseCase(ctx, today);
   const listBoard = new ListOperationsUseCase(ctx, today);
   const getProjectOps = new GetOperationsUseCase(ctx);
-  const startOps = new StartOperationsUseCase(ctx);
+  const startOps = new RetiredStartUseCase();
   const setForecast = new SetForecastUseCase(ctx);
   const setItem = new SetItemUseCase(ctx);
   const completeStage = new CompleteStageUseCase(ctx);

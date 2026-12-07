@@ -24,7 +24,7 @@ Settings → **Projects** → **Production to-do** holds the to-dos every projec
 
 **Files:** several at once, up to 30 a to-do, each with who added it and when. Files and photos also appear under **Docs → To-dos → <to-do>**, marked Production or Extra; nothing is copied, and they are removed from the to-do, not from Docs. A payment to-do's folder is restricted to people who see money. Voice notes and videos stay on the to-do. The Admin can switch Docs off per master to-do and for other to-dos.
 
-The project's To-dos tab shows cards under **All / Production / Other**. There is **no Production tab**. A project still run by hand in Production gets **Move to to-dos** (Admin), or `src/scripts/move-to-todos.ts` moves them all, keeping finished steps, dates and files. Not built yet: mobile screens, and completion by scanning a code.
+The project's To-dos tab shows cards under **All / Production / Other**. There is **no Production tab**. A project still run by hand in Production gets **Move to to-dos** (Admin), or `src/scripts/move-to-todos.ts` moves them all, keeping finished steps, dates and files. "Start production" is refused everywhere. Not built yet: mobile screens ([what the app has to change](../mobile/features/todos-and-production.md)), and completion by scanning a code.
 
 ## Notifications
 Only the people involved are told, never the person who did it — and, unlike the project feed, **not every Admin** (to keep the owner's phone quiet).

@@ -73,9 +73,13 @@ export class FakeStockRepo implements StockRepositoryPort {
       categories: [...new Set(live.map((i) => i.category).filter((c): c is string => !!c))].sort(),
     };
   }
+  private requests = new Map<string, StockMovement>();
+
   async applyMovement(itemId: string, input: MovementInput): Promise<MovementOutcome> {
     const i = this.items.get(itemId);
     if (!i) return { ok: false, reason: 'NOT_FOUND' };
+    const first = input.requestId && this.requests.get(`${itemId}:${input.requestId}`);
+    if (first) return { ok: true, item: { ...i }, movement: first };
     if (i.archived) return { ok: false, reason: 'ARCHIVED' };
     let delta = input.quantity;
     if (input.type === 'OUT') {
@@ -99,6 +103,7 @@ export class FakeStockRepo implements StockRepositoryPort {
       createdAt: input.at,
     };
     this.movements.push(movement);
+    if (input.requestId) this.requests.set(`${itemId}:${input.requestId}`, movement);
     return { ok: true, item: { ...i }, movement };
   }
   async listMovements(itemId: string, page: { page: number; pageSize: number }) {

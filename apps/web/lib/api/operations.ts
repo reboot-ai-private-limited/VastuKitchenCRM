@@ -55,11 +55,6 @@ function useJobMutation<V>(projectId: string, call: (v: V) => Promise<OpsProject
   });
 }
 
-export const useStartOps = (projectId: string) =>
-  useJobMutation(projectId, () =>
-    api<OpsProjectDto>(`${base(projectId)}/start`, { method: 'POST' }),
-  );
-
 export const useSetForecast = (projectId: string) =>
   useJobMutation(projectId, (v: { stage: OpsStageKey; body: SetForecastBodyDto }) =>
     api<OpsProjectDto>(`${base(projectId)}/stages/${v.stage}/forecast`, {

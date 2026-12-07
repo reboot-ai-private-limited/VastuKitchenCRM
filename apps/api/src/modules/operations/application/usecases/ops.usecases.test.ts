@@ -10,6 +10,7 @@ import {
   ResolveRequirementUseCase,
   SetForecastUseCase,
   SetItemUseCase,
+  RetiredStartUseCase,
   StartOperationsUseCase,
   RecordPaymentUseCase,
   RemovePaymentUseCase,
@@ -97,6 +98,14 @@ function setup(today?: string) {
 
 const status = (dto: { stages: Array<{ key: string; status: string }> }, key: string) =>
   dto.stages.find((s) => s.key === key)?.status;
+
+describe('RetiredStartUseCase', () => {
+  it('refuses to start production by hand', async () => {
+    await expect(
+      new RetiredStartUseCase().execute({ id: 'admin1', role: 'ADMIN' }, 'proj1'),
+    ).rejects.toThrow(/To-dos/);
+  });
+});
 
 describe('StartOperationsUseCase', () => {
   it('needs an approved design, then opens production lists and moves the project to PRODUCTION', async () => {

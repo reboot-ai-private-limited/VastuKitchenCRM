@@ -89,6 +89,8 @@ export const stockMovementBodySchema = z.object({
     .max(300)
     .nullish()
     .transform((v) => v || null),
+  /** One per intended movement. Sending it again returns the first result and records nothing. */
+  requestId: z.string().min(8).max(64).optional(),
 });
 export type StockMovementBodyDto = z.infer<typeof stockMovementBodySchema>;
 

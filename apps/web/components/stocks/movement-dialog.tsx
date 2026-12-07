@@ -1,7 +1,7 @@
 'use client';
 
 import type { StockItemDto, StockMovementType } from '@vastu/contracts';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import {
@@ -38,15 +38,21 @@ export function MovementDialog({
   const [note, setNote] = useState('');
   const [error, setError] = useState<string | null>(null);
   const record = useRecordMovement();
+  // Same entry, same id: pressing Save again after a dropped connection records it once.
+  const requestId = useRef<string | null>(null);
   const n = parseQty(qty);
   const tooMuch = type === 'OUT' && n !== null && n > item.quantity;
   const ready = n !== null && (type === 'ADJUST' || n > 0) && !tooMuch;
 
   function submit() {
     if (n === null) return;
+    requestId.current ??= crypto.randomUUID();
     setError(null);
     record.mutate(
-      { id: item.id, body: { type, quantity: n, note: note.trim() || null } },
+      {
+        id: item.id,
+        body: { type, quantity: n, note: note.trim() || null, requestId: requestId.current },
+      },
       {
         onSuccess: () => {
           toast.success(HELP[type].done);
@@ -79,7 +85,10 @@ export function MovementDialog({
               inputMode="decimal"
               autoFocus
               value={qty}
-              onChange={(e) => setQty(e.target.value)}
+              onChange={(e) => {
+                requestId.current = null;
+                setQty(e.target.value);
+              }}
               aria-invalid={tooMuch}
             />
             {tooMuch && (
@@ -95,7 +104,10 @@ export function MovementDialog({
               value={note}
               maxLength={300}
               placeholder={type === 'OUT' ? 'e.g. Rao kitchen, site 2' : ''}
-              onChange={(e) => setNote(e.target.value)}
+              onChange={(e) => {
+                requestId.current = null;
+                setNote(e.target.value);
+              }}
             />
           </div>
           {error && (

@@ -207,6 +207,19 @@ export class MirrorTodosUseCase {
 }
 
 /** "Send to production": opens the operations record once design is approved. */
+export const HAND_START_RETIRED =
+  'Production now runs from the project’s To-dos. An Admin can add the production to-dos there.';
+
+/**
+ * What "Start production" answers now, for the phone app and the assistant. Starting by hand would
+ * make a record that no screen can run.
+ */
+export class RetiredStartUseCase {
+  async execute(_actor: ActorRef, _projectId: string): Promise<OpsProjectDto> {
+    throw AppError.conflict(HAND_START_RETIRED);
+  }
+}
+
 export class StartOperationsUseCase {
   constructor(private readonly c: OpsContext) {}
 

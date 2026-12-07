@@ -118,8 +118,11 @@ export class RecordMovementUseCase {
       note: body.note ?? null,
       byId: actor.id,
       at: this.now(),
+      requestId: body.requestId,
     });
     if (!out.ok) {
+      if (out.reason === 'IN_PROGRESS')
+        throw AppError.conflict('This is still being saved. Check the history in a moment.');
       if (out.reason === 'NOT_FOUND') throw AppError.notFound('Stock item not found.');
       if (out.reason === 'ARCHIVED')
         throw AppError.conflict('This item is archived. Restore it before recording stock.');

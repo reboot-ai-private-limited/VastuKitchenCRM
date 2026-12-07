@@ -28,7 +28,7 @@ import {
   type leadPermissions,
 } from '@/lib/leads';
 import { cn } from '@/lib/utils';
-import { StatusDialog } from './lead-dialogs';
+import { STATUSES_NEEDING_INPUT, StatusDialog } from './lead-dialogs';
 
 /** Won, Lost and Invalid data are finished: collapsed by default so the working stages get the room. */
 const COLLAPSED_BY_DEFAULT: ReadonlySet<LeadStatus> = new Set(['WON', 'LOST', 'INVALID_DATA']);
@@ -67,11 +67,11 @@ export function LeadsBoard({
   const [dragging, setDragging] = useState<LeadDto | null>(null);
   const [pending, setPending] = useState<PendingMove | null>(null);
 
-  /** Lost needs a reason and Won is final, so those ask first; everything else moves at once. */
+  /** Lost needs a reason, Won is final, and the dated statuses need a date: those ask first. */
   function requestMove(lead: LeadDto, to: LeadStatus) {
     setDragging(null);
     if (!can.changeStatus || lead.status === 'WON' || lead.status === to) return;
-    if (to === 'LOST' || to === 'WON') {
+    if (STATUSES_NEEDING_INPUT.has(to)) {
       setPending({ lead, to });
       return;
     }

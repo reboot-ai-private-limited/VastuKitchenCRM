@@ -1,3 +1,5 @@
+import { env } from '@/config/env.js';
+import { createBusinessClock } from '@/shared/time/businessClock.js';
 import type { Router } from 'express';
 import type { IdentityPublicContract } from '@/modules/identity/identity.public.js';
 import type { LeadsPublicContract } from '@/modules/leads/leads.public.js';
@@ -56,6 +58,8 @@ export function buildRemindersContainer(deps: RemindersDeps): RemindersContainer
       ]);
       return { unseenDays, noActionDays, stuckDays, stagnantMax, complaintDays };
     },
+    undefined,
+    createBusinessClock(env.BUSINESS_TIMEZONE),
   );
 
   const runAll = async () => {

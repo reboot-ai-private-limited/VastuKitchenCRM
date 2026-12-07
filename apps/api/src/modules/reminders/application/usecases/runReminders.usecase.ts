@@ -19,6 +19,11 @@ import type {
   TodoSourcePort,
   ComplaintSourcePort,
 } from '../../domain/ports.js';
+import type { BusinessClock } from '@/shared/time/businessClock.js';
+import { addDays } from '@/shared/time/businessDate.js';
+
+/** When the follow-up reminder goes out on the day. */
+const FOLLOW_UP_HOUR = '09:00';
 
 /**
  * The five time rules (docs/03-architecture/notifications-and-cron.md). Safe to run any time and
@@ -44,6 +49,8 @@ export class RunRemindersUseCase {
     /** Read at the start of EVERY run, so an Admin's change applies to the next one. */
     private readonly loadConfig: () => Promise<ReminderConfig>,
     private readonly now: () => Date = () => new Date(),
+    /** The business calendar: follow-ups are reminded from 9 am on their day. */
+    private readonly clock?: BusinessClock,
   ) {}
 
   async execute(): Promise<ReminderRunResultDto> {
@@ -57,12 +64,14 @@ export class RunRemindersUseCase {
       complaintOverdue: 0,
       // Filled in by the container from the operations module (it owns those rules).
       opsOverdue: 0,
+      followUpDue: 0,
     };
     const adminIds = lazy(() => this.admins.activeAdminIds());
 
     result.unseen = await this.unseenProposals(now, config, adminIds);
     result.noAction = await this.noActionProposals(now, config, adminIds);
     result.todoOverdue = await this.overdueTodos();
+    result.followUpDue = await this.followUpsDue(now, adminIds);
     result.complaintOverdue = await this.overdueComplaints(now, config, adminIds);
     return result;
   }
@@ -180,6 +189,34 @@ export class RunRemindersUseCase {
         body: `"${t.title}" in ${t.projectName} was due ${t.dueOn}.`,
         ref: { kind: 'TODO', id: t.id, projectId: t.projectId },
         dedupeKey: `todo-overdue:${t.id}:${t.dueOn}`,
+      });
+    }
+    return created;
+  }
+
+  // ── rule 6 ───────────────────────────────────────────────────────────────
+  /**
+   * A lead's follow-up day has come: from 9 am (business time) its owner, else every Admin, is told
+   * once per follow-up date. One missed while the job was down still comes, up to the lookback.
+   */
+  private async followUpsDue(now: Date, adminIds: () => Promise<string[]>): Promise<number> {
+    if (!this.clock || !this.leads.findFollowUpsDue) return 0;
+    const today = this.clock.dateOf(now);
+    if (now < this.clock.at(today, FOLLOW_UP_HOUR)) return 0;
+    const due = await this.leads.findFollowUpsDue({
+      before: this.clock.at(addDays(today, 1), '00:00'),
+      after: ago(now, LOOKBACK_DAYS),
+      limit: BATCH_LIMIT,
+    });
+    let created = 0;
+    for (const l of due) {
+      const day = this.clock.dateOf(l.nextFollowUpAt);
+      created += await this.deliver(l.assignedToId ? [l.assignedToId] : await adminIds(), {
+        type: 'LEAD_FOLLOW_UP',
+        title: day === today ? 'Follow up today' : `Follow-up missed (${day})`,
+        body: l.nextAction ? `${l.name}: ${l.nextAction}` : `${l.name} is due a follow-up.`,
+        ref: { kind: 'LEAD', id: l.id },
+        dedupeKey: `lead-follow-up:${l.id}:${day}`,
       });
     }
     return created;

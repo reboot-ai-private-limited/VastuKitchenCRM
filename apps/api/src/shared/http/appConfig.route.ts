@@ -38,6 +38,7 @@ export function buildAppConfigRouter(): Router {
       },
       polling: { unreadSec: 30, chatSec: 15 },
       uploadMaxBytes: env.UPLOAD_MAX_RELAY_MB * 1024 * 1024,
+      features: { callLogging: env.FEATURE_CALL_LOGGING },
     };
     res.setHeader('Cache-Control', 'public, max-age=60');
     sendSuccess(req, res, data);

@@ -76,6 +76,30 @@ export const CALL_OUTCOMES = [
 export const callOutcomeSchema = z.enum(CALL_OUTCOMES);
 export type CallOutcome = z.infer<typeof callOutcomeSchema>;
 
+/** What someone on a lead's team does there. */
+export const LEAD_TEAM_PARTS = ['MEASUREMENT', 'DESIGN', 'ESTIMATE', 'OTHER'] as const;
+export const leadTeamPartSchema = z.enum(LEAD_TEAM_PARTS);
+export type LeadTeamPart = z.infer<typeof leadTeamPartSchema>;
+
+/** The role whose people do each part (OTHER: anyone on staff). */
+export const PART_ROLE: Record<
+  Exclude<LeadTeamPart, 'OTHER'>,
+  'MEASUREMENT' | 'DESIGNER' | 'ESTIMATION'
+> = {
+  MEASUREMENT: 'MEASUREMENT',
+  DESIGN: 'DESIGNER',
+  ESTIMATE: 'ESTIMATION',
+};
+
+/** Work uploaded on a lead: each kind is a list of entries, newest first. */
+export const LEAD_WORK_KINDS = ['MEASUREMENT', 'DESIGN', 'ESTIMATE'] as const;
+export const leadWorkKindSchema = z.enum(LEAD_WORK_KINDS);
+export type LeadWorkKind = z.infer<typeof leadWorkKindSchema>;
+
+export const VISIT_PURPOSES = ['MEASUREMENT', 'SITE', 'FOLLOW_UP', 'OTHER'] as const;
+export const visitPurposeSchema = z.enum(VISIT_PURPOSES);
+export type VisitPurpose = z.infer<typeof visitPurposeSchema>;
+
 export const LEAD_ACTIVITY_TYPES = [
   'CREATED',
   'ASSIGNED',
@@ -83,6 +107,8 @@ export const LEAD_ACTIVITY_TYPES = [
   'CALL',
   'VISIT',
   'DESIGN_COMPLETED',
+  'WORK_ADDED',
+  'TEAM_CHANGED',
   'PROPOSAL_SENT',
   'PROPOSAL_SEEN',
   'PROJECT_CREATED',
@@ -124,6 +150,14 @@ export const leadSchema = z.object({
   estimators: z
     .array(z.object({ id: z.string(), name: z.string(), lead: z.boolean() }))
     .default([]),
+  /** Everyone working on the lead besides the owner and estimators, and what they do. */
+  team: z
+    .array(
+      z.object({ id: z.string(), name: z.string(), role: z.string(), part: leadTeamPartSchema }),
+    )
+    .default([]),
+  measurementAt: z.string().nullable().default(null),
+  estimateAt: z.string().nullable().default(null),
   createdAt: z.string(),
 });
 export type LeadDto = z.infer<typeof leadSchema>;
@@ -136,6 +170,24 @@ export const setEstimatorsBodySchema = z.object({
 export type SetEstimatorsBodyDto = z.infer<typeof setEstimatorsBodySchema>;
 
 export const leadIdParamsSchema = z.object({ id: z.string().min(1) });
+
+/** Puts someone on the lead's team (for ESTIMATE: an estimator). */
+export const addLeadMemberBodySchema = z.object({
+  userId: z.string().min(1),
+  part: leadTeamPartSchema,
+});
+export type AddLeadMemberBodyDto = z.infer<typeof addLeadMemberBodySchema>;
+export const leadMemberParamsSchema = z.object({
+  id: z.string().min(1),
+  userId: z.string().min(1),
+});
+export const teamCandidatesQuerySchema = z.object({ part: leadTeamPartSchema });
+export const leadTeamCandidateSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  role: z.string(),
+});
+export type LeadTeamCandidateDto = z.infer<typeof leadTeamCandidateSchema>;
 
 export const createLeadBodySchema = z.object({
   name: z.string().trim().min(1).max(120),
@@ -178,11 +230,28 @@ export const changeLeadStatusBodySchema = z
     status: leadStatusSchema,
     note: z.string().trim().min(1).max(1000).optional(),
     lostReason: z.string().trim().min(1).max(500).optional(),
+    /** Required for FOLLOW_UP: when to follow up (the reminder comes at 9 am that day). */
+    followUpAt: z.coerce.date().optional(),
+    nextAction: z.string().trim().min(1).max(200).optional(),
+    /** Required for MEASUREMENT_SCHEDULED and DESIGN_ESTIMATE_SCHEDULED. */
+    scheduledAt: z.coerce.date().optional(),
+    /** MEASUREMENT_SCHEDULED: who measures (put on the lead's team). */
+    measurerId: z.string().min(1).optional(),
   })
   .refine((v) => v.status !== 'LOST' || v.lostReason !== undefined, {
     message: 'Give a reason when marking a lead as lost',
     path: ['lostReason'],
-  });
+  })
+  .refine((v) => v.status !== 'FOLLOW_UP' || v.followUpAt !== undefined, {
+    message: 'Choose the follow-up date',
+    path: ['followUpAt'],
+  })
+  .refine(
+    (v) =>
+      (v.status !== 'MEASUREMENT_SCHEDULED' && v.status !== 'DESIGN_ESTIMATE_SCHEDULED') ||
+      v.scheduledAt !== undefined,
+    { message: 'Choose the date', path: ['scheduledAt'] },
+  );
 export type ChangeLeadStatusBodyDto = z.infer<typeof changeLeadStatusBodySchema>;
 
 const csvEnum = <T extends z.ZodTypeAny>(item: T) =>
@@ -299,6 +368,10 @@ export const recordVisitBodySchema = z.object({
   photoPublicId: z.string().min(1).max(300).optional(),
   /** Photos and videos uploaded via `POST /api/leads/:id/visits/media-upload/sign`. */
   media: z.array(visitMediaInputSchema).max(50).optional(),
+  /** A MEASUREMENT visit moves the lead to Measurement done. */
+  purpose: visitPurposeSchema.optional(),
+  /** GPS accuracy in metres, when the location came from the phone. */
+  accuracyM: z.number().nonnegative().max(100_000).optional(),
 });
 export type RecordVisitBodyDto = z.infer<typeof recordVisitBodySchema>;
 
@@ -312,6 +385,8 @@ export const visitSchema = z.object({
   note: z.string().nullable(),
   photoUrl: z.string().nullable(),
   media: z.array(visitMediaSchema).default([]),
+  purpose: visitPurposeSchema.nullable().default(null),
+  accuracyM: z.number().nullable().default(null),
 });
 export type VisitDto = z.infer<typeof visitSchema>;
 
@@ -350,18 +425,26 @@ export type DesignMediaDto = z.infer<typeof designMediaSchema>;
 export const completeLeadDesignBodySchema = z.object({
   note: z.string().trim().min(1).max(2000).optional(),
   media: z.array(designMediaInputSchema).max(50).optional(),
+  /**
+   * The finished one: moves the lead to Measurement done / Design done / Estimate done. Only the
+   * department's lead or an Admin. Older apps leave it out on the design route, which counts as final.
+   */
+  final: z.boolean().optional(),
 });
 export type CompleteLeadDesignBodyDto = z.infer<typeof completeLeadDesignBodySchema>;
 
 export const leadDesignSchema = z.object({
   id: z.string(),
   leadId: z.string(),
+  kind: leadWorkKindSchema.default('DESIGN'),
+  final: z.boolean().default(true),
   user: z.object({ id: z.string(), name: z.string() }),
   at: z.string(),
   note: z.string().nullable(),
   media: z.array(designMediaSchema).default([]),
 });
 export type LeadDesignDto = z.infer<typeof leadDesignSchema>;
+export const leadWorkParamsSchema = z.object({ id: z.string().min(1), kind: leadWorkKindSchema });
 
 /* ── timeline ─────────────────────────────────────────────────────────────── */
 

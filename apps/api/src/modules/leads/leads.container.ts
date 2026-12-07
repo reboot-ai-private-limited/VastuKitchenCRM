@@ -80,7 +80,12 @@ import {
   makeSignVisitMediaUploadController,
   makeTimelineController,
   makeUpdateLeadController,
+  makeAddMemberController,
+  makeRemoveMemberController,
+  makeTeamCandidatesController,
 } from './interface/leads.controller.js';
+import { LeadProgress } from './application/services/leadProgress.js';
+import { LeadTeamUseCase } from './application/usecases/team.usecase.js';
 import { toActivityDto, toCallDto, toLeadDto } from './interface/lead.mapper.js';
 import { buildLeadsRouter } from './interface/leads.route.js';
 import { createBusinessClock } from '@/shared/time/businessClock.js';
@@ -184,6 +189,7 @@ export function buildLeadsContainer({
   // 2. Shared services and use cases, depending only on ports
   const clock = createBusinessClock(env.BUSINESS_TIMEZONE);
   const access = new LeadAccess(leads);
+  const progress = new LeadProgress(leads, activities, leadEvents);
   const stuckDays = () => settings.get('leads.stuckDays');
   const views = new LeadViewBuilder(directory, stuckDays);
   const getLead = new GetLeadUseCase(access, views);
@@ -192,6 +198,16 @@ export function buildLeadsContainer({
   const updateLead = new UpdateLeadUseCase(access, leads, views);
   const assignLead = new AssignLeadUseCase(leads, activities, directory, leadEvents, views);
   const setEstimators = new SetEstimatorsUseCase(access, leads, directory, leadEvents, views);
+  const team = new LeadTeamUseCase(
+    access,
+    leads,
+    activities,
+    directory,
+    leadEvents,
+    views,
+    undefined,
+    progress,
+  );
   const changeStatus = new ChangeLeadStatusUseCase(
     access,
     leads,
@@ -199,9 +215,19 @@ export function buildLeadsContainer({
     directory,
     leadEvents,
     views,
+    undefined,
+    team,
   );
   const timeline = new GetLeadTimelineUseCase(access, activities, directory);
-  const recordCall = new RecordCallUseCase(access, calls, leads, activities, directory);
+  const recordCall = new RecordCallUseCase(
+    access,
+    calls,
+    leads,
+    activities,
+    directory,
+    undefined,
+    () => env.FEATURE_CALL_LOGGING === 'on',
+  );
   const listCalls = new ListCallsUseCase(access, calls, directory);
   const callStats = new GetCallStatsUseCase(calls, directory, undefined, clock);
   const insights = new MongoLeadInsights();
@@ -213,6 +239,8 @@ export function buildLeadsContainer({
     directory,
     storage,
     env.VISIT_MAX_MEDIA,
+    undefined,
+    progress,
   );
   const listVisits = new ListVisitsUseCase(access, visits, directory);
   const signDesignMedia = new SignLeadDesignUploadUseCase(access, storage);
@@ -225,6 +253,8 @@ export function buildLeadsContainer({
     leadEvents,
     storage,
     env.VISIT_MAX_MEDIA,
+    undefined,
+    progress,
   );
   const listDesigns = new ListLeadDesignsUseCase(access, designs, directory);
   const importLeads = new ImportLeadsUseCase(leads, activities);
@@ -267,6 +297,24 @@ export function buildLeadsContainer({
           ? { userIds: lead.estimatorIds, leadId: lead.estimatorLeadId }
           : { userIds: [], leadId: null };
       },
+      findFollowUpsDue: async ({ before, after, limit }) => {
+        const { items } = await leads.list({ page: 1, pageSize: limit, followUpBefore: before });
+        return items
+          .filter((l) => l.nextFollowUpAt !== null && l.nextFollowUpAt > after)
+          .map((l) => ({
+            id: l.id,
+            name: l.name,
+            nextFollowUpAt: l.nextFollowUpAt!,
+            nextAction: l.nextAction,
+            assignedToId: l.assignedToId,
+          }));
+      },
+      teamOf: async (leadId) => {
+        const lead = await leads.findById(leadId);
+        return lead
+          ? [...new Set([...lead.estimatorIds, ...lead.members.map((m) => m.userId)])]
+          : [];
+      },
       findContactsByPhones: async (phones) => {
         if (phones.length === 0) return [];
         const docs = await LeadModel.find({
@@ -284,9 +332,7 @@ export function buildLeadsContainer({
         }));
       },
       findAssignedContactPhones: async (userId) => {
-        const docs = await LeadModel.find({ assignedToId: userId })
-          .select('phone altPhone')
-          .lean();
+        const docs = await LeadModel.find({ assignedToId: userId }).select('phone altPhone').lean();
         const phones = new Set<string>();
         for (const d of docs) {
           if (d.phone) phones.add(d.phone);
@@ -359,6 +405,9 @@ export function buildLeadsContainer({
         signDesignMedia: makeSignLeadDesignUploadController(signDesignMedia),
         completeDesign: makeCompleteLeadDesignController(completeDesign, storage),
         listDesigns: makeListLeadDesignsController(listDesigns, storage),
+        addMember: makeAddMemberController(team),
+        removeMember: makeRemoveMemberController(team),
+        teamCandidates: makeTeamCandidatesController(team),
       }),
   };
 }

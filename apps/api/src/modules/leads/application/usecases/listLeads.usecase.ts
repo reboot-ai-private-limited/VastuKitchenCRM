@@ -1,9 +1,8 @@
-import { DESIGN_VISIBLE_LEAD_STATUSES, type ListLeadsQueryDto } from '@vastu/contracts';
-import { scopeFor } from '@/shared/access/scope.js';
+import type { ListLeadsQueryDto } from '@vastu/contracts';
 import type { BusinessClock } from '@/shared/time/businessClock.js';
 import { addDays } from '@/shared/time/businessDate.js';
 import type { LeadRepositoryPort } from '../../domain/lead.repository.port.js';
-import type { Actor } from '../services/leadAccess.js';
+import { visibilityOf, type Actor } from '../services/leadAccess.js';
 import type { LeadView, LeadViewBuilder } from '../services/leadViews.js';
 
 export class ListLeadsUseCase {
@@ -19,30 +18,25 @@ export class ListLeadsUseCase {
     actor: Actor,
     query: ListLeadsQueryDto,
   ): Promise<{ items: LeadView[]; total: number }> {
-    // Designers see leads from measurement-done onwards (not scoped by sales assignee).
-    // The Estimation head sees the design pipeline like a designer; an estimator their own leads.
-    const isEstimator = actor.role === 'ESTIMATION';
-    const isDesigner = actor.role === 'DESIGNER' || (isEstimator && actor.isLead === true);
-    const scoped = !isDesigner && !isEstimator && scopeFor(actor, 'leads') === 'assigned';
+    // Everyone else sees the leads they are on; a department head also their stages.
+    const v = visibilityOf(actor);
     let assignedToId: string | null | undefined;
-    if (scoped || query.assignedTo === 'me') assignedToId = actor.id;
+    if (query.assignedTo === 'me') assignedToId = actor.id;
+    // Someone who sees only their own leads cannot widen that by asking for another owner's.
+    else if (!v.all) assignedToId = undefined;
     else if (query.assignedTo === 'unassigned') assignedToId = null;
     else assignedToId = query.assignedTo;
-
-    if (isDesigner && query.status && !DESIGN_VISIBLE_LEAD_STATUSES.includes(query.status)) {
-      return { items: [], total: 0 };
-    }
 
     const { items, total } = await this.leads.list({
       page: query.page,
       pageSize: query.pageSize,
       search: query.search,
       status: query.status,
-      statuses: isDesigner && !query.status ? DESIGN_VISIBLE_LEAD_STATUSES : undefined,
       source: query.source,
       product: query.product,
       assignedToId,
-      estimatorId: isEstimator && !actor.isLead ? actor.id : undefined,
+      memberId: v.all ? undefined : v.memberId,
+      orStatuses: v.all || !v.orStatuses ? undefined : [...v.orStatuses],
       stuckBefore:
         query.stuck === true
           ? new Date(this.now().getTime() - (await this.stuckDays()) * 86_400_000)

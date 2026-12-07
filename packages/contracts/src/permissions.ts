@@ -11,6 +11,7 @@ import { STAFF_ROLES, type StaffRole } from './identity.js';
 export const SECTIONS = [
   'dashboard',
   'leads',
+  'visits',
   'proposals',
   'customers',
   'whatsapp',
@@ -33,6 +34,7 @@ export type Section = z.infer<typeof sectionSchema>;
 export const SECTION_META: Record<Section, { label: string; description: string }> = {
   dashboard: { label: 'Dashboard', description: 'Company numbers and today’s overview' },
   leads: { label: 'Leads', description: 'Enquiries, calls, visits, measurement, estimate' },
+  visits: { label: 'Visits', description: 'Log site and measurement visits on their leads' },
   proposals: { label: 'Proposals', description: 'Quotes sent to customers' },
   customers: { label: 'Customers', description: 'Customer accounts and their projects' },
   whatsapp: { label: 'WhatsApp', description: 'WhatsApp inbox' },
@@ -117,13 +119,14 @@ export const DEFAULT_MATRIX: PermissionMatrix = {
   SALES: row({
     ...PROJECT_WORK,
     leads: own('EDIT'),
+    visits: own('EDIT'),
     proposals: own('EDIT'),
     customers: own('EDIT'),
     whatsapp: own('EDIT'),
     payments: own('VIEW'),
   }),
-  DESIGNER: row({ ...PROJECT_WORK, leads: own('EDIT') }),
-  TECHNICIAN: row(PROJECT_WORK),
+  DESIGNER: row({ ...PROJECT_WORK, leads: own('EDIT'), visits: own('EDIT') }),
+  TECHNICIAN: row({ ...PROJECT_WORK, visits: own('EDIT') }),
   OFFICE: row({
     ...PROJECT_WORK,
     leads: all('EDIT'),
@@ -132,7 +135,8 @@ export const DEFAULT_MATRIX: PermissionMatrix = {
     complaints: all('EDIT'),
     stocks: all('EDIT'),
   }),
-  ESTIMATION: row({ ...PROJECT_WORK, leads: own('EDIT') }),
+  ESTIMATION: row({ ...PROJECT_WORK, leads: own('EDIT'), visits: own('EDIT') }),
+  MEASUREMENT: row({ ...PROJECT_WORK, leads: own('EDIT'), visits: own('EDIT') }),
   PRODUCTION: row(PROJECT_WORK),
   FACTORY: row(PROJECT_WORK),
   ACCOUNTS: row({ ...PROJECT_WORK, payments: all('EDIT') }),

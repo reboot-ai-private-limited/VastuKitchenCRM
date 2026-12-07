@@ -1,0 +1,263 @@
+import { describe, expect, it } from 'vitest';
+import { changeLeadStatusBodySchema } from '@vastu/contracts';
+import { LeadProgress } from '../services/leadProgress.js';
+import { ChangeLeadStatusUseCase } from './changeLeadStatus.usecase.js';
+import { CompleteLeadDesignUseCase, ListLeadDesignsUseCase } from './designs.usecase.js';
+import { ListLeadsUseCase } from './listLeads.usecase.js';
+import { RecordCallUseCase } from './calls.usecase.js';
+import { RecordVisitUseCase } from './visits.usecase.js';
+import { LeadTeamUseCase } from './team.usecase.js';
+import { createBusinessClock } from '@/shared/time/businessClock.js';
+import type { StoragePort } from '@/shared/storage/storage.port.js';
+import { FakeWork, addLead, world } from '../testing/fakes.js';
+
+const admin = { id: 'admin1', role: 'ADMIN' as const };
+const owner = { id: 'sales1', role: 'SALES' as const };
+const otherSales = { id: 'sales2', role: 'SALES' as const };
+const designer = { id: 'designer1', role: 'DESIGNER' as const };
+const designLead = { id: 'designer2', role: 'DESIGNER' as const, isLead: true };
+const measurer = { id: 'meas1', role: 'MEASUREMENT' as const };
+const measureLead = { id: 'meas9', role: 'MEASUREMENT' as const, isLead: true };
+const tech = { id: 'tech1', role: 'TECHNICIAN' as const };
+const page = { page: 1, pageSize: 20 };
+
+const storage = { rootFolder: 'root' } as unknown as StoragePort;
+
+function setup() {
+  const w = world();
+  const progress = new LeadProgress(w.leads, w.activities, w.events);
+  const team = new LeadTeamUseCase(
+    w.access,
+    w.leads,
+    w.activities,
+    w.directory,
+    w.events,
+    w.views,
+    undefined,
+    progress,
+  );
+  const change = new ChangeLeadStatusUseCase(
+    w.access,
+    w.leads,
+    w.activities,
+    w.directory,
+    w.events,
+    w.views,
+    undefined,
+    team,
+  );
+  const work = new FakeWork();
+  const add = new CompleteLeadDesignUseCase(
+    w.access,
+    w.leads,
+    work,
+    w.activities,
+    w.directory,
+    w.events,
+    storage,
+    10,
+    undefined,
+    progress,
+  );
+  const listWork = new ListLeadDesignsUseCase(w.access, work, w.directory);
+  const visit = new RecordVisitUseCase(
+    w.access,
+    w.visits,
+    w.activities,
+    w.directory,
+    undefined,
+    10,
+    undefined,
+    progress,
+  );
+  const list = new ListLeadsUseCase(
+    w.leads,
+    w.views,
+    async () => 2,
+    createBusinessClock('Asia/Kolkata'),
+  );
+  return { w, team, change, add, listWork, visit, list };
+}
+
+const statusOf = (w: ReturnType<typeof world>) => w.leads.rows[0]?.status;
+
+describe('lead team', () => {
+  it('anyone put on a lead sees it and gets told; others do not see it', async () => {
+    const { w, team, list } = setup();
+    const lead = await addLead(w);
+    await expect(w.access.load(lead.id, tech)).rejects.toMatchObject({ statusCode: 404 });
+
+    const view = await team.add(owner, lead.id, { userId: 'tech1', part: 'OTHER' });
+    expect(view.team).toEqual([{ id: 'tech1', name: 'Tara', role: 'TECHNICIAN', part: 'OTHER' }]);
+    expect(w.events.team.map((e) => e.userId)).toEqual(['tech1']);
+    await expect(w.access.load(lead.id, tech)).resolves.toBeDefined();
+    expect((await list.execute(tech, page)).items.map((v) => v.lead.id)).toEqual([lead.id]);
+    expect((await list.execute(designer, page)).items).toEqual([]);
+  });
+
+  it('only the owner, an Admin or the person’s own department lead may add them', async () => {
+    const { w, team } = setup();
+    const lead = await addLead(w, { status: 'MEASUREMENT_SCHEDULED' });
+    await expect(
+      team.add(designer, lead.id, { userId: 'meas1', part: 'MEASUREMENT' }),
+    ).rejects.toMatchObject({ statusCode: 404 });
+    // The measurement lead sees the measurement stages and adds their own people.
+    await team.add(measureLead, lead.id, { userId: 'meas1', part: 'MEASUREMENT' });
+    await expect(
+      team.add(otherSales, lead.id, { userId: 'designer1', part: 'DESIGN' }),
+    ).rejects.toMatchObject({ statusCode: 404 });
+    // The wrong department for the part is refused.
+    await expect(
+      team.add(admin, lead.id, { userId: 'est1', part: 'DESIGN' }),
+    ).rejects.toMatchObject({ statusCode: 400 });
+  });
+
+  it('estimators go on the estimator list; removing takes them off', async () => {
+    const { w, team } = setup();
+    const lead = await addLead(w);
+    const v = await team.add(admin, lead.id, { userId: 'est1', part: 'ESTIMATE' });
+    expect(v.estimators.map((e) => e.id)).toEqual(['est1']);
+    expect(w.events.estimators).toHaveLength(1);
+    const after = await team.remove(admin, lead.id, 'est1');
+    expect(after.estimators).toEqual([]);
+    expect(after.lead.estimatorLeadId).toBeNull();
+  });
+
+  it('adding a designer moves the lead forward to design in progress, never back', async () => {
+    const { w, team } = setup();
+    const lead = await addLead(w, { status: 'MEASUREMENT_DONE' });
+    await team.add(admin, lead.id, { userId: 'designer1', part: 'DESIGN' });
+    expect(statusOf(w)).toBe('DESIGN_IN_PROGRESS');
+    const auto = w.activities.rows.find((a) => a.type === 'STATUS_CHANGED');
+    expect(auto?.data).toMatchObject({ automatic: true, to: 'DESIGN_IN_PROGRESS' });
+
+    w.leads.rows[0]!.status = 'DESIGN_ESTIMATE_DONE';
+    await team.remove(admin, lead.id, 'designer1');
+    await team.add(admin, lead.id, { userId: 'designer1', part: 'DESIGN' });
+    expect(statusOf(w)).toBe('DESIGN_ESTIMATE_DONE');
+  });
+});
+
+describe('status changes ask for dates', () => {
+  it('follow-up needs a date; the two "scheduled" statuses need one too', () => {
+    expect(changeLeadStatusBodySchema.safeParse({ status: 'FOLLOW_UP' }).success).toBe(false);
+    expect(
+      changeLeadStatusBodySchema.safeParse({ status: 'FOLLOW_UP', followUpAt: '2026-12-09' })
+        .success,
+    ).toBe(true);
+    expect(changeLeadStatusBodySchema.safeParse({ status: 'MEASUREMENT_SCHEDULED' }).success).toBe(
+      false,
+    );
+    expect(
+      changeLeadStatusBodySchema.safeParse({ status: 'DESIGN_ESTIMATE_SCHEDULED' }).success,
+    ).toBe(false);
+  });
+
+  it('stores the dates and puts the measurer on the team', async () => {
+    const { w, change } = setup();
+    const lead = await addLead(w);
+    const at = new Date('2026-12-10T05:30:00Z');
+    await change.execute(owner, lead.id, {
+      status: 'FOLLOW_UP',
+      followUpAt: at,
+      nextAction: 'Call back',
+    });
+    expect(w.leads.rows[0]).toMatchObject({ nextFollowUpAt: at, nextAction: 'Call back' });
+
+    const v = await change.execute(owner, lead.id, {
+      status: 'MEASUREMENT_SCHEDULED',
+      scheduledAt: at,
+      measurerId: 'meas1',
+    });
+    expect(v.lead.measurementAt).toEqual(at);
+    expect(v.team.map((m) => [m.id, m.part])).toEqual([['meas1', 'MEASUREMENT']]);
+    await expect(w.access.load(lead.id, measurer)).resolves.toBeDefined();
+  });
+});
+
+describe('automatic status from work', () => {
+  it('a measurement visit moves the lead to measurement done (forward only)', async () => {
+    const { w, visit } = setup();
+    const lead = await addLead(w, { status: 'MEASUREMENT_SCHEDULED' });
+    await visit.execute(owner, lead.id, { purpose: 'SITE' });
+    expect(statusOf(w)).toBe('MEASUREMENT_SCHEDULED');
+    await visit.execute(owner, lead.id, {
+      purpose: 'MEASUREMENT',
+      latitude: 26.7,
+      longitude: 88.4,
+      accuracyM: 12,
+    });
+    expect(statusOf(w)).toBe('MEASUREMENT_DONE');
+    expect(w.visits.rows[1]).toMatchObject({ purpose: 'MEASUREMENT', accuracyM: 12 });
+  });
+
+  it('design drafts by anyone on the team, final only by the lead; newest first', async () => {
+    const { w, add, listWork } = setup();
+    const member = {
+      userId: 'designer1',
+      part: 'DESIGN' as const,
+      addedById: 'admin1',
+      addedAt: new Date(),
+    };
+    const lead = await addLead(w, { status: 'MEASUREMENT_DONE', members: [member] });
+    await add.execute(designer, lead.id, { note: 'Draft 1', final: false });
+    expect(statusOf(w)).toBe('DESIGN_IN_PROGRESS');
+    await expect(
+      add.execute(designer, lead.id, { note: 'Done', final: true }),
+    ).rejects.toMatchObject({
+      statusCode: 403,
+    });
+    await add.execute(designLead, lead.id, { note: 'Final', final: true });
+    expect(statusOf(w)).toBe('DESIGN_DONE');
+    expect((await listWork.execute(designer, lead.id)).map((d) => d.design.note)).toEqual([
+      'Final',
+      'Draft 1',
+    ]);
+  });
+
+  it('a final estimate moves the lead to estimate done; other teams cannot add one', async () => {
+    const { w, add } = setup();
+    const lead = await addLead(w, {
+      status: 'DESIGN_DONE',
+      estimatorIds: ['est9'],
+      estimatorLeadId: 'est9',
+    });
+    await expect(add.execute(owner, lead.id, { note: 'x' }, 'ESTIMATE')).rejects.toMatchObject({
+      statusCode: 403,
+    });
+    await add.execute(
+      { id: 'est9', role: 'ESTIMATION', isLead: true },
+      lead.id,
+      { note: 'BOQ', final: true },
+      'ESTIMATE',
+    );
+    expect(statusOf(w)).toBe('DESIGN_ESTIMATE_DONE');
+  });
+
+  it('never touches a lost lead', async () => {
+    const { w, visit } = setup();
+    const lead = await addLead(w, { status: 'LOST' });
+    await visit.execute(admin, lead.id, { purpose: 'MEASUREMENT' });
+    expect(statusOf(w)).toBe('LOST');
+  });
+});
+
+describe('manual call logging', () => {
+  it('is refused while the feature is "coming soon"', async () => {
+    const w = world();
+    const lead = await addLead(w);
+    const rec = new RecordCallUseCase(
+      w.access,
+      w.calls,
+      w.leads,
+      w.activities,
+      w.directory,
+      undefined,
+      () => false,
+    );
+    await expect(
+      rec.execute(owner, lead.id, { startedAt: new Date(), durationSec: 30, answered: true }),
+    ).rejects.toMatchObject({ statusCode: 409 });
+    expect(w.calls.rows).toEqual([]);
+  });
+});

@@ -184,6 +184,11 @@ const schema = z.object({
     .default('false')
     .transform((value) => value === 'true' || value === '1'),
   MOBILE_MAINTENANCE_MESSAGE: z.string().default(''),
+  /**
+   * Logging calls on a lead by hand (web, phone, assistant). `coming_soon` until the phone app
+   * records them from the call log by itself; `on` brings the manual form back.
+   */
+  FEATURE_CALL_LOGGING: z.enum(['on', 'coming_soon', 'off']).default('coming_soon'),
 
   /** AI CRM assistant (OpenAI). Optional at boot: without OPENAI_API_KEY the assistant reports configured=false. */
   OPENAI_API_KEY: blankAsUnset(z.string().min(1).optional()),

@@ -143,6 +143,7 @@ describe('To-dos, Reminders & Docs tools', () => {
           todoOverdue: 1,
           complaintOverdue: 0,
           opsOverdue: 0,
+          followUpDue: 0,
         } satisfies ReminderRunResultDto;
       },
     };

@@ -22,8 +22,27 @@ import {
 } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import { ApiError } from '@/lib/api/client';
-import { useAssignLead, useChangeLeadStatus, useSalesUsers } from '@/lib/api/leads';
-import { STATUS_LABEL } from '@/lib/leads';
+import { Input } from '@/components/ui/input';
+import { useAuth } from '@/lib/auth';
+import {
+  useAssignLead,
+  useChangeLeadStatus,
+  useLeadTeamCandidates,
+  useSalesUsers,
+} from '@/lib/api/leads';
+import { ROLE_LABEL } from '@/lib/hr';
+import { STATUS_LABEL, statusesFor } from '@/lib/leads';
+
+/** These statuses ask for a date (and measurement for who measures). */
+export const STATUSES_NEEDING_INPUT: ReadonlySet<LeadStatus> = new Set([
+  'LOST',
+  'WON',
+  'FOLLOW_UP',
+  'MEASUREMENT_SCHEDULED',
+  'DESIGN_ESTIMATE_SCHEDULED',
+]);
+
+const todayIso = () => new Date().toLocaleDateString('en-CA');
 
 const message = (e: unknown) =>
   e instanceof ApiError ? e.message : 'Something went wrong. Please try again.';
@@ -42,12 +61,29 @@ export function StatusDialog({
   const [status, setStatus] = useState<LeadStatus>(initial ?? lead.status);
   const [note, setNote] = useState('');
   const [reason, setReason] = useState('');
+  const [date, setDate] = useState('');
+  const [time, setTime] = useState('11:00');
+  const [nextAction, setNextAction] = useState('');
+  const [measurerId, setMeasurerId] = useState<string>('');
   const [error, setError] = useState<string | null>(null);
   const change = useChangeLeadStatus();
+  const { user } = useAuth();
+  const options = statusesFor(user?.role);
 
   const lost = status === 'LOST';
+  const followUp = status === 'FOLLOW_UP';
+  const measurement = status === 'MEASUREMENT_SCHEDULED';
+  const estimate = status === 'DESIGN_ESTIMATE_SCHEDULED';
+  const needsDate = followUp || measurement || estimate;
+  const people = useLeadTeamCandidates(lead.id, 'OTHER', measurement);
+  const measurers = [...(people.data ?? [])].sort(
+    (a, b) => Number(b.role === 'MEASUREMENT') - Number(a.role === 'MEASUREMENT'),
+  );
   const unchanged = status === lead.status;
   const missingReason = lost && reason.trim() === '';
+  const missingDate = needsDate && date === '';
+  // Follow-up and estimate are a day; measurement is a visit at a time.
+  const when = () => new Date(`${date}T${measurement ? time : '09:00'}`);
 
   function submit() {
     setError(null);
@@ -57,6 +93,10 @@ export function StatusDialog({
         status,
         ...(note.trim() ? { note: note.trim() } : {}),
         ...(lost ? { lostReason: reason.trim() } : {}),
+        ...(followUp ? { followUpAt: when() } : {}),
+        ...(followUp && nextAction.trim() ? { nextAction: nextAction.trim() } : {}),
+        ...(measurement || estimate ? { scheduledAt: when() } : {}),
+        ...(measurement && measurerId ? { measurerId } : {}),
       },
       {
         onSuccess: () => {
@@ -83,7 +123,7 @@ export function StatusDialog({
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                {LEAD_STATUSES.map((s) => (
+                {LEAD_STATUSES.filter((s) => s === lead.status || options.includes(s)).map((s) => (
                   <SelectItem key={s} value={s}>
                     {STATUS_LABEL[s]}
                   </SelectItem>
@@ -99,6 +139,70 @@ export function StatusDialog({
                 history keeps every change.
               </p>
             )}
+          {needsDate && (
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="space-y-1.5">
+                <Label htmlFor="status-date">
+                  {followUp ? 'Follow up on' : measurement ? 'Measurement on' : 'Estimate on'}
+                </Label>
+                <Input
+                  id="status-date"
+                  type="date"
+                  min={todayIso()}
+                  value={date}
+                  onChange={(e) => setDate(e.target.value)}
+                />
+              </div>
+              {measurement && (
+                <div className="space-y-1.5">
+                  <Label htmlFor="status-time">At</Label>
+                  <Input
+                    id="status-time"
+                    type="time"
+                    value={time}
+                    onChange={(e) => setTime(e.target.value)}
+                  />
+                </div>
+              )}
+              {followUp && (
+                <p className="text-muted-foreground self-end pb-2 text-xs">
+                  The owner gets a reminder at 9 am that day.
+                </p>
+              )}
+            </div>
+          )}
+          {followUp && (
+            <div className="space-y-1.5">
+              <Label htmlFor="next-action">What to do (optional)</Label>
+              <Input
+                id="next-action"
+                value={nextAction}
+                maxLength={200}
+                onChange={(e) => setNextAction(e.target.value)}
+                placeholder="e.g. Send the revised quote"
+              />
+            </div>
+          )}
+          {measurement && (
+            <div className="space-y-1.5">
+              <Label htmlFor="measurer">Who measures (optional)</Label>
+              <Select value={measurerId} onValueChange={setMeasurerId}>
+                <SelectTrigger id="measurer" className="w-full">
+                  <SelectValue placeholder={people.isPending ? 'Loading…' : 'Choose a person'} />
+                </SelectTrigger>
+                <SelectContent>
+                  {measurers.map((p) => (
+                    <SelectItem key={p.id} value={p.id}>
+                      {p.name} · {ROLE_LABEL[p.role as keyof typeof ROLE_LABEL] ?? p.role}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <p className="text-muted-foreground text-xs">
+                They join the lead’s team, see it on their phone and get its alerts.
+              </p>
+            </div>
+          )}
           {lost && (
             <div className="space-y-1.5">
               <Label htmlFor="lost-reason">Why was this lost?</Label>
@@ -136,7 +240,10 @@ export function StatusDialog({
           <Button variant="outline" onClick={onClose} disabled={change.isPending}>
             Cancel
           </Button>
-          <Button onClick={submit} disabled={unchanged || missingReason || change.isPending}>
+          <Button
+            onClick={submit}
+            disabled={unchanged || missingReason || missingDate || change.isPending}
+          >
             {change.isPending ? 'Saving…' : status === 'WON' ? 'Mark as won' : 'Save'}
           </Button>
         </DialogFooter>

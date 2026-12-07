@@ -37,6 +37,11 @@ export const appConfigSchema = z.object({
   polling: z.object({ unreadSec: z.number().int(), chatSec: z.number().int() }),
   /** Largest file the app may upload, in bytes. */
   uploadMaxBytes: z.number().int(),
+  /**
+   * Features that are not ready everywhere yet: `coming_soon` = show the button greyed with
+   * "Coming soon", `off` = hide it. A missing key means on.
+   */
+  features: z.record(z.enum(['on', 'coming_soon', 'off'])).default({}),
 });
 export type AppConfigDto = z.infer<typeof appConfigSchema>;
 

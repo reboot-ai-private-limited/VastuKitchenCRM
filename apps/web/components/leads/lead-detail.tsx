@@ -1,5 +1,6 @@
 'use client';
 
+import { LEAD_WORK_KINDS, type LeadWorkKind } from '@vastu/contracts';
 import {
   ArrowLeft,
   BookOpen,
@@ -51,8 +52,10 @@ import {
   useLeadCalls,
   useLeadDesigns,
   useLeadTimeline,
+  useFeature,
   useLeadVisits,
 } from '@/lib/api/leads';
+import { useMyPermissions } from '@/lib/api/access';
 import { useLeadProjects } from '@/lib/api/projects';
 import { useProposals } from '@/lib/api/proposals';
 import { ProposalChipBadge } from '@/components/proposals/proposals-view';
@@ -62,7 +65,10 @@ import {
   PRODUCT_OF_INTEREST_LABEL,
   SOURCE_LABEL,
   formatPhone,
+  canAddWork,
+  canFinalWork,
   canSetEstimators,
+  VISIT_PURPOSE_LABEL,
   leadPermissions,
   telUrl,
   whatsappUrl,
@@ -70,7 +76,8 @@ import {
 import { CompleteDesignDialog } from './complete-design-dialog';
 import { EditLeadDialog } from './edit-lead-dialog';
 import { NewProjectDialog } from '@/components/projects/new-project-dialog';
-import { EstimatorsCard, EstimatorsDialog } from './estimators-card';
+import { EstimatorsDialog } from './estimators-card';
+import { TeamCard } from './team-card';
 import { AssignDialog, StatusDialog } from './lead-dialogs';
 import { RecordVisitDialog } from './record-visit-dialog';
 
@@ -96,6 +103,9 @@ export function LeadDetail({ id }: { id: string }) {
   // Brochures and proposals are different things with their own numbers: two lists, two tabs.
   const brochures = useProposals({ page: 1, status: null, leadId: id, kind: 'BROCHURE' });
   const quotes = useProposals({ page: 1, status: null, leadId: id, kind: 'FILES' });
+  const perms = useMyPermissions();
+  const canLogVisit = user?.role === 'ADMIN' || perms.data?.visits.level === 'EDIT';
+  const callLogging = useFeature('callLogging');
   const canMarkEstimateDone =
     user?.role === 'ADMIN' ||
     user?.role === 'SALES' ||
@@ -140,11 +150,14 @@ export function LeadDetail({ id }: { id: string }) {
             </a>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            {can.completeDesign && !locked && (
-              <Button onClick={() => setTab('design')}>
-                <CheckCircle2 /> Upload design
-              </Button>
-            )}
+            {!locked &&
+              LEAD_WORK_KINDS.filter((k) => user?.role !== 'ADMIN' && canAddWork(user?.role, k))
+                .slice(0, 1)
+                .map((k) => (
+                  <Button key={k} onClick={() => setTab(k.toLowerCase())}>
+                    <CheckCircle2 /> Add {WORK_TAB[k].toLowerCase()}
+                  </Button>
+                ))}
             {can.assign && (
               <Button variant="outline" onClick={() => setDialog('assign')}>
                 <UserPlus /> Assign
@@ -216,7 +229,7 @@ export function LeadDetail({ id }: { id: string }) {
         </div>
       </div>
 
-      <EstimatorsCard lead={l} canEdit={canSetEstimators(user?.role, user?.isLead) && !locked} />
+      <TeamCard lead={l} locked={locked} />
 
       {l.status === 'DESIGN_ESTIMATE_SCHEDULED' && canMarkEstimateDone && (
         <div className="bg-violet-soft/60 border-violet/30 flex flex-wrap items-center justify-between gap-3 rounded-xl border px-4 py-2.5">
@@ -280,9 +293,11 @@ export function LeadDetail({ id }: { id: string }) {
                 Visits
               </TabsTrigger>
             )}
-            <TabsTrigger value="design" className={tabCls}>
-              Design
-            </TabsTrigger>
+            {LEAD_WORK_KINDS.map((k) => (
+              <TabsTrigger key={k} value={k.toLowerCase()} className={tabCls}>
+                {WORK_TAB[k]}
+              </TabsTrigger>
+            ))}
             <TabsTrigger value="details" className={tabCls}>
               Details
             </TabsTrigger>
@@ -313,26 +328,30 @@ export function LeadDetail({ id }: { id: string }) {
           {seesLogs && (
             <TabsContent value="calls">
               <Panel>
-                <Calls id={id} active={tab === 'calls'} />
+                <Calls id={id} active={tab === 'calls'} comingSoon={callLogging !== 'on'} />
               </Panel>
             </TabsContent>
           )}
           {can.viewVisits && (
             <TabsContent value="visits">
               <Panel>
-                <Visits id={id} active={tab === 'visits'} canLog={can.logVisit} />
+                <Visits id={id} active={tab === 'visits'} canLog={canLogVisit && !locked} />
               </Panel>
             </TabsContent>
           )}
-          <TabsContent value="design">
-            <Panel>
-              <Designs
-                id={id}
-                active={tab === 'design'}
-                canComplete={can.completeDesign && !locked}
-              />
-            </Panel>
-          </TabsContent>
+          {LEAD_WORK_KINDS.map((k) => (
+            <TabsContent key={k} value={k.toLowerCase()}>
+              <Panel>
+                <Designs
+                  id={id}
+                  kind={k}
+                  active={tab === k.toLowerCase()}
+                  canAdd={canAddWork(user?.role, k) && !locked}
+                  canFinal={canFinalWork(user?.role, user?.isLead, k)}
+                />
+              </Panel>
+            </TabsContent>
+          ))}
           <TabsContent value="details">
             <Panel>
               <dl className="grid gap-x-6 gap-y-5 p-5 sm:grid-cols-2">
@@ -407,6 +426,12 @@ export function LeadDetail({ id }: { id: string }) {
               {formatDate(l.createdAt)}, {formatTime(l.createdAt)}
             </Field>
             <Field label="Last update">{relativeAge(l.statusChangedAt)}</Field>
+            {l.measurementAt && (
+              <Field label="Measurement">
+                {formatDate(l.measurementAt)}, {formatTime(l.measurementAt)}
+              </Field>
+            )}
+            {l.estimateAt && <Field label="Estimate on">{formatDate(l.estimateAt)}</Field>}
             <Field label="Next follow-up">
               {l.nextFollowUpAt ? (
                 <span className="inline-flex items-center gap-1.5">
@@ -495,46 +520,54 @@ export function Timeline({ id }: { id: string }) {
   return <TimelineThread items={q.data} />;
 }
 
-function Calls({ id, active }: { id: string; active: boolean }) {
+function Calls({ id, active, comingSoon }: { id: string; active: boolean; comingSoon: boolean }) {
   const q = useLeadCalls(id, active);
   if (q.isPending) return <ListSkeleton />;
   if (q.isError) return <ErrorState error={q.error} onRetry={() => q.refetch()} />;
+  const soon = comingSoon && (
+    <p className="text-muted-foreground border-b px-4 py-2.5 text-xs">
+      <span className="bg-secondary mr-1.5 rounded-full px-2 py-0.5 font-medium">Coming soon</span>
+      Calls will be added from the phone app by themselves. Use a note or a status change for now.
+    </p>
+  );
   if (q.data.length === 0)
     return (
-      <EmptyState
-        icon={Phone}
-        title="No calls logged"
-        description="Calls are logged automatically by the phone app."
-      />
+      <>
+        {soon}
+        <EmptyState icon={Phone} title="No calls logged" />
+      </>
     );
   return (
-    <ul className="divide-y">
-      {q.data.map((c) => (
-        <li key={c.id} className="flex gap-3 px-4 py-3">
-          <Phone
-            className={
-              c.answered
-                ? 'text-success mt-0.5 size-4 shrink-0'
-                : 'text-muted-foreground mt-0.5 size-4 shrink-0'
-            }
-            aria-hidden
-          />
-          <div className="min-w-0 flex-1">
-            <p className="font-medium">
-              {c.answered ? `Answered, ${formatDuration(c.durationSec)}` : 'Not answered'}
-            </p>
-            <p className="text-muted-foreground text-xs">
-              {c.user.name}
-              {c.outcome ? ` · ${c.outcome.replace('_', ' ').toLowerCase()}` : ''}
-              {c.note ? ` · ${c.note}` : ''}
-            </p>
-          </div>
-          <time dateTime={c.startedAt} className="text-muted-foreground shrink-0 text-xs">
-            {formatDate(c.startedAt)}, {formatTime(c.startedAt)}
-          </time>
-        </li>
-      ))}
-    </ul>
+    <>
+      {soon}
+      <ul className="divide-y">
+        {q.data.map((c) => (
+          <li key={c.id} className="flex gap-3 px-4 py-3">
+            <Phone
+              className={
+                c.answered
+                  ? 'text-success mt-0.5 size-4 shrink-0'
+                  : 'text-muted-foreground mt-0.5 size-4 shrink-0'
+              }
+              aria-hidden
+            />
+            <div className="min-w-0 flex-1">
+              <p className="font-medium">
+                {c.answered ? `Answered, ${formatDuration(c.durationSec)}` : 'Not answered'}
+              </p>
+              <p className="text-muted-foreground text-xs">
+                {c.user.name}
+                {c.outcome ? ` · ${c.outcome.replace('_', ' ').toLowerCase()}` : ''}
+                {c.note ? ` · ${c.note}` : ''}
+              </p>
+            </div>
+            <time dateTime={c.startedAt} className="text-muted-foreground shrink-0 text-xs">
+              {formatDate(c.startedAt)}, {formatTime(c.startedAt)}
+            </time>
+          </li>
+        ))}
+      </ul>
+    </>
   );
 }
 
@@ -583,21 +616,28 @@ function Visits({ id, active, canLog }: { id: string; active: boolean; canLog: b
                 <div className="min-w-0 flex-1 space-y-2">
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
-                      <p className="font-medium">{v.user.name}</p>
+                      <p className="font-medium">
+                        {v.user.name}
+                        {v.purpose && (
+                          <span className="bg-secondary text-secondary-foreground ml-2 rounded-full px-2 py-0.5 text-[0.6875rem] font-medium">
+                            {VISIT_PURPOSE_LABEL[v.purpose]}
+                          </span>
+                        )}
+                      </p>
                       <p className="text-muted-foreground text-xs">
                         {v.note ?? 'No note'}
-                        {v.latitude != null && v.longitude != null && (
-                          <>
-                            {' · '}
-                            <a
-                              className="underline"
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              href={`https://www.google.com/maps?q=${v.latitude},${v.longitude}`}
-                            >
-                              Map
-                            </a>
-                          </>
+                        {' · '}
+                        {v.latitude != null && v.longitude != null ? (
+                          <a
+                            className="underline"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            href={`https://www.google.com/maps?q=${v.latitude},${v.longitude}`}
+                          >
+                            Map{v.accuracyM != null ? ` (±${Math.round(v.accuracyM)} m)` : ''}
+                          </a>
+                        ) : (
+                          'No location'
                         )}
                       </p>
                     </div>
@@ -662,16 +702,28 @@ function Visits({ id, active, canLog }: { id: string; active: boolean; canLog: b
   );
 }
 
+const WORK_TAB: Record<LeadWorkKind, string> = {
+  MEASUREMENT: 'Measurement',
+  DESIGN: 'Design',
+  ESTIMATE: 'Estimate',
+};
+
+/** Measurement, design or estimate entries, newest first; anyone of that team adds one. */
 function Designs({
   id,
+  kind,
   active,
-  canComplete,
+  canAdd: canComplete,
+  canFinal,
 }: {
   id: string;
+  kind: LeadWorkKind;
   active: boolean;
-  canComplete: boolean;
+  canAdd: boolean;
+  canFinal: boolean;
 }) {
-  const q = useLeadDesigns(id, active);
+  const q = useLeadDesigns(id, active, kind);
+  const noun = WORK_TAB[kind].toLowerCase();
   const [open, setOpen] = useState(false);
 
   if (q.isPending) return <ListSkeleton />;
@@ -682,16 +734,16 @@ function Designs({
       {q.data.length === 0 ? (
         <EmptyState
           icon={Palette}
-          title="No design uploaded yet"
+          title={`No ${noun} added yet`}
           description={
             canComplete
-              ? 'Upload 3D renders, walkthrough videos, or drawings and mark design completed.'
-              : 'Design deliverables will appear here once the designer team completes them.'
+              ? 'Add drafts as you go; tick “final” on the finished one.'
+              : `The ${noun} will appear here once the team adds it.`
           }
           action={
             canComplete ? (
               <Button onClick={() => setOpen(true)}>
-                <CheckCircle2 /> Upload design &amp; mark completed
+                <Plus /> Add {noun}
               </Button>
             ) : undefined
           }
@@ -704,7 +756,7 @@ function Designs({
             </span>
             {canComplete && (
               <Button size="sm" onClick={() => setOpen(true)}>
-                <CheckCircle2 /> Upload design &amp; mark completed
+                <Plus /> Add {noun}
               </Button>
             )}
           </div>
@@ -715,7 +767,18 @@ function Designs({
                 <div className="min-w-0 flex-1 space-y-2">
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
-                      <p className="font-medium">{d.user.name}</p>
+                      <p className="font-medium">
+                        {d.user.name}
+                        <span
+                          className={
+                            d.final
+                              ? 'bg-success-soft text-success ml-2 rounded-full px-2 py-0.5 text-[0.6875rem] font-medium'
+                              : 'bg-secondary text-secondary-foreground ml-2 rounded-full px-2 py-0.5 text-[0.6875rem] font-medium'
+                          }
+                        >
+                          {d.final ? 'Final' : 'Draft'}
+                        </span>
+                      </p>
                       {d.note && <p className="text-muted-foreground text-xs">{d.note}</p>}
                     </div>
                     <time dateTime={d.at} className="text-muted-foreground shrink-0 text-xs">
@@ -775,7 +838,13 @@ function Designs({
           </ul>
         </div>
       )}
-      <CompleteDesignDialog leadId={id} open={open} onOpenChange={setOpen} />
+      <CompleteDesignDialog
+        leadId={id}
+        kind={kind}
+        canFinal={canFinal}
+        open={open}
+        onOpenChange={setOpen}
+      />
     </>
   );
 }

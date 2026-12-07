@@ -4,7 +4,8 @@ import type { LeadPatch } from '../../domain/lead.entity.js';
 import type { LeadActivityRepositoryPort } from '../../domain/leadActivity.repository.port.js';
 import type { LeadEventsPort } from '../../domain/leadEvents.port.js';
 import type { LeadRepositoryPort } from '../../domain/lead.repository.port.js';
-import type { UserDirectoryPort } from '../../domain/userDirectory.port.js';
+import type { DirectoryUser, UserDirectoryPort } from '../../domain/userDirectory.port.js';
+import type { LeadTeamUseCase } from './team.usecase.js';
 import type { Actor, LeadAccess } from '../services/leadAccess.js';
 import type { LeadView, LeadViewBuilder } from '../services/leadViews.js';
 
@@ -27,6 +28,7 @@ const OWN_STATUSES: Partial<Record<Actor['role'], readonly LeadStatus[]>> = {
     'DESIGN_ESTIMATE_DONE',
   ],
   ESTIMATION: ['DESIGN_DONE', 'DESIGN_ESTIMATE_SCHEDULED', 'DESIGN_ESTIMATE_DONE'],
+  MEASUREMENT: ['MEASUREMENT_SCHEDULED', 'MEASUREMENT_DONE'],
 };
 
 export class ChangeLeadStatusUseCase {
@@ -38,6 +40,8 @@ export class ChangeLeadStatusUseCase {
     private readonly events: LeadEventsPort,
     private readonly views: LeadViewBuilder,
     private readonly now: () => Date = () => new Date(),
+    /** Puts the measurer on the team when measurement is booked. */
+    private readonly team?: LeadTeamUseCase,
   ) {}
 
   async execute(actor: Actor, id: string, input: ChangeLeadStatusBodyDto): Promise<LeadView> {
@@ -48,7 +52,9 @@ export class ChangeLeadStatusUseCase {
       throw AppError.forbidden(
         actor.role === 'DESIGNER'
           ? 'Designers update measurement and design stages only.'
-          : 'Estimators update the estimate stages only.',
+          : actor.role === 'MEASUREMENT'
+            ? 'The measurement team updates the measurement stages only.'
+            : 'Estimators update the estimate stages only.',
       );
     }
     if (input.status === 'DESIGN_DONE' && actor.role === 'DESIGNER' && !actor.isLead) {
@@ -69,6 +75,22 @@ export class ChangeLeadStatusUseCase {
       statusChangedAt: now,
       lostReason: input.status === 'LOST' ? (input.lostReason ?? null) : null,
     };
+    if (input.status === 'FOLLOW_UP' && input.followUpAt) {
+      patch.nextFollowUpAt = input.followUpAt;
+      if (input.nextAction) patch.nextAction = input.nextAction;
+    }
+    if (input.status === 'MEASUREMENT_SCHEDULED') patch.measurementAt = input.scheduledAt ?? null;
+    if (input.status === 'DESIGN_ESTIMATE_SCHEDULED') patch.estimateAt = input.scheduledAt ?? null;
+
+    // Who measures: any active staff member; they join the team.
+    let measurer: DirectoryUser | undefined;
+    if (input.status === 'MEASUREMENT_SCHEDULED' && input.measurerId) {
+      [measurer] = await this.directory.find([input.measurerId]);
+      if (!measurer || measurer.active === false || measurer.role === 'CUSTOMER')
+        throw AppError.badRequest('Choose who will measure.', [
+          { path: ['measurerId'], message: 'Not an active staff member' },
+        ]);
+    }
 
     let announce = false;
     let again = false;
@@ -96,8 +118,25 @@ export class ChangeLeadStatusUseCase {
         to: input.status,
         ...(input.note ? { note: input.note } : {}),
         ...(input.lostReason && input.status === 'LOST' ? { lostReason: input.lostReason } : {}),
+        ...(patch.nextFollowUpAt ? { followUpAt: patch.nextFollowUpAt.toISOString() } : {}),
+        ...(input.scheduledAt && input.status !== 'FOLLOW_UP'
+          ? { scheduledAt: input.scheduledAt.toISOString() }
+          : {}),
+        ...(measurer ? { measurer: measurer.name } : {}),
       },
     });
+
+    let current = updated;
+    if (measurer && this.team) {
+      current = (
+        await this.team.put(
+          actor,
+          updated,
+          measurer,
+          measurer.role === 'MEASUREMENT' ? 'MEASUREMENT' : 'OTHER',
+        )
+      ).lead;
+    }
 
     if (input.status === 'MEASUREMENT_DONE') {
       this.events.leadMeasurementDone?.({
@@ -125,7 +164,7 @@ export class ChangeLeadStatusUseCase {
       });
     }
 
-    const [view] = await this.views.build([updated]);
+    const [view] = await this.views.build([current]);
     return view!;
   }
 }

@@ -8,6 +8,7 @@ import type {
   AdminDirectoryPort,
   ComplaintSourcePort,
   StaleComplaint,
+  FollowUpDue,
   LeadSnapshot,
   LeadSourcePort,
   NotifierPort,
@@ -43,6 +44,10 @@ export class LeadsContractSource implements LeadSourcePort {
 
   findStuck(window: Window & { excludeStatuses: LeadStatus[] }): Promise<LeadSnapshot[]> {
     return this.leads.findStuckLeads(window);
+  }
+
+  findFollowUpsDue(window: Window): Promise<FollowUpDue[]> {
+    return this.leads.findFollowUpsDue(window);
   }
 }
 

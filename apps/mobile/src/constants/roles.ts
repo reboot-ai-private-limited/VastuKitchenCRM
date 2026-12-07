@@ -29,6 +29,7 @@ export const ROLE_LABEL: Record<RoleName, string> = {
   TECHNICIAN: 'Field executive',
   OFFICE: 'Back office / Purchase',
   ESTIMATION: 'Estimation',
+  MEASUREMENT: 'Measurement',
   PRODUCTION: 'Production',
   FACTORY: 'Factory GM',
   DISPATCH: 'Dispatch',
@@ -49,6 +50,7 @@ export const HOME_TAB_META: Record<
   TECHNICIAN: { title: 'Today', icon: 'sun' },
   OFFICE: { title: 'Today', icon: 'sun' },
   ESTIMATION: { title: 'Today', icon: 'sun' },
+  MEASUREMENT: { title: 'Today', icon: 'sun' },
   PRODUCTION: { title: 'Today', icon: 'sun' },
   FACTORY: { title: 'Today', icon: 'sun' },
   DISPATCH: { title: 'Today', icon: 'sun' },
@@ -65,6 +67,7 @@ export const STAFF_PRIMARY_TABS: Record<StaffRole, StaffTabKey[]> = {
   TECHNICIAN: ['home', 'projects', 'complaints', 'alerts'],
   OFFICE: ['home', 'leads', 'customers', 'alerts'],
   ESTIMATION: ['home', 'leads', 'todos', 'alerts'],
+  MEASUREMENT: ['home', 'leads', 'projects', 'alerts'],
   PRODUCTION: ['home', 'projects', 'todos', 'alerts'],
   FACTORY: ['home', 'projects', 'todos', 'alerts'],
   DISPATCH: ['home', 'projects', 'todos', 'alerts'],
@@ -218,6 +221,9 @@ export function moreGroupsForUser(user: UserDto | null, hr?: HrMenuAccess): More
         ITEM_CATALOG.todos,
         ITEM_CATALOG.complaints,
       );
+      break;
+    case 'MEASUREMENT':
+      work.push(ITEM_CATALOG.todos, ITEM_CATALOG.complaints);
       break;
     case 'PRODUCTION':
     case 'FACTORY':

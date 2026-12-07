@@ -2,7 +2,13 @@ import { isValidObjectId, type HydratedDocument } from 'mongoose';
 import { CLOSED_LEAD_STATUSES } from '@vastu/contracts';
 import { AppError } from '@/shared/errors/AppError.js';
 import { escapeRegex, isDuplicateKey } from '@/shared/db/mongoErrors.js';
-import type { Lead, LeadListFilter, LeadPatch, NewLead } from '../domain/lead.entity.js';
+import type {
+  Lead,
+  LeadListFilter,
+  LeadMember,
+  LeadPatch,
+  NewLead,
+} from '../domain/lead.entity.js';
 import type { LeadRepositoryPort, StuckQuery } from '../domain/lead.repository.port.js';
 import { LeadModel, type LeadDoc } from './lead.schema.js';
 
@@ -32,6 +38,14 @@ function toEntity(doc: HydratedDocument<LeadDoc>): Lead {
     nextAction: doc.nextAction ?? null,
     estimatorIds: (doc.estimatorIds ?? []).map((e) => e.toString()),
     estimatorLeadId: idOrNull(doc.estimatorLeadId ?? null),
+    members: (doc.members ?? []).map((m) => ({
+      userId: m.userId.toString(),
+      part: m.part as LeadMember['part'],
+      addedById: m.addedById.toString(),
+      addedAt: m.addedAt,
+    })),
+    measurementAt: doc.measurementAt ?? null,
+    estimateAt: doc.estimateAt ?? null,
     createdAt: doc.createdAt,
   };
 }
@@ -110,6 +124,16 @@ export class MongoLeadRepository implements LeadRepositoryPort {
     }
     if (filter.customersOnly) query['customerId'] = { $ne: null };
 
+    if (filter.memberId !== undefined) {
+      if (!isValidObjectId(filter.memberId)) return { items: [], total: 0 };
+      const or: Record<string, unknown>[] = [
+        { assignedToId: filter.memberId },
+        { estimatorIds: filter.memberId },
+        { 'members.userId': filter.memberId },
+      ];
+      if (filter.orStatuses) or.push({ status: { $in: filter.orStatuses } });
+      query['$and'] = [{ $or: or }];
+    }
     if (filter.estimatorId !== undefined) {
       if (!isValidObjectId(filter.estimatorId)) return { items: [], total: 0 };
       query['estimatorIds'] = filter.estimatorId;

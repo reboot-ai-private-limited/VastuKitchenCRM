@@ -15,6 +15,8 @@ export interface LeadDesignMediaDoc {
 
 export interface LeadDesignDoc {
   leadId: Types.ObjectId;
+  kind?: 'MEASUREMENT' | 'DESIGN' | 'ESTIMATE';
+  final?: boolean;
   userId: Types.ObjectId;
   at: Date;
   note: string | null;
@@ -39,6 +41,8 @@ const mediaSchema = new Schema<LeadDesignMediaDoc>(
 const schema = new Schema<LeadDesignDoc>(
   {
     leadId: { type: Schema.Types.ObjectId, required: true, index: true },
+    kind: { type: String, default: 'DESIGN' },
+    final: { type: Boolean, default: true },
     userId: { type: Schema.Types.ObjectId, required: true },
     at: { type: Date, required: true },
     note: { type: String, default: null },

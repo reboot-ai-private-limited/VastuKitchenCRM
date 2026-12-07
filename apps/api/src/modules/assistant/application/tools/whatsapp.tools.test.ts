@@ -200,6 +200,9 @@ describe('WhatsApp Inbox tools & Flagship E2E Triage Workflow', () => {
           nextFollowUpAt: null,
           nextAction: null,
           estimators: [],
+          team: [],
+          measurementAt: null,
+          estimateAt: null,
           createdAt: '2026-12-01T10:00:00.000Z',
         },
       ],
@@ -225,6 +228,9 @@ describe('WhatsApp Inbox tools & Flagship E2E Triage Workflow', () => {
           nextFollowUpAt: null,
           nextAction: null,
           estimators: [],
+          team: [],
+          measurementAt: null,
+          estimateAt: null,
           createdAt: '2026-12-02T10:00:00.000Z',
         },
       ],
@@ -253,7 +259,9 @@ describe('WhatsApp Inbox tools & Flagship E2E Triage Workflow', () => {
       listConversations: async () => ({ items: threads, total: threads.length }),
       sendReply: async (_actor, conversationId, body) => {
         if (conversationId === 'wa_rahul') {
-          throw AppError.conflict('24-hour customer reply window is closed; send a template instead.');
+          throw AppError.conflict(
+            '24-hour customer reply window is closed; send a template instead.',
+          );
         }
         sentReplies.push({ conversationId, text: body.text });
         return {

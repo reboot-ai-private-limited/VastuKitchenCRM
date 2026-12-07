@@ -1,3 +1,4 @@
+import type { LeadTeamPart } from '@vastu/contracts';
 import type { Lead } from '../../domain/lead.entity.js';
 import { isStuck } from '../../domain/lead.entity.js';
 import type { UserDirectoryPort } from '../../domain/userDirectory.port.js';
@@ -7,6 +8,7 @@ export interface LeadView {
   assigneeName: string | null;
   isStuck: boolean;
   estimators: Array<{ id: string; name: string; lead: boolean }>;
+  team: Array<{ id: string; name: string; role: string; part: LeadTeamPart }>;
 }
 
 /** Adds the assignee's name and the computed `isStuck` flag to leads. */
@@ -22,11 +24,13 @@ export class LeadViewBuilder {
     const ids = [
       ...new Set(
         leads
-          .flatMap((l) => [l.assignedToId, ...l.estimatorIds])
+          .flatMap((l) => [l.assignedToId, ...l.estimatorIds, ...l.members.map((m) => m.userId)])
           .filter((id): id is string => id !== null),
       ),
     ];
-    const names = new Map((await this.directory.find(ids)).map((u) => [u.id, u.name]));
+    const people = await this.directory.find(ids);
+    const names = new Map(people.map((u) => [u.id, u.name]));
+    const roles = new Map(people.map((u) => [u.id, u.role as string]));
     const now = this.now();
     const stuckDays = await this.stuckDays();
     return leads.map((lead) => ({
@@ -37,6 +41,14 @@ export class LeadViewBuilder {
         .filter((id) => names.has(id))
         .map((id) => ({ id, name: names.get(id)!, lead: id === lead.estimatorLeadId }))
         .sort((a, b) => Number(b.lead) - Number(a.lead)),
+      team: lead.members
+        .filter((m) => names.has(m.userId))
+        .map((m) => ({
+          id: m.userId,
+          name: names.get(m.userId)!,
+          role: roles.get(m.userId) ?? '',
+          part: m.part,
+        })),
     }));
   }
 }

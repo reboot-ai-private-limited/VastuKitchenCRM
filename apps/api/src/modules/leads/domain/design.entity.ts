@@ -1,4 +1,4 @@
-import type { DesignMediaKind } from '@vastu/contracts';
+import type { DesignMediaKind, LeadWorkKind } from '@vastu/contracts';
 
 export interface LeadDesignMedia {
   kind: DesignMediaKind;
@@ -15,6 +15,8 @@ export interface LeadDesignMedia {
 export interface LeadDesign {
   id: string;
   leadId: string;
+  kind: LeadWorkKind;
+  final: boolean;
   userId: string;
   at: Date;
   note: string | null;
@@ -25,5 +27,5 @@ export type NewLeadDesign = Omit<LeadDesign, 'id'>;
 
 export interface LeadDesignRepositoryPort {
   create(design: NewLeadDesign): Promise<LeadDesign>;
-  listByLead(leadId: string): Promise<LeadDesign[]>;
+  listByLead(leadId: string, kind: LeadWorkKind): Promise<LeadDesign[]>;
 }

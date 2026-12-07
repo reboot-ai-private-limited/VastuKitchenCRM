@@ -177,7 +177,8 @@ export function registerLeadsAndCustomersTools(
 
   registry.register({
     name: 'leads_assign',
-    description: 'Assign or reassign a lead to an active SALES user. Use the exact lead ID from leads_search and user ID from admin_users_list; never use a name as an ID. Pass null to unassign.',
+    description:
+      'Assign or reassign a lead to an active SALES user. Use the exact lead ID from leads_search and user ID from admin_users_list; never use a name as an ID. Pass null to unassign.',
     section: 'leads',
     requiredLevel: 'EDIT',
     riskTier: 'WRITE_STANDARD',
@@ -252,7 +253,8 @@ export function registerLeadsAndCustomersTools(
 
   registry.register({
     name: 'leads_record_call',
-    description: 'Log a phone call outcome and note on a lead.',
+    description:
+      'Log a phone call on a lead. Usually switched off ("coming soon": calls will come from the phone by themselves); when the server refuses, tell the user that and suggest a note or a status change instead.',
     section: 'leads',
     requiredLevel: 'EDIT',
     riskTier: 'WRITE_STANDARD',

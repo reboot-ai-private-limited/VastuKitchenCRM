@@ -22,6 +22,9 @@ export interface LeadDoc {
   nextAction: string | null;
   estimatorIds: Types.ObjectId[];
   estimatorLeadId: Types.ObjectId | null;
+  members: { userId: Types.ObjectId; part: string; addedById: Types.ObjectId; addedAt: Date }[];
+  measurementAt: Date | null;
+  estimateAt: Date | null;
   createdAt: Date;
 }
 
@@ -47,6 +50,22 @@ const schema = new Schema<LeadDoc>(
     nextAction: { type: String, default: null },
     estimatorIds: { type: [Schema.Types.ObjectId], default: [], index: true },
     estimatorLeadId: { type: Schema.Types.ObjectId, default: null },
+    members: {
+      type: [
+        new Schema(
+          {
+            userId: { type: Schema.Types.ObjectId, required: true },
+            part: { type: String, required: true },
+            addedById: { type: Schema.Types.ObjectId, required: true },
+            addedAt: { type: Date, required: true },
+          },
+          { _id: false },
+        ),
+      ],
+      default: [],
+    },
+    measurementAt: { type: Date, default: null },
+    estimateAt: { type: Date, default: null },
   },
   { timestamps: true },
 );
@@ -56,6 +75,7 @@ schema.index({ createdAt: -1 });
 schema.index({ customerId: 1 });
 schema.index({ productsOfInterest: 1 });
 schema.index({ nextFollowUpAt: 1 });
+schema.index({ 'members.userId': 1 });
 
 export const LeadModel: Model<LeadDoc> =
   (mongoose.models['Lead'] as Model<LeadDoc>) ?? mongoose.model<LeadDoc>('Lead', schema);

@@ -1,4 +1,4 @@
-import type { VisitMediaKind } from '@vastu/contracts';
+import type { VisitMediaKind, VisitPurpose } from '@vastu/contracts';
 
 export interface VisitMedia {
   kind: VisitMediaKind;
@@ -19,6 +19,9 @@ export interface Visit {
   note: string | null;
   photoUrl: string | null;
   media: VisitMedia[];
+  purpose: VisitPurpose | null;
+  /** GPS accuracy in metres; null when no location or not known. */
+  accuracyM: number | null;
 }
 
 export type NewVisit = Omit<Visit, 'id'>;

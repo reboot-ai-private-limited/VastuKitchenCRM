@@ -8,7 +8,9 @@ import {
   type LeadProductOfInterest,
   type LeadSource,
   type LeadStatus,
+  type LeadWorkKind,
   type RoleName,
+  type VisitPurpose,
 } from '@vastu/contracts';
 
 export const PRODUCT_OF_INTEREST_LABEL: Record<LeadProductOfInterest, string> = {
@@ -52,11 +54,58 @@ export const STATUS_LABEL: Record<LeadStatus, string> = {
 };
 
 /** What the signed-in role may do on leads. Cosmetic: the API is the real gate. */
+export const VISIT_PURPOSE_LABEL: Record<VisitPurpose, string> = {
+  MEASUREMENT: 'Measurement',
+  SITE: 'Site visit',
+  FOLLOW_UP: 'Follow-up',
+  OTHER: 'Other',
+};
+
+/** The statuses a role may set (the API checks the same list). */
+export function statusesFor(role: RoleName | undefined): readonly LeadStatus[] {
+  switch (role) {
+    case 'DESIGNER':
+      return [
+        'MEASUREMENT_SCHEDULED',
+        'MEASUREMENT_DONE',
+        'DESIGN_IN_PROGRESS',
+        'DESIGN_DONE',
+        'DESIGN_ESTIMATE_SCHEDULED',
+        'DESIGN_ESTIMATE_DONE',
+      ];
+    case 'ESTIMATION':
+      return ['DESIGN_DONE', 'DESIGN_ESTIMATE_SCHEDULED', 'DESIGN_ESTIMATE_DONE'];
+    case 'MEASUREMENT':
+      return ['MEASUREMENT_SCHEDULED', 'MEASUREMENT_DONE'];
+    default:
+      return LEAD_STATUSES;
+  }
+}
+
+/** Who adds measurement / design / estimate entries, and who marks one final. */
+export const WORK_ROLE: Record<LeadWorkKind, RoleName> = {
+  MEASUREMENT: 'MEASUREMENT',
+  DESIGN: 'DESIGNER',
+  ESTIMATE: 'ESTIMATION',
+};
+export const canAddWork = (role: RoleName | undefined, kind: LeadWorkKind) =>
+  role === 'ADMIN' || role === WORK_ROLE[kind];
+export const canFinalWork = (
+  role: RoleName | undefined,
+  isLead: boolean | undefined,
+  kind: LeadWorkKind,
+) => role === 'ADMIN' || (role === WORK_ROLE[kind] && !!isLead);
+
 export function leadPermissions(role: RoleName | undefined, isLead = false) {
   return {
     add: role === 'ADMIN' || role === 'SALES' || role === 'OFFICE',
     edit: role === 'ADMIN' || role === 'SALES',
-    changeStatus: role === 'ADMIN' || role === 'SALES',
+    changeStatus:
+      role === 'ADMIN' ||
+      role === 'SALES' ||
+      role === 'DESIGNER' ||
+      role === 'ESTIMATION' ||
+      role === 'MEASUREMENT',
     assign: role === 'ADMIN',
     /** Office has no access to proposals. */
     sendProposal: role === 'ADMIN' || role === 'SALES',
@@ -65,10 +114,8 @@ export function leadPermissions(role: RoleName | undefined, isLead = false) {
     importCsv: role === 'ADMIN' || role === 'OFFICE',
     /** The design team lead & Admin upload design deliverables and mark the design done. */
     completeDesign: role === 'ADMIN' || (role === 'DESIGNER' && isLead),
-    /** Admin, Sales, Designer, and Estimation (to inspect measurement photos/videos) can view visits. */
-    viewVisits:
-      role === 'ADMIN' || role === 'SALES' || role === 'DESIGNER' || role === 'ESTIMATION',
-    logVisit: role === 'ADMIN' || role === 'SALES',
+    /** Everyone who can open the lead sees its visits; logging needs the "Visits" permission. */
+    viewVisits: role !== undefined && role !== 'CUSTOMER',
   };
 }
 

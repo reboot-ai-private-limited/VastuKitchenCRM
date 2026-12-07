@@ -78,15 +78,17 @@ export interface LeadEstimatorsAssignedEvent {
   byUserId: string;
 }
 
+export interface LeadTeamAddedEvent {
+  leadId: string;
+  leadName: string;
+  userId: string;
+  part: 'MEASUREMENT' | 'DESIGN' | 'ESTIMATE' | 'OTHER';
+  byUserId: string;
+}
+
 export interface RagDocumentChangedEvent {
   sourceType:
-    | 'LEAD'
-    | 'PROPOSAL'
-    | 'PROJECT_POST'
-    | 'DOC_ACTIVITY'
-    | 'TODO'
-    | 'COMPLAINT'
-    | 'WHATSAPP';
+    'LEAD' | 'PROPOSAL' | 'PROJECT_POST' | 'DOC_ACTIVITY' | 'TODO' | 'COMPLAINT' | 'WHATSAPP';
   entityId: string;
   conversationId?: string | null;
   subId?: string | null;
@@ -139,6 +141,7 @@ export interface AppEventMap {
   'lead.designCompleted': LeadDesignCompletedEvent;
   'lead.estimateDone': LeadEstimateDoneEvent;
   'lead.estimatorsAssigned': LeadEstimatorsAssignedEvent;
+  'lead.teamAdded': LeadTeamAddedEvent;
   'proposal.seen': ProposalSeenEvent;
   'rag.documentChanged': RagDocumentChangedEvent;
   'rag.documentDeleted': RagDocumentDeletedEvent;

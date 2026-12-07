@@ -38,6 +38,7 @@ export const STAFF_ROLES = [
   'TECHNICIAN',
   'OFFICE',
   'ESTIMATION',
+  'MEASUREMENT',
   'PRODUCTION',
   'FACTORY',
   'DISPATCH',

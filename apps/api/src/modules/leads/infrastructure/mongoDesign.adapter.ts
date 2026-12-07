@@ -1,4 +1,5 @@
 import type { HydratedDocument } from 'mongoose';
+import type { LeadWorkKind } from '@vastu/contracts';
 import type {
   LeadDesign,
   LeadDesignRepositoryPort,
@@ -9,6 +10,8 @@ import { LeadDesignModel, type LeadDesignDoc } from './leadDesign.schema.js';
 const toEntity = (doc: HydratedDocument<LeadDesignDoc>): LeadDesign => ({
   id: doc.id as string,
   leadId: doc.leadId.toString(),
+  kind: doc.kind ?? 'DESIGN',
+  final: doc.final ?? true,
   userId: doc.userId.toString(),
   at: doc.at,
   note: doc.note,
@@ -30,7 +33,9 @@ export class MongoLeadDesignRepository implements LeadDesignRepositoryPort {
     return toEntity(await LeadDesignModel.create(design));
   }
 
-  async listByLead(leadId: string): Promise<LeadDesign[]> {
-    return (await LeadDesignModel.find({ leadId }).sort({ at: -1 })).map(toEntity);
+  async listByLead(leadId: string, kind: LeadWorkKind): Promise<LeadDesign[]> {
+    // Designs saved before kinds existed have none.
+    const which = kind === 'DESIGN' ? { $in: ['DESIGN', null] } : kind;
+    return (await LeadDesignModel.find({ leadId, kind: which }).sort({ at: -1 })).map(toEntity);
   }
 }

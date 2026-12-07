@@ -12,6 +12,8 @@ const toEntity = (doc: HydratedDocument<LeadVisitDoc>): Visit => ({
   longitude: doc.longitude ?? null,
   note: doc.note,
   photoUrl: doc.photoUrl,
+  purpose: (doc.purpose ?? null) as Visit['purpose'],
+  accuracyM: doc.accuracyM ?? null,
   media: (doc.media ?? []).map((m) => ({
     kind: m.kind,
     publicId: m.publicId,

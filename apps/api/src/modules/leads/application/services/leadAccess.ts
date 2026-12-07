@@ -1,5 +1,11 @@
-import { DESIGN_VISIBLE_LEAD_STATUSES, type RoleName } from '@vastu/contracts';
+import {
+  DESIGN_VISIBLE_LEAD_STATUSES,
+  LEAD_STATUSES,
+  type LeadStatus,
+  type RoleName,
+} from '@vastu/contracts';
 import { AppError } from '@/shared/errors/AppError.js';
+import { permission } from '@/shared/access/permissions.js';
 import { scopeFor } from '@/shared/access/scope.js';
 import type { Lead } from '../../domain/lead.entity.js';
 import type { LeadRepositoryPort } from '../../domain/lead.repository.port.js';
@@ -11,6 +17,37 @@ export interface Actor {
   isLead?: boolean | undefined;
 }
 
+const from = (s: LeadStatus) =>
+  LEAD_STATUSES.slice(LEAD_STATUSES.indexOf(s)).filter(
+    (x) => x !== 'LOST' && x !== 'INVALID_DATA' && x !== 'FOLLOW_UP',
+  );
+
+/** The stages a department lead oversees, so they can hand leads out to their people. */
+const HEAD_STAGES: Partial<Record<RoleName, readonly LeadStatus[]>> = {
+  MEASUREMENT: from('MEASUREMENT_SCHEDULED'),
+  DESIGNER: DESIGN_VISIBLE_LEAD_STATUSES,
+  ESTIMATION: DESIGN_VISIBLE_LEAD_STATUSES,
+};
+
+/** What an actor may see: everything, or the leads they are on (plus a head's stages). */
+export type LeadVisibility =
+  { all: true } | { all: false; memberId: string; orStatuses?: readonly LeadStatus[] };
+
+export function visibilityOf(actor: Actor): LeadVisibility {
+  if (permission(actor.role, 'leads').level !== 'NONE' && scopeFor(actor, 'leads') === 'all')
+    return { all: true };
+  const stages = actor.isLead ? HEAD_STAGES[actor.role] : undefined;
+  return stages
+    ? { all: false, memberId: actor.id, orStatuses: stages }
+    : { all: false, memberId: actor.id };
+}
+
+/** Owner, estimator or anyone on the team. */
+export const isOnLead = (lead: Lead, userId: string): boolean =>
+  lead.assignedToId === userId ||
+  lead.estimatorIds.includes(userId) ||
+  lead.members.some((m) => m.userId === userId);
+
 /**
  * Loads a lead the actor is allowed to touch. A lead outside the actor's scope is reported as
  * NOT FOUND, not forbidden, so ids of other people's leads cannot be probed.
@@ -21,22 +58,8 @@ export class LeadAccess {
   async load(id: string, actor: Actor): Promise<Lead> {
     const lead = await this.leads.findById(id);
     if (!lead) throw AppError.notFound('Lead not found.');
-    if (actor.role === 'ESTIMATION') {
-      // Their own estimates; the Estimation head sees every lead from measurement onwards.
-      const head = actor.isLead === true && DESIGN_VISIBLE_LEAD_STATUSES.includes(lead.status);
-      if (!lead.estimatorIds.includes(actor.id) && !head)
-        throw AppError.notFound('Lead not found.');
-      return lead;
-    }
-    if (actor.role === 'DESIGNER') {
-      if (!DESIGN_VISIBLE_LEAD_STATUSES.includes(lead.status)) {
-        throw AppError.notFound('Lead not found.');
-      }
-      return lead;
-    }
-    if (scopeFor(actor, 'leads') === 'assigned' && lead.assignedToId !== actor.id) {
-      throw AppError.notFound('Lead not found.');
-    }
-    return lead;
+    const v = visibilityOf(actor);
+    if (v.all || isOnLead(lead, actor.id) || v.orStatuses?.includes(lead.status)) return lead;
+    throw AppError.notFound('Lead not found.');
   }
 }

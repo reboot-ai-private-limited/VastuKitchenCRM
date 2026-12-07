@@ -1,6 +1,11 @@
 'use client';
 
-import { type UploadTicketDto, type VisitMediaInputDto } from '@vastu/contracts';
+import {
+  VISIT_PURPOSES,
+  type UploadTicketDto,
+  type VisitMediaInputDto,
+  type VisitPurpose,
+} from '@vastu/contracts';
 import { Film, ImagePlus, Loader2, MapPin, X } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { toast } from 'sonner';
@@ -15,6 +20,14 @@ import {
 } from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+import { VISIT_PURPOSE_LABEL } from '@/lib/leads';
 import { ApiError } from '@/lib/api/client';
 import { signVisitMediaUpload, useRecordVisit } from '@/lib/api/leads';
 import {
@@ -103,7 +116,12 @@ export function RecordVisitDialog({
   const record = useRecordVisit(leadId);
   const fileRef = useRef<HTMLInputElement>(null);
   const [note, setNote] = useState('');
-  const [coords, setCoords] = useState<{ latitude: number; longitude: number } | null>(null);
+  const [coords, setCoords] = useState<{
+    latitude: number;
+    longitude: number;
+    accuracyM: number;
+  } | null>(null);
+  const [purpose, setPurpose] = useState<VisitPurpose>('SITE');
   const [locating, setLocating] = useState(false);
   const [items, setItems] = useState<UploadedItem[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -138,7 +156,11 @@ export function RecordVisitDialog({
     setError(null);
     navigator.geolocation.getCurrentPosition(
       (pos) => {
-        setCoords({ latitude: pos.coords.latitude, longitude: pos.coords.longitude });
+        setCoords({
+          latitude: pos.coords.latitude,
+          longitude: pos.coords.longitude,
+          accuracyM: pos.coords.accuracy,
+        });
         setLocating(false);
       },
       () => {
@@ -240,6 +262,7 @@ export function RecordVisitDialog({
     record.mutate(
       {
         ...(coords ? coords : {}),
+        purpose,
         ...(note.trim() ? { note: note.trim() } : {}),
         ...(uploaded.length > 0 ? { media: uploaded } : {}),
       },
@@ -276,6 +299,27 @@ export function RecordVisitDialog({
               {error}
             </p>
           )}
+
+          <div className="space-y-1.5">
+            <Label htmlFor="visit-purpose">Purpose</Label>
+            <Select value={purpose} onValueChange={(v) => setPurpose(v as VisitPurpose)}>
+              <SelectTrigger id="visit-purpose" className="w-full">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {VISIT_PURPOSES.map((p) => (
+                  <SelectItem key={p} value={p}>
+                    {VISIT_PURPOSE_LABEL[p]}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            {purpose === 'MEASUREMENT' && (
+              <p className="text-muted-foreground text-xs">
+                Saving moves the lead to Measurement done.
+              </p>
+            )}
+          </div>
 
           <div className="space-y-1.5">
             <Label htmlFor="visit-note">Visit / measurement notes</Label>

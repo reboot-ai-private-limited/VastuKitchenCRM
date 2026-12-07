@@ -98,9 +98,10 @@ export function registerSubscribers({
       (u) => u.active && u.role === 'DESIGNER',
     );
     const teamLeads = staff.filter((u) => u.isLead);
-    const designers = (teamLeads.length > 0 ? teamLeads : staff)
-      .map((u) => u.id)
-      .filter((id) => id !== e.byUserId);
+    const team = await leads.contract.teamOf(e.leadId);
+    const designers = [
+      ...new Set([...(teamLeads.length > 0 ? teamLeads : staff).map((u) => u.id), ...team]),
+    ].filter((id) => id !== e.byUserId);
     await Promise.all(
       designers.map((userId) =>
         notifications.contract.notify({
@@ -122,8 +123,9 @@ export function registerSubscribers({
       .map((u) => u.id);
     const owner =
       e.assignedToId !== null ? [e.assignedToId] : await identity.contract.getActiveAdminIds();
+    const team = await leads.contract.teamOf(e.leadId);
     const recipients = [
-      ...new Set([...(estimators.length > 0 ? estimators : estimationHeads), ...owner]),
+      ...new Set([...(estimators.length > 0 ? estimators : estimationHeads), ...owner, ...team]),
     ];
     await Promise.all(
       recipients
@@ -142,8 +144,9 @@ export function registerSubscribers({
 
   // Estimate done → notify the Sales owner (or Admins) that the proposal is ready to send on WhatsApp.
   events.on('lead.estimateDone', async (e) => {
-    const recipients =
+    const owner =
       e.assignedToId !== null ? [e.assignedToId] : await identity.contract.getActiveAdminIds();
+    const recipients = [...new Set([...owner, ...(await leads.contract.teamOf(e.leadId))])];
     await Promise.all(
       recipients
         .filter((userId) => userId !== e.byUserId)
@@ -174,6 +177,24 @@ export function registerSubscribers({
           }),
         ),
     );
+  });
+
+  // Someone was put on a lead's team → tell them what for.
+  events.on('lead.teamAdded', async (e) => {
+    const what = {
+      MEASUREMENT: 'take the measurement',
+      DESIGN: 'work on the design',
+      ESTIMATE: 'prepare the estimate',
+      OTHER: 'help on it',
+    }[e.part];
+    await notifications.contract.notify({
+      userId: e.userId,
+      type: 'LEAD_TEAM_ADDED',
+      title: 'You were added to a lead',
+      body: `${e.leadName}: ${what}.`,
+      ref: { kind: 'LEAD', id: e.leadId },
+      dedupeKey: `lead-team:${e.leadId}:${e.userId}:${e.part}`,
+    });
   });
 
   // Automated Admin WhatsApp prompt channel (no prefix; active ADMIN sender phones only)

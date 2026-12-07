@@ -13,7 +13,13 @@ import type { ActivityView } from '../application/usecases/timeline.usecase.js';
 import type { VisitView } from '../application/usecases/visits.usecase.js';
 import type { LeadView } from '../application/services/leadViews.js';
 
-export const toLeadDto = ({ lead, assigneeName, isStuck, estimators }: LeadView): LeadDto => ({
+export const toLeadDto = ({
+  lead,
+  assigneeName,
+  isStuck,
+  estimators,
+  team,
+}: LeadView): LeadDto => ({
   id: lead.id,
   name: lead.name,
   phone: lead.phone,
@@ -34,6 +40,9 @@ export const toLeadDto = ({ lead, assigneeName, isStuck, estimators }: LeadView)
   nextFollowUpAt: lead.nextFollowUpAt?.toISOString() ?? null,
   nextAction: lead.nextAction,
   estimators,
+  team,
+  measurementAt: lead.measurementAt?.toISOString() ?? null,
+  estimateAt: lead.estimateAt?.toISOString() ?? null,
   createdAt: lead.createdAt.toISOString(),
 });
 
@@ -57,6 +66,8 @@ export const toVisitDto = ({ visit, userName }: VisitView, storage: StoragePort)
   longitude: visit.longitude,
   note: visit.note,
   photoUrl: visit.photoUrl,
+  purpose: visit.purpose,
+  accuracyM: visit.accuracyM,
   media: visit.media.map((m) => {
     const urls = m.kind === 'VIDEO' ? storage.videoUrls(m.publicId) : storage.imageUrls(m.publicId);
     return {
@@ -92,6 +103,8 @@ export const toLeadDesignDto = (
 ): LeadDesignDto => ({
   id: design.id,
   leadId: design.leadId,
+  kind: design.kind,
+  final: design.final,
   user: { id: design.userId, name: userName },
   at: design.at.toISOString(),
   note: design.note,

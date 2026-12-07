@@ -33,6 +33,9 @@ function makeLeadDto(over: Partial<LeadDto> = {}): LeadDto {
     nextFollowUpAt: null,
     nextAction: null,
     estimators: [],
+    team: [],
+    measurementAt: null,
+    estimateAt: null,
     createdAt: '2026-12-04T08:00:00.000Z',
     ...over,
   };
@@ -45,7 +48,14 @@ describe('Leads & Customers tools', () => {
 
     const store = new Map<string, LeadDto>([
       ['lead_1', makeLeadDto({ id: 'lead_1', assignedTo: { id: SALES_A.id, name: 'Sales A' } })],
-      ['lead_2', makeLeadDto({ id: 'lead_2', name: 'Other Lead', assignedTo: { id: 'u_sales_b', name: 'Sales B' } })],
+      [
+        'lead_2',
+        makeLeadDto({
+          id: 'lead_2',
+          name: 'Other Lead',
+          assignedTo: { id: 'u_sales_b', name: 'Sales B' },
+        }),
+      ],
     ]);
 
     const fakeLeads = {
@@ -78,7 +88,11 @@ describe('Leads & Customers tools', () => {
       },
       changeLeadStatus: async (actor, id, body) => {
         const hit = await fakeLeads.getLead!(actor, id);
-        const updated: LeadDto = { ...hit, status: body.status, lostReason: body.lostReason ?? null };
+        const updated: LeadDto = {
+          ...hit,
+          status: body.status,
+          lostReason: body.lostReason ?? null,
+        };
         store.set(id, updated);
         return updated;
       },

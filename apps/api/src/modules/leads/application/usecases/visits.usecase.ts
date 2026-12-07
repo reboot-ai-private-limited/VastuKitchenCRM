@@ -11,6 +11,7 @@ import type { LeadActivityRepositoryPort } from '../../domain/leadActivity.repos
 import type { UserDirectoryPort } from '../../domain/userDirectory.port.js';
 import type { VisitRepositoryPort } from '../../domain/visit.repository.port.js';
 import type { Actor, LeadAccess } from '../services/leadAccess.js';
+import type { LeadProgress } from '../services/leadProgress.js';
 import { nameMap } from '../services/leadViews.js';
 
 export interface VisitView {
@@ -41,10 +42,11 @@ export class RecordVisitUseCase {
     private readonly storage?: StoragePort,
     private readonly maxMedia: number = MAX_MEDIA_PER_VISIT,
     private readonly now: () => Date = () => new Date(),
+    private readonly progress?: LeadProgress,
   ) {}
 
   async execute(actor: Actor, leadId: string, input: RecordVisitBodyDto): Promise<VisitView> {
-    await this.access.load(leadId, actor);
+    const lead = await this.access.load(leadId, actor);
     if ((input.media?.length ?? 0) > this.maxMedia) {
       throw AppError.badRequest(
         `At most ${this.maxMedia} photos/videos can be attached to one visit.`,
@@ -75,6 +77,8 @@ export class RecordVisitUseCase {
       note: input.note ?? null,
       photoUrl: input.photoUrl ?? null,
       media,
+      purpose: input.purpose ?? null,
+      accuracyM: input.latitude !== undefined ? (input.accuracyM ?? null) : null,
     });
     await this.activities.add({
       leadId,
@@ -86,8 +90,16 @@ export class RecordVisitUseCase {
         latitude: visit.latitude,
         longitude: visit.longitude,
         mediaCount: visit.media.length,
+        purpose: visit.purpose,
       },
     });
+    if (visit.purpose === 'MEASUREMENT' && this.progress)
+      await this.progress.move(lead, 'MEASUREMENT_DONE', {
+        byUserId: actor.id,
+        at: this.now(),
+        reason: 'Measurement visit logged',
+        forwardOnly: true,
+      });
     const names = await nameMap(this.directory, [actor.id]);
     return { visit, userName: names.get(actor.id) ?? '' };
   }

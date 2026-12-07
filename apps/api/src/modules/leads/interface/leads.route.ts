@@ -1,7 +1,13 @@
 import { Router, type RequestHandler } from 'express';
 import { z } from 'zod';
 import {
+  STAFF_ROLES,
+  addLeadMemberBodySchema,
   assignLeadBodySchema,
+  leadMemberParamsSchema,
+  leadWorkParamsSchema,
+  teamCandidatesQuerySchema,
+  leadTeamCandidateSchema,
   callSchema,
   callStatSchema,
   callStatsQuerySchema,
@@ -11,6 +17,7 @@ import {
   importLeadsBodySchema,
   importResultSchema,
   leadActivitySchema,
+  leadDesignSchema,
   leadIdParamsSchema,
   leadPageSchema,
   leadSchema,
@@ -182,9 +189,62 @@ openApiRegistry.registerPath({
   path: '/api/leads/{id}/visits',
   tags: TAG,
   security,
-  summary: 'Visit history (Admin, Sales)',
+  summary: 'Visit history (anyone who can open the lead)',
   request: params,
   responses: { 200: okResponse('Visits, newest first', z.array(visitSchema)), 404: notFound },
+});
+openApiRegistry.registerPath({
+  method: 'post',
+  path: '/api/leads/{id}/team',
+  tags: TAG,
+  security,
+  summary: 'Put someone on the lead (owner, Admin, Sales lead, or their department lead)',
+  request: { ...params, body: json(addLeadMemberBodySchema) },
+  responses: {
+    200: okResponse('The lead', leadSchema),
+    403: errorResponse('Not allowed'),
+    404: notFound,
+  },
+});
+openApiRegistry.registerPath({
+  method: 'delete',
+  path: '/api/leads/{id}/team/{userId}',
+  tags: TAG,
+  security,
+  summary: 'Take someone off the lead',
+  request: { params: leadMemberParamsSchema },
+  responses: { 200: okResponse('The lead', leadSchema), 404: notFound },
+});
+openApiRegistry.registerPath({
+  method: 'get',
+  path: '/api/leads/{id}/team/candidates',
+  tags: TAG,
+  security,
+  summary: 'Active people who can do a part (OTHER: anyone on staff)',
+  request: { ...params, query: teamCandidatesQuerySchema },
+  responses: { 200: okResponse('People', z.array(leadTeamCandidateSchema)), 404: notFound },
+});
+openApiRegistry.registerPath({
+  method: 'get',
+  path: '/api/leads/{id}/work/{kind}',
+  tags: TAG,
+  security,
+  summary: 'Measurement / design / estimate entries, newest first',
+  request: { params: leadWorkParamsSchema },
+  responses: { 200: okResponse('Entries', z.array(leadDesignSchema)), 404: notFound },
+});
+openApiRegistry.registerPath({
+  method: 'post',
+  path: '/api/leads/{id}/work/{kind}',
+  tags: TAG,
+  security,
+  summary: 'Add an entry (that department or Admin); final = its lead or Admin, moves the status',
+  request: { params: leadWorkParamsSchema, body: json(completeLeadDesignBodySchema) },
+  responses: {
+    201: okResponse('Entry', leadDesignSchema),
+    403: errorResponse('Not allowed'),
+    404: notFound,
+  },
 });
 
 export interface LeadsControllers {
@@ -207,14 +267,18 @@ export interface LeadsControllers {
   listDesigns: RequestHandler;
   setEstimators: RequestHandler;
   estimatorCandidates: RequestHandler;
+  addMember: RequestHandler;
+  removeMember: RequestHandler;
+  teamCandidates: RequestHandler;
 }
 
 export function buildLeadsRouter(c: LeadsControllers): Router {
   const router = Router();
   router.use(authenticate);
+  const staff = requireRole(...STAFF_ROLES);
 
   // Fixed paths first, so `/import` and `/call-stats` are never read as an `:id`.
-  router.get('/', requireSection('leads'), validate({ query: listLeadsQuerySchema }), c.list);
+  router.get('/', staff, validate({ query: listLeadsQuerySchema }), c.list);
   router.post(
     '/',
     requireRole('ADMIN', 'SALES', 'OFFICE'),
@@ -240,8 +304,9 @@ export function buildLeadsRouter(c: LeadsControllers): Router {
   );
 
   const id = validate({ params: leadIdParamsSchema });
-  router.get('/:id', requireSection('leads'), id, c.get);
-  router.get('/:id/timeline', requireSection('leads'), id, c.timeline);
+  // Anyone on staff reaches a lead's page; LeadAccess shows only the leads they are on.
+  router.get('/:id', staff, id, c.get);
+  router.get('/:id/timeline', staff, id, c.timeline);
   router.patch(
     '/:id',
     requireRole('ADMIN', 'SALES'),
@@ -256,7 +321,7 @@ export function buildLeadsRouter(c: LeadsControllers): Router {
   );
   router.post(
     '/:id/status',
-    requireRole('ADMIN', 'SALES', 'DESIGNER', 'ESTIMATION'),
+    requireRole('ADMIN', 'SALES', 'DESIGNER', 'ESTIMATION', 'MEASUREMENT'),
     validate({ params: leadIdParamsSchema, body: changeLeadStatusBodySchema }),
     c.changeStatus,
   );
@@ -267,18 +332,44 @@ export function buildLeadsRouter(c: LeadsControllers): Router {
     c.recordCall,
   );
   router.get('/:id/calls', requireRole('ADMIN', 'SALES'), id, c.listCalls);
-  router.post('/:id/visits/media-upload/sign', requireRole('ADMIN', 'SALES'), id, c.signVisitMedia);
+  // Log visits: the "Visits" permission, on a lead they can open.
+  const visitor = requireSection('visits', 'EDIT');
+  router.post('/:id/visits/media-upload/sign', visitor, id, c.signVisitMedia);
   router.post(
     '/:id/visits',
-    requireRole('ADMIN', 'SALES'),
+    visitor,
     validate({ params: leadIdParamsSchema, body: recordVisitBodySchema }),
     c.recordVisit,
   );
+  router.get('/:id/visits', staff, id, c.listVisits);
+  // The lead's team. Who may add whom (owner, Admin, a department lead) is checked in the use case.
   router.get(
-    '/:id/visits',
-    requireRole('ADMIN', 'SALES', 'DESIGNER', 'ESTIMATION'),
-    id,
-    c.listVisits,
+    '/:id/team/candidates',
+    staff,
+    validate({ params: leadIdParamsSchema, query: teamCandidatesQuerySchema }),
+    c.teamCandidates,
+  );
+  router.post(
+    '/:id/team',
+    staff,
+    validate({ params: leadIdParamsSchema, body: addLeadMemberBodySchema }),
+    c.addMember,
+  );
+  router.delete(
+    '/:id/team/:userId',
+    staff,
+    validate({ params: leadMemberParamsSchema }),
+    c.removeMember,
+  );
+  // Measurement / design / estimate entries (the design routes below are the DESIGN kind).
+  const work = validate({ params: leadWorkParamsSchema });
+  router.get('/:id/work/:kind', staff, work, c.listDesigns);
+  router.post('/:id/work/:kind/media-upload/sign', staff, work, c.signDesignMedia);
+  router.post(
+    '/:id/work/:kind',
+    staff,
+    validate({ params: leadWorkParamsSchema, body: completeLeadDesignBodySchema }),
+    c.completeDesign,
   );
   // Who exactly may (Admin, Sales leader, Estimation head) is checked in the use case.
   router.put(
@@ -299,6 +390,6 @@ export function buildLeadsRouter(c: LeadsControllers): Router {
     validate({ params: leadIdParamsSchema, body: completeLeadDesignBodySchema }),
     c.completeDesign,
   );
-  router.get('/:id/design', requireSection('leads'), id, c.listDesigns);
+  router.get('/:id/design', staff, id, c.listDesigns);
   return router;
 }

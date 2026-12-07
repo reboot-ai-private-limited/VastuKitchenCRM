@@ -339,6 +339,7 @@ export function buildEvalHarness() {
       todoOverdue: 0,
       complaintOverdue: 0,
       opsOverdue: 0,
+      followUpDue: 0,
     }),
   };
 

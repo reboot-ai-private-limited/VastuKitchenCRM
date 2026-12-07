@@ -19,6 +19,8 @@ export interface LeadVisitDoc {
   note: string | null;
   photoUrl: string | null;
   media: LeadVisitMediaDoc[];
+  purpose: string | null;
+  accuracyM: number | null;
 }
 
 const mediaSchema = new Schema<LeadVisitMediaDoc>(
@@ -43,6 +45,8 @@ const schema = new Schema<LeadVisitDoc>(
     note: { type: String, default: null },
     photoUrl: { type: String, default: null },
     media: { type: [mediaSchema], default: [] },
+    purpose: { type: String, default: null },
+    accuracyM: { type: Number, default: null },
   },
   { timestamps: true },
 );

@@ -40,6 +40,15 @@ export function leadDesignFolder(root: string, leadId: string): string {
   return `${root}/leads/${leadId}/design`;
 }
 
+/** Where a lead's measurement or estimate files live. */
+export function leadWorkFolder(
+  root: string,
+  leadId: string,
+  kind: 'MEASUREMENT' | 'ESTIMATE',
+): string {
+  return `${root}/leads/${leadId}/${kind === 'MEASUREMENT' ? 'measurement' : 'estimate'}`;
+}
+
 /** True only for an id directly inside `folder` (no climbing out with `..`, no nested tricks). */
 export function isInFolder(publicId: string, folder: string): boolean {
   if (!publicId.startsWith(`${folder}/`)) return false;

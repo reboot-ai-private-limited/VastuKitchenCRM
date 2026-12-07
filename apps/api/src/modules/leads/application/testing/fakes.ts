@@ -1,8 +1,15 @@
+import type { LeadWorkKind } from '@vastu/contracts';
+import type {
+  LeadDesign,
+  LeadDesignRepositoryPort,
+  NewLeadDesign,
+} from '../../domain/design.entity.js';
 import { AppError } from '@/shared/errors/AppError.js';
 import type {
   LeadAssignedEvent,
   LeadCreatedEvent,
   LeadEstimatorsAssignedEvent,
+  LeadTeamAddedEvent,
   LeadWonEvent,
 } from '@/shared/events/appEvents.js';
 import type { CallRecord, CallStat, NewCallRecord } from '../../domain/call.entity.js';
@@ -63,6 +70,9 @@ export class FakeLeads implements LeadRepositoryPort {
       nextAction: lead.nextAction ?? null,
       estimatorIds: lead.estimatorIds ?? [],
       estimatorLeadId: lead.estimatorLeadId ?? null,
+      members: lead.members ?? [],
+      measurementAt: lead.measurementAt ?? null,
+      estimateAt: lead.estimateAt ?? null,
       id: `l${++this.seq}`,
       createdAt: new Date(),
     };
@@ -82,6 +92,11 @@ export class FakeLeads implements LeadRepositoryPort {
       (l) =>
         (filter.assignedToId === undefined || l.assignedToId === filter.assignedToId) &&
         (filter.estimatorId === undefined || l.estimatorIds.includes(filter.estimatorId)) &&
+        (filter.memberId === undefined ||
+          l.assignedToId === filter.memberId ||
+          l.estimatorIds.includes(filter.memberId) ||
+          l.members.some((m) => m.userId === filter.memberId) ||
+          (filter.orStatuses ?? []).includes(l.status)) &&
         (!filter.customersOnly || l.customerId !== null) &&
         (!filter.source ||
           (typeof filter.source === 'string'
@@ -163,6 +178,8 @@ export class FakeDirectory implements UserDirectoryPort {
     { id: 'designer1', name: 'Dev', role: 'DESIGNER' },
     { id: 'est1', name: 'Ankita', role: 'ESTIMATION' },
     { id: 'est2', name: 'Bina', role: 'ESTIMATION' },
+    { id: 'meas1', name: 'Mohan', role: 'MEASUREMENT' },
+    { id: 'tech1', name: 'Tara', role: 'TECHNICIAN' },
   ];
   customersCreated: Array<{ name: string; phone: string }> = [];
   async find(ids: string[]) {
@@ -190,6 +207,23 @@ export class FakeEvents implements LeadEventsPort {
   estimators: LeadEstimatorsAssignedEvent[] = [];
   leadEstimatorsAssigned(event: LeadEstimatorsAssignedEvent) {
     this.estimators.push(event);
+  }
+  team: LeadTeamAddedEvent[] = [];
+  leadTeamAdded(event: LeadTeamAddedEvent) {
+    this.team.push(event);
+  }
+}
+
+/** Measurement / design / estimate entries in memory. */
+export class FakeWork implements LeadDesignRepositoryPort {
+  rows: LeadDesign[] = [];
+  async create(d: NewLeadDesign) {
+    const created: LeadDesign = { ...d, id: `w${this.rows.length + 1}` };
+    this.rows.push(created);
+    return created;
+  }
+  async listByLead(leadId: string, kind: LeadWorkKind) {
+    return this.rows.filter((d) => d.leadId === leadId && d.kind === kind).reverse();
   }
 }
 

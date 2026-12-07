@@ -12,6 +12,7 @@ export const ROLE_NAMES = [
   'TECHNICIAN',
   'OFFICE',
   'ESTIMATION',
+  'MEASUREMENT',
   'PRODUCTION',
   'FACTORY',
   'DISPATCH',

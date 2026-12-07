@@ -31,9 +31,19 @@ export class RecordCallUseCase {
     private readonly activities: LeadActivityRepositoryPort,
     private readonly directory: UserDirectoryPort,
     private readonly now: () => Date = () => new Date(),
+    /** Off until calls are read from the phone's call log by the app itself. */
+    private readonly enabled: () => boolean = () => true,
   ) {}
 
   async execute(actor: Actor, leadId: string, input: RecordCallBodyDto): Promise<CallView> {
+    if (!this.enabled())
+      throw AppError.conflict(
+        'Logging calls is coming soon: calls will be added from the phone by themselves.',
+        {
+          code: 'FEATURE_COMING_SOON',
+          feature: 'callLogging',
+        },
+      );
     // Same rule as everything else: you can only log calls on leads you may access.
     const lead = await this.access.load(leadId, actor);
     const now = this.now();

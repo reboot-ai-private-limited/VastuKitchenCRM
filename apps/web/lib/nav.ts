@@ -54,6 +54,7 @@ const PROJECT_STAFF: readonly RoleName[] = [
   'TECHNICIAN',
   'OFFICE',
   'ESTIMATION',
+  'MEASUREMENT',
   ...OPS_DEPTS,
 ];
 const STAFF_EXCEPT_HR = PROJECT_STAFF;
@@ -95,7 +96,7 @@ export const NAV: readonly NavItem[] = [
     href: '/leads',
     label: 'Leads',
     icon: Users,
-    roles: ['ADMIN', 'SALES', 'DESIGNER', 'OFFICE', 'ESTIMATION'],
+    roles: ['ADMIN', 'SALES', 'DESIGNER', 'OFFICE', 'ESTIMATION', 'MEASUREMENT'],
     group: 'Sales',
   },
   {
@@ -156,7 +157,13 @@ export const NAV: readonly NavItem[] = [
   },
   ...HR_ITEMS,
   { href: '/settings', label: 'Settings', icon: Settings, roles: ['ADMIN'], group: 'Admin' },
-  { href: '/agent-usage', label: 'Agent evaluation', icon: SlidersHorizontal, roles: ['ADMIN'], group: 'Admin' },
+  {
+    href: '/agent-usage',
+    label: 'Agent evaluation',
+    icon: SlidersHorizontal,
+    roles: ['ADMIN'],
+    group: 'Admin',
+  },
 ];
 
 /** Which section of the roles & permissions matrix each page belongs to. */
@@ -199,6 +206,7 @@ export function landingFor(role: RoleName): string {
       return '/';
     case 'SALES':
     case 'ESTIMATION':
+    case 'MEASUREMENT':
       return '/leads';
     case 'TECHNICIAN':
       return '/complaints';

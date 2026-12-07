@@ -31,8 +31,19 @@ export interface ProposalSourcePort {
 }
 
 /** What reminders needs from leads (the adapter wraps leads' public contract). */
+/** An open lead whose follow-up date has come. */
+export interface FollowUpDue {
+  id: string;
+  name: string;
+  nextFollowUpAt: Date;
+  nextAction: string | null;
+  assignedToId: string | null;
+}
+
 export interface LeadSourcePort {
   states(ids: string[]): Promise<LeadSnapshot[]>;
+  /** Open leads with a follow-up in `(after, before)`. */
+  findFollowUpsDue?(window: Window): Promise<FollowUpDue[]>;
   findStuck(window: Window & { excludeStatuses: LeadStatus[] }): Promise<LeadSnapshot[]>;
 }
 

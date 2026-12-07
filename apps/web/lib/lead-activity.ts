@@ -10,6 +10,20 @@ const OUTCOME: Record<string, string> = {
   WRONG_NUMBER: 'Wrong number',
 };
 
+const WORK: Record<string, string> = {
+  MEASUREMENT: 'Measurement',
+  DESIGN: 'Design',
+  ESTIMATE: 'Estimate',
+};
+const VISIT: Record<string, string> = {
+  MEASUREMENT: 'Measurement visit',
+  SITE: 'Site visit',
+  FOLLOW_UP: 'Follow-up visit',
+  OTHER: 'Visit',
+};
+const day = (iso: string) =>
+  new Date(iso).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
+
 const str = (v: unknown): string | null => (typeof v === 'string' && v ? v : null);
 const status = (v: unknown): string =>
   typeof v === 'string' && v in STATUS_LABEL ? STATUS_LABEL[v as LeadStatus] : String(v ?? '?');
@@ -37,8 +51,17 @@ export function describeActivity(a: LeadActivityDto): { title: string; detail?: 
       return {
         title: `${status(d['from'])} → ${status(d['to'])}`,
         detail:
-          [who && `By ${who}`, lost && `Reason: ${lost}`, note].filter(Boolean).join(' · ') ||
-          undefined,
+          [
+            d['automatic'] === true ? 'Automatic' : null,
+            who && `By ${who}`,
+            lost && `Reason: ${lost}`,
+            str(d['followUpAt']) && `Follow up ${day(str(d['followUpAt'])!)}`,
+            str(d['scheduledAt']) && `On ${day(str(d['scheduledAt'])!)}`,
+            str(d['measurer']) && `Measures: ${str(d['measurer'])}`,
+            note,
+          ]
+            .filter(Boolean)
+            .join(' · ') || undefined,
       };
     }
     case 'CALL': {
@@ -52,9 +75,25 @@ export function describeActivity(a: LeadActivityDto): { title: string; detail?: 
           undefined,
       };
     }
+    case 'WORK_ADDED': {
+      const kind = WORK[str(d['kind']) ?? ''] ?? 'Work';
+      return {
+        title: `${d['final'] === true ? 'Final' : 'Draft'} ${kind.toLowerCase()} added`,
+        detail: [who && `By ${who}`, str(d['note'])].filter(Boolean).join(' · ') || undefined,
+      };
+    }
+    case 'TEAM_CHANGED': {
+      const added = str(d['added']);
+      return {
+        title: added
+          ? `${added} added to the team`
+          : `${str(d['removed']) ?? 'Someone'} removed from the team`,
+        detail: who ? `By ${who}` : undefined,
+      };
+    }
     case 'VISIT':
       return {
-        title: 'Site visit',
+        title: VISIT[str(d['purpose']) ?? ''] ?? 'Visit',
         detail: [who && `By ${who}`, str(d['note'])].filter(Boolean).join(' · ') || undefined,
       };
     case 'DESIGN_COMPLETED': {

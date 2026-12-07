@@ -1,5 +1,8 @@
 'use client';
 
+import type { LeadWorkKind } from '@vastu/contracts';
+import { Checkbox } from '@/components/ui/checkbox';
+
 import type { DesignMediaInputDto, UploadTicketDto } from '@vastu/contracts';
 import { CheckCircle2, FileText, Film, ImagePlus, Loader2, X } from 'lucide-react';
 import { useRef, useState } from 'react';
@@ -102,16 +105,45 @@ function uploadDesignFileToTicket(
   });
 }
 
+const KIND_TEXT: Record<LeadWorkKind, { noun: string; files: string; done: string; hint: string }> =
+  {
+    MEASUREMENT: {
+      noun: 'measurement',
+      files: 'Measurement sheets, photos & drawings',
+      done: 'Measurement done',
+      hint: 'Attach the measurement sheet, site photos or drawings',
+    },
+    DESIGN: {
+      noun: 'design',
+      files: 'Design images, videos & files',
+      done: 'Design done',
+      hint: 'Attach 3D renders, walkthrough videos, or CAD/PDF drawings',
+    },
+    ESTIMATE: {
+      noun: 'estimate',
+      files: 'Estimate / BOQ files',
+      done: 'Estimate done',
+      hint: 'Attach the estimate, BOQ or costing sheet',
+    },
+  };
+
+/** Adds a measurement, design or estimate entry; "Final" (the department lead or Admin) moves the lead on. */
 export function CompleteDesignDialog({
   leadId,
   open,
   onOpenChange,
+  kind = 'DESIGN',
+  canFinal = true,
 }: {
   leadId: string;
   open: boolean;
   onOpenChange: (o: boolean) => void;
+  kind?: LeadWorkKind;
+  canFinal?: boolean;
 }) {
-  const complete = useCompleteLeadDesign(leadId);
+  const complete = useCompleteLeadDesign(leadId, kind);
+  const text = KIND_TEXT[kind];
+  const [final, setFinal] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const [note, setNote] = useState('');
   const [items, setItems] = useState<UploadedDesignItem[]>([]);
@@ -163,7 +195,7 @@ export function CompleteDesignDialog({
 
     let ticket: UploadTicketDto;
     try {
-      ticket = await signLeadDesignUpload(leadId);
+      ticket = await signLeadDesignUpload(leadId, kind);
     } catch (e) {
       setError(e instanceof ApiError ? e.message : 'Could not start upload.');
       return;
@@ -223,7 +255,7 @@ export function CompleteDesignDialog({
     if (uploading) return;
     const uploaded = items.flatMap((i) => (i.media ? [i.media] : []));
     if (!note.trim() && uploaded.length === 0) {
-      setError('Add a note or upload at least one design image, video, or file.');
+      setError('Add a note or at least one file.');
       return;
     }
     setError(null);
@@ -231,10 +263,16 @@ export function CompleteDesignDialog({
       {
         ...(note.trim() ? { note: note.trim() } : {}),
         ...(uploaded.length > 0 ? { media: uploaded } : {}),
+        final: canFinal && final,
       },
       {
         onSuccess: () => {
-          toast.success('Design marked completed');
+          toast.success(
+            canFinal && final
+              ? `Final ${text.noun} saved`
+              : `${text.noun[0]!.toUpperCase()}${text.noun.slice(1)} added`,
+          );
+          setFinal(false);
           for (const i of items) if (i.previewUrl) URL.revokeObjectURL(i.previewUrl);
           setNote('');
           setItems([]);
@@ -252,11 +290,9 @@ export function CompleteDesignDialog({
       <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-lg">
         <form onSubmit={submit} className="space-y-4">
           <DialogHeader>
-            <DialogTitle>Upload design &amp; mark completed</DialogTitle>
+            <DialogTitle>Add {text.noun}</DialogTitle>
             <DialogDescription>
-              Attach 3D renders, walkthrough videos, or CAD/PDF drawings (up to {VISIT_MAX_MEDIA}{' '}
-              files). Submitting moves this lead to <strong>Design estimate scheduled</strong> so
-              the estimate can be finalized before sending the WhatsApp proposal.
+              {text.hint} (up to {VISIT_MAX_MEDIA} files). Every upload is kept, newest first.
             </DialogDescription>
           </DialogHeader>
 
@@ -267,7 +303,7 @@ export function CompleteDesignDialog({
           )}
 
           <div className="space-y-1.5">
-            <Label htmlFor="design-note">Design / estimate notes</Label>
+            <Label htmlFor="design-note">Notes</Label>
             <Textarea
               id="design-note"
               rows={3}
@@ -280,7 +316,7 @@ export function CompleteDesignDialog({
 
           <div className="space-y-2">
             <div className="flex items-center justify-between">
-              <Label>Design images, videos &amp; files</Label>
+              <Label>{text.files}</Label>
               <span className="text-muted-foreground text-xs">
                 {items.length}/{VISIT_MAX_MEDIA}
               </span>
@@ -303,7 +339,7 @@ export function CompleteDesignDialog({
               disabled={items.length >= VISIT_MAX_MEDIA}
               onClick={() => fileRef.current?.click()}
             >
-              <ImagePlus /> Add design files
+              <ImagePlus /> Add files
             </Button>
 
             {items.length > 0 && (
@@ -362,6 +398,22 @@ export function CompleteDesignDialog({
             )}
           </div>
 
+          {canFinal && (
+            <label className="flex items-start gap-2.5 rounded-lg border p-3 text-sm">
+              <Checkbox
+                checked={final}
+                onCheckedChange={(v) => setFinal(v === true)}
+                className="mt-0.5"
+              />
+              <span>
+                <span className="font-medium">This is the final {text.noun}</span>
+                <span className="text-muted-foreground block text-xs">
+                  Moves the lead to <strong>{text.done}</strong>. Leave it off for a draft.
+                </span>
+              </span>
+            </label>
+          )}
+
           <DialogFooter>
             <Button
               type="button"
@@ -373,7 +425,13 @@ export function CompleteDesignDialog({
             </Button>
             <Button type="submit" disabled={complete.isPending || uploading}>
               <CheckCircle2 />
-              {complete.isPending ? 'Saving…' : uploading ? 'Uploading…' : 'Mark design completed'}
+              {complete.isPending
+                ? 'Saving…'
+                : uploading
+                  ? 'Uploading…'
+                  : canFinal && final
+                    ? `Save final ${text.noun}`
+                    : `Add ${text.noun}`}
             </Button>
           </DialogFooter>
         </form>

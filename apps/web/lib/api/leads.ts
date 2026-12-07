@@ -8,6 +8,11 @@ import {
   useQueryClient,
 } from '@tanstack/react-query';
 import type {
+  AppConfigDto,
+  AddLeadMemberBodyDto,
+  LeadTeamCandidateDto,
+  LeadTeamPart,
+  LeadWorkKind,
   AssignLeadBodyDto,
   CallDto,
   ChangeLeadStatusBodyDto,
@@ -173,30 +178,59 @@ export function useRecordVisit(leadId: string) {
   });
 }
 
-export const useLeadDesigns = (id: string, enabled: boolean) =>
+/** Measurement, design or estimate entries, newest first. */
+export const useLeadDesigns = (id: string, enabled: boolean, kind: LeadWorkKind = 'DESIGN') =>
   useQuery({
-    queryKey: ['leads', 'designs', id],
-    queryFn: ({ signal }) => api<LeadDesignDto[]>(`/leads/${id}/design`, { signal }),
+    queryKey: ['leads', 'work', kind, id],
+    queryFn: ({ signal }) => api<LeadDesignDto[]>(`/leads/${id}/work/${kind}`, { signal }),
     enabled,
   });
 
-export const signLeadDesignUpload = (leadId: string) =>
-  api<UploadTicketDto>(`/leads/${leadId}/design/media-upload/sign`, { method: 'POST' });
+export const signLeadDesignUpload = (leadId: string, kind: LeadWorkKind = 'DESIGN') =>
+  api<UploadTicketDto>(`/leads/${leadId}/work/${kind}/media-upload/sign`, { method: 'POST' });
 
-export function useCompleteLeadDesign(leadId: string) {
+export function useCompleteLeadDesign(leadId: string, kind: LeadWorkKind = 'DESIGN') {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (body: CompleteLeadDesignBodyDto) =>
-      api<LeadDesignDto>(`/leads/${leadId}/design/complete`, { method: 'POST', body }),
+      api<LeadDesignDto>(`/leads/${leadId}/work/${kind}`, { method: 'POST', body }),
     onSuccess: () =>
       Promise.all([
-        qc.invalidateQueries({ queryKey: ['leads', 'designs', leadId] }),
+        qc.invalidateQueries({ queryKey: ['leads', 'work', kind, leadId] }),
         qc.invalidateQueries({ queryKey: ['leads', 'timeline', leadId] }),
         qc.invalidateQueries({ queryKey: ['leads', 'detail', leadId] }),
         qc.invalidateQueries({ queryKey: ['leads', 'list'] }),
         qc.invalidateQueries({ queryKey: ['leads', 'board'] }),
         qc.invalidateQueries({ queryKey: ['dashboard'] }),
       ]),
+  });
+}
+
+/** Active people who can do a part on a lead (OTHER: anyone on staff). */
+export const useLeadTeamCandidates = (leadId: string, part: LeadTeamPart, enabled: boolean) =>
+  useQuery({
+    queryKey: ['leads', 'team-candidates', leadId, part],
+    queryFn: ({ signal }) =>
+      api<LeadTeamCandidateDto[]>(`/leads/${leadId}/team/candidates`, { query: { part }, signal }),
+    enabled,
+    staleTime: 60_000,
+  });
+
+export function useAddLeadMember(leadId: string) {
+  const invalidate = useInvalidate();
+  return useMutation({
+    mutationFn: (body: AddLeadMemberBodyDto) =>
+      api<LeadDto>(`/leads/${leadId}/team`, { method: 'POST', body }),
+    onSuccess: invalidate,
+  });
+}
+
+export function useRemoveLeadMember(leadId: string) {
+  const invalidate = useInvalidate();
+  return useMutation({
+    mutationFn: (userId: string) =>
+      api<LeadDto>(`/leads/${leadId}/team/${userId}`, { method: 'DELETE' }),
+    onSuccess: invalidate,
   });
 }
 
@@ -264,3 +298,17 @@ export function useImportBatch() {
 export function useRefreshLeads() {
   return useInvalidate();
 }
+
+/**
+ * Features that are not ready everywhere yet (`coming_soon` = show it greyed). Read from the same
+ * public config the phone app uses.
+ */
+export const useFeature = (name: 'callLogging') => {
+  const q = useQuery({
+    queryKey: ['app', 'features'],
+    queryFn: ({ signal }) =>
+      api<AppConfigDto>('/app/config', { query: { platform: 'android' }, signal }),
+    staleTime: 5 * 60_000,
+  });
+  return q.data?.features[name] ?? 'coming_soon';
+};

@@ -146,8 +146,20 @@ export interface LeadsPublicContract {
   ): Promise<{ lead: CustomerLead; outcome: 'created' | 'linked' | 'existing' }>;
   /** Puts an existing customer's lead back into the pipeline for a new project. */
   startNewProject(actor: LeadActor, customerId: string): Promise<CustomerLead>;
+  /** Open leads with a follow-up in `(after, before)`, for the 9 am reminder. */
+  findFollowUpsDue(window: { before: Date; after: Date; limit: number }): Promise<
+    Array<{
+      id: string;
+      name: string;
+      nextFollowUpAt: Date;
+      nextAction: string | null;
+      assignedToId: string | null;
+    }>
+  >;
   /** The lead's Estimation team, to carry onto the project when it is won. */
   estimatorsOf(leadId: string): Promise<{ userIds: string[]; leadId: string | null }>;
+  /** Everyone on the lead's team besides the owner: estimators and members. */
+  teamOf(leadId: string): Promise<string[]>;
   /** Matches normalized CRM phone numbers against both `phone` and `altPhone` (for WhatsApp inbox ownership). */
   findContactsByPhones(phones: string[]): Promise<LeadContactRecord[]>;
   /** Normalized phones (`phone` and `altPhone`) of leads assigned to `userId`. */
@@ -160,11 +172,7 @@ export interface LeadsPublicContract {
     query: ListLeadsQueryDto,
   ): Promise<{ items: LeadDto[]; total: number }>;
   getLead(actor: LeadActor, leadId: string): Promise<LeadDto>;
-  createLead(
-    actor: LeadActor,
-    body: CreateLeadBodyDto,
-    opts?: OperationOptions,
-  ): Promise<LeadDto>;
+  createLead(actor: LeadActor, body: CreateLeadBodyDto, opts?: OperationOptions): Promise<LeadDto>;
   updateLead(
     actor: LeadActor,
     leadId: string,

@@ -3,7 +3,16 @@ import {
   type LeadProductOfInterest,
   type LeadSource,
   type LeadStatus,
+  type LeadTeamPart,
 } from '@vastu/contracts';
+
+/** Someone working on the lead (measurer, designer, anyone): sees it and gets its alerts. */
+export interface LeadMember {
+  userId: string;
+  part: LeadTeamPart;
+  addedById: string;
+  addedAt: Date;
+}
 
 export interface Lead {
   id: string;
@@ -37,6 +46,11 @@ export interface Lead {
   estimatorIds: string[];
   /** Their team lead (gets the alerts); one of `estimatorIds`. */
   estimatorLeadId: string | null;
+  /** The rest of the team (estimators stay in `estimatorIds`). */
+  members: LeadMember[];
+  /** When measurement / the estimate is booked (set with those statuses). */
+  measurementAt: Date | null;
+  estimateAt: Date | null;
   createdAt: Date;
 }
 
@@ -48,7 +62,10 @@ type DefaultedLeadKeys =
   | 'nextFollowUpAt'
   | 'nextAction'
   | 'estimatorIds'
-  | 'estimatorLeadId';
+  | 'estimatorLeadId'
+  | 'members'
+  | 'measurementAt'
+  | 'estimateAt';
 export type NewLead = Omit<Lead, 'id' | 'createdAt' | DefaultedLeadKeys> &
   Partial<Pick<Lead, DefaultedLeadKeys>>;
 export type LeadPatch = Partial<Omit<Lead, 'id' | 'createdAt'>>;
@@ -76,6 +93,10 @@ export interface LeadListFilter {
   assignedToId?: string | null | undefined;
   /** Only leads this person estimates. */
   estimatorId?: string | undefined;
+  /** Only leads this person is on (owner, estimator, team member)… */
+  memberId?: string | undefined;
+  /** …or that are in one of these statuses (a department lead's own stages). */
+  orStatuses?: LeadStatus[] | undefined;
   /** Only leads that have a customer account (the Customers list). */
   customersOnly?: boolean | undefined;
   /** Only leads (not Won/Lost) whose status last changed before this moment. */

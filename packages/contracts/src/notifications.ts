@@ -6,6 +6,8 @@ export const NOTIFICATION_TYPES = [
   'PROPOSAL_UNSEEN',
   'PROPOSAL_NO_ACTION',
   'LEAD_STAGNANT',
+  'LEAD_FOLLOW_UP',
+  'LEAD_TEAM_ADDED',
   'LEAD_ASSIGNED',
   'LEAD_CREATED',
   'LEAD_WON',
@@ -105,5 +107,7 @@ export const reminderRunResultSchema = z.object({
   complaintOverdue: z.number().int(),
   /** Operations stages past their forecast date and not done. */
   opsOverdue: z.number().int(),
+  /** Leads whose follow-up day has come (told from 9 am). */
+  followUpDue: z.number().int().default(0),
 });
 export type ReminderRunResultDto = z.infer<typeof reminderRunResultSchema>;

@@ -1,11 +1,13 @@
 import {
-  CLOSED_LEAD_STATUSES,
   MAX_MEDIA_PER_VISIT,
+  PART_ROLE,
   type CompleteLeadDesignBodyDto,
+  type LeadStatus,
+  type LeadWorkKind,
   type UploadTicketDto,
 } from '@vastu/contracts';
 import { AppError } from '@/shared/errors/AppError.js';
-import { isInFolder, leadDesignFolder } from '@/shared/storage/folders.js';
+import { isInFolder, leadDesignFolder, leadWorkFolder } from '@/shared/storage/folders.js';
 import type { StoragePort } from '@/shared/storage/storage.port.js';
 import type {
   LeadDesign,
@@ -17,6 +19,7 @@ import type { LeadEventsPort } from '../../domain/leadEvents.port.js';
 import type { LeadRepositoryPort } from '../../domain/lead.repository.port.js';
 import type { UserDirectoryPort } from '../../domain/userDirectory.port.js';
 import type { Actor, LeadAccess } from '../services/leadAccess.js';
+import type { LeadProgress } from '../services/leadProgress.js';
 import { nameMap } from '../services/leadViews.js';
 
 export interface LeadDesignView {
@@ -24,23 +27,50 @@ export interface LeadDesignView {
   userName: string;
 }
 
-/** Issues a signed ticket to upload design images, videos, or PDFs/files for a lead. */
+const WORK_STATUS: Record<LeadWorkKind, LeadStatus> = {
+  MEASUREMENT: 'MEASUREMENT_DONE',
+  DESIGN: 'DESIGN_DONE',
+  ESTIMATE: 'DESIGN_ESTIMATE_DONE',
+};
+const WORK_LABEL: Record<LeadWorkKind, string> = {
+  MEASUREMENT: 'measurement',
+  DESIGN: 'design',
+  ESTIMATE: 'estimate',
+};
+
+/** Where each kind's files are uploaded (design keeps its original folder). */
+export const workFolder = (root: string, leadId: string, kind: LeadWorkKind): string =>
+  kind === 'DESIGN' ? leadDesignFolder(root, leadId) : leadWorkFolder(root, leadId, kind);
+
+/** Issues a signed ticket to upload measurement, design or estimate files for a lead. */
 export class SignLeadDesignUploadUseCase {
   constructor(
     private readonly access: LeadAccess,
     private readonly storage: StoragePort,
   ) {}
 
-  async execute(actor: Actor, leadId: string): Promise<UploadTicketDto> {
+  async execute(
+    actor: Actor,
+    leadId: string,
+    kind: LeadWorkKind = 'DESIGN',
+  ): Promise<UploadTicketDto> {
     await this.access.load(leadId, actor);
-    return this.storage.signFileUpload(leadDesignFolder(this.storage.rootFolder, leadId));
+    assertMayAdd(actor, kind);
+    return this.storage.signFileUpload(workFolder(this.storage.rootFolder, leadId, kind));
   }
 }
 
+/** Anyone of the department (who can open the lead) adds an entry; Admin too. */
+function assertMayAdd(actor: Actor, kind: LeadWorkKind): void {
+  if (actor.role !== 'ADMIN' && actor.role !== PART_ROLE[kind])
+    throw AppError.forbidden(`Only the ${WORK_LABEL[kind]} team can add this.`);
+}
+
 /**
- * The design team lead (or Admin) uploads design deliverables (images, videos, drawings/PDFs)
- * and marks the design done (`DESIGN_DONE`). The estimators are told next. Doing it again after an
- * estimate (a revision) brings the lead back to Design done.
+ * Adds a measurement, design or estimate entry (note + files), newest first. "Final" (the
+ * department lead or an Admin) moves the lead to Measurement / Design / Estimate done, and may
+ * bring it back there after later stages (a revision). The first design draft moves a lead
+ * forward to Design in progress.
  */
 export class CompleteLeadDesignUseCase {
   constructor(
@@ -53,24 +83,26 @@ export class CompleteLeadDesignUseCase {
     private readonly storage: StoragePort,
     private readonly maxMedia: number = MAX_MEDIA_PER_VISIT,
     private readonly now: () => Date = () => new Date(),
+    private readonly progress?: LeadProgress,
   ) {}
 
   async execute(
     actor: Actor,
     leadId: string,
     input: CompleteLeadDesignBodyDto,
+    kind: LeadWorkKind = 'DESIGN',
   ): Promise<LeadDesignView> {
     const lead = await this.access.load(leadId, actor);
-    if (!(actor.role === 'ADMIN' || (actor.role === 'DESIGNER' && actor.isLead === true))) {
-      throw AppError.forbidden('Only the design team lead marks a design done.');
-    }
+    assertMayAdd(actor, kind);
+    // The old design route has no "final" switch: every upload there was the finished design.
+    const final = input.final ?? kind === 'DESIGN';
+    if (final && !(actor.role === 'ADMIN' || actor.isLead === true))
+      throw AppError.forbidden(`Only the ${WORK_LABEL[kind]} team lead marks it final.`);
     if ((input.media?.length ?? 0) > this.maxMedia) {
-      throw AppError.badRequest(
-        `At most ${this.maxMedia} design files can be attached per submission.`,
-      );
+      throw AppError.badRequest(`At most ${this.maxMedia} files can be attached at once.`);
     }
 
-    const folder = leadDesignFolder(this.storage.rootFolder, leadId);
+    const folder = workFolder(this.storage.rootFolder, leadId, kind);
     const media: LeadDesignMedia[] = (input.media ?? []).map((m) => {
       if (!isInFolder(m.publicId, folder)) {
         throw AppError.badRequest('One of the uploaded files does not belong to this lead.');
@@ -87,50 +119,66 @@ export class CompleteLeadDesignUseCase {
         format: m.format ?? null,
       };
     });
+    if (!input.note && media.length === 0)
+      throw AppError.badRequest('Add a note or at least one file.');
 
     const now = this.now();
     const design = await this.designs.create({
       leadId,
+      kind,
+      final,
       userId: actor.id,
       at: now,
       note: input.note ?? null,
       media,
     });
 
-    // Any open lead moves to DESIGN_DONE, so design / estimate revisions can repeat.
-    const nextStatus = CLOSED_LEAD_STATUSES.includes(lead.status) ? lead.status : 'DESIGN_DONE';
-    if (nextStatus !== lead.status) {
-      await this.leads.update(leadId, {
-        status: nextStatus,
-        statusChangedAt: now,
-      });
+    const nextStatus: LeadStatus = final
+      ? WORK_STATUS[kind]
+      : kind === 'DESIGN'
+        ? 'DESIGN_IN_PROGRESS'
+        : lead.status;
+    let to = lead.status;
+    if (this.progress && nextStatus !== lead.status) {
+      to = (
+        await this.progress.move(lead, nextStatus, {
+          byUserId: actor.id,
+          at: now,
+          reason: final ? `Final ${WORK_LABEL[kind]} added` : `First ${WORK_LABEL[kind]} added`,
+          forwardOnly: !final,
+        })
+      ).status;
     }
 
     await this.activities.add({
       leadId,
-      type: 'DESIGN_COMPLETED',
+      type: kind === 'DESIGN' && final ? 'DESIGN_COMPLETED' : 'WORK_ADDED',
       byUserId: actor.id,
       at: now,
       data: {
+        kind,
+        final,
         from: lead.status,
-        to: nextStatus,
+        to,
         note: design.note,
         mediaCount: design.media.length,
       },
     });
 
     const names = await nameMap(this.directory, [actor.id]);
-    const designerName = names.get(actor.id) ?? 'Designer';
-    this.events.leadDesignCompleted?.({
-      leadId: lead.id,
-      leadName: lead.name,
-      assignedToId: lead.assignedToId,
-      designerName,
-      mediaCount: design.media.length,
-      byUserId: actor.id,
-    });
+    const byName = names.get(actor.id) ?? 'Someone';
+    if (kind === 'DESIGN' && final) {
+      this.events.leadDesignCompleted?.({
+        leadId: lead.id,
+        leadName: lead.name,
+        assignedToId: lead.assignedToId,
+        designerName: byName,
+        mediaCount: design.media.length,
+        byUserId: actor.id,
+      });
+    }
 
-    return { design, userName: designerName };
+    return { design, userName: byName };
   }
 }
 
@@ -141,9 +189,13 @@ export class ListLeadDesignsUseCase {
     private readonly directory: UserDirectoryPort,
   ) {}
 
-  async execute(actor: Actor, leadId: string): Promise<LeadDesignView[]> {
+  async execute(
+    actor: Actor,
+    leadId: string,
+    kind: LeadWorkKind = 'DESIGN',
+  ): Promise<LeadDesignView[]> {
     await this.access.load(leadId, actor);
-    const items = await this.designs.listByLead(leadId);
+    const items = await this.designs.listByLead(leadId, kind);
     const names = await nameMap(
       this.directory,
       items.map((d) => d.userId),

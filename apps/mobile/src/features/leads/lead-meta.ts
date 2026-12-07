@@ -129,7 +129,7 @@ export function describeActivity(a: LeadActivityDto): { title: string; detail?: 
     }
     case 'STATUS_CHANGED':
       return {
-        title: `${stat(d['from'])} to ${stat(d['to'])}`,
+        title: `${stat(d['from'])} to ${stat(d['to'])}${d['automatic'] === true ? ' (automatic)' : ''}`,
         detail: join(who && `By ${who}`, str(d['lostReason']) && `Reason: ${str(d['lostReason'])}`, str(d['note'])),
       };
     case 'CALL': {
@@ -147,6 +147,16 @@ export function describeActivity(a: LeadActivityDto): { title: string; detail?: 
       const files = count > 0 ? `${count} ${count === 1 ? 'file' : 'files'}` : null;
       return { title: 'Design completed', detail: join(who && `By ${who}`, files, str(d['note'])) };
     }
+    case 'WORK_ADDED':
+      return {
+        title: `${d['final'] === true ? 'Final' : 'Draft'} ${str(d['kind'])?.toLowerCase() ?? 'work'} added`,
+        detail: join(who && `By ${who}`, str(d['note'])),
+      };
+    case 'TEAM_CHANGED':
+      return {
+        title: str(d['added']) ? `${str(d['added'])} added to the team` : `${str(d['removed']) ?? 'Someone'} removed from the team`,
+        detail: who ? `By ${who}` : undefined,
+      };
     case 'PROPOSAL_SENT':
       return { title: `Proposal ${str(d['number']) ?? ''} sent`.replace('  ', ' '), detail: who ? `By ${who}` : undefined };
     case 'PROPOSAL_SEEN':

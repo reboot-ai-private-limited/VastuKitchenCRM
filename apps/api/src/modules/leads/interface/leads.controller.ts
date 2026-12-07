@@ -1,3 +1,5 @@
+import type { LeadTeamPart, LeadWorkKind } from '@vastu/contracts';
+import type { LeadTeamUseCase } from '../application/usecases/team.usecase.js';
 import type { Request, RequestHandler } from 'express';
 import type { ImportResultDto, LeadActivityDto, PaginatedDto, LeadDto } from '@vastu/contracts';
 import { AppError } from '@/shared/errors/AppError.js';
@@ -211,11 +213,20 @@ export function makeImportLeadsController(useCase: ImportLeadsUseCase): RequestH
   });
 }
 
+/** `/design/...` routes are the DESIGN kind; `/work/:kind/...` names it. */
+const kindOf = (req: Request): LeadWorkKind =>
+  (req.params['kind'] as LeadWorkKind | undefined) ?? 'DESIGN';
+
 export function makeSignLeadDesignUploadController(
   useCase: SignLeadDesignUploadUseCase,
 ): RequestHandler {
   return asyncHandler(async (req, res) => {
-    sendSuccess(req, res, await useCase.execute(actorOf(req), idOf(req)), 'Upload ticket issued.');
+    sendSuccess(
+      req,
+      res,
+      await useCase.execute(actorOf(req), idOf(req), kindOf(req)),
+      'Upload ticket issued.',
+    );
   });
 }
 
@@ -227,8 +238,11 @@ export function makeCompleteLeadDesignController(
     sendSuccess(
       req,
       res,
-      toLeadDesignDto(await useCase.execute(actorOf(req), idOf(req), req.body), storage),
-      'Design marked completed.',
+      toLeadDesignDto(
+        await useCase.execute(actorOf(req), idOf(req), req.body, kindOf(req)),
+        storage,
+      ),
+      'Saved.',
       201,
     );
   });
@@ -242,7 +256,44 @@ export function makeListLeadDesignsController(
     sendSuccess(
       req,
       res,
-      (await useCase.execute(actorOf(req), idOf(req))).map((d) => toLeadDesignDto(d, storage)),
+      (await useCase.execute(actorOf(req), idOf(req), kindOf(req))).map((d) =>
+        toLeadDesignDto(d, storage),
+      ),
+      'OK',
+    );
+  });
+}
+
+export function makeAddMemberController(useCase: LeadTeamUseCase): RequestHandler {
+  return asyncHandler(async (req, res) => {
+    sendSuccess(
+      req,
+      res,
+      toLeadDto(await useCase.add(actorOf(req), idOf(req), req.body)),
+      'Added to the team.',
+    );
+  });
+}
+
+export function makeRemoveMemberController(useCase: LeadTeamUseCase): RequestHandler {
+  return asyncHandler(async (req, res) => {
+    sendSuccess(
+      req,
+      res,
+      toLeadDto(await useCase.remove(actorOf(req), idOf(req), String(req.params['userId']))),
+      'Removed from the team.',
+    );
+  });
+}
+
+export function makeTeamCandidatesController(useCase: LeadTeamUseCase): RequestHandler {
+  return asyncHandler(async (req, res) => {
+    const part = (req.query as { part: LeadTeamPart }).part;
+    const people = await useCase.candidates(actorOf(req), idOf(req), part);
+    sendSuccess(
+      req,
+      res,
+      people.map((p) => ({ id: p.id, name: p.name, role: p.role })),
       'OK',
     );
   });

@@ -70,6 +70,15 @@ export const SETTINGS: SettingRegistry = {
     min: 0.0001,
     max: 365,
   },
+  'hr.salaryboxWriteBack': {
+    group: 'HR',
+    superAdminOnly: true,
+    label: 'Send HR attendance corrections to SalaryBox',
+    description:
+      'On: when HR corrects the times of someone linked to a biometric machine, they are sent to SalaryBox too. Punches sent there cannot be removed.',
+    type: 'boolean',
+    default: false,
+  },
   // Only seeds the weekly-off rule in HR settings, which is where it is changed now.
   'hr.weeklyOff': {
     group: 'HR',

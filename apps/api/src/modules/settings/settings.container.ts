@@ -11,6 +11,7 @@ import {
   makeListSettings,
   makeResetSetting,
   makeUpdateSettings,
+  type IsSuperAdmin,
 } from './interface/settings.controller.js';
 import { buildSettingsRouter } from './interface/settings.route.js';
 import type { SettingsAdminPublicContract } from './settings.public.js';
@@ -20,7 +21,7 @@ export interface SettingsContainer {
   buildRouter: () => Router;
 }
 
-export function buildSettingsContainer(): SettingsContainer {
+export function buildSettingsContainer(isSuperAdmin: IsSuperAdmin = async () => false): SettingsContainer {
   const repo = new MongoSettingRepository();
   const reader = new SettingsReader(repo, SETTINGS);
   const list = new ListSettingsUseCase(reader, SETTINGS);
@@ -34,9 +35,9 @@ export function buildSettingsContainer(): SettingsContainer {
     },
     buildRouter: () =>
       buildSettingsRouter({
-        list: makeListSettings(list),
-        update: makeUpdateSettings(update),
-        reset: makeResetSetting(new ResetSettingUseCase(repo, reader, list)),
+        list: makeListSettings(list, isSuperAdmin),
+        update: makeUpdateSettings(update, isSuperAdmin),
+        reset: makeResetSetting(new ResetSettingUseCase(repo, reader, list, SETTINGS), isSuperAdmin),
       }),
   };
 }

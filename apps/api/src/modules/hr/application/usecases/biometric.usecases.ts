@@ -8,6 +8,10 @@ import type {
   SetEmployeeBiometricBodyDto,
   SyncDevicesResultDto,
   WorkLocationDto,
+  DevicePeopleDto,
+  DevicePersonDto,
+  LinkBiometricBodyDto,
+  ProviderPersonDto,
 } from '@vastu/contracts';
 import { AppError } from '@/shared/errors/AppError.js';
 import type {
@@ -19,8 +23,10 @@ import type {
   HrAuditPort,
   StaffDirectoryPort,
   WorkLocationRepositoryPort,
+  ProviderPerson,
 } from '../../domain/ports.js';
 
+const CACHE_MS = 5 * 60_000;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** Offices, factories and sites, with how many machines and people each has. */
@@ -83,8 +89,29 @@ export class BiometricUseCases {
     private readonly people: EmployeeBiometricRepositoryPort,
     private readonly staff: StaffDirectoryPort,
     private readonly audit: HrAuditPort,
-    private readonly clock: { now(): Date },
+    private readonly clock: { now(): Date; dateOf(at: Date): string },
   ) {}
+
+  /** The service allows 200 requests in 10 minutes for the whole company, so reads are kept a while. */
+  private readonly cache = new Map<string, { at: number; value: Promise<unknown> }>();
+
+  private cached<T>(key: string, load: () => Promise<T>): Promise<T> {
+    const now = this.clock.now().getTime();
+    const hit = this.cache.get(key);
+    if (hit && now - hit.at < CACHE_MS) return hit.value as Promise<T>;
+    const value = load();
+    this.cache.set(key, { at: now, value });
+    value.catch(() => this.cache.delete(key));
+    return value;
+  }
+
+  private providerStaff() {
+    return this.cached('staff', () => this.provider.listStaff());
+  }
+
+  private roster(serial: string) {
+    return this.cached(`roster:${serial}`, () => this.provider.listDeviceStaff(serial));
+  }
 
   status(): BiometricProviderDto {
     return { provider: this.provider.name, configured: this.provider.configured() };
@@ -118,6 +145,7 @@ export class BiometricUseCases {
 
   /** Reads the machines from the provider: new ones are added, known ones refreshed. */
   async sync(actorId: string): Promise<SyncDevicesResultDto> {
+    this.cache.clear();
     const found = await this.provider.listDevices();
     const now = this.clock.now();
     let added = 0;
@@ -162,6 +190,127 @@ export class BiometricUseCases {
     await this.devices.update(id, { locationId: input.locationId });
     await this.audit.record({ at: this.clock.now(), actorId, entity: 'biometricDevice', entityId: id, action: 'PLACED', before: { locationId: device.locationId }, after: { locationId: input.locationId }, note: null });
     return (await this.listDevices()).find((d) => d.id === id)!;
+  }
+
+  // ---- everyone at the service ----
+
+  /** Builds the row for a person at the service: who they are here, or who they might be. */
+  private async matcher() {
+    const [links, staff] = await Promise.all([this.people.all(), this.staff.all()]);
+    const linkedTo = new Map(links.filter((l) => l.providerStaffId).map((l) => [l.providerStaffId!, l.userId]));
+    const taken = new Set(linkedTo.values());
+    const nameOf = new Map(staff.map((s) => [s.id, s.name]));
+    const free = staff.filter((s) => !taken.has(s.id));
+    const norm = (v: string) => v.trim().toLowerCase().replace(/\s+/g, ' ');
+    return async (person: ProviderPerson, biometricId: string | null): Promise<ProviderPersonDto> => {
+      const userId = linkedTo.get(person.providerStaffId) ?? null;
+      // Someone still being onboarded is not in the directory list.
+      const userName = userId ? (nameOf.get(userId) ?? (await this.staff.one(userId))?.name ?? null) : null;
+      const score = (s: { name: string; phone?: string | null }) =>
+        (norm(s.name) === norm(person.name) ? 2 : 0) +
+        (person.phoneLast4 && s.phone?.replace(/\D/g, '').endsWith(person.phoneLast4) ? 1 : 0);
+      const suggestions = userId
+        ? []
+        : free
+            .map((s) => ({ s, n: score(s) }))
+            .filter((x) => x.n > 0)
+            .sort((a, b) => b.n - a.n)
+            .slice(0, 3)
+            .map((x) => ({ userId: x.s.id, name: x.s.name }));
+      return { ...person, biometricId, userId, userName, suggestions };
+    };
+  }
+
+  /** Everyone at the service, for choosing who an employee is. */
+  async listProviderPeople(): Promise<ProviderPersonDto[]> {
+    const [all, row] = await Promise.all([this.providerStaff(), this.matcher()]);
+    return Promise.all([...all].sort((a, b) => a.name.localeCompare(b.name)).map((p) => row(p, null)));
+  }
+
+  /** One machine: everyone on it and their punches that day, linked to an employee or not. */
+  async devicePeople(deviceId: string, date?: string): Promise<DevicePeopleDto> {
+    const device = await this.devices.find(deviceId);
+    if (!device) throw AppError.notFound('No such machine.');
+    const day = date ?? this.clock.dateOf(this.clock.now());
+    const [roster, all, punches, row, names] = await Promise.all([
+      this.roster(device.serial),
+      this.providerStaff(),
+      this.cached(`punches:${day}`, () => this.provider.listPunches(day, day)),
+      this.matcher(),
+      this.locationNames(),
+    ]);
+    const known = new Map(all.map((p) => [p.providerStaffId, p]));
+    const punchesOf = (id: string): DevicePersonDto['punches'] =>
+      punches
+        .filter((p) => p.providerStaffId === id)
+        .sort((a, b) => a.at.getTime() - b.at.getTime())
+        .map((p) => ({
+          at: p.at.toISOString(),
+          kind: p.kind,
+          source: !p.deviceSerial ? 'APP' : p.deviceSerial === device.serial ? 'THIS_MACHINE' : 'OTHER_MACHINE',
+        }));
+    const full = async (person: ProviderPerson, biometricId: string | null): Promise<DevicePersonDto> => ({
+      ...(await row(person, biometricId)),
+      punches: punchesOf(person.providerStaffId),
+    });
+    const onDevice = new Set(roster.map((r) => r.providerStaffId));
+    const people = await Promise.all(
+      roster.map((r) =>
+        full(known.get(r.providerStaffId) ?? { providerStaffId: r.providerStaffId, name: r.name, phoneLast4: null }, r.biometricId),
+      ),
+    );
+    const appIds = new Set(punches.filter((p) => !p.deviceSerial && !onDevice.has(p.providerStaffId)).map((p) => p.providerStaffId));
+    const appOnly = await Promise.all(
+      [...appIds].map((id) => full(known.get(id) ?? { providerStaffId: id, name: id, phoneLast4: null }, null)),
+    );
+    const byName = (a: DevicePersonDto, b: DevicePersonDto) => a.name.localeCompare(b.name);
+    return { device: this.deviceDto(device, names), date: day, people: people.sort(byName), appOnly: appOnly.sort(byName) };
+  }
+
+  /** Says which person at the service an employee is. Nothing is written to the service. */
+  async link(actorId: string, userId: string, input: LinkBiometricBodyDto): Promise<EmployeeBiometricDto> {
+    if (!(await this.staff.one(userId))) throw AppError.notFound('No such person.');
+    const { providerStaffId } = input;
+    if (!(await this.providerStaff()).some((p) => p.providerStaffId === providerStaffId))
+      throw AppError.badRequest('That person is not at the biometric service.');
+    if ((await this.people.all()).some((p) => p.providerStaffId === providerStaffId && p.userId !== userId))
+      throw AppError.conflict('They are already linked to another employee. Unlink them there first.');
+
+    // The machine they were picked on, or else the first one that has them.
+    const devices = await this.devices.list();
+    const candidates = input.deviceId ? devices.filter((d) => d.id === input.deviceId) : devices;
+    let device: BiometricDevice | null = null;
+    let biometricId: string | null = null;
+    for (const d of candidates) {
+      const entry = (await this.roster(d.serial).catch(() => [])).find((r) => r.providerStaffId === providerStaffId);
+      if (entry) {
+        device = d;
+        biometricId = entry.biometricId;
+        break;
+      }
+    }
+
+    const current = (await this.people.find(userId)) ?? this.blank(userId);
+    const next: EmployeeBiometric = {
+      ...current,
+      providerStaffId,
+      biometricId,
+      deviceId: device?.id ?? null,
+      locationId: current.locationId ?? device?.locationId ?? null,
+      enrolledAt: device ? this.clock.now() : null,
+    };
+    await this.people.save(next);
+    await this.audit.record({ at: this.clock.now(), actorId, entity: 'employeeBiometric', entityId: userId, action: 'LINKED', before: { providerStaffId: current.providerStaffId }, after: { providerStaffId }, note: null });
+    return this.dto(userId, next);
+  }
+
+  async unlink(actorId: string, userId: string): Promise<EmployeeBiometricDto> {
+    const current = await this.people.find(userId);
+    if (!current) return this.dto(userId, null);
+    const next: EmployeeBiometric = { ...current, providerStaffId: null, biometricId: null, deviceId: null, enrolledAt: null };
+    await this.people.save(next);
+    await this.audit.record({ at: this.clock.now(), actorId, entity: 'employeeBiometric', entityId: userId, action: 'UNLINKED', before: { providerStaffId: current.providerStaffId }, after: { providerStaffId: null }, note: null });
+    return this.dto(userId, next);
   }
 
   // ---- a person ----
@@ -226,6 +375,7 @@ export class BiometricUseCases {
       current.providerStaffId ??
       (await this.provider.ensureStaff({ name: person.name, phone: person.phone, employeeCode: null }));
     const [entry] = await this.provider.enrol(device.serial, [providerStaffId]);
+    this.cache.clear();
     const next: EmployeeBiometric = { ...current, providerStaffId, locationId: current.locationId ?? device.locationId };
 
     let message: string;

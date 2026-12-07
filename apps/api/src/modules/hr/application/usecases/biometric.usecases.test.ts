@@ -37,7 +37,7 @@ class People implements EmployeeBiometricRepositoryPort {
 }
 const audit: HrAuditPort = { async record() {}, async list() { return []; } };
 const NOW = new Date('2026-12-04T10:00:00Z');
-const clock = { now: () => NOW };
+const clock = { now: () => NOW, dateOf: (at: Date) => at.toISOString().slice(0, 10) };
 
 function provider(result: EnrolOutcome = 'added'): BiometricProviderPort & { enrolled: string[]; created: number } {
   return {
@@ -52,7 +52,10 @@ function provider(result: EnrolOutcome = 'added'): BiometricProviderPort & { enr
       ];
     },
     async listDeviceStaff(serial) { return serial === 'A1' ? [{ providerStaffId: 's1', name: 'Amit', biometricId: '7' }] : []; },
+    async listStaff() { return [{ providerStaffId: 's1', name: 'Amit', phoneLast4: '0011' }, { providerStaffId: 's2', name: 'Bina', phoneLast4: null }]; },
     async listPunches() { return []; },
+    async addPunch() {},
+    async movePunch() {},
     async ensureStaff() { this.created++; return 'sb-1'; },
     async enrol(serial, ids) { this.enrolled.push(serial); return ids.map((providerStaffId) => ({ providerStaffId, biometricId: '12', result })); },
   };
@@ -142,5 +145,34 @@ describe('putting a person on a machine', () => {
     await t.bio.setForEmployee('a', 'u1', { biometricId: '5' });
     const staff2 = new BiometricUseCases(t.prov, t.devices, t.locations, t.people, { async all() { return []; }, async one() { return { id: 'u9', name: 'B' } as never; } }, audit, clock);
     await expect(staff2.setForEmployee('a', 'u9', { biometricId: '5' })).rejects.toBeInstanceOf(AppError);
+  });
+});
+
+describe('linking someone already at the service', () => {
+  it('stores their machine ID without writing to the service', async () => {
+    const t = setup();
+    await t.bio.sync('a');
+    const r = await t.bio.link('a', 'u1', { providerStaffId: 's1', deviceId: null });
+    expect(r).toMatchObject({ linked: true, biometricId: '7', deviceId: 'd1' });
+    expect(t.prov.created).toBe(0);
+    expect(t.prov.enrolled).toEqual([]);
+    expect(await t.bio.unlink('a', 'u1')).toMatchObject({ linked: false, biometricId: null });
+  });
+  it('refuses an unknown person, or one already linked to someone else', async () => {
+    const t = setup();
+    await expect(t.bio.link('a', 'u1', { providerStaffId: 'zz', deviceId: null })).rejects.toBeInstanceOf(AppError);
+    await t.bio.link('a', 'u1', { providerStaffId: 's1', deviceId: null });
+    await expect(t.bio.link('a', 'u2', { providerStaffId: 's1', deviceId: null })).rejects.toBeInstanceOf(AppError);
+  });
+  it('lists everyone on a machine, linked or not, with where each punch was made', async () => {
+    const t = setup();
+    await t.bio.sync('a');
+    t.prov.listPunches = async () => [
+      { providerStaffId: 's1', at: NOW, kind: 'IN', deviceSerial: 'A1' },
+      { providerStaffId: 's2', at: NOW, kind: 'IN', deviceSerial: null },
+    ];
+    const r = await t.bio.devicePeople('d1');
+    expect(r.people).toMatchObject([{ name: 'Amit', userId: null, biometricId: '7', punches: [{ source: 'THIS_MACHINE' }] }]);
+    expect(r.appOnly).toMatchObject([{ name: 'Bina', punches: [{ source: 'APP' }] }]);
   });
 });

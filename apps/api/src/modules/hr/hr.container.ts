@@ -4,6 +4,7 @@ import { sendSuccess } from '@/shared/http/response.util.js';
 import { WeeklyOffRulesUseCases } from './application/usecases/weeklyOff.usecases.js';
 import type { Router } from 'express';
 import { env } from '@/config/env.js';
+import { logger } from '@/shared/logging/logger.js';
 import type { IdentityPublicContract } from '@/modules/identity/identity.public.js';
 import type { SettingsPublicContract } from '@/modules/settings/settings.public.js';
 import { createBusinessClock } from '@/shared/time/businessClock.js';
@@ -104,11 +105,13 @@ import { MongoGeneratedLetterRepository, MongoLetterTemplateRepository } from '.
 import { addHrLetterRoutes } from './interface/hrLetters.route.js';
 import { addHrBiometricRoutes } from './interface/hrBiometric.route.js';
 import { PunchSyncUseCases } from './application/usecases/punchSync.usecases.js';
+import { PunchPushUseCases } from './application/usecases/punchPush.usecases.js';
 import { BiometricUseCases, WorkLocationUseCases } from './application/usecases/biometric.usecases.js';
 import {
   MongoBiometricDeviceRepository,
   MongoEmployeeBiometricRepository,
   MongoPunchSyncLogRepository,
+  MongoPunchPushRepository,
   MongoWorkLocationRepository,
 } from './infrastructure/biometric.schema.js';
 import { NoBiometricProvider, SalaryBoxProvider } from './infrastructure/salarybox.provider.js';
@@ -204,7 +207,11 @@ export function buildHrContainer(deps: HrDeps): HrContainer {
     clock,
     lock,
   );
-  const setDay = new SetDayUseCase(staff, attendance, settings, clock, lock);
+  // Declared here, built below once the biometric provider exists.
+  const changed = (userId: string, date: string) => {
+    void punchPush.push(userId, date).catch((cause: unknown) => logger.error({ err: String(cause) }, 'could not record a punch push'));
+  };
+  const setDay = new SetDayUseCase(staff, attendance, settings, clock, lock, changed);
   const dayLedger = new DayLedgerUseCases(staff, attendance, settings, policyReader, clock, leave);
   const payroll = new PayrollUseCases(
     payrollRepo,
@@ -242,6 +249,7 @@ export function buildHrContainer(deps: HrDeps): HrContainer {
     ? new SalaryBoxProvider(env.SALARYBOX_API_KEY, env.SALARYBOX_BASE_URL)
     : new NoBiometricProvider();
   const punchSync = new PunchSyncUseCases(provider, personBio, attendance, lock, new MongoPunchSyncLogRepository(), audit, clock);
+  const punchPush = new PunchPushUseCases(provider, personBio, attendance, new MongoPunchPushRepository(), staff, clock, () => deps.settings.get('hr.salaryboxWriteBack'));
   const myMonth = new MyMonthUseCase(staff, attendance, settings, clock);
   const getSalarySheet = new GetSalarySheetUseCase(salary);
   const generateSalarySheet = new GenerateSalarySheetUseCase(
@@ -328,7 +336,7 @@ export function buildHrContainer(deps: HrDeps): HrContainer {
         range: c.makeRange(new RangeUseCase(staff, attendance, settings, clock)),
         userMonth: c.makeUserMonth(new UserMonthUseCase(staff, attendance, settings, clock)),
         setDay: c.makeSetDay(setDay),
-        deleteDay: c.makeDeleteDay(new DeleteDayUseCase(attendance, lock)),
+        deleteDay: c.makeDeleteDay(new DeleteDayUseCase(attendance, lock, changed)),
         simulate: c.makeSimulate(new SimulateAttendanceUseCase(staff, attendance, settings, clock)),
       }),
     buildSalaryRouter: () =>
@@ -383,6 +391,7 @@ export function buildHrContainer(deps: HrDeps): HrContainer {
         new WorkLocationUseCases(locationRepo, deviceRepo, personBio, audit, clock),
         new BiometricUseCases(provider, deviceRepo, locationRepo, personBio, staff, audit, clock),
         punchSync,
+        punchPush,
       );
       const documentRepo = new MongoEmployeeDocumentRepository();
       const docTypes = new MongoDocTypeRepository();

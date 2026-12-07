@@ -11,6 +11,13 @@ import {
   onboardingParamsSchema,
   punchSyncSchema,
   syncPunchesBodySchema,
+  devicePeopleQuerySchema,
+  devicePeopleSchema,
+  linkBiometricBodySchema,
+  linkBiometricResultSchema,
+  providerPersonSchema,
+  punchPushParamsSchema,
+  punchPushSchema,
   saveWorkLocationBodySchema,
   setEmployeeBiometricBodySchema,
   syncDevicesResultSchema,
@@ -24,11 +31,12 @@ import { sendSuccess } from '@/shared/http/response.util.js';
 import { errorResponse, okResponse, openApiRegistry } from '@/shared/http/swagger.util.js';
 import { validate } from '@/shared/http/validate.middleware.js';
 import type { BiometricUseCases, WorkLocationUseCases } from '../application/usecases/biometric.usecases.js';
+import type { PunchPushUseCases } from '../application/usecases/punchPush.usecases.js';
 import type { PunchSyncUseCases } from '../application/usecases/punchSync.usecases.js';
 
 const security = [{ bearerAuth: [] }];
 const json = (schema: z.ZodTypeAny) => ({ content: { 'application/json': { schema } } });
-const doc = (method: 'get' | 'post' | 'put', path: string, summary: string, request: Record<string, unknown> | undefined, responses: Record<string | number, unknown>) =>
+const doc = (method: 'get' | 'post' | 'put' | 'delete', path: string, summary: string, request: Record<string, unknown> | undefined, responses: Record<string | number, unknown>) =>
   openApiRegistry.registerPath({ method, path, tags: ['HR / Biometric'], security, summary, ...(request ? { request } : {}), responses } as never);
 
 doc('get', '/api/hr/locations', 'Work locations with their machine and people counts (any signed-in staff)', undefined, { 200: okResponse('Locations', z.array(workLocationSchema)) });
@@ -41,10 +49,16 @@ doc('put', '/api/hr/biometric/devices/{id}', 'Place a machine at a location (HR 
 doc('get', '/api/hr/employees/{userId}/biometric', "A person's location and machine ID (Employees: view)", { params: onboardingParamsSchema }, { 200: okResponse('Their record', employeeBiometricSchema) });
 doc('put', '/api/hr/employees/{userId}/biometric', 'Set a person’s location, or type in their machine ID (Employees: edit)', { params: onboardingParamsSchema, body: json(setEmployeeBiometricBodySchema) }, { 200: okResponse('Their record', employeeBiometricSchema), 409: errorResponse('ID already in use') });
 doc('post', '/api/hr/employees/{userId}/biometric/enrol', 'Put a person on a machine, adding them at the biometric service first if needed (Employees: edit)', { params: onboardingParamsSchema, body: json(enrolBodySchema) }, { 200: okResponse('What happened', enrolResultSchema), 400: errorResponse('No mobile number'), 503: errorResponse('Service not connected or unreachable') });
+doc('get', '/api/hr/biometric/people', 'Everyone at the biometric service (Employees: view)', {}, { 200: okResponse('People, linked or not', providerPersonSchema.array()) });
+doc('get', '/api/hr/biometric/devices/{id}/people', 'Everyone on one machine with a day of punches (Employees: view)', { params: deviceParamsSchema, query: devicePeopleQuerySchema }, { 200: okResponse('The machine', devicePeopleSchema) });
+doc('post', '/api/hr/employees/{userId}/biometric/link', 'Say who an employee is at the biometric service (Employees: edit)', { params: onboardingParamsSchema, body: json(linkBiometricBodySchema) }, { 200: okResponse('Linked', linkBiometricResultSchema) });
+doc('delete', '/api/hr/employees/{userId}/biometric/link', 'Remove that link (Employees: edit)', { params: onboardingParamsSchema }, { 200: okResponse('Unlinked', employeeBiometricSchema) });
+doc('get', '/api/hr/biometric/pushes', 'Corrections sent back to the biometric service (Attendance: edit)', undefined, { 200: okResponse('Latest first', punchPushSchema.array()) });
+doc('post', '/api/hr/biometric/pushes/{userId}/{date}/retry', 'Send one day again (Attendance: edit)', { params: punchPushParamsSchema }, { 200: okResponse('Latest first', punchPushSchema.array()) });
 doc('post', '/api/hr/biometric/punches/sync', 'Bring punches from the biometric service into attendance (Attendance: edit)', { body: json(syncPunchesBodySchema) }, { 200: okResponse('What was imported', punchSyncSchema), 400: errorResponse('Bad date range'), 503: errorResponse('Service not connected or unreachable') });
 doc('get', '/api/hr/biometric/punches/last', 'The last punch import, with punches from people not linked here (Attendance: edit)', undefined, { 200: okResponse('The last import, or null', punchSyncSchema.nullable()) });
 
-export function addHrBiometricRoutes(router: Router, locations: WorkLocationUseCases, bio: BiometricUseCases, punches: PunchSyncUseCases): void {
+export function addHrBiometricRoutes(router: Router, locations: WorkLocationUseCases, bio: BiometricUseCases, punches: PunchSyncUseCases, pushes: PunchPushUseCases): void {
   const h = (fn: (req: Request) => Promise<unknown> | unknown, message = 'OK'): RequestHandler => asyncHandler(async (req, res) => sendSuccess(req, res, await fn(req), message));
   const actorId = (req: Request) => {
     if (!req.user) throw AppError.unauthenticated();
@@ -70,5 +84,19 @@ export function addHrBiometricRoutes(router: Router, locations: WorkLocationUseC
 
   router.get('/employees/:userId/biometric', employeesView, validate({ params: onboardingParamsSchema }), h((req) => bio.forEmployee(uid(req))));
   router.put('/employees/:userId/biometric', employeesEdit, validate({ params: onboardingParamsSchema, body: setEmployeeBiometricBodySchema }), h((req) => bio.setForEmployee(actorId(req), uid(req), req.body), 'Saved.'));
+  router.get('/biometric/pushes', attendanceEdit, h(() => pushes.recent()));
+  router.post('/biometric/pushes/:userId/:date/retry', attendanceEdit, validate({ params: punchPushParamsSchema }), h(async (req) => {
+    await pushes.push(uid(req), String(req.params['date']));
+    return pushes.recent();
+  }, 'Tried again.'));
+  router.get('/biometric/people', employeesView, h(() => bio.listProviderPeople()));
+  router.get('/biometric/devices/:id/people', employeesView, validate({ params: deviceParamsSchema, query: devicePeopleQuerySchema }), h((req) => bio.devicePeople(String(req.params['id']), req.query['date'] as string | undefined)));
+  router.post('/employees/:userId/biometric/link', employeesEdit, validate({ params: onboardingParamsSchema, body: linkBiometricBodySchema }), h(async (req) => {
+    const biometric = await bio.link(actorId(req), uid(req), req.body);
+    // The link stands even if the service cannot be read just now; the scheduled import catches up.
+    const imported = await punches.importFor(actorId(req), uid(req)).catch(() => null);
+    return { biometric, imported };
+  }, 'Linked.'));
+  router.delete('/employees/:userId/biometric/link', employeesEdit, validate({ params: onboardingParamsSchema }), h((req) => bio.unlink(actorId(req), uid(req)), 'Unlinked.'));
   router.post('/employees/:userId/biometric/enrol', employeesEdit, validate({ params: onboardingParamsSchema, body: enrolBodySchema }), h((req) => bio.enrol(actorId(req), uid(req), req.body.deviceId)));
 }

@@ -61,7 +61,8 @@ export interface AppContainers {
 export function buildContainers(): AppContainers {
   const events = createEventBus();
   // Built bottom-up, by tier: a module may only be given contracts of modules below it.
-  const settings = buildSettingsContainer();
+  // Asked per request, after identity (below) is built.
+  const settings = buildSettingsContainer((actor) => identity.isSuperAdmin(actor));
   const identity = buildIdentityContainer();
   const notifications = buildNotificationsContainer(identity.contract);
   const storage = createStorage();

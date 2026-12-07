@@ -84,6 +84,7 @@ import {
   makeUpdateUserController,
 } from './interface/users.controller.js';
 import { toUserDto } from './interface/user.mapper.js';
+import { managerOf, type ActingUser } from './application/services/manager.js';
 import { buildUsersRouter } from './interface/users.route.js';
 import type { IdentityPublicContract } from './identity.public.js';
 
@@ -93,6 +94,8 @@ export interface IdentityRouterOptions {
 
 export interface IdentityContainer {
   contract: IdentityPublicContract;
+  /** The Super admin rule, for settings only a Super admin may change. */
+  isSuperAdmin: (actor: ActingUser) => Promise<boolean>;
   buildRouter: (options?: IdentityRouterOptions) => Router;
   /** For the seed script (a second composition root); never used by the HTTP server. */
   bootstrap: {
@@ -210,6 +213,7 @@ export function buildIdentityContainer(): IdentityContainer {
   });
 
   return {
+    isSuperAdmin: async (actor) => (await managerOf(users, actor)).isSuper,
     contract: {
       getUserSummaries: async (ids) => (await users.findByIds(ids)).map(summarise),
       getStaff: async () =>

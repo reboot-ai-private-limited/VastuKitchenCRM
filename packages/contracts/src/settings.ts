@@ -14,6 +14,7 @@ export const SETTING_TYPES = {
   'reminders.complaintDays': 'number',
   'docs.maxFileMb': 'number',
   'hr.weeklyOff': 'text',
+  'hr.salaryboxWriteBack': 'boolean',
   'proposals.defaultTerms': 'longText',
   'company.name': 'text',
   'company.tagline': 'text',
@@ -51,6 +52,9 @@ const settingValueSchema = z.union([z.boolean(), z.number(), z.string()]);
 export const settingSchema = z.object({
   key: z.string(),
   group: z.enum(SETTING_GROUPS),
+  /** Only a Super admin may change it; `locked` when the person reading is not one. */
+  superAdminOnly: z.boolean().optional(),
+  locked: z.boolean().optional(),
   label: z.string(),
   description: z.string(),
   type: z.enum(['boolean', 'number', 'text', 'longText']),

@@ -40,8 +40,14 @@ export class PunchSyncUseCases {
     return l ? this.toDto(l) : null;
   }
 
-  /** `from`..`to` default to the last week. */
-  async sync(actorId: string | null, range: SyncPunchesBodyDto = {}): Promise<PunchSyncDto> {
+  /** After linking someone: their punches as far back as the service lets days be changed. */
+  async importFor(actorId: string, userId: string): Promise<number> {
+    const to = this.clock.dateOf(this.clock.now());
+    return (await this.sync(actorId, { from: addDays(to, -59), to }, userId)).imported;
+  }
+
+  /** `from`..`to` default to the last week. `onlyUserId` imports one person and keeps the last summary. */
+  async sync(actorId: string | null, range: SyncPunchesBodyDto = {}, onlyUserId?: string): Promise<PunchSyncDto> {
     const to = range.to ?? this.clock.dateOf(this.clock.now());
     const from = range.from ?? addDays(to, -6);
     if (from > to) throw AppError.badRequest('The start date must not be after the end date.');
@@ -55,6 +61,7 @@ export class PunchSyncUseCases {
     const unmapped = new Map<string, number>();
     for (const p of punches) {
       const userId = userOf.get(p.providerStaffId);
+      if (onlyUserId && userId !== onlyUserId) continue;
       if (!userId) {
         unmapped.set(p.providerStaffId, (unmapped.get(p.providerStaffId) ?? 0) + 1);
         continue;
@@ -96,6 +103,12 @@ export class PunchSyncUseCases {
       imported++;
     }
 
+    // Names make the unlinked list readable; the import does not depend on them.
+    const names = new Map(
+      unmapped.size
+        ? (await this.provider.listStaff().catch(() => [])).map((s) => [s.providerStaffId, s.name])
+        : [],
+    );
     const log: PunchSyncLog = {
       at: this.clock.now(),
       from,
@@ -103,9 +116,9 @@ export class PunchSyncUseCases {
       imported,
       skippedCorrected,
       skippedLocked,
-      unmapped: [...unmapped].map(([providerStaffId, n]) => ({ providerStaffId, name: null, punches: n })),
+      unmapped: [...unmapped].map(([providerStaffId, n]) => ({ providerStaffId, name: names.get(providerStaffId) ?? null, punches: n })),
     };
-    await this.logs.save(log);
+    if (!onlyUserId) await this.logs.save(log);
     await this.audit.record({ at: log.at, actorId, entity: 'punchSync', entityId: `${from}..${to}`, action: 'SYNCED', before: null, after: { imported, skippedCorrected, skippedLocked, unmapped: log.unmapped.length }, note: null });
     return this.toDto(log);
   }

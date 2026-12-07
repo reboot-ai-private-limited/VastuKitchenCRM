@@ -2,19 +2,18 @@
 
 import type { BiometricDeviceDto } from '@vastu/contracts';
 import { RefreshCw } from 'lucide-react';
+import Link from 'next/link';
 import { toast } from 'sonner';
 import { ErrorState } from '@/components/common/error-state';
 import { Button } from '@/components/ui/button';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Panel, Pill } from '../ui/primitives';
 import { ApiError } from '@/lib/api/client';
-import { useBiometricStatus, useDevices, useLocations, usePlaceDevice, useSyncDevices } from '@/lib/api/hr-biometric';
+import { useBiometricStatus, useDevices, useSyncDevices } from '@/lib/api/hr-biometric';
 import { formatDate } from '@/lib/format';
 import { cn } from '@/lib/utils';
 
-const NONE = '__none__';
 const STATUS: Record<BiometricDeviceDto['status'], { text: string; dot: string }> = {
   ONLINE: { text: 'Online', dot: 'bg-success' },
   STALE: { text: 'No punches for over a day', dot: 'bg-warning' },
@@ -42,8 +41,9 @@ export function DevicesPanel({ canEdit }: { canEdit: boolean }) {
         <div className="space-y-1">
           <h2 className="text-lg font-semibold">Biometric machines</h2>
           <p className="text-muted-foreground max-w-prose text-sm">
-            Machines are read from SalaryBox. Place each one at a location so new joiners can be put on the
-            right machine. Machines are added or removed in the SalaryBox app, not here.
+            Machines are read from SalaryBox, and added or removed in the SalaryBox app. To place one,
+            edit its location in{' '}
+            <Link className="underline" href="/hr/masters?section=locations">Work locations</Link>.
           </p>
         </div>
         {canEdit && (
@@ -81,7 +81,7 @@ export function DevicesPanel({ canEdit }: { canEdit: boolean }) {
             </TableHeader>
             <TableBody>
               {q.data.map((d) => (
-                <DeviceRow key={d.id} device={d} canEdit={canEdit} />
+                <DeviceRow key={d.id} device={d} />
               ))}
             </TableBody>
           </Table>
@@ -91,14 +91,14 @@ export function DevicesPanel({ canEdit }: { canEdit: boolean }) {
   );
 }
 
-function DeviceRow({ device: d, canEdit }: { device: BiometricDeviceDto; canEdit: boolean }) {
-  const locations = useLocations();
-  const place = usePlaceDevice(d.id);
+function DeviceRow({ device: d }: { device: BiometricDeviceDto }) {
   const s = STATUS[d.status];
   return (
     <TableRow>
       <TableCell className="font-medium">
-        {d.name ?? d.serial}
+        <Link className="underline-offset-4 hover:underline" href={`/hr/attendance/devices/${d.id}`}>
+          {d.name ?? d.serial}
+        </Link>
         {d.model && <span className="text-muted-foreground block text-xs font-normal">{d.model}</span>}
       </TableCell>
       <TableCell className="text-muted-foreground">{d.serial}</TableCell>
@@ -111,30 +111,7 @@ function DeviceRow({ device: d, canEdit }: { device: BiometricDeviceDto; canEdit
         </span>
       </TableCell>
       <TableCell>
-        {canEdit ? (
-          <Select
-            value={d.locationId ?? NONE}
-            onValueChange={(v) =>
-              place.mutate(
-                { locationId: v === NONE ? null : v },
-                { onError: (e) => toast.error(e instanceof ApiError ? e.message : 'Could not save.') },
-              )
-            }
-            disabled={place.isPending}
-          >
-            <SelectTrigger size="sm" className="w-44" aria-label={`Location of ${d.name ?? d.serial}`}>
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value={NONE}>Not placed</SelectItem>
-              {(locations.data ?? []).filter((l) => l.active).map((l) => (
-                <SelectItem key={l.id} value={l.id}>{l.name}</SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        ) : (
-          <Pill>{d.locationName ?? 'Not placed'}</Pill>
-        )}
+        <Pill>{d.locationName ?? 'Not placed'}</Pill>
       </TableCell>
     </TableRow>
   );

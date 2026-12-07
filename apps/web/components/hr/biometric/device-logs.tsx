@@ -13,7 +13,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Skeleton } from '@/components/ui/skeleton';
 import { ApiError } from '@/lib/api/client';
-import { useBiometricStatus, useDevices, useLastPunchSync, useSyncPunches } from '@/lib/api/hr-biometric';
+import { useBiometricStatus, useDevices, useLastPunchSync, usePunchPushes, useRetryPush, useSyncPunches } from '@/lib/api/hr-biometric';
 import { addDays, businessDate, formatDate } from '@/lib/format';
 import { cn } from '@/lib/utils';
 
@@ -92,13 +92,13 @@ export function DeviceLogs() {
               <ul className="divide-y text-sm">
                 {last.data.unmapped.map((u) => (
                   <li key={u.providerStaffId} className="flex items-center gap-3 px-4 py-2.5">
-                    <span className="flex-1 font-mono text-xs">{u.name ?? u.providerStaffId}</span>
+                    <span className="flex-1">{u.name ?? u.providerStaffId}</span>
                     <span className="text-muted-foreground tabular text-xs">{u.punches} punches</span>
                   </li>
                 ))}
               </ul>
               <p className="text-muted-foreground border-t px-4 py-2 text-xs">
-                Put the person on a machine from their HR profile (Send to machine) to link them, then import again.
+                Open a machine below to link each person to an employee, or to create one.
               </p>
             </section>
           )}
@@ -106,6 +106,8 @@ export function DeviceLogs() {
       ) : (
         <p className="text-muted-foreground bg-card rounded-xl border p-6 text-center text-sm">No import yet.</p>
       )}
+
+      <SentCorrections />
 
       <section className="bg-card overflow-hidden rounded-xl border">
         <h2 className="border-b px-4 py-3 text-sm font-semibold">Machines</h2>
@@ -121,7 +123,9 @@ export function DeviceLogs() {
                   aria-hidden
                   className={cn('size-2 rounded-full', d.status === 'ONLINE' ? 'bg-success' : d.status === 'STALE' ? 'bg-warning' : 'bg-muted-foreground')}
                 />
-                <span className="flex-1">{d.name ?? d.serial}</span>
+                <Link className="flex-1 underline-offset-4 hover:underline" href={`/hr/attendance/devices/${d.id}`}>
+                  {d.name ?? d.serial}
+                </Link>
                 <span className="text-muted-foreground text-xs">{d.locationName ?? 'Not placed'}</span>
                 <span className="text-muted-foreground text-xs">{d.lastActive ? `last punch ${formatDate(d.lastActive)}` : 'never reported'}</span>
               </li>
@@ -130,5 +134,44 @@ export function DeviceLogs() {
         )}
       </section>
     </PageBody>
+  );
+}
+
+const PUSH = { SENT: 'Sent', FAILED: 'Failed', NOT_SENT: 'Not sent' } as const;
+
+/** What happened when HR's corrections were sent back to SalaryBox. */
+function SentCorrections() {
+  const q = usePunchPushes();
+  const retry = useRetryPush();
+  if (!q.data?.length) return null;
+  return (
+    <section className="bg-card overflow-hidden rounded-xl border">
+      <h2 className="border-b px-4 py-3 text-sm font-semibold">Corrections sent to SalaryBox</h2>
+      <ul className="divide-y text-sm">
+        {q.data.map((p) => (
+          <li key={`${p.userId}|${p.date}`} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2.5">
+            <span className="min-w-0 flex-1">
+              {p.userName ?? 'Former employee'} · {formatDate(p.date)}
+              {p.reason && <span className="text-muted-foreground block text-xs">{p.reason}</span>}
+            </span>
+            <span className={cn('text-xs font-medium', p.status === 'SENT' ? 'text-success' : p.status === 'FAILED' ? 'text-destructive' : 'text-warning')}>
+              {PUSH[p.status]}
+            </span>
+            {p.status !== 'SENT' && (
+              <Button
+                size="sm"
+                variant="ghost"
+                disabled={retry.isPending}
+                onClick={() =>
+                  retry.mutate(p, { onError: (e) => toast.error(e instanceof ApiError ? e.message : 'Could not send.') })
+                }
+              >
+                Retry
+              </Button>
+            )}
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }

@@ -82,9 +82,9 @@ export function StepFinish({
       title: 'Device mapping',
       value:
         user.attendanceType === 'BIOMETRIC'
-          ? bio.data?.biometricId
-            ? `ID ${bio.data.biometricId}${bio.data.deviceName ? ` on ${bio.data.deviceName}` : ''}`
-            : 'Biometric: not on a machine yet (does not block going live)'
+          ? bio.data?.linked
+            ? ['Linked', bio.data.biometricId && `ID ${bio.data.biometricId}`, bio.data.deviceName].filter(Boolean).join(' · ')
+            : 'Biometric: not linked yet (does not block going live)'
           : 'App check-in (no machine)',
     },
     { step: 'pay', title: 'Pay', value: pay },

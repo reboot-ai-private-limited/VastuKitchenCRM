@@ -1,3 +1,4 @@
+import type { RoleName } from '@vastu/contracts';
 import type { Request, RequestHandler } from 'express';
 import { AppError } from '@/shared/errors/AppError.js';
 import { asyncHandler } from '@/shared/http/asyncHandler.js';
@@ -13,17 +14,23 @@ const me = (req: Request): string => {
   return req.user.sub;
 };
 
-export const makeListSettings = (uc: ListSettingsUseCase): RequestHandler =>
+/** Whether the caller is a Super admin (asked of identity). */
+export type IsSuperAdmin = (actor: { role: RoleName; isLead: boolean }) => Promise<boolean>;
+
+const isSuperOf = (req: Request, check: IsSuperAdmin) => (req.user ? check(req.user) : Promise.resolve(false));
+
+export const makeListSettings = (uc: ListSettingsUseCase, check: IsSuperAdmin): RequestHandler =>
   asyncHandler(async (req, res) => {
-    sendSuccess(req, res, await uc.execute(), 'OK');
+    sendSuccess(req, res, await uc.execute(await isSuperOf(req, check)), 'OK');
   });
 
-export const makeUpdateSettings = (uc: UpdateSettingsUseCase): RequestHandler =>
+export const makeUpdateSettings = (uc: UpdateSettingsUseCase, check: IsSuperAdmin): RequestHandler =>
   asyncHandler(async (req, res) => {
-    sendSuccess(req, res, await uc.execute(me(req), req.body.values), 'Settings saved.');
+    const userId = me(req);
+    sendSuccess(req, res, await uc.execute(userId, req.body.values, await isSuperOf(req, check)), 'Settings saved.');
   });
 
-export const makeResetSetting = (uc: ResetSettingUseCase): RequestHandler =>
+export const makeResetSetting = (uc: ResetSettingUseCase, check: IsSuperAdmin): RequestHandler =>
   asyncHandler(async (req, res) => {
-    sendSuccess(req, res, await uc.execute(String(req.params['key'])), 'Reset to the default.');
+    sendSuccess(req, res, await uc.execute(String(req.params['key']), await isSuperOf(req, check)), 'Reset to the default.');
   });

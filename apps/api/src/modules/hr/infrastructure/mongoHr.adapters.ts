@@ -89,7 +89,6 @@ export class MongoAttendanceRepository implements AttendanceRepositoryPort {
 
   async setDay(i: Parameters<AttendanceRepositoryPort['setDay']>[0]) {
     const key = { userId: oid(i.userId), date: i.date };
-    const existed = (await AttendanceModel.exists(key)) !== null;
     const d = await AttendanceModel.findOneAndUpdate(
       key,
       {
@@ -97,7 +96,9 @@ export class MongoAttendanceRepository implements AttendanceRepositoryPort {
           inAt: i.inAt,
           outAt: i.outAt,
           note: i.note,
-          ...(existed ? { correctedById: oid(i.byId), correctedAt: i.at } : {}),
+          // Set on a day HR adds too, so the punch import never changes what HR entered.
+          correctedById: oid(i.byId),
+          correctedAt: i.at,
         },
         $setOnInsert: { method: i.method, inLocation: null, outLocation: null },
       },

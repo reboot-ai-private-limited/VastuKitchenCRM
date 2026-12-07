@@ -30,7 +30,7 @@ function setup(punches: ProviderPunch[], lockedMonths: string[] = []) {
     async latest() { return this.saved.at(-1) ?? null; },
     async save(l) { this.saved.push(l); },
   };
-  const provider = { name: 'SALARYBOX', configured: () => true, listPunches: async () => punches } as unknown as BiometricProviderPort;
+  const provider = { name: 'SALARYBOX', configured: () => true, listPunches: async () => punches, listStaff: async () => [] } as unknown as BiometricProviderPort;
   const attendance = new FakeAttendance();
   const uc = new PunchSyncUseCases(provider, people, attendance, { isLocked: async (m) => lockedMonths.includes(m) }, logs, audit, clock);
   return { uc, attendance, logs };
@@ -83,5 +83,16 @@ describe('punch import', () => {
     const t = setup([]);
     await expect(t.uc.sync('a', { from: '2026-12-04', to: '2026-12-01' })).rejects.toBeInstanceOf(AppError);
     await expect(t.uc.sync('a', { from: '2026-01-01', to: '2026-12-01' })).rejects.toBeInstanceOf(AppError);
+  });
+});
+
+describe('importing one person after linking', () => {
+  it('takes only their punches and leaves the last summary alone', async () => {
+    const t = setup([
+      { providerStaffId: 'sb1', at: IN, kind: 'IN' },
+      { providerStaffId: 'someone-else', at: IN, kind: 'IN' },
+    ]);
+    expect(await t.uc.importFor('a', 'u1')).toBe(1);
+    expect(t.logs.saved).toHaveLength(0);
   });
 });

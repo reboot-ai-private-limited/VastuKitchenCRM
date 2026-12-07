@@ -5,8 +5,13 @@ import type {
   AssignDeviceBodyDto,
   BiometricDeviceDto,
   BiometricProviderDto,
+  DevicePeopleDto,
+  LinkBiometricBodyDto,
+  LinkBiometricResultDto,
+  ProviderPersonDto,
   EmployeeBiometricDto,
   EnrolResultDto,
+  PunchPushDto,
   PunchSyncDto,
   SyncPunchesBodyDto,
   SaveWorkLocationBodyDto,
@@ -51,11 +56,12 @@ export function useSyncDevices() {
   });
 }
 
-export function usePlaceDevice(id: string) {
+export function usePlaceDevice() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (body: AssignDeviceBodyDto) => api<BiometricDeviceDto>(`/hr/biometric/devices/${id}`, { method: 'PUT', body }),
-    onSuccess: () => {
+    mutationFn: ({ id, ...body }: AssignDeviceBodyDto & { id: string }) =>
+      api<BiometricDeviceDto>(`/hr/biometric/devices/${id}`, { method: 'PUT', body }),
+    onSettled: () => {
       void qc.invalidateQueries({ queryKey: DEVICES });
       void qc.invalidateQueries({ queryKey: LOCATIONS });
     },
@@ -106,5 +112,59 @@ export function useSyncPunches() {
   return useMutation({
     mutationFn: (body: SyncPunchesBodyDto) => api<PunchSyncDto>('/hr/biometric/punches/sync', { method: 'POST', body }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['hr'] }),
+  });
+}
+
+export const useProviderPeople = (enabled = true) =>
+  useQuery({
+    queryKey: ['hr', 'biometric', 'people'],
+    queryFn: ({ signal }) => api<ProviderPersonDto[]>('/hr/biometric/people', { signal }),
+    enabled,
+  });
+
+export const useDevicePeople = (deviceId: string, date: string) =>
+  useQuery({
+    queryKey: ['hr', 'biometric', 'device-people', deviceId, date],
+    queryFn: ({ signal }) =>
+      api<DevicePeopleDto>(`/hr/biometric/devices/${deviceId}/people`, { query: { date }, signal }),
+  });
+
+/** Linking also imports their punches, so every HR view refreshes. */
+export function useLinkBiometric() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ userId, ...body }: LinkBiometricBodyDto & { userId: string }) =>
+      api<LinkBiometricResultDto>(`/hr/employees/${userId}/biometric/link`, { method: 'POST', body }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['hr'] }),
+  });
+}
+
+export function useUnlinkBiometric() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (userId: string) =>
+      api<EmployeeBiometricDto>(`/hr/employees/${userId}/biometric/link`, { method: 'DELETE' }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['hr'] }),
+  });
+}
+
+/** What to say after linking. */
+export const linkedMessage = (r: LinkBiometricResultDto) =>
+  r.imported === null
+    ? 'Linked. Their punches will come in with the next import.'
+    : `Linked. ${r.imported} day${r.imported === 1 ? '' : 's'} of punches brought into attendance.`;
+
+export const usePunchPushes = () =>
+  useQuery({
+    queryKey: ['hr', 'biometric', 'pushes'],
+    queryFn: ({ signal }) => api<PunchPushDto[]>('/hr/biometric/pushes', { signal }),
+  });
+
+export function useRetryPush() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ userId, date }: { userId: string; date: string }) =>
+      api<PunchPushDto[]>(`/hr/biometric/pushes/${userId}/${date}/retry`, { method: 'POST' }),
+    onSuccess: (d) => qc.setQueryData(['hr', 'biometric', 'pushes'], d),
   });
 }

@@ -5,6 +5,8 @@ import type {
   BiometricDeviceRepositoryPort,
   EmployeeBiometric,
   EmployeeBiometricRepositoryPort,
+  PunchPush,
+  PunchPushRepositoryPort,
   PunchSyncLog,
   PunchSyncLogRepositoryPort,
   WorkLocation,
@@ -226,5 +228,45 @@ export class MongoPunchSyncLogRepository implements PunchSyncLogRepositoryPort {
   }
   async save(l: PunchSyncLog) {
     await PunchSyncModel.create({ ...l, tenantId: this.tenantId });
+  }
+}
+
+// ---- HR changes sent back to the service ----
+
+interface PunchPushDoc {
+  tenantId: string;
+  userId: Types.ObjectId;
+  date: string;
+  status: PunchPush['status'];
+  reason: string | null;
+  at: Date;
+}
+const pushSchema = new Schema<PunchPushDoc>(
+  {
+    tenantId: { type: String, required: true, default: DEFAULT_TENANT },
+    userId: { type: Schema.Types.ObjectId, required: true },
+    date: { type: String, required: true },
+    status: { type: String, required: true, enum: ['SENT', 'FAILED', 'NOT_SENT'] },
+    reason: { type: String, default: null },
+    at: { type: Date, required: true },
+  },
+  { collection: 'hr_punch_pushes' },
+);
+pushSchema.index({ tenantId: 1, userId: 1, date: 1 }, { unique: true, name: 'one_per_person_day' });
+pushSchema.index({ tenantId: 1, at: -1 });
+const PunchPushModel = model('HrPunchPush', pushSchema);
+
+export class MongoPunchPushRepository implements PunchPushRepositoryPort {
+  constructor(private readonly tenantId = DEFAULT_TENANT) {}
+  async save(p: PunchPush) {
+    await PunchPushModel.updateOne(
+      { tenantId: this.tenantId, userId: p.userId, date: p.date },
+      { $set: { status: p.status, reason: p.reason, at: p.at } },
+      { upsert: true },
+    );
+  }
+  async recent(limit: number) {
+    const rows = await PunchPushModel.find({ tenantId: this.tenantId }).sort({ at: -1 }).limit(limit).lean();
+    return rows.map((d) => ({ userId: d.userId.toString(), date: d.date, status: d.status, reason: d.reason, at: d.at }));
   }
 }

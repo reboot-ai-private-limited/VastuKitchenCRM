@@ -1,5 +1,6 @@
 'use client';
 
+import { useSearchParams } from 'next/navigation';
 import { useState } from 'react';
 import { toast } from 'sonner';
 import type { AddressPartsDto, UpdateEmployeeProfileBodyDto, UserDto } from '@vastu/contracts';
@@ -7,6 +8,7 @@ import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
 import { Label } from '@/components/ui/label';
+import { linkedMessage, useLinkBiometric } from '@/lib/api/hr-biometric';
 import { ApiError } from '@/lib/api/client';
 import { useUpdateEmployee } from '@/lib/api/hr';
 import { useCreateDraft } from '@/lib/api/hr-onboarding';
@@ -68,7 +70,11 @@ function PersonForm({ user, initial, onSaved }: { user: UserDto | null; initial:
   const update = useUpdateEmployee(user?.id ?? '');
   const { save, busy: saving, errors, setErrors, banner, setBanner } = useProfileSave(user?.id ?? null);
   const text = (k: string) => String(initial?.[k] ?? '');
-  const [name, setName] = useState(user?.name ?? '');
+  // From a machine page ("Create employee"): the name comes filled in, and they are linked once made.
+  const search = useSearchParams();
+  const providerStaffId = search.get('link');
+  const link = useLinkBiometric();
+  const [name, setName] = useState(user?.name ?? search.get('name') ?? '');
   const [phone, setPhone] = useState(user?.phone ?? '');
   const [email, setEmail] = useState(text('email'));
   const [dob, setDob] = useState(text('dateOfBirth'));
@@ -99,7 +105,14 @@ function PersonForm({ user, initial, onSaved }: { user: UserDto | null; initial:
     setCreating(true);
     try {
       let id = user?.id;
-      if (!id) id = (await createDraft.mutateAsync({ name: name.trim(), phone: phone.trim() })).id;
+      if (!id) {
+        id = (await createDraft.mutateAsync({ name: name.trim(), phone: phone.trim() })).id;
+        if (providerStaffId)
+          await link
+            .mutateAsync({ userId: id, providerStaffId, deviceId: search.get('device') })
+            .then((r) => toast.success(linkedMessage(r)))
+            .catch(() => toast.error('Added, but not linked to the machine. Link them in the Job step.'));
+      }
       else if (name.trim() !== user?.name) await update.mutateAsync({ name: name.trim() });
       const blank = (a: AddressPartsDto) => !Object.values(a).some((v) => v.trim());
       const body: UpdateEmployeeProfileBodyDto = {

@@ -45,6 +45,14 @@ const REGISTRY: SettingRegistry = {
     min: 0.5,
     max: 30,
   },
+  'hr.salaryboxWriteBack': {
+    group: 'HR',
+    superAdminOnly: true,
+    label: 'W',
+    description: 'd',
+    type: 'boolean',
+    default: false,
+  },
   'hr.weeklyOff': {
     group: 'HR',
     label: 'Off',
@@ -167,7 +175,7 @@ function setup(ttlMs = 30_000) {
     list,
     () => new Date('2026-11-11T10:00:00Z'),
   );
-  const reset = new ResetSettingUseCase(repo, reader, list);
+  const reset = new ResetSettingUseCase(repo, reader, list, REGISTRY);
   return { repo, reader, list, update, reset, tick: (ms: number) => (clock += ms) };
 }
 const detail = (e: unknown) =>
@@ -234,7 +242,7 @@ describe('listing', () => {
     const { list, update } = setup();
     await update.execute('admin1', { 'leads.stuckDays': 5, 'company.name': 'Vaastu' });
     const all = await list.execute();
-    expect(all).toHaveLength(15);
+    expect(all).toHaveLength(16);
     const byKey = Object.fromEntries(all.map((s) => [s.key, s]));
     expect(byKey['leads.stuckDays']).toMatchObject({
       value: 5,
@@ -335,5 +343,29 @@ describe('a hidden setting', () => {
     expect((await list.execute()).map((s) => s.key)).not.toContain('leads.stuckDays');
     await new UpdateSettingsUseCase(repo, reader, registry, list).execute('u1', { 'leads.stuckDays': 5 });
     expect(await reader.get('leads.stuckDays')).toBe(5);
+  });
+});
+
+describe('a Super admin only setting', () => {
+  it('is locked and refused for anyone else, and open to a Super admin', async () => {
+    const stored = new Map<SettingKey, StoredSetting>();
+    const repo: SettingRepositoryPort = {
+      findAll: async () => [...stored.values()],
+      setMany: async (entries, updatedById, updatedAt) =>
+        entries.forEach((e) => stored.set(e.key, { ...e, updatedById, updatedAt })),
+      remove: async (key) => stored.delete(key),
+    };
+    const reader = new SettingsReader(repo, REGISTRY);
+    const list = new ListSettingsUseCase(reader, REGISTRY);
+    const update = new UpdateSettingsUseCase(repo, reader, REGISTRY, list);
+    const reset = new ResetSettingUseCase(repo, reader, list, REGISTRY);
+    const on = { 'hr.salaryboxWriteBack': true };
+    const mine = async (isSuper: boolean) => (await list.execute(isSuper)).find((s) => s.key === 'hr.salaryboxWriteBack');
+
+    expect(await mine(false)).toMatchObject({ locked: true, value: false });
+    await expect(update.execute('a', on)).rejects.toThrow('Super admin');
+    await update.execute('a', on, true);
+    await expect(reset.execute('hr.salaryboxWriteBack')).rejects.toThrow('Super admin');
+    expect(await mine(true)).toMatchObject({ locked: false, value: true });
   });
 });

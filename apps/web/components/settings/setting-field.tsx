@@ -1,6 +1,17 @@
 'use client';
 
 import type { SettingDto } from '@vastu/contracts';
+import { useState } from 'react';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -38,6 +49,8 @@ export function SettingField({
       ? `Between ${s.min ?? 0} and ${s.max ?? '∞'}${unit ? ` ${unit}` : ''}`
       : null;
 
+  const [asking, setAsking] = useState(false);
+
   return (
     <div className={cn('space-y-1.5 px-4 py-3', edited && 'bg-primary-soft/30')}>
       <div className="flex items-start justify-between gap-4">
@@ -53,11 +66,27 @@ export function SettingField({
           <Switch
             id={id}
             checked={value === true}
+            disabled={s.locked}
             aria-describedby={`${id}-desc`}
-            onCheckedChange={onChange}
+            // Turning on something only a Super admin may touch asks first.
+            onCheckedChange={(on) => (on && s.superAdminOnly ? setAsking(true) : onChange(on))}
           />
         )}
       </div>
+
+      {s.locked && <p className="text-muted-foreground text-xs">Only a Super admin can change this.</p>}
+      <AlertDialog open={asking} onOpenChange={setAsking}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{s.label}?</AlertDialogTitle>
+            <AlertDialogDescription>{s.description} It applies after you save.</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction onClick={() => onChange(true)}>Turn on</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       {s.type === 'number' && (
         <div className="flex max-w-40 items-center gap-2">
@@ -105,7 +134,7 @@ export function SettingField({
         {helper && <span>{helper}</span>}
         {limits && <span>{limits}</span>}
         {!s.isDefault && <span>Default: {formatDefault(s)}</span>}
-        {!s.isDefault && (
+        {!s.isDefault && !s.locked && (
           <Button
             variant="link"
             size="xs"

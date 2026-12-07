@@ -112,6 +112,66 @@ export const enrolResultSchema = z.object({
 });
 export type EnrolResultDto = z.infer<typeof enrolResultSchema>;
 
+// ---- people at the biometric service, linked to ours or not ----
+
+const objectId = z.string().regex(/^[a-f0-9]{24}$/);
+
+export const providerPersonSchema = z.object({
+  providerStaffId: z.string(),
+  name: z.string(),
+  /** Only the last four digits: the service hides the rest. */
+  phoneLast4: z.string().nullable(),
+  /** Their ID on this machine; null when they are not on it. */
+  biometricId: z.string().nullable(),
+  /** Our employee they are linked to, or null. */
+  userId: z.string().nullable(),
+  userName: z.string().nullable(),
+  /** Unlinked employees with the same name or last four digits, best first. */
+  suggestions: z.array(z.object({ userId: z.string(), name: z.string() })),
+});
+export type ProviderPersonDto = z.infer<typeof providerPersonSchema>;
+
+/** Where a punch was made: this machine, another one, or the service's phone app. */
+export const PUNCH_SOURCES = ['THIS_MACHINE', 'OTHER_MACHINE', 'APP'] as const;
+
+export const devicePersonSchema = providerPersonSchema.extend({
+  punches: z.array(
+    z.object({
+      at: z.string(),
+      kind: z.enum(['IN', 'OUT', 'OTHER']),
+      source: z.enum(PUNCH_SOURCES),
+    }),
+  ),
+});
+export type DevicePersonDto = z.infer<typeof devicePersonSchema>;
+
+export const devicePeopleSchema = z.object({
+  device: biometricDeviceSchema,
+  date: z.string(),
+  /** Everyone on the machine. */
+  people: z.array(devicePersonSchema),
+  /** Not on this machine, but punched that day from the phone app. */
+  appOnly: z.array(devicePersonSchema),
+});
+export type DevicePeopleDto = z.infer<typeof devicePeopleSchema>;
+
+export const devicePeopleQuerySchema = z.object({
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+});
+
+export const linkBiometricBodySchema = z.object({
+  providerStaffId: z.string().trim().min(1).max(40),
+  deviceId: objectId.nullable().default(null),
+});
+export type LinkBiometricBodyDto = z.input<typeof linkBiometricBodySchema>;
+
+export const linkBiometricResultSchema = z.object({
+  biometric: employeeBiometricSchema,
+  /** Person-days brought into attendance; null when the import could not run. */
+  imported: z.number().int().nullable(),
+});
+export type LinkBiometricResultDto = z.infer<typeof linkBiometricResultSchema>;
+
 // ---- importing punches into attendance ----
 
 const ymdLoose = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
@@ -145,3 +205,22 @@ export const punchSyncSchema = z.object({
   unmapped: z.array(unmappedPunchSchema),
 });
 export type PunchSyncDto = z.infer<typeof punchSyncSchema>;
+
+// ---- HR's corrections sent back to the service ----
+
+export const PUNCH_PUSH_STATUSES = ['SENT', 'FAILED', 'NOT_SENT'] as const;
+
+export const punchPushSchema = z.object({
+  userId: z.string(),
+  userName: z.string().nullable(),
+  date: z.string(),
+  status: z.enum(PUNCH_PUSH_STATUSES),
+  reason: z.string().nullable(),
+  at: z.string(),
+});
+export type PunchPushDto = z.infer<typeof punchPushSchema>;
+
+export const punchPushParamsSchema = z.object({
+  userId: z.string().regex(/^[a-f0-9]{24}$/),
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+});

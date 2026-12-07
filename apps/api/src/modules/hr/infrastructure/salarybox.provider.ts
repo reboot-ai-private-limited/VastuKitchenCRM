@@ -2,6 +2,9 @@ import { AppError } from '@/shared/errors/AppError.js';
 import { addDays } from '@/shared/time/businessDate.js';
 import type { BiometricProviderPort, EnrolOutcome, ProviderDevice, ProviderPunch } from '../domain/ports.js';
 
+/** SalaryBox wants an explicit offset and no fraction of a second. */
+const stamp = (at: Date) => at.toISOString().replace(/\.\d{3}Z$/, '+00:00');
+
 /**
  * SalaryBox Customer API (https://docs.salarybox.in). The key acts as the Admin who made it, so it
  * stays on the server. Devices are added and removed in the SalaryBox app, not here.
@@ -19,7 +22,7 @@ export class SalaryBoxProvider implements BiometricProviderPort {
     return !!this.apiKey;
   }
 
-  private async call<T>(method: 'GET' | 'POST', path: string, query: Record<string, string | number> = {}, body?: unknown): Promise<T> {
+  private async call<T>(method: 'GET' | 'POST' | 'PUT', path: string, query: Record<string, string | number> = {}, body?: unknown): Promise<T> {
     if (!this.apiKey) throw AppError.unavailable('The biometric service is not connected yet. Add the SalaryBox API key on the server.');
     const url = new URL(`${this.baseUrl.replace(/\/$/, '')}${path}`);
     for (const [k, v] of Object.entries(query)) url.searchParams.set(k, String(v));
@@ -68,6 +71,15 @@ export class SalaryBoxProvider implements BiometricProviderPort {
     }));
   }
 
+  async listStaff() {
+    const rows = await this.pages<{ salarybox_id: string; name: string; phone_number: string | null }>('/staff/');
+    return rows.map((r) => ({
+      providerStaffId: r.salarybox_id,
+      name: r.name,
+      phoneLast4: r.phone_number ? r.phone_number.slice(-4) : null,
+    }));
+  }
+
   async listDeviceStaff(serial: string) {
     const rows = await this.pages<{ salarybox_id: string; name: string; biometric_employee_id: string }>(
       '/attendance/biometric/staff',
@@ -102,7 +114,7 @@ export class SalaryBoxProvider implements BiometricProviderPort {
     // The API answers for at most 60 days at a time.
     for (let start = from; start <= to; start = addDays(start, 60)) {
       const end = addDays(start, 59) < to ? addDays(start, 59) : to;
-      const days = await this.pages<{ date: string; employees: Array<{ salarybox_id: string; punches: Array<{ type: string; time: string }> }> }>(
+      const days = await this.pages<{ date: string; employees: Array<{ salarybox_id: string; punches: Array<{ type: string; time: string; address?: string | null }> }> }>(
         '/attendance/time-entry',
         { start_date: start, end_date: end },
       );
@@ -110,10 +122,31 @@ export class SalaryBoxProvider implements BiometricProviderPort {
         for (const e of day.employees)
           for (const p of e.punches) {
             const kind = p.type === 'IN' ? 'IN' : p.type === 'OUT' ? 'OUT' : 'OTHER';
-            out.push({ providerStaffId: e.salarybox_id, at: new Date(p.time), kind });
+            // A machine punch carries "Biometric-<serial>" where an app punch carries a street address.
+            const deviceSerial = /^Biometric-(.+)$/.exec(p.address ?? '')?.[1] ?? null;
+            out.push({ providerStaffId: e.salarybox_id, at: new Date(p.time), kind, deviceSerial, time: p.time });
           }
     }
     return out;
+  }
+
+  async addPunch(p: { providerStaffId: string; date: string; type: 'IN' | 'OUT'; at: Date }) {
+    await this.call('POST', '/attendance/time-entry', {}, {
+      salarybox_id: p.providerStaffId,
+      date: p.date,
+      type: p.type,
+      timestamp: stamp(p.at),
+    });
+  }
+
+  async movePunch(p: { providerStaffId: string; date: string; type: 'IN' | 'OUT'; time: string; at: Date }) {
+    await this.call('PUT', '/attendance/time-entry', {}, {
+      salarybox_id: p.providerStaffId,
+      date: p.date,
+      type: p.type,
+      time: p.time,
+      new_timestamp: stamp(p.at),
+    });
   }
 
   async enrol(serial: string, providerStaffIds: string[]) {
@@ -140,6 +173,9 @@ export class NoBiometricProvider implements BiometricProviderPort {
   listDevices(): never {
     return this.off();
   }
+  listStaff(): never {
+    return this.off();
+  }
   listDeviceStaff(): never {
     return this.off();
   }
@@ -150,6 +186,12 @@ export class NoBiometricProvider implements BiometricProviderPort {
     return this.off();
   }
   enrol(): never {
+    return this.off();
+  }
+  addPunch(): never {
+    return this.off();
+  }
+  movePunch(): never {
     return this.off();
   }
 }

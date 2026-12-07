@@ -5,6 +5,8 @@ export interface SettingDefinition {
   label: string;
   /** Kept and readable, but not offered on the Settings page (its real home is elsewhere). */
   hidden?: true;
+  /** Only a Super admin may change or reset it. */
+  superAdminOnly?: true;
   description: string;
   type: 'boolean' | 'number' | 'text' | 'longText';
   /** What applies until an Admin changes it. */

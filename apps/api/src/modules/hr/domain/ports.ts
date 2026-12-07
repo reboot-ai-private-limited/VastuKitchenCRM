@@ -681,6 +681,16 @@ export interface ProviderPunch {
   providerStaffId: string;
   at: Date;
   kind: 'IN' | 'OUT' | 'OTHER';
+  /** The machine it was made on; null for the service's phone app (or when it does not say). */
+  deviceSerial?: string | null;
+  /** The time exactly as the service wrote it; it names the punch when moving it. */
+  time?: string;
+}
+
+export interface ProviderPerson {
+  providerStaffId: string;
+  name: string;
+  phoneLast4: string | null;
 }
 
 export type EnrolOutcome = 'added' | 'failed' | 'manual_add_needed' | 'not_attempted';
@@ -693,12 +703,18 @@ export interface BiometricProviderPort {
   readonly name: 'SALARYBOX' | 'NONE';
   configured(): boolean;
   listDevices(): Promise<ProviderDevice[]>;
+  /** Everyone the service knows, on a machine or not. */
+  listStaff(): Promise<ProviderPerson[]>;
   /** People currently on a machine, with the ID each has there. */
   listDeviceStaff(serial: string): Promise<Array<{ providerStaffId: string; name: string; biometricId: string }>>;
   /** Finds the person at the service by phone, or adds them; returns their service ID. */
   ensureStaff(person: { name: string; phone: string; employeeCode: string | null }): Promise<string>;
   /** Every punch from `from` to `to` (business dates, inclusive). */
   listPunches(from: string, to: string): Promise<ProviderPunch[]>;
+  /** Adds a missed punch. Punches cannot be removed at the service afterwards. */
+  addPunch(p: { providerStaffId: string; date: string; type: 'IN' | 'OUT'; at: Date }): Promise<void>;
+  /** Moves a punch, named by its day, type and current time. */
+  movePunch(p: { providerStaffId: string; date: string; type: 'IN' | 'OUT'; time: string; at: Date }): Promise<void>;
   /** Puts people on a machine; each comes back with what happened. */
   enrol(
     serial: string,
@@ -754,6 +770,21 @@ export interface PunchSyncLog {
 export interface PunchSyncLogRepositoryPort {
   latest(): Promise<PunchSyncLog | null>;
   save(l: PunchSyncLog): Promise<void>;
+}
+
+/** Whether HR's change to one day reached the biometric service. */
+export interface PunchPush {
+  userId: string;
+  date: string;
+  status: 'SENT' | 'FAILED' | 'NOT_SENT';
+  reason: string | null;
+  at: Date;
+}
+
+export interface PunchPushRepositoryPort {
+  /** One row per person and day. */
+  save(p: PunchPush): Promise<void>;
+  recent(limit: number): Promise<PunchPush[]>;
 }
 
 // ---- departments ----

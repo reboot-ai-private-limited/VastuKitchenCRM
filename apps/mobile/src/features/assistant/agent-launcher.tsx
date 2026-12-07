@@ -1,6 +1,6 @@
 import { hasReadError } from '@/components/ui/query-feedback';
-import { useRef, useState } from 'react';
-import { ActivityIndicator, Image, Pressable, StyleSheet, TextInput, View } from 'react-native';
+import { useEffect, useRef, useState, type ComponentRef } from 'react';
+import { ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import Markdown from 'react-native-markdown-display';
@@ -10,10 +10,17 @@ import { BottomSheet } from '@/components/ui/bottom-sheet';
 import { Text } from '@/components/ui/text';
 import { colors } from '@/constants/theme';
 import { ensureAccessToken, request } from '@/lib/api/client';
+import {
+  appendCompletedTurn,
+  applyAssistantSseEvent,
+  initialLiveTurnState,
+  shouldShowPendingMessage,
+  type LiveTurnState,
+} from '@/lib/assistant-stream';
 import { useSession } from '@/lib/auth/session';
-import { API_URL } from '@/lib/config';
 import { AgentOrbit } from './agent-orbit';
 import { MobileAgentFormMessagePill, MobileAgentFormPopup } from './agent-form-card';
+import { streamMobileAssistantMessage } from './stream-message';
 
 export function AgentLauncher() {
   const queryClient = useQueryClient();
@@ -24,7 +31,9 @@ export function AgentLauncher() {
   const [draft, setDraft] = useState('');
   const [sending, setSending] = useState(false);
   const sendingRef = useRef(false);
+  const scrollRef = useRef<ComponentRef<typeof ScrollView> | null>(null);
   const [pendingMessage, setPendingMessage] = useState<string | null>(null);
+  const [liveTurn, setLiveTurn] = useState<LiveTurnState | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [minimizedForms, setMinimizedForms] = useState<Record<string, boolean>>({});
   const [forcedOpenFormId, setForcedOpenFormId] = useState<string | null>(null);
@@ -37,7 +46,7 @@ export function AgentLauncher() {
   const detail = useQuery({
     queryKey: ['assistant', 'conversation', conversation],
     queryFn: () => request<AssistantConversationDetailDto>('GET', `/assistant/conversations/${conversation}`),
-    enabled: visible && !!conversation,
+    enabled: visible && !!conversation && !sending,
   });
   const approvalDecision = useMutation({
     mutationFn: ({ id, decision }: { id: string; decision: 'confirm' | 'reject' }) =>
@@ -49,8 +58,6 @@ export function AgentLauncher() {
       request('POST', `/assistant/messages/${encodeURIComponent(id)}/feedback`, { rating }),
     onSettled: () => queryClient.invalidateQueries({ queryKey: ['assistant', 'conversation', conversation] }),
   });
-
-  if (user?.role !== 'ADMIN' || !status.data?.enabled) return null;
 
   const messages = detail.data?.messages ?? [];
   const activePopup = (() => {
@@ -71,46 +78,85 @@ export function AgentLauncher() {
     return null;
   })();
 
+  const hasActivePopup = Boolean(activePopup);
+  const liveAnswer = liveTurn?.answer ?? '';
+  const liveStatus = liveTurn?.statusText ?? '';
+  const messageCount = messages.length;
+
+  useEffect(() => {
+    if (!visible || tab !== 'chat' || hasActivePopup) return;
+    const t = setTimeout(() => {
+      scrollRef.current?.scrollToEnd({ animated: true });
+    }, 40);
+    return () => clearTimeout(t);
+  }, [visible, tab, hasActivePopup, messageCount, pendingMessage, liveAnswer, liveStatus]);
+
+  if (user?.role !== 'ADMIN' || !status.data?.enabled) return null;
+
   const send = async (prompt?: string) => {
     const text = (prompt ?? draft).trim();
     if (!text || sendingRef.current || !status.data?.configured) return;
     sendingRef.current = true;
     setSending(true);
     setError(null);
+    setDraft('');
+    setPendingMessage(text);
+    setLiveTurn(initialLiveTurnState());
     let id = conversation;
+    let convSummary: AssistantConversationSummaryDto | null = detail.data?.conversation ?? null;
     try {
       if (!id) {
         const created = await request<AssistantConversationSummaryDto>('POST', '/assistant/conversations', { title: text.slice(0, 60) });
         id = created.id;
+        convSummary = created;
         setConversation(id);
       }
       const token = await ensureAccessToken();
       if (!token) throw new Error('Session expired. Please sign in again.');
-      setDraft('');
-      setPendingMessage(text);
-      const response = await fetch(`${API_URL}/assistant/conversations/${id}/messages`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'X-Client': 'mobile', Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ content: text }),
+      const doneEvent = await streamMobileAssistantMessage({
+        conversationId: id,
+        content: text,
+        token,
+        onEvent: (ev) => {
+          setLiveTurn((prev) => applyAssistantSseEvent(prev ?? initialLiveTurnState(), ev));
+        },
       });
-      const body = await response.text();
-      if (!response.ok || !/event:\s*done(?:\r?\n)/.test(body)) {
-        throw new Error('The response was interrupted. Check the conversation before retrying.');
-      }
+      const fallbackConv: AssistantConversationSummaryDto = convSummary ?? {
+        id,
+        title: text.slice(0, 60),
+        lastMessageAt: new Date().toISOString(),
+        createdAt: new Date().toISOString(),
+      };
+      queryClient.setQueryData<AssistantConversationDetailDto>(
+        ['assistant', 'conversation', id],
+        (prev) =>
+          appendCompletedTurn(prev, {
+            conversation: fallbackConv,
+            userContent: text,
+            doneEvent,
+          }),
+      );
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not reach Vaastu Agent.');
-    } finally {
       if (id) {
-        await queryClient.fetchQuery({
-          queryKey: ['assistant', 'conversation', id],
-          queryFn: () =>
-            request<AssistantConversationDetailDto>('GET', `/assistant/conversations/${id}`),
-        });
+        await queryClient
+          .fetchQuery({
+            queryKey: ['assistant', 'conversation', id],
+            staleTime: 0,
+            queryFn: () =>
+              request<AssistantConversationDetailDto>('GET', `/assistant/conversations/${id}`),
+          })
+          .catch(() => undefined);
       }
-      await queryClient.invalidateQueries({ queryKey: ['assistant', 'conversations'] });
+    } finally {
       setPendingMessage(null);
+      setLiveTurn(null);
       setSending(false);
       sendingRef.current = false;
+      void queryClient.invalidateQueries({ queryKey: ['assistant', 'conversations'] });
+      if (id) {
+        void queryClient.invalidateQueries({ queryKey: ['assistant', 'conversation', id] });
+      }
     }
   };
 
@@ -121,6 +167,7 @@ export function AgentLauncher() {
       </Pressable>
       <BottomSheet
         visible={visible}
+        scrollRef={scrollRef}
         onClose={() => setVisible(false)}
         onBack={() => {
           if (activePopup) {
@@ -156,14 +203,14 @@ export function AgentLauncher() {
           </View>
           {tab === 'history' ? (
             <View style={styles.history}>
-              <Pressable accessibilityRole="button" disabled={sending} onPress={() => { setConversation(null); setDraft(''); setError(null); setTab('chat'); }} style={styles.newChat}>
+              <Pressable accessibilityRole="button" disabled={sending} onPress={() => { setConversation(null); setDraft(''); setError(null); setMinimizedForms({}); setForcedOpenFormId(null); setTab('chat'); }} style={styles.newChat}>
                 <Feather name="plus" size={18} color={colors.primary} /><Text color={colors.primary}>New chat</Text>
               </Pressable>
               {history.isLoading && <ActivityIndicator color={colors.primary} />}
               {hasReadError(history) && <Pressable accessibilityRole="button" onPress={() => void history.refetch()}><Text color={colors.destructive}>Could not load chats. Tap to retry.</Text></Pressable>}
               {history.data?.items.length === 0 && <Text muted>No previous chats yet.</Text>}
               {history.data?.items.map((item) => (
-                <Pressable key={item.id} accessibilityRole="button" disabled={sending} onPress={() => { setConversation(item.id); setError(null); setTab('chat'); }} style={styles.historyItem}>
+                <Pressable key={item.id} accessibilityRole="button" disabled={sending} onPress={() => { setConversation(item.id); setError(null); setMinimizedForms({}); setForcedOpenFormId(null); setTab('chat'); }} style={styles.historyItem}>
                   <Feather name="message-circle" size={18} color={colors.primary} />
                   <Text numberOfLines={2} style={styles.historyTitle}>{item.title}</Text>
                   <Feather name="chevron-right" size={18} color={colors.mutedForeground} />
@@ -185,14 +232,14 @@ export function AgentLauncher() {
               }}
             />
           ) : <>
-          {!conversation && (
+          {!conversation && !pendingMessage && !sending && (
             <View style={styles.welcome}>
               <AgentOrbit prompts={status.data.quickPrompts} />
               <Text variant="section">How can I help you today?</Text>
               <Text muted>Choose a suggestion or ask your own question.</Text>
             </View>
           )}
-          {!conversation && <View style={styles.suggestions}>{status.data.quickPrompts.map((prompt) => (
+          {!conversation && !pendingMessage && !sending && <View style={styles.suggestions}>{status.data.quickPrompts.map((prompt) => (
             <LinearGradient key={prompt.id} colors={[colors.primarySoft, colors.primary, colors.primarySoft]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.suggestionOutline}>
               <Pressable accessibilityRole="button" disabled={sending || !status.data.configured} onPress={() => void send(prompt.prompt)} style={styles.suggestion}>
                 <Text>{prompt.label}</Text>
@@ -240,8 +287,47 @@ export function AgentLauncher() {
             ))}
           {approvalDecision.error && <Text color={colors.destructive}>{approvalDecision.error.message}</Text>}
           {feedback.error && <Text color={colors.destructive}>{feedback.error.message}</Text>}
-          {pendingMessage && <View style={[styles.message, styles.userMessage]}><Text>{pendingMessage}</Text></View>}
-          {sending && <View style={styles.thinking}><ActivityIndicator size="small" color={colors.primary} /><Text muted>Vaastu Agent is working...</Text></View>}
+          {shouldShowPendingMessage(messages, pendingMessage) && (
+            <View style={[styles.message, styles.userMessage]}>
+              <Text>{pendingMessage}</Text>
+            </View>
+          )}
+          {sending && liveTurn ? (
+            <View style={styles.message}>
+              <View style={styles.agentLabel}>
+                <Image source={require('../../../assets/vaastu-agent-round.png')} style={styles.messageIcon} />
+                <Text variant="caption" color={colors.primary}>Vaastu Agent</Text>
+              </View>
+              {liveTurn.actions
+                .filter((a) => a.status === 'SUCCEEDED')
+                .map((action) => (
+                  <View key={action.callId} style={styles.result}>
+                    <Feather name="check-circle" size={15} color={colors.primary} />
+                    <Text style={styles.resultText}>{action.summary}</Text>
+                  </View>
+                ))}
+              {liveTurn.actions
+                .filter((a) => a.status !== 'SUCCEEDED')
+                .map((action) => (
+                  <View key={action.callId} style={styles.result}>
+                    <Feather name="alert-circle" size={15} color={colors.destructive} />
+                    <Text color={colors.destructive} style={styles.resultText}>{action.summary}</Text>
+                  </View>
+                ))}
+              {liveTurn.answer ? <Markdown style={markdownStyles}>{liveTurn.answer}</Markdown> : null}
+              {!liveTurn.done ? (
+                <View style={styles.thinking}>
+                  <ActivityIndicator size="small" color={colors.primary} />
+                  <Text muted>{liveTurn.statusText || 'Vaastu Agent is working...'}</Text>
+                </View>
+              ) : null}
+            </View>
+          ) : sending ? (
+            <View style={styles.thinking}>
+              <ActivityIndicator size="small" color={colors.primary} />
+              <Text muted>Vaastu Agent is working...</Text>
+            </View>
+          ) : null}
           {error && <Text color={colors.destructive}>{error}</Text>}
           </>}
         </View>

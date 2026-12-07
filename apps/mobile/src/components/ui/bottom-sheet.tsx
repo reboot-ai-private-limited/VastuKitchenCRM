@@ -1,5 +1,5 @@
 import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
-import type { ReactNode } from 'react';
+import type { ComponentRef, ReactNode, RefObject } from 'react';
 import {
   Modal,
   Pressable,
@@ -23,6 +23,7 @@ type Props = {
   subtitle?: string;
   children: ReactNode;
   footer?: ReactNode;
+  scrollRef?: RefObject<ComponentRef<typeof ScrollView> | null>;
 };
 
 export function BottomSheet(props: Props) {
@@ -43,7 +44,7 @@ export function BottomSheet(props: Props) {
   );
 }
 
-function SheetBody({ onClose, title, titleIcon, subtitle, children, footer }: Props) {
+function SheetBody({ onClose, title, titleIcon, subtitle, children, footer, scrollRef }: Props) {
   const insets = useSafeAreaInsets();
   return (
     <>
@@ -83,6 +84,7 @@ function SheetBody({ onClose, title, titleIcon, subtitle, children, footer }: Pr
             </View>
           ) : null}
           <ScrollView
+            ref={scrollRef}
             style={styles.scroll}
             contentContainerStyle={styles.scrollContent}
             keyboardShouldPersistTaps="handled"

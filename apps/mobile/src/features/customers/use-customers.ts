@@ -75,8 +75,11 @@ export function useStartNewProject(customerId: string) {
 }
 
 export function useInviteCustomer(customerId: string) {
+  const client = useQueryClient();
   return useMutation({
-    mutationFn: () => createCustomerInvite(customerId),
+    mutationFn: (phone: string) => createCustomerInvite(customerId, phone),
+    // A family member's number is saved as a login number: show it in the list.
+    onSuccess: () => client.invalidateQueries({ queryKey: ['customers', 'phones', customerId] }),
   });
 }
 

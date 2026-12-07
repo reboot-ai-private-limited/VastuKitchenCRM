@@ -78,8 +78,10 @@ export const setUserTarget = (month: string, userId: string, body: SetTargetBody
     body,
   );
 
-export const createCustomerInvite = (customerId: string) =>
-  request<CustomerInviteDto>('POST', `/identity/customers/${encodeURIComponent(customerId)}/invite`, {});
+export const createCustomerInvite = (customerId: string, phone?: string) =>
+  request<CustomerInviteDto>('POST', `/identity/customers/${encodeURIComponent(customerId)}/invite`, {
+    ...(phone ? { phone } : {}),
+  });
 
 export const getCustomerPhones = (customerId: string, signal?: AbortSignal) =>
   request<CustomerPhonesDto>(

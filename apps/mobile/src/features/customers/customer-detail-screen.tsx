@@ -14,6 +14,7 @@ import { BottomSheet } from '@/components/ui/bottom-sheet';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { PhoneField } from '@/components/ui/phone-field';
+import { Input } from '@/components/ui/input';
 import { PressableScale } from '@/components/ui/pressable-scale';
 import { PullRefresh } from '@/components/ui/pull-refresh';
 import { Reveal } from '@/components/ui/reveal';
@@ -68,6 +69,9 @@ function CustomerDetail() {
   const [newPhone, setNewPhone] = useState('');
   const [phoneError, setPhoneError] = useState<string | null>(null);
   const [inviteUrl, setInviteUrl] = useState<string | null>(null);
+  // Null until typed in: the box starts with the customer's own number.
+  const [invitePhone, setInvitePhone] = useState<string | null>(null);
+  const [inviteError, setInviteError] = useState<string | null>(null);
 
   const canInvite = user?.role === 'ADMIN' || user?.role === 'SALES';
   const canManagePhones = canInvite;
@@ -111,7 +115,14 @@ function CustomerDetail() {
     ]);
 
   const handleInvite = () => {
-    invite.mutate(undefined, {
+    const parsed = addCustomerPhoneBodySchema.safeParse({ phone: invitePhone ?? c?.phone ?? '' });
+    if (!parsed.success) {
+      setInviteError(parsed.error.issues[0]?.message ?? 'Enter a valid mobile number');
+      return;
+    }
+    setInviteError(null);
+    setInviteUrl(null);
+    invite.mutate(parsed.data.phone, {
       onSuccess: (res) => {
         setInviteUrl(res.url);
         void Share.share({
@@ -275,8 +286,15 @@ function CustomerDetail() {
             <Card style={{ gap: space[2] }}>
               <Text variant="label">Customer app access</Text>
               <Text variant="caption" muted>
-                Generate a one-time invite link or let the customer sign in with OTP on {formatPhone(c.phone)}.
+                Each number gets its own one-time link. Change the number to invite a family member, or
+                the customer can sign in with OTP on {formatPhone(c.phone)}.
               </Text>
+              <Input
+                label="Phone number"
+                value={invitePhone ?? c.phone}
+                onChangeText={setInvitePhone}
+                keyboardType="phone-pad"
+              />
               <Button
                 title="Share invite link"
                 variant="outline"
@@ -289,9 +307,9 @@ function CustomerDetail() {
                   {inviteUrl}
                 </Text>
               ) : null}
-              {invite.isError ? (
-                <Text variant="caption" color={colors.destructive}>
-                  {invite.error.message}
+              {inviteError || invite.isError ? (
+                <Text variant="caption" color={colors.destructive} accessibilityRole="alert">
+                  {inviteError ?? invite.error?.message}
                 </Text>
               ) : null}
             </Card>

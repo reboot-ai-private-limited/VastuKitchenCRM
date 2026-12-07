@@ -6,32 +6,45 @@
 - **Web:** the dev site (or `pnpm --filter @vastu/web exec next dev --webpack`). Use a separate browser profile, or a private window, per signed-in person.
 - **Phone:** an Android phone with the dev build installed. Location and notifications allowed. One phone can switch accounts; two phones make the cross-role alert checks faster.
 
-## Accounts: one per role
+## Accounts: one per role (from the demo seed)
 
-Admin → **Employees → Add** creates them. Use these names so results are readable. Phone numbers: any unused ones; write them in the team's password manager with the passwords, **not** in this repo.
+These come from the demo seeds (`seed-demo.ts`, `seed-demo-ops.ts`, `seed-test-accounts.ts`) and already exist in the dev database; every login below was checked on 2026-12-07. The test files call people by their **test name** ("E2E Sales"); the table says which account that is.
 
-| Account name | Role | Team lead? | Attendance |
-|---|---|---|---|
-| E2E Admin | Admin | — | none |
-| E2E Sales | Sales | no | GPS |
-| E2E Sales Lead | Sales | **yes** | GPS |
-| E2E Office | Back office / Purchase | no | GPS |
-| E2E Measure | Measurement | no | GPS |
-| E2E Measure Lead | Measurement | **yes** | GPS |
-| E2E Designer | Designer | no | GPS |
-| E2E Design Lead | Designer | **yes** | GPS |
-| E2E Estimator | Estimation | no | GPS |
-| E2E Estimation Head | Estimation | **yes** | GPS |
-| E2E Field | Field executive | no | GPS |
-| E2E Production | Production | yes | Biometric |
-| E2E Factory | Factory GM | yes | Biometric |
-| E2E Dispatch | Dispatch | yes | GPS |
-| E2E Installer | Installation | yes | GPS |
-| E2E Accounts | Accounts | yes | GPS |
-| E2E HR | HR | — | GPS |
-| E2E Customer | Customer | — | created by winning a lead (journey J1) |
+**Passwords:** the Admin uses `demo-admin-123`; every other staff account uses `demo-pass-123`. They are demo passwords for the **dev database only**: never create these accounts or passwords on production (the seed scripts refuse to run there).
 
-A second Sales person (**E2E Sales 2**) is useful for "cannot see someone else's lead" checks.
+| Test name | Account | Phone (login id) | Role | Team lead |
+|---|---|---|---|---|
+| E2E Admin | Owner | 9000000001 | Admin | — |
+| E2E Sales | Anil Gurung | 9000000012 | Sales | no |
+| E2E Sales 2 | Ravi Sharma | 9000000011 | Sales | no |
+| E2E Sales Lead | Rohit Sen | 9000000038 | Sales | **yes** |
+| E2E Office | Rita Ghosh | 9000000018 | Office | no |
+| E2E Office 2 (purchase) | Suman Saha | 9000000032 | Office | no |
+| E2E Measure | Pintu Das | 9000000043 | Measurement | no |
+| E2E Measure Lead | Manoj Barman | 9000000042 | Measurement | **yes** |
+| E2E Designer | Sneha Roy | 9000000014 | Designer | no |
+| E2E Designer 2 | Kiran Thapa | 9000000015 | Designer | no |
+| E2E Design Lead | Dev Mukherjee | 9000000013 | Designer | **yes** |
+| E2E Estimator | Ritu Das | 9000000039 | Estimation | no |
+| E2E Estimation Head | Ankita Paul | 9000000037 | Estimation | **yes** |
+| E2E Field | Tarun Das | 9000000016 | Field executive | no |
+| E2E Field 2 | Bikash Rai | 9000000017 | Field executive | no |
+| E2E Production | Priya Basak | 9000000031 | Production | no |
+| E2E Factory | Gopal Mondal | 9000000033 | Factory | **yes** |
+| E2E Factory 2 | Raju Sarkar | 9000000040 | Factory | no |
+| E2E Dispatch | Rakesh Thapa | 9000000035 | Dispatch | no |
+| E2E Installer | Bijoy Barman | 9000000036 | Installation | no |
+| E2E Installer 2 | Sanjay Roy | 9000000041 | Installation | no |
+| E2E Accounts | Mitali Dutta | 9000000034 | Accounts | no |
+| E2E HR | Hema Pal | 9000000020 | HR | — |
+
+Bimal Sarkar (9000000019, Office) has no login on purpose: biometric-only floor staff, useful for HR attendance tests.
+
+**Customers** have no password. Demo customers (Mr Bose 9000000201, Mrs Ghosh 9000000202, Mr Paul 9000000203, Mrs Dey 9000000204, Mr Saha 9000000205, Mrs Roy 9000000206, Mrs Kundu 9000000207) each own a demo project. To sign in as one, the Admin creates an **invite link** for that customer (their project → **Invite customer**, or `POST /api/identity/customers/{id}/invite`) and the customer sets a password from it. **E2E Customer** is the customer made when the journey J1 lead is won; invite them the same way.
+
+**Do not use** the other Admin and HR accounts in the database: they belong to real people.
+
+If an account is missing (a fresh database), start the API and run, in order: `pnpm --filter @vastu/api seed:demo`, `seed:test-accounts`. (`seed:ops` also makes the operations people but stops at "Start production", which is retired; create them by hand from the table if needed.)
 
 ## Settings before starting (Admin, web)
 

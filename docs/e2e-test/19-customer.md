@@ -6,7 +6,7 @@ Created when their lead is won (journey J1). Signs in with the lead's phone numb
 
 | ID | On | Do | Expect | Alert | Result |
 |---|---|---|---|---|---|
-| CUS-01 | W+P | First sign-in with the lead's phone number (as the app offers: invite / password / code) | Lands on their project | — | |
+| CUS-01 | W+P | Admin: project → **Invite customer**; open the link, set a password; then sign in with the lead's phone | Lands on their project | — | |
 | CUS-02 | W+P | Project feed | Only Client-tab posts; no Team tab, no to-dos | — | |
 | CUS-03 | W+P | Comment on a render "change the colour" | Posted | Admins + members: "New comment" | |
 | CUS-04 | W+P | **Approve** the design post (team post with photos) | Approved once, with name and time; "Design approved" to-do ticks itself | Admins + members: "Design approved" | |

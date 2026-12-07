@@ -1,4 +1,24 @@
 import mongoose, { Schema, type Model, type Types } from 'mongoose';
+import type { StoredFile, SystemTodo } from '../domain/todo.entity.js';
+
+export interface TodoMasterDoc {
+  _id: string;
+  autoCreate: boolean;
+  items: unknown[];
+}
+
+const masterSchema = new Schema<TodoMasterDoc>(
+  {
+    _id: { type: String },
+    autoCreate: { type: Boolean, required: true },
+    items: { type: [Schema.Types.Mixed], default: [] },
+  },
+  { timestamps: true, collection: 'todo_master' },
+);
+
+export const TodoMasterModel: Model<TodoMasterDoc> =
+  (mongoose.models['TodoMaster'] as Model<TodoMasterDoc>) ??
+  mongoose.model<TodoMasterDoc>('TodoMaster', masterSchema);
 
 export interface TodoListDoc {
   projectId: Types.ObjectId;
@@ -44,6 +64,8 @@ export interface TodoDoc {
   completedAt: Date | null;
   createdById: Types.ObjectId;
   commentCount: number;
+  files: StoredFile[];
+  system: SystemTodo | null;
   position: number;
   deletedAt: Date | null;
   createdAt: Date;
@@ -55,6 +77,35 @@ const imageSchema = new Schema(
     width: { type: Number, default: null },
     height: { type: Number, default: null },
     bytes: { type: Number, default: null },
+  },
+  { _id: false },
+);
+
+const fileSchema = new Schema(
+  {
+    publicId: { type: String, required: true },
+    fileName: { type: String, required: true },
+    resourceType: { type: String, required: true },
+  },
+  { _id: false },
+);
+
+const systemSchema = new Schema(
+  {
+    key: { type: String, required: true },
+    team: { type: String, required: true },
+    waitsFor: { type: [String], default: [] },
+    dueFrom: { type: String, required: true },
+    dueDays: { type: Number, default: null },
+    assign: { type: String, required: true },
+    personId: { type: String, default: null },
+    needsFile: { type: Boolean, default: false },
+    highImpact: { type: Boolean, default: false },
+    money: { type: Boolean, default: false },
+    openedAt: { type: Date, default: null },
+    overrideReason: { type: String, default: null },
+    skippedReason: { type: String, default: null },
+    checkAgain: { type: Boolean, default: false },
   },
   { _id: false },
 );
@@ -73,6 +124,8 @@ const todoSchema = new Schema<TodoDoc>(
     completedAt: { type: Date, default: null },
     createdById: { type: Schema.Types.ObjectId, required: true },
     commentCount: { type: Number, default: 0, min: 0 },
+    files: { type: [fileSchema], default: [] },
+    system: { type: systemSchema, default: null },
     position: { type: Number, required: true },
     deletedAt: { type: Date, default: null },
   },
@@ -81,6 +134,11 @@ const todoSchema = new Schema<TodoDoc>(
 todoSchema.index({ projectId: 1, listId: 1, position: 1 });
 // "My assignments".
 todoSchema.index({ assigneeIds: 1, completedAt: 1 });
+// A project gets each master to-do once, even if two requests add them together.
+todoSchema.index(
+  { projectId: 1, 'system.key': 1 },
+  { unique: true, partialFilterExpression: { 'system.key': { $type: 'string' } } },
+);
 // The overdue reminder.
 todoSchema.index({ dueOn: 1, completedAt: 1 });
 

@@ -1,4 +1,5 @@
 import type { MyTodosQueryDto, TodoBucket } from '@vastu/contracts';
+import { isLocked } from '../../domain/plan.rules.js';
 import type {
   ActorRef,
   BusinessToday,
@@ -35,6 +36,7 @@ export class MyTodosUseCase {
     private readonly views: TodoViewBuilder,
     private readonly today: BusinessToday,
     private readonly now: () => Date = () => new Date(),
+    private readonly canSee: (actor: ActorRef, todo: Todo) => boolean = () => true,
   ) {}
 
   async execute(actor: ActorRef, query: MyTodosQueryDto): Promise<MyTodoView[]> {
@@ -49,7 +51,9 @@ export class MyTodosUseCase {
         (p) => [p.id, p],
       ),
     );
-    const visible = mine.filter((t) => accessible.has(t.projectId));
+    const visible = mine.filter(
+      (t) => accessible.has(t.projectId) && !isLocked(t) && this.canSee(actor, t),
+    );
     const listNames = new Map(
       (await this.lists.findByIds([...new Set(visible.map((t) => t.listId))])).map((l) => [
         l.id,

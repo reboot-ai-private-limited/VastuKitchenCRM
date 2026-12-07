@@ -156,7 +156,7 @@ export function buildContainers(): AppContainers {
       const hits = await Promise.all([
         ProjectPostModel.exists(inImages),
         ProjectCommentModel.exists(inImages),
-        TodoModel.exists(inImages),
+        TodoModel.exists({ $or: [inImages, { 'files.publicId': publicId }] }),
         TodoCommentModel.exists(inImages),
         ComplaintModel.exists({
           $or: [

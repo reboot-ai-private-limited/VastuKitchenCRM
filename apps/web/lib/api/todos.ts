@@ -8,10 +8,13 @@ import type {
   TodoCommentDto,
   TodoDto,
   TodoListDto,
+  TodoMasterDto,
+  UploadTicketDto,
   UpdateTodoBodyDto,
   UpdateTodoListBodyDto,
 } from '@vastu/contracts';
 import { withCompletion, withListCounts, type TodoStatusFilter } from '@/lib/todos';
+import { uploadFileToTicket } from '@/lib/upload-file';
 import { api } from './client';
 
 /* Query keys: ['todos','lists',projectId] · ['todos','project',projectId,assignee] · ['todos','detail',id]
@@ -166,5 +169,51 @@ export function useDeleteTodoComment(todoId: string) {
     mutationFn: (commentId: string) =>
       api(`/todos/${todoId}/comments/${commentId}`, { method: 'DELETE' }),
     onSuccess: afterChange(qc),
+  });
+}
+
+/* ── locked to-dos from the master list ─────────────────────────────────── */
+
+export function useAddMasterTodos(projectId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => api(`/projects/${projectId}/todos/from-master`, { method: 'POST' }),
+    onSuccess: afterChange(qc),
+  });
+}
+
+export function useOverrideTodo(todoId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ action, reason }: { action: 'start' | 'skip'; reason: string }) =>
+      api<TodoDto>(`/todos/${todoId}/${action}`, { method: 'POST', body: { reason } }),
+    onSuccess: afterChange(qc),
+  });
+}
+
+export async function uploadTodoFile(projectId: string, file: File) {
+  const ticket = await api<UploadTicketDto>(`/projects/${projectId}/todo-files/sign`, {
+    method: 'POST',
+  });
+  const up = await uploadFileToTicket(ticket, file, () => {});
+  return {
+    publicId: up.publicId,
+    fileName: file.name,
+    resourceType: up.resourceType === 'image' ? ('image' as const) : ('raw' as const),
+  };
+}
+
+export const useTodoMaster = () =>
+  useQuery({
+    queryKey: ['todo-master'],
+    queryFn: ({ signal }) => api<TodoMasterDto>('/todo-master', { signal }),
+  });
+
+export function useSaveTodoMaster() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: TodoMasterDto) =>
+      api<TodoMasterDto>('/todo-master', { method: 'PUT', body }),
+    onSuccess: (saved) => qc.setQueryData(['todo-master'], saved),
   });
 }

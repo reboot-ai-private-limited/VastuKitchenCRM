@@ -1,0 +1,105 @@
+import type { TodoMasterDto } from '@vastu/contracts';
+import { AppError } from '@/shared/errors/AppError.js';
+import { isLocked } from '../../domain/plan.rules.js';
+import type {
+  ActorRef,
+  ProjectsGatewayPort,
+  TodoMasterRepositoryPort,
+  TodoRepositoryPort,
+} from '../../domain/ports.js';
+import type { TodoAccessService } from '../services/todoAccess.js';
+import type { TodoPlan } from '../services/todoPlan.js';
+import type { TodoView, TodoViewBuilder } from '../services/todoViews.js';
+
+function assertAdmin(actor: ActorRef): void {
+  if (actor.role !== 'ADMIN') throw AppError.forbidden('Only an Admin can do that.');
+}
+
+export class TodoMasterUseCase {
+  constructor(private readonly master: TodoMasterRepositoryPort) {}
+
+  get(actor: ActorRef): Promise<TodoMasterDto> {
+    assertAdmin(actor);
+    return this.master.get();
+  }
+
+  async save(actor: ActorRef, input: TodoMasterDto): Promise<TodoMasterDto> {
+    assertAdmin(actor);
+    await this.master.save(input);
+    return input;
+  }
+}
+
+/** Gives an existing project the master to-dos it does not have. */
+export class AddMasterTodosUseCase {
+  constructor(
+    private readonly access: TodoAccessService,
+    private readonly plan: TodoPlan,
+  ) {}
+
+  async execute(actor: ActorRef, projectId: string): Promise<void> {
+    assertAdmin(actor);
+    const project = await this.access.forProject(projectId, actor);
+    if (project.stage === 'CLOSED') throw AppError.conflict('This project is closed.');
+    await this.plan.addTo(projectId, actor.id);
+  }
+}
+
+/** "Start anyway" and "Not needed": the Admin's way past a lock, always with a reason. */
+export class OverrideTodoUseCase {
+  constructor(
+    private readonly access: TodoAccessService,
+    private readonly todos: TodoRepositoryPort,
+    private readonly projects: ProjectsGatewayPort,
+    private readonly plan: TodoPlan,
+    private readonly views: TodoViewBuilder,
+    private readonly now: () => Date = () => new Date(),
+  ) {}
+
+  async start(actor: ActorRef, todoId: string, reason: string): Promise<TodoView> {
+    const todo = await this.load(actor, todoId);
+    if (!isLocked(todo)) throw AppError.conflict('This to-do is not waiting for anything.');
+    const project = await this.projects.basics(todo.projectId);
+    if (!project) throw AppError.notFound('Project not found.');
+    await this.plan.open(todo, project, reason);
+    await this.record(actor, todoId, 'TODO_OVERRIDDEN', reason);
+    return this.view(actor, todoId);
+  }
+
+  async skip(actor: ActorRef, todoId: string, reason: string): Promise<TodoView> {
+    const todo = await this.load(actor, todoId);
+    if (todo.completedAt) throw AppError.conflict('This to-do is already done.');
+    await this.todos.update(todoId, { system: { ...todo.system!, skippedReason: reason } });
+    await this.todos.complete(todoId, actor.id, this.now());
+    await this.record(actor, todoId, 'TODO_SKIPPED', reason);
+    await this.plan.sync(todo.projectId);
+    return this.view(actor, todoId);
+  }
+
+  private async load(actor: ActorRef, todoId: string) {
+    assertAdmin(actor);
+    const { todo } = await this.access.loadTodo(todoId, actor);
+    if (!todo.system) throw AppError.conflict('Only to-dos from the master list can be locked.');
+    return todo;
+  }
+
+  private async record(
+    actor: ActorRef,
+    todoId: string,
+    type: 'TODO_OVERRIDDEN' | 'TODO_SKIPPED',
+    reason: string,
+  ): Promise<void> {
+    const todo = (await this.todos.findById(todoId))!;
+    if (todo.system?.money) return;
+    await this.projects.recordActivity(todo.projectId, {
+      type,
+      actorId: actor.id,
+      data: { ...this.plan.line(todo), reason },
+    });
+  }
+
+  private async view(actor: ActorRef, todoId: string): Promise<TodoView> {
+    const { todo, isAdmin } = await this.access.loadTodo(todoId, actor);
+    return (await this.views.build([todo], { id: actor.id, isAdmin }))[0]!;
+  }
+}

@@ -8,6 +8,17 @@ Basecamp-style to-dos inside each project, for the **team** (never the customer)
 - **Who can use them:** the Admin and the project's members. The customer, and anyone not on the project, are told "not found".
 - **Assignees and the notify list** must be active members of the project (or an Admin), so nobody gets an alert about something they cannot open.
 
+## Locked to-dos (the master list)
+Settings → **Projects** → Master to-do list holds the to-dos every project is given. Each project gets its own copy, so editing the master never changes a project that already has them. "Add these to every new project" is **off by default**; an Admin can also add them to one project from its To-dos tab.
+
+- Per to-do: team, **waits for** (any number of others), due **N days after it opens** or **after the project starts**, assign to **nobody / department team / one person**, and the switches **needs a file**, **high impact**, **money**.
+- They cannot be renamed, moved or deleted. A waiting one cannot be completed. An Admin may **Start anyway** or mark it **Not needed**, with a reason.
+- Moving a due date needs a reason. Later dates never move by themselves; they show **Date at risk** and their people are told.
+- Reopening one locks later untouched to-dos again; ones with work on them are marked **Check again**.
+- **Money** to-dos are visible only to roles that may see payments, and write nothing in the project chat.
+
+Not yet connected to the Production tab: completing these does not record payments, release Dispatch/Installation, move the project's step or close it. Existing projects are not migrated.
+
 ## Notifications
 Only the people involved are told, never the person who did it — and, unlike the project feed, **not every Admin** (to keep the owner's phone quiet).
 

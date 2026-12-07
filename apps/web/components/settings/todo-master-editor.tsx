@@ -1,0 +1,292 @@
+'use client';
+
+import {
+  STAFF_ROLES,
+  todoMasterSchema,
+  type MasterTodoDto,
+  type TodoMasterDto,
+} from '@vastu/contracts';
+import { Plus, Trash2 } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { toast } from 'sonner';
+import { ErrorState } from '@/components/common/error-state';
+import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
+import { Input } from '@/components/ui/input';
+import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet';
+import { Skeleton } from '@/components/ui/skeleton';
+import { Switch } from '@/components/ui/switch';
+import { ApiError } from '@/lib/api/client';
+import { useStaffUsers } from '@/lib/api/projects';
+import { useSaveTodoMaster, useTodoMaster } from '@/lib/api/todos';
+import { ROLE_LABEL } from '@/lib/hr';
+import { addAtEnd, addParallel, insertBetween, removeTodo } from '@/lib/todo-flow';
+import { cn } from '@/lib/utils';
+import { TodoFlow } from './todo-flow';
+
+const SELECT = 'border-input bg-card h-9 w-full min-w-0 rounded-md border px-2 text-sm';
+const FLAGS = [
+  ['highImpact', 'High impact'],
+  ['needsFile', 'Needs a file to be done'],
+  ['money', 'Money: hidden from those who can’t see payments'],
+] as const;
+
+/** The locked to-dos every project is given: what, who, when, and what each one waits for. */
+export function TodoMasterEditor() {
+  const q = useTodoMaster();
+  if (q.isError) return <ErrorState error={q.error} onRetry={() => q.refetch()} />;
+  if (!q.data) return <Skeleton className="h-40 w-full rounded-xl" />;
+  return <Editor saved={q.data} />;
+}
+
+function Editor({ saved }: { saved: TodoMasterDto }) {
+  const [draft, setDraft] = useState(saved);
+  const save = useSaveTodoMaster();
+  const staff = useStaffUsers(true).data?.items ?? [];
+  const dirty = JSON.stringify(draft) !== JSON.stringify(saved);
+  const [openKey, setOpenKey] = useState<string | null>(null);
+  // Unsaved edits must not vanish with a reload.
+  useEffect(() => {
+    if (!dirty) return;
+    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [dirty]);
+
+  const change = (key: string, patch: Partial<MasterTodoDto>) =>
+    setDraft((d) => ({
+      ...d,
+      items: d.items.map((i) => (i.key === key ? { ...i, ...patch } : i)),
+    }));
+  /** Adds a card through one of the flow rules and opens it for naming. */
+  const addWith = (rule: (items: MasterTodoDto[], key: string) => MasterTodoDto[]) => {
+    const key = `CUSTOM_${Date.now()}`;
+    setDraft((d) => ({ ...d, items: rule(d.items, key) }));
+    setOpenKey(key);
+  };
+  const remove = (key: string) => {
+    setOpenKey(null);
+    setDraft((d) => ({ ...d, items: removeTodo(d.items, key) }));
+  };
+  const checked = todoMasterSchema.safeParse(draft);
+  const problem = checked.success ? null : checked.error.issues[0]?.message;
+  const i = draft.items.find((x) => x.key === openKey);
+
+  return (
+    <section aria-labelledby="todo-master-title" className="bg-card shadow-card rounded-xl border">
+      <div className="bg-muted/70 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-t-xl border-b px-4 py-2.5">
+        <h2 id="todo-master-title" className="text-sm font-semibold">
+          Master to-do list
+        </h2>
+        <span className="text-muted-foreground text-xs">{draft.items.length} to-dos</span>
+        <label className="ml-auto flex items-center gap-2 text-sm">
+          Add to every new project
+          <Switch
+            checked={draft.autoCreate}
+            onCheckedChange={(c) => setDraft((d) => ({ ...d, autoCreate: c }))}
+          />
+        </label>
+      </div>
+      <p className="text-muted-foreground border-b px-4 py-2 text-xs">
+        Locked to-dos each project is given. Changes here do not touch projects that already have
+        them. Click a card to edit it; use + on a string to insert a step.
+      </p>
+
+      <div className="overflow-x-auto p-4">
+        <TodoFlow
+          items={draft.items}
+          selected={openKey}
+          onSelect={setOpenKey}
+          onInsert={(edge) => addWith((items, key) => insertBetween(items, edge, key))}
+          onParallel={(sibling) => addWith((items, key) => addParallel(items, sibling, key))}
+        />
+      </div>
+
+      <Sheet open={!!i} onOpenChange={(o) => !o && setOpenKey(null)}>
+        <SheetContent side="right" className="w-full overflow-y-auto sm:max-w-md">
+          <SheetHeader>
+            <SheetTitle>{i?.title || 'To-do'}</SheetTitle>
+          </SheetHeader>
+          {i && (
+            <div className="grid gap-4 px-4 pb-6 text-sm">
+              <Field label="Name">
+                <Input
+                  value={i.title}
+                  maxLength={200}
+                  onChange={(e) => change(i.key, { title: e.target.value })}
+                />
+              </Field>
+              <Field label="Team">
+                <select
+                  className={SELECT}
+                  value={i.team}
+                  onChange={(e) => change(i.key, { team: e.target.value as MasterTodoDto['team'] })}
+                >
+                  {STAFF_ROLES.map((r) => (
+                    <option key={r} value={r}>
+                      {ROLE_LABEL[r]}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+              <Field label="Assign to">
+                <select
+                  className={SELECT}
+                  value={i.assign === 'PERSON' ? `P:${i.personId ?? ''}` : i.assign}
+                  onChange={(e) => {
+                    const v = e.target.value;
+                    change(
+                      i.key,
+                      v.startsWith('P:')
+                        ? { assign: 'PERSON', personId: v.slice(2) }
+                        : { assign: v as 'NONE' | 'TEAM', personId: null },
+                    );
+                  }}
+                >
+                  <option value="TEAM">The project’s department team</option>
+                  <option value="NONE">Nobody (Admin hands it out)</option>
+                  <optgroup label="One person">
+                    {staff.map((u) => (
+                      <option key={u.id} value={`P:${u.id}`}>
+                        {u.name}
+                      </option>
+                    ))}
+                  </optgroup>
+                </select>
+              </Field>
+              <Field label="Due (days, blank for none)">
+                <span className="flex gap-2">
+                  <Input
+                    type="number"
+                    min={0}
+                    max={365}
+                    aria-label="Days"
+                    className="w-20 shrink-0"
+                    value={i.dueDays ?? ''}
+                    onChange={(e) =>
+                      change(i.key, {
+                        dueDays: e.target.value === '' ? null : Number(e.target.value),
+                      })
+                    }
+                  />
+                  <select
+                    aria-label="Days counted from"
+                    className={SELECT}
+                    value={i.dueFrom}
+                    onChange={(e) =>
+                      change(i.key, { dueFrom: e.target.value as MasterTodoDto['dueFrom'] })
+                    }
+                  >
+                    <option value="OPEN">after it opens</option>
+                    <option value="START">after the project starts</option>
+                  </select>
+                </span>
+              </Field>
+
+              <fieldset>
+                <legend className="mb-1.5 text-xs font-semibold">Waits for</legend>
+                <div className="flex flex-wrap gap-1.5">
+                  {draft.items
+                    .filter((x) => x.key !== i.key)
+                    .map((x) => {
+                      const on = i.waitsFor.includes(x.key);
+                      return (
+                        <button
+                          key={x.key}
+                          type="button"
+                          aria-pressed={on}
+                          onClick={() =>
+                            change(i.key, {
+                              waitsFor: on
+                                ? i.waitsFor.filter((k) => k !== x.key)
+                                : [...i.waitsFor, x.key],
+                            })
+                          }
+                          className={cn(
+                            'rounded-full border px-2.5 py-1 text-xs',
+                            on
+                              ? 'border-primary bg-primary-soft text-primary font-medium'
+                              : 'bg-card text-muted-foreground hover:text-foreground',
+                          )}
+                        >
+                          {x.title}
+                        </button>
+                      );
+                    })}
+                </div>
+              </fieldset>
+
+              <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+                {FLAGS.map(([flag, label]) => (
+                  <label key={flag} className="flex items-center gap-2">
+                    <Checkbox
+                      checked={i[flag]}
+                      onCheckedChange={(c) => change(i.key, { [flag]: c === true })}
+                    />
+                    {label}
+                  </label>
+                ))}
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="text-muted-foreground hover:text-danger ml-auto"
+                  onClick={() => remove(i.key)}
+                >
+                  <Trash2 /> Remove
+                </Button>
+              </div>
+            </div>
+          )}
+          {i && (
+            <div className="px-4 pb-6">
+              <p className="text-muted-foreground mb-2 text-xs">
+                {problem ?? 'Close this panel, then press “Save to-do list”.'}
+              </p>
+              <Button size="sm" onClick={() => setOpenKey(null)}>
+                Done
+              </Button>
+            </div>
+          )}
+        </SheetContent>
+      </Sheet>
+
+      <div className="bg-card sticky bottom-0 flex flex-wrap items-center gap-2 rounded-b-xl border-t px-4 py-3">
+        <Button variant="outline" size="sm" onClick={() => addWith(addAtEnd)}>
+          <Plus /> Add to-do
+        </Button>
+        <span
+          className={cn('ml-auto text-xs', problem ? 'text-danger' : 'text-muted-foreground')}
+          role={problem ? 'alert' : undefined}
+        >
+          {problem ?? (dirty ? 'Unsaved changes to the list' : '')}
+        </span>
+        {dirty && (
+          <Button variant="ghost" size="sm" onClick={() => setDraft(saved)}>
+            Discard
+          </Button>
+        )}
+        <Button
+          size="sm"
+          disabled={!dirty || !!problem || save.isPending}
+          onClick={() =>
+            save.mutate(draft, {
+              onSuccess: () => toast.success('To-do list saved'),
+              onError: (e) => toast.error(e instanceof ApiError ? e.message : 'Couldn’t save.'),
+            })
+          }
+        >
+          {save.isPending ? 'Saving…' : 'Save to-do list'}
+        </Button>
+      </div>
+    </section>
+  );
+}
+
+function Field({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <label className="block space-y-1.5">
+      <span className="text-xs font-semibold">{label}</span>
+      <span className="block">{children}</span>
+    </label>
+  );
+}

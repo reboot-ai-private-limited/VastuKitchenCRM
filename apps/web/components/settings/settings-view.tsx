@@ -21,6 +21,7 @@ import {
   type Draft,
 } from '@/lib/settings';
 import { SettingField } from './setting-field';
+import { TodoMasterEditor } from './todo-master-editor';
 import { cn } from '@/lib/utils';
 
 const PERMISSIONS = 'permissions';
@@ -63,6 +64,8 @@ export function SettingsView() {
   const current = nav.find((n) => n.id === asked)?.id ?? nav[0]?.id ?? '';
   const go = (id: string) => router.replace(`/settings?section=${id}`, { scroll: false });
   const section = sections.find((x) => x.id === current);
+  const hasTabs = isAdmin && current === 'projects';
+  const masterTab = hasTabs && search.get('tab') === 'master';
 
   /** Show the section holding a setting, then put the cursor in it (the page shows one at a time). */
   const reveal = (key: string) => {
@@ -209,7 +212,36 @@ export function SettingsView() {
             })}
           </nav>
           <div className="min-w-0">
-            {current === PERMISSIONS && isAdmin ? (
+            {hasTabs && (
+              <div role="tablist" aria-label="Projects" className="mb-4 flex gap-4 border-b">
+                {[
+                  { id: 'settings', label: 'Settings' },
+                  { id: 'master', label: 'Master to-do' },
+                ].map((t) => {
+                  const on = (t.id === 'master') === masterTab;
+                  return (
+                    <button
+                      key={t.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={on}
+                      onClick={() =>
+                        router.replace(`/settings?section=projects&tab=${t.id}`, { scroll: false })
+                      }
+                      className={cn(
+                        '-mb-px border-b-2 px-1 pb-2 text-sm font-medium',
+                        on
+                          ? 'border-primary text-foreground'
+                          : 'text-muted-foreground border-transparent',
+                      )}
+                    >
+                      {t.label}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+            {masterTab ? null : current === PERMISSIONS && isAdmin ? (
               <PermissionsGrid />
             ) : (
               section && (
@@ -239,6 +271,12 @@ export function SettingsView() {
                   </div>
                 </section>
               )
+            )}
+            {/* Stays mounted so switching sections does not drop unsaved edits. */}
+            {isAdmin && (
+              <div hidden={!masterTab}>
+                <TodoMasterEditor />
+              </div>
             )}
           </div>
         </div>

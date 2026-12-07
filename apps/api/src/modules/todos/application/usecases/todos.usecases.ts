@@ -10,7 +10,9 @@ import type {
   TodoRepositoryPort,
   UserDirectoryPort,
 } from '../../domain/ports.js';
-import type { StoredImage, TodoPatch } from '../../domain/todo.entity.js';
+import { isLocked } from '../../domain/plan.rules.js';
+import type { StoredImage, Todo, TodoPatch } from '../../domain/todo.entity.js';
+import type { TodoPlan } from '../services/todoPlan.js';
 import { assertPeople, type TodoAccessService } from '../services/todoAccess.js';
 import type { TodoAlerts } from '../services/todoAlerts.js';
 import type { TodoView, TodoViewBuilder } from '../services/todoViews.js';
@@ -128,7 +130,33 @@ export class UpdateTodoUseCase {
     // Captured now: a repository may hand back a live object that the update below mutates.
     const previous = { assigneeIds: [...before.assigneeIds], dueOn: before.dueOn };
 
+    const system = before.system;
+    if (system) {
+      if (
+        (input.title !== undefined && input.title !== before.title) ||
+        (input.listId !== undefined && input.listId !== before.listId)
+      )
+        throw AppError.conflict(
+          'This to-do is from the master list: it cannot be renamed or moved.',
+        );
+      if (
+        input.dueOn !== undefined &&
+        input.dueOn !== previous.dueOn &&
+        previous.dueOn !== null &&
+        !input.dueReason
+      )
+        throw AppError.badRequest('Say why the date is moving.', [
+          { path: ['dueReason'], message: 'Required to move this date' },
+        ]);
+    }
+
     const patch: TodoPatch = {};
+    if (input.files !== undefined) {
+      const folder = projectFolder(this.storage.rootFolder, before.projectId);
+      if (input.files.some((f) => !isInFolder(f.publicId, folder)))
+        throw AppError.badRequest('A file does not belong to this project.');
+      patch.files = input.files;
+    }
     if (input.title !== undefined) patch.title = input.title;
     if (input.notes !== undefined) patch.notes = input.notes;
     if (input.images !== undefined)
@@ -164,35 +192,59 @@ export class UpdateTodoUseCase {
 
     const actorName = (await this.directory.find([actor.id]))[0]?.name ?? 'Someone';
 
+    // Payment to-dos never reach the project chat.
+    const quiet = system?.money === true;
     if (patch.assigneeIds !== undefined) {
       const added = patch.assigneeIds.filter((id) => !previous.assigneeIds.includes(id));
       const removed = previous.assigneeIds.filter((id) => !patch.assigneeIds!.includes(id));
       if (added.length > 0 || removed.length > 0) {
         const people = await this.directory.find([...added, ...removed]);
-        await this.projects.recordActivity(updated.projectId, {
-          type: 'TODO_ASSIGNED',
-          actorId: actor.id,
-          data: {
-            todoId,
-            todoTitle: updated.title,
-            addedNames: names(people, added),
-            removedNames: names(people, removed),
-          },
-        });
+        if (!quiet)
+          await this.projects.recordActivity(updated.projectId, {
+            type: 'TODO_ASSIGNED',
+            actorId: actor.id,
+            data: {
+              todoId,
+              todoTitle: updated.title,
+              addedNames: names(people, added),
+              removedNames: names(people, removed),
+            },
+          });
         await this.alerts.assigned(updated, added, actorName, membership.name, actor.id);
       }
     }
 
     if (patch.dueOn !== undefined && patch.dueOn !== previous.dueOn) {
-      await this.projects.recordActivity(updated.projectId, {
-        type: 'TODO_DUE_CHANGED',
-        actorId: actor.id,
-        data: { todoId, todoTitle: updated.title, from: previous.dueOn, to: updated.dueOn },
-      });
+      if (!quiet)
+        await this.projects.recordActivity(updated.projectId, {
+          type: 'TODO_DUE_CHANGED',
+          actorId: actor.id,
+          data: {
+            todoId,
+            todoTitle: updated.title,
+            from: previous.dueOn,
+            to: updated.dueOn,
+            ...(input.dueReason ? { reason: input.dueReason } : {}),
+          },
+        });
       await this.alerts.dueChanged(updated, actorName, actor.id, membership.name);
+      if (system && updated.dueOn) await this.warnLaterDates(updated, membership.name);
     }
 
     return (await this.views.build([updated], { id: actor.id, isAdmin }))[0]!;
+  }
+
+  /** Later dates stay as they are; their people are told they are now at risk. */
+  private async warnLaterDates(moved: Todo, projectName: string): Promise<void> {
+    const all = await this.todos.list({ projectId: moved.projectId, status: 'open' });
+    const admins = await this.directory.adminIds();
+    for (const t of all) {
+      if (!t.system?.waitsFor.includes(moved.system!.key)) continue;
+      if (!t.dueOn || t.dueOn > moved.dueOn!) continue;
+      // Payment dates go to Admins only; others on it may not see money.
+      const people = t.system.money ? admins : [...admins, ...t.assigneeIds];
+      await this.alerts.dateAtRisk(t, moved.title, people, projectName);
+    }
   }
 }
 
@@ -206,21 +258,34 @@ export class CompleteTodoUseCase {
     private readonly alerts: TodoAlerts,
     private readonly views: TodoViewBuilder,
     private readonly now: () => Date = () => new Date(),
+    private readonly plan?: TodoPlan,
   ) {}
 
   async execute(actor: ActorRef, todoId: string): Promise<TodoView> {
     const { todo, membership, isAdmin } = await this.access.loadTodo(todoId, actor);
 
+    if (!todo.completedAt) {
+      if (isLocked(todo)) throw AppError.conflict('This to-do is still waiting for earlier work.');
+      if (todo.system?.needsFile && todo.files.length === 0 && todo.images.length === 0)
+        throw AppError.conflict('Attach the file first, then mark it done.');
+    }
+
     // Atomic: of two simultaneous taps only one wins, and only the winner announces it.
     const completed = await this.todos.complete(todoId, actor.id, this.now());
     if (completed) {
       const actorName = (await this.directory.find([actor.id]))[0]?.name ?? 'Someone';
-      await this.projects.recordActivity(completed.projectId, {
-        type: 'TODO_COMPLETED',
-        actorId: actor.id,
-        data: { todoId, todoTitle: completed.title },
-      });
+      if (!completed.system?.money)
+        await this.projects.recordActivity(completed.projectId, {
+          type: 'TODO_COMPLETED',
+          actorId: actor.id,
+          data: {
+            todoId,
+            todoTitle: completed.title,
+            ...(completed.system ? { highImpact: completed.system.highImpact } : {}),
+          },
+        });
       await this.alerts.completed(completed, actorName, actor.id, membership.name);
+      if (completed.system) await this.plan?.sync(completed.projectId);
     }
     const current = completed ?? (await this.todos.findById(todoId)) ?? todo;
     return (await this.views.build([current], { id: actor.id, isAdmin }))[0]!;
@@ -233,17 +298,24 @@ export class ReopenTodoUseCase {
     private readonly todos: TodoRepositoryPort,
     private readonly projects: ProjectsGatewayPort,
     private readonly views: TodoViewBuilder,
+    private readonly plan?: TodoPlan,
   ) {}
 
   async execute(actor: ActorRef, todoId: string): Promise<TodoView> {
     const { todo, isAdmin } = await this.access.loadTodo(todoId, actor);
+    if (todo.system?.skippedReason && !isAdmin)
+      throw AppError.forbidden('Only an Admin can bring back a to-do marked "Not needed".');
     const reopened = await this.todos.reopen(todoId);
     if (reopened) {
-      await this.projects.recordActivity(reopened.projectId, {
-        type: 'TODO_REOPENED',
-        actorId: actor.id,
-        data: { todoId, todoTitle: reopened.title },
-      });
+      if (reopened.system?.skippedReason)
+        await this.todos.update(todoId, { system: { ...reopened.system, skippedReason: null } });
+      if (!reopened.system?.money)
+        await this.projects.recordActivity(reopened.projectId, {
+          type: 'TODO_REOPENED',
+          actorId: actor.id,
+          data: { todoId, todoTitle: reopened.title },
+        });
+      await this.plan?.reopened(reopened);
     }
     const current = reopened ?? (await this.todos.findById(todoId)) ?? todo;
     return (await this.views.build([current], { id: actor.id, isAdmin }))[0]!;
@@ -258,6 +330,8 @@ export class DeleteTodoUseCase {
 
   async execute(actor: ActorRef, todoId: string): Promise<void> {
     const { todo, isAdmin } = await this.access.loadTodo(todoId, actor);
+    if (todo.system)
+      throw AppError.conflict('This to-do is locked. An Admin can mark it "Not needed".');
     if (!isAdmin && todo.createdById !== actor.id)
       throw AppError.forbidden('You can only delete to-dos you created.');
     if (!(await this.todos.softDelete(todoId))) throw AppError.notFound('To-do not found.');
@@ -281,16 +355,22 @@ export class ListTodosUseCase {
     private readonly access: TodoAccessService,
     private readonly todos: TodoRepositoryPort,
     private readonly views: TodoViewBuilder,
+    private readonly plan?: TodoPlan,
   ) {}
 
   async execute(actor: ActorRef, projectId: string, query: ListTodosQueryDto): Promise<TodoView[]> {
     await this.access.forProject(projectId, actor);
+    // Picks up a department that joined the project after its to-do opened.
+    await this.plan?.sync(projectId);
     const items = await this.todos.list({
       projectId,
       listId: query.listId,
       status: query.status,
       assigneeId: query.assignee === 'me' ? actor.id : query.assignee,
     });
-    return this.views.build(items, { id: actor.id, isAdmin: this.access.isAdmin(actor) });
+    return this.views.build(
+      items.filter((t) => this.access.canSee(actor, t)),
+      { id: actor.id, isAdmin: this.access.isAdmin(actor) },
+    );
   }
 }

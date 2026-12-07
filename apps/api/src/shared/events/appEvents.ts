@@ -113,7 +113,13 @@ export interface WhatsappInboundTextReceivedEvent {
   text: string;
 }
 
+export interface ProjectCreatedEvent {
+  projectId: string;
+  byUserId: string;
+}
+
 export interface AppEventMap {
+  'project.created': ProjectCreatedEvent;
   'lead.created': LeadCreatedEvent;
   'lead.won': LeadWonEvent;
   'lead.assigned': LeadAssignedEvent;

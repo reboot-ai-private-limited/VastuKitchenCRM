@@ -13,7 +13,13 @@ export function registerSubscribers({
   identity,
   leads,
   assistant,
+  todos,
 }: AppContainers): void {
+  // A project was made → give it the locked to-dos, if the Admin switched that on.
+  events.on('project.created', async (e) => {
+    await todos.contract.onProjectCreated(e.projectId, e.byUserId);
+  });
+
   // A lead was won → create its project. Idempotent (one per won lead), so a replay is harmless.
   events.on('lead.won', async (e) => {
     await projects.contract.createFromWonLead({

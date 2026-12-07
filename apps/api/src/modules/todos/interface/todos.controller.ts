@@ -5,6 +5,11 @@ import { asyncHandler } from '@/shared/http/asyncHandler.js';
 import { sendSuccess } from '@/shared/http/response.util.js';
 import type { ActorRef } from '../domain/ports.js';
 import type {
+  AddMasterTodosUseCase,
+  OverrideTodoUseCase,
+  TodoMasterUseCase,
+} from '../application/usecases/plan.usecases.js';
+import type {
   CreateTodoCommentUseCase,
   DeleteTodoCommentUseCase,
   ListTodoCommentsUseCase,
@@ -157,3 +162,30 @@ export const makeMine = (uc: MyTodosUseCase): RequestHandler =>
       'OK',
     );
   });
+
+export function makePlan(
+  master: TodoMasterUseCase,
+  add: AddMasterTodosUseCase,
+  override: OverrideTodoUseCase,
+  signUpload: (actor: ActorRef, projectId: string) => Promise<unknown>,
+) {
+  const handle = (fn: (req: Request) => Promise<unknown>, message = 'OK'): RequestHandler =>
+    asyncHandler(async (req, res) => {
+      sendSuccess(req, res, await fn(req), message);
+    });
+  return {
+    getMaster: handle((req) => master.get(actorOf(req))),
+    saveMaster: handle((req) => master.save(actorOf(req), req.body), 'Master list saved.'),
+    addMaster: handle(async (req) => {
+      await add.execute(actorOf(req), p(req, 'projectId'));
+      return {};
+    }, 'To-dos added.'),
+    start: handle(async (req) =>
+      toTodoDto(await override.start(actorOf(req), p(req, 'todoId'), req.body.reason)),
+    ),
+    skip: handle(async (req) =>
+      toTodoDto(await override.skip(actorOf(req), p(req, 'todoId'), req.body.reason)),
+    ),
+    signFile: handle((req) => signUpload(actorOf(req), p(req, 'projectId'))),
+  };
+}

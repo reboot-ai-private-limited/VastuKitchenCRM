@@ -1,6 +1,7 @@
 'use client';
 
-import type { TodoDto } from '@vastu/contracts';
+import type { RoleName, TodoDto } from '@vastu/contracts';
+import { ROLE_LABEL } from '@/lib/hr';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { initials } from '@/lib/format';
@@ -70,5 +71,32 @@ export function TodoCheck({
       aria-label={`${todo.completed ? 'Reopen' : 'Complete'}: ${todo.title}`}
       onCheckedChange={(c) => onToggle(c === true)}
     />
+  );
+}
+
+/** What a locked to-do says under its title: team, flags and why it is waiting. */
+export function SystemLine({ t }: { t: TodoDto }) {
+  const s = t.system;
+  if (!s) return null;
+  const parts: Array<{ text: string; tone?: string }> = [
+    { text: ROLE_LABEL[s.team as RoleName] ?? s.team },
+  ];
+  if (s.highImpact) parts.push({ text: 'High impact', tone: 'text-danger font-medium' });
+  if (s.skippedReason) parts.push({ text: 'Not needed' });
+  if (s.locked) parts.push({ text: `Waits for ${s.waitingFor.join(', ')}` });
+  else if (!t.completed && t.assignees.length === 0)
+    parts.push({ text: 'Nobody assigned', tone: 'text-warning' });
+  if (s.needsFile && !t.completed && t.files.length === 0) parts.push({ text: 'Needs file' });
+  if (s.checkAgain) parts.push({ text: 'Check again', tone: 'text-warning font-medium' });
+  if (s.dateAtRisk) parts.push({ text: 'Date at risk', tone: 'text-warning font-medium' });
+  return (
+    <span className="text-muted-foreground block text-xs no-underline">
+      {parts.map((p, i) => (
+        <span key={p.text} className={p.tone}>
+          {i > 0 && ' · '}
+          {p.text}
+        </span>
+      ))}
+    </span>
   );
 }

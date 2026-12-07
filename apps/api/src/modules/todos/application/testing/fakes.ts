@@ -74,6 +74,8 @@ export class FakeTodos implements TodoRepositoryPort {
       commentCount: 0,
       completedById: null,
       completedAt: null,
+      files: [],
+      system: t.system ?? null,
       createdAt: new Date((this.clock += 60_000)),
       deleted: false,
     };
@@ -206,6 +208,17 @@ export class FakeProjects implements ProjectsGatewayPort {
       .filter((id) => id === 'proj1' && (actor.role === 'ADMIN' || this.members.includes(actor.id)))
       .map((id) => ({ id, name: "Mrs Rao's project" }));
   }
+  leadIds: string[] = [];
+  async basics(projectId: string) {
+    if (projectId !== 'proj1') return null;
+    return {
+      id: 'proj1',
+      name: "Mrs Rao's project",
+      stage: 'DESIGN' as const,
+      memberIds: this.members,
+      leadIds: this.leadIds,
+    };
+  }
   async names(projectIds: string[]) {
     return projectIds.map((id) => ({
       id,
@@ -229,6 +242,9 @@ export class FakeDirectory implements UserDirectoryPort {
   ];
   async find(ids: string[]) {
     return this.users.filter((u) => ids.includes(u.id));
+  }
+  async adminIds() {
+    return ['admin1'];
   }
 }
 

@@ -1,0 +1,104 @@
+import { z } from 'zod';
+import { staffRoleSchema, type StaffRole } from './identity.js';
+
+/**
+ * The master to-do list: the locked to-dos every project is given. Each project gets its own COPY,
+ * so editing the master never changes a project that already has them.
+ */
+
+/** Due N days after the project starts, or N days after the to-do opens. */
+export const TODO_DUE_FROM = ['START', 'OPEN'] as const;
+/** Who gets it when it opens: nobody, the project's people of that department, or one person. */
+export const TODO_ASSIGN_MODES = ['NONE', 'TEAM', 'PERSON'] as const;
+
+export const masterTodoSchema = z.object({
+  key: z.string().regex(/^[A-Z0-9_]{1,40}$/),
+  title: z.string().trim().min(1).max(200),
+  team: staffRoleSchema,
+  /** Keys of the to-dos that must be done before this one opens. */
+  waitsFor: z.array(z.string()).max(30),
+  dueFrom: z.enum(TODO_DUE_FROM),
+  /** Null: no due date. */
+  dueDays: z.number().int().min(0).max(365).nullable(),
+  assign: z.enum(TODO_ASSIGN_MODES),
+  personId: z.string().nullable(),
+  needsFile: z.boolean(),
+  highImpact: z.boolean(),
+  /** About payment: shown only to people who may see payments. */
+  money: z.boolean(),
+});
+export type MasterTodoDto = z.infer<typeof masterTodoSchema>;
+
+export const todoMasterSchema = z
+  .object({
+    /** Add these to every new project. */
+    autoCreate: z.boolean(),
+    items: z.array(masterTodoSchema).max(60),
+  })
+  .superRefine((master, ctx) => {
+    const byKey = new Map(master.items.map((i) => [i.key, i]));
+    const issue = (index: number, message: string) =>
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['items', index], message });
+    if (byKey.size !== master.items.length) issue(0, 'Two to-dos have the same key');
+    const reaches = (from: string, target: string, seen = new Set<string>()): boolean =>
+      (byKey.get(from)?.waitsFor ?? []).some(
+        (k) => k === target || (!seen.has(k) && !!seen.add(k) && reaches(k, target, seen)),
+      );
+    master.items.forEach((item, index) => {
+      if (item.waitsFor.some((k) => !byKey.has(k)))
+        issue(index, `"${item.title}" waits for a to-do that is not in the list`);
+      else if (reaches(item.key, item.key))
+        issue(index, `"${item.title}" ends up waiting for itself`);
+      if (item.assign === 'PERSON' && !item.personId)
+        issue(index, `Choose the person for "${item.title}"`);
+    });
+  });
+export type TodoMasterDto = z.infer<typeof todoMasterSchema>;
+
+const item = (
+  key: string,
+  title: string,
+  team: StaffRole,
+  waitsFor: string[],
+  dueDays: number,
+  extra: Partial<MasterTodoDto> = {},
+): MasterTodoDto => ({
+  key,
+  title,
+  team,
+  waitsFor,
+  dueFrom: 'OPEN',
+  dueDays,
+  assign: 'TEAM',
+  personId: null,
+  needsFile: false,
+  highImpact: false,
+  money: false,
+  ...extra,
+});
+
+const LISTS = ['CUT_LIST', 'HARDWARE_BOQ', 'APPLIANCES_LIST', 'STONE_LIST'];
+const file = { needsFile: true };
+const high = { highImpact: true };
+
+export const DEFAULT_TODO_MASTER: TodoMasterDto = {
+  autoCreate: false,
+  items: [
+    item('DESIGN_APPROVED', 'Design approved', 'DESIGNER', [], 7, high),
+    item('FINAL_BOQ', 'Final BOQ / costing', 'ESTIMATION', ['DESIGN_APPROVED'], 3, file),
+    item('CUT_LIST', 'Cut list', 'PRODUCTION', ['FINAL_BOQ'], 2, { ...file, ...high }),
+    item('HARDWARE_BOQ', 'Hardware BOQ', 'PRODUCTION', ['FINAL_BOQ'], 2, file),
+    item('APPLIANCES_LIST', 'Appliances list', 'PRODUCTION', ['FINAL_BOQ'], 2, file),
+    item('STONE_LIST', 'Stone list', 'PRODUCTION', ['FINAL_BOQ'], 2, file),
+    item('MATERIAL', 'Material ready', 'OFFICE', ['CUT_LIST', 'HARDWARE_BOQ'], 5, high),
+    item('PASTING', 'Pasting', 'FACTORY', [...LISTS, 'MATERIAL'], 2),
+    item('CUTTING', 'Cutting', 'FACTORY', ['PASTING'], 2),
+    item('EDGE_BINDING', 'Edge binding', 'FACTORY', ['CUTTING'], 1),
+    item('BORING', 'Boring', 'FACTORY', ['EDGE_BINDING'], 1),
+    item('PACKING', 'Packing', 'FACTORY', ['BORING'], 1),
+    item('PAYMENT', 'Payment cleared', 'ACCOUNTS', ['PACKING'], 2, { money: true, ...high }),
+    item('DISPATCH', 'Dispatch', 'DISPATCH', ['PACKING', 'PAYMENT'], 2, high),
+    item('INSTALLATION', 'Installation', 'INSTALLATION', ['DISPATCH'], 3, high),
+    item('HANDOVER', 'Handover', 'SALES', ['INSTALLATION'], 2, high),
+  ],
+};

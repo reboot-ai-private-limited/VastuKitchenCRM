@@ -28,6 +28,10 @@ export class ProjectsGateway implements ProjectsGatewayPort {
     return this.projects.recordActivity(projectId, activity);
   }
 
+  basics(projectId: string) {
+    return this.projects.getProjectBasics(projectId);
+  }
+
   accessible(actor: ActorRef, projectIds: string[]) {
     return this.projects.filterAccessible(actor, projectIds);
   }
@@ -43,6 +47,10 @@ export class IdentityUserDirectory implements UserDirectoryPort {
   async find(ids: string[]): Promise<DirectoryUser[]> {
     if (ids.length === 0) return [];
     return this.identity.getUserSummaries(ids);
+  }
+
+  adminIds(): Promise<string[]> {
+    return this.identity.getActiveAdminIds();
   }
 }
 

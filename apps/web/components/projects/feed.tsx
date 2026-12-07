@@ -336,6 +336,12 @@ function ActivityLine({
     <>
       <span className="text-foreground font-medium">{d.who}</span> {d.what}
       {d.subject && <>: {d.subject}</>}
+      {activity.data.highImpact === true && (
+        <span className="bg-danger-soft text-danger ml-1.5 rounded-full px-1.5 text-xs font-medium">
+          High impact
+        </span>
+      )}
+      {typeof activity.data.reason === 'string' && <> ({activity.data.reason})</>}
     </>
   );
 }

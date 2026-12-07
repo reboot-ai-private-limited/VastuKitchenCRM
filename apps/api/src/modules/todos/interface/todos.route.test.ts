@@ -28,6 +28,12 @@ const stubs = Object.fromEntries(
     'listComments',
     'createComment',
     'deleteComment',
+    'getMaster',
+    'saveMaster',
+    'addMaster',
+    'start',
+    'skip',
+    'signFile',
   ].map((k) => [k, ok]),
 ) as unknown as TodosControllers;
 

@@ -6,6 +6,9 @@ const VERB: Record<ProjectActivityType, string> = {
   TODO_DUE_CHANGED: 'changed a due date',
   TODO_COMPLETED: 'completed a to-do',
   TODO_REOPENED: 'reopened a to-do',
+  TODO_OPENED: 'is ready to start',
+  TODO_OVERRIDDEN: 'started a to-do early',
+  TODO_SKIPPED: 'marked a to-do not needed',
   FILE_ADDED: 'added a file',
   FILE_SHARED: 'shared a file with the client',
   FILES_SAVED: 'saved photos to Docs',
@@ -34,7 +37,8 @@ export function describeProjectActivity(a: ProjectActivityDto): {
     KEYS.map((k) => a.data[k]).find((v): v is string => typeof v === 'string' && v.trim() !== '') ??
     null;
   return {
-    who: a.actor?.name ?? 'Someone',
+    // A to-do opens by itself, when the work before it is done.
+    who: a.type === 'TODO_OPENED' ? 'Next step' : (a.actor?.name ?? 'Someone'),
     what: VERB[a.type] ?? 'did something',
     subject: subject && subject.length > 90 ? `${subject.slice(0, 90)}…` : subject,
   };

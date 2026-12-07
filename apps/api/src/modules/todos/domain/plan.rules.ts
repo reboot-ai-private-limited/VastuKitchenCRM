@@ -1,0 +1,44 @@
+import type { Todo } from './todo.entity.js';
+
+/** The pure rules of locked to-dos. No I/O. */
+
+export const isLocked = (t: Todo): boolean =>
+  t.system !== null && t.completedAt === null && t.system.openedAt === null;
+
+const byKey = (todos: Todo[]) =>
+  new Map(todos.flatMap((t) => (t.system ? [[t.system.key, t] as const] : [])));
+
+/** The to-dos `todo` is still waiting for. */
+export function pendingFor(todo: Todo, siblings: Todo[]): Todo[] {
+  const map = byKey(siblings);
+  return (todo.system?.waitsFor ?? []).flatMap((k) => {
+    const dep = map.get(k);
+    return dep && dep.completedAt === null ? [dep] : [];
+  });
+}
+
+/** Everything that waits for `key`, directly or through others. */
+export function downstreamOf(key: string, todos: Todo[]): Todo[] {
+  const found = new Map<string, Todo>();
+  const walk = (k: string) => {
+    for (const t of todos) {
+      if (t.system?.waitsFor.includes(k) && !found.has(t.id)) {
+        found.set(t.id, t);
+        walk(t.system.key);
+      }
+    }
+  };
+  walk(key);
+  return [...found.values()];
+}
+
+/** Someone has done something on it, so reopening an earlier step must not take it away. */
+export const hasWork = (t: Todo): boolean =>
+  t.completedAt !== null || t.commentCount > 0 || t.files.length > 0 || t.images.length > 0;
+
+/** A real due date never moves by itself; this only says it can no longer be met comfortably. */
+export function dateAtRisk(todo: Todo, siblings: Todo[]): boolean {
+  const due = todo.dueOn;
+  if (!due || todo.completedAt) return false;
+  return pendingFor(todo, siblings).some((dep) => dep.dueOn !== null && dep.dueOn >= due);
+}

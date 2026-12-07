@@ -312,6 +312,8 @@ export function buildEvalHarness() {
         completed: null,
         createdBy: null,
         commentCount: 0,
+        files: [],
+        system: null,
         canDelete: true,
         createdAt: '2026-12-04T09:00:00.000Z',
       } satisfies TodoDto;

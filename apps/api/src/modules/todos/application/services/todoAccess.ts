@@ -24,7 +24,13 @@ export class TodoAccessService {
     private readonly todos: TodoRepositoryPort,
     private readonly lists: TodoListRepositoryPort,
     private readonly projects: ProjectsGatewayPort,
+    private readonly seesMoney: (actor: ActorRef) => boolean = (actor) => actor.role === 'ADMIN',
   ) {}
+
+  /** Payment to-dos exist only for people who may see payments. */
+  canSee(actor: ActorRef, todo: Todo): boolean {
+    return !todo.system?.money || this.seesMoney(actor);
+  }
 
   isAdmin(actor: ActorRef): boolean {
     return actor.role === 'ADMIN';
@@ -45,7 +51,7 @@ export class TodoAccessService {
 
   async loadTodo(todoId: string, actor: ActorRef): Promise<TodoAccess> {
     const todo = await this.todos.findById(todoId);
-    if (!todo) throw AppError.notFound('To-do not found.');
+    if (!todo || !this.canSee(actor, todo)) throw AppError.notFound('To-do not found.');
     const membership = await this.projects.membership(actor, todo.projectId);
     return { todo, membership, isAdmin: this.isAdmin(actor) };
   }

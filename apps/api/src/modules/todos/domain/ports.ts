@@ -4,6 +4,7 @@ import type {
   ProjectActivityType,
   ProjectStage,
   RoleName,
+  TodoMasterDto,
 } from '@vastu/contracts';
 import type {
   NewTodo,
@@ -48,6 +49,12 @@ export interface TodoRepositoryPort {
   adjustCommentCount(id: string, delta: 1 | -1): Promise<void>;
 }
 
+export interface TodoMasterRepositoryPort {
+  /** The saved master list, or the built-in default. */
+  get(): Promise<TodoMasterDto>;
+  save(master: TodoMasterDto): Promise<void>;
+}
+
 export interface TodoCommentRepositoryPort {
   create(comment: NewTodoComment): Promise<TodoComment>;
   findById(id: string): Promise<TodoComment | null>;
@@ -70,6 +77,15 @@ export interface Membership {
   stage: ProjectStage;
 }
 
+export interface ProjectBasics {
+  id: string;
+  name: string;
+  stage: ProjectStage;
+  memberIds: string[];
+  /** One team lead per department. */
+  leadIds: string[];
+}
+
 /** What to-dos needs from projects (the adapter wraps projects' public contract). */
 export interface ProjectsGatewayPort {
   /** Admin or member, else NOT FOUND (the customer has no to-dos). */
@@ -78,6 +94,8 @@ export interface ProjectsGatewayPort {
     projectId: string,
     activity: { type: ProjectActivityType; actorId: string | null; data: Record<string, unknown> },
   ): Promise<void>;
+  /** No access check: for the system's own work. */
+  basics(projectId: string): Promise<ProjectBasics | null>;
   /** The projects `actor` may use as staff, with names. */
   accessible(actor: ActorRef, projectIds: string[]): Promise<Array<{ id: string; name: string }>>;
   /** Names of projects, whoever asks (for reminders). */
@@ -93,6 +111,7 @@ export interface DirectoryUser {
 
 export interface UserDirectoryPort {
   find(ids: string[]): Promise<DirectoryUser[]>;
+  adminIds(): Promise<string[]>;
 }
 
 export interface Alert {

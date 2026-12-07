@@ -40,6 +40,31 @@ export class TodoAlerts {
     });
   }
 
+  /** A locked to-do opened: it is someone's turn. */
+  opened(todo: Todo, userIds: string[], projectName: string): Promise<void> {
+    return this.deliver(without(userIds), {
+      type: 'TODO_ASSIGNED',
+      title: `Ready to start: ${todo.title}`,
+      body: `${todo.system?.highImpact ? 'High impact · ' : ''}${projectName}${todo.dueOn ? ` · due ${todo.dueOn}` : ''}`,
+      ref: this.ref(todo),
+    });
+  }
+
+  /** Another to-do now ends too late for this one's date, which stays as it is. */
+  dateAtRisk(
+    todo: Todo,
+    causeTitle: string,
+    userIds: string[],
+    projectName: string,
+  ): Promise<void> {
+    return this.deliver(without(userIds), {
+      type: 'TODO_DUE_CHANGED',
+      title: `Date at risk: ${todo.title}`,
+      body: `"${causeTitle}" moved · ${projectName} · still due ${todo.dueOn}`,
+      ref: this.ref(todo),
+    });
+  }
+
   dueChanged(todo: Todo, actorName: string, actorId: string, projectName: string): Promise<void> {
     return this.deliver(without(todo.assigneeIds, actorId), {
       type: 'TODO_DUE_CHANGED',

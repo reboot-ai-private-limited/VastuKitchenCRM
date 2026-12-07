@@ -55,6 +55,37 @@ export const listTodoListsQuerySchema = z.object({
     .optional(),
 });
 
+export const todoFileInputSchema = z.object({
+  publicId: z.string().min(1).max(300),
+  fileName: z.string().trim().min(1).max(200),
+  resourceType: z.enum(['image', 'raw']),
+});
+export const todoFileSchema = todoFileInputSchema.extend({ url: z.string() });
+
+/** Present only on a locked to-do that came from the master list. */
+export const todoSystemSchema = z.object({
+  team: z.string(),
+  highImpact: z.boolean(),
+  needsFile: z.boolean(),
+  /** Waiting on other to-dos: cannot be completed yet. */
+  locked: z.boolean(),
+  /** What it is still waiting for, by title. */
+  waitingFor: z.array(z.string()),
+  /** "Not needed", with the reason. */
+  skippedReason: z.string().nullable(),
+  /** Started by an Admin before what it waits for was done. */
+  overrideReason: z.string().nullable(),
+  /** Something it depends on was reopened. */
+  checkAgain: z.boolean(),
+  /** A to-do it waits for is now due on or after this one. */
+  dateAtRisk: z.boolean(),
+  /** The viewer may use "Start anyway" / "Not needed". */
+  canOverride: z.boolean(),
+});
+
+export const todoOverrideBodySchema = z.object({ reason: z.string().trim().min(3).max(500) });
+export type TodoOverrideBodyDto = z.infer<typeof todoOverrideBodySchema>;
+
 /* ── to-dos ───────────────────────────────────────────────────────────────── */
 
 export const todoSchema = z.object({
@@ -74,7 +105,9 @@ export const todoSchema = z.object({
   completed: z.object({ by: person, at: z.string() }).nullable(),
   createdBy: person.nullable(),
   commentCount: z.number().int(),
-  /** The creator or an Admin. */
+  files: z.array(todoFileSchema),
+  system: todoSystemSchema.nullable(),
+  /** The creator or an Admin; never a locked to-do from the master list. */
   canDelete: z.boolean(),
   createdAt: z.string(),
 });
@@ -101,6 +134,9 @@ export const updateTodoBodySchema = z
     notifyOnDoneIds: z.array(z.string().min(1)).max(20),
     dueOn: todoDueSchema.nullable(),
     listId: z.string().min(1),
+    files: z.array(todoFileInputSchema).max(10),
+    /** Required to move the due date of a to-do from the master list. */
+    dueReason: z.string().trim().min(3).max(500),
   })
   .partial()
   .refine((v) => Object.keys(v).length > 0, 'Nothing to update');

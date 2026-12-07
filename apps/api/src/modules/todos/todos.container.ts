@@ -1,5 +1,7 @@
 import type { Router } from 'express';
 import { env } from '@/config/env.js';
+import { hidesMoney } from '@/shared/access/permissions.js';
+import { projectFolder } from '@/shared/storage/folders.js';
 import type { IdentityPublicContract } from '@/modules/identity/identity.public.js';
 import type { NotificationsPublicContract } from '@/modules/notifications/notifications.public.js';
 import type { ProjectsPublicContract } from '@/modules/projects/projects.public.js';
@@ -32,6 +34,12 @@ import {
   ReopenTodoUseCase,
   UpdateTodoUseCase,
 } from './application/usecases/todos.usecases.js';
+import { TodoPlan } from './application/services/todoPlan.js';
+import {
+  AddMasterTodosUseCase,
+  OverrideTodoUseCase,
+  TodoMasterUseCase,
+} from './application/usecases/plan.usecases.js';
 import {
   IdentityUserDirectory,
   NotificationsAlertSender,
@@ -40,6 +48,7 @@ import {
 import {
   MongoTodoCommentRepository,
   MongoTodoListRepository,
+  MongoTodoMasterRepository,
   MongoTodoRepository,
 } from './infrastructure/mongoTodo.adapters.js';
 import * as c from './interface/todos.controller.js';
@@ -149,14 +158,19 @@ export function buildTodosContainer(deps: TodosDeps): TodosContainer {
 
   // 2. Services and use cases, depending only on ports
   const today = (now: Date) => todayIn(env.BUSINESS_TIMEZONE, now);
-  const access = new TodoAccessService(todos, lists, projects);
+  const access = new TodoAccessService(todos, lists, projects, (actor) => !hidesMoney(actor.role));
   const alerts = new TodoAlerts(sender);
-  const views = new TodoViewBuilder(directory, deps.storage, today);
+  const views = new TodoViewBuilder(directory, deps.storage, today, undefined, (projectId) =>
+    rawTodos.list({ projectId, status: 'all' }),
+  );
+  const master = new MongoTodoMasterRepository();
+  const plan = new TodoPlan(master, todos, lists, projects, directory, alerts, today);
+  const override = new OverrideTodoUseCase(access, todos, projects, plan, views);
 
   const overdue = new FindOverdueTodosUseCase(todos, projects, today);
   const listLists = new ListTodoListsUseCase(access, lists, todos);
   const createList = new CreateTodoListUseCase(access, lists);
-  const listTodos = new ListTodosUseCase(access, todos, views);
+  const listTodos = new ListTodosUseCase(access, todos, views, plan);
   const createTodo = new CreateTodoUseCase(
     access,
     todos,
@@ -166,7 +180,9 @@ export function buildTodosContainer(deps: TodosDeps): TodosContainer {
     alerts,
     views,
   );
-  const mine = new MyTodosUseCase(todos, lists, projects, views, today);
+  const mine = new MyTodosUseCase(todos, lists, projects, views, today, undefined, (actor, todo) =>
+    access.canSee(actor, todo),
+  );
   const updateTodo = new UpdateTodoUseCase(
     access,
     todos,
@@ -177,12 +193,22 @@ export function buildTodosContainer(deps: TodosDeps): TodosContainer {
     alerts,
     views,
   );
-  const completeTodo = new CompleteTodoUseCase(access, todos, projects, directory, alerts, views);
-  const reopenTodo = new ReopenTodoUseCase(access, todos, projects, views);
+  const completeTodo = new CompleteTodoUseCase(
+    access,
+    todos,
+    projects,
+    directory,
+    alerts,
+    views,
+    undefined,
+    plan,
+  );
+  const reopenTodo = new ReopenTodoUseCase(access, todos, projects, views, plan);
   const deleteTodo = new DeleteTodoUseCase(access, todos);
 
   return {
     contract: {
+      onProjectCreated: (projectId, byId) => plan.onProjectCreated(projectId, byId),
       findOverdue: (window) => overdue.execute(window),
       listMyTodos: async (actor, query) => (await mine.execute(actor, query)).map(toMyTodoDto),
       listLists: async (actor, projectId, archived = false) =>
@@ -203,6 +229,17 @@ export function buildTodosContainer(deps: TodosDeps): TodosContainer {
     },
     buildRouter: () =>
       buildTodosRouter({
+        ...c.makePlan(
+          new TodoMasterUseCase(master),
+          new AddMasterTodosUseCase(access, plan),
+          override,
+          async (actor, projectId) => {
+            await access.forProject(projectId, actor);
+            return deps.storage.signFileUpload(
+              `${projectFolder(deps.storage.rootFolder, projectId)}/todos`,
+            );
+          },
+        ),
         listLists: c.makeListLists(listLists),
         createList: c.makeCreateList(createList),
         updateList: c.makeUpdateList(new UpdateTodoListUseCase(access, lists, todos)),

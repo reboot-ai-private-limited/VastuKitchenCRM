@@ -1,4 +1,6 @@
+import type { TodoDto } from '@vastu/contracts';
 import type { StoragePort } from '@/shared/storage/storage.port.js';
+import { dateAtRisk, isLocked, pendingFor } from '../../domain/plan.rules.js';
 import type { BusinessToday, DirectoryUser, UserDirectoryPort } from '../../domain/ports.js';
 import type { Todo } from '../../domain/todo.entity.js';
 
@@ -17,11 +19,33 @@ export interface TodoView {
   }>;
   isOverdue: boolean;
   canDelete: boolean;
+  files: Array<Todo['files'][number] & { url: string }>;
+  system: TodoDto['system'];
 }
 
 /** Open and past its due date, judged by the business calendar. */
 export function isOverdue(todo: Pick<Todo, 'dueOn' | 'completedAt'>, today: string): boolean {
   return todo.completedAt === null && todo.dueOn !== null && todo.dueOn < today;
+}
+
+function systemView(todo: Todo, siblings: Todo[], isAdmin: boolean): TodoDto['system'] {
+  const s = todo.system;
+  if (!s) return null;
+  return {
+    team: s.team,
+    highImpact: s.highImpact,
+    needsFile: s.needsFile,
+    locked: isLocked(todo),
+    // A hidden payment step is named only as "Office".
+    waitingFor: todo.completedAt
+      ? []
+      : pendingFor(todo, siblings).map((d) => (d.system?.money && !isAdmin ? 'Office' : d.title)),
+    skippedReason: s.skippedReason,
+    overrideReason: s.overrideReason,
+    checkAgain: s.checkAgain,
+    dateAtRisk: dateAtRisk(todo, siblings),
+    canOverride: isAdmin && !todo.completedAt,
+  };
 }
 
 export class TodoViewBuilder {
@@ -30,6 +54,8 @@ export class TodoViewBuilder {
     private readonly storage: StoragePort,
     private readonly today: BusinessToday,
     private readonly now: () => Date = () => new Date(),
+    /** Every to-do of a project, to say what a locked one waits for. */
+    private readonly siblings: (projectId: string) => Promise<Todo[]> = async () => [],
   ) {}
 
   async build(todos: Todo[], viewer: { id: string; isAdmin: boolean }): Promise<TodoView[]> {
@@ -46,6 +72,10 @@ export class TodoViewBuilder {
     const person = (id: string) => ({ id, name: users.get(id)?.name ?? 'Someone' });
     const today = this.today(this.now());
 
+    const projects = new Map<string, Todo[]>();
+    for (const id of new Set(todos.filter((t) => t.system).map((t) => t.projectId)))
+      projects.set(id, await this.siblings(id));
+
     return todos.map((todo) => ({
       todo,
       assignees: todo.assigneeIds.map(person),
@@ -59,7 +89,15 @@ export class TodoViewBuilder {
         height: img.height,
       })),
       isOverdue: isOverdue(todo, today),
-      canDelete: viewer.isAdmin || todo.createdById === viewer.id,
+      canDelete: !todo.system && (viewer.isAdmin || todo.createdById === viewer.id),
+      files: todo.files.map((f) => ({
+        ...f,
+        url: this.storage.fileUrls(f.publicId, 'FILE', {
+          resourceType: f.resourceType,
+          format: f.fileName.split('.').pop() ?? null,
+        }).url,
+      })),
+      system: systemView(todo, projects.get(todo.projectId) ?? [], viewer.isAdmin),
     }));
   }
 }

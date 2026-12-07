@@ -1,4 +1,5 @@
 import { addDays } from '@/shared/time/businessDate.js';
+import { isLocked } from '../../domain/plan.rules.js';
 import type { BusinessToday, ProjectsGatewayPort, TodoRepositoryPort } from '../../domain/ports.js';
 import type { Todo } from '../../domain/todo.entity.js';
 
@@ -26,11 +27,13 @@ export class FindOverdueTodosUseCase {
 
   async execute(window: { lookbackDays: number; limit: number }): Promise<OverdueTodo[]> {
     const today = this.today(this.now());
-    const found: Todo[] = await this.todos.findOverdue({
+    const due: Todo[] = await this.todos.findOverdue({
       before: today,
       after: addDays(today, -window.lookbackDays),
       limit: window.limit,
     });
+    // A waiting to-do is nobody's fault yet.
+    const found = due.filter((t) => !isLocked(t));
     const names = new Map(
       (await this.projects.names([...new Set(found.map((t) => t.projectId))])).map((p) => [
         p.id,

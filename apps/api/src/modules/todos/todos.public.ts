@@ -24,6 +24,8 @@ export interface OverdueTodoState {
 
 /** The only thing another module may import from `todos/`. */
 export interface TodosPublicContract {
+  /** A project was made: give it the master to-dos, if that is switched on. */
+  onProjectCreated(projectId: string, byId: string): Promise<void>;
   /**
    * Open to-dos that are past due (by the business calendar) and not more than `lookbackDays` past
    * it, oldest first, at most `limit`.

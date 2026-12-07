@@ -27,6 +27,8 @@ const todo = (over: Partial<TodoDto> = {}): TodoDto => ({
   completed: null,
   createdBy: person,
   commentCount: 0,
+  files: [],
+  system: null,
   canDelete: true,
   createdAt: '2026-01-01T00:00:00Z',
   ...over,

@@ -1,7 +1,9 @@
 import { Types, isValidObjectId, type HydratedDocument } from 'mongoose';
+import { DEFAULT_TODO_MASTER, type TodoMasterDto } from '@vastu/contracts';
 import type {
   TodoCommentRepositoryPort,
   TodoListRepositoryPort,
+  TodoMasterRepositoryPort,
   TodoRepositoryPort,
 } from '../domain/ports.js';
 import type {
@@ -9,6 +11,7 @@ import type {
   NewTodoComment,
   NewTodoList,
   OverdueWindow,
+  SystemTodo,
   Todo,
   TodoComment,
   TodoList,
@@ -19,6 +22,7 @@ import type {
 import {
   TodoCommentModel,
   TodoListModel,
+  TodoMasterModel,
   TodoModel,
   type TodoCommentDoc,
   type TodoDoc,
@@ -55,7 +59,30 @@ const toTodo = (d: HydratedDocument<TodoDoc>): Todo => ({
   completedAt: d.completedAt,
   createdById: d.createdById.toString(),
   commentCount: d.commentCount,
+  files: (d.files ?? []).map((f) => ({
+    publicId: f.publicId,
+    fileName: f.fileName,
+    resourceType: f.resourceType,
+  })),
+  system: d.system ? toSystem(d.system) : null,
   createdAt: d.createdAt,
+});
+
+const toSystem = (s: SystemTodo): SystemTodo => ({
+  key: s.key,
+  team: s.team,
+  waitsFor: [...s.waitsFor],
+  dueFrom: s.dueFrom,
+  dueDays: s.dueDays,
+  assign: s.assign,
+  personId: s.personId,
+  needsFile: s.needsFile,
+  highImpact: s.highImpact,
+  money: s.money,
+  openedAt: s.openedAt,
+  overrideReason: s.overrideReason,
+  skippedReason: s.skippedReason,
+  checkAgain: s.checkAgain,
 });
 
 const toComment = (d: HydratedDocument<TodoCommentDoc>): TodoComment => ({
@@ -106,6 +133,19 @@ export class MongoTodoListRepository implements TodoListRepositoryPort {
     const filter: Record<string, unknown> = { projectId };
     if (!includeArchived) filter['archived'] = false;
     return (await TodoListModel.find(filter).sort({ position: 1, _id: 1 })).map(toList);
+  }
+}
+
+export class MongoTodoMasterRepository implements TodoMasterRepositoryPort {
+  async get(): Promise<TodoMasterDto> {
+    const doc = await TodoMasterModel.findById('default').lean();
+    return doc
+      ? { autoCreate: doc.autoCreate, items: doc.items as TodoMasterDto['items'] }
+      : DEFAULT_TODO_MASTER;
+  }
+
+  async save(master: TodoMasterDto): Promise<void> {
+    await TodoMasterModel.updateOne({ _id: 'default' }, { $set: master }, { upsert: true });
   }
 }
 

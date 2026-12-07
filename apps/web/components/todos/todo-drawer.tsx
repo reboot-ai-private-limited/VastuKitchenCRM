@@ -39,6 +39,7 @@ import { RowTime } from '@/components/projects/feed-rows';
 import { cn } from '@/lib/utils';
 import { MAX_IMAGES_PER_COMMENT } from '@/lib/upload';
 import { DueBadge } from './todo-bits';
+import { TodoSystem } from './todo-system';
 
 type Member = ProjectDto['members'][number];
 const fail = (e: unknown, fallback: string) =>
@@ -105,6 +106,8 @@ function Body({
   const [kept, setKept] = useState<ImageDto[]>(todo.images);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [dueReason, setDueReason] = useState('');
+  const needsReason = !!todo.system && !!todo.dueOn && due !== todo.dueOn;
   const up = useImageUploader(projectId, Math.max(0, MAX_TODO_IMAGES - kept.length));
 
   const saved = JSON.stringify([
@@ -127,6 +130,7 @@ function Body({
         title: title.trim(),
         notes: notes.trim() || null,
         dueOn: due || null,
+        ...(needsReason ? { dueReason: dueReason.trim() } : {}),
         assigneeIds: assignees,
         notifyOnDoneIds: notify,
         images: [...kept.map(asInput), ...up.images],
@@ -135,6 +139,7 @@ function Body({
         onSuccess: (t) => {
           setKept(t.images);
           up.reset();
+          setDueReason('');
           toast.success('To-do saved');
         },
         onError: (e) =>
@@ -151,7 +156,7 @@ function Body({
           role="checkbox"
           aria-checked={todo.completed !== null}
           aria-label={todo.completed ? 'Reopen this to-do' : 'Mark this to-do done'}
-          disabled={toggle.isPending || !user}
+          disabled={toggle.isPending || !user || !!todo.system?.locked}
           onClick={() =>
             user &&
             toggle.mutate(
@@ -174,6 +179,7 @@ function Body({
             aria-label="Title"
             value={title}
             maxLength={200}
+            readOnly={!!todo.system}
             aria-invalid={title.trim() === ''}
             onChange={(e) => setTitle(e.target.value)}
             className="h-auto border-transparent bg-transparent px-1 py-0.5 text-xl font-semibold shadow-none focus-visible:border-input"
@@ -206,6 +212,8 @@ function Body({
         )}
       </div>
 
+      {todo.system && <TodoSystem todo={todo} />}
+
       <dl className="space-y-4 text-sm">
         <Row label="Assigned to">
           <PeopleRow
@@ -231,6 +239,15 @@ function Body({
               </Button>
             )}
             <DueBadge todo={todo} />
+            {needsReason && (
+              <Input
+                aria-label="Why is the date moving?"
+                placeholder="Why is the date moving?"
+                value={dueReason}
+                maxLength={500}
+                onChange={(e) => setDueReason(e.target.value)}
+              />
+            )}
           </div>
         </Row>
         <Row label="When done, notify">
@@ -299,7 +316,13 @@ function Body({
           {update.isPending ? 'Saving…' : dirty ? 'Unsaved changes' : 'All changes saved'}
         </span>
         <Button
-          disabled={!dirty || title.trim() === '' || up.busy || update.isPending}
+          disabled={
+            !dirty ||
+            title.trim() === '' ||
+            up.busy ||
+            update.isPending ||
+            (needsReason && dueReason.trim().length < 3)
+          }
           onClick={save}
         >
           {update.isPending ? 'Saving…' : up.busy ? 'Uploading…' : 'Save'}
@@ -450,7 +473,9 @@ function Discussion({ todoId, projectId }: { todoId: string; projectId: string }
             <li key={c.id} className="group flex gap-3 border-b py-4">
               <RowTime iso={c.createdAt} />
               <Avatar className="size-8 shrink-0">
-                <AvatarFallback className="text-[0.625rem]">{initials(c.author.name)}</AvatarFallback>
+                <AvatarFallback className="text-[0.625rem]">
+                  {initials(c.author.name)}
+                </AvatarFallback>
               </Avatar>
               <div className="min-w-0 flex-1">
                 <p className="flex items-baseline gap-2">
@@ -485,7 +510,9 @@ function Discussion({ todoId, projectId }: { todoId: string; projectId: string }
       <div className="space-y-2 py-4">
         <div className="flex items-start gap-3 sm:pl-[4.75rem]">
           <Avatar className="size-8 shrink-0">
-            <AvatarFallback className="text-[0.625rem]">{initials(user?.name ?? '?')}</AvatarFallback>
+            <AvatarFallback className="text-[0.625rem]">
+              {initials(user?.name ?? '?')}
+            </AvatarFallback>
           </Avatar>
           <div className="min-w-0 flex-1 space-y-2">
             <Textarea

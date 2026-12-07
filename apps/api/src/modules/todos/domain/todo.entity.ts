@@ -1,3 +1,5 @@
+import type { StaffRole } from '@vastu/contracts';
+
 export interface StoredImage {
   publicId: string;
   width: number | null;
@@ -13,6 +15,31 @@ export interface TodoList {
   archived: boolean;
   createdById: string;
   createdAt: Date;
+}
+
+export interface StoredFile {
+  publicId: string;
+  fileName: string;
+  resourceType: 'image' | 'raw';
+}
+
+/** What makes a to-do a locked one from the master list (a copy of the master's settings). */
+export interface SystemTodo {
+  key: string;
+  team: StaffRole;
+  waitsFor: string[];
+  dueFrom: 'START' | 'OPEN';
+  dueDays: number | null;
+  assign: 'NONE' | 'TEAM' | 'PERSON';
+  personId: string | null;
+  needsFile: boolean;
+  highImpact: boolean;
+  money: boolean;
+  /** Null while it is still waiting. */
+  openedAt: Date | null;
+  overrideReason: string | null;
+  skippedReason: string | null;
+  checkAgain: boolean;
 }
 
 export interface Todo {
@@ -32,16 +59,29 @@ export interface Todo {
   completedAt: Date | null;
   createdById: string;
   commentCount: number;
+  files: StoredFile[];
+  system: SystemTodo | null;
   createdAt: Date;
 }
 
 export type NewTodoList = Pick<TodoList, 'projectId' | 'name' | 'createdById'>;
 export type NewTodo = Omit<
   Todo,
-  'id' | 'createdAt' | 'commentCount' | 'completedById' | 'completedAt'
->;
+  'id' | 'createdAt' | 'commentCount' | 'completedById' | 'completedAt' | 'files' | 'system'
+> & { system?: SystemTodo };
 export type TodoPatch = Partial<
-  Pick<Todo, 'title' | 'notes' | 'images' | 'assigneeIds' | 'notifyOnDoneIds' | 'dueOn' | 'listId'>
+  Pick<
+    Todo,
+    | 'title'
+    | 'notes'
+    | 'images'
+    | 'assigneeIds'
+    | 'notifyOnDoneIds'
+    | 'dueOn'
+    | 'listId'
+    | 'files'
+    | 'system'
+  >
 >;
 
 export interface TodoComment {

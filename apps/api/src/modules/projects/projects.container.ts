@@ -76,6 +76,26 @@ export interface ProjectsDeps {
 export function buildProjectsContainer(deps: ProjectsDeps): ProjectsContainer {
   // 1. Adapters
   const projects = new MongoProjectRepository();
+  const announce = (project: { id: string; createdById: string | null }) => {
+    if (project.createdById)
+      deps.events?.emit('project.created', {
+        projectId: project.id,
+        byUserId: project.createdById,
+      });
+  };
+  // Both ways a project is made, so no use case has to remember to say so.
+  const create = projects.create.bind(projects);
+  const createFromWonLead = projects.createFromWonLead.bind(projects);
+  projects.create = async (input) => {
+    const project = await create(input);
+    announce(project);
+    return project;
+  };
+  projects.createFromWonLead = async (input) => {
+    const result = await createFromWonLead(input);
+    if (result.created) announce(result.project);
+    return result;
+  };
   const rawPosts = new MongoPostRepository();
   const rawComments = new MongoCommentRepository();
   const activities = new MongoActivityRepository();

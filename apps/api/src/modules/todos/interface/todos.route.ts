@@ -13,6 +13,8 @@ import {
   todoIdParamsSchema,
   todoListParamsSchema,
   todoListSchema,
+  todoMasterSchema,
+  todoOverrideBodySchema,
   todoProjectParamsSchema,
   todoSchema,
   updateTodoBodySchema,
@@ -30,7 +32,7 @@ const notFound = errorResponse(
 );
 
 const doc = (
-  method: 'get' | 'post' | 'patch' | 'delete',
+  method: 'get' | 'post' | 'put' | 'patch' | 'delete',
   path: string,
   summary: string,
   request: Record<string, unknown> | undefined,
@@ -155,6 +157,46 @@ doc(
   { 200: okResponse('Deleted', z.object({})), 403: errorResponse('Not yours') },
 );
 
+doc('get', '/api/todo-master', 'The master list of locked to-dos (Admin)', undefined, {
+  200: okResponse('Master list', todoMasterSchema),
+});
+doc(
+  'put',
+  '/api/todo-master',
+  'Save the master list (Admin). Projects that already have to-dos keep them',
+  { body: json(todoMasterSchema) },
+  { 200: okResponse('Saved', todoMasterSchema), 400: errorResponse('Loop or unknown to-do') },
+);
+doc(
+  'post',
+  '/api/projects/{projectId}/todos/from-master',
+  'Add the master to-dos to a project (Admin)',
+  project,
+  { 200: okResponse('Added', z.object({})), 404: notFound },
+);
+doc(
+  'post',
+  '/api/projects/{projectId}/todo-files/sign',
+  'Upload ticket for a to-do file',
+  project,
+  {
+    200: okResponse('Ticket', z.object({})),
+    404: notFound,
+  },
+);
+for (const [path, summary] of [
+  ['start', 'Start anyway (Admin)'],
+  ['skip', 'Not needed (Admin)'],
+] as const) {
+  doc(
+    'post',
+    `/api/todos/{todoId}/${path}`,
+    summary,
+    { ...todo, body: json(todoOverrideBodySchema) },
+    { 200: okResponse('Updated', todoSchema), 404: notFound },
+  );
+}
+
 export interface TodosControllers {
   listLists: RequestHandler;
   createList: RequestHandler;
@@ -170,6 +212,12 @@ export interface TodosControllers {
   listComments: RequestHandler;
   createComment: RequestHandler;
   deleteComment: RequestHandler;
+  getMaster: RequestHandler;
+  saveMaster: RequestHandler;
+  addMaster: RequestHandler;
+  start: RequestHandler;
+  skip: RequestHandler;
+  signFile: RequestHandler;
 }
 
 /**
@@ -258,5 +306,22 @@ export function buildTodosRouter(c: TodosControllers): Router {
     validate({ params: todoCommentParamsSchema }),
     c.deleteComment,
   );
+
+  router.get('/todo-master', authenticate, c.getMaster);
+  router.put('/todo-master', authenticate, validate({ body: todoMasterSchema }), c.saveMaster);
+  const projectParams = validate({ params: todoProjectParamsSchema });
+  router.post('/projects/:projectId/todos/from-master', authenticate, projectParams, c.addMaster);
+  router.post('/projects/:projectId/todo-files/sign', authenticate, projectParams, c.signFile);
+  for (const [path, handler] of [
+    ['start', c.start],
+    ['skip', c.skip],
+  ] as const) {
+    router.post(
+      `/todos/:todoId/${path}`,
+      authenticate,
+      validate({ params: todoIdParamsSchema, body: todoOverrideBodySchema }),
+      handler,
+    );
+  }
   return router;
 }

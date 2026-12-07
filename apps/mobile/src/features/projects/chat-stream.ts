@@ -57,6 +57,12 @@ export function activityText(a: ProjectActivityDto): string {
       return `${who} completed${tail || ' a to-do'}`;
     case 'TODO_REOPENED':
       return `${who} reopened a to-do${tail}`;
+    case 'TODO_OPENED':
+      return `Next step is ready to start${tail}`;
+    case 'TODO_OVERRIDDEN':
+      return `${who} started a to-do early${tail}`;
+    case 'TODO_SKIPPED':
+      return `${who} marked a to-do not needed${tail}`;
     case 'FILE_ADDED':
       return `${who} added a file${tail}`;
     case 'FILE_SHARED':

@@ -4,41 +4,28 @@ import { useFocusEffect } from 'expo-router';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type {
   ComplaintDto,
-  CompleteStageBodyDto,
   CreateCommentBodyDto,
   CreateFolderBodyDto,
   CreatePostBodyDto,
   CreateProjectBodyDto,
   CreateTodoBodyDto,
   DesignStage,
-  OpsItemKey,
   OpsProjectDto,
-  OpsStageKey,
   ProjectStage,
-  RaiseRequirementBodyDto,
   RecordPaymentBodyDto,
-  SetForecastBodyDto,
-  SetItemBodyDto,
   SetMembersBodyDto,
   TimelineItemDto,
   UpdateFileBodyDto,
   UpdateFolderBodyDto,
   UpdateProjectBodyDto,
-  UpdateTodoBodyDto,
-  UpdateTodoListBodyDto,
 } from '@vastu/contracts';
 import { listComplaints } from '@/lib/api/endpoints/complaints';
 import {
-  completeOpsStage,
   getOpsJob,
-  raiseOpsRequirement,
   recordOpsPayment,
   removeOpsPayment,
   resolveOpsRequirement,
-  setOpsForecast,
-  setOpsItem,
   setOpsOrderValue,
-  startOps,
 } from '@/lib/api/endpoints/operations';
 import {
   createProjectFolder,
@@ -75,10 +62,7 @@ import {
 import {
   createTodo,
   createTodoList,
-  deleteTodo,
   listProjectTodoLists,
-  updateTodo,
-  updateTodoList,
 } from '@/lib/api/endpoints/todos';
 
 /** The list asks for the server maximum (100) per page; the screen pages further on demand. */
@@ -262,14 +246,6 @@ export function useCreateTodoList(projectId: string) {
   return useMutation({ mutationFn: (name: string) => createTodoList(projectId, name), onSuccess: inv });
 }
 
-export function useUpdateTodoList(projectId: string) {
-  const inv = useInvalidateTodos(projectId);
-  return useMutation({
-    mutationFn: ({ id, ...body }: UpdateTodoListBodyDto & { id: string }) => updateTodoList(id, body),
-    onSuccess: inv,
-  });
-}
-
 export function useCreateTodo(projectId: string) {
   const inv = useInvalidateTodos(projectId);
   return useMutation({
@@ -277,19 +253,6 @@ export function useCreateTodo(projectId: string) {
       createTodo(listId, body),
     onSuccess: inv,
   });
-}
-
-export function useUpdateTodo(projectId: string) {
-  const inv = useInvalidateTodos(projectId);
-  return useMutation({
-    mutationFn: ({ id, ...body }: UpdateTodoBodyDto & { id: string }) => updateTodo(id, body),
-    onSuccess: inv,
-  });
-}
-
-export function useDeleteTodo(projectId: string) {
-  const inv = useInvalidateTodos(projectId);
-  return useMutation({ mutationFn: (todoId: string) => deleteTodo(todoId), onSuccess: inv });
 }
 
 /* ── Project Docs ───────────────────────────────────────────────────────────── */
@@ -458,38 +421,17 @@ function useOpsJobMutation<V>(projectId: string, call: (v: V) => Promise<OpsProj
   const qc = useQueryClient();
   return useMutation({
     mutationFn: call,
+    // Money changes must not wait in a queue and be sent later by themselves.
+    networkMode: 'always',
     onSuccess: (job) => {
       qc.setQueryData(['operations', 'job', projectId], job);
       void qc.invalidateQueries({ queryKey: ['operations', 'list'] });
       void qc.invalidateQueries({ queryKey: ['projects'] });
+      // A receipt can finish or reopen a payment to-do.
+      void qc.invalidateQueries({ queryKey: ['todos'] });
     },
   });
 }
-
-export const useStartOps = (projectId: string) =>
-  useOpsJobMutation(projectId, () => startOps(projectId));
-
-export const useSetOpsForecast = (projectId: string) =>
-  useOpsJobMutation(projectId, (v: { stage: OpsStageKey; body: SetForecastBodyDto }) =>
-    setOpsForecast(projectId, v.stage, v.body),
-  );
-
-export const useSetOpsItem = (projectId: string) =>
-  useOpsJobMutation(
-    projectId,
-    (v: { stage: OpsStageKey; item: OpsItemKey; body: SetItemBodyDto }) =>
-      setOpsItem(projectId, v.stage, v.item, v.body),
-  );
-
-export const useCompleteOpsStage = (projectId: string) =>
-  useOpsJobMutation(projectId, (v: { stage: OpsStageKey; body?: CompleteStageBodyDto }) =>
-    completeOpsStage(projectId, v.stage, v.body),
-  );
-
-export const useRaiseOpsRequirement = (projectId: string) =>
-  useOpsJobMutation(projectId, (body: RaiseRequirementBodyDto) =>
-    raiseOpsRequirement(projectId, body),
-  );
 
 export const useResolveOpsRequirement = (projectId: string) =>
   useOpsJobMutation(projectId, (v: { id: string; resolution?: string }) =>

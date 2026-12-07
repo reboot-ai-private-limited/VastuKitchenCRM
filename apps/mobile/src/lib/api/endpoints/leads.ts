@@ -1,4 +1,5 @@
 import type {
+  AddLeadMemberBodyDto,
   AssignLeadBodyDto,
   UpdateLeadBodyDto,
   CallDto,
@@ -11,6 +12,9 @@ import type {
   LeadProductOfInterest,
   LeadSource,
   LeadStatus,
+  LeadTeamCandidateDto,
+  LeadTeamPart,
+  LeadWorkKind,
   PaginatedDto,
   RecordCallBodyDto,
   RecordVisitBodyDto,
@@ -86,6 +90,35 @@ export const createLead = (body: CreateLeadBodyDto) =>
 export const changeLeadStatus = (id: string, body: ChangeLeadStatusBodyDto) =>
   request<LeadDto>('POST', `/leads/${encodeURIComponent(id)}/status`, body);
 
+/** Active people who can do a part (OTHER: anyone on staff). */
+export const listTeamCandidates = (id: string, part: LeadTeamPart, signal?: AbortSignal) =>
+  request<LeadTeamCandidateDto[]>(
+    'GET',
+    `/leads/${encodeURIComponent(id)}/team/candidates?part=${part}`,
+    undefined,
+    { signal },
+  );
+
+export const addLeadMember = (id: string, body: AddLeadMemberBodyDto) =>
+  request<LeadDto>('POST', `/leads/${encodeURIComponent(id)}/team`, body);
+
+export const removeLeadMember = (id: string, userId: string) =>
+  request<LeadDto>(
+    'DELETE',
+    `/leads/${encodeURIComponent(id)}/team/${encodeURIComponent(userId)}`,
+  );
+
+const work = (id: string, kind: LeadWorkKind) => `/leads/${encodeURIComponent(id)}/work/${kind}`;
+
+export const listLeadWork = (id: string, kind: LeadWorkKind, signal?: AbortSignal) =>
+  request<LeadDesignDto[]>('GET', work(id, kind), undefined, { signal });
+
+export const signLeadWork = (id: string, kind: LeadWorkKind) =>
+  request<UploadTicketDto>('POST', `${work(id, kind)}/media-upload/sign`, {});
+
+export const addLeadWork = (id: string, kind: LeadWorkKind, body: CompleteLeadDesignBodyDto) =>
+  request<LeadDesignDto>('POST', work(id, kind), body);
+
 export const recordCall = (id: string, body: RecordCallBodyDto) =>
   request<CallDto>('POST', `/leads/${encodeURIComponent(id)}/calls`, body);
 
@@ -108,12 +141,3 @@ export const assignLead = (id: string, body: AssignLeadBodyDto) =>
 export const signVisitMedia = (id: string) =>
   request<UploadTicketDto>('POST', `/leads/${encodeURIComponent(id)}/visits/media-upload/sign`, {});
 
-export const listDesigns = (id: string, signal?: AbortSignal) =>
-  request<LeadDesignDto[]>('GET', `/leads/${encodeURIComponent(id)}/design`, undefined, { signal });
-
-/** One-time ticket to upload design images, videos, or PDFs for this lead. */
-export const signDesignMedia = (id: string) =>
-  request<UploadTicketDto>('POST', `/leads/${encodeURIComponent(id)}/design/media-upload/sign`, {});
-
-export const completeLeadDesign = (id: string, body: CompleteLeadDesignBodyDto) =>
-  request<LeadDesignDto>('POST', `/leads/${encodeURIComponent(id)}/design/complete`, body);

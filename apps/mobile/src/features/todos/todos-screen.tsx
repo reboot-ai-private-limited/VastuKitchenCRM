@@ -2,30 +2,21 @@ import { QueryRefreshNotice, QueryLoading, hasReadError } from '@/components/ui/
 import type React from 'react';
 import { useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
-import { Feather } from '@expo/vector-icons';
-import { useRouter, type Href } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { TODO_BUCKETS, type MyTodoDto, type TodoBucket } from '@vastu/contracts';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { EmptyState } from '@/components/ui/empty-state';
 import { PageHeader } from '@/components/ui/page-header';
-import { PressableScale } from '@/components/ui/pressable-scale';
 import { PullRefresh } from '@/components/ui/pull-refresh';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Text } from '@/components/ui/text';
-import { colors, font, hit, radius, space, tone, type Tone } from '@/constants/theme';
+import { colors, font, radius, space, tone, type Tone } from '@/constants/theme';
 import { BottomBar } from '@/features/projects/bottom-bar';
 import { SlidingSwitch } from '@/features/projects/sliding-switch';
 import { useSession } from '@/lib/auth/session';
-import { addDays, businessDate, formatDay } from '@/lib/format';
-import { softTick } from '@/lib/haptics';
-import { useMyTodos, usePendingTodoDone, useToggleTodo } from './use-todos';
-
-function tomorrowIso(): string {
-  return addDays(businessDate(), 1);
-}
+import { TodoRow } from './todo-row';
+import { useMyTodos } from './use-todos';
 
 const BUCKET_META: Record<TodoBucket, { label: string; tone: Tone }> = {
   OVERDUE: { label: 'Overdue', tone: 'danger' },
@@ -34,6 +25,7 @@ const BUCKET_META: Record<TodoBucket, { label: string; tone: Tone }> = {
   NO_DATE: { label: 'No due date', tone: 'neutral' },
 };
 
+/** A to-do with the project it belongs to, for lists that span projects. */
 export function CompactTodoRow({
   todo,
   flat = false,
@@ -43,103 +35,9 @@ export function CompactTodoRow({
   flat?: boolean;
   divider?: boolean;
 }) {
-  const router = useRouter();
-  const toggle = useToggleTodo();
-  const pendingDone = usePendingTodoDone(todo.id);
-  const isDone = pendingDone ?? todo.completed !== null;
-
-  let dueBadge: { label: string; tone: Tone } | null = null;
-  if (todo.dueOn) {
-    if (isDone) {
-      dueBadge = { label: `Due ${formatDay(todo.dueOn)}`, tone: 'neutral' };
-    } else if (todo.isOverdue || todo.bucket === 'OVERDUE') {
-      dueBadge = { label: `Overdue · ${formatDay(todo.dueOn)}`, tone: 'danger' };
-    } else if (todo.bucket === 'TODAY') {
-      dueBadge = { label: 'Today', tone: 'warning' };
-    } else if (todo.dueOn === tomorrowIso()) {
-      dueBadge = { label: 'Due tomorrow', tone: 'info' };
-    } else {
-      dueBadge = { label: formatDay(todo.dueOn), tone: 'neutral' };
-    }
-  }
-
-  const inner = (
-    <>
-      <PressableScale
-        onPress={() => {
-          softTick();
-          toggle.mutate({ id: todo.id, done: !isDone });
-        }}
-        accessibilityRole="checkbox"
-        accessibilityState={{ checked: isDone }}
-        accessibilityLabel={isDone ? `Reopen ${todo.title}` : `Complete ${todo.title}`}
-        style={styles.checkHit}
-      >
-        <View
-          style={[
-            styles.checkbox,
-            isDone && { backgroundColor: colors.primary, borderColor: colors.primary },
-          ]}
-        >
-          {isDone ? <Feather name="check" size={14} color={colors.primaryForeground} /> : null}
-        </View>
-      </PressableScale>
-
-      <PressableScale
-        onPress={() => router.push({ pathname: '/todos/[id]', params: { id: todo.id } } as Href)}
-        style={styles.todoBody}
-      >
-        <Text
-          variant="label"
-          numberOfLines={2}
-          color={isDone ? colors.inkMuted : colors.inkDeep}
-          style={[styles.todoTitle, isDone && { textDecorationLine: 'line-through' }]}
-        >
-          {todo.title}
-        </Text>
-        <View style={styles.metaRow}>
-          <PressableScale
-            onPress={() =>
-              router.push({ pathname: '/projects/[id]', params: { id: todo.project.id } } as Href)
-            }
-            hitSlop={6}
-            style={{ flexShrink: 1 }}
-          >
-            <Text variant="caption" color={colors.primary} numberOfLines={1}>
-              {todo.project.name} · {todo.listName}
-            </Text>
-          </PressableScale>
-          {dueBadge ? <Badge label={dueBadge.label} t={dueBadge.tone} /> : null}
-          {todo.assignees.length > 0 ? (
-            <Text variant="caption" color={colors.inkMuted} numberOfLines={1}>
-              {todo.assignees.map((a) => a.name).join(', ')}
-            </Text>
-          ) : null}
-          {todo.images.length > 0 ? (
-            <View style={styles.commentCount}>
-              <Feather name="image" size={12} color={colors.inkMuted} />
-              <Text variant="caption" color={colors.inkMuted} style={{ fontVariant: ['tabular-nums'] }}>
-                {todo.images.length}
-              </Text>
-            </View>
-          ) : null}
-          {todo.commentCount > 0 ? (
-            <View style={styles.commentCount}>
-              <Feather name="message-square" size={12} color={colors.inkMuted} />
-              <Text variant="caption" color={colors.inkMuted} style={{ fontVariant: ['tabular-nums'] }}>
-                {todo.commentCount}
-              </Text>
-            </View>
-          ) : null}
-        </View>
-      </PressableScale>
-    </>
-  );
-
-  if (flat) {
-    return <View style={[styles.flatRow, divider && styles.rowDivider]}>{inner}</View>;
-  }
-  return <Card style={styles.todoCard}>{inner}</Card>;
+  const row = <TodoRow todo={todo} context={`${todo.project.name} · ${todo.listName}`} />;
+  if (flat) return <View style={divider ? styles.rowDivider : undefined}>{row}</View>;
+  return <Card style={styles.todoCard}>{row}</Card>;
 }
 
 export function TodosScreen() {
@@ -311,60 +209,11 @@ const styles = StyleSheet.create({
   segmentText: { fontFamily: font.medium },
   segmentTextActive: { fontFamily: font.semibold },
   todoCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingVertical: space[2],
-    paddingLeft: space[1],
-    paddingRight: space[3],
-    gap: space[1],
-  },
-  flatRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: colors.card,
-    paddingVertical: space[2],
-    paddingLeft: space[2],
-    paddingRight: space[4],
-    gap: space[1],
-    minHeight: hit,
+    padding: 0,
   },
   rowDivider: {
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: colors.border,
-  },
-  checkHit: {
-    width: hit,
-    height: hit,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  checkbox: {
-    width: 22,
-    height: 22,
-    borderRadius: radius.sm,
-    borderWidth: 1.5,
-    borderColor: colors.inkMuted,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  todoBody: {
-    flex: 1,
-    paddingVertical: space[1],
-    gap: 4,
-  },
-  todoTitle: {
-    fontFamily: font.medium,
-  },
-  metaRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    flexWrap: 'wrap',
-    gap: space[2],
-  },
-  commentCount: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 3,
   },
   sectionHeader: {
     flexDirection: 'row',

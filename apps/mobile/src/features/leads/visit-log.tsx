@@ -5,9 +5,15 @@ import { Feather } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
 import * as Location from 'expo-location';
-import { MAX_MEDIA_PER_VISIT, type VisitMediaInputDto } from '@vastu/contracts';
+import {
+  MAX_MEDIA_PER_VISIT,
+  VISIT_PURPOSES,
+  type VisitMediaInputDto,
+  type VisitPurpose,
+} from '@vastu/contracts';
 import { BottomSheet } from '@/components/ui/bottom-sheet';
 import { Button } from '@/components/ui/button';
+import { Chip } from '@/components/ui/chip';
 import { PhotoGrid } from '@/components/ui/photo-grid';
 import { PressableScale } from '@/components/ui/pressable-scale';
 import { Text } from '@/components/ui/text';
@@ -41,8 +47,16 @@ type MediaDraft = {
 
 const num = (v: string) => (v.trim() === '' ? NaN : Number(v));
 
+const PURPOSE_LABEL: Record<VisitPurpose, string> = {
+  MEASUREMENT: 'Measurement',
+  SITE: 'Site visit',
+  FOLLOW_UP: 'Follow-up',
+  OTHER: 'Other',
+};
+
 /** Visits on a lead: list (photos + videos), plus a "Check in" sheet with optional GPS and up to 10 photos/videos. */
 export function VisitLog({ leadId, canAdd }: { leadId: string; canAdd: boolean }) {
+  const [purpose, setPurpose] = useState<VisitPurpose>('SITE');
   const visits = useLeadVisits(leadId);
   const record = useRecordVisit(leadId);
   const pending = usePendingForLead(leadId, 'visit.log');
@@ -163,6 +177,7 @@ export function VisitLog({ leadId, canAdd }: { leadId: string; canAdd: boolean }
   }, []);
 
   const begin = () => {
+    setPurpose('SITE');
     setNote('');
     setLat('');
     setLng('');
@@ -179,7 +194,7 @@ export function VisitLog({ leadId, canAdd }: { leadId: string; canAdd: boolean }
   const uploadsDone = items.every((x) => x.status === 'done');
 
   const save = () => {
-    let coords: { latitude: number; longitude: number } | undefined;
+    let coords: { latitude: number; longitude: number; accuracyM?: number } | undefined;
     if (manual && (lat.trim() || lng.trim())) {
       const latitude = num(lat);
       const longitude = num(lng);
@@ -194,7 +209,12 @@ export function VisitLog({ leadId, canAdd }: { leadId: string; canAdd: boolean }
       }
       coords = { latitude, longitude };
     } else if (!manual && fix.s === 'ok') {
-      coords = { latitude: fix.fix.latitude, longitude: fix.fix.longitude };
+      const { latitude, longitude, accuracy } = fix.fix;
+      coords = {
+        latitude,
+        longitude,
+        ...(accuracy != null && accuracy >= 0 ? { accuracyM: Math.min(Math.round(accuracy), 100_000) } : {}),
+      };
     }
 
     if (busy || !uploadsDone) {
@@ -211,6 +231,7 @@ export function VisitLog({ leadId, canAdd }: { leadId: string; canAdd: boolean }
     record.mutate(
       {
         at: new Date(),
+        purpose,
         ...(coords ?? {}),
         ...(trimmed ? { note: trimmed } : {}),
         ...(media.length > 0 ? { media } : {}),
@@ -297,8 +318,9 @@ export function VisitLog({ leadId, canAdd }: { leadId: string; canAdd: boolean }
             return (
               <View key={v.id} style={[styles.item, i > 0 && styles.divider]}>
                 <View style={styles.visitTop}>
-                  <Text variant="caption" color={colors.inkMuted}>
+                  <Text variant="caption" color={colors.inkMuted} style={{ flex: 1 }}>
                     {v.user.name} · {timeAgo(v.at)}
+                    {v.purpose ? ` · ${PURPOSE_LABEL[v.purpose]}` : ''}
                   </Text>
                   {v.latitude != null && v.longitude != null ? (
                     <Text
@@ -309,7 +331,11 @@ export function VisitLog({ leadId, canAdd }: { leadId: string; canAdd: boolean }
                     >
                       Maps
                     </Text>
-                  ) : null}
+                  ) : (
+                    <Text variant="caption" color={colors.inkMuted}>
+                      No location
+                    </Text>
+                  )}
                 </View>
                 {v.note ? <Text color={colors.inkDeep}>{v.note}</Text> : null}
                 {images.length > 0 ? <PhotoGrid images={images} label="Visit photo" /> : null}
@@ -353,6 +379,24 @@ export function VisitLog({ leadId, canAdd }: { leadId: string; canAdd: boolean }
           footer={<Button title="Save visit" size="lg" loading={record.isPending} onPress={save} fullWidth />}
         >
           <View style={{ gap: space[3] }}>
+            <View>
+              <View style={styles.purposes}>
+                {VISIT_PURPOSES.map((p) => (
+                  <Chip
+                    key={p}
+                    label={PURPOSE_LABEL[p]}
+                    active={purpose === p}
+                    onPress={() => setPurpose(p)}
+                  />
+                ))}
+              </View>
+              {purpose === 'MEASUREMENT' ? (
+                <Text variant="caption" muted>
+                  Saving moves the lead to Measurement done.
+                </Text>
+              ) : null}
+            </View>
+
             <TextInput
               value={note}
               onChangeText={setNote}
@@ -497,6 +541,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: space[2],
+  },
+  purposes: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    columnGap: space[2],
   },
   videoList: {
     flexDirection: 'row',

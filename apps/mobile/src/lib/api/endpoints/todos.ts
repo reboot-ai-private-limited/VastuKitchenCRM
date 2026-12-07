@@ -6,7 +6,7 @@ import type {
   TodoDto,
   TodoListDto,
   UpdateTodoBodyDto,
-  UpdateTodoListBodyDto,
+  UploadTicketDto,
 } from '@vastu/contracts';
 import { request } from '@/lib/api/client';
 
@@ -30,9 +30,6 @@ export const listProjectTodoLists = (projectId: string, signal?: AbortSignal) =>
 export const createTodoList = (projectId: string, name: string) =>
   request<TodoListDto>('POST', `/projects/${encodeURIComponent(projectId)}/todo-lists`, { name });
 
-export const updateTodoList = (listId: string, body: UpdateTodoListBodyDto) =>
-  request<TodoListDto>('PATCH', `/todo-lists/${encodeURIComponent(listId)}`, body);
-
 export const createTodo = (listId: string, body: Partial<CreateTodoBodyDto> & { title: string }) =>
   request<TodoDto>('POST', `/todo-lists/${encodeURIComponent(listId)}/todos`, body);
 
@@ -51,7 +48,19 @@ export const completeTodo = (todoId: string) =>
 export const reopenTodo = (todoId: string) =>
   request<TodoDto>('POST', `/todos/${encodeURIComponent(todoId)}/reopen`, {});
 
-export const listTodoComments = (todoId: string, signal?: AbortSignal) =>
+/** `start` = Start anyway, `skip` = Not needed, `clear` = go ahead with money still due. */
+export const overrideTodo = (todoId: string, action: 'start' | 'skip' | 'clear', reason: string) =>
+  request<TodoDto>('POST', `/todos/${encodeURIComponent(todoId)}/${action}`, { reason });
+
+/** A one-time signed ticket for a file on a to-do. */
+export const signTodoFile = (projectId: string) =>
+  request<UploadTicketDto>(
+    'POST',
+    `/projects/${encodeURIComponent(projectId)}/todo-files/sign`,
+    {},
+  );
+
+export const listTodoComments =(todoId: string, signal?: AbortSignal) =>
   request<TodoCommentDto[]>('GET', `/todos/${encodeURIComponent(todoId)}/comments`, undefined, { signal });
 
 export const addTodoComment = (todoId: string, body: CreateTodoCommentBodyDto) =>

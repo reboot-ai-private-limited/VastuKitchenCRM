@@ -180,6 +180,9 @@ const TODO_ACTION_LABEL: Record<string, string> = {
   TODO_DUE_CHANGED: 'Due date',
   TODO_COMPLETED: 'Completed',
   TODO_REOPENED: 'Reopened',
+  TODO_OPENED: 'Ready',
+  TODO_OVERRIDDEN: 'Started early',
+  TODO_SKIPPED: 'Not needed',
 };
 
 function TodoEventCard({
@@ -205,7 +208,7 @@ function TodoEventCard({
       <View style={[styles.eventCard, { backgroundColor: tone.violet.bg }]}>
         <View style={styles.eventCardHeader}>
           <Text variant="label" color={colors.inkDeep} numberOfLines={1} style={styles.eventAuthor}>
-            {mine ? 'You' : actor}
+            {mine ? 'You' : activity.type === 'TODO_OPENED' ? 'Next step' : actor}
           </Text>
           <Text variant="caption" color={tone.violet.fg} style={{ fontFamily: font.semibold }}>
             TO-DO · {action.toUpperCase()}

@@ -2,12 +2,10 @@ import { QueryLoading, QueryRefreshNotice, hasReadError } from '@/components/ui/
 import { useState } from 'react';
 import { StyleSheet, TextInput, View } from 'react-native';
 import {
-  changeLeadStatusBodySchema,
   LEAD_PRODUCTS_OF_INTEREST,
   updateLeadBodySchema,
   type LeadDto,
   type LeadProductOfInterest,
-  type LeadStatus,
   type UpdateLeadBodyDto,
 } from '@vastu/contracts';
 import { BottomSheet } from '@/components/ui/bottom-sheet';
@@ -17,80 +15,10 @@ import { PressableScale } from '@/components/ui/pressable-scale';
 import { Text } from '@/components/ui/text';
 import { colors, font, radius, space } from '@/constants/theme';
 import { addDays, businessDate, formatDay } from '@/lib/format';
-import { PRODUCT_LABEL, STATUS_LABEL } from './lead-meta';
-import { useAssignLead, useChangeLeadStatus, useSalesUsers, useUpdateLead } from './use-leads';
+import { PRODUCT_LABEL } from './lead-meta';
+import { useAssignLead, useSalesUsers, useUpdateLead } from './use-leads';
 
 const errMsg = (e: unknown, fallback: string) => (e instanceof Error ? e.message : fallback);
-
-/** Move a lead to a status, with an optional note (LOST needs a reason). Queued offline. */
-export function StatusSheet({
-  leadId,
-  target,
-  onClose,
-}: {
-  leadId: string;
-  target: LeadStatus | null;
-  onClose: () => void;
-}) {
-  const change = useChangeLeadStatus(leadId);
-  const [text, setText] = useState('');
-  const [error, setError] = useState<string | null>(null);
-  // Reset the form each time the sheet opens for a (new) target.
-  const [prevTarget, setPrevTarget] = useState(target);
-  if (prevTarget !== target) {
-    setPrevTarget(target);
-    setText('');
-    setError(null);
-  }
-  const lost = target === 'LOST';
-
-  const submit = () => {
-    if (!target) return;
-    const t = text.trim() || undefined;
-    const parsed = changeLeadStatusBodySchema.safeParse(
-      lost ? { status: target, lostReason: t } : { status: target, note: t },
-    );
-    if (!parsed.success) return setError(parsed.error.issues[0]?.message ?? 'Check the details');
-    setError(null);
-    change.mutate(parsed.data, { onSuccess: onClose, onError: (e) => setError(errMsg(e, 'Could not save')) });
-  };
-
-  return (
-    <BottomSheet
-      visible={target !== null}
-      onClose={onClose}
-      title={lost ? 'Mark lead as lost' : `Move to ${target ? STATUS_LABEL[target] : ''}`}
-      subtitle={lost ? 'Briefly record why this lead did not go ahead' : 'Add a note for the timeline (optional)'}
-      footer={
-        <Button
-          title={lost ? 'Mark as lost' : 'Save'}
-          variant={lost ? 'destructive' : 'default'}
-          size="lg"
-          loading={change.isPending}
-          onPress={submit}
-          fullWidth
-        />
-      }
-    >
-      <View style={{ gap: space[2] }}>
-        <TextInput
-          value={text}
-          onChangeText={setText}
-          placeholder={lost ? 'e.g. Budget mismatch, went with carpenter' : 'Note (optional)'}
-          placeholderTextColor={colors.placeholder}
-          multiline
-          maxLength={lost ? 500 : 1000}
-          style={[styles.input, { minHeight: 88, textAlignVertical: 'top' }]}
-        />
-        {error ? (
-          <Text variant="caption" color={colors.destructive}>
-            {error}
-          </Text>
-        ) : null}
-      </View>
-    </BottomSheet>
-  );
-}
 
 /** ADMIN: pick a salesperson (or unassign). Online only: the server decides who is eligible. */
 export function AssignSheet({ lead, visible, onClose }: { lead: LeadDto; visible: boolean; onClose: () => void }) {

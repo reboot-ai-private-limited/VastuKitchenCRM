@@ -13,16 +13,20 @@ import { PressableScale } from '@/components/ui/pressable-scale';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Text } from '@/components/ui/text';
 import { colors, font, hit, radius, space, tone } from '@/constants/theme';
+import { useMyPermissions } from '@/features/hr/use-hr';
 import { SheetRow } from '@/features/projects/sheet-row';
 import { ApiError } from '@/lib/api/client';
 import { useSession } from '@/lib/auth/session';
-import { formatPhone, timeAgo } from '@/lib/format';
+import { formatDate, formatPhone, formatTime } from '@/lib/format';
 import { softTick } from '@/lib/haptics';
 import { PendingSyncBadge } from '@/offline';
 import { useCallLogger } from './call-logger';
 import { daysInStage, followUpDue, PRODUCT_LABEL, SOURCE_LABEL, STATUS_LABEL, STATUS_ORDER, STATUS_TONE } from './lead-meta';
-import { CallsSection, DesignsSection, ProposalsSection, TimelineSection } from './lead-sections';
-import { AssignSheet, EditLeadSheet, StatusSheet } from './lead-sheets';
+import { mayChangeStatus, mayLogVisit, statusesFor } from './lead-helpers';
+import { CallsSection, ProposalsSection, TimelineSection, WorkSection } from './lead-sections';
+import { TeamSection } from './team-section';
+import { AssignSheet, EditLeadSheet } from './lead-sheets';
+import { StatusSheet } from './status-sheet';
 import { leadKey, useChangeLeadStatus, useLeadDetail } from './use-leads';
 import { VisitLog } from './visit-log';
 
@@ -42,6 +46,7 @@ export function LeadDetailScreen() {
   const changeStatus = useChangeLeadStatus(id);
   const callLogger = useCallLogger(id, q.data?.phone ?? '');
   const lead = q.data;
+  const perms = useMyPermissions();
 
   const [stagePickerOpen, setStagePickerOpen] = useState(false);
   const [statusTarget, setStatusTarget] = useState<LeadStatus | null>(null);
@@ -51,13 +56,14 @@ export function LeadDetailScreen() {
 
   const role = user?.role;
   const isAdmin = role === 'ADMIN';
-  const isDesigner = role === 'DESIGNER';
-  const isEstimation = role === 'ESTIMATION';
-  const canWork = isAdmin || role === 'SALES'; // OFFICE, DESIGNER & ESTIMATION have no call/edit/assign actions
-  const canChangeStatus = canWork && (lead?.status !== 'WON' || isAdmin);
-  const canViewVisits = canWork || isDesigner || isEstimation;
-  const canCompleteDesign = (isAdmin || isDesigner) && lead?.status !== 'WON';
-  const canMarkEstimateDone = isAdmin || role === 'SALES' || isDesigner || isEstimation;
+  const canWork = isAdmin || role === 'SALES'; // Others have no call/edit/assign actions
+  // A won lead is locked; only an Admin may still change its status.
+  const locked = lead?.status === 'WON';
+  const canChangeStatus = mayChangeStatus(role) && (!locked || isAdmin);
+  const allowedStatuses = statusesFor(role);
+  const canLogVisit = mayLogVisit(role, perms.data) && !locked;
+  const canMarkEstimateDone =
+    isAdmin || role === 'SALES' || role === 'DESIGNER' || role === 'ESTIMATION';
 
   const open = (url: string) => void Linking.openURL(url);
   const wa = (phone: string) => `https://wa.me/${toWaDigits(phone)}`;
@@ -105,11 +111,16 @@ export function LeadDetailScreen() {
         ? [{ label: 'Interest', value: lead.productsOfInterest.map((p) => PRODUCT_LABEL[p]).join(', ') }]
         : []),
       { label: 'Source', value: SOURCE_LABEL[lead.source] },
-      ...(lead.lastContactedAt ? [{ label: 'Last contact', value: timeAgo(lead.lastContactedAt) }] : []),
       ...(lead.nextFollowUpAt
         ? [{ label: 'Follow-up', value: followUpDue(lead.nextFollowUpAt).label }]
         : []),
       ...(lead.nextAction ? [{ label: 'Next action', value: lead.nextAction }] : []),
+      ...(lead.status === 'MEASUREMENT_SCHEDULED' && lead.measurementAt
+        ? [{ label: 'Measurement', value: `${formatDate(lead.measurementAt)}, ${formatTime(lead.measurementAt)}` }]
+        : []),
+      ...(lead.status === 'DESIGN_ESTIMATE_SCHEDULED' && lead.estimateAt
+        ? [{ label: 'Estimate on', value: formatDate(lead.estimateAt) }]
+        : []),
       ...(lead.lostReason ? [{ label: 'Lost reason', value: lead.lostReason }] : []),
     ];
 
@@ -300,13 +311,19 @@ export function LeadDetailScreen() {
         {canWork ? (
           <>
             <ProposalsSection leadId={id} canCreate />
-            <CallsSection leadId={id} onLog={callLogger.logManually} />
+            <CallsSection
+              leadId={id}
+              onLog={callLogger.logging === 'off' ? undefined : callLogger.logManually}
+              comingSoon={callLogger.logging === 'coming_soon'}
+            />
           </>
         ) : null}
 
-        {canViewVisits ? <VisitLog leadId={id} canAdd={canWork} /> : null}
+        <TeamSection lead={lead} />
 
-        <DesignsSection leadId={id} canComplete={canCompleteDesign} />
+        <VisitLog leadId={id} canAdd={canLogVisit} />
+
+        <WorkSection leadId={id} locked={locked} />
 
         <TimelineSection leadId={id} />
 
@@ -316,7 +333,9 @@ export function LeadDetailScreen() {
           title="Change status"
         >
           <View style={{ gap: 2 }}>
-            {STATUS_ORDER.map((s) => (
+            {STATUS_ORDER.filter(
+              (s) => !allowedStatuses || s === lead.status || allowedStatuses.includes(s),
+            ).map((s) => (
               <SheetRow
                 key={s}
                 icon={s === 'WON' ? 'check-circle' : s === 'LOST' ? 'x-circle' : 'circle'}

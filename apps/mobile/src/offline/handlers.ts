@@ -49,12 +49,13 @@ registerOutboxHandler<AttendancePayload>('attendance.checkout', {
 registerOutboxHandler<TodoPayload>('todo.complete', {
   label: 'Task update',
   send: (p) => completeTodo(p.todoId),
-  invalidate: [['todos'], ['dashboard']],
+  // One to-do can open or finish others, and moves the project's production record.
+  invalidate: [['todos'], ['projects'], ['operations'], ['dashboard']],
 });
 registerOutboxHandler<TodoPayload>('todo.reopen', {
   label: 'Task update',
   send: (p) => reopenTodo(p.todoId),
-  invalidate: [['todos'], ['dashboard']],
+  invalidate: [['todos'], ['projects'], ['operations'], ['dashboard']],
 });
 
 // Replayable: the API dedupes a call by (lead, user, startedAt).

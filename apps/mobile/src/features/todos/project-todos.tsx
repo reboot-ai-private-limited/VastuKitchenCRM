@@ -28,10 +28,9 @@ import { ApiError } from '@/lib/api/client';
 import { useSession } from '@/lib/auth/session';
 import { ExtraSheet } from './extra-sheet';
 import { PeoplePicker } from './people-picker';
-import { ProjectMoney } from './project-money';
+import { OldRequirements } from './project-money';
 import { groupTodos, productionCount, type TodoFilter } from './todo-helpers';
 import { TodoRow } from './todo-row';
-import { ValueHistory } from './value-history';
 
 function Group({
   title,
@@ -84,7 +83,7 @@ export function TodosSegment({ project }: { project: ProjectDto }) {
   const { user } = useSession();
   const [mine, setMine] = useState(true);
   const [showDone, setShowDone] = useState(true);
-  const [adding, setAdding] = useState<'todo' | 'extra' | null>(null);
+  const [adding, setAdding] = useState<'choose' | 'todo' | 'extra' | null>(null);
 
   const q = useProjectTodos(project.id, 'all', false);
   const todos = q.data ?? [];
@@ -94,7 +93,7 @@ export function TodosSegment({ project }: { project: ProjectDto }) {
   );
   const count = productionCount(todos);
   const nothing =
-    groups.ready.length + groups.waiting.length + groups.done.length + groups.extras.length === 0;
+    groups.ready.length + groups.waiting.length + groups.done.length === 0;
   const open = (id: string) => router.push({ pathname: '/todos/[id]', params: { id } } as Href);
 
   return (
@@ -146,7 +145,6 @@ export function TodosSegment({ project }: { project: ProjectDto }) {
             ) : null}
             <Group title="Ready" todos={groups.ready} closed={closed} />
             <Group title="Waiting" todos={groups.waiting} closed={closed} />
-            <Group title="Extra requirements" todos={groups.extras} closed={closed} />
             <Group
               title="Done"
               todos={groups.done}
@@ -155,10 +153,7 @@ export function TodosSegment({ project }: { project: ProjectDto }) {
               onToggleFold={() => setShowDone((v) => !v)}
             />
             {filter === 'production' ? null : (
-              <>
-                <ValueHistory projectId={project.id} />
-                <ProjectMoney projectId={project.id} closed={closed} />
-              </>
+              <OldRequirements projectId={project.id} closed={closed} />
             )}
           </>
         )}
@@ -170,17 +165,19 @@ export function TodosSegment({ project }: { project: ProjectDto }) {
             This project is closed.
           </Text>
         ) : (
-          <View style={styles.actions}>
-            <View style={{ flex: 1 }}>
-              <Button title="Extra requirement" variant="outline" onPress={() => setAdding('extra')} />
-            </View>
-            <View style={{ flex: 1 }}>
-              <Button title="Add to-do" onPress={() => setAdding('todo')} />
-            </View>
-          </View>
+          <Button title="Add" onPress={() => setAdding('choose')} fullWidth />
         )}
       </BottomBar>
 
+      {adding === 'choose' ? (
+        <BottomSheet visible onClose={() => setAdding(null)} title="Add">
+          <Button title="To-do" onPress={() => setAdding('todo')} fullWidth />
+          <Button title="Extra requirement" variant="outline" onPress={() => setAdding('extra')} fullWidth />
+          <Text variant="caption" muted>
+            An extra requirement is something more the site needs. It can carry a charge.
+          </Text>
+        </BottomSheet>
+      ) : null}
       {adding === 'extra' ? (
         <ExtraSheet project={project} onClose={() => setAdding(null)} onCreated={open} />
       ) : null}
@@ -272,6 +269,5 @@ const styles = StyleSheet.create({
     borderColor: colors.cardBorder,
     borderRadius: radius.lg,
   },
-  actions: { flexDirection: 'row', gap: space[2] },
   error: { alignItems: 'center', gap: space[3], paddingVertical: space[8] },
 });

@@ -58,6 +58,8 @@ import { TodosTab } from '@/components/todos/todos-tab';
 import { canRaiseComplaint } from '@/lib/complaints';
 import { ComplaintsTab } from './complaints-tab';
 import { ROLE_LABEL } from '@/lib/hr';
+import { useProjectValue } from '@/lib/api/operations';
+import { PaymentsTab } from './payments-tab';
 import { StepBadge } from './step-badge';
 import { WorkspaceNav, type WorkspaceSection } from './workspace-nav';
 import { DesignStageChip } from './design-stage-chip';
@@ -71,7 +73,7 @@ const BACK_LINKS = [
   { href: '/complaints', label: 'Complaints' },
   { href: '/todos', label: 'My to-dos' },
 ];
-const SECTIONS: readonly WorkspaceSection[] = ['feed', 'todos', 'complaints', 'docs'];
+const SECTIONS: readonly WorkspaceSection[] = ['feed', 'todos', 'payments', 'complaints', 'docs'];
 
 export function ProjectDetail({ id }: { id: string }) {
   const { user } = useAuth();
@@ -98,6 +100,8 @@ export function ProjectDetail({ id }: { id: string }) {
   const [finalDelivery, setFinalDelivery] = useState(false);
   const [infoOpen, setInfoOpen] = useState(false);
   const [feedView, setFeedView] = useState<PostVisibility>('TEAM');
+  // Answers only for people who may see the money; it decides whether there is a Payments tab.
+  const value = useProjectValue(id, !!user && user.role !== 'CUSTOMER');
 
   if (q.isError && q.error instanceof ApiError && q.error.isNotFound) return <NotFoundView />;
   if (q.isError) return <ErrorState error={q.error} onRetry={() => q.refetch()} />;
@@ -111,7 +115,9 @@ export function ProjectDetail({ id }: { id: string }) {
 
   const p = q.data;
   const can = projectPermissions(user?.role, user?.id, p, user?.isLead);
-  const allowed = SECTIONS.filter((t) => (t === 'todos' ? can.seesTeam : true));
+  const allowed = SECTIONS.filter((t) =>
+    t === 'todos' ? can.seesTeam : t === 'payments' ? can.seesTeam && !!value.data : true,
+  );
   // Chat is what opens by default.
   const tab: WorkspaceSection =
     allowed.find((t) => t === wanted) ??
@@ -225,6 +231,12 @@ export function ProjectDetail({ id }: { id: string }) {
                 members={p.members}
                 todoId={todoParam}
                 onTodoChange={(id) => setParams({ tab: 'todos', todo: id })}
+              />
+            )}
+            {tab === 'payments' && (
+              <PaymentsTab
+                projectId={p.id}
+                onOpenTodo={(todo) => setParams({ tab: 'todos', todo })}
               />
             )}
             {tab === 'complaints' && (

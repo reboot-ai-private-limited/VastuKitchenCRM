@@ -278,7 +278,6 @@ export function InfoSheet({ project, user, visible, onClose, onNeedFinalDelivery
   const [mode, setMode] = useState<SheetMode>('overview');
   const [editName, setEditName] = useState(project.name);
   const [editSite, setEditSite] = useState(project.siteAddress ?? '');
-  const [editValue, setEditValue] = useState(project.value != null ? String(project.value) : '');
   const [teamDept, setTeamDept] = useState<StaffRole | null>(null);
   const [teamPick, setTeamPick] = useState<{ ids: string[]; lead: string | null }>({
     ids: [],
@@ -299,7 +298,6 @@ export function InfoSheet({ project, user, visible, onClose, onNeedFinalDelivery
   const openEdit = () => {
     setEditName(project.name);
     setEditSite(project.siteAddress ?? '');
-    setEditValue(project.value != null ? String(project.value) : '');
     setMode('edit');
   };
 
@@ -310,13 +308,10 @@ export function InfoSheet({ project, user, visible, onClose, onNeedFinalDelivery
       return;
     }
     const cleanSite = editSite.trim();
-    const cleanVal = editValue.replace(/[^0-9]/g, '');
-    const parsedVal = cleanVal ? Number.parseInt(cleanVal, 10) : null;
     updateMut.mutate(
       {
         name,
         siteAddress: cleanSite || null,
-        value: parsedVal !== null && !Number.isNaN(parsedVal) ? parsedVal : null,
       },
       {
         onSuccess: () => setMode('overview'),
@@ -536,13 +531,6 @@ export function InfoSheet({ project, user, visible, onClose, onNeedFinalDelivery
             value={editSite}
             onChangeText={setEditSite}
             placeholder="Full site address"
-          />
-          <Input
-            label="Project value in ₹"
-            value={editValue}
-            onChangeText={(t) => setEditValue(t.replace(/[^0-9]/g, ''))}
-            placeholder="e.g. 450000"
-            keyboardType="number-pad"
           />
         </View>
       ) : mode === 'team' && teamDept ? (

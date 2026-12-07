@@ -13,12 +13,17 @@ import { ApiError } from '@/lib/api/client';
 import { addProjectValue, getProjectValue } from '@/lib/api/endpoints/operations';
 import { businessDate, formatDay, formatINR } from '@/lib/format';
 
-export function ValueHistory({ projectId }: { projectId: string }) {
-  const q = useQuery({
+/** Answers only for people who may see the money. */
+export const useProjectValue = (projectId: string, enabled = true) =>
+  useQuery({
     queryKey: ['projects', 'value', projectId],
     queryFn: ({ signal }) => getProjectValue(projectId, signal),
+    enabled,
     retry: false,
   });
+
+export function ValueHistory({ projectId }: { projectId: string }) {
+  const q = useProjectValue(projectId);
   const [adding, setAdding] = useState(false);
   const v = q.data;
   if (!v) return null;

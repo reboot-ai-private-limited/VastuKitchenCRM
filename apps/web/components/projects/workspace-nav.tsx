@@ -7,16 +7,18 @@ import {
   ListChecks,
   Megaphone,
   MessagesSquare,
+  Wallet,
   type LucideIcon,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 export type WorkspaceSection =
-  'feed' | 'todos' | 'complaints' | 'docs' | 'announcements' | 'meetings';
+  'feed' | 'todos' | 'payments' | 'complaints' | 'docs' | 'announcements' | 'meetings';
 
 const ITEMS: Array<{ id: WorkspaceSection; label: string; icon: LucideIcon; soon?: boolean }> = [
   { id: 'feed', label: 'Chat', icon: MessagesSquare },
   { id: 'todos', label: 'To-do', icon: ListChecks },
+  { id: 'payments', label: 'Payments', icon: Wallet },
   { id: 'complaints', label: 'Complaints', icon: LifeBuoy },
   { id: 'docs', label: 'Docs', icon: FileText },
   { id: 'announcements', label: 'Announcements', icon: Megaphone, soon: true },

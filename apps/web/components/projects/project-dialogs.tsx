@@ -55,11 +55,8 @@ export function EditProjectDialog({
   const update = useUpdateProject(project.id);
   const [name, setName] = useState(project.name);
   const [site, setSite] = useState(project.siteAddress ?? '');
-  const [value, setValue] = useState(project.value != null ? String(project.value) : '');
   const [error, setError] = useState<string | null>(null);
-  const num = value.trim() === '' ? null : Number(value.replace(/,/g, ''));
-  const bad = num !== null && (!Number.isInteger(num) || num < 0);
-  const ok = name.trim() !== '' && !bad;
+  const ok = name.trim() !== '';
 
   return (
     <Dialog open onOpenChange={(o) => !o && !update.isPending && onClose()}>
@@ -87,17 +84,6 @@ export function EditProjectDialog({
               onChange={(e) => setSite(e.target.value)}
             />
           </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="ep-value">Value (₹)</Label>
-            <Input
-              id="ep-value"
-              inputMode="numeric"
-              value={value}
-              aria-invalid={bad}
-              onChange={(e) => setValue(e.target.value)}
-            />
-            {bad && <p className="text-danger text-xs">Enter whole rupees.</p>}
-          </div>
         </div>
         <Err text={error} />
         <DialogFooter>
@@ -108,7 +94,7 @@ export function EditProjectDialog({
             disabled={!ok || update.isPending}
             onClick={() =>
               update.mutate(
-                { name: name.trim(), siteAddress: site.trim() || null, value: num },
+                { name: name.trim(), siteAddress: site.trim() || null },
                 {
                   onSuccess: () => {
                     toast.success('Project updated');

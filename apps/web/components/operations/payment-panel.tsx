@@ -42,12 +42,15 @@ export function PaymentPanel({
   money,
   canClear,
   onClear,
+  totals = true,
 }: {
   projectId: string;
   money: OpsMoneyDto;
   /** The Payment stage is open (the factory is done) and the viewer may clear it. */
   canClear: boolean;
   onClear: () => void;
+  /** Off where the project value above already shows them. */
+  totals?: boolean;
 }) {
   const [adding, setAdding] = useState(false);
   const remove = useRemovePayment(projectId);
@@ -81,32 +84,34 @@ export function PaymentPanel({
         )}
       </div>
 
-      <dl className="grid grid-cols-3 gap-2 text-sm">
-        <div className="bg-muted/50 rounded-lg p-2">
-          <dt className="text-muted-foreground flex items-center gap-1 text-xs">
-            Order value
-          </dt>
-          <dd className="tabular font-semibold">
-            {money.orderValue === null ? 'Not set' : formatINR(money.orderValue)}
-            {money.extras > 0 && (
-              <span className="text-muted-foreground block text-xs font-normal">
-                + {formatINR(money.extras)} extras
-              </span>
-            )}
-          </dd>
-        </div>
-        <div className="bg-success-soft/50 rounded-lg p-2">
-          <dt className="text-muted-foreground text-xs">Received</dt>
-          <dd className="tabular text-success font-semibold">{formatINR(money.paid)}</dd>
-        </div>
-        <div className={cn('rounded-lg p-2', money.balance ? 'bg-warning-soft/50' : 'bg-muted/50')}>
-          <dt className="text-muted-foreground text-xs">Due</dt>
-          <dd className="tabular font-semibold">
-            {money.balance === null ? '—' : formatINR(money.balance)}
-          </dd>
-        </div>
-      </dl>
-      {pct !== null && (
+      {totals && (
+        <dl className="grid grid-cols-3 gap-2 text-sm">
+          <div className="bg-muted/50 rounded-lg p-2">
+            <dt className="text-muted-foreground flex items-center gap-1 text-xs">Order value</dt>
+            <dd className="tabular font-semibold">
+              {money.orderValue === null ? 'Not set' : formatINR(money.orderValue)}
+              {money.extras > 0 && (
+                <span className="text-muted-foreground block text-xs font-normal">
+                  + {formatINR(money.extras)} extras
+                </span>
+              )}
+            </dd>
+          </div>
+          <div className="bg-success-soft/50 rounded-lg p-2">
+            <dt className="text-muted-foreground text-xs">Received</dt>
+            <dd className="tabular text-success font-semibold">{formatINR(money.paid)}</dd>
+          </div>
+          <div
+            className={cn('rounded-lg p-2', money.balance ? 'bg-warning-soft/50' : 'bg-muted/50')}
+          >
+            <dt className="text-muted-foreground text-xs">Due</dt>
+            <dd className="tabular font-semibold">
+              {money.balance === null ? '—' : formatINR(money.balance)}
+            </dd>
+          </div>
+        </dl>
+      )}
+      {totals && pct !== null && (
         <div
           className="bg-muted h-1.5 overflow-hidden rounded-full"
           role="progressbar"

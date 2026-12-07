@@ -127,8 +127,9 @@ export const useRemoveRequirementMedia = (projectId: string) =>
     }),
   );
 
-export const useProjectValue = (projectId: string) =>
+export const useProjectValue = (projectId: string, enabled = true) =>
   useQuery({
+    enabled,
     queryKey: ['operations', 'value', projectId],
     queryFn: () => api<ProjectValueDto>(`${base(projectId)}/value`),
     // People who may not see money get "not found": show nothing, ask once.

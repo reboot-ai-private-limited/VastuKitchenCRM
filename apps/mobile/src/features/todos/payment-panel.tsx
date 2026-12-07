@@ -51,7 +51,16 @@ function Amount({ label, value, color }: { label: string; value: string; color?:
   );
 }
 
-export function PaymentPanel({ projectId, money }: { projectId: string; money: Money }) {
+export function PaymentPanel({
+  projectId,
+  money,
+  totals = true,
+}: {
+  projectId: string;
+  money: Money;
+  /** Off where the project value above already shows them. */
+  totals?: boolean;
+}) {
   const [sheet, setSheet] = useState<'payment' | null>(null);
   const remove = useRemoveOpsPayment(projectId);
 
@@ -70,6 +79,7 @@ export function PaymentPanel({ projectId, money }: { projectId: string; money: M
 
   return (
     <View style={{ gap: space[3] }}>
+      {totals ? (
       <View style={styles.amounts}>
         <Amount
           label="Order value"
@@ -83,6 +93,7 @@ export function PaymentPanel({ projectId, money }: { projectId: string; money: M
           color={money.balance && money.balance > 0 ? tone.danger.fg : colors.inkDeep}
         />
       </View>
+      ) : null}
 
       {money.payments.map((p) => (
         <View key={p.id} style={styles.receipt}>

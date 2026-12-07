@@ -36,6 +36,8 @@ The project's To-dos tab shows cards under **All / Production / Other**. There i
 - Customers are never offered "Approve design" on chat posts.
 
 ## Project value
+Lives on the project's **Payments** tab with receipts and extra charges (only for people who may see money), not on To-dos. The project edit form no longer changes it. Extra requirements are ordinary to-dos marked as extra; one **Add** button offers To-do or Extra requirement.
+
 The value is a history of amounts (date, note, who), shown with **Total** (value + extras), **Received** and **Due**. Admin and Accounts add entries; a reduction needs a note. Anything set before the history appears as **Starting value**.
 
 ## Customer invites

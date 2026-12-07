@@ -15,6 +15,8 @@ import { useSession } from '@/lib/auth/session';
 import { softTick } from '@/lib/haptics';
 import { popStepHistory, pushStepHistory } from '@/lib/navigation-history';
 import { ChatSegment } from './chat-segment';
+import { PaymentsSegment } from './payments-segment';
+import { useProjectValue } from '@/features/todos/value-history';
 import { DetailHeader, headerButton, headerMutedText } from './detail-header';
 import { InfoSheet, projectPermissions } from './info-sheet';
 import { PhotoViewer, type ViewerPhoto } from './photo-viewer';
@@ -24,10 +26,11 @@ import { ComplaintsSegment, DocsSegment } from './project-segments';
 import { SheetRow } from './sheet-row';
 import { useProjectDetail, useScreenActive, type FeedMode } from './use-projects';
 
-type Tab = 'chat' | 'todos' | 'complaints' | 'docs';
+type Tab = 'chat' | 'todos' | 'payments' | 'complaints' | 'docs';
 const TAB_META = {
   chat: { label: 'Chat', icon: 'message-circle' },
   todos: { label: 'To-dos', icon: 'check-square' },
+  payments: { label: 'Payments', icon: 'credit-card' },
   complaints: { label: 'Complaints', icon: 'life-buoy' },
   docs: { label: 'Docs', icon: 'folder' },
 } as const;
@@ -48,6 +51,7 @@ export function ProjectDetailScreen() {
   const q = useProjectDetail(id);
   const { user } = useSession();
   const screenActive = useScreenActive();
+  const value = useProjectValue(id, !!user && user.role !== 'CUSTOMER');
 
   const initialTab: Tab = file
     ? 'docs'
@@ -207,6 +211,7 @@ export function ProjectDetailScreen() {
   const tabs: Tab[] = [
     'chat',
     ...(perms.seesTeam ? (['todos'] as const) : []),
+    ...(perms.seesTeam && value.data ? (['payments'] as const) : []),
     'complaints',
     'docs',
   ];
@@ -293,6 +298,7 @@ export function ProjectDetailScreen() {
         />
       </View>
       {tab === 'todos' && perms.seesTeam ? <TodosSegment project={p} /> : null}
+      {tab === 'payments' && value.data ? <PaymentsSegment projectId={p.id} /> : null}
       {tab === 'complaints' ? <ComplaintsSegment project={p} active={screenActive} /> : null}
       {tab === 'docs' ? (
         <DocsSegment

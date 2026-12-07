@@ -22,10 +22,13 @@ import { ROLE_LABEL, parseRupees } from '@/lib/hr';
 /** Something more the site needs: what, who does it, and (for payment people) what it costs. */
 export function ExtraDialog({
   listId,
+  initialTitle = '',
   onClose,
   onCreated,
 }: {
   listId: () => Promise<string>;
+  /** What was already typed in the add box. */
+  initialTitle?: string;
   onClose: () => void;
   /** Opens it, to attach photos, files or a voice note. */
   onCreated: (todoId: string) => void;
@@ -33,7 +36,7 @@ export function ExtraDialog({
   const { user } = useAuth();
   const create = useCreateTodo();
   const canCharge = ['ADMIN', 'ACCOUNTS'].includes(user?.role ?? '');
-  const [title, setTitle] = useState('');
+  const [title, setTitle] = useState(initialTitle);
   const [team, setTeam] = useState<StaffRole | ''>('');
   const [charge, setCharge] = useState('');
   const [error, setError] = useState<string | null>(null);

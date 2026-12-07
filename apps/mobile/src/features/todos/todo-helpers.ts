@@ -20,17 +20,11 @@ export interface TodoGroups {
   ready: TodoDto[];
   waiting: TodoDto[];
   done: TodoDto[];
-  /** Extra requirements have their own section. */
-  extras: TodoDto[];
 }
 
 export function groupTodos(todos: TodoDto[], filter: TodoFilter): TodoGroups {
-  const groups: TodoGroups = { ready: [], waiting: [], done: [], extras: [] };
+  const groups: TodoGroups = { ready: [], waiting: [], done: [] };
   for (const t of todos) {
-    if (t.siteRequirement) {
-      if (filter !== 'production') groups.extras.push(t);
-      continue;
-    }
     if (filter === 'production' && !t.system) continue;
     if (filter === 'other' && t.system) continue;
     if (t.completed) groups.done.push(t);

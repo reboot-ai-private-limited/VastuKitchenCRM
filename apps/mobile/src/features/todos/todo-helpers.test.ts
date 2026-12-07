@@ -66,18 +66,16 @@ describe('groupTodos', () => {
   ];
   const ids = (t: TodoDto[]) => t.map((x) => x.id);
 
-  it('splits into ready, waiting and done, with extras apart', () => {
+  it('splits into ready, waiting and done, with extras among them', () => {
     const g = groupTodos(list, 'all');
-    assert.deepEqual(ids(g.ready), ['ready']);
+    assert.deepEqual(ids(g.ready), ['ready', 'extra']);
     assert.deepEqual(ids(g.waiting), ['waiting']);
     assert.deepEqual(ids(g.done), ['done']);
-    assert.deepEqual(ids(g.extras), ['extra']);
   });
 
   it('filters production and other', () => {
     const production = groupTodos(list, 'production');
     assert.deepEqual(ids(production.ready), []);
-    assert.deepEqual(ids(production.extras), []);
     assert.deepEqual(ids(groupTodos(list, 'other').waiting), []);
     assert.deepEqual(productionCount(list), { done: 1, total: 2 });
   });

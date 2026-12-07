@@ -6,10 +6,15 @@ import { useState } from 'react';
 import { toast } from 'sonner';
 import { EmptyState } from '@/components/common/empty-state';
 import { ErrorState } from '@/components/common/error-state';
-import { ValueHistory } from '@/components/operations/value-history';
 import { Requirements } from '@/components/operations/requirements';
 import { RequirementDialog } from '@/components/operations/ops-dialogs';
 import { Button } from '@/components/ui/button';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -85,9 +90,8 @@ export function TodosTab({
     : everything;
   const planned = everything.some((t) => t.system);
   const production = everything.filter((t) => t.system);
-  // Extra requirements have their own section.
-  const extras = all.filter((t) => t.siteRequirement);
-  const shown = all.filter((t) => !t.siteRequirement && inTab(t, tab));
+  // Extra requirements are to-dos like any other, marked on the card.
+  const shown = all.filter((t) => inTab(t, tab));
   const groups = [
     { label: 'Ready', items: shown.filter((t) => !t.completed && !t.system?.locked) },
     { label: 'Waiting', items: shown.filter((t) => !t.completed && t.system?.locked) },
@@ -98,7 +102,7 @@ export function TodosTab({
   const byHand = job.data?.fromTodos === false;
   const isAdmin = user?.role === 'ADMIN';
 
-  async function add(e: React.FormEvent) {
+  async function add(e: { preventDefault: () => void }) {
     e.preventDefault();
     const t = title.trim();
     if (!t || adding) return;
@@ -163,7 +167,7 @@ export function TodosTab({
         )}
       </div>
 
-      {tab !== 'production' && (
+      {tab !== 'production' && !closed && (
         <form onSubmit={add} className="flex flex-wrap items-center gap-2">
           <Input
             aria-label="Add a to-do"
@@ -173,12 +177,19 @@ export function TodosTab({
             onChange={(e) => setTitle(e.target.value)}
             className="min-w-48 flex-1"
           />
-          <Button type="submit" disabled={title.trim() === '' || adding}>
-            <Plus /> Add
-          </Button>
-          <Button type="button" variant="outline" onClick={() => setExtra(true)}>
-            <Plus /> Extra requirement
-          </Button>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button type="button" disabled={adding}>
+                <Plus /> Add
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuItem disabled={title.trim() === ''} onSelect={(e) => void add(e)}>
+                To-do
+              </DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => setExtra(true)}>Extra requirement</DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
         </form>
       )}
 
@@ -196,7 +207,7 @@ export function TodosTab({
             void lists.refetch();
           }}
         />
-      ) : groups.length === 0 && (extras.length === 0 || tab === 'production') ? (
+      ) : groups.length === 0 ? (
         <div className="rounded-xl border">
           <EmptyState
             icon={ListChecks}
@@ -227,11 +238,7 @@ export function TodosTab({
               {!folded && (
                 <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                   {g.items.map((t) => (
-                    <TodoCard
-                      key={t.id}
-                      todo={t}
-                      onOpen={() => setOpen(t.id)}
-                    />
+                    <TodoCard key={t.id} todo={t} onOpen={() => setOpen(t.id)} />
                   ))}
                 </ul>
               )}
@@ -240,36 +247,18 @@ export function TodosTab({
         })
       )}
 
-      {tab !== 'production' && extras.length > 0 && (
-        <section aria-label="Extra requirements" className="space-y-2">
-          <h3 className="text-muted-foreground text-xs font-semibold tracking-wide uppercase">
-            Extra requirements ({extras.filter((t) => !t.completed).length} open)
-          </h3>
-          <p className="text-muted-foreground text-xs">
-            Anything more the site needs. Handover waits until all are done.
-          </p>
-          <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {extras.map((t) => (
-              <TodoCard
-                key={t.id}
-                todo={t}
-                onOpen={() => setOpen(t.id)}
-              />
-            ))}
-          </ul>
-        </section>
-      )}
-
-      {tab !== 'production' && <ValueHistory projectId={projectId} />}
-
       {extra && (
         <ExtraDialog
           listId={async () =>
             lists.data?.find((l) => l.name !== 'Project plan')?.id ??
             (await createList.mutateAsync('To-dos')).id
           }
+          initialTitle={title.trim()}
           onClose={() => setExtra(false)}
-          onCreated={(id) => setOpen(id)}
+          onCreated={(id) => {
+            setTitle('');
+            setOpen(id);
+          }}
         />
       )}
 

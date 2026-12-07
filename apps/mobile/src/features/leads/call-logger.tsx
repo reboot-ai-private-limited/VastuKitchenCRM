@@ -6,6 +6,8 @@ import { Button } from '@/components/ui/button';
 import { PressableScale } from '@/components/ui/pressable-scale';
 import { Text } from '@/components/ui/text';
 import { colors, font, radius, space } from '@/constants/theme';
+import { useAppConfigState } from '@/lib/app-config';
+import { callLogging } from './lead-helpers';
 import { useRecordCall } from './use-leads';
 
 const OUTCOME_LABEL: Record<CallOutcome, string> = {
@@ -52,9 +54,12 @@ function Chip({ label, active, onPress }: { label: string; active: boolean; onPr
  * comes back to the foreground. Returns `startCall` for the Call button, `logManually` for the
  * "Log a call" fallback (a call made another way, or the sheet was dismissed) and the sheet element.
  * The save is queued in the offline outbox, so it works without a connection.
+ * While the server says logging is "coming soon", Call only dials and the form is greyed out.
  */
 export function useCallLogger(leadId: string, phone: string) {
   const record = useRecordCall(leadId);
+  const logging = callLogging(useAppConfigState().config?.features);
+  const ready = logging === 'on';
   const startedAt = useRef<Date | null>(null);
   const wentBackground = useRef(false);
   const [open, setOpen] = useState(false);
@@ -78,7 +83,8 @@ export function useCallLogger(leadId: string, phone: string) {
   }, []);
 
   const startCall = useCallback(() => {
-    startedAt.current = new Date();
+    // No start time means no "How did the call go?" sheet on the way back.
+    startedAt.current = ready ? new Date() : null;
     wentBackground.current = false;
     setManual(false);
     setOutcome(null);
@@ -88,7 +94,7 @@ export function useCallLogger(leadId: string, phone: string) {
     void Linking.openURL(`tel:${toE164Phone(phone)}`).catch(() => {
       startedAt.current = null;
     });
-  }, [phone]);
+  }, [phone, ready]);
 
   const logManually = useCallback(() => {
     startedAt.current = null;
@@ -136,10 +142,23 @@ export function useCallLogger(leadId: string, phone: string) {
       visible={open}
       onClose={close}
       title={manual ? 'Log a call' : 'How did the call go?'}
-      subtitle="Log it so the lead history stays complete"
-      footer={<Button title="Save call" size="lg" loading={record.isPending} onPress={save} fullWidth />}
+      subtitle={
+        ready
+          ? 'Log it so the lead history stays complete'
+          : 'Coming soon: calls will be added from the phone by themselves'
+      }
+      footer={
+        <Button
+          title={ready ? 'Save call' : 'Coming soon'}
+          size="lg"
+          loading={record.isPending}
+          disabled={!ready}
+          onPress={save}
+          fullWidth
+        />
+      }
     >
-      <View style={{ gap: space[4] }}>
+      <View style={[{ gap: space[4] }, !ready && styles.greyed]} pointerEvents={ready ? 'auto' : 'none'}>
         {manual ? (
           <View style={{ gap: space[2] }}>
             <Text variant="label">When</Text>
@@ -191,10 +210,11 @@ export function useCallLogger(leadId: string, phone: string) {
     </BottomSheet>
   );
 
-  return { startCall, logManually, sheet };
+  return { startCall, logManually, sheet, logging };
 }
 
 const styles = StyleSheet.create({
+  greyed: { opacity: 0.4 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: space[2] },
   chip: {
     minHeight: 40,

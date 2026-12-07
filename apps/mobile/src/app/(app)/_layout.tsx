@@ -38,6 +38,8 @@ export default function AppLayout() {
           <Stack.Screen name="hr/payslips/[id]" />
           <Stack.Screen name="todos/[id]" />
           <Stack.Screen name="projects/[id]" />
+          <Stack.Screen name="stock/index" />
+          <Stack.Screen name="stock/[id]" />
         </Stack.Protected>
         <Stack.Protected guard={isCustomer}>
           <Stack.Screen name="(customer)" />

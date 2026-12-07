@@ -18,16 +18,15 @@ import { DetailHeader, headerButton, headerMutedText } from './detail-header';
 import { InfoSheet, projectPermissions } from './info-sheet';
 import { PhotoViewer, type ViewerPhoto } from './photo-viewer';
 import { DESIGN_SUB_LABEL, STAGE_LABEL, STAGE_TONE } from './project-meta';
-import { OperationsSegment } from './operations-segment';
-import { ComplaintsSegment, DocsSegment, TodosSegment } from './project-segments';
+import { TodosSegment } from '@/features/todos/project-todos';
+import { ComplaintsSegment, DocsSegment } from './project-segments';
 import { SheetRow } from './sheet-row';
 import { useProjectDetail, useScreenActive, type FeedMode } from './use-projects';
 
-type Tab = 'chat' | 'todos' | 'production' | 'complaints' | 'docs';
+type Tab = 'chat' | 'todos' | 'complaints' | 'docs';
 const TAB_META = {
   chat: { label: 'Chat', icon: 'message-circle' },
   todos: { label: 'To-dos', icon: 'check-square' },
-  production: { label: 'Production', icon: 'layers' },
   complaints: { label: 'Complaints', icon: 'life-buoy' },
   docs: { label: 'Docs', icon: 'folder' },
 } as const;
@@ -51,8 +50,9 @@ export function ProjectDetailScreen() {
 
   const initialTab: Tab = file
     ? 'docs'
-    : tabParam === 'production' || tabParam === 'operations'
-      ? 'production'
+    : // Old Production links open the to-dos that replaced it.
+      tabParam === 'production' || tabParam === 'operations'
+      ? 'todos'
       : tabParam === 'todos' || tabParam === 'complaints' || tabParam === 'docs'
         ? tabParam
         : 'chat';
@@ -193,7 +193,7 @@ export function ProjectDetailScreen() {
   );
   const tabs: Tab[] = [
     'chat',
-    ...(perms.seesTeam ? (['todos', 'production'] as const) : []),
+    ...(perms.seesTeam ? (['todos'] as const) : []),
     'complaints',
     'docs',
   ];
@@ -280,17 +280,6 @@ export function ProjectDetailScreen() {
         />
       </View>
       {tab === 'todos' && perms.seesTeam ? <TodosSegment project={p} /> : null}
-      {tab === 'production' && perms.seesTeam ? (
-        <OperationsSegment
-          project={p}
-          startable={perms.sendToProduction && p.stage !== 'CLOSED'}
-          startBlocked={
-            p.designStage !== 'APPROVED'
-              ? 'The design has to be approved before it can go to production.'
-              : undefined
-          }
-        />
-      ) : null}
       {tab === 'complaints' ? <ComplaintsSegment project={p} active={screenActive} /> : null}
       {tab === 'docs' ? (
         <DocsSegment

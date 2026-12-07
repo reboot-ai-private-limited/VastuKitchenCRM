@@ -72,7 +72,6 @@ export function projectPermissions(
     canClose: isAdmin,
     canInvite: role === 'ADMIN' || role === 'SALES',
     canSeeJourney: !!project.leadId && (role === 'ADMIN' || role === 'SALES' || role === 'OFFICE'),
-    sendToProduction: isAdmin || (role === 'DESIGNER' && (isDesigner || !!user?.isLead)),
   };
 }
 

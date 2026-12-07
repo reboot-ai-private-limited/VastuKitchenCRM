@@ -11,6 +11,7 @@ import { Text } from '@/components/ui/text';
 import { moreGroupsForUser, ROLE_LABEL } from '@/constants/roles';
 import { colors, font, radius, space } from '@/constants/theme';
 import { useHrAccess, usePendingApprovals } from '@/features/hr/use-hr';
+import { useStockAccess } from '@/features/stock/use-stock';
 import { apiHostOf } from '@/lib/api-url';
 import { API_URL } from '@/lib/config';
 import { useConfirmSignOut } from '@/lib/auth/sign-out';
@@ -24,7 +25,8 @@ export function MoreMenuContent({ onNavigate }: { onNavigate?: () => void }) {
   const router = useRouter();
   const hr = useHrAccess();
   const waiting = usePendingApprovals(hr.approvals);
-  const groups = moreGroupsForUser(user, hr);
+  const stock = useStockAccess();
+  const groups = moreGroupsForUser(user, hr, stock.view);
 
   const go = (href: Href) => {
     onNavigate?.();

@@ -1,25 +1,31 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type {
+  AddLeadMemberBodyDto,
   ChangeLeadStatusBodyDto,
   CompleteLeadDesignBodyDto,
   CreateLeadBodyDto,
   LeadDto,
   LeadProductOfInterest,
   LeadSource,
+  LeadTeamPart,
+  LeadWorkKind,
   RecordCallBodyDto,
   RecordVisitBodyDto,
   UpdateLeadBodyDto,
 } from '@vastu/contracts';
 import {
+  addLeadMember,
+  addLeadWork,
   assignLead,
-  completeLeadDesign,
   createLead,
   getLead,
   getLeadTimeline,
   listCalls,
-  listDesigns,
   listLeads,
+  listLeadWork,
+  listTeamCandidates,
   listVisits,
+  removeLeadMember,
   updateLead,
 } from '@/lib/api/endpoints/leads';
 import { listProposals } from '@/lib/api/endpoints/proposals';
@@ -123,9 +129,49 @@ export function useChangeLeadStatus(id: string) {
       return body;
     },
     onSuccess: (body) => {
+      const at = body.scheduledAt?.toISOString();
       qc.setQueryData<LeadDto>(['leads', 'detail', id], (old) =>
-        old ? { ...old, status: body.status, isStuck: false, lostReason: body.lostReason ?? old.lostReason } : old,
+        old
+          ? {
+              ...old,
+              status: body.status,
+              isStuck: false,
+              lostReason: body.lostReason ?? old.lostReason,
+              nextFollowUpAt: body.followUpAt?.toISOString() ?? old.nextFollowUpAt,
+              nextAction: body.nextAction ?? old.nextAction,
+              measurementAt:
+                body.status === 'MEASUREMENT_SCHEDULED' ? (at ?? null) : old.measurementAt,
+              estimateAt:
+                body.status === 'DESIGN_ESTIMATE_SCHEDULED' ? (at ?? null) : old.estimateAt,
+            }
+          : old,
       );
+    },
+  });
+}
+
+/** People who can do a part, measurement people first. A refusal is final, so no retries. */
+export const useTeamCandidates = (id: string, part: LeadTeamPart) =>
+  useQuery({
+    queryKey: ['leads', 'team-candidates', id, part],
+    queryFn: ({ signal }) => listTeamCandidates(id, part, signal),
+    select: (people) =>
+      [...people].sort((a, b) => Number(b.role === 'MEASUREMENT') - Number(a.role === 'MEASUREMENT')),
+    retry: false,
+  });
+
+/** Online only: the server decides who may change a team. */
+export function useTeamChange(id: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (v: { add: AddLeadMemberBodyDto } | { remove: string }) =>
+      'add' in v ? addLeadMember(id, v.add) : removeLeadMember(id, v.remove),
+    networkMode: 'always',
+    onSuccess: (lead) => {
+      qc.setQueryData(['leads', 'detail', id], lead);
+    },
+    onSettled: () => {
+      void qc.invalidateQueries({ queryKey: ['leads'] });
     },
   });
 }
@@ -136,18 +182,20 @@ export const useLeadCalls = (id: string, enabled = true) =>
 export const useLeadVisits = (id: string, enabled = true) =>
   useQuery({ queryKey: ['leads', 'visits', id], queryFn: ({ signal }) => listVisits(id, signal), enabled });
 
-export const useLeadDesigns = (id: string, enabled = true) =>
-  useQuery({ queryKey: ['leads', 'designs', id], queryFn: ({ signal }) => listDesigns(id, signal), enabled });
+export const useLeadWork = (id: string, kind: LeadWorkKind) =>
+  useQuery({
+    queryKey: ['leads', 'work', id, kind],
+    queryFn: ({ signal }) => listLeadWork(id, kind, signal),
+  });
 
-export function useCompleteLeadDesign(id: string) {
+/** A new entry can move the lead's status, so the whole lead is fetched again. */
+export function useAddLeadWork(id: string, kind: LeadWorkKind) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (body: CompleteLeadDesignBodyDto) => completeLeadDesign(id, body),
-    onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: ['leads', 'designs', id] });
-      void qc.invalidateQueries({ queryKey: ['leads', 'detail', id] });
-      void qc.invalidateQueries({ queryKey: ['leads', 'list'] });
-      void qc.invalidateQueries({ queryKey: ['leads', 'timeline', id] });
+    mutationFn: (body: CompleteLeadDesignBodyDto) => addLeadWork(id, kind, body),
+    networkMode: 'always',
+    onSettled: () => {
+      void qc.invalidateQueries({ queryKey: ['leads'] });
     },
   });
 }

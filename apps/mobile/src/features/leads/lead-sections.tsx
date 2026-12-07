@@ -1,32 +1,39 @@
 import { QueryLoading, QueryRefreshNotice, hasReadError } from '@/components/ui/query-feedback';
 import { useCallback, useState, type ReactNode } from 'react';
-import { Linking, StyleSheet, TextInput, View } from 'react-native';
+import { Linking, StyleSheet, Switch, TextInput, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import * as DocumentPicker from 'expo-document-picker';
 import * as ImagePicker from 'expo-image-picker';
 import { useRouter, type Href } from 'expo-router';
-import { MAX_MEDIA_PER_VISIT, type DesignMediaInputDto } from '@vastu/contracts';
+import {
+  LEAD_WORK_KINDS,
+  MAX_MEDIA_PER_VISIT,
+  type DesignMediaInputDto,
+  type LeadWorkKind,
+} from '@vastu/contracts';
 import { Avatar } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { BottomSheet } from '@/components/ui/bottom-sheet';
 import { Button } from '@/components/ui/button';
+import { Chip } from '@/components/ui/chip';
 import { PhotoGrid } from '@/components/ui/photo-grid';
 import { PressableScale } from '@/components/ui/pressable-scale';
 import { Text } from '@/components/ui/text';
 import { colors, font, radius, space } from '@/constants/theme';
 import { ApiError } from '@/lib/api/client';
 import { useSession } from '@/lib/auth/session';
-import { signDesignMedia } from '@/lib/api/endpoints/leads';
+import { signLeadWork } from '@/lib/api/endpoints/leads';
 import { MAX_IMAGE_BYTES, MAX_VIDEO_BYTES, postToTicket } from '@/lib/api/upload';
 import { formatDate, formatINR, formatTime, timeAgo } from '@/lib/format';
 import { PendingSyncBadge } from '@/offline';
+import { mayAddWork, mayMarkFinal } from './lead-helpers';
 import { describeActivity, formatDuration, OUTCOME_LABEL } from './lead-meta';
 import {
-  useCompleteLeadDesign,
+  useAddLeadWork,
   useLeadCalls,
-  useLeadDesigns,
   useLeadProposals,
   useLeadTimeline,
+  useLeadWork,
   usePendingForLead,
 } from './use-leads';
 
@@ -66,14 +73,31 @@ function Failed({ what, onRetry }: { what: string; onRetry: () => void }) {
   );
 }
 
-export function CallsSection({ leadId, onLog }: { leadId: string; onLog?: () => void }) {
+export function CallsSection({
+  leadId,
+  onLog,
+  comingSoon,
+}: {
+  leadId: string;
+  onLog?: () => void;
+  comingSoon?: boolean;
+}) {
   const q = useLeadCalls(leadId);
   const pending = usePendingForLead(leadId, 'call.record');
   return (
     <View style={{ gap: space[2] }}>
       <SectionHead
         title="Calls"
-        action={onLog ? <Button title="Log call" size="sm" variant="outline" onPress={onLog} /> : null}
+        action={
+          onLog ? (
+            <Button
+              title={comingSoon ? 'Log call · Coming soon' : 'Log call'}
+              size="sm"
+              variant="outline"
+              onPress={onLog}
+            />
+          ) : null
+        }
       />
       {pending.length > 0 ? (
         <View style={styles.group}>
@@ -182,10 +206,59 @@ export function ProposalsSection({ leadId, canCreate }: { leadId: string; canCre
   );
 }
 
-export function DesignsSection({ leadId, canComplete }: { leadId: string; canComplete: boolean }) {
-  const q = useLeadDesigns(leadId);
-  const complete = useCompleteLeadDesign(leadId);
+const WORK_TEXT: Record<LeadWorkKind, { tab: string; noun: string; hint: string; done: string }> = {
+  MEASUREMENT: {
+    tab: 'Measurement',
+    noun: 'measurement',
+    hint: 'Measurement notes, sheet or site photos',
+    done: 'Measurement done',
+  },
+  DESIGN: { tab: 'Design', noun: 'design', hint: 'Design notes or revision summary', done: 'Design done' },
+  ESTIMATE: { tab: 'Estimate', noun: 'estimate', hint: 'Estimate or BOQ notes', done: 'Estimate done' },
+};
+
+/** Measurement, design and estimate entries behind three tabs. */
+export function WorkSection({ leadId, locked }: { leadId: string; locked: boolean }) {
+  const { user } = useSession();
+  // Open on the person's own department.
+  const [kind, setKind] = useState<LeadWorkKind>(
+    user?.role === 'MEASUREMENT' ? 'MEASUREMENT' : user?.role === 'ESTIMATION' ? 'ESTIMATE' : 'DESIGN',
+  );
+  return (
+    <View style={{ gap: space[2] }}>
+      <View style={styles.tabs}>
+        {LEAD_WORK_KINDS.map((k) => (
+          <Chip key={k} label={WORK_TEXT[k].tab} active={kind === k} onPress={() => setKind(k)} />
+        ))}
+      </View>
+      {/* Keyed, so a half-written entry never carries over to another tab. */}
+      <WorkList
+        key={kind}
+        leadId={leadId}
+        kind={kind}
+        canAdd={!locked && mayAddWork(user?.role, kind)}
+        canFinal={mayMarkFinal(user?.role, !!user?.isLead, kind)}
+      />
+    </View>
+  );
+}
+
+function WorkList({
+  leadId,
+  kind,
+  canAdd: canComplete,
+  canFinal,
+}: {
+  leadId: string;
+  kind: LeadWorkKind;
+  canAdd: boolean;
+  canFinal: boolean;
+}) {
+  const text = WORK_TEXT[kind];
+  const q = useLeadWork(leadId, kind);
+  const complete = useAddLeadWork(leadId, kind);
   const [open, setOpen] = useState(false);
+  const [final, setFinal] = useState(false);
   const [note, setNote] = useState('');
   const [items, setItems] = useState<DesignDraft[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -198,7 +271,7 @@ export function DesignsSection({ leadId, canComplete }: { leadId: string; canCom
     async (draft: DesignDraft) => {
       patchItem(draft.key, { status: 'uploading', error: undefined });
       try {
-        const ticket = await signDesignMedia(leadId);
+        const ticket = await signLeadWork(leadId, kind);
         const r = await postToTicket(
           ticket,
           { uri: draft.uri, name: draft.name, type: draft.mimeType },
@@ -227,7 +300,7 @@ export function DesignsSection({ leadId, canComplete }: { leadId: string; canCom
         });
       }
     },
-    [leadId, patchItem],
+    [leadId, kind, patchItem],
   );
 
   const pushDrafts = useCallback(
@@ -265,7 +338,7 @@ export function DesignsSection({ leadId, canComplete }: { leadId: string; canCom
         key: `${Date.now()}-${Math.random()}`,
         kind: isVideo ? 'VIDEO' : 'IMAGE',
         uri: a.uri,
-        name: a.fileName ?? `${isVideo ? 'video' : 'design'}-${Date.now()}.${isVideo ? 'mp4' : 'jpg'}`,
+        name: a.fileName ?? `${isVideo ? 'video' : text.noun}-${Date.now()}.${isVideo ? 'mp4' : 'jpg'}`,
         mimeType: a.mimeType ?? (isVideo ? 'video/mp4' : 'image/jpeg'),
         durationSec: isVideo && a.duration ? Math.round(a.duration / 1000) : undefined,
         status: 'uploading',
@@ -313,6 +386,7 @@ export function DesignsSection({ leadId, canComplete }: { leadId: string; canCom
 
   const begin = () => {
     setNote('');
+    setFinal(false);
     setItems([]);
     setError(null);
     complete.reset();
@@ -329,14 +403,20 @@ export function DesignsSection({ leadId, canComplete }: { leadId: string; canCom
     const media = items.flatMap((x) => (x.result ? [x.result] : []));
     const trimmed = note.trim();
     if (!trimmed && media.length === 0) {
-      return setError('Add a note or attach at least one design file.');
+      return setError('Add a note or attach at least one file.');
     }
     setError(null);
     complete.mutate(
-      { ...(trimmed ? { note: trimmed } : {}), ...(media.length > 0 ? { media } : {}) },
+      {
+        ...(trimmed ? { note: trimmed } : {}),
+        ...(media.length > 0 ? { media } : {}),
+        // Always said: the server treats a design with no answer as final.
+        final: canFinal && final,
+      },
       {
         onSuccess: () => setOpen(false),
-        onError: (e) => setError(e instanceof ApiError ? e.message : 'Could not submit design.'),
+        onError: (e) =>
+          setError(e instanceof ApiError ? e.message : 'Could not save. Check your connection.'),
       },
     );
   };
@@ -344,18 +424,18 @@ export function DesignsSection({ leadId, canComplete }: { leadId: string; canCom
   return (
     <View style={{ gap: space[2] }}>
       <SectionHead
-        title="Designs"
-        action={canComplete ? <Button title="Upload design" size="sm" onPress={begin} /> : null}
+        title={text.tab}
+        action={canComplete ? <Button title={`Add ${text.noun}`} size="sm" onPress={begin} /> : null}
       />
       {<><QueryRefreshNotice query={q} />{q.isPending ? <QueryLoading query={q}>{(
         <Text variant="caption" muted>
-          Loading designs...
+          Loading...
         </Text>
       )}</QueryLoading> : hasReadError(q) ? (
-        <Failed what="designs" onRetry={() => void q.refetch()} />
+        <Failed what={`the ${text.noun}`} onRetry={() => void q.refetch()} />
       ) : (q.data ?? []).length === 0 ? (
         <Text variant="caption" muted>
-          No designs uploaded yet.
+          No {text.noun} added yet.
         </Text>
       ) : (
         <View style={styles.group}>
@@ -365,9 +445,12 @@ export function DesignsSection({ leadId, canComplete }: { leadId: string; canCom
             const files = d.media.filter((m) => m.kind === 'FILE');
             return (
               <View key={d.id} style={[styles.item, i > 0 && styles.divider]}>
-                <Text variant="caption" color={colors.inkMuted} style={styles.tabular}>
-                  {d.user.name} · {timeAgo(d.at)}
-                </Text>
+                <View style={styles.proposalTop}>
+                  <Text variant="caption" color={colors.inkMuted} style={[styles.tabular, { flex: 1 }]}>
+                    {d.user.name} · {timeAgo(d.at)}
+                  </Text>
+                  <Badge label={d.final ? 'Final' : 'Draft'} t={d.final ? 'success' : 'neutral'} />
+                </View>
                 {d.note ? <Text color={colors.inkDeep}>{d.note}</Text> : null}
                 {images.length > 0 ? (
                   <PhotoGrid
@@ -376,7 +459,7 @@ export function DesignsSection({ leadId, canComplete }: { leadId: string; canCom
                       url: m.url,
                       thumbUrl: m.thumbUrl ?? m.url,
                     }))}
-                    label="Design deliverable"
+                    label={`${text.tab} photo`}
                   />
                 ) : null}
                 {videos.length > 0 || files.length > 0 ? (
@@ -419,11 +502,13 @@ export function DesignsSection({ leadId, canComplete }: { leadId: string; canCom
         <BottomSheet
           visible={open}
           onClose={() => setOpen(false)}
-          title="Upload design"
-          subtitle="Moves open leads to Design estimate scheduled"
+          title={`Add ${text.noun}`}
+          subtitle={
+            final ? `Moves the lead to ${text.done}` : canFinal ? 'Saved as a draft' : 'Your team lead marks it final'
+          }
           footer={
             <Button
-              title="Upload & schedule estimate"
+              title={final ? 'Save as final' : 'Save draft'}
               size="lg"
               loading={complete.isPending}
               onPress={submit}
@@ -435,7 +520,7 @@ export function DesignsSection({ leadId, canComplete }: { leadId: string; canCom
             <TextInput
               value={note}
               onChangeText={setNote}
-              placeholder="Design notes or revision summary (optional)"
+              placeholder={`${text.hint} (optional)`}
               placeholderTextColor={colors.placeholder}
               multiline
               maxLength={2000}
@@ -492,6 +577,19 @@ export function DesignsSection({ leadId, canComplete }: { leadId: string; canCom
                     </PressableScale>
                   </View>
                 ))}
+              </View>
+            ) : null}
+            {canFinal ? (
+              <View style={styles.proposalTop}>
+                <Text variant="label" color={colors.inkDeep} style={{ flex: 1 }}>
+                  This is the final {text.noun}
+                </Text>
+                <Switch
+                  value={final}
+                  onValueChange={setFinal}
+                  trackColor={{ true: colors.primary }}
+                  accessibilityLabel={`Final ${text.noun}`}
+                />
               </View>
             ) : null}
             {error ? (
@@ -563,6 +661,11 @@ export function TimelineSection({ leadId }: { leadId: string }) {
 }
 
 const styles = StyleSheet.create({
+  tabs: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    columnGap: space[2],
+  },
   sectionHead: {
     flexDirection: 'row',
     alignItems: 'center',

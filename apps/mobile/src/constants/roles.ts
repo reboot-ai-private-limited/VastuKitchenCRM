@@ -173,13 +173,25 @@ const ITEM_CATALOG = {
     tone: 'neutral',
     href: '/hr/approvals' as Href,
   },
+  stock: {
+    key: 'stock',
+    title: 'Stock',
+    subtitle: 'Store quantities, stock in and out',
+    icon: 'package',
+    tone: 'neutral',
+    href: '/stock' as Href,
+  },
 } satisfies Record<string, MoreItem>;
 
 /** The HR self-service items the person may open (see `hrAccess`). Omitted: none. */
 export type HrMenuAccess = { leave: boolean; payslips: boolean; approvals: boolean };
 
 /** Grouped "In More" destinations per staff persona (profile is accessed via the top account card). */
-export function moreGroupsForUser(user: UserDto | null, hr?: HrMenuAccess): MoreGroup[] {
+export function moreGroupsForUser(
+  user: UserDto | null,
+  hr?: HrMenuAccess,
+  stock = false,
+): MoreGroup[] {
   if (!user || !isStaffRole(user.role)) return [];
   const hasAttendance = user.attendanceType !== null;
   const work: MoreItem[] = [];
@@ -234,6 +246,9 @@ export function moreGroupsForUser(user: UserDto | null, hr?: HrMenuAccess): More
       break;
   }
 
+  // By permission, not role: the Admin decides who sees Stock.
+  if (stock) work.push(ITEM_CATALOG.stock);
+
   if (hasAttendance) {
     people.push(ITEM_CATALOG.myAttendance);
   }
@@ -251,6 +266,10 @@ export function moreGroupsForUser(user: UserDto | null, hr?: HrMenuAccess): More
   return groups;
 }
 
-export function moreItemsForUser(user: UserDto | null, hr?: HrMenuAccess): MoreItem[] {
-  return moreGroupsForUser(user, hr).flatMap((g) => g.items);
+export function moreItemsForUser(
+  user: UserDto | null,
+  hr?: HrMenuAccess,
+  stock = false,
+): MoreItem[] {
+  return moreGroupsForUser(user, hr, stock).flatMap((g) => g.items);
 }

@@ -1,4 +1,4 @@
-import { QueryLoading, QueryRefreshNotice, hasReadError } from '@/components/ui/query-feedback';
+import { QueryLoading, hasReadError } from '@/components/ui/query-feedback';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Alert,
@@ -10,10 +10,9 @@ import {
   View,
 } from 'react-native';
 import { Feather } from '@expo/vector-icons';
-import { useQueryClient } from '@tanstack/react-query';
 import { Image } from 'expo-image';
 import { useRouter } from 'expo-router';
-import type { DocFileDto, FolderDto, ProjectDto, TodoDto, TodoListDto } from '@vastu/contracts';
+import type { DocFileDto, FolderDto, ProjectDto } from '@vastu/contracts';
 import { Badge } from '@/components/ui/badge';
 import { BottomSheet } from '@/components/ui/bottom-sheet';
 import { Button } from '@/components/ui/button';
@@ -23,36 +22,27 @@ import { PressableScale } from '@/components/ui/pressable-scale';
 import { PullRefresh } from '@/components/ui/pull-refresh';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Text } from '@/components/ui/text';
-import { colors, font, hit, radius, space, tone } from '@/constants/theme';
-import { usePendingTodoDone, useToggleTodo } from '@/features/todos/use-todos';
+import { colors, font, hit, radius, space } from '@/constants/theme';
 import { useDebouncedValue } from '@/hooks/use-debounced-value';
 import { ApiError } from '@/lib/api/client';
 import { useSession } from '@/lib/auth/session';
-import { businessDate, formatBytes, formatDate, formatDay } from '@/lib/format';
+import { businessDate, formatBytes, formatDate } from '@/lib/format';
 import { softTick } from '@/lib/haptics';
 import { BottomBar } from './bottom-bar';
 import { dayLabel } from './chat-stream';
 import { ComplaintCard } from './complaint-card';
 import { DocUploadBar } from './doc-upload-bar';
 import type { ViewerPhoto } from './photo-viewer';
-import { SlidingSwitch } from './sliding-switch';
 import { DaySeparator, TimelineEntryRow } from './timeline-item';
 import {
   useCreateFolder,
-  useCreateTodo,
-  useCreateTodoList,
   useDeleteFile,
   useDeleteFolder,
-  useDeleteTodo,
   useProjectComplaints,
   useProjectFiles,
   useProjectFolders,
-  useProjectTodoLists,
-  useProjectTodos,
   useUpdateFile,
   useUpdateFolder,
-  useUpdateTodo,
-  useUpdateTodoList,
 } from './use-projects';
 
 const pad = { padding: space[4], flexGrow: 1 } as const;
@@ -85,635 +75,6 @@ function ClosedNotice({ text }: { text: string }) {
     <Text variant="caption" muted style={{ textAlign: 'center', paddingVertical: space[1] }}>
       {text}
     </Text>
-  );
-}
-
-function addDaysIso(days: number): string {
-  const d = new Date();
-  d.setDate(d.getDate() + days);
-  return d.toISOString().slice(0, 10);
-}
-
-/* ── To-dos ─────────────────────────────────────────────────────────────────── */
-
-const TODO_FILTERS = [
-  { value: 'open', label: 'Open', icon: 'circle' },
-  { value: 'done', label: 'Done', icon: 'check-circle' },
-] as const;
-
-type TodoModalState =
-  | { kind: 'new-list' }
-  | { kind: 'rename-list'; list: TodoListDto }
-  | { kind: 'create-todo'; listId: string | null }
-  | { kind: 'edit-todo'; todo: TodoDto }
-  | { kind: 'todo-actions'; todo: TodoDto }
-  | null;
-
-function TodoRow({
-  todo,
-  closed,
-  onOpen,
-  onToggle,
-  onMenu,
-}: {
-  todo: TodoDto;
-  closed: boolean;
-  onOpen: () => void;
-  onToggle: (done: boolean) => void;
-  onMenu: () => void;
-}) {
-  const pendingDone = usePendingTodoDone(todo.id);
-  const done = pendingDone !== null ? pendingDone : !!todo.completed;
-  const meta = [
-    todo.assignees.length > 0 ? todo.assignees.map((a) => a.name).join(', ') : 'Unassigned',
-    todo.completed
-      ? `Done ${formatDate(todo.completed.at)}`
-      : todo.dueOn
-        ? `Due ${formatDay(todo.dueOn)}`
-        : null,
-  ]
-    .filter(Boolean)
-    .join(' · ');
-
-  return (
-    <View style={styles.todoRow}>
-      <PressableScale
-        disabled={closed}
-        onPress={() => {
-          softTick();
-          onToggle(!done);
-        }}
-        accessibilityRole="checkbox"
-        accessibilityState={{ checked: done, disabled: closed }}
-        accessibilityLabel={done ? 'Mark open' : 'Mark done'}
-        style={styles.checkHit}
-      >
-        <View style={[styles.checkCircle, done && styles.checkCircleDone]}>
-          {done ? <Feather name="check" size={13} color={colors.primaryForeground} /> : null}
-        </View>
-      </PressableScale>
-
-      <PressableScale onPress={onOpen} style={styles.todoMain} accessibilityLabel="Open to-do">
-        <Text
-          color={done ? colors.inkMuted : colors.inkDeep}
-          numberOfLines={2}
-          style={[styles.todoTitle, done && styles.todoTitleDone]}
-        >
-          {todo.title}
-        </Text>
-        <View style={styles.tagRow}>
-          {!done && todo.isOverdue ? <Badge label="Overdue" t="danger" /> : null}
-          <Text variant="caption" color={colors.inkMuted} numberOfLines={1} style={{ flex: 1 }}>
-            {meta}
-          </Text>
-          {todo.commentCount > 0 ? (
-            <View style={styles.comments}>
-              <Feather name="message-circle" size={12} color={colors.inkMuted} />
-              <Text variant="caption" color={colors.inkMuted}>
-                {todo.commentCount}
-              </Text>
-            </View>
-          ) : null}
-        </View>
-      </PressableScale>
-
-      {!closed ? (
-        <PressableScale
-          onPress={onMenu}
-          accessibilityRole="button"
-          accessibilityLabel="To-do actions"
-          style={styles.moreBtn}
-        >
-          <Feather name="more-horizontal" size={18} color={colors.inkMuted} />
-        </PressableScale>
-      ) : null}
-    </View>
-  );
-}
-
-export function TodosSegment({ project }: { project: ProjectDto }) {
-  const router = useRouter();
-  const qc = useQueryClient();
-  const { user } = useSession();
-  const closed = project.stage === 'CLOSED';
-  const [status, setStatus] = useState<'open' | 'done'>('open');
-  const [assignedToMe, setAssignedToMe] = useState(false);
-
-  const listsQ = useProjectTodoLists(project.id);
-  const todosQ = useProjectTodos(project.id, status, assignedToMe);
-  const toggleMut = useToggleTodo();
-  const createListMut = useCreateTodoList(project.id);
-  const updateListMut = useUpdateTodoList(project.id);
-  const createTodoMut = useCreateTodo(project.id);
-  const updateTodoMut = useUpdateTodo(project.id);
-  const deleteTodoMut = useDeleteTodo(project.id);
-
-  const [modal, setModal] = useState<TodoModalState>(null);
-  const [listName, setListName] = useState('');
-  const [todoListId, setTodoListId] = useState<string>('');
-  const [todoTitle, setTodoTitle] = useState('');
-  const [todoNotes, setTodoNotes] = useState('');
-  const [todoDue, setTodoDue] = useState('');
-  const [todoAssignees, setTodoAssignees] = useState<string[]>([]);
-  const [todoNotify, setTodoNotify] = useState<string[]>([]);
-
-  const lists = useMemo(() => (listsQ.data ?? []).filter((l) => !l.archived), [listsQ.data]);
-  const todos = useMemo(() => todosQ.data ?? [], [todosQ.data]);
-
-  const sections = useMemo(() => {
-    const byList = new Map<string, TodoDto[]>();
-    for (const t of todos) {
-      const arr = byList.get(t.listId) ?? [];
-      arr.push(t);
-      byList.set(t.listId, arr);
-    }
-    const out: { list: TodoListDto; items: TodoDto[] }[] = lists.map((list) => ({
-      list,
-      items: byList.get(list.id) ?? [],
-    }));
-    return out.filter((s) => s.items.length > 0 || (status === 'open' && !assignedToMe));
-  }, [lists, todos, status, assignedToMe]);
-
-  const openCreateTodo = (listId?: string) => {
-    setTodoListId(listId ?? lists[0]?.id ?? '');
-    setTodoTitle('');
-    setTodoNotes('');
-    setTodoDue('');
-    setTodoAssignees([]);
-    setTodoNotify([]);
-    setModal({ kind: 'create-todo', listId: listId ?? lists[0]?.id ?? null });
-  };
-
-  const openEditTodo = (todo: TodoDto) => {
-    setTodoListId(todo.listId);
-    setTodoTitle(todo.title);
-    setTodoNotes(todo.notes ?? '');
-    setTodoDue(todo.dueOn ?? '');
-    setTodoAssignees(todo.assignees.map((a) => a.id));
-    setTodoNotify(todo.notifyOnDone.map((a) => a.id));
-    setModal({ kind: 'edit-todo', todo });
-  };
-
-  const toggleId = (arr: string[], id: string) =>
-    arr.includes(id) ? arr.filter((x) => x !== id) : [...arr, id];
-
-  const handleToggleTodo = (todo: TodoDto, done: boolean) => {
-    toggleMut.mutate(
-      { id: todo.id, done },
-      {
-        onSuccess: () => {
-          setTimeout(() => {
-            void qc.invalidateQueries({ queryKey: ['projects', 'todos', project.id] });
-            void qc.invalidateQueries({ queryKey: ['projects', 'todo-lists', project.id] });
-          }, 400);
-        },
-      },
-    );
-  };
-
-  const submitList = () => {
-    const name = listName.trim();
-    if (!name) return;
-    if (modal?.kind === 'new-list') {
-      createListMut.mutate(name, {
-        onSuccess: () => setModal(null),
-        onError: fail('Could not create list'),
-      });
-    } else if (modal?.kind === 'rename-list') {
-      updateListMut.mutate(
-        { id: modal.list.id, name },
-        {
-          onSuccess: () => setModal(null),
-          onError: fail('Could not rename list'),
-        },
-      );
-    }
-  };
-
-  const submitTodo = async () => {
-    const title = todoTitle.trim();
-    if (!title) {
-      Alert.alert('Title required', 'Enter a title for this to-do.');
-      return;
-    }
-    const due = todoDue.trim();
-    if (due && !/^\d{4}-\d{2}-\d{2}$/.test(due)) {
-      Alert.alert('Invalid due date', 'Use YYYY-MM-DD (e.g. 2026-12-05).');
-      return;
-    }
-    if (modal?.kind === 'edit-todo') {
-      updateTodoMut.mutate(
-        {
-          id: modal.todo.id,
-          title,
-          notes: todoNotes.trim() || null,
-          dueOn: due || null,
-          assigneeIds: todoAssignees,
-          notifyOnDoneIds: todoNotify,
-          ...(todoListId && todoListId !== modal.todo.listId ? { listId: todoListId } : {}),
-        },
-        {
-          onSuccess: () => setModal(null),
-          onError: fail('Could not update to-do'),
-        },
-      );
-      return;
-    }
-
-    let targetListId = todoListId || lists[0]?.id;
-    if (!targetListId) {
-      try {
-        const createdList = await createListMut.mutateAsync('General');
-        targetListId = createdList.id;
-      } catch (e) {
-        fail('Could not create to-do list')(e);
-        return;
-      }
-    }
-    createTodoMut.mutate(
-      {
-        listId: targetListId,
-        title,
-        ...(todoNotes.trim() ? { notes: todoNotes.trim() } : {}),
-        ...(due ? { dueOn: due } : {}),
-        images: [],
-        assigneeIds: todoAssignees,
-        notifyOnDoneIds: todoNotify,
-      },
-      {
-        onSuccess: () => setModal(null),
-        onError: fail('Could not create to-do'),
-      },
-    );
-  };
-
-  const confirmDeleteTodo = (todo: TodoDto) => {
-    setModal(null);
-    Alert.alert('Delete to-do?', `"${todo.title}" will be permanently removed.`, [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Delete',
-        style: 'destructive',
-        onPress: () => deleteTodoMut.mutate(todo.id, { onError: fail('Could not delete to-do') }),
-      },
-    ]);
-  };
-
-  const isPending = listsQ.isPending || todosQ.isPending;
-  const isError = hasReadError(listsQ) || hasReadError(todosQ);
-  const refetch = () => Promise.all([listsQ.refetch(), todosQ.refetch()]);
-
-  return (
-    <View style={styles.root}>
-      <View style={styles.topControls}>
-        <View style={styles.controlRow}>
-          <PressableScale
-            onPress={() => {
-              softTick();
-              setAssignedToMe((v) => !v);
-            }}
-            style={[styles.filterPill, assignedToMe && styles.filterPillActive]}
-          >
-            <Feather
-              name="user"
-              size={14}
-              color={assignedToMe ? colors.primaryForeground : colors.inkDeep}
-            />
-            <Text
-              variant="caption"
-              color={assignedToMe ? colors.primaryForeground : colors.inkDeep}
-              style={{ fontFamily: assignedToMe ? font.semibold : font.medium }}
-            >
-              Assigned to me
-            </Text>
-          </PressableScale>
-          <View style={{ flex: 1 }} />
-          {!closed ? (
-            <View style={styles.actionBtnGroup}>
-              <PressableScale
-                onPress={() => {
-                  setListName('');
-                  setModal({ kind: 'new-list' });
-                }}
-                style={styles.secondaryChipBtn}
-              >
-                <Feather name="folder-plus" size={14} color={colors.inkDeep} />
-                <Text variant="caption" color={colors.inkDeep} style={{ fontFamily: font.semibold }}>
-                  List
-                </Text>
-              </PressableScale>
-              <PressableScale onPress={() => openCreateTodo()} style={styles.primaryChipBtn}>
-                <Feather name="plus" size={14} color={colors.primaryForeground} />
-                <Text
-                  variant="caption"
-                  color={colors.primaryForeground}
-                  style={{ fontFamily: font.semibold }}
-                >
-                  To-do
-                </Text>
-              </PressableScale>
-            </View>
-          ) : null}
-        </View>
-      </View>
-
-      <FlatList
-        data={sections}
-        ListHeaderComponent={<><QueryRefreshNotice query={listsQ} /><QueryRefreshNotice query={todosQ} /></>}
-        keyExtractor={(s) => s.list.id}
-        contentContainerStyle={[pad, { gap: space[3] }]}
-        refreshControl={
-          <PullRefresh onRefresh={refetch} />
-        }
-        ListEmptyComponent={
-          isPending ? (
-            <QueryLoading query={listsQ.isPending ? listsQ : todosQ}><Loading /></QueryLoading>
-          ) : isError ? (
-            <Failed onRetry={refetch} />
-          ) : (
-            <EmptyState
-              icon="check-square"
-              message={
-                assignedToMe
-                  ? `No ${status} to-dos assigned to you`
-                  : status === 'open'
-                    ? 'No open to-dos'
-                    : 'Nothing done yet'
-              }
-            />
-          )
-        }
-        renderItem={({ item: section }) => (
-          <View style={styles.listCard}>
-            <View style={styles.listHeader}>
-              <Text variant="label" color={colors.inkDeep} style={{ flex: 1, fontFamily: font.semibold }}>
-                {section.list.name}
-              </Text>
-              <Text variant="caption" color={colors.inkMuted} style={styles.tabular}>
-                {section.list.doneCount}/{section.list.openCount + section.list.doneCount}
-              </Text>
-              {!closed ? (
-                <>
-                  <PressableScale
-                    onPress={() => {
-                      setListName(section.list.name);
-                      setModal({ kind: 'rename-list', list: section.list });
-                    }}
-                    accessibilityLabel="Rename list"
-                    style={styles.smallIconBtn}
-                  >
-                    <Feather name="edit-2" size={14} color={colors.inkMuted} />
-                  </PressableScale>
-                  <PressableScale
-                    onPress={() => openCreateTodo(section.list.id)}
-                    accessibilityLabel="Add to-do to list"
-                    style={styles.smallIconBtn}
-                  >
-                    <Feather name="plus" size={16} color={colors.tealStrong} />
-                  </PressableScale>
-                </>
-              ) : null}
-            </View>
-            {section.items.length === 0 ? (
-              <Text variant="caption" muted style={{ paddingHorizontal: space[3], paddingBottom: space[3] }}>
-                No open to-dos in this list
-              </Text>
-            ) : (
-              section.items.map((todo, idx) => (
-                <View key={todo.id} style={idx > 0 ? styles.rowDivider : undefined}>
-                  <TodoRow
-                    todo={todo}
-                    closed={closed}
-                    onOpen={() => router.push({ pathname: '/todos/[id]', params: { id: todo.id } })}
-                    onToggle={(done) => handleToggleTodo(todo, done)}
-                    onMenu={() => setModal({ kind: 'todo-actions', todo })}
-                  />
-                </View>
-              ))
-            )}
-          </View>
-        )}
-      />
-
-      <BottomBar>
-        <SlidingSwitch options={TODO_FILTERS} value={status} onChange={setStatus} />
-      </BottomBar>
-
-      <BottomSheet
-        visible={!!modal}
-        onClose={() => setModal(null)}
-        title={
-          modal?.kind === 'new-list'
-            ? 'New to-do list'
-            : modal?.kind === 'rename-list'
-              ? 'Rename list'
-              : modal?.kind === 'create-todo'
-                ? 'New to-do'
-                : modal?.kind === 'edit-todo'
-                  ? 'Edit to-do'
-                  : modal?.todo.title ?? 'To-do'
-        }
-        footer={
-          modal?.kind === 'new-list' || modal?.kind === 'rename-list' ? (
-            <Button
-              title={modal.kind === 'new-list' ? 'Create list' : 'Save name'}
-              onPress={submitList}
-              loading={createListMut.isPending || updateListMut.isPending}
-              disabled={!listName.trim()}
-              fullWidth
-            />
-          ) : modal?.kind === 'create-todo' || modal?.kind === 'edit-todo' ? (
-            <Button
-              title={modal.kind === 'create-todo' ? 'Add to-do' : 'Save changes'}
-              onPress={() => void submitTodo()}
-              loading={createTodoMut.isPending || updateTodoMut.isPending || createListMut.isPending}
-              disabled={!todoTitle.trim()}
-              fullWidth
-            />
-          ) : undefined
-        }
-      >
-        {modal?.kind === 'new-list' || modal?.kind === 'rename-list' ? (
-          <Input
-            label="List name"
-            value={listName}
-            onChangeText={setListName}
-            placeholder="e.g. Site preparation, Electrical"
-            autoFocus
-          />
-        ) : modal?.kind === 'todo-actions' ? (
-          <View style={{ gap: space[1] }}>
-            <PressableScale
-              onPress={() => openEditTodo(modal.todo)}
-              style={styles.sheetActionRow}
-            >
-              <Feather name="edit-2" size={18} color={colors.inkDeep} />
-              <Text variant="label" color={colors.inkDeep}>
-                Edit to-do
-              </Text>
-            </PressableScale>
-            <PressableScale
-              onPress={() => {
-                const id = modal.todo.id;
-                setModal(null);
-                router.push({ pathname: '/todos/[id]', params: { id } });
-              }}
-              style={styles.sheetActionRow}
-            >
-              <Feather name="message-circle" size={18} color={colors.inkDeep} />
-              <Text variant="label" color={colors.inkDeep}>
-                Open details & comments
-              </Text>
-            </PressableScale>
-            {modal.todo.canDelete ? (
-              <PressableScale
-                onPress={() => confirmDeleteTodo(modal.todo)}
-                style={styles.sheetActionRow}
-              >
-                <Feather name="trash-2" size={18} color={colors.destructive} />
-                <Text variant="label" color={colors.destructive}>
-                  Delete to-do
-                </Text>
-              </PressableScale>
-            ) : null}
-          </View>
-        ) : modal?.kind === 'create-todo' || modal?.kind === 'edit-todo' ? (
-          <View style={{ gap: space[3] }}>
-            {lists.length > 0 ? (
-              <View style={{ gap: space[2] }}>
-                <Text variant="label" color={colors.inkDeep}>
-                  List
-                </Text>
-                <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-                  <View style={{ flexDirection: 'row', gap: space[2] }}>
-                    {lists.map((l) => {
-                      const active = todoListId === l.id;
-                      return (
-                        <PressableScale
-                          key={l.id}
-                          onPress={() => setTodoListId(l.id)}
-                          style={[styles.chip, active && styles.chipActive]}
-                        >
-                          <Text
-                            variant="caption"
-                            color={active ? colors.primaryForeground : colors.inkDeep}
-                            style={{ fontFamily: active ? font.semibold : font.medium }}
-                          >
-                            {l.name}
-                          </Text>
-                        </PressableScale>
-                      );
-                    })}
-                  </View>
-                </ScrollView>
-              </View>
-            ) : null}
-
-            <Input
-              label="Title"
-              value={todoTitle}
-              onChangeText={setTodoTitle}
-              placeholder="What needs to be done?"
-            />
-            <Input
-              label="Notes (optional)"
-              value={todoNotes}
-              onChangeText={setTodoNotes}
-              placeholder="Extra details"
-              multiline
-            />
-            <View style={{ gap: space[2] }}>
-              <Input
-                label="Due date (optional)"
-                value={todoDue}
-                onChangeText={setTodoDue}
-                placeholder="YYYY-MM-DD"
-              />
-              <View style={styles.chipWrap}>
-                <PressableScale onPress={() => setTodoDue(addDaysIso(0))} style={styles.chip}>
-                  <Text variant="caption" color={colors.inkDeep}>
-                    Today
-                  </Text>
-                </PressableScale>
-                <PressableScale onPress={() => setTodoDue(addDaysIso(1))} style={styles.chip}>
-                  <Text variant="caption" color={colors.inkDeep}>
-                    Tomorrow
-                  </Text>
-                </PressableScale>
-                <PressableScale onPress={() => setTodoDue(addDaysIso(7))} style={styles.chip}>
-                  <Text variant="caption" color={colors.inkDeep}>
-                    In 1 week
-                  </Text>
-                </PressableScale>
-                {todoDue ? (
-                  <PressableScale onPress={() => setTodoDue('')} style={styles.chip}>
-                    <Text variant="caption" color={colors.destructive}>
-                      Clear
-                    </Text>
-                  </PressableScale>
-                ) : null}
-              </View>
-            </View>
-
-            {project.members.length > 0 ? (
-              <>
-                <View style={{ gap: space[2] }}>
-                  <Text variant="label" color={colors.inkDeep}>
-                    Assign to
-                  </Text>
-                  <View style={styles.chipWrap}>
-                    {project.members.map((m) => {
-                      const active = todoAssignees.includes(m.id);
-                      return (
-                        <PressableScale
-                          key={m.id}
-                          onPress={() => setTodoAssignees((prev) => toggleId(prev, m.id))}
-                          style={[styles.chip, active && styles.chipActive]}
-                        >
-                          <Text
-                            variant="caption"
-                            color={active ? colors.primaryForeground : colors.inkDeep}
-                            style={{ fontFamily: active ? font.semibold : font.medium }}
-                          >
-                            {m.id === user?.id ? `${m.name} (You)` : m.name}
-                          </Text>
-                        </PressableScale>
-                      );
-                    })}
-                  </View>
-                </View>
-
-                <View style={{ gap: space[2] }}>
-                  <Text variant="label" color={colors.inkDeep}>
-                    Notify when done
-                  </Text>
-                  <View style={styles.chipWrap}>
-                    {project.members.map((m) => {
-                      const active = todoNotify.includes(m.id);
-                      return (
-                        <PressableScale
-                          key={m.id}
-                          onPress={() => setTodoNotify((prev) => toggleId(prev, m.id))}
-                          style={[styles.chip, active && styles.chipActive]}
-                        >
-                          <Text
-                            variant="caption"
-                            color={active ? colors.primaryForeground : colors.inkDeep}
-                            style={{ fontFamily: active ? font.semibold : font.medium }}
-                          >
-                            {m.name}
-                          </Text>
-                        </PressableScale>
-                      );
-                    })}
-                  </View>
-                </View>
-              </>
-            ) : null}
-          </View>
-        ) : null}
-      </BottomSheet>
-    </View>
   );
 }
 
@@ -1121,6 +482,12 @@ export function DocsSegment({
                     <Text variant="label" color={colors.inkDeep} numberOfLines={1}>
                       {f.name}
                     </Text>
+                    {f.tag ? (
+                      <Badge
+                        label={f.tag === 'PRODUCTION' ? 'Production' : 'Extra'}
+                        t={f.tag === 'PRODUCTION' ? 'accent' : 'violet'}
+                      />
+                    ) : null}
                     <Text variant="caption" color={colors.inkMuted} style={styles.tabular}>
                       {f.fileCount} {f.fileCount === 1 ? 'file' : 'files'}
                     </Text>
@@ -1379,11 +746,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: space[2],
   },
-  actionBtnGroup: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: space[2],
-  },
   filterPill: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1411,80 +773,6 @@ const styles = StyleSheet.create({
     borderColor: colors.cardBorder,
     backgroundColor: colors.card,
   },
-  primaryChipBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 5,
-    height: 36,
-    paddingHorizontal: space[3],
-    borderRadius: 10,
-    backgroundColor: colors.tealStrong,
-  },
-  listCard: {
-    backgroundColor: colors.card,
-    borderWidth: 1,
-    borderColor: colors.cardBorder,
-    borderRadius: radius.lg,
-    overflow: 'hidden',
-  },
-  listHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: space[2],
-    paddingHorizontal: space[3],
-    paddingVertical: space[3],
-    backgroundColor: colors.pageSoft,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: colors.border,
-  },
-  smallIconBtn: {
-    width: 32,
-    height: 32,
-    borderRadius: radius.md,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  rowDivider: {
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: colors.border,
-  },
-  todoRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingRight: space[2],
-    minHeight: hit,
-  },
-  checkHit: {
-    width: hit,
-    height: hit,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  checkCircle: {
-    width: 22,
-    height: 22,
-    borderRadius: radius.full,
-    borderWidth: 1.75,
-    borderColor: colors.border,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  checkCircleDone: {
-    backgroundColor: tone.success.fg,
-    borderColor: tone.success.fg,
-  },
-  todoMain: {
-    flex: 1,
-    paddingVertical: space[3],
-    gap: 4,
-  },
-  todoTitle: {
-    fontFamily: font.medium,
-  },
-  todoTitleDone: {
-    textDecorationLine: 'line-through',
-  },
   moreBtn: {
     width: 40,
     height: hit,
@@ -1492,7 +780,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   tagRow: { flexDirection: 'row', alignItems: 'center', gap: space[2], flexWrap: 'wrap' },
-  comments: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   tabular: { fontVariant: ['tabular-nums'] },
   sheetActionRow: {
     flexDirection: 'row',
@@ -1500,26 +787,6 @@ const styles = StyleSheet.create({
     gap: space[3],
     minHeight: hit,
     paddingHorizontal: space[2],
-  },
-  chipWrap: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: space[2],
-  },
-  chip: {
-    minHeight: 36,
-    paddingHorizontal: space[3],
-    paddingVertical: 6,
-    borderRadius: radius.full,
-    borderWidth: 1,
-    borderColor: colors.cardBorder,
-    backgroundColor: colors.pageSoft,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  chipActive: {
-    backgroundColor: colors.tealStrong,
-    borderColor: colors.tealStrong,
   },
   docSearch: {
     flex: 1,

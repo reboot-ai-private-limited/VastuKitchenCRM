@@ -36,6 +36,8 @@ import { ApiError } from '@/lib/api/client';
 import { useSession } from '@/lib/auth/session';
 import { addDays, businessDate, formatDay, formatTime } from '@/lib/format';
 import { PendingSyncBadge } from '@/offline';
+import { cardAction, needsDueReason } from './todo-helpers';
+import { TodoSystemSection } from './todo-system';
 import {
   useAddTodoComment,
   useDeleteTodoComment,
@@ -94,6 +96,7 @@ export function TodoDetailScreen() {
   const [editTitle, setEditTitle] = useState('');
   const [editNotes, setEditNotes] = useState('');
   const [editDue, setEditDue] = useState('');
+  const [dueReason, setDueReason] = useState('');
   const [editAssignees, setEditAssignees] = useState<string[]>([]);
   const [editNotify, setEditNotify] = useState<string[]>([]);
   const [keptImages, setKeptImages] = useState<ImageDto[]>([]);
@@ -109,6 +112,8 @@ export function TodoDetailScreen() {
   const pendingDone = usePendingTodoDone(id);
   const isDone = pendingDone ?? !!todo?.completed;
   const members = projectQ.data?.members ?? [];
+  const action = todo ? cardAction(todo, isDone) : null;
+  const askDueReason = !!todo && needsDueReason(todo, editDue.trim());
 
   const canSendComment =
     !commentPhotos.busy &&
@@ -138,6 +143,7 @@ export function TodoDetailScreen() {
     setEditTitle(todo.title);
     setEditNotes(todo.notes ?? '');
     setEditDue(todo.dueOn ?? '');
+    setDueReason('');
     setEditAssignees(todo.assignees.map((a) => a.id));
     setEditNotify(todo.notifyOnDone.map((a) => a.id));
     setKeptImages(todo.images);
@@ -165,11 +171,17 @@ export function TodoDetailScreen() {
       ...keptImages.map((img) => ({ publicId: img.publicId })),
       ...editPhotos.images,
     ];
+    if (askDueReason && dueReason.trim().length < 3) {
+      Alert.alert('Reason needed', 'Say why the due date is changing.');
+      return;
+    }
     updateMut.mutate(
       {
-        title,
+        // A to-do from the master list cannot be renamed.
+        ...(todo.system ? {} : { title }),
         notes: editNotes.trim() || null,
         dueOn: due || null,
+        ...(askDueReason ? { dueReason: dueReason.trim() } : {}),
         assigneeIds: editAssignees,
         notifyOnDoneIds: editNotify,
         images,
@@ -241,6 +253,8 @@ export function TodoDetailScreen() {
             ) : null}
           </View>
         </Reveal>
+
+        <TodoSystemSection todo={todo} />
 
         <SheetRow
           icon="layers"
@@ -352,6 +366,8 @@ export function TodoDetailScreen() {
           <>
             {isDone ? (
               <Badge label="Done" t="success" />
+            ) : action === 'waiting' ? (
+              <Badge label="Waiting" t="neutral" />
             ) : todo.isOverdue ? (
               <Badge label="Overdue" t="danger" />
             ) : (
@@ -381,13 +397,16 @@ export function TodoDetailScreen() {
 
       {todo ? (
         <BottomBar>
-          <Button
-            title={isDone ? 'Reopen to-do' : 'Mark complete'}
-            variant={isDone ? 'outline' : 'default'}
-            loading={toggle.isPending}
-            onPress={() => toggle.mutate({ id: todo.id, done: !isDone })}
-            fullWidth
-          />
+          {/* Waiting, payment and file to-dos have no tick: the section above says why. */}
+          {action === 'done' || action === 'reopen' ? (
+            <Button
+              title={isDone ? 'Reopen to-do' : 'Mark complete'}
+              variant={isDone ? 'outline' : 'default'}
+              loading={toggle.isPending}
+              onPress={() => toggle.mutate({ id: todo.id, done: !isDone })}
+              fullWidth
+            />
+          ) : null}
           <PhotoAttachBar
             items={commentPhotos.items}
             problem={commentPhotos.problem}
@@ -447,7 +466,13 @@ export function TodoDetailScreen() {
         }
       >
         <View style={{ gap: space[3] }}>
-          <Input label="Title" value={editTitle} onChangeText={setEditTitle} placeholder="To-do title" />
+          {todo?.system ? (
+            <Text variant="section" color={colors.inkDeep}>
+              {todo.title}
+            </Text>
+          ) : (
+            <Input label="Title" value={editTitle} onChangeText={setEditTitle} placeholder="To-do title" />
+          )}
           <Input
             label="Notes (optional)"
             value={editNotes}
@@ -481,6 +506,14 @@ export function TodoDetailScreen() {
                 </PressableScale>
               ) : null}
             </View>
+            {askDueReason ? (
+              <Input
+                label="Why is the date changing?"
+                value={dueReason}
+                onChangeText={setDueReason}
+                maxLength={500}
+              />
+            ) : null}
           </View>
 
           {members.length > 0 ? (

@@ -27,7 +27,7 @@ import { SheetRow } from '@/features/projects/sheet-row';
 import { SlidingSwitch } from '@/features/projects/sliding-switch';
 import { useDebouncedValue } from '@/hooks/use-debounced-value';
 import { useSession } from '@/lib/auth/session';
-import { formatPhone, timeAgo } from '@/lib/format';
+import { formatPhone } from '@/lib/format';
 import { softTick } from '@/lib/haptics';
 import { PendingSyncBadge } from '@/offline';
 import {
@@ -58,7 +58,6 @@ function LeadRow({ lead }: { lead: LeadDto }) {
   const open = !CLOSED_LEAD_STATUSES.includes(lead.status);
   const due = open && lead.nextFollowUpAt ? followUpDue(lead.nextFollowUpAt) : null;
   const next = open && (due || lead.nextAction) ? (lead.nextAction ?? 'Follow up') : null;
-  const contacted = lead.lastContactedAt ? `Last contact ${timeAgo(lead.lastContactedAt)}` : null;
   const dueColor =
     due?.state === 'overdue' ? crm.danger : due?.state === 'today' ? themeTone.warning.fg : crm.muted;
 
@@ -74,7 +73,6 @@ function LeadRow({ lead }: { lead: LeadDto }) {
         products,
         next,
         due?.label,
-        contacted,
       ]
         .filter(Boolean)
         .join(', ')}
@@ -118,11 +116,6 @@ function LeadRow({ lead }: { lead: LeadDto }) {
             </Text>
           ) : null}
         </View>
-      ) : null}
-      {contacted ? (
-        <Text color={crm.muted} style={styles.products}>
-          {contacted}
-        </Text>
       ) : null}
       <PendingSyncBadge filter={(i) => i.entityKey === leadKey(lead.id)} />
     </Pressable>
@@ -243,7 +236,13 @@ export function LeadsScreen() {
     empty = (
       <Notice
         title="No leads yet"
-        message={canCreate ? 'Add a lead to start your pipeline.' : 'Leads will appear here.'}
+        message={
+          canCreate
+            ? 'Add a lead to start your pipeline.'
+            : user?.role === 'TECHNICIAN' || user?.role === 'MEASUREMENT'
+              ? 'Leads you are added to appear here.'
+              : 'Leads will appear here.'
+        }
       />
     );
   }

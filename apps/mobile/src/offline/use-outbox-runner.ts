@@ -28,7 +28,10 @@ const LABEL: Record<string, string> = {
 /** Tell the user a queued change was rejected (or may not have been saved). */
 function notifyDropped(item: OutboxItem, err: OutboxDropError) {
   const what = LABEL[item.type] ?? 'A change';
-  const existing = (err.data as { existingLeadId?: unknown } | undefined)?.existingLeadId;
+  const data = err.data as { existingLeadId?: unknown; code?: unknown } | undefined;
+  // A call queued before logging was switched off: nothing the person can do, so say nothing.
+  if (item.type === 'call.record' && data?.code === 'FEATURE_COMING_SOON') return;
+  const existing = data?.existingLeadId;
   if (item.type === 'lead.create' && err.status === 409 && typeof existing === 'string') {
     Alert.alert('Lead already exists', 'A lead with this phone number is already in the CRM, so the new one was not added.', [
       { text: 'Close', style: 'cancel' },

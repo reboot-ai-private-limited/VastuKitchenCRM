@@ -75,6 +75,15 @@ export const STAFF_PRIMARY_TABS: Record<StaffRole, StaffTabKey[]> = {
   INSTALLATION: ['home', 'projects', 'complaints', 'alerts'],
 };
 
+// The server can gain a role before an installed app knows it, so never index these directly.
+export const primaryTabsForRole = (role: string): StaffTabKey[] =>
+  (STAFF_PRIMARY_TABS as Partial<Record<string, StaffTabKey[]>>)[role] ?? ['home', 'alerts'];
+
+export const homeTabForRole = (role: string): (typeof HOME_TAB_META)[StaffRole] =>
+  (HOME_TAB_META as Partial<typeof HOME_TAB_META> as Record<string, (typeof HOME_TAB_META)[StaffRole] | undefined>)[
+    role
+  ] ?? { title: 'Home', icon: 'home' };
+
 export function isStaffRole(role: RoleName): role is StaffRole {
   return role !== 'CUSTOMER';
 }

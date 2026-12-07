@@ -3,9 +3,9 @@ import { Feather } from '@expo/vector-icons';
 import { PillTabBar } from '@/components/ui/pill-tab-bar';
 import { AgentLauncher } from '@/features/assistant/agent-launcher';
 import {
-  HOME_TAB_META,
+  homeTabForRole,
   isStaffRole,
-  STAFF_PRIMARY_TABS,
+  primaryTabsForRole,
   type StaffTabKey,
 } from '@/constants/roles';
 import { useUnreadCount } from '@/features/alerts/use-notifications';
@@ -36,8 +36,8 @@ export default function StaffTabsLayout() {
   const unread = useUnreadCount().data;
 
   const staffRole = user && isStaffRole(user.role) ? user.role : 'ADMIN';
-  const allowed = STAFF_PRIMARY_TABS[staffRole];
-  const homeMeta = HOME_TAB_META[staffRole];
+  const allowed = primaryTabsForRole(staffRole);
+  const homeMeta = homeTabForRole(staffRole);
 
   return (
     <Tabs

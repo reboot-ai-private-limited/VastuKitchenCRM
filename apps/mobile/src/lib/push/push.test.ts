@@ -87,3 +87,77 @@ test('passes the rotated token from the listener to registration', () => {
   listener!({ data: 'rotated-token' });
   assert.deepEqual(registrations, [['user'], ['user', 'rotated-token']]);
 });
+
+test('does not crash when ExpoApplication is missing from expo-notifications', async () => {
+  for (const runningInExpoGo of [true, false]) {
+    const pushModules: Record<string, unknown> = {
+      'react-native': { Platform: { OS: 'android' } },
+      'expo-constants': { __esModule: true, default: { expoConfig: { version: '1' } } },
+      'expo-device': { isDevice: true },
+      'expo-secure-store': { getItemAsync: async () => null, setItemAsync: async () => undefined },
+      '@/lib/api/endpoints/notifications': {},
+    };
+    const pushSource = readFileSync(join(__dirname, 'push.ts'), 'utf8');
+    const pushCompiled = ts.transpileModule(pushSource, {
+      compilerOptions: { module: ts.ModuleKind.CommonJS, esModuleInterop: true },
+    }).outputText;
+    const pushExports: {
+      configurePushHandling?: () => void;
+      ensureChannel?: () => Promise<void>;
+      registerForPush?: (userId: string) => Promise<void>;
+      setBadge?: (n: number) => Promise<unknown>;
+    } = {};
+    runInNewContext(pushCompiled, {
+      exports: pushExports,
+      require: (name: string) => {
+        if (name === 'expo-notifications') {
+          throw new Error("Cannot find native module 'ExpoApplication'");
+        }
+        return pushModules[name];
+      },
+      __DEV__: false,
+      setTimeout,
+    });
+
+    pushExports.configurePushHandling!();
+    await pushExports.ensureChannel!();
+    await pushExports.registerForPush!('user');
+    await pushExports.setBadge!(3);
+
+    const usePushModules: Record<string, unknown> = {
+      react: { useEffect: () => undefined, useRef: () => ({ current: null }) },
+      'react/jsx-runtime': {},
+      'react-native': { AppState: { addEventListener: () => ({ remove() {} }) } },
+      '@tanstack/react-query': { useQueryClient: () => ({}) },
+      'expo-router': { router: {} },
+      expo: { isRunningInExpoGo: () => runningInExpoGo },
+      'expo-constants': {
+        __esModule: true,
+        default: { executionEnvironment: runningInExpoGo ? 'storeClient' : 'standalone' },
+      },
+      '@/features/alerts/route-for': {},
+      '@/features/alerts/use-notifications': { useUnreadCount: () => ({}) },
+      '@/lib/api/endpoints/notifications': {},
+      '@/lib/auth/session': { session: { clear: async () => undefined }, useSession: () => ({ user: null }) },
+      './push': pushExports,
+    };
+    const usePushSource = readFileSync(join(__dirname, 'use-push.tsx'), 'utf8');
+    const usePushCompiled = ts.transpileModule(usePushSource, {
+      compilerOptions: { module: ts.ModuleKind.CommonJS, esModuleInterop: true, jsx: ts.JsxEmit.ReactJSX },
+    }).outputText;
+    const usePushExports: { pushSupported?: boolean; PushBoot?: () => unknown } = {};
+    runInNewContext(usePushCompiled, {
+      exports: usePushExports,
+      require: (name: string) => {
+        if (name === 'expo-notifications') {
+          throw new Error("Cannot find native module 'ExpoApplication'");
+        }
+        return usePushModules[name];
+      },
+      setTimeout,
+    });
+
+    assert.equal(usePushExports.pushSupported, false);
+    assert.equal(usePushExports.PushBoot!(), null);
+  }
+});

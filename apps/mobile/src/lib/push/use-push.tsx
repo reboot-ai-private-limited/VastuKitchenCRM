@@ -4,7 +4,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { router } from 'expo-router';
 import { isRunningInExpoGo } from 'expo';
 import Constants from 'expo-constants';
-import * as Notifications from 'expo-notifications';
+import type * as NotificationsModule from 'expo-notifications';
 import type { NotificationRefDto } from '@vastu/contracts';
 import { routeFor } from '@/features/alerts/route-for';
 import { useUnreadCount } from '@/features/alerts/use-notifications';
@@ -19,9 +19,23 @@ import {
   unregisterPush,
 } from './push';
 
-/** Remote push does not exist in Expo Go (removed in SDK 53); everything else keeps working there. */
-export const pushSupported =
-  !isRunningInExpoGo() && Constants.executionEnvironment !== 'storeClient';
+let notificationsMod: typeof NotificationsModule | null | undefined;
+function getNotifications(): typeof NotificationsModule | null {
+  if (notificationsMod !== undefined) return notificationsMod;
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    notificationsMod = require('expo-notifications') as typeof NotificationsModule;
+  } catch {
+    notificationsMod = null;
+  }
+  return notificationsMod;
+}
+
+const useNoopNotificationResponse = (): NotificationsModule.NotificationResponse | null => null;
+
+const inExpoGo = isRunningInExpoGo() || Constants.executionEnvironment === 'storeClient';
+/** Remote push does not exist in Expo Go (removed in SDK 53) or builds missing ExpoApplication. */
+export const pushSupported = !inExpoGo && getNotifications() !== null;
 
 if (pushSupported) configurePushHandling();
 
@@ -65,7 +79,7 @@ type PushData = {
  * on iOS a remote push's `content.data` is only the payload's `body` object, so it comes back empty
  * (null) and reading it crashed the app on tap. iOS keeps the full payload in `trigger.payload`.
  */
-function pushData(n: Notifications.Notification): PushData {
+function pushData(n: NotificationsModule.Notification): PushData {
   const fromContent = n.request.content.data as PushData | null | undefined;
   if (fromContent && typeof fromContent === 'object' && (fromContent.notificationId || fromContent.refId)) {
     return fromContent;
@@ -77,6 +91,7 @@ function pushData(n: Notifications.Notification): PushData {
 
 /** Hook form; only call where push is supported. */
 export function usePush() {
+  const Notifications = getNotifications();
   const { user } = useSession();
   const qc = useQueryClient();
   const unread = useUnreadCount().data;
@@ -88,7 +103,7 @@ export function usePush() {
   // Channel first (the Android 13 prompt needs one); register silently if already allowed.
   // Re-register when the user changes or the token rotates.
   useEffect(() => {
-    if (!userId) return;
+    if (!Notifications || !userId) return;
     void ensureChannel();
     void registerForPush(userId);
     const sub = Notifications.addPushTokenListener((token) => void registerForPush(userId, String(token.data)));
@@ -106,17 +121,17 @@ export function usePush() {
       sub.remove();
       app.remove();
     };
-  }, [userId]);
+  }, [Notifications, userId]);
 
   // Ask for notification permission right after sign-in (the OS only shows it while undetermined).
   useEffect(() => {
-    if (!userId) return;
+    if (!Notifications || !userId) return;
     void (async () => {
       const perm = await Notifications.getPermissionsAsync();
       // Android 13+ can report 'denied' before the first ask, so test canAskAgain, not 'undetermined'.
       if (!perm.granted && perm.canAskAgain) await askForPermission(userId).catch(() => undefined);
     })();
-  }, [userId]);
+  }, [Notifications, userId]);
 
   // The app icon badge follows the unread count.
   useEffect(() => {
@@ -125,17 +140,20 @@ export function usePush() {
 
   // A push arriving while the app is open refreshes the inbox and the count.
   useEffect(() => {
+    if (!Notifications) return;
     const sub = Notifications.addNotificationReceivedListener(() => {
       void qc.invalidateQueries({ queryKey: ['notifications'] });
     });
     return () => sub.remove();
-  }, [qc]);
+  }, [Notifications, qc]);
 
   // A tap, from cold start, background or foreground. This layout only mounts when signed in, so
   // a tap while signed out is replayed (the last response is kept) once the person logs in.
-  const response = Notifications.useLastNotificationResponse();
+  const useLastResponse =
+    Notifications?.useLastNotificationResponse ?? useNoopNotificationResponse;
+  const response = useLastResponse();
   useEffect(() => {
-    if (!response || !user) return;
+    if (!Notifications || !response || !user) return;
     if (response.actionIdentifier !== Notifications.DEFAULT_ACTION_IDENTIFIER) return;
     const id = response.notification.request.identifier;
     if (handled.current === id) return;
@@ -168,5 +186,5 @@ export function usePush() {
         // navigator not ready; the inbox still has it
       }
     }, 400);
-  }, [response, user, qc]);
+  }, [Notifications, response, user, qc]);
 }

@@ -112,6 +112,7 @@ export function AddLeadScreen() {
       onSuccess: ({ lead }) => {
         // Queued (offline): the lead is added when the connection returns.
         if (lead) router.replace({ pathname: '/leads/[id]', params: { id: lead.id } } as Href);
+        else if (router.canGoBack()) router.back();
         else router.replace('/leads' as Href);
       },
       onError: (err) => {

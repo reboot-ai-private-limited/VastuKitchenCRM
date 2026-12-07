@@ -3,7 +3,7 @@ import type React from 'react';
 import { useState } from 'react';
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { FlatList, StyleSheet, View } from 'react-native';
-import { Stack, useRouter } from 'expo-router';
+import { Stack, useCanGoBack, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { AssistantActionStatus, NotificationDto, RoleName } from '@vastu/contracts';
 import { Button } from '@/components/ui/button';
@@ -171,6 +171,7 @@ function AlertRow({ n, role }: { n: NotificationDto; role?: RoleName }) {
 export function AlertsScreen({ standalone = false }: { standalone?: boolean }) {
   const insets = useSafeAreaInsets();
   const router = useRouter();
+  const canGoBack = useCanGoBack();
   const { user } = useSession();
   const [selected, setSelected] = useState<'all' | 'read' | 'unread' | 'agent'>('all');
   const isAdmin = user?.role === 'ADMIN';
@@ -240,7 +241,7 @@ export function AlertsScreen({ standalone = false }: { standalone?: boolean }) {
                 ? `${unreadCount} unread`
                 : 'You are all caught up'
           }
-          onBack={standalone && router.canGoBack() ? () => router.back() : undefined}
+          onBack={standalone && canGoBack ? () => router.back() : undefined}
           right={
             hasUnread && view !== 'agent' ? (
               <Button

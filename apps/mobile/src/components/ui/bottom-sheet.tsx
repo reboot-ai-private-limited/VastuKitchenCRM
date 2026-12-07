@@ -16,6 +16,8 @@ import { Text } from './text';
 type Props = {
   visible: boolean;
   onClose: () => void;
+  /** Optional hardware-back handler (Android) to step back one level inside the sheet before closing. */
+  onBack?: () => void;
   title?: string;
   titleIcon?: ReactNode;
   subtitle?: string;
@@ -32,7 +34,7 @@ export function BottomSheet(props: Props) {
       animationType="fade"
       statusBarTranslucent
       navigationBarTranslucent
-      onRequestClose={props.onClose}
+      onRequestClose={props.onBack ?? props.onClose}
     >
       <SafeAreaProvider>
         <SheetBody {...props} />

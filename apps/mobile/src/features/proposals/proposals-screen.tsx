@@ -3,7 +3,7 @@ import type React from 'react';
 import { useState } from 'react';
 import { Alert, FlatList, StyleSheet, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
-import { Stack, useLocalSearchParams, useRouter, type Href } from 'expo-router';
+import { Stack, useCanGoBack, useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { ProposalDto, ProposalStatus } from '@vastu/contracts';
 import { Badge } from '@/components/ui/badge';
@@ -117,6 +117,7 @@ export function ProposalsScreen() {
 function ProposalsList() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
+  const canGoBack = useCanGoBack();
   const { user } = useSession();
   const isAdmin = user?.role === 'ADMIN';
   const { leadId: leadParam } = useLocalSearchParams<{ leadId?: string }>();
@@ -187,7 +188,7 @@ function ProposalsList() {
         <PageHeader
           title="Proposals"
           subtitle="Quotes and brochures for your leads"
-          onBack={router.canGoBack() ? () => router.back() : undefined}
+          onBack={canGoBack ? () => router.back() : undefined}
         />
         <View style={styles.barRow}>
           <SlidingSwitch

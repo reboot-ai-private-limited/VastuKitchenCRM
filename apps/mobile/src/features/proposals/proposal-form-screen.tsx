@@ -142,7 +142,7 @@ function LeadPicker() {
           <PressableScale
             key={l.id}
             accessibilityLabel={`Create proposal for ${l.name}`}
-            onPress={() => router.replace({ pathname: '/proposals/new', params: { leadId: l.id } } as unknown as Href)}
+            onPress={() => router.push({ pathname: '/proposals/new', params: { leadId: l.id } } as unknown as Href)}
           >
             <Card style={{ gap: 4 }}>
               <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space[2] }}>
@@ -228,11 +228,21 @@ function ProposalForm({ existing }: { existing: ProposalDto }) {
       setError('Quoted amount must be a whole rupee amount (or leave empty).');
       return;
     }
-    const done = (p: ProposalDto) =>
-      router.replace({
-        pathname: '/proposals/[id]',
-        params: openSendAfter ? { id: p.id, send: '1' } : { id: p.id },
-      } as Href);
+    const done = (p: ProposalDto) => {
+      if (openSendAfter) {
+        router.dismissTo({
+          pathname: '/proposals/[id]',
+          params: { id: p.id, send: '1' },
+        } as Href);
+      } else if (router.canGoBack()) {
+        router.back();
+      } else {
+        router.replace({
+          pathname: '/proposals/[id]',
+          params: { id: p.id },
+        } as Href);
+      }
+    };
 
     {
       const payload =
@@ -275,7 +285,15 @@ function ProposalForm({ existing }: { existing: ProposalDto }) {
         style: 'destructive',
         onPress: () =>
           delMut.mutate(existing.id, {
-            onSuccess: () => router.replace('/proposals' as Href),
+            onSuccess: () => {
+              if (router.canDismiss()) {
+                router.dismiss(2);
+              } else if (router.canGoBack()) {
+                router.back();
+              } else {
+                router.replace('/proposals' as Href);
+              }
+            },
             onError: (err) =>
               Alert.alert('Could not delete', err instanceof ApiError ? err.message : 'Try again.'),
           }),

@@ -1,8 +1,7 @@
 import { Platform } from 'react-native';
 import Constants from 'expo-constants';
 import * as Device from 'expo-device';
-import * as Notifications from 'expo-notifications';
-import { AndroidImportance } from 'expo-notifications';
+import type * as NotificationsModule from 'expo-notifications';
 import * as SecureStore from 'expo-secure-store';
 import { registerDevice, removeDevice } from '@/lib/api/endpoints/notifications';
 
@@ -18,8 +17,22 @@ const CHANNELS = [
 
 type Registered = { id: string; token: string; userId: string };
 
+let notificationsMod: typeof NotificationsModule | null | undefined;
+function getNotifications(): typeof NotificationsModule | null {
+  if (notificationsMod !== undefined) return notificationsMod;
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    notificationsMod = require('expo-notifications') as typeof NotificationsModule;
+  } catch {
+    notificationsMod = null;
+  }
+  return notificationsMod;
+}
+
 /** Show foreground pushes as a banner; the unread badge is refreshed by the hook. */
 export function configurePushHandling() {
+  const Notifications = getNotifications();
+  if (!Notifications) return;
   Notifications.setNotificationHandler({
     handleNotification: async () => ({
       shouldShowBanner: true,
@@ -33,11 +46,13 @@ export function configurePushHandling() {
 /** Android 13+ shows the permission prompt only once a channel exists, so this runs first. */
 export async function ensureChannel() {
   if (Platform.OS !== 'android') return;
+  const Notifications = getNotifications();
+  if (!Notifications) return;
   await Promise.all(
     CHANNELS.map((c) =>
       Notifications.setNotificationChannelAsync(c.id, {
         name: c.name,
-        importance: AndroidImportance.HIGH,
+        importance: Notifications.AndroidImportance.HIGH,
       }),
     ),
   );
@@ -58,6 +73,8 @@ const read = async (): Promise<Registered | null> => {
  */
 export async function askForPermission(userId: string): Promise<void> {
   if (!Device.isDevice) return;
+  const Notifications = getNotifications();
+  if (!Notifications) return;
   await ensureChannel();
   // iOS shows this system prompt only once; ask for everything the pushes use.
   const res = await Notifications.requestPermissionsAsync({
@@ -70,6 +87,8 @@ export async function askForPermission(userId: string): Promise<void> {
 export async function registerForPush(userId: string, pushToken?: string): Promise<void> {
   try {
     if (!Device.isDevice) return; // simulators and emulators cannot receive remote push
+    const Notifications = getNotifications();
+    if (!Notifications) return;
     await ensureChannel();
     const perm = await Notifications.getPermissionsAsync();
     if (!perm.granted) return;
@@ -119,4 +138,8 @@ export async function unregisterPush(): Promise<void> {
   }
 }
 
-export const setBadge = (n: number) => Notifications.setBadgeCountAsync(n).catch(() => undefined);
+export const setBadge = (n: number) => {
+  const Notifications = getNotifications();
+  if (!Notifications) return Promise.resolve(undefined);
+  return Notifications.setBadgeCountAsync(n).catch(() => undefined);
+};

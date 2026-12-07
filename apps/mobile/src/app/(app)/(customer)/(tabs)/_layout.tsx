@@ -13,6 +13,7 @@ function TabIcon({ name, color }: { name: keyof typeof Feather.glyphMap; color: 
 export default function CustomerTabsLayout() {
   return (
     <Tabs
+      backBehavior="history"
       tabBar={(props) => <PillTabBar {...props} />}
       screenOptions={{ headerShown: false, animation: 'fade' }}
     >

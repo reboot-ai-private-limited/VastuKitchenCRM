@@ -44,6 +44,7 @@ import { colors, font, hit, radius, space } from '@/constants/theme';
 import { BottomBar } from '@/features/projects/bottom-bar';
 import { SlidingSwitch } from '@/features/projects/sliding-switch';
 import { useDebouncedValue } from '@/hooks/use-debounced-value';
+import { useHiddenTabBack } from '@/hooks/use-hidden-tab-back';
 import { ApiError } from '@/lib/api/client';
 import { useSession } from '@/lib/auth/session';
 import { addMonths, businessMonth, formatINR, formatMonthLabel, formatPhone } from '@/lib/format';
@@ -163,6 +164,7 @@ function TeamList() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const { user } = useSession();
+  const onBack = useHiddenTabBack('team');
   const isAdmin = user?.role === 'ADMIN';
   const allowedRoles: readonly StaffRole[] = isAdmin ? STAFF_ROLES : HR_ROLES;
 
@@ -386,6 +388,7 @@ function TeamList() {
       <PageHeader
         title="Team"
         subtitle={q.data ? `${people.length} ${people.length === 1 ? 'person' : 'people'}` : 'Staff and their roles'}
+        onBack={onBack}
       />
 
       <View style={styles.searchRow}>

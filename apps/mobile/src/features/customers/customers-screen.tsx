@@ -27,6 +27,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Text } from '@/components/ui/text';
 import { colors, font, hit, radius, space } from '@/constants/theme';
 import { useDebouncedValue } from '@/hooks/use-debounced-value';
+import { useHiddenTabBack } from '@/hooks/use-hidden-tab-back';
 import { ApiError, NetworkError } from '@/lib/api/client';
 import { formatPhone, timeAgo } from '@/lib/format';
 import { openLink, telUrl, whatsappUrlFor } from '@/lib/phone';
@@ -155,6 +156,7 @@ export function CustomersScreen() {
 function CustomersList() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
+  const onBack = useHiddenTabBack('customers');
   const [search, setSearch] = useState('');
   const [addOpen, setAddOpen] = useState(false);
   const [name, setName] = useState('');
@@ -300,7 +302,7 @@ function CustomersList() {
   return (
     <View style={styles.root}>
       <View style={[styles.stickyHeader, { paddingTop: insets.top + space[4] }]}>
-        <PageHeader title="Customers" subtitle="People who bought a kitchen from you" />
+        <PageHeader title="Customers" subtitle="People who bought a kitchen from you" onBack={onBack} />
         <View style={styles.searchRow}>
           <View style={styles.search}>
             <Feather name="search" size={17} color={colors.inkMuted} />

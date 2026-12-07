@@ -20,6 +20,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Text } from '@/components/ui/text';
 import { colors, font, hit, radius, space } from '@/constants/theme';
 import { useDebouncedValue } from '@/hooks/use-debounced-value';
+import { useHiddenTabBack } from '@/hooks/use-hidden-tab-back';
 import { ApiError } from '@/lib/api/client';
 import { listCustomers } from '@/lib/api/endpoints/customers';
 import { listUsers } from '@/lib/api/endpoints/users';
@@ -96,6 +97,7 @@ export function ProjectsScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const { user } = useSession();
+  const onBack = useHiddenTabBack('projects');
   const isAdmin = user?.role === 'ADMIN';
   const canFilterDesigners = user?.role === 'ADMIN' || user?.role === 'HR';
 
@@ -241,7 +243,7 @@ export function ProjectsScreen() {
           { paddingTop: insets.top + space[4] },
         ]}
       >
-        <PageHeader title="Projects" subtitle="Every kitchen, from design to handover" />
+        <PageHeader title="Projects" subtitle="Every kitchen, from design to handover" onBack={onBack} />
         <View style={styles.searchRow}>
           <View style={styles.search}>
             <Feather name="search" size={17} color={colors.inkMuted} />

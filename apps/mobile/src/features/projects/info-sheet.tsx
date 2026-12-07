@@ -526,6 +526,7 @@ export function InfoSheet({ project, user, visible, onClose, onNeedFinalDelivery
     <BottomSheet
       visible={visible}
       onClose={handleClose}
+      onBack={() => (mode !== 'overview' ? setMode('overview') : handleClose())}
       title={sheetTitle}
       subtitle={sheetSubtitle}
       footer={sheetFooter}

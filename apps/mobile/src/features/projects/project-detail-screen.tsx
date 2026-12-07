@@ -1,8 +1,8 @@
 import { QueryLoading, QueryRefreshNotice, hasReadError } from '@/components/ui/query-feedback';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
 import { BackHandler, StyleSheet, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
-import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
+import { Stack, useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { BottomSheet } from '@/components/ui/bottom-sheet';
@@ -13,6 +13,7 @@ import { colors, space } from '@/constants/theme';
 import { ApiError } from '@/lib/api/client';
 import { useSession } from '@/lib/auth/session';
 import { softTick } from '@/lib/haptics';
+import { popStepHistory, pushStepHistory } from '@/lib/navigation-history';
 import { ChatSegment } from './chat-segment';
 import { DetailHeader, headerButton, headerMutedText } from './detail-header';
 import { InfoSheet, projectPermissions } from './info-sheet';
@@ -56,7 +57,13 @@ export function ProjectDetailScreen() {
       : tabParam === 'todos' || tabParam === 'complaints' || tabParam === 'docs'
         ? tabParam
         : 'chat';
-  const [tab, setTab] = useState<Tab>(initialTab);
+  const [tabHistory, setTabHistory] = useState<Tab[]>([initialTab]);
+  const tab = tabHistory[tabHistory.length - 1] ?? initialTab;
+  const previousTab = tabHistory.length > 1 ? tabHistory[tabHistory.length - 2] : undefined;
+  const selectTab = useCallback(
+    (next: Tab) => setTabHistory((prev) => pushStepHistory(prev, next)),
+    [],
+  );
   const [mode, setMode] = useState<FeedMode>('ALL');
   const [infoOpen, setInfoOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -69,23 +76,29 @@ export function ProjectDetailScreen() {
   );
 
   const handleBack = useCallback(() => {
-    if (tab !== 'chat') {
-      setTab('chat');
+    if (tabHistory.length > 1) {
+      setTabHistory((prev) => popStepHistory(prev));
       return;
     }
-    router.back();
-  }, [tab, router]);
+    if (router.canGoBack()) {
+      router.back();
+    } else {
+      router.replace('/');
+    }
+  }, [tabHistory.length, router]);
 
-  useEffect(() => {
-    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      if (tab !== 'chat') {
-        setTab('chat');
-        return true;
-      }
-      return false;
-    });
-    return () => sub.remove();
-  }, [tab]);
+  useFocusEffect(
+    useCallback(() => {
+      const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+        if (tabHistory.length > 1) {
+          setTabHistory((prev) => popStepHistory(prev));
+          return true;
+        }
+        return false;
+      });
+      return () => sub.remove();
+    }, [tabHistory.length]),
+  );
 
   const p = q.data;
 
@@ -95,7 +108,7 @@ export function ProjectDetailScreen() {
     <DetailHeader
       title={p?.name ?? ''}
       onBack={handleBack}
-      backLabel={tab !== 'chat' ? 'Back to chat' : 'Go back'}
+      backLabel={previousTab ? `Back to ${TAB_META[previousTab].label.toLowerCase()}` : 'Go back'}
       right={
         p ? (
           <View style={styles.headerActions}>
@@ -214,8 +227,8 @@ export function ProjectDetailScreen() {
               selected={tab === key}
               onPress={() => {
                 softTick();
-                setTab(key);
                 setMenuOpen(false);
+                selectTab(key);
               }}
             />
           ))}
@@ -240,7 +253,7 @@ export function ProjectDetailScreen() {
               label={mode === 'CLIENT' ? 'Exit client preview' : 'Preview as client'}
               onPress={() => {
                 setMenuOpen(false);
-                setTab('chat');
+                selectTab('chat');
                 setMode(mode === 'CLIENT' ? 'ALL' : 'CLIENT');
                 setFinalRequest(0);
               }}
@@ -253,7 +266,7 @@ export function ProjectDetailScreen() {
               label="Post final delivery"
               onPress={() => {
                 setMenuOpen(false);
-                setTab('chat');
+                selectTab('chat');
                 setMode('ALL');
                 setFinalRequest((n) => n + 1);
               }}
@@ -276,7 +289,7 @@ export function ProjectDetailScreen() {
           {...(post ? { targetPostId: post } : {})}
           finalDeliveryRequest={finalRequest}
           onOpenPhotos={openPhotos}
-          onOpenDocs={() => setTab('docs')}
+          onOpenDocs={() => selectTab('docs')}
         />
       </View>
       {tab === 'todos' && perms.seesTeam ? <TodosSegment project={p} /> : null}
@@ -295,7 +308,7 @@ export function ProjectDetailScreen() {
         visible={infoOpen}
         onClose={() => setInfoOpen(false)}
         onNeedFinalDelivery={() => {
-          setTab('chat');
+          selectTab('chat');
           setMode('ALL');
           setFinalRequest((n) => n + 1);
         }}

@@ -19,6 +19,7 @@ import { PullRefresh } from '@/components/ui/pull-refresh';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Text } from '@/components/ui/text';
 import { colors, font, hit, radius, space } from '@/constants/theme';
+import { useHiddenTabBack } from '@/hooks/use-hidden-tab-back';
 import { listProjects } from '@/lib/api/endpoints/projects';
 import { useSession } from '@/lib/auth/session';
 import { timeAgo } from '@/lib/format';
@@ -104,6 +105,7 @@ export function ComplaintsScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const { user } = useSession();
+  const onBack = useHiddenTabBack('complaints');
   const [status, setStatus] = useState<ComplaintStatus | undefined>();
   const [assignedToMe, setAssignedToMe] = useState(false);
   const [projectId, setProjectId] = useState<string | undefined>();
@@ -168,6 +170,7 @@ export function ComplaintsScreen() {
               ? `${needAttention} need attention · ${counts.RESOLVED} resolved`
               : 'Service requests from customers'
           }
+          onBack={onBack}
         />
 
         <View style={styles.controlsRow}>

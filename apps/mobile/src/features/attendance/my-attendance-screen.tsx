@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { Linking, ScrollView, StyleSheet, View } from 'react-native';
 import { hasReadError, QueryLoading, QueryRefreshNotice } from '@/components/ui/query-feedback';
 import { Feather } from '@expo/vector-icons';
-import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
+import { Stack, useCanGoBack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { AttendanceDayDto, DayLedgerDto } from '@vastu/contracts';
 import { Badge } from '@/components/ui/badge';
@@ -369,6 +369,7 @@ function Tile({ label, value, strong }: { label: string; value: number; strong?:
 export function MyAttendanceScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
+  const canGoBack = useCanGoBack();
   const { user } = useSession();
   const current = businessMonth();
   const [month, setMonth] = useState(current);
@@ -394,7 +395,7 @@ export function MyAttendanceScreen() {
         <PageHeader
           title="My attendance"
           subtitle="Your check-ins and monthly record"
-          onBack={router.canGoBack() ? () => router.back() : undefined}
+          onBack={canGoBack ? () => router.back() : undefined}
         />
         <QueryRefreshNotice query={q} />
         <MonthBody

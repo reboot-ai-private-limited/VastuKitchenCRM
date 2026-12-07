@@ -122,6 +122,18 @@ export function AgentLauncher() {
       <BottomSheet
         visible={visible}
         onClose={() => setVisible(false)}
+        onBack={() => {
+          if (activePopup) {
+            setMinimizedForms((prev) => ({ ...prev, [activePopup.form.id]: true }));
+            if (forcedOpenFormId === activePopup.form.id) setForcedOpenFormId(null);
+            return;
+          }
+          if (tab === 'history') {
+            setTab('chat');
+            return;
+          }
+          setVisible(false);
+        }}
         title="Vaastu Agent"
         titleIcon={<Image source={require('../../../assets/vaastu-agent-round.png')} style={styles.headerIcon} />}
         subtitle="Your CRM assistant"

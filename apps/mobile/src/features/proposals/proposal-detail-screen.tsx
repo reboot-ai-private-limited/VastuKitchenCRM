@@ -134,7 +134,11 @@ function ProposalDetail() {
   };
 
   useEffect(() => {
-    if (sendParam === '1' && p && !nothingToSend(p) && !autoOpenedSend.current) {
+    if (sendParam !== '1') {
+      autoOpenedSend.current = false;
+      return;
+    }
+    if (p && !nothingToSend(p) && !autoOpenedSend.current) {
       autoOpenedSend.current = true;
       setPhone(p.customer.phone);
       setRequestId(newRequestId());
@@ -574,7 +578,7 @@ function ProposalDetail() {
               onPress={() =>
                 duplicate.mutate(undefined, {
                   onSuccess: (copy) =>
-                    router.replace({ pathname: '/proposals/[id]', params: { id: copy.id } } as Href),
+                    router.push({ pathname: '/proposals/[id]', params: { id: copy.id } } as Href),
                 })
               }
               fullWidth

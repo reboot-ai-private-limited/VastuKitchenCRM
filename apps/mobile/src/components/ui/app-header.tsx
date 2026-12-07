@@ -8,27 +8,50 @@ import { Text } from './text';
  * One header for every pushed screen: status-bar inset + a 48 dp bar with a back arrow and a title.
  * Replaces the native header, which added a second top inset on edge-to-edge Android and left a large gap.
  */
-type HeaderProps = { options: { title?: string; headerRight?: (props: any) => React.ReactNode }; back?: unknown; navigation: { goBack: () => void } };
+type HeaderProps = {
+  options: {
+    title?: string;
+    headerLeft?: (props: { canGoBack: boolean }) => React.ReactNode;
+    headerRight?: (props: any) => React.ReactNode;
+  };
+  back?: unknown;
+  navigation: { goBack: () => void };
+};
+
+export function AppHeaderBackButton({
+  onPress,
+  label = 'Go back',
+}: {
+  onPress: () => void;
+  label?: string;
+}) {
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      hitSlop={8}
+      style={styles.back}
+    >
+      <Feather name="arrow-left" size={22} color={colors.primary} />
+    </Pressable>
+  );
+}
 
 export function AppHeader({ options, back, navigation }: HeaderProps) {
   const insets = useSafeAreaInsets();
   const title = typeof options.title === 'string' ? options.title : '';
+  const left = options.headerLeft ? (
+    options.headerLeft({ canGoBack: !!back })
+  ) : back ? (
+    <AppHeaderBackButton onPress={() => navigation.goBack()} />
+  ) : (
+    <View style={{ width: space[4] }} />
+  );
   return (
     <View style={[styles.bar, { paddingTop: insets.top }]}>
       <View style={styles.row}>
-        {back ? (
-          <Pressable
-            onPress={() => navigation.goBack()}
-            accessibilityRole="button"
-            accessibilityLabel="Go back"
-            hitSlop={8}
-            style={styles.back}
-          >
-            <Feather name="arrow-left" size={22} color={colors.primary} />
-          </Pressable>
-        ) : (
-          <View style={{ width: space[4] }} />
-        )}
+        {left}
         {title ? (
           <Text
             variant="section"

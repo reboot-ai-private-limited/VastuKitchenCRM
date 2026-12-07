@@ -1,11 +1,11 @@
 import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import * as SecureStore from 'expo-secure-store';
 import { useNetInfo } from '@react-native-community/netinfo';
-import { Image, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { BackHandler, Image, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
 import { Feather } from '@expo/vector-icons';
-import { useRouter } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { loginBodySchema, otpRequestBodySchema, otpVerifyBodySchema } from '@vastu/contracts';
 import { Button } from '@/components/ui/button';
@@ -72,6 +72,20 @@ export function LoginScreen() {
     const t = setTimeout(() => setCooldown((c) => c - 1), 1000);
     return () => clearTimeout(t);
   }, [cooldown]);
+
+  useFocusEffect(
+    useCallback(() => {
+      if (mode !== 'otp' || step !== 'code') return undefined;
+      const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+        if (!busy) {
+          setStep('phone');
+          setError(null);
+        }
+        return true;
+      });
+      return () => sub.remove();
+    }, [mode, step, busy]),
+  );
 
   const openInvite = () => {
     const token = parseInviteToken(invite);

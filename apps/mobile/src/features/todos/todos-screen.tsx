@@ -14,6 +14,7 @@ import { Text } from '@/components/ui/text';
 import { colors, font, radius, space, tone, type Tone } from '@/constants/theme';
 import { BottomBar } from '@/features/projects/bottom-bar';
 import { SlidingSwitch } from '@/features/projects/sliding-switch';
+import { useHiddenTabBack } from '@/hooks/use-hidden-tab-back';
 import { useSession } from '@/lib/auth/session';
 import { TodoRow } from './todo-row';
 import { useMyTodos } from './use-todos';
@@ -43,6 +44,7 @@ export function CompactTodoRow({
 export function TodosScreen() {
   const insets = useSafeAreaInsets();
   const { user } = useSession();
+  const onBack = useHiddenTabBack('todos');
   const isAdmin = user?.role === 'ADMIN';
   const [filter, setFilter] = useState<'open' | 'all' | 'done'>('open');
   const [scope, setScope] = useState<'mine' | 'all'>('mine');
@@ -141,6 +143,7 @@ export function TodosScreen() {
         <PageHeader
           title={isAdmin && scope === 'all' ? 'All to-dos' : 'My to-dos'}
           subtitle={q.data && filter !== 'done' ? `${openCount} open` : 'Tasks across your projects'}
+          onBack={onBack}
         />
         {isAdmin ? (
           <SlidingSwitch

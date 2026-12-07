@@ -1,15 +1,16 @@
-import { useState } from 'react';
-import { Alert, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { useCallback, useState } from 'react';
+import { Alert, BackHandler, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import * as Clipboard from 'expo-clipboard';
 import * as DocumentPicker from 'expo-document-picker';
 import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
 import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
-import { Stack, useLocalSearchParams, useRouter, type Href } from 'expo-router';
+import { Stack, useFocusEffect, useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { ProposalDto, SendProposalWhatsappResponseDto, WhatsappTemplateDto } from '@vastu/contracts';
+import { AppHeaderBackButton } from '@/components/ui/app-header';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { PhoneField } from '@/components/ui/phone-field';
@@ -223,9 +224,41 @@ function BrochureSend() {
     }
   };
 
+  const hasTemplate = !!template;
+  const hasResult = !!result;
+  useFocusEffect(
+    useCallback(() => {
+      if (!hasTemplate || hasResult) return undefined;
+      const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+        if (!busy) {
+          setTemplateId('');
+        }
+        return true;
+      });
+      return () => sub.remove();
+    }, [hasTemplate, hasResult, busy]),
+  );
+
   const header = (
     <Stack.Screen
-      options={{ headerShown: true, title: 'Send brochure on WhatsApp', headerShadowVisible: false, headerTintColor: colors.primary }}
+      options={{
+        headerShown: true,
+        title: 'Send brochure on WhatsApp',
+        headerShadowVisible: false,
+        headerTintColor: colors.primary,
+        ...(template && !result
+          ? {
+              headerLeft: () => (
+                <AppHeaderBackButton
+                  label="Back to brochures"
+                  onPress={() => {
+                    if (!busy) setTemplateId('');
+                  }}
+                />
+              ),
+            }
+          : {}),
+      }}
     />
   );
 

@@ -26,6 +26,7 @@ import { crm, font, hit, radius, space, stageTone, tone as themeTone } from '@/c
 import { SheetRow } from '@/features/projects/sheet-row';
 import { SlidingSwitch } from '@/features/projects/sliding-switch';
 import { useDebouncedValue } from '@/hooks/use-debounced-value';
+import { useHiddenTabBack } from '@/hooks/use-hidden-tab-back';
 import { useSession } from '@/lib/auth/session';
 import { formatPhone } from '@/lib/format';
 import { softTick } from '@/lib/haptics';
@@ -140,6 +141,7 @@ export function LeadsScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const { user } = useSession();
+  const onBack = useHiddenTabBack('leads');
   const [search, setSearch] = useState('');
   const [view, setView] = useState<'all' | 'due'>('all');
   const [status, setStatus] = useState<LeadStatus | undefined>();
@@ -251,7 +253,7 @@ export function LeadsScreen() {
     <View style={styles.root}>
       <View style={[styles.header, { paddingTop: insets.top + space[3] }]}>
         <View style={styles.content}>
-          <PageHeader title="Leads" subtitle={summary || 'Your sales pipeline'} />
+          <PageHeader title="Leads" subtitle={summary || 'Your sales pipeline'} onBack={onBack} />
 
           <View style={styles.searchRow}>
             <View style={styles.search}>

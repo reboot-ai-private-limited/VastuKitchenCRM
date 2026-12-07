@@ -41,6 +41,7 @@ export default function StaffTabsLayout() {
 
   return (
     <Tabs
+      backBehavior="history"
       tabBar={(props) => <PillTabBar {...props} accessory={<AgentLauncher />} />}
       screenOptions={{ headerShown: false, animation: 'fade', lazy: true }}
     >

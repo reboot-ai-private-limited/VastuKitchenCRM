@@ -7,7 +7,9 @@ import {
   isLocked,
   mayOverride,
   pendingFor,
+  mayChangeStatus,
 } from '../../domain/plan.rules.js';
+import { statusesFor } from '@vastu/contracts';
 import type { BusinessToday, DirectoryUser, UserDirectoryPort } from '../../domain/ports.js';
 import type { Todo } from '../../domain/todo.entity.js';
 
@@ -71,6 +73,12 @@ function systemView(todo: Todo, siblings: Todo[], who: TodoViewer): TodoDto['sys
     checkAgain: s.checkAgain,
     dateAtRisk: dateAtRisk(todo, siblings),
     canOverride: mayOverride(who, s.team) && !todo.completedAt,
+    statuses: statusesFor(s.key, s.statuses),
+    status: todo.completedAt
+      ? (statusesFor(s.key, s.statuses).at(-1) ?? null)
+      : (s.status ?? statusesFor(s.key, s.statuses)[0] ?? null),
+    canChangeStatus:
+      !todo.completedAt && !isLocked(todo) && mayChangeStatus(who, todo),
     ...(s.key === DESIGN_KEY ? { approvesDesign: true } : {}),
   };
 }

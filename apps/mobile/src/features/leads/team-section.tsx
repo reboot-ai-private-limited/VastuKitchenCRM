@@ -108,7 +108,7 @@ export function TeamSection({ lead }: { lead: LeadDto }) {
         <AddSheet
           lead={lead}
           parts={parts}
-          onTeam={new Set(people.map((p) => p.id))}
+          onTeam={people}
           onClose={() => setAdding(false)}
         />
       ) : null}
@@ -124,43 +124,48 @@ function AddSheet({
 }: {
   lead: LeadDto;
   parts: LeadTeamPart[];
-  onTeam: Set<string>;
+  onTeam: { id: string; part: LeadTeamPart }[];
   onClose: () => void;
 }) {
   const [part, setPart] = useState<LeadTeamPart>(parts[0] ?? 'OTHER');
   const [search, setSearch] = useState('');
-  const [selected, setSelected] = useState<string | null>(null);
+  const [selected, setSelected] = useState<string[]>([]);
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const q = useTeamCandidates(lead.id, part);
   const change = useTeamChange(lead.id);
 
-  const people = (q.data ?? [])
-    .filter((p) => part === 'OTHER' || !onTeam.has(p.id))
-    .map((p) => ({ ...p, role: roleLabel(p.role) }));
-  const shown = searchPeople(people, search, selected);
+  const onPart = new Set(onTeam.filter((p) => p.part === part).map((p) => p.id));
+  const people = (q.data ?? []).map((p) => ({ ...p, role: roleLabel(p.role) }));
+  const shown = searchPeople(people, search, null);
 
-  const add = () => {
-    if (!selected) return;
+  const add = async () => {
     setError(null);
-    change.mutate(
-      { add: { userId: selected, part } },
-      { onSuccess: onClose, onError: (e) => setError(message(e)) },
-    );
+    setBusy(true);
+    try {
+      // One at a time: each call rewrites the lead's team.
+      for (const userId of selected) await change.mutateAsync({ add: { userId, part } });
+      onClose();
+    } catch (e) {
+      setError(message(e));
+    } finally {
+      setBusy(false);
+    }
   };
 
   return (
     <BottomSheet
       visible
-      onClose={() => !change.isPending && onClose()}
+      onClose={() => !busy && onClose()}
       title="Add to the team"
       subtitle={`They see ${lead.name} and get its alerts`}
       footer={
         <Button
           title="Add"
           size="lg"
-          loading={change.isPending}
-          disabled={!selected}
-          onPress={add}
+          loading={busy}
+          disabled={selected.length === 0}
+          onPress={() => void add()}
           fullWidth
         />
       }
@@ -174,7 +179,7 @@ function AddSheet({
               active={part === p}
               onPress={() => {
                 setPart(p);
-                setSelected(null);
+                setSelected([]);
                 setError(null);
               }}
             />
@@ -189,14 +194,23 @@ function AddSheet({
         />
         {q.data ? (
           <View style={styles.chips}>
-            {shown.map((p) => (
-              <Chip
-                key={p.id}
-                label={part === 'OTHER' ? `${p.name} · ${p.role}` : p.name}
-                active={selected === p.id}
-                onPress={() => setSelected(selected === p.id ? null : p.id)}
-              />
-            ))}
+            {shown.map((p) => {
+              const added = onPart.has(p.id);
+              const label = part === 'OTHER' ? `${p.name} · ${p.role}` : p.name;
+              return (
+                <Chip
+                  key={p.id}
+                  label={added ? `✓ ${label} (added)` : label}
+                  active={selected.includes(p.id)}
+                  onPress={() => {
+                    if (added) return;
+                    setSelected((cur) =>
+                      cur.includes(p.id) ? cur.filter((x) => x !== p.id) : [...cur, p.id],
+                    );
+                  }}
+                />
+              );
+            })}
           </View>
         ) : (
           <Text variant="caption" muted>
@@ -205,7 +219,7 @@ function AddSheet({
         )}
         {q.data && shown.length === 0 ? (
           <Text variant="caption" muted>
-            {search.trim() ? 'No one matches that search.' : 'No one left to add here.'}
+            {search.trim() ? 'No one matches that search.' : 'Nobody active in that department.'}
           </Text>
         ) : null}
         {error ? (

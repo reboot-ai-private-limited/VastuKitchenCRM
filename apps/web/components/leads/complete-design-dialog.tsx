@@ -324,7 +324,7 @@ export function CompleteDesignDialog({
             <input
               ref={fileRef}
               type="file"
-              accept="image/*,video/*,.pdf,.dwg,.dxf,.zip"
+              accept="image/*,video/*,.pdf,.dwg,.dxf,.zip,.xls,.xlsx,.csv,.doc,.docx"
               multiple
               className="hidden"
               onChange={(e) => {

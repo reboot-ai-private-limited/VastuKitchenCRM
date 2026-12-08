@@ -185,6 +185,7 @@ const TODO_ACTION_LABEL: Record<string, string> = {
   TODO_OPENED: 'Ready',
   TODO_OVERRIDDEN: 'Started early',
   TODO_SKIPPED: 'Not needed',
+  TODO_STATUS: 'Status',
   TODO_FILES_ADDED: 'Files',
   TODO_CLEARED: 'Cleared',
 };

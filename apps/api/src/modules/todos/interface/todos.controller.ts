@@ -193,6 +193,9 @@ export function makePlan(
     clear: handle(async (req) =>
       toTodoDto(await override.clear(actorOf(req), p(req, 'todoId'), req.body.reason)),
     ),
+    status: handle(async (req) =>
+      toTodoDto(await override.setStatus(actorOf(req), p(req, 'todoId'), req.body.status)),
+    ),
     start: handle(async (req) =>
       toTodoDto(await override.start(actorOf(req), p(req, 'todoId'), req.body.reason)),
     ),

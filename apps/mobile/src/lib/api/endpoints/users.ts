@@ -103,3 +103,7 @@ export const removeCustomerPhone = (customerId: string, phone: string) =>
     'DELETE',
     `/identity/customers/${encodeURIComponent(customerId)}/phones/${encodeURIComponent(phone)}`,
   );
+
+/** Makes a customer account, or answers with the one that already has this number. */
+export const createCustomer = (body: { name: string; phone: string }) =>
+  request<{ id: string; name: string; phone: string }>('POST', '/identity/customers', body);

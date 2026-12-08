@@ -12,7 +12,7 @@ import {
   createTodo,
   createTodoList,
   listProjectTodoLists,
-  overrideTodo,
+  overrideTodo, setTodoStatus,
   signTodoFile,
   updateTodo,
 } from '@/lib/api/endpoints/todos';
@@ -35,6 +35,16 @@ export function useMayRecordPayments(): boolean {
   const { user } = useSession();
   const perms = useMyPermissions();
   return mayRecordPayments(user?.role, perms.data);
+}
+
+export function useSetTodoStatus(todoId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (status: string) => setTodoStatus(todoId, status),
+    networkMode: 'always',
+    // The design step is the project's too.
+    onSettled: () => Promise.all([refreshTodos(qc), qc.invalidateQueries({ queryKey: ['projects'] })]),
+  });
 }
 
 export function useOverrideTodo(todoId: string) {

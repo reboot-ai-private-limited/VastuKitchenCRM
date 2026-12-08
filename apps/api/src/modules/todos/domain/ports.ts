@@ -113,6 +113,7 @@ export interface ProjectsGatewayPort {
   approveDesign(actor: ActorRef, projectId: string): Promise<void>;
   /** Design marked "Not needed" on its to-do, or brought back. */
   setDesignNotNeeded(projectId: string, notNeeded: boolean): Promise<void>;
+  setDesignProgress(projectId: string, stage: 'NOT_STARTED' | 'IN_DESIGN' | 'SHARED'): Promise<void>;
   /** Handover: closes the project like the Close button (needs the Final Delivery post). */
   close(actor: ActorRef, projectId: string): Promise<void>;
   /** No access check: for the system's own work. */
@@ -166,6 +167,7 @@ export interface ProductionPort {
     todoId: string,
     label: string,
     amount: number | null,
+    about?: { description?: string | null; byId?: string | null },
   ): Promise<boolean>;
   mirror(
     projectId: string,

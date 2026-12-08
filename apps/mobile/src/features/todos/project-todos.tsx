@@ -6,7 +6,6 @@ import { useRouter, type Href } from 'expo-router';
 import type { ProjectDto, TodoDto } from '@vastu/contracts';
 import { BottomSheet } from '@/components/ui/bottom-sheet';
 import { Button } from '@/components/ui/button';
-import { Chip } from '@/components/ui/chip';
 import { DateField } from '@/components/ui/date-field';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Input } from '@/components/ui/input';
@@ -81,7 +80,7 @@ export function TodosSegment({ project }: { project: ProjectDto }) {
   const closed = project.stage === 'CLOSED';
   const [filter, setFilter] = useState<TodoFilter>('all');
   const { user } = useSession();
-  const [mine, setMine] = useState(true);
+  const [mine, setMine] = useState(false);
   const [showDone, setShowDone] = useState(true);
   const [adding, setAdding] = useState<'choose' | 'todo' | 'extra' | null>(null);
 
@@ -111,7 +110,21 @@ export function TodosSegment({ project }: { project: ProjectDto }) {
           value={filter}
           onChange={setFilter}
         />
-        <Chip label="Assigned to me" active={mine} onPress={() => setMine((v) => !v)} />
+        <PressableScale
+          onPress={() => setMine((v) => !v)}
+          accessibilityRole="checkbox"
+          accessibilityState={{ checked: mine }}
+          style={styles.mine}
+        >
+          <Feather
+            name={mine ? 'check-square' : 'square'}
+            size={20}
+            color={mine ? colors.tealStrong : colors.inkMuted}
+          />
+          <Text variant="label" color={colors.inkDeep}>
+            Assigned to me
+          </Text>
+        </PressableScale>
       </View>
 
       <ScrollView
@@ -260,6 +273,7 @@ const styles = StyleSheet.create({
     gap: space[1],
     alignItems: 'stretch',
   },
+  mine: { minHeight: hit, flexDirection: 'row', alignItems: 'center', gap: space[2] },
   content: { padding: space[4], gap: space[4], flexGrow: 1 },
   groupHeader: { minHeight: hit / 2, flexDirection: 'row', alignItems: 'center', gap: space[2] },
   groupTitle: { flex: 1, fontFamily: font.semibold },

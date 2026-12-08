@@ -3,11 +3,14 @@ import type React from 'react';
 import { useMemo, useState } from 'react';
 import { Alert, FlatList, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { CustomerDto, DesignStage, ProjectDto, ProjectStage } from '@vastu/contracts';
 import { Badge } from '@/components/ui/badge';
+import { Chip } from '@/components/ui/chip';
+import { createCustomer } from '@/lib/api/endpoints/users';
+import { createCustomerBodySchema } from '@vastu/contracts';
 import { BottomSheet } from '@/components/ui/bottom-sheet';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -118,6 +121,10 @@ export function ProjectsScreen() {
   const debounced = useDebouncedValue(search.trim(), 300);
   const q = useProjectsList(debounced, stage, designStage, designerId);
   const createMut = useCreateProject();
+  const addCustomer = useMutation({ mutationFn: createCustomer });
+  const [newCustomer, setNewCustomer] = useState(false);
+  const [newName, setNewName] = useState('');
+  const [newPhone, setNewPhone] = useState('');
 
   const designersQ = useQuery({
     queryKey: ['users', 'designers'],
@@ -144,10 +151,38 @@ export function ProjectsScreen() {
     setProjectName('');
     setSiteAddress('');
     setValueInput('');
+    setNewCustomer(false);
+    setNewName('');
+    setNewPhone('');
   };
 
-  const submitCreate = () => {
-    if (!selectedCustomer) {
+  const submitCreate = async () => {
+    let customerId = selectedCustomer?.id;
+    if (newCustomer) {
+      const parsed = createCustomerBodySchema.safeParse({
+        name: newName,
+        phone: newPhone.replace(/[\s-]/g, ''),
+      });
+      if (!parsed.success) {
+        Alert.alert('Check the details', parsed.error.issues[0]?.message ?? 'Check the number.');
+        return;
+      }
+      try {
+        const made = await addCustomer.mutateAsync(parsed.data);
+        // The number is already someone's: show who, and let the Admin decide.
+        if (made.name !== parsed.data.name) {
+          setNewCustomer(false);
+          setSelectedCustomer(made as CustomerDto);
+          Alert.alert('Number already in use', `It belongs to ${made.name}. Press Create project to use them.`);
+          return;
+        }
+        customerId = made.id;
+      } catch (e) {
+        Alert.alert('Could not add the customer', e instanceof ApiError ? e.message : 'Try again.');
+        return;
+      }
+    }
+    if (!customerId) {
       Alert.alert('Select a customer', 'Pick a customer before creating the project.');
       return;
     }
@@ -160,7 +195,7 @@ export function ProjectsScreen() {
     const value = cleanVal ? Number.parseInt(cleanVal, 10) : undefined;
     createMut.mutate(
       {
-        customerId: selectedCustomer.id,
+        customerId,
         name,
         ...(siteAddress.trim() ? { siteAddress: siteAddress.trim() } : {}),
         ...(value !== undefined && !Number.isNaN(value) ? { value } : {}),
@@ -471,9 +506,11 @@ export function ProjectsScreen() {
         footer={
           <Button
             title="Create project"
-            onPress={submitCreate}
-            loading={createMut.isPending}
-            disabled={!selectedCustomer || !projectName.trim()}
+            onPress={() => void submitCreate()}
+            loading={createMut.isPending || addCustomer.isPending}
+            disabled={
+              !(newCustomer ? newName.trim() && newPhone.trim() : selectedCustomer) || !projectName.trim()
+            }
             fullWidth
           />
         }
@@ -483,7 +520,23 @@ export function ProjectsScreen() {
             <Text variant="label" color={colors.inkDeep}>
               Customer
             </Text>
-            {selectedCustomer ? (
+            <View style={styles.chipWrap}>
+              <Chip label="Existing customer" active={!newCustomer} onPress={() => setNewCustomer(false)} />
+              <Chip label="New customer" active={newCustomer} onPress={() => setNewCustomer(true)} />
+            </View>
+            {newCustomer ? (
+              <View style={{ gap: space[2] }}>
+                <Input
+                  label="Customer name"
+                  value={newName}
+                  onChangeText={(t) => {
+                    setNewName(t);
+                    setProjectName(t.trim() ? `${t.trim()} Kitchen` : '');
+                  }}
+                />
+                <Input label="Phone number" value={newPhone} onChangeText={setNewPhone} keyboardType="phone-pad" />
+              </View>
+            ) : selectedCustomer ? (
               <View style={styles.selectedCustomer}>
                 <View style={{ flex: 1 }}>
                   <Text variant="label" color={colors.inkDeep} numberOfLines={1}>

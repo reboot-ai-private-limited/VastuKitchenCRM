@@ -5,6 +5,7 @@ import { Star, UserPlus, Users, X } from 'lucide-react';
 import { useState } from 'react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import {
   Dialog,
   DialogContent,
@@ -151,13 +152,32 @@ function AddMemberDialog({
   onClose: () => void;
 }) {
   const [part, setPart] = useState<LeadTeamPart>(parts[0]!);
-  const [userId, setUserId] = useState('');
+  const [picked, setPicked] = useState<string[]>([]);
+  const [busy, setBusy] = useState(false);
   const people = useLeadTeamCandidates(lead.id, part, true);
   const add = useAddLeadMember(lead.id);
-  const onTeam = new Set([...lead.team.map((m) => m.id), ...lead.estimators.map((e) => e.id)]);
+  const onPart = new Set(
+    part === 'ESTIMATE'
+      ? lead.estimators.map((e) => e.id)
+      : lead.team.filter((m) => m.part === part).map((m) => m.id),
+  );
+
+  async function submit() {
+    setBusy(true);
+    try {
+      // One at a time: each call rewrites the lead's team.
+      for (const userId of picked) await add.mutateAsync({ userId, part });
+      toast.success('Added to the team');
+      onClose();
+    } catch (e) {
+      toast.error(e instanceof ApiError ? e.message : 'Could not add');
+    } finally {
+      setBusy(false);
+    }
+  }
 
   return (
-    <Dialog open onOpenChange={(o) => !o && !add.isPending && onClose()}>
+    <Dialog open onOpenChange={(o) => !o && !busy && onClose()}>
       <DialogContent>
         <DialogHeader>
           <DialogTitle>Add to the team</DialogTitle>
@@ -172,7 +192,7 @@ function AddMemberDialog({
               value={part}
               onValueChange={(v) => {
                 setPart(v as LeadTeamPart);
-                setUserId('');
+                setPicked([]);
               }}
             >
               <SelectTrigger id="team-part" className="w-full">
@@ -187,49 +207,45 @@ function AddMemberDialog({
               </SelectContent>
             </Select>
           </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="team-person">Person</Label>
-            <Select value={userId} onValueChange={setUserId}>
-              <SelectTrigger id="team-person" className="w-full">
-                <SelectValue placeholder={people.isPending ? 'Loading…' : 'Choose a person'} />
-              </SelectTrigger>
-              <SelectContent>
-                {(people.data ?? [])
-                  .filter((p) => !onTeam.has(p.id) || part === 'OTHER')
-                  .map((p) => (
-                    <SelectItem key={p.id} value={p.id}>
+          <fieldset className="space-y-1.5">
+            <legend className="text-sm font-medium">People</legend>
+            <ul className="max-h-56 space-y-1 overflow-y-auto rounded-lg border p-2">
+              {people.isPending && <li className="text-muted-foreground text-sm">Loading…</li>}
+              {(people.data ?? []).map((p) => (
+                <li key={p.id}>
+                  <label className="flex items-center gap-2 py-1 text-sm">
+                    <Checkbox
+                      checked={onPart.has(p.id) || picked.includes(p.id)}
+                      disabled={onPart.has(p.id)}
+                      onCheckedChange={(v) =>
+                        setPicked((cur) =>
+                          v === true ? [...cur, p.id] : cur.filter((x) => x !== p.id),
+                        )
+                      }
+                    />
+                    <span>
                       {p.name}
                       {part === 'OTHER' &&
                         ` · ${ROLE_LABEL[p.role as keyof typeof ROLE_LABEL] ?? p.role}`}
-                    </SelectItem>
-                  ))}
-              </SelectContent>
-            </Select>
+                      {onPart.has(p.id) && (
+                        <span className="text-muted-foreground"> · already added</span>
+                      )}
+                    </span>
+                  </label>
+                </li>
+              ))}
+            </ul>
             {people.data?.length === 0 && (
               <p className="text-muted-foreground text-xs">Nobody active in that department.</p>
             )}
-          </div>
+          </fieldset>
         </div>
         <DialogFooter>
-          <Button variant="outline" onClick={onClose} disabled={add.isPending}>
+          <Button variant="outline" onClick={onClose} disabled={busy}>
             Cancel
           </Button>
-          <Button
-            disabled={!userId || add.isPending}
-            onClick={() =>
-              add.mutate(
-                { userId, part },
-                {
-                  onSuccess: () => {
-                    toast.success('Added to the team');
-                    onClose();
-                  },
-                  onError: (e) => toast.error(e instanceof ApiError ? e.message : 'Could not add'),
-                },
-              )
-            }
-          >
-            {add.isPending ? 'Adding…' : 'Add'}
+          <Button disabled={picked.length === 0 || busy} onClick={() => void submit()}>
+            {busy ? 'Adding…' : picked.length > 1 ? `Add ${picked.length} people` : 'Add'}
           </Button>
         </DialogFooter>
       </DialogContent>

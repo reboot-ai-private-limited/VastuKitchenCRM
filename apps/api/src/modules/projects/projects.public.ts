@@ -120,6 +120,8 @@ export interface ProjectsPublicContract {
   markPaymentCleared(projectId: string): Promise<void>;
   /** The "Design approved" to-do was marked (or unmarked) "Not needed". Never undoes an approval. */
   setDesignNotNeeded(projectId: string, notNeeded: boolean): Promise<void>;
+  /** The design to-do's step. Never changes an approved, not-needed or closed project. */
+  setDesignProgress(projectId: string, stage: 'NOT_STARTED' | 'IN_DESIGN' | 'SHARED'): Promise<void>;
   /** Operations moves the project's stage (never touches a CLOSED project). */
   setStageFromOps(projectId: string, stage: 'PRODUCTION' | 'SITE'): Promise<void>;
   /** Operations sets the project's status: its current production step and whether it is late. */

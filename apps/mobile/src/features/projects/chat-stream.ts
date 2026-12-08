@@ -65,6 +65,8 @@ export function activityText(a: ProjectActivityDto): string {
       return `${who} started a to-do early${tail}`;
     case 'TODO_SKIPPED':
       return `${who} marked a to-do not needed${tail}`;
+    case 'TODO_STATUS':
+      return `${who} changed a status${tail}`;
     case 'TODO_FILES_ADDED':
       return `${who} added files to a to-do${tail}`;
     case 'TODO_CLEARED':

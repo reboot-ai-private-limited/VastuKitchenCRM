@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ValueEntry } from '../../domain/valueEntry.port.js';
 import type { OpsContext } from './ops.usecases.js';
+import { MirrorTodosUseCase } from './ops.usecases.js';
 import { ProjectValueUseCase } from './projectValue.usecases.js';
 
 function setup() {
@@ -13,7 +14,7 @@ function setup() {
         project.value = value;
       },
     },
-    ops: { findByProject: async () => ({ charges: [{ amount: 5000 }], payments: [{ amount: 100000 }] }) },
+    ops: { findByProject: async () => ({ charges: [{ todoId: 't1', label: 'Extra shelf', amount: 5000 }], payments: [{ amount: 100000 }] }) },
     today: () => '2026-12-09',
     now: () => new Date(),
   } as unknown as OpsContext;
@@ -57,5 +58,21 @@ describe('project value history', () => {
     await expect(
       uc.add({ id: 'd1', role: 'DESIGNER' }, 'p1', { amount: 1 }),
     ).rejects.toMatchObject({ statusCode: 404 });
+  });
+});
+
+describe('extra charges', () => {
+  it('keeps a removed charge in the history without counting it', async () => {
+    const record: Record<string, unknown> = { charges: [], payments: [] };
+    const mirror = new MirrorTodosUseCase({
+      ops: { findByProject: async () => record, save: async () => {} },
+      today: () => '2026-12-09',
+    } as unknown as OpsContext);
+    await mirror.setCharge('p1', 't1', 'Extra shelf', 5000, { description: 'Oak', byId: 'a1' });
+    await mirror.setCharge('p1', 't1', 'Extra shelf', null, { byId: 'a1' });
+    expect(record['charges']).toEqual([]);
+    expect(record['removedCharges']).toMatchObject([
+      { amount: 5000, description: 'Oak', removedOn: '2026-12-09', removedById: 'a1' },
+    ]);
   });
 });

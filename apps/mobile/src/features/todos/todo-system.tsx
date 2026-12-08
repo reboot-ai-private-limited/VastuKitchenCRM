@@ -5,6 +5,7 @@ import { Feather } from '@expo/vector-icons';
 import type { TodoDto } from '@vastu/contracts';
 import { Badge } from '@/components/ui/badge';
 import { BottomSheet } from '@/components/ui/bottom-sheet';
+import { Chip } from '@/components/ui/chip';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { PressableScale } from '@/components/ui/pressable-scale';
@@ -17,7 +18,7 @@ import { ApiError } from '@/lib/api/client';
 import { formatDate } from '@/lib/format';
 import { PaymentPanel } from './payment-panel';
 import { teamLabel, todoFlags } from './todo-row';
-import { MAX_TODO_FILES, useMayRecordPayments, useOverrideTodo, useTodoFiles } from './use-todo-actions';
+import { MAX_TODO_FILES, useMayRecordPayments, useOverrideTodo, useTodoFiles, useSetTodoStatus } from './use-todo-actions';
 
 type Override = 'start' | 'skip' | 'clear';
 
@@ -37,6 +38,7 @@ export function TodoSystemSection({ todo, closed = false }: { todo: TodoDto; clo
   const mayRecord = useMayRecordPayments();
   const [override, setOverride] = useState<Override | null>(null);
   const flags = todoFlags(todo);
+  const setStatus = useSetTodoStatus(todo.id);
 
   const notes = [
     s?.locked && s.waitingFor.length > 0 ? `Waits for ${s.waitingFor.join(', ')}` : null,
@@ -72,6 +74,31 @@ export function TodoSystemSection({ todo, closed = false }: { todo: TodoDto; clo
               {n}
             </Text>
           ))}
+        </View>
+      ) : null}
+
+      {s?.statuses?.length && !s.locked ? (
+        <View style={styles.card}>
+          <Text variant="label" color={colors.inkDeep}>
+            Status
+          </Text>
+          <View style={styles.wrap}>
+            {/* The last step is "done", reached with the Mark done / Approve button. */}
+            {s.statuses.map((name, i) => (
+              <Chip
+                key={name}
+                label={name}
+                active={s.status === name}
+                onPress={() => {
+                  if (closed || !s.canChangeStatus || setStatus.isPending) return;
+                  if (i === s.statuses!.length - 1 || s.status === name) return;
+                  setStatus.mutate(name, {
+                    onError: (e) => Alert.alert('Could not change the status', e.message),
+                  });
+                }}
+              />
+            ))}
+          </View>
         </View>
       ) : null}
 

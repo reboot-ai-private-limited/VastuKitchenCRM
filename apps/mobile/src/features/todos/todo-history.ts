@@ -20,6 +20,7 @@ const list = (names: string[]) =>
 
 /** The specifics of a to-do line: who was assigned, which dates, how many files. Null when none. */
 export function activityDetail(a: ProjectActivityDto): string | null {
+  if (a.type === 'TODO_STATUS') return str(a.data['status']);
   const d = a.data;
   switch (a.type) {
     case 'TODO_CREATED': {
@@ -62,6 +63,7 @@ const IN_TODO: Partial<Record<ProjectActivityType, string>> = {
   TODO_OPENED: 'is ready to start',
   TODO_OVERRIDDEN: 'started it early',
   TODO_SKIPPED: 'marked it not needed',
+  TODO_STATUS: 'changed the status',
   TODO_FILES_ADDED: 'added',
   TODO_CLEARED: 'cleared it with money due',
 };

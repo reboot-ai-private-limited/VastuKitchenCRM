@@ -13,7 +13,7 @@ import { ApiError } from '@/lib/api/client';
 import { useOpsJob } from '@/lib/api/operations';
 import { useAuth } from '@/lib/auth';
 import { formatDate } from '@/lib/format';
-import { uploadTodoFile, useOverrideTodo, useUpdateTodo } from '@/lib/api/todos';
+import { uploadTodoFile, useOverrideTodo, useUpdateTodo, useSetTodoStatus } from '@/lib/api/todos';
 import { SystemLine } from './todo-bits';
 
 const fail = (e: unknown, fallback: string) =>
@@ -31,6 +31,7 @@ export function TodoSystem({ todo }: { todo: TodoDto }) {
   const canClear =
     payment && !s?.locked && !todo.completed && ['ADMIN', 'ACCOUNTS'].includes(user?.role ?? '');
   const [reason, setReason] = useState('');
+  const setStatus = useSetTodoStatus(todo.id);
   const [uploading, setUploading] = useState(false);
   // A "needs a file" to-do: finish it with this upload, or keep it open for more files.
   const offerDone = !!s?.needsFile && !todo.completed && !s.locked;
@@ -69,6 +70,26 @@ export function TodoSystem({ todo }: { todo: TodoDto }) {
   return (
     <div className="bg-muted/60 space-y-3 rounded-lg p-3 text-sm">
       <SystemLine t={todo} />
+      {!!s?.statuses?.length && !s.locked && (
+        <div role="group" aria-label="Status" className="flex flex-wrap items-center gap-1.5">
+          {/* The last step is "done", reached with the Mark done / Approve button. */}
+          {s.statuses.map((name, i) => (
+            <Button
+              key={name}
+              type="button"
+              size="sm"
+              variant={s.status === name ? 'default' : 'outline'}
+              aria-pressed={s.status === name}
+              disabled={!s.canChangeStatus || setStatus.isPending || i === s.statuses!.length - 1}
+              onClick={() =>
+                setStatus.mutate(name, { onError: (e) => fail(e, 'Couldn’t change the status.') })
+              }
+            >
+              {name}
+            </Button>
+          ))}
+        </div>
+      )}
       {s?.skippedReason && <p>Not needed: {s.skippedReason}</p>}
       {s?.overrideReason && <p>Started early: {s.overrideReason}</p>}
       {s?.clearedReason && <p>Cleared with amount due: {s.clearedReason}</p>}

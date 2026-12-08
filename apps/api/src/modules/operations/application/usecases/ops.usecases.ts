@@ -154,12 +154,43 @@ export class MirrorTodosUseCase {
     todoId: string,
     label: string,
     amount: number | null,
+    about: { description?: string | null; byId?: string | null } = {},
   ): Promise<boolean> {
     const record = await this.c.ops.findByProject(projectId);
     if (!record) return false;
     const rest = (record.charges ?? []).filter((c) => c.todoId !== todoId);
-    if (amount === null && rest.length === (record.charges ?? []).length) return true;
-    record.charges = amount === null ? rest : [...rest, { todoId, label, amount }];
+    const old = (record.charges ?? []).find((c) => c.todoId === todoId);
+    if (amount === null && !old) return true;
+    const on = this.c.today();
+    if (amount === null && old)
+      record.removedCharges = [
+        ...(record.removedCharges ?? []),
+        // Field by field: the stored entry may be a database sub-document.
+        {
+          todoId: old.todoId,
+          label: old.label,
+          amount: old.amount,
+          description: old.description ?? null,
+          ...(old.on ? { on: old.on } : {}),
+          byId: old.byId ?? null,
+          removedOn: on,
+          removedById: about.byId ?? null,
+        },
+      ];
+    record.charges =
+      amount === null
+        ? rest
+        : [
+            ...rest,
+            {
+              todoId,
+              label,
+              amount,
+              description: about.description ?? null,
+              on,
+              byId: about.byId ?? null,
+            },
+          ];
     await this.c.ops.save(record);
     return true;
   }

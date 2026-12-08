@@ -43,6 +43,10 @@ export class ProjectsGateway implements ProjectsGatewayPort {
     return this.projects.setDesignNotNeeded(projectId, notNeeded);
   }
 
+  setDesignProgress(projectId: string, stage: 'NOT_STARTED' | 'IN_DESIGN' | 'SHARED') {
+    return this.projects.setDesignProgress(projectId, stage);
+  }
+
   close(actor: ActorRef, projectId: string) {
     return this.projects.closeProject(actor, projectId);
   }
@@ -71,8 +75,14 @@ export class OperationsProduction implements ProductionPort {
     return this.operations.todoSnapshot(projectId);
   }
 
-  setCharge(projectId: string, todoId: string, label: string, amount: number | null) {
-    return this.operations.setCharge(projectId, todoId, label, amount);
+  setCharge(
+    projectId: string,
+    todoId: string,
+    label: string,
+    amount: number | null,
+    about?: { description?: string | null; byId?: string | null },
+  ) {
+    return this.operations.setCharge(projectId, todoId, label, amount, about);
   }
 
   takeOver(projectId: string) {

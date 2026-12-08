@@ -313,6 +313,8 @@ export const PROJECT_ACTIVITY_TYPES = [
   'TODO_OPENED',
   'TODO_OVERRIDDEN',
   'TODO_SKIPPED',
+  /** A step of a to-do changed (`data.status`). */
+  'TODO_STATUS',
   /** Files or photos added to a to-do: `data.files` lists them, `files` on the DTO previews them. */
   'TODO_FILES_ADDED',
   /** Accounts let a payment to-do through with money still due (`data.reason`). */

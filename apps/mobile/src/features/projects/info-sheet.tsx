@@ -32,6 +32,7 @@ import { SlidingSwitch } from './sliding-switch';
 import { ROLE_LABEL } from '@/constants/roles';
 import {
   useChangeDesignStage,
+  useProjectTodos,
   useChangeStage,
   useCloseProject,
   useInviteCustomer,
@@ -270,6 +271,9 @@ export function InfoSheet({ project, user, visible, onClose, onNeedFinalDelivery
   const closed = project.stage === 'CLOSED';
   const stage = useChangeStage(project.id);
   const design = useChangeDesignStage(project.id);
+  // With a design to-do, its steps drive the design stage.
+  const todos = useProjectTodos(project.id, 'all', false);
+  const designByTodo = !todos.data || todos.data.some((t) => t.system?.approvesDesign);
   const close = useCloseProject(project.id);
   const invite = useInviteCustomer();
   const updateMut = useUpdateProject(project.id);
@@ -701,7 +705,7 @@ export function InfoSheet({ project, user, visible, onClose, onNeedFinalDelivery
             )}
 
             {!closed ? (
-              perms.canChangeDesignStage ? (
+              perms.canChangeDesignStage && !designByTodo ? (
                 <DesignTrack
                   value={project.designStage}
                   disabled={design.isPending}

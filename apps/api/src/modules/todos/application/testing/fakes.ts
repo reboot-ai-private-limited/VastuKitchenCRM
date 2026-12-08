@@ -212,6 +212,9 @@ export class FakeProjects implements ProjectsGatewayPort {
   async setDesignNotNeeded(_projectId: string, notNeeded: boolean) {
     if (this.designStage !== 'APPROVED') this.designStage = notNeeded ? 'NOT_NEEDED' : 'NOT_STARTED';
   }
+  async setDesignProgress(_projectId: string, stage: 'NOT_STARTED' | 'IN_DESIGN' | 'SHARED') {
+    this.designStage = stage;
+  }
   async history(projectId: string, todoId: string) {
     return this.activities
       .filter((a) => a.projectId === projectId && a.data['todoId'] === todoId)
@@ -247,7 +250,7 @@ export class FakeProjects implements ProjectsGatewayPort {
   }
   leadIds: string[] = [];
   stage: 'DESIGN' | 'CLOSED' = 'DESIGN';
-  designStage: 'NOT_STARTED' | 'APPROVED' | 'NOT_NEEDED' = 'NOT_STARTED';
+  designStage: 'NOT_STARTED' | 'IN_DESIGN' | 'SHARED' | 'APPROVED' | 'NOT_NEEDED' = 'NOT_STARTED';
   closed: string[] = [];
   async close(_actor: ActorRef, projectId: string) {
     this.closed.push(projectId);

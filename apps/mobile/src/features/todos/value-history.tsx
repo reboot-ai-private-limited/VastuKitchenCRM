@@ -7,6 +7,7 @@ import { BottomSheet } from '@/components/ui/bottom-sheet';
 import { Button } from '@/components/ui/button';
 import { DateField } from '@/components/ui/date-field';
 import { Input } from '@/components/ui/input';
+import { PressableScale } from '@/components/ui/pressable-scale';
 import { Text } from '@/components/ui/text';
 import { colors, font, radius, space } from '@/constants/theme';
 import { ApiError } from '@/lib/api/client';
@@ -22,7 +23,13 @@ export const useProjectValue = (projectId: string, enabled = true) =>
     retry: false,
   });
 
-export function ValueHistory({ projectId }: { projectId: string }) {
+export function ValueHistory({
+  projectId,
+  onOpenTodo,
+}: {
+  projectId: string;
+  onOpenTodo?: (todoId: string) => void;
+}) {
   const q = useProjectValue(projectId);
   const [adding, setAdding] = useState(false);
   const v = q.data;
@@ -34,8 +41,8 @@ export function ValueHistory({ projectId }: { projectId: string }) {
       label: [formatDay(e.on), e.note, e.byName].filter(Boolean).join(' · '),
       amount: e.amount,
     })),
-    ...(v.extras ? [{ id: 'extras', label: 'Extra requirements', amount: v.extras }] : []),
   ];
+  const charges = v.charges ?? [];
   const totals: [string, string][] = [
     ['Total', v.total === null ? 'Not set' : formatINR(v.total)],
     ['Received', formatINR(v.received)],
@@ -68,6 +75,44 @@ export function ValueHistory({ projectId }: { projectId: string }) {
             {formatINR(r.amount)}
           </Text>
         </View>
+      ))}
+      {charges.length > 0 ? (
+        <Text variant="label" color={colors.inkDeep}>
+          Extra requirements · {formatINR(v.extras)}
+        </Text>
+      ) : null}
+      {charges.map((c, i) => (
+        <PressableScale
+          key={`${c.todoId}-${i}`}
+          disabled={!!c.removed || !onOpenTodo}
+          onPress={() => onOpenTodo?.(c.todoId)}
+          style={styles.row}
+        >
+          <View style={{ flex: 1, gap: 2 }}>
+            <Text variant="label" color={colors.inkDeep}>
+              {c.title}
+            </Text>
+            {c.description ? <Text variant="caption">{c.description}</Text> : null}
+            <Text variant="caption" color={colors.inkMuted}>
+              {[
+                c.on ? formatDay(c.on) : null,
+                c.byName,
+                c.removed
+                  ? `Removed ${formatDay(c.removed.on)}${c.removed.byName ? ` by ${c.removed.byName}` : ''}`
+                  : null,
+              ]
+                .filter(Boolean)
+                .join(' · ')}
+            </Text>
+          </View>
+          <Text
+            variant="label"
+            color={c.removed ? colors.inkMuted : colors.inkDeep}
+            style={[styles.figure, c.removed ? { textDecorationLine: 'line-through' } : null]}
+          >
+            {formatINR(c.amount)}
+          </Text>
+        </PressableScale>
       ))}
       {v.canEdit ? <Button title="Add amount" variant="outline" onPress={() => setAdding(true)} /> : null}
       {adding ? <AddSheet projectId={projectId} onClose={() => setAdding(false)} /> : null}

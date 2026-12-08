@@ -23,7 +23,13 @@ import { shortDate, todayIso } from '@/lib/operations';
 const money = (n: number | null) => (n === null ? 'Not set' : formatINR(n));
 
 /** Project value as a history of amounts, with total, received and due. Hidden without access. */
-export function ValueHistory({ projectId }: { projectId: string }) {
+export function ValueHistory({
+  projectId,
+  onOpenTodo,
+}: {
+  projectId: string;
+  onOpenTodo?: (todoId: string) => void;
+}) {
   const q = useProjectValue(projectId);
   const [adding, setAdding] = useState(false);
   const v: ProjectValueDto | undefined = q.data;
@@ -35,8 +41,8 @@ export function ValueHistory({ projectId }: { projectId: string }) {
       label: [shortDate(e.on), e.note, e.byName].filter(Boolean).join(' · '),
       amount: e.amount,
     })),
-    ...(v.extras ? [{ id: 'extras', label: 'Extra requirements', amount: v.extras }] : []),
   ];
+  const charges = v.charges ?? [];
 
   return (
     <section aria-label="Project value" className="bg-card space-y-3 rounded-xl border p-3">
@@ -71,6 +77,43 @@ export function ValueHistory({ projectId }: { projectId: string }) {
             </li>
           ))}
         </ul>
+      )}
+      {charges.length > 0 && (
+        <div className="space-y-1">
+          <h4 className="text-muted-foreground text-xs font-semibold uppercase">
+            Extra requirements · {formatINR(v.extras)}
+          </h4>
+          <ul className="divide-y rounded-lg border text-sm">
+            {charges.map((c, i) => (
+              <li key={`${c.todoId}-${i}`} className="flex items-start gap-3 px-3 py-2">
+                <div className="min-w-0 flex-1">
+                  {c.removed || !onOpenTodo ? (
+                    <p className="font-medium">{c.title}</p>
+                  ) : (
+                    <button
+                      type="button"
+                      className="font-medium underline"
+                      onClick={() => onOpenTodo(c.todoId)}
+                    >
+                      {c.title}
+                    </button>
+                  )}
+                  {c.description && <p>{c.description}</p>}
+                  <p className="text-muted-foreground text-xs">
+                    {[c.on && shortDate(c.on), c.byName].filter(Boolean).join(' · ')}
+                    {c.removed &&
+                      ` · Removed ${shortDate(c.removed.on)}${c.removed.byName ? ` by ${c.removed.byName}` : ''}`}
+                  </p>
+                </div>
+                <span
+                  className={`tabular font-semibold ${c.removed ? 'text-muted-foreground line-through' : ''}`}
+                >
+                  {formatINR(c.amount)}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
       {adding && <AddAmountDialog projectId={projectId} onClose={() => setAdding(false)} />}
     </section>

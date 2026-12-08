@@ -30,18 +30,23 @@ The project's To-dos tab shows cards under **All / Production / Other**. There i
 
 ## Ticking, closing and defaults
 - A to-do is marked done only from inside it (green **Mark done**); lists and cards have no tick boxes.
-- Project To-dos tabs open on **Assigned to me**.
+- Project To-dos tabs show **all**; an **Assigned to me** checkbox narrows them.
 - A **closed project is read-only**: no edits, ticks or comments until it is reopened.
 - "Design approved" marked **Not needed** sets the design to *Not needed*, so production, payments and extra charges still open.
 - Customers are never offered "Approve design" on chat posts.
 
 ## Project value
+Each charged extra is its own line (description, date, who); a removed one stays, struck through and not counted.
+
 Lives on the project's **Payments** tab with receipts and extra charges (only for people who may see money), not on To-dos. The project edit form no longer changes it. Extra requirements are ordinary to-dos marked as extra; one **Add** button offers To-do or Extra requirement.
 
 The value is a history of amounts (date, note, who), shown with **Total** (value + extras), **Received** and **Due**. Admin and Accounts add entries; a reduction needs a note. Anything set before the history appears as **Starting value**.
 
 ## Customer invites
 One one-time link per phone number. A family member's number is saved as an extra login number; a new link replaces only that number's earlier one.
+
+## Statuses
+A master to-do may have **statuses** (Settings → master list). The first is the start; the last means done and is reached with Mark done. The design to-do has *Ready for design → In design → Shared with customer → Changes requested → Approved*, and its steps set the project's design stage. The team doing it (or an Admin) changes them; each change is written in the to-do and the project chat. Every new project gets the design to-do, even with auto-add off. Projects copy the list when their to-dos are added, so later edits do not change them.
 
 ## Notifications
 Only the people involved are told, never the person who did it — and, unlike the project feed, **not every Admin** (to keep the owner's phone quiet).

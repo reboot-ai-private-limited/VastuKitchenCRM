@@ -326,3 +326,30 @@ describe('closed projects and a design that is not needed', () => {
     expect(s.projects.designStage).toBe('NOT_STARTED');
   });
 });
+
+describe('to-do statuses', () => {
+  it('a new project gets the design to-do even with auto-add off, and its steps move design', async () => {
+    const w = world();
+    const plan = new TodoPlan(
+      { get: async () => DEFAULT_TODO_MASTER, save: async () => {} },
+      w.todos,
+      w.lists,
+      w.projects,
+      w.directory,
+      w.alerts,
+      today,
+      () => NOW,
+    );
+    await plan.onProjectCreated('proj1', 'admin1');
+    expect(w.todos.rows.map((t) => t.system?.key)).toEqual(['DESIGN_APPROVED']);
+
+    const override = new OverrideTodoUseCase(w.access, w.todos, w.projects, plan, w.views);
+    const id = w.todos.rows[0]!.id;
+    const view = await override.setStatus(designer, id, 'Shared with customer');
+    expect(view.system).toMatchObject({ status: 'Shared with customer' });
+    expect(w.projects.designStage).toBe('SHARED');
+    expect(w.projects.activities.at(-1)).toMatchObject({ type: 'TODO_STATUS' });
+    await expect(override.setStatus(designer, id, 'Approved')).rejects.toThrow(/Mark done/);
+    await expect(override.setStatus(designer, id, 'Nope')).rejects.toThrow(/no such status/);
+  });
+});

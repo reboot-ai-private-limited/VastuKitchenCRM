@@ -5,6 +5,7 @@ import {
   todoMasterSchema,
   type MasterTodoDto,
   type TodoMasterDto,
+  statusesFor,
 } from '@vastu/contracts';
 import { Plus, Trash2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
@@ -263,6 +264,29 @@ function Editor({ saved }: { saved: TodoMasterDto }) {
                     })}
                 </div>
               </fieldset>
+
+              <label className="block space-y-1">
+                <span className="text-muted-foreground text-xs">
+                  Statuses, separated by commas. The first is the start; the last means done.
+                </span>
+                <Input
+                  key={statusesFor(i.key, i.statuses).join()}
+                  defaultValue={statusesFor(i.key, i.statuses).join(', ')}
+                  placeholder="None"
+                  onBlur={(e) =>
+                    change(i.key, {
+                      statuses: [
+                        ...new Set(
+                          e.target.value
+                            .split(',')
+                            .map((x) => x.trim().slice(0, 40))
+                            .filter(Boolean),
+                        ),
+                      ].slice(0, 10),
+                    })
+                  }
+                />
+              </label>
 
               <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
                 <label className="flex items-center gap-2">

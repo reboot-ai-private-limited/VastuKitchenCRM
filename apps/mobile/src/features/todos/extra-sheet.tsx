@@ -28,6 +28,7 @@ export function ExtraSheet({
   // A charge is only accepted once the design is approved.
   const canCharge = mayRecord && designSettled(project.designStage);
   const [title, setTitle] = useState('');
+  const [notes, setNotes] = useState('');
   const [team, setTeam] = useState<StaffRole | null>(null);
   const [charge, setCharge] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -41,6 +42,7 @@ export function ExtraSheet({
     add.mutate(
       {
         title: title.trim(),
+        ...(notes.trim() ? { notes: notes.trim() } : {}),
         siteRequirement: true,
         ...(team ? { team } : {}),
         ...(canCharge && amount ? { charge: amount } : {}),
@@ -77,6 +79,7 @@ export function ExtraSheet({
       }
     >
       <Input label="What is needed?" value={title} onChangeText={setTitle} maxLength={200} />
+        <Input label="Description (optional)" value={notes} onChangeText={setNotes} multiline />
       <Text variant="label" color={colors.inkDeep}>
         Who does it
       </Text>

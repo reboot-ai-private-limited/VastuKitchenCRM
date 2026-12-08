@@ -9,6 +9,7 @@ import { ErrorState } from '@/components/common/error-state';
 import { Requirements } from '@/components/operations/requirements';
 import { RequirementDialog } from '@/components/operations/ops-dialogs';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -66,7 +67,7 @@ export function TodosTab({
 }) {
   const { user } = useAuth();
   const [tab, setTab] = useState<Tab>('all');
-  const [mine, setMine] = useState(true);
+  const [mine, setMine] = useState(false);
   const [showDone, setShowDone] = useState(true);
   const [title, setTitle] = useState('');
   const [extra, setExtra] = useState(false);
@@ -88,7 +89,8 @@ export function TodosTab({
   const all = mine
     ? everything.filter((t) => t.assignees.some((a) => a.id === user?.id))
     : everything;
-  const planned = everything.some((t) => t.system);
+  // The design to-do comes with every project; the rest of the list may still be missing.
+  const planned = everything.some((t) => t.system && !t.system.approvesDesign);
   const production = everything.filter((t) => t.system);
   // Extra requirements are to-dos like any other, marked on the card.
   const shown = all.filter((t) => inTab(t, tab));
@@ -142,14 +144,10 @@ export function TodosTab({
             </button>
           ))}
         </div>
-        <Button
-          variant={mine ? 'secondary' : 'ghost'}
-          size="sm"
-          aria-pressed={mine}
-          onClick={() => setMine((m) => !m)}
-        >
+        <label className="flex items-center gap-2 text-sm">
+          <Checkbox checked={mine} onCheckedChange={(v) => setMine(v === true)} />
           Assigned to me
-        </Button>
+        </label>
         {isAdmin && !closed && !planned && todos.isSuccess && !job.isPending && (
           <Button
             variant="outline"

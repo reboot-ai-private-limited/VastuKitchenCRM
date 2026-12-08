@@ -143,7 +143,7 @@ export class CreateTodoUseCase {
       ...(input.charge !== undefined ? { charge: input.charge } : {}),
     });
     if (input.charge !== undefined) {
-      const saved = await this.plan?.charge(todo, input.charge);
+      const saved = await this.plan?.charge(todo, input.charge, actor.id);
       if (saved === false) {
         await this.todos.softDelete(todo.id);
         throw AppError.conflict('A charge can be added once the design is approved.');
@@ -472,7 +472,7 @@ export class DeleteTodoUseCase {
     if (todo.charge && !isAdmin && !can(actor.role, 'payments', 'EDIT'))
       throw AppError.forbidden('This extra is charged: ask Accounts or an Admin to remove it.');
     if (!(await this.todos.softDelete(todoId))) throw AppError.notFound('To-do not found.');
-    if (todo.charge) await this.plan?.charge(todo, null);
+    if (todo.charge) await this.plan?.charge(todo, null, actor.id);
     await this.plan?.announceFiles({ ...todo, files: [], images: [] }, actor.id);
   }
 }

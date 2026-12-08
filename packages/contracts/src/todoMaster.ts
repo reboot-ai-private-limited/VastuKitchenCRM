@@ -30,8 +30,21 @@ export const masterTodoSchema = z.object({
   paymentPercent: z.number().int().min(1).max(100).nullable().optional(),
   /** Its files also appear under Docs → To-dos (on unless switched off). */
   keepInDocs: z.boolean().optional(),
+  /** Steps shown on the to-do: the first is where it starts, choosing the last marks it done. */
+  statuses: z.array(z.string().trim().min(1).max(40)).max(10).optional(),
 });
 export type MasterTodoDto = z.infer<typeof masterTodoSchema>;
+
+export const DEFAULT_DESIGN_STATUSES = [
+  'Ready for design',
+  'In design',
+  'Shared with customer',
+  'Changes requested',
+  'Approved',
+];
+/** A to-do's steps; the design to-do has the usual ones until the Admin changes them. */
+export const statusesFor = (key: string, statuses?: string[] | null): string[] =>
+  statuses ?? (key === 'DESIGN_APPROVED' ? DEFAULT_DESIGN_STATUSES : []);
 
 export const todoMasterSchema = z
   .object({

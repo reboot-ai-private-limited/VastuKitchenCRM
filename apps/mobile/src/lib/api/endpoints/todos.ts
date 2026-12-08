@@ -78,3 +78,6 @@ export const deleteTodoComment = (todoId: string, commentId: string) =>
     'DELETE',
     `/todos/${encodeURIComponent(todoId)}/comments/${encodeURIComponent(commentId)}`,
   );
+
+export const setTodoStatus = (todoId: string, status: string) =>
+  request<TodoDto>('POST', `/todos/${encodeURIComponent(todoId)}/status`, { status });

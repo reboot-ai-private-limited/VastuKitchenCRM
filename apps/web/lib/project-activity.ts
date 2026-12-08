@@ -10,6 +10,7 @@ const VERB: Record<ProjectActivityType, string> = {
   TODO_OPENED: 'is ready to start',
   TODO_OVERRIDDEN: 'started a to-do early',
   TODO_SKIPPED: 'marked a to-do not needed',
+  TODO_STATUS: 'changed a status',
   TODO_FILES_ADDED: 'added files to a to-do',
   TODO_CLEARED: 'cleared a payment with money due',
   FILE_ADDED: 'added a file',
@@ -69,6 +70,8 @@ export function activityDetail(a: ProjectActivityDto): string | null {
       if (!to) return from ? `removed the date (was ${from})` : 'removed the date';
       return from ? `${from} → ${to}` : `set to ${to}`;
     }
+    case 'TODO_STATUS':
+      return typeof d['status'] === 'string' ? d['status'] : null;
     case 'TODO_FILES_ADDED': {
       const n = typeof d['count'] === 'number' ? d['count'] : (a.files?.length ?? 0);
       return n === 1 ? '1 file' : `${n} files`;
@@ -91,6 +94,7 @@ const IN_TODO: Partial<Record<ProjectActivityType, string>> = {
   TODO_OPENED: 'is ready to start',
   TODO_OVERRIDDEN: 'started it early',
   TODO_SKIPPED: 'marked it not needed',
+  TODO_STATUS: 'changed the status',
   TODO_FILES_ADDED: 'added',
   TODO_CLEARED: 'cleared it with money due',
 };

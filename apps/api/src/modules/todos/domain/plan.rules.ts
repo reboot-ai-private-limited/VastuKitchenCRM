@@ -54,3 +54,10 @@ export function dateAtRisk(todo: Todo, siblings: Todo[]): boolean {
   if (!due || todo.completedAt) return false;
   return pendingFor(todo, siblings).some((dep) => dep.dueOn !== null && dep.dueOn >= due);
 }
+
+/** The people doing it: Admin, the team's leader, anyone of that team, or an assignee. */
+export const mayChangeStatus = (
+  who: { id: string; isAdmin: boolean; role?: string | undefined },
+  todo: { assigneeIds: string[]; system: { team: string } | null },
+): boolean =>
+  who.isAdmin || who.role === todo.system?.team || todo.assigneeIds.includes(who.id);

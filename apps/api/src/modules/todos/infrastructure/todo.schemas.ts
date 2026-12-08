@@ -110,6 +110,8 @@ const systemSchema = new Schema(
     paymentPercent: { type: Number, default: null },
     clearedReason: { type: String, default: null },
     keepInDocs: { type: Boolean, default: true },
+    statuses: { type: [String], default: undefined },
+    status: { type: String, default: null },
     openedAt: { type: Date, default: null },
     overrideReason: { type: String, default: null },
     skippedReason: { type: String, default: null },

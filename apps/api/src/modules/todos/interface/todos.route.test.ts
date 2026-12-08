@@ -37,6 +37,7 @@ const stubs = Object.fromEntries(
     'signFile',
     'adopt',
     'clear',
+    'status',
   ].map((k) => [k, ok]),
 ) as unknown as TodosControllers;
 

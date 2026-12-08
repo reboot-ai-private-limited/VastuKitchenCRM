@@ -14,6 +14,7 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Textarea } from '@/components/ui/textarea';
 import { ApiError } from '@/lib/api/client';
 import { useCreateTodo } from '@/lib/api/todos';
 import { useAuth } from '@/lib/auth';
@@ -37,6 +38,7 @@ export function ExtraDialog({
   const create = useCreateTodo();
   const canCharge = ['ADMIN', 'ACCOUNTS'].includes(user?.role ?? '');
   const [title, setTitle] = useState(initialTitle);
+  const [notes, setNotes] = useState('');
   const [team, setTeam] = useState<StaffRole | ''>('');
   const [charge, setCharge] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -50,6 +52,7 @@ export function ExtraDialog({
       const made = await create.mutateAsync({
         listId: await listId(),
         title: title.trim(),
+        ...(notes.trim() ? { notes: notes.trim() } : {}),
         siteRequirement: true,
         ...(team ? { team } : {}),
         ...(parsed?.ok && parsed.value > 0 ? { charge: parsed.value } : {}),
@@ -80,6 +83,15 @@ export function ExtraDialog({
               maxLength={200}
               value={title}
               onChange={(e) => setTitle(e.target.value)}
+            />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="ex-notes">Description</Label>
+            <Textarea
+              id="ex-notes"
+              maxLength={2000}
+              value={notes}
+              onChange={(e) => setNotes(e.target.value)}
             />
           </div>
           <div className="space-y-1.5">

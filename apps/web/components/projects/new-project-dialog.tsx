@@ -1,6 +1,10 @@
 'use client';
 
-import type { CreateProjectBodyDto, LeadDto } from '@vastu/contracts';
+import {
+  createCustomerBodySchema,
+  type CreateProjectBodyDto,
+  type LeadDto,
+} from '@vastu/contracts';
 import { Search } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useMemo, useState } from 'react';
@@ -18,13 +22,13 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Skeleton } from '@/components/ui/skeleton';
 import { ApiError } from '@/lib/api/client';
-import { useCustomers } from '@/lib/api/customers';
+import { useAddCustomer, useCustomers } from '@/lib/api/customers';
 import { useLeads } from '@/lib/api/leads';
 import { useCreateProject } from '@/lib/api/projects';
 import { DEFAULT_FILTERS, STATUS_LABEL, formatPhone } from '@/lib/leads';
 import { cn } from '@/lib/utils';
 
-type Mode = 'lead' | 'customer';
+type Mode = 'lead' | 'customer' | 'new';
 
 /** Who the project is for, when opened from a lead or customer page. */
 export type NewProjectFor =
@@ -59,6 +63,10 @@ export function NewProjectDialog({
   const [value, setValue] = useState('');
   const [error, setError] = useState<string | null>(null);
   const create = useCreateProject();
+  const addCustomer = useAddCustomer();
+  const [newName, setNewName] = useState('');
+  const [newPhone, setNewPhone] = useState('');
+  const busy = create.isPending || addCustomer.isPending;
 
   const term = search.trim();
   // Won and lost leads too: a repeat job can start from any of them.
@@ -79,10 +87,12 @@ export function NewProjectDialog({
     setName('');
     setSite('');
     setValue('');
+    setNewName('');
+    setNewPhone('');
     setError(null);
   }
   function close(o: boolean) {
-    if (create.isPending) return;
+    if (busy) return;
     if (!o) reset();
     onOpenChange(o);
   }
@@ -91,15 +101,38 @@ export function NewProjectDialog({
     if (!name) setName(`${l.name}’s project`);
   }
 
-  const who = mode === 'lead' ? lead?.id : customerId;
+  const typed = newName.trim() !== '' && newPhone.replace(/\D/g, '').length >= 10;
+  const who = mode === 'lead' ? lead?.id : mode === 'new' ? typed : customerId;
   const valueNum = value.trim() === '' ? undefined : Number(value.replace(/,/g, ''));
   const valueBad = valueNum !== undefined && (!Number.isInteger(valueNum) || valueNum < 0);
   const ready = !!who && name.trim() !== '' && !valueBad;
 
-  function submit() {
+  async function submit() {
     setError(null);
+    let forCustomer = customerId;
+    if (mode === 'new') {
+      const parsed = createCustomerBodySchema.safeParse({
+        name: newName,
+        phone: newPhone.replace(/[\s-]/g, ''),
+      });
+      if (!parsed.success) return setError(parsed.error.issues[0]?.message ?? 'Check the number.');
+      try {
+        const made = await addCustomer.mutateAsync(parsed.data);
+        // The number is already someone's: show who, and let the Admin decide.
+        if (made.name !== parsed.data.name) {
+          setCustomer({ id: made.id, name: made.name, phone: made.phone });
+          setMode('customer');
+          return setError(
+            `That number already belongs to ${made.name}. Press Create project to use them.`,
+          );
+        }
+        forCustomer = made.id;
+      } catch (e) {
+        return setError(e instanceof ApiError ? e.message : 'Couldn’t add the customer.');
+      }
+    }
     const body: CreateProjectBodyDto = {
-      ...(mode === 'lead' ? { leadId: lead!.id } : { customerId }),
+      ...(mode === 'lead' ? { leadId: lead!.id } : { customerId: forCustomer }),
       name: name.trim(),
       ...(site.trim() ? { siteAddress: site.trim() } : {}),
       ...(valueNum !== undefined ? { value: valueNum } : {}),
@@ -132,7 +165,7 @@ export function NewProjectDialog({
           aria-label="Customer source"
           className="bg-card inline-flex w-fit rounded-lg border p-0.5"
         >
-          {(['lead', 'customer'] as const).map((m) => (
+          {(['lead', 'customer', 'new'] as const).map((m) => (
             <Button
               key={m}
               role="tab"
@@ -144,12 +177,36 @@ export function NewProjectDialog({
                 setError(null);
               }}
             >
-              {m === 'lead' ? 'From a lead' : 'Existing customer'}
+              {m === 'lead' ? 'From a lead' : m === 'new' ? 'New customer' : 'Existing customer'}
             </Button>
           ))}
         </div>
 
-        {mode === 'lead' ? (
+        {mode === 'new' ? (
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div className="space-y-1.5">
+              <Label htmlFor="np-customer">Customer name</Label>
+              <Input
+                id="np-customer"
+                value={newName}
+                maxLength={120}
+                onChange={(e) => {
+                  setNewName(e.target.value);
+                  setName(e.target.value.trim() ? `${e.target.value.trim()}’s project` : '');
+                }}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="np-phone">Phone number</Label>
+              <Input
+                id="np-phone"
+                inputMode="tel"
+                value={newPhone}
+                onChange={(e) => setNewPhone(e.target.value)}
+              />
+            </div>
+          </div>
+        ) : mode === 'lead' ? (
           lead ? (
             <div className="bg-secondary flex items-center justify-between gap-3 rounded-lg p-3 text-sm">
               <span>
@@ -308,11 +365,11 @@ export function NewProjectDialog({
           </p>
         )}
         <DialogFooter>
-          <Button variant="outline" onClick={() => close(false)} disabled={create.isPending}>
+          <Button variant="outline" onClick={() => close(false)} disabled={busy}>
             Cancel
           </Button>
-          <Button onClick={submit} disabled={!ready || create.isPending}>
-            {create.isPending ? 'Creating…' : 'Create project'}
+          <Button onClick={() => void submit()} disabled={!ready || busy}>
+            {busy ? 'Creating…' : 'Create project'}
           </Button>
         </DialogFooter>
       </DialogContent>

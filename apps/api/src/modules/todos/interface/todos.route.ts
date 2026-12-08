@@ -16,6 +16,7 @@ import {
   todoListSchema,
   todoMasterSchema,
   todoOverrideBodySchema,
+  todoStatusBodySchema,
   todoProjectParamsSchema,
   todoSchema,
   updateTodoBodySchema,
@@ -207,6 +208,7 @@ for (const [path, summary] of [
 }
 
 export interface TodosControllers {
+  status: RequestHandler;
   listLists: RequestHandler;
   createList: RequestHandler;
   updateList: RequestHandler;
@@ -331,6 +333,12 @@ export function buildTodosRouter(c: TodosControllers): Router {
   router.post('/projects/:projectId/todos/from-master', authenticate, projectParams, c.addMaster);
   router.post('/projects/:projectId/todos/adopt', authenticate, projectParams, c.adopt);
   router.post('/projects/:projectId/todo-files/sign', authenticate, projectParams, c.signFile);
+  router.post(
+    '/todos/:todoId/status',
+    authenticate,
+    validate({ params: todoIdParamsSchema, body: todoStatusBodySchema }),
+    c.status,
+  );
   for (const [path, handler] of [
     ['start', c.start],
     ['skip', c.skip],

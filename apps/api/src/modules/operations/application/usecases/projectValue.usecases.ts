@@ -1,6 +1,7 @@
 import type { AddValueEntryBodyDto, ProjectValueDto } from '@vastu/contracts';
 import { can } from '@/shared/access/permissions.js';
 import { AppError } from '@/shared/errors/AppError.js';
+import type { OpsCharge } from '../../domain/ops.entity.js';
 import type { ActorRef, ProjectBasics } from '../../domain/ports.js';
 import type { ValueEntryRepositoryPort } from '../../domain/valueEntry.port.js';
 import { canSeePayment, isMember } from '../services/opsAccess.js';
@@ -57,9 +58,18 @@ export class ProjectValueUseCase {
   private async view(actor: ActorRef, project: ProjectBasics): Promise<ProjectValueDto> {
     const list = await this.entries.list(project.id);
     const record = await this.c.ops.findByProject(project.id);
+    const charged: Array<OpsCharge & { removedOn?: string; removedById?: string | null }> = [
+      ...(record?.removedCharges ?? []),
+      ...(record?.charges ?? []),
+    ];
+    const ids = [
+      ...list.map((e) => e.byId),
+      ...charged.flatMap((c) => [c.byId, c.removedById]),
+    ].filter((id): id is string => !!id);
     const names = new Map(
-      (await this.directory.find([...new Set(list.map((e) => e.byId))])).map((u) => [u.id, u.name]),
+      (await this.directory.find([...new Set(ids)])).map((u) => [u.id, u.name]),
     );
+    const nameOf = (id: string | null | undefined) => (id ? (names.get(id) ?? null) : null);
     const extras = (record?.charges ?? []).reduce((sum, c) => sum + c.amount, 0);
     const received = (record?.payments ?? []).reduce((sum, p) => sum + p.amount, 0);
     const total = project.value === null ? null : project.value + extras;
@@ -75,6 +85,15 @@ export class ProjectValueUseCase {
         byName: names.get(e.byId) ?? null,
       })),
       extras,
+      charges: charged.map((c) => ({
+        todoId: c.todoId,
+        title: c.label,
+        description: c.description ?? null,
+        amount: c.amount,
+        on: c.on ?? null,
+        byName: nameOf(c.byId),
+        removed: c.removedOn ? { on: c.removedOn, byName: nameOf(c.removedById) } : null,
+      })),
       total,
       received,
       due: total === null ? null : total - received,

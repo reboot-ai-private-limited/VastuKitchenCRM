@@ -244,3 +244,14 @@ export function useAdoptProduction(projectId: string) {
       Promise.all([afterChange(qc)(), qc.invalidateQueries({ queryKey: ['operations'] })]),
   });
 }
+
+export function useSetTodoStatus(id: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (status: string) =>
+      api<TodoDto>(`/todos/${id}/status`, { method: 'POST', body: { status } }),
+    // The design step is the project's too.
+    onSuccess: () =>
+      Promise.all([afterChange(qc)(), qc.invalidateQueries({ queryKey: ['projects'] })]),
+  });
+}

@@ -60,6 +60,7 @@ import { ComplaintsTab } from './complaints-tab';
 import { ROLE_LABEL } from '@/lib/hr';
 import { useProjectValue } from '@/lib/api/operations';
 import { PaymentsTab } from './payments-tab';
+import { useProjectTodos } from '@/lib/api/todos';
 import { StepBadge } from './step-badge';
 import { WorkspaceNav, type WorkspaceSection } from './workspace-nav';
 import { DesignStageChip } from './design-stage-chip';
@@ -306,6 +307,9 @@ function Rail({
 }) {
   const stage = useChangeStage(p.id);
   const design = useChangeDesignStage(p.id);
+  // With a design to-do, its steps drive the design stage; this is only for projects without one.
+  const todos = useProjectTodos(p.id, false);
+  const byTodo = !todos.data || todos.data.some((t) => t.system?.approvesDesign);
   const closed = p.stage === 'CLOSED';
   const onError = (e: unknown) =>
     toast.error(e instanceof ApiError ? e.message : 'Couldn’t change that.');
@@ -316,7 +320,7 @@ function Rail({
         <StepBadge step={p.step} late={p.stepLate} />
         <p className="text-muted-foreground text-xs">{PROJECT_STEP_HELP[p.step]}</p>
       </div>
-      {((can.changeStage && closed) || can.changeDesignStage) && (
+      {((can.changeStage && closed) || (can.changeDesignStage && !byTodo)) && (
         <div className="space-y-3">
           {can.changeStage && closed && (
             <div className="space-y-1.5">
@@ -343,7 +347,7 @@ function Rail({
               )}
             </div>
           )}
-          {can.changeDesignStage && !closed && (
+          {can.changeDesignStage && !closed && !byTodo && (
             <div className="space-y-1.5">
               <p className="text-muted-foreground text-xs font-semibold">Design stage</p>
               <Select

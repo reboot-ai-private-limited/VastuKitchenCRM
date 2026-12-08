@@ -119,16 +119,28 @@ const requirement = new Schema(
   { _id: false },
 );
 
+const chargeFields = {
+  todoId: String,
+  label: String,
+  amount: Number,
+  description: String,
+  on: String,
+  byId: String,
+};
+const charge = new Schema(chargeFields, { _id: false });
+const removedCharge = new Schema(
+  { ...chargeFields, removedOn: String, removedById: String },
+  { _id: false },
+);
+
 const schema = new Schema<OpsDoc>(
   {
     projectId: { type: String, required: true, unique: true },
     stages: { type: [stage], default: [] },
     requirements: { type: [requirement], default: [] },
     payments: { type: [payment], default: [] },
-    charges: {
-      type: [new Schema({ todoId: String, label: String, amount: Number }, { _id: false })],
-      default: [],
-    },
+    charges: { type: [charge], default: [] },
+    removedCharges: { type: [removedCharge], default: [] },
     startedAt: { type: Date, required: true },
     startedById: { type: String, required: true },
     fromTodos: { type: Boolean, default: false },

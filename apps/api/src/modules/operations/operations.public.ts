@@ -37,6 +37,7 @@ export interface OperationsPublicContract {
     todoId: string,
     label: string,
     amount: number | null,
+    about?: { description?: string | null; byId?: string | null },
   ): Promise<boolean>;
   takeOverByTodos(projectId: string): Promise<void>;
   /** Makes Production say what the project's locked to-dos say. */

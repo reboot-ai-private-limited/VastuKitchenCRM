@@ -1,4 +1,5 @@
 import type { MasterTodoDto } from '@vastu/contracts';
+import { statusesFor } from '@vastu/contracts';
 import { AppError } from '@/shared/errors/AppError.js';
 import { addDays } from '@/shared/time/businessDate.js';
 import {
@@ -48,6 +49,8 @@ const systemOf = (m: MasterTodoDto): SystemTodo => ({
   paymentPercent: m.money ? (m.paymentPercent ?? 100) : null,
   clearedReason: null,
   keepInDocs: m.keepInDocs ?? true,
+  statuses: statusesFor(m.key, m.statuses),
+  status: null,
   openedAt: null,
   overrideReason: null,
   skippedReason: null,
@@ -74,12 +77,12 @@ export class TodoPlan {
   }
 
   /** Adds the master to-dos a project does not have yet. Safe to repeat. */
-  async addTo(projectId: string, byId: string, adopting = false): Promise<void> {
+  async addTo(projectId: string, byId: string, adopting = false, only?: string): Promise<void> {
     const project = await this.projects.basics(projectId);
     if (!project || project.stage === 'CLOSED') return;
     const { items } = await this.master.get();
     const have = new Set((await this.all(projectId)).map((t) => t.system?.key));
-    const missing = items.filter((i) => !have.has(i.key));
+    const missing = items.filter((i) => !have.has(i.key) && (!only || i.key === only));
     if (missing.length === 0) return;
     if (!adopting && (await this.production?.state(projectId))?.inProduction)
       throw AppError.conflict(
@@ -108,9 +111,10 @@ export class TodoPlan {
     if (!adopting) await this.sync(projectId);
   }
 
-  /** The "new project" hook: only when the Admin switched it on. */
+  /** The "new project" hook: the whole list if switched on, else just the design to-do. */
   async onProjectCreated(projectId: string, byId: string): Promise<void> {
-    if ((await this.master.get()).autoCreate) await this.addTo(projectId, byId);
+    const { autoCreate } = await this.master.get();
+    await this.addTo(projectId, byId, false, autoCreate ? undefined : DESIGN_KEY);
   }
 
   /** Opens every to-do that has nothing left to wait for, and staffs open ones that have nobody. */
@@ -237,8 +241,11 @@ export class TodoPlan {
   }
 
   /** Puts an extra requirement's price on the order (null takes it off). */
-  async charge(todo: Todo, amount: number | null): Promise<boolean> {
-    return this.production?.setCharge(todo.projectId, todo.id, todo.title, amount) ?? false;
+  async charge(todo: Todo, amount: number | null, byId: string): Promise<boolean> {
+    const about = { description: todo.notes, byId };
+    return (
+      this.production?.setCharge(todo.projectId, todo.id, todo.title, amount, about) ?? false
+    );
   }
 
   /** Tells Docs what a to-do holds now. */

@@ -100,8 +100,8 @@ export function buildOperationsContainer(deps: OperationsDeps): OperationsContai
   return {
     contract: {
       todoState: (projectId) => mirror.state(projectId),
-      setCharge: async (projectId, todoId, label, amount) => {
-        const saved = await mirror.setCharge(projectId, todoId, label, amount);
+      setCharge: async (projectId, todoId, label, amount, about) => {
+        const saved = await mirror.setCharge(projectId, todoId, label, amount, about);
         deps.events?.emit('project.paymentsChanged', { projectId });
         return saved;
       },

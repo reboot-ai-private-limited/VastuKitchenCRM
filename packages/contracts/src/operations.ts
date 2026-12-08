@@ -371,6 +371,18 @@ export const projectValueSchema = z.object({
     }),
   ),
   extras: z.number().int(),
+  /** Each charged extra requirement, newest last; removed ones are listed but not counted. */
+  charges: z.array(
+    z.object({
+      todoId: z.string(),
+      title: z.string(),
+      description: z.string().nullable(),
+      amount: z.number().int(),
+      on: z.string().nullable(),
+      byName: z.string().nullable(),
+      removed: z.object({ on: z.string(), byName: z.string().nullable() }).nullable(),
+    }),
+  ),
   total: z.number().int().nullable(),
   received: z.number().int(),
   due: z.number().int().nullable(),

@@ -85,7 +85,9 @@ export interface OpsRecord {
   /** Receipts, oldest first. Recorded any time after "Send to production". */
   payments: OpsPayment[];
   /** Chargeable extra requirements, added to the order value. */
-  charges?: Array<{ todoId: string; label: string; amount: number }>;
+  charges?: OpsCharge[];
+  /** Kept so the payment history can say a charge was taken off. Never counted. */
+  removedCharges?: Array<OpsCharge & { removedOn: string; removedById: string | null }>;
   startedAt: Date;
   startedById: string;
   /** Stages mirror the project's locked to-dos. */
@@ -93,3 +95,13 @@ export interface OpsRecord {
 }
 
 export type NewOpsRecord = Omit<OpsRecord, 'id'>;
+
+export interface OpsCharge {
+  todoId: string;
+  label: string;
+  amount: number;
+  /** Absent on charges saved before the history. */
+  description?: string | null;
+  on?: string;
+  byId?: string | null;
+}

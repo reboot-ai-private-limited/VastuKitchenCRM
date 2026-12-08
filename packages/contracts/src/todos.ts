@@ -69,7 +69,13 @@ export const todoFileSchema = todoFileInputSchema.extend({
 });
 
 /** Present only on a locked to-do that came from the master list. */
+export const todoStatusBodySchema = z.object({ status: z.string().trim().min(1).max(40) });
+export type TodoStatusBodyDto = z.infer<typeof todoStatusBodySchema>;
+
 export const todoSystemSchema = z.object({
+  statuses: z.array(z.string()).optional(),
+  status: z.string().nullable().optional(),
+  canChangeStatus: z.boolean().optional(),
   team: z.string(),
   highImpact: z.boolean(),
   needsFile: z.boolean(),

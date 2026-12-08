@@ -1,6 +1,7 @@
 import type { TodoMasterDto } from '@vastu/contracts';
 import { AppError } from '@/shared/errors/AppError.js';
-import { isLocked, mayOverride } from '../../domain/plan.rules.js';
+import { isLocked, mayOverride, mayChangeStatus, DESIGN_KEY } from '../../domain/plan.rules.js';
+import { statusesFor } from '@vastu/contracts';
 import type {
   ActorRef,
   ProjectsGatewayPort,
@@ -87,6 +88,35 @@ export class OverrideTodoUseCase {
     await this.todos.complete(todoId, actor.id, this.now());
     await this.record(actor, todoId, 'TODO_SKIPPED', reason);
     await this.plan.sync(todo.projectId);
+    return this.view(actor, todoId);
+  }
+
+  /** Moves a to-do to one of its steps. The last step is "done" and is ticked as usual. */
+  async setStatus(actor: ActorRef, todoId: string, status: string): Promise<TodoView> {
+    const { todo, isAdmin } = await this.access.loadTodoForChange(todoId, actor);
+    const system = todo.system;
+    const statuses = system ? statusesFor(system.key, system.statuses) : [];
+    const index = statuses.indexOf(status);
+    if (!system || index < 0) throw AppError.badRequest('This to-do has no such status.');
+    if (!mayChangeStatus({ ...actor, isAdmin }, todo))
+      throw AppError.forbidden('Only the team doing it or an Admin can change this.');
+    if (todo.completedAt) throw AppError.conflict('Reopen the to-do to change its status.');
+    if (isLocked(todo)) throw AppError.conflict('This to-do is still waiting for earlier work.');
+    if (index === statuses.length - 1)
+      throw AppError.conflict('Use "Mark done" for the last status.');
+    if ((system.status ?? statuses[0]) === status) return this.view(actor, todoId);
+    await this.todos.update(todoId, { system: { ...system, status } });
+    if (system.key === DESIGN_KEY)
+      await this.projects.setDesignProgress(
+        todo.projectId,
+        index === 0 ? 'NOT_STARTED' : /shared/i.test(status) ? 'SHARED' : 'IN_DESIGN',
+      );
+    await this.projects.recordActivity(todo.projectId, {
+      type: 'TODO_STATUS',
+      actorId: actor.id,
+      data: { ...this.plan.line(todo), status },
+      ...(system.money ? { hidden: true } : {}),
+    });
     return this.view(actor, todoId);
   }
 

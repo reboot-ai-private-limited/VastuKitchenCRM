@@ -260,6 +260,12 @@ export function buildProjectsContainer(deps: ProjectsDeps): ProjectsContainer {
           designStage: notNeeded ? 'NOT_NEEDED' : 'NOT_STARTED',
         });
       },
+      setDesignProgress: async (projectId, designStage) => {
+        const project = await projects.findById(projectId);
+        if (!project || project.stage === 'CLOSED') return;
+        if (project.designStage === 'APPROVED' || project.designStage === 'NOT_NEEDED') return;
+        await projects.update(projectId, { designStage });
+      },
       markPaymentCleared: (projectId) => contractUseCases.markPaymentCleared(projectId),
       setStep: (projectId, step, late) => contractUseCases.setStep(projectId, step, late),
       setValue: (projectId, value) => contractUseCases.setValue(projectId, value),

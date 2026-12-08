@@ -40,6 +40,8 @@ export interface SystemTodo {
   paymentPercent?: number | null;
   clearedReason?: string | null;
   keepInDocs?: boolean;
+  statuses?: string[];
+  status?: string | null;
   /** Null while it is still waiting. */
   openedAt: Date | null;
   overrideReason: string | null;

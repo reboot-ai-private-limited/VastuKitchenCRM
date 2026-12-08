@@ -269,7 +269,12 @@ export function TodosTab({
       )}
 
       <Sheet open={!!open} onOpenChange={(o) => !o && setOpen(null)}>
-        <SheetContent side="right" className="w-full overflow-y-auto sm:max-w-xl">
+        {/* The drawer has its own close button; the data-[side] prefix beats the sheet's default width. */}
+        <SheetContent
+          side="right"
+          showCloseButton={false}
+          className="gap-0 overflow-y-auto data-[side=right]:w-full data-[side=right]:sm:w-1/2 data-[side=right]:sm:max-w-none data-[side=right]:sm:min-w-[40rem]"
+        >
           <SheetHeader className="sr-only">
             <SheetTitle>{current?.title ?? 'To-do'}</SheetTitle>
           </SheetHeader>

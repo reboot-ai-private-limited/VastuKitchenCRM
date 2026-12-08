@@ -3,6 +3,7 @@ import { AppError } from '@/shared/errors/AppError.js';
 import type { ActorRef, TodoListRepositoryPort, TodoRepositoryPort } from '../../domain/ports.js';
 import type { TodoList } from '../../domain/todo.entity.js';
 import type { TodoAccessService } from '../services/todoAccess.js';
+import { PLAN_LIST_NAME } from '../services/todoPlan.js';
 
 export interface TodoListView {
   list: TodoList;
@@ -66,6 +67,9 @@ export class UpdateTodoListUseCase {
     input: UpdateTodoListBodyDto,
   ): Promise<TodoListView> {
     const { list } = await this.access.loadList(listId, actor);
+    // The locked to-dos live here: hiding or renaming it would hide them or add a second set.
+    if (list.name === PLAN_LIST_NAME)
+      throw AppError.conflict('The project plan list cannot be changed.');
     const updated = await this.lists.update(listId, {
       ...(input.name !== undefined ? { name: input.name } : {}),
       ...(input.archived !== undefined ? { archived: input.archived } : {}),

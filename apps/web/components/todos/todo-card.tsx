@@ -9,13 +9,7 @@ import { cn } from '@/lib/utils';
 import { AssigneeStack, DueBadge, SystemLine } from './todo-bits';
 
 /** One to-do as a card, with the one thing to do next as its button. */
-export function TodoCard({
-  todo: t,
-  onOpen,
-}: {
-  todo: TodoDto;
-  onOpen: () => void;
-}) {
+export function TodoCard({ todo: t, onOpen }: { todo: TodoDto; onOpen: () => void }) {
   const s = t.system;
   // Nothing is ticked off from the card: marking done happens inside the to-do.
   const action =
@@ -45,7 +39,7 @@ export function TodoCard({
           {s?.locked && <Lock className="mt-0.5 size-3.5 shrink-0" aria-label="Waiting" />}
           {t.title}
         </span>
-        {s && <SystemLine t={t} />}
+        {s && <SystemLine t={t} brief />}
         {t.siteRequirement && (
           <span className="text-warning mt-0.5 block text-xs font-medium">
             Extra requirement

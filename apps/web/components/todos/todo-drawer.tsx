@@ -2,7 +2,7 @@
 
 import type { ImageDto, ProjectDto, TodoCommentDto, TodoDto } from '@vastu/contracts';
 import { MAX_TODO_IMAGES } from '@vastu/contracts';
-import { Check, ChevronUp, Trash2, X } from 'lucide-react';
+import { Check, Trash2, X } from 'lucide-react';
 import { useState } from 'react';
 import { toast } from 'sonner';
 import { ErrorState } from '@/components/common/error-state';
@@ -161,35 +161,30 @@ function Body({
   }
 
   return (
-    <div className="space-y-6 p-4">
+    <div className="flex min-h-full flex-col gap-5 p-4 pb-0">
       {approval.dialog}
-      <div className="flex items-start gap-3">
+      <div className="bg-popover sticky top-0 z-10 -mx-4 -mt-4 flex items-start gap-2 border-b px-4 py-3">
         <div className="min-w-0 flex-1">
           <Input
             id="td-title"
             aria-label="Title"
             value={title}
             maxLength={200}
-            readOnly={!!todo.system}
+            readOnly={!!todo.system || closed}
             aria-invalid={title.trim() === ''}
             onChange={(e) => setTitle(e.target.value)}
-            className="h-auto border-transparent bg-transparent px-1 py-0.5 text-xl font-semibold shadow-none focus-visible:border-input"
+            className="focus-visible:border-input h-auto border-transparent bg-transparent px-1 py-0.5 text-xl font-semibold shadow-none"
           />
-          {todo.completed && (
-            <p className="text-success mt-1 px-1 text-xs">
-              Done by {todo.completed.by.name} · {relativeAge(todo.completed.at)}
-            </p>
-          )}
+          <p className="text-muted-foreground px-1 text-xs">
+            {todo.createdBy && `Added by ${todo.createdBy.name} on ${formatDate(todo.createdAt)}`}
+            {todo.completed && (
+              <span className="text-success">
+                {' '}
+                · Done by {todo.completed.by.name} {relativeAge(todo.completed.at)}
+              </span>
+            )}
+          </p>
         </div>
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          aria-label="Collapse"
-          className="text-muted-foreground"
-          onClick={onClose}
-        >
-          <ChevronUp />
-        </Button>
         {todo.canDelete && !closed && (
           <Button
             variant="ghost"
@@ -201,6 +196,15 @@ function Body({
             <Trash2 />
           </Button>
         )}
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          aria-label="Close"
+          className="text-muted-foreground"
+          onClick={onClose}
+        >
+          <X />
+        </Button>
       </div>
 
       {closed && (
@@ -210,144 +214,144 @@ function Body({
       )}
       {/* A disabled fieldset switches off every control inside it. */}
       <fieldset disabled={closed} className="min-w-0 space-y-6">
-      <TodoSystem todo={todo} />
+        <TodoSystem todo={todo} />
 
-      <dl className="space-y-4 text-sm">
-        <Row label="Assigned to">
-          <PeopleRow
-            members={members}
-            chosen={assignees}
-            empty="Nobody yet"
-            onChange={(id, on) => pick(assignees, setAssignees, id, on)}
-          />
-        </Row>
-        <Row label="Due on">
-          <div className="flex flex-wrap items-center gap-2">
-            <Input
-              id="td-due"
-              aria-label="Due date"
-              type="date"
-              value={due}
-              onChange={(e) => setDue(e.target.value)}
-              className="w-auto"
+        <dl className="grid gap-4 text-sm sm:grid-cols-2">
+          <Row label="Assigned to">
+            <PeopleRow
+              members={members}
+              chosen={assignees}
+              empty="Nobody yet"
+              onChange={(id, on) => pick(assignees, setAssignees, id, on)}
             />
-            {due && (
-              <Button variant="ghost" size="xs" onClick={() => setDue('')}>
-                <X /> Clear
-              </Button>
-            )}
-            <DueBadge todo={todo} />
-            {needsReason && (
-              <Input
-                aria-label="Why is the date moving?"
-                placeholder="Why is the date moving?"
-                value={dueReason}
-                maxLength={500}
-                onChange={(e) => setDueReason(e.target.value)}
-              />
-            )}
-          </div>
-        </Row>
-        <Row label="When done, notify">
-          <PeopleRow
-            members={members}
-            chosen={notify}
-            empty="Just the person who added it"
-            onChange={(id, on) => pick(notify, setNotify, id, on)}
-          />
-        </Row>
-        <Row label="Notes">
-          <Textarea
-            aria-label="Notes"
-            rows={3}
-            value={notes}
-            maxLength={5000}
-            placeholder="Add notes…"
-            onChange={(e) => setNotes(e.target.value)}
-          />
-        </Row>
-        <Row label="Photos">
-          <div className="space-y-2">
-            {kept.length > 0 && (
-              <div className="space-y-2">
-                <PhotoGrid images={kept} />
-                <div className="flex flex-wrap gap-1.5">
-                  {kept.map((i, n) => (
-                    <Button
-                      key={i.publicId}
-                      variant="outline"
-                      size="xs"
-                      onClick={() => setKept(kept.filter((k) => k.publicId !== i.publicId))}
-                    >
-                      <X /> Remove photo {n + 1}
-                    </Button>
-                  ))}
-                </div>
-              </div>
-            )}
-            <PhotoAttach
-              items={up.items}
-              problem={up.problem}
-              max={Math.max(0, MAX_TODO_IMAGES - kept.length)}
-              onAdd={up.add}
-              onRemove={up.remove}
-              onRetry={up.retry}
-            />
-          </div>
-        </Row>
-        {todo.createdBy && (
-          <Row label="Added by">
-            <span className="text-muted-foreground">
-              {todo.createdBy.name} on {formatDate(todo.createdAt)}
-            </span>
           </Row>
-        )}
-      </dl>
+          <Row label="Due on">
+            <div className="flex flex-wrap items-center gap-2">
+              <Input
+                id="td-due"
+                aria-label="Due date"
+                type="date"
+                value={due}
+                onChange={(e) => setDue(e.target.value)}
+                className="w-auto"
+              />
+              {due && (
+                <Button variant="ghost" size="xs" onClick={() => setDue('')}>
+                  <X /> Clear
+                </Button>
+              )}
+              <DueBadge todo={todo} />
+              {needsReason && (
+                <Input
+                  aria-label="Why is the date moving?"
+                  placeholder="Why is the date moving?"
+                  value={dueReason}
+                  maxLength={500}
+                  onChange={(e) => setDueReason(e.target.value)}
+                />
+              )}
+            </div>
+          </Row>
+          <Row label="When done, notify">
+            <PeopleRow
+              members={members}
+              chosen={notify}
+              empty="Just the person who added it"
+              onChange={(id, on) => pick(notify, setNotify, id, on)}
+            />
+          </Row>
+          <Row label="Notes" wide>
+            <Textarea
+              aria-label="Notes"
+              rows={3}
+              value={notes}
+              maxLength={5000}
+              placeholder="Add notes…"
+              onChange={(e) => setNotes(e.target.value)}
+            />
+          </Row>
+          <Row label="Photos" wide>
+            <div className="space-y-2">
+              {kept.length > 0 && (
+                <div className="space-y-2">
+                  <PhotoGrid images={kept} />
+                  <div className="flex flex-wrap gap-1.5">
+                    {kept.map((i, n) => (
+                      <Button
+                        key={i.publicId}
+                        variant="outline"
+                        size="xs"
+                        onClick={() => setKept(kept.filter((k) => k.publicId !== i.publicId))}
+                      >
+                        <X /> Remove photo {n + 1}
+                      </Button>
+                    ))}
+                  </div>
+                </div>
+              )}
+              <PhotoAttach
+                items={up.items}
+                problem={up.problem}
+                max={Math.max(0, MAX_TODO_IMAGES - kept.length)}
+                onAdd={up.add}
+                onRemove={up.remove}
+                onRetry={up.retry}
+              />
+            </div>
+          </Row>
+        </dl>
 
-      {error && (
-        <p role="alert" className="text-danger text-sm">
-          {error}
-        </p>
-      )}
-      <div className="flex items-center justify-end gap-2 border-t pt-4">
-        <span className="text-muted-foreground mr-auto text-xs" aria-live="polite">
-          {update.isPending ? 'Saving…' : dirty ? 'Unsaved changes' : 'All changes saved'}
-        </span>
-        <Button
-          disabled={
-            !dirty ||
-            title.trim() === '' ||
-            up.busy ||
-            update.isPending ||
-            (needsReason && dueReason.trim().length < 3)
-          }
-          onClick={save}
-        >
-          {update.isPending ? 'Saving…' : up.busy ? 'Uploading…' : 'Save'}
-        </Button>
-        {canTick && (
-          <Button
-            variant={todo.completed ? 'outline' : 'default'}
-            className={cn(!todo.completed && 'bg-success hover:bg-success/90 text-white')}
-            disabled={toggle.isPending || !user}
-            onClick={() =>
-              user &&
-              approval.guard(todo, !todo.completed, () =>
-                toggle.mutate(
-                  { todo, done: !todo.completed, by: { id: user.id, name: user.name } },
-                  { onError: (e) => fail(e, 'Couldn’t update the to-do.') },
-                ),
-              )
-            }
-          >
-            {!todo.completed && <Check />}
-            {todo.completed ? 'Reopen' : todo.system?.approvesDesign ? 'Approve design' : 'Mark done'}
-          </Button>
+        {error && (
+          <p role="alert" className="text-danger text-sm">
+            {error}
+          </p>
         )}
-      </div>
       </fieldset>
 
       <Discussion todoId={todo.id} projectId={projectId} closed={closed} />
+
+      {!closed && (
+        <div className="bg-popover sticky bottom-0 z-10 -mx-4 mt-auto flex items-center justify-end gap-2 border-t px-4 py-3">
+          <span className="text-muted-foreground mr-auto text-xs" aria-live="polite">
+            {update.isPending ? 'Saving…' : dirty ? 'Unsaved changes' : 'All changes saved'}
+          </span>
+          <Button
+            disabled={
+              !dirty ||
+              title.trim() === '' ||
+              up.busy ||
+              update.isPending ||
+              (needsReason && dueReason.trim().length < 3)
+            }
+            onClick={save}
+          >
+            {update.isPending ? 'Saving…' : up.busy ? 'Uploading…' : 'Save'}
+          </Button>
+          {canTick && (
+            <Button
+              variant={todo.completed ? 'outline' : 'default'}
+              className={cn(!todo.completed && 'bg-success hover:bg-success/90 text-white')}
+              disabled={toggle.isPending || !user}
+              onClick={() =>
+                user &&
+                approval.guard(todo, !todo.completed, () =>
+                  toggle.mutate(
+                    { todo, done: !todo.completed, by: { id: user.id, name: user.name } },
+                    { onError: (e) => fail(e, 'Couldn’t update the to-do.') },
+                  ),
+                )
+              }
+            >
+              {!todo.completed && <Check />}
+              {todo.completed
+                ? 'Reopen'
+                : todo.system?.approvesDesign
+                  ? 'Approve design'
+                  : 'Mark done'}
+            </Button>
+          )}
+        </div>
+      )}
 
       <Dialog open={confirmDelete} onOpenChange={(o) => !remove.isPending && setConfirmDelete(o)}>
         <DialogContent>
@@ -389,10 +393,19 @@ function Body({
 }
 
 /** One label and its value, Basecamp style: the label is small and muted above on phones, beside on wider panels. */
-function Row({ label, children }: { label: string; children: React.ReactNode }) {
+function Row({
+  label,
+  wide,
+  children,
+}: {
+  label: string;
+  /** Takes the whole width of the two-column grid. */
+  wide?: boolean;
+  children: React.ReactNode;
+}) {
   return (
-    <div className="grid gap-1 sm:grid-cols-[8rem_minmax(0,1fr)] sm:gap-3">
-      <dt className="text-muted-foreground pt-1.5 text-xs font-semibold sm:text-sm">{label}</dt>
+    <div className={cn('space-y-1', wide && 'sm:col-span-2')}>
+      <dt className="text-muted-foreground text-xs font-semibold">{label}</dt>
       <dd className="min-w-0">{children}</dd>
     </div>
   );

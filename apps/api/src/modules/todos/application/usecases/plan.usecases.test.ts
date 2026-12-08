@@ -1,3 +1,4 @@
+import { UpdateTodoListUseCase } from './lists.usecases.js';
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_TODO_MASTER, todoMasterSchema, type TodoMasterDto } from '@vastu/contracts';
 import { TodoPlan } from '../services/todoPlan.js';
@@ -351,5 +352,18 @@ describe('to-do statuses', () => {
     expect(w.projects.activities.at(-1)).toMatchObject({ type: 'TODO_STATUS' });
     await expect(override.setStatus(designer, id, 'Approved')).rejects.toThrow(/Mark done/);
     await expect(override.setStatus(designer, id, 'Nope')).rejects.toThrow(/no such status/);
+  });
+});
+
+describe('production to-dos stay', () => {
+  it('cannot be deleted, even by an Admin, and their list cannot be archived', async () => {
+    const s = await setup();
+    await s.add.execute(admin, 'proj1');
+    const del = new DeleteTodoUseCase(s.access, s.todos, s.plan);
+    await expect(del.execute(admin, s.byTitle('First').id)).rejects.toThrow(/locked/);
+    const lists = new UpdateTodoListUseCase(s.access, s.lists, s.todos);
+    await expect(
+      lists.execute(admin, s.byTitle('First').listId, { archived: true }),
+    ).rejects.toThrow(/cannot be changed/);
   });
 });

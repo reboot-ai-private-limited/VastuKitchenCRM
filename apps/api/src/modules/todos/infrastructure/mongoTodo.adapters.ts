@@ -73,7 +73,7 @@ const toTodo = (d: HydratedDocument<TodoDoc>): Todo => ({
   createdAt: d.createdAt,
 });
 
-const toSystem = (s: SystemTodo): SystemTodo => ({
+export const toSystem = (s: SystemTodo): SystemTodo => ({
   key: s.key,
   team: s.team,
   waitsFor: [...s.waitsFor],
@@ -87,6 +87,8 @@ const toSystem = (s: SystemTodo): SystemTodo => ({
   paymentPercent: s.paymentPercent ?? null,
   clearedReason: s.clearedReason ?? null,
   keepInDocs: s.keepInDocs ?? true,
+  ...(s.statuses ? { statuses: [...s.statuses] } : {}),
+  status: s.status ?? null,
   openedAt: s.openedAt,
   overrideReason: s.overrideReason,
   skippedReason: s.skippedReason,

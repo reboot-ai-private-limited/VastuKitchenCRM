@@ -10,6 +10,8 @@ import {
 } from '@/constants/roles';
 import { useUnreadCount } from '@/features/alerts/use-notifications';
 import { useSession } from '@/lib/auth/session';
+import { colors } from '@/constants/theme';
+import { useOpenCounts } from '@/hooks/use-open-counts';
 
 const CONTENT_TABS: {
   key: StaffTabKey;
@@ -38,6 +40,9 @@ export default function StaffTabsLayout() {
   const staffRole = user && isStaffRole(user.role) ? user.role : 'ADMIN';
   const allowed = STAFF_PRIMARY_TABS[staffRole];
   const homeMeta = HOME_TAB_META[staffRole];
+  const open = useOpenCounts(allowed.includes('projects'), allowed.includes('leads'));
+  const count = (key: StaffTabKey) =>
+    key === 'alerts' ? unread : key === 'projects' ? open.projects : key === 'leads' ? open.leads : 0;
 
   return (
     <Tabs
@@ -46,6 +51,7 @@ export default function StaffTabsLayout() {
       screenOptions={{ headerShown: false, animation: 'fade', lazy: true }}
     >
       {CONTENT_TABS.map((t) => {
+        const n = count(t.key) ?? 0;
         const title = t.key === 'home' ? homeMeta.title : t.title;
         const icon = t.key === 'home' ? homeMeta.icon : t.icon;
         return (
@@ -54,7 +60,9 @@ export default function StaffTabsLayout() {
             name={t.name}
             options={{
               title,
-              tabBarBadge: t.key === 'alerts' && unread ? (unread > 99 ? '99+' : unread) : undefined,
+              tabBarBadge: n > 0 ? (n > 99 ? '99+' : n) : undefined,
+              // Red asks for action (alerts); teal only counts what is open.
+              tabBarBadgeStyle: t.key === 'alerts' ? undefined : { backgroundColor: colors.tealStrong },
               // Hidden tabs stay routable (More opens them); href: null would make them unreachable.
               tabBarItemStyle: allowed.includes(t.key) ? undefined : { display: 'none' },
               tabBarIcon: ({ color }) => <TabIcon name={icon} color={String(color)} />,

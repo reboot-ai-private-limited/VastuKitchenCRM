@@ -58,21 +58,25 @@ export const HOME_TAB_META: Record<
   INSTALLATION: { title: 'Today', icon: 'sun' },
 };
 
+/** Everyone but HR gets the same bar; those with no leads get To-dos in that slot. */
+const WITH_LEADS: StaffTabKey[] = ['home', 'projects', 'leads', 'alerts'];
+const NO_LEADS: StaffTabKey[] = ['home', 'projects', 'todos', 'alerts'];
+
 /** Primary bottom tabs per staff role (max 4; 'More' is added as slot 5). */
 export const STAFF_PRIMARY_TABS: Record<StaffRole, StaffTabKey[]> = {
-  ADMIN: ['home', 'projects', 'leads', 'alerts'],
+  ADMIN: WITH_LEADS,
   HR: ['home', 'team', 'alerts'],
-  SALES: ['home', 'leads', 'projects', 'alerts'],
-  DESIGNER: ['home', 'projects', 'todos', 'alerts'],
-  TECHNICIAN: ['home', 'projects', 'complaints', 'alerts'],
-  OFFICE: ['home', 'leads', 'customers', 'alerts'],
-  ESTIMATION: ['home', 'leads', 'todos', 'alerts'],
-  MEASUREMENT: ['home', 'leads', 'projects', 'alerts'],
-  PRODUCTION: ['home', 'projects', 'todos', 'alerts'],
-  FACTORY: ['home', 'projects', 'todos', 'alerts'],
-  DISPATCH: ['home', 'projects', 'todos', 'alerts'],
-  ACCOUNTS: ['home', 'projects', 'todos', 'alerts'],
-  INSTALLATION: ['home', 'projects', 'complaints', 'alerts'],
+  SALES: WITH_LEADS,
+  DESIGNER: WITH_LEADS,
+  TECHNICIAN: NO_LEADS,
+  OFFICE: WITH_LEADS,
+  ESTIMATION: WITH_LEADS,
+  MEASUREMENT: WITH_LEADS,
+  PRODUCTION: NO_LEADS,
+  FACTORY: NO_LEADS,
+  DISPATCH: NO_LEADS,
+  ACCOUNTS: NO_LEADS,
+  INSTALLATION: NO_LEADS,
 };
 
 export function isStaffRole(role: RoleName): role is StaffRole {
@@ -217,32 +221,21 @@ export function moreGroupsForUser(
         ITEM_CATALOG.complaints,
       );
       break;
-    case 'DESIGNER':
-      work.push(ITEM_CATALOG.leads, ITEM_CATALOG.complaints);
-      break;
-    case 'TECHNICIAN':
-      work.push(ITEM_CATALOG.todos);
-      break;
     case 'OFFICE':
-      work.push(ITEM_CATALOG.projects, ITEM_CATALOG.todos, ITEM_CATALOG.complaints);
+      work.push(ITEM_CATALOG.customers, ITEM_CATALOG.todos, ITEM_CATALOG.complaints);
       break;
+    case 'DESIGNER':
     case 'ESTIMATION':
-      work.push(
-        ITEM_CATALOG.projects,
-        ITEM_CATALOG.leads,
-        ITEM_CATALOG.todos,
-        ITEM_CATALOG.complaints,
-      );
-      break;
     case 'MEASUREMENT':
       work.push(ITEM_CATALOG.todos, ITEM_CATALOG.complaints);
       break;
+    case 'TECHNICIAN':
     case 'PRODUCTION':
     case 'FACTORY':
     case 'DISPATCH':
     case 'ACCOUNTS':
     case 'INSTALLATION':
-      work.push(ITEM_CATALOG.projects, ITEM_CATALOG.todos, ITEM_CATALOG.complaints);
+      work.push(ITEM_CATALOG.complaints);
       break;
   }
 

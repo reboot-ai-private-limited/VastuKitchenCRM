@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View, type ViewStyle } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import type { BottomTabBarProps } from 'expo-router/js-tabs';
 import { Text } from '@/components/ui/text';
@@ -49,7 +49,9 @@ function TabItem({ options, label, focused, onPress, onLongPress }: ItemProps) {
       android_ripple={{ color: 'transparent' }}
       accessibilityRole="tab"
       accessibilityState={{ selected: focused }}
-      accessibilityLabel={badge === undefined ? label : `${label}, ${badge} unread`}
+      accessibilityLabel={
+        badge === undefined ? label : `${label}, ${badge} ${options.tabBarBadgeStyle ? 'open' : 'unread'}`
+      }
       onPress={onPress}
       onLongPress={onLongPress}
       style={[styles.item, focused && styles.itemFocused]}
@@ -57,7 +59,7 @@ function TabItem({ options, label, focused, onPress, onLongPress }: ItemProps) {
       <View>
         {options.tabBarIcon?.({ focused, color, size: ICON_SIZE })}
         {badge !== undefined ? (
-          <View style={styles.badge}>
+          <View style={[styles.badge, options.tabBarBadgeStyle as ViewStyle | undefined]}>
             <Text
               color={colors.primaryForeground}
               maxFontSizeMultiplier={1}

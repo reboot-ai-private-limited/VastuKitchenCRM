@@ -58,7 +58,7 @@ export const HOME_TAB_META: Record<
   INSTALLATION: { title: 'Today', icon: 'sun' },
 };
 
-/** Everyone but HR gets the same bar; those with no leads get To-dos in that slot. */
+/** Everyone but HR gets the same bar. */
 const WITH_LEADS: StaffTabKey[] = ['home', 'projects', 'leads', 'alerts'];
 const NO_LEADS: StaffTabKey[] = ['home', 'projects', 'todos', 'alerts'];
 
@@ -68,7 +68,7 @@ export const STAFF_PRIMARY_TABS: Record<StaffRole, StaffTabKey[]> = {
   HR: ['home', 'team', 'alerts'],
   SALES: WITH_LEADS,
   DESIGNER: WITH_LEADS,
-  TECHNICIAN: NO_LEADS,
+  TECHNICIAN: WITH_LEADS,
   OFFICE: WITH_LEADS,
   ESTIMATION: WITH_LEADS,
   MEASUREMENT: WITH_LEADS,
@@ -78,6 +78,10 @@ export const STAFF_PRIMARY_TABS: Record<StaffRole, StaffTabKey[]> = {
   ACCOUNTS: NO_LEADS,
   INSTALLATION: NO_LEADS,
 };
+
+/** The bar for a person: someone added to an open lead gets Leads, whatever their department. */
+export const primaryTabs = (role: StaffRole, openLeads = 0): StaffTabKey[] =>
+  STAFF_PRIMARY_TABS[role] === NO_LEADS && openLeads > 0 ? WITH_LEADS : STAFF_PRIMARY_TABS[role];
 
 export function isStaffRole(role: RoleName): role is StaffRole {
   return role !== 'CUSTOMER';
@@ -195,6 +199,7 @@ export function moreGroupsForUser(
   user: UserDto | null,
   hr?: HrMenuAccess,
   stock = false,
+  openLeads = 0,
 ): MoreGroup[] {
   if (!user || !isStaffRole(user.role)) return [];
   const hasAttendance = user.attendanceType !== null;
@@ -227,14 +232,16 @@ export function moreGroupsForUser(
     case 'DESIGNER':
     case 'ESTIMATION':
     case 'MEASUREMENT':
+    case 'TECHNICIAN':
       work.push(ITEM_CATALOG.todos, ITEM_CATALOG.complaints);
       break;
-    case 'TECHNICIAN':
     case 'PRODUCTION':
     case 'FACTORY':
     case 'DISPATCH':
     case 'ACCOUNTS':
     case 'INSTALLATION':
+      // Leads took the To-dos slot: keep To-dos reachable.
+      if (primaryTabs(user.role, openLeads).includes('leads')) work.push(ITEM_CATALOG.todos);
       work.push(ITEM_CATALOG.complaints);
       break;
   }
@@ -257,12 +264,4 @@ export function moreGroupsForUser(
   if (people.length > 0) groups.push({ key: 'people', title: 'People', items: people });
   if (hrItems.length > 0) groups.push({ key: 'hr', title: 'HR', items: hrItems });
   return groups;
-}
-
-export function moreItemsForUser(
-  user: UserDto | null,
-  hr?: HrMenuAccess,
-  stock = false,
-): MoreItem[] {
-  return moreGroupsForUser(user, hr, stock).flatMap((g) => g.items);
 }

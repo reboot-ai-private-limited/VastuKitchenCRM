@@ -2,6 +2,8 @@
 import { useQuery } from '@tanstack/react-query';
 import { listLeads } from '@/lib/api/endpoints/leads';
 import { listProjects } from '@/lib/api/endpoints/projects';
+import { isStaffRole, primaryTabs } from '@/constants/roles';
+import { useSession } from '@/lib/auth/session';
 
 const EVERY_MINUTE = { refetchInterval: 60_000, retry: false } as const;
 
@@ -33,4 +35,13 @@ export function useOpenCounts(projects: boolean, leads: boolean) {
     ...EVERY_MINUTE,
   });
   return { projects: projectCount.data, leads: leadCount.data };
+}
+
+/** The signed-in staff member's bottom bar, and the counts it shows. */
+export function useStaffTabs() {
+  const { user } = useSession();
+  const role = user && isStaffRole(user.role) ? user.role : 'ADMIN';
+  // HR has its own bar; everyone else may be on a lead.
+  const counts = useOpenCounts(role !== 'HR', role !== 'HR');
+  return { role, tabs: primaryTabs(role, counts.leads ?? 0), counts };
 }

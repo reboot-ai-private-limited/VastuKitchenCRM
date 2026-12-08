@@ -4,14 +4,11 @@ import { PillTabBar } from '@/components/ui/pill-tab-bar';
 import { AgentLauncher } from '@/features/assistant/agent-launcher';
 import {
   HOME_TAB_META,
-  isStaffRole,
-  STAFF_PRIMARY_TABS,
   type StaffTabKey,
 } from '@/constants/roles';
 import { useUnreadCount } from '@/features/alerts/use-notifications';
-import { useSession } from '@/lib/auth/session';
 import { colors } from '@/constants/theme';
-import { useOpenCounts } from '@/hooks/use-open-counts';
+import { useStaffTabs } from '@/hooks/use-open-counts';
 
 const CONTENT_TABS: {
   key: StaffTabKey;
@@ -34,13 +31,10 @@ function TabIcon({ name, color }: { name: keyof typeof Feather.glyphMap; color: 
 }
 
 export default function StaffTabsLayout() {
-  const { user } = useSession();
   const unread = useUnreadCount().data;
 
-  const staffRole = user && isStaffRole(user.role) ? user.role : 'ADMIN';
-  const allowed = STAFF_PRIMARY_TABS[staffRole];
+  const { role: staffRole, tabs: allowed, counts: open } = useStaffTabs();
   const homeMeta = HOME_TAB_META[staffRole];
-  const open = useOpenCounts(allowed.includes('projects'), allowed.includes('leads'));
   const count = (key: StaffTabKey) =>
     key === 'alerts' ? unread : key === 'projects' ? open.projects : key === 'leads' ? open.leads : 0;
 

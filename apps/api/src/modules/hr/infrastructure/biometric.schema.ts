@@ -1,5 +1,4 @@
 import mongoose, { Schema, Types, type Model } from 'mongoose';
-import { WORK_LOCATION_TYPES } from '@vastu/contracts';
 import type {
   BiometricDevice,
   BiometricDeviceRepositoryPort,
@@ -25,7 +24,6 @@ const idOf = (v: Types.ObjectId | null) => (v ? v.toString() : null);
 interface LocationDoc {
   tenantId: string;
   name: string;
-  type: (typeof WORK_LOCATION_TYPES)[number];
   state: string | null;
   address: string | null;
   active: boolean;
@@ -34,7 +32,6 @@ const locationSchema = new Schema<LocationDoc>(
   {
     tenantId: { type: String, required: true, default: DEFAULT_TENANT },
     name: { type: String, required: true, trim: true },
-    type: { type: String, enum: WORK_LOCATION_TYPES, required: true },
     state: { type: String, default: null },
     address: { type: String, default: null },
     active: { type: Boolean, default: true },
@@ -47,7 +44,6 @@ const LocationModel = model('HrWorkLocation', locationSchema);
 const toLocation = (d: LocationDoc & { _id: Types.ObjectId }): WorkLocation => ({
   id: d._id.toString(),
   name: d.name,
-  type: d.type,
   state: d.state,
   address: d.address,
   active: d.active,
@@ -68,6 +64,9 @@ export class MongoWorkLocationRepository implements WorkLocationRepositoryPort {
   async update(id: string, patch: Partial<Omit<WorkLocation, 'id'>>) {
     const d = await LocationModel.findOneAndUpdate({ tenantId: this.tenantId, _id: id }, { $set: patch }, { new: true }).lean();
     return d ? toLocation(d) : null;
+  }
+  async remove(id: string) {
+    return (await LocationModel.deleteOne({ tenantId: this.tenantId, _id: id })).deletedCount > 0;
   }
 }
 

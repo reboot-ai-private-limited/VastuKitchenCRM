@@ -1,7 +1,4 @@
 import { can, permission } from '@/shared/access/permissions.js';
-import { asyncHandler } from '@/shared/http/asyncHandler.js';
-import { sendSuccess } from '@/shared/http/response.util.js';
-import { WeeklyOffRulesUseCases } from './application/usecases/weeklyOff.usecases.js';
 import type { Router } from 'express';
 import { env } from '@/config/env.js';
 import { logger } from '@/shared/logging/logger.js';
@@ -162,7 +159,6 @@ export function buildHrContainer(deps: HrDeps): HrContainer {
   const clock = createBusinessClock(env.BUSINESS_TIMEZONE);
 
   const board = new BoardUseCase(staff, attendance, settings, clock);
-  const weeklyOff = new WeeklyOffRulesUseCases(settings);
 
   // HR Settings (ADR-0013)
   const policies = new MongoHrPolicyRepository();
@@ -171,7 +167,6 @@ export function buildHrContainer(deps: HrDeps): HrContainer {
   // The company weekly-off setting stays the "always" value under dated changes.
   const baselines: HrPolicyBaselines = { weeklyOff: async () => ({ rule: await settings.weeklyOff() }) };
   const listPolicies = new ListHrPoliciesUseCase(policies, people, HR_POLICIES, clock, baselines);
-  const savePolicy = new SaveHrPolicyUseCase(policies, audit, HR_POLICIES, clock, listPolicies);
   const policyReader = new HrPolicyReader(policies, HR_POLICIES, baselines);
   const profiles = new MongoEmployeeProfileRepository();
   const salaryStructure = new SalaryStructureUseCases(
@@ -192,6 +187,7 @@ export function buildHrContainer(deps: HrDeps): HrContainer {
       return !!run && (run.status === 'FINALIZED' || run.status === 'PAID');
     },
   };
+  const savePolicy = new SaveHrPolicyUseCase(policies, audit, HR_POLICIES, clock, listPolicies, lock);
   const leaveLedger = new MongoLeaveLedgerRepository();
   const lifecycleEvents = new MongoLifecycleEventRepository();
   const loanRepo = new MongoLoanRepository();
@@ -214,7 +210,7 @@ export function buildHrContainer(deps: HrDeps): HrContainer {
   };
   const removedDays = new MongoRemovedDayRepository();
   const setDay = new SetDayUseCase(staff, attendance, settings, clock, lock, changed, removedDays);
-  const dayLedger = new DayLedgerUseCases(staff, attendance, settings, policyReader, clock, leave);
+  const dayLedger = new DayLedgerUseCases(staff, attendance, settings, policyReader, clock, leave, profiles);
   const payroll = new PayrollUseCases(
     payrollRepo,
     staff,
@@ -325,12 +321,6 @@ export function buildHrContainer(deps: HrDeps): HrContainer {
     },
     buildAttendanceRouter: () =>
       buildAttendanceRouter({
-        weeklyOffRules: asyncHandler(async (req, res) =>
-          sendSuccess(req, res, await weeklyOff.get(), 'OK'),
-        ),
-        saveWeeklyOffRules: asyncHandler(async (req, res) =>
-          sendSuccess(req, res, await weeklyOff.save(req.body.byRole), 'Weekly offs saved.'),
-        ),
         checkIn: c.makeCheckIn(new CheckInUseCase(staff, attendance, settings, clock)),
         checkOut: c.makeCheckOut(new CheckOutUseCase(staff, attendance, settings, clock)),
         myMonth: c.makeMyMonth(myMonth),

@@ -42,6 +42,7 @@ const doc = (method: 'get' | 'post' | 'put' | 'delete', path: string, summary: s
 
 doc('get', '/api/hr/locations', 'Work locations with their machine and people counts (any signed-in staff)', undefined, { 200: okResponse('Locations', z.array(workLocationSchema)) });
 doc('post', '/api/hr/locations', 'Add a work location (HR settings: edit)', { body: json(saveWorkLocationBodySchema) }, { 200: okResponse('The location', workLocationSchema), 409: errorResponse('Name already used') });
+doc('delete', '/api/hr/locations/{id}', 'Delete a work location with no people or machines (Super admin only)', { params: workLocationParamsSchema }, { 200: okResponse('Deleted', z.null()), 403: errorResponse('Not a Super admin'), 404: errorResponse('No such location'), 409: errorResponse('People or machines are still there') });
 doc('put', '/api/hr/locations/{id}', 'Change a work location (HR settings: edit)', { params: workLocationParamsSchema, body: json(saveWorkLocationBodySchema) }, { 200: okResponse('The location', workLocationSchema), 404: errorResponse('No such location'), 409: errorResponse('Name used, or people still work there') });
 doc('get', '/api/hr/biometric/status', 'Which biometric service is connected', undefined, { 200: okResponse('Status', biometricProviderSchema) });
 doc('get', '/api/hr/biometric/devices', 'Biometric machines and where they are (any signed-in staff)', undefined, { 200: okResponse('Machines', z.array(biometricDeviceSchema)) });
@@ -69,11 +70,17 @@ export function addHrBiometricRoutes(router: Router, locations: WorkLocationUseC
   const settingsEdit = requireSection('hrSettings', 'EDIT');
   const employeesView = requireSection('employees', 'VIEW');
   const employeesEdit = requireSection('employees', 'EDIT');
+  const superAdminOnly: RequestHandler = (req, _res, next) => {
+    if (!req.user) return next(AppError.unauthenticated());
+    if (req.user.role !== 'ADMIN' || !req.user.isLead) return next(AppError.forbidden('Only a Super admin can delete this.'));
+    next();
+  };
   const uid = (req: Request) => String(req.params['userId']);
 
   router.get('/locations', h(() => locations.list()));
   router.post('/locations', settingsEdit, validate({ body: saveWorkLocationBodySchema }), h((req) => locations.create(actorId(req), req.body), 'Location added.'));
   router.put('/locations/:id', settingsEdit, validate({ params: workLocationParamsSchema, body: saveWorkLocationBodySchema }), h((req) => locations.update(actorId(req), String(req.params['id']), req.body), 'Saved.'));
+  router.delete('/locations/:id', settingsEdit, superAdminOnly, validate({ params: workLocationParamsSchema }), h(async (req) => { await locations.remove(actorId(req), String(req.params['id'])); return null; }, 'Deleted.'));
 
   router.get('/biometric/status', h(() => bio.status()));
   router.get('/biometric/devices', h(() => bio.listDevices()));

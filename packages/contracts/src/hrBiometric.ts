@@ -2,25 +2,21 @@ import { z } from 'zod';
 import { stateCodeSchema } from './states.js';
 
 /** Where people work: the office, the factory, client sites. */
-export const WORK_LOCATION_TYPES = ['OFFICE', 'FACTORY', 'SITE'] as const;
 
 export const workLocationSchema = z.object({
   id: z.string(),
   name: z.string(),
-  type: z.enum(WORK_LOCATION_TYPES),
   /** The state it is in (professional tax follows it). */
   state: stateCodeSchema.nullable(),
   address: z.string().nullable(),
   active: z.boolean(),
-  /** Machines placed here, and people working here. */
-  deviceCount: z.number().int(),
+  /** People working here. */
   employeeCount: z.number().int(),
 });
 export type WorkLocationDto = z.infer<typeof workLocationSchema>;
 
 export const saveWorkLocationBodySchema = z.object({
   name: z.string().trim().min(2).max(80),
-  type: z.enum(WORK_LOCATION_TYPES),
   state: stateCodeSchema.nullable().default(null),
   address: z.string().trim().max(300).nullable().default(null),
   active: z.boolean().default(true),

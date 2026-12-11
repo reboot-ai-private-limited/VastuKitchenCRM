@@ -37,6 +37,14 @@ export function useSaveLocation(id: string | null) {
   });
 }
 
+export function useDeleteLocation() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api<null>(`/hr/locations/${id}`, { method: 'DELETE' }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: LOCATIONS }),
+  });
+}
+
 export const useBiometricStatus = () =>
   useQuery({
     queryKey: ['hr', 'biometric', 'status'],

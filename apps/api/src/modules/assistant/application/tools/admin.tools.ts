@@ -33,7 +33,7 @@ export function registerAdminTools(
 ): void {
   registry.register({
     name: 'admin_users_list',
-    description: 'Search and filter staff user accounts, onboarding drafts, and designations.',
+    description: 'Search and filter staff user accounts, and onboarding drafts.',
     section: 'employees',
     requiredLevel: 'VIEW',
     riskTier: 'READ',
@@ -43,7 +43,6 @@ export function registerAdminTools(
         search: { type: 'string' },
         role: { type: 'string', enum: [...STAFF_ROLES] },
         active: { type: 'boolean' },
-        includeDesignations: { type: 'boolean' },
         limit: { type: 'number' },
       },
       additionalProperties: false,
@@ -53,24 +52,20 @@ export function registerAdminTools(
         search: z.string().trim().min(1).optional(),
         role: staffRoleSchema.optional(),
         active: z.boolean().optional(),
-        includeDesignations: z.boolean().default(false),
         limit: z.number().int().min(1).max(100).default(30),
       })
       .strict(),
     execute: async (args, ctx) => {
-      const [users, designations] = await Promise.all([
-        deps.identity.listStaffUsers(ctx.actor, {
-          page: 1,
-          pageSize: args.limit,
-          ...(args.search ? { search: args.search } : {}),
-          ...(args.role ? { role: args.role } : {}),
-          ...(args.active !== undefined ? { active: args.active } : {}),
-        }),
-        args.includeDesignations ? deps.identity.listDesignations(false) : Promise.resolve(null),
-      ]);
+      const users = await deps.identity.listStaffUsers(ctx.actor, {
+        page: 1,
+        pageSize: args.limit,
+        ...(args.search ? { search: args.search } : {}),
+        ...(args.role ? { role: args.role } : {}),
+        ...(args.active !== undefined ? { active: args.active } : {}),
+      });
       return {
         summary: `Listed ${users.items.length} staff account(s) (of ${users.total})`,
-        data: { ...users, ...(designations ? { designations } : {}) },
+        data: users,
       };
     },
   });
@@ -107,39 +102,9 @@ export function registerAdminTools(
   });
 
   registry.register({
-    name: 'admin_designation_create',
-    description: 'Create a staff designation mapped to a CRM department role.',
-    section: 'employees',
-    requiredLevel: 'EDIT',
-    riskTier: 'WRITE_STANDARD',
-    parameters: {
-      type: 'object',
-      properties: {
-        name: { type: 'string' },
-        role: { type: 'string', enum: [...STAFF_ROLES] },
-      },
-      required: ['name', 'role'],
-      additionalProperties: false,
-    },
-    schema: z
-      .object({
-        name: z.string().trim().min(1).max(60),
-        role: staffRoleSchema,
-      })
-      .strict(),
-    execute: async (args, ctx) => {
-      const des = await deps.identity.createDesignation(ctx.actor, args.name, args.role);
-      return {
-        summary: `Created designation "${des.name}" (${des.role})`,
-        data: des,
-      };
-    },
-  });
-
-  registry.register({
     name: 'admin_user_update',
     description:
-      'Update a staff user account (role, active/inactive, isLead, designation, pay/attendance). Always requires user approval and enforces HR / Super-Admin rules.',
+      'Update a staff user account (role, active/inactive, isLead, pay/attendance). Always requires user approval and enforces HR / Super-Admin rules.',
     section: 'employees',
     requiredLevel: 'EDIT',
     riskTier: 'WRITE_APPROVAL',
@@ -156,7 +121,6 @@ export function registerAdminTools(
         name: { type: 'string' },
         role: { type: 'string', enum: [...STAFF_ROLES] },
         isLead: { type: 'boolean' },
-        designation: { type: 'string' },
         attendanceType: { type: 'string', enum: [...ATTENDANCE_TYPES] },
         fixedSalary: { type: 'number' },
         employmentType: { type: 'string', enum: [...EMPLOYMENT_TYPES] },
@@ -174,7 +138,6 @@ export function registerAdminTools(
         name: z.string().trim().min(1).optional(),
         role: staffRoleSchema.optional(),
         isLead: z.boolean().optional(),
-        designation: z.string().trim().min(1).optional(),
         attendanceType: attendanceTypeSchema.optional(),
         fixedSalary: z.number().min(0).optional(),
         employmentType: employmentTypeSchema.optional(),

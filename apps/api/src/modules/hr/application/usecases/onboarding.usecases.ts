@@ -32,11 +32,11 @@ export class OnboardingUseCases {
 
   private async progress(d: DraftRecord): Promise<OnboardingDraftDto> {
     const [profile, revs, documents, docsMissing] = await Promise.all([this.profiles.find(d.id), this.revisions.forUser(d.id), this.documentCount(d.id), this.documentsMissing(d.id)]);
-    const jobDone = d.designation !== null && !!profile?.joiningDate;
+    const jobDone = !!d.role && !!profile?.joiningDate;
     const payDone =
       d.employmentType === 'SALARIED' ? revs.length > 0 : d.payBasis === 'MONTHLY' ? d.fixedSalary > 0 : d.dailyRate > 0;
     const missing: string[] = [];
-    if (d.designation === null) missing.push('Choose a designation and role (step 3).');
+    if (!d.role) missing.push('Choose a role (step 3).');
     if (!profile?.joiningDate) missing.push('Add the joining date (step 3).');
     if (!payDone)
       missing.push(

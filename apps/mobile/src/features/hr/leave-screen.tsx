@@ -220,7 +220,6 @@ function UpcomingHolidays() {
             <Text variant="label" style={{ flex: 1 }}>
               {h.name}
             </Text>
-            {h.optional ? <Badge label="Optional" t="neutral" /> : null}
             <Text variant="caption" muted style={styles.tabular}>
               {formatWeekdayDate(h.date)}
             </Text>

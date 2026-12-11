@@ -16,7 +16,6 @@ import { toast } from 'sonner';
 import { EmptyState } from '@/components/common/empty-state';
 import { ErrorState } from '@/components/common/error-state';
 import { PageBody, PageHeader } from '@/components/common/page-header';
-import { WeeklyOffButton } from './weekly-off-dialog';
 import { StatCard } from '@/components/common/stat-card';
 import { StatusBadge } from '@/components/common/status-badge';
 import { ListRow, Panel } from './ui/primitives';
@@ -74,7 +73,6 @@ export function AttendanceBoard({ date }: { date: string }) {
         }
         actions={
           <>
-            <WeeklyOffButton />
             {DEMO && (
               <Button
                 variant="outline"

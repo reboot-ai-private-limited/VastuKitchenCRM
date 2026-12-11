@@ -102,7 +102,7 @@ export function TeamList({
                       {m.name}
                     </Text>
                     <Text variant="caption" color={colors.inkMuted} numberOfLines={1}>
-                      {m.designation ?? ROLE_LABEL[m.role]}
+                      {ROLE_LABEL[m.role]}
                     </Text>
                   </View>
                   {m.waiting ? <Badge label="Joins after payment" t="warning" /> : null}
@@ -143,7 +143,7 @@ export function TeamEditor({
     if (!term) return list;
     return list.filter(
       (u) =>
-        u.name.toLowerCase().includes(term) || (u.designation ?? '').toLowerCase().includes(term),
+        u.name.toLowerCase().includes(term),
     );
   }, [q.data, search]);
 
@@ -222,7 +222,7 @@ export function TeamEditor({
                       {u.name}
                     </Text>
                     <Text variant="caption" color={colors.inkMuted} numberOfLines={1}>
-                      {u.designation ?? ROLE_LABEL[dept]}
+                      {ROLE_LABEL[dept]}
                     </Text>
                   </View>
                 </PressableScale>

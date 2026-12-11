@@ -21,7 +21,6 @@ import {
   simulateBodySchema,
   simulateResultSchema,
   updateSalaryBodySchema,
-  saveWeeklyOffRulesBodySchema,
 } from '@vastu/contracts';
 import { isProduction } from '@/config/env.js';
 import { authenticate } from '@/shared/http/authenticate.middleware.js';
@@ -224,8 +223,6 @@ doc(S, 'get', '/api/salary/{month}/export.csv', 'Download the month as CSV (Admi
 });
 
 export interface AttendanceControllers {
-  weeklyOffRules: RequestHandler;
-  saveWeeklyOffRules: RequestHandler;
   checkIn: RequestHandler;
   checkOut: RequestHandler;
   myMonth: RequestHandler;
@@ -248,13 +245,6 @@ export function buildAttendanceRouter(c: AttendanceControllers): Router {
   router.post('/check-out', validate({ body: checkInBodySchema }), c.checkOut);
   router.get('/me', validate({ query: monthQuerySchema }), c.myMonth);
   router.get('/board', attView, validate({ query: dateQuerySchema }), c.board);
-  router.get('/weekly-off-rules', attView, c.weeklyOffRules);
-  router.put(
-    '/weekly-off-rules',
-    hr,
-    validate({ body: saveWeeklyOffRulesBodySchema }),
-    c.saveWeeklyOffRules,
-  );
   router.get('/range', attView, validate({ query: rangeQuerySchema }), c.range);
   if (!isProduction) {
     router.post('/simulate', hr, validate({ body: simulateBodySchema }), c.simulate);

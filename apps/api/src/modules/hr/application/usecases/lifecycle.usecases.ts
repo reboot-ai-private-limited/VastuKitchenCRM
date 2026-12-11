@@ -56,12 +56,8 @@ export class LifecycleUseCases {
   }
 
   private async noticeDays(person: StaffRecord, profile: EmployeeProfile, on: string): Promise<number> {
-    const p = (await this.policies.on('probation', on, { employeeId: person.id, role: person.role, designation: person.designation, employmentType: person.employmentType })) as {
-      noticeDaysOnProbation: number;
-      noticeDaysConfirmed: number;
-    };
-    const onProbation = !!profile.probationEndsOn && !profile.confirmedOn && on <= profile.probationEndsOn;
-    return onProbation ? p.noticeDaysOnProbation : p.noticeDaysConfirmed;
+    const p = (await this.policies.on('probation', on, { employeeId: person.id, role: person.role, employmentType: person.employmentType })) as { noticeDays: number };
+    return p.noticeDays;
   }
 
   private async record(actorId: string, profile: EmployeeProfile, e: Omit<LifecycleEvent, 'userId' | 'byId' | 'at'>, before: Partial<EmployeeProfile>) {

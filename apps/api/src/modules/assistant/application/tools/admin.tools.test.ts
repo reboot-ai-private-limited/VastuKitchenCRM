@@ -77,7 +77,6 @@ describe('Administration tools (Users, Permissions Matrix & Settings)', () => {
           role: body.role ?? 'SALES',
         };
       },
-      listDesignations: async () => [],
     } as Partial<IdentityPublicContract> as IdentityPublicContract;
 
     const fakeAccess: AccessPublicContract = {

@@ -10,7 +10,6 @@ import type {
   UserDto,
 } from '@vastu/contracts';
 import { StatePicker } from '@/components/common/state-picker';
-import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -22,7 +21,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { ApiError } from '@/lib/api/client';
-import { useDesignationList, useStaffOptions, useUpdateDesignation, useUpdateEmployee } from '@/lib/api/hr';
+import { useStaffOptions, useUpdateEmployee } from '@/lib/api/hr';
 import { useDepartments } from '@/lib/api/hr-departments';
 import {
   useEmployeeProfile,
@@ -52,17 +51,12 @@ function JobForm({
   back,
 }: StepProps & { user: UserDto; initial: Record<string, unknown> | null }) {
   const { user: me } = useAuth();
-  const designations = useDesignationList(false);
   const update = useUpdateEmployee(user.id);
   const saveProfile = useSaveEmployeeProfile(user.id);
   const roles = assignableRoles(me?.role);
-  const [designation, setDesignation] = useState(user.designation ?? '');
-  const [changingAccess, setChangingAccess] = useState(false);
-  const [remember, setRemember] = useState(true);
-  const updateDesignation = useUpdateDesignation();
-  // The placeholder role of a fresh draft is not a choice: make HR pick one.
+  // The placeholder role of a fresh draft is not a choice: make HR pick one until the step has been saved.
   const [role, setRole] = useState<StaffRole | ''>(
-    user.designation ? (user.role as StaffRole) : '',
+    initial?.['joiningDate'] ? (user.role as StaffRole) : '',
   );
   const [isLead, setIsLead] = useState(user.isLead);
   const [employment, setEmployment] = useState<EmploymentType>(user.employmentType);
@@ -92,36 +86,15 @@ function JobForm({
   const [departmentId, setDepartmentId] = useState((initial?.['departmentId'] as string | null) ?? '');
   const [managerId, setManagerId] = useState((initial?.['reportingManagerId'] as string | null) ?? '');
   const busy = update.isPending || saveProfile.isPending;
-  const entry = (designations.data ?? []).find((d) => d.name === designation) ?? null;
-  const fromDesignation = !!role && entry?.role === role;
-
-  function chooseDesignation(name: string) {
-    setDesignation(name);
-    const d = (designations.data ?? []).find((x) => x.name === name);
-    // Its access fills in; with none set, HR picks one here (and can keep it for the designation).
-    if (d?.role && roles.includes(d.role)) {
-      setRole(d.role);
-      setChangingAccess(false);
-    } else {
-      setRole('');
-      setChangingAccess(true);
-    }
-  }
-
   async function persist(): Promise<boolean> {
     setBanner(null);
     const problems: Record<string, string> = {};
-    if (!designation) problems['designation'] = 'Choose a designation.';
-    if (!role) problems['role'] = 'Choose their app access.';
+    if (!role) problems['role'] = 'Choose a role.';
     if (!joining) problems['joiningDate'] = 'Add the joining date.';
     setErrors(problems);
     if (Object.keys(problems).length) return false;
     try {
-      // A designation with no access yet learns it from this first choice.
-      if (entry && !entry.role && remember && role)
-        await updateDesignation.mutateAsync({ id: entry.id, role });
       await update.mutateAsync({
-        designation,
         role: role as StaffRole,
         isLead,
         employmentType: employment,
@@ -188,56 +161,20 @@ function JobForm({
             </SelectContent>
           </Select>
         </Field>
-        <Field id="job-designation" label="Designation *" error={errors['designation']} hint="Its rules are the preset below.">
-          <Select value={designation} onValueChange={chooseDesignation}>
-            <SelectTrigger id="job-designation" className="w-full">
+        <Field id="job-role" label="Role *" error={errors['role']} hint="Their job title and what they can open in the app. Its rules are the preset below.">
+          <Select value={role} onValueChange={(v) => setRole(v as StaffRole)}>
+            <SelectTrigger id="job-role" className="w-full" aria-invalid={!!errors['role']}>
               <SelectValue placeholder="Choose" />
             </SelectTrigger>
             <SelectContent>
-              {(designations.data ?? []).map((d) => (
-                <SelectItem key={d.id} value={d.name}>
-                  {d.name}
+              {roles.map((r) => (
+                <SelectItem key={r} value={r}>
+                  {ROLE_LABEL[r]}
                 </SelectItem>
               ))}
             </SelectContent>
           </Select>
         </Field>
-        <div className="space-y-1">
-          <p className="text-xs font-medium">Works as (app access)</p>
-          {role && !changingAccess ? (
-            <p className="flex h-9 items-center gap-2 text-sm">
-              <span className="font-medium">{ROLE_LABEL[role]}</span>
-              <span className="text-muted-foreground text-xs">{fromDesignation ? 'from the designation' : 'set for this person'}</span>
-              <Button type="button" variant="link" size="sm" className="h-auto p-0" onClick={() => setChangingAccess(true)}>
-                Special access
-              </Button>
-            </p>
-          ) : (
-            <>
-              <Select value={role} onValueChange={(v) => setRole(v as StaffRole)}>
-                <SelectTrigger id="job-role" className="w-full" aria-label="App access" aria-invalid={!!errors['role']}>
-                  <SelectValue placeholder={designation ? 'Choose access' : 'Choose a designation first'} />
-                </SelectTrigger>
-                <SelectContent>
-                  {roles.map((r) => (
-                    <SelectItem key={r} value={r}>
-                      {ROLE_LABEL[r]}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              {errors['role'] && <p className="text-danger text-xs">{errors['role']}</p>}
-              {entry && !entry.role && role && (
-                <div className="flex items-center gap-2">
-                  <Checkbox id="job-remember" checked={remember} onCheckedChange={(c) => setRemember(c === true)} />
-                  <Label htmlFor="job-remember" className="text-xs font-normal">
-                    Use this for everyone given “{entry.name}”
-                  </Label>
-                </div>
-              )}
-            </>
-          )}
-        </div>
         <Field id="job-manager" label="Reporting manager">
           <Select value={managerId || 'none'} onValueChange={(v) => setManagerId(v === 'none' ? '' : v)}>
             <SelectTrigger id="job-manager" className="w-full">
@@ -250,7 +187,7 @@ function JobForm({
                 .map((u) => (
                   <SelectItem key={u.id} value={u.id}>
                     {u.name}
-                    {u.designation ? ` · ${u.designation}` : ''}
+                    {` · ${ROLE_LABEL[u.role]}`}
                   </SelectItem>
                 ))}
             </SelectContent>
@@ -335,7 +272,7 @@ function JobForm({
       </FormSection>
 
       <FormSection title="Policy preset" cols={1}>
-        <PolicyPreset userId={user.id} designation={designation} />
+        <PolicyPreset userId={user.id} role={role ? ROLE_LABEL[role] : ''} />
       </FormSection>
 
       <StepFooter

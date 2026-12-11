@@ -113,6 +113,7 @@ const toProfile = (d: EmployeeProfileDoc): EmployeeProfile => ({
   reportingManagerId: d.reportingManagerId ?? null,
   departmentId: d.departmentId ?? null,
   pfMember: d.pfMember ?? null,
+  overtime: d.overtime?.type === 'CUSTOM' || d.overtime?.type === 'NONE' ? { type: d.overtime.type, ...(typeof d.overtime.ratePerHour === 'number' ? { ratePerHour: d.overtime.ratePerHour } : {}) } : { type: 'COMPANY' },
   status: d.status,
   resignedOn: d.resignedOn ?? null,
   lastWorkingDay: d.lastWorkingDay ?? null,

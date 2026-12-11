@@ -51,7 +51,6 @@ async function main() {
   if (env.NODE_ENV === 'production') throw new Error('Demo data is never seeded in production.');
   await mongoose.connect(env.MONGO_URI);
   const { bootstrap } = buildIdentityContainer();
-  await bootstrap.seedDesignations.execute();
 
   if ((await mongoose.model('User').exists({ phone: '9000000011' })) !== null) {
     console.warn('The demo data is already there (found Ravi, 9000000011). Nothing to do.');
@@ -89,14 +88,13 @@ async function main() {
   ];
   const id: Record<string, string> = {};
   const tok: Record<string, string> = { admin };
-  for (const [name, phone, role, designation, attendanceType, fixedSalary, canLogin] of staffDefs) {
+  for (const [name, phone, role, , attendanceType, fixedSalary, canLogin] of staffDefs) {
     const first = name.split(' ')[0]!;
     id[first] = (
       await call('POST', '/identity/users', admin, {
         name,
         phone,
         role,
-        designation,
         attendanceType,
         fixedSalary,
         ...(canLogin ? { password: STAFF_PASSWORD } : {}),

@@ -57,19 +57,24 @@ const overtimeMinutes = z.object({
 });
 export type OvertimeMinutesDto = z.infer<typeof overtimeMinutes>;
 
-/** Overtime on a payslip: what the punches show, what HR set, what is paid. */
+/**
+ * Overtime on a payslip: what the punches show and what is paid. Payslips finalized before overtime
+ * became one simple rule keep their old figures (three multipliers, HR's own `hr` block), so those
+ * fields stay; new payslips carry a fixed rate an hour (no multipliers) and `hr` is null.
+ */
 export const payslipOvertimeSchema = z.object({
-  /** The person's overtime rule pays overtime. */
+  /** The company's overtime rule pays overtime. */
   allowed: z.boolean(),
-  /** In words: "Overtime is paid at 1.5× on working days…" or "Overtime is not paid for Designer". */
+  /** In words: "Overtime is paid at ₹100 an hour after 8h a day." or "Overtime is not paid." */
   ruleSummary: z.string(),
   standardMinutes: z.number(),
-  /** Paise an hour, before the multiplier. */
-  hourlyRate: z.number().int(),
-  multipliers: z.object({ WORKING_DAY: z.number(), WEEKLY_OFF: z.number(), HOLIDAY: z.number() }),
-  /** Worked out from the punches, whether or not it is paid. */
+  /** Paise paid for each overtime hour (old payslips: the hourly pay before the multipliers). */
+  ratePerHour: z.number().int(),
+  /** Old payslips only: what the rate was multiplied by, by kind of day. Missing on new ones. */
+  multipliers: z.object({ WORKING_DAY: z.number(), WEEKLY_OFF: z.number(), HOLIDAY: z.number() }).nullable(),
+  /** Worked out from the punches (and the day table), whether or not it is paid. */
   system: overtimeMinutes,
-  /** HR's own figures, with who and why; null = none. */
+  /** Only on old payslips: HR's own figures, with who and why. */
   hr: z
     .object({
       minutes: overtimeMinutes,
@@ -82,13 +87,44 @@ export const payslipOvertimeSchema = z.object({
   effective: overtimeMinutes,
   /** Paise. */
   amount: z.number().int(),
-  caps: z.object({
-    dayMinutes: z.number().nullable(),
-    weekMinutes: z.number().nullable(),
-    monthMinutes: z.number().nullable(),
-  }),
 });
 export type PayslipOvertimeDto = z.infer<typeof payslipOvertimeSchema>;
+
+export const PAYROLL_DAY_STATUSES = ['PRESENT', 'HALF_DAY', 'ABSENT', 'WEEKLY_OFF', 'HOLIDAY', 'LEAVE'] as const;
+const clock = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'A time as HH:MM');
+
+/** One day of the month as payroll counted it, and whether HR changed it by hand. */
+export const payslipDayRowSchema = z.object({
+  date: ymd,
+  status: z.enum([...PAYROLL_DAY_STATUSES, 'FUTURE']),
+  inTime: z.string().nullable(),
+  outTime: z.string().nullable(),
+  workedMinutes: z.number().int().nullable(),
+  /** Overtime minutes for the day. */
+  overtimeMinutes: z.number().int(),
+  /** HR typed the overtime of this day (so it is paid even when the company rule is off). */
+  overtimeSet: z.boolean(),
+  /** Share of the day paid: 1, 0.5 or 0. */
+  paid: z.number(),
+  /** Share of the day lost to loss of pay. */
+  lop: z.number(),
+  /** A weekly off, a holiday or a day worked on one. */
+  working: z.boolean(),
+  /** Why the status (holiday name, leave type, ...). */
+  reason: z.string(),
+  edited: z.boolean(),
+  note: z.string().nullable(),
+  /** What the attendance records said before the edit (only on edited days). */
+  original: z
+    .object({
+      status: z.enum([...PAYROLL_DAY_STATUSES, 'FUTURE']),
+      inTime: z.string().nullable(),
+      outTime: z.string().nullable(),
+      overtimeMinutes: z.number().int(),
+    })
+    .nullable(),
+});
+export type PayslipDayRowDto = z.infer<typeof payslipDayRowSchema>;
 
 export const payslipSchema = z.object({
   id: z.string(),
@@ -133,6 +169,8 @@ export const payslipSchema = z.object({
   }),
   workState: z.string().nullable(),
   overtime: payslipOvertimeSchema.nullable(),
+  /** The month day by day, as counted (with HR's edits applied). Empty when attendance is not tracked or for old payslips. */
+  dayRows: z.array(payslipDayRowSchema),
   /** For the printed payslip's letterhead. */
   company: z.object({ name: z.string(), address: z.string() }).nullable(),
 });
@@ -189,15 +227,30 @@ export const addAdjustmentBodySchema = z.object({
 });
 export type AddAdjustmentBodyDto = z.input<typeof addAdjustmentBodySchema>;
 
-/** HR sets a person's overtime for the draft month (anyone, even when their rule does not pay it). */
-export const setOvertimeBodySchema = z.object({
-  minutes: overtimeMinutes,
-  /** Required when the person's rule does not pay overtime. */
-  note: z.string().trim().max(200).nullable().default(null),
-  /** Back to what the punches and the rule give. */
-  clear: z.boolean().default(false),
+/** HR's hand edit of one day of the draft month. Leave a field out to keep what the attendance records say. */
+export const dayOverrideSchema = z.object({
+  date: ymd,
+  status: z.enum(PAYROLL_DAY_STATUSES).optional(),
+  /** `null` = no check-in. */
+  inTime: clock.nullable().optional(),
+  /** `null` = no check-out. */
+  outTime: clock.nullable().optional(),
+  /** Overtime for the day, in minutes; paid even when the company rule is off. */
+  overtimeMinutes: z
+    .number()
+    .int()
+    .min(0)
+    .max(24 * 60)
+    .optional(),
+  note: z.string().trim().max(200).nullable().optional(),
 });
-export type SetOvertimeBodyDto = z.input<typeof setOvertimeBodySchema>;
+export type DayOverrideDto = z.infer<typeof dayOverrideSchema>;
+
+/** Replaces all of a person's day edits for the draft month; an empty list goes back to the attendance records. */
+export const setPayslipDaysBodySchema = z.object({
+  overrides: z.array(dayOverrideSchema).max(31),
+});
+export type SetPayslipDaysBodyDto = z.input<typeof setPayslipDaysBodySchema>;
 
 export const reopenPayrollBodySchema = z.object({ reason: z.string().trim().min(5).max(300) });
 export const markPaidBodySchema = z.object({

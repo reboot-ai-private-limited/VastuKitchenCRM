@@ -10,8 +10,6 @@ export interface User {
   role: RoleName;
   /** Team leader / department head. On an ADMIN it means Super admin. */
   isLead: boolean;
-  /** Text copied from the designations master list (not a reference). Null for customers. */
-  designation: string | null;
   /** Null for customers. */
   attendanceType: AttendanceType | null;
   /** Rupees per month (salaried; or contractual on a fixed monthly amount). */

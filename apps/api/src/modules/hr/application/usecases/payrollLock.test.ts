@@ -18,16 +18,16 @@ describe('a finalized payroll month is locked', () => {
 
   it('its holidays cannot be added, moved or removed', async () => {
     const w = world('2026-11-11T06:00:00Z');
-    const rows: Array<{ id: string; date: string; name: string; states: string[]; optional: boolean }> = [{ id: 'h1', date: '2026-10-20', name: 'Diwali', states: [], optional: false }];
+    const rows: Array<{ id: string; date: string; name: string; states: string[]}> = [{ id: 'h1', date: '2026-10-20', name: 'Diwali', states: [] }];
     const uc = new HolidayUseCases(
       { all: async () => rows, create: async (h) => ({ ...h, id: 'h2' }), update: async (id, h) => ({ ...h, id }), remove: async (id) => rows.find((r) => r.id === id) ?? null },
       { record: async () => {}, list: async () => [] },
       w.clock,
       lock,
     );
-    await expect(uc.save('a', null, { date: '2026-10-21', name: 'X', states: [], optional: false })).rejects.toThrow('finalized');
-    await expect(uc.save('a', 'h1', { date: '2026-11-20', name: 'Diwali', states: [], optional: false })).rejects.toThrow('finalized');
+    await expect(uc.save('a', null, { date: '2026-10-21', name: 'X', states: [] })).rejects.toThrow('finalized');
+    await expect(uc.save('a', 'h1', { date: '2026-11-20', name: 'Diwali', states: [] })).rejects.toThrow('finalized');
     await expect(uc.remove('a', 'h1')).rejects.toThrow('finalized');
-    await expect(uc.save('a', null, { date: '2026-11-21', name: 'X', states: [], optional: false })).resolves.toMatchObject({ id: 'h2' });
+    await expect(uc.save('a', null, { date: '2026-11-21', name: 'X', states: [] })).resolves.toMatchObject({ id: 'h2' });
   });
 });

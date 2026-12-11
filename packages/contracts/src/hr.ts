@@ -222,21 +222,3 @@ export const targetsSheetSchema = z.object({
 });
 export type TargetsSheetDto = z.infer<typeof targetsSheetSchema>;
 
-/* ── weekly off per role ─────────────────────────────────────────────────── */
-
-/**
- * Who has which day off: a person's own rule, else their role's, else the company's (Settings →
- * Weekly off). Role rules are optional.
- */
-export const weeklyOffRulesSchema = z.object({
-  /** The company default (edited in Settings). */
-  company: z.string(),
-  /** Role overrides; null = the company default. */
-  byRole: z.record(z.string(), z.string().nullable()),
-});
-export type WeeklyOffRulesDto = z.infer<typeof weeklyOffRulesSchema>;
-
-export const saveWeeklyOffRulesBodySchema = z.object({
-  byRole: z.record(z.string(), z.string().trim().min(3).max(60).nullable()),
-});
-export type SaveWeeklyOffRulesBodyDto = z.infer<typeof saveWeeklyOffRulesBodySchema>;

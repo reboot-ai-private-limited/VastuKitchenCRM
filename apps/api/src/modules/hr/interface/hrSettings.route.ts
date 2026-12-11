@@ -90,7 +90,7 @@ doc(
   'Which rule applies to one person on a date, and why',
   { params: hrPolicyParamsSchema, query: hrPolicyExplainQuerySchema },
   { 200: okResponse('The value, the version that decided it and every scope looked at', hrPolicyExplainSchema), 404: errorResponse('No such staff member') },
-  'Most specific first: the person, their designation, role, employment type, then the company; the first with a version in force wins.',
+  'Most specific first: the person, their role, employment type, then the company; the first with a version in force wins.',
 );
 doc(
   'post',

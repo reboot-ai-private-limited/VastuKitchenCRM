@@ -16,7 +16,9 @@ import {
   regularizationSchema,
   regularizationsQuerySchema,
   requestRegularizationBodySchema,
+  holidaysBulkResultSchema,
   saveHolidayBodySchema,
+  saveHolidaysBulkBodySchema,
 } from '@vastu/contracts';
 import { AppError } from '@/shared/errors/AppError.js';
 import { can, permission, requireSection } from '@/shared/access/permissions.js';
@@ -56,6 +58,9 @@ doc('post', '/api/hr/holidays', 'Add a holiday (HR settings: edit)', { body: jso
   200: okResponse('The holiday', holidaySchema),
   409: errorResponse('Already there'),
 });
+doc('post', '/api/hr/holidays/bulk', 'Add several holidays at once (HR settings: edit)', { body: json(saveHolidaysBulkBodySchema) }, {
+  200: okResponse('What happened to each row: created, duplicate, locked month or failed', holidaysBulkResultSchema),
+}, 'Up to 100 rows. A row that is already there or sits in a finalized payroll month is reported and skipped; the others are still saved.');
 doc('put', '/api/hr/holidays/{id}', 'Change a holiday (HR settings: edit)', { params: holidayParamsSchema, body: json(saveHolidayBodySchema) }, {
   200: okResponse('The holiday', holidaySchema),
 });
@@ -134,6 +139,7 @@ export function addHrAttendanceRoutes(router: Router, uc: HrAttendanceUseCases):
   const month = (req: Request) => (req.query as unknown as { month: string }).month;
 
   router.get('/holidays', validate({ query: holidaysQuerySchema }), h((req) => uc.holidays.list((req.query as unknown as { year: number }).year)));
+  router.post('/holidays/bulk', settingsEdit, validate({ body: saveHolidaysBulkBodySchema }), h((req) => uc.holidays.saveMany(actor(req).id, req.body), 'Holidays saved.'));
   router.post('/holidays', settingsEdit, validate({ body: saveHolidayBodySchema }), h((req) => uc.holidays.save(actor(req).id, null, req.body), 'Holiday saved.'));
   router.put(
     '/holidays/:id',

@@ -1,6 +1,6 @@
 import type { LeaveEntitlementPolicyDto, LeaveTypeDto } from '@vastu/contracts';
 
-/** Pure helpers behind the "leave by designation" table (tested in hr-entitlement.test.ts). */
+/** Pure helpers behind the "leave by role" table (tested in hr-entitlement.test.ts). */
 
 export type EntOverride = LeaveEntitlementPolicyDto['overrides'][number];
 type TypeBase = Pick<LeaveTypeDto, 'code' | 'accrualDays'>;
@@ -28,7 +28,7 @@ export function cellOf(type: TypeBase, overrides: EntOverride[] | null): Cell {
 }
 
 /**
- * The overrides of a designation's rule after editing one leave type. A rule replaces the
+ * The overrides of a role's rule after editing one leave type. A rule replaces the
  * company's, so the first edit starts from a copy of the company's. `entry` null = back to what
  * the company has for that type.
  */

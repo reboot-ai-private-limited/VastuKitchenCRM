@@ -4,7 +4,7 @@ import { OnboardingUseCases } from './onboarding.usecases.js';
 
 const NOW = new Date('2026-12-03T05:00:00Z');
 const base = (over: Partial<DraftRecord> = {}): DraftRecord => ({
-  id: 'd1', name: 'Ravi', phone: '9876500077', designation: null, employmentType: 'SALARIED', payBasis: null,
+  id: 'd1', name: 'Ravi', phone: '9876500077', role: 'OFFICE', designation: null, employmentType: 'SALARIED', payBasis: null,
   dailyRate: 0, fixedSalary: 0, canLogin: false, createdAt: NOW, ...over,
 });
 
@@ -77,7 +77,7 @@ describe('onboarding progress', () => {
     const { uc } = setup(base());
     const [d] = await uc.list();
     expect(d).toMatchObject({ jobDone: false, payDone: false, documents: 2, canLogin: false });
-    expect(d!.missing).toEqual(['Choose a designation and role (step 3).', 'Add the joining date (step 3).', 'Set the salary (step 5).']);
+    expect(d!.missing).toEqual(['Add the joining date (step 3).', 'Set the salary (step 5).']);
   });
 
   it('a salary revision, or a daily rate for contractual staff, counts as pay', async () => {

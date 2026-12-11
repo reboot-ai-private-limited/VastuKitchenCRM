@@ -23,6 +23,25 @@ export const ROLE_NAMES = [
 export const roleSchema = z.enum(ROLE_NAMES);
 export type RoleName = z.infer<typeof roleSchema>;
 
+/** The one job title: a person's role, in words. Shown wherever a "designation" used to be. */
+export const ROLE_LABELS: Record<RoleName, string> = {
+  ADMIN: 'Admin',
+  HR: 'HR',
+  SALES: 'Sales',
+  DESIGNER: 'Designer',
+  TECHNICIAN: 'Field executive',
+  OFFICE: 'Back office / Purchase',
+  ESTIMATION: 'Estimation',
+  MEASUREMENT: 'Measurement',
+  PRODUCTION: 'Production',
+  FACTORY: 'Factory GM',
+  DISPATCH: 'Dispatch',
+  ACCOUNTS: 'Accounts',
+  INSTALLATION: 'Installation',
+  CUSTOMER: 'Customer',
+};
+export const roleLabel = (role: string): string => ROLE_LABELS[role as RoleName] ?? role;
+
 /** The stateless access-token payload — everything a request-time authorization check needs. */
 export const accessTokenPayloadSchema = z.object({
   /** `User.id`. */

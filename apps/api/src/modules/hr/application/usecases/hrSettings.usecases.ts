@@ -1,6 +1,8 @@
 import {
   HR_POLICY_PAYLOAD_SCHEMAS,
   HR_POLICY_TYPES,
+  MONTH_START_POLICY_TYPES,
+  SIMPLE_POLICY_BASE_DATE,
   type EmployeeProfileDto,
   type HrAuditEntryDto,
   type HrPolicyExplainDto,
@@ -19,6 +21,7 @@ import type {
   EmployeeProfile,
   EmployeeProfileRepositoryPort,
   HrAuditPort,
+  PayrollLockPort,
   HrPolicyRepositoryPort,
   PeopleNamesPort,
   StaffDirectoryPort,
@@ -117,7 +120,27 @@ export class SaveHrPolicyUseCase {
     private readonly registry: HrPolicyRegistry,
     private readonly clock: BusinessClock,
     private readonly list: ListHrPoliciesUseCase,
+    private readonly lock: PayrollLockPort | null = null,
   ) {}
+
+  /**
+   * Shifts and weekly days off start on the first day of a month after this one, so months already
+   * lived (and paid) keep the rule they had. The base date is allowed only for the very first save.
+   */
+  private async checkStart(type: HrPolicyType, effectiveFrom: string): Promise<void> {
+    if (!(MONTH_START_POLICY_TYPES as readonly string[]).includes(type)) return;
+    const nowMonth = this.clock.dateOf(this.clock.now()).slice(0, 7);
+    if (effectiveFrom === SIMPLE_POLICY_BASE_DATE) {
+      if ((await this.repo.list(type)).length === 0) return;
+      throw AppError.badRequest('Pick a month after this one for the change to start from.');
+    }
+    if (!/^\d{4}-\d{2}-01$/.test(effectiveFrom))
+      throw AppError.badRequest('A change starts on the first day of a month.');
+    if (effectiveFrom.slice(0, 7) <= nowMonth)
+      throw AppError.badRequest('A change can start from next month at the earliest; this and earlier months keep the old rule.');
+    if (await this.lock?.isLocked(effectiveFrom.slice(0, 7)))
+      throw AppError.badRequest('Payroll for that month is already finalized; pick a later month.');
+  }
 
   async execute(
     actorId: string,
@@ -128,6 +151,7 @@ export class SaveHrPolicyUseCase {
     const payload = parsePolicyPayload(this.registry, type, body.payload);
     if (!definition(this.registry, type).scopes.includes(body.scope.level))
       throw AppError.badRequest(`${definition(this.registry, type).label} applies to the whole company; it cannot be set for a ${body.scope.level.toLowerCase().replace('_', ' ')}.`);
+    if (action === 'SET') await this.checkStart(type, body.effectiveFrom);
     const existing = (await this.repo.list(type)).find(
       (v) => scopeKey(v.scope) === scopeKey(body.scope) && v.effectiveFrom === body.effectiveFrom,
     );
@@ -209,10 +233,9 @@ export class DeleteHrPolicyVersionUseCase {
   }
 }
 
-const subjectOf = (m: { id: string; role: string; designation: string | null; employmentType: string }): PolicySubject => ({
+const subjectOf = (m: { id: string; role: string; employmentType: string }): PolicySubject => ({
   employeeId: m.id,
   role: m.role,
-  designation: m.designation,
   employmentType: m.employmentType,
 });
 
@@ -244,7 +267,6 @@ export class PolicyInsightUseCases {
       type,
       userId,
       name: person.name,
-      designation: person.designation,
       date: on,
       value: e.payload,
       isDefault: !won,
@@ -270,7 +292,7 @@ export class PolicyInsightUseCases {
       const who = subjectOf(s);
       const b = resolvePolicy(versions, fallback, body.effectiveFrom, who).payload;
       const a = resolvePolicy(after, fallback, body.effectiveFrom, who).payload;
-      if (!samePayload(a, b)) changed.push({ userId: s.id, name: s.name, designation: s.designation, before: b, after: a });
+      if (!samePayload(a, b)) changed.push({ userId: s.id, name: s.name, before: b, after: a });
     }
     return { effectiveFrom: body.effectiveFrom, considered: active.length, changed };
   }
@@ -292,7 +314,7 @@ export class HrPolicyReader {
   async on<T extends HrPolicyType>(
     type: T,
     date: string,
-    who: { employeeId?: string; role?: string; designation?: string | null; employmentType?: string } = {},
+    who: { employeeId?: string; role?: string; employmentType?: string } = {},
   ): Promise<HrPolicyDefinition<T>['default']> {
     const versions = (await this.repo.list(type)) as PolicyVersion<unknown>[];
     const get = this.baselines[type] as (() => Promise<unknown>) | undefined;
@@ -339,6 +361,7 @@ const EMPTY_PROFILE = (userId: string): EmployeeProfile => ({
   reportingManagerId: null,
   departmentId: null,
   pfMember: null,
+  overtime: { type: 'COMPANY' },
   status: 'ACTIVE',
   resignedOn: null,
   lastWorkingDay: null,
@@ -400,6 +423,15 @@ export class EmployeeProfileUseCases {
     const next: EmployeeProfile = { ...before };
     for (const [k, v] of Object.entries(body)) if (v !== undefined) (next as unknown as Record<string, unknown>)[k] = v;
 
+    // Overtime: only a custom setting keeps a rate.
+    if (body.overtime !== undefined) {
+      if (body.overtime.type === 'CUSTOM') {
+        if (!(body.overtime.ratePerHour && body.overtime.ratePerHour > 0))
+          throw AppError.badRequest('Enter the overtime rate for this person.', [{ path: ['overtime', 'ratePerHour'], message: 'Required' }]);
+        next.overtime = { type: 'CUSTOM', ratePerHour: body.overtime.ratePerHour };
+      } else next.overtime = { type: body.overtime.type };
+    }
+
     // The one-line addresses and the earlier-job summary follow the parts that were typed.
     if (body.presentAddressParts !== undefined) next.presentAddress = addressLine(next.presentAddressParts);
     if (next.addressSame) next.permanentAddressParts = next.presentAddressParts;
@@ -422,7 +454,6 @@ export class EmployeeProfileUseCases {
       const policy = await this.policies.on('probation', next.joiningDate, {
         employeeId: userId,
         role: m.role,
-        designation: m.designation,
         employmentType: m.employmentType,
       });
       next.probationEndsOn = policy.months > 0 ? addMonths(next.joiningDate, policy.months) : null;

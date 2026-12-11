@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { AppError } from '@/shared/errors/AppError.js';
 import { HR_POLICIES } from '../../domain/policy.registry.js';
 import type {
   HrPolicyRepositoryPort,
@@ -9,7 +10,7 @@ import type {
 } from '../../domain/ports.js';
 import { DEFAULT_OVERTIME_POLICY } from '../../engine/index.js';
 import { ID, world } from '../testing/fakes.js';
-import { DayLedgerUseCases, RegularizationUseCases } from './dayLedger.usecases.js';
+import { DayLedgerUseCases, HolidayUseCases, RegularizationUseCases } from './dayLedger.usecases.js';
 import { HrPolicyReader } from './hrSettings.usecases.js';
 
 class FakePolicies implements HrPolicyRepositoryPort {
@@ -53,25 +54,23 @@ const ORG = { level: 'ORG' as const, ref: null };
 const MONTH = '2026-11'; // 30 days; Sundays 1, 8, 15, 22, 29; Saturdays 7, 14, 21, 28
 
 describe('dated weekly offs and holidays reach every screen', () => {
-  it('a weekly-off change from a date applies from that date; a role rule still wins', async () => {
+  it('a weekly-off change from a date applies from that date for everyone', async () => {
     const w = world('2026-11-30T10:00:00Z');
     w.settings.dated = [{ scope: ORG, effectiveFrom: '2026-11-14', payload: { rule: 'SUN; SAT:1,3' } }];
-    w.settings.byRole = { OFFICE: 'SUN; SAT' };
     const sheet = await w.generate.execute(MONTH);
     const row = (id: string) => sheet.rows.find((r) => r.userId === id)!;
     // Sales: 25 days without Sundays, minus the 3rd Saturday (21st); the 1st (7th) is before the change.
     expect(row(ID.gps).workingDays).toBe(24);
-    // Office keeps its own rule: every Saturday and Sunday off.
-    expect(row(ID.bio).workingDays).toBe(21);
+    // Office follows the same company pattern.
+    expect(row(ID.bio).workingDays).toBe(24);
     expect(row(ID.gps).weeklyOff).toBe('SUN; SAT:1,3');
   });
 
   it('holidays are days off, for everyone or for one state', async () => {
     const w = world('2026-11-30T10:00:00Z');
     w.settings.holidayList = [
-      { id: 'h1', date: '2026-11-09', name: 'Company day', states: [], optional: false },
-      { id: 'h2', date: '2026-11-10', name: 'Bengal holiday', states: ['WB'], optional: false },
-      { id: 'h3', date: '2026-11-12', name: 'Restricted', states: [], optional: true },
+      { id: 'h1', date: '2026-11-09', name: 'Company day', states: [] },
+      { id: 'h2', date: '2026-11-10', name: 'Bengal holiday', states: ['WB'] },
     ];
     w.settings.states.set(ID.gps, 'WB');
     const sheet = await w.generate.execute(MONTH);
@@ -79,7 +78,6 @@ describe('dated weekly offs and holidays reach every screen', () => {
     expect(sheet.rows.find((r) => r.userId === ID.gps2)!.workingDays).toBe(24); // no WB holiday
     const month = await w.myMonth.execute({ id: ID.gps, role: 'SALES' }, MONTH);
     expect(month.days.find((d) => d.date === '2026-11-10')).toMatchObject({ status: 'OFF', offDay: true, holiday: 'Bengal holiday' });
-    expect(month.days.find((d) => d.date === '2026-11-12')!.holiday).toBeNull();
   });
 });
 
@@ -144,7 +142,7 @@ describe('the day ledger', () => {
 });
 
 describe('my overtime', () => {
-  it('hours from the punches, and whether the rule pays them', async () => {
+  it('hours from the punches, and whether the company rule pays them', async () => {
     const w = world('2026-11-30T12:00:00Z');
     const policies = new FakePolicies();
     const ledger = new DayLedgerUseCases(w.directory, w.attendance, w.settings, new HrPolicyReader(policies, HR_POLICIES), w.clock);
@@ -157,10 +155,26 @@ describe('my overtime', () => {
     expect(off.ruleSummary).toContain('not paid');
     expect(off.days).toEqual([{ date: '2026-11-02', minutes: 120, kind: 'WORKING_DAY' }, { date: '2026-11-08', minutes: 240, kind: 'WEEKLY_OFF' }]);
 
-    policies.rows.push({ type: 'overtime', scope: { level: 'ORG', ref: null }, effectiveFrom: '2026-01-01', payload: { ...DEFAULT_OVERTIME_POLICY, mode: 'PAY', multipliers: { WORKING_DAY: 1.5, WEEKLY_OFF: 2, HOLIDAY: 2 } }, note: null, changedById: null, changedAt: new Date() });
+    policies.rows.push({ type: 'overtime', scope: { level: 'ORG', ref: null }, effectiveFrom: '2026-01-01', payload: { ...DEFAULT_OVERTIME_POLICY, mode: 'PAY', ratePerHour: 100 }, note: null, changedById: null, changedAt: new Date() });
     const on = await ledger.overtimeOf({ id: ID.hr, canViewAll: true }, ID.gps, MONTH);
-    expect(on).toMatchObject({ allowed: true, ruleSummary: 'Overtime is paid at 1.5× on working days, 2× on a weekly off and 2× on holidays, after 8h a day.' });
+    expect(on).toMatchObject({ allowed: true, ruleSummary: 'Overtime is paid ₹100 an hour after 8h a day, and for every hour on a weekly off or holiday.' });
     await expect(ledger.overtimeOf({ id: ID.gps2, canViewAll: false }, ID.gps, MONTH)).rejects.toThrow();
+  });
+
+  it('shows their own rate, or that it is not paid for them', async () => {
+    const w = world('2026-11-30T12:00:00Z');
+    const policies = new FakePolicies();
+    policies.rows.push({ type: 'overtime', scope: { level: 'ORG', ref: null }, effectiveFrom: '2026-01-01', payload: { ...DEFAULT_OVERTIME_POLICY, mode: 'PAY', ratePerHour: 100 }, note: null, changedById: null, changedAt: new Date() });
+    let own: { type: 'COMPANY' | 'CUSTOM' | 'NONE'; ratePerHour?: number } = { type: 'CUSTOM', ratePerHour: 150 };
+    const profiles = { find: async () => ({ overtime: own }) as never };
+    const ledger = new DayLedgerUseCases(w.directory, w.attendance, w.settings, new HrPolicyReader(policies, HR_POLICIES), w.clock, null, profiles);
+    const custom = await ledger.overtimeOf({ id: ID.gps, canViewAll: false }, ID.gps, MONTH);
+    expect(custom).toMatchObject({ allowed: true });
+    expect(custom.ruleSummary).toContain('₹150 an hour');
+    own = { type: 'NONE' };
+    const none = await ledger.overtimeOf({ id: ID.gps, canViewAll: false }, ID.gps, MONTH);
+    expect(none).toMatchObject({ allowed: false });
+    expect(none.ruleSummary).toContain('not paid for you');
   });
 });
 
@@ -232,5 +246,60 @@ describe('correction requests', () => {
     const r = await uc.request(anil, body(w));
     expect((await uc.decide(hr, r.id, 'REJECT', 'No proof')).status).toBe('REJECTED');
     expect(await w.attendance.find(ID.gps2, '2026-11-03')).toBeNull();
+  });
+});
+
+describe('adding several holidays at once', () => {
+  const make = (locked: string[] = []) => {
+    const w = world('2026-11-11T06:00:00Z');
+    const rows: Array<{ id: string; date: string; name: string; states: string[]}> = [
+      { id: 'h0', date: '2027-01-26', name: 'Republic Day', states: [] },
+    ];
+    const audit: unknown[] = [];
+    const uc = new HolidayUseCases(
+      {
+        all: async () => rows,
+        create: async (h) => {
+          const row = { ...h, id: `h${rows.length}` };
+          rows.push(row);
+          return row;
+        },
+        update: async (id, h) => ({ ...h, id }),
+        remove: async () => null,
+      },
+      { record: async (e) => void audit.push(e), list: async () => [] },
+      w.clock,
+      { isLocked: async (m) => locked.includes(m) },
+    );
+    return { uc, rows, audit };
+  };
+  const row = (date: string, name: string, extra: object = {}) => ({ date, name, states: [], ...extra });
+
+  it('saves each row and reports duplicates and finalized months row by row', async () => {
+    const { uc, rows, audit } = make(['2026-10']);
+    const res = await uc.saveMany('a', [
+      row('2027-03-22', 'Doljatra', { states: ['WB', 'WB'] }),
+      row('2027-01-26', 'republic day'), // already there (any case)
+      row('2026-10-20', 'Late Diwali'), // payroll for October is finalized
+      row('2027-03-22', 'Doljatra'), // twice in the same request
+      row('2027-03-23', 'Holi', {}),
+    ]);
+    expect(res).toMatchObject({ created: 2, duplicates: 2, locked: 1, failed: 0 });
+    expect(res.results.map((r) => [r.row, r.status])).toEqual([[1, 'created'], [2, 'duplicate'], [3, 'locked'], [4, 'duplicate'], [5, 'created']]);
+    expect(res.results[0]!.holiday).toMatchObject({ date: '2027-03-22', name: 'Doljatra', states: ['WB'] });
+    expect(res.results[2]!.message).toContain('finalized');
+    expect(rows.map((r) => r.name)).toEqual(['Republic Day', 'Doljatra', 'Holi']);
+    expect(audit).toHaveLength(2); // one audit entry per saved row
+  });
+
+  it('a clash the repository reports at write time is still just a duplicate', async () => {
+    const w = world('2026-11-11T06:00:00Z');
+    const uc = new HolidayUseCases(
+      { all: async () => [], create: async () => { throw AppError.conflict('Doljatra is already on 2027-03-22.'); }, update: async () => null, remove: async () => null },
+      { record: async () => {}, list: async () => [] },
+      w.clock,
+    );
+    const res = await uc.saveMany(null, [row('2027-03-22', 'Doljatra')]);
+    expect(res).toMatchObject({ created: 0, duplicates: 1 });
   });
 });

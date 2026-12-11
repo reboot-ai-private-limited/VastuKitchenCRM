@@ -14,7 +14,7 @@ import { RegularizationModel, type RegularizationDoc } from './regularization.sc
 
 type WithId<T> = T & { _id: Types.ObjectId };
 
-const toHoliday = (d: WithId<HolidayDoc>): Holiday => ({ id: d._id.toString(), date: d.date, name: d.name, states: d.states, optional: d.optional });
+const toHoliday = (d: WithId<HolidayDoc>): Holiday => ({ id: d._id.toString(), date: d.date, name: d.name, states: d.states });
 
 export class MongoHolidayRepository implements HolidayRepositoryPort {
   constructor(private readonly tenantId = DEFAULT_TENANT) {}

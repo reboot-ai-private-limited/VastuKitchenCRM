@@ -4,7 +4,7 @@ import { cellOf, cellText, withCell, type EntOverride } from './hr-entitlement';
 const CL = { code: 'CL', accrualDays: 12 };
 const company: EntOverride[] = [{ typeCode: 'SL', accrualDays: 8 }];
 
-describe('leave by designation', () => {
+describe('leave by role', () => {
   it('reads a cell from the rule, or the leave type when there is none', () => {
     expect(cellOf(CL, null)).toEqual({ eligible: true, days: 12, extras: false });
     expect(cellOf(CL, [{ typeCode: 'CL', accrualDays: 15, carryForwardMax: 5 }])).toEqual({

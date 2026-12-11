@@ -4,16 +4,16 @@
  * A version has a scope and a start date and holds until the next version in the same scope
  * starts. The most specific scope with a version in force wins:
  *
- *   EMPLOYEE  >  DESIGNATION  >  ROLE  >  EMPLOYMENT_TYPE  >  ORG  >  the built-in default
+ *   EMPLOYEE  >  ROLE  >  EMPLOYMENT_TYPE  >  ORG  >  the built-in default
  *
  * So "every Sunday off" for the org, "plus 1st and 3rd Saturday from 28 Oct" for one role, and a
  * one-off arrangement for one person all coexist, and payroll for a past month still sees the
  * rules that applied then.
  */
 
-export type ScopeLevel = 'ORG' | 'EMPLOYMENT_TYPE' | 'ROLE' | 'DESIGNATION' | 'EMPLOYEE';
+export type ScopeLevel = 'ORG' | 'EMPLOYMENT_TYPE' | 'ROLE' | 'EMPLOYEE';
 
-export const SCOPE_PRECEDENCE: readonly ScopeLevel[] = ['EMPLOYEE', 'DESIGNATION', 'ROLE', 'EMPLOYMENT_TYPE', 'ORG'];
+export const SCOPE_PRECEDENCE: readonly ScopeLevel[] = ['EMPLOYEE', 'ROLE', 'EMPLOYMENT_TYPE', 'ORG'];
 
 export interface PolicyVersion<P> {
   scope: { level: ScopeLevel; ref: string | null };
@@ -25,7 +25,6 @@ export interface PolicyVersion<P> {
 /** Who the policy is being resolved for. Leave a field out to skip that scope. */
 export interface PolicySubject {
   employeeId?: string | undefined;
-  designation?: string | null | undefined;
   role?: string | undefined;
   employmentType?: string | undefined;
 }
@@ -44,8 +43,6 @@ function refFor(level: ScopeLevel, who: PolicySubject): string | null | undefine
       return who.employmentType;
     case 'ROLE':
       return who.role;
-    case 'DESIGNATION':
-      return who.designation ?? undefined;
     case 'EMPLOYEE':
       return who.employeeId;
   }
@@ -92,7 +89,7 @@ export function explainPolicy<P>(versions: readonly PolicyVersion<P>[], fallback
   let found: PolicyVersion<P> | null = null;
   for (const level of SCOPE_PRECEDENCE) {
     const ref = refFor(level, who);
-    if (ref === undefined) continue; // this person has nothing at that level (e.g. no designation)
+    if (ref === undefined) continue; // this person has nothing at that level (e.g. no employee id)
     const v = versionOn(versions, date, level, ref);
     const won = !!v && !found;
     if (won) found = v;

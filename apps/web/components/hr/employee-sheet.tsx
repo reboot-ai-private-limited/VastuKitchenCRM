@@ -22,7 +22,7 @@ import {
 } from '@/components/ui/select';
 import { Surface, SurfaceContent, SurfaceDescription, SurfaceFooter, SurfaceHeader, SurfaceTitle } from '@/components/hr/ui/surface';
 import { ApiError } from '@/lib/api/client';
-import { useCreateEmployee, useDesignationList, useUpdateEmployee } from '@/lib/api/hr';
+import { useCreateEmployee, useUpdateEmployee } from '@/lib/api/hr';
 import { ATTENDANCE_LABEL, ROLE_LABEL, assignableRoles, parseRupees } from '@/lib/hr';
 import { formatPhone } from '@/lib/leads';
 import { useAuth } from '@/lib/auth';
@@ -32,7 +32,6 @@ interface Form {
   phone: string;
   role: StaffRole | '';
   isLead: boolean;
-  designation: string;
   attendanceType: AttendanceType | '';
   salary: string;
   employmentType: 'SALARIED' | 'CONTRACTUAL';
@@ -48,7 +47,6 @@ const blank = (): Form => ({
   phone: '',
   role: '',
   isLead: false,
-  designation: '',
   attendanceType: '',
   salary: '',
   employmentType: 'SALARIED',
@@ -63,7 +61,6 @@ const fromUser = (u: UserDto): Form => ({
   phone: u.phone,
   role: u.role === 'CUSTOMER' ? '' : u.role,
   isLead: u.isLead,
-  designation: u.designation ?? '',
   attendanceType: u.attendanceType ?? '',
   salary: u.fixedSalary !== undefined ? String(u.fixedSalary) : '',
   employmentType: u.employmentType,
@@ -78,7 +75,6 @@ const FRIENDLY: Record<string, string> = {
   name: 'Enter a name.',
   phone: 'Enter a 10-digit mobile number.',
   role: 'Choose a role.',
-  designation: 'Choose a designation.',
   attendanceType: 'Choose how attendance is tracked.',
   fixedSalary: 'Enter the monthly salary in whole rupees.',
 };
@@ -98,7 +94,6 @@ export function EmployeeSheet({
 }) {
   const { user: me } = useAuth();
   const editing = user !== null;
-  const designations = useDesignationList(false, open);
   const create = useCreateEmployee();
   const update = useUpdateEmployee(user?.id ?? '');
   const [form, setForm] = useState<Form>(() => (user ? fromUser(user) : blank()));
@@ -108,9 +103,6 @@ export function EmployeeSheet({
   const set = <K extends keyof Form>(k: K, v: Form[K]) => setForm((f) => ({ ...f, [k]: v }));
 
   const roles = assignableRoles(me?.role);
-  // Keep the person's current designation selectable even if it has since been deactivated.
-  const options = designations.data?.map((d) => d.name) ?? [];
-  if (form.designation && !options.includes(form.designation)) options.unshift(form.designation);
 
   function close(o: boolean) {
     if (pending) return;
@@ -139,8 +131,6 @@ export function EmployeeSheet({
       if (form.name.trim() !== user.name) next['name'] = form.name.trim();
       if (form.role && form.role !== user.role) next['role'] = form.role;
       if (form.isLead !== user.isLead) next['isLead'] = form.isLead;
-      if (form.designation && form.designation !== user.designation)
-        next['designation'] = form.designation;
       if (form.attendanceType && form.attendanceType !== user.attendanceType)
         next['attendanceType'] = form.attendanceType;
       if (user.fixedSalary !== undefined && salary.value !== user.fixedSalary)
@@ -174,7 +164,6 @@ export function EmployeeSheet({
       phone: form.phone,
       role: form.role || undefined,
       isLead: form.isLead,
-      designation: form.designation || undefined,
       attendanceType: form.attendanceType || undefined,
       fixedSalary: salary.value,
       employmentType: form.employmentType,
@@ -291,37 +280,6 @@ export function EmployeeSheet({
                   </div>
                 </div>
               )}
-            </div>
-            <div>
-              <Label htmlFor="emp-desig">Designation *</Label>
-              <Select
-                value={form.designation}
-                onValueChange={(v) => {
-                  set('designation', v);
-                  // Its access fills in; the Role field above stays for a one-off exception.
-                  const carried = designations.data?.find((d) => d.name === v)?.role;
-                  if (carried && roles.includes(carried)) set('role', carried);
-                }}
-                disabled={designations.isPending}
-              >
-                <SelectTrigger
-                  id="emp-desig"
-                  className="w-full"
-                  aria-invalid={!!errors['designation']}
-                >
-                  <SelectValue
-                    placeholder={designations.isPending ? 'Loading…' : 'Choose a designation'}
-                  />
-                </SelectTrigger>
-                <SelectContent>
-                  {options.map((n) => (
-                    <SelectItem key={n} value={n}>
-                      {n}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              {err('designation')}
             </div>
             <div>
               <Label htmlFor="emp-att">Attendance *</Label>

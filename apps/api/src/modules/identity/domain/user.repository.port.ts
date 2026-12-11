@@ -12,8 +12,6 @@ export interface UserRepositoryPort {
     patch: Partial<Omit<User, 'id' | 'createdAt' | 'phone'>>,
   ): Promise<User | null>;
   list(filter: UserListFilter): Promise<{ items: User[]; total: number }>;
-  /** Rewrites the copied designation text on every user that holds `from`. Returns how many. */
-  renameDesignation(from: string, to: string): Promise<number>;
   /** Everyone except customers (staff, active or not), for HR's attendance and salary. */
   findStaff(): Promise<User[]>;
   /** People HR is still onboarding. */

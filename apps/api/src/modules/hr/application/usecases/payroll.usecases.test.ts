@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { LedgerDayDto, LedgerSummaryDto } from '@vastu/contracts';
 import { HR_POLICIES } from '../../domain/policy.registry.js';
+import { payslipOvertimeSchema } from '@vastu/contracts';
 import { computeStructure, DEFAULT_OVERTIME_POLICY, INDIA_STATUTORY_DEFAULTS as IN, STRUCTURE_PRESETS, type OvertimePolicy } from '../../engine/index.js';
 import type {
   EmployeeProfile,
@@ -86,6 +87,7 @@ const summary = (over: Partial<LedgerSummaryDto> = {}): LedgerSummaryDto => ({
 function setup(now = '2026-12-05T06:00:00Z', extra: { personDays?: LedgerDayDto[]; hooks?: SettlementHooks; loans?: Loan[]; daysByUser?: Map<string, LedgerDayDto[]>; overtime?: unknown } = {}) {
   const w = world(now);
   const policyRows: StoredPolicyVersion[] = [];
+  const audits: Array<{ action: string; entity: string; before: unknown; after: unknown }> = [];
   const repo = new FakePayroll();
   const revisions: SalaryRevision[] = [rev('A', ID.gps, '2026-04-01', 300000)];
   const revRepo: SalaryRevisionRepositoryPort = {
@@ -116,17 +118,17 @@ function setup(now = '2026-12-05T06:00:00Z', extra: { personDays?: LedgerDayDto[
     { find: async (id) => (profiles.has(id) ? ({ userId: id, ...profiles.get(id) } as EmployeeProfile) : null), all: async () => [], findByCode: async () => null, save: async () => {}, remove: async () => {} },
     revRepo,
     { list: async () => [], find: async () => null, create: async () => { throw new Error(''); }, update: async () => null, findByName: async () => null },
-    { forMonth: async (month) => ({ month, rows: [...ledgerRows].map(([userId, s]) => ({ userId, name: userId, summary: s })) }), personDays: async () => extra.personDays ?? [], daysOfMonth: async () => extra.daysByUser ?? new Map() },
+    { forMonth: async (month) => ({ month, rows: [...ledgerRows].map(([userId, s]) => ({ userId, name: userId, summary: s })) }), personDays: async (u) => extra.daysByUser?.get(u) ?? extra.personDays ?? [], daysOfMonth: async () => extra.daysByUser ?? new Map() },
     new HrPolicyReader(policyRepoOf(policyRows), HR_POLICIES),
     leaveRepo,
     { names: async (ids) => new Map(ids.map((i) => [i, `N-${i}`])) },
-    { record: async () => {}, list: async () => [] },
+    { record: async (e) => void audits.push(e), list: async () => [] },
     w.clock,
     async () => ({ name: 'Vastu Kitchen', address: 'Siliguri' }),
     extra.hooks ?? null,
     extra.loans ? { list: async (f) => extra.loans!.filter((l) => l.userId === f.userId && (!f.status || l.status === f.status)), find: async () => null, create: async () => { throw new Error(''); }, update: async () => null } : null,
   );
-  return { w, uc, repo, revisions, ledgerRows, leave, profiles, policyRows };
+  return { w, uc, repo, revisions, ledgerRows, leave, profiles, policyRows, audits };
 }
 const slip = (d: Awaited<ReturnType<PayrollUseCases['detail']>>, userId: string) => d.payslips.find((p) => p.userId === userId)!;
 const line = (p: { lines: Array<{ code: string; amount: number }> }, code: string) => p.lines.find((l) => l.code === code)!.amount / 100;
@@ -431,101 +433,213 @@ describe('income tax (TDS)', () => {
   });
 });
 
-describe('overtime', () => {
-  const day = (date: string, workedMinutes: number, over: Partial<LedgerDayDto> = {}): LedgerDayDto =>
-    ({ date, status: 'PRESENT', paid: 1, lop: 0, working: true, late: false, workedMinutes, onOffDay: false, holiday: null, leaveType: null, reason: '', ...over }) as LedgerDayDto;
-  /** Ravi works three 10-hour days and one 4-hour Sunday in November. */
-  const raviDays = new Map<string, LedgerDayDto[]>([
-    [ID.gps, [day('2026-11-02', 600), day('2026-11-03', 600), day('2026-11-04', 600), day('2026-11-08', 240, { working: false, onOffDay: true, status: 'PRESENT' })]],
-  ]);
-  const policy = (over: Partial<OvertimePolicy>, scope: StoredPolicyVersion['scope'] = { level: 'ORG', ref: null }): StoredPolicyVersion => ({
+describe('overtime and the day table', () => {
+  const day = (date: string, workedMinutes: number | null, over: Partial<LedgerDayDto> = {}): LedgerDayDto => {
+    const worked = workedMinutes !== null;
+    return { date, status: worked ? 'PRESENT' : 'ABSENT', paid: worked ? 1 : 0, lop: worked ? 0 : 1, working: true, late: false, leftEarly: false, inTime: worked ? '10:00' : null, outTime: worked ? '18:00' : null, workedMinutes, onOffDay: false, holiday: null, leaveType: null, reason: '', ...over } as LedgerDayDto;
+  };
+  const sunday = (date: string, workedMinutes: number | null = null): LedgerDayDto =>
+    day(date, workedMinutes, { status: workedMinutes ? 'PRESENT' : 'WEEKLY_OFF', paid: 1, lop: 0, working: false, onOffDay: !!workedMinutes, inTime: workedMinutes ? '10:00' : null, outTime: workedMinutes ? '14:00' : null });
+  /**
+   * Ravi's November: 25 working days, absent on the 9th to 13th (5 days of loss of pay), three
+   * 10-hour days (2nd to 4th) and a 4-hour Sunday (the 8th). Everything else is a plain 8 hours.
+   */
+  const november = (): LedgerDayDto[] =>
+    Array.from({ length: 30 }, (_, i) => {
+      const n = i + 1;
+      const date = `2026-11-${String(n).padStart(2, '0')}`;
+      if ([1, 15, 22, 29].includes(n)) return sunday(date);
+      if (n === 8) return sunday(date, 240);
+      if (n >= 9 && n <= 13) return day(date, null);
+      return day(date, n >= 2 && n <= 4 ? 600 : 480);
+    });
+  const raviDays = () => new Map<string, LedgerDayDto[]>([[ID.gps, november()]]);
+  const policy = (over: Partial<OvertimePolicy>): StoredPolicyVersion => ({
     type: 'overtime',
-    scope,
+    scope: { level: 'ORG', ref: null },
     effectiveFrom: '2026-01-01',
     payload: { ...DEFAULT_OVERTIME_POLICY, ...over },
     note: null,
     changedById: null,
     changedAt: new Date(),
   });
-  const PAY = { mode: 'PAY' as const, multipliers: { WORKING_DAY: 1.5, WEEKLY_OFF: 2, HOLIDAY: 2 } };
+  const PAY = { mode: 'PAY' as const, ratePerHour: 100 };
   const otLine = (s: ReturnType<typeof slip>) => s.adjustments.find((a) => a.label.startsWith('Overtime'));
+  const row = (s: ReturnType<typeof slip>, date: string) => s.dayRows.find((r) => r.date === date)!;
+  const start = (rules: Partial<OvertimePolicy> | null = PAY) => {
+    const t = setup('2026-12-05T06:00:00Z', { daysByUser: raviDays() });
+    if (rules) t.policyRows.push(policy(rules));
+    return t;
+  };
 
-  it('is off for everyone by default: the hours are shown, nothing is paid', async () => {
-    const { uc } = setup('2026-12-05T06:00:00Z', { daysByUser: raviDays });
+  it('is off by default: the hours are in the table, nothing is paid', async () => {
+    const { uc } = start(null);
     const ravi = slip(await uc.create(ID.hr, '2026-11'), ID.gps);
     expect(otLine(ravi)).toBeUndefined();
-    expect(ravi.overtime).toMatchObject({ allowed: false, system: { WORKING_DAY: 360, WEEKLY_OFF: 240, HOLIDAY: 0 }, amount: 0, ruleSummary: 'Overtime is not paid for Executive.' });
+    expect(ravi.overtime).toMatchObject({ allowed: false, system: { WORKING_DAY: 360, WEEKLY_OFF: 240, HOLIDAY: 0 }, amount: 0, ruleSummary: 'Overtime is not paid.' });
+    expect(ravi.dayRows).toHaveLength(30);
+    expect(row(ravi, '2026-11-02')).toMatchObject({ status: 'PRESENT', inTime: '10:00', outTime: '18:00', workedMinutes: 600, overtimeMinutes: 120, edited: false });
   });
 
-  it('paid where the rule says so: working-day hours at 1.5×, the Sunday at 2×', async () => {
-    const { uc, policyRows } = setup('2026-12-05T06:00:00Z', { daysByUser: raviDays });
-    policyRows.push(policy(PAY));
+  it('paid a fixed rate an hour: working-day hours beyond 8 and every hour of the Sunday', async () => {
+    const { uc } = start();
     const ravi = slip(await uc.create(ID.hr, '2026-11'), ID.gps);
-    // ₹25,000 a month ÷ 25 working days ÷ 8 h = ₹125 an hour: 6 h × 125 × 1.5 + 4 h × 125 × 2 = 1,125 + 1,000.
-    expect(otLine(ravi)).toMatchObject({ label: 'Overtime: 10h', kind: 'EARNING', amount: 212500, auto: true });
-    expect(ravi.overtime).toMatchObject({ allowed: true, hourlyRate: 12500, amount: 212500, effective: { WORKING_DAY: 360, WEEKLY_OFF: 240, HOLIDAY: 0 } });
-    expect(ravi.totals.gross).toBe(2_000_100 + 212_500); // 20/25 days paid, plus overtime
+    // 6 h beyond the day on working days + 4 h on the Sunday = 10 h × ₹100 = ₹1,000.
+    expect(otLine(ravi)).toMatchObject({ label: 'Overtime: 10h', kind: 'EARNING', amount: 100000, auto: true });
+    expect(ravi.overtime).toMatchObject({ allowed: true, ratePerHour: 10000, amount: 100000, multipliers: null, effective: { WORKING_DAY: 360, WEEKLY_OFF: 240, HOLIDAY: 0 } });
+    expect(ravi.totals.gross).toBe(2_000_100 + 100_000); // 20/25 days paid, plus overtime
     expect(ravi.warnings.map((w) => w.code)).not.toContain('OT_NOT_ALLOWED');
   });
 
-  it('rules by designation and person: only the Designer is paid', async () => {
-    const { uc, w, policyRows } = setup('2026-12-05T06:00:00Z', { daysByUser: raviDays });
-    w.directory.rows.find((r) => r.id === ID.gps)!.designation = 'Technician';
-    policyRows.push(policy(PAY, { level: 'DESIGNATION', ref: 'Technician' }));
-    const nov = await uc.create(ID.hr, '2026-11');
-    expect(otLine(slip(nov, ID.gps))).toBeDefined();
-    expect(slip(nov, ID.bio).overtime?.allowed).toBe(false);
+  it('a person can have their own rate: 10 h at ₹150', async () => {
+    const t = start();
+    t.profiles.set(ID.gps, { ...t.profiles.get(ID.gps), overtime: { type: 'CUSTOM', ratePerHour: 150 } });
+    const ravi = slip(await t.uc.create(ID.hr, '2026-11'), ID.gps);
+    expect(otLine(ravi)).toMatchObject({ label: 'Overtime: 10h', amount: 150000 });
+    expect(ravi.overtime).toMatchObject({ allowed: true, ratePerHour: 15000, amount: 150000 });
   });
 
-  it('HR can add overtime for someone it is off for: a reason is required, with a warning and a record', async () => {
-    const { uc } = setup('2026-12-05T06:00:00Z', { daysByUser: raviDays });
-    const nov = await uc.create(ID.hr, '2026-11');
-    const mins = { WORKING_DAY: 180, WEEKLY_OFF: 0, HOLIDAY: 0 };
-    await expect(uc.setOvertime(ID.hr, nov.id, ID.gps, { minutes: mins, note: null, clear: false })).rejects.toThrow('Say why');
-    const done = await uc.setOvertime(ID.hr, nov.id, ID.gps, { minutes: mins, note: 'Covered the Diwali rush, approved by the owner', clear: false });
-    const ravi = slip(done, ID.gps);
-    expect(otLine(ravi)).toMatchObject({ label: 'Overtime: 3h', amount: expect.any(Number) });
-    expect(ravi.warnings.find((w) => w.code === 'OT_NOT_ALLOWED')!.message).toContain('Covered the Diwali rush');
-    expect(ravi.overtime!.hr).toMatchObject({ note: expect.stringContaining('Diwali'), byName: `N-${ID.hr}` });
-    expect(done.totals.warnings).toBeGreaterThan(0);
-
-    // Recalculating keeps HR's figures.
-    const again = slip(await uc.recalculate(ID.hr, nov.id), ID.gps);
-    expect(again.overtime!.hr!.minutes).toEqual(mins);
-    expect(otLine(again)).toBeDefined();
-    // Clearing goes back to the rule: nothing paid, no warning.
-    const cleared = slip(await uc.setOvertime(ID.hr, nov.id, ID.gps, { minutes: mins, note: null, clear: true }), ID.gps);
-    expect(otLine(cleared)).toBeUndefined();
-    expect(cleared.warnings.map((w) => w.code)).not.toContain('OT_NOT_ALLOWED');
+  it('a person set to company rate is paid the company rate', async () => {
+    const t = start();
+    t.profiles.set(ID.gps, { ...t.profiles.get(ID.gps), overtime: { type: 'COMPANY' } });
+    expect(otLine(slip(await t.uc.create(ID.hr, '2026-11'), ID.gps))).toMatchObject({ amount: 100000 });
   });
 
-  it('changing paid overtime warns that it differs from the punches; caps warn but never block', async () => {
-    const { uc, policyRows } = setup('2026-12-05T06:00:00Z', { daysByUser: raviDays });
-    policyRows.push(policy({ ...PAY, caps: { dayMinutes: null, weekMinutes: null, monthMinutes: 300 } }));
-    const nov = await uc.create(ID.hr, '2026-11'); // 10 h worked, limit 5 h
-    expect(slip(nov, ID.gps).warnings.find((w) => w.code === 'OT_OVER_CAP')!.message).toContain('monthly limit of 5h');
-    expect(slip(nov, ID.gps).overtime!.effective).toMatchObject({ WORKING_DAY: 360 }); // still paid in full
-    const edited = await uc.setOvertime(ID.hr, nov.id, ID.gps, { minutes: { WORKING_DAY: 120, WEEKLY_OFF: 0, HOLIDAY: 0 }, note: 'Only 2h approved', clear: false });
-    const ravi = slip(edited, ID.gps);
-    expect(ravi.warnings.map((w) => w.code)).toEqual(expect.arrayContaining(['OT_EDITED']));
-    expect(ravi.warnings.map((w) => w.code)).not.toContain('OT_OVER_CAP');
-    expect(otLine(ravi)!.label).toBe('Overtime: 2h');
+  it('overtime "not paid" for a person: nothing is paid, even for a day HR set by hand', async () => {
+    const t = start();
+    t.profiles.set(ID.gps, { ...t.profiles.get(ID.gps), overtime: { type: 'NONE' } });
+    const nov = await t.uc.create(ID.hr, '2026-11');
+    const ravi = slip(nov, ID.gps);
+    expect(otLine(ravi)).toBeUndefined();
+    expect(ravi.overtime).toMatchObject({ allowed: false, amount: 0, ruleSummary: 'Overtime is not paid for this person.', system: { WORKING_DAY: 360, WEEKLY_OFF: 240, HOLIDAY: 0 } });
+    const edited = slip(await t.uc.setDays(ID.hr, nov.id, ID.gps, { overrides: [{ date: '2026-11-05', overtimeMinutes: 180 }] }), ID.gps);
+    expect(otLine(edited)).toBeUndefined();
   });
 
-  it('only in a draft', async () => {
-    const { uc } = setup('2026-12-05T06:00:00Z', { daysByUser: raviDays });
+  it('the company rule applies to everyone, whatever their role', async () => {
+    const { uc } = start();
     const nov = await uc.create(ID.hr, '2026-11');
-    await uc.finalize(ID.hr, nov.id);
-    await expect(uc.setOvertime(ID.hr, nov.id, ID.gps, { minutes: { WORKING_DAY: 60, WEEKLY_OFF: 0, HOLIDAY: 0 }, note: 'late add', clear: false })).rejects.toThrow('finalized');
+    expect(slip(nov, ID.bio).overtime?.allowed).toBe(true);
+  });
+
+  describe('editing days by hand', () => {
+    it('absent to present with times: loss of pay and overtime are worked out again', async () => {
+      const { uc, audits } = start();
+      const nov = await uc.create(ID.hr, '2026-11');
+      const before = slip(nov, ID.gps);
+      expect(before.days).toMatchObject({ lopDays: 5, paidDays: 25 });
+      const done = await uc.setDays(ID.hr, nov.id, ID.gps, { overrides: [{ date: '2026-11-09', status: 'PRESENT', inTime: '09:00', outTime: '19:00', note: 'Was at the Siliguri site' }] });
+      const ravi = slip(done, ID.gps);
+      expect(ravi.days).toMatchObject({ lopDays: 4, paidDays: 26, present: 22, absent: 4 });
+      expect(row(ravi, '2026-11-09')).toMatchObject({ status: 'PRESENT', inTime: '09:00', outTime: '19:00', workedMinutes: 600, overtimeMinutes: 120, paid: 1, lop: 0, edited: true, note: 'Was at the Siliguri site', original: { status: 'ABSENT', overtimeMinutes: 0 } });
+      expect(ravi.overtime!.effective.WORKING_DAY).toBe(480); // 2 h more than before
+      expect(otLine(ravi)!.amount).toBe(100_000 + 2 * 100 * 100);
+      expect(ravi.totals.gross).toBeGreaterThan(before.totals.gross);
+      expect(done.totals.net).toBeGreaterThan(nov.totals.net);
+      expect(audits.at(-1)).toMatchObject({ action: 'DAYS_SET', entity: 'payslip', before: { edited: 0, lopDays: 5 }, after: { lopDays: 4 } });
+    });
+
+    it('present to absent costs a day of pay and its overtime', async () => {
+      const { uc } = start();
+      const nov = await uc.create(ID.hr, '2026-11');
+      const ravi = slip(await uc.setDays(ID.hr, nov.id, ID.gps, { overrides: [{ date: '2026-11-02', status: 'ABSENT' }] }), ID.gps);
+      expect(ravi.days).toMatchObject({ lopDays: 6, paidDays: 24 });
+      expect(ravi.overtime!.effective.WORKING_DAY).toBe(240);
+      expect(row(ravi, '2026-11-02')).toMatchObject({ status: 'ABSENT', lop: 1, overtimeMinutes: 0 });
+    });
+
+    it('a typed overtime figure is paid even when the company rule is off', async () => {
+      const { uc } = start(null);
+      const nov = await uc.create(ID.hr, '2026-11');
+      expect(otLine(slip(nov, ID.gps))).toBeUndefined();
+      const ravi = slip(await uc.setDays(ID.hr, nov.id, ID.gps, { overrides: [{ date: '2026-11-05', overtimeMinutes: 180, note: 'Diwali rush' }] }), ID.gps);
+      expect(otLine(ravi)).toMatchObject({ label: 'Overtime: 3h', amount: 3 * 100 * 100 });
+      expect(row(ravi, '2026-11-05')).toMatchObject({ overtimeMinutes: 180, edited: true });
+      expect(ravi.warnings.map((w) => w.code)).not.toContain('OT_NOT_ALLOWED');
+      expect(ravi.warnings.map((w) => w.code)).not.toContain('OT_EDITED');
+    });
+
+    it('survives recalculation, other adjustments and a second edit replaces the first', async () => {
+      const { uc, ledgerRows } = start();
+      const nov = await uc.create(ID.hr, '2026-11');
+      const edited = await uc.setDays(ID.hr, nov.id, ID.gps, { overrides: [{ date: '2026-11-09', status: 'PRESENT', inTime: '10:00', outTime: '18:00' }, { date: '2026-11-02', overtimeMinutes: 30 }] });
+      await uc.addAdjustment(ID.hr, nov.id, ID.gps, { label: 'Diwali bonus', kind: 'EARNING', amount: 1000, note: null });
+      const again = slip(await uc.recalculate(ID.hr, nov.id), ID.gps);
+      expect(again.days.lopDays).toBe(4);
+      expect(row(again, '2026-11-09')).toMatchObject({ status: 'PRESENT', edited: true });
+      expect(row(again, '2026-11-02')).toMatchObject({ overtimeMinutes: 30, edited: true });
+      expect(again.adjustments.some((a) => a.label === 'Diwali bonus')).toBe(true);
+      expect(again.totals.net).toBe(slip(edited, ID.gps).totals.net + 100_000);
+      // The records changing underneath does not undo the edit.
+      ledgerRows.set(ID.gps, { ...ledgerRows.get(ID.gps)!, absent: 6 });
+      expect(slip(await uc.recalculate(ID.hr, nov.id), ID.gps).days.lopDays).toBe(4);
+      // Saving again replaces the edits: an empty list goes back to the records.
+      const back = slip(await uc.setDays(ID.hr, nov.id, ID.gps, { overrides: [] }), ID.gps);
+      expect(back.days.lopDays).toBe(5);
+      expect(back.dayRows.some((r) => r.edited)).toBe(false);
+      expect(back.overtime!.amount).toBe(100000);
+    });
+
+    it('does not touch anyone else’s payslip', async () => {
+      const { uc } = start();
+      const nov = await uc.create(ID.hr, '2026-11');
+      const done = await uc.setDays(ID.hr, nov.id, ID.gps, { overrides: [{ date: '2026-11-02', status: 'ABSENT' }] });
+      expect(slip(done, ID.bio)).toEqual(slip(nov, ID.bio));
+    });
+
+    it('rejects a date outside the month, a date twice, and someone whose attendance is not tracked', async () => {
+      const { uc } = start();
+      const nov = await uc.create(ID.hr, '2026-11');
+      await expect(uc.setDays(ID.hr, nov.id, ID.gps, { overrides: [{ date: '2026-12-01', status: 'ABSENT' }] })).rejects.toThrow('not valid');
+      await expect(uc.setDays(ID.hr, nov.id, ID.gps, { overrides: [{ date: '2026-11-02', status: 'ABSENT' }, { date: '2026-11-02', overtimeMinutes: 10 }] })).rejects.toThrow('not valid');
+      await expect(uc.setDays(ID.hr, nov.id, ID.bio, { overrides: [{ date: '2026-11-02', status: 'ABSENT' }] })).rejects.toThrow('not tracked');
+    });
+
+    it('only in a draft: a finalized run is read-only', async () => {
+      const { uc, repo } = start();
+      const nov = await uc.create(ID.hr, '2026-11');
+      await uc.setDays(ID.hr, nov.id, ID.gps, { overrides: [{ date: '2026-11-02', overtimeMinutes: 15 }] });
+      await uc.finalize(ID.hr, nov.id);
+      const stored = JSON.stringify(repo.slips.find((p) => p.userId === ID.gps));
+      await expect(uc.setDays(ID.hr, nov.id, ID.gps, { overrides: [{ date: '2026-11-02', status: 'ABSENT' }] })).rejects.toThrow('finalized');
+      await expect(uc.setDays(ID.hr, nov.id, ID.gps, { overrides: [] })).rejects.toThrow('finalized');
+      expect(JSON.stringify(repo.slips.find((p) => p.userId === ID.gps))).toBe(stored);
+    });
   });
 
   it('overtime is taxed like other earnings', async () => {
-    const { uc, revisions, policyRows } = setup('2026-12-05T06:00:00Z', { daysByUser: raviDays });
+    const { uc, revisions, policyRows } = setup('2026-12-05T06:00:00Z', { daysByUser: raviDays() });
     revisions.length = 0;
     revisions.push(rev('BIG', ID.gps, '2026-04-01', 2_100_000));
     const base = slip(await uc.create(ID.hr, '2026-11'), ID.gps).adjustments.find((a) => a.label === 'Income tax (TDS)')!.amount;
-    policyRows.push(policy({ ...PAY, multipliers: { WORKING_DAY: 2, WEEKLY_OFF: 2, HOLIDAY: 2 } }));
+    policyRows.push(policy({ ...PAY, ratePerHour: 200 }));
     const nov2 = await uc.recalculate(ID.hr, (await uc.list())[0]!.id);
     expect(slip(nov2, ID.gps).adjustments.find((a) => a.label === 'Income tax (TDS)')!.amount).toBeGreaterThan(base);
+  });
+
+  it('payslips finalized under the old rules still read: their stored overtime block is shown as it was', async () => {
+    const { uc, repo } = start(null);
+    const nov = await uc.create(ID.hr, '2026-11');
+    await uc.finalize(ID.hr, nov.id);
+    const stored = repo.slips.find((p) => p.userId === ID.gps)!;
+    const mins = { WORKING_DAY: 360, WEEKLY_OFF: 240, HOLIDAY: 0 };
+    delete stored.dayRows;
+    stored.overtime = {
+      allowed: true,
+      rule: { mode: 'PAY', standardMinutes: 480, multipliers: { WORKING_DAY: 1.5, WEEKLY_OFF: 2, HOLIDAY: 2 }, minMinutesToCount: 30, roundTo: 15, rateBase: 'GROSS', divisorDays: 'WORKING', fixedPerHour: 0, caps: { dayMinutes: null, weekMinutes: null, monthMinutes: 300 } } as never,
+      designation: 'Executive',
+      hourlyRate: 12500,
+      system: mins,
+      overDay: [],
+      overWeek: [],
+      hr: { minutes: { WORKING_DAY: 120, WEEKLY_OFF: 0, HOLIDAY: 0 }, note: 'Only 2h approved', byId: ID.hr, byName: 'Asha', at: new Date('2026-12-01T00:00:00Z') },
+    };
+    const dto = slip(await uc.detail(nov.id), ID.gps);
+    const parsed = payslipOvertimeSchema.parse(dto.overtime);
+    expect(parsed).toMatchObject({ allowed: true, multipliers: { WORKING_DAY: 1.5, WEEKLY_OFF: 2, HOLIDAY: 2 }, system: mins, effective: { WORKING_DAY: 120, WEEKLY_OFF: 0, HOLIDAY: 0 }, amount: 37500, hr: { note: 'Only 2h approved', byName: 'Asha' } });
+    expect(parsed.ruleSummary).toContain('2×');
+    expect(dto.dayRows).toEqual([]);
+    // The register export reads it too.
+    expect((await uc.export(nov.id, 'register')).body).toContain('375.00');
   });
 });

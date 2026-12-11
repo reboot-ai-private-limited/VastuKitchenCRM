@@ -84,7 +84,7 @@ import { rupeesOf } from '@/lib/hr-salary';
 import { SalaryView } from '../salary-view';
 import { PayslipDocument } from './payslip-document';
 import { LoansOverview, LoansSheet } from './loans';
-import { OvertimeSection } from './overtime-section';
+import { DayTableSection } from './day-table';
 
 const message = (e: unknown) =>
   e instanceof ApiError ? e.message : 'Something went wrong. Please try again.';
@@ -711,8 +711,8 @@ function PayslipSheet({
               <PayslipDocument p={p} preview className="p-4 sm:p-5" />
             </div>
             <div className="min-w-0 space-y-4">
-          <OvertimeSection
-            key={`${p.id}-${p.overtime?.hr?.at ?? 'none'}`}
+          <DayTableSection
+            key={`${p.id}-${p.totals.net}-${p.dayRows.filter((r) => r.edited).length}`}
             run={run}
             p={p}
             canEdit={canEdit}

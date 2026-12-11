@@ -1,4 +1,4 @@
-import type { LeaveEntryDto, LeaveRequestDto, LeaveTypeDto } from '@vastu/contracts';
+import { roleLabel, type LeaveEntryDto, type LeaveRequestDto, type LeaveTypeDto } from '@vastu/contracts';
 import { formatDay } from './format';
 
 /** Pure helpers for the leave screens (tested in hr-leave.test.ts). */
@@ -47,7 +47,7 @@ export function rangeLabel(r: Pick<LeaveRequestDto, 'from' | 'to' | 'halfDay'>):
   );
 }
 
-/** "18 days a year · from Senior Designer", "12 days a year", "24 days a year · customised for this person". */
+/** "18 days a year · from the Designer role", "12 days a year", "24 days a year · customised for this person". */
 export function describeRule(
   r: { accrualDays: number; carryForwardMax: number | null; from: string; fromName: string | null },
   accrual: 'MONTHLY' | 'YEARLY' | 'NONE' = 'YEARLY',
@@ -58,13 +58,11 @@ export function describeRule(
       ? ''
       : r.from === 'EMPLOYEE'
         ? ' · customised for this person'
-        : r.from === 'DESIGNATION'
-          ? ` · from ${r.fromName ?? 'their designation'}`
-          : r.from === 'ROLE'
-            ? ` · from the ${r.fromName ?? ''} role`
-            : r.from === 'EMPLOYMENT_TYPE'
-              ? ' · from their employment type'
-              : ' · company rule';
+        : r.from === 'ROLE'
+          ? ` · from the ${r.fromName ? roleLabel(r.fromName) : ''} role`
+          : r.from === 'EMPLOYMENT_TYPE'
+            ? ' · from their employment type'
+            : ' · company rule';
   return `${daysLabel(r.accrualDays)} ${per}${source}`;
 }
 

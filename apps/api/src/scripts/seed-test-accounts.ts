@@ -63,17 +63,6 @@ async function main() {
     })
   ).accessToken as string;
 
-  const have = new Set(
-    ((await call('GET', '/identity/designations?includeInactive=true', admin)) as any[]).map(
-      (d) => d.name,
-    ),
-  );
-  for (const p of PEOPLE)
-    if (!have.has(p.desig)) {
-      await call('POST', '/identity/designations', admin, { name: p.desig, role: p.role });
-      have.add(p.desig);
-    }
-
   for (const p of PEOPLE) {
     const user = (
       (await call('GET', `/identity/users?search=${p.phone}`, admin)).items as any[]
@@ -84,7 +73,6 @@ async function main() {
         phone: p.phone,
         role: p.role,
         isLead: p.head,
-        designation: p.desig,
         attendanceType: 'GPS',
         password: PASSWORD,
       });

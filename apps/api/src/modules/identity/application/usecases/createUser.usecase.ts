@@ -1,6 +1,5 @@
 import type { CreateAccountBodyDto, CreateDraftBodyDto, CreateUserBodyDto } from '@vastu/contracts';
 import { AppError } from '@/shared/errors/AppError.js';
-import type { DesignationRepositoryPort } from '../../domain/designation.repository.port.js';
 import type { PasswordHasherPort } from '../../domain/passwordHasher.port.js';
 import type { User } from '../../domain/user.entity.js';
 import type { UserRepositoryPort } from '../../domain/user.repository.port.js';
@@ -11,14 +10,13 @@ import { checkWeeklyOff } from '../services/weeklyOffRule.js';
 export class CreateUserUseCase {
   constructor(
     private readonly users: UserRepositoryPort,
-    private readonly designations: DesignationRepositoryPort,
     private readonly hasher: PasswordHasherPort,
   ) {}
 
   /**
-   * Step 1 of onboarding. The rest (role, designation, pay) is filled in later; until then the
+   * Step 1 of onboarding. The rest (role, pay) is filled in later; until then the
    * person is inactive, cannot log in and is left out of every roster. The role is a placeholder
-   * with the fewest rights; finishing needs a designation, which is chosen together with the role.
+   * with the fewest rights; the real role is chosen in step 3.
    */
   async draft(actor: ActingUser, input: CreateDraftBodyDto): Promise<User> {
     const manager = await managerOf(this.users, actor);
@@ -30,7 +28,6 @@ export class CreateUserUseCase {
       name: input.name,
       phone: input.phone,
       role: 'OFFICE',
-      designation: null,
       attendanceType: 'GPS',
       fixedSalary: 0,
       passwordHash: null,
@@ -62,7 +59,6 @@ export class CreateUserUseCase {
       phone: input.phone,
       role: input.role,
       isLead: input.isLead,
-      designation: null,
       attendanceType: null,
       fixedSalary: 0,
       passwordHash: await this.hasher.hash(input.password),
@@ -79,12 +75,6 @@ export class CreateUserUseCase {
       throw AppError.forbidden('Only a Super admin can make another Super admin.');
     }
 
-    const designation = await this.designations.findByName(input.designation);
-    if (!designation || !designation.active) {
-      throw AppError.badRequest('Choose a designation from the list.', [
-        { path: ['designation'], message: 'Unknown or inactive designation' },
-      ]);
-    }
     if (await this.users.findByPhone(input.phone)) {
       throw AppError.conflict('A user with this phone number already exists.');
     }
@@ -94,8 +84,6 @@ export class CreateUserUseCase {
       phone: input.phone,
       role: input.role,
       isLead: input.isLead,
-      // The master list's own spelling, so casing stays consistent across users.
-      designation: designation.name,
       attendanceType: input.attendanceType,
       fixedSalary: input.fixedSalary,
       employmentType: input.employmentType,

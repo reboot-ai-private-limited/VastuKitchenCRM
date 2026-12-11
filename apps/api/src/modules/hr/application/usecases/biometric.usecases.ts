@@ -29,7 +29,7 @@ import type {
 const CACHE_MS = 5 * 60_000;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-/** Offices, factories and sites, with how many machines and people each has. */
+/** Offices, factories and sites, with how many people each has. */
 export class WorkLocationUseCases {
   constructor(
     private readonly locations: WorkLocationRepositoryPort,
@@ -40,10 +40,9 @@ export class WorkLocationUseCases {
   ) {}
 
   async list(): Promise<WorkLocationDto[]> {
-    const [locs, devs, folks] = await Promise.all([this.locations.list(), this.devices.list(), this.people.all()]);
+    const [locs, folks] = await Promise.all([this.locations.list(), this.people.all()]);
     return locs.map((l) => ({
       ...l,
-      deviceCount: devs.filter((d) => d.locationId === l.id).length,
       employeeCount: folks.filter((p) => p.locationId === l.id).length,
     }));
   }
@@ -77,6 +76,17 @@ export class WorkLocationUseCases {
     await this.locations.update(id, input);
     await this.audit.record({ at: this.clock.now(), actorId, entity: 'workLocation', entityId: id, action: 'UPDATED', before: { name: current.name }, after: { name: input.name }, note: null });
     return this.one(id);
+  }
+
+  async remove(actorId: string, id: string): Promise<void> {
+    const current = await this.locations.find(id);
+    if (!current) throw AppError.notFound('No such location.');
+    const inUse = (await this.one(id)).employeeCount;
+    if (inUse > 0) throw AppError.conflict(`${inUse} people work at ${current.name}. Move them first.`);
+    const machines = (await this.devices.list()).filter((d) => d.locationId === id).length;
+    if (machines > 0) throw AppError.conflict(`${machines} biometric machines are placed at ${current.name}. Move its machines first.`);
+    await this.locations.remove(id);
+    await this.audit.record({ at: this.clock.now(), actorId, entity: 'workLocation', entityId: id, action: 'DELETED', before: { name: current.name }, after: null, note: null });
   }
 }
 

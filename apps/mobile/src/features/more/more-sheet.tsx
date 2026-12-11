@@ -37,7 +37,7 @@ export function MoreMenuContent({ onNavigate }: { onNavigate?: () => void }) {
 
   if (!user) return null;
 
-  const roleLabel = user.designation ?? ROLE_LABEL[user.role];
+  const roleLabel = ROLE_LABEL[user.role];
 
   return (
     <View style={styles.container}>

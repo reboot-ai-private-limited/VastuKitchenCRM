@@ -39,10 +39,6 @@ const TAGS = [
     description: 'Login, refresh, logout, current user, customer invite sign-in.',
   },
   { name: 'Identity / Users', description: 'Staff accounts (Admin and HR).' },
-  {
-    name: 'Identity / Designations',
-    description: 'Designation master data shown in the user form.',
-  },
   { name: 'Identity / Customers', description: 'Customer accounts and one-time invite links.' },
   {
     name: 'Leads',

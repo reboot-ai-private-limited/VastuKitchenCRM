@@ -54,7 +54,7 @@ export function describePolicy(type: HrPolicyDto['type'], payload: unknown): str
     }
     case 'probation': {
       const p = payload as ProbationPolicyDto;
-      return `${p.months === 0 ? 'No probation' : `${p.months} month${p.months === 1 ? '' : 's'} probation`} · notice ${p.noticeDaysOnProbation} days on probation, ${p.noticeDaysConfirmed} after`;
+      return `${p.months === 0 ? 'No probation' : `${p.months} month${p.months === 1 ? '' : 's'} probation`} · notice ${p.noticeDays} days`;
     }
     case 'payCycle': {
       const p = payload as PayCyclePolicyDto;
@@ -75,12 +75,7 @@ export function describePolicy(type: HrPolicyDto['type'], payload: unknown): str
     case 'overtime': {
       const p = payload as OvertimePolicyDto;
       if (p.mode === 'OFF') return 'Overtime is not paid';
-      const x = (n: number) => `${+n.toFixed(2)}×`;
-      const base =
-        p.rateBase === 'FIXED'
-          ? `${formatINR(p.fixedPerHour)} an hour`
-          : `${p.rateBase === 'WAGES' ? 'Basic + DA' : 'gross'} ÷ ${p.divisorDays === 'WORKING' ? 'working days' : p.divisorDays} ÷ ${+(p.standardMinutes / 60).toFixed(2)}h`;
-      return `Paid after ${+(p.standardMinutes / 60).toFixed(2)}h a day: ${x(p.multipliers.WORKING_DAY)} working days, ${x(p.multipliers.WEEKLY_OFF)} weekly off, ${x(p.multipliers.HOLIDAY)} holidays · ${base}`;
+      return `Paid ${formatINR(p.ratePerHour)} an hour after ${+(p.standardMinutes / 60).toFixed(2)}h a day, and for every hour on a weekly off or holiday`;
     }
     case 'leaveEntitlement': {
       const p = payload as {
@@ -127,12 +122,7 @@ export function describePolicy(type: HrPolicyDto['type'], payload: unknown): str
         p.fullDayHours > 0
           ? `full day at ${p.fullDayHours}h${p.halfDayHours > 0 ? `, half day at ${p.halfDayHours}h` : ''}`
           : 'any check-in is a full day';
-      const late =
-        p.lateMarksPerHalfDay > 0
-          ? `every ${p.lateMarksPerHalfDay} late marks cost a half day`
-          : 'late marks cost nothing';
-      const hours = p.shiftEnd ? `${p.name} ${p.shiftStart}–${p.shiftEnd}${p.breakMinutes > 0 ? `, ${p.breakMinutes} min break` : ''}${p.useShiftHours ? ', counted by shift hours' : ''} · ` : '';
-      return `${hours}${day} · late after ${p.shiftStart} + ${p.graceMinutes} min, ${late} · no check-out counts as a ${p.missingCheckout === 'HALF' ? 'half' : 'full'} day`;
+      return `${day} · late after ${p.shiftStart} + ${p.graceMinutes} min · no check-out counts as a ${p.missingCheckout === 'HALF' ? 'half' : 'full'} day`;
     }
   }
 }
@@ -209,7 +199,7 @@ export function nextSlab(
 /** What HR settings is made of, grouped the way people think about it. */
 export type SettingsSectionId =
   | 'departments'
-  | 'presets'
+  | 'roles'
   | 'salary'
   | 'statutory'
   | 'statutoryPt'
@@ -224,8 +214,6 @@ export type SettingsSectionId =
   | 'leaveEntitlement'
   | 'leaveYear'
   | 'probation'
-  | 'designations'
-  | 'roles'
   | 'employeeCode'
   | 'documentTypes'
   | 'letterTemplates'
@@ -251,8 +239,8 @@ export interface SettingsGroup {
   slug: string;
   label: string;
   description: string;
-  /** `rows`: the category is a list of screens (id, title, description, ›); `tabs`: it opens on its first tab. */
-  layout: 'rows' | 'tabs';
+  /** `rows`: a list of screens (id, title, description, ›); `cards`: a landing page of cards, never auto-opening an item; `tabs`: it opens on its first tab. */
+  layout: 'rows' | 'tabs' | 'cards';
   /** A grey note under the list of screens. */
   note?: string;
   items: SettingsItem[];
@@ -262,14 +250,13 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
   {
     slug: 'organisation',
     label: 'Organisation',
-    description: 'Departments, designations, roles, work locations and employee codes.',
+    description: 'Departments, work locations, employee codes and roles.',
     layout: 'tabs',
     items: [
-      { id: 'departments', label: 'Departments', description: 'The groups people belong to, each with a head.' },
-      { id: 'designations', label: 'Designations', description: 'Map a job title to its default role and rules.' },
-      { id: 'roles', label: 'Roles', description: 'What each kind of employee can open in the app.' },
+      { id: 'departments', label: 'Departments', description: 'The groups people belong to.' },
       { id: 'locations', label: 'Work locations', description: 'Office, factory and site, and the machines at each.' },
       { id: 'employeeCode', label: 'Employee code', description: 'The format of new employee codes.' },
+      { id: 'roles', label: 'Roles', description: 'The fixed staff roles and how many people hold each.' },
     ],
   },
   {
@@ -278,31 +265,30 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
     description: 'Probation and notice for new joiners.',
     layout: 'tabs',
     items: [
-      { id: 'presets', label: 'Presets', description: 'The rules each designation starts with.' },
-      { id: 'probation', label: 'Probation & notice', description: 'Probation length and notice periods.', policy: 'probation' },
+      { id: 'probation', label: 'Probation & notice', description: 'Probation length and the notice period.', policy: 'probation' },
     ],
   },
   {
     slug: 'time',
     label: 'Time & attendance',
     description: 'Attendance rules, weekly offs, holidays, overtime and biometric machines.',
-    layout: 'rows',
+    layout: 'cards',
     items: [
-      { id: 'attendance', label: 'Shifts', description: 'Set work hours and late / half-day rules.', policy: 'attendance' },
-      { id: 'weeklyOff', label: 'Weekly days off', description: 'Create reusable weekly-off patterns.', policy: 'weeklyOff' },
-      { id: 'holidays', label: 'Holidays', description: 'Maintain the company holiday calendar.' },
-      { id: 'overtime', label: 'Overtime', description: 'Define eligibility and rates.', policy: 'overtime' },
+      { id: 'attendance', label: 'Shifts', description: 'Start time, late and half-day rules.', policy: 'attendance' },
+      { id: 'weeklyOff', label: 'Weekly days off', description: 'Which days of the week the company is closed.', policy: 'weeklyOff' },
+      { id: 'holidays', label: 'Holidays', description: 'The company holiday calendar.' },
+      { id: 'overtime', label: 'Overtime', description: 'Whether overtime is paid, and at what rate.', policy: 'overtime' },
       { id: 'devices', label: 'Biometric machines', description: 'Connect the device API and map employees.' },
     ],
   },
   {
     slug: 'leave',
     label: 'Leave',
-    description: 'Leave types, entitlement by designation and the leave year.',
+    description: 'Leave types, entitlement by role and the leave year.',
     layout: 'tabs',
     items: [
       { id: 'leaveTypes', label: 'Leave types', description: 'Casual, sick, earned and unpaid leave.' },
-      { id: 'leaveEntitlement', label: 'Leave by designation', description: 'Days a year for each designation.', policy: 'leaveEntitlement' },
+      { id: 'leaveEntitlement', label: 'Leave by role', description: 'Days a year for each role.', policy: 'leaveEntitlement' },
       { id: 'leaveYear', label: 'Leave year', description: 'When the leave year starts.', policy: 'leaveYear' },
     ],
   },
@@ -343,26 +329,52 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
 
 export const SETTINGS_ITEMS = SETTINGS_GROUPS.flatMap((g) => g.items);
 
-/** The section named in the address, or null (the Masters overview lists the groups). */
-/** A shift's values as table cells for the Shifts screen. */
-export function shiftCells(payload: unknown): { name: string; hours: string; breakText: string; grace: string; fullDay: string; halfDay: string } {
-  const p = payload as AttendancePolicyDto;
-  return {
-    name: p.name ?? 'General',
-    hours: p.shiftEnd ? `${p.shiftStart} – ${p.shiftEnd}` : `${p.shiftStart} –`,
-    breakText: p.breakMinutes > 0 ? `${p.breakMinutes} min` : '—',
-    grace: `${p.graceMinutes} min`,
-    fullDay: p.useShiftHours && p.shiftEnd ? 'Shift hours' : p.fullDayHours > 0 ? `${p.fullDayHours} h` : 'Any check-in',
-    halfDay: p.useShiftHours && p.shiftEnd ? (p.halfDayHours > 0 ? `${p.halfDayHours} h` : 'Half the shift') : p.halfDayHours > 0 ? `${p.halfDayHours} h` : 'Any',
-  };
-}
-
 /** The category named in the address (`?group=`), or null. */
 export const masterGroup = (slug: string | null | undefined): SettingsGroup | null =>
   SETTINGS_GROUPS.find((g) => g.slug === slug) ?? null;
 
+/** The section named in the address, or null (the Masters overview lists the groups). */
 export const masterSection = (id: string | null | undefined): SettingsSectionId | null =>
   SETTINGS_ITEMS.find((i) => i.id === id)?.id ?? null;
+
+/** Policies that are one plain company value with no start date (the rest still have dated changes). */
+export const SIMPLE_POLICY_TYPES: readonly HrPolicyType[] = ['probation', 'attendance', 'weeklyOff', 'overtime'];
+
+/** The line under the page title on Shifts and Weekly days off. */
+export const MONTH_START_NOTE =
+  'Changes start from the month you pick; earlier months keep the old rule';
+
+/** Whether a screen's rule starts from a chosen month (Shifts, Weekly days off). */
+export const startsFromMonth = (policy: HrPolicyType | undefined): boolean =>
+  policy === 'attendance' || policy === 'weeklyOff';
+
+/** The page header's line: the dated-changes sentence, or the month note on Shifts/Weekly days off. */
+export function headerRule(group: SettingsGroup, item?: SettingsItem): string {
+  if (groupHasDates(group))
+    return `${group.description} Each change starts on a date you choose; months already paid keep the rules they were paid under.`;
+  return startsFromMonth(item?.policy) ? `${group.description} ${MONTH_START_NOTE}.` : group.description;
+}
+
+/** `YYYY-MM-01` for each of the `count` months after the one `today` (`YYYY-MM-DD`) is in. */
+export function nextMonthStarts(today: string, count = 12): string[] {
+  const [y, m] = today.split('-').map(Number) as [number, number];
+  return Array.from({ length: count }, (_, i) => {
+    const t = y * 12 + (m - 1) + 1 + i;
+    return `${Math.floor(t / 12)}-${String((t % 12) + 1).padStart(2, '0')}-01`;
+  });
+}
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+/** `Jan 2027` from a `YYYY-MM-DD`. */
+export const monthLabel = (date: string): string => `${MONTHS[Number(date.slice(5, 7)) - 1]} ${date.slice(0, 4)}`;
+
+/** The rule coming up: the one ORG version that starts after `today`, if any. */
+export const upcomingRule = (p: HrPolicyDto, today: string): HrPolicyVersionDto | null =>
+  orgTimeline(p).find((v) => v.effectiveFrom > today) ?? null;
+
+/** Whether a category still has policies that start on a date. */
+export const groupHasDates = (g: SettingsGroup): boolean =>
+  g.items.some((i) => i.policy && !SIMPLE_POLICY_TYPES.includes(i.policy));
 
 export interface PolicyFact {
   label: string;
@@ -403,8 +415,7 @@ export function policyFacts(type: HrPolicyType, payload: unknown): PolicyFact[] 
           value:
             p.months === 0 ? 'None' : `${p.months} month${p.months === 1 ? '' : 's'} from joining`,
         },
-        { label: 'Notice on probation', value: `${p.noticeDaysOnProbation} days` },
-        { label: 'Notice after confirmation', value: `${p.noticeDaysConfirmed} days` },
+        { label: 'Notice period', value: `${p.noticeDays} days` },
       ];
     }
     case 'payCycle': {
@@ -436,31 +447,4 @@ export function policyFacts(type: HrPolicyType, payload: unknown): PolicyFact[] 
         .split(' · ')
         .map((value) => ({ label: '', value }));
   }
-}
-
-const CHIP_LABEL: Partial<Record<HrPolicyType, string>> = {
-  leaveEntitlement: 'leave',
-  overtime: 'overtime',
-  weeklyOff: 'weekly off',
-  attendance: 'attendance',
-  probation: 'probation',
-};
-
-/** The rules that have a version of their own for a designation, each with the section that edits it. */
-export function designationRuleChips(
-  policies: Array<{
-    type: HrPolicyType;
-    versions: Array<{ scope: { level: string; ref: string | null } }>;
-  }>,
-  name: string,
-): Array<{ section: string; label: string }> {
-  return policies.flatMap((p) => {
-    const label = CHIP_LABEL[p.type];
-    const section = SETTINGS_ITEMS.find((i) => i.policy === p.type)?.id;
-    return label &&
-      section &&
-      p.versions.some((v) => v.scope.level === 'DESIGNATION' && v.scope.ref === name)
-      ? [{ section, label }]
-      : [];
-  });
 }

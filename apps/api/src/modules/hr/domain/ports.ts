@@ -19,7 +19,7 @@ import type {
   SalaryRow,
   SalesTarget,
 } from './hr.entity.js';
-import type { ComponentCalc, ComponentDef, IncomeTaxConfig, LeaveEntry, LeaveTypeRules, MinutesByKind, OvertimePolicy, PayslipLine, PayslipTotals, StructureResult } from '../engine/index.js';
+import type { ComponentCalc, ComponentDef, DayOverride, IncomeTaxConfig, LeaveEntry, LeaveTypeRules, LedgerStatus, MinutesByKind, StoredOvertimeRule, PayslipLine, PayslipTotals, StructureResult } from '../engine/index.js';
 
 export interface AttendanceRepositoryPort {
   /** Idempotent: when the day already has an in-time, returns it untouched. */
@@ -173,6 +173,7 @@ export interface DraftRecord {
   id: string;
   name: string;
   phone: string;
+  role: string;
   designation: string | null;
   employmentType: EmploymentType;
   payBasis: PayBasis | null;
@@ -192,10 +193,7 @@ export interface OnboardingDirectoryPort {
 export interface HrSettingsPort {
   /** The company weekly-off rule text, e.g. `SUN; SAT:1,3` (Admin-editable in Settings). */
   weeklyOff(): Promise<string>;
-  /** Weekly-off rules per role (absent / null = the company's). */
-  roleWeeklyOff(): Promise<Record<string, string | null>>;
-  saveRoleWeeklyOff(byRole: Record<string, string | null>): Promise<void>;
-  /** Weekly-off changes made from a date in HR settings (any scope). */
+  /** The company weekly-off rule saved in HR masters. */
   weeklyOffVersions(): Promise<Array<{ scope: { level: HrScopeLevel; ref: string | null }; effectiveFrom: string; payload: { rule: string } }>>;
   /** Every holiday (all years; a handful a year). */
   holidays(): Promise<Holiday[]>;
@@ -209,7 +207,6 @@ export interface Holiday {
   name: string;
   /** Empty = everyone. */
   states: string[];
-  optional: boolean;
 }
 
 // ---- HR Settings, employee profiles, audit (ADR-0013) ----
@@ -270,6 +267,8 @@ export interface EmployeeProfile {
   reportingManagerId: string | null;
   departmentId: string | null;
   pfMember: 'YES' | 'NO' | null;
+  /** How their overtime is paid: the company rate, their own rate, or not at all. */
+  overtime: { type: 'COMPANY' | 'CUSTOM' | 'NONE'; ratePerHour?: number | undefined };
   status: 'ACTIVE' | 'NOTICE' | 'EXITED';
   resignedOn: string | null;
   lastWorkingDay: string | null;
@@ -555,24 +554,57 @@ export interface Payslip {
   workState: string | null;
   /** Overtime: what the punches show, the rule in force, and any figures HR set. */
   overtime?: PayslipOvertime | null | undefined;
+  /** HR's hand edits of the days of the draft month; kept when the run is recalculated. */
+  dayOverrides?: PayslipDayOverride[] | undefined;
+  /** The month day by day as counted (with the edits applied). */
+  dayRows?: PayslipDayRow[] | undefined;
   /** For TDS: the financial year so far and the tax rules (salaried staff only). */
   taxBasis?: { paidSoFar: number; tdsSoFar: number; monthlyGross: number; final: boolean; cfg: IncomeTaxConfig & { enabled: boolean } } | null | undefined;
 }
 
 export interface PayslipOvertime {
-  /** The person's overtime rule pays overtime. */
+  /** The company's overtime rule pays overtime. */
   allowed: boolean;
-  /** The rule as it was when the payslip was worked out. */
-  rule: OvertimePolicy;
-  designation: string | null;
-  /** Paise an hour, before the multiplier. */
-  hourlyRate: number;
-  /** From the punches, whether or not it is paid. */
+  /** The rule as it was when the payslip was worked out (old payslips: a multiplier or three). */
+  rule: StoredOvertimeRule;
+  /** Old payslips only. */
+  designation?: string | null | undefined;
+  /** Paise paid for each overtime hour. Missing on old payslips, which have `hourlyRate`. */
+  ratePerHour?: number | undefined;
+  /** Old payslips only: paise an hour before the multipliers. */
+  hourlyRate?: number | undefined;
+  /** Not paid for this person: their profile says no overtime. */
+  personOff?: boolean | undefined;
+  /** From the punches (and HR's edits of the days' times), whether or not it is paid. */
   system: MinutesByKind;
-  overDay: string[];
-  overWeek: string[];
-  /** HR's own figures; they replace both the punches and the rule. */
-  hr: { minutes: MinutesByKind; note: string | null; byId: string | null; byName: string | null; at: Date } | null;
+  /** Minutes paid, by kind of day: the days' overtime when the rule pays, plus days HR set by hand. Missing on old payslips. */
+  paid?: MinutesByKind | undefined;
+  /** Old payslips only (limits that no longer exist). */
+  overDay?: string[] | undefined;
+  overWeek?: string[] | undefined;
+  /** Old payslips only: HR's own figures, which replaced both the punches and the rule. */
+  hr?: { minutes: MinutesByKind; note: string | null; byId: string | null; byName: string | null; at: Date } | null | undefined;
+}
+
+/** HR's hand edit of one day of a draft payslip. */
+export type PayslipDayOverride = DayOverride;
+
+/** One day as the draft payslip counted it. */
+export interface PayslipDayRow {
+  date: string;
+  status: LedgerStatus;
+  inTime: string | null;
+  outTime: string | null;
+  workedMinutes: number | null;
+  overtimeMinutes: number;
+  overtimeSet: boolean;
+  paid: number;
+  lop: number;
+  working: boolean;
+  reason: string;
+  edited: boolean;
+  note: string | null;
+  original: { status: LedgerStatus; inTime: string | null; outTime: string | null; overtimeMinutes: number } | null;
 }
 
 export interface PayrollRepositoryPort {
@@ -658,7 +690,6 @@ export interface LoanRepositoryPort {
 export interface WorkLocation {
   id: string;
   name: string;
-  type: 'OFFICE' | 'FACTORY' | 'SITE';
   state: string | null;
   address: string | null;
   active: boolean;
@@ -669,6 +700,7 @@ export interface WorkLocationRepositoryPort {
   find(id: string): Promise<WorkLocation | null>;
   create(l: Omit<WorkLocation, 'id'>): Promise<WorkLocation>;
   update(id: string, patch: Partial<Omit<WorkLocation, 'id'>>): Promise<WorkLocation | null>;
+  remove(id: string): Promise<boolean>;
 }
 
 /** A machine as the provider reports it. */
@@ -801,7 +833,6 @@ export interface RemovedDayRepositoryPort {
 export interface Department {
   id: string;
   name: string;
-  head: string | null;
   active: boolean;
 }
 
@@ -810,6 +841,7 @@ export interface DepartmentRepositoryPort {
   find(id: string): Promise<Department | null>;
   create(d: Omit<Department, 'id'>): Promise<Department>;
   update(id: string, patch: Partial<Omit<Department, 'id'>>): Promise<Department | null>;
+  remove(id: string): Promise<boolean>;
 }
 
 // ---- letters ----

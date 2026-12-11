@@ -18,7 +18,6 @@ import {
   createUserBodySchema,
   setUserPasswordBodySchema,
   type AttendanceType,
-  type DesignationDto,
   type StaffRole,
   type UserDto,
 } from '@vastu/contracts';
@@ -51,14 +50,11 @@ import { addMonths, businessMonth, formatINR, formatMonthLabel, formatPhone } fr
 import { softTick } from '@/lib/haptics';
 import { openLink, telUrl, whatsappUrlFor } from '@/lib/phone';
 import {
-  useCreateDesignation,
   useCreateEmployee,
-  useDesignations,
   useSetEmployeePassword,
   useSetUserTarget,
   useTargetsSheet,
   useTeam,
-  useUpdateDesignation,
   useUpdateEmployee,
 } from './use-team';
 
@@ -73,8 +69,6 @@ type SheetState =
   | { kind: 'edit'; member: UserDto }
   | { kind: 'password'; member: UserDto }
   | { kind: 'target'; member: UserDto }
-  | { kind: 'designations' }
-  | { kind: 'rename-designation'; d: DesignationDto }
   | null;
 
 const fail = (title: string) => (e: unknown) =>
@@ -113,7 +107,7 @@ function StaffCard({
               </Text>
             </View>
             <Text variant="caption" muted numberOfLines={1}>
-              {member.designation ?? ROLE_LABEL[member.role]}
+              {ROLE_LABEL[member.role]}
               {member.attendanceType ? ` · ${ATT_LABEL[member.attendanceType]}` : ''}
             </Text>
             <Text variant="caption" muted style={{ fontVariant: ['tabular-nums'] }}>
@@ -177,7 +171,6 @@ function TeamList() {
   const [empName, setEmpName] = useState('');
   const [empPhone, setEmpPhone] = useState('');
   const [empRole, setEmpRole] = useState<StaffRole>('SALES');
-  const [empDesignation, setEmpDesignation] = useState('');
   const [empAttType, setEmpAttType] = useState<AttendanceType>('GPS');
   const [empCreateLogin, setEmpCreateLogin] = useState(true);
   const [empPassword, setEmpPassword] = useState('');
@@ -188,25 +181,16 @@ function TeamList() {
   const [targetMonth, setTargetMonth] = useState(currentMonth);
   const [targetInput, setTargetInput] = useState('');
 
-  // Designation form state
-  const [newDesName, setNewDesName] = useState('');
-  const [newDesRole, setNewDesRole] = useState<StaffRole | null>(null);
-  const [renameDesName, setRenameDesName] = useState('');
-
   const debouncedSearch = useDebouncedValue(search.trim(), 300);
   const activeParam = activeFilter === 'all' ? null : activeFilter === 'active';
   const q = useTeam(debouncedSearch, role, activeParam);
 
-  const activeDesQ = useDesignations(false, sheet?.kind === 'add' || sheet?.kind === 'edit');
-  const allDesQ = useDesignations(true, sheet?.kind === 'designations');
   const targetsQ = useTargetsSheet(currentMonth, true);
   const editTargetsQ = useTargetsSheet(targetMonth, sheet?.kind === 'target');
 
   const createEmp = useCreateEmployee();
   const updateEmp = useUpdateEmployee();
   const setPwdMut = useSetEmployeePassword();
-  const createDes = useCreateDesignation();
-  const updateDes = useUpdateDesignation();
   const setTargetMut = useSetUserTarget();
 
   const targetByUser = useMemo(() => {
@@ -224,7 +208,6 @@ function TeamList() {
     setEmpName('');
     setEmpPhone('');
     setEmpRole('SALES');
-    setEmpDesignation(activeDesQ.data?.[0]?.name ?? '');
     setEmpAttType('GPS');
     setEmpCreateLogin(true);
     setEmpPassword('');
@@ -236,7 +219,6 @@ function TeamList() {
     setEmpName(m.name);
     setEmpPhone(m.phone);
     setEmpRole((m.role === 'CUSTOMER' ? 'SALES' : m.role) as StaffRole);
-    setEmpDesignation(m.designation ?? '');
     setEmpAttType(m.attendanceType ?? 'GPS');
     setFormError(null);
     setSheet({ kind: 'edit', member: m });
@@ -263,7 +245,6 @@ function TeamList() {
         name: empName,
         phone: empPhone,
         role: empRole,
-        designation: empDesignation,
         attendanceType: empAttType,
         fixedSalary: 0,
         ...(empCreateLogin ? { password: empPassword } : {}),
@@ -277,8 +258,8 @@ function TeamList() {
         onError: (e) => setFormError(e instanceof ApiError ? e.message : 'Could not add employee.'),
       });
     } else if (sheet?.kind === 'edit') {
-      if (!empName.trim() || !empDesignation.trim()) {
-        setFormError('Name and designation are required.');
+      if (!empName.trim()) {
+        setFormError('Name is required.');
         return;
       }
       updateEmp.mutate(
@@ -286,7 +267,6 @@ function TeamList() {
           id: sheet.member.id,
           name: empName.trim(),
           role: empRole,
-          designation: empDesignation.trim(),
           attendanceType: empAttType,
         },
         {
@@ -356,34 +336,6 @@ function TeamList() {
     );
   };
 
-  const submitNewDesignation = () => {
-    const name = newDesName.trim();
-    if (!name || !newDesRole) return;
-    createDes.mutate(
-      { name, role: newDesRole },
-      {
-        onSuccess: () => {
-          setNewDesName('');
-          setNewDesRole(null);
-        },
-        onError: fail('Could not add designation'),
-      },
-    );
-  };
-
-  const submitRenameDesignation = () => {
-    if (sheet?.kind !== 'rename-designation') return;
-    const name = renameDesName.trim();
-    if (!name) return;
-    updateDes.mutate(
-      { id: sheet.d.id, name },
-      {
-        onSuccess: () => setSheet({ kind: 'designations' }),
-        onError: fail('Could not rename designation'),
-      },
-    );
-  };
-
   const hasFilters = !!search.trim() || !!role || activeFilter !== 'active';
   const people = q.data ?? [];
 
@@ -413,17 +365,6 @@ function TeamList() {
             </PressableScale>
           ) : null}
         </View>
-        <PressableScale
-          onPress={() => {
-            setNewDesName('');
-            setSheet({ kind: 'designations' });
-          }}
-          accessibilityRole="button"
-          accessibilityLabel="Manage designations"
-          style={styles.iconBtn}
-        >
-          <Feather name="tag" size={16} color={colors.inkDeep} />
-        </PressableScale>
         <PressableScale
           onPress={openAdd}
           accessibilityRole="button"
@@ -499,11 +440,7 @@ function TeamList() {
             : 'Create login'
           : sheet?.kind === 'target'
             ? 'Monthly sales target'
-            : sheet?.kind === 'designations'
-              ? 'Designations'
-              : sheet?.kind === 'rename-designation'
-                ? 'Rename designation'
-                : sheet?.member.name ?? '';
+            : sheet?.member.name ?? '';
 
   const editTargetRow =
     sheet?.kind === 'target'
@@ -559,7 +496,7 @@ function TeamList() {
         title={sheetTitle}
         subtitle={
           sheet?.kind === 'actions'
-            ? `${sheet.member.designation ?? ROLE_LABEL[sheet.member.role]} · ${formatPhone(sheet.member.phone)}`
+            ? `${ROLE_LABEL[sheet.member.role]} · ${formatPhone(sheet.member.phone)}`
             : sheet?.kind === 'target'
               ? sheet.member.name
               : undefined
@@ -584,14 +521,6 @@ function TeamList() {
               title="Save target"
               onPress={submitTarget}
               loading={setTargetMut.isPending}
-              fullWidth
-            />
-          ) : sheet?.kind === 'rename-designation' ? (
-            <Button
-              title="Save name"
-              onPress={submitRenameDesignation}
-              loading={updateDes.isPending}
-              disabled={!renameDesName.trim()}
               fullWidth
             />
           ) : undefined
@@ -691,36 +620,6 @@ function TeamList() {
                   );
                 })}
               </View>
-            </View>
-
-            <View style={{ gap: space[2] }}>
-              <Text variant="label" color={colors.inkDeep}>
-                Designation
-              </Text>
-              {<><QueryRefreshNotice query={activeDesQ} />{activeDesQ.isPending ? <QueryLoading query={activeDesQ}>{(
-                <Skeleton height={36} width="70%" />
-              )}</QueryLoading> : (
-                <View style={styles.chipWrap}>
-                  {(activeDesQ.data ?? []).map((d) => {
-                    const active = empDesignation === d.name;
-                    return (
-                      <PressableScale
-                        key={d.id}
-                        onPress={() => setEmpDesignation(d.name)}
-                        style={[styles.pickChip, active && styles.pickChipActive]}
-                      >
-                        <Text
-                          variant="caption"
-                          color={active ? colors.primaryForeground : colors.inkDeep}
-                          style={{ fontFamily: active ? font.semibold : font.medium }}
-                        >
-                          {d.name}
-                        </Text>
-                      </PressableScale>
-                    );
-                  })}
-                </View>
-              )}</>}
             </View>
 
             <View style={{ gap: space[2] }}>
@@ -851,107 +750,6 @@ function TeamList() {
               </Text>
             ) : null}
           </View>
-        ) : sheet?.kind === 'designations' ? (
-          <View style={{ gap: space[3] }}>
-            <View style={{ flexDirection: 'row', gap: space[2], alignItems: 'flex-end' }}>
-              <View style={{ flex: 1 }}>
-                <Input
-                  label="Add designation"
-                  value={newDesName}
-                  onChangeText={setNewDesName}
-                  placeholder="e.g. Senior Designer"
-                  maxLength={60}
-                />
-              </View>
-              <Button
-                title="Add"
-                onPress={submitNewDesignation}
-                loading={createDes.isPending}
-                disabled={!newDesName.trim() || !newDesRole}
-              />
-            </View>
-            <View style={{ gap: space[2] }}>
-              <Text variant="label" color={colors.inkDeep}>
-                Department
-              </Text>
-              <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: space[2] }}>
-                {allowedRoles.map((r) => (
-                  <Chip key={r} label={ROLE_LABEL[r]} active={newDesRole === r} onPress={() => setNewDesRole(r)} />
-                ))}
-              </View>
-            </View>
-            {<><QueryRefreshNotice query={allDesQ} />{allDesQ.isPending ? <QueryLoading query={allDesQ}><Skeleton height={64} /></QueryLoading> : null}</>}
-            <View style={styles.desGroup}>
-              {(allDesQ.data ?? []).map((d, i) => (
-                <View key={d.id} style={[styles.desRow, i > 0 && styles.desDivider]}>
-                  <View style={{ flex: 1, gap: 2 }}>
-                    <Text
-                      variant="label"
-                      color={d.active ? colors.inkDeep : colors.inkMuted}
-                      numberOfLines={1}
-                    >
-                      {d.name}
-                    </Text>
-                    {!d.active ? (
-                      <Text variant="caption" color={colors.inkMuted}>
-                        Inactive
-                      </Text>
-                    ) : null}
-                  </View>
-                  <PressableScale
-                    onPress={() => {
-                      setRenameDesName(d.name);
-                      setSheet({ kind: 'rename-designation', d });
-                    }}
-                    accessibilityLabel={`Rename ${d.name}`}
-                    style={styles.moreBtn}
-                  >
-                    <Feather name="edit-2" size={15} color={colors.inkMuted} />
-                  </PressableScale>
-                  <PressableScale
-                    onPress={() => {
-                      if (d.active) {
-                        Alert.alert(`Deactivate "${d.name}"?`, 'It will be hidden from new employee forms.', [
-                          { text: 'Cancel', style: 'cancel' },
-                          {
-                            text: 'Deactivate',
-                            style: 'destructive',
-                            onPress: () =>
-                              updateDes.mutate(
-                                { id: d.id, active: false },
-                                { onError: fail('Could not update designation') },
-                              ),
-                          },
-                        ]);
-                      } else {
-                        updateDes.mutate(
-                          { id: d.id, active: true },
-                          { onError: fail('Could not update designation') },
-                        );
-                      }
-                    }}
-                    accessibilityLabel={d.active ? `Deactivate ${d.name}` : `Activate ${d.name}`}
-                    style={styles.moreBtn}
-                  >
-                    <Feather
-                      name={d.active ? 'slash' : 'check-circle'}
-                      size={15}
-                      color={d.active ? colors.destructive : colors.primary}
-                    />
-                  </PressableScale>
-                </View>
-              ))}
-            </View>
-          </View>
-        ) : sheet?.kind === 'rename-designation' ? (
-          <Input
-            label="Designation name"
-            value={renameDesName}
-            onChangeText={setRenameDesName}
-            placeholder="Designation name"
-            maxLength={60}
-            autoFocus
-          />
         ) : null}
       </BottomSheet>
     </View>

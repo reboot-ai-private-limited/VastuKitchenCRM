@@ -223,7 +223,7 @@ export function PayslipDetailScreen() {
                   p.overtime!.effective[k] > 0 ? (
                     <Line
                       key={k}
-                      label={`${label} (×${p.overtime!.multipliers[k]})`}
+                      label={p.overtime!.multipliers ? `${label} (×${p.overtime!.multipliers[k]})` : label}
                       value={formatMinutes(p.overtime!.effective[k])}
                     />
                   ) : null,

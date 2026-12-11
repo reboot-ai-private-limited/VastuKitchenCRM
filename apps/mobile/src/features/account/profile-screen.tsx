@@ -121,8 +121,7 @@ export function ProfileScreen() {
                 </Text>
                 <View style={styles.badges}>
                   <Badge label={ROLE_LABEL[user.role]} t="accent" />
-                  {user.designation ? <Badge label={user.designation} t="neutral" /> : null}
-                  {user.attendanceType === 'GPS' ? <Badge label="GPS attendance" t="success" /> : null}
+                                    {user.attendanceType === 'GPS' ? <Badge label="GPS attendance" t="success" /> : null}
                 </View>
               </View>
             </Card>

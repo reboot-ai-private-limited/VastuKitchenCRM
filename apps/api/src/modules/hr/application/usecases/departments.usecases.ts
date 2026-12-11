@@ -45,4 +45,13 @@ export class DepartmentUseCases {
     await this.audit.record({ at: this.clock.now(), actorId, entity: 'department', entityId: id, action: 'UPDATED', before: { name: current.name }, after: { name: input.name }, note: null });
     return this.one(id);
   }
+
+  async remove(actorId: string, id: string): Promise<void> {
+    const current = await this.departments.find(id);
+    if (!current) throw AppError.notFound('No such department.');
+    const inUse = (await this.one(id)).employeeCount;
+    if (inUse > 0) throw AppError.conflict(`${inUse} people are in ${current.name}. Move them first.`);
+    await this.departments.remove(id);
+    await this.audit.record({ at: this.clock.now(), actorId, entity: 'department', entityId: id, action: 'DELETED', before: { name: current.name }, after: null, note: null });
+  }
 }

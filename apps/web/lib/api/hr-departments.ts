@@ -17,3 +17,11 @@ export function useSaveDepartment(id: string | null) {
     onSuccess: () => qc.invalidateQueries({ queryKey: DEPARTMENTS }),
   });
 }
+
+export function useDeleteDepartment() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api<null>(`/hr/departments/${id}`, { method: 'DELETE' }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: DEPARTMENTS }),
+  });
+}

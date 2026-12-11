@@ -1,4 +1,3 @@
-import { WeeklyOffRulesModel } from './weeklyOffRules.schema.js';
 import { HolidayModel } from './holiday.schema.js';
 import { DEFAULT_TENANT, EmployeeProfileModel, HrPolicyModel } from './hrSettings.schemas.js';
 import type { IdentityPublicContract } from '@/modules/identity/identity.public.js';
@@ -60,14 +59,6 @@ export class SettingsGateway implements HrSettingsPort {
     return this.settings.get('hr.weeklyOff');
   }
 
-  async roleWeeklyOff(): Promise<Record<string, string | null>> {
-    return (await WeeklyOffRulesModel.findOne({ key: 'roles' }).lean())?.byRole ?? {};
-  }
-
-  async saveRoleWeeklyOff(byRole: Record<string, string | null>): Promise<void> {
-    await WeeklyOffRulesModel.updateOne({ key: 'roles' }, { $set: { byRole } }, { upsert: true });
-  }
-
   async weeklyOffVersions() {
     const rows = await HrPolicyModel.find({ tenantId: DEFAULT_TENANT, type: 'weeklyOff' }).lean();
     return rows.map((d) => ({
@@ -83,7 +74,6 @@ export class SettingsGateway implements HrSettingsPort {
       date: h.date,
       name: h.name,
       states: h.states,
-      optional: h.optional,
     }));
   }
 

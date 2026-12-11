@@ -34,7 +34,6 @@ function rulesOf(text: string): OffRule[] {
 export interface CalendarSubject {
   id?: string;
   role?: string;
-  designation?: string | null;
   employmentType?: string;
   /** Own legacy weekly-off rule (from the employee record). */
   weeklyOff?: string | null;
@@ -49,14 +48,12 @@ export interface Calendars {
  * Loads everything once (weekly-off rules old and dated, holidays, work states) for working out many
  * people's calendars.
  *
- * Weekly offs resolve per date with the usual precedence (person > designation > role > employment
- * type > company). The older settings are the "always" layer underneath the dated changes made in
- * HR settings: the company setting, the per-role rules and a person's own rule.
+ * Weekly offs: a person's own rule if they have one, else the company pattern saved in HR masters
+ * (which sits over the older company setting). There are no role or employment-type rules.
  */
 export async function loadCalendars(source: HrSettingsPort, asOf?: string): Promise<Calendars> {
-  const [companyText, byRole, dated, holidays, states] = await Promise.all([
+  const [companyText, dated, holidays, states] = await Promise.all([
     source.weeklyOff(),
-    source.roleWeeklyOff(),
     source.weeklyOffVersions(),
     source.holidays(),
     source.workStates(),
@@ -64,23 +61,20 @@ export async function loadCalendars(source: HrSettingsPort, asOf?: string): Prom
   const ALWAYS = '0000-01-01';
   const legacy: PolicyVersion<string>[] = [
     { scope: { level: 'ORG', ref: null }, effectiveFrom: ALWAYS, payload: companyText },
-    ...Object.entries(byRole)
-      .filter((e): e is [string, string] => !!e[1])
-      .map(([role, rule]) => ({ scope: { level: 'ROLE' as const, ref: role }, effectiveFrom: ALWAYS, payload: rule })),
   ];
-  const versions = [...legacy, ...dated.map((v) => ({ ...v, payload: v.payload.rule }))];
+  const versions = [...legacy, ...dated.filter((v) => v.scope.level === 'ORG').map((v) => ({ ...v, payload: v.payload.rule }))];
   const today = asOf ?? new Date().toISOString().slice(0, 10);
 
   const build = (p: CalendarSubject): Calendar => {
     const own: PolicyVersion<string>[] =
       p.id && p.weeklyOff ? [{ scope: { level: 'EMPLOYEE', ref: p.id }, effectiveFrom: ALWAYS, payload: p.weeklyOff }] : [];
     const all = own.length ? [...own, ...versions] : versions;
-    const who = { employeeId: p.id, role: p.role, designation: p.designation, employmentType: p.employmentType };
+    const who = { employeeId: p.id, role: p.role, employmentType: p.employmentType };
     const ruleOn = (date: string) => resolvePolicy(all, 'SUN', date, who).payload;
     const state = p.id ? states.get(p.id) : undefined;
     const holidayByDate = new Map<string, string>();
     for (const h of holidays)
-      if (!h.optional && (h.states.length === 0 || (state !== undefined && h.states.includes(state)))) holidayByDate.set(h.date, h.name);
+      if (h.states.length === 0 || (state !== undefined && h.states.includes(state))) holidayByDate.set(h.date, h.name);
     const isOff = (date: string) => isWeeklyOff(date, rulesOf(ruleOn(date)));
     const holiday = (date: string) => holidayByDate.get(date) ?? null;
     return {

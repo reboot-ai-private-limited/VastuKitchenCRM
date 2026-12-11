@@ -9,18 +9,12 @@ import { buildIdentityContainer } from '@/modules/identity/identity.container.js
  *   dev:  pnpm --filter @vastu/api seed
  *   prod: node dist/scripts/seed.js        (inside the container / on the VPS)
  *
- *  1. Adds any missing default designations (never touches existing ones).
- *  2. Creates the first Admin if none exists, asking for the password interactively — it is
+ *  1. Creates the first Admin if none exists, asking for the password interactively — it is
  *     deliberately never read from `.env`, so no plaintext admin password sits on disk.
  */
 async function main() {
   await mongoose.connect(env.MONGO_URI);
   const { bootstrap } = buildIdentityContainer();
-
-  const added = await bootstrap.seedDesignations.execute();
-  console.warn(
-    added.length ? `Added designations: ${added.join(', ')}` : 'Designations already seeded.',
-  );
 
   if (await mongoose.model('User').exists({ role: 'ADMIN', active: true })) {
     console.warn('An Admin already exists — nothing more to do.');

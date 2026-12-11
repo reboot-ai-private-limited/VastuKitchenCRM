@@ -24,7 +24,7 @@ export interface LeaveTypeRules {
 
 /**
  * What a leave type gives one person on one date: the type's own numbers with an entitlement rule
- * (for their designation, or them) laid over it. Rules are dated, so a change applies to credits
+ * (for their role, or them) laid over it. Rules are dated, so a change applies to credits
  * made from its date on; credits already written stay.
  */
 export interface EntitlementOverride {

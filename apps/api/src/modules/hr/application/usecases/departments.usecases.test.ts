@@ -9,6 +9,7 @@ function setup(inDept = 0) {
     async find(id) { return rows.find((r) => r.id === id) ?? null; },
     async create(d) { const r = { id: String(rows.length + 1).padStart(24, '0'), ...d }; rows.push(r); return r; },
     async update(id, patch) { const r = rows.find((x) => x.id === id); if (!r) return null; Object.assign(r, patch); return r; },
+    async remove(id) { const i = rows.findIndex((x) => x.id === id); if (i < 0) return false; rows.splice(i, 1); return true; },
   };
   const profiles = { async all() { return Array.from({ length: inDept }, () => ({ departmentId: rows[0]?.id ?? null })); } } as unknown as EmployeeProfileRepositoryPort;
   const audit = { async record() {} } as unknown as HrAuditPort;
@@ -18,13 +19,27 @@ function setup(inDept = 0) {
 describe('departments', () => {
   it('adds, counts people and refuses a duplicate name', async () => {
     const uc = setup(2);
-    const d = await uc.create('a', { name: 'Design', head: 'Asha', active: true });
+    const d = await uc.create('a', { name: 'Design', active: true });
     expect(d.employeeCount).toBe(2);
-    await expect(uc.create('a', { name: 'design', head: null, active: true })).rejects.toThrow(/already a department/);
+    await expect(uc.create('a', { name: 'design', active: true })).rejects.toThrow(/already a department/);
   });
   it('will not switch off a department that still has people', async () => {
     const uc = setup(1);
-    const d = await uc.create('a', { name: 'Sales', head: null, active: true });
-    await expect(uc.update('a', d.id, { name: 'Sales', head: null, active: false })).rejects.toThrow(/Move them first/);
+    const d = await uc.create('a', { name: 'Sales', active: true });
+    await expect(uc.update('a', d.id, { name: 'Sales', active: false })).rejects.toThrow(/Move them first/);
+  });
+  it('deletes a department with nobody in it', async () => {
+    const uc = setup(0);
+    const d = await uc.create('a', { name: 'Old', active: true });
+    await uc.remove('a', d.id);
+    expect(await uc.list()).toHaveLength(0);
+  });
+  it('will not delete a department that has people', async () => {
+    const uc = setup(3);
+    const d = await uc.create('a', { name: 'Sales', active: true });
+    await expect(uc.remove('a', d.id)).rejects.toThrow(/3 people are in Sales/);
+  });
+  it('says so when the department is missing', async () => {
+    await expect(setup().remove('a', 'nope')).rejects.toThrow(/No such department/);
   });
 });

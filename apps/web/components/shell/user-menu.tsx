@@ -55,7 +55,6 @@ export function UserMenu({ user }: { user: UserDto }) {
           <span className="block font-semibold">{user.name}</span>
           <span className="text-muted-foreground block text-xs font-normal">
             {ROLE_LABEL[user.role]}
-            {user.designation ? ` · ${user.designation}` : ''}
           </span>
         </DropdownMenuLabel>
         <DropdownMenuSeparator />

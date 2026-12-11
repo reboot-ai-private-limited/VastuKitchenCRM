@@ -5,7 +5,6 @@ import { CreateUserUseCase } from './createUser.usecase.js';
 import { UpdateUserUseCase } from './updateUser.usecase.js';
 import { SetUserPasswordUseCase } from './setUserPassword.usecase.js';
 import {
-  FakeDesignations,
   FakeHasher,
   FakeSessions,
   FakeUsers,
@@ -14,19 +13,13 @@ import {
 
 async function setup() {
   const users = new FakeUsers();
-  const designations = new FakeDesignations();
   const sessions = new FakeSessions();
   const hasher = new FakeHasher();
-  await designations.create('Telecaller');
-  await designations.create('Receptionist');
-  const retired = await designations.create('Old Title');
-  await designations.update(retired.id, { active: false });
   return {
     users,
-    designations,
     sessions,
-    create: new CreateUserUseCase(users, designations, hasher),
-    update: new UpdateUserUseCase(users, designations, sessions),
+    create: new CreateUserUseCase(users, hasher),
+    update: new UpdateUserUseCase(users, sessions),
     setPassword: new SetUserPasswordUseCase(users, hasher, sessions),
   };
 }
@@ -38,7 +31,6 @@ const body = (over: Partial<CreateUserBodyDto> = {}): CreateUserBodyDto => ({
   name: 'Asha',
   phone: '9876500001',
   role: 'SALES',
-  designation: 'telecaller',
   attendanceType: 'BIOMETRIC',
   fixedSalary: 15000,
   isLead: false,
@@ -50,26 +42,10 @@ const body = (over: Partial<CreateUserBodyDto> = {}): CreateUserBodyDto => ({
 });
 
 describe('CreateUserUseCase', () => {
-  it('copies the master list spelling of the designation onto the user', async () => {
-    const { create } = await setup();
-    const user = await create.execute(HR, body());
-    expect(user.designation).toBe('Telecaller');
-  });
-
   it('creates a user with no password (cannot log in)', async () => {
     const { create } = await setup();
-    const user = await create.execute(HR, body({ designation: 'Receptionist', role: 'OFFICE' }));
+    const user = await create.execute(HR, body({ role: 'OFFICE' }));
     expect(user.passwordHash).toBeNull();
-  });
-
-  it('rejects unknown and inactive designations', async () => {
-    const { create } = await setup();
-    await expect(create.execute(ADMIN, body({ designation: 'Wizard' }))).rejects.toMatchObject({
-      statusCode: 400,
-    });
-    await expect(create.execute(ADMIN, body({ designation: 'Old Title' }))).rejects.toMatchObject({
-      statusCode: 400,
-    });
   });
 
   it('lets HR create operational roles but not ADMIN or HR', async () => {
@@ -95,10 +71,10 @@ describe('CreateUserUseCase', () => {
 describe('login-only accounts', () => {
   const acct = { name: 'Owner', phone: '9876500077', role: 'ADMIN' as const, isLead: false, password: 'Str0ng!Pass99' };
 
-  it('lets an Admin create one with no attendance, designation or pay', async () => {
+  it('lets an Admin create one with no attendance or pay', async () => {
     const { create } = await setup();
     const u = await create.account(ADMIN, acct);
-    expect(u).toMatchObject({ attendanceType: null, designation: null, active: true });
+    expect(u).toMatchObject({ attendanceType: null, active: true });
     expect(u.passwordHash).not.toBeNull();
   });
 
@@ -179,18 +155,6 @@ describe('UpdateUserUseCase', () => {
     expect(sessions.rows[0]?.revokedAt).not.toBeNull();
   });
 
-  it('lets a user keep a designation that was deactivated since, but not pick one', async () => {
-    const { users, update } = await setup();
-    const u = await addUser(users, { phone: '9000000002', designation: 'Old Title' });
-    const actor = { id: 'admin', role: 'ADMIN' as const, isLead: false };
-    await expect(
-      update.execute(actor, u.id, { designation: 'Old Title', name: 'Same' }),
-    ).resolves.toBeDefined();
-    const other = await addUser(users, { phone: '9000000003', designation: 'Telecaller' });
-    await expect(
-      update.execute(actor, other.id, { designation: 'Old Title' }),
-    ).rejects.toMatchObject({ statusCode: 400 });
-  });
 });
 
 describe('SetUserPasswordUseCase', () => {
@@ -252,7 +216,7 @@ describe('onboarding drafts', () => {
   it('starts inactive, cannot log in and is kept out of rosters', async () => {
     const { create, users } = await setup();
     const d = await create.draft(HR, { name: 'Ravi', phone: '9876500077' });
-    expect(d).toMatchObject({ active: false, onboarding: 'DRAFT', passwordHash: null, designation: null });
+    expect(d).toMatchObject({ active: false, onboarding: 'DRAFT', passwordHash: null });
     expect((await users.findStaff()).map((u) => u.id)).not.toContain(d.id);
     expect((await users.findDrafts()).map((u) => u.id)).toEqual([d.id]);
     expect((await users.list({ page: 1, pageSize: 20 })).items).toHaveLength(0);
@@ -269,7 +233,7 @@ describe('onboarding drafts', () => {
     const { create, update } = await setup();
     const d = await create.draft(HR, { name: 'Ravi', phone: '9876500077' });
     await expect(update.execute({ ...HR, id: 'someone' }, d.id, { active: true })).rejects.toMatchObject({ statusCode: 400 });
-    const done = await update.execute({ ...HR, id: 'someone' }, d.id, { designation: 'Telecaller', role: 'SALES' });
-    expect(done).toMatchObject({ designation: 'Telecaller', role: 'SALES', active: false, onboarding: 'DRAFT' });
+    const done = await update.execute({ ...HR, id: 'someone' }, d.id, { role: 'SALES' });
+    expect(done).toMatchObject({ role: 'SALES', active: false, onboarding: 'DRAFT' });
   });
 });

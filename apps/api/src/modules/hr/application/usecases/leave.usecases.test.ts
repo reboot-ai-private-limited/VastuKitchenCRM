@@ -249,29 +249,28 @@ describe('asking for leave', () => {
   });
 });
 
-describe('entitlement rules by designation and person', () => {
+describe('entitlement rules by role and person', () => {
   const rule = (scope: StoredPolicyVersion['scope'], overrides: unknown[], from = '2026-01-01'): StoredPolicyVersion => ({
     type: 'leaveEntitlement', scope, effectiveFrom: from, payload: { overrides }, note: null, changedById: null, changedAt: new Date(),
   });
   const bal2 = async (uc: LeaveUseCases, who: LeaveViewer, userId: string, code: string) => (await uc.personLeave(who, userId)).balances.find((b) => b.typeCode === code);
 
-  it('a designation gets more casual leave; the balance says where it comes from', async () => {
+  it('a role gets more casual leave; the balance says where it comes from', async () => {
     const { uc, w, policyRepo } = setup();
     await uc.addPresets('admin');
-    w.directory.rows.find((r) => r.id === ID.gps)!.designation = 'Senior Designer';
-    policyRepo.rows.push(rule({ level: 'DESIGNATION', ref: 'Senior Designer' }, [{ typeCode: 'CL', accrualDays: 18 }]));
+    w.directory.rows.find((r) => r.id === ID.gps2)!.role = 'DESIGNER';
+    policyRepo.rows.push(rule({ level: 'ROLE', ref: w.directory.rows.find((r) => r.id === ID.gps)!.role }, [{ typeCode: 'CL', accrualDays: 18 }]));
     const cl = await bal2(uc, ravi, ID.gps, 'CL');
     // Joined 10 Jul: 18 × 6/12 = 9 (the type gives 6).
-    expect(cl).toMatchObject({ balance: 9, rule: { accrualDays: 18, from: 'DESIGNATION', fromName: 'Senior Designer' } });
+    expect(cl).toMatchObject({ balance: 9, rule: { accrualDays: 18, from: 'ROLE', fromName: 'SALES' } });
     // Someone else keeps the leave type's own numbers.
     expect((await bal2(uc, hr, ID.gps2, 'CL'))!.rule).toMatchObject({ accrualDays: 12, from: 'TYPE' });
   });
 
-  it('one person can differ from their designation; their own rule wins', async () => {
+  it('one person can differ from their role; their own rule wins', async () => {
     const { uc, w, policyRepo } = setup();
     await uc.addPresets('admin');
-    w.directory.rows.find((r) => r.id === ID.gps)!.designation = 'Senior Designer';
-    policyRepo.rows.push(rule({ level: 'DESIGNATION', ref: 'Senior Designer' }, [{ typeCode: 'CL', accrualDays: 18 }]));
+    policyRepo.rows.push(rule({ level: 'ROLE', ref: w.directory.rows.find((r) => r.id === ID.gps)!.role }, [{ typeCode: 'CL', accrualDays: 18 }]));
     policyRepo.rows.push(rule({ level: 'EMPLOYEE', ref: ID.gps }, [{ typeCode: 'CL', accrualDays: 24 }]));
     expect(await bal2(uc, ravi, ID.gps, 'CL')).toMatchObject({ balance: 12, rule: { accrualDays: 24, from: 'EMPLOYEE', fromName: 'Ravi' } });
   });

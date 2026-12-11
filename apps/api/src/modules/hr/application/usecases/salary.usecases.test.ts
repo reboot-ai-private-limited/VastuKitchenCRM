@@ -254,15 +254,14 @@ describe('salaried or contractual; weekly off per role and per person', () => {
     expect(row(ID.gps)).toMatchObject({ basis: 'SALARIED' });
   });
 
-  it('working days follow the person’s own rule, else their role’s, else the company’s', async () => {
+  it('working days follow the person’s own rule, else the company’s', async () => {
     const w = world();
-    w.settings.byRole = { OFFICE: 'SUN; SAT' }; // the office also takes Saturdays off
     const bimal = w.directory.rows.find((r) => r.id === ID.bio2)!;
     bimal.weeklyOff = 'MON'; // but Bimal is off on Mondays only
     const sheet = await w.generate.execute(MONTH);
     const row = (id: string) => sheet.rows.find((r) => r.userId === id)!;
     expect(row(ID.gps)).toMatchObject({ workingDays: 25, weeklyOff: 'SUN' }); // company
-    expect(row(ID.bio)).toMatchObject({ workingDays: 21, weeklyOff: 'SUN; SAT' }); // role
+    expect(row(ID.bio)).toMatchObject({ workingDays: 25, weeklyOff: 'SUN' }); // company, whatever the role
     expect(row(ID.bio2)).toMatchObject({ workingDays: 25, weeklyOff: 'MON' }); // own
   });
 });

@@ -191,7 +191,7 @@ describe('HR & Inventory tools', () => {
         rawArguments: JSON.stringify({
           type: 'probation',
           effectiveFrom: '2026-12-01',
-          payload: { months: 3, noticeDaysOnProbation: 15, noticeDaysConfirmed: 30 },
+          payload: { months: 3, noticeDays: 30 },
         }),
       },
     );

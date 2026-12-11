@@ -20,6 +20,7 @@ class Locations implements WorkLocationRepositoryPort {
   async find(id: string) { return this.rows.find((r) => r.id === id) ?? null; }
   async create(l: Omit<WorkLocation, 'id'>) { const r = { ...l, id: `l${this.rows.length + 1}` }; this.rows.push(r); return { ...r }; }
   async update(id: string, p: Partial<Omit<WorkLocation, 'id'>>) { const r = this.rows.find((x) => x.id === id); if (!r) return null; Object.assign(r, p); return { ...r }; }
+  async remove(id: string) { const n = this.rows.length; this.rows = this.rows.filter((r) => r.id !== id); return this.rows.length < n; }
 }
 class Devices implements BiometricDeviceRepositoryPort {
   rows: BiometricDevice[] = [];
@@ -82,19 +83,41 @@ function setup(result: EnrolOutcome = 'added') {
 describe('work locations', () => {
   it('creates, counts machines and people, and refuses duplicate names', async () => {
     const t = setup();
-    const f = await t.loc.create('a', { name: 'Factory', type: 'FACTORY', state: null, address: null, active: true });
-    await expect(t.loc.create('a', { name: 'factory', type: 'SITE', state: null, address: null, active: true })).rejects.toBeInstanceOf(AppError);
+    const f = await t.loc.create('a', { name: 'Factory', state: null, address: null, active: true });
+    await expect(t.loc.create('a', { name: 'factory', state: null, address: null, active: true })).rejects.toBeInstanceOf(AppError);
     await t.bio.sync('a');
     await t.bio.assign('a', 'd1', { locationId: f.id });
     await t.bio.setForEmployee('a', 'u1', { locationId: f.id });
     const [l] = await t.loc.list();
-    expect(l).toMatchObject({ deviceCount: 1, employeeCount: 1 });
+    expect(l).toMatchObject({ employeeCount: 1 });
   });
   it('will not switch off a location people still work at', async () => {
     const t = setup();
-    const f = await t.loc.create('a', { name: 'Office', type: 'OFFICE', state: null, address: null, active: true });
+    const f = await t.loc.create('a', { name: 'Office', state: null, address: null, active: true });
     await t.bio.setForEmployee('a', 'u1', { locationId: f.id });
-    await expect(t.loc.update('a', f.id, { name: 'Office', type: 'OFFICE', state: null, address: null, active: false })).rejects.toBeInstanceOf(AppError);
+    await expect(t.loc.update('a', f.id, { name: 'Office', state: null, address: null, active: false })).rejects.toBeInstanceOf(AppError);
+  });
+  it('deletes an empty location', async () => {
+    const t = setup();
+    const f = await t.loc.create('a', { name: 'Old', state: null, address: null, active: true });
+    await t.loc.remove('a', f.id);
+    expect(await t.loc.list()).toHaveLength(0);
+  });
+  it('will not delete a location with people', async () => {
+    const t = setup();
+    const f = await t.loc.create('a', { name: 'Office', state: null, address: null, active: true });
+    await t.bio.setForEmployee('a', 'u1', { locationId: f.id });
+    await expect(t.loc.remove('a', f.id)).rejects.toThrow(/Move them first/);
+  });
+  it('will not delete a location with machines', async () => {
+    const t = setup();
+    const f = await t.loc.create('a', { name: 'Factory', state: null, address: null, active: true });
+    await t.bio.sync('a');
+    await t.bio.assign('a', 'd1', { locationId: f.id });
+    await expect(t.loc.remove('a', f.id)).rejects.toThrow(/Move its machines first/);
+  });
+  it('says so when the location is missing', async () => {
+    await expect(setup().loc.remove('a', 'nope')).rejects.toThrow(/No such location/);
   });
 });
 
@@ -112,7 +135,7 @@ describe('biometric machines', () => {
 describe('putting a person on a machine', () => {
   it('links them at the provider, enrols, and stores the machine ID and place', async () => {
     const t = setup('added');
-    const f = await t.loc.create('a', { name: 'Factory', type: 'FACTORY', state: null, address: null, active: true });
+    const f = await t.loc.create('a', { name: 'Factory', state: null, address: null, active: true });
     await t.bio.sync('a');
     await t.bio.assign('a', 'd1', { locationId: f.id });
     const r = await t.bio.enrol('a', 'u1', 'd1');

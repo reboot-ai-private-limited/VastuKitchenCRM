@@ -4,7 +4,7 @@ import { EMPLOYMENT_TYPES } from './identity.js';
 
 /**
  * HR Settings (ADR-0013). Each POLICY TYPE has a default; an org changes it FROM A DATE, so a
- * change never rewrites the past. A version can be scoped to a role, a designation, an employment
+ * change never rewrites the past. A version can be scoped to a role, an employment
  * type or one employee. The most specific scope that has a version in force wins.
  */
 
@@ -66,9 +66,17 @@ export type IndiaStatutoryDto = z.infer<typeof indiaStatutorySchema>;
 export const probationPolicySchema = z.object({
   /** Months of probation from the joining date; 0 = none. */
   months: z.number().int().min(0).max(24),
-  noticeDaysOnProbation: z.number().int().min(0).max(365),
-  noticeDaysConfirmed: z.number().int().min(0).max(365),
+  /** The one notice period, in days, for everybody; a shortfall is recovered at settlement. */
+  noticeDays: z.number().int().min(0).max(365),
 });
+/**
+ * Probation, shifts, weekly days off and overtime are each one always-in-force company value saved
+ * under this fixed start date, so a save overwrites the one version.
+ */
+export const SIMPLE_POLICY_BASE_DATE = '2000-01-01';
+export const PROBATION_BASE_DATE = SIMPLE_POLICY_BASE_DATE;
+/** Company rules that start on the first day of a month (so past months keep the old rule). */
+export const MONTH_START_POLICY_TYPES = ['attendance', 'weeklyOff'] as const;
 export type ProbationPolicyDto = z.infer<typeof probationPolicySchema>;
 
 // ---- payCycle ----
@@ -91,46 +99,17 @@ export type WeeklyOffPolicyDto = z.infer<typeof weeklyOffPolicySchema>;
 // ---- attendance ----
 
 const clock = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'A time as HH:MM');
-export const attendancePolicySchema = z
-  .object({
-    /** What HR calls this shift ("General", "Factory"). */
-    name: z.string().trim().min(1).max(40).default('General'),
-    shiftStart: clock,
-    /** Shown on the Shifts table; late, full-day and half-day maths use the start and the hours below. */
-    shiftEnd: clock.nullable().default(null),
-    /** Unpaid break inside the shift, for display. */
-    breakMinutes: z.number().int().min(0).max(240).default(0),
-    /** Count the day against the shift: full day = end − start − break, break not counted as work. Off: only the hours below. */
-    useShiftHours: z.boolean().default(false),
-    graceMinutes: z.number().int().min(0).max(240),
-    /** 0 = any check-in is a full day. */
-    fullDayHours: z.number().min(0).max(24),
-    /** 0 = anything short of a full day is a half day. */
-    halfDayHours: z.number().min(0).max(24),
-    /** 0 = late marks cost nothing. */
-    lateMarksPerHalfDay: z.number().int().min(0).max(31),
-    missingCheckout: z.enum(['FULL', 'HALF']),
-  })
-  .refine((p) => p.shiftEnd === null || p.shiftEnd > p.shiftStart, {
-    message: 'The shift must end after it starts',
-    path: ['shiftEnd'],
-  })
-  .refine((p) => !p.useShiftHours || p.shiftEnd !== null, {
-    message: 'Set when the shift ends to use shift hours',
-    path: ['shiftEnd'],
-  })
-  .refine(
-    (p) =>
-      !p.useShiftHours ||
-      p.shiftEnd === null ||
-      (p.shiftEnd > p.shiftStart &&
-        Number(p.shiftEnd.slice(0, 2)) * 60 +
-          Number(p.shiftEnd.slice(3)) -
-          Number(p.shiftStart.slice(0, 2)) * 60 -
-          Number(p.shiftStart.slice(3)) >
-          p.breakMinutes),
-    { message: 'The break is longer than the shift', path: ['breakMinutes'] },
-  );
+/** One company rule for the working day: when it starts, what counts as late, full and half. */
+export const attendancePolicySchema = z.object({
+  shiftStart: clock,
+  /** Minutes after the start that still count as on time. */
+  graceMinutes: z.number().int().min(0).max(240),
+  /** 0 = any check-in is a full day. */
+  fullDayHours: z.number().min(0).max(24),
+  /** 0 = anything short of a full day is a half day. */
+  halfDayHours: z.number().min(0).max(24),
+  missingCheckout: z.enum(['FULL', 'HALF']),
+});
 export type AttendancePolicyDto = z.infer<typeof attendancePolicySchema>;
 
 // ---- leaveYear ----
@@ -188,32 +167,14 @@ export type LeaveEntitlementPolicyDto = z.infer<typeof leaveEntitlementPolicySch
 
 // ---- overtime ----
 
-const multiplier = z.number().finite().min(0).max(5);
-const capMinutes = z
-  .number()
-  .int()
-  .min(30)
-  .max(24 * 60 * 31)
-  .nullable();
+/** One company rule: on or off, the length of a standard day, and a fixed rupee amount for each overtime hour. */
 export const overtimePolicySchema = z.object({
   /** OFF: overtime is not paid (the default). */
   mode: z.enum(['OFF', 'PAY']),
-  /** Minutes in a standard working day; overtime starts after it. */
+  /** Minutes in a standard working day; overtime starts after it (all hours on a weekly off or holiday). */
   standardMinutes: z.number().int().min(60).max(960),
-  /** A day with less overtime than this counts as none. */
-  minMinutesToCount: z.number().int().min(0).max(240),
-  /** Round each day down to this many minutes; 0 = none. */
-  roundTo: z.union([z.literal(0), z.literal(5), z.literal(10), z.literal(15), z.literal(30)]),
-  /** Times the hourly rate, by kind of day. */
-  multipliers: z.object({ WORKING_DAY: multiplier, WEEKLY_OFF: multiplier, HOLIDAY: multiplier }),
-  /** What the hourly rate comes from: full gross, wages (Basic + DA), or a fixed rate. */
-  rateBase: z.enum(['GROSS', 'WAGES', 'FIXED']),
-  /** Days a month's pay is divided by. */
-  divisorDays: z.union([z.literal('WORKING'), z.literal(26), z.literal(30)]),
-  /** Rupees an hour when rateBase is FIXED. */
-  fixedPerHour: rupees,
-  /** Most overtime a day / week / month, in minutes (a breach warns, never blocks). */
-  caps: z.object({ dayMinutes: capMinutes, weekMinutes: capMinutes, monthMinutes: capMinutes }),
+  /** Whole rupees paid for each overtime hour, for everyone (a person can have their own on their profile). */
+  ratePerHour: z.number().int().min(1).max(100000),
 });
 export type OvertimePolicyDto = z.infer<typeof overtimePolicySchema>;
 
@@ -253,7 +214,6 @@ export const HR_SCOPE_LEVELS = [
   'ORG',
   'EMPLOYMENT_TYPE',
   'ROLE',
-  'DESIGNATION',
   'EMPLOYEE',
 ] as const;
 export const hrScopeLevelSchema = z.enum(HR_SCOPE_LEVELS);
@@ -308,7 +268,6 @@ export const hrPolicyExplainSchema = z.object({
   type: hrPolicyTypeSchema,
   userId: z.string(),
   name: z.string(),
-  designation: z.string().nullable(),
   date: ymd,
   value: z.unknown(),
   /** No version in force at any scope: the company default applies. */
@@ -342,7 +301,6 @@ export const hrPolicyPreviewSchema = z.object({
     z.object({
       userId: z.string(),
       name: z.string(),
-      designation: z.string().nullable(),
       before: z.unknown(),
       after: z.unknown(),
     }),
@@ -404,6 +362,18 @@ export function addressLine(a: Partial<AddressPartsDto> | null | undefined): str
     .filter(Boolean);
   return parts.length ? parts.join(', ') : null;
 }
+
+/** How one person's overtime is paid: the company rate, their own rate, or not at all. */
+export const employeeOvertimeSchema = z
+  .object({
+    type: z.enum(['COMPANY', 'CUSTOM', 'NONE']),
+    /** Whole rupees an hour; only for CUSTOM. */
+    ratePerHour: z.number().int().min(1).max(100000).optional(),
+  })
+  .superRefine((v, ctx) => {
+    if (v.type === 'CUSTOM' && v.ratePerHour === undefined) ctx.addIssue({ code: 'custom', path: ['ratePerHour'], message: 'Enter the overtime rate for this person' });
+  });
+export type EmployeeOvertimeDto = z.infer<typeof employeeOvertimeSchema>;
 
 export const employeeProfileSchema = z.object({
   userId: z.string(),
@@ -476,6 +446,8 @@ export const employeeProfileSchema = z.object({
   departmentId: z.string().nullable().default(null),
   /** Already a PF member at an earlier job? Decides whether the UAN is asked for. */
   pfMember: z.enum(['YES', 'NO']).nullable().default(null),
+  /** Overtime for this person: the company rate (default), their own rate, or not paid. */
+  overtime: employeeOvertimeSchema.default({ type: 'COMPANY' }),
   status: z.enum(EMPLOYEE_STATUSES),
   /** Set by "start exit" (not by a profile edit). */
   resignedOn: ymd.nullable().default(null),

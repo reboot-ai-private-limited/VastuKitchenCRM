@@ -7,7 +7,7 @@ const punch = (inAt: string, outAt: string | null) => {
   const m = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3));
   return { inMin: m(inAt), outMin: outAt ? m(outAt) : null };
 };
-const strict: AttendanceRules = { ...D, shiftStart: '10:00', graceMinutes: 15, fullDayHours: 8, halfDayHours: 4, lateMarksPerHalfDay: 3, missingCheckout: 'HALF' };
+const strict: AttendanceRules = { ...D, shiftStart: '10:00', graceMinutes: 15, fullDayHours: 8, halfDayHours: 4, missingCheckout: 'HALF' };
 
 describe('resolveDay with the default rules (how it has always worked)', () => {
   it('a check-in is a full day, short or late or without a check-out', () => {
@@ -60,16 +60,12 @@ describe('resolveDay with stricter rules', () => {
   });
 });
 
-describe('month: late marks and summary', () => {
-  it('every 3rd late day becomes a half day', () => {
+describe('month: lateness and summary', () => {
+  it('a late day stays a full day: lateness is shown, it costs nothing', () => {
     const late = (d: string) => day(d, { punch: punch('10:30', '19:00') });
-    const ledger = buildLedger(
-      [late('2026-11-02'), late('2026-11-03'), late('2026-11-04'), late('2026-11-05'), late('2026-11-06'), late('2026-11-07')],
-      strict,
-      TODAY,
-    );
-    expect(ledger.map((d) => d.status)).toEqual(['PRESENT', 'PRESENT', 'HALF_DAY', 'PRESENT', 'PRESENT', 'HALF_DAY']);
-    expect(ledger[2]!.reason).toContain('late mark 3');
+    const ledger = buildLedger([late('2026-11-02'), late('2026-11-03'), late('2026-11-04')], strict, TODAY);
+    expect(ledger.map((d) => d.status)).toEqual(['PRESENT', 'PRESENT', 'PRESENT']);
+    expect(ledger.every((d) => d.late)).toBe(true);
   });
 
   it('summarises paid days and loss of pay', () => {

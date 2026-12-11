@@ -250,15 +250,7 @@ async function main() {
     process.env['DEMO_ADMIN_PASSWORD'] ?? 'demo-admin-123',
   );
 
-  // ── designations and people ──────────────────────────────────────────────
-  const have = new Set(
-    ((await call('GET', '/identity/designations?includeInactive=true', admin)) as any[]).map(
-      (d) => d.name,
-    ),
-  );
-  for (const desig of new Set(STAFF.map((s) => s.desig)))
-    if (!have.has(desig)) await call('POST', '/identity/designations', admin, { name: desig });
-
+  // ── people ──────────────────────────────────────────────
   const ids: Record<string, string> = {};
   const tokens: Record<string, string> = {};
   for (const s of STAFF) {
@@ -270,7 +262,6 @@ async function main() {
         phone: s.phone,
         role: s.role,
         isLead: s.head ?? false,
-        designation: s.desig,
         attendanceType: 'GPS',
         password: PASSWORD,
       });
@@ -283,13 +274,8 @@ async function main() {
     ids[s.key] = user.id;
     tokens[s.key] = await login(s.phone, PASSWORD);
   }
-  // The factory works Sundays and rests on Mondays.
-  const rules = await call('GET', '/attendance/weekly-off-rules', admin);
-  await call('PUT', '/attendance/weekly-off-rules', admin, {
-    byRole: { ...rules.byRole, FACTORY: 'MON' },
-  });
   console.warn(
-    '  ~ HR: two day-rate installers, one fixed-month contractor, factory off on Mondays',
+    '  ~ HR: two day-rate installers, one fixed-month contractor',
   );
 
   const staff = (await call('GET', '/identity/users?pageSize=100&active=true', admin))

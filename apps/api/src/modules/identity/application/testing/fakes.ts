@@ -3,8 +3,6 @@ import type { RoleName } from '@vastu/contracts';
 import { AppError } from '@/shared/errors/AppError.js';
 import type { CustomerInvite, NewCustomerInvite } from '../../domain/invite.entity.js';
 import type { InviteRepositoryPort } from '../../domain/invite.repository.port.js';
-import type { Designation } from '../../domain/designation.entity.js';
-import type { DesignationRepositoryPort } from '../../domain/designation.repository.port.js';
 import type { NewOtpChallenge, OtpChallenge } from '../../domain/otp.entity.js';
 import type { OtpRepositoryPort } from '../../domain/otp.repository.port.js';
 import type { OtpSenderPort } from '../../domain/otpSender.port.js';
@@ -59,15 +57,6 @@ export class FakeUsers implements UserRepositoryPort {
     const items = this.rows.filter((u) => (u.onboarding === 'DRAFT') === !!f.drafts);
     return { items, total: items.length };
   }
-  async renameDesignation(from: string, to: string) {
-    let n = 0;
-    for (const u of this.rows) {
-      if (u.designation !== from) continue;
-      u.designation = to;
-      n++;
-    }
-    return n;
-  }
   async findActiveIdsByRole(role: RoleName) {
     return this.rows.filter((u) => u.role === role && u.active).map((u) => u.id);
   }
@@ -88,32 +77,6 @@ export class FakeUsers implements UserRepositoryPort {
   }
   async hasActiveSuperAdmin() {
     return this.rows.some((u) => u.role === 'ADMIN' && u.active && u.isLead);
-  }
-}
-
-export class FakeDesignations implements DesignationRepositoryPort {
-  rows: Designation[] = [];
-  private seq = 0;
-  async list(includeInactive: boolean) {
-    return this.rows.filter((d) => includeInactive || d.active);
-  }
-  async findById(id: string) {
-    return this.rows.find((d) => d.id === id) ?? null;
-  }
-  async findByName(name: string) {
-    return this.rows.find((d) => d.name.toLowerCase() === name.trim().toLowerCase()) ?? null;
-  }
-  async create(name: string, role: Designation['role'] = null) {
-    if (await this.findByName(name)) throw AppError.conflict('dup');
-    const d: Designation = { id: `d${++this.seq}`, name: name.trim(), active: true, role };
-    this.rows.push(d);
-    return d;
-  }
-  async update(id: string, patch: { name?: string; active?: boolean; role?: Designation['role'] }) {
-    const d = this.rows.find((x) => x.id === id);
-    if (!d) return null;
-    Object.assign(d, patch);
-    return d;
   }
 }
 
@@ -223,7 +186,6 @@ export async function addUser(users: FakeUsers, over: Partial<NewUser> = {}) {
     name: 'Test',
     phone: '9876543210',
     role: 'SALES',
-    designation: 'Telecaller',
     attendanceType: 'BIOMETRIC',
     fixedSalary: 1000,
     passwordHash: 'h:secret-pass',

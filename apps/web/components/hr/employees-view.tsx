@@ -1,7 +1,7 @@
 'use client';
 
 import { STAFF_ROLES, type StaffRole, type UserDto } from '@vastu/contracts';
-import { KeyRound, MoreHorizontal, Plus, Search, Tags, Users } from 'lucide-react';
+import { KeyRound, MoreHorizontal, Plus, Search, Users } from 'lucide-react';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import Link from 'next/link';
 import { useDrafts } from '@/lib/api/hr-onboarding';
@@ -137,11 +137,6 @@ export function EmployeesView() {
         }
         actions={
           <>
-            <Button variant="outline" asChild>
-              <Link href="/hr/masters?section=designations">
-                <Tags /> Designations
-              </Link>
-            </Button>
             {(drafts.data?.length ?? 0) > 0 && (
               <Button variant="outline" asChild>
                 <Link href="/hr/employees/onboard">Unfinished ({drafts.data!.length})</Link>
@@ -254,7 +249,6 @@ export function EmployeesView() {
                   <TableHead className="hidden md:table-cell">Phone</TableHead>
                   <TableHead>Role</TableHead>
                   <TableHead className="hidden lg:table-cell">Department</TableHead>
-                  <TableHead className="hidden md:table-cell">Designation</TableHead>
                   <TableHead className="hidden lg:table-cell">Attendance</TableHead>
                   <TableHead className="hidden sm:table-cell text-right">Salary</TableHead>
                   <TableHead className="hidden text-right sm:table-cell">Target</TableHead>
@@ -385,7 +379,6 @@ function EmployeeRow({
       </TableCell>
       <TableCell>{ROLE_LABEL[u.role]}</TableCell>
       <TableCell className="hidden lg:table-cell">{department ?? '—'}</TableCell>
-      <TableCell className="hidden md:table-cell">{u.designation ?? '—'}</TableCell>
       <TableCell className="hidden lg:table-cell">
         {u.attendanceType ? ATTENDANCE_LABEL[u.attendanceType] : '—'}
       </TableCell>

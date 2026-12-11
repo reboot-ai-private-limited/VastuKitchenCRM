@@ -106,6 +106,7 @@ export const userSchema = z.object({
   role: roleSchema,
   /** Team leader / department head (Sales leader, Design head…). On an ADMIN: Super admin. */
   isLead: z.boolean(),
+  /** The role in words (read-only; there is no separate job title). */
   designation: z.string().nullable(),
   /** Null for customers. */
   attendanceType: attendanceTypeSchema.nullable(),
@@ -135,8 +136,6 @@ export const createUserBodySchema = z.object({
   phone: phoneSchema,
   role: staffRoleSchema,
   isLead: z.boolean().default(false),
-  /** Must match an ACTIVE entry in the designations master list. */
-  designation: z.string().trim().min(1),
   attendanceType: attendanceTypeSchema,
   fixedSalary: z.number().min(0).default(0),
   employmentType: employmentTypeSchema.default('SALARIED'),
@@ -156,7 +155,7 @@ export const createDraftBodySchema = z.object({
 export type CreateDraftBodyDto = z.infer<typeof createDraftBodySchema>;
 
 /**
- * A login-only account (an admin): no designation, pay or attendance, so
+ * A login-only account (an admin): no pay or attendance, so
  * it never appears in attendance or payroll. Admin-only; the password is set by the admin.
  */
 export const createAccountBodySchema = z.object({
@@ -173,7 +172,6 @@ export const updateUserBodySchema = z
     name: z.string().trim().min(1),
     role: staffRoleSchema,
     isLead: z.boolean(),
-    designation: z.string().trim().min(1),
     attendanceType: attendanceTypeSchema,
     fixedSalary: z.number().min(0),
     employmentType: employmentTypeSchema,
@@ -202,50 +200,6 @@ export const listUsersQuerySchema = z.object({
     .optional(),
 });
 export type ListUsersQueryDto = z.infer<typeof listUsersQuerySchema>;
-
-/* ── designations (master data) ───────────────────────────────────────────── */
-
-export const designationSchema = z.object({
-  id: z.string(),
-  name: z.string(),
-  active: z.boolean(),
-  /** The app access (role) people get when this designation is chosen; null until it is set. */
-  role: staffRoleSchema.nullable(),
-  /** How many people hold it now. */
-  people: z.number().int(),
-});
-export type DesignationDto = z.infer<typeof designationSchema>;
-
-export const createDesignationBodySchema = z.object({
-  name: z.string().trim().min(1).max(60),
-  role: staffRoleSchema,
-});
-export type CreateDesignationBodyDto = z.infer<typeof createDesignationBodySchema>;
-
-export const updateDesignationBodySchema = z
-  .object({
-    name: z.string().trim().min(1).max(60),
-    active: z.boolean(),
-    role: staffRoleSchema.nullable(),
-  })
-  .partial()
-  .refine((v) => Object.keys(v).length > 0, 'Nothing to update');
-export type UpdateDesignationBodyDto = z.infer<typeof updateDesignationBodySchema>;
-
-/** Give everyone who holds the designation its role. `changed` is how many were different. */
-export const applyDesignationRoleResultSchema = z.object({
-  changed: z.number().int(),
-  skipped: z.number().int(),
-});
-export type ApplyDesignationRoleResultDto = z.infer<typeof applyDesignationRoleResultSchema>;
-
-export const listDesignationsQuerySchema = z.object({
-  /** `true` also returns deactivated entries (admin screen). */
-  includeInactive: z
-    .enum(['true', 'false'])
-    .transform((v) => v === 'true')
-    .optional(),
-});
 
 /* ── customers & invites ──────────────────────────────────────────────────── */
 

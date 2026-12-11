@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { normalizePhoneInput, type RoleName } from '@vastu/contracts';
+import { normalizePhoneInput, roleLabel, type RoleName } from '@vastu/contracts';
 import { env, isProduction } from '@/config/env.js';
 import { AppError } from '@/shared/errors/AppError.js';
 import { logger } from '@/shared/logging/logger.js';
@@ -16,16 +16,9 @@ import {
 } from './application/usecases/customers.usecase.js';
 import {
   BootstrapAdminUseCase,
-  SeedDesignationsUseCase,
 } from './application/usecases/bootstrap.usecase.js';
 import { DeleteAccountUseCase } from './application/usecases/deleteAccount.usecase.js';
 import { CreateUserUseCase } from './application/usecases/createUser.usecase.js';
-import {
-  ApplyDesignationRoleUseCase,
-  CreateDesignationUseCase,
-  ListDesignationsUseCase,
-  UpdateDesignationUseCase,
-} from './application/usecases/designations.usecase.js';
 import { GetUserUseCase } from './application/usecases/getUser.usecase.js';
 import { ListUsersUseCase } from './application/usecases/listUsers.usecase.js';
 import {
@@ -41,7 +34,6 @@ import { UpdateUserUseCase } from './application/usecases/updateUser.usecase.js'
 import { BcryptPasswordHasher } from './infrastructure/bcryptPasswordHasher.adapter.js';
 import { CryptoTokenGenerator } from './infrastructure/cryptoTokenGenerator.adapter.js';
 import { JwtAccessTokenSigner } from './infrastructure/jwtAccessTokenSigner.adapter.js';
-import { MongoDesignationRepository } from './infrastructure/mongoDesignation.adapter.js';
 import { MongoInviteRepository } from './infrastructure/mongoInvite.adapter.js';
 import { MongoOtpRepository } from './infrastructure/mongoOtp.adapter.js';
 import { ConsoleOtpSender, WaAgentOtpSender } from './infrastructure/waAgentOtpSender.adapter.js';
@@ -66,13 +58,6 @@ import {
   makeRemoveCustomerPhoneController,
 } from './interface/customers.controller.js';
 import { buildCustomersRouter, type CustomerAccessCheck } from './interface/customers.route.js';
-import {
-  makeApplyDesignationRoleController,
-  makeCreateDesignationController,
-  makeListDesignationsController,
-  makeUpdateDesignationController,
-} from './interface/designations.controller.js';
-import { buildDesignationsRouter } from './interface/designations.route.js';
 import {
   makeCreateUserController,
   makeCreateAccountController,
@@ -99,7 +84,6 @@ export interface IdentityContainer {
   buildRouter: (options?: IdentityRouterOptions) => Router;
   /** For the seed script (a second composition root); never used by the HTTP server. */
   bootstrap: {
-    seedDesignations: SeedDesignationsUseCase;
     createAdmin: BootstrapAdminUseCase;
   };
 }
@@ -107,7 +91,6 @@ export interface IdentityContainer {
 export function buildIdentityContainer(): IdentityContainer {
   // 1. Adapters
   const users = new MongoUserRepository();
-  const designations = new MongoDesignationRepository();
   const sessions = new MongoSessionRepository();
   const invites = new MongoInviteRepository();
   const hasher = new BcryptPasswordHasher(env.BCRYPT_COST);
@@ -172,15 +155,11 @@ export function buildIdentityContainer(): IdentityContainer {
   const logout = new LogoutUseCase(sessions, tokens);
   const getUser = new GetUserUseCase(users);
   const changePassword = new ChangePasswordUseCase(users, hasher, sessions);
-  const createUser = new CreateUserUseCase(users, designations, hasher);
+  const createUser = new CreateUserUseCase(users, hasher);
   const deleteAccount = new DeleteAccountUseCase(users, sessions);
-  const updateUser = new UpdateUserUseCase(users, designations, sessions);
+  const updateUser = new UpdateUserUseCase(users, sessions);
   const setUserPassword = new SetUserPasswordUseCase(users, hasher, sessions);
   const listUsers = new ListUsersUseCase(users);
-  const listDesignations = new ListDesignationsUseCase(designations, users);
-  const createDesignation = new CreateDesignationUseCase(designations, users);
-  const applyDesignationRole = new ApplyDesignationRoleUseCase(designations, users, sessions);
-  const updateDesignation = new UpdateDesignationUseCase(designations, users);
   const createCustomer = new CreateCustomerUseCase(users);
   const createInvite = new CreateCustomerInviteUseCase(
     users,
@@ -199,7 +178,6 @@ export function buildIdentityContainer(): IdentityContainer {
     name: string;
     phone: string;
     role: RoleName;
-    designation: string | null;
     active: boolean;
     isLead?: boolean;
   }) => ({
@@ -208,7 +186,7 @@ export function buildIdentityContainer(): IdentityContainer {
     phone: u.phone,
     role: u.role,
     isLead: u.isLead ?? false,
-    designation: u.designation,
+    designation: roleLabel(u.role),
     active: u.active,
   });
 
@@ -223,7 +201,7 @@ export function buildIdentityContainer(): IdentityContainer {
           phone: u.phone,
           role: u.role,
           isLead: u.isLead,
-          designation: u.designation,
+          designation: roleLabel(u.role),
           attendanceType: u.attendanceType,
           fixedSalary: u.fixedSalary,
           employmentType: u.employmentType,
@@ -238,7 +216,7 @@ export function buildIdentityContainer(): IdentityContainer {
           name: u.name,
           phone: u.phone,
           role: u.role,
-          designation: u.designation,
+          designation: roleLabel(u.role),
           attendanceType: u.attendanceType,
           employmentType: u.employmentType,
           payBasis: u.payBasis,
@@ -289,11 +267,8 @@ export function buildIdentityContainer(): IdentityContainer {
         toUserDto(await createUser.draft(actor, body), actor.role),
       updateStaffUser: async (actor, targetId, body) =>
         toUserDto(await updateUser.execute(actor, targetId, body), actor.role),
-      listDesignations: (includeInactive = false) => listDesignations.execute(includeInactive),
-      createDesignation: (actor, name, role) => createDesignation.execute(name, role, actor),
     },
     bootstrap: {
-      seedDesignations: new SeedDesignationsUseCase(designations),
       createAdmin: new BootstrapAdminUseCase(users, hasher),
     },
     buildRouter: (options?: IdentityRouterOptions) => {
@@ -322,15 +297,6 @@ export function buildIdentityContainer(): IdentityContainer {
           deleteAccount: makeDeleteAccountController(deleteAccount),
           update: makeUpdateUserController(updateUser),
           setPassword: makeSetUserPasswordController(setUserPassword),
-        }),
-      );
-      router.use(
-        '/designations',
-        buildDesignationsRouter({
-          apply: makeApplyDesignationRoleController(applyDesignationRole),
-          list: makeListDesignationsController(listDesignations),
-          create: makeCreateDesignationController(createDesignation),
-          update: makeUpdateDesignationController(updateDesignation),
         }),
       );
       router.use(

@@ -3,15 +3,17 @@ import type {
   OvertimeMonthDto, OvertimeSheetDto,
   DayLedgerDto,
   HolidayDto,
+  HolidaysBulkResultDto,
   LedgerMonthDto,
   RegularizationDto,
   RequestRegularizationBodyDto,
 } from '@vastu/contracts';
 import { AppError } from '@/shared/errors/AppError.js';
 import { datesOfMonth } from '@/shared/time/weeklyOff.js';
-import { buildLedger, dayOvertime, hoursText, summarize, summarizeOvertime, totalMinutes, type DayInput, type LedgerDay, type OvertimePolicy } from '../../engine/index.js';
+import { buildLedger, dayOvertime, hoursText, ratePerHourFor, summarize, summarizeOvertime, totalMinutes, type DayInput, type LedgerDay, type OvertimePolicy } from '../../engine/index.js';
 import type {
   AttendanceRepositoryPort,
+  EmployeeProfileRepositoryPort,
   HolidayRepositoryPort,
   HrAuditPort,
   HrSettingsPort,
@@ -55,7 +57,7 @@ export class HolidayUseCases {
       .sort((a, b) => a.date.localeCompare(b.date) || a.name.localeCompare(b.name));
   }
 
-  async save(actorId: string, id: string | null, body: { date: string; name: string; states: string[]; optional: boolean }): Promise<HolidayDto> {
+  async save(actorId: string | null, id: string | null, body: { date: string; name: string; states: string[] }): Promise<HolidayDto> {
     await this.assertOpen(body.date);
     const before = id ? (await this.holidays.all()).find((h) => h.id === id) : undefined;
     if (before) await this.assertOpen(before.date);
@@ -66,6 +68,35 @@ export class HolidayUseCases {
     if (!saved) throw AppError.notFound('No such holiday.');
     await this.audit.record({ at: this.clock.now(), actorId, entity: 'holiday', entityId: saved.id, action: id ? 'UPDATE' : 'CREATE', before: null, after: data, note: null });
     return saved;
+  }
+
+  /**
+   * Several new holidays, each judged like `save` (finalized-month lock, same name on the same day,
+   * audit) and reported on its own: one bad row never stops the others.
+   */
+  async saveMany(actorId: string | null, rows: Array<{ date: string; name: string; states: string[] }>): Promise<HolidaysBulkResultDto> {
+    const results: HolidaysBulkResultDto['results'] = [];
+    for (const [i, body] of rows.entries()) {
+      const row = i + 1;
+      try {
+        if (await this.lock?.isLocked(body.date.slice(0, 7))) {
+          results.push({ row, status: 'locked', message: 'The payroll for that month is finalized, so its holidays cannot change.', holiday: null });
+          continue;
+        }
+        const taken = (await this.holidays.all()).some((h) => h.date === body.date && h.name.toLowerCase() === body.name.toLowerCase());
+        if (taken) {
+          results.push({ row, status: 'duplicate', message: `${body.name} is already on ${body.date}.`, holiday: null });
+          continue;
+        }
+        results.push({ row, status: 'created', message: null, holiday: await this.save(actorId, null, body) });
+      } catch (e) {
+        if (!(e instanceof AppError)) throw e;
+        // A clash that slipped in between the check and the write is still just a duplicate.
+        results.push({ row, status: e.statusCode === 409 ? 'duplicate' : 'failed', message: e.message, holiday: null });
+      }
+    }
+    const count = (s: HolidaysBulkResultDto['results'][number]['status']) => results.filter((r) => r.status === s).length;
+    return { created: count('created'), duplicates: count('duplicate'), locked: count('locked'), failed: count('failed'), results };
   }
 
   async remove(actorId: string, id: string): Promise<void> {
@@ -88,6 +119,8 @@ export class DayLedgerUseCases {
     private readonly clock: BusinessClock,
     /** Approved leave by person and date; without it nobody is on leave. */
     private readonly leave: LeaveDaysPort | null = null,
+    /** Their own overtime setting (company rate, a custom rate or none); without it everyone follows the company. */
+    private readonly profiles: Pick<EmployeeProfileRepositoryPort, 'find'> | null = null,
   ) {}
 
   private today(): string {
@@ -113,7 +146,6 @@ export class DayLedgerUseCases {
     const rules = (await this.policies.on('attendance', `${month}-01`, {
       employeeId: person.id,
       role: person.role,
-      designation: person.designation,
       employmentType: person.employmentType,
     })) as AttendancePolicyDto;
     const inputs: DayInput[] = datesOfMonth(month).map((date) => {
@@ -129,28 +161,30 @@ export class DayLedgerUseCases {
     return buildLedger(inputs, rules, today);
   }
 
-  /** A person's overtime for a month: what the punches show and whether their rule pays it. */
+  /** A person's overtime for a month: what the punches show and whether the company pays it. */
   async overtimeOf(viewer: { id: string; canViewAll: boolean }, userId: string, month: string): Promise<OvertimeMonthDto> {
     if (!viewer.canViewAll && viewer.id !== userId) throw AppError.forbidden();
     const person = (await this.staff.all()).find((s) => s.id === userId);
     if (!person) throw AppError.notFound('No such staff member.');
     const end = `${month}-${String(new Date(Date.UTC(+month.slice(0, 4), +month.slice(5, 7), 0)).getUTCDate()).padStart(2, '0')}`;
-    const rule = (await this.policies.on('overtime', end, { employeeId: person.id, role: person.role, designation: person.designation, employmentType: person.employmentType })) as OvertimePolicy;
+    const rule = (await this.policies.on('overtime', end, { employeeId: person.id, role: person.role, employmentType: person.employmentType })) as OvertimePolicy;
     const [records, calendars, leave] = await Promise.all([this.attendance.forUserMonth(userId, month), loadCalendars(this.settings, this.today()), this.leave?.forMonth(month)]);
     const ledger = await this.ledgerOf(person, month, records, calendars, leave?.get(userId));
     const inputs = ledger.map((d) => ({ date: d.date, workedMinutes: d.workedMinutes, kind: d.onOffDay ? (d.holiday ? ('HOLIDAY' as const) : ('WEEKLY_OFF' as const)) : ('WORKING_DAY' as const) }));
     const days = inputs.map((d) => ({ date: d.date, minutes: dayOvertime(d, rule), kind: d.kind })).filter((d) => d.minutes > 0);
     const byKind = summarizeOvertime(inputs, rule).byKind;
-    const m = rule.multipliers;
-    const x = (n: number) => `${+n.toFixed(2)}×`;
+    const own = (await this.profiles?.find(userId))?.overtime ?? null;
+    const rate = rule.mode === 'PAY' ? ratePerHourFor(rule, own) : null;
     return {
       userId,
       month,
-      allowed: rule.mode === 'PAY',
+      allowed: rate !== null,
       ruleSummary:
-        rule.mode === 'PAY'
-          ? `Overtime is paid at ${x(m.WORKING_DAY)} on working days, ${x(m.WEEKLY_OFF)} on a weekly off and ${x(m.HOLIDAY)} on holidays, after ${hoursText(rule.standardMinutes)} a day.`
-          : 'Overtime is not paid for your role. Hours are still shown so you can talk to HR.',
+        rate !== null
+          ? `Overtime is paid ₹${rate} an hour after ${hoursText(rule.standardMinutes)} a day, and for every hour on a weekly off or holiday.`
+          : own?.type === 'NONE' && rule.mode === 'PAY'
+            ? 'Overtime is not paid for you. Hours are still shown so you can talk to HR.'
+            : 'Overtime is not paid. Hours are still shown so you can talk to HR.',
       standardMinutes: rule.standardMinutes,
       byKind,
       totalMinutes: totalMinutes(byKind),
@@ -158,7 +192,7 @@ export class DayLedgerUseCases {
     };
   }
 
-  /** Everyone's overtime for a month: who worked extra, and whose rule pays it. Active staff only. */
+  /** Everyone's overtime for a month: who worked extra. Active staff only. */
   async overtimeSheet(month: string): Promise<OvertimeSheetDto> {
     const everyone = (await this.staff.all()).filter((s) => s.active);
     const rows = await Promise.all(

@@ -1,13 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import {
-  designationRuleChips,
   describePolicy,
   nextSlab,
   offRuleText,
   parseOffRule,
   ptSlabProblem,
   SETTINGS_ITEMS,
+  masterGroup,
   masterSection,
+  groupHasDates,
+  headerRule,
+  monthLabel,
+  nextMonthStarts,
+  upcomingRule,
+  MONTH_START_NOTE,
   policyFacts,
 } from './hr-settings';
 
@@ -22,10 +28,9 @@ describe('hr settings helpers', () => {
     expect(
       describePolicy('probation', {
         months: 6,
-        noticeDaysOnProbation: 15,
-        noticeDaysConfirmed: 30,
+        noticeDays: 30,
       }),
-    ).toBe('6 months probation · notice 15 days on probation, 30 after');
+    ).toBe('6 months probation · notice 30 days');
     expect(describePolicy('payCycle', { prorationBasis: 'FIXED_30', payDay: 1 })).toContain(
       'paid on the 1st',
     );
@@ -69,11 +74,10 @@ describe('weekly off builder', () => {
         graceMinutes: 15,
         fullDayHours: 0,
         halfDayHours: 0,
-        lateMarksPerHalfDay: 0,
         missingCheckout: 'FULL',
       }),
     ).toBe(
-      'any check-in is a full day · late after 10:00 + 15 min, late marks cost nothing · no check-out counts as a full day',
+      'any check-in is a full day · late after 10:00 + 15 min · no check-out counts as a full day',
     );
   });
 });
@@ -123,43 +127,25 @@ describe('leave entitlement summary', () => {
 });
 
 describe('overtime summary', () => {
-  const base = {
-    mode: 'PAY' as const,
-    standardMinutes: 480,
-    minMinutesToCount: 30,
-    roundTo: 15 as const,
-    multipliers: { WORKING_DAY: 1.5, WEEKLY_OFF: 2, HOLIDAY: 2 },
-    rateBase: 'GROSS' as const,
-    divisorDays: 'WORKING' as const,
-    fixedPerHour: 0,
-    caps: { dayMinutes: null, weekMinutes: null, monthMinutes: null },
-  };
+  const base = { mode: 'PAY' as const, standardMinutes: 480, ratePerHour: 100 };
   it('in a line', () => {
     expect(describePolicy('overtime', { ...base, mode: 'OFF' })).toBe('Overtime is not paid');
-    expect(describePolicy('overtime', base)).toBe(
-      'Paid after 8h a day: 1.5× working days, 2× weekly off, 2× holidays · gross ÷ working days ÷ 8h',
-    );
-    expect(describePolicy('overtime', { ...base, rateBase: 'FIXED', fixedPerHour: 90 })).toContain(
-      '₹90 an hour',
-    );
+    expect(describePolicy('overtime', base)).toBe('Paid ₹100 an hour after 8h a day, and for every hour on a weekly off or holiday');
+    expect(describePolicy('overtime', { ...base, standardMinutes: 540, ratePerHour: 250 })).toContain('₹250 an hour after 9h');
   });
 });
 
 describe('settings sections', () => {
-  it('opens the named section, or the first', () => {
+  it('opens the named section or group, or none', () => {
     expect(masterSection('overtime')).toBe('overtime');
-    expect(masterSection('designations')).toBe('designations');
     expect(masterSection('roles')).toBe('roles');
-    expect(masterSection('employeeCode')).toBe('employeeCode');
-    expect(masterSection('documentTypes')).toBe('documentTypes');
     expect(masterSection('nope')).toBeNull();
     expect(masterSection(null)).toBeNull();
+    expect(masterGroup('organisation')?.slug).toBe('organisation');
+    expect(masterGroup('nope')).toBeNull();
   });
-  it('every policy has a section; only the statutory rule is split across several', () => {
+  it('every policy has a section', () => {
     const types = SETTINGS_ITEMS.flatMap((i) => (i.policy ? [i.policy] : []));
-    const split = SETTINGS_ITEMS.filter((i) => i.policy === 'statutory.in');
-    expect(split).toHaveLength(3);
-    expect(split.every((i) => i.only && i.only.length > 0)).toBe(true);
     expect([...new Set(types)].sort()).toEqual([
       'attendance',
       'incomeTax',
@@ -174,38 +160,35 @@ describe('settings sections', () => {
   });
 });
 
-describe('policy facts', () => {
-  it('lists a pay cycle and probation as label / value lines', () => {
-    expect(
-      policyFacts('probation', { months: 6, noticeDaysOnProbation: 15, noticeDaysConfirmed: 30 }),
-    ).toEqual([
-      { label: 'Probation', value: '6 months from joining' },
-      { label: 'Notice on probation', value: '15 days' },
-      { label: 'Notice after confirmation', value: '30 days' },
-    ]);
-    expect(
-      policyFacts('payCycle', { prorationBasis: 'WORKING_DAYS', payDay: 7 }).map((f) => f.label),
-    ).toEqual(["A day's pay", 'Salaries paid on']);
+describe('dated rules and the page header', () => {
+  const group = (policy: 'overtime' | 'incomeTax') => ({ slug: 'g', label: 'G', description: 'About G.', layout: 'rows' as const, items: [{ id: policy, label: 'x', description: 'x', policy }] });
+  it('a group with a dated policy says changes start on a chosen date', () => {
+    expect(groupHasDates(group('incomeTax'))).toBe(true);
+    expect(groupHasDates(group('overtime'))).toBe(false);
+    expect(headerRule(group('incomeTax'))).toContain('starts on a date you choose');
+    expect(headerRule(group('overtime'))).toBe('About G.');
   });
-  it('splits other rules into lines', () => {
-    expect(policyFacts('leaveYear', { startMonth: 1 }).every((f) => f.label === '')).toBe(true);
+  it('shifts and weekly days off start from a month', () => {
+    const g = group('overtime');
+    expect(headerRule(g, { id: 'attendance', label: 'x', description: 'x', policy: 'attendance' })).toBe(`About G. ${MONTH_START_NOTE}.`);
+  });
+  it('lists the next months and labels them', () => {
+    expect(nextMonthStarts('2026-11-15', 3)).toEqual(['2026-12-01', '2027-01-01', '2027-02-01']);
+    expect(nextMonthStarts('2026-12-31', 1)).toEqual(['2027-01-01']);
+    expect(monthLabel('2027-01-01')).toBe('Jan 2027');
+  });
+  it('finds the rule coming up, if any', () => {
+    const v = (effectiveFrom: string) => ({ scope: { level: 'ORG', ref: null }, effectiveFrom });
+    const p = { type: 'incomeTax', versions: [v('2026-04-01'), v('2027-04-01')] } as never;
+    expect(upcomingRule(p, '2026-11-01')?.effectiveFrom).toBe('2027-04-01');
+    expect(upcomingRule(p, '2027-05-01')).toBeNull();
   });
 });
 
-describe('designation rule chips', () => {
-  it('lists the rules a designation has of its own, with their sections', () => {
-    const v = (level: string, ref: string | null) => ({ scope: { level, ref } });
-    const policies = [
-      {
-        type: 'leaveEntitlement' as const,
-        versions: [v('DESIGNATION', 'Telecaller'), v('ORG', null)],
-      },
-      { type: 'overtime' as const, versions: [v('DESIGNATION', 'Designer')] },
-      { type: 'payCycle' as const, versions: [v('DESIGNATION', 'Telecaller')] },
-    ];
-    expect(designationRuleChips(policies, 'Telecaller')).toEqual([
-      { section: 'leaveEntitlement', label: 'leave' },
-    ]);
-    expect(designationRuleChips(policies, 'Nobody')).toEqual([]);
+describe('policy facts', () => {
+  it('lists probation as label / value lines', () => {
+    const facts = policyFacts('probation', { months: 6, noticeDays: 30 });
+    expect(facts[0]).toEqual({ label: 'Probation', value: '6 months from joining' });
+    expect(facts.map((f) => f.label)).toContain('Notice period');
   });
 });

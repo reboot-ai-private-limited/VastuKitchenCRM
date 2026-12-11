@@ -18,7 +18,7 @@ const invalidInvite = () =>
     message: 'This link has expired or was already used. Ask for a new one.',
   });
 
-/** A customer account: no password, no designation, no attendance — they only open invite links. */
+/** A customer account: no password, no attendance — they only open invite links. */
 export class CreateCustomerUseCase {
   constructor(private readonly users: UserRepositoryPort) {}
 
@@ -33,7 +33,6 @@ export class CreateCustomerUseCase {
       name: input.name,
       phone: input.phone,
       role: 'CUSTOMER',
-      designation: null,
       attendanceType: null,
       fixedSalary: 0,
       passwordHash: null,

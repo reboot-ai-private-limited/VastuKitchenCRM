@@ -53,7 +53,7 @@ export const LEAVE_TYPE_PRESETS: Array<Omit<LeaveType, 'id'>> = [
 ];
 
 const tracked = (t: LeaveType) => t.accrual !== 'NONE';
-const subjectOf = (p: StaffRecord): PolicySubject => ({ employeeId: p.id, role: p.role, designation: p.designation, employmentType: p.employmentType });
+const subjectOf = (p: StaffRecord): PolicySubject => ({ employeeId: p.id, role: p.role, employmentType: p.employmentType });
 const NO_RULES: EntitlementPayload = { overrides: [] };
 /**
  * The balance now: every entry counts, including leave already approved for a later date (it is

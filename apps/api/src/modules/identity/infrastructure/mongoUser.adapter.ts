@@ -14,7 +14,6 @@ function toEntity(doc: HydratedDocument<UserDoc>): User {
     additionalPhones: doc.additionalPhones ?? [],
     role: doc.role,
     isLead: doc.isLead ?? false,
-    designation: doc.designation,
     attendanceType: doc.attendanceType,
     fixedSalary: doc.fixedSalary,
     employmentType: doc.employmentType ?? 'SALARIED',
@@ -72,7 +71,7 @@ export class MongoUserRepository implements UserRepositoryPort {
     if (filter.active !== undefined) query['active'] = filter.active;
     if (filter.search) {
       const rx = new RegExp(escapeRegex(filter.search), 'i');
-      query['$or'] = [{ name: rx }, { phone: rx }, { designation: rx }];
+      query['$or'] = [{ name: rx }, { phone: rx }];
     }
     const [docs, total] = await Promise.all([
       UserModel.find(query)
@@ -82,11 +81,6 @@ export class MongoUserRepository implements UserRepositoryPort {
       UserModel.countDocuments(query),
     ]);
     return { items: docs.map(toEntity), total };
-  }
-
-  async renameDesignation(from: string, to: string): Promise<number> {
-    const res = await UserModel.updateMany({ designation: from }, { $set: { designation: to } });
-    return res.modifiedCount;
   }
 
   async findActiveIdsByRole(role: RoleName): Promise<string[]> {

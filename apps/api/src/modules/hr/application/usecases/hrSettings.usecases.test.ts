@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import type { HrPolicyType } from '@vastu/contracts';
+import { PROBATION_BASE_DATE, type HrPolicyType } from '@vastu/contracts';
 import { AppError } from '@/shared/errors/AppError.js';
 import { HR_POLICIES } from '../../domain/policy.registry.js';
+import { resolvePolicy, type PolicyVersion } from '../../engine/index.js';
 import type {
   EmployeeProfile,
   EmployeeProfileRepositoryPort,
@@ -82,12 +83,12 @@ const clock = (today: string): BusinessClock => ({
   at: () => new Date(),
 });
 
-function setup(today = '2026-12-01') {
+function setup(today = '2026-12-01', locked: string[] = []) {
   const repo = new FakePolicies();
   const audit = new FakeAudit();
   const c = clock(today);
   const list = new ListHrPoliciesUseCase(repo, people, HR_POLICIES, c);
-  const save = new SaveHrPolicyUseCase(repo, audit, HR_POLICIES, c, list);
+  const save = new SaveHrPolicyUseCase(repo, audit, HR_POLICIES, c, list, { isLocked: async (m) => locked.includes(m) });
   return {
     repo,
     audit,
@@ -167,17 +168,17 @@ describe('HR policies', () => {
   it('resolves scoped versions for a person', async () => {
     const { save, repo } = setup();
     const reader = new HrPolicyReader(repo, HR_POLICIES);
-    const probation = (months: number) => ({ months, noticeDaysOnProbation: 15, noticeDaysConfirmed: 30 });
-    await save.execute('u1', 'probation', { effectiveFrom: '2026-01-01', payload: probation(3), scope: ORG, note: null });
-    await save.execute('u1', 'probation', {
+    const probation = (payDay: number) => ({ prorationBasis: 'WORKING_DAYS' as const, payDay });
+    await save.execute('u1', 'payCycle', { effectiveFrom: '2026-01-01', payload: probation(3), scope: ORG, note: null });
+    await save.execute('u1', 'payCycle', {
       effectiveFrom: '2026-01-01',
       payload: probation(12),
       scope: { level: 'EMPLOYMENT_TYPE', ref: 'CONTRACTUAL' },
       note: null,
     });
-    expect((await reader.on('probation', '2026-05-01', { employmentType: 'SALARIED' })).months).toBe(3);
-    expect((await reader.on('probation', '2026-05-01', { employmentType: 'CONTRACTUAL' })).months).toBe(12);
-    expect((await reader.on('probation', '2025-05-01')).months).toBe(6); // the default
+    expect((await reader.on('payCycle', '2026-05-01', { employmentType: 'SALARIED' })).payDay).toBe(3);
+    expect((await reader.on('payCycle', '2026-05-01', { employmentType: 'CONTRACTUAL' })).payDay).toBe(12);
+    expect((await reader.on('payCycle', '2025-05-01')).payDay).toBe(7); // the default
   });
 });
 
@@ -212,6 +213,14 @@ describe('employee HR profile', () => {
     expect(p.presentAddress).toBe('12 MG Road, Near City Mall, Pune, Maharashtra, 411001');
     expect(p.permanentAddressParts?.city).toBe('Pune');
     expect(p.permanentAddress).toBe(p.presentAddress);
+  });
+
+  it('overtime for a person: company by default, their own rate, or none; a rate only stays with a custom one', async () => {
+    const { uc } = profiles();
+    expect((await uc.get({ id: 'admin', canViewAll: true }, 'u9')).overtime).toEqual({ type: 'COMPANY' });
+    expect((await uc.update('admin', 'u9', { overtime: { type: 'CUSTOM', ratePerHour: 150 } })).overtime).toEqual({ type: 'CUSTOM', ratePerHour: 150 });
+    expect((await uc.update('admin', 'u9', { overtime: { type: 'NONE', ratePerHour: 150 } })).overtime).toEqual({ type: 'NONE' });
+    await expect(uc.update('admin', 'u9', { overtime: { type: 'CUSTOM' } })).rejects.toThrow('overtime rate');
   });
 
   it('keeps the earlier-employer summary in step with the list of earlier jobs', async () => {
@@ -274,7 +283,7 @@ describe('employee HR profile', () => {
 describe('which rule applies, and who a change would reach', () => {
   const people: StaffRecord[] = [
     { id: 'u1', name: 'Dev', role: 'DESIGNER', designation: 'Senior Designer', attendanceType: 'BIOMETRIC', fixedSalary: 0, employmentType: 'SALARIED', payBasis: null, dailyRate: 0, weeklyOff: null, active: true },
-    { id: 'u2', name: 'Sneha', role: 'DESIGNER', designation: 'Designer', attendanceType: 'BIOMETRIC', fixedSalary: 0, employmentType: 'SALARIED', payBasis: null, dailyRate: 0, weeklyOff: null, active: true },
+    { id: 'u2', name: 'Sneha', role: 'SALES', designation: 'Sales', attendanceType: 'BIOMETRIC', fixedSalary: 0, employmentType: 'SALARIED', payBasis: null, dailyRate: 0, weeklyOff: null, active: true },
     { id: 'u3', name: 'Gone', role: 'DESIGNER', designation: 'Designer', attendanceType: 'BIOMETRIC', fixedSalary: 0, employmentType: 'SALARIED', payBasis: null, dailyRate: 0, weeklyOff: null, active: false },
   ];
   function insight() {
@@ -282,37 +291,98 @@ describe('which rule applies, and who a change would reach', () => {
     const ui = new PolicyInsightUseCases(t.repo, { all: async () => people, one: async (id) => people.find((p) => p.id === id) ?? null }, { names: async (ids) => new Map(ids.map((i) => [i, `N-${i}`])) }, HR_POLICIES, clock('2026-12-01'));
     return { ...t, ui };
   }
-  const probation = (months: number) => ({ months, noticeDaysOnProbation: 15, noticeDaysConfirmed: 30 });
+  const probation = (payDay: number) => ({ prorationBasis: 'WORKING_DAYS' as const, payDay });
 
-  it('explains a person: their own rule beats their designation beats the company', async () => {
+  it('explains a person: their own rule beats their role beats the company', async () => {
     const { save, ui } = insight();
-    await save.execute('a', 'probation', { effectiveFrom: '2026-01-01', payload: probation(3), scope: ORG, note: null });
-    await save.execute('a', 'probation', { effectiveFrom: '2026-01-01', payload: probation(2), scope: { level: 'DESIGNATION', ref: 'Senior Designer' }, note: 'Seniors confirm faster' });
-    let e = await ui.explain('probation', 'u1');
-    expect(e).toMatchObject({ value: probation(2), isDefault: false, source: { scope: { level: 'DESIGNATION', ref: 'Senior Designer' }, note: 'Seniors confirm faster', changedByName: 'N-a' } });
-    expect(e.chain.map((c) => [c.level, c.won])).toEqual([['EMPLOYEE', false], ['DESIGNATION', true], ['ROLE', false], ['EMPLOYMENT_TYPE', false], ['ORG', false]]);
-    await save.execute('a', 'probation', { effectiveFrom: '2026-05-01', payload: probation(1), scope: { level: 'EMPLOYEE', ref: 'u1' }, note: null });
-    e = await ui.explain('probation', 'u1', '2026-06-01');
+    await save.execute('a', 'payCycle', { effectiveFrom: '2026-01-01', payload: probation(3), scope: ORG, note: null });
+    await save.execute('a', 'payCycle', { effectiveFrom: '2026-01-01', payload: probation(2), scope: { level: 'ROLE', ref: 'DESIGNER' }, note: 'Designers confirm faster' });
+    let e = await ui.explain('payCycle', 'u1');
+    expect(e).toMatchObject({ value: probation(2), isDefault: false, source: { scope: { level: 'ROLE', ref: 'DESIGNER' }, note: 'Designers confirm faster', changedByName: 'N-a' } });
+    expect(e.chain.map((c) => [c.level, c.won])).toEqual([['EMPLOYEE', false], ['ROLE', true], ['EMPLOYMENT_TYPE', false], ['ORG', false]]);
+    await save.execute('a', 'payCycle', { effectiveFrom: '2026-05-01', payload: probation(1), scope: { level: 'EMPLOYEE', ref: 'u1' }, note: null });
+    e = await ui.explain('payCycle', 'u1', '2026-06-01');
     expect(e.value).toEqual(probation(1));
-    expect((await ui.explain('probation', 'u2')).value).toEqual(probation(3)); // company rule
-    await expect(ui.explain('probation', 'nobody-000000000000000000')).rejects.toThrow('No such staff');
+    expect((await ui.explain('payCycle', 'u2')).value).toEqual(probation(3)); // company rule
+    await expect(ui.explain('payCycle', 'nobody-000000000000000000')).rejects.toThrow('No such staff');
   });
 
   it('previews who a rule would change, active staff only, without saving', async () => {
     const { save, repo, ui } = insight();
-    await save.execute('a', 'probation', { effectiveFrom: '2026-01-01', payload: probation(3), scope: ORG, note: null });
-    const p = await ui.preview('probation', { effectiveFrom: '2026-12-01', payload: probation(6), scope: { level: 'DESIGNATION', ref: 'Designer' } });
+    await save.execute('a', 'payCycle', { effectiveFrom: '2026-01-01', payload: probation(3), scope: ORG, note: null });
+    const p = await ui.preview('payCycle', { effectiveFrom: '2026-12-01', payload: probation(6), scope: { level: 'ROLE', ref: 'DESIGNER' } });
     expect(p.considered).toBe(2);
-    expect(p.changed).toEqual([{ userId: 'u2', name: 'Sneha', designation: 'Designer', before: probation(3), after: probation(6) }]);
-    expect((await repo.list('probation')).length).toBe(1); // nothing stored
-    const same = await ui.preview('probation', { effectiveFrom: '2026-12-01', payload: probation(3), scope: { level: 'DESIGNATION', ref: 'Designer' } });
+    expect(p.changed).toEqual([{ userId: 'u1', name: 'Dev', before: probation(3), after: probation(6) }]);
+    expect((await repo.list('payCycle')).length).toBe(1); // nothing stored
+    const same = await ui.preview('payCycle', { effectiveFrom: '2026-12-01', payload: probation(3), scope: { level: 'ROLE', ref: 'DESIGNER' } });
     expect(same.changed).toEqual([]);
   });
 
-  it('company-only settings refuse rules for a person or designation', async () => {
+  it('company-only settings refuse rules for a person or role', async () => {
     const { save, ui } = insight();
-    const body = { effectiveFrom: '2026-12-01', payload: HR_POLICIES['leaveYear'].default, scope: { level: 'DESIGNATION' as const, ref: 'Designer' }, note: null };
+    const body = { effectiveFrom: '2026-12-01', payload: HR_POLICIES['leaveYear'].default, scope: { level: 'ROLE' as const, ref: 'DESIGNER' }, note: null };
     await expect(save.execute('a', 'leaveYear', body)).rejects.toThrow('applies to the whole company');
     await expect(ui.preview('leaveYear', body)).rejects.toThrow('whole company');
+    const prob = { effectiveFrom: PROBATION_BASE_DATE, payload: { months: 3, noticeDays: 30 }, scope: { level: 'ROLE' as const, ref: 'DESIGNER' }, note: null };
+    await expect(save.execute('a', 'probation', prob)).rejects.toThrow('applies to the whole company');
+  });
+
+  it('probation is one value under the fixed base date, saved without a note and overwritten', async () => {
+    const { save, repo } = setup();
+    const body = (months: number, noticeDays: number) => ({ effectiveFrom: PROBATION_BASE_DATE, payload: { months, noticeDays }, scope: ORG, note: null });
+    await save.execute('u1', 'probation', body(3, 30));
+    await save.execute('u1', 'probation', body(4, 45));
+    const rows = await repo.list('probation');
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ effectiveFrom: PROBATION_BASE_DATE, payload: { months: 4, noticeDays: 45 }, note: null });
+    await expect(save.execute('u1', 'probation', { ...body(3, 30), payload: { months: 3, noticeDaysConfirmed: 30 } })).rejects.toBeInstanceOf(AppError);
+  });
+
+  it('shifts, weekly days off and overtime are company-only, like probation', async () => {
+    const { HR_POLICIES } = await import('../../domain/policy.registry.js');
+    for (const t of ['probation', 'attendance', 'weeklyOff', 'overtime'] as const) expect(HR_POLICIES[t].scopes).toEqual(['ORG']);
+  });
+});
+
+describe('shifts and weekly days off start from a month', () => {
+  const att = HR_POLICIES.attendance.default;
+  const later = { ...att, graceMinutes: att.graceMinutes + 10 };
+  const BASE = '2000-01-01';
+
+  it('allows the base date only for the very first save', async () => {
+    const { save } = setup();
+    await save.execute('u1', 'attendance', { effectiveFrom: BASE, payload: att, scope: ORG, note: null });
+    await expect(save.execute('u1', 'attendance', { effectiveFrom: BASE, payload: later, scope: ORG, note: null })).rejects.toThrow(/month after this one/);
+  });
+
+  it('rejects the current month, past months and days that are not the 1st', async () => {
+    const { save } = setup('2026-12-12');
+    for (const effectiveFrom of ['2026-12-01', '2026-11-01', '2027-01-15']) {
+      await expect(save.execute('u1', 'weeklyOff', { effectiveFrom, payload: { rule: 'SUN' }, scope: ORG, note: null })).rejects.toThrow();
+    }
+    const ok = await save.execute('u1', 'weeklyOff', { effectiveFrom: '2027-01-01', payload: { rule: 'SUN' }, scope: ORG, note: null });
+    expect(ok.versions).toHaveLength(1);
+  });
+
+  it('rejects a month whose payroll is finalized', async () => {
+    const { save } = setup('2026-12-12', ['2027-01']);
+    await expect(save.execute('u1', 'attendance', { effectiveFrom: '2027-01-01', payload: later, scope: ORG, note: null })).rejects.toThrow(/finalized/);
+  });
+
+  it('leaves overtime and probation dateless', async () => {
+    const { save } = setup('2026-12-12');
+    await save.execute('u1', 'overtime', { effectiveFrom: BASE, payload: HR_POLICIES.overtime.default, scope: ORG, note: null });
+    await save.execute('u1', 'overtime', { effectiveFrom: BASE, payload: HR_POLICIES.overtime.default, scope: ORG, note: null });
+  });
+
+  it('keeps past months on the old rule and starts the new one from its month', async () => {
+    const { save, list } = setup('2026-12-12');
+    await save.execute('u1', 'attendance', { effectiveFrom: BASE, payload: att, scope: ORG, note: null });
+    await save.execute('u1', 'attendance', { effectiveFrom: '2027-01-01', payload: later, scope: ORG, note: null });
+    const [p] = await list.execute('attendance');
+    const versions = p!.versions.filter((v) => v.scope.level === 'ORG') as unknown as PolicyVersion<typeof att>[];
+    expect(resolvePolicy(versions, att, '2026-12-01').payload.graceMinutes).toBe(att.graceMinutes);
+    expect(resolvePolicy(versions, att, '2026-12-31').payload.graceMinutes).toBe(att.graceMinutes);
+    expect(resolvePolicy(versions, att, '2027-01-01').payload.graceMinutes).toBe(later.graceMinutes);
   });
 });

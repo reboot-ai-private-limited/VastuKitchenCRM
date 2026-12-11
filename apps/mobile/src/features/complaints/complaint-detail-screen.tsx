@@ -512,7 +512,7 @@ export function ComplaintDetailScreen() {
                   {u.name}
                 </Text>
                 <Text variant="caption" color={colors.inkMuted}>
-                  {u.designation ?? ROLE_LABEL[u.role]}
+                  {ROLE_LABEL[u.role]}
                 </Text>
               </View>
             </PressableScale>

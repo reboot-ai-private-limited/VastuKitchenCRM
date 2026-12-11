@@ -68,10 +68,10 @@ describe('rule line', () => {
       describeRule({
         accrualDays: 18,
         carryForwardMax: 0,
-        from: 'DESIGNATION',
-        fromName: 'Senior Designer',
+        from: 'ROLE',
+        fromName: 'DESIGNER',
       }),
-    ).toBe('18 days a year · from Senior Designer');
+    ).toBe('18 days a year · from the Designer role');
     expect(
       describeRule({ accrualDays: 24, carryForwardMax: 0, from: 'EMPLOYEE', fromName: 'Ravi' }),
     ).toBe('24 days a year · customised for this person');

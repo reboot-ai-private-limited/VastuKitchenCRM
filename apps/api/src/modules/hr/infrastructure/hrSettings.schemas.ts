@@ -84,6 +84,7 @@ export interface EmployeeProfileDoc {
   reportingManagerId?: string | null;
   departmentId?: string | null;
   pfMember?: 'YES' | 'NO' | null;
+  overtime?: { type: 'COMPANY' | 'CUSTOM' | 'NONE'; ratePerHour?: number | null } | null;
   status: (typeof EMPLOYEE_STATUSES)[number];
   resignedOn: string | null;
   lastWorkingDay: string | null;
@@ -134,6 +135,7 @@ const employeeProfileSchema = new Schema<EmployeeProfileDoc>(
     reportingManagerId: str,
     departmentId: str,
     pfMember: str,
+    overtime: { type: new Schema({ type: { type: String, enum: ['COMPANY', 'CUSTOM', 'NONE'], default: 'COMPANY' }, ratePerHour: { type: Number, default: null } }, { _id: false }), default: () => ({ type: 'COMPANY' }) },
     status: { type: String, enum: EMPLOYEE_STATUSES, default: 'ACTIVE' },
     resignedOn: str,
     lastWorkingDay: str,

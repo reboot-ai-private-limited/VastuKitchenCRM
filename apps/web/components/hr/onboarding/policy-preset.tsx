@@ -18,14 +18,14 @@ const RULES: Array<{ type: HrPolicyType; title: string }> = [
   { type: 'leaveEntitlement', title: 'Leave' },
 ];
 
-/** The rules that follow from the designation, with a way to change any of them for this person only. */
-export function PolicyPreset({ userId, designation }: { userId: string; designation: string }) {
+/** The rules that follow from the role, with a way to change any of them for this person only. */
+export function PolicyPreset({ userId, role }: { userId: string; role: string }) {
   const policies = useHrPolicies();
   return (
     <div className="space-y-3">
       <p className="text-muted-foreground max-w-prose text-sm">
-        {designation ? `${designation} starts with these rules.` : 'Choose a designation to see its rules.'} They follow the company rule or the
-        designation&apos;s rule unless you override them for this person. Most people need nothing here.
+        {role ? `${role} starts with these rules.` : 'Choose a role to see its rules.'} They follow the company rule or the
+        role&apos;s rule unless you override them for this person. Most people need nothing here.
       </p>
       {policies.isPending && <Skeleton className="h-40 w-full" />}
       {RULES.map((r) => {
@@ -56,7 +56,7 @@ function RuleCard({
       ? 'set for this person'
       : e.source.scope.level === 'ORG'
         ? 'the company rule'
-        : `their ${e.source.scope.level === 'DESIGNATION' ? 'designation' : 'group'} (${scopeName(e.source.scope, e.source.scope.ref)})`;
+        : `their ${e.source.scope.level === 'ROLE' ? 'role' : 'group'} (${scopeName(e.source.scope, e.source.scope.ref)})`;
   return (
     <section className="bg-card space-y-3 rounded-xl border p-4">
       <div className="flex flex-wrap items-center gap-2">

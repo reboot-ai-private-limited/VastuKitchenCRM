@@ -8,39 +8,24 @@
  */
 
 export interface AttendanceRules {
-  /** The shift's name, for the Shifts table. */
-  name: string;
   /** `HH:MM` the day starts; used for late marks. */
   shiftStart: string;
-  /** `HH:MM` the shift ends, or null; shown, not used in the maths. */
-  shiftEnd: string | null;
-  /** Unpaid break in minutes; shown, not used in the maths. */
-  breakMinutes: number;
-  /** Count the day against the shift: full day = end − start − break, the break is not work, early exits are marked. */
-  useShiftHours: boolean;
   /** Minutes after the start that still count as on time. */
   graceMinutes: number;
   /** Hours worked for a full day; 0 = any punch is a full day. */
   fullDayHours: number;
   /** Hours worked for a half day (below it: absent); 0 = anything short of full is a half day. */
   halfDayHours: number;
-  /** Every Nth late mark in a month turns that day into a half day; 0 = late marks cost nothing. */
-  lateMarksPerHalfDay: number;
   /** A past day checked in but never out counts as. */
   missingCheckout: 'FULL' | 'HALF';
 }
 
 /** How the business has always worked: a check-in is a full day. */
 export const DEFAULT_ATTENDANCE_RULES: AttendanceRules = {
-  name: 'General',
   shiftStart: '10:00',
-  shiftEnd: null,
-  breakMinutes: 0,
-  useShiftHours: false,
   graceMinutes: 15,
   fullDayHours: 0,
   halfDayHours: 0,
-  lateMarksPerHalfDay: 0,
   missingCheckout: 'FULL',
 };
 
@@ -67,8 +52,11 @@ export interface LedgerDay {
   /** A working day (not a weekly off or holiday). */
   working: boolean;
   late: boolean;
-  /** Left before the shift ended (only with `useShiftHours`); shown, no pay effect. */
+  /** Kept for the apps; no longer worked out (always false). */
   leftEarly: boolean;
+  /** `HH:MM` of the check-in and check-out, when there are any. */
+  inTime: string | null;
+  outTime: string | null;
   workedMinutes: number | null;
   /** Worked on a weekly off or holiday (comp-off material). */
   onOffDay: boolean;
@@ -86,13 +74,7 @@ const hours = (min: number): string => `${Math.floor(min / 60)}h ${String(min % 
 
 const clockText = (min: number): string => `${String(Math.floor(min / 60)).padStart(2, '0')}:${String(min % 60).padStart(2, '0')}`;
 
-/** What a shift expects: its length without the break, and half of it for a half day (unless HR set their own). */
-function shiftHours(r: AttendanceRules): { full: number; half: number } {
-  const full = Math.max(0, hm(r.shiftEnd!) - hm(r.shiftStart) - r.breakMinutes);
-  return { full, half: r.halfDayHours > 0 ? r.halfDayHours * 60 : Math.floor(full / 2) };
-}
-
-/** One day, before month-level rules (late marks) are applied. */
+/** One day, worked out from its punches and the rules. */
 export function resolveDay(d: DayInput, rules: AttendanceRules, today: string): LedgerDay {
   const off = d.weeklyOff || d.holiday !== null;
   const base = {
@@ -100,6 +82,8 @@ export function resolveDay(d: DayInput, rules: AttendanceRules, today: string): 
     working: !off,
     late: false,
     leftEarly: false,
+    inTime: d.punch ? clockText(d.punch.inMin % 1440) : null,
+    outTime: d.punch && d.punch.outMin !== null ? clockText(d.punch.outMin % 1440) : null,
     workedMinutes: null as number | null,
     onOffDay: false,
     holiday: d.holiday,
@@ -125,10 +109,8 @@ export function resolveDay(d: DayInput, rules: AttendanceRules, today: string): 
   if (d.punch) {
     const late = !off && d.punch.inMin > hm(rules.shiftStart) + rules.graceMinutes;
     const past = d.date < today;
-    const shift = rules.useShiftHours && rules.shiftEnd ? shiftHours(rules) : null;
     const span = d.punch.outMin === null ? null : Math.max(0, d.punch.outMin - d.punch.inMin);
-    // With shift hours the break is not work, when they stayed longer than the break.
-    const worked = span === null ? null : shift && span > rules.breakMinutes ? span - rules.breakMinutes : span;
+    const worked = span;
     if (off)
       return { ...base, status: 'PRESENT', paid: 1, lop: 0, onOffDay: true, workedMinutes: worked, reason: `Worked on ${d.holiday ?? 'a weekly off'}` };
     let status: LedgerStatus = 'PRESENT';
@@ -138,15 +120,7 @@ export function resolveDay(d: DayInput, rules: AttendanceRules, today: string): 
         status = 'HALF_DAY';
         reason = 'No check-out: counted as a half day';
       } else if (past) reason = 'No check-out: counted as a full day';
-    } else if (shift && worked < shift.full) {
-      if (worked < shift.half) {
-        status = 'ABSENT';
-        reason = `Worked ${hours(worked)}, under the ${hours(shift.half)} for a half day of this shift`;
-      } else {
-        status = 'HALF_DAY';
-        reason = `Worked ${hours(worked)} of the ${hours(shift.full)} shift`;
-      }
-    } else if (!shift && rules.fullDayHours > 0 && worked < rules.fullDayHours * 60) {
+    } else if (rules.fullDayHours > 0 && worked < rules.fullDayHours * 60) {
       if (rules.halfDayHours > 0 && worked < rules.halfDayHours * 60) {
         status = 'ABSENT';
         reason = `Worked ${hours(worked)}, under the ${rules.halfDayHours}h for a half day`;
@@ -154,11 +128,9 @@ export function resolveDay(d: DayInput, rules: AttendanceRules, today: string): 
         status = 'HALF_DAY';
         reason = `Worked ${hours(worked)}, under the ${rules.fullDayHours}h for a full day`;
       }
-    } else reason = shift ? `Worked ${hours(worked)} of the ${hours(shift.full)} shift` : `Worked ${hours(worked)}`;
-    const leftEarly = !!shift && d.punch.outMin !== null && d.punch.outMin < hm(rules.shiftEnd!) - rules.graceMinutes;
-    if (leftEarly) reason += `; left ${clockText(d.punch.outMin!)}, shift ends ${rules.shiftEnd}`;
+    } else reason = `Worked ${hours(worked)}`;
     const paid = status === 'PRESENT' ? 1 : status === 'HALF_DAY' ? 0.5 : 0;
-    return { ...base, status, paid, lop: 1 - paid, late, leftEarly, workedMinutes: worked, reason: late ? `${reason}; late` : reason };
+    return { ...base, status, paid, lop: 1 - paid, late, workedMinutes: worked, reason: late ? `${reason}; late` : reason };
   }
 
   if (d.leave && !off) {
@@ -178,23 +150,8 @@ export function resolveDay(d: DayInput, rules: AttendanceRules, today: string): 
   return { ...base, status: 'ABSENT', paid: 0, lop: 1, reason: 'No check-in' };
 }
 
-/** Every Nth late day of the month (on a full day) becomes a half day. */
-export function applyLateMarks(days: LedgerDay[], rules: AttendanceRules): LedgerDay[] {
-  if (rules.lateMarksPerHalfDay <= 0) return days;
-  let count = 0;
-  return days.map((d) => {
-    if (!d.late) return d;
-    count++;
-    if (count % rules.lateMarksPerHalfDay !== 0 || d.status !== 'PRESENT') return d;
-    return { ...d, status: 'HALF_DAY', paid: 0.5, lop: 0.5, reason: `${d.reason}; late mark ${count}: every ${rules.lateMarksPerHalfDay} late marks cost a half day` };
-  });
-}
-
 export function buildLedger(inputs: DayInput[], rules: AttendanceRules, today: string): LedgerDay[] {
-  return applyLateMarks(
-    inputs.map((d) => resolveDay(d, rules, today)),
-    rules,
-  );
+  return inputs.map((d) => resolveDay(d, rules, today));
 }
 
 export interface LedgerSummary {

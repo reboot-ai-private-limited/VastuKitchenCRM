@@ -1,7 +1,7 @@
 import type { HrPolicyPayload, HrPolicyType, HrScopeLevel } from '@vastu/contracts';
 
 const COMPANY_ONLY: HrScopeLevel[] = ['ORG'];
-const ANYONE: HrScopeLevel[] = ['ORG', 'EMPLOYMENT_TYPE', 'ROLE', 'DESIGNATION', 'EMPLOYEE'];
+const ANYONE: HrScopeLevel[] = ['ORG', 'EMPLOYMENT_TYPE', 'ROLE', 'EMPLOYEE'];
 import { parseWeeklyOff } from '@/shared/time/weeklyOff.js';
 import { checkPtSlabs, DEFAULT_ATTENDANCE_RULES, DEFAULT_OVERTIME_POLICY, INCOME_TAX_DEFAULTS, INDIA_STATUTORY_DEFAULTS } from '../engine/index.js';
 
@@ -42,12 +42,12 @@ export const HR_POLICIES: HrPolicyRegistry = {
     },
   },
   probation: {
-    scopes: ANYONE,
+    scopes: COMPANY_ONLY,
     label: 'Probation and notice',
     description:
-      'How long probation lasts from the joining date, and the notice period on probation and after confirmation. A person can have their own probation end date.',
+      'How long probation lasts from the joining date, and the one notice period for everybody. A person can have their own probation end date.',
     highImpact: false,
-    default: { months: 6, noticeDaysOnProbation: 15, noticeDaysConfirmed: 30 },
+    default: { months: 6, noticeDays: 30 },
   },
   payCycle: {
     scopes: ANYONE,
@@ -59,12 +59,11 @@ export const HR_POLICIES: HrPolicyRegistry = {
     default: { prorationBasis: 'WORKING_DAYS', payDay: 7 },
   },
   weeklyOff: {
-    scopes: ANYONE,
+    scopes: COMPANY_ONLY,
     label: 'Weekly days off',
     description:
-      'The weekly days off, such as every Sunday and the 1st and 3rd Saturday — not counted inside a leave. Each set of rules starts on a date and holds until the next set starts. Roles and people with their own weekly off keep it.',
+      'The company weekly days off, such as every Sunday and the 1st and 3rd Saturday. A person with their own weekly off on their profile keeps it.',
     highImpact: true,
-    // The real "always" value is the company weekly-off setting; see HrPolicyBaselines.
     default: { rule: 'SUN' },
     check: (p) => {
       const parsed = parseWeeklyOff(p.rule);
@@ -72,10 +71,10 @@ export const HR_POLICIES: HrPolicyRegistry = {
     },
   },
   attendance: {
-    scopes: ANYONE,
-    label: 'Attendance rules',
+    scopes: COMPANY_ONLY,
+    label: 'Shifts',
     description:
-      'When a day counts as full, half or absent, the start time and grace for late marks, and what a missed check-out counts as. The defaults keep it simple: any check-in is a full day.',
+      'When the day starts, how many minutes late is still on time, how many hours make a full or half day, and what a missed check-out counts as. By default any check-in is a full day.',
     highImpact: true,
     default: DEFAULT_ATTENDANCE_RULES,
     check: (p) =>
@@ -95,23 +94,19 @@ export const HR_POLICIES: HrPolicyRegistry = {
     },
   },
   overtime: {
-    scopes: ANYONE,
+    scopes: COMPANY_ONLY,
     label: 'Overtime',
     description:
-      'Whether overtime is paid, and at what rate: hours beyond the standard day on a working day, and all hours on a weekly off or holiday, taken from check-in and check-out. Off for everyone until you turn it on for a designation or person. HR can still add overtime for anyone in the draft payroll; for someone it is off for, that needs a reason and shows a warning. Check your state’s rules (the Factories Act asks for double the ordinary rate).',
+      'Whether overtime is paid, the length of a standard day, and a fixed rupee amount for each overtime hour. Hours beyond the standard day on a working day, and all hours on a weekly off or holiday, count as overtime. A person can have their own rate, or none, on their profile.',
     highImpact: true,
     default: DEFAULT_OVERTIME_POLICY,
-    check: (p) => {
-      if (p.rateBase === 'FIXED' && !(p.fixedPerHour > 0)) return 'Give the fixed rate an hour, or pick another base';
-      if (p.mode === 'PAY' && Object.values(p.multipliers).every((m) => m === 0)) return 'Every multiplier is 0, so nothing would be paid';
-      return null;
-    },
+    check: (p) => (p.mode === 'PAY' && !(p.ratePerHour > 0) ? 'The rate an hour must be more than 0, or nothing would be paid' : null),
   },
   leaveEntitlement: {
     scopes: ANYONE,
-    label: 'Leave entitlement by designation or person',
+    label: 'Leave entitlement by role or person',
     description:
-      'Change what a leave type gives: days a year or month, how much carries over, whether it is for them at all, usable on probation, and extra days with years of service. A rule for a designation or person replaces the company’s entitlement rule for them, so it starts as a copy; list every leave type that should differ. Changes apply to leave earned from their date on.',
+      'Change what a leave type gives: days a year or month, how much carries over, whether it is for them at all, usable on probation, and extra days with years of service. A rule for a role or person replaces the company’s entitlement rule for them, so it starts as a copy; list every leave type that should differ. Changes apply to leave earned from their date on.',
     highImpact: true,
     default: { overrides: [] },
     check: (p) => {

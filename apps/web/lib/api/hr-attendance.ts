@@ -10,7 +10,9 @@ import type {
   OvertimeSheetDto,
   RegularizationDto,
   RequestRegularizationBodyDto,
+  HolidaysBulkResultDto,
   SaveHolidayBodyDto,
+  SaveHolidaysBulkBodyDto,
 } from '@vastu/contracts';
 import { api } from './client';
 
@@ -37,6 +39,15 @@ export function useSaveHoliday(id: string | null) {
         method: id ? 'PUT' : 'POST',
         body,
       }),
+    onSuccess: invalidate,
+  });
+}
+
+export function useSaveHolidaysBulk() {
+  const invalidate = useInvalidateCalendars();
+  return useMutation({
+    mutationFn: (body: SaveHolidaysBulkBodyDto) =>
+      api<HolidaysBulkResultDto>('/hr/holidays/bulk', { method: 'POST', body }),
     onSuccess: invalidate,
   });
 }

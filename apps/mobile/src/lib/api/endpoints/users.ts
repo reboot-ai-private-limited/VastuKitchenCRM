@@ -1,15 +1,12 @@
 import type {
-  CreateDesignationBodyDto,
   CreateUserBodyDto,
   CustomerInviteDto,
   CustomerPhonesDto,
-  DesignationDto,
   PaginatedDto,
   RoleName,
   SetTargetBodyDto,
   SetUserPasswordBodyDto,
   TargetsSheetDto,
-  UpdateDesignationBodyDto,
   UpdateUserBodyDto,
   UserDto,
 } from '@vastu/contracts';
@@ -53,20 +50,6 @@ export const updateUser = (id: string, body: UpdateUserBodyDto) =>
 
 export const setUserPassword = (id: string, body: SetUserPasswordBodyDto) =>
   request<UserDto>('PUT', `/identity/users/${encodeURIComponent(id)}/password`, body);
-
-export const listDesignations = (includeInactive = false, signal?: AbortSignal) =>
-  request<DesignationDto[]>(
-    'GET',
-    `/identity/designations${includeInactive ? '?includeInactive=true' : ''}`,
-    undefined,
-    { signal },
-  );
-
-export const createDesignation = (body: CreateDesignationBodyDto) =>
-  request<DesignationDto>('POST', '/identity/designations', body);
-
-export const updateDesignation = (id: string, body: UpdateDesignationBodyDto) =>
-  request<DesignationDto>('PATCH', `/identity/designations/${encodeURIComponent(id)}`, body);
 
 export const getTargetsSheet = (month: string, signal?: AbortSignal) =>
   request<TargetsSheetDto>('GET', `/targets/${encodeURIComponent(month)}`, undefined, { signal });

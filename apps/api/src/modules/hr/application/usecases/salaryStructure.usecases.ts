@@ -72,7 +72,6 @@ class SalaryContext {
     const statutory = (await this.policies.on('statutory.in', on, {
       employeeId: person.id,
       role: person.role,
-      designation: person.designation,
       employmentType: person.employmentType,
     })) as IndiaStatutoryConfig;
     const profile = await this.profiles.find(person.id);

@@ -26,7 +26,6 @@ export {
 } from './policy.js';
 export { applyOverrides } from './overrides.js';
 export {
-  applyLateMarks,
   buildLedger,
   DEFAULT_ATTENDANCE_RULES,
   isClock,
@@ -60,12 +59,11 @@ export {
   type EntitlementPayload,
   type RulesOn,
 } from './leave.js';
+export { applyDayOverrides, clockMinutes, type DayOverride, type PayDay } from './dayOverrides.js';
 export {
   DEFAULT_OVERTIME_POLICY,
   dayOvertime,
-  hourlyRate,
   hoursText,
-  monthCapBreached,
   NO_MINUTES,
   OVERTIME_KINDS,
   overtimePay,
@@ -75,5 +73,8 @@ export {
   type OvertimeDayInput,
   type OvertimeKind,
   type OvertimePolicy,
-  type OvertimeSummary,
+  multipliersOf,
+  ratePerHourFor,
+  type PersonOvertime,
+  type StoredOvertimeRule,
 } from './overtime.js';

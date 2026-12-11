@@ -44,7 +44,7 @@ openApiRegistry.registerPath({
   request: { body: json(createUserBodySchema) },
   responses: {
     201: okResponse('Created', userSchema),
-    400: errorResponse('Invalid details or unknown designation'),
+    400: errorResponse('Invalid details'),
     403: errorResponse('Role not allowed for your account'),
     409: errorResponse('Phone number already in use'),
   },
@@ -55,7 +55,7 @@ openApiRegistry.registerPath({
   tags: TAG,
   summary: 'Create a login-only account: owner, admin, back-office (Admin only)',
   description:
-    'No designation, pay or attendance, so it is left out of attendance and payroll. The admin sets the password. HR gets 403.',
+    'No pay or attendance, so it is left out of attendance and payroll. The admin sets the password. HR gets 403.',
   security,
   request: { body: json(createAccountBodySchema) },
   responses: {

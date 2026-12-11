@@ -8,7 +8,7 @@ import { LifecycleUseCases, SettlementCompletion } from './lifecycle.usecases.js
 const NoPolicies: HrPolicyRepositoryPort = { list: async () => [], listAll: async () => [], upsert: async () => {}, remove: async () => false };
 const base = (userId: string, over: Partial<EmployeeProfile> = {}): EmployeeProfile => ({
   userId, employeeCode: null, joiningDate: '2026-06-01', probationEndsOn: '2026-11-30', confirmedOn: null, contractEndsOn: null, workState: null, gender: null, dateOfBirth: null,
-  pan: null, uan: null, esiNumber: null, bankAccountName: null, bankAccountNumber: null, bankIfsc: null, alternateMobile: null, emergencyName: null, emergencyMobile: null, email: null, presentAddress: null, presentAddressParts: null, addressSame: false, permanentAddressParts: null, permanentAddress: null, qualification: null, course: null, passingYear: null, skills: null, previousJobs: [], previousEmployer: null, previousRole: null, experienceYears: null, reportingManagerId: null, departmentId: null, pfMember: null, status: 'ACTIVE', resignedOn: null, lastWorkingDay: null, exitReason: null,
+  pan: null, uan: null, esiNumber: null, bankAccountName: null, bankAccountNumber: null, bankIfsc: null, alternateMobile: null, emergencyName: null, emergencyMobile: null, email: null, presentAddress: null, presentAddressParts: null, addressSame: false, permanentAddressParts: null, permanentAddress: null, qualification: null, course: null, passingYear: null, skills: null, previousJobs: [], previousEmployer: null, previousRole: null, experienceYears: null, reportingManagerId: null, departmentId: null, pfMember: null, overtime: { type: 'COMPANY' }, status: 'ACTIVE', resignedOn: null, lastWorkingDay: null, exitReason: null,
   noticeWaived: false, updatedById: null, updatedAt: null, ...over,
 });
 
@@ -45,7 +45,7 @@ function setup(settlement: string | null = null) {
 describe('probation', () => {
   it('confirm once; extend only forward', async () => {
     const { uc, events } = setup();
-    expect((await uc.person(ID.gps)).noticeDays).toBe(15); // on probation
+    expect((await uc.person(ID.gps)).noticeDays).toBe(30); // one notice period for everybody
     await expect(uc.extend('hr', ID.gps, '2026-11-15', 'Needs more time')).rejects.toThrow('after 2026-11-30');
     expect((await uc.extend('hr', ID.gps, '2027-02-28', 'Needs more time')).probationEndsOn).toBe('2027-02-28');
     const c = await uc.confirm('hr', ID.gps, '2026-12-01', null);

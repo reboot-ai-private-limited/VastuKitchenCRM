@@ -1,10 +1,8 @@
 import type {
   CreateDraftBodyDto,
-  DesignationDto,
   ListUsersQueryDto,
   PaginatedDto,
   RoleName,
-  StaffRole,
   UpdateUserBodyDto,
   UserDto,
 } from '@vastu/contracts';
@@ -54,10 +52,4 @@ export interface IdentityPublicContract {
     targetId: string,
     body: UpdateUserBodyDto,
   ): Promise<UserDto>;
-  listDesignations(includeInactive?: boolean): Promise<DesignationDto[]>;
-  createDesignation(
-    actor: { role: RoleName; isLead: boolean },
-    name: string,
-    role: StaffRole,
-  ): Promise<DesignationDto>;
 }

@@ -11,7 +11,6 @@ import { scopeName } from './scoped-rules';
 
 const LEVEL_WORDS = {
   EMPLOYEE: 'this person',
-  DESIGNATION: 'their designation',
   ROLE: 'their role',
   EMPLOYMENT_TYPE: 'their employment type',
   ORG: 'the company',
@@ -33,7 +32,7 @@ export function EmployeeRulesSheet({
         <SurfaceHeader>
           <SurfaceTitle>Rules for {person.name}</SurfaceTitle>
           <SurfaceDescription>
-            What applies to them today and why: their own rule first, then their designation, role,
+            What applies to them today and why: their own rule first, then their role,
             employment type, then the company.
           </SurfaceDescription>
         </SurfaceHeader>
@@ -96,11 +95,9 @@ function Row({
                     ? 'Company'
                     : c.level === 'EMPLOYEE'
                       ? 'Person'
-                      : c.level === 'DESIGNATION'
-                        ? 'Designation'
-                        : c.level === 'ROLE'
-                          ? 'Role'
-                          : 'Type'}
+                      : c.level === 'ROLE'
+                        ? 'Role'
+                        : 'Type'}
                 </Badge>
               </span>
             ))}

@@ -9,7 +9,7 @@ export const onboardingDraftSchema = z.object({
   name: z.string(),
   phone: z.string(),
   createdAt: z.string(),
-  /** Designation and role chosen, and a joining date (step 3). */
+  /** Role chosen and a joining date (step 3). */
   jobDone: z.boolean(),
   /** Documents uploaded (step 2). */
   documents: z.number().int(),

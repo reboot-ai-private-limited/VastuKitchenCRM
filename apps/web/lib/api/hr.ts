@@ -2,25 +2,20 @@
 
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type {
-  ApplyDesignationRoleResultDto,
   AttendanceMonthDto,
   BoardDto,
   CreateAccountBodyDto,
-  CreateDesignationBodyDto,
   CreateUserBodyDto,
   RangeDto,
-  DesignationDto,
   PaginatedDto,
   SalarySheetDto,
   SetTargetBodyDto,
   TargetsSheetDto,
   SetDayBodyDto,
   SetUserPasswordBodyDto,
-  UpdateDesignationBodyDto,
   UpdateSalaryBodyDto,
   UpdateUserBodyDto,
   UserDto,
-  WeeklyOffRulesDto,
 } from '@vastu/contracts';
 import type { EmployeeFilters } from '@/lib/hr';
 import { api, apiBlob } from './client';
@@ -133,19 +128,6 @@ export const useEmployees = (f: EmployeeFilters) =>
     placeholderData: keepPreviousData,
   });
 
-/** The picker and the master screen share one query; `includeInactive` is for the admin screen only. */
-export const useDesignationList = (includeInactive: boolean, enabled = true) =>
-  useQuery({
-    queryKey: ['hr', 'designations', includeInactive],
-    queryFn: ({ signal }) =>
-      api<DesignationDto[]>('/identity/designations', {
-        query: { includeInactive: includeInactive ? 'true' : undefined },
-        signal,
-      }),
-    enabled,
-    staleTime: 60_000,
-  });
-
 function useRefreshPeople() {
   const qc = useQueryClient();
   return () =>
@@ -194,34 +176,6 @@ export function useSetEmployeePassword(id: string) {
   return useMutation({
     mutationFn: (body: SetUserPasswordBodyDto) =>
       api<UserDto>(`/identity/users/${id}/password`, { method: 'PUT', body }),
-    onSuccess: refresh,
-  });
-}
-
-export function useCreateDesignation() {
-  const refresh = useRefreshPeople();
-  return useMutation({
-    mutationFn: (body: CreateDesignationBodyDto) =>
-      api<DesignationDto>('/identity/designations', { method: 'POST', body }),
-    onSuccess: refresh,
-  });
-}
-/** Give everyone who holds the designation its access. */
-export function useApplyDesignationRole() {
-  const refresh = useRefreshPeople();
-  return useMutation({
-    mutationFn: (id: string) =>
-      api<ApplyDesignationRoleResultDto>(`/identity/designations/${id}/apply-role`, {
-        method: 'POST',
-      }),
-    onSuccess: refresh,
-  });
-}
-export function useUpdateDesignation() {
-  const refresh = useRefreshPeople();
-  return useMutation({
-    mutationFn: ({ id, ...body }: UpdateDesignationBodyDto & { id: string }) =>
-      api<DesignationDto>(`/identity/designations/${id}`, { method: 'PATCH', body }),
     onSuccess: refresh,
   });
 }
@@ -285,25 +239,5 @@ export function useSetTarget(month: string, userId: string) {
     mutationFn: (body: SetTargetBodyDto) =>
       api<TargetsSheetDto>(`/targets/${month}/users/${userId}`, { method: 'PUT', body }),
     onSuccess: refresh,
-  });
-}
-
-/** Weekly off per role (Admin/HR); the company default is in Settings. */
-export const useWeeklyOffRules = (enabled: boolean) =>
-  useQuery({
-    queryKey: ['hr', 'weekly-off-rules'],
-    queryFn: ({ signal }) => api<WeeklyOffRulesDto>('/attendance/weekly-off-rules', { signal }),
-    enabled,
-  });
-
-export function useSaveWeeklyOffRules() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (byRole: Record<string, string | null>) =>
-      api<WeeklyOffRulesDto>('/attendance/weekly-off-rules', { method: 'PUT', body: { byRole } }),
-    onSuccess: (data) => {
-      qc.setQueryData(['hr', 'weekly-off-rules'], data);
-      void qc.invalidateQueries({ queryKey: ['hr'] });
-    },
   });
 }

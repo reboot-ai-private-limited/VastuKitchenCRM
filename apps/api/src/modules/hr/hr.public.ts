@@ -95,7 +95,7 @@ export interface HrPublicContract {
     body: {
       effectiveFrom: string;
       payload: unknown;
-      scope: { level: 'ORG' | 'EMPLOYMENT_TYPE' | 'ROLE' | 'DESIGNATION' | 'EMPLOYEE'; ref: string | null };
+      scope: { level: 'ORG' | 'EMPLOYMENT_TYPE' | 'ROLE' | 'EMPLOYEE'; ref: string | null };
       note: string | null;
     },
   ): Promise<HrPolicyDto>;

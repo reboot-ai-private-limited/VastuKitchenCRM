@@ -1,6 +1,5 @@
 import type { UpdateUserBodyDto } from '@vastu/contracts';
 import { AppError } from '@/shared/errors/AppError.js';
-import type { DesignationRepositoryPort } from '../../domain/designation.repository.port.js';
 import type { SessionRepositoryPort } from '../../domain/session.repository.port.js';
 import type { User } from '../../domain/user.entity.js';
 import type { UserRepositoryPort } from '../../domain/user.repository.port.js';
@@ -11,7 +10,6 @@ import { checkWeeklyOff } from '../services/weeklyOffRule.js';
 export class UpdateUserUseCase {
   constructor(
     private readonly users: UserRepositoryPort,
-    private readonly designations: DesignationRepositoryPort,
     private readonly sessions: SessionRepositoryPort,
   ) {}
 
@@ -56,18 +54,6 @@ export class UpdateUserUseCase {
     if (input.dailyRate !== undefined) patch.dailyRate = input.dailyRate;
     if (input.weeklyOff !== undefined) patch.weeklyOff = checkWeeklyOff(input.weeklyOff);
     if (input.active !== undefined) patch.active = input.active;
-
-    if (input.designation !== undefined) {
-      const designation = await this.designations.findByName(input.designation);
-      // Keeping the user's current text is always fine, even if that entry was deactivated since.
-      const unchanged = designation?.name === target.designation;
-      if (!designation || (!designation.active && !unchanged)) {
-        throw AppError.badRequest('Choose a designation from the list.', [
-          { path: ['designation'], message: 'Unknown or inactive designation' },
-        ]);
-      }
-      patch.designation = designation.name;
-    }
 
     const updated = await this.users.update(targetId, patch);
     if (!updated) throw AppError.notFound('User not found.');

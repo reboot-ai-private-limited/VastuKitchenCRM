@@ -68,14 +68,14 @@ export function StepFinish({
     {
       step: 'job',
       title: 'Job',
-      value: user.designation
-        ? `${user.designation} · ${ROLE_LABEL[user.role]} · ${user.employmentType === 'CONTRACTUAL' ? 'Contractual' : 'Salaried'}${profile.data?.joiningDate ? ` · joins ${formatDay(profile.data.joiningDate)}` : ''}`
+      value: profile.data?.joiningDate
+        ? `${ROLE_LABEL[user.role]} · ${user.employmentType === 'CONTRACTUAL' ? 'Contractual' : 'Salaried'}${profile.data?.joiningDate ? ` · joins ${formatDay(profile.data.joiningDate)}` : ''}`
         : 'Not set',
     },
     {
       step: 'job',
       title: 'Policy preset',
-      value: 'Company and designation rules, plus anything you customised',
+      value: 'Company and role rules, plus anything you customised',
     },
     {
       step: 'job',

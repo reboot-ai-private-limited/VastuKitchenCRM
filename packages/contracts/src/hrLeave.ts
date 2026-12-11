@@ -76,8 +76,8 @@ export const leaveBalanceSchema = z.object({
     accrualDays: z.number(),
     carryForwardMax: z.number().nullable(),
     /** TYPE = the leave type's own numbers; otherwise the scope of the entitlement rule that applies. */
-    from: z.enum(['TYPE', 'ORG', 'EMPLOYMENT_TYPE', 'ROLE', 'DESIGNATION', 'EMPLOYEE']),
-    /** Name of that designation, role or person, when there is one. */
+    from: z.enum(['TYPE', 'ORG', 'EMPLOYMENT_TYPE', 'ROLE', 'EMPLOYEE']),
+    /** Name of that role or person, when there is one. */
     fromName: z.string().nullable(),
   }),
 });

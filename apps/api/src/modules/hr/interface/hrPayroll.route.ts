@@ -15,7 +15,7 @@ import {
   payslipParamsSchema,
   payslipSchema,
   reopenPayrollBodySchema,
-  setOvertimeBodySchema,
+  setPayslipDaysBodySchema,
 } from '@vastu/contracts';
 import { AppError } from '@/shared/errors/AppError.js';
 import { can, permission, requireSection } from '@/shared/access/permissions.js';
@@ -27,7 +27,7 @@ import type { PayrollUseCases } from '../application/usecases/payroll.usecases.j
 
 const security = [{ bearerAuth: [] }];
 const json = (schema: z.ZodTypeAny) => ({ content: { 'application/json': { schema } } });
-const doc = (method: 'get' | 'post' | 'delete', path: string, summary: string, request: Record<string, unknown> | undefined, responses: Record<string | number, unknown>, description?: string) =>
+const doc = (method: 'get' | 'post' | 'put' | 'delete', path: string, summary: string, request: Record<string, unknown> | undefined, responses: Record<string | number, unknown>, description?: string) =>
   openApiRegistry.registerPath({ method, path, tags: ['HR / Payroll'], security, summary, ...(description ? { description } : {}), ...(request ? { request } : {}), responses } as never);
 
 const run = okResponse('The run with its payslips', payrollRunDetailSchema);
@@ -39,8 +39,8 @@ doc('get', '/api/hr/payroll/runs/{id}', 'A run with every payslip (Salary: view)
 doc('post', '/api/hr/payroll/runs/{id}/recalculate', 'Work the draft out again from the latest records; adjustments made by hand are kept', { params: payrollRunParamsSchema }, { 200: run, 409: locked });
 doc('post', '/api/hr/payroll/runs/{id}/payslips/{userId}/adjustments', 'Add a one-time earning or deduction to a payslip (bonus, advance recovery…)', { params: payslipParamsSchema, body: json(addAdjustmentBodySchema) }, { 200: run, 409: locked });
 doc('delete', '/api/hr/payroll/runs/{id}/payslips/{userId}/adjustments/{adjustmentId}', 'Remove an adjustment made by hand', { params: adjustmentParamsSchema }, { 200: run, 409: locked });
-doc('post', '/api/hr/payroll/runs/{id}/payslips/{userId}/overtime', 'Set a person’s overtime for the draft month (Salary: edit)', { params: payslipParamsSchema, body: json(setOvertimeBodySchema) }, { 200: run, 400: errorResponse('A reason is needed when their rule does not pay overtime'), 409: locked },
-  'Allowed for anyone. Where the person’s rule does not pay overtime, a note is required, the payslip shows an “overtime not paid for them” warning and it is recorded in the HR history. `clear: true` goes back to the punches and the rule.');
+doc('put', '/api/hr/payroll/runs/{id}/payslips/{userId}/days', 'Edit a person’s days of the draft month by hand (Salary: edit)', { params: payslipParamsSchema, body: json(setPayslipDaysBodySchema) }, { 200: run, 400: errorResponse('A date outside the month, a date twice, or attendance not tracked'), 409: locked },
+  'Replaces the person’s earlier edits. Each edit can change the status, the in and out times and the overtime of one date; what is left out keeps what the attendance records say. Loss of pay and overtime are worked out again from the result, the edits survive “recalculate”, and each save is recorded in the HR history.');
 doc('post', '/api/hr/payroll/runs/{id}/finalize', 'Lock the month: payslips become visible to staff; its attendance and leave can no longer change', { params: payrollRunParamsSchema }, { 200: run });
 doc('post', '/api/hr/payroll/runs/{id}/reopen', 'Back to draft, with a reason (Admin only; not once paid or a later month is finalized)', { params: payrollRunParamsSchema, body: json(reopenPayrollBodySchema) }, { 200: run, 403: errorResponse('Admin only') });
 doc('post', '/api/hr/payroll/runs/{id}/paid', 'Mark the salaries paid', { params: payrollRunParamsSchema, body: json(markPaidBodySchema) }, { 200: run });
@@ -77,11 +77,11 @@ export function addHrPayrollRoutes(router: Router, uc: PayrollUseCases): void {
     validate({ params: adjustmentParamsSchema }),
     h((req) => uc.removeAdjustment(actor(req).sub, id(req), String(req.params['userId']), String(req.params['adjustmentId'])), 'Removed.'),
   );
-  router.post(
-    '/payroll/runs/:id/payslips/:userId/overtime',
+  router.put(
+    '/payroll/runs/:id/payslips/:userId/days',
     edit,
-    validate({ params: payslipParamsSchema, body: setOvertimeBodySchema }),
-    h((req) => uc.setOvertime(actor(req).sub, id(req), String(req.params['userId']), req.body), 'Overtime saved.'),
+    validate({ params: payslipParamsSchema, body: setPayslipDaysBodySchema }),
+    h((req) => uc.setDays(actor(req).sub, id(req), String(req.params['userId']), req.body), 'Days saved.'),
   );
   router.post('/payroll/runs/:id/finalize', edit, runParams, h((req) => uc.finalize(actor(req).sub, id(req)), 'Finalized.'));
   router.post('/payroll/runs/:id/reopen', edit, runParams, validate({ body: reopenPayrollBodySchema }), h((req) => uc.reopen({ id: actor(req).sub, role: actor(req).role }, id(req), req.body.reason), 'Reopened.'));

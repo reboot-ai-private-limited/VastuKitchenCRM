@@ -8,7 +8,7 @@ import type {
   PayrollRunDetailDto,
   PayrollRunDto,
   PayslipDto,
-  SetOvertimeBodyDto,
+  SetPayslipDaysBodyDto,
 } from '@vastu/contracts';
 import { api, apiBlob } from './client';
 
@@ -60,10 +60,10 @@ export const useMarkPaid = (id: string) =>
   useRunAction((body: MarkPaidBodyDto) =>
     api<PayrollRunDetailDto>(`/hr/payroll/runs/${id}/paid`, { method: 'POST', body }),
   );
-export const useSetOvertime = (id: string, userId: string) =>
-  useRunAction((body: SetOvertimeBodyDto) =>
-    api<PayrollRunDetailDto>(`/hr/payroll/runs/${id}/payslips/${userId}/overtime`, {
-      method: 'POST',
+export const useSetPayslipDays = (id: string, userId: string) =>
+  useRunAction((body: SetPayslipDaysBodyDto) =>
+    api<PayrollRunDetailDto>(`/hr/payroll/runs/${id}/payslips/${userId}/days`, {
+      method: 'PUT',
       body,
     }),
   );

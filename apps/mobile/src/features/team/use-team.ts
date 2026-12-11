@@ -1,22 +1,17 @@
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type {
-  CreateDesignationBodyDto,
   CreateUserBodyDto,
   SetTargetBodyDto,
   SetUserPasswordBodyDto,
   StaffRole,
-  UpdateDesignationBodyDto,
   UpdateUserBodyDto,
 } from '@vastu/contracts';
 import {
-  createDesignation,
   createUser,
   getTargetsSheet,
-  listDesignations,
   listUsers,
   setUserPassword,
   setUserTarget,
-  updateDesignation,
   updateUser,
 } from '@/lib/api/endpoints/users';
 
@@ -46,7 +41,6 @@ function useInvalidatePeople() {
   const qc = useQueryClient();
   return () => {
     void qc.invalidateQueries({ queryKey: ['users'] });
-    void qc.invalidateQueries({ queryKey: ['designations'] });
     void qc.invalidateQueries({ queryKey: ['targets'] });
     void qc.invalidateQueries({ queryKey: ['attendance'] });
     void qc.invalidateQueries({ queryKey: ['dashboard'] });
@@ -74,31 +68,6 @@ export function useSetEmployeePassword() {
   return useMutation({
     mutationFn: ({ id, ...body }: SetUserPasswordBodyDto & { id: string }) =>
       setUserPassword(id, body),
-    onSuccess: inv,
-  });
-}
-
-export const useDesignations = (includeInactive = false, enabled = true) =>
-  useQuery({
-    queryKey: ['designations', includeInactive],
-    queryFn: ({ signal }) => listDesignations(includeInactive, signal),
-    enabled,
-    staleTime: 60_000,
-  });
-
-export function useCreateDesignation() {
-  const inv = useInvalidatePeople();
-  return useMutation({
-    mutationFn: (body: CreateDesignationBodyDto) => createDesignation(body),
-    onSuccess: inv,
-  });
-}
-
-export function useUpdateDesignation() {
-  const inv = useInvalidatePeople();
-  return useMutation({
-    mutationFn: ({ id, ...body }: UpdateDesignationBodyDto & { id: string }) =>
-      updateDesignation(id, body),
     onSuccess: inv,
   });
 }

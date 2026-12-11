@@ -7,7 +7,7 @@ import { hm } from '@/lib/hr-salary';
 
 const KIND = { WORKING_DAY: 'working day', WEEKLY_OFF: 'weekly off', HOLIDAY: 'holiday' } as const;
 
-/** "Overtime this month" for my own attendance: hours from my punches, and whether my rule pays them. */
+/** "Overtime this month" for my own attendance: hours from my punches, and whether the company pays them. */
 export function MyOvertime({ userId, month }: { userId: string; month: string }) {
   const q = useMyOvertime(userId, month);
   const o = q.data;

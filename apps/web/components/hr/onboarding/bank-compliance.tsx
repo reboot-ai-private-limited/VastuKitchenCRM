@@ -6,6 +6,7 @@ import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useEmployeeProfile } from '@/lib/api/hr-settings';
 import { Field } from './field';
+import { OvertimeField, overtimeBodyOf, overtimeDraftOf, type OvertimeDraft } from './overtime-field';
 import { FormSection, useProfileSave } from './step-kit';
 
 export interface BankDraft {
@@ -28,6 +29,9 @@ export function useBankDraft(userId: string): BankDraft {
   const set = (k: string) => (e: React.ChangeEvent<HTMLInputElement>) =>
     setTyped((t) => ({ ...t, [k]: UPPER.has(k) ? e.target.value.toUpperCase() : e.target.value }));
   const pf = typed['pfMember'] ?? String(p['pfMember'] ?? '');
+  const [otEdit, setOtEdit] = useState<OvertimeDraft | null>(null);
+  const ot = otEdit ?? overtimeDraftOf(profile.data?.overtime);
+  const [otError, setOtError] = useState<string | undefined>();
 
   const field = (k: string, label: string, ph = '') => (
     <Field key={k} id={`bk-${k}`} label={label} error={errors[k]}>
@@ -62,12 +66,22 @@ export function useBankDraft(userId: string): BankDraft {
           </p>
         </Field>
       </FormSection>
+      <FormSection title="Overtime" note="company rate, a rate for this person, or not paid">
+        <OvertimeField value={ot} onChange={setOtEdit} error={otError} idPrefix="bk-ot" />
+      </FormSection>
     </>
   );
 
   async function saveAll(): Promise<boolean> {
     const body: Record<string, unknown> = { pfMember: pf || null };
     for (const k of ['bankAccountName', 'bankAccountNumber', 'bankIfsc', 'pan', 'uan', 'esiNumber']) body[k] = val(k).trim() || null;
+    const o = overtimeBodyOf(ot);
+    if ('error' in o) {
+      setOtError(o.error);
+      return false;
+    }
+    setOtError(undefined);
+    body['overtime'] = o.value;
     return save(body as UpdateEmployeeProfileBodyDto);
   }
   return { node, save: saveAll, banner };

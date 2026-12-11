@@ -22,6 +22,7 @@ import { EmployeeSalarySheet } from '../salary/employee-salary-sheet';
 import { EmployeeRulesSheet } from '../rules/employee-rules';
 import { LifecycleSheet } from '../lifecycle/lifecycle';
 import { LoansSheet } from '../payroll/loans';
+import { ProfileOvertime } from './profile-overtime';
 import { EmployeeSheet } from '../employee-sheet';
 import { PasswordDialog, TargetDialog } from '../employee-dialogs';
 import { InlineSurfaces } from '../ui/surface';
@@ -100,7 +101,7 @@ export function EmployeeProfilePage({ userId }: { userId: string }) {
         </p>
         <PageHeader
           title={u.name}
-          description={[p.employeeCode, u.designation, dept].filter(Boolean).join(' · ') || ROLE_LABEL[u.role]}
+          description={[p.employeeCode, ROLE_LABEL[u.role], dept].filter(Boolean).join(' · ') || ROLE_LABEL[u.role]}
           actions={<Pill>{p.status === 'ACTIVE' ? 'Active' : p.status === 'NOTICE' ? 'On notice' : 'Exited'}</Pill>}
         />
       </div>
@@ -126,7 +127,6 @@ export function EmployeeProfilePage({ userId }: { userId: string }) {
           <Grid
             rows={[
               ['Department', orDash(dept)],
-              ['Designation', orDash(u.designation)],
               ['Works as', ROLE_LABEL[u.role]],
               ['Employment type', orDash(p.employmentType)],
               ['Joining date', p.joiningDate ? formatDay(p.joiningDate) : '—'],
@@ -173,9 +173,9 @@ export function EmployeeProfilePage({ userId }: { userId: string }) {
           <>
             <Grid
               rows={[
+                ['Role', ROLE_LABEL[u.role]],
                 ['Department', orDash(dept)],
-                ['Designation', orDash(u.designation)],
-                ['Reports to', orDash(staff.data?.items.find((x) => x.id === p.reportingManagerId)?.name)],
+                  ['Reports to', orDash(staff.data?.items.find((x) => x.id === p.reportingManagerId)?.name)],
                 ['Employee code', orDash(p.employeeCode)],
                 ['Probation ends', p.probationEndsOn ? formatDay(p.probationEndsOn) : '—'],
                 ['Contract ends', p.contractEndsOn ? formatDay(p.contractEndsOn) : '—'],
@@ -201,6 +201,7 @@ export function EmployeeProfilePage({ userId }: { userId: string }) {
                 ['PF member earlier', orDash(p.pfMember)],
               ]}
             />
+            <ProfileOvertime userId={userId} overtime={p.overtime} canEdit={canEdit} />
             <div className="flex flex-wrap gap-2">
               <Button variant="outline" size="sm" onClick={() => setSheet('salary')}>
                 Salary

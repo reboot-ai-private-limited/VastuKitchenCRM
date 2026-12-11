@@ -198,15 +198,8 @@ export class FakeStaff implements StaffDirectoryPort {
 
 export class FakeSettings implements HrSettingsPort {
   weeklyOffText = 'SUN';
-  byRole: Record<string, string | null> = {};
   async weeklyOff() {
     return this.weeklyOffText;
-  }
-  async roleWeeklyOff() {
-    return this.byRole;
-  }
-  async saveRoleWeeklyOff(byRole: Record<string, string | null>) {
-    this.byRole = byRole;
   }
   dated: Awaited<ReturnType<HrSettingsPort['weeklyOffVersions']>> = [];
   holidayList: Holiday[] = [];

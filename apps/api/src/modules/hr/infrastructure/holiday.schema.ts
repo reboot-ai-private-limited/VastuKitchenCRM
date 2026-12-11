@@ -7,7 +7,6 @@ export interface HolidayDoc {
   date: string;
   name: string;
   states: string[];
-  optional: boolean;
 }
 
 const holidaySchema = new Schema<HolidayDoc>(
@@ -16,7 +15,6 @@ const holidaySchema = new Schema<HolidayDoc>(
     date: { type: String, required: true },
     name: { type: String, required: true, trim: true },
     states: { type: [String], default: [] },
-    optional: { type: Boolean, default: false },
   },
   { collection: 'hr_holidays' },
 );

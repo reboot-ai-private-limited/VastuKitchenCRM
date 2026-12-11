@@ -14,8 +14,6 @@ export const holidaySchema = z.object({
   name: z.string(),
   /** Two-letter state codes; empty = everyone. */
   states: z.array(z.string()),
-  /** Restricted holiday: a person may take it as leave; it is a working day otherwise. */
-  optional: z.boolean(),
 });
 export type HolidayDto = z.infer<typeof holidaySchema>;
 
@@ -23,9 +21,31 @@ export const saveHolidayBodySchema = z.object({
   date: ymd,
   name: z.string().trim().min(1).max(80),
   states: z.array(stateCodeSchema).max(40).default([]),
-  optional: z.boolean().default(false),
 });
 export type SaveHolidayBodyDto = z.input<typeof saveHolidayBodySchema>;
+
+/** Several holidays in one go: the add dialog, a CSV/Excel import, the West Bengal list. */
+export const MAX_BULK_HOLIDAYS = 100;
+export const saveHolidaysBulkBodySchema = z.array(saveHolidayBodySchema).min(1).max(MAX_BULK_HOLIDAYS);
+export type SaveHolidaysBulkBodyDto = z.input<typeof saveHolidaysBulkBodySchema>;
+
+export const HOLIDAY_BULK_STATUSES = ['created', 'duplicate', 'locked', 'failed'] as const;
+export const holidayBulkResultSchema = z.object({
+  /** 1-based position in the request. */
+  row: z.number().int(),
+  status: z.enum(HOLIDAY_BULK_STATUSES),
+  /** Why a row was not saved; null when it was. */
+  message: z.string().nullable(),
+  holiday: holidaySchema.nullable(),
+});
+export const holidaysBulkResultSchema = z.object({
+  created: z.number().int(),
+  duplicates: z.number().int(),
+  locked: z.number().int(),
+  failed: z.number().int(),
+  results: z.array(holidayBulkResultSchema),
+});
+export type HolidaysBulkResultDto = z.infer<typeof holidaysBulkResultSchema>;
 
 export const holidayParamsSchema = z.object({ id: objectId });
 export const holidaysQuerySchema = z.object({ year: z.coerce.number().int().min(2000).max(2100) });
@@ -97,6 +117,9 @@ export const ledgerDaySchema = z.object({
   late: z.boolean(),
   /** Left before the shift ended (only when the shift uses its hours). */
   leftEarly: z.boolean().default(false),
+  /** `HH:MM` of the check-in / check-out, when there is one. */
+  inTime: z.string().nullable().default(null),
+  outTime: z.string().nullable().default(null),
   workedMinutes: z.number().nullable(),
   onOffDay: z.boolean(),
   holiday: z.string().nullable(),
@@ -134,7 +157,7 @@ export const dayLedgerQuerySchema = z.object({
 });
 export const dayLedgerParamsSchema = z.object({ userId: objectId });
 
-/** One person's overtime for a month, from their punches and their overtime rule. */
+/** One person's overtime for a month, from their punches and the company's overtime rule. */
 export const overtimeMonthSchema = z.object({
   userId: z.string(),
   month: z.string(),

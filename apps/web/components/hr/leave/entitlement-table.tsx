@@ -3,7 +3,14 @@
 import { Plus, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { toast } from 'sonner';
-import type { HrPolicyDto, HrPolicyPreviewDto, HrScopeDto, LeaveTypeDto } from '@vastu/contracts';
+import {
+  STAFF_ROLES,
+  type HrPolicyDto,
+  type HrPolicyPreviewDto,
+  type HrScopeDto,
+  type LeaveTypeDto,
+  type StaffRole,
+} from '@vastu/contracts';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
@@ -26,10 +33,11 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { ApiError } from '@/lib/api/client';
-import { useDesignationList } from '@/lib/api/hr';
+import { useStaffOptions } from '@/lib/api/hr';
 import { useLeaveTypes } from '@/lib/api/hr-leave';
 import { usePreviewHrPolicy, useSaveHrPolicy } from '@/lib/api/hr-settings';
 import { businessDate, formatDay } from '@/lib/format';
+import { ROLE_LABEL } from '@/lib/hr';
 import { cellOf, cellText, withCell, type EntOverride } from '@/lib/hr-entitlement';
 import { cn } from '@/lib/utils';
 
@@ -39,8 +47,8 @@ const fail = (e: unknown) =>
   toast.error(e instanceof ApiError ? e.message : 'Something went wrong. Please try again.');
 
 /**
- * Leave by designation as one table: a row for the company and for each designation, a column per
- * leave type. A cell shows what that designation gets; faint means "same as the company".
+ * Leave by role as one table: a row for the company and for each role, a column per
+ * leave type. A cell shows what that role gets; faint means "same as the company".
  */
 export function EntitlementTable({
   policy: p,
@@ -50,19 +58,21 @@ export function EntitlementTable({
   canEdit: boolean;
 }) {
   const types = (useLeaveTypes().data ?? []).filter((t) => t.active && t.accrual !== 'NONE');
-  const designations = useDesignationList(false);
+  const staff = useStaffOptions();
   const [from, setFrom] = useState(businessDate());
   const today = businessDate();
   const company = overridesOf(p.current);
 
-  // The rule in force today for each designation; none = it follows the company.
-  const ruleOf = (name: string): EntOverride[] | null => {
-    const v = p.versions.find(
-      (x) => x.scope.level === 'DESIGNATION' && x.scope.ref === name && x.effectiveFrom <= today,
-    );
+  // The rule in force today for each role; none = it follows the company.
+  const ruleOf = (role: StaffRole): EntOverride[] | null => {
+    const v = p.versions
+      .filter((x) => x.scope.level === 'ROLE' && x.scope.ref === role && x.effectiveFrom <= today)
+      .sort((a, b) => (a.effectiveFrom < b.effectiveFrom ? 1 : -1))[0];
     return v ? overridesOf(v.payload) : null;
   };
-  const rows = (designations.data ?? []).filter((d) => d.people > 0 || ruleOf(d.name) !== null);
+  const headcount = (role: StaffRole) =>
+    (staff.data?.items ?? []).filter((u) => u.role === role).length;
+  const rows = STAFF_ROLES.filter((r) => headcount(r) > 0 || ruleOf(r) !== null);
 
   if (types.length === 0)
     return (
@@ -88,7 +98,7 @@ export function EntitlementTable({
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead className="bg-card sticky left-0 min-w-36">Designation</TableHead>
+              <TableHead className="bg-card sticky left-0 min-w-36">Role</TableHead>
               {types.map((t) => (
                 <TableHead key={t.code} className="text-center">
                   <span className="block">{t.code}</span>
@@ -112,15 +122,16 @@ export function EntitlementTable({
                 );
               })}
             </TableRow>
-            {rows.map((d) => {
-              const rule = ruleOf(d.name);
+            {rows.map((r) => {
+              const rule = ruleOf(r);
+              const people = headcount(r);
               return (
-                <TableRow key={d.id}>
+                <TableRow key={r}>
                   <TableCell className="bg-card sticky left-0">
-                    <span className="font-medium">{d.name}</span>
+                    <span className="font-medium">{ROLE_LABEL[r]}</span>
                     <span className="text-muted-foreground block text-[0.6875rem]">
-                      {rule === null ? 'same as company' : 'own rule'} · {d.people}{' '}
-                      {d.people === 1 ? 'person' : 'people'}
+                      {rule === null ? 'same as company' : 'own rule'} · {people}{' '}
+                      {people === 1 ? 'person' : 'people'}
                     </span>
                   </TableCell>
                   {types.map((t) => (
@@ -128,7 +139,7 @@ export function EntitlementTable({
                       key={t.code}
                       policy={p}
                       type={t}
-                      designation={d.name}
+                      role={r}
                       rule={rule}
                       company={company}
                       from={from}
@@ -142,13 +153,13 @@ export function EntitlementTable({
         </Table>
       </div>
       <p className="text-muted-foreground text-xs">
-        <Dot /> has carry-over, probation or years-of-service settings. A designation with its own
+        <Dot /> has carry-over, probation or years-of-service settings. A role with its own
         rule replaces the company&apos;s for its people from the date above; faint numbers still
         follow the company. Click a number to change it.
       </p>
       {rows.length === 0 && (
         <p className="text-sm">
-          No designation has people yet. Add designations under Employees → Designations.
+          No role has people yet. Add people under Employees.
         </p>
       )}
     </div>
@@ -165,7 +176,7 @@ const Dot = () => (
 function Cell({
   policy,
   type,
-  designation,
+  role,
   rule,
   company,
   from,
@@ -173,7 +184,7 @@ function Cell({
 }: {
   policy: HrPolicyDto;
   type: LeaveTypeDto;
-  designation: string;
+  role: StaffRole;
   rule: EntOverride[] | null;
   company: EntOverride[];
   from: string;
@@ -195,7 +206,7 @@ function Cell({
           <button
             type="button"
             className="hover:bg-muted min-w-10 rounded px-2 py-1"
-            aria-label={`${designation} ${type.code}`}
+            aria-label={`${ROLE_LABEL[role]} ${type.code}`}
           >
             {shown}
           </button>
@@ -205,7 +216,7 @@ function Cell({
             <CellForm
               policy={policy}
               type={type}
-              designation={designation}
+              role={role}
               rule={rule}
               company={company}
               from={from}
@@ -221,7 +232,7 @@ function Cell({
 function CellForm({
   policy,
   type,
-  designation,
+  role,
   rule,
   company,
   from,
@@ -229,7 +240,7 @@ function CellForm({
 }: {
   policy: HrPolicyDto;
   type: LeaveTypeDto;
-  designation: string;
+  role: StaffRole;
   rule: EntOverride[] | null;
   company: EntOverride[];
   from: string;
@@ -250,7 +261,7 @@ function CellForm({
   const [bonus, setBonus] = useState(current?.tenureBonus ?? []);
   const [impact, setImpact] = useState<HrPolicyPreviewDto | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const scope: HrScopeDto = { level: 'DESIGNATION', ref: designation };
+  const scope: HrScopeDto = { level: 'ROLE', ref: role };
 
   function entry(): EntOverride | string {
     const e: EntOverride = { typeCode: type.code };
@@ -310,7 +321,7 @@ function CellForm({
   return (
     <div className="space-y-3">
       <p className="text-sm font-semibold">
-        {designation} · {type.name}
+        {ROLE_LABEL[role]} · {type.name}
       </p>
       <label className="flex items-center gap-2 text-sm">
         <Switch checked={eligible} onCheckedChange={setEligible} /> Part of their leave
@@ -456,7 +467,7 @@ function CellForm({
         )}
       </div>
       <p className="text-muted-foreground text-[0.6875rem]">
-        {policy.label}: saved for {designation} only, from {formatDay(from)}.
+        {policy.label}: saved for {ROLE_LABEL[role]} only, from {formatDay(from)}.
       </p>
     </div>
   );

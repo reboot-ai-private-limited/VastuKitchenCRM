@@ -16,7 +16,7 @@ const doc = (method: 'get' | 'post' | 'delete', path: string, summary: string, r
 doc('get', '/api/hr/onboarding/drafts', 'People still being onboarded, and what each still needs (Employees: view)', undefined, { 200: okResponse('Newest first', z.array(onboardingDraftSchema)) });
 doc('get', '/api/hr/onboarding/{userId}', 'One draft and what it still needs (Employees: view)', { params: onboardingParamsSchema }, { 200: okResponse('The draft', onboardingDraftSchema), 404: errorResponse('Not a draft') });
 doc('post', '/api/hr/onboarding/{userId}/complete', 'Finish onboarding: they go live (Employees: edit)', { params: onboardingParamsSchema }, { 200: okResponse('Onboarded', onboardingDraftSchema), 400: errorResponse('Something is still missing') },
-  'Needs a designation and role, a joining date, and the salary (or daily rate). From now on they are in attendance and payroll.');
+  'Needs a role, a joining date, and the salary (or daily rate). From now on they are in attendance and payroll.');
 doc('delete', '/api/hr/onboarding/{userId}', 'Throw a draft away with everything saved for it (Employees: edit)', { params: onboardingParamsSchema }, { 200: okResponse('Removed', z.object({})), 404: errorResponse('Not a draft') },
   'Only drafts: a person who is already onboarded is never removed this way.');
 

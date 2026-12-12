@@ -1,33 +1,27 @@
-import type { PayrollRunDetailDto } from '@vastu/contracts';
+import type { PayrollRunDetailDto, PayslipDto } from '@vastu/contracts';
 
-/** A payroll run is worked through in four steps. */
+/** A payroll run is worked through in two steps: one table to run it, one list to finalize and pay. */
 export const PAYROLL_STEPS = [
-  { id: 'prepare', label: 'Prepare' },
-  { id: 'adjust', label: 'Adjustments' },
-  { id: 'review', label: 'Review' },
-  { id: 'pay', label: 'Approve & pay' },
+  { id: 'run', label: 'Run payroll' },
+  { id: 'finalize', label: 'Finalize & pay' },
 ] as const;
 export type PayrollStepId = (typeof PAYROLL_STEPS)[number]['id'];
 
 export const isPayrollStep = (v: string | null | undefined): v is PayrollStepId =>
   PAYROLL_STEPS.some((s) => s.id === v);
 
-/** A draft starts at Prepare; a run that is already finalized or paid opens on its last step. */
+/** A draft opens on the table; a run with everyone finalized opens on the finalize list. */
 export const defaultStep = (status: PayrollRunDetailDto['status']): PayrollStepId =>
-  status === 'DRAFT' ? 'prepare' : 'pay';
+  status === 'DRAFT' ? 'run' : 'finalize';
 
-/** Steps before the current one read as done; all of them once the run is finalized or paid. */
 export function stepStates(
   current: PayrollStepId,
   status: PayrollRunDetailDto['status'],
 ): Record<PayrollStepId, 'done' | 'current' | 'todo'> {
-  const at = PAYROLL_STEPS.findIndex((s) => s.id === current);
-  return Object.fromEntries(
-    PAYROLL_STEPS.map((s, i) => [
-      s.id,
-      s.id === current ? 'current' : i < at || (status !== 'DRAFT' && s.id !== 'pay') ? 'done' : 'todo',
-    ]),
-  ) as Record<PayrollStepId, 'done' | 'current' | 'todo'>;
+  return {
+    run: current === 'run' ? 'current' : 'done',
+    finalize: current === 'finalize' ? 'current' : status === 'DRAFT' ? 'todo' : 'done',
+  };
 }
 
 /** What still needs a look before finalizing, from the figures themselves. */
@@ -35,3 +29,62 @@ export function payrollChecks(r: Pick<PayrollRunDetailDto, 'payslips' | 'skipped
   const warnings = r.payslips.reduce((n, p) => n + p.warnings.length, 0);
   return { warnings, skipped: r.skipped.length, notes: r.notes.length };
 }
+
+const isBasic = (l: { code: string; name: string }) => /^basic/i.test(l.code) || /^basic/i.test(l.name);
+const isLoan = (a: { label: string }) => /^(advance|loan) recovery/i.test(a.label);
+const isOvertime = (a: { label: string }) => /^overtime/i.test(a.label);
+
+/** One person's row in the payroll table. Money is in paise. */
+export interface PayrollRow {
+  workingDays: number;
+  worked: number;
+  leave: number;
+  lopDays: number;
+  basic: number;
+  allowances: number;
+  overtimePaid: number;
+  overtimePaidMinutes: number;
+  overtimeDue: number;
+  overtimeDueMinutes: number;
+  overtimeMinutes: number;
+  loan: number;
+  /** Everything taken off, the loan included. */
+  deductions: number;
+  net: number;
+  /** HR changed days or typed overtime by hand. */
+  changed: boolean;
+  /** Net pay is below zero: cannot be finalized until fixed. */
+  blocked: boolean;
+}
+
+export function rowOf(p: PayslipDto): PayrollRow {
+  const earn = p.lines.filter((l) => l.kind === 'EARNING');
+  const basic = earn.filter(isBasic).reduce((s, l) => s + l.amount, 0);
+  const extraEarn = p.adjustments.filter((a) => a.kind === 'EARNING' && !isOvertime(a)).reduce((s, a) => s + a.amount, 0);
+  const allowances = earn.filter((l) => !isBasic(l)).reduce((s, l) => s + l.amount, 0) + extraEarn;
+  const ot = p.overtime;
+  const overtimePaid = p.adjustments.filter((a) => a.kind === 'EARNING' && isOvertime(a)).reduce((s, a) => s + a.amount, 0);
+  const sumMin = (m: { WORKING_DAY: number; WEEKLY_OFF: number; HOLIDAY: number }) => m.WORKING_DAY + m.WEEKLY_OFF + m.HOLIDAY;
+  const paidMinutes = (ot ? sumMin(ot.effective) : 0) + (ot?.duePaid?.minutes ?? 0);
+  return {
+    workingDays: p.days.workingDays,
+    worked: p.days.present + p.days.halfDays / 2,
+    leave: p.days.leave,
+    lopDays: p.days.lopDays,
+    basic,
+    allowances,
+    overtimePaid,
+    overtimePaidMinutes: paidMinutes,
+    overtimeDue: ot?.dueAfter?.amount ?? 0,
+    overtimeDueMinutes: ot?.dueAfter?.minutes ?? 0,
+    overtimeMinutes: ot ? sumMin(ot.system) : 0,
+    loan: p.adjustments.filter((a) => a.kind === 'DEDUCTION' && isLoan(a)).reduce((s, a) => s + a.amount, 0),
+    deductions: p.totals.deductions,
+    net: p.totals.net,
+    changed: p.dayRows.some((d) => d.edited) || p.adjustments.some((a) => !a.auto),
+    blocked: p.totals.net < 0,
+  };
+}
+
+/** Where a person stands in the run. */
+export const isFinal = (p: Pick<PayslipDto, 'status'>) => p.status !== 'DRAFT';

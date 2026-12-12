@@ -54,9 +54,14 @@ export const useRecalculateRun = (id: string) =>
   useRunAction(() =>
     api<PayrollRunDetailDto>(`/hr/payroll/runs/${id}/recalculate`, { method: 'POST' }),
   );
+/** Finalize the people given, or everyone who is ready when none are. */
 export const useFinalizeRun = (id: string) =>
-  useRunAction(() =>
-    api<PayrollRunDetailDto>(`/hr/payroll/runs/${id}/finalize`, { method: 'POST' }),
+  useRunAction((userIds?: string[]) =>
+    api<PayrollRunDetailDto>(`/hr/payroll/runs/${id}/finalize`, { method: 'POST', body: userIds ? { userIds } : {} }),
+  );
+export const useReopenPerson = (id: string) =>
+  useRunAction((v: { userId: string; reason: string }) =>
+    api<PayrollRunDetailDto>(`/hr/payroll/runs/${id}/payslips/${v.userId}/reopen`, { method: 'POST', body: { reason: v.reason } }),
   );
 export const useReopenRun = (id: string) =>
   useRunAction((reason: string) =>

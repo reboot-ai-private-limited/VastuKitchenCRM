@@ -5,21 +5,16 @@ import {
   ArrowRight,
   CheckCircle2,
   Download,
-  Lock,
   Plus,
   Printer,
   RefreshCw,
-  RotateCcw,
   Trash2,
-  TriangleAlert,
-  Wallet,
 } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useState } from 'react';
 import { toast } from 'sonner';
 import type { PayrollRunDetailDto, PayslipDto } from '@vastu/contracts';
-import { ConfirmButton } from '@/components/common/confirm-button';
 import { ErrorState } from '@/components/common/error-state';
 import { PageBody, PageHeader } from '@/components/common/page-header';
 import { StatCard } from '@/components/common/stat-card';
@@ -62,19 +57,21 @@ import { Textarea } from '@/components/ui/textarea';
 import { useMyPermissions } from '@/lib/api/access';
 import { useOvertimeSheet, useRegularizations } from '@/lib/api/hr-attendance';
 import { useLeaveRequests } from '@/lib/api/hr-leave';
-import { defaultStep, isPayrollStep, PAYROLL_STEPS, payrollChecks, stepStates, type PayrollStepId } from '@/lib/hr-payroll-steps';
+import { defaultStep, isFinal, isPayrollStep, PAYROLL_STEPS, stepStates, type PayrollStepId } from '@/lib/hr-payroll-steps';
+import { FinalizeStep } from './finalize-step';
+import { RunTable } from './run-table';
 import { ApiError } from '@/lib/api/client';
 import {
   downloadPayrollExport,
   EXPORTS,
   useAddAdjustment,
   useCreatePayrollRun,
-  useFinalizeRun,
   useMarkPaid,
   usePayrollRun,
   usePayrollRuns,
   useRecalculateRun,
   useRemoveAdjustment,
+  useReopenPerson,
   useReopenRun,
 } from '@/lib/api/hr-payroll';
 import { useAuth } from '@/lib/auth';
@@ -253,9 +250,10 @@ function RunDetail({ id, canEdit, isAdmin }: { id: string; canEdit: boolean; isA
   const search = useSearchParams();
   const q = usePayrollRun(id);
   const recalc = useRecalculateRun(id);
-  const finalize = useFinalizeRun(id);
   const [open, setOpen] = useState<string | null>(null);
-  const [dialog, setDialog] = useState<'reopen' | 'paid' | null>(null);
+  const [dialog, setDialog] = useState<
+    { kind: 'reopen'; userId: string | null } | { kind: 'paid'; userIds: string[] | null } | null
+  >(null);
   const attention = usePrepareChecks(q.data?.month ?? null);
   if (q.isPending) return <Skeleton className="h-64 w-full rounded-xl" />;
   if (q.isError) return <ErrorState error={q.error} onRetry={() => q.refetch()} />;
@@ -266,10 +264,6 @@ function RunDetail({ id, canEdit, isAdmin }: { id: string; canEdit: boolean; isA
   const step: PayrollStepId = isPayrollStep(stepParam) ? stepParam : defaultStep(r.status);
   const states = stepStates(step, r.status);
   const goStep = (s: PayrollStepId) => router.replace(`/hr/payroll?run=${r.id}&step=${s}`, { scroll: false });
-  const idx = PAYROLL_STEPS.findIndex((x) => x.id === step);
-  const nextStep = PAYROLL_STEPS[idx + 1]?.id;
-  const prevStep = PAYROLL_STEPS[idx - 1]?.id;
-  const checks = payrollChecks(r);
 
   const recalcButton = canEdit && draft && (
     <Button
@@ -304,9 +298,9 @@ function RunDetail({ id, canEdit, isAdmin }: { id: string; canEdit: boolean; isA
           }
           description={
             r.status === 'DRAFT'
-              ? 'Draft: work through the steps. Staff see nothing until you finalize.'
+              ? 'Draft: check each person, then finalize. A person sees their payslip once theirs is finalized.'
               : r.status === 'FINALIZED'
-                ? `Finalized ${r.finalizedAt ? formatDate(r.finalizedAt) : ''}${r.finalizedByName ? ` by ${r.finalizedByName}` : ''}. Its attendance and leave are locked.`
+                ? `Finalized ${r.finalizedAt ? formatDate(r.finalizedAt) : ''}${r.finalizedByName ? ` by ${r.finalizedByName}` : ''}. Everyone's days, leave and overtime for the month are locked.`
                 : `Paid on ${r.paidOn ? formatDay(r.paidOn) : ''}${r.paymentRef ? ` · ${r.paymentRef}` : ''}.`
           }
           actions={
@@ -354,214 +348,38 @@ function RunDetail({ id, canEdit, isAdmin }: { id: string; canEdit: boolean; isA
         <Stat label="Employer contributions" value={rupeesOf(r.totals.employer)} />
       </section>
 
-      {step === 'prepare' && (
-        <PrepareStep run={r} checks={checks} attention={attention} recalc={recalcButton} />
+      {step === 'run' && (
+        <RunTable
+          run={r}
+          attention={attention}
+          recalc={recalcButton}
+          canEdit={canEdit}
+          onOpen={setOpen}
+          onNext={() => goStep('finalize')}
+        />
       )}
 
-      {step === 'adjust' && (
-        <section className="space-y-3">
-          <p className="text-muted-foreground text-sm">
-            One-time amounts for this month: incentives, bonus, arrears, loan recovery, reimbursements.
-            Open a person to add one.
-          </p>
-          <div className="bg-card shadow-card overflow-x-auto rounded-xl border">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Person</TableHead>
-                  <TableHead>Adjustments</TableHead>
-                  <TableHead className="w-px" />
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {r.payslips.map((p) => (
-                  <TableRow key={p.id}>
-                    <TableCell className="font-medium">{p.name}</TableCell>
-                    <TableCell className="text-muted-foreground text-xs">
-                      {p.adjustments.length === 0
-                        ? '—'
-                        : p.adjustments
-                            .map((a) => `${a.label} ${a.kind === 'DEDUCTION' ? '−' : '+'}${rupeesOf(Math.abs(a.amount))}`)
-                            .join(' · ')}
-                    </TableCell>
-                    <TableCell>
-                      <Button variant="ghost" size="sm" onClick={() => setOpen(p.userId)}>
-                        {canEdit && draft ? (
-                          <>
-                            <Plus /> Add / edit
-                          </>
-                        ) : (
-                          'View'
-                        )}
-                      </Button>
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </div>
-        </section>
+      {step === 'finalize' && (
+        <FinalizeStep
+          run={r}
+          canEdit={canEdit}
+          isAdmin={isAdmin}
+          onOpen={setOpen}
+          onPaid={(ids) => setDialog({ kind: 'paid', userIds: ids })}
+          onReopen={(userId) => setDialog({ kind: 'reopen', userId })}
+          onBack={() => goStep('run')}
+        />
       )}
-
-      {step === 'review' && (
-        <>
-          {(r.notes.length > 0 || r.skipped.length > 0) && (
-            <section className="bg-warning-soft text-warning space-y-1 rounded-xl p-4 text-sm">
-              {r.notes.map((n) => (
-                <p key={n}>{n}</p>
-              ))}
-              {r.skipped.length > 0 && (
-                <p>
-                  Not paid: {r.skipped.map((s) => `${s.name} (${s.reason.toLowerCase()})`).join('; ')}.
-                </p>
-              )}
-            </section>
-          )}
-          <div className="bg-card shadow-card overflow-x-auto rounded-xl border">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Person</TableHead>
-                  <TableHead className="text-right">Paid days</TableHead>
-                  <TableHead className="text-right">Loss of pay</TableHead>
-                  <TableHead className="text-right">Gross</TableHead>
-                  <TableHead className="text-right">Deductions</TableHead>
-                  <TableHead className="text-right">Net</TableHead>
-                  <TableHead>To check</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {r.payslips.map((p) => (
-                  <TableRow key={p.id} className="cursor-pointer" onClick={() => setOpen(p.userId)}>
-                    <TableCell>
-                      <button type="button" className="font-medium hover:underline">
-                        {p.name}
-                      </button>
-                      <span className="text-muted-foreground block text-xs">
-                        {p.templateName ??
-                          (p.basis === 'DAILY'
-                            ? 'Daily wage'
-                            : p.basis === 'MONTHLY_FLAT'
-                              ? 'Flat monthly'
-                              : 'Fixed salary')}
-                      </span>
-                    </TableCell>
-                    <TableCell className="tabular text-right">{p.days.paidDays}</TableCell>
-                    <TableCell className="tabular text-right">{p.days.lopDays || '—'}</TableCell>
-                    <TableCell className="tabular text-right">{rupeesOf(p.totals.gross)}</TableCell>
-                    <TableCell className="tabular text-right">{rupeesOf(p.totals.deductions)}</TableCell>
-                    <TableCell className="tabular text-right font-semibold">{rupeesOf(p.totals.net)}</TableCell>
-                    <TableCell>
-                      {p.warnings.length > 0 && (
-                        <span
-                          className="text-warning inline-flex items-center gap-1 text-xs"
-                          title={p.warnings.map((w) => w.message).join('\n')}
-                        >
-                          <TriangleAlert className="size-3.5" /> {p.warnings.length}
-                        </span>
-                      )}
-                      {p.adjustments.length > 0 && (
-                        <Badge variant="outline" className="ml-1">
-                          {p.adjustments.length} extra
-                        </Badge>
-                      )}
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </div>
-        </>
-      )}
-
-      {step === 'pay' && (
-        <section className="bg-card shadow-card space-y-4 rounded-xl border p-4">
-          <ol className="space-y-2 text-sm">
-            <li className="flex items-center gap-2">
-              <CheckCircle2 className="text-primary size-4" aria-hidden /> Worked out
-              {checks.warnings > 0 && (
-                <span className="text-warning text-xs">· {checks.warnings} to check in Review</span>
-              )}
-            </li>
-            <li className="flex items-center gap-2">
-              <CheckCircle2
-                className={r.status === 'DRAFT' ? 'text-muted-foreground size-4' : 'text-primary size-4'}
-                aria-hidden
-              />{' '}
-              Finalized: payslips visible to staff, the month locked
-            </li>
-            <li className="flex items-center gap-2">
-              <CheckCircle2
-                className={r.status === 'PAID' ? 'text-primary size-4' : 'text-muted-foreground size-4'}
-                aria-hidden
-              />{' '}
-              Paid{r.paidOn ? ` on ${formatDay(r.paidOn)}` : ''}
-            </li>
-          </ol>
-          <div className="flex flex-wrap gap-2">
-            {canEdit && draft && (
-              <ConfirmButton
-                title={`Finalize ${monthLabel(r.month)}?`}
-                description="Payslips become visible to staff, and the month's attendance, leave and holidays are locked. Only an Admin can reopen it."
-                confirmLabel="Finalize"
-                onConfirm={() =>
-                  finalize.mutate(undefined, {
-                    onSuccess: () => toast.success('Finalized'),
-                    onError: (e) => toast.error(message(e)),
-                  })
-                }
-              >
-                <Button disabled={finalize.isPending}>
-                  <Lock /> Finalize
-                </Button>
-              </ConfirmButton>
-            )}
-            {canEdit && r.status === 'FINALIZED' && (
-              <Button onClick={() => setDialog('paid')}>
-                <Wallet /> Mark paid
-              </Button>
-            )}
-            {isAdmin && r.status === 'FINALIZED' && r.kind === 'REGULAR' && (
-              <Button variant="ghost" onClick={() => setDialog('reopen')}>
-                <RotateCcw /> Reopen
-              </Button>
-            )}
-          </div>
-          <details className="text-sm">
-            <summary className="text-muted-foreground cursor-pointer">History</summary>
-            <ul className="mt-2 space-y-1">
-              {r.history.map((h, i) => (
-                <li key={i}>
-                  {formatDate(h.at)} · {h.action}
-                  {h.byName && ` by ${h.byName}`}
-                  {h.note && ` — ${h.note}`}
-                </li>
-              ))}
-            </ul>
-          </details>
-        </section>
-      )}
-
-      <div className="flex justify-between">
-        {prevStep ? (
-          <Button variant="ghost" onClick={() => goStep(prevStep)}>
-            ← Back
-          </Button>
-        ) : (
-          <span />
-        )}
-        {nextStep && (
-          <Button onClick={() => goStep(nextStep)}>
-            Continue to {PAYROLL_STEPS[idx + 1]!.label.toLowerCase()} →
-          </Button>
-        )}
-      </div>
 
       {slip && (
-        <PayslipSheet run={r} p={slip} canEdit={canEdit && draft} onClose={() => setOpen(null)} />
+        <PayslipSheet run={r} p={slip} canEdit={canEdit && !isFinal(slip)} onClose={() => setOpen(null)} />
       )}
-      {dialog === 'reopen' && <ReopenDialog id={r.id} onClose={() => setDialog(null)} />}
-      {dialog === 'paid' && <PaidDialog id={r.id} onClose={() => setDialog(null)} />}
+      {dialog?.kind === 'reopen' && (
+        <ReopenDialog id={r.id} userId={dialog.userId} onClose={() => setDialog(null)} />
+      )}
+      {dialog?.kind === 'paid' && (
+        <PaidDialog id={r.id} userIds={dialog.userIds} onClose={() => setDialog(null)} />
+      )}
     </PageBody>
   );
 }
@@ -577,71 +395,6 @@ function usePrepareChecks(month: string | null) {
     overtimePeople: month ? (overtime.data?.rows.length ?? 0) : 0,
     loading: corrections.isPending || leave.isPending,
   };
-}
-
-function PrepareStep({
-  run,
-  checks,
-  attention,
-  recalc,
-}: {
-  run: PayrollRunDetailDto;
-  checks: ReturnType<typeof payrollChecks>;
-  attention: ReturnType<typeof usePrepareChecks>;
-  recalc: React.ReactNode;
-}) {
-  const rows: Array<{ ok: boolean; text: string; to?: string; fix?: string }> = [
-    {
-      ok: attention.corrections === 0,
-      text: attention.corrections === 0 ? 'No attendance corrections waiting' : `${attention.corrections} attendance corrections waiting`,
-      to: '/hr/attendance?tab=corrections',
-      fix: 'Open',
-    },
-    {
-      ok: attention.leave === 0,
-      text: attention.leave === 0 ? 'No leave requests waiting' : `${attention.leave} leave requests waiting`,
-      to: '/hr/leave',
-      fix: 'Open',
-    },
-    {
-      ok: attention.overtimePeople === 0,
-      text: attention.overtimePeople === 0 ? 'No overtime this month' : `${attention.overtimePeople} people have overtime to look at`,
-      to: '/hr/overtime',
-      fix: 'Open',
-    },
-    {
-      ok: checks.warnings === 0 && checks.skipped === 0,
-      text:
-        checks.warnings === 0 && checks.skipped === 0
-          ? 'No warnings on the payslips'
-          : `${checks.warnings} warnings and ${checks.skipped} people not paid; see Review`,
-    },
-  ];
-  return (
-    <section className="bg-card shadow-card space-y-3 rounded-xl border p-4">
-      <p className="text-muted-foreground text-sm">
-        Settle what the figures depend on for {monthLabel(run.month)}, then recalculate so the payslips pick it up.
-      </p>
-      <ul className="divide-y text-sm">
-        {rows.map((c) => (
-          <li key={c.text} className="flex items-center gap-3 py-2.5">
-            {c.ok ? (
-              <CheckCircle2 className="text-primary size-4 shrink-0" aria-hidden />
-            ) : (
-              <TriangleAlert className="text-warning size-4 shrink-0" aria-hidden />
-            )}
-            <span className="flex-1">{c.text}</span>
-            {!c.ok && c.to && (
-              <Button variant="ghost" size="sm" asChild>
-                <Link href={c.to}>{c.fix}</Link>
-              </Button>
-            )}
-          </li>
-        ))}
-      </ul>
-      {recalc && <div>{recalc}</div>}
-    </section>
-  );
 }
 
 function Stat({ label, value, strong }: { label: string; value: string; strong?: boolean }) {
@@ -828,16 +581,22 @@ function PayslipSheet({
   );
 }
 
-function ReopenDialog({ id, onClose }: { id: string; onClose: () => void }) {
-  const reopen = useReopenRun(id);
+function ReopenDialog({ id, userId, onClose }: { id: string; userId: string | null; onClose: () => void }) {
+  const reopenAll = useReopenRun(id);
+  const reopenOne = useReopenPerson(id);
+  const reopen = {
+    isPending: reopenAll.isPending || reopenOne.isPending,
+    mutate: (reason: string, o: { onSuccess: () => void; onError: (e: Error) => void }) =>
+      userId ? reopenOne.mutate({ userId, reason }, o) : reopenAll.mutate(reason, o),
+  };
   const [reason, setReason] = useState('');
   return (
     <Dialog open onOpenChange={(o) => !o && !reopen.isPending && onClose()}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Reopen this payroll?</DialogTitle>
+          <DialogTitle>{userId ? 'Reopen this payslip?' : 'Reopen this payroll?'}</DialogTitle>
           <DialogDescription>
-            It goes back to draft and its days unlock. Staff stop seeing this month&apos;s payslip
+            It goes back to draft and {userId ? 'their' : 'its'} days unlock. {userId ? 'They stop' : 'Staff stop'} seeing this month&apos;s payslip
             until it is finalized again. The reason is kept in the history.
           </DialogDescription>
         </DialogHeader>
@@ -873,7 +632,7 @@ function ReopenDialog({ id, onClose }: { id: string; onClose: () => void }) {
   );
 }
 
-function PaidDialog({ id, onClose }: { id: string; onClose: () => void }) {
+function PaidDialog({ id, userIds, onClose }: { id: string; userIds: string[] | null; onClose: () => void }) {
   const paid = useMarkPaid(id);
   const [paidOn, setPaidOn] = useState(businessDate());
   const [reference, setReference] = useState('');
@@ -881,10 +640,10 @@ function PaidDialog({ id, onClose }: { id: string; onClose: () => void }) {
     <Dialog open onOpenChange={(o) => !o && !paid.isPending && onClose()}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Mark salaries paid</DialogTitle>
+          <DialogTitle>{userIds ? `Mark ${userIds.length} paid` : 'Mark all finalized salaries paid'}</DialogTitle>
           <DialogDescription>
-            After this the month cannot be reopened; later corrections go in as one-time amounts in
-            a coming month.
+            A paid payslip cannot be reopened; later corrections go in as one-time amounts in a
+            coming month.
           </DialogDescription>
         </DialogHeader>
         <div className="grid grid-cols-2 gap-3">
@@ -916,7 +675,7 @@ function PaidDialog({ id, onClose }: { id: string; onClose: () => void }) {
             disabled={paid.isPending || !paidOn}
             onClick={() =>
               paid.mutate(
-                { paidOn, reference: reference.trim() || null },
+                { paidOn, reference: reference.trim() || null, ...(userIds ? { userIds } : {}) },
                 {
                   onSuccess: () => {
                     toast.success('Marked paid');

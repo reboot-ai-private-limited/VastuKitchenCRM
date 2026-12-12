@@ -366,6 +366,7 @@ export function buildHrContainer(deps: HrDeps): HrContainer {
       addHrAttendanceRoutes(router, {
         holidays: new HolidayUseCases(new MongoHolidayRepository(), audit, clock, lock),
         ledger: dayLedger,
+        overtime: { sheet: (m) => payroll.overtimeSheet(m), person: (v, u, m) => payroll.overtimeOfPerson(v, u, m) },
         dayAdjust: new DayAdjustUseCases(staff, dayAdjustments, audit, clock, lock),
         regularizations: new RegularizationUseCases(
           new MongoRegularizationRepository(),

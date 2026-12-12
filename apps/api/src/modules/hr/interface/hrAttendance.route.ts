@@ -134,6 +134,8 @@ doc('post', '/api/hr/regularizations/{id}/cancel', 'Cancel my own pending reques
 export interface HrAttendanceUseCases {
   holidays: HolidayUseCases;
   ledger: DayLedgerUseCases;
+  /** Overtime with what payroll did with it (paid, held back, dues). */
+  overtime: { sheet(month: string): Promise<unknown>; person(viewer: { id: string; canViewAll: boolean }, userId: string, month: string): Promise<unknown> };
   dayAdjust: DayAdjustUseCases;
   regularizations: RegularizationUseCases;
 }
@@ -178,11 +180,11 @@ export function addHrAttendanceRoutes(router: Router, uc: HrAttendanceUseCases):
     h((req) => uc.ledger.forPerson(actor(req), String(req.params['userId']), month(req))),
   );
 
-  router.get('/overtime', viewAll, validate({ query: dayLedgerQuerySchema }), h((req) => uc.ledger.overtimeSheet(month(req))));
+  router.get('/overtime', viewAll, validate({ query: dayLedgerQuerySchema }), h((req) => uc.overtime.sheet(month(req))));
   router.get(
     '/employees/:userId/overtime',
     validate({ params: dayLedgerParamsSchema, query: dayLedgerQuerySchema }),
-    h((req) => uc.ledger.overtimeOf(actor(req), String(req.params['userId']), month(req))),
+    h((req) => uc.overtime.person(actor(req), String(req.params['userId']), month(req))),
   );
 
   const editAll: RequestHandler = (req, _res, next) => next(actor(req).canEditAll ? undefined : AppError.forbidden());

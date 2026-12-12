@@ -157,6 +157,26 @@ export const dayLedgerQuerySchema = z.object({
 });
 export const dayLedgerParamsSchema = z.object({ userId: objectId });
 
+/** What happened to a person's overtime in the payroll of a month: paid, held back, and dues from before. */
+export const overtimePayoutSchema = z.object({
+  /** NOT_RUN: no payroll for the month yet. */
+  status: z.enum(['NOT_RUN', 'DRAFT', 'FINALIZED']),
+  runId: z.string().nullable(),
+  /** Paid with this month's payslip, from this month's overtime. */
+  paidMinutes: z.number().int(),
+  paidAmount: z.number().int(),
+  /** This month's overtime held back: due, to be paid later. */
+  dueMinutes: z.number().int(),
+  dueAmount: z.number().int(),
+  /** Dues of earlier months (before this month's payslip). */
+  previousDueMinutes: z.number().int(),
+  previousDueAmount: z.number().int(),
+  /** Of those, paid with this month's payslip. */
+  duePaidMinutes: z.number().int(),
+  duePaidAmount: z.number().int(),
+});
+export type OvertimePayoutDto = z.infer<typeof overtimePayoutSchema>;
+
 /** One person's overtime for a month, from their punches and the company's overtime rule. */
 export const overtimeMonthSchema = z.object({
   userId: z.string(),
@@ -169,6 +189,8 @@ export const overtimeMonthSchema = z.object({
   stepMinutes: z.number().optional(),
   byKind: z.object({ WORKING_DAY: z.number(), WEEKLY_OFF: z.number(), HOLIDAY: z.number() }),
   totalMinutes: z.number(),
+  ratePerHour: z.number().nullable().optional(),
+  payout: overtimePayoutSchema.optional(),
   days: z.array(
     z.object({
       date: ymd,
@@ -198,6 +220,9 @@ export const overtimeSheetSchema = z.object({
       allowed: z.boolean(),
       totalMinutes: z.number(),
       byKind: z.object({ WORKING_DAY: z.number(), WEEKLY_OFF: z.number(), HOLIDAY: z.number() }),
+      /** Rupees an hour when overtime is paid for them. */
+      ratePerHour: z.number().nullable().optional(),
+      payout: overtimePayoutSchema.optional(),
     }),
   ),
 });

@@ -119,7 +119,7 @@ function setup(now = '2026-12-05T06:00:00Z', extra: { personDays?: LedgerDayDto[
     { find: async (id) => (profiles.has(id) ? ({ userId: id, ...profiles.get(id) } as EmployeeProfile) : null), all: async () => [], findByCode: async () => null, save: async () => {}, remove: async () => {} },
     revRepo,
     { list: async () => [], find: async () => null, create: async () => { throw new Error(''); }, update: async () => null, findByName: async () => null },
-    { forMonth: async (month) => ({ month, rows: [...ledgerRows].map(([userId, s]) => ({ userId, name: userId, summary: s })) }), personDays: async (u) => extra.daysByUser?.get(u) ?? extra.personDays ?? [], daysOfMonth: async () => extra.daysByUser ?? new Map() },
+    { forMonth: async (month) => ({ month, rows: [...ledgerRows].map(([userId, s]) => ({ userId, name: userId, summary: s })) }), personDays: async (u) => extra.daysByUser?.get(u) ?? extra.personDays ?? [], daysOfMonth: async () => extra.daysByUser ?? new Map(), overtimeSheet: async (month) => ({ month, rows: [] }), overtimeOf: async () => { throw new Error('unused'); } },
     new HrPolicyReader(policyRepoOf(policyRows), HR_POLICIES),
     leaveRepo,
     { names: async (ids) => new Map(ids.map((i) => [i, `N-${i}`])) },
@@ -490,6 +490,28 @@ describe('overtime and the day table', () => {
     expect(ravi.overtime).toMatchObject({ allowed: true, ratePerHour: 10000, amount: 100000, multipliers: null, effective: { WORKING_DAY: 360, WEEKLY_OFF: 240, HOLIDAY: 0 } });
     expect(ravi.totals.gross).toBe(2_000_100 + 100_000); // 20/25 days paid, plus overtime
     expect(ravi.warnings.map((w) => w.code)).not.toContain('OT_NOT_ALLOWED');
+  });
+
+  it('holds overtime back as due, and pays it with a later month', async () => {
+    const { uc } = start();
+    const nov = await uc.create(ID.hr, '2026-11');
+    // 10 h earned; HR holds 4 h back: 6 h (₹600) is paid now, 4 h (₹400) is due.
+    const held = slip(await uc.setOvertimePlan(ID.hr, nov.id, ID.gps, { carryMinutes: 240, payDueMinutes: 0 }), ID.gps);
+    expect(otLine(held)).toMatchObject({ label: 'Overtime: 6h', amount: 60000 });
+    expect(held.overtime).toMatchObject({ amount: 60000, carry: { minutes: 240, amount: 40000 }, dueAfter: { minutes: 240, amount: 40000 } });
+    expect((await uc.overtimePayout(ID.gps, '2026-11')).dueMinutes).toBe(240);
+    // The choice survives "recalculate".
+    expect(slip(await uc.recalculate(ID.hr, nov.id), ID.gps).overtime?.carry).toEqual({ minutes: 240, amount: 40000 });
+
+    // Dues count only once the month is finalized; then the next month sees them and pays 3 h of them.
+    await uc.finalize(ID.hr, nov.id);
+    const dec = await uc.create(ID.hr, '2026-12');
+    const before = slip(dec, ID.gps);
+    expect(before.overtime).toMatchObject({ dueBefore: { minutes: 240, amount: 40000 } });
+    expect(before.overtime?.duePaid ?? null).toBeNull();
+    const paid = slip(await uc.setOvertimePlan(ID.hr, dec.id, ID.gps, { carryMinutes: 0, payDueMinutes: 180 }), ID.gps);
+    expect(paid.overtime).toMatchObject({ duePaid: { minutes: 180, amount: 30000 }, dueAfter: { minutes: 60, amount: 10000 } });
+    expect(paid.adjustments.find((a) => a.label.startsWith('Overtime due from earlier months'))).toMatchObject({ amount: 30000, kind: 'EARNING' });
   });
 
   it('a person can have their own rate: 10 h at ₹150', async () => {

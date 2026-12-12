@@ -140,3 +140,44 @@ export function hoursText(minutes: number): string {
   const m = minutes % 60;
   return [h ? `${h}h` : '', m ? `${m}m` : ''].filter(Boolean).join(' ') || '0m';
 }
+
+// ---- paid now, carried, due ----
+
+/** Overtime time and its money (paise), as carried or paid out. */
+export interface OvertimeMoney {
+  minutes: number;
+  amount: number;
+}
+export const NO_MONEY: OvertimeMoney = { minutes: 0, amount: 0 };
+
+/**
+ * Holds back `carry` minutes of what would be paid this month (working-day overtime first, then
+ * weekly off, then holidays); the rest is paid now.
+ */
+export function splitCarry(paid: MinutesByKind, carryMinutes: number): { paid: MinutesByKind; carried: MinutesByKind } {
+  const left: MinutesByKind = { ...paid };
+  const carried: MinutesByKind = { ...NO_MINUTES };
+  let todo = Math.max(0, Math.min(Math.floor(carryMinutes), totalMinutes(paid)));
+  for (const k of OVERTIME_KINDS) {
+    const take = Math.min(todo, left[k]);
+    left[k] -= take;
+    carried[k] += take;
+    todo -= take;
+  }
+  return { paid: left, carried };
+}
+
+/** What earlier months carried and have not paid out yet: carried less paid from dues. */
+export function outstandingDue(earlier: ReadonlyArray<{ carry?: OvertimeMoney | undefined; duePaid?: OvertimeMoney | undefined }>): OvertimeMoney {
+  const sum = (pick: (e: (typeof earlier)[number]) => OvertimeMoney | undefined) => earlier.reduce((n, e) => ({ minutes: n.minutes + (pick(e)?.minutes ?? 0), amount: n.amount + (pick(e)?.amount ?? 0) }), { ...NO_MONEY });
+  const carried = sum((e) => e.carry);
+  const paid = sum((e) => e.duePaid);
+  return { minutes: Math.max(0, carried.minutes - paid.minutes), amount: Math.max(0, carried.amount - paid.amount) };
+}
+
+/** Pays `wantMinutes` of the outstanding dues at their average rate (all of it when it is the whole). */
+export function payFromDue(outstanding: OvertimeMoney, wantMinutes: number): OvertimeMoney {
+  const minutes = Math.max(0, Math.min(Math.floor(wantMinutes), outstanding.minutes));
+  if (minutes === 0) return { ...NO_MONEY };
+  return { minutes, amount: minutes === outstanding.minutes ? outstanding.amount : Math.round((outstanding.amount * minutes) / outstanding.minutes) };
+}

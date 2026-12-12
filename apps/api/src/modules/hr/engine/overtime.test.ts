@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_OVERTIME_POLICY as D, countingFor, countWords, dayOvertime, roundOvertime, hoursText, multipliersOf, overtimePay, ratePerHourFor, summarizeOvertime, type OvertimePolicy } from './overtime.js';
+import { DEFAULT_OVERTIME_POLICY as D, countingFor, countWords, dayOvertime, roundOvertime, hoursText, multipliersOf, overtimePay, ratePerHourFor, summarizeOvertime, splitCarry, outstandingDue, payFromDue, type OvertimePolicy } from './overtime.js';
 
 const P: OvertimePolicy = { ...D, mode: 'PAY' };
 const day = (date: string, workedMinutes: number | null, kind: 'WORKING_DAY' | 'WEEKLY_OFF' | 'HOLIDAY' = 'WORKING_DAY') => ({ date, workedMinutes, kind });
@@ -88,5 +88,22 @@ describe('grace and blocks', () => {
     expect(countingFor({ standardMinutes: 480 }, null)).toEqual({ standardMinutes: 480, graceMinutes: 0, stepMinutes: 1 });
     expect(countWords({})).toBe('');
     expect(countWords({ graceMinutes: 15, stepMinutes: 60 })).toBe(', the first 15 minutes over are ignored, counted by the hour');
+  });
+});
+
+describe('carrying overtime and paying dues', () => {
+  it('holds back working-day overtime first', () => {
+    const r = splitCarry({ WORKING_DAY: 120, WEEKLY_OFF: 240, HOLIDAY: 0 }, 180);
+    expect(r.carried).toEqual({ WORKING_DAY: 120, WEEKLY_OFF: 60, HOLIDAY: 0 });
+    expect(r.paid).toEqual({ WORKING_DAY: 0, WEEKLY_OFF: 180, HOLIDAY: 0 });
+    expect(splitCarry({ WORKING_DAY: 60, WEEKLY_OFF: 0, HOLIDAY: 0 }, 999).paid).toEqual({ WORKING_DAY: 0, WEEKLY_OFF: 0, HOLIDAY: 0 });
+  });
+
+  it('dues are what was carried less what was paid from them', () => {
+    const left = outstandingDue([{ carry: { minutes: 120, amount: 20000 } }, { carry: { minutes: 60, amount: 9000 }, duePaid: { minutes: 60, amount: 10000 } }, {}]);
+    expect(left).toEqual({ minutes: 120, amount: 19000 });
+    expect(payFromDue(left, 60)).toEqual({ minutes: 60, amount: 9500 });
+    expect(payFromDue(left, 500)).toEqual(left);
+    expect(payFromDue(left, 0)).toEqual({ minutes: 0, amount: 0 });
   });
 });

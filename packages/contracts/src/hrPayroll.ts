@@ -57,6 +57,10 @@ const overtimeMinutes = z.object({
 });
 export type OvertimeMinutesDto = z.infer<typeof overtimeMinutes>;
 
+/** Overtime time and its money (paise). */
+export const overtimeMoney = z.object({ minutes: z.number().int(), amount: z.number().int() });
+export type OvertimeMoneyDto = z.infer<typeof overtimeMoney>;
+
 /**
  * Overtime on a payslip: what the punches show and what is paid. Payslips finalized before overtime
  * became one simple rule keep their old figures (three multipliers, HR's own `hr` block), so those
@@ -90,6 +94,14 @@ export const payslipOvertimeSchema = z.object({
   effective: overtimeMinutes,
   /** Paise. */
   amount: z.number().int(),
+  /** This month's overtime held back for a later month. */
+  carry: overtimeMoney.nullable().optional(),
+  /** Dues of earlier months paid with this payslip. */
+  duePaid: overtimeMoney.nullable().optional(),
+  /** What earlier months had carried and not paid out, before this payslip. */
+  dueBefore: overtimeMoney.nullable().optional(),
+  /** Still due after this payslip. */
+  dueAfter: overtimeMoney.optional(),
 });
 export type PayslipOvertimeDto = z.infer<typeof payslipOvertimeSchema>;
 
@@ -254,6 +266,15 @@ export const setPayslipDaysBodySchema = z.object({
   overrides: z.array(dayOverrideSchema).max(31),
 });
 export type SetPayslipDaysBodyDto = z.input<typeof setPayslipDaysBodySchema>;
+
+/** What to do with a person's overtime on a draft payslip. */
+export const setOvertimePlanBodySchema = z.object({
+  /** Minutes of this month's overtime to hold back (due, paid with a later month). */
+  carryMinutes: z.number().int().min(0).max(24 * 60 * 31),
+  /** Minutes of the dues of earlier months to pay with this payslip. */
+  payDueMinutes: z.number().int().min(0).max(24 * 60 * 31 * 12),
+});
+export type SetOvertimePlanBodyDto = z.input<typeof setOvertimePlanBodySchema>;
 
 export const reopenPayrollBodySchema = z.object({ reason: z.string().trim().min(5).max(300) });
 export const markPaidBodySchema = z.object({

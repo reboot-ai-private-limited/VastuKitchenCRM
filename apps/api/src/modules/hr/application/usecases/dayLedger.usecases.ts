@@ -217,6 +217,7 @@ export class DayLedgerUseCases {
             ? 'Overtime is not paid for you. Hours are still shown so you can talk to HR.'
             : 'Overtime is not paid. Hours are still shown so you can talk to HR.',
       standardMinutes: rule.standardMinutes,
+      ratePerHour: rate,
       graceMinutes: counting.graceMinutes ?? 0,
       stepMinutes: counting.stepMinutes ?? 1,
       byKind,
@@ -231,7 +232,7 @@ export class DayLedgerUseCases {
     const rows = await Promise.all(
       everyone.map(async (s) => {
         const o = await this.overtimeOf({ id: s.id, canViewAll: true }, s.id, month);
-        return { userId: s.id, name: s.name, designation: s.designation, allowed: o.allowed, totalMinutes: o.totalMinutes, byKind: o.byKind };
+        return { userId: s.id, name: s.name, designation: s.designation, allowed: o.allowed, totalMinutes: o.totalMinutes, byKind: o.byKind, ratePerHour: o.ratePerHour ?? null };
       }),
     );
     return { month, rows: rows.filter((r) => r.totalMinutes > 0).sort((a, b) => b.totalMinutes - a.totalMinutes) };

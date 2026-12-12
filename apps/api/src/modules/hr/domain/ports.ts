@@ -20,7 +20,7 @@ import type {
   SalaryRow,
   SalesTarget,
 } from './hr.entity.js';
-import type { ComponentCalc, ComponentDef, DayOverride, IncomeTaxConfig, LeaveEntry, LeaveTypeRules, LedgerStatus, MinutesByKind, StoredOvertimeRule, PayslipLine, PayslipTotals, StructureResult } from '../engine/index.js';
+import type { ComponentCalc, ComponentDef, DayOverride, IncomeTaxConfig, LeaveEntry, LeaveTypeRules, LedgerStatus, MinutesByKind, OvertimeMoney, StoredOvertimeRule, PayslipLine, PayslipTotals, StructureResult } from '../engine/index.js';
 
 export interface AttendanceRepositoryPort {
   /** Idempotent: when the day already has an in-time, returns it untouched. */
@@ -557,6 +557,8 @@ export interface Payslip {
   overtime?: PayslipOvertime | null | undefined;
   /** HR's hand edits of the days of the draft month; kept when the run is recalculated. */
   dayOverrides?: PayslipDayOverride[] | undefined;
+  /** HR's choice for the draft: overtime of this month held back for later, and earlier dues paid now. Kept on recalculation. */
+  overtimePlan?: { carryMinutes: number; payDueMinutes: number } | undefined;
   /** The month day by day as counted (with the edits applied). */
   dayRows?: PayslipDayRow[] | undefined;
   /** For TDS: the financial year so far and the tax rules (salaried staff only). */
@@ -580,6 +582,12 @@ export interface PayslipOvertime {
   system: MinutesByKind;
   /** Minutes paid, by kind of day: the days' overtime when the rule pays, plus days HR set by hand. Missing on old payslips. */
   paid?: MinutesByKind | undefined;
+  /** This month's overtime held back, to be paid in a later month. */
+  carry?: OvertimeMoney | undefined;
+  /** Dues of earlier months paid with this payslip. */
+  duePaid?: OvertimeMoney | undefined;
+  /** What earlier months had carried and not paid out yet, when this payslip was worked out (before paying any). */
+  dueBefore?: OvertimeMoney | undefined;
   /** Old payslips only (limits that no longer exist). */
   overDay?: string[] | undefined;
   overWeek?: string[] | undefined;

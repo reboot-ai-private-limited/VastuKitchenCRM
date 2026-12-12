@@ -58,6 +58,10 @@ class FakePayroll implements PayrollRepositoryPort {
     this.slips = this.slips.filter((s) => s.runId !== runId);
     for (const p of ps) this.slips.push({ ...structuredClone(p), runId, id: `ps${++this.seq}` });
   }
+  async replaceDrafts(runId: string, keep: string[], ps: Array<Omit<Payslip, 'id' | 'runId'>>) {
+    this.slips = this.slips.filter((s) => s.runId !== runId || keep.includes(s.userId));
+    for (const p of ps) if (!keep.includes(p.userId)) this.slips.push({ ...structuredClone(p), runId, id: `ps${++this.seq}` });
+  }
   async savePayslip(p: Payslip) {
     this.slips = this.slips.map((s) => (s.id === p.id ? structuredClone(p) : s));
   }
@@ -406,6 +410,22 @@ describe('loans and advances', () => {
     expect(rec(await uc.create(ID.hr, '2027-01'))).toEqual([1000]); // the rest
   });
 
+  it('cuts the recovery rather than let pay go below zero, and asks for the rest next month', async () => {
+    const huge = loan({ amount: 900_000, monthlyRecovery: 800_000, startMonth: '2026-10' });
+    const { uc } = setup('2027-01-05T06:00:00Z', { loans: [huge] });
+    const oct = await uc.create(ID.hr, '2026-10');
+    const p = slip(oct, ID.gps);
+    expect(p.totals.net).toBeGreaterThanOrEqual(0);
+    expect(p.warnings.map((w) => w.code)).toContain('LOAN_DEFERRED');
+    const taken = p.adjustments.filter((a) => a.label === 'Advance recovery').reduce((n, a) => n + a.amount, 0);
+    expect(taken).toBeLessThan(800_000 * 100);
+    await uc.finalize(ID.hr, oct.id);
+    // The part not taken is still outstanding next month.
+    const nov = await uc.create(ID.hr, '2026-11');
+    const next = slip(nov, ID.gps).adjustments.find((a) => a.label === 'Advance recovery')!;
+    expect(next.note).toContain('left after this');
+  });
+
   it('closed loans are not recovered', async () => {
     const { uc } = setup('2026-12-05T06:00:00Z', { loans: [loan({ status: 'CLOSED' })] });
     expect(slip(await uc.create(ID.hr, '2026-11'), ID.gps).adjustments).toEqual([]);
@@ -722,4 +742,57 @@ describe('overtime and the day table', () => {
     // The register export reads it too.
     expect((await uc.export(nov.id, 'register')).body).toContain('375.00');
   });
+
+  it('finalizes people one by one: theirs freezes and shows to them, the rest stay editable', async () => {
+    const { uc } = setup();
+    const d = await uc.create(ID.hr, '2026-11');
+    const mine = slip(d, ID.gps);
+    const part = await uc.finalize(ID.hr, d.id, [ID.gps]);
+    expect(part.status).toBe('DRAFT');
+    expect(slip(part, ID.gps).status).toBe('FINALIZED');
+    expect(part.payslips.filter((p) => p.userId !== ID.gps).every((p) => p.status === 'DRAFT')).toBe(true);
+    // Their payslip shows to them, and their own month is locked; nobody else's is.
+    expect(await uc.myPayslips(ID.gps)).toMatchObject([{ id: mine.id, status: 'FINALIZED' }]);
+    expect(await uc.isLocked('2026-11', ID.gps)).toBe(true);
+    expect(await uc.isLocked('2026-11', ID.gps2)).toBe(false);
+    // Their payslip no longer changes; recalculating leaves it as it was.
+    await expect(uc.addAdjustment(ID.hr, d.id, ID.gps, { label: 'Bonus x', kind: 'EARNING', amount: 1, note: null })).rejects.toThrow('finalized');
+    const again = await uc.recalculate(ID.hr, d.id);
+    expect(slip(again, ID.gps)).toMatchObject({ id: mine.id, status: 'FINALIZED' });
+    // The rest can still be worked on, then finalized together: the run follows.
+    const other = again.payslips.find((p) => p.userId !== ID.gps);
+    if (other) await uc.addAdjustment(ID.hr, d.id, other.userId, { label: 'Bonus y', kind: 'EARNING', amount: 1, note: null });
+    expect((await uc.finalize(ID.hr, d.id)).status).toBe('FINALIZED');
+  });
+
+  it('will not finalize someone whose net pay is below zero, and says why', async () => {
+    const { uc } = setup();
+    const d = await uc.create(ID.hr, '2026-11');
+    const net = slip(d, ID.gps).totals.net / 100;
+    const bad = await uc.addAdjustment(ID.hr, d.id, ID.gps, { label: 'Big advance', kind: 'DEDUCTION', amount: net + 1000, note: null });
+    expect(slip(bad, ID.gps).totals.net).toBeLessThan(0);
+    await expect(uc.finalize(ID.hr, d.id, [ID.gps])).rejects.toThrow('below zero');
+    // Finalizing everyone who is ready leaves them out.
+    const run = await uc.finalize(ID.hr, d.id);
+    expect(slip(run, ID.gps).status).toBe('DRAFT');
+    expect(run.status).toBe('DRAFT');
+  });
+
+  it('an Admin can reopen one person; paying marks only those chosen', async () => {
+    const { uc } = setup();
+    const d = await uc.create(ID.hr, '2026-11');
+    await uc.finalize(ID.hr, d.id);
+    const paid = await uc.markPaid(ID.hr, d.id, '2026-12-07', 'NEFT', [ID.gps]);
+    expect(slip(paid, ID.gps).status).toBe('PAID');
+    expect(paid.status).toBe('FINALIZED');
+    await expect(uc.reopenPerson({ id: ID.hr, role: 'HR' }, d.id, ID.gps2, 'Wrong days')).rejects.toThrow('Only an Admin');
+    await expect(uc.reopenPerson({ id: ID.admin, role: 'ADMIN' }, d.id, ID.gps, 'Wrong days')).rejects.toThrow('marked paid');
+    const other = paid.payslips.find((p) => p.userId !== ID.gps)!;
+    const re = await uc.reopenPerson({ id: ID.admin, role: 'ADMIN' }, d.id, other.userId, 'Wrong days for them');
+    expect(re.status).toBe('DRAFT');
+    expect(re.payslips.find((p) => p.userId === other.userId)!.status).toBe('DRAFT');
+    expect(slip(re, ID.gps).status).toBe('PAID');
+    expect(await uc.isLocked('2026-11', other.userId)).toBe(false);
+  });
+
 });

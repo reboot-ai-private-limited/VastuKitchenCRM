@@ -90,6 +90,21 @@ const monthLabel = (month: string) =>
   new Intl.DateTimeFormat('en-GB', { month: 'short', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${month}-01T00:00:00Z`));
 const rupees = (paise: number) => `₹${(paise / 100).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
 const done = (status: PayrollStatus) => status === 'FINALIZED' || status === 'PAID';
+/** A payslip's own standing: its status, else its run's (payslips made before they were finalized one by one). */
+const slipStatus = (p: Pick<Payslip, 'status'>, run: Pick<PayrollRun, 'status'>): PayrollStatus => p.status ?? run.status;
+const slipFinal = (p: Pick<Payslip, 'status'>, run: Pick<PayrollRun, 'status'>): boolean => done(slipStatus(p, run));
+
+/**
+ * Whether attendance, leave and the like are frozen. For one person: their payslip of the month is
+ * finalized. For the month as a whole (holidays, rules): anyone's is.
+ */
+export async function payrollLocked(repo: Pick<PayrollRepositoryPort, 'findRunByMonth' | 'payslips'>, month: string, userId?: string): Promise<boolean> {
+  const run = await repo.findRunByMonth(month);
+  if (!run) return false;
+  if (done(run.status)) return true;
+  const slips = await repo.payslips(run.id);
+  return slips.some((p) => (!userId || p.userId === userId) && slipFinal(p, run));
+}
 
 type Computed = Omit<Payslip, 'id' | 'runId'>;
 
@@ -118,9 +133,8 @@ export class PayrollUseCases implements PayrollLockPort {
     return this.clock.dateOf(this.clock.now());
   }
 
-  async isLocked(month: string): Promise<boolean> {
-    const run = await this.repo.findRunByMonth(month);
-    return !!run && done(run.status);
+  async isLocked(month: string, userId?: string): Promise<boolean> {
+    return payrollLocked(this.repo, month, userId);
   }
 
   // ---- computing ----
@@ -427,7 +441,7 @@ export class PayrollUseCases implements PayrollLockPort {
     const finalizedEarlier: Payslip[] = [];
     for (const e of earlier) {
       const run = await this.repo.findRun(e.runId);
-      if (run && done(run.status)) finalizedEarlier.push(e);
+      if (run && slipFinal(e, run)) finalizedEarlier.push(e);
     }
     const out = await this.computeOne(p, month, ctx.summary, profile, ctx.revs, finalizedEarlier, undefined, { days: ctx.days, overrides: kept?.dayOverrides ?? [], plan: await this.planOf(p.id, month, kept) });
     if ('skip' in out) return { skip: out.skip, visible: p.role !== 'ADMIN' || p.attendanceType !== null };
@@ -524,7 +538,7 @@ export class PayrollUseCases implements PayrollLockPort {
     const run = await this.repo.findRun(id);
     if (!run) throw AppError.notFound('No such payroll run.');
     const slips = await this.repo.payslips(id);
-    return { ...(await this.runDto(run)), payslips: await Promise.all(slips.sort((a, b) => a.name.localeCompare(b.name)).map((p) => this.payslipDto(p, run.status))) };
+    return { ...(await this.runDto(run)), payslips: await Promise.all(slips.sort((a, b) => a.name.localeCompare(b.name)).map((p) => this.payslipDto(p, slipStatus(p, run)))) };
   }
 
   private totalsOf(slips: Array<Pick<Payslip, 'totals' | 'warnings'>>): PayrollRun['totals'] {
@@ -581,8 +595,10 @@ export class PayrollUseCases implements PayrollLockPort {
       run.kind === 'SETTLEMENT'
         ? await this.computeSettlement(run.subjectUserId!, await this.repo.payslips(id))
         : await this.computeAll(run.month, await this.repo.payslips(id));
-    await this.repo.replacePayslips(id, payslips);
-    await this.repo.updateRun(id, ['DRAFT'], { totals: this.totalsOf(payslips), skipped, notes, history: [...run.history, { at: this.clock.now(), byId: actorId, action: 'Recalculated', note: null }] });
+    // People already finalized keep their payslip exactly as it is.
+    const frozen = (await this.repo.payslips(id)).filter((p) => slipFinal(p, run)).map((p) => p.userId);
+    await this.repo.replaceDrafts(id, frozen, payslips);
+    await this.repo.updateRun(id, ['DRAFT'], { totals: this.totalsOf(await this.repo.payslips(id)), skipped, notes, history: [...run.history, { at: this.clock.now(), byId: actorId, action: 'Recalculated', note: null }] });
     return this.detail(id);
   }
 
@@ -592,6 +608,11 @@ export class PayrollUseCases implements PayrollLockPort {
     return slip;
   }
 
+  /** Only a draft payslip can change; a finalized one is that person's frozen record. */
+  private open(slip: Payslip, run: PayrollRun): void {
+    if (slipFinal(slip, run)) throw AppError.conflict(`${slip.name}'s payslip is finalized. An Admin can reopen it with a reason.`);
+  }
+
   private async refreshTotals(run: PayrollRun) {
     await this.repo.updateRun(run.id, ['DRAFT'], { totals: this.totalsOf(await this.repo.payslips(run.id)) });
   }
@@ -599,6 +620,7 @@ export class PayrollUseCases implements PayrollLockPort {
   async addAdjustment(actorId: string, runId: string, userId: string, body: { label: string; kind: 'EARNING' | 'DEDUCTION'; amount: number; note: string | null }): Promise<PayrollRunDetailDto> {
     const run = await this.draft(runId);
     const slip = await this.slipOf(runId, userId);
+    this.open(slip, run);
     const adj: PayslipAdjustment = { id: randomUUID(), label: body.label, kind: body.kind, amount: Math.round(body.amount * 100), note: body.note, auto: false, source: null, byId: actorId };
     await this.repo.savePayslip(applyTds(applyOvertime({ ...slip, adjustments: [...slip.adjustments, adj] })));
     await this.refreshTotals(run);
@@ -609,6 +631,7 @@ export class PayrollUseCases implements PayrollLockPort {
   async removeAdjustment(actorId: string, runId: string, userId: string, adjustmentId: string): Promise<PayrollRunDetailDto> {
     const run = await this.draft(runId);
     const slip = await this.slipOf(runId, userId);
+    this.open(slip, run);
     const adj = slip.adjustments.find((a) => a.id === adjustmentId);
     if (!adj) throw AppError.notFound('No such adjustment.');
     if (adj.auto) throw AppError.badRequest('Arrears and leave paid out come from the records; change those and recalculate.');
@@ -626,6 +649,7 @@ export class PayrollUseCases implements PayrollLockPort {
   async setDays(actorId: string, runId: string, userId: string, body: SetPayslipDaysBodyDto): Promise<PayrollRunDetailDto> {
     const run = await this.draft(runId);
     const slip = await this.slipOf(runId, userId);
+    this.open(slip, run);
     const rows = slip.dayRows ?? [];
     if (rows.length === 0) throw AppError.badRequest('Their attendance is not tracked for this month, so there are no days to edit.');
     const problems: Array<{ path: string[]; message: string }> = [];
@@ -700,7 +724,7 @@ export class PayrollUseCases implements PayrollLockPort {
     const slips = run ? await this.repo.payslips(run.id) : [];
     const slipOf = new Map(slips.map((p) => [p.userId, p]));
     const decided = new Map(decisions.map((d) => [d.userId, d]));
-    const finalizedRun = new Set(runs.filter((r) => done(r.status)).map((r) => r.id));
+    const runBy = new Map(runs.map((r) => [r.id, r]));
     const out = new Map<string, OvertimePayoutDto>();
     await Promise.all(
       userIds.map(async (userId) => {
@@ -709,12 +733,12 @@ export class PayrollUseCases implements PayrollLockPort {
         const paid = o ? overtimeResult(o) : { effective: NO_MINUTES, amount: 0 };
         let before = o?.dueBefore ?? null;
         if (!o) {
-          const earlier = (await this.repo.payslipsForUser(userId)).filter((e) => e.month < month && finalizedRun.has(e.runId));
+          const earlier = (await this.repo.payslipsForUser(userId)).filter((e) => e.month < month && runBy.has(e.runId) && slipFinal(e, runBy.get(e.runId)!));
           before = outstandingDue(earlier.map((e) => ({ carry: e.overtime?.carry, duePaid: e.overtime?.duePaid })));
         }
         const d = decided.get(userId);
         out.set(userId, {
-          status: !run || !slip ? 'NOT_RUN' : done(run.status) ? 'FINALIZED' : 'DRAFT',
+          status: !run || !slip ? 'NOT_RUN' : slipFinal(slip, run) ? 'FINALIZED' : 'DRAFT',
           runId: run?.id ?? null,
           paidMinutes: totalMinutes(paid.effective),
           paidAmount: paid.amount,
@@ -759,7 +783,8 @@ export class PayrollUseCases implements PayrollLockPort {
    */
   async decideOvertime(actorId: string, userId: string, body: { month: string; carryMinutes: number; payDueMinutes: number }): Promise<{ saved: boolean; reason: string | null }> {
     const run = await this.repo.findRunByMonth(body.month);
-    if (run && done(run.status)) throw AppError.conflict('The payroll for that month is finalized. Reopen it to change overtime, or pay it with the next month.');
+    const slipNow = run ? (await this.repo.payslips(run.id)).find((x) => x.userId === userId) : undefined;
+    if (run && slipNow && slipFinal(slipNow, run)) throw AppError.conflict('Their payslip for that month is finalized. Reopen it to change overtime, or pay it with the next month.');
     const person = (await this.staff.all()).find((x) => x.id === userId);
     if (!person) throw AppError.notFound('No such staff member.');
     const o = await this.ledger.overtimeOf({ id: actorId, canViewAll: true }, userId, body.month);
@@ -770,7 +795,7 @@ export class PayrollUseCases implements PayrollLockPort {
     const before = await this.decisions?.find(userId, body.month);
     await this.decisions?.save({ userId, month: body.month, ...plan, byId: actorId, at });
     await this.audit.record({ at, actorId, entity: 'overtimeDecision', entityId: `${userId}:${body.month}`, action: 'CHOICE', before: before ? { carryMinutes: before.carryMinutes, payDueMinutes: before.payDueMinutes } : null, after: plan, note: null });
-    const slip = run ? (await this.repo.payslips(run.id)).find((x) => x.userId === userId) : undefined;
+    const slip = slipNow;
     if (run && slip) {
       const fresh = await this.redo(run, userId, { ...slip, overtimePlan: plan.carryMinutes || plan.payDueMinutes ? plan : undefined });
       await this.repo.savePayslip({ ...fresh, id: slip.id, runId: slip.runId });
@@ -781,8 +806,6 @@ export class PayrollUseCases implements PayrollLockPort {
 
   /** The same choice for several people: pay all, hold all back, or pay their dues. */
   async decideOvertimeMany(actorId: string, body: { month: string; userIds: string[]; action: 'PAY_ALL' | 'HOLD_ALL' | 'PAY_DUES' }): Promise<OvertimeDecisionResultDto> {
-    const run = await this.repo.findRunByMonth(body.month);
-    if (run && done(run.status)) throw AppError.conflict('The payroll for that month is finalized.');
     const names = new Map((await this.staff.all()).map((x) => [x.id, x.name]));
     const ALL = 24 * 60 * 31;
     let saved = 0;
@@ -792,9 +815,14 @@ export class PayrollUseCases implements PayrollLockPort {
       // Paying dues leaves the choice about this month's overtime as it was.
       const plan =
         body.action === 'PAY_ALL' ? { carryMinutes: 0, payDueMinutes: was?.payDueMinutes ?? 0 } : body.action === 'HOLD_ALL' ? { carryMinutes: ALL, payDueMinutes: was?.payDueMinutes ?? 0 } : { carryMinutes: was?.carryMinutes ?? 0, payDueMinutes: ALL * 12 };
-      const r = await this.decideOvertime(actorId, userId, { month: body.month, ...plan });
-      if (r.saved) saved += 1;
-      else skipped.push({ userId, name: names.get(userId) ?? 'Someone', reason: r.reason ?? 'Skipped' });
+      try {
+        const r = await this.decideOvertime(actorId, userId, { month: body.month, ...plan });
+        if (r.saved) saved += 1;
+        else skipped.push({ userId, name: names.get(userId) ?? 'Someone', reason: r.reason ?? 'Skipped' });
+      } catch (e) {
+        if (!(e instanceof AppError) || e.statusCode !== 409) throw e;
+        skipped.push({ userId, name: names.get(userId) ?? 'Someone', reason: 'Their payslip for that month is finalized.' });
+      }
     }
     return { saved, skipped };
   }
@@ -822,8 +850,8 @@ export class PayrollUseCases implements PayrollLockPort {
     }
     for (const p of await this.repo.payslipsForUser(userId)) {
       const run = await this.repo.findRun(p.runId);
-      if (!run || !done(run.status) || !p.overtime) continue;
-      const at = (run.finalizedAt ?? run.createdAt).toISOString();
+      if (!run || !slipFinal(p, run) || !p.overtime) continue;
+      const at = (p.finalizedAt ?? run.finalizedAt ?? run.createdAt).toISOString();
       const paid = overtimeResult(p.overtime);
       if (paid.amount > 0) events.push({ at, kind: 'PAID', month: p.month, title: `Paid with the ${monthLabel(p.month)} payslip`, detail: `${hoursText(totalMinutes(paid.effective))} · ${rupees(paid.amount)}`, by: run.finalizedById, byName: null });
       if (p.overtime.carry) events.push({ at, kind: 'HELD', month: p.month, title: `Held back from ${monthLabel(p.month)}`, detail: `${hoursText(p.overtime.carry.minutes)} · ${rupees(p.overtime.carry.amount)} due`, by: run.finalizedById, byName: null });
@@ -840,6 +868,7 @@ export class PayrollUseCases implements PayrollLockPort {
   async setOvertimePlan(actorId: string, runId: string, userId: string, body: { carryMinutes: number; payDueMinutes: number }): Promise<PayrollRunDetailDto> {
     const run = await this.draft(runId);
     const slip = await this.slipOf(runId, userId);
+    this.open(slip, run);
     const plan = { carryMinutes: Math.max(0, Math.floor(body.carryMinutes)), payDueMinutes: Math.max(0, Math.floor(body.payDueMinutes)) };
     await this.decisions?.save({ userId, month: run.month, ...plan, byId: actorId, at: this.clock.now() });
     const fresh = await this.redo(run, userId, { ...slip, overtimePlan: plan.carryMinutes || plan.payDueMinutes ? plan : undefined });
@@ -858,13 +887,42 @@ export class PayrollUseCases implements PayrollLockPort {
     return this.detail(runId);
   }
 
-  async finalize(actorId: string, id: string): Promise<PayrollRunDetailDto> {
+  /** Why a payslip cannot be finalized yet; null when it can. */
+  private blocker(p: Payslip): string | null {
+    if (p.totals.net < 0) return 'Net pay is below zero: deductions are more than the pay. Reduce or remove a deduction first.';
+    return null;
+  }
+
+  /**
+   * Finalizes payslips one by one: the people given, or everyone who is ready. A finalized payslip
+   * is that person's frozen record (their days, leave and overtime for the month stop changing) and
+   * they can see it. The run becomes finalized once everyone is. Someone with a problem (net pay
+   * below zero) is left as a draft; asking for them by name says why not.
+   */
+  async finalize(actorId: string, id: string, userIds?: string[]): Promise<PayrollRunDetailDto> {
     const run = await this.draft(id);
+    const slips = await this.repo.payslips(id);
+    const open = slips.filter((p) => !slipFinal(p, run));
+    const chosen = userIds ? open.filter((p) => userIds.includes(p.userId)) : open;
+    if (userIds) {
+      const unknown = userIds.filter((u) => !open.some((p) => p.userId === u));
+      if (unknown.length) throw AppError.badRequest('Some of those people are not in this draft, or are already finalized.');
+      const blocked = chosen.map((p) => ({ p, why: this.blocker(p) })).filter((x) => x.why);
+      if (blocked.length) throw AppError.badRequest(`Cannot finalize: ${blocked.map((x) => `${x.p.name} (${x.why})`).join('; ')}`);
+    }
+    const ready = userIds ? chosen : chosen.filter((p) => !this.blocker(p));
+    if (ready.length === 0 && open.length > 0) throw AppError.badRequest('Nobody is ready to finalize: fix what is flagged first.');
     const at = this.clock.now();
-    const ok = await this.repo.updateRun(id, ['DRAFT'], { status: 'FINALIZED', finalizedById: actorId, finalizedAt: at, history: [...run.history, { at, byId: actorId, action: 'Finalized', note: null }] });
+    for (const p of ready) await this.repo.savePayslip({ ...p, status: 'FINALIZED', finalizedAt: at, finalizedById: actorId });
+    const everyone = ready.length === open.length;
+    const note = everyone ? null : `${ready.length} of ${slips.length} people`;
+    const patch: Partial<Omit<PayrollRun, 'id' | 'month'>> = everyone
+      ? { status: 'FINALIZED', finalizedById: actorId, finalizedAt: at, history: [...run.history, { at, byId: actorId, action: 'Finalized', note }] }
+      : { history: [...run.history, { at, byId: actorId, action: 'Finalized some', note }] };
+    const ok = await this.repo.updateRun(id, ['DRAFT'], patch);
     if (!ok) throw AppError.conflict('This run was already finalized.');
-    await this.audit.record({ at, actorId, entity: 'payrollRun', entityId: id, action: 'FINALIZE', before: null, after: { month: run.month, net: run.totals.net }, note: null });
-    if (run.kind === 'SETTLEMENT' && this.settlement) {
+    await this.audit.record({ at, actorId, entity: 'payrollRun', entityId: id, action: 'FINALIZE', before: null, after: { month: run.month, people: ready.map((p) => p.userId), net: ready.reduce((n, p) => n + p.totals.net, 0) }, note });
+    if (run.kind === 'SETTLEMENT' && this.settlement && everyone) {
       const [slip] = await this.repo.payslips(id);
       const profile = await this.profiles.find(run.subjectUserId!);
       await this.settlement.completed({
@@ -875,6 +933,30 @@ export class PayrollUseCases implements PayrollLockPort {
         encashed: (slip?.adjustments ?? []).flatMap((a) => (a.source?.type === 'EXIT_ENCASH' ? [{ typeCode: a.source.typeCode, days: a.source.days }] : [])),
       });
     }
+    return this.detail(id);
+  }
+
+  /** An Admin takes one person's finalized payslip back to a draft, with a reason. */
+  async reopenPerson(actor: { id: string; role: string }, id: string, userId: string, reason: string): Promise<PayrollRunDetailDto> {
+    if (actor.role !== 'ADMIN') throw AppError.forbidden('Only an Admin can reopen a finalized payslip.');
+    const run = await this.repo.findRun(id);
+    if (!run) throw AppError.notFound('No such payroll run.');
+    if (run.kind === 'SETTLEMENT') throw AppError.conflict('A finalized settlement cannot be reopened: the person has left.');
+    const slip = await this.slipOf(id, userId);
+    if (slipStatus(slip, run) === 'PAID') throw AppError.conflict('This payslip is marked paid. Correct it with an adjustment in the next month instead.');
+    if (slipStatus(slip, run) !== 'FINALIZED') throw AppError.conflict('This payslip is not finalized.');
+    for (const r of (await this.repo.listRuns()).filter((x) => x.kind === 'REGULAR' && x.month > run.month)) {
+      if ((await this.repo.payslips(r.id)).some((p) => p.userId === userId && slipFinal(p, r)))
+        throw AppError.conflict(`${monthLabel(r.month)} is already finalized for them; correct this month there with an adjustment.`);
+    }
+    const at = this.clock.now();
+    // The others keep their own standing: write it down on each payslip before the run goes back to a draft.
+    for (const p of await this.repo.payslips(id)) {
+      if (p.userId === userId) await this.repo.savePayslip({ ...p, status: 'DRAFT', finalizedAt: null, finalizedById: null });
+      else if (p.status === undefined) await this.repo.savePayslip({ ...p, status: slipStatus(p, run) });
+    }
+    await this.repo.updateRun(id, ['DRAFT', 'FINALIZED'], { status: 'DRAFT', revision: run.revision + 1, finalizedById: null, finalizedAt: null, history: [...run.history, { at, byId: actor.id, action: `Reopened ${slip.name}`, note: reason }] });
+    await this.audit.record({ at, actorId: actor.id, entity: 'payslip', entityId: slip.id, action: 'REOPEN', before: { status: 'FINALIZED' }, after: { status: 'DRAFT' }, note: reason });
     return this.detail(id);
   }
 
@@ -889,18 +971,25 @@ export class PayrollUseCases implements PayrollLockPort {
     const later = (await this.repo.listRuns()).find((r) => r.kind === 'REGULAR' && r.month > run.month && done(r.status));
     if (later) throw AppError.conflict(`${monthLabel(later.month)} is already finalized after it; correct this month there with an adjustment.`);
     const at = this.clock.now();
+    for (const p of await this.repo.payslips(id)) if (p.status !== undefined) await this.repo.savePayslip({ ...p, status: 'DRAFT', finalizedAt: null, finalizedById: null });
     await this.repo.updateRun(id, ['FINALIZED'], { status: 'DRAFT', revision: run.revision + 1, finalizedById: null, finalizedAt: null, history: [...run.history, { at, byId: actor.id, action: 'Reopened', note: reason }] });
     await this.audit.record({ at, actorId: actor.id, entity: 'payrollRun', entityId: id, action: 'REOPEN', before: { status: 'FINALIZED' }, after: { status: 'DRAFT' }, note: reason });
     return this.detail(id);
   }
 
-  async markPaid(actorId: string, id: string, paidOn: string, reference: string | null): Promise<PayrollRunDetailDto> {
+  /** Marks finalized payslips paid: the people given, or everyone finalized and not yet paid. */
+  async markPaid(actorId: string, id: string, paidOn: string, reference: string | null, userIds?: string[]): Promise<PayrollRunDetailDto> {
     const run = await this.repo.findRun(id);
     if (!run) throw AppError.notFound('No such payroll run.');
-    if (run.status !== 'FINALIZED') throw AppError.conflict(run.status === 'DRAFT' ? 'Finalize the run before marking it paid.' : 'Already marked paid.');
+    const slips = await this.repo.payslips(id);
+    const waiting = slips.filter((p) => slipStatus(p, run) === 'FINALIZED' && (!userIds || userIds.includes(p.userId)));
+    if (waiting.length === 0) throw AppError.conflict(slips.every((p) => slipStatus(p, run) === 'PAID') ? 'Already marked paid.' : 'Finalize the payslips before marking them paid.');
     const at = this.clock.now();
-    await this.repo.updateRun(id, ['FINALIZED'], { status: 'PAID', paidOn, paymentRef: reference, history: [...run.history, { at, byId: actorId, action: 'Marked paid', note: reference }] });
-    await this.audit.record({ at, actorId, entity: 'payrollRun', entityId: id, action: 'PAID', before: null, after: { paidOn, reference }, note: null });
+    for (const p of waiting) await this.repo.savePayslip({ ...p, status: 'PAID', paidOn, paymentRef: reference });
+    const allPaid = slips.every((p) => slipStatus(p, run) === 'PAID' || waiting.some((w) => w.userId === p.userId));
+    if (allPaid && run.status === 'FINALIZED') await this.repo.updateRun(id, ['FINALIZED'], { status: 'PAID', paidOn, paymentRef: reference, history: [...run.history, { at, byId: actorId, action: 'Marked paid', note: reference }] });
+    else await this.repo.updateRun(id, [run.status], { history: [...run.history, { at, byId: actorId, action: `Marked paid: ${waiting.length} people`, note: reference }] });
+    await this.audit.record({ at, actorId, entity: 'payrollRun', entityId: id, action: 'PAID', before: null, after: { paidOn, reference, people: waiting.map((p) => p.userId) }, note: null });
     return this.detail(id);
   }
 
@@ -919,7 +1008,7 @@ export class PayrollUseCases implements PayrollLockPort {
     let paidRegular = false;
     for (const e of earlierAll) {
       const run = await this.repo.findRun(e.runId);
-      if (run && done(run.status)) {
+      if (run && slipFinal(e, run)) {
         finalized.push(e);
         if (run.kind === 'REGULAR' && e.month === month) paidRegular = true;
       }
@@ -1013,7 +1102,7 @@ export class PayrollUseCases implements PayrollLockPort {
     const out: MyPayslipsDto = [];
     for (const p of await this.repo.payslipsForUser(userId)) {
       const run = await this.repo.findRun(p.runId);
-      if (run && done(run.status)) out.push({ id: p.id, month: p.month, status: run.status, net: p.totals.net, gross: p.totals.gross });
+      if (run && slipFinal(p, run)) out.push({ id: p.id, month: p.month, status: slipStatus(p, run), net: p.totals.net, gross: p.totals.gross });
     }
     return out.sort((a, b) => b.month.localeCompare(a.month));
   }
@@ -1023,8 +1112,8 @@ export class PayrollUseCases implements PayrollLockPort {
     const p = await this.repo.findPayslip(id);
     const run = p ? await this.repo.findRun(p.runId) : null;
     if (!p || !run) throw AppError.notFound('No such payslip.');
-    if (!viewer.canViewAll && (p.userId !== viewer.id || !done(run.status))) throw AppError.notFound('No such payslip.');
-    return this.payslipDto(p, run.status);
+    if (!viewer.canViewAll && (p.userId !== viewer.id || !slipFinal(p, run))) throw AppError.notFound('No such payslip.');
+    return this.payslipDto(p, slipStatus(p, run));
   }
 
   // ---- exports ----
@@ -1220,7 +1309,30 @@ function applyTds<T extends Pick<Payslip, 'month' | 'lines' | 'adjustments' | 't
       if (!p.ids.pan) warnings.push({ code: 'NO_PAN', message: 'TDS is taken but there is no PAN in the HR profile (the law asks for 20% without one).' });
     }
   }
-  return withTotals({ ...p, adjustments, warnings });
+  return withTotals(capLoanRecovery({ ...p, adjustments, warnings }));
+}
+
+/**
+ * Net pay never goes below zero because of a loan or advance: the automatic recovery is cut by the
+ * shortfall (last loan first). What is not taken now stays outstanding and is asked for next month.
+ * Statutory deductions and anything HR typed are left alone; if those alone go below zero, HR must fix it.
+ */
+function capLoanRecovery<T extends Pick<Payslip, 'lines' | 'adjustments' | 'totals' | 'warnings'>>(p: T): T {
+  let short = -withTotals(p).totals.net;
+  if (short <= 0) return p;
+  let deferred = 0;
+  const adjustments = [...p.adjustments];
+  for (let i = adjustments.length - 1; i >= 0 && short > 0; i--) {
+    const a = adjustments[i]!;
+    if (a.source?.type !== 'LOAN' || !a.auto || a.kind !== 'DEDUCTION') continue;
+    const cut = Math.min(a.amount, short);
+    short -= cut;
+    deferred += cut;
+    adjustments[i] = { ...a, amount: a.amount - cut, note: `${a.note ?? ''}${a.note ? '; ' : ''}${rupees(cut)} not taken this month (pay would go below zero), asked for next month`.trim() };
+  }
+  if (deferred === 0) return p;
+  const warnings = [...p.warnings, { code: 'LOAN_DEFERRED', message: `${rupees(deferred)} of loan or advance recovery is carried to next month so pay does not go below zero.` }];
+  return { ...p, adjustments: adjustments.filter((a) => !(a.source?.type === 'LOAN' && a.amount === 0)), warnings };
 }
 
 /** Totals from the lines and adjustments (adjustments sit outside EPF, ESI and PT). */

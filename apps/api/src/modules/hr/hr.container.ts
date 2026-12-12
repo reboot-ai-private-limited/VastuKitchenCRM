@@ -80,6 +80,7 @@ import { addHrLoanRoutes } from './interface/hrLoan.route.js';
 import { PayrollUseCases } from './application/usecases/payroll.usecases.js';
 import { MongoPayrollRepository } from './infrastructure/mongoPayroll.adapters.js';
 import type { PayrollLockPort } from './domain/ports.js';
+import { payrollLocked } from './application/usecases/payroll.usecases.js';
 import { LeaveUseCases } from './application/usecases/leave.usecases.js';
 import {
   MongoLeaveLedgerRepository,
@@ -187,10 +188,7 @@ export function buildHrContainer(deps: HrDeps): HrContainer {
   // A finalized payroll month is locked: its days, leave and holidays no longer change.
   const payrollRepo = new MongoPayrollRepository();
   const lock: PayrollLockPort = {
-    async isLocked(month) {
-      const run = await payrollRepo.findRunByMonth(month);
-      return !!run && (run.status === 'FINALIZED' || run.status === 'PAID');
-    },
+    isLocked: (month, userId) => payrollLocked(payrollRepo, month, userId),
   };
   const savePolicy = new SaveHrPolicyUseCase(policies, audit, HR_POLICIES, clock, listPolicies, lock);
   const leaveLedger = new MongoLeaveLedgerRepository();

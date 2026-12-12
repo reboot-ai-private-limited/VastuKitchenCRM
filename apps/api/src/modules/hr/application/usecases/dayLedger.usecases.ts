@@ -346,8 +346,8 @@ export class DayAdjustUseCases {
     const member = (await this.staff.all()).find((s) => s.id === userId);
     if (!member || member.attendanceType === null) throw AppError.notFound('Employee not found.');
     if (date > this.clock.dateOf(this.clock.now())) throw AppError.badRequest('You cannot change a day that has not happened.');
-    if (await this.lock?.isLocked(date.slice(0, 7)))
-      throw AppError.conflict('The payroll for that month is finalized, so its days cannot change. An Admin can reopen it.');
+    if (await this.lock?.isLocked(date.slice(0, 7), userId))
+      throw AppError.conflict('Their payroll for that month is finalized, so its days cannot change. An Admin can reopen it.');
   }
 
   async set(actorId: string, userId: string, date: string, body: DayAdjustBodyDto): Promise<DayAdjustmentDto> {

@@ -81,8 +81,9 @@ export class PunchSyncUseCases {
     const locked = new Map<string, boolean>();
     for (const day of byDay.values()) {
       const month = day.date.slice(0, 7);
-      if (!locked.has(month)) locked.set(month, await this.lock.isLocked(month));
-      if (locked.get(month)) {
+      const key = `${day.userId}|${month}`;
+      if (!locked.has(key)) locked.set(key, await this.lock.isLocked(month, day.userId));
+      if (locked.get(key)) {
         skippedLocked++;
         continue;
       }

@@ -338,8 +338,8 @@ export class SetDayUseCase {
     const now = this.clock.now();
     const today = this.clock.dateOf(now);
     if (date > today) throw AppError.badRequest('You cannot record a day that has not happened.');
-    if (await this.lock?.isLocked(date.slice(0, 7)))
-      throw AppError.conflict('The payroll for that month is finalized, so its days cannot change. An Admin can reopen it.');
+    if (await this.lock?.isLocked(date.slice(0, 7), userId))
+      throw AppError.conflict('Their payroll for that month is finalized, so its days cannot change. An Admin can reopen it.');
 
     const inAt = new Date(input.inAt);
     const outAt = input.outAt ? new Date(input.outAt) : null;
@@ -377,8 +377,8 @@ export class DeleteDayUseCase {
   ) {}
 
   async execute(userId: string, date: string): Promise<void> {
-    if (await this.lock?.isLocked(date.slice(0, 7)))
-      throw AppError.conflict('The payroll for that month is finalized, so its days cannot change. An Admin can reopen it.');
+    if (await this.lock?.isLocked(date.slice(0, 7), userId))
+      throw AppError.conflict('Their payroll for that month is finalized, so its days cannot change. An Admin can reopen it.');
     if (!(await this.attendance.deleteDay(userId, date)))
       throw AppError.notFound('Nothing recorded for that day.');
     await this.removed?.add(userId, date);

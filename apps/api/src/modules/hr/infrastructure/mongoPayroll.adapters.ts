@@ -78,6 +78,12 @@ export class MongoPayrollRepository implements PayrollRepositoryPort {
     if (payslips.length)
       await PayslipModel.insertMany(payslips.map((p) => ({ tenantId: this.tenantId, runId: run, userId: new Types.ObjectId(p.userId), month: p.month, data: slipData(p) })));
   }
+  async replaceDrafts(runId: string, keepUserIds: string[], payslips: Array<Omit<Payslip, 'id' | 'runId'>>) {
+    const run = new Types.ObjectId(runId);
+    await PayslipModel.deleteMany({ tenantId: this.tenantId, runId: run, userId: { $nin: keepUserIds.map((u) => new Types.ObjectId(u)) } });
+    const rows = payslips.filter((p) => !keepUserIds.includes(p.userId));
+    if (rows.length) await PayslipModel.insertMany(rows.map((p) => ({ tenantId: this.tenantId, runId: run, userId: new Types.ObjectId(p.userId), month: p.month, data: slipData(p) })));
+  }
   async savePayslip(p: Payslip) {
     await PayslipModel.updateOne({ tenantId: this.tenantId, _id: p.id }, { $set: { data: slipData(p) } });
   }

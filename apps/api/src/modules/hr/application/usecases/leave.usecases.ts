@@ -78,10 +78,10 @@ export class LeaveUseCases implements LeaveDaysPort {
   ) {}
 
   /** Leave touching a month whose payroll is finalized cannot be added, approved or cancelled. */
-  private async lockedMonth(from: string, to: string): Promise<string | null> {
+  private async lockedMonth(from: string, to: string, userId?: string): Promise<string | null> {
     if (!this.lock) return null;
     for (let m = from.slice(0, 7); m <= to.slice(0, 7); m = m.endsWith('-12') ? `${Number(m.slice(0, 4)) + 1}-01` : `${m.slice(0, 5)}${String(Number(m.slice(5)) + 1).padStart(2, '0')}`)
-      if (await this.lock.isLocked(m)) return m;
+      if (await this.lock.isLocked(m, userId)) return m;
     return null;
   }
 
@@ -252,7 +252,7 @@ export class LeaveUseCases implements LeaveDaysPort {
     if (!rule.eligible) return fail(`${type.name} is not part of your leave.`);
     if (body.halfDay && !type.halfDayAllowed) return fail(`${type.name} cannot be taken as a half day.`);
 
-    const locked = await this.lockedMonth(body.from, body.to);
+    const locked = await this.lockedMonth(body.from, body.to, userId);
     if (locked) return fail(`The payroll for ${locked} is finalized; leave in that month cannot change.`);
     const calendar = (await loadCalendars(this.settings, this.today())).of(person);
     const { days, dates } = leaveDays(body.from, body.to, body.halfDay, calendar.isNonWorking);
@@ -416,7 +416,7 @@ export class LeaveUseCases implements LeaveDaysPort {
     const [dto] = await this.toDtos([r], viewer);
     if (!dto!.canCancel) throw AppError.conflict(r.status === 'APPROVED' ? 'Leave that has started can only be cancelled by HR.' : 'This request is already closed.');
     if (r.status === 'APPROVED') {
-      const locked = await this.lockedMonth(r.from, r.to);
+      const locked = await this.lockedMonth(r.from, r.to, r.userId);
       if (locked) throw AppError.conflict(`The payroll for ${locked} is finalized; this leave can no longer be cancelled.`);
     }
     const at = this.clock.now();

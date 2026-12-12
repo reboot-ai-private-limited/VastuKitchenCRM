@@ -561,6 +561,15 @@ export interface Payslip {
   overtime?: PayslipOvertime | null | undefined;
   /** HR's hand edits of the days of the draft month; kept when the run is recalculated. */
   dayOverrides?: PayslipDayOverride[] | undefined;
+  /**
+   * Where this person's payslip stands. Missing on payslips made before payslips were finalized
+   * one by one: they follow their run.
+   */
+  status?: PayrollStatus | undefined;
+  finalizedAt?: Date | null | undefined;
+  finalizedById?: string | null | undefined;
+  paidOn?: string | null | undefined;
+  paymentRef?: string | null | undefined;
   /** HR's choice for the draft: overtime of this month held back for later, and earlier dues paid now. Kept on recalculation. */
   overtimePlan?: { carryMinutes: number; payDueMinutes: number } | undefined;
   /** The month day by day as counted (with the edits applied). */
@@ -633,6 +642,8 @@ export interface PayrollRepositoryPort {
   payslips(runId: string): Promise<Payslip[]>;
   /** Replaces every payslip of a run. */
   replacePayslips(runId: string, payslips: Array<Omit<Payslip, 'id' | 'runId'>>): Promise<void>;
+  /** Replaces the payslips of everyone but `keepUserIds` (finalized people keep theirs, ids and all). */
+  replaceDrafts(runId: string, keepUserIds: string[], payslips: Array<Omit<Payslip, 'id' | 'runId'>>): Promise<void>;
   savePayslip(p: Payslip): Promise<void>;
   payslipsForUser(userId: string): Promise<Payslip[]>;
   findPayslip(id: string): Promise<Payslip | null>;
@@ -640,7 +651,11 @@ export interface PayrollRepositoryPort {
 
 /** Whether a month's payroll is finalized, so its days and leave must not change. */
 export interface PayrollLockPort {
-  isLocked(month: string): Promise<boolean>;
+  /**
+   * With a person: their own payslip of that month is finalized. Without: the month is locked for
+   * everything that is not about one person (holidays, rules), which is once anyone is finalized.
+   */
+  isLocked(month: string, userId?: string): Promise<boolean>;
 }
 
 // ---- lifecycle (Phase 5) ----

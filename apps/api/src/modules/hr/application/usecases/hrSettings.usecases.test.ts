@@ -243,6 +243,24 @@ describe('employee HR profile', () => {
     expect(p.updatedByName).toBe('Name admin');
   });
 
+  it('saves the probation of someone who joined long ago as completed, not overdue', async () => {
+    const events: Array<{ type: string; date: string }> = [];
+    const { store, audit } = profiles();
+    const repo = setup().repo;
+    const uc = new EmployeeProfileUseCases(store, staff, people, new HrPolicyReader(repo, HR_POLICIES), audit, clock('2026-12-01'), { add: async (e) => void events.push(e), forUser: async () => [] });
+    const p = await uc.update('admin', 'u9', { joiningDate: '2025-02-03' });
+    expect(p.probationEndsOn).toBe('2025-08-02');
+    expect(p.confirmedOn).toBe('2025-08-02');
+    expect(events).toEqual([expect.objectContaining({ type: 'PROBATION_CONFIRMED', date: '2025-08-02' })]);
+  });
+
+  it('keeps no probation when none is asked for, even for an old joining date', async () => {
+    const { uc } = profiles();
+    const p = await uc.update('admin', 'u9', { joiningDate: '2025-02-03', probationEndsOn: null });
+    expect(p.probationEndsOn).toBeNull();
+    expect(p.confirmedOn).toBeNull();
+  });
+
   it('keeps a probation end that was given', async () => {
     const { uc } = profiles();
     const p = await uc.update('admin', 'u9', { joiningDate: '2026-01-10', probationEndsOn: '2026-03-31' });

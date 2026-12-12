@@ -38,7 +38,7 @@ import { useAuth } from '@/lib/auth';
 import { useLoans } from '@/lib/api/hr-loans';
 import { useMyPermissions } from '@/lib/api/access';
 import { LoansSheet } from './payroll/loans';
-import { ProbationCell, ProbationDialog } from './probation-cell';
+import { BulkConfirmDialog, ProbationCell, ProbationDialog, type OverdueRow } from './probation-cell';
 import { matchesProbation, probationOf } from '@/lib/hr-probation';
 import { useCurrentSalaries } from '@/lib/api/hr-salary';
 import { businessDate, formatINR, formatINRShort } from '@/lib/format';
@@ -145,6 +145,14 @@ export function EmployeesView() {
   const canEditEmployees = me?.role === 'ADMIN' || perms.data?.employees.level === 'EDIT';
   // The probation filter works over the whole list (the register supplies the dates), so it is applied here.
   const shownItems = q.data && filters.probation !== 'ALL' ? q.data.items.filter((u) => matchesProbation(filters.probation, probationOfUser(u.id).info)) : null;
+  const overdueRows: OverdueRow[] =
+    filters.probation === 'OVERDUE' && shownItems
+      ? shownItems.flatMap((u) => {
+          const x = probationOfUser(u.id);
+          return x.endsOn && x.info.days !== null && x.info.days < 0 ? [{ userId: u.id, name: u.name, endsOn: x.endsOn, overdueDays: -x.info.days }] : [];
+        })
+      : [];
+  const [bulk, setBulk] = useState(false);
   const data = q.data && shownItems ? { ...q.data, items: shownItems, total: shownItems.length, totalPages: 1, page: 1 } : q.data;
   const filtered =
     JSON.stringify({ ...filters, page: 1 }) !== JSON.stringify(DEFAULT_EMPLOYEE_FILTERS);
@@ -252,6 +260,17 @@ export function EmployeesView() {
         )}
       </div>
 
+      {canEditEmployees && overdueRows.length > 0 && (
+        <div className="bg-warning-soft text-warning flex flex-wrap items-center gap-3 rounded-lg px-3 py-2 text-sm">
+          <span className="flex-1">
+            {overdueRows.length} {overdueRows.length === 1 ? 'person is' : 'people are'} overdue to confirm. Old records can be marked as completed in one go.
+          </span>
+          <Button size="sm" variant="outline" onClick={() => setBulk(true)}>
+            Mark as completed…
+          </Button>
+        </div>
+      )}
+
       <div className="bg-card shadow-card overflow-hidden rounded-xl border">
         {q.isError && !data ? (
           <ErrorState error={q.error} onRetry={() => q.refetch()} />
@@ -292,7 +311,7 @@ export function EmployeesView() {
                   <TableHead>Role</TableHead>
                   <TableHead className="hidden lg:table-cell">Department</TableHead>
                   <TableHead className="hidden lg:table-cell">Attendance</TableHead>
-                  <TableHead className="hidden text-center md:table-cell" title="Days left in probation; negative means overdue to confirm"><span title="Days left in probation; negative means overdue to confirm">Probation (days)</span></TableHead>
+                  <TableHead className="hidden text-center md:table-cell" title="Days left in probation; negative means overdue to confirm"><span title="Days left in probation; negative means overdue to confirm">Probation</span></TableHead>
                   <TableHead className="hidden sm:table-cell text-center">Salary</TableHead>
                   <TableHead className="hidden text-center sm:table-cell">Balance</TableHead>
                   <TableHead className="hidden text-center sm:table-cell">Target</TableHead>
@@ -367,6 +386,7 @@ export function EmployeesView() {
       {dialog?.kind === 'target' && (
         <TargetDialog user={dialog.user} initialMonth={month} onClose={() => setDialog(null)} />
       )}
+      {bulk && <BulkConfirmDialog rows={overdueRows} onClose={() => setBulk(false)} />}
       {dialog?.kind === 'probation' && (
         <ProbationDialog userId={dialog.user.id} name={dialog.user.name} endsOn={probationOfUser(dialog.user.id).endsOn} onClose={() => setDialog(null)} />
       )}

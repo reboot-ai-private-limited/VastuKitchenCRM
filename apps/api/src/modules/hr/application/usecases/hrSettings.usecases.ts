@@ -21,6 +21,7 @@ import type {
   EmployeeProfile,
   EmployeeProfileRepositoryPort,
   HrAuditPort,
+  LifecycleEventRepositoryPort,
   PayrollLockPort,
   HrPolicyRepositoryPort,
   PeopleNamesPort,
@@ -392,6 +393,7 @@ export class EmployeeProfileUseCases {
     private readonly policies: HrPolicyReader,
     private readonly audit: HrAuditPort,
     private readonly clock: BusinessClock,
+    private readonly events: LifecycleEventRepositoryPort | null = null,
   ) {}
 
   private async member(userId: string) {
@@ -454,6 +456,7 @@ export class EmployeeProfileUseCases {
       const clash = await this.profiles.findByCode(next.employeeCode);
       if (clash && clash.userId !== userId) throw AppError.conflict(`Employee code ${next.employeeCode} is already used.`);
     }
+    let completedOld: string | null = null;
     // A joining date sets the probation end from the policy, unless one was given or already set.
     if (next.joiningDate && body.probationEndsOn === undefined && !before.probationEndsOn && !next.confirmedOn) {
       const policy = await this.policies.on('probation', next.joiningDate, {
@@ -462,6 +465,12 @@ export class EmployeeProfileUseCases {
         employmentType: m.employmentType,
       });
       next.probationEndsOn = policy.months > 0 ? addMonths(next.joiningDate, policy.months) : null;
+      // Someone who joined long ago (an old record being added) is not "overdue": their probation is
+      // over, so it is saved as completed on its end date. Send `probationEndsOn: null` for none at all.
+      if (next.probationEndsOn && next.probationEndsOn < this.clock.dateOf(this.clock.now())) {
+        next.confirmedOn = next.probationEndsOn;
+        completedOld = next.probationEndsOn;
+      }
     }
     if (next.probationEndsOn && next.joiningDate && next.probationEndsOn < next.joiningDate)
       throw AppError.badRequest('Probation cannot end before the joining date.', [
@@ -476,6 +485,8 @@ export class EmployeeProfileUseCases {
     next.updatedById = actorId;
     next.updatedAt = at;
     await this.profiles.save(next);
+    if (completedOld && this.events)
+      await this.events.add({ userId, type: 'PROBATION_CONFIRMED', date: completedOld, note: 'Joined before the system: the probation period was already over', byId: actorId, at });
 
     const changed = Object.fromEntries(
       Object.keys(body).filter((k) => (before as unknown as Record<string, unknown>)[k] !== (next as unknown as Record<string, unknown>)[k])

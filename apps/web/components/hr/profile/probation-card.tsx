@@ -42,7 +42,7 @@ export function ProbationCard({ userId, canEdit, compact = false }: { userId: st
   function open(m: Exclude<Mode, null>, to?: string) {
     setMode(m);
     setNote('');
-    setDate(to ?? (m === 'confirm' ? today : ends && ends > today ? addMonths(ends, 3) : addMonths(today, 3)));
+    setDate(to ?? (m === 'confirm' ? (ends && ends < today ? ends : today) : ends && ends > today ? addMonths(ends, 3) : addMonths(today, 3)));
   }
   const done = (text: string) => ({
     onSuccess: () => {

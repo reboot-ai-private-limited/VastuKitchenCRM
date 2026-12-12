@@ -73,6 +73,7 @@ function JobForm({
   const [probationEnds, setProbationEnds] = useState(
     (initial?.['probationEndsOn'] as string | null) ?? '',
   );
+  const [noProbation, setNoProbation] = useState(false);
   const [workState, setWorkState] = useState((initial?.['workState'] as string | null) ?? '');
   // null = not touched: the box shows the suggested next code until the person types.
   const [typedCode, setCode] = useState<string | null>(
@@ -105,7 +106,8 @@ function JobForm({
       });
       const body: Record<string, unknown> = {
         joiningDate: joining,
-        probationEndsOn: employment === 'SALARIED' ? probationEnds || null : null,
+        // Empty = worked out from the company rule (an old joiner's is saved as completed); the box says none at all.
+        probationEndsOn: employment !== 'SALARIED' || noProbation ? null : probationEnds || undefined,
         contractEndsOn: employment === 'CONTRACTUAL' ? contractEnds || null : null,
         workState: workState.trim() || null,
         employeeCode: code.trim() || null,
@@ -234,8 +236,24 @@ function JobForm({
             <Input id="job-contract-end" type="date" value={contractEnds} onChange={(e) => setContractEnds(e.target.value)} />
           </Field>
         ) : (
-          <Field id="job-probation" label="Probation ends on" hint="Left empty, it is worked out from the company probation rule.">
-            <Input id="job-probation" type="date" value={probationEnds} onChange={(e) => setProbationEnds(e.target.value)} />
+          <Field
+            id="job-probation"
+            label="Probation ends on"
+            hint={
+              noProbation
+                ? 'No probation for this person.'
+                : probationEnds && probationEnds < businessDate()
+                  ? 'This date has passed, so they would show as overdue until confirmed. Leave it empty to record it as completed.'
+                  : 'Left empty, it is worked out from the company probation rule. If that date has already passed (they joined long ago), it is saved as completed, not overdue.'
+            }
+          >
+            <Input id="job-probation" type="date" value={noProbation ? '' : probationEnds} disabled={noProbation} onChange={(e) => setProbationEnds(e.target.value)} />
+            <div className="mt-1.5 flex items-center gap-2">
+              <Checkbox id="job-no-probation" checked={noProbation} onCheckedChange={(c) => setNoProbation(c === true)} />
+              <Label htmlFor="job-no-probation" className="text-xs font-normal">
+                No probation for this person
+              </Label>
+            </div>
           </Field>
         )}
         {role && role !== 'ADMIN' && (

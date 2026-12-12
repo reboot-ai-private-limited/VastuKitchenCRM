@@ -358,6 +358,7 @@ export function buildHrContainer(deps: HrDeps): HrContainer {
           policyReader,
           audit,
           clock,
+          lifecycleEvents,
         ),
         audit: new ListHrAuditUseCase(audit, people),
         salary: salaryStructure,

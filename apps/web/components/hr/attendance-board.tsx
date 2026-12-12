@@ -1,6 +1,6 @@
 'use client';
 
-import type { AttendanceDayDto } from '@vastu/contracts';
+import type { AttendanceDayDto, BoardLedgerDto } from '@vastu/contracts';
 import {
   CalendarDays,
   ChevronLeft,
@@ -44,14 +44,26 @@ import { DayRangeSwitch } from './day-range-switch';
 import { hm } from '@/lib/hr-salary';
 import { cn } from '@/lib/utils';
 import { CorrectDayDialog, RemoveDayDialog } from './correct-day-dialog';
+import { EditDayDialog } from './edit-day-dialog';
+
+const LEDGER_LABEL: Record<string, string> = {
+  PRESENT: 'Present',
+  HALF_DAY: 'Half day',
+  ABSENT: 'Absent',
+  LEAVE: 'Leave',
+  WEEKLY_OFF: 'Weekly off',
+  HOLIDAY: 'Holiday',
+  FUTURE: '—',
+};
 
 const DEMO = process.env.NEXT_PUBLIC_DEMO === '1';
 
 type Action = {
-  kind: 'correct' | 'remove';
+  kind: 'correct' | 'remove' | 'edit';
   userId: string;
   name: string;
   day: AttendanceDayDto;
+  ledger?: BoardLedgerDto | null;
 } | null;
 
 export function AttendanceBoard({ date }: { date: string }) {
@@ -139,11 +151,13 @@ export function AttendanceBoard({ date }: { date: string }) {
       </div>
 
       {data && (
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4" aria-label="Day summary">
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-3 xl:grid-cols-6" aria-label="Day summary">
           <StatCard label="Present" value={data.counts.present} />
           <StatCard label="Absent" value={data.counts.absent} />
-          <StatCard label="Weekly off / holiday" value={data.items.filter((i) => i.day.status === 'OFF').length} />
+          <StatCard label="Half day / leave" value={(data.counts.halfDay ?? 0) + (data.counts.leave ?? 0)} />
+          <StatCard label="Weekly off / holiday" value={data.items.filter((i) => (i.ledger ? i.ledger.status === 'WEEKLY_OFF' || i.ledger.status === 'HOLIDAY' : i.day.status === 'OFF')).length} />
           <StatCard label="Missing out" value={data.counts.missingOut} />
+          <StatCard label="Overtime" value={hm(data.counts.overtimeMinutes ?? 0)} />
         </div>
       )}
 
@@ -177,6 +191,7 @@ export function AttendanceBoard({ date }: { date: string }) {
                 <TableHead>In</TableHead>
                 <TableHead>Out</TableHead>
                 <TableHead className="hidden sm:table-cell">Work time</TableHead>
+                <TableHead className="text-right">Overtime</TableHead>
                 <TableHead>Status</TableHead>
                 <TableHead className="w-10">
                   <span className="sr-only">Actions</span>
@@ -186,6 +201,7 @@ export function AttendanceBoard({ date }: { date: string }) {
             <TableBody>
               {data.items.map((it) => {
                 const d = it.day;
+                const led = it.ledger ?? null;
                 return (
                   <TableRow key={it.userId}>
                     <TableCell>
@@ -202,12 +218,41 @@ export function AttendanceBoard({ date }: { date: string }) {
                     <TableCell className="text-muted-foreground hidden sm:table-cell">
                       {ATTENDANCE_LABEL[it.attendanceType]}
                     </TableCell>
-                    <TableCell className="tabular">{d.inAt ? formatTime(d.inAt) : '—'}</TableCell>
-                    <TableCell className="tabular">{d.outAt ? formatTime(d.outAt) : '—'}</TableCell>
-                    <TableCell className="tabular hidden sm:table-cell">{d.inAt && d.outAt ? hm(Math.max(0, Math.round((Date.parse(d.outAt) - Date.parse(d.inAt)) / 60000))) : '—'}</TableCell>
+                    <TableCell className="tabular">{led?.edited ? (led.inTime ?? '—') : d.inAt ? formatTime(d.inAt) : '—'}</TableCell>
+                    <TableCell className="tabular">{led?.edited ? (led.outTime ?? '—') : d.outAt ? formatTime(d.outAt) : '—'}</TableCell>
+                    <TableCell className="tabular hidden sm:table-cell">
+                      {led?.edited
+                        ? led.workedMinutes
+                          ? hm(led.workedMinutes)
+                          : '—'
+                        : d.inAt && d.outAt
+                          ? hm(Math.max(0, Math.round((Date.parse(d.outAt) - Date.parse(d.inAt)) / 60000)))
+                          : '—'}
+                    </TableCell>
+                    <TableCell className="tabular text-right">
+                      {led && led.overtimeMinutes > 0 ? (
+                        <span className="font-medium">{hm(led.overtimeMinutes)}</span>
+                      ) : (
+                        <span className="text-muted-foreground">—</span>
+                      )}
+                      {led?.overtimeSet ? (
+                        <span className="text-muted-foreground block text-xs">set by HR</span>
+                      ) : led && led.rawOvertime > 0 && led.overtimeMinutes !== led.rawOvertime ? (
+                        <span className="text-muted-foreground block text-xs" title="Extra time under the company's grace or block is not counted">
+                          {hm(led.rawOvertime)} worked over{led.overtimeMinutes === 0 ? ' (grace)' : ''}
+                        </span>
+                      ) : null}
+                    </TableCell>
                     <TableCell>
                       <span className="inline-flex items-center gap-1.5">
-                        <StatusBadge kind="day" value={d.status} />
+                        {led && (led.edited || led.status === 'HALF_DAY' || led.status === 'LEAVE') ? (
+                          <span className="bg-neutral-soft text-neutral rounded-md px-2 py-0.5 text-xs font-medium">
+                            {led.status === 'LEAVE' && led.leaveType ? led.leaveType : (LEDGER_LABEL[led.status] ?? led.status)}
+                          </span>
+                        ) : (
+                          <StatusBadge kind="day" value={d.status} />
+                        )}
+                        {led?.edited && <Pencil className="text-muted-foreground size-3.5" aria-label="Edited by HR" />}
                         {d.missingOut && (
                           <TriangleAlert
                             className="text-warning size-3.5"
@@ -241,6 +286,11 @@ export function AttendanceBoard({ date }: { date: string }) {
                             </Link>
                           </DropdownMenuItem>
                           <DropdownMenuItem
+                            onSelect={() => setAction({ kind: 'edit', userId: it.userId, name: it.name, day: d, ledger: led })}
+                          >
+                            Edit day (status, time, overtime)…
+                          </DropdownMenuItem>
+                          <DropdownMenuItem
                             onSelect={() =>
                               setAction({
                                 kind: 'correct',
@@ -250,7 +300,7 @@ export function AttendanceBoard({ date }: { date: string }) {
                               })
                             }
                           >
-                            {d.inAt ? 'Correct day…' : 'Enter attendance…'}
+                            {d.inAt ? 'Correct punch…' : 'Enter punch…'}
                           </DropdownMenuItem>
                           {d.inAt && (
                             <DropdownMenuItem
@@ -277,6 +327,9 @@ export function AttendanceBoard({ date }: { date: string }) {
         ) : null}
       </div>
 
+      {action?.kind === 'edit' && (
+        <EditDayDialog userId={action.userId} name={action.name} date={date} ledger={action.ledger ?? null} onClose={() => setAction(null)} />
+      )}
       {action?.kind === 'correct' && (
         <CorrectDayDialog
           userId={action.userId}

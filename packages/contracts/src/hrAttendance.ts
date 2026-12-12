@@ -125,6 +125,17 @@ export const ledgerDaySchema = z.object({
   holiday: z.string().nullable(),
   leaveType: z.string().nullable(),
   reason: z.string(),
+  /** Overtime counted for the day (after the grace and block, or what HR typed). */
+  overtimeMinutes: z.number().optional(),
+  /** The hours beyond the day before the grace and block. */
+  rawOvertime: z.number().optional(),
+  /** HR typed the overtime. */
+  otSet: z.boolean().optional(),
+  /** HR changed the day. */
+  edited: z.boolean().optional(),
+  note: z.string().nullable().optional(),
+  /** The records before HR's edit. */
+  original: z.object({ status: z.string(), inTime: z.string().nullable(), outTime: z.string().nullable(), overtimeMinutes: z.number() }).nullable().optional(),
 });
 export type LedgerDayDto = z.infer<typeof ledgerDaySchema>;
 

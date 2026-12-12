@@ -1,5 +1,5 @@
 import type { PayslipDto } from '@vastu/contracts';
-import { rupeesOf } from '@/lib/hr-salary';
+import { hm, rupeesOf } from '@/lib/hr-salary';
 import { cn } from '@/lib/utils';
 
 const monthName = (month: string) =>
@@ -19,6 +19,25 @@ export function PayslipDocument({
   className?: string;
   preview?: boolean;
 }) {
+  const ot = p.overtime;
+  const overtimePaid = (ot?.amount ?? 0) + (ot?.duePaid?.amount ?? 0);
+  const dueBefore = ot?.dueBefore;
+  const dueAfter = ot?.dueAfter;
+  const dueNote =
+    ot && ((dueBefore?.minutes ?? 0) > 0 || (ot.carry?.minutes ?? 0) > 0)
+      ? [
+          ...(dueBefore && dueBefore.minutes > 0
+            ? [`Due before this payslip: ${hm(dueBefore.minutes)} (${rupeesOf(dueBefore.amount)})`]
+            : []),
+          ...(ot.carry && ot.carry.minutes > 0
+            ? [`Held back from this month: ${hm(ot.carry.minutes)} (${rupeesOf(ot.carry.amount)})`]
+            : []),
+          ...(ot.duePaid && ot.duePaid.minutes > 0
+            ? [`Paid in this payslip: ${hm(ot.duePaid.minutes)} (${rupeesOf(ot.duePaid.amount)})`]
+            : []),
+          `Still due: ${hm(dueAfter?.minutes ?? 0)} (${rupeesOf(dueAfter?.amount ?? 0)})`,
+        ]
+      : null;
   const earnings = [
     ...p.lines
       .filter((l) => l.kind === 'EARNING')
@@ -112,6 +131,25 @@ export function PayslipDocument({
                 {showFull && <td />}
                 <td className="tabular pt-1 text-right">{rupeesOf(p.totals.gross)}</td>
               </tr>
+              {overtimePaid > 0 && (
+                <tr>
+                  <td className="py-0.5">Total overtime (paid only)</td>
+                  {showFull && <td />}
+                  <td className="tabular py-0.5 text-right">{rupeesOf(overtimePaid)}</td>
+                </tr>
+              )}
+              {dueNote && (
+                <tr>
+                  <td colSpan={showFull ? 3 : 2} className="text-muted-foreground pt-2 text-xs">
+                    <span className="text-foreground font-medium">Overtime due from earlier months</span>
+                    {dueNote.map((t) => (
+                      <span key={t} className="block">
+                        {t}
+                      </span>
+                    ))}
+                  </td>
+                </tr>
+              )}
             </tbody>
           </table>
           {showFull && (

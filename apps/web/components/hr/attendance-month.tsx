@@ -1,6 +1,6 @@
 'use client';
 
-import type { AttendanceDayDto, AttendanceMonthDto } from '@vastu/contracts';
+import type { AttendanceDayDto, AttendanceMonthDto, LedgerDayDto } from '@vastu/contracts';
 import {
   ArrowLeft,
   ChevronLeft,
@@ -35,10 +35,22 @@ import {
 } from '@/lib/hr';
 import { cn } from '@/lib/utils';
 import { CorrectDayDialog, RemoveDayDialog } from './correct-day-dialog';
+import { EditDayDialog, ledgerOfDay } from './edit-day-dialog';
+import { hm } from '@/lib/hr-salary';
 import { MyRequestsForDay, RequestCorrectionDialog } from './attendance/corrections';
 import { MyOvertime } from './attendance/my-overtime';
 
 const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+
+/** Calendar colour of a day HR edited (status as counted). */
+const EDITED_CELL: Record<string, string> = {
+  PRESENT: 'bg-success-soft text-success',
+  HALF_DAY: 'bg-warning-soft text-warning',
+  LEAVE: 'bg-info-soft text-info',
+  ABSENT: 'bg-danger-soft text-danger',
+  WEEKLY_OFF: 'bg-neutral-soft text-neutral',
+  HOLIDAY: 'bg-neutral-soft text-neutral',
+};
 
 const CELL: Record<AttendanceDayDto['status'], string> = {
   PRESENT: 'bg-success-soft text-success',
@@ -159,7 +171,7 @@ function MonthBody({
   ledgerDays,
 }: {
   data: AttendanceMonthDto;
-  ledgerDays: Array<{ date: string; reason: string }>;
+  ledgerDays: LedgerDayDto[];
   userId: string | null;
   canEdit: boolean;
   canRequest: boolean;
@@ -167,7 +179,7 @@ function MonthBody({
 }) {
   const today = businessDate();
   const [picked, setPicked] = useState<string | null>(null);
-  const [dialog, setDialog] = useState<'correct' | 'remove' | 'request' | null>(null);
+  const [dialog, setDialog] = useState<'correct' | 'remove' | 'request' | 'edit' | null>(null);
   const cells = calendarCells(data.days);
   // Default to today when it is in this month, otherwise the first day, so the panel is never empty.
   const selectedDate =
@@ -219,14 +231,14 @@ function MonthBody({
                 onClick={() => setPicked(c.date)}
                 className={cn(
                   'focus-visible:ring-ring relative grid aspect-square place-items-center rounded-lg text-sm font-medium outline-none focus-visible:ring-2',
-                  CELL[c.status],
+                  ledgerDays.find((l) => l.date === c.date && l.edited) ? (EDITED_CELL[ledgerDays.find((l) => l.date === c.date)!.status] ?? CELL[c.status]) : CELL[c.status],
                   c.missingOut && 'ring-warning ring-2 ring-inset',
                   c.date === selectedDate && 'outline-primary outline-2 outline-offset-1',
                   c.date === today && 'font-bold underline decoration-2 underline-offset-4',
                 )}
               >
                 <span className="tabular">{Number(c.date.slice(8))}</span>
-                {c.corrected && (
+                {(c.corrected || ledgerDays.some((l) => l.date === c.date && l.edited)) && (
                   <Pencil className="absolute top-0.5 right-0.5 size-2.5" aria-hidden />
                 )}
               </button>
@@ -250,6 +262,12 @@ function MonthBody({
             <span className="ring-warning size-3 rounded ring-2 ring-inset" /> No out time
           </li>
           <li className="flex items-center gap-1.5">
+            <span className="bg-warning-soft size-3 rounded" /> Half day
+          </li>
+          <li className="flex items-center gap-1.5">
+            <span className="bg-info-soft size-3 rounded" /> Leave
+          </li>
+          <li className="flex items-center gap-1.5">
             <Pencil className="size-3" aria-hidden /> Corrected
           </li>
         </ul>
@@ -271,6 +289,18 @@ function MonthBody({
               <Row label="Out">{sel.outAt ? formatTime(sel.outAt) : '—'}</Row>
               {sel.method && <Row label="Recorded by">{METHOD_LABEL[sel.method]}</Row>}
               {ledgerDay && <Row label="Counted as">{ledgerDay.reason}</Row>}
+              {ledgerDay && (ledgerDay.overtimeMinutes ?? 0) > 0 && (
+                <Row label="Overtime">
+                  {hm(ledgerDay.overtimeMinutes ?? 0)}
+                  {ledgerDay.otSet ? ' (set by HR)' : ''}
+                </Row>
+              )}
+              {ledgerDay && !ledgerDay.otSet && (ledgerDay.rawOvertime ?? 0) > 0 && ledgerDay.overtimeMinutes !== ledgerDay.rawOvertime && (
+                <Row label="Over the day">
+                  {hm(ledgerDay.rawOvertime ?? 0)}
+                  {ledgerDay.overtimeMinutes === 0 ? ' (inside the grace)' : ''}
+                </Row>
+              )}
             </dl>
             {sel.missingOut && (
               <p className="text-warning flex items-center gap-1.5 text-xs">
@@ -297,8 +327,13 @@ function MonthBody({
             )}
             {canEdit && sel.status !== 'FUTURE' && sel.date <= today && (
               <div className="flex flex-wrap gap-2 border-t pt-3">
+                {ledgerDay && (
+                  <Button size="sm" onClick={() => setDialog('edit')}>
+                    Edit day…
+                  </Button>
+                )}
                 <Button variant="outline" size="sm" onClick={() => setDialog('correct')}>
-                  {sel.inAt ? 'Correct day…' : 'Enter attendance…'}
+                  {sel.inAt ? 'Correct punch…' : 'Enter punch…'}
                 </Button>
                 {sel.inAt && (
                   <Button
@@ -327,6 +362,9 @@ function MonthBody({
         {canRequest && <MyOvertime userId={data.userId} month={data.month} />}
       </aside>
 
+      {dialog === 'edit' && sel && ledgerDay && (
+        <EditDayDialog key={sel.date} userId={target} name={data.name} date={sel.date} ledger={ledgerOfDay(ledgerDay)} onClose={() => setDialog(null)} />
+      )}
       {dialog === 'correct' && sel && (
         <CorrectDayDialog
           key={sel.date}

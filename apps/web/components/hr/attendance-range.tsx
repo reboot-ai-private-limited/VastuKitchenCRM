@@ -33,6 +33,7 @@ import {
   rangePresets,
   shiftMonth,
 } from '@/lib/hr';
+import { hm } from '@/lib/hr-salary';
 import { cn } from '@/lib/utils';
 import { DayRangeSwitch } from './day-range-switch';
 
@@ -164,9 +165,12 @@ export function AttendanceRange({ from, to }: { from: string; to: string }) {
                 <TableHead>Person</TableHead>
                 <TableHead className="hidden sm:table-cell">Type</TableHead>
                 <TableHead className="text-right">Present</TableHead>
+                <TableHead className="hidden text-right md:table-cell">Half day</TableHead>
                 <TableHead className="text-right">Absent</TableHead>
+                <TableHead className="hidden text-right md:table-cell">Leave</TableHead>
                 <TableHead className="hidden text-right md:table-cell">Missing out</TableHead>
                 <TableHead className="text-right">Hours</TableHead>
+                <TableHead className="text-right">Overtime</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -189,6 +193,7 @@ export function AttendanceRange({ from, to }: { from: string; to: string }) {
                   <TableCell className="tabular text-success text-right font-medium">
                     {it.present}
                   </TableCell>
+                  <TableCell className="tabular text-muted-foreground hidden text-right md:table-cell">{it.halfDay ?? 0}</TableCell>
                   <TableCell
                     className={cn(
                       'tabular text-right font-medium',
@@ -197,6 +202,7 @@ export function AttendanceRange({ from, to }: { from: string; to: string }) {
                   >
                     {it.absent}
                   </TableCell>
+                  <TableCell className="tabular text-muted-foreground hidden text-right md:table-cell">{it.leave ?? 0}</TableCell>
                   <TableCell
                     className={cn(
                       'tabular hidden text-right md:table-cell',
@@ -212,8 +218,22 @@ export function AttendanceRange({ from, to }: { from: string; to: string }) {
                       <span className="text-muted-foreground">0h</span>
                     )}
                   </TableCell>
+                  <TableCell className="tabular text-right font-medium">
+                    {(it.overtimeMinutes ?? 0) > 0 ? hm(it.overtimeMinutes ?? 0) : <span className="text-muted-foreground font-normal">—</span>}
+                  </TableCell>
                 </TableRow>
               ))}
+              <TableRow className="bg-muted/40 font-semibold">
+                <TableCell>Total</TableCell>
+                <TableCell className="hidden sm:table-cell" />
+                <TableCell className="tabular text-right">{data.items.reduce((n, i) => n + i.present, 0)}</TableCell>
+                <TableCell className="hidden md:table-cell" />
+                <TableCell className="tabular text-right">{data.items.reduce((n, i) => n + i.absent, 0)}</TableCell>
+                <TableCell className="hidden md:table-cell" />
+                <TableCell className="hidden md:table-cell" />
+                <TableCell />
+                <TableCell className="tabular text-right">{hm(data.items.reduce((n, i) => n + (i.overtimeMinutes ?? 0), 0))}</TableCell>
+              </TableRow>
             </TableBody>
           </Table>
         ) : null}

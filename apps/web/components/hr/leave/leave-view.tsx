@@ -1,6 +1,6 @@
 'use client';
 
-import { Check, Plus, SlidersHorizontal, X } from 'lucide-react';
+import { Check, Plus, UserPlus, SlidersHorizontal, X } from 'lucide-react';
 import { useState } from 'react';
 import { toast } from 'sonner';
 import type { LeaveRequestDto, LeaveTypeDto } from '@vastu/contracts';
@@ -44,12 +44,15 @@ import {
   useAskLeave,
   useCancelLeave,
   useDecideLeave,
+  useGrantLeave,
+  useGrantLeaveQuote,
   useLeaveQuote,
   useLeaveRequests,
   useLeaveSheet,
   useLeaveTypes,
   usePersonLeave,
 } from '@/lib/api/hr-leave';
+import { useEmployees } from '@/lib/api/hr';
 import { useAuth } from '@/lib/auth';
 import { businessDate, formatDay, relativeAge } from '@/lib/format';
 import {
@@ -59,6 +62,7 @@ import {
   rangeLabel,
   REQUEST_STATUS_LABEL,
 } from '@/lib/hr-leave';
+import { DEFAULT_EMPLOYEE_FILTERS, ROLE_LABEL } from '@/lib/hr';
 import { cn } from '@/lib/utils';
 
 const message = (e: unknown) =>
@@ -73,6 +77,7 @@ export function LeaveView() {
     (perms.data?.leave.level !== 'NONE' && perms.data?.leave.scope === 'ALL');
   const inbox = useLeaveRequests('inbox', 'PENDING');
   const [asking, setAsking] = useState(false);
+  const [granting, setGranting] = useState(false);
   const tracked = user?.attendanceType !== null;
   if (!user) return null;
   const toApprove = inbox.data?.length ?? 0;
@@ -81,13 +86,20 @@ export function LeaveView() {
     <PageBody>
       <PageHeader
         title="Leave"
-        description="Balances, asking for leave and approvals. Weekly offs and holidays inside a leave are free unless the leave type counts them."
+        description="Balances, asking for leave, approvals, and (for HR) adding leave for a person. Weekly offs and holidays inside a leave are free unless the leave type counts them."
         actions={
-          tracked && (
-            <Button onClick={() => setAsking(true)}>
-              <Plus /> Ask for leave
-            </Button>
-          )
+          <>
+            {canViewAll && (
+              <Button variant="outline" onClick={() => setGranting(true)}>
+                <UserPlus /> Add leave
+              </Button>
+            )}
+            {tracked && (
+              <Button onClick={() => setAsking(true)}>
+                <Plus /> Ask for leave
+              </Button>
+            )}
+          </>
         }
       />
       <Tabs
@@ -118,6 +130,7 @@ export function LeaveView() {
           </TabsContent>
         )}
       </Tabs>
+      {granting && <GrantDialog onClose={() => setGranting(false)} />}
       {asking && <AskDialog userId={user.id} onClose={() => setAsking(false)} />}
     </PageBody>
   );
@@ -189,6 +202,7 @@ function MyLeave({ userId }: { userId: string }) {
                     {r.decisionNote && `: ${r.decisionNote}`}
                   </p>
                 </div>
+                <FlagBadges r={r} />
                 <StatusBadge status={r.status} />
                 {r.canCancel && (
                   <Button
@@ -260,6 +274,213 @@ function StatusBadge({ status }: { status: LeaveRequestDto['status'] }) {
     >
       {REQUEST_STATUS_LABEL[status]}
     </Badge>
+  );
+}
+
+function FlagBadges({ r }: { r: Pick<LeaveRequestDto, 'byHr' | 'unpaid'> }) {
+  return (
+    <>
+      {r.byHr && <Badge variant="outline">Added by HR</Badge>}
+      {r.unpaid && <Badge variant="secondary">Unpaid</Badge>}
+    </>
+  );
+}
+
+function GrantDialog({ onClose }: { onClose: () => void }) {
+  const types = useLeaveTypes();
+  const grant = useGrantLeave();
+  const [search, setSearch] = useState('');
+  const [person, setPerson] = useState<{ id: string; name: string } | null>(null);
+  const people = useEmployees({ ...DEFAULT_EMPLOYEE_FILTERS, search, active: true });
+  const [typeCode, setTypeCode] = useState('');
+  const [from, setFrom] = useState(businessDate());
+  const [to, setTo] = useState(businessDate());
+  const [halfDay, setHalfDay] = useState(false);
+  const [pay, setPay] = useState<'paid' | 'unpaid'>('paid');
+  const [reason, setReason] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const active = (types.data ?? []).filter((t) => t.active);
+  const type = active.find((t) => t.code === typeCode);
+  const single = from === to;
+  const body =
+    person && type && from && to && to >= from
+      ? {
+          userId: person.id,
+          typeCode,
+          from,
+          to,
+          halfDay: halfDay && single,
+          unpaid: pay === 'unpaid',
+          reason: reason.trim() || 'quote',
+        }
+      : null;
+  const quote = useGrantLeaveQuote(body);
+  const noDays = !!quote.data && quote.data.days <= 0;
+
+  function submit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!body) return setError('Pick a person, a leave type and the dates.');
+    if (reason.trim().length < 3) return setError('Say why, in a few words.');
+    if (quote.data?.problem) return setError(quote.data.problem);
+    if (noDays) return setError('No days to add in these dates.');
+    grant.mutate(
+      { ...body, reason: reason.trim() },
+      {
+        onSuccess: () => {
+          toast.success(`Leave added for ${person!.name}`);
+          onClose();
+        },
+        onError: (err) => setError(message(err)),
+      },
+    );
+  }
+
+  return (
+    <Dialog open onOpenChange={(o) => !o && !grant.isPending && onClose()}>
+      <DialogContent className="max-h-[90vh] overflow-y-auto">
+        <form onSubmit={submit} className="space-y-4">
+          <DialogHeader>
+            <DialogTitle>Add leave for a person</DialogTitle>
+            <DialogDescription>
+              It is approved straight away and marked as added by HR.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-1.5">
+            <Label htmlFor="gr-find">Person</Label>
+            {person ? (
+              <div className="flex items-center justify-between rounded-md border px-3 py-2 text-sm">
+                <span className="font-medium">{person.name}</span>
+                <Button type="button" variant="ghost" size="sm" onClick={() => setPerson(null)}>
+                  Change
+                </Button>
+              </div>
+            ) : (
+              <>
+                <Input
+                  id="gr-find"
+                  placeholder="Search by name or phone"
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                />
+                <ul className="max-h-40 divide-y overflow-y-auto rounded-md border text-sm">
+                  {(people.data?.items ?? []).map((u) => (
+                    <li key={u.id}>
+                      <button
+                        type="button"
+                        className="hover:bg-muted flex w-full items-center justify-between px-3 py-1.5 text-left"
+                        onClick={() => setPerson({ id: u.id, name: u.name })}
+                      >
+                        <span>{u.name}</span>
+                        <span className="text-muted-foreground text-xs">{ROLE_LABEL[u.role]}</span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="gr-type">Leave type</Label>
+            <Select value={typeCode} onValueChange={setTypeCode}>
+              <SelectTrigger id="gr-type">
+                <SelectValue placeholder="Pick one" />
+              </SelectTrigger>
+              <SelectContent>
+                {active.map((t) => (
+                  <SelectItem key={t.code} value={t.code}>
+                    {t.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div className="space-y-1.5">
+              <Label htmlFor="gr-from">From</Label>
+              <Input
+                id="gr-from"
+                type="date"
+                value={from}
+                onChange={(e) => {
+                  setFrom(e.target.value);
+                  if (to < e.target.value) setTo(e.target.value);
+                }}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="gr-to">To</Label>
+              <Input
+                id="gr-to"
+                type="date"
+                min={from}
+                value={to}
+                onChange={(e) => setTo(e.target.value)}
+              />
+            </div>
+          </div>
+          {single && type?.halfDayAllowed && (
+            <label className="flex items-center gap-2 text-sm">
+              <Switch checked={halfDay} onCheckedChange={setHalfDay} /> Half a day
+            </label>
+          )}
+          <div className="space-y-1.5">
+            <Label htmlFor="gr-pay">Pay</Label>
+            <Select value={pay} onValueChange={(v) => setPay(v as 'paid' | 'unpaid')}>
+              <SelectTrigger id="gr-pay">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="paid">
+                  {type ? `As the type says (${type.paid ? 'paid' : 'unpaid'})` : 'As the type says'}
+                </SelectItem>
+                <SelectItem value="unpaid">Unpaid (loss of pay, no balance used)</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="gr-reason">Why</Label>
+            <Textarea
+              id="gr-reason"
+              rows={2}
+              maxLength={300}
+              value={reason}
+              onChange={(e) => setReason(e.target.value)}
+              placeholder="Told us by phone, was unwell"
+            />
+          </div>
+          {quote.data && body && (
+            <p
+              className={cn(
+                'rounded-md px-3 py-2 text-sm',
+                quote.data.problem || noDays ? 'bg-danger-soft text-danger' : 'bg-muted',
+              )}
+              aria-live="polite"
+            >
+              {quote.data.problem ??
+                (noDays
+                  ? 'No days to add in these dates.'
+                  : `${daysLabel(quote.data.days)} of ${type!.name}${quote.data.availableAfter !== null && pay === 'paid' ? ` · ${daysLabel(quote.data.availableAfter)} left after` : ''}`)}
+            </p>
+          )}
+          {error && (
+            <p role="alert" className="text-danger text-sm">
+              {error}
+            </p>
+          )}
+          <DialogFooter>
+            <Button type="button" variant="ghost" onClick={onClose} disabled={grant.isPending}>
+              Cancel
+            </Button>
+            <Button
+              type="submit"
+              disabled={grant.isPending || !body || !!quote.data?.problem || noDays}
+            >
+              {grant.isPending ? 'Saving…' : 'Save'}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
   );
 }
 
@@ -561,6 +782,7 @@ function Everyone() {
                 <span className="font-medium">{r.userName}</span> · {r.typeName} · {rangeLabel(r)} ·{' '}
                 {daysLabel(r.days)}
               </span>
+              <FlagBadges r={r} />
               <StatusBadge status={r.status} />
             </li>
           ))}

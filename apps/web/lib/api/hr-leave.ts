@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react';
 import type {
   AdjustLeaveBodyDto,
   DecideLeaveBodyDto,
+  GrantLeaveBodyDto,
   LeaveBalancesSheetDto,
   LeaveQuoteDto,
   LeaveRequestBodyDto,
@@ -125,6 +126,38 @@ export function useCancelLeave() {
   return useMutation({
     mutationFn: (id: string) =>
       api<LeaveRequestDto>(`/hr/leave/requests/${id}/cancel`, { method: 'POST' }),
+    onSuccess: refresh,
+  });
+}
+
+/** Live cost of leave HR is adding for a person. */
+export function useGrantLeaveQuote(body: GrantLeaveBodyDto | null) {
+  const key = body ? JSON.stringify(body) : null;
+  const [settled, setSettled] = useState(key);
+  useEffect(() => {
+    const t = setTimeout(() => setSettled(key), 300);
+    return () => clearTimeout(t);
+  }, [key]);
+  return useQuery({
+    queryKey: ['hr', 'leave', 'grant-quote', settled],
+    queryFn: ({ signal }) =>
+      api<LeaveQuoteDto>('/hr/leave/grant/quote', {
+        method: 'POST',
+        body: JSON.parse(settled!),
+        signal,
+      }),
+    enabled: settled !== null,
+    placeholderData: keepPreviousData,
+    retry: false,
+  });
+}
+
+/** HR adds leave for a person; approved at once, so attendance and payroll change too. */
+export function useGrantLeave() {
+  const refresh = useRefreshHr();
+  return useMutation({
+    mutationFn: (body: GrantLeaveBodyDto) =>
+      api<LeaveRequestDto>('/hr/leave/grant', { method: 'POST', body }),
     onSuccess: refresh,
   });
 }

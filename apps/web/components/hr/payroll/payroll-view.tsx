@@ -85,6 +85,7 @@ import { SalaryView } from '../salary-view';
 import { PayslipDocument } from './payslip-document';
 import { LoansOverview, LoansSheet } from './loans';
 import { DayTableSection } from './day-table';
+import { OvertimePanel } from './overtime-panel';
 
 const message = (e: unknown) =>
   e instanceof ApiError ? e.message : 'Something went wrong. Please try again.';
@@ -713,6 +714,12 @@ function PayslipSheet({
             <div className="min-w-0 space-y-4">
           <DayTableSection
             key={`${p.id}-${p.totals.net}-${p.dayRows.filter((r) => r.edited).length}`}
+            run={run}
+            p={p}
+            canEdit={canEdit}
+          />
+          <OvertimePanel
+            key={`${p.id}-${p.totals.net}-${p.overtime?.carry?.minutes ?? 0}-${p.overtime?.duePaid?.minutes ?? 0}`}
             run={run}
             p={p}
             canEdit={canEdit}

@@ -2,6 +2,8 @@
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type {
+  DayAdjustBodyDto,
+  DayAdjustmentDto,
   DayLedgerDto,
   DecideRegularizationBodyDto,
   HolidayDto,
@@ -124,3 +126,23 @@ export const useOvertimeSheet = (month: string) =>
     queryKey: ['hr', 'overtime', 'sheet', month],
     queryFn: ({ signal }) => api<OvertimeSheetDto>('/hr/overtime', { query: { month }, signal }),
   });
+
+/** HR changes one person's day (status, times, overtime, paid or unpaid leave). */
+export function useAdjustDay(userId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ date, ...body }: DayAdjustBodyDto & { date: string }) =>
+      api<DayAdjustmentDto>(`/hr/employees/${userId}/days/${date}/adjust`, { method: 'PUT', body }),
+    // Boards, months, overtime and payroll all read the edited day.
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['hr'] }),
+  });
+}
+
+/** Back to what the records say. */
+export function useClearDayAdjust(userId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (date: string) => api(`/hr/employees/${userId}/days/${date}/adjust`, { method: 'DELETE' }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['hr'] }),
+  });
+}

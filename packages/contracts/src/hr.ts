@@ -86,12 +86,34 @@ export const attendanceMonthSchema = z.object({
 });
 export type AttendanceMonthDto = z.infer<typeof attendanceMonthSchema>;
 
+/** The day as payroll counts it: the records with HR's edit over them, and the overtime. */
+export const boardLedgerSchema = z.object({
+  status: z.enum(['PRESENT', 'HALF_DAY', 'ABSENT', 'WEEKLY_OFF', 'HOLIDAY', 'LEAVE', 'FUTURE']),
+  inTime: z.string().nullable(),
+  outTime: z.string().nullable(),
+  workedMinutes: z.number().nullable(),
+  /** Overtime counted for the day (after the grace and the block, or what HR typed). */
+  overtimeMinutes: z.number().int(),
+  /** The hours beyond the day, before the grace and the block. */
+  rawOvertime: z.number().int(),
+  /** HR typed the overtime. */
+  overtimeSet: z.boolean(),
+  /** HR changed the day. */
+  edited: z.boolean(),
+  note: z.string().nullable(),
+  leaveType: z.string().nullable(),
+  /** What the records said before HR's edit. */
+  original: z.object({ status: z.string(), inTime: z.string().nullable(), outTime: z.string().nullable(), overtimeMinutes: z.number() }).nullable(),
+});
+export type BoardLedgerDto = z.infer<typeof boardLedgerSchema>;
+
 export const boardItemSchema = z.object({
   userId: z.string(),
   name: z.string(),
   designation: z.string().nullable(),
   attendanceType: attendanceTypeSchema,
   day: attendanceDaySchema,
+  ledger: boardLedgerSchema.nullable().optional(),
 });
 export const boardSchema = z.object({
   date: z.string(),
@@ -100,6 +122,10 @@ export const boardSchema = z.object({
     present: z.number().int(),
     absent: z.number().int(),
     missingOut: z.number().int(),
+    halfDay: z.number().int().optional(),
+    leave: z.number().int().optional(),
+    /** Overtime of the day over everyone, in minutes. */
+    overtimeMinutes: z.number().int().optional(),
   }),
   items: z.array(boardItemSchema),
 });
@@ -134,6 +160,10 @@ export const rangeItemSchema = z.object({
   missingOut: z.number().int(),
   /** Minutes between in and out, summed over the days that have both. */
   workedMinutes: z.number().int(),
+  halfDay: z.number().int().optional(),
+  leave: z.number().int().optional(),
+  /** Overtime over the range, in minutes. */
+  overtimeMinutes: z.number().int().optional(),
 });
 export const rangeSchema = z.object({
   from: z.string(),

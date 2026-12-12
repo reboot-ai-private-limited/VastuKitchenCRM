@@ -165,6 +165,8 @@ export const overtimeMonthSchema = z.object({
   allowed: z.boolean(),
   ruleSummary: z.string(),
   standardMinutes: z.number(),
+  graceMinutes: z.number().optional(),
+  stepMinutes: z.number().optional(),
   byKind: z.object({ WORKING_DAY: z.number(), WEEKLY_OFF: z.number(), HOLIDAY: z.number() }),
   totalMinutes: z.number(),
   days: z.array(
@@ -172,6 +174,14 @@ export const overtimeMonthSchema = z.object({
       date: ymd,
       minutes: z.number(),
       kind: z.enum(['WORKING_DAY', 'WEEKLY_OFF', 'HOLIDAY']),
+      /** The hours beyond the day before the grace and the block. */
+      rawMinutes: z.number().optional(),
+      workedMinutes: z.number().nullable().optional(),
+      inTime: z.string().nullable().optional(),
+      outTime: z.string().nullable().optional(),
+      edited: z.boolean().optional(),
+      /** HR typed the overtime of this day. */
+      set: z.boolean().optional(),
     }),
   ),
 });
@@ -199,3 +209,39 @@ export const ledgerMonthSchema = z.object({
   rows: z.array(z.object({ userId: z.string(), name: z.string(), summary: ledgerSummarySchema })),
 });
 export type LedgerMonthDto = z.infer<typeof ledgerMonthSchema>;
+
+// ---- HR edits one person's day (attendance) ----
+
+const clockText = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'A time as HH:MM');
+export const DAY_ADJUST_STATUSES = ['PRESENT', 'HALF_DAY', 'ABSENT', 'WEEKLY_OFF', 'HOLIDAY', 'LEAVE'] as const;
+
+/**
+ * What HR changes on one day. Anything left out stays as the records say; `inTime`/`outTime` of
+ * null mean "no punch". Saving again replaces the earlier edit of that day.
+ */
+export const dayAdjustBodySchema = z.object({
+  status: z.enum(DAY_ADJUST_STATUSES).optional(),
+  inTime: clockText.nullable().optional(),
+  outTime: clockText.nullable().optional(),
+  /** Overtime for the day, in minutes (paid by the company rule, or by the person's own). */
+  overtimeMinutes: z.number().int().min(0).max(24 * 60).optional(),
+  /** On a leave day: loss of pay. */
+  unpaid: z.boolean().optional(),
+  note: z.string().trim().max(300).nullable().optional(),
+});
+export type DayAdjustBodyDto = z.infer<typeof dayAdjustBodySchema>;
+
+export const dayAdjustParamsSchema = z.object({ userId: z.string().min(1), date: ymd });
+
+export const dayAdjustmentSchema = z.object({
+  userId: z.string(),
+  date: ymd,
+  status: z.enum(DAY_ADJUST_STATUSES).optional(),
+  inTime: z.string().nullable().optional(),
+  outTime: z.string().nullable().optional(),
+  overtimeMinutes: z.number().optional(),
+  unpaid: z.boolean().optional(),
+  note: z.string().nullable(),
+  at: z.string(),
+});
+export type DayAdjustmentDto = z.infer<typeof dayAdjustmentSchema>;

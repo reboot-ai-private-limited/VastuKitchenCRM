@@ -1,5 +1,7 @@
 import type {
   AttendancePolicyDto,
+  DayAdjustBodyDto,
+  DayAdjustmentDto,
   OvertimeMonthDto, OvertimeSheetDto,
   DayLedgerDto,
   HolidayDto,
@@ -10,9 +12,11 @@ import type {
 } from '@vastu/contracts';
 import { AppError } from '@/shared/errors/AppError.js';
 import { datesOfMonth } from '@/shared/time/weeklyOff.js';
-import { buildLedger, countingFor, countWords, dayOvertime, hoursText, ratePerHourFor, summarize, summarizeOvertime, totalMinutes, type DayInput, type LedgerDay, type OvertimePolicy } from '../../engine/index.js';
+import { applyDayOverrides, buildLedger, countingFor, countWords, dayOvertime, hoursText, ratePerHourFor, summarize, summarizeOvertime, totalMinutes, type DayInput, type LedgerDay, type OvertimePolicy, type PayDay } from '../../engine/index.js';
 import type {
   AttendanceRepositoryPort,
+  DayAdjustment,
+  DayAdjustmentRepositoryPort,
   EmployeeProfileRepositoryPort,
   HolidayRepositoryPort,
   HrAuditPort,
@@ -110,6 +114,13 @@ export class HolidayUseCases {
 
 // ---- the day ledger ----
 
+const lastDayOf = (month: string): string => `${month}-${String(new Date(Date.UTC(+month.slice(0, 4), +month.slice(5, 7), 0)).getUTCDate()).padStart(2, '0')}`;
+const nextMonthOf = (m: string): string => {
+  const y = +m.slice(0, 4);
+  const mo = +m.slice(5, 7);
+  return mo === 12 ? `${y + 1}-01` : `${y}-${String(mo + 1).padStart(2, '0')}`;
+};
+
 export class DayLedgerUseCases {
   constructor(
     private readonly staff: StaffDirectoryPort,
@@ -121,6 +132,8 @@ export class DayLedgerUseCases {
     private readonly leave: LeaveDaysPort | null = null,
     /** Their own overtime setting (company rate, a custom rate or none); without it everyone follows the company. */
     private readonly profiles: Pick<EmployeeProfileRepositoryPort, 'find'> | null = null,
+    /** HR's edits of people's days; without it the days are the records' alone. */
+    private readonly adjustments: DayAdjustmentRepositoryPort | null = null,
   ) {}
 
   private today(): string {
@@ -138,7 +151,8 @@ export class DayLedgerUseCases {
     records: AttendanceRecord[],
     calendars: Calendars,
     leave: Map<string, { type: string; fraction: 1 | 0.5; paid: boolean }> | undefined,
-  ): Promise<LedgerDay[]> {
+    adjusted: readonly DayAdjustment[] = [],
+  ): Promise<PayDay[]> {
     const today = this.today();
     const calendar = calendars.of(person);
     const byDate = new Map(records.map((r) => [r.date, r]));
@@ -158,7 +172,11 @@ export class DayLedgerUseCases {
         leave: leave?.get(date) ?? null,
       };
     });
-    return buildLedger(inputs, rules, today);
+    const days = buildLedger(inputs, rules, today);
+    // HR's edits of days go over the records: status, times and overtime, so every screen and payroll agree.
+    const own = (await this.profiles?.find(person.id))?.overtime ?? null;
+    const rule = (await this.policies.on('overtime', lastDayOf(month), { employeeId: person.id, role: person.role, employmentType: person.employmentType })) as OvertimePolicy;
+    return applyDayOverrides(days, adjusted.map(({ date, status, inTime, outTime, overtimeMinutes, unpaid, note }) => ({ date, status, inTime, outTime, overtimeMinutes, unpaid, note })), countingFor(rule, own));
   }
 
   /** A person's overtime for a month: what the punches show and whether the company pays it. */
@@ -168,13 +186,25 @@ export class DayLedgerUseCases {
     if (!person) throw AppError.notFound('No such staff member.');
     const end = `${month}-${String(new Date(Date.UTC(+month.slice(0, 4), +month.slice(5, 7), 0)).getUTCDate()).padStart(2, '0')}`;
     const rule = (await this.policies.on('overtime', end, { employeeId: person.id, role: person.role, employmentType: person.employmentType })) as OvertimePolicy;
-    const [records, calendars, leave] = await Promise.all([this.attendance.forUserMonth(userId, month), loadCalendars(this.settings, this.today()), this.leave?.forMonth(month)]);
-    const ledger = await this.ledgerOf(person, month, records, calendars, leave?.get(userId));
-    const inputs = ledger.map((d) => ({ date: d.date, workedMinutes: d.workedMinutes, kind: d.onOffDay ? (d.holiday ? ('HOLIDAY' as const) : ('WEEKLY_OFF' as const)) : ('WORKING_DAY' as const) }));
+    const [records, calendars, leave, adjusted] = await Promise.all([this.attendance.forUserMonth(userId, month), loadCalendars(this.settings, this.today()), this.leave?.forMonth(month), this.adjustments?.forUserMonth(userId, month)]);
+    const ledger = await this.ledgerOf(person, month, records, calendars, leave?.get(userId), adjusted ?? []);
     const own = (await this.profiles?.find(userId))?.overtime ?? null;
     const counting = countingFor(rule, own);
-    const days = inputs.map((d) => ({ date: d.date, minutes: dayOvertime(d, counting), kind: d.kind })).filter((d) => d.minutes > 0);
-    const byKind = summarizeOvertime(inputs, counting).byKind;
+    const days = ledger
+      .filter((d) => d.overtimeMinutes > 0 || d.rawOvertime > 0)
+      .map((d) => ({
+        date: d.date,
+        minutes: d.overtimeMinutes,
+        kind: d.kind,
+        rawMinutes: d.rawOvertime,
+        workedMinutes: d.workedMinutes,
+        inTime: d.inTime,
+        outTime: d.outTime,
+        edited: d.edited,
+        set: d.otSet,
+      }));
+    const byKind = { WORKING_DAY: 0, WEEKLY_OFF: 0, HOLIDAY: 0 };
+    for (const d of ledger) byKind[d.kind] += d.overtimeMinutes;
     const rate = rule.mode === 'PAY' ? ratePerHourFor(rule, own) : null;
     return {
       userId,
@@ -187,6 +217,8 @@ export class DayLedgerUseCases {
             ? 'Overtime is not paid for you. Hours are still shown so you can talk to HR.'
             : 'Overtime is not paid. Hours are still shown so you can talk to HR.',
       standardMinutes: rule.standardMinutes,
+      graceMinutes: counting.graceMinutes ?? 0,
+      stepMinutes: counting.stepMinutes ?? 1,
       byKind,
       totalMinutes: totalMinutes(byKind),
       days,
@@ -214,32 +246,49 @@ export class DayLedgerUseCases {
     if (!viewer.canViewAll && viewer.id !== userId) throw AppError.forbidden();
     const person = (await this.staff.all()).find((s) => s.id === userId);
     if (!person) throw AppError.notFound('No such staff member.');
-    const [records, calendars, leave] = await Promise.all([
+    const [records, calendars, leave, adjusted] = await Promise.all([
       this.attendance.forUserMonth(userId, month),
       loadCalendars(this.settings, this.today()),
       this.leave?.forMonth(month),
+      this.adjustments?.forUserMonth(userId, month),
     ]);
-    const days = await this.ledgerOf(person, month, records, calendars, leave?.get(userId));
+    const days = await this.ledgerOf(person, month, records, calendars, leave?.get(userId), adjusted ?? []);
     return { userId, name: person.name, month, days, summary: summarize(days) };
   }
 
+  /** Everyone tracked, day by day, for each month the span touches; keyed by person, then date. */
+  async daysBetween(from: string, to: string): Promise<Map<string, Map<string, PayDay>>> {
+    const out = new Map<string, Map<string, PayDay>>();
+    for (let m = from.slice(0, 7); m <= to.slice(0, 7); m = nextMonthOf(m)) {
+      for (const [userId, days] of (await this.build(m)).days) {
+        const mine = out.get(userId) ?? new Map<string, PayDay>();
+        for (const d of days) if (d.date >= from && d.date <= to) mine.set(d.date, d);
+        out.set(userId, mine);
+      }
+    }
+    return out;
+  }
+
   /** Everyone tracked, day by day, for one month. */
-  async daysOfMonth(month: string): Promise<Map<string, LedgerDay[]>> {
+  async daysOfMonth(month: string): Promise<Map<string, PayDay[]>> {
     return (await this.build(month)).days;
   }
 
-  private async build(month: string): Promise<{ people: StaffRecord[]; days: Map<string, LedgerDay[]> }> {
-    const [records, calendars, staff, leave] = await Promise.all([
+  private async build(month: string): Promise<{ people: StaffRecord[]; days: Map<string, PayDay[]> }> {
+    const [records, calendars, staff, leave, adjusted] = await Promise.all([
       this.attendance.forMonth(month),
       loadCalendars(this.settings, this.today()),
       this.staff.all(),
       this.leave?.forMonth(month),
+      this.adjustments?.forMonth(month),
     ]);
+    const adjustedBy = new Map<string, DayAdjustment[]>();
+    for (const a of adjusted ?? []) adjustedBy.set(a.userId, [...(adjustedBy.get(a.userId) ?? []), a]);
     const byUser = new Map<string, AttendanceRecord[]>();
     for (const r of records) byUser.set(r.userId, [...(byUser.get(r.userId) ?? []), r]);
     const people = staff.filter((s) => s.attendanceType !== null && (s.active || byUser.has(s.id))).sort((a, b) => a.name.localeCompare(b.name));
-    const days = new Map<string, LedgerDay[]>();
-    for (const p of people) days.set(p.id, await this.ledgerOf(p, month, byUser.get(p.id) ?? [], calendars, leave?.get(p.id)));
+    const days = new Map<string, PayDay[]>();
+    for (const p of people) days.set(p.id, await this.ledgerOf(p, month, byUser.get(p.id) ?? [], calendars, leave?.get(p.id), adjustedBy.get(p.id) ?? []));
     return { people, days };
   }
 
@@ -247,6 +296,70 @@ export class DayLedgerUseCases {
   async forMonth(month: string): Promise<LedgerMonthDto> {
     const { people, days } = await this.build(month);
     return { month, rows: people.map((p) => ({ userId: p.id, name: p.name, summary: summarize(days.get(p.id) ?? []) })) };
+  }
+}
+
+// ---- HR edits a day ----
+
+/**
+ * HR changes one person's day from Attendance: status (present, half day, absent, leave paid or
+ * not, off), times and overtime. The edit is stored on its own, so the records stay as they were,
+ * and payroll, the reports and the overtime page all read the day with the edit over it.
+ */
+export class DayAdjustUseCases {
+  constructor(
+    private readonly staff: StaffDirectoryPort,
+    private readonly adjustments: DayAdjustmentRepositoryPort,
+    private readonly audit: HrAuditPort,
+    private readonly clock: BusinessClock,
+    private readonly lock: PayrollLockPort | null = null,
+  ) {}
+
+  private async check(userId: string, date: string) {
+    const member = (await this.staff.all()).find((s) => s.id === userId);
+    if (!member || member.attendanceType === null) throw AppError.notFound('Employee not found.');
+    if (date > this.clock.dateOf(this.clock.now())) throw AppError.badRequest('You cannot change a day that has not happened.');
+    if (await this.lock?.isLocked(date.slice(0, 7)))
+      throw AppError.conflict('The payroll for that month is finalized, so its days cannot change. An Admin can reopen it.');
+  }
+
+  async set(actorId: string, userId: string, date: string, body: DayAdjustBodyDto): Promise<DayAdjustmentDto> {
+    await this.check(userId, date);
+    if (body.inTime && body.outTime === undefined && body.status === undefined && body.overtimeMinutes === undefined && body.unpaid === undefined && !body.note)
+      throw AppError.badRequest('Change something about the day.');
+    const before = await this.adjustments.find(userId, date);
+    const next: DayAdjustment = {
+      userId,
+      date,
+      ...(body.status !== undefined ? { status: body.status } : {}),
+      ...(body.inTime !== undefined ? { inTime: body.inTime } : {}),
+      ...(body.outTime !== undefined ? { outTime: body.outTime } : {}),
+      ...(body.overtimeMinutes !== undefined ? { overtimeMinutes: body.overtimeMinutes } : {}),
+      ...(body.unpaid !== undefined && body.status === 'LEAVE' ? { unpaid: body.unpaid } : {}),
+      note: body.note?.trim() || null,
+      byId: actorId,
+      at: this.clock.now(),
+    };
+    await this.adjustments.save(next);
+    await this.audit.record({ at: next.at, actorId, entity: 'attendanceDay', entityId: `${userId}:${date}`, action: before ? 'UPDATE' : 'CREATE', before, after: next, note: next.note });
+    return this.dto(next);
+  }
+
+  /** Back to what the records say. */
+  async clear(actorId: string, userId: string, date: string): Promise<void> {
+    await this.check(userId, date);
+    const before = await this.adjustments.find(userId, date);
+    if (!before || !(await this.adjustments.remove(userId, date))) throw AppError.notFound('That day was not edited.');
+    await this.audit.record({ at: this.clock.now(), actorId, entity: 'attendanceDay', entityId: `${userId}:${date}`, action: 'DELETE', before, after: null, note: null });
+  }
+
+  async get(userId: string, date: string): Promise<DayAdjustmentDto | null> {
+    const a = await this.adjustments.find(userId, date);
+    return a ? this.dto(a) : null;
+  }
+
+  private dto(a: DayAdjustment): DayAdjustmentDto {
+    return { userId: a.userId, date: a.date, ...(a.status ? { status: a.status } : {}), ...(a.inTime !== undefined ? { inTime: a.inTime } : {}), ...(a.outTime !== undefined ? { outTime: a.outTime } : {}), ...(a.overtimeMinutes !== undefined ? { overtimeMinutes: a.overtimeMinutes } : {}), ...(a.unpaid !== undefined ? { unpaid: a.unpaid } : {}), note: a.note, at: a.at.toISOString() };
   }
 }
 

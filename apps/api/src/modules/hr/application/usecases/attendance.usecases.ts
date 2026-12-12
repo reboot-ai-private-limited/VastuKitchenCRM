@@ -18,6 +18,7 @@ import type {
   StaffRecord,
   RemovedDayRepositoryPort,
 } from '../../domain/ports.js';
+import type { PayDay } from '../../engine/index.js';
 import { dayView, loadCalendars } from '../services/attendanceCalendar.js';
 import type { BusinessClock } from '../services/clock.js';
 
@@ -191,6 +192,28 @@ export class UserMonthUseCase {
   }
 }
 
+/** Every person's days as payroll counts them (HR's edits and the overtime over the records). */
+export interface DaysBetween {
+  daysBetween(from: string, to: string): Promise<Map<string, Map<string, PayDay>>>;
+}
+
+const ledgerOf = (d: PayDay | undefined) =>
+  d
+    ? {
+        status: d.status,
+        inTime: d.inTime,
+        outTime: d.outTime,
+        workedMinutes: d.workedMinutes,
+        overtimeMinutes: d.overtimeMinutes,
+        rawOvertime: d.rawOvertime,
+        overtimeSet: d.otSet,
+        edited: d.edited,
+        note: d.note,
+        leaveType: d.leaveType,
+        original: d.original,
+      }
+    : null;
+
 /** Everyone's day at a glance (Admin/HR). */
 export class BoardUseCase {
   constructor(
@@ -198,6 +221,7 @@ export class BoardUseCase {
     private readonly attendance: AttendanceRepositoryPort,
     private readonly settings: HrSettingsPort,
     private readonly clock: BusinessClock,
+    private readonly days: DaysBetween | null = null,
   ) {}
 
   async execute(date?: string): Promise<BoardDto> {
@@ -207,20 +231,25 @@ export class BoardUseCase {
     const calendar = calendars.company;
     const records = new Map((await this.attendance.forDate(day)).map((r) => [r.userId, r]));
     const people = (await this.staff.all()).filter((s) => s.active && s.attendanceType !== null);
+    const ledger = (await this.days?.daysBetween(day, day)) ?? null;
     const items = people.map((p) => ({
       userId: p.id,
       name: p.name,
       designation: p.designation,
       attendanceType: p.attendanceType!,
       day: dayView(day, records.get(p.id), calendars.of(p), today),
+      ledger: ledgerOf(ledger?.get(p.id)?.get(day)),
     }));
+    // With the ledger, HR's edits decide the counts; without it, the records do.
+    const count = (s: string, fallback: () => number) => (ledger ? items.filter((i) => i.ledger?.status === s).length : fallback());
     return {
       date: day,
       offDay: calendar.isNonWorking(day),
       counts: {
-        present: items.filter((i) => i.day.status === 'PRESENT').length,
-        absent: items.filter((i) => i.day.status === 'ABSENT').length,
+        present: count('PRESENT', () => items.filter((i) => i.day.status === 'PRESENT').length),
+        absent: count('ABSENT', () => items.filter((i) => i.day.status === 'ABSENT').length),
         missingOut: items.filter((i) => i.day.missingOut).length,
+        ...(ledger ? { halfDay: count('HALF_DAY', () => 0), leave: count('LEAVE', () => 0), overtimeMinutes: items.reduce((n, i) => n + (i.ledger?.overtimeMinutes ?? 0), 0) } : {}),
       },
       items,
     };
@@ -234,6 +263,7 @@ export class RangeUseCase {
     private readonly attendance: AttendanceRepositoryPort,
     private readonly settings: HrSettingsPort,
     private readonly clock: BusinessClock,
+    private readonly ledger: DaysBetween | null = null,
   ) {}
 
   async execute(from: string, to: string): Promise<RangeDto> {
@@ -249,8 +279,11 @@ export class RangeUseCase {
       byUser.set(r.userId, m);
     }
     const people = (await this.staff.all()).filter((s) => s.active && s.attendanceType !== null);
+    const edited = (await this.ledger?.daysBetween(from, to)) ?? null;
     const items = people.map((p) => {
       const mine = byUser.get(p.id);
+      const led = edited?.get(p.id);
+      const ledDays = led ? dates.map((d) => led.get(d)).filter((d): d is PayDay => !!d) : [];
       const days = dates.map((d) => dayView(d, mine?.get(d), calendars.of(p), today));
       const workedMinutes = days.reduce(
         (sum, d) =>
@@ -264,11 +297,12 @@ export class RangeUseCase {
         name: p.name,
         designation: p.designation,
         attendanceType: p.attendanceType!,
-        present: days.filter((d) => d.status === 'PRESENT').length,
-        absent: days.filter((d) => d.status === 'ABSENT').length,
-        off: days.filter((d) => d.status === 'OFF').length,
+        present: led ? ledDays.filter((d) => d.status === 'PRESENT').length : days.filter((d) => d.status === 'PRESENT').length,
+        absent: led ? ledDays.filter((d) => d.status === 'ABSENT').length : days.filter((d) => d.status === 'ABSENT').length,
+        off: led ? ledDays.filter((d) => d.status === 'WEEKLY_OFF' || d.status === 'HOLIDAY').length : days.filter((d) => d.status === 'OFF').length,
         missingOut: days.filter((d) => d.missingOut).length,
         workedMinutes,
+        ...(led ? { halfDay: ledDays.filter((d) => d.status === 'HALF_DAY').length, leave: ledDays.filter((d) => d.status === 'LEAVE').length, overtimeMinutes: ledDays.reduce((n, d) => n + d.overtimeMinutes, 0) } : {}),
       };
     });
     return {

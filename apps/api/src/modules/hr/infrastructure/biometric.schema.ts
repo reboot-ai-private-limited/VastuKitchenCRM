@@ -8,6 +8,8 @@ import type {
   PunchPushRepositoryPort,
   PunchSyncLog,
   RemovedDayRepositoryPort,
+  DayAdjustmentRepositoryPort,
+  DayAdjustment,
   PunchSyncLogRepositoryPort,
   WorkLocation,
   WorkLocationRepositoryPort,
@@ -295,5 +297,87 @@ export class MongoRemovedDayRepository implements RemovedDayRepositoryPort {
   }
   async has(userId: string, date: string) {
     return (await RemovedDayModel.exists({ tenantId: this.tenantId, userId, date })) !== null;
+  }
+}
+
+// ---- HR's edits of a person's day ----
+
+interface AdjustmentDoc {
+  tenantId: string;
+  userId: Types.ObjectId;
+  date: string;
+  status?: string;
+  inTime?: string | null;
+  outTime?: string | null;
+  overtimeMinutes?: number;
+  unpaid?: boolean;
+  note: string | null;
+  byId: string | null;
+  at: Date;
+}
+const adjustmentSchema = new Schema<AdjustmentDoc>(
+  {
+    tenantId: { type: String, required: true, default: DEFAULT_TENANT },
+    userId: { type: Schema.Types.ObjectId, required: true },
+    date: { type: String, required: true },
+    status: { type: String },
+    inTime: { type: String, default: undefined },
+    outTime: { type: String, default: undefined },
+    overtimeMinutes: { type: Number },
+    unpaid: { type: Boolean },
+    note: { type: String, default: null },
+    byId: { type: String, default: null },
+    at: { type: Date, required: true },
+  },
+  { collection: 'hr_day_adjustments' },
+);
+adjustmentSchema.index({ tenantId: 1, userId: 1, date: 1 }, { unique: true, name: 'one_per_person_day' });
+adjustmentSchema.index({ tenantId: 1, date: 1 });
+const AdjustmentModel = model('HrDayAdjustment', adjustmentSchema);
+
+const toAdjustment = (d: AdjustmentDoc): DayAdjustment => ({
+  userId: d.userId.toString(),
+  date: d.date,
+  ...(d.status !== undefined && d.status !== null ? { status: d.status as DayAdjustment['status'] } : {}),
+  ...(d.inTime !== undefined ? { inTime: d.inTime } : {}),
+  ...(d.outTime !== undefined ? { outTime: d.outTime } : {}),
+  ...(d.overtimeMinutes !== undefined && d.overtimeMinutes !== null ? { overtimeMinutes: d.overtimeMinutes } : {}),
+  ...(d.unpaid !== undefined && d.unpaid !== null ? { unpaid: d.unpaid } : {}),
+  note: d.note ?? null,
+  byId: d.byId ?? null,
+  at: d.at,
+});
+
+export class MongoDayAdjustmentRepository implements DayAdjustmentRepositoryPort {
+  constructor(private readonly tenantId = DEFAULT_TENANT) {}
+  private async list(filter: Record<string, unknown>) {
+    const rows = await AdjustmentModel.find({ tenantId: this.tenantId, ...filter }).sort({ date: 1 }).lean();
+    return rows.map((r) => toAdjustment(r as unknown as AdjustmentDoc));
+  }
+  forMonth(month: string) {
+    return this.list({ date: { $gte: `${month}-01`, $lte: `${month}-31` } });
+  }
+  forUserMonth(userId: string, month: string) {
+    return this.list({ userId, date: { $gte: `${month}-01`, $lte: `${month}-31` } });
+  }
+  forRange(from: string, to: string) {
+    return this.list({ date: { $gte: from, $lte: to } });
+  }
+  async find(userId: string, date: string) {
+    const r = await AdjustmentModel.findOne({ tenantId: this.tenantId, userId, date }).lean();
+    return r ? toAdjustment(r as unknown as AdjustmentDoc) : null;
+  }
+  async save(a: DayAdjustment) {
+    const { userId, date, ...rest } = a;
+    const set: Record<string, unknown> = { note: rest.note, byId: rest.byId, at: rest.at };
+    const unset: Record<string, 1> = {};
+    for (const k of ['status', 'inTime', 'outTime', 'overtimeMinutes', 'unpaid'] as const) {
+      if (rest[k] === undefined) unset[k] = 1;
+      else set[k] = rest[k];
+    }
+    await AdjustmentModel.updateOne({ tenantId: this.tenantId, userId, date }, { $set: set, ...(Object.keys(unset).length ? { $unset: unset } : {}) }, { upsert: true });
+  }
+  async remove(userId: string, date: string) {
+    return (await AdjustmentModel.deleteOne({ tenantId: this.tenantId, userId, date })).deletedCount > 0;
   }
 }

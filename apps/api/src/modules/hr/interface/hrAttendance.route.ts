@@ -11,6 +11,9 @@ import {
   holidaysQuerySchema,
   ledgerMonthSchema,
   overtimeMonthSchema,
+  dayAdjustBodySchema,
+  dayAdjustParamsSchema,
+  dayAdjustmentSchema,
   overtimeSheetSchema,
   regularizationParamsSchema,
   regularizationSchema,
@@ -27,6 +30,7 @@ import { sendSuccess } from '@/shared/http/response.util.js';
 import { errorResponse, okResponse, openApiRegistry } from '@/shared/http/swagger.util.js';
 import { validate } from '@/shared/http/validate.middleware.js';
 import type {
+  DayAdjustUseCases,
   DayLedgerUseCases,
   HolidayUseCases,
   RegularizationUseCases,
@@ -94,6 +98,15 @@ doc(
   { params: dayLedgerParamsSchema, query: dayLedgerQuerySchema },
   { 200: okResponse('Hours by kind of day, and the days', overtimeMonthSchema) },
 );
+doc(
+  'put',
+  '/api/hr/employees/{userId}/days/{date}/adjust',
+  "HR changes one person's day: status, times, overtime, paid or unpaid leave (Attendance: edit all)",
+  { params: dayAdjustParamsSchema, body: json(dayAdjustBodySchema) },
+  { 200: okResponse('The edit', dayAdjustmentSchema), 409: errorResponse('The month is finalized') },
+  'The records stay as they were; payroll and every report read the day with the edit over it.',
+);
+doc('delete', '/api/hr/employees/{userId}/days/{date}/adjust', 'Undo HR\'s edit of a day', { params: dayAdjustParamsSchema }, { 200: okResponse('Undone', zod.object({})) });
 doc('post', '/api/hr/regularizations', 'Ask to correct one of my days', { body: json(requestRegularizationBodySchema) }, {
   200: okResponse('The request', regularizationSchema),
   409: errorResponse('Already asked for that day'),
@@ -121,6 +134,7 @@ doc('post', '/api/hr/regularizations/{id}/cancel', 'Cancel my own pending reques
 export interface HrAttendanceUseCases {
   holidays: HolidayUseCases;
   ledger: DayLedgerUseCases;
+  dayAdjust: DayAdjustUseCases;
   regularizations: RegularizationUseCases;
 }
 
@@ -169,6 +183,23 @@ export function addHrAttendanceRoutes(router: Router, uc: HrAttendanceUseCases):
     '/employees/:userId/overtime',
     validate({ params: dayLedgerParamsSchema, query: dayLedgerQuerySchema }),
     h((req) => uc.ledger.overtimeOf(actor(req), String(req.params['userId']), month(req))),
+  );
+
+  const editAll: RequestHandler = (req, _res, next) => next(actor(req).canEditAll ? undefined : AppError.forbidden());
+  router.put(
+    '/employees/:userId/days/:date/adjust',
+    editAll,
+    validate({ params: dayAdjustParamsSchema, body: dayAdjustBodySchema }),
+    h((req) => uc.dayAdjust.set(actor(req).id, String(req.params['userId']), String(req.params['date']), req.body), 'Day saved.'),
+  );
+  router.delete(
+    '/employees/:userId/days/:date/adjust',
+    editAll,
+    validate({ params: dayAdjustParamsSchema }),
+    h(async (req) => {
+      await uc.dayAdjust.clear(actor(req).id, String(req.params['userId']), String(req.params['date']));
+      return {};
+    }, 'Back to the records.'),
   );
 
   router.post('/regularizations', validate({ body: requestRegularizationBodySchema }), h((req) => uc.regularizations.request(actor(req), req.body), 'Sent for approval.'));

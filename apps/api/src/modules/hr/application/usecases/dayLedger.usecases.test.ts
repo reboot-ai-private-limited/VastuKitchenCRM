@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { AppError } from '@/shared/errors/AppError.js';
 import { HR_POLICIES } from '../../domain/policy.registry.js';
 import type {
+  DayAdjustment,
+  DayAdjustmentRepositoryPort,
   HrPolicyRepositoryPort,
   Regularization,
   RegularizationRepositoryPort,
@@ -10,7 +12,7 @@ import type {
 } from '../../domain/ports.js';
 import { DEFAULT_OVERTIME_POLICY } from '../../engine/index.js';
 import { ID, world } from '../testing/fakes.js';
-import { DayLedgerUseCases, HolidayUseCases, RegularizationUseCases } from './dayLedger.usecases.js';
+import { DayAdjustUseCases, DayLedgerUseCases, HolidayUseCases, RegularizationUseCases } from './dayLedger.usecases.js';
 import { HrPolicyReader } from './hrSettings.usecases.js';
 
 class FakePolicies implements HrPolicyRepositoryPort {
@@ -153,7 +155,7 @@ describe('my overtime', () => {
     const off = await ledger.overtimeOf({ id: ID.gps, canViewAll: false }, ID.gps, MONTH);
     expect(off).toMatchObject({ allowed: false, totalMinutes: 360, byKind: { WORKING_DAY: 120, WEEKLY_OFF: 240, HOLIDAY: 0 } });
     expect(off.ruleSummary).toContain('not paid');
-    expect(off.days).toEqual([{ date: '2026-11-02', minutes: 120, kind: 'WORKING_DAY' }, { date: '2026-11-08', minutes: 240, kind: 'WEEKLY_OFF' }]);
+    expect(off.days.map((d) => ({ date: d.date, minutes: d.minutes, kind: d.kind }))).toEqual([{ date: '2026-11-02', minutes: 120, kind: 'WORKING_DAY' }, { date: '2026-11-08', minutes: 240, kind: 'WEEKLY_OFF' }]);
 
     policies.rows.push({ type: 'overtime', scope: { level: 'ORG', ref: null }, effectiveFrom: '2026-01-01', payload: { ...DEFAULT_OVERTIME_POLICY, mode: 'PAY', ratePerHour: 100 }, note: null, changedById: null, changedAt: new Date() });
     const on = await ledger.overtimeOf({ id: ID.hr, canViewAll: true }, ID.gps, MONTH);
@@ -301,5 +303,56 @@ describe('adding several holidays at once', () => {
     );
     const res = await uc.saveMany(null, [row('2027-03-22', 'Doljatra')]);
     expect(res).toMatchObject({ created: 0, duplicates: 1 });
+  });
+});
+
+describe('HR edits a day', () => {
+  const memory = () => {
+    const rows = new Map<string, DayAdjustment>();
+    const key = (u: string, d: string) => `${u}|${d}`;
+    const repo: DayAdjustmentRepositoryPort = {
+      forMonth: async (m) => [...rows.values()].filter((r) => r.date.startsWith(m)),
+      forUserMonth: async (u, m) => [...rows.values()].filter((r) => r.userId === u && r.date.startsWith(m)),
+      forRange: async (a, b) => [...rows.values()].filter((r) => r.date >= a && r.date <= b),
+      find: async (u, d) => rows.get(key(u, d)) ?? null,
+      save: async (a) => void rows.set(key(a.userId, a.date), a),
+      remove: async (u, d) => rows.delete(key(u, d)),
+    };
+    return repo;
+  };
+
+  it('puts the edit over the records for the ledger, the overtime and the board', async () => {
+    const w = world('2026-11-30T12:00:00Z');
+    const policies = new FakePolicies();
+    policies.rows.push({ type: 'overtime', scope: { level: 'ORG', ref: null }, effectiveFrom: '2026-01-01', payload: { ...DEFAULT_OVERTIME_POLICY, mode: 'PAY', ratePerHour: 100, graceMinutes: 15 }, note: null, changedById: null, changedAt: new Date() });
+    const repo = memory();
+    const reader = new HrPolicyReader(policies, HR_POLICIES);
+    const ledger = new DayLedgerUseCases(w.directory, w.attendance, w.settings, reader, w.clock, null, null, repo);
+    const adjust = new DayAdjustUseCases(w.directory, repo, { record: async () => undefined } as never, w.clock);
+    // Monday 2 Nov: 8h10m worked, inside the 15-minute grace, so no overtime.
+    await w.attendance.setDay({ userId: ID.gps, date: '2026-11-02', inAt: w.clock.at('2026-11-02', '09:00'), outAt: w.clock.at('2026-11-02', '17:10'), method: 'MANUAL', byId: ID.admin, note: null, at: new Date() });
+    let o = await ledger.overtimeOf({ id: ID.hr, canViewAll: true }, ID.gps, MONTH);
+    expect(o.totalMinutes).toBe(0);
+    expect(o.days[0]).toMatchObject({ date: '2026-11-02', minutes: 0, rawMinutes: 10 });
+
+    // HR gives 1h of overtime for that day, and marks the next Tuesday paid leave, the Wednesday unpaid.
+    await adjust.set(ID.hr, ID.gps, '2026-11-02', { overtimeMinutes: 60 });
+    await adjust.set(ID.hr, ID.gps, '2026-11-03', { status: 'LEAVE', unpaid: false });
+    await adjust.set(ID.hr, ID.gps, '2026-11-04', { status: 'LEAVE', unpaid: true });
+    await adjust.set(ID.hr, ID.gps, '2026-11-05', { status: 'HALF_DAY' });
+    o = await ledger.overtimeOf({ id: ID.hr, canViewAll: true }, ID.gps, MONTH);
+    expect(o.totalMinutes).toBe(60);
+    expect(o.days[0]).toMatchObject({ minutes: 60, set: true, edited: true });
+
+    const mine = (await ledger.forPerson({ id: ID.hr, canViewAll: true }, ID.gps, MONTH)).days;
+    const day = (d: string) => mine.find((x) => x.date === d)!;
+    expect(day('2026-11-03')).toMatchObject({ status: 'LEAVE', paid: 1, lop: 0 });
+    expect(day('2026-11-04')).toMatchObject({ status: 'LEAVE', paid: 0, lop: 1 });
+    expect(day('2026-11-05')).toMatchObject({ status: 'HALF_DAY', paid: 0.5, lop: 0.5 });
+
+    // Undone, the day is as the records say.
+    await adjust.clear(ID.hr, ID.gps, '2026-11-02');
+    expect((await ledger.overtimeOf({ id: ID.hr, canViewAll: true }, ID.gps, MONTH)).totalMinutes).toBe(0);
+    await expect(adjust.set(ID.hr, ID.gps, '2026-12-25', { status: 'ABSENT' })).rejects.toThrow('not happened');
   });
 });

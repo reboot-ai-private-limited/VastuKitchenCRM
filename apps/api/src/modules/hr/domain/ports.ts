@@ -829,6 +829,30 @@ export interface RemovedDayRepositoryPort {
   has(userId: string, date: string): Promise<boolean>;
 }
 
+/** HR's hand edit of one person's day, kept on the attendance records (payroll and the reports read it). */
+export interface DayAdjustment {
+  userId: string;
+  date: string;
+  status?: DayOverride['status'] | undefined;
+  inTime?: string | null | undefined;
+  outTime?: string | null | undefined;
+  overtimeMinutes?: number | undefined;
+  unpaid?: boolean | undefined;
+  note: string | null;
+  byId: string | null;
+  at: Date;
+}
+
+export interface DayAdjustmentRepositoryPort {
+  forMonth(month: string): Promise<DayAdjustment[]>;
+  forUserMonth(userId: string, month: string): Promise<DayAdjustment[]>;
+  forRange(from: string, to: string): Promise<DayAdjustment[]>;
+  find(userId: string, date: string): Promise<DayAdjustment | null>;
+  /** One per person and day; saving again replaces it. */
+  save(a: DayAdjustment): Promise<void>;
+  remove(userId: string, date: string): Promise<boolean>;
+}
+
 // ---- departments ----
 
 export interface Department {

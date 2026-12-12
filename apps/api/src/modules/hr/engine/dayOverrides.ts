@@ -16,6 +16,8 @@ export interface DayOverride {
   outTime?: string | null | undefined;
   /** Overtime minutes for the day; paid whatever the company rule says. */
   overtimeMinutes?: number | undefined;
+  /** On a leave day: not paid (loss of pay). */
+  unpaid?: boolean | undefined;
   note?: string | null | undefined;
 }
 
@@ -25,6 +27,8 @@ export interface PayDay extends LedgerDay {
   overtimeMinutes: number;
   /** Overtime minutes the day's hours give, whatever HR set. */
   hoursOvertime: number;
+  /** What the hours give before the grace and the block (so the grace can be shown). */
+  rawOvertime: number;
   /** HR set the overtime of this day by hand (so it is paid even when the company rule is off). */
   otSet: boolean;
   /** Which kind of day the overtime is on. */
@@ -63,13 +67,25 @@ const countsOvertime = (s: LedgerStatus): boolean => s !== 'ABSENT' && s !== 'FU
 const kindOf = (working: boolean, holiday: string | null, status: LedgerStatus): OvertimeKind =>
   working ? 'WORKING_DAY' : holiday !== null || status === 'HOLIDAY' ? 'HOLIDAY' : 'WEEKLY_OFF';
 
-export function applyDayOverrides(days: readonly LedgerDay[], overrides: readonly DayOverride[], policy: OvertimeCounting): PayDay[] {
+const isPayDay = (d: LedgerDay | PayDay): d is PayDay => 'otSet' in d;
+
+/**
+ * Days with edits over them. A day that already carries an edit (a `PayDay` from the attendance
+ * adjustments) keeps it unless this pass edits that day again.
+ */
+export function applyDayOverrides(days: ReadonlyArray<LedgerDay | PayDay>, overrides: readonly DayOverride[], policy: OvertimeCounting): PayDay[] {
   const byDate = new Map(overrides.map((o) => [o.date, o]));
+  const raw = { standardMinutes: policy.standardMinutes, graceMinutes: 0, stepMinutes: 1 };
   return days.map((d): PayDay => {
     const kind = kindOf(d.working, d.holiday, d.status);
     const computed = countsOvertime(d.status) ? dayOvertime({ date: d.date, workedMinutes: d.workedMinutes, kind }, policy) : 0;
+    const rawNow = countsOvertime(d.status) ? dayOvertime({ date: d.date, workedMinutes: d.workedMinutes, kind }, raw) : 0;
     const o = byDate.get(d.date);
-    if (!o) return { ...d, kind, overtimeMinutes: computed, hoursOvertime: computed, otSet: false, edited: false, note: null, original: null };
+    const before = isPayDay(d) ? d : null;
+    if (!o) {
+      if (before) return { ...before, rawOvertime: rawNow };
+      return { ...d, kind, overtimeMinutes: computed, hoursOvertime: computed, rawOvertime: rawNow, otSet: false, edited: false, note: null, original: null };
+    }
 
     const status: LedgerStatus = o.status ?? d.status;
     const statusChanged = status !== d.status;
@@ -79,7 +95,8 @@ export function applyDayOverrides(days: readonly LedgerDay[], overrides: readonl
     const worked = timesEdited ? (inTime && outTime ? span(inTime, outTime) : null) : d.workedMinutes;
     const working = o.status === 'WEEKLY_OFF' || o.status === 'HOLIDAY' ? false : d.working;
     const holiday = o.status === 'HOLIDAY' ? (d.holiday ?? 'Holiday') : d.holiday;
-    const [paid, lop] = statusChanged && status !== 'FUTURE' ? PAID_SHARE[status] : [d.paid, d.lop];
+    const share = status === 'LEAVE' && o.unpaid ? ([0, 1] as [number, number]) : status !== 'FUTURE' ? PAID_SHARE[status] : ([d.paid, d.lop] as [number, number]);
+    const [paid, lop] = (statusChanged || (status === 'LEAVE' && o.unpaid !== undefined)) && status !== 'FUTURE' ? share : [d.paid, d.lop];
     const k = kindOf(working, holiday, status);
     const fromHours = countsOvertime(status) ? dayOvertime({ date: d.date, workedMinutes: worked, kind: k }, policy) : 0;
     const note = o.note?.trim() || null;
@@ -94,15 +111,16 @@ export function applyDayOverrides(days: readonly LedgerDay[], overrides: readonl
       outTime,
       workedMinutes: worked,
       onOffDay: !working && (status === 'PRESENT' || status === 'HALF_DAY' || (worked ?? 0) > 0),
-      leaveType: status === 'LEAVE' ? (d.leaveType ?? 'Leave') : statusChanged ? null : d.leaveType,
+      leaveType: status === 'LEAVE' ? (o.unpaid ? 'Unpaid leave' : (statusChanged ? 'Leave' : d.leaveType) ?? 'Leave') : statusChanged ? null : d.leaveType,
       reason: `Set by hand${note ? `: ${note}` : ''}`,
       kind: k,
-      overtimeMinutes: o.overtimeMinutes ?? fromHours,
+      overtimeMinutes: o.overtimeMinutes ?? (before?.otSet ? before.overtimeMinutes : fromHours),
       hoursOvertime: fromHours,
-      otSet: o.overtimeMinutes !== undefined,
+      rawOvertime: countsOvertime(status) ? dayOvertime({ date: d.date, workedMinutes: worked, kind: k }, raw) : 0,
+      otSet: o.overtimeMinutes !== undefined || !!before?.otSet,
       edited: true,
       note,
-      original: { status: d.status, inTime: d.inTime, outTime: d.outTime, overtimeMinutes: computed },
+      original: before?.original ?? { status: d.status, inTime: d.inTime, outTime: d.outTime, overtimeMinutes: computed },
     };
   });
 }

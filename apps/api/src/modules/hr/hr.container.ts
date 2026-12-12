@@ -53,6 +53,7 @@ import {
 } from './application/usecases/hrSettings.usecases.js';
 import { HR_POLICIES, type HrPolicyBaselines } from './domain/policy.registry.js';
 import {
+  DayAdjustUseCases,
   DayLedgerUseCases,
   HolidayUseCases,
   RegularizationUseCases,
@@ -110,6 +111,7 @@ import {
   MongoPunchSyncLogRepository,
   MongoPunchPushRepository,
   MongoRemovedDayRepository,
+  MongoDayAdjustmentRepository,
   MongoWorkLocationRepository,
 } from './infrastructure/biometric.schema.js';
 import { NoBiometricProvider, SalaryBoxProvider } from './infrastructure/salarybox.provider.js';
@@ -158,7 +160,9 @@ export function buildHrContainer(deps: HrDeps): HrContainer {
   const settings = new SettingsGateway(deps.settings);
   const clock = createBusinessClock(env.BUSINESS_TIMEZONE);
 
-  const board = new BoardUseCase(staff, attendance, settings, clock);
+  // The day ledger is built further down; the board and the range read it when they are asked.
+  const ledgerDays = { daysBetween: (from: string, to: string) => dayLedger.daysBetween(from, to) };
+  const board = new BoardUseCase(staff, attendance, settings, clock, ledgerDays);
 
   // HR Settings (ADR-0013)
   const policies = new MongoHrPolicyRepository();
@@ -210,7 +214,8 @@ export function buildHrContainer(deps: HrDeps): HrContainer {
   };
   const removedDays = new MongoRemovedDayRepository();
   const setDay = new SetDayUseCase(staff, attendance, settings, clock, lock, changed, removedDays);
-  const dayLedger = new DayLedgerUseCases(staff, attendance, settings, policyReader, clock, leave, profiles);
+  const dayAdjustments = new MongoDayAdjustmentRepository();
+  const dayLedger = new DayLedgerUseCases(staff, attendance, settings, policyReader, clock, leave, profiles, dayAdjustments);
   const payroll = new PayrollUseCases(
     payrollRepo,
     staff,
@@ -325,7 +330,7 @@ export function buildHrContainer(deps: HrDeps): HrContainer {
         checkOut: c.makeCheckOut(new CheckOutUseCase(staff, attendance, settings, clock)),
         myMonth: c.makeMyMonth(myMonth),
         board: c.makeBoard(board),
-        range: c.makeRange(new RangeUseCase(staff, attendance, settings, clock)),
+        range: c.makeRange(new RangeUseCase(staff, attendance, settings, clock, ledgerDays)),
         userMonth: c.makeUserMonth(new UserMonthUseCase(staff, attendance, settings, clock)),
         setDay: c.makeSetDay(setDay),
         deleteDay: c.makeDeleteDay(new DeleteDayUseCase(attendance, lock, changed, removedDays)),
@@ -361,6 +366,7 @@ export function buildHrContainer(deps: HrDeps): HrContainer {
       addHrAttendanceRoutes(router, {
         holidays: new HolidayUseCases(new MongoHolidayRepository(), audit, clock, lock),
         ledger: dayLedger,
+        dayAdjust: new DayAdjustUseCases(staff, dayAdjustments, audit, clock, lock),
         regularizations: new RegularizationUseCases(
           new MongoRegularizationRepository(),
           staff,

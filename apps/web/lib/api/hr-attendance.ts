@@ -1,6 +1,6 @@
 'use client';
 
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type {
   DayAdjustBodyDto,
   DayAdjustmentDto,
@@ -125,6 +125,8 @@ export const useOvertimeSheet = (month: string) =>
   useQuery({
     queryKey: ['hr', 'overtime', 'sheet', month],
     queryFn: ({ signal }) => api<OvertimeSheetDto>('/hr/overtime', { query: { month }, signal }),
+    // Keep the rows on screen while another month loads.
+    placeholderData: keepPreviousData,
   });
 
 /** HR changes one person's day (status, times, overtime, paid or unpaid leave). */

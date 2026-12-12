@@ -12,7 +12,7 @@ import type {
 } from '@vastu/contracts';
 import { AppError } from '@/shared/errors/AppError.js';
 import { datesOfMonth } from '@/shared/time/weeklyOff.js';
-import { applyDayOverrides, buildLedger, countingFor, overtimeEligibility, countWords, dayOvertime, hoursText, ratePerHourFor, summarize, summarizeOvertime, totalMinutes, type DayInput, type LedgerDay, type OvertimePolicy, type PayDay } from '../../engine/index.js';
+import { applyDayOverrides, buildLedger, countingFor, overtimeEligibility, countWords, dayOvertime, hoursText, ratePerHourFor, summarize, summarizeOvertime, totalMinutes, type DayInput, type LedgerDay, type OvertimePolicy, type PayDay, type PersonOvertime } from '../../engine/index.js';
 import type {
   AttendanceRepositoryPort,
   DayAdjustment,
@@ -152,6 +152,8 @@ export class DayLedgerUseCases {
     calendars: Calendars,
     leave: Map<string, { type: string; fraction: 1 | 0.5; paid: boolean }> | undefined,
     adjusted: readonly DayAdjustment[] = [],
+    /** The overtime rule and the person's own setting, when the caller has them already. */
+    known?: { rule: OvertimePolicy; own: PersonOvertime | null },
   ): Promise<PayDay[]> {
     const today = this.today();
     const calendar = calendars.of(person);
@@ -174,8 +176,8 @@ export class DayLedgerUseCases {
     });
     const days = buildLedger(inputs, rules, today);
     // HR's edits of days go over the records: status, times and overtime, so every screen and payroll agree.
-    const own = (await this.profiles?.find(person.id))?.overtime ?? null;
-    const rule = (await this.policies.on('overtime', lastDayOf(month), { employeeId: person.id, role: person.role, employmentType: person.employmentType })) as OvertimePolicy;
+    const own = known ? known.own : ((await this.profiles?.find(person.id))?.overtime ?? null);
+    const rule = known ? known.rule : ((await this.policies.on('overtime', lastDayOf(month), { employeeId: person.id, role: person.role, employmentType: person.employmentType })) as OvertimePolicy);
     return applyDayOverrides(days, adjusted.map(({ date, status, inTime, outTime, overtimeMinutes, unpaid, note }) => ({ date, status, inTime, outTime, overtimeMinutes, unpaid, note })), countingFor(rule, own));
   }
 
@@ -184,11 +186,22 @@ export class DayLedgerUseCases {
     if (!viewer.canViewAll && viewer.id !== userId) throw AppError.forbidden();
     const person = (await this.staff.all()).find((s) => s.id === userId);
     if (!person) throw AppError.notFound('No such staff member.');
-    const end = `${month}-${String(new Date(Date.UTC(+month.slice(0, 4), +month.slice(5, 7), 0)).getUTCDate()).padStart(2, '0')}`;
-    const rule = (await this.policies.on('overtime', end, { employeeId: person.id, role: person.role, employmentType: person.employmentType })) as OvertimePolicy;
     const [records, calendars, leave, adjusted] = await Promise.all([this.attendance.forUserMonth(userId, month), loadCalendars(this.settings, this.today()), this.leave?.forMonth(month), this.adjustments?.forUserMonth(userId, month)]);
-    const ledger = await this.ledgerOf(person, month, records, calendars, leave?.get(userId), adjusted ?? []);
-    const own = (await this.profiles?.find(userId))?.overtime ?? null;
+    return this.overtimeFor(person, month, { records, calendars, leave: leave?.get(userId), adjusted: adjusted ?? [] });
+  }
+
+  /** One person's overtime from what the month's data already says. */
+  private async overtimeFor(
+    person: StaffRecord,
+    month: string,
+    data: { records: AttendanceRecord[]; calendars: Calendars; leave: Map<string, { type: string; fraction: 1 | 0.5; paid: boolean }> | undefined; adjusted: readonly DayAdjustment[] },
+  ): Promise<OvertimeMonthDto> {
+    const userId = person.id;
+    const [rule, own] = await Promise.all([
+      this.policies.on('overtime', lastDayOf(month), { employeeId: person.id, role: person.role, employmentType: person.employmentType }) as Promise<OvertimePolicy>,
+      this.profiles?.find(userId).then((p) => p?.overtime ?? null) ?? Promise.resolve(null),
+    ]);
+    const ledger = await this.ledgerOf(person, month, data.records, data.calendars, data.leave, data.adjusted, { rule, own });
     const counting = countingFor(rule, own);
     const days = ledger
       .filter((d) => d.overtimeMinutes > 0 || d.rawOvertime > 0)
@@ -227,14 +240,26 @@ export class DayLedgerUseCases {
     };
   }
 
-  /** Everyone's overtime for a month: who worked extra. Active staff only. */
+  /** Everyone's overtime for a month: who worked extra. Active staff only; the month's data is read once. */
   async overtimeSheet(month: string): Promise<OvertimeSheetDto> {
-    const everyone = (await this.staff.all()).filter((s) => s.active);
+    const [records, calendars, staff, leave, adjusted] = await Promise.all([
+      this.attendance.forMonth(month),
+      loadCalendars(this.settings, this.today()),
+      this.staff.all(),
+      this.leave?.forMonth(month),
+      this.adjustments?.forMonth(month),
+    ]);
+    const recordsBy = new Map<string, AttendanceRecord[]>();
+    for (const r of records) recordsBy.set(r.userId, [...(recordsBy.get(r.userId) ?? []), r]);
+    const adjustedBy = new Map<string, DayAdjustment[]>();
+    for (const a of adjusted ?? []) adjustedBy.set(a.userId, [...(adjustedBy.get(a.userId) ?? []), a]);
     const rows = await Promise.all(
-      everyone.map(async (s) => {
-        const o = await this.overtimeOf({ id: s.id, canViewAll: true }, s.id, month);
-        return { userId: s.id, name: s.name, designation: s.designation, allowed: o.allowed, totalMinutes: o.totalMinutes, byKind: o.byKind, ratePerHour: o.ratePerHour ?? null };
-      }),
+      staff
+        .filter((s) => s.active)
+        .map(async (s) => {
+          const o = await this.overtimeFor(s, month, { records: recordsBy.get(s.id) ?? [], calendars, leave: leave?.get(s.id), adjusted: adjustedBy.get(s.id) ?? [] });
+          return { userId: s.id, name: s.name, designation: s.designation, allowed: o.allowed, totalMinutes: o.totalMinutes, byKind: o.byKind, ratePerHour: o.ratePerHour ?? null };
+        }),
     );
     return { month, rows: rows.filter((r) => r.totalMinutes > 0).sort((a, b) => b.totalMinutes - a.totalMinutes) };
   }

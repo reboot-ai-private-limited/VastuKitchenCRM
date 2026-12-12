@@ -9,6 +9,7 @@ import type {
   OvertimeDecisionBulkBodyDto,
   OvertimeDecisionResultDto,
   OvertimeHistoryDto,
+  OvertimeSheetDto,
   PayrollRunDetailDto,
   PayrollRunDto,
   PayslipDto,
@@ -129,13 +130,40 @@ export async function downloadPayrollExport(
   URL.revokeObjectURL(url);
 }
 
-/** HR's overtime choice for one person and month (from the Overtime page). */
+/** Only the overtime and payroll screens depend on an overtime choice; nothing else is refetched. */
+const refreshOvertime = (qc: ReturnType<typeof useQueryClient>) =>
+  Promise.all([
+    qc.invalidateQueries({ queryKey: ['hr', 'overtime'] }),
+    qc.invalidateQueries({ queryKey: ['hr', 'payroll'] }),
+  ]);
+
+/**
+ * HR's overtime choice for one person and month (from the Overtime page). The row follows the
+ * choice at once; if the server says no, it goes back and the reason is shown.
+ */
 export function useDecideOvertime(userId: string) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (body: OvertimeDecisionBodyDto) =>
       api<{ saved: boolean; reason: string | null }>(`/hr/payroll/overtime/${userId}/decision`, { method: 'PUT', body }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['hr'] }),
+    onMutate: async (body) => {
+      const key = ['hr', 'overtime', 'sheet', body.month];
+      await qc.cancelQueries({ queryKey: key });
+      const before = qc.getQueryData<OvertimeSheetDto>(key);
+      if (before)
+        qc.setQueryData<OvertimeSheetDto>(key, {
+          ...before,
+          rows: before.rows.map((r) =>
+            r.userId === userId && r.payout
+              ? { ...r, payout: { ...r.payout, decision: { carryMinutes: body.carryMinutes, payDueMinutes: body.payDueMinutes } } }
+              : r,
+          ),
+        });
+      return { key, before };
+    },
+    onError: (_e, _b, ctx) => ctx?.before && qc.setQueryData(ctx.key, ctx.before),
+    onSuccess: (r, _b, ctx) => r.saved || (ctx?.before && qc.setQueryData(ctx.key, ctx.before)),
+    onSettled: () => refreshOvertime(qc),
   });
 }
 
@@ -145,7 +173,7 @@ export function useDecideOvertimeMany() {
   return useMutation({
     mutationFn: (body: OvertimeDecisionBulkBodyDto) =>
       api<OvertimeDecisionResultDto>('/hr/payroll/overtime/decisions', { method: 'POST', body }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['hr'] }),
+    onSettled: () => refreshOvertime(qc),
   });
 }
 

@@ -11,7 +11,8 @@ export function viewOf(r: Row) {
   const rate = r.ratePerHour ?? 0;
   const carryChoice = p?.decision?.carryMinutes ?? 0;
   const heldNow = r.allowed ? Math.min(r.totalMinutes, carryChoice) : 0;
-  const expected = !p || p.status === 'NOT_RUN';
+  // Before payroll, and while it is a draft with a saved choice, the row follows the choice (so a change shows at once).
+  const expected = !p || p.status === 'NOT_RUN' || (p.status === 'DRAFT' && !!p.decision);
   const paidMin = expected ? (r.allowed ? r.totalMinutes - heldNow : 0) : p.paidMinutes;
   const paidAmt = expected ? Math.round((paidMin / 60) * rate * 100) : p.paidAmount;
   const dueMin = expected ? heldNow : p.dueMinutes;
@@ -19,6 +20,6 @@ export function viewOf(r: Row) {
   const before = Math.max(0, (p?.previousDueMinutes ?? 0) - (p?.duePaidMinutes ?? 0));
   const beforeAmt = Math.max(0, (p?.previousDueAmount ?? 0) - (p?.duePaidAmount ?? 0));
   const state = !r.allowed ? 'NOT_ALLOWED' : r.totalMinutes === 0 ? 'NONE' : dueMin >= r.totalMinutes ? 'HELD' : dueMin > 0 ? 'PART' : 'PAID';
-  return { expected, paidMin, paidAmt, dueMin, dueAmt, before, beforeAmt, state, locked: p?.status === 'FINALIZED' } as const;
+  return { expected, paidMin, paidAmt, dueMin, dueAmt, before, beforeAmt, state, locked: p?.status === 'FINALIZED', draft: p?.status === 'DRAFT' } as const;
 }
 

@@ -2,10 +2,9 @@
 
 import Link from 'next/link';
 import { usePathname, useSearchParams } from 'next/navigation';
-import { currentMonth } from '@/lib/hr';
 import { cn } from '@/lib/utils';
 
-/** Attendance for HR is four screens: the day, the month, corrections, and the machines. */
+/** Attendance for HR: the day (with its range filter) and the machines. Corrections and a month summary open from links. */
 export function AttendanceTabs() {
   const path = usePathname();
   const params = useSearchParams();
@@ -18,8 +17,6 @@ export function AttendanceTabs() {
         : 'daily';
   const tabs = [
     { id: 'daily', label: 'Daily', href: '/hr/attendance' },
-    { id: 'monthly', label: 'Monthly', href: `/hr/attendance?summary=${currentMonth()}` },
-    { id: 'corrections', label: 'Corrections', href: '/hr/attendance?tab=corrections' },
     { id: 'logs', label: 'Device logs', href: '/hr/attendance/device-logs' },
   ];
   return (

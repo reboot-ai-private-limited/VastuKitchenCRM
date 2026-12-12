@@ -356,3 +356,19 @@ describe('HR edits a day', () => {
     await expect(adjust.set(ID.hr, ID.gps, '2026-12-25', { status: 'ABSENT' })).rejects.toThrow('not happened');
   });
 });
+
+describe('the overtime sheet reads the month once', () => {
+  it('does not ask for attendance or leave once per person', async () => {
+    const w = world('2026-11-30T12:00:00Z');
+    const counts = { perUser: 0, month: 0, leave: 0 };
+    const attendance = Object.create(w.attendance) as typeof w.attendance;
+    attendance.forUserMonth = async (...a) => (counts.perUser++, w.attendance.forUserMonth(...a));
+    attendance.forMonth = async (...a) => (counts.month++, w.attendance.forMonth(...a));
+    const leave = { forMonth: async () => (counts.leave++, new Map()) };
+    const ledger = new DayLedgerUseCases(w.directory, attendance, w.settings, new HrPolicyReader(new FakePolicies(), HR_POLICIES), w.clock, leave as never);
+    await w.attendance.setDay({ userId: ID.gps, date: '2026-11-02', inAt: w.clock.at('2026-11-02', '09:00'), outAt: w.clock.at('2026-11-02', '19:00'), method: 'MANUAL', byId: ID.admin, note: null, at: new Date() });
+    const sheet = await ledger.overtimeSheet(MONTH);
+    expect(sheet.rows.map((r) => r.userId)).toEqual([ID.gps]);
+    expect(counts).toEqual({ perUser: 0, month: 1, leave: 1 });
+  });
+});

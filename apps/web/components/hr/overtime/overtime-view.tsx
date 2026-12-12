@@ -1,7 +1,7 @@
 'use client';
 
 import type { OvertimeSheetDto } from '@vastu/contracts';
-import { Clock } from 'lucide-react';
+import { Clock, Loader2 } from 'lucide-react';
 import Link from 'next/link';
 import { useState } from 'react';
 import { toast } from 'sonner';
@@ -78,7 +78,7 @@ export function OvertimeView() {
       {picked.size > 0 && (
         <div className="bg-card shadow-card flex flex-wrap items-center gap-2 rounded-xl border p-3 text-sm" role="region" aria-label="Selected people">
           <span className="font-medium">{picked.size} selected</span>
-          <Button size="sm" disabled={many.isPending || locked} onClick={() => bulk('PAY_ALL')}>Pay all overtime</Button>
+          <Button size="sm" disabled={many.isPending || locked} onClick={() => bulk('PAY_ALL')}>{many.isPending ? 'Saving…' : 'Pay all overtime'}</Button>
           <Button size="sm" variant="outline" disabled={many.isPending || locked} onClick={() => bulk('HOLD_ALL')}>Hold all back</Button>
           <Button size="sm" variant="outline" disabled={many.isPending || locked} onClick={() => bulk('PAY_DUES')}>Pay their dues</Button>
           <Button size="sm" variant="ghost" onClick={() => setPicked(new Set())}>Clear</Button>
@@ -86,7 +86,8 @@ export function OvertimeView() {
         </div>
       )}
 
-      <div className="bg-card shadow-card overflow-hidden rounded-xl border">
+      <div className="bg-card shadow-card relative overflow-hidden rounded-xl border">
+        {q.isFetching && !q.isPending && <div className="bg-primary/70 absolute inset-x-0 top-0 z-10 h-0.5 animate-pulse" role="progressbar" aria-label="Loading" />}
         {q.isError ? (
           <ErrorState error={q.error} onRetry={() => q.refetch()} />
         ) : q.isPending ? (
@@ -98,7 +99,7 @@ export function OvertimeView() {
         ) : rows.length === 0 ? (
           <EmptyState icon={Clock} title="No overtime" description={`Nobody worked extra in ${monthLabel(month)}, and nothing is due from before.`} />
         ) : (
-          <Table>
+          <Table className={q.isPlaceholderData ? 'opacity-60 transition-opacity' : undefined}>
             <TableHeader>
               <TableRow>
                 <TableHead className="w-8">
@@ -174,7 +175,8 @@ function OvertimeRow({ r, month, v, selected, onSelect, onPart }: { r: Row; mont
         ) : (
           <span className="inline-flex items-center gap-2">
             <Switch size="sm" aria-label={`Pay ${r.name}'s overtime in payroll`} checked={on} disabled={decide.isPending || v.locked} onCheckedChange={toggle} />
-            {v.state === 'PAID' && <Badge variant={v.locked ? 'default' : 'outline'}>{v.locked ? 'OT paid' : v.expected ? 'Will be paid' : 'In draft'}</Badge>}
+            {decide.isPending && <Loader2 className="text-muted-foreground size-3.5 animate-spin" aria-label="Saving" />}
+            {v.state === 'PAID' && <Badge variant={v.locked ? 'default' : 'outline'}>{v.locked ? 'OT paid' : v.draft ? 'In draft' : 'Will be paid'}</Badge>}
             {v.state === 'PART' && <Badge variant="outline">Part paid</Badge>}
             {v.state === 'HELD' && <Badge variant="outline">Held back</Badge>}
             {!v.locked && <Button variant="ghost" size="xs" onClick={onPart}>Pay part…</Button>}

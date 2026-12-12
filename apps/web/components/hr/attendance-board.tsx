@@ -18,7 +18,6 @@ import { ErrorState } from '@/components/common/error-state';
 import { PageBody, PageHeader } from '@/components/common/page-header';
 import { StatCard } from '@/components/common/stat-card';
 import { StatusBadge } from '@/components/common/status-badge';
-import { ListRow, Panel } from './ui/primitives';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
@@ -347,10 +346,6 @@ export function AttendanceBoard({ date }: { date: string }) {
           onClose={() => setAction(null)}
         />
       )}
-      <Panel>
-        <ListRow title="Attendance corrections" sub="Handle missing punches and manual site attendance." href="/hr/attendance?tab=corrections" />
-        <ListRow title="Device logs" sub="Check last sync, imported punches and unmapped employees." href="/hr/attendance/device-logs" />
-      </Panel>
     </PageBody>
   );
 }

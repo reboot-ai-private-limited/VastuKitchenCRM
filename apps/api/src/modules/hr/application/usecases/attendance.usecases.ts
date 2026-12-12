@@ -302,7 +302,7 @@ export class RangeUseCase {
         off: led ? ledDays.filter((d) => d.status === 'WEEKLY_OFF' || d.status === 'HOLIDAY').length : days.filter((d) => d.status === 'OFF').length,
         missingOut: days.filter((d) => d.missingOut).length,
         workedMinutes,
-        ...(led ? { halfDay: ledDays.filter((d) => d.status === 'HALF_DAY').length, leave: ledDays.filter((d) => d.status === 'LEAVE').length, overtimeMinutes: ledDays.reduce((n, d) => n + d.overtimeMinutes, 0) } : {}),
+        ...(led ? { halfDay: ledDays.filter((d) => d.status === 'HALF_DAY').length, leave: ledDays.filter((d) => d.status === 'LEAVE').length, paidDays: ledDays.reduce((n, d) => n + (d.status === 'FUTURE' ? 0 : d.paid), 0), lopDays: ledDays.reduce((n, d) => n + (d.status === 'FUTURE' ? 0 : d.lop), 0), overtimeMinutes: ledDays.reduce((n, d) => n + d.overtimeMinutes, 0) } : {}),
       };
     });
     return {

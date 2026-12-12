@@ -169,6 +169,8 @@ export function AttendanceRange({ from, to }: { from: string; to: string }) {
                 <TableHead className="text-right">Absent</TableHead>
                 <TableHead className="hidden text-right md:table-cell">Leave</TableHead>
                 <TableHead className="hidden text-right md:table-cell">Missing out</TableHead>
+                <TableHead className="hidden text-right lg:table-cell">Paid days</TableHead>
+                <TableHead className="hidden text-right lg:table-cell">Loss of pay</TableHead>
                 <TableHead className="text-right">Hours</TableHead>
                 <TableHead className="text-right">Overtime</TableHead>
               </TableRow>
@@ -211,6 +213,8 @@ export function AttendanceRange({ from, to }: { from: string; to: string }) {
                   >
                     {it.missingOut}
                   </TableCell>
+                  <TableCell className="tabular hidden text-right lg:table-cell">{it.paidDays ?? 0}</TableCell>
+                  <TableCell className={cn('tabular hidden text-right lg:table-cell', (it.lopDays ?? 0) > 0 ? 'text-danger font-medium' : 'text-muted-foreground')}>{it.lopDays ?? 0}</TableCell>
                   <TableCell className="tabular text-right">
                     {it.workedMinutes > 0 ? (
                       formatWorked(it.workedMinutes)
@@ -231,6 +235,8 @@ export function AttendanceRange({ from, to }: { from: string; to: string }) {
                 <TableCell className="tabular text-right">{data.items.reduce((n, i) => n + i.absent, 0)}</TableCell>
                 <TableCell className="hidden md:table-cell" />
                 <TableCell className="hidden md:table-cell" />
+                <TableCell className="hidden lg:table-cell" />
+                <TableCell className="hidden lg:table-cell" />
                 <TableCell />
                 <TableCell className="tabular text-right">{hm(data.items.reduce((n, i) => n + (i.overtimeMinutes ?? 0), 0))}</TableCell>
               </TableRow>

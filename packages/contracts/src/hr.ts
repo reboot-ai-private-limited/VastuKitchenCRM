@@ -162,6 +162,9 @@ export const rangeItemSchema = z.object({
   workedMinutes: z.number().int(),
   halfDay: z.number().int().optional(),
   leave: z.number().int().optional(),
+  /** Days paid and days lost to loss of pay, as payroll counts them (days up to today). */
+  paidDays: z.number().optional(),
+  lopDays: z.number().optional(),
   /** Overtime over the range, in minutes. */
   overtimeMinutes: z.number().int().optional(),
 });

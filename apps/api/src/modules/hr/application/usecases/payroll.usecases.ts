@@ -674,8 +674,9 @@ export class PayrollUseCases implements PayrollLockPort {
     } else {
       const person = (await this.staff.all()).find((s) => s.id === userId);
       if (!person) throw AppError.notFound('That person is not on the staff list any more.');
-      const [ledger, days, allRevs] = await Promise.all([this.ledger.forMonth(run.month), this.ledger.personDays(userId, run.month), this.revisions.all()]);
-      const out = await this.personSlip(person, run.month, { summary: ledger.rows.find((r) => r.userId === userId)?.summary, days, revs: allRevs.filter((r) => r.userId === userId) }, next);
+      // Only this person's month is read (their summary is their own days summed), not everyone's.
+      const [days, allRevs] = await Promise.all([this.ledger.personDays(userId, run.month), this.revisions.all()]);
+      const out = await this.personSlip(person, run.month, { summary: days.length ? summarize(days as never) : undefined, days, revs: allRevs.filter((r) => r.userId === userId) }, next);
       if ('payslip' in out) fresh = out.payslip;
       else throw AppError.badRequest('skip' in out ? out.skip : 'The payslip could not be worked out again.');
     }
@@ -690,42 +691,56 @@ export class PayrollUseCases implements PayrollLockPort {
 
   /** What a month's payroll did with one person's overtime (before any payroll: nothing). */
   async overtimePayout(userId: string, month: string): Promise<OvertimePayoutDto> {
-    const run = await this.repo.findRunByMonth(month);
-    const slip = run ? (await this.repo.payslips(run.id)).find((p) => p.userId === userId) : undefined;
-    const o = slip?.overtime ?? null;
-    const paid = o ? overtimeResult(o) : { effective: NO_MINUTES, amount: 0 };
-    let before = o?.dueBefore ?? null;
-    if (!o) {
-      const finalized: Payslip[] = [];
-      for (const e of await this.repo.payslipsForUser(userId)) {
-        const r = e.month < month ? await this.repo.findRun(e.runId) : null;
-        if (r && done(r.status)) finalized.push(e);
-      }
-      before = outstandingDue(finalized.map((e) => ({ carry: e.overtime?.carry, duePaid: e.overtime?.duePaid })));
-    }
-    return {
-      status: !run || !slip ? 'NOT_RUN' : done(run.status) ? 'FINALIZED' : 'DRAFT',
-      runId: run?.id ?? null,
-      paidMinutes: totalMinutes(paid.effective),
-      paidAmount: paid.amount,
-      dueMinutes: o?.carry?.minutes ?? 0,
-      dueAmount: o?.carry?.amount ?? 0,
-      previousDueMinutes: before?.minutes ?? 0,
-      previousDueAmount: before?.amount ?? 0,
-      duePaidMinutes: o?.duePaid?.minutes ?? 0,
-      duePaidAmount: o?.duePaid?.amount ?? 0,
-      decision: await this.decisions?.find(userId, month).then((d) => (d ? { carryMinutes: d.carryMinutes, payDueMinutes: d.payDueMinutes } : null)) ?? null,
-    };
+    return (await this.overtimePayouts([userId], month)).get(userId)!;
+  }
+
+  /** The same for many people, reading the month's run, payslips, choices and earlier runs once. */
+  async overtimePayouts(userIds: string[], month: string): Promise<Map<string, OvertimePayoutDto>> {
+    const [run, decisions, runs] = await Promise.all([this.repo.findRunByMonth(month), this.decisions?.forMonth(month) ?? Promise.resolve([]), this.repo.listRuns()]);
+    const slips = run ? await this.repo.payslips(run.id) : [];
+    const slipOf = new Map(slips.map((p) => [p.userId, p]));
+    const decided = new Map(decisions.map((d) => [d.userId, d]));
+    const finalizedRun = new Set(runs.filter((r) => done(r.status)).map((r) => r.id));
+    const out = new Map<string, OvertimePayoutDto>();
+    await Promise.all(
+      userIds.map(async (userId) => {
+        const slip = slipOf.get(userId);
+        const o = slip?.overtime ?? null;
+        const paid = o ? overtimeResult(o) : { effective: NO_MINUTES, amount: 0 };
+        let before = o?.dueBefore ?? null;
+        if (!o) {
+          const earlier = (await this.repo.payslipsForUser(userId)).filter((e) => e.month < month && finalizedRun.has(e.runId));
+          before = outstandingDue(earlier.map((e) => ({ carry: e.overtime?.carry, duePaid: e.overtime?.duePaid })));
+        }
+        const d = decided.get(userId);
+        out.set(userId, {
+          status: !run || !slip ? 'NOT_RUN' : done(run.status) ? 'FINALIZED' : 'DRAFT',
+          runId: run?.id ?? null,
+          paidMinutes: totalMinutes(paid.effective),
+          paidAmount: paid.amount,
+          dueMinutes: o?.carry?.minutes ?? 0,
+          dueAmount: o?.carry?.amount ?? 0,
+          previousDueMinutes: before?.minutes ?? 0,
+          previousDueAmount: before?.amount ?? 0,
+          duePaidMinutes: o?.duePaid?.minutes ?? 0,
+          duePaidAmount: o?.duePaid?.amount ?? 0,
+          decision: d ? { carryMinutes: d.carryMinutes, payDueMinutes: d.payDueMinutes } : null,
+        });
+      }),
+    );
+    return out;
   }
 
   /** Everyone's overtime for a month: earned, paid, held back and dues from before. */
   async overtimeSheet(month: string): Promise<OvertimeSheetDto> {
-    const sheet = await this.ledger.overtimeSheet(month);
-    const rows = await Promise.all(sheet.rows.map(async (r) => ({ ...r, payout: await this.overtimePayout(r.userId, month) })));
-    // People with nothing earned this month but dues from before still show.
+    const [sheet, staff] = await Promise.all([this.ledger.overtimeSheet(month), this.staff.all()]);
+    const active = staff.filter((x) => x.active);
+    // Everyone is looked up together; people with nothing earned but dues from before still show.
+    const payouts = await this.overtimePayouts(active.map((x) => x.id), month);
+    const rows = sheet.rows.map((r) => ({ ...r, payout: payouts.get(r.userId)! }));
     const have = new Set(rows.map((r) => r.userId));
-    for (const s of (await this.staff.all()).filter((x) => x.active && !have.has(x.id))) {
-      const payout = await this.overtimePayout(s.id, month);
+    for (const s of active.filter((x) => !have.has(x.id))) {
+      const payout = payouts.get(s.id)!;
       if (payout.previousDueMinutes > 0 || payout.dueMinutes > 0 || payout.paidMinutes > 0)
         rows.push({ userId: s.id, name: s.name, designation: s.designation, allowed: false, totalMinutes: 0, byKind: { ...NO_MINUTES }, ratePerHour: null, payout });
     }

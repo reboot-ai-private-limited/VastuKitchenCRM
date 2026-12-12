@@ -255,7 +255,7 @@ export function EmployeeProfilePage({ userId }: { userId: string }) {
         {sheet === 'profile' && <EmployeeHrProfileSheet key="p" user={u} onClose={() => setSheet(null)} />}
         {sheet === 'salary' && <EmployeeSalarySheet key="s" user={u} canEdit={canEditSalary} onClose={() => setSheet(null)} />}
         {sheet === 'loans' && <LoansSheet key="l" person={{ userId: u.id, name: u.name }} canEdit={canEditSalary} onClose={() => setSheet(null)} />}
-        {sheet === 'rules' && <EmployeeRulesSheet key="r" person={{ userId: u.id, name: u.name }} onClose={() => setSheet(null)} />}
+        {sheet === 'rules' && <EmployeeRulesSheet key="r" person={{ userId: u.id, name: u.name, weeklyOff: u.weeklyOff ?? null }} onClose={() => setSheet(null)} />}
         {sheet === 'employment' && (
           <LifecycleSheet key="e" person={{ userId: u.id, name: u.name }} canEdit={canEdit} canSettle={canEditSalary} onClose={() => setSheet(null)} />
         )}

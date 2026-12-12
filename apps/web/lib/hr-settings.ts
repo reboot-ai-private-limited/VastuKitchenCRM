@@ -12,6 +12,7 @@ import type {
 } from '@vastu/contracts';
 import { formatINR } from './format';
 import { describeWeeklyOff } from './hr';
+import { roundOvertime } from './hr-day-table';
 
 /** Pure helpers for the HR Settings screen (tested in hr-settings.test.ts). */
 
@@ -41,6 +42,34 @@ export function describePtSlabs(slabs: IndiaStatutoryDto['pt'][string]['slabs'])
 }
 
 /** One line in plain words for any policy payload. */
+/** The graces HR can pick for overtime: minutes at the end that are not counted. */
+export const OVERTIME_GRACES = [0, 10, 15, 20, 30] as const;
+/** The blocks overtime can be counted in. */
+export const OVERTIME_STEPS = [
+  { value: 1, label: 'By the minute' },
+  { value: 15, label: 'In 15-minute blocks' },
+  { value: 30, label: 'In half hours' },
+  { value: 60, label: 'By the hour' },
+] as const;
+
+/** ", the first 15 minutes over are ignored, counted by the hour" — empty with neither. */
+export function overtimeCountWords(p: { graceMinutes?: number | undefined; stepMinutes?: number | undefined }): string {
+  const g = p.graceMinutes ?? 0;
+  const s = p.stepMinutes ?? 1;
+  const step = s === 60 ? 'counted by the hour' : s === 30 ? 'counted in half hours' : s > 1 ? `counted in ${s}-minute blocks` : '';
+  return [g > 0 ? `the first ${g} minutes over are ignored` : '', step].filter(Boolean).map((x) => `, ${x}`).join('');
+}
+
+/** A worked example for the settings screen: what 1h 15m and 1h 16m over would pay. */
+export function overtimeExample(p: { graceMinutes?: number | undefined; stepMinutes?: number | undefined }): string {
+  const g = p.graceMinutes ?? 0;
+  const s = p.stepMinutes ?? 1;
+  if (g === 0 && s === 1) return 'Every minute over the standard day is paid.';
+  const t = (m: number) => `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, '0')}m`;
+  const sample = [g, 60 + g, 61 + g].filter((m, i, a) => m > 0 && a.indexOf(m) === i);
+  return `Example: ${sample.map((m) => `${t(m)} over counts as ${roundOvertime(m, g, s) === 0 ? 'nothing' : t(roundOvertime(m, g, s))}`).join('; ')}.`;
+}
+
 export function describePolicy(type: HrPolicyDto['type'], payload: unknown): string {
   switch (type) {
     case 'statutory.in': {
@@ -75,7 +104,7 @@ export function describePolicy(type: HrPolicyDto['type'], payload: unknown): str
     case 'overtime': {
       const p = payload as OvertimePolicyDto;
       if (p.mode === 'OFF') return 'Overtime is not paid';
-      return `Paid ${formatINR(p.ratePerHour)} an hour after ${+(p.standardMinutes / 60).toFixed(2)}h a day, and for every hour on a weekly off or holiday`;
+      return `Paid ${formatINR(p.ratePerHour)} an hour after ${+(p.standardMinutes / 60).toFixed(2)}h a day, and for every hour on a weekly off or holiday${overtimeCountWords(p)}`;
     }
     case 'leaveEntitlement': {
       const p = payload as {

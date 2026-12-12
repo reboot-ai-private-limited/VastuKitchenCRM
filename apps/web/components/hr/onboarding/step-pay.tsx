@@ -1,15 +1,18 @@
 'use client';
 
+import { Plus } from 'lucide-react';
 import { useState } from 'react';
 import { toast } from 'sonner';
 import type {
   PayBasis,
+  SalaryComponentDto,
   SalaryOverridesDto,
   SalaryPresetDto,
   SalaryTemplateDto,
   StateCode,
   UserDto,
 } from '@vastu/contracts';
+import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
@@ -143,7 +146,7 @@ function ContractualPay({ user, next, back, bank }: StepProps & { user: UserDto;
 const STARTERS = ['staff-standard', 'staff-senior'];
 
 function SalariedPay({ user, next, back, bank }: StepProps & { user: UserDto; bank: BankDraft }) {
-  const templates = useSalaryTemplates();
+  const templates = useSalaryTemplates({ forUser: user.id });
   const presets = useSalaryPresets();
   const salary = useEmployeeSalary(user.id);
   const profile = useEmployeeProfile(user.id);
@@ -156,7 +159,7 @@ function SalariedPay({ user, next, back, bank }: StepProps & { user: UserDto; ba
       back={back}
       userId={user.id}
       bank={bank}
-      templates={(templates.data ?? []).filter((t) => t.active)}
+      templates={(templates.data ?? []).filter((t) => t.active || t.personalFor)}
       starters={(presets.data ?? []).filter((p) => STARTERS.includes(p.id))}
       current={salary.data?.current ?? null}
       joiningDate={profile.data?.joiningDate ?? businessDate()}
@@ -184,17 +187,25 @@ function SalariedForm({
   joiningDate: string;
   workState: string | null;
 }) {
+  // The structure made for this person earlier, if any; the company's templates are the rest.
+  const mine = templates.find((t) => t.personalFor === user.id) ?? null;
+  const company = templates.filter((t) => !t.personalFor);
   const saveTemplate = useSaveSalaryTemplate(null);
+  const saveOwn = useSaveSalaryTemplate(mine?.id ?? null);
   const setSalary = useSetEmployeeSalary(user.id);
   // The company's own templates first, then the starting ones it has not created yet.
-  const fresh = starters.filter((p) => !templates.some((t) => t.name === p.name));
+  const fresh = starters.filter((p) => !company.some((t) => t.name === p.name));
   const options = [
-    ...templates.map((t) => ({ key: `t:${t.id}`, name: t.name, note: null as string | null })),
+    ...company.map((t) => ({ key: `t:${t.id}`, name: t.name, note: null as string | null })),
     ...fresh.map((p) => ({ key: `p:${p.id}`, name: p.name, note: 'starting template' })),
   ];
+  const usesOwn = !!mine && current?.templateId === mine.id;
   const [pick, setPick] = useState(
-    current ? `t:${current.templateId}` : (options[0]?.key ?? ''),
+    current && !usesOwn ? `t:${current.templateId}` : (options[0]?.key ?? ''),
   );
+  // Parts added or taken out for this person only: their own copy of the structure.
+  const [custom, setCustom] = useState<SalaryComponentDto[] | null>(usesOwn ? mine.components : null);
+  const [adding, setAdding] = useState(false);
   const [ctcText, setCtcText] = useState(current ? String(current.ctcAnnual) : '');
   const [from, setFrom] = useState(joiningDate);
   const [changingDate, setChangingDate] = useState(false);
@@ -202,9 +213,14 @@ function SalariedForm({
   const [overriding, setOverriding] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const ctc = parseCtc(ctcText);
-  const template = pick.startsWith('t:') ? (templates.find((t) => `t:${t.id}` === pick) ?? null) : null;
+  const template = pick.startsWith('t:') ? (company.find((t) => `t:${t.id}` === pick) ?? null) : null;
   const starter = pick.startsWith('p:') ? (fresh.find((p) => `p:${p.id}` === pick) ?? null) : null;
-  const components = template?.components ?? starter?.components ?? [];
+  const components = custom ?? template?.components ?? starter?.components ?? [];
+  // Basic and the part that takes up the rest of the CTC hold the structure together.
+  const canRemove = (code: string) => {
+    const c = components.find((x) => x.code === code);
+    return !!c && c.code !== 'BASIC' && c.calc.type !== 'BALANCE';
+  };
   // A personal rule for a part the chosen template does not have is dropped, not sent.
   const kept: SalaryOverridesDto = Object.fromEntries(
     Object.entries(overrides).filter(([c]) => components.some((x) => x.code === c)),
@@ -212,7 +228,7 @@ function SalariedForm({
   const preview = useSalaryPreview(
     (template || starter) && ctc !== null
       ? {
-          ...(template ? { templateId: template.id } : { components }),
+          ...(template && !custom ? { templateId: template.id } : { components }),
           ctcAnnual: ctc,
           on: from || undefined,
           overrides: kept,
@@ -220,18 +236,27 @@ function SalariedForm({
         }
       : null,
   );
-  const busy = saveTemplate.isPending || setSalary.isPending;
+  const busy = saveTemplate.isPending || saveOwn.isPending || setSalary.isPending;
   const comp = components.find((c) => c.code === overriding);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
-    if (!template && !starter) return setError('Pick a salary template.');
+    if (!template && !starter && !custom) return setError('Pick a salary template.');
     if (ctc === null) return setError('Enter the CTC a year, e.g. 2,16,000 or 2.5L.');
     setError(null);
     try {
       let chosen = template;
-      // The first time a starting template is used it becomes one of the company's templates.
-      if (!chosen && starter)
+      if (custom) {
+        // Their own copy of the structure; the company's template is not touched.
+        chosen = await saveOwn.mutateAsync({
+          name: `${user.name} (own structure ${user.id.slice(-4)})`,
+          description: null,
+          components: custom,
+          active: true,
+          personalFor: user.id,
+        });
+      } else if (!chosen && starter)
+        // The first time a starting template is used it becomes one of the company's templates.
         chosen = await saveTemplate.mutateAsync({
           name: starter.name,
           description: starter.description,
@@ -264,7 +289,13 @@ function SalariedForm({
     <form onSubmit={submit} className="space-y-4">
       <div className="grid gap-3 sm:grid-cols-2">
         <Field id="pay-template" label="Salary template">
-          <Select value={pick} onValueChange={setPick}>
+          <Select
+            value={pick}
+            onValueChange={(v) => {
+              setPick(v);
+              setCustom(null);
+            }}
+          >
             <SelectTrigger id="pay-template" className="w-full">
               <SelectValue placeholder="Pick one" />
             </SelectTrigger>
@@ -340,10 +371,24 @@ function SalariedForm({
                 return n;
               })
             }
+            onRemove={(code) => setCustom(components.filter((c) => c.code !== code))}
+            canRemove={canRemove}
           />
-          <p className="text-muted-foreground text-xs">
-            Use the pencil to change a part for {user.name} only; the template stays as it is.
-          </p>
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <Button type="button" variant="outline" size="sm" onClick={() => setAdding(true)}>
+              <Plus /> Add a part
+            </Button>
+            <p className="text-muted-foreground text-xs">
+              {custom
+                ? `Own structure for ${user.name}; the template stays as it is. `
+                : `Use the pencil, the bin or Add a part to change the structure for ${user.name} only; the template stays as it is. `}
+              {custom && (
+                <button type="button" className="text-primary underline underline-offset-2" onClick={() => setCustom(null)}>
+                  Back to the template
+                </button>
+              )}
+            </p>
+          </div>
         </div>
       ) : null}
 
@@ -356,6 +401,18 @@ function SalariedForm({
       <ErrorBanner text={bank.banner} />
       <StepFooter busy={busy} back={back} />
 
+      {adding && (
+        <ComponentDialog
+          initial={null}
+          all={components}
+          title={`Add a part for ${user.name}`}
+          onClose={() => setAdding(false)}
+          onSave={(c) => {
+            setCustom([...components, c]);
+            setAdding(false);
+          }}
+        />
+      )}
       {comp && (
         <ComponentDialog
           calcOnly

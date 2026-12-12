@@ -121,13 +121,14 @@ export class SalaryStructureUseCases {
     }
     const names = await this.people.names([...new Set(all.map((t) => t.updatedById).filter((x): x is string => !!x))]);
     return all
-      .sort((a, b) => Number(b.active) - Number(a.active) || a.name.localeCompare(b.name))
+      .sort((a, b) => Number(b.active) - Number(a.active) || Number(!!a.personalFor) - Number(!!b.personalFor) || a.name.localeCompare(b.name))
       .map((t) => ({
         id: t.id,
         name: t.name,
         description: t.description,
         components: t.components as SalaryTemplateDto['components'],
         active: t.active,
+        personalFor: t.personalFor ?? null,
         employeeCount: count.get(t.id) ?? 0,
         updatedAt: t.updatedAt.toISOString(),
         updatedByName: t.updatedById ? (names.get(t.updatedById) ?? null) : null,
@@ -137,7 +138,7 @@ export class SalaryStructureUseCases {
   async saveTemplate(
     actorId: string,
     id: string | null,
-    body: { name: string; description: string | null; components: ComponentDef[]; active: boolean },
+    body: { name: string; description: string | null; components: ComponentDef[]; active: boolean; personalFor?: string | null },
   ): Promise<SalaryTemplateDto> {
     // Codes, references, formulas and cycles. Whether it fits a given CTC is the preview's job.
     engine(() => validateStructure(body.components));
@@ -147,7 +148,9 @@ export class SalaryStructureUseCases {
     const before = id ? await this.templates.find(id) : null;
     if (id && !before) throw AppError.notFound('No such salary template.');
 
-    const data = { ...body, updatedById: actorId, updatedAt: this.clock.now() };
+    // A structure made for one person stays theirs: it cannot be turned into a company template or back.
+    if (before && (before.personalFor ?? null) !== (body.personalFor ?? null)) throw AppError.badRequest('A structure for one person cannot be turned into a company template.');
+    const data = { ...body, personalFor: body.personalFor ?? null, updatedById: actorId, updatedAt: this.clock.now() };
     const saved = id ? await this.templates.update(id, data) : await this.templates.create(data);
     if (!saved) throw AppError.notFound('No such salary template.');
     await this.audit.record({

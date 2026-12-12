@@ -23,6 +23,7 @@ const toTemplate = (d: WithId<SalaryTemplateDoc>): SalaryTemplate => ({
   description: d.description,
   components: d.components as ComponentDef[],
   active: d.active,
+  personalFor: d.personalFor ?? null,
   updatedById: d.updatedById ? d.updatedById.toString() : null,
   updatedAt: d.updatedAt,
 });

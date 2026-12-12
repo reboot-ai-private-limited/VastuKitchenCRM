@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_OVERTIME_POLICY as D, dayOvertime, hoursText, multipliersOf, overtimePay, ratePerHourFor, summarizeOvertime, type OvertimePolicy } from './overtime.js';
+import { DEFAULT_OVERTIME_POLICY as D, countingFor, countWords, dayOvertime, roundOvertime, hoursText, multipliersOf, overtimePay, ratePerHourFor, summarizeOvertime, type OvertimePolicy } from './overtime.js';
 
 const P: OvertimePolicy = { ...D, mode: 'PAY' };
 const day = (date: string, workedMinutes: number | null, kind: 'WORKING_DAY' | 'WEEKLY_OFF' | 'HOLIDAY' = 'WORKING_DAY') => ({ date, workedMinutes, kind });
@@ -56,5 +56,37 @@ describe('rate and pay', () => {
     expect(hoursText(45)).toBe('45m');
     expect(hoursText(120)).toBe('2h');
     expect(hoursText(0)).toBe('0m');
+  });
+});
+
+describe('grace and blocks', () => {
+  it('by the hour with 15 minutes grace: 1h15 is 1h, 1h16 is 2h, 1h is 1h, 10m is nothing', () => {
+    const r = (m: number) => roundOvertime(m, 15, 60);
+    expect([r(10), r(15), r(16), r(60), r(75), r(76), r(120), r(135), r(136)]).toEqual([0, 0, 60, 60, 60, 120, 120, 120, 180]);
+  });
+  it('grace only, by the minute: small overtime is ignored, the rest counts whole', () => {
+    expect([roundOvertime(15, 20, 1), roundOvertime(20, 20, 1), roundOvertime(21, 20, 1)]).toEqual([0, 0, 21]);
+    expect(roundOvertime(145, 15, 60)).toBe(180);
+  });
+  it('no grace and one-minute blocks change nothing', () => {
+    expect(roundOvertime(113)).toBe(113);
+    expect(dayOvertime(day('2026-11-02', 593), P)).toBe(113);
+  });
+  it('a day applies it after the standard day, on a weekly off too', () => {
+    const rule = { ...P, graceMinutes: 15, stepMinutes: 60 };
+    expect(dayOvertime(day('2026-11-02', 480 + 76), rule)).toBe(120);
+    expect(dayOvertime(day('2026-11-02', 480 + 75), rule)).toBe(60);
+    expect(dayOvertime(day('2026-11-08', 130, 'WEEKLY_OFF'), rule)).toBe(120);
+  });
+  it('a custom person setting goes over the company one; the other kinds do not', () => {
+    const company = { ...P, graceMinutes: 15, stepMinutes: 60 };
+    expect(countingFor(company, { type: 'CUSTOM', ratePerHour: 120, graceMinutes: 0, stepMinutes: 30 })).toMatchObject({ graceMinutes: 0, stepMinutes: 30 });
+    expect(countingFor(company, { type: 'CUSTOM', ratePerHour: 120 })).toMatchObject({ graceMinutes: 15, stepMinutes: 60 });
+    expect(countingFor(company, { type: 'COMPANY' })).toMatchObject({ graceMinutes: 15, stepMinutes: 60 });
+  });
+  it('a rule stored before grace has none', () => {
+    expect(countingFor({ standardMinutes: 480 }, null)).toEqual({ standardMinutes: 480, graceMinutes: 0, stepMinutes: 1 });
+    expect(countWords({})).toBe('');
+    expect(countWords({ graceMinutes: 15, stepMinutes: 60 })).toBe(', the first 15 minutes over are ignored, counted by the hour');
   });
 });

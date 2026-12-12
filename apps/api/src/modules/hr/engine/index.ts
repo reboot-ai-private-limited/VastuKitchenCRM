@@ -62,6 +62,8 @@ export {
 export { applyDayOverrides, clockMinutes, type DayOverride, type PayDay } from './dayOverrides.js';
 export {
   DEFAULT_OVERTIME_POLICY,
+  countingFor,
+  countWords,
   dayOvertime,
   hoursText,
   NO_MINUTES,
@@ -70,6 +72,8 @@ export {
   summarizeOvertime,
   totalMinutes,
   type MinutesByKind,
+  roundOvertime,
+  type OvertimeCounting,
   type OvertimeDayInput,
   type OvertimeKind,
   type OvertimePolicy,

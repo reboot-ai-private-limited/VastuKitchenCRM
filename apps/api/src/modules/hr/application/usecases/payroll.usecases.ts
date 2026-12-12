@@ -10,6 +10,8 @@ import {
   gratuity,
   hoursText,
   monthlyTds,
+  countingFor,
+  countWords,
   multipliersOf,
   ratePerHourFor,
   NO_MINUTES,
@@ -146,7 +148,7 @@ export class PayrollUseCases implements PayrollLockPort {
     // HR's edits go over the attendance ledger first: loss of pay and overtime both come from the result.
     const otRule = (await this.policies.on('overtime', end, who)) as OvertimePolicy;
     const overrides = dayIn?.overrides ?? [];
-    const payDays = applyDayOverrides(dayIn?.days ?? [], overrides, otRule);
+    const payDays = applyDayOverrides(dayIn?.days ?? [], overrides, countingFor(otRule, profile?.overtime));
     if (overrides.length > 0 && payDays.length > 0) {
       summary = summarize(payDays);
       if (cutoff) cutoff = { ...cutoff, days: payDays };
@@ -324,7 +326,7 @@ export class PayrollUseCases implements PayrollLockPort {
     }
     const overtime: PayslipOvertime = {
       allowed,
-      rule: otRule,
+      rule: { ...otRule, ...countingFor(otRule, profile?.overtime) },
       ratePerHour: Math.round((personRate ?? 0) * 100),
       personOff,
       system,
@@ -904,7 +906,7 @@ function overtimeDto(o: PayslipOvertime) {
   const m = o.ratePerHour !== undefined ? null : multipliersOf(o.rule);
   const rate = o.ratePerHour ?? o.hourlyRate ?? 0;
   const one = !m || (m.WORKING_DAY === m.WEEKLY_OFF && m.WEEKLY_OFF === m.HOLIDAY);
-  const after = `after ${hoursText(o.rule.standardMinutes)} a day, and for every hour on a weekly off or holiday`;
+  const after = `after ${hoursText(o.rule.standardMinutes)} a day, and for every hour on a weekly off or holiday${countWords(o.rule)}`;
   return {
     allowed: o.allowed,
     ruleSummary: o.personOff
@@ -921,6 +923,8 @@ function overtimeDto(o: PayslipOvertime) {
             ? `Overtime is not paid for ${o.designation}.`
             : 'Overtime is not paid.',
     standardMinutes: o.rule.standardMinutes,
+    ...(o.rule.graceMinutes ? { graceMinutes: o.rule.graceMinutes } : {}),
+    ...(o.rule.stepMinutes && o.rule.stepMinutes > 1 ? { stepMinutes: o.rule.stepMinutes } : {}),
     ratePerHour: rate,
     multipliers: m,
     system: o.system,

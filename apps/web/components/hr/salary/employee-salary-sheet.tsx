@@ -173,10 +173,10 @@ function SetSalaryForm({
   latest: SalaryRevisionDto | null;
   onDone: () => void;
 }) {
-  const templates = useSalaryTemplates();
+  const templates = useSalaryTemplates({ forUser: user.id });
   const profile = useEmployeeProfile(user.id);
   const save = useSetEmployeeSalary(user.id);
-  const active = (templates.data ?? []).filter((t) => t.active);
+  const active = (templates.data ?? []).filter((t) => t.active || t.personalFor);
   const [templateId, setTemplateId] = useState<string>(latest?.templateId ?? '');
   const [ctcText, setCtcText] = useState(latest ? String(latest.ctcAnnual) : '');
   const [from, setFrom] = useState(businessDate());
@@ -250,7 +250,7 @@ function SetSalaryForm({
             <SelectContent>
               {active.map((t) => (
                 <SelectItem key={t.id} value={t.id}>
-                  {t.name}
+                  {t.personalFor ? 'Own structure for this person' : t.name}
                 </SelectItem>
               ))}
             </SelectContent>

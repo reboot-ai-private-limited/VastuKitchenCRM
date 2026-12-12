@@ -16,10 +16,12 @@ import { api } from './client';
 
 const TEMPLATES = ['hr', 'salary', 'templates'] as const;
 
-export const useSalaryTemplates = () =>
+/** The company's templates; with `forUser`, also the structure made for that one person. */
+export const useSalaryTemplates = (opts?: { forUser?: string }) =>
   useQuery({
     queryKey: TEMPLATES,
     queryFn: ({ signal }) => api<SalaryTemplateDto[]>('/hr/salary/templates', { signal }),
+    select: (all) => all.filter((t) => !t.personalFor || t.personalFor === opts?.forUser),
   });
 
 export const useSalaryPresets = () =>

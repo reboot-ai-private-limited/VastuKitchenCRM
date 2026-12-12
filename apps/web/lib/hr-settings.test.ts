@@ -15,7 +15,9 @@ import {
   upcomingRule,
   MONTH_START_NOTE,
   policyFacts,
+  overtimeExample,
 } from './hr-settings';
+import { overtimeFromHours, roundOvertime } from './hr-day-table';
 
 const slabs = [
   { from: 10000, to: 14999, amount: 110 },
@@ -190,5 +192,22 @@ describe('policy facts', () => {
     const facts = policyFacts('probation', { months: 6, noticeDays: 30 });
     expect(facts[0]).toEqual({ label: 'Probation', value: '6 months from joining' });
     expect(facts.map((f) => f.label)).toContain('Notice period');
+  });
+});
+
+describe('overtime grace and blocks', () => {
+  it('says what a grace and a block mean in numbers', () => {
+    expect(overtimeExample({ graceMinutes: 0, stepMinutes: 1 })).toBe('Every minute over the standard day is paid.');
+    expect(overtimeExample({ graceMinutes: 15, stepMinutes: 60 })).toBe('Example: 0h 15m over counts as nothing; 1h 15m over counts as 1h 00m; 1h 16m over counts as 2h 00m.');
+  });
+  it('describes the company rule with them', () => {
+    const base = { mode: 'PAY', standardMinutes: 480, ratePerHour: 100 };
+    expect(describePolicy('overtime', { ...base, graceMinutes: 15, stepMinutes: 60 })).toContain(', the first 15 minutes over are ignored, counted by the hour');
+    expect(describePolicy('overtime', { ...base, graceMinutes: 0, stepMinutes: 1 })).not.toContain('ignored');
+  });
+  it('counts like the server: 1h15 is 1h, 1h16 is 2h', () => {
+    expect([75, 76, 60, 10].map((m) => roundOvertime(m, 15, 60))).toEqual([60, 120, 60, 0]);
+    expect(overtimeFromHours({ status: 'PRESENT', working: true }, 480 + 76, { standardMinutes: 480, graceMinutes: 15, stepMinutes: 60 })).toBe(120);
+    expect(overtimeFromHours({ status: 'PRESENT', working: true }, 480 + 76, 480)).toBe(76);
   });
 });

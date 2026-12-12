@@ -175,6 +175,10 @@ export const overtimePolicySchema = z.object({
   standardMinutes: z.number().int().min(60).max(960),
   /** Whole rupees paid for each overtime hour, for everyone (a person can have their own on their profile). */
   ratePerHour: z.number().int().min(1).max(100000),
+  /** Leftover minutes of a day up to this many are not counted. */
+  graceMinutes: z.number().int().min(0).max(59).default(0),
+  /** Overtime is counted in blocks of this many minutes (1 = by the minute). */
+  stepMinutes: z.number().int().refine((n) => [1, 15, 30, 60].includes(n), 'Pick 1, 15, 30 or 60 minutes').default(1),
 });
 export type OvertimePolicyDto = z.infer<typeof overtimePolicySchema>;
 
@@ -369,6 +373,9 @@ export const employeeOvertimeSchema = z
     type: z.enum(['COMPANY', 'CUSTOM', 'NONE']),
     /** Whole rupees an hour; only for CUSTOM. */
     ratePerHour: z.number().int().min(1).max(100000).optional(),
+    /** Their own grace and block, for CUSTOM; missing means the company's. */
+    graceMinutes: z.number().int().min(0).max(59).optional(),
+    stepMinutes: z.number().int().refine((n) => [1, 15, 30, 60].includes(n), 'Pick 1, 15, 30 or 60 minutes').optional(),
   })
   .superRefine((v, ctx) => {
     if (v.type === 'CUSTOM' && v.ratePerHour === undefined) ctx.addIssue({ code: 'custom', path: ['ratePerHour'], message: 'Enter the overtime rate for this person' });

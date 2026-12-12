@@ -261,3 +261,17 @@ describe('revisionOn', () => {
     expect(revisionOn(rs, '2026-09-30')!.effectiveFrom).toBe('2026-04-01');
   });
 });
+
+describe('a structure made for one person', () => {
+  it('is saved as theirs, carries the extra part, and can be priced; it cannot become a company template', async () => {
+    const { uc } = setup();
+    const own = [...basic30, { code: 'MOB', name: 'Mobile allowance', kind: 'EARNING' as const, calc: { type: 'FIXED' as const, amount: 500, per: 'MONTH' as const } }];
+    const t = await uc.saveTemplate('admin', null, { name: 'Asha — own structure', description: null, components: own, active: true, personalFor: 'u1' });
+    expect(t.personalFor).toBe('u1');
+    const shown = await uc.listTemplates();
+    expect(shown.filter((x) => !x.personalFor)).toHaveLength(0);
+    const b = await uc.preview({ templateId: t.id, ctcAnnual: 360000 });
+    expect(b.lines.find((l) => l.code === 'MOB')?.monthly).toBe(50000);
+    await expect(uc.saveTemplate('admin', t.id, { name: 'Asha — own structure', description: null, components: own, active: true, personalFor: null })).rejects.toThrow('cannot be turned');
+  });
+});

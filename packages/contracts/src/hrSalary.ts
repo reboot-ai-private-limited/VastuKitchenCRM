@@ -73,6 +73,8 @@ export const salaryTemplateSchema = z.object({
   description: z.string().nullable(),
   components: z.array(salaryComponentSchema),
   active: z.boolean(),
+  /** A structure made for one person (their id) while onboarding or editing their salary; hidden from the company's templates. */
+  personalFor: z.string().nullable().default(null),
   /** People whose current salary uses this template. */
   employeeCount: z.number().int(),
   updatedAt: z.string(),
@@ -85,6 +87,7 @@ export const saveSalaryTemplateBodySchema = z.object({
   description: z.string().trim().max(300).nullable().default(null),
   components: z.array(salaryComponentSchema).min(1).max(40),
   active: z.boolean().default(true),
+  personalFor: z.string().nullable().default(null),
 });
 export type SaveSalaryTemplateBodyDto = z.input<typeof saveSalaryTemplateBodySchema>;
 

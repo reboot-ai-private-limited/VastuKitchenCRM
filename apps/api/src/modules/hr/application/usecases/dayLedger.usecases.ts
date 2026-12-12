@@ -10,7 +10,7 @@ import type {
 } from '@vastu/contracts';
 import { AppError } from '@/shared/errors/AppError.js';
 import { datesOfMonth } from '@/shared/time/weeklyOff.js';
-import { buildLedger, dayOvertime, hoursText, ratePerHourFor, summarize, summarizeOvertime, totalMinutes, type DayInput, type LedgerDay, type OvertimePolicy } from '../../engine/index.js';
+import { buildLedger, countingFor, countWords, dayOvertime, hoursText, ratePerHourFor, summarize, summarizeOvertime, totalMinutes, type DayInput, type LedgerDay, type OvertimePolicy } from '../../engine/index.js';
 import type {
   AttendanceRepositoryPort,
   EmployeeProfileRepositoryPort,
@@ -171,9 +171,10 @@ export class DayLedgerUseCases {
     const [records, calendars, leave] = await Promise.all([this.attendance.forUserMonth(userId, month), loadCalendars(this.settings, this.today()), this.leave?.forMonth(month)]);
     const ledger = await this.ledgerOf(person, month, records, calendars, leave?.get(userId));
     const inputs = ledger.map((d) => ({ date: d.date, workedMinutes: d.workedMinutes, kind: d.onOffDay ? (d.holiday ? ('HOLIDAY' as const) : ('WEEKLY_OFF' as const)) : ('WORKING_DAY' as const) }));
-    const days = inputs.map((d) => ({ date: d.date, minutes: dayOvertime(d, rule), kind: d.kind })).filter((d) => d.minutes > 0);
-    const byKind = summarizeOvertime(inputs, rule).byKind;
     const own = (await this.profiles?.find(userId))?.overtime ?? null;
+    const counting = countingFor(rule, own);
+    const days = inputs.map((d) => ({ date: d.date, minutes: dayOvertime(d, counting), kind: d.kind })).filter((d) => d.minutes > 0);
+    const byKind = summarizeOvertime(inputs, counting).byKind;
     const rate = rule.mode === 'PAY' ? ratePerHourFor(rule, own) : null;
     return {
       userId,
@@ -181,7 +182,7 @@ export class DayLedgerUseCases {
       allowed: rate !== null,
       ruleSummary:
         rate !== null
-          ? `Overtime is paid ₹${rate} an hour after ${hoursText(rule.standardMinutes)} a day, and for every hour on a weekly off or holiday.`
+          ? `Overtime is paid ₹${rate} an hour after ${hoursText(rule.standardMinutes)} a day, and for every hour on a weekly off or holiday${countWords(counting)}.`
           : own?.type === 'NONE' && rule.mode === 'PAY'
             ? 'Overtime is not paid for you. Hours are still shown so you can talk to HR.'
             : 'Overtime is not paid. Hours are still shown so you can talk to HR.',

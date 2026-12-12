@@ -68,6 +68,9 @@ import {
   SETTINGS_ITEMS,
   masterSection,
   nextSlab,
+  OVERTIME_GRACES,
+  OVERTIME_STEPS,
+  overtimeExample,
   offRuleText,
   orgTimeline,
   parseOffRule,
@@ -1517,7 +1520,7 @@ function OvertimeForm({ policy, canEdit }: { policy: HrPolicyDto; canEdit: boole
       canEdit={canEdit}
       normalize={(raw) => {
         const r = raw as OvertimePolicyDto;
-        return { mode: r.mode, standardMinutes: r.standardMinutes, ratePerHour: r.ratePerHour ?? 100 };
+        return { mode: r.mode, standardMinutes: r.standardMinutes, ratePerHour: r.ratePerHour ?? 100, graceMinutes: r.graceMinutes ?? 0, stepMinutes: r.stepMinutes ?? 1 };
       }}
       problem={(v) => {
         if (v.mode !== 'PAY') return null;
@@ -1585,7 +1588,7 @@ const DAY_LABEL: Record<WeekdayCode, string> = {
 const NTH = ['1st', '2nd', '3rd', '4th', '5th'];
 
 /** Pick days off: each weekday is never, every week, or only some weeks of the month. */
-function WeeklyOffEditor({
+export function WeeklyOffEditor({
   value,
   onChange,
 }: {
@@ -1653,7 +1656,7 @@ function WeeklyOffEditor({
   );
 }
 
-function AttendanceEditor({
+export function AttendanceEditor({
   value: v,
   onChange,
 }: {
@@ -2013,7 +2016,7 @@ function IncomeTaxEditor({
 type EntOverride = LeaveEntitlementPolicyDto['overrides'][number];
 
 /** Change what a leave type gives, for the people this rule reaches: one row per leave type. */
-function EntitlementEditor({
+export function EntitlementEditor({
   value: v,
   onChange,
 }: {
@@ -2278,10 +2281,37 @@ function OvertimeEditor({
               }}
             />
           </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="ot-grace" className="text-sm font-medium">
+              Ignore the first
+            </Label>
+            <Select value={String(v.graceMinutes)} onValueChange={(x) => onChange({ ...v, graceMinutes: Number(x) })}>
+              <SelectTrigger id="ot-grace" className="w-full"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                {OVERTIME_GRACES.map((g) => (
+                  <SelectItem key={g} value={String(g)}>{g === 0 ? 'Nothing: count every minute' : `${g} minutes of overtime`}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="ot-step" className="text-sm font-medium">
+              Count overtime
+            </Label>
+            <Select value={String(v.stepMinutes)} onValueChange={(x) => onChange({ ...v, stepMinutes: Number(x) })}>
+              <SelectTrigger id="ot-step" className="w-full"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                {OVERTIME_STEPS.map((s) => (
+                  <SelectItem key={s.value} value={String(s.value)}>{s.label}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
         </div>
       )}
+      {v.mode === 'PAY' && <p className="text-muted-foreground text-xs">{overtimeExample(v)}</p>}
       <p className="text-muted-foreground text-xs">
-        Hours beyond the standard day, and every hour on a weekly off or holiday, are overtime. A person can have their own rate on their profile.
+        Hours beyond the standard day, and every hour on a weekly off or holiday, are overtime. A person can have their own rate, grace and counting on their profile.
       </p>
     </div>
   );

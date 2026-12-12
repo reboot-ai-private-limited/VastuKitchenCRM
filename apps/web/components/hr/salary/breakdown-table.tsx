@@ -1,6 +1,6 @@
 'use client';
 
-import { Pencil, Undo2 } from 'lucide-react';
+import { Pencil, Trash2, Undo2 } from 'lucide-react';
 import type { SalaryBreakdownDto } from '@vastu/contracts';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -13,6 +13,8 @@ export function BreakdownTable({
   dim = false,
   onEdit,
   onReset,
+  onRemove,
+  canRemove,
 }: {
   breakdown: SalaryBreakdownDto;
   dim?: boolean;
@@ -20,6 +22,10 @@ export function BreakdownTable({
   onEdit?: (code: string) => void;
   /** Given, a part changed for this person gets a way back to the template's rule. */
   onReset?: (code: string) => void;
+  /** Given, a part gets a bin: take it out of this person's structure. */
+  onRemove?: (code: string) => void;
+  /** Which parts may be taken out (default: all). */
+  canRemove?: (code: string) => boolean;
 }) {
   const groups = (['EARNING', 'DEDUCTION', 'EMPLOYER_CONTRIBUTION'] as const)
     .map((k) => ({ kind: k, lines: b.lines.filter((l) => l.kind === k) }))
@@ -38,7 +44,7 @@ export function BreakdownTable({
             <th className="py-1 text-left font-medium">Part</th>
             <th className="py-1 text-right font-medium">A month</th>
             <th className="py-1 text-right font-medium">A year</th>
-            {(onEdit || onReset) && <th className="sr-only">Change</th>}
+            {(onEdit || onReset || onRemove) && <th className="sr-only">Change</th>}
           </tr>
         </thead>
         {groups.map((g) => (
@@ -68,7 +74,7 @@ export function BreakdownTable({
                 <td className="tabular text-muted-foreground py-1 text-right">
                   {rupeesOf(l.annual)}
                 </td>
-                {(onEdit || onReset) && (
+                {(onEdit || onReset || onRemove) && (
                   <td className="w-px py-0.5 pl-1 text-right whitespace-nowrap">
                     {l.overridden && onReset && (
                       <Button
@@ -92,6 +98,18 @@ export function BreakdownTable({
                         onClick={() => onEdit(l.code)}
                       >
                         <Pencil />
+                      </Button>
+                    )}
+                    {onRemove && (canRemove?.(l.code) ?? true) && (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        aria-label={`Take ${l.name} out for this person`}
+                        title="Take out for this person only"
+                        onClick={() => onRemove(l.code)}
+                      >
+                        <Trash2 />
                       </Button>
                     )}
                   </td>

@@ -326,6 +326,8 @@ export interface SalaryTemplate {
   description: string | null;
   components: ComponentDef[];
   active: boolean;
+  /** Made for this one person (their id); not one of the company's templates. */
+  personalFor?: string | null;
   updatedById: string | null;
   updatedAt: Date;
 }

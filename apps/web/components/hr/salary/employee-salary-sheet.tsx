@@ -44,15 +44,18 @@ const message = (e: unknown) =>
 export function EmployeeSalarySheet({
   user,
   canEdit,
+  startEditing = false,
   onClose,
 }: {
   user: UserDto;
   canEdit: boolean;
+  /** Open straight on the change-CTC form (the Edit button of the Salary tab). */
+  startEditing?: boolean;
   onClose: () => void;
 }) {
   const q = useEmployeeSalary(user.id);
   const remove = useRemoveSalaryRevision(user.id);
-  const [setting, setSetting] = useState(false);
+  const [setting, setSetting] = useState(startEditing && canEdit);
   const today = businessDate();
 
   return (
@@ -75,7 +78,7 @@ export function EmployeeSalarySheet({
             <SetSalaryForm
               user={user}
               latest={q.data.revisions[0] ?? null}
-              onDone={() => setSetting(false)}
+              onDone={() => (startEditing ? onClose() : setSetting(false))}
             />
           ) : (
             <>

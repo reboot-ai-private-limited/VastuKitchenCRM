@@ -13,6 +13,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { formatINR } from '@/lib/format';
 import { DocumentsEditor } from '../onboarding/step-documents';
 import { HistoryTab } from './history-tab';
+import { SalaryOverview } from './salary-overview';
 import { ProbationCard } from './probation-card';
 import { LeaveTab } from './leave-tab';
 import { LoansTab } from './loans-tab';
@@ -94,6 +95,12 @@ export function EmployeeProfilePage({ userId }: { userId: string }) {
     setSheet(null);
     router.replace(`/hr/employees/${userId}?tab=${t}`, { scroll: false });
   };
+  // The header's Edit follows the tab: each tab edits what it shows.
+  const mainEdit: { sheet: NonNullable<typeof sheet>; label: string } | null =
+    tab === 'salary' ? (canEditSalary ? { sheet: 'salary', label: 'Edit salary' } : null)
+    : tab === 'personal' ? (canEdit ? { sheet: 'profile', label: 'Edit personal details' } : null)
+    : tab === 'job' || tab === 'overview' ? (canEdit ? { sheet: 'basics', label: 'Edit job details' } : null)
+    : null;
   const edit = (which: NonNullable<typeof sheet>, label: string) =>
     canEdit && (
       <Button variant="outline" size="sm" onClick={() => setSheet(which)}>
@@ -116,9 +123,9 @@ export function EmployeeProfilePage({ userId }: { userId: string }) {
           actions={
             <div className="flex items-center gap-2">
               <Pill>{p.status === 'ACTIVE' ? 'Active' : p.status === 'NOTICE' ? 'On notice' : 'Exited'}</Pill>
-              {canEdit && (
-                <Button size="sm" onClick={() => setSheet('basics')}>
-                  <Pencil /> Edit
+              {mainEdit && (
+                <Button size="sm" onClick={() => setSheet(mainEdit.sheet)}>
+                  <Pencil /> {mainEdit.label}
                 </Button>
               )}
               {(canEdit || canSalary) && (
@@ -223,6 +230,11 @@ export function EmployeeProfilePage({ userId }: { userId: string }) {
         )}
         {tab === 'salary' && canSalary && (
           <>
+            <SalaryOverview userId={userId} />
+            <div className="flex items-center justify-between gap-2 pt-2">
+              <h3 className="text-sm font-semibold">Bank and IDs</h3>
+              {edit('profile', 'Edit bank and IDs')}
+            </div>
             <Grid
               rows={[
                 ['Bank account name', orDash(p.bankAccountName)],
@@ -234,11 +246,6 @@ export function EmployeeProfilePage({ userId }: { userId: string }) {
               ]}
             />
             <ProfileOvertime userId={userId} overtime={p.overtime} canEdit={canEdit} />
-            <div className="flex flex-wrap gap-2">
-              <Button variant="outline" size="sm" onClick={() => setSheet('salary')}>
-                {canEditSalary ? 'View or change salary' : 'View salary'}
-              </Button>
-            </div>
           </>
         )}
         {tab === 'documents' && (canEdit ? <DocumentsEditor userId={userId} /> : <DocumentsList docs={docs.data ?? []} loading={docs.isPending} />)}
@@ -252,7 +259,7 @@ export function EmployeeProfilePage({ userId }: { userId: string }) {
       <InlineSurfaces>
         {sheet === 'basics' && <EmployeeSheet key="b" user={u} open onOpenChange={(o) => !o && setSheet(null)} />}
         {sheet === 'profile' && <EmployeeHrProfileSheet key="p" user={u} onClose={() => setSheet(null)} />}
-        {sheet === 'salary' && <EmployeeSalarySheet key="s" user={u} canEdit={canEditSalary} onClose={() => setSheet(null)} />}
+        {sheet === 'salary' && <EmployeeSalarySheet key="s" user={u} canEdit={canEditSalary} startEditing onClose={() => setSheet(null)} />}
         {sheet === 'loans' && <LoansSheet key="l" person={{ userId: u.id, name: u.name }} canEdit={canEditSalary} onClose={() => setSheet(null)} />}
         {sheet === 'rules' && <EmployeeRulesSheet key="r" person={{ userId: u.id, name: u.name, weeklyOff: u.weeklyOff ?? null }} onClose={() => setSheet(null)} />}
         {sheet === 'employment' && (

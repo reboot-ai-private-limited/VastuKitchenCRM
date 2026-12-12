@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { computeStructure, INDIA_STATUTORY_DEFAULTS as IN, STRUCTURE_PRESETS } from './index.js';
+import { computeStructure, INDIA_STATUTORY_DEFAULTS as IN } from './index.js';
+import { TEST_STRUCTURES } from './testStructures.js';
 import { prorateSalary, prorationFactor } from './payslip.js';
 
-const basic30 = STRUCTURE_PRESETS.find((p) => p.id === 'basic-30')!.components;
+const basic30 = TEST_STRUCTURES['basic-30']!;
 const fullOf = (ctc: number) => Object.fromEntries(computeStructure({ ctcAnnual: ctc, components: basic30, statutory: IN }).lines.map((l) => [l.code, l.monthly]));
 const amount = (r: ReturnType<typeof prorateSalary>, code: string) => r.lines.find((l) => l.code === code)!.amount / 100;
 

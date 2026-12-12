@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import type { LedgerDayDto, LedgerSummaryDto } from '@vastu/contracts';
 import { HR_POLICIES } from '../../domain/policy.registry.js';
 import { payslipOvertimeSchema } from '@vastu/contracts';
-import { computeStructure, DEFAULT_OVERTIME_POLICY, INDIA_STATUTORY_DEFAULTS as IN, STRUCTURE_PRESETS, type OvertimePolicy } from '../../engine/index.js';
+import { computeStructure, DEFAULT_OVERTIME_POLICY, INDIA_STATUTORY_DEFAULTS as IN, type OvertimePolicy } from '../../engine/index.js';
+import { TEST_STRUCTURES } from '../../engine/testStructures.js';
 import type {
   EmployeeProfile,
   HrPolicyRepositoryPort,
@@ -73,7 +74,7 @@ const policyRepoOf = (rows: StoredPolicyVersion[]): HrPolicyRepositoryPort => ({
   upsert: async () => {},
   remove: async () => false,
 });
-const basic30 = STRUCTURE_PRESETS.find((p) => p.id === 'basic-30')!.components;
+const basic30 = TEST_STRUCTURES['basic-30']!;
 
 function rev(id: string, userId: string, from: string, ctc: number, createdAt = '2026-01-01'): SalaryRevision {
   const breakdown = computeStructure({ ctcAnnual: ctc, components: basic30, statutory: IN });

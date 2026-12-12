@@ -20,6 +20,13 @@ import {
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Skeleton } from '@/components/ui/skeleton';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
 import { ApiError } from '@/lib/api/client';
 import { useDocTypes, useSaveDocType } from '@/lib/api/hr-onboarding';
@@ -97,14 +104,30 @@ export function DocumentTypesPanel({ canEdit }: { canEdit: boolean }) {
   );
 }
 
+const PATTERNS = { DIGITS12: '^\\d{12}$', PAN: '^[A-Z]{5}[0-9]{4}[A-Z]$' } as const;
+
+/** Which choice an saved pattern is: none, one of the two common ones, or custom. */
+function patternChoice(saved: string | null): string {
+  if (!saved) return 'NONE';
+  if (saved === PATTERNS.DIGITS12) return 'DIGITS12';
+  if (saved === PATTERNS.PAN) return 'PAN';
+  return 'CUSTOM';
+}
+const patternOf = (choice: string, custom: string): string | null =>
+  choice === 'DIGITS12' || choice === 'PAN'
+    ? PATTERNS[choice]
+    : choice === 'CUSTOM' && custom.trim()
+      ? custom.trim()
+      : null;
+
 function TypeDialog({ type, onClose }: { type: HrDocTypeDto | null; onClose: () => void }) {
   const save = useSaveDocType(type?.id ?? null);
   const fixed = type?.custom === true;
   const [name, setName] = useState(type?.name ?? '');
   const [hasNumber, setHasNumber] = useState(type?.hasNumber ?? false);
   const [numberLabel, setNumberLabel] = useState(type?.numberLabel ?? '');
-  const [numberPattern, setNumberPattern] = useState(type?.numberPattern ?? '');
-  const [min, setMin] = useState(String(type?.minImages ?? 1));
+  const [pattern, setPattern] = useState<string>(patternChoice(type?.numberPattern ?? null));
+  const [custom, setCustom] = useState(type?.numberPattern ?? '');
   const [max, setMax] = useState(String(type?.maxImages ?? 1));
   const [required, setRequired] = useState(type?.required ?? false);
   const [active, setActive] = useState(type?.active ?? true);
@@ -116,8 +139,9 @@ function TypeDialog({ type, onClose }: { type: HrDocTypeDto | null; onClose: () 
       name,
       hasNumber,
       numberLabel: hasNumber && numberLabel.trim() ? numberLabel : null,
-      numberPattern: hasNumber && numberPattern.trim() ? numberPattern : null,
-      minImages: Number(min),
+      numberPattern: hasNumber ? patternOf(pattern, custom) : null,
+      // The fewest is kept as saved (never above the most); a new required type needs one.
+      minImages: Math.min(type?.minImages ?? (required ? 1 : 0), Number(max) || 0),
       maxImages: Number(max),
       required,
       active,
@@ -158,29 +182,17 @@ function TypeDialog({ type, onClose }: { type: HrDocTypeDto | null; onClose: () 
               />
             </div>
           )}
-          <div className="grid grid-cols-2 gap-3">
-            <div className="space-y-1">
-              <Label htmlFor="dt-min" className="text-xs font-medium">
-                Fewest images
-              </Label>
-              <Input
-                id="dt-min"
-                inputMode="numeric"
-                value={min}
-                onChange={(e) => setMin(e.target.value)}
-              />
-            </div>
-            <div className="space-y-1">
-              <Label htmlFor="dt-max" className="text-xs font-medium">
-                Most images
-              </Label>
-              <Input
-                id="dt-max"
-                inputMode="numeric"
-                value={max}
-                onChange={(e) => setMax(e.target.value)}
-              />
-            </div>
+          <div className="space-y-1">
+            <Label htmlFor="dt-max" className="text-xs font-medium">
+              Most images
+            </Label>
+            <Input
+              id="dt-max"
+              inputMode="numeric"
+              className="w-24"
+              value={max}
+              onChange={(e) => setMax(e.target.value)}
+            />
           </div>
           {!fixed && (
             <>
@@ -204,15 +216,28 @@ function TypeDialog({ type, onClose }: { type: HrDocTypeDto | null; onClose: () 
                   </div>
                   <div className="space-y-1">
                     <Label htmlFor="dt-pattern" className="text-xs font-medium">
-                      Must match (optional)
+                      Check the number
                     </Label>
-                    <Input
-                      id="dt-pattern"
-                      maxLength={120}
-                      placeholder="^\d{12}$"
-                      value={numberPattern}
-                      onChange={(e) => setNumberPattern(e.target.value)}
-                    />
+                    <Select value={pattern} onValueChange={setPattern}>
+                      <SelectTrigger id="dt-pattern">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="NONE">No check</SelectItem>
+                        <SelectItem value="DIGITS12">12 digits (Aadhaar)</SelectItem>
+                        <SelectItem value="PAN">PAN format</SelectItem>
+                        <SelectItem value="CUSTOM">Custom pattern</SelectItem>
+                      </SelectContent>
+                    </Select>
+                    {pattern === 'CUSTOM' && (
+                      <Input
+                        aria-label="Custom pattern"
+                        maxLength={120}
+                        placeholder="^\\d{12}$"
+                        value={custom}
+                        onChange={(e) => setCustom(e.target.value)}
+                      />
+                    )}
                   </div>
                 </div>
               )}

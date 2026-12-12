@@ -6,13 +6,13 @@ import {
   FormulaError,
   INDIA_STATUTORY_DEFAULTS as IN,
   professionalTax,
-  STRUCTURE_PRESETS,
   StructureError,
   validateStructure,
   type ComponentDef,
 } from './index.js';
+import { TEST_STRUCTURES } from './testStructures.js';
 
-const preset = (id: string): ComponentDef[] => STRUCTURE_PRESETS.find((p) => p.id === id)!.components;
+const preset = (id: string): ComponentDef[] => TEST_STRUCTURES[id]!;
 const line = (r: ReturnType<typeof computeStructure>, code: string): number =>
   r.lines.find((l) => l.code === code)!.monthly / 100;
 

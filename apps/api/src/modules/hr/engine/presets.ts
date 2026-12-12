@@ -32,36 +32,14 @@ const PTAX: ComponentDef = {
 
 export const STRUCTURE_PRESETS: StructurePreset[] = [
   {
-    id: 'simple',
-    name: 'Simple: all Basic',
-    description: 'The whole CTC is Basic, with no deductions. For a small team that just wants a monthly salary; add EPF, ESI or tax later by moving to another template.',
-    components: [{ code: 'BASIC', name: 'Basic', kind: 'EARNING', calc: { type: 'BALANCE' }, countsAsWages: true }],
-  },
-  {
-    id: 'basic-30',
-    name: 'Basic 30% of CTC, rest as allowance',
+    id: 'staff-standard',
+    name: 'Staff: Basic 50%, HRA, conveyance',
     description:
-      'Basic 30% of CTC, FDA 10% of Basic, HRA and conveyance as shares of Basic, the rest as other allowance. EPF, ESI and professional tax deducted; employer contributions outside CTC.',
-    components: [
-      { code: 'BASIC', name: 'Basic', kind: 'EARNING', calc: { type: 'PERCENT_OF', percent: 30, of: ['CTC'] }, countsAsWages: true },
-      { code: 'FDA', name: 'FDA', kind: 'EARNING', calc: { type: 'PERCENT_OF', percent: 10, of: ['BASIC'] }, countsAsWages: true },
-      { code: 'HRA', name: 'House Rent Allowance', kind: 'EARNING', calc: { type: 'PERCENT_OF', percent: 66.36, of: ['BASIC'] } },
-      { code: 'CONVEYANCE', name: 'Conveyance Allowance', kind: 'EARNING', calc: { type: 'PERCENT_OF', percent: 42.56, of: ['BASIC'] } },
-      { code: 'MEDICAL', name: 'Medical allowance', kind: 'EARNING', calc: { type: 'FIXED', amount: 0, per: 'YEAR' } },
-      { code: 'OTHER', name: 'Other allowance', kind: 'EARNING', calc: { type: 'BALANCE' } },
-      EPF,
-      ESI,
-      PTAX,
-    ],
-  },
-  {
-    id: 'labour-code-50',
-    name: 'Labour-code friendly (Basic 50%)',
-    description:
-      'Basic 50% of CTC so wages meet the Code on Wages share, HRA 40% of Basic, the rest as special allowance. Employer EPF and ESI inside CTC.',
+      'For staff on a normal salary. Basic is half the CTC, so wages meet the Code on Wages share and EPF needs no top-up. HRA is 40% of Basic, conveyance is ₹1,600 a month, and the rest is special allowance. EPF, ESI (while gross is within the ceiling) and professional tax are deducted; the employer\'s EPF and ESI are inside the CTC.',
     components: [
       { code: 'BASIC', name: 'Basic', kind: 'EARNING', calc: { type: 'PERCENT_OF', percent: 50, of: ['CTC'] }, countsAsWages: true },
       { code: 'HRA', name: 'House Rent Allowance', kind: 'EARNING', calc: { type: 'PERCENT_OF', percent: 40, of: ['BASIC'] } },
+      { code: 'CONVEYANCE', name: 'Conveyance allowance', kind: 'EARNING', calc: { type: 'FIXED', amount: 1600, per: 'MONTH' } },
       { code: 'SPECIAL', name: 'Special allowance', kind: 'EARNING', calc: { type: 'BALANCE' } },
       { ...EPF, calc: { type: 'STATUTORY', handler: 'EPF', base: ['BASIC'] } },
       ESI,
@@ -71,9 +49,25 @@ export const STRUCTURE_PRESETS: StructurePreset[] = [
     ],
   },
   {
+    id: 'staff-senior',
+    name: 'Senior staff: Basic 50%, HRA 50%, medical',
+    description:
+      'For higher salaries (gross above the ESI ceiling, so no ESI). Basic is half the CTC, HRA is 50% of Basic, conveyance ₹1,600 and medical ₹1,250 a month, the rest special allowance. EPF on Basic (within its ceiling) and professional tax are deducted; the employer\'s EPF is inside the CTC. Amounts are rounded to the nearest ₹10.',
+    components: [
+      { code: 'BASIC', name: 'Basic', kind: 'EARNING', calc: { type: 'PERCENT_OF', percent: 50, of: ['CTC'] }, countsAsWages: true, roundTo: 10 },
+      { code: 'HRA', name: 'House Rent Allowance', kind: 'EARNING', calc: { type: 'PERCENT_OF', percent: 50, of: ['BASIC'] }, roundTo: 10 },
+      { code: 'CONVEYANCE', name: 'Conveyance allowance', kind: 'EARNING', calc: { type: 'FIXED', amount: 1600, per: 'MONTH' } },
+      { code: 'MEDICAL', name: 'Medical allowance', kind: 'EARNING', calc: { type: 'FIXED', amount: 1250, per: 'MONTH' } },
+      { code: 'SPECIAL', name: 'Special allowance', kind: 'EARNING', calc: { type: 'BALANCE' } },
+      { ...EPF, calc: { type: 'STATUTORY', handler: 'EPF', base: ['BASIC'] } },
+      PTAX,
+      { code: 'EPF_ER', name: 'Employer EPF', kind: 'EMPLOYER_CONTRIBUTION', calc: { type: 'STATUTORY', handler: 'EPF_EMPLOYER', base: ['BASIC'] } },
+    ],
+  },
+  {
     id: 'contractual',
-    name: 'Contractual (no statutory)',
-    description: 'One consolidated amount, no EPF, ESI or professional tax. For contractual staff paid a flat monthly or daily amount.',
+    name: 'Contractual: one flat amount',
+    description: 'One consolidated amount, no EPF, ESI or professional tax. For contractual staff paid a flat monthly amount.',
     components: [{ code: 'CONSOLIDATED', name: 'Consolidated pay', kind: 'EARNING', calc: { type: 'BALANCE' } }],
   },
 ];

@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useState } from 'react';
 import { toast } from 'sonner';
+import { roleLabel, STAFF_ROLES } from '@vastu/contracts';
 import { ErrorState } from '@/components/common/error-state';
 import { NotFoundView } from '@/components/common/not-found-view';
 import { PageBody, PageHeader } from '@/components/common/page-header';
@@ -52,7 +53,7 @@ export function GenerateLetter() {
   const [userId, setUserId] = useState(useSearchParams().get('employee') ?? '');
   const [templateId, setTemplateId] = useState('');
   const [date, setDate] = useState(businessDate());
-  const [newDesignation, setNewDesignation] = useState('');
+  const [newRole, setNewRole] = useState('');
   const [gross, setGross] = useState('');
   const [edited, setEdited] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
@@ -62,7 +63,7 @@ export function GenerateLetter() {
   const template = active.find((t) => t.id === templateId);
   const company = settings.data?.find((s) => s.key === 'company.name')?.value;
   const companyName = typeof company === 'string' ? company : '';
-  const key = `${userId}:${templateId}:${date}:${newDesignation}:${gross}`;
+  const key = `${userId}:${templateId}:${date}:${newRole}:${gross}`;
   const fillText = (): string => {
     if (!template) return '';
     if (edited[key] !== undefined) return edited[key];
@@ -70,7 +71,7 @@ export function GenerateLetter() {
     return fillLetter(template.body, {
       employee_name: person?.name,
       employee_code: person?.employeeCode,
-      designation: person?.designation,
+      role: person?.designation,
       department: person?.department,
       company: companyName,
       joining_date: d(person?.joiningDate),
@@ -78,7 +79,7 @@ export function GenerateLetter() {
       last_working_day: d(person?.lastWorkingDay),
       effective_date: d(date),
       reporting_manager: person?.reportingManager,
-      new_designation: newDesignation,
+      new_role: newRole,
       new_monthly_gross: gross.trim() ? `₹${gross.trim()}` : null,
     });
   };
@@ -130,10 +131,15 @@ export function GenerateLetter() {
             <Label htmlFor="gl-date">Effective date</Label>
             <Input id="gl-date" type="date" value={date} onChange={(e) => setDate(e.target.value)} />
           </div>
-          {needs.includes('{{new_designation}}') && (
+          {(needs.includes('{{new_role}}') || needs.includes('{{new_designation}}')) && (
             <div className="space-y-1.5">
-              <Label htmlFor="gl-desig">New designation</Label>
-              <Input id="gl-desig" value={newDesignation} onChange={(e) => setNewDesignation(e.target.value)} />
+              <Label htmlFor="gl-role">New role</Label>
+              <select id="gl-role" className={select} value={newRole} onChange={(e) => setNewRole(e.target.value)}>
+                <option value="">Choose…</option>
+                {STAFF_ROLES.map((r) => (
+                  <option key={r} value={roleLabel(r)}>{roleLabel(r)}</option>
+                ))}
+              </select>
             </div>
           )}
           {needs.includes('{{new_monthly_gross}}') && (

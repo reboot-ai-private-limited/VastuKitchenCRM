@@ -7,7 +7,7 @@ const id = z.string().regex(/^[a-f0-9]{24}$/);
 export const LETTER_PLACEHOLDERS = [
   'employee_name',
   'employee_code',
-  'designation',
+  'role',
   'department',
   'company',
   'joining_date',
@@ -15,9 +15,12 @@ export const LETTER_PLACEHOLDERS = [
   'last_working_day',
   'effective_date',
   'reporting_manager',
-  'new_designation',
+  'new_role',
   'new_monthly_gross',
 ] as const;
+
+/** Older templates may still say these; they fill in the same as the word they became. */
+export const LETTER_PLACEHOLDER_ALIASES: Record<string, string> = { designation: 'role', new_designation: 'new_role' };
 
 export const letterTemplateSchema = z.object({
   id: z.string(),

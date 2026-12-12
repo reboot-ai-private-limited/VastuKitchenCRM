@@ -16,7 +16,7 @@ export const DEFAULT_LETTER_TEMPLATES: Array<Omit<LetterTemplateDto, 'id' | 'act
     approver: 'HR / Admin',
     body: `Dear {{employee_name}},
 
-We are pleased to offer you the position of {{designation}} at {{company}}, with effect from {{joining_date}}.
+We are pleased to offer you the position of {{role}} at {{company}}, with effect from {{joining_date}}.
 
 Your terms of employment, salary and benefits will be as discussed and recorded in your salary structure. Please confirm your acceptance by signing a copy of this letter.
 
@@ -27,7 +27,7 @@ We look forward to working with you.`,
     approver: 'HR / Admin',
     body: `Dear {{employee_name}},
 
-With reference to your application and the discussions we have had, we are pleased to appoint you as {{designation}} at {{company}} from {{joining_date}} (employee code {{employee_code}}).
+With reference to your application and the discussions we have had, we are pleased to appoint you as {{role}} at {{company}} from {{joining_date}} (employee code {{employee_code}}).
 
 You will report to {{reporting_manager}}. Your employment is subject to the company's policies as updated from time to time.`,
   },
@@ -36,7 +36,7 @@ You will report to {{reporting_manager}}. Your employment is subject to the comp
     approver: 'HR / Admin',
     body: `Dear {{employee_name}},
 
-We are pleased to confirm your services as {{designation}} at {{company}} with effect from {{confirmation_date}}, on successful completion of your probation.
+We are pleased to confirm your services as {{role}} at {{company}} with effect from {{confirmation_date}}, on successful completion of your probation.
 
 Thank you for your contribution so far.`,
   },
@@ -45,7 +45,7 @@ Thank you for your contribution so far.`,
     approver: 'HR / Admin',
     body: `Dear {{employee_name}},
 
-We are pleased to inform you that your designation will change to {{new_designation}} from {{effective_date}}.
+We are pleased to inform you that your role will change to {{new_role}} from {{effective_date}}.
 
 Congratulations, and thank you for your work at {{company}}.`,
   },
@@ -63,14 +63,14 @@ All other terms of your employment remain unchanged.`,
     approver: 'HR / Admin',
     body: `Dear {{employee_name}},
 
-This letter confirms your engagement with {{company}} as {{designation}} on a contract basis from {{joining_date}}. The terms of the contract are as agreed and signed separately.`,
+This letter confirms your engagement with {{company}} as {{role}} on a contract basis from {{joining_date}}. The terms of the contract are as agreed and signed separately.`,
   },
   {
     name: 'Experience / relieving letter',
     approver: 'HR / Admin',
     body: `TO WHOMSOEVER IT MAY CONCERN
 
-This is to certify that {{employee_name}} (employee code {{employee_code}}) worked with {{company}} as {{designation}} from {{joining_date}} to {{last_working_day}}.
+This is to certify that {{employee_name}} (employee code {{employee_code}}) worked with {{company}} as {{role}} from {{joining_date}} to {{last_working_day}}.
 
 During this period we found their conduct and work satisfactory. We wish them success in the future.`,
   },

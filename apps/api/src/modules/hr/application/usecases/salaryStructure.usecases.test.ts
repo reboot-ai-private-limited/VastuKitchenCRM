@@ -1,7 +1,8 @@
 import { describe, expect, expectTypeOf, it } from 'vitest';
 import type { IndiaStatutoryDto, SalaryComponentDto } from '@vastu/contracts';
 import { HR_POLICIES } from '../../domain/policy.registry.js';
-import { STRUCTURE_PRESETS, type ComponentDef, type IndiaStatutoryConfig } from '../../engine/index.js';
+import { type ComponentDef, type IndiaStatutoryConfig } from '../../engine/index.js';
+import { TEST_STRUCTURES } from '../../engine/testStructures.js';
 import type {
   EmployeeProfile,
   EmployeeProfileRepositoryPort,
@@ -123,7 +124,7 @@ function setup(today = '2026-12-01') {
   return { uc, templates, revisions, policies, audit };
 }
 
-const basic30 = STRUCTURE_PRESETS.find((p) => p.id === 'basic-30')!.components;
+const basic30 = TEST_STRUCTURES['basic-30']!;
 const saveBasic30 = (uc: SalaryStructureUseCases) =>
   uc.saveTemplate('admin', null, { name: 'Staff standard', description: null, components: basic30, active: true });
 

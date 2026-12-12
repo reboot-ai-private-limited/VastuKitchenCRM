@@ -1,6 +1,6 @@
 'use client';
 
-import { saveDepartmentBodySchema, type DepartmentDto } from '@vastu/contracts';
+import { saveDepartmentBodySchema, STAFF_ROLES, type DepartmentDto, type StaffRole } from '@vastu/contracts';
 import { Plus } from 'lucide-react';
 import { useState } from 'react';
 import { toast } from 'sonner';
@@ -16,6 +16,7 @@ import {
 import { ErrorState } from '@/components/common/error-state';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import {
   Dialog,
   DialogContent,
@@ -31,6 +32,7 @@ import { Switch } from '@/components/ui/switch';
 import { ApiError } from '@/lib/api/client';
 import { useDeleteDepartment, useDepartments, useSaveDepartment } from '@/lib/api/hr-departments';
 import { useAuth } from '@/lib/auth';
+import { ROLE_LABEL } from '@/lib/hr';
 import { cn } from '@/lib/utils';
 import { NoteBox, Panel } from '../ui/primitives';
 
@@ -44,7 +46,7 @@ export function DepartmentsPanel({ canEdit }: { canEdit: boolean }) {
         <div className="space-y-1">
           <h2 className="text-lg font-semibold">Departments</h2>
           <p className="text-muted-foreground max-w-prose text-sm">
-            Sales, design, factory and so on. Pick one for each person when onboarding.
+            Sales, design, factory and so on. Tick the roles that belong in each one: a new person in that role starts in it.
           </p>
         </div>
         {canEdit && (
@@ -74,12 +76,17 @@ export function DepartmentsPanel({ canEdit }: { canEdit: boolean }) {
                 >
                   {d.name} {!d.active && <Badge variant="outline">Off</Badge>}
                 </span>
+                {d.roles.length > 0 && (
+                  <span className="text-muted-foreground hidden truncate text-xs sm:inline">
+                    {d.roles.map((r) => ROLE_LABEL[r]).join(', ')}
+                  </span>
+                )}
                 <span className="text-muted-foreground tabular text-xs">
                   {d.employeeCount} {d.employeeCount === 1 ? 'person' : 'people'}
                 </span>
                 {canEdit && (
                   <Button variant="ghost" size="sm" onClick={() => setEditing(d)}>
-                    Rename / remove
+                    Edit
                   </Button>
                 )}
               </li>
@@ -116,11 +123,12 @@ function DepartmentDialog({
   const busy = save.isPending || remove.isPending;
   const [name, setName] = useState(department?.name ?? '');
   const [active, setActive] = useState(department?.active ?? true);
+  const [roles, setRoles] = useState<StaffRole[]>(department?.roles ?? []);
   const [error, setError] = useState<string | null>(null);
 
   function submit(e: React.FormEvent) {
     e.preventDefault();
-    const parsed = saveDepartmentBodySchema.safeParse({ name, active });
+    const parsed = saveDepartmentBodySchema.safeParse({ name, active, roles });
     if (!parsed.success) return setError(parsed.error.issues[0]?.message ?? 'Check the values.');
     setError(null);
     save.mutate(parsed.data, {
@@ -151,6 +159,25 @@ function DepartmentDialog({
               onChange={(e) => setName(e.target.value)}
             />
           </div>
+          <fieldset className="space-y-1.5">
+            <legend className="text-xs font-medium">Roles that start here</legend>
+            <div className="grid grid-cols-2 gap-1.5">
+              {STAFF_ROLES.map((r) => (
+                <label key={r} className="flex items-center gap-2 text-sm">
+                  <Checkbox
+                    checked={roles.includes(r)}
+                    onCheckedChange={(on) =>
+                      setRoles((cur) => (on === true ? [...cur, r] : cur.filter((x) => x !== r)))
+                    }
+                  />
+                  {ROLE_LABEL[r]}
+                </label>
+              ))}
+            </div>
+            <p className="text-muted-foreground text-xs">
+              A role belongs to one department; ticking it here takes it from another.
+            </p>
+          </fieldset>
           {department && (
             <div className="flex items-center gap-2">
               <Switch id="dep-active" checked={active} onCheckedChange={setActive} />

@@ -1,7 +1,9 @@
 'use client';
 
+import { Pencil, Undo2 } from 'lucide-react';
 import type { SalaryBreakdownDto } from '@vastu/contracts';
 import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
 import { KIND_LABEL, rupeesOf } from '@/lib/hr-salary';
 import { cn } from '@/lib/utils';
 
@@ -9,9 +11,15 @@ import { cn } from '@/lib/utils';
 export function BreakdownTable({
   breakdown: b,
   dim = false,
+  onEdit,
+  onReset,
 }: {
   breakdown: SalaryBreakdownDto;
   dim?: boolean;
+  /** Given, each part gets a pencil: change its rule for this person only. */
+  onEdit?: (code: string) => void;
+  /** Given, a part changed for this person gets a way back to the template's rule. */
+  onReset?: (code: string) => void;
 }) {
   const groups = (['EARNING', 'DEDUCTION', 'EMPLOYER_CONTRIBUTION'] as const)
     .map((k) => ({ kind: k, lines: b.lines.filter((l) => l.kind === k) }))
@@ -30,6 +38,7 @@ export function BreakdownTable({
             <th className="py-1 text-left font-medium">Part</th>
             <th className="py-1 text-right font-medium">A month</th>
             <th className="py-1 text-right font-medium">A year</th>
+            {(onEdit || onReset) && <th className="sr-only">Change</th>}
           </tr>
         </thead>
         {groups.map((g) => (
@@ -59,6 +68,34 @@ export function BreakdownTable({
                 <td className="tabular text-muted-foreground py-1 text-right">
                   {rupeesOf(l.annual)}
                 </td>
+                {(onEdit || onReset) && (
+                  <td className="w-px py-0.5 pl-1 text-right whitespace-nowrap">
+                    {l.overridden && onReset && (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        aria-label={`${l.name}: back to the template`}
+                        title="Back to the template's rule"
+                        onClick={() => onReset(l.code)}
+                      >
+                        <Undo2 />
+                      </Button>
+                    )}
+                    {onEdit && (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        aria-label={`Change ${l.name} for this person`}
+                        title="Change for this person only"
+                        onClick={() => onEdit(l.code)}
+                      >
+                        <Pencil />
+                      </Button>
+                    )}
+                  </td>
+                )}
               </tr>
             ))}
           </tbody>

@@ -6,12 +6,14 @@ interface DepartmentDoc {
   tenantId: string;
   name: string;
   active: boolean;
+  roles?: string[];
 }
 const schema = new Schema<DepartmentDoc>(
   {
     tenantId: { type: String, required: true, default: DEFAULT_TENANT },
     name: { type: String, required: true, trim: true },
     active: { type: Boolean, default: true },
+    roles: { type: [String], default: [] },
   },
   { collection: 'hr_departments' },
 );
@@ -19,7 +21,7 @@ schema.index({ tenantId: 1, name: 1 });
 const DepartmentModel: Model<DepartmentDoc> =
   (mongoose.models['HrDepartment'] as Model<DepartmentDoc>) ?? mongoose.model<DepartmentDoc>('HrDepartment', schema);
 
-const to = (d: DepartmentDoc & { _id: Types.ObjectId }): Department => ({ id: d._id.toString(), name: d.name, active: d.active });
+const to = (d: DepartmentDoc & { _id: Types.ObjectId }): Department => ({ id: d._id.toString(), name: d.name, active: d.active, roles: (d.roles ?? []) as Department['roles'] });
 
 export class MongoDepartmentRepository implements DepartmentRepositoryPort {
   constructor(private readonly tenantId = DEFAULT_TENANT) {}

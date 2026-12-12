@@ -14,7 +14,6 @@ export const LETTER_PLACEHOLDERS = [
   'confirmation_date',
   'last_working_day',
   'effective_date',
-  'reporting_manager',
   'new_role',
   'new_monthly_gross',
 ] as const;

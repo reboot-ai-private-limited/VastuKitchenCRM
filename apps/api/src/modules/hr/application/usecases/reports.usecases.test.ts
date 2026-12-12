@@ -13,10 +13,10 @@ describe('employee register', () => {
       },
       async one() { return null; },
     };
-    const profiles = { async all() { return [{ userId: 'u1', employeeCode: 'VK002', joiningDate: '2025-01-01', reportingManagerId: 'u2', status: 'ACTIVE' } as EmployeeProfile]; } } as unknown as EmployeeProfileRepositoryPort;
+    const profiles = { async all() { return [{ userId: 'u1', employeeCode: 'VK002', joiningDate: '2025-01-01', status: 'ACTIVE' } as EmployeeProfile]; } } as unknown as EmployeeProfileRepositoryPort;
     const { rows } = await new HrReportUseCases(staff, profiles).employeeRegister();
     expect(rows.map((r) => r.name)).toEqual(['Zed', 'Amit']); // coded first, uncoded last
-    expect(rows[0]).toMatchObject({ employeeCode: 'VK002', reportingManager: 'Amit', joiningDate: '2025-01-01' });
+    expect(rows[0]).toMatchObject({ employeeCode: 'VK002', joiningDate: '2025-01-01' });
     expect(rows[1]).toMatchObject({ employeeCode: null, status: 'ACTIVE', phone: null });
   });
 });

@@ -78,7 +78,6 @@ export function GenerateLetter() {
       confirmation_date: d(person?.confirmedOn),
       last_working_day: d(person?.lastWorkingDay),
       effective_date: d(date),
-      reporting_manager: person?.reportingManager,
       new_role: newRole,
       new_monthly_gross: gross.trim() ? `₹${gross.trim()}` : null,
     });

@@ -6,6 +6,7 @@ import type {
   AttendanceType,
   LocationDto,
   RoleName,
+  StaffRole,
   EmploymentType,
   PayBasis,
   HrPolicyType,
@@ -832,6 +833,8 @@ export interface Department {
   id: string;
   name: string;
   active: boolean;
+  /** Roles that start in this department. */
+  roles: StaffRole[];
 }
 
 export interface DepartmentRepositoryPort {

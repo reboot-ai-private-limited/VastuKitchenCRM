@@ -28,6 +28,7 @@ export class HrReportUseCases {
           employmentType: s.employmentType,
           joiningDate: p?.joiningDate ?? null,
           confirmedOn: p?.confirmedOn ?? null,
+          probationEndsOn: p?.probationEndsOn ?? null,
           workState: p?.workState ?? null,
           status: p?.status ?? ('ACTIVE' as const),
           lastWorkingDay: p?.lastWorkingDay ?? null,

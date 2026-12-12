@@ -10,22 +10,13 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { ApiError } from '@/lib/api/client';
 import { useConfirmProbation, useExtendProbation, usePersonLifecycle } from '@/lib/api/hr-lifecycle';
 import { businessDate, formatDay } from '@/lib/format';
+import { addMonths } from '@/lib/hr-probation';
 import { cn } from '@/lib/utils';
 
 const message = (e: unknown) => (e instanceof ApiError ? e.message : 'Something went wrong. Please try again.');
 
 const DAY = 86_400_000;
 const daysBetween = (from: string, to: string) => Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / DAY);
-
-/** `from` plus whole months, the day clamped to the month's length (31 Jan + 1 month = 28 Feb). */
-function addMonths(from: string, months: number): string {
-  const [y, m, d] = from.split('-').map(Number) as [number, number, number];
-  const t = y * 12 + (m - 1) + months;
-  const year = Math.floor(t / 12);
-  const month = (t % 12) + 1;
-  const last = new Date(Date.UTC(year, month, 0)).getUTCDate();
-  return `${year}-${String(month).padStart(2, '0')}-${String(Math.min(d, last)).padStart(2, '0')}`;
-}
 
 type Mode = 'confirm' | 'extend' | 'set' | null;
 

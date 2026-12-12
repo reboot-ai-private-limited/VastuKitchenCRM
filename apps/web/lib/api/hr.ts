@@ -117,8 +117,9 @@ export const useEmployees = (f: EmployeeFilters) =>
     queryFn: ({ signal }) =>
       api<PaginatedDto<UserDto>>('/identity/users', {
         query: {
-          page: f.page,
-          pageSize: EMPLOYEE_PAGE_SIZE,
+          // The probation filter is applied in the browser over everyone, so it asks for the biggest page.
+          page: f.probation === 'ALL' ? f.page : 1,
+          pageSize: f.probation === 'ALL' ? EMPLOYEE_PAGE_SIZE : 100,
           search: f.search,
           role: f.role,
           active: f.active === null ? undefined : String(f.active),

@@ -107,7 +107,7 @@ describe('employees', () => {
     expect(canManageUser('HR', 'SALES')).toBe(true);
   });
   it('round-trips filters and ignores junk', () => {
-    const f = { search: 'ravi', role: 'SALES' as const, active: false, lead: true, page: 2 };
+    const f = { search: 'ravi', role: 'SALES' as const, active: false, lead: true, probation: 'SOON' as const, page: 2 };
     expect(parseEmployeeFilters(new URLSearchParams(employeeFiltersToSearch(f).slice(1)))).toEqual(
       f,
     );

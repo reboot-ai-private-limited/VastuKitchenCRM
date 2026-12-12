@@ -1,3 +1,4 @@
+import { PROBATION_FILTERS, type ProbationFilter } from './hr-probation';
 import {
   STAFF_ROLES,
   type AttendanceDayDto,
@@ -160,6 +161,8 @@ export interface EmployeeFilters {
   active: boolean | null;
   /** Only team or department leads. */
   lead: boolean;
+  /** Probation status; needs the register, so it is worked out in the browser. */
+  probation: ProbationFilter;
   page: number;
 }
 export const DEFAULT_EMPLOYEE_FILTERS: EmployeeFilters = {
@@ -167,6 +170,7 @@ export const DEFAULT_EMPLOYEE_FILTERS: EmployeeFilters = {
   role: null,
   active: null,
   lead: false,
+  probation: 'ALL',
   page: 1,
 };
 
@@ -181,6 +185,7 @@ export function parseEmployeeFilters(params: {
     role: (STAFF_ROLES as readonly string[]).includes(role ?? '') ? (role as StaffRole) : null,
     active: active === 'true' ? true : active === 'false' ? false : null,
     lead: params.get('lead') === 'true',
+    probation: (PROBATION_FILTERS as readonly string[]).includes(params.get('probation') ?? '') ? (params.get('probation') as ProbationFilter) : 'ALL',
     page: Number.isFinite(page) && page >= 1 ? page : 1,
   };
 }
@@ -190,6 +195,7 @@ export function employeeFiltersToSearch(f: EmployeeFilters): string {
   if (f.role) p.set('role', f.role);
   if (f.active !== null) p.set('active', String(f.active));
   if (f.lead) p.set('lead', 'true');
+  if (f.probation !== 'ALL') p.set('probation', f.probation);
   if (f.page > 1) p.set('page', String(f.page));
   const s = p.toString();
   return s ? `?${s}` : '';

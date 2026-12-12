@@ -38,8 +38,10 @@ import { useAuth } from '@/lib/auth';
 import { useLoans } from '@/lib/api/hr-loans';
 import { useMyPermissions } from '@/lib/api/access';
 import { LoansSheet } from './payroll/loans';
+import { ProbationCell } from './probation-cell';
+import { matchesProbation, probationOf } from '@/lib/hr-probation';
 import { useCurrentSalaries } from '@/lib/api/hr-salary';
-import { formatINR, formatINRShort } from '@/lib/format';
+import { businessDate, formatINR, formatINRShort } from '@/lib/format';
 import {
   ATTENDANCE_LABEL,
   DEFAULT_EMPLOYEE_FILTERS,
@@ -134,7 +136,15 @@ export function EmployeesView() {
   for (const l of loans.data ?? []) owed.set(l.userId, (owed.get(l.userId) ?? 0) + l.outstanding);
   const register = useEmployeeRegister();
   const departmentOf = new Map((register.data?.rows ?? []).map((r) => [r.userId, r.department]));
-  const data = q.data;
+  const today = businessDate();
+  const probationOfUser = (id: string) => {
+    const r = register.data?.rows.find((x) => x.userId === id);
+    return { info: probationOf({ confirmedOn: r?.confirmedOn ?? null, probationEndsOn: r?.probationEndsOn ?? null }, today), endsOn: r?.probationEndsOn ?? null };
+  };
+  const canEditEmployees = me?.role === 'ADMIN' || perms.data?.employees.level === 'EDIT';
+  // The probation filter works over the whole list (the register supplies the dates), so it is applied here.
+  const shownItems = q.data && filters.probation !== 'ALL' ? q.data.items.filter((u) => matchesProbation(filters.probation, probationOfUser(u.id).info)) : null;
+  const data = q.data && shownItems ? { ...q.data, items: shownItems, total: shownItems.length, totalPages: 1, page: 1 } : q.data;
   const filtered =
     JSON.stringify({ ...filters, page: 1 }) !== JSON.stringify(DEFAULT_EMPLOYEE_FILTERS);
 
@@ -215,6 +225,17 @@ export function EmployeesView() {
             <SelectItem value="false">Deactivated</SelectItem>
           </SelectContent>
         </Select>
+        <Select value={filters.probation} onValueChange={(v) => setFilters({ probation: v as typeof filters.probation })}>
+          <SelectTrigger aria-label="Probation" className="w-44">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="ALL">Any probation</SelectItem>
+            <SelectItem value="ON">On probation</SelectItem>
+            <SelectItem value="SOON">Ending in 30 days</SelectItem>
+            <SelectItem value="OVERDUE">Overdue to confirm</SelectItem>
+          </SelectContent>
+        </Select>
         <Button
           type="button"
           variant={filters.lead ? 'default' : 'outline'}
@@ -270,6 +291,7 @@ export function EmployeesView() {
                   <TableHead>Role</TableHead>
                   <TableHead className="hidden lg:table-cell">Department</TableHead>
                   <TableHead className="hidden lg:table-cell">Attendance</TableHead>
+                  <TableHead className="hidden md:table-cell">Probation</TableHead>
                   <TableHead className="hidden sm:table-cell text-right">Salary</TableHead>
                   <TableHead className="hidden text-right sm:table-cell">Balance</TableHead>
                   <TableHead className="hidden text-right sm:table-cell">Target</TableHead>
@@ -287,6 +309,8 @@ export function EmployeesView() {
                     isMe={u.id === me?.id}
                     canManage={canManageUser(me?.role, u.role)}
                     department={departmentOf.get(u.id) ?? null}
+                    probation={probationOfUser(u.id)}
+                    canEditEmployees={canEditEmployees}
                     target={targetOf(u.id)?.amount ?? null}
                     structureGross={gross.data?.[u.id] ?? null}
                     balance={owed.get(u.id) ?? 0}
@@ -360,6 +384,8 @@ function EmployeeRow({
   isMe,
   canManage,
   department,
+  probation,
+  canEditEmployees,
   target,
   structureGross,
   balance,
@@ -382,6 +408,8 @@ function EmployeeRow({
   canEditSalary: boolean;
   onAction: (kind: 'password' | 'deactivate' | 'editAccount' | 'deleteAccount' | 'loansSheet') => void;
   department: string | null;
+  probation: { info: ReturnType<typeof probationOf>; endsOn: string | null };
+  canEditEmployees: boolean;
 }) {
   const update = useUpdateEmployee(u.id);
   // You can't switch yourself off, and HR can't touch Admin or HR accounts.
@@ -422,6 +450,9 @@ function EmployeeRow({
       <TableCell className="hidden lg:table-cell">{department ?? '—'}</TableCell>
       <TableCell className="hidden lg:table-cell">
         {u.attendanceType ? ATTENDANCE_LABEL[u.attendanceType] : '—'}
+      </TableCell>
+      <TableCell className="hidden md:table-cell">
+        <ProbationCell userId={u.id} name={u.name} info={probation.info} endsOn={probation.endsOn} canEdit={canEditEmployees} />
       </TableCell>
       <TableCell className="tabular hidden text-right sm:table-cell">
         {structureGross !== null ? (

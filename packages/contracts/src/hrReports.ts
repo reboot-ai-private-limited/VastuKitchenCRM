@@ -14,6 +14,7 @@ export const employeeRegisterSchema = z.object({
       employmentType: z.string(),
       joiningDate: z.string().nullable(),
       confirmedOn: z.string().nullable(),
+      probationEndsOn: z.string().nullable(),
       workState: z.string().nullable(),
       status: z.enum(['ACTIVE', 'NOTICE', 'EXITED']),
       lastWorkingDay: z.string().nullable(),

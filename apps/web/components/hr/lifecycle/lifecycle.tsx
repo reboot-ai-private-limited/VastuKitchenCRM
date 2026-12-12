@@ -43,12 +43,13 @@ export function LifecycleAlerts({
       </h2>
       <ul className="divide-y text-sm">
         {q.data.map((a) => (
-          <li key={`${a.userId}-${a.kind}`} className="flex items-center gap-3 px-4 py-2.5">
+          <li key={`${a.userId}-${a.kind}`} className="flex flex-wrap items-center gap-3 px-4 py-2.5">
             <span className="min-w-0 flex-1">
               <span className="font-medium">{a.name}</span> ·{' '}
               <span className={cn(a.daysLeft < 0 && 'text-danger')}>{alertText(a)}</span>
               <span className="text-muted-foreground text-xs"> ({formatDay(a.date)})</span>
             </span>
+            {a.kind === 'PROBATION_OVERDUE' && <ConfirmOnEndDate userId={a.userId} endedOn={a.date} />}
             <Button
               variant="outline"
               size="sm"
@@ -60,6 +61,26 @@ export function LifecycleAlerts({
         ))}
       </ul>
     </section>
+  );
+}
+
+/** Overdue probation: confirm as of the day it ended, in one click (extend is under Open). */
+function ConfirmOnEndDate({ userId, endedOn }: { userId: string; endedOn: string }) {
+  const confirm = useConfirmProbation(userId);
+  return (
+    <Button
+      size="sm"
+      disabled={confirm.isPending}
+      title={`Confirm from ${formatDay(endedOn)}, the day probation ended`}
+      onClick={() =>
+        confirm.mutate(
+          { date: endedOn, note: 'Confirmed from the day probation ended' },
+          { onSuccess: () => toast.success('Confirmed'), onError: (e) => toast.error(message(e)) },
+        )
+      }
+    >
+      <CheckCircle2 /> Confirm
+    </Button>
   );
 }
 

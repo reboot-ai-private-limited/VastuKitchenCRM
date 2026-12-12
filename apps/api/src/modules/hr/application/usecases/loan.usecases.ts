@@ -62,7 +62,7 @@ export class LoanUseCases {
     return this.toDtos(await this.loans.list({ userId, status: filter.status }));
   }
 
-  async create(actorId: string, body: { userId: string; kind: Loan['kind']; amount: number; issuedOn: string; monthlyRecovery: number; startMonth: string; note: string | null }): Promise<LoanDto> {
+  async create(actorId: string, body: { userId: string; kind: Loan['kind']; amount: number; issuedOn: string; monthlyRecovery: number | null; startMonth: string; note: string | null }): Promise<LoanDto> {
     if (!(await this.staff.all()).some((s) => s.id === body.userId)) throw AppError.notFound('No such staff member.');
     const at = this.clock.now();
     const loan = await this.loans.create({ ...body, skipMonths: [], status: 'ACTIVE', closedNote: null, createdById: actorId, createdAt: at });
@@ -70,11 +70,11 @@ export class LoanUseCases {
     return (await this.toDtos([loan]))[0]!;
   }
 
-  async update(actorId: string, id: string, body: { monthlyRecovery?: number | undefined; skipMonths?: string[] | undefined; close?: { note: string } | undefined }): Promise<LoanDto> {
+  async update(actorId: string, id: string, body: { monthlyRecovery?: number | null | undefined; skipMonths?: string[] | undefined; close?: { note: string } | undefined }): Promise<LoanDto> {
     const loan = await this.loans.find(id);
     if (!loan) throw AppError.notFound('No such loan.');
     if (loan.status === 'CLOSED') throw AppError.conflict('This loan is closed.');
-    if (body.monthlyRecovery !== undefined && body.monthlyRecovery > loan.amount) throw AppError.badRequest('The monthly recovery is more than the amount.');
+    if (body.monthlyRecovery != null && body.monthlyRecovery > loan.amount) throw AppError.badRequest('The monthly recovery is more than the amount.');
     const patch: Partial<Loan> = {};
     if (body.monthlyRecovery !== undefined) patch.monthlyRecovery = body.monthlyRecovery;
     if (body.skipMonths) patch.skipMonths = [...new Set(body.skipMonths)].sort();

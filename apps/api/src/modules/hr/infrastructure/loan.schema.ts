@@ -10,7 +10,7 @@ export interface LoanDoc {
   kind: (typeof LOAN_KINDS)[number];
   amount: number;
   issuedOn: string;
-  monthlyRecovery: number;
+  monthlyRecovery: number | null;
   startMonth: string;
   skipMonths: string[];
   note: string | null;
@@ -27,7 +27,7 @@ const schema = new Schema<LoanDoc>(
     kind: { type: String, enum: LOAN_KINDS, required: true },
     amount: { type: Number, required: true },
     issuedOn: { type: String, required: true },
-    monthlyRecovery: { type: Number, required: true },
+    monthlyRecovery: { type: Number, default: null },
     startMonth: { type: String, required: true },
     skipMonths: { type: [String], default: [] },
     note: { type: String, default: null },

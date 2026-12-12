@@ -504,7 +504,7 @@ export type AdjustmentSource =
   | { type: 'EXIT_ENCASH'; typeCode: string; days: number }
   | { type: 'GRATUITY' }
   | { type: 'NOTICE' }
-  | { type: 'LOAN'; loanId: string }
+  | { type: 'LOAN'; loanId: string; /** Paise still owed before this month's recovery. */ balance: number }
   | { type: 'TDS' }
   | { type: 'OVERTIME' }
   | null;
@@ -519,6 +519,8 @@ export interface PayslipAdjustment {
   auto: boolean;
   source: AdjustmentSource;
   byId: string | null;
+  /** HR set this amount by hand (kept when the run is recalculated). */
+  overridden?: boolean;
 }
 
 export interface Payslip {
@@ -695,7 +697,8 @@ export interface Loan {
   kind: 'ADVANCE' | 'LOAN';
   amount: number;
   issuedOn: string;
-  monthlyRecovery: number;
+  /** Rupees a month; null = take as much as the pay allows. */
+  monthlyRecovery: number | null;
   startMonth: string;
   skipMonths: string[];
   note: string | null;

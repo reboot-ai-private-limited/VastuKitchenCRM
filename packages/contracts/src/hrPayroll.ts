@@ -35,6 +35,8 @@ export const payslipAdjustmentSchema = z.object({
   /** Added by payroll itself (arrears, leave paid out), not by hand. */
   auto: z.boolean(),
   byName: z.string().nullable(),
+  /** A loan or advance recovery: what is owed and the most that can be taken now (paise). */
+  loan: z.object({ loanId: z.string(), balance: z.number().int(), max: z.number().int(), overridden: z.boolean() }).optional(),
 });
 export type PayslipAdjustmentDto = z.infer<typeof payslipAdjustmentSchema>;
 
@@ -241,6 +243,13 @@ export const addAdjustmentBodySchema = z.object({
   note: z.string().trim().max(200).nullable().default(null),
 });
 export type AddAdjustmentBodyDto = z.input<typeof addAdjustmentBodySchema>;
+
+export const setLoanRecoveryBodySchema = z.object({
+  /** Rupees taken this month; 0 skips it. */
+  amount: z.number().finite().min(0).max(1_00_00_000),
+  note: z.string().trim().max(200).nullable().default(null),
+});
+export type SetLoanRecoveryBodyDto = z.input<typeof setLoanRecoveryBodySchema>;
 
 /** HR's hand edit of one day of the draft month. Leave a field out to keep what the attendance records say. */
 export const dayOverrideSchema = z.object({

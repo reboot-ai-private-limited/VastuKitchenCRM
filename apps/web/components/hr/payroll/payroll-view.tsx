@@ -71,6 +71,7 @@ import {
   usePayrollRuns,
   useRecalculateRun,
   useRemoveAdjustment,
+  useSetLoanRecovery,
   useReopenPerson,
   useReopenRun,
 } from '@/lib/api/hr-payroll';
@@ -421,6 +422,7 @@ function PayslipSheet({
 }) {
   const add = useAddAdjustment(run.id, p.userId);
   const remove = useRemoveAdjustment(run.id, p.userId);
+  const setLoan = useSetLoanRecovery(run.id, p.userId);
   const [label, setLabel] = useState('');
   const [kind, setKind] = useState<'EARNING' | 'DEDUCTION'>('EARNING');
   const [amount, setAmount] = useState('');
@@ -555,7 +557,7 @@ function PayslipSheet({
                   <span className="min-w-0 flex-1">
                     {a.label}{' '}
                     <span className="text-muted-foreground text-xs">
-                      {a.auto ? '· from the records' : a.byName ? `· by ${a.byName}` : ''}
+                      {a.loan ? `· balance ${rupeesOf(a.loan.balance)}${a.loan.overridden ? ' · set by HR' : ''}` : a.auto ? '· from the records' : a.byName ? `· by ${a.byName}` : ''}
                       {a.note ? ` · ${a.note}` : ''}
                     </span>
                   </span>
@@ -563,6 +565,19 @@ function PayslipSheet({
                     {a.kind === 'DEDUCTION' ? '− ' : '+ '}
                     {rupeesOf(a.amount)}
                   </span>
+                  {canEdit && a.loan && (
+                    <LoanAmount
+                      key={`${a.id}-${a.amount}`}
+                      a={a}
+                      pending={setLoan.isPending}
+                      onSave={(rupees) =>
+                        setLoan.mutate(
+                          { adjustmentId: a.id, body: { amount: rupees, note: null } },
+                          { onError: (e) => toast.error(message(e)) },
+                        )
+                      }
+                    />
+                  )}
                   {canEdit && !a.auto && (
                     <Button
                       variant="ghost"
@@ -722,5 +737,34 @@ function PaidDialog({ id, userIds, onClose }: { id: string; userIds: string[] | 
         </DialogFooter>
       </DialogContent>
     </Dialog>
+  );
+}
+
+/** HR edits how much of a loan or advance is taken this month (never above the balance or what the pay can carry). */
+function LoanAmount({ a, pending, onSave }: { a: PayslipDto['adjustments'][number]; pending: boolean; onSave: (rupees: number) => void }) {
+  const [v, setV] = useState(String(a.amount / 100));
+  const max = (a.loan?.max ?? 0) / 100;
+  const n = Number(v.replace(/,/g, ''));
+  const dirty = Number.isFinite(n) && Math.round(n * 100) !== a.amount;
+  return (
+    <span className="flex items-center gap-1">
+      <Input
+        aria-label={`${a.label} this month`}
+        inputMode="decimal"
+        className="tabular h-8 w-24 text-right"
+        value={v}
+        onChange={(e) => setV(e.target.value)}
+      />
+      {dirty && (
+        <Button
+          size="sm"
+          disabled={pending || !(n >= 0) || n > max}
+          title={n > max ? `At most ₹${max.toLocaleString('en-IN')} this month` : undefined}
+          onClick={() => onSave(n)}
+        >
+          Set
+        </Button>
+      )}
+    </span>
   );
 }

@@ -3,6 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type {
   AddAdjustmentBodyDto,
+  SetLoanRecoveryBodyDto,
   MarkPaidBodyDto,
   MyPayslipsDto,
   OvertimeDecisionBodyDto,
@@ -95,6 +96,13 @@ export const useAddAdjustment = (id: string, userId: string) =>
     api<PayrollRunDetailDto>(`/hr/payroll/runs/${id}/payslips/${userId}/adjustments`, {
       method: 'POST',
       body,
+    }),
+  );
+export const useSetLoanRecovery = (id: string, userId: string) =>
+  useRunAction((v: { adjustmentId: string; body: SetLoanRecoveryBodyDto }) =>
+    api<PayrollRunDetailDto>(`/hr/payroll/runs/${id}/payslips/${userId}/loans/${v.adjustmentId}`, {
+      method: 'PUT',
+      body: v.body,
     }),
   );
 export const useRemoveAdjustment = (id: string, userId: string) =>

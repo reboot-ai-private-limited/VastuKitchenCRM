@@ -71,7 +71,7 @@ export function LoansOverview({
               <TableCell className="font-medium">{l.userName}</TableCell>
               <TableCell>{KIND[l.kind]}</TableCell>
               <TableCell className="tabular text-right">{formatINR(l.amount)}</TableCell>
-              <TableCell className="tabular text-right">{formatINR(l.monthlyRecovery)}</TableCell>
+              <TableCell className="tabular text-right">{l.monthlyRecovery === null ? 'As pay allows' : formatINR(l.monthlyRecovery)}</TableCell>
               <TableCell className="tabular text-right font-semibold">
                 {formatINR(l.outstanding)}
               </TableCell>
@@ -140,14 +140,13 @@ function NewLoan({ userId, onDone }: { userId: string; onDone: () => void }) {
       className="space-y-3 rounded-lg border p-3"
       onSubmit={(e) => {
         e.preventDefault();
-        if (!(n(amount) > 0) || !(n(monthly) > 0))
-          return toast.error('Enter the amount and the monthly recovery.');
+        if (!(n(amount) > 0)) return toast.error('Enter the amount.');
         create.mutate(
           {
             userId,
             kind,
             amount: n(amount),
-            monthlyRecovery: n(monthly),
+            monthlyRecovery: n(monthly) > 0 ? n(monthly) : null,
             issuedOn,
             startMonth,
             note: note.trim() || null,
@@ -202,13 +201,14 @@ function NewLoan({ userId, onDone }: { userId: string; onDone: () => void }) {
         </div>
         <div className="space-y-1">
           <Label htmlFor="ln-mon" className="text-xs">
-            Recover each month (₹)
+            Recover each month (₹, optional)
           </Label>
           <Input
             id="ln-mon"
             inputMode="decimal"
             className="tabular"
             value={monthly}
+            placeholder="Blank: as much as the pay allows"
             onChange={(e) => setMonthly(e.target.value)}
           />
         </div>
@@ -287,7 +287,7 @@ function LoanCard({ loan: l, canEdit }: { loan: LoanDto; canEdit: boolean }) {
         )}
       </div>
       <p className="text-muted-foreground text-xs">
-        Given {formatDay(l.issuedOn)} · {formatINR(l.monthlyRecovery)} a month from{' '}
+        Given {formatDay(l.issuedOn)} · {l.monthlyRecovery === null ? 'as much as the pay allows each month' : `${formatINR(l.monthlyRecovery)} a month`} from{' '}
         {monthLabel(l.startMonth)}
         {l.note && ` · ${l.note}`}
         {l.closedNote && ` · closed: ${l.closedNote}`}

@@ -4,6 +4,7 @@ import { z as zod } from 'zod';
 import {
   addAdjustmentBodySchema,
   adjustmentParamsSchema,
+  setLoanRecoveryBodySchema,
   createPayrollRunBodySchema,
   markPaidBodySchema,
   myPayslipParamsSchema,
@@ -45,6 +46,7 @@ doc('post', '/api/hr/payroll/runs', 'Start the payroll for a month (Salary: edit
 doc('get', '/api/hr/payroll/runs/{id}', 'A run with every payslip (Salary: view)', { params: payrollRunParamsSchema }, { 200: run });
 doc('post', '/api/hr/payroll/runs/{id}/recalculate', 'Work the draft out again from the latest records; adjustments made by hand are kept', { params: payrollRunParamsSchema }, { 200: run, 409: locked });
 doc('post', '/api/hr/payroll/runs/{id}/payslips/{userId}/adjustments', 'Add a one-time earning or deduction to a payslip (bonus, advance recovery…)', { params: payslipParamsSchema, body: json(addAdjustmentBodySchema) }, { 200: run, 409: locked });
+doc('put', '/api/hr/payroll/runs/{id}/payslips/{userId}/loans/{adjustmentId}', 'Set how much of a loan or advance is taken this month (0 up to what is owed and what the pay can carry)', { params: adjustmentParamsSchema, body: json(setLoanRecoveryBodySchema) }, { 200: run, 409: locked });
 doc('delete', '/api/hr/payroll/runs/{id}/payslips/{userId}/adjustments/{adjustmentId}', 'Remove an adjustment made by hand', { params: adjustmentParamsSchema }, { 200: run, 409: locked });
 doc('put', '/api/hr/payroll/runs/{id}/payslips/{userId}/days', 'Edit a person’s days of the draft month by hand (Salary: edit)', { params: payslipParamsSchema, body: json(setPayslipDaysBodySchema) }, { 200: run, 400: errorResponse('A date outside the month, a date twice, or attendance not tracked'), 409: locked },
   'Replaces the person’s earlier edits. Each edit can change the status, the in and out times and the overtime of one date; what is left out keeps what the attendance records say. Loss of pay and overtime are worked out again from the result, the edits survive “recalculate”, and each save is recorded in the HR history.');
@@ -90,6 +92,12 @@ export function addHrPayrollRoutes(router: Router, uc: PayrollUseCases): void {
     edit,
     validate({ params: adjustmentParamsSchema }),
     h((req) => uc.removeAdjustment(actor(req).sub, id(req), String(req.params['userId']), String(req.params['adjustmentId'])), 'Removed.'),
+  );
+  router.put(
+    '/payroll/runs/:id/payslips/:userId/loans/:adjustmentId',
+    edit,
+    validate({ params: adjustmentParamsSchema, body: setLoanRecoveryBodySchema }),
+    h((req) => uc.setLoanRecovery(actor(req).sub, id(req), String(req.params['userId']), String(req.params['adjustmentId']), req.body), 'Saved.'),
   );
   router.put(
     '/payroll/runs/:id/payslips/:userId/days',

@@ -321,7 +321,8 @@ export class PayrollUseCases implements PayrollLockPort {
       const recovered = earlier.flatMap((p) => p.adjustments).filter((a) => a.source?.type === 'LOAN' && a.source.loanId === loan.id).reduce((s, a) => s + a.amount, 0);
       const outstanding = Math.round(loan.amount * 100) - recovered;
       if (outstanding <= 0) continue;
-      const take = cutoff ? outstanding : Math.min(Math.round(loan.monthlyRecovery * 100), outstanding);
+      // No monthly amount: everything owed, cut below to what the pay allows.
+      const take = cutoff || loan.monthlyRecovery === null ? outstanding : Math.min(Math.round(loan.monthlyRecovery * 100), outstanding);
       adjustments.push({
         id: randomUUID(),
         label: loan.kind === 'ADVANCE' ? 'Advance recovery' : 'Loan recovery',
@@ -329,7 +330,7 @@ export class PayrollUseCases implements PayrollLockPort {
         amount: take,
         note: `${rupees(take)} of ${rupees(loan.amount * 100)}; ${rupees(outstanding - take)} left after this`,
         auto: true,
-        source: { type: 'LOAN', loanId: loan.id },
+        source: { type: 'LOAN', loanId: loan.id, balance: outstanding },
         byId: null,
       });
     }
@@ -446,7 +447,15 @@ export class PayrollUseCases implements PayrollLockPort {
     const out = await this.computeOne(p, month, ctx.summary, profile, ctx.revs, finalizedEarlier, undefined, { days: ctx.days, overrides: kept?.dayOverrides ?? [], plan: await this.planOf(p.id, month, kept) });
     if ('skip' in out) return { skip: out.skip, visible: p.role !== 'ADMIN' || p.attendanceType !== null };
     const manual = kept?.adjustments.filter((a) => !a.auto) ?? [];
-    return { payslip: applyTds({ ...out.payslip, adjustments: [...out.payslip.adjustments, ...manual] }) };
+    // HR's own loan amounts for the month survive a recalculation (never above what is owed).
+    const heldLoans = new Map((kept?.adjustments ?? []).filter((a) => a.overridden && a.source?.type === 'LOAN').map((a) => [(a.source as { loanId: string }).loanId, a]));
+    const adjustments = out.payslip.adjustments.map((a) => {
+      const held = a.source?.type === 'LOAN' ? heldLoans.get(a.source.loanId) : undefined;
+      if (!held || a.source?.type !== 'LOAN') return a;
+      const amount = Math.min(held.amount, a.source.balance);
+      return { ...a, amount, overridden: true, note: `${rupees(amount)} by HR of ${rupees(a.source.balance)} owed; ${rupees(a.source.balance - amount)} left after this` };
+    });
+    return { payslip: applyTds({ ...out.payslip, adjustments: [...adjustments, ...manual] }) };
   }
 
   /** Every payslip of a month; manual adjustments and day edits of `keep` are carried over. */
@@ -517,7 +526,7 @@ export class PayrollUseCases implements PayrollLockPort {
       days: p.days,
       factorExplain: p.factorExplain,
       lines: p.lines,
-      adjustments: p.adjustments.map((a) => ({ id: a.id, label: a.label, kind: a.kind, amount: a.amount, note: a.note, auto: a.auto, byName: a.byId ? (names.get(a.byId) ?? null) : null })),
+      adjustments: p.adjustments.map((a) => ({ id: a.id, label: a.label, kind: a.kind, amount: a.amount, note: a.note, auto: a.auto, ...(a.source?.type === 'LOAN' ? { loan: { loanId: a.source.loanId, balance: a.source.balance, max: Math.max(0, Math.min(a.source.balance, p.totals.net + a.amount)), overridden: a.overridden === true } } : {}), byName: a.byId ? (names.get(a.byId) ?? null) : null })),
       totals: p.totals,
       warnings: p.warnings,
       bank: { accountName: p.bank.accountName, accountLast4: p.bank.accountNumber ? p.bank.accountNumber.slice(-4) : null, ifsc: p.bank.ifsc },
@@ -668,6 +677,24 @@ export class PayrollUseCases implements PayrollLockPort {
     await this.repo.savePayslip(applyTds(applyOvertime({ ...slip, adjustments: [...slip.adjustments, adj] })));
     await this.refreshTotals(run);
     await this.audit.record({ at: this.clock.now(), actorId, entity: 'payslip', entityId: slip.id, action: 'ADJUST', before: null, after: { label: adj.label, kind: adj.kind, amount: adj.amount }, note: body.note });
+    return this.detail(runId);
+  }
+
+  /** HR sets how much of a loan or advance is taken this month: 0 up to what is owed and what the pay can carry. */
+  async setLoanRecovery(actorId: string, runId: string, userId: string, adjustmentId: string, body: { amount: number; note: string | null }): Promise<PayrollRunDetailDto> {
+    const run = await this.draft(runId);
+    const slip = await this.slipOf(runId, userId);
+    this.open(slip, run);
+    const adj = slip.adjustments.find((a) => a.id === adjustmentId);
+    if (!adj || adj.source?.type !== 'LOAN') throw AppError.notFound('No such loan recovery on this payslip.');
+    const paise = Math.round(body.amount * 100);
+    const max = Math.min(adj.source.balance, slip.totals.net + adj.amount);
+    if (paise > adj.source.balance) throw AppError.badRequest(`Only ${rupees(adj.source.balance)} is owed.`);
+    if (paise > max) throw AppError.badRequest(`Pay can carry at most ${rupees(Math.max(0, max))} this month; the rest stays in the balance.`);
+    const edited: PayslipAdjustment = { ...adj, amount: paise, overridden: true, byId: actorId, note: `${rupees(paise)} by HR of ${rupees(adj.source.balance)} owed; ${rupees(adj.source.balance - paise)} left after this${body.note ? ` (${body.note})` : ''}` };
+    await this.repo.savePayslip(applyTds(applyOvertime({ ...slip, adjustments: slip.adjustments.map((a) => (a.id === adjustmentId ? edited : a)) })));
+    await this.refreshTotals(run);
+    await this.audit.record({ at: this.clock.now(), actorId, entity: 'payslip', entityId: slip.id, action: 'LOAN_RECOVERY', before: { amount: adj.amount }, after: { amount: paise }, note: body.note });
     return this.detail(runId);
   }
 

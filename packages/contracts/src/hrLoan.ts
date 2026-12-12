@@ -17,7 +17,8 @@ export const loanSchema = z.object({
   kind: z.enum(LOAN_KINDS),
   amount: z.number(),
   issuedOn: ymd,
-  monthlyRecovery: z.number(),
+  /** Null = take as much as the pay allows each month. */
+  monthlyRecovery: z.number().nullable(),
   /** The first payroll month it is recovered in. */
   startMonth: month,
   /** Months it is not recovered in (a pause). */
@@ -41,18 +42,19 @@ export const createLoanBodySchema = z
     kind: z.enum(LOAN_KINDS),
     amount: money,
     issuedOn: ymd,
-    monthlyRecovery: money,
+    monthlyRecovery: money.nullable().default(null),
     startMonth: month,
     note: z.string().trim().max(200).nullable().default(null),
   })
-  .refine((b) => b.monthlyRecovery <= b.amount, {
+  .refine((b) => b.monthlyRecovery === null || b.monthlyRecovery <= b.amount, {
     message: 'The monthly recovery is more than the amount',
     path: ['monthlyRecovery'],
   });
 export type CreateLoanBodyDto = z.input<typeof createLoanBodySchema>;
 
 export const updateLoanBodySchema = z.object({
-  monthlyRecovery: money.optional(),
+  /** A number, or null to go back to "as much as the pay allows". */
+  monthlyRecovery: money.nullable().optional(),
   skipMonths: z.array(month).max(24).optional(),
   /** Close it early (waived or paid back in cash), with why. */
   close: z.object({ note: z.string().trim().min(3).max(200) }).optional(),

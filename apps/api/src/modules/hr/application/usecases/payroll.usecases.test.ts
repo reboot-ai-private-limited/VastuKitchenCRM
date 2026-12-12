@@ -442,6 +442,33 @@ describe('loans and advances', () => {
     expect(next.note).toContain('left after this');
   });
 
+  it('with no monthly amount takes everything owed, or what the pay allows, and the rest stays owed', async () => {
+    const { uc } = setup('2027-01-05T06:00:00Z', { loans: [loan({ amount: 5000, monthlyRecovery: null })] });
+    const oct = await uc.create(ID.hr, '2026-10');
+    const a = slip(oct, ID.gps).adjustments.find((x) => x.label === 'Advance recovery')!;
+    expect(a.amount / 100).toBe(5000);
+    expect(a.loan?.balance).toBe(500_000);
+    const big = setup('2027-01-05T06:00:00Z', { loans: [loan({ amount: 900_000, monthlyRecovery: null })] });
+    const p = slip(await big.uc.create(ID.hr, '2026-10'), ID.gps);
+    expect(p.totals.net).toBeGreaterThanOrEqual(0);
+    expect(p.adjustments.find((x) => x.label === 'Advance recovery')!.amount).toBeLessThan(900_000 * 100);
+  });
+
+  it('HR can take less this month; it survives a recalculation and the rest is asked next month', async () => {
+    const { uc } = setup('2027-01-05T06:00:00Z', { loans: [loan({ amount: 5000, monthlyRecovery: 2000 })] });
+    const oct = await uc.create(ID.hr, '2026-10');
+    const a = slip(oct, ID.gps).adjustments.find((x) => x.label === 'Advance recovery')!;
+    const edited = await uc.setLoanRecovery(ID.hr, oct.id, ID.gps, a.id, { amount: 500, note: 'asked to wait' });
+    expect(slip(edited, ID.gps).adjustments.find((x) => x.label === 'Advance recovery')!.amount).toBe(50_000);
+    const again = await uc.recalculate(ID.hr, oct.id);
+    expect(slip(again, ID.gps).adjustments.find((x) => x.label === 'Advance recovery')!.amount).toBe(50_000);
+    const fresh = slip(again, ID.gps).adjustments.find((x) => x.label === 'Advance recovery')!;
+    await expect(uc.setLoanRecovery(ID.hr, oct.id, ID.gps, fresh.id, { amount: 6000, note: null })).rejects.toThrow('Only');
+    await uc.finalize(ID.hr, oct.id);
+    const nov = await uc.create(ID.hr, '2026-11');
+    expect(slip(nov, ID.gps).adjustments.find((x) => x.label === 'Advance recovery')!.loan?.balance).toBe(450_000);
+  });
+
   it('closed loans are not recovered', async () => {
     const { uc } = setup('2026-12-05T06:00:00Z', { loans: [loan({ status: 'CLOSED' })] });
     expect(slip(await uc.create(ID.hr, '2026-11'), ID.gps).adjustments).toEqual([]);

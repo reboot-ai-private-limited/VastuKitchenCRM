@@ -10,7 +10,7 @@ import type { SettingsPublicContract } from '@/modules/settings/settings.public.
 import type { TodosPublicContract } from '@/modules/todos/todos.public.js';
 import { createBusinessClock } from '@/shared/time/businessClock.js';
 import { GetDashboardUseCase } from './application/usecases/getDashboard.usecase.js';
-import { makeGetDashboard } from './interface/dashboard.controller.js';
+import { makeGetDashboard, makePersonTargets } from './interface/dashboard.controller.js';
 import { buildDashboardRouter } from './interface/dashboard.route.js';
 import type { DashboardPublicContract } from './dashboard.public.js';
 
@@ -62,6 +62,6 @@ export function buildDashboardContainer(deps: DashboardDeps): DashboardContainer
     contract: {
       getOverview: (actor, query) => get.execute(actor, query),
     },
-    buildRouter: () => buildDashboardRouter(makeGetDashboard(get)),
+    buildRouter: () => buildDashboardRouter(makeGetDashboard(get), makePersonTargets(get)),
   };
 }

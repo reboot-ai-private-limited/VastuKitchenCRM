@@ -1,5 +1,6 @@
 import { Router, type RequestHandler } from 'express';
-import { dashboardQuerySchema, dashboardSchema } from '@vastu/contracts';
+import { z } from 'zod';
+import { dashboardQuerySchema, dashboardSchema, personTargetsQuerySchema, personTargetsSchema } from '@vastu/contracts';
 import { authenticate } from '@/shared/http/authenticate.middleware.js';
 import { requireSection } from '@/shared/access/permissions.js';
 import { errorResponse, okResponse, openApiRegistry } from '@/shared/http/swagger.util.js';
@@ -22,9 +23,20 @@ openApiRegistry.registerPath({
   },
 });
 
-export function buildDashboardRouter(get: RequestHandler): Router {
+openApiRegistry.registerPath({
+  method: 'get',
+  path: '/api/dashboard/people/{userId}/targets',
+  tags: ['Dashboard'],
+  security: [{ bearerAuth: [] }],
+  summary: 'One person\'s sales target against the value they won, for each of the last months (newest first)',
+  request: { params: z.object({ userId: z.string().regex(/^[a-f0-9]{24}$/) }), query: personTargetsQuerySchema },
+  responses: { 200: okResponse('Target and achievement by month', personTargetsSchema), 403: errorResponse('Admin and HR only') },
+});
+
+export function buildDashboardRouter(get: RequestHandler, personTargets: RequestHandler): Router {
   const router = Router();
   router.use(authenticate, requireSection('dashboard'));
   router.get('/', validate({ query: dashboardQuerySchema }), get);
+  router.get('/people/:userId/targets', validate({ params: z.object({ userId: z.string().regex(/^[a-f0-9]{24}$/) }), query: personTargetsQuerySchema }), personTargets);
   return router;
 }

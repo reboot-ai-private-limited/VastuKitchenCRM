@@ -140,3 +140,22 @@ export const dashboardSchema = z.object({
   errors: z.array(z.enum(DASHBOARD_BLOCKS)),
 });
 export type DashboardDto = z.infer<typeof dashboardSchema>;
+
+/** One person's sales target against what they won, month by month (newest first). */
+export const personTargetsQuerySchema = z.object({
+  months: z.coerce.number().int().min(1).max(24).default(12),
+});
+export const personTargetsSchema = z.object({
+  userId: z.string(),
+  months: z.array(
+    z.object({
+      month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/),
+      /** Rupees; null when no target was set for the month. */
+      target: z.number().nullable(),
+      /** Rupees: the latest sent proposal total of each lead won that month. */
+      achieved: z.number(),
+      wonCount: z.number().int(),
+    }),
+  ),
+});
+export type PersonTargetsDto = z.infer<typeof personTargetsSchema>;

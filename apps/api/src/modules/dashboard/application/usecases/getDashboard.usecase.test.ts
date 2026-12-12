@@ -427,3 +427,23 @@ describe('monthly sales targets', () => {
     expect(d.people![0]!.target).toBeNull();
   });
 });
+
+describe('one person’s target history', () => {
+  it('gives the last months newest first, with the target and what that person won', async () => {
+    const w = world();
+    w.data.targets = [{ userId: 'u1', amount: 600_000, carriedFrom: null }];
+    w.data.wonLeads = [
+      { leadId: 'l1', assignedToId: 'u1' },
+      { leadId: 'l2', assignedToId: 'u2' },
+    ];
+    w.data.totals = [
+      { leadId: 'l1', total: 250_000 },
+      { leadId: 'l2', total: 900_000 },
+    ];
+    const r = await w.run.personTargets('u1', 3);
+    expect(r.months.map((m) => m.month)).toEqual(['2026-11', '2026-10', '2026-09']);
+    expect(r.months[0]).toEqual({ month: '2026-11', target: 600_000, achieved: 250_000, wonCount: 1 });
+    const none = await w.run.personTargets('u3', 1);
+    expect(none.months[0]).toEqual({ month: '2026-11', target: null, achieved: 0, wonCount: 0 });
+  });
+});

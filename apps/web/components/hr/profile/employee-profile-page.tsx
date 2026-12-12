@@ -8,21 +8,22 @@ import { ErrorState } from '@/components/common/error-state';
 import { PageBody, PageHeader } from '@/components/common/page-header';
 import { Button } from '@/components/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
-import { useTargets } from '@/lib/api/hr';
+import { usePersonTargets } from '@/lib/api/queries';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { formatINR } from '@/lib/format';
 import { DocumentsEditor } from '../onboarding/step-documents';
+import { HistoryTab } from './history-tab';
 import { LeaveTab } from './leave-tab';
 import { LoansTab } from './loans-tab';
 import { PayslipsTab } from './payslips-tab';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useMyPermissions } from '@/lib/api/access';
 import { useDepartments } from '@/lib/api/hr-departments';
-import { usePersonLifecycle } from '@/lib/api/hr-lifecycle';
 import { useDocuments, useDraftUser } from '@/lib/api/hr-onboarding';
 import { useEmployeeProfile } from '@/lib/api/hr-settings';
 import { useAuth } from '@/lib/auth';
-import { formatDate, formatDay } from '@/lib/format';
-import { currentMonth, ROLE_LABEL } from '@/lib/hr';
+import { formatDay } from '@/lib/format';
+import { currentMonth, monthLabel, ROLE_LABEL } from '@/lib/hr';
 import { cn } from '@/lib/utils';
 import { EmployeeHrProfileSheet } from '../employee-hr-profile-sheet';
 import { EmployeeSalarySheet } from '../salary/employee-salary-sheet';
@@ -72,7 +73,6 @@ export function EmployeeProfilePage({ userId }: { userId: string }) {
   const perms = useMyPermissions();
   const user = useDraftUser(userId);
   const profile = useEmployeeProfile(userId);
-  const life = usePersonLifecycle(userId);
   const docs = useDocuments(userId);
   const departments = useDepartments();
   const [sheet, setSheet] = useState<'basics' | 'profile' | 'salary' | 'loans' | 'rules' | 'employment' | null>(null);
@@ -244,23 +244,7 @@ export function EmployeeProfilePage({ userId }: { userId: string }) {
         {tab === 'loans' && canSalary && <LoansTab userId={userId} name={u.name} canEdit={canEditSalary} onOpen={() => setSheet('loans')} />}
         {tab === 'target' && u.attendanceType !== null && <TargetTab userId={userId} canEdit={canEdit} onSet={() => setDialog('target')} />}
         {tab === 'leave' && <LeaveTab userId={userId} />}
-        {tab === 'history' &&
-          (life.isPending ? (
-            <Skeleton className="h-24 w-full" />
-          ) : (life.data?.events ?? []).length === 0 ? (
-            <p className="text-muted-foreground text-sm">Nothing recorded yet.</p>
-          ) : (
-            <ul className="divide-y text-sm">
-              {life.data!.events.map((e, i) => (
-                <li key={i} className="flex flex-wrap items-center gap-x-3 py-2.5">
-                  <span className="tabular text-muted-foreground w-28">{formatDay(e.date)}</span>
-                  <span className="font-medium">{e.type.replaceAll('_', ' ').toLowerCase()}</span>
-                  {e.note && <span className="text-muted-foreground">{e.note}</span>}
-                  <span className="text-muted-foreground ml-auto text-xs">{e.byName ? `by ${e.byName} · ` : ''}{formatDate(e.at)}</span>
-                </li>
-              ))}
-            </ul>
-          ))}
+        {tab === 'history' && <HistoryTab userId={userId} joiningDate={p.joiningDate} canSalary={canSalary} />}
       </Panel>
 
       <InlineSurfaces>
@@ -301,23 +285,66 @@ function DocumentsList({ docs, loading }: { docs: Array<{ key: string; customNam
   );
 }
 
-/** This month's target for the person, and how to change it. The achieved amount comes from won leads (history to follow). */
+/** Target against what the person won, for the last 12 months; the current month leads. */
 function TargetTab({ userId, canEdit, onSet }: { userId: string; canEdit: boolean; onSet: () => void }) {
-  const month = currentMonth();
-  const q = useTargets(month);
-  const row = q.data?.rows.find((r) => r.userId === userId);
+  const q = usePersonTargets(userId, 12);
+  if (q.isPending) return <Skeleton className="h-40 w-full" />;
+  if (q.isError) return <ErrorState error={q.error} onRetry={() => q.refetch()} />;
+  const [now, ...before] = q.data.months;
+  const pct = (m: { target: number | null; achieved: number }) => (m.target ? Math.round((m.achieved / m.target) * 100) : null);
   return (
-    <div className="space-y-3">
-      <div className="bg-muted/40 max-w-sm rounded-lg border px-3 py-2.5">
-        <p className="text-muted-foreground text-xs">Target for {month}</p>
-        <p className="tabular text-2xl font-semibold">{row ? formatINR(row.amount) : 'Not set'}</p>
-        {row?.carriedFrom && <p className="text-muted-foreground text-xs">Carried over from {row.carriedFrom}</p>}
-      </div>
-      {canEdit && (
-        <Button variant="outline" size="sm" onClick={onSet}>
-          {row ? 'Change target' : 'Set target'}
-        </Button>
+    <div className="space-y-4">
+      {now && (
+        <div className="bg-muted/40 max-w-xl space-y-2 rounded-lg border px-4 py-3">
+          <div className="flex items-baseline justify-between gap-3">
+            <p className="text-sm font-medium">{monthLabel(now.month)}</p>
+            {canEdit && (
+              <Button variant="outline" size="sm" onClick={onSet}>
+                {now.target ? 'Change target' : 'Set target'}
+              </Button>
+            )}
+          </div>
+          <p className="tabular text-2xl font-semibold">
+            {formatINR(now.achieved)}
+            <span className="text-muted-foreground text-sm font-normal"> won of {now.target ? formatINR(now.target) : 'no target set'}</span>
+          </p>
+          {now.target ? (
+            <div className="bg-border h-2 overflow-hidden rounded-full" role="progressbar" aria-valuenow={Math.min(100, pct(now) ?? 0)} aria-valuemin={0} aria-valuemax={100}>
+              <div className="bg-primary h-full" style={{ width: `${Math.min(100, pct(now) ?? 0)}%` }} />
+            </div>
+          ) : null}
+          <p className="text-muted-foreground text-xs">
+            {pct(now) !== null ? `${pct(now)}% reached · ` : ''}
+            {now.wonCount} lead{now.wonCount === 1 ? '' : 's'} won
+          </p>
+        </div>
       )}
+      <div>
+        <h3 className="mb-2 text-sm font-semibold">Earlier months</h3>
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Month</TableHead>
+              <TableHead className="text-right">Target</TableHead>
+              <TableHead className="text-right">Won</TableHead>
+              <TableHead className="text-right">Reached</TableHead>
+              <TableHead className="text-right">Leads won</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {before.map((m) => (
+              <TableRow key={m.month}>
+                <TableCell className="font-medium">{monthLabel(m.month)}</TableCell>
+                <TableCell className="tabular text-right">{m.target ? formatINR(m.target) : <span className="text-muted-foreground">Not set</span>}</TableCell>
+                <TableCell className="tabular text-right">{formatINR(m.achieved)}</TableCell>
+                <TableCell className={`tabular text-right font-medium ${pct(m) !== null && (pct(m) as number) >= 100 ? 'text-emerald-600' : ''}`}>{pct(m) !== null ? `${pct(m)}%` : '—'}</TableCell>
+                <TableCell className="tabular text-right">{m.wonCount}</TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+        <p className="text-muted-foreground mt-2 text-xs">Won is the value of the latest proposal sent on each lead marked Won in that month.</p>
+      </div>
     </div>
   );
 }

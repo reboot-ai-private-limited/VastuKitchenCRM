@@ -5,6 +5,7 @@ import {
   type DashboardCountersDto,
   type DashboardDto,
   type DashboardQueryDto,
+  type PersonTargetsDto,
 } from '@vastu/contracts';
 import { AppError } from '@/shared/errors/AppError.js';
 import { logger } from '@/shared/logging/logger.js';
@@ -185,6 +186,28 @@ export class GetDashboardUseCase {
           (achieved.get(w.assignedToId) ?? 0) + (totals.get(w.leadId) ?? 0),
         );
     return { month, targets: rows, achieved };
+  }
+
+  /** One person's target and won value for each of the last `months` months, newest first. */
+  async personTargets(userId: string, months: number): Promise<PersonTargetsDto> {
+    const thisMonth = this.clock.dateOf(this.clock.now()).slice(0, 7);
+    const shift = (m: string, d: number) => {
+      const t = Number(m.slice(0, 4)) * 12 + (Number(m.slice(5, 7)) - 1) + d;
+      return `${Math.floor(t / 12)}-${String((t % 12) + 1).padStart(2, '0')}`;
+    };
+    const list = Array.from({ length: months }, (_, i) => shift(thisMonth, -i));
+    const out = await Promise.all(
+      list.map(async (month) => {
+        const [targets, won] = await Promise.all([
+          this.src.hr.targetsForMonth(month),
+          this.src.leads.wonLeads(this.clock.at(`${month}-01`, '00:00'), this.clock.at(`${shift(month, 1)}-01`, '00:00'), VALUE_LEAD_CAP),
+        ]);
+        const mine = won.filter((w) => w.assignedToId === userId);
+        const totals = new Map((await this.src.proposals.latestSentTotals(mine.map((w) => w.leadId))).map((t) => [t.leadId, t.total]));
+        return { month, target: targets.find((t) => t.userId === userId)?.amount ?? null, achieved: mine.reduce((s, w) => s + (totals.get(w.leadId) ?? 0), 0), wonCount: mine.length };
+      }),
+    );
+    return { userId, months: out };
   }
 
   private async attentionBlocks(now: Date) {

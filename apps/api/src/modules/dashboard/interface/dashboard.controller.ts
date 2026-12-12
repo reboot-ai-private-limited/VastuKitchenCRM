@@ -16,3 +16,11 @@ export const makeGetDashboard = (uc: GetDashboardUseCase): RequestHandler =>
       'OK',
     );
   });
+
+export const makePersonTargets = (uc: GetDashboardUseCase): RequestHandler =>
+  asyncHandler(async (req: Request, res) => {
+    if (!req.user) throw AppError.unauthenticated();
+    res.setHeader('Cache-Control', 'no-store');
+    const months = Number((req.query as { months?: string }).months ?? 12);
+    sendSuccess(req, res, await uc.personTargets(String(req.params['userId']), months), 'OK');
+  });

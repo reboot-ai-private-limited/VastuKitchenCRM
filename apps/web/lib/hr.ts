@@ -158,12 +158,15 @@ export interface EmployeeFilters {
   role: StaffRole | null;
   /** `null` = everyone, otherwise only active or only inactive. */
   active: boolean | null;
+  /** Only team or department leads. */
+  lead: boolean;
   page: number;
 }
 export const DEFAULT_EMPLOYEE_FILTERS: EmployeeFilters = {
   search: '',
   role: null,
   active: null,
+  lead: false,
   page: 1,
 };
 
@@ -177,6 +180,7 @@ export function parseEmployeeFilters(params: {
     search: (params.get('q') ?? '').trim(),
     role: (STAFF_ROLES as readonly string[]).includes(role ?? '') ? (role as StaffRole) : null,
     active: active === 'true' ? true : active === 'false' ? false : null,
+    lead: params.get('lead') === 'true',
     page: Number.isFinite(page) && page >= 1 ? page : 1,
   };
 }
@@ -185,6 +189,7 @@ export function employeeFiltersToSearch(f: EmployeeFilters): string {
   if (f.search) p.set('q', f.search);
   if (f.role) p.set('role', f.role);
   if (f.active !== null) p.set('active', String(f.active));
+  if (f.lead) p.set('lead', 'true');
   if (f.page > 1) p.set('page', String(f.page));
   const s = p.toString();
   return s ? `?${s}` : '';

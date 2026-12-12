@@ -110,7 +110,7 @@ export function EmployeeProfilePage({ userId }: { userId: string }) {
           › {u.name}
         </p>
         <PageHeader
-          title={u.name}
+          title={u.isLead ? `${u.name} · Lead` : u.name}
           description={[p.employeeCode, ROLE_LABEL[u.role], dept].filter(Boolean).join(' · ') || ROLE_LABEL[u.role]}
           actions={
             <div className="flex items-center gap-2">

@@ -215,6 +215,14 @@ export function EmployeesView() {
             <SelectItem value="false">Deactivated</SelectItem>
           </SelectContent>
         </Select>
+        <Button
+          type="button"
+          variant={filters.lead ? 'default' : 'outline'}
+          aria-pressed={filters.lead}
+          onClick={() => setFilters({ lead: !filters.lead })}
+        >
+          Leads only
+        </Button>
         {filtered && (
           <Button variant="ghost" onClick={() => router.replace('/hr/employees', { scroll: false })}>
             Clear
@@ -393,6 +401,9 @@ function EmployeeRow({
           <Link href={`/hr/employees/${u.id}`} className="font-semibold hover:underline">
             {u.name}
           </Link>
+        )}
+        {u.isLead && (
+          <span className="bg-primary/10 text-primary ml-2 rounded-full px-1.5 text-xs font-medium">Lead</span>
         )}
         {isMe && <span className="text-muted-foreground ml-1 text-xs">(you)</span>}
         {!u.canLogin && (

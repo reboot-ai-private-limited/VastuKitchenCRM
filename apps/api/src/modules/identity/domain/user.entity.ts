@@ -107,4 +107,6 @@ export interface UserListFilter {
   search?: string | undefined;
   role?: RoleName | undefined;
   active?: boolean | undefined;
+  /** Only team or department leads. */
+  lead?: boolean | undefined;
 }

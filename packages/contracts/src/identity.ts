@@ -198,6 +198,11 @@ export const listUsersQuerySchema = z.object({
     .enum(['true', 'false'])
     .transform((v) => v === 'true')
     .optional(),
+  /** `true`: only team or department leads. */
+  lead: z
+    .enum(['true'])
+    .transform(() => true)
+    .optional(),
 });
 export type ListUsersQueryDto = z.infer<typeof listUsersQuerySchema>;
 

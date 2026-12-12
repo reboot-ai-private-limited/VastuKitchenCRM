@@ -69,6 +69,7 @@ export class MongoUserRepository implements UserRepositoryPort {
     query['role'] = filter.role ?? { $ne: 'CUSTOMER' };
     query['onboarding'] = filter.drafts ? 'DRAFT' : { $ne: 'DRAFT' };
     if (filter.active !== undefined) query['active'] = filter.active;
+    if (filter.lead) query['isLead'] = true;
     if (filter.search) {
       const rx = new RegExp(escapeRegex(filter.search), 'i');
       query['$or'] = [{ name: rx }, { phone: rx }];

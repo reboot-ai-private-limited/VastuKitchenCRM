@@ -122,6 +122,7 @@ export const useEmployees = (f: EmployeeFilters) =>
           search: f.search,
           role: f.role,
           active: f.active === null ? undefined : String(f.active),
+          lead: f.lead ? 'true' : undefined,
         },
         signal,
       }),

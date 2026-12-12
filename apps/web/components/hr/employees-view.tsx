@@ -292,10 +292,10 @@ export function EmployeesView() {
                   <TableHead>Role</TableHead>
                   <TableHead className="hidden lg:table-cell">Department</TableHead>
                   <TableHead className="hidden lg:table-cell">Attendance</TableHead>
-                  <TableHead className="hidden text-right md:table-cell" title="Days left in probation; negative means overdue to confirm"><span title="Days left in probation; negative means overdue to confirm">Probation (days)</span></TableHead>
-                  <TableHead className="hidden sm:table-cell text-right">Salary</TableHead>
-                  <TableHead className="hidden text-right sm:table-cell">Balance</TableHead>
-                  <TableHead className="hidden text-right sm:table-cell">Target</TableHead>
+                  <TableHead className="hidden text-center md:table-cell" title="Days left in probation; negative means overdue to confirm"><span title="Days left in probation; negative means overdue to confirm">Probation (days)</span></TableHead>
+                  <TableHead className="hidden sm:table-cell text-center">Salary</TableHead>
+                  <TableHead className="hidden text-center sm:table-cell">Balance</TableHead>
+                  <TableHead className="hidden text-center sm:table-cell">Target</TableHead>
                   <TableHead>Active</TableHead>
                   <TableHead className="w-px whitespace-nowrap">
                     <span className="sr-only">Actions</span>
@@ -455,10 +455,10 @@ function EmployeeRow({
       <TableCell className="hidden lg:table-cell">
         {u.attendanceType ? ATTENDANCE_LABEL[u.attendanceType] : '—'}
       </TableCell>
-      <TableCell className="hidden md:table-cell">
+      <TableCell className="hidden text-center md:table-cell">
         <ProbationCell info={probation.info} endsOn={probation.endsOn} />
       </TableCell>
-      <TableCell className="tabular hidden text-right sm:table-cell">
+      <TableCell className="tabular hidden text-center sm:table-cell">
         {structureGross !== null ? (
           formatINR(structureGross)
         ) : u.fixedSalary ? (
@@ -469,10 +469,10 @@ function EmployeeRow({
           <span className="text-muted-foreground">Not set</span>
         )}
       </TableCell>
-      <TableCell className="tabular hidden text-right sm:table-cell">
+      <TableCell className="tabular hidden text-center sm:table-cell">
         {balance > 0 ? formatINR(balance) : <span className="text-muted-foreground">—</span>}
       </TableCell>
-      <TableCell className="tabular hidden text-right sm:table-cell">
+      <TableCell className="tabular hidden text-center sm:table-cell">
         {u.attendanceType === null ? (
           '—'
         ) : (

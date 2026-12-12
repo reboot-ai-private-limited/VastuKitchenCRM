@@ -23,7 +23,7 @@ export function ProbationCell({ info, endsOn }: { info: ProbationInfo; endsOn: s
   const words = info.state === 'OVERDUE' ? `${-days} day${-days === 1 ? '' : 's'} overdue` : days === 0 ? 'Ends today' : `${days} day${days === 1 ? '' : 's'} left`;
   const tip = `${words}${endsOn ? ` · ${info.state === 'OVERDUE' ? 'ended' : 'ends'} ${formatDay(endsOn)}` : ''}`;
   return (
-    <span className={cn('tabular block cursor-help text-right text-sm', TONE[info.state])} title={tip} aria-label={tip}>
+    <span className={cn('tabular block cursor-help text-center text-sm', TONE[info.state])} title={tip} aria-label={tip}>
       {days}
     </span>
   );

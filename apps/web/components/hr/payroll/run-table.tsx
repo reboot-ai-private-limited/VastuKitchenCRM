@@ -140,7 +140,14 @@ export function RunTable({
                   {r.overtimeDue > 0 ? rupeesOf(r.overtimeDue) : '—'}
                   <span className="text-muted-foreground block text-xs">{hours(r.overtimeDueMinutes)}</span>
                 </TableCell>
-                <TableCell className="tabular text-right">{r.loan > 0 ? rupeesOf(r.loan) : '—'}</TableCell>
+                <TableCell className="tabular text-right">
+                  {r.loan > 0 ? rupeesOf(r.loan) : r.loanBalance > 0 ? '₹0' : '—'}
+                  {r.loanBalance > 0 && (
+                    <span className="text-muted-foreground block text-xs">
+                      Owes {rupeesOf(r.loanBalance)} · left {rupeesOf(r.loanBalance - r.loan)}
+                    </span>
+                  )}
+                </TableCell>
                 <TableCell className={`tabular text-right font-semibold ${r.blocked ? 'text-destructive' : ''}`}>
                   {rupeesOf(r.net)}
                 </TableCell>

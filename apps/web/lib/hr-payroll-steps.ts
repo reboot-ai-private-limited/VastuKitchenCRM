@@ -50,6 +50,8 @@ export interface PayrollRow {
   overtimeDueMinutes: number;
   overtimeMinutes: number;
   loan: number;
+  /** Owed on loans and advances before this month's recovery (paise). */
+  loanBalance: number;
   /** Everything taken off, the loan included. */
   deductions: number;
   net: number;
@@ -87,6 +89,7 @@ export function rowOf(p: PayslipDto): PayrollRow {
     overtimeDueMinutes: ot?.dueAfter?.minutes ?? 0,
     overtimeMinutes: ot ? sumMin(ot.system) : 0,
     loan: p.adjustments.filter((a) => a.kind === 'DEDUCTION' && isLoan(a)).reduce((s, a) => s + a.amount, 0),
+    loanBalance: p.adjustments.filter((a) => a.kind === 'DEDUCTION' && isLoan(a)).reduce((s, a) => s + (a.loan?.balance ?? 0), 0),
     deductions: p.totals.deductions,
     net: p.totals.net,
     changed: p.dayRows.some((d) => d.edited) || p.adjustments.some((a) => !a.auto),

@@ -43,6 +43,8 @@ export function LoansOverview({
   const q = useLoans({ status: 'ACTIVE' });
   if (q.isPending) return <Skeleton className="h-24 w-full rounded-xl" />;
   const rows = (q.data ?? []).filter((l) => l.outstanding > 0);
+  const owed = new Map<string, number>();
+  for (const l of rows) owed.set(l.userId, (owed.get(l.userId) ?? 0) + l.outstanding);
   if (rows.length === 0)
     return (
       <p className="text-muted-foreground text-sm">
@@ -59,6 +61,7 @@ export function LoansOverview({
             <TableHead className="text-right">Amount</TableHead>
             <TableHead className="text-right">A month</TableHead>
             <TableHead className="text-right">Left</TableHead>
+            <TableHead className="text-right">Person owes</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -74,6 +77,9 @@ export function LoansOverview({
               <TableCell className="tabular text-right">{l.monthlyRecovery === null ? 'As pay allows' : formatINR(l.monthlyRecovery)}</TableCell>
               <TableCell className="tabular text-right font-semibold">
                 {formatINR(l.outstanding)}
+              </TableCell>
+              <TableCell className="tabular text-muted-foreground text-right">
+                {formatINR(owed.get(l.userId) ?? 0)}
               </TableCell>
             </TableRow>
           ))}

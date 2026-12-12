@@ -73,8 +73,8 @@ export function DayTableSection({ run, p, canEdit }: { run: PayrollRunDetailDto;
         {o && <Badge variant={o.allowed ? 'default' : 'outline'}>{o.allowed ? 'Overtime paid' : 'Overtime off'}</Badge>}
       </div>
       {o && <p className="text-muted-foreground text-xs">{o.ruleSummary}</p>}
-      <div className="max-h-[22rem] overflow-auto rounded-md border">
-        <table className="w-full min-w-[40rem] text-xs">
+      <div className="max-h-[26rem] overflow-auto rounded-md border">
+        <table className="w-full min-w-[48rem] text-xs">
           <thead className="bg-muted text-muted-foreground sticky top-0 text-left">
             <tr>
               <th className="px-2 py-1.5 font-medium">Date</th>
@@ -84,6 +84,7 @@ export function DayTableSection({ run, p, canEdit }: { run: PayrollRunDetailDto;
               <th className="px-2 py-1.5 font-medium">Worked</th>
               <th className="px-2 py-1.5 font-medium">Overtime (h)</th>
               <th className="px-2 py-1.5 font-medium">Pay</th>
+              <th className="px-2 py-1.5 font-medium">Note</th>
               <th className="px-2 py-1.5" />
             </tr>
           </thead>
@@ -145,6 +146,9 @@ export function DayTableSection({ run, p, canEdit }: { run: PayrollRunDetailDto;
                   )}
                 </td>
                 <td className="px-2 py-1 whitespace-nowrap">{paidText(r)}</td>
+                <td className="text-muted-foreground px-2 py-1">
+                  {r.edited && r.original ? `was ${STATUS_LABEL[r.original.status]}${r.original.inTime ? ` ${r.original.inTime}–${r.original.outTime ?? '?'}` : ''}${r.original.overtimeMinutes ? `, OT ${hoursText(r.original.overtimeMinutes)}h` : ''}` : r.reason}
+                </td>
                 <td className="px-1 py-1">
                   {editable && (r.edited || edits[r.date]) && (
                     <Button type="button" variant="ghost" size="icon" className="size-6" aria-label={`Undo ${r.date}`} onClick={() => reset(p.dayRows.find((x) => x.date === r.date)!)}>

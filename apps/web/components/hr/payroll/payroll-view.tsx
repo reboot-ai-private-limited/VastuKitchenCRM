@@ -445,16 +445,24 @@ function PayslipSheet({
   return (
     <>
       <Dialog open onOpenChange={(o) => !o && onClose()}>
-        <DialogContent className="max-h-[92dvh] overflow-y-auto sm:max-w-5xl">
+        <DialogContent className="max-h-[94dvh] overflow-y-auto sm:max-w-6xl">
           <DialogHeader>
-            <DialogTitle>{p.name}</DialogTitle>
+            <DialogTitle className="flex flex-wrap items-center gap-2">
+              {p.name}
+              {p.status !== 'DRAFT' && <Badge variant="secondary">{p.status === 'PAID' ? 'Paid' : 'Finalized'}</Badge>}
+            </DialogTitle>
             <DialogDescription>
               {monthLabel(p.month)} · {p.factorExplain}
               {p.ctcAnnual ? ` · CTC ₹${p.ctcAnnual.toLocaleString('en-IN')} a year` : ''}
             </DialogDescription>
           </DialogHeader>
-          <div className="grid gap-6 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
-            <div className="min-w-0 space-y-4">
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
+            <Stat label="Paid days" value={`${p.days.paidDays} of ${p.days.workingDays}`} />
+            <Stat label="Loss of pay" value={String(p.days.lopDays)} />
+            <Stat label="Gross" value={rupeesOf(p.totals.gross)} />
+            <Stat label="Deductions" value={rupeesOf(p.totals.deductions)} />
+            <Stat label="Net pay" value={rupeesOf(p.totals.net)} strong />
+          </div>
           {p.warnings.length > 0 && (
             <ul className="bg-warning-soft text-warning space-y-1 rounded-md p-3 text-xs">
               {p.warnings.map((w) => (
@@ -462,67 +470,24 @@ function PayslipSheet({
               ))}
             </ul>
           )}
-              <PayslipDocument p={p} preview className="p-4 sm:p-5" />
-            </div>
-            <div className="min-w-0 space-y-4">
+          {!canEdit && p.status !== 'DRAFT' && (
+            <p className="text-muted-foreground text-xs">This payslip is finalized, so it is read-only. An Admin can reopen it.</p>
+          )}
           <DayTableSection
             key={`${p.id}-${p.totals.net}-${p.dayRows.filter((r) => r.edited).length}`}
             run={run}
             p={p}
             canEdit={canEdit}
           />
-          <OvertimePanel
-            key={`${p.id}-${p.totals.net}-${p.overtime?.carry?.minutes ?? 0}-${p.overtime?.duePaid?.minutes ?? 0}`}
-            run={run}
-            p={p}
-            canEdit={canEdit}
-          />
-          <details className="text-xs">
-            <summary className="text-muted-foreground cursor-pointer">
-              How each line was worked out
-            </summary>
-            <ul className="mt-2 space-y-1">
-              {p.lines.map((l) => (
-                <li key={l.code}>
-                  <span className="font-medium">{l.name}</span>: {l.explain}
-                </li>
-              ))}
-            </ul>
-          </details>
-          {p.adjustments.length > 0 && (
-            <section className="space-y-1 text-sm">
-              <h3 className="font-semibold">One-time amounts</h3>
-              {p.adjustments.map((a) => (
-                <div key={a.id} className="flex items-center gap-2">
-                  <span className="min-w-0 flex-1">
-                    {a.label}{' '}
-                    <span className="text-muted-foreground text-xs">
-                      {a.auto ? '· from the records' : a.byName ? `· by ${a.byName}` : ''}
-                      {a.note ? ` · ${a.note}` : ''}
-                    </span>
-                  </span>
-                  <span className="tabular">
-                    {a.kind === 'DEDUCTION' ? '− ' : '+ '}
-                    {rupeesOf(a.amount)}
-                  </span>
-                  {canEdit && !a.auto && (
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      aria-label={`Remove ${a.label}`}
-                      disabled={remove.isPending}
-                      onClick={() =>
-                        remove.mutate(a.id, { onError: (e) => toast.error(message(e)) })
-                      }
-                    >
-                      <Trash2 />
-                    </Button>
-                  )}
-                </div>
-              ))}
-            </section>
-          )}
-          {canEdit && (
+          <div className="grid gap-4 lg:grid-cols-2">
+            <div className="min-w-0 space-y-4">
+              <OvertimePanel
+                key={`${p.id}-${p.totals.net}-${p.overtime?.carry?.minutes ?? 0}-${p.overtime?.duePaid?.minutes ?? 0}`}
+                run={run}
+                p={p}
+                canEdit={canEdit}
+              />
+              {canEdit && (
             <form onSubmit={submit} className="space-y-2 rounded-lg border p-3">
               <p className="text-sm font-semibold">Add a one-time amount</p>
               <div className="grid gap-2 sm:grid-cols-[1fr_9rem_8rem]">
@@ -566,11 +531,77 @@ function PayslipSheet({
               </Button>
             </form>
           )}
+            </div>
+            <div className="min-w-0 space-y-4">
+              <section className="space-y-1 rounded-lg border p-3 text-sm" aria-label="Earnings and deductions">
+                <h3 className="font-semibold">Earnings and deductions</h3>
+                {p.lines
+                  .filter((l) => l.kind !== 'EMPLOYER_CONTRIBUTION' && l.amount > 0)
+                  .map((l) => (
+                    <div key={l.code} className="flex justify-between gap-2">
+                      <span>{l.name}</span>
+                      <span className="tabular">
+                        {l.kind === 'DEDUCTION' ? '− ' : ''}
+                        {rupeesOf(l.amount)}
+                      </span>
+                    </div>
+                  ))}
+              </section>
+              {p.adjustments.length > 0 && (
+            <section className="space-y-1 text-sm">
+              <h3 className="font-semibold">One-time amounts</h3>
+              {p.adjustments.map((a) => (
+                <div key={a.id} className="flex items-center gap-2">
+                  <span className="min-w-0 flex-1">
+                    {a.label}{' '}
+                    <span className="text-muted-foreground text-xs">
+                      {a.auto ? '· from the records' : a.byName ? `· by ${a.byName}` : ''}
+                      {a.note ? ` · ${a.note}` : ''}
+                    </span>
+                  </span>
+                  <span className="tabular">
+                    {a.kind === 'DEDUCTION' ? '− ' : '+ '}
+                    {rupeesOf(a.amount)}
+                  </span>
+                  {canEdit && !a.auto && (
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      aria-label={`Remove ${a.label}`}
+                      disabled={remove.isPending}
+                      onClick={() =>
+                        remove.mutate(a.id, { onError: (e) => toast.error(message(e)) })
+                      }
+                    >
+                      <Trash2 />
+                    </Button>
+                  )}
+                </div>
+              ))}
+            </section>
+          )}
+              <details className="text-xs">
+            <summary className="text-muted-foreground cursor-pointer">
+              How each line was worked out
+            </summary>
+            <ul className="mt-2 space-y-1">
+              {p.lines.map((l) => (
+                <li key={l.code}>
+                  <span className="font-medium">{l.name}</span>: {l.explain}
+                </li>
+              ))}
+            </ul>
+          </details>
+              <details className="text-xs">
+                <summary className="text-muted-foreground cursor-pointer">Payslip as staff see it</summary>
+                <PayslipDocument p={p} preview className="mt-2 p-4" />
+              </details>
               <Button variant="outline" onClick={() => window.print()}>
                 <Printer /> Print payslip
               </Button>
             </div>
           </div>
+
         </DialogContent>
       </Dialog>
       {/* What the printer gets: the payslip alone, outside the dialog. */}

@@ -64,6 +64,7 @@ doc('get', '/api/hr/payroll/runs/{id}/export/{kind}', 'Download: salary register
   200: { description: 'A file', content: { 'text/csv': { schema: zod.string() }, 'text/plain': { schema: zod.string() } } },
 });
 doc('get', '/api/hr/payslips/me', 'My payslips (finalized months)', undefined, { 200: okResponse('Newest first', myPayslipsSchema) });
+doc('get', '/api/hr/payroll/people/{userId}/payslips', 'One person\'s finalized payslips, newest first (Salary: view)', undefined, { 200: okResponse('Newest first', myPayslipsSchema) });
 doc('get', '/api/hr/payslips/{id}', 'One payslip: my own once finalized, or anyone’s with Salary: view all', { params: myPayslipParamsSchema }, { 200: okResponse('The payslip', payslipSchema), 404: errorResponse('Not found') });
 
 export function addHrPayrollRoutes(router: Router, uc: PayrollUseCases): void {
@@ -138,6 +139,7 @@ export function addHrPayrollRoutes(router: Router, uc: PayrollUseCases): void {
   );
 
   router.get('/payslips/me', h((req) => uc.myPayslips(actor(req).sub)));
+  router.get('/payroll/people/:userId/payslips', view, h((req) => uc.myPayslips(String(req.params['userId']))));
   router.get(
     '/payslips/:id',
     validate({ params: myPayslipParamsSchema }),

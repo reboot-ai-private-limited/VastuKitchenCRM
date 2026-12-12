@@ -2,10 +2,18 @@
 
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
+import { MoreHorizontal, Pencil } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { ErrorState } from '@/components/common/error-state';
 import { PageBody, PageHeader } from '@/components/common/page-header';
 import { Button } from '@/components/ui/button';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import { useTargets } from '@/lib/api/hr';
+import { formatINR } from '@/lib/format';
+import { DocumentsEditor } from '../onboarding/step-documents';
+import { LeaveTab } from './leave-tab';
+import { LoansTab } from './loans-tab';
+import { PayslipsTab } from './payslips-tab';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useMyPermissions } from '@/lib/api/access';
 import { useDepartments } from '@/lib/api/hr-departments';
@@ -28,12 +36,16 @@ import { InlineSurfaces } from '../ui/surface';
 import { Panel, Pill } from '../ui/primitives';
 
 const TABS = [
-  { id: 'overview', label: 'Overview' },
-  { id: 'personal', label: 'Personal' },
-  { id: 'job', label: 'Job & policies' },
-  { id: 'salary', label: 'Salary & bank' },
-  { id: 'documents', label: 'Documents' },
-  { id: 'history', label: 'History' },
+  { id: 'overview', label: 'Overview', group: 'Profile' },
+  { id: 'personal', label: 'Personal', group: 'Profile' },
+  { id: 'job', label: 'Job & rules', group: 'Profile' },
+  { id: 'documents', label: 'Documents', group: 'Profile' },
+  { id: 'salary', label: 'Salary & bank', group: 'Pay' },
+  { id: 'payslips', label: 'Payslips', group: 'Pay' },
+  { id: 'loans', label: 'Loans & advances', group: 'Pay' },
+  { id: 'target', label: 'Target', group: 'Pay' },
+  { id: 'leave', label: 'Leave', group: 'Time' },
+  { id: 'history', label: 'History', group: 'Time' },
 ] as const;
 type TabId = (typeof TABS)[number]['id'];
 
@@ -100,24 +112,58 @@ export function EmployeeProfilePage({ userId }: { userId: string }) {
         <PageHeader
           title={u.name}
           description={[p.employeeCode, ROLE_LABEL[u.role], dept].filter(Boolean).join(' · ') || ROLE_LABEL[u.role]}
-          actions={<Pill>{p.status === 'ACTIVE' ? 'Active' : p.status === 'NOTICE' ? 'On notice' : 'Exited'}</Pill>}
+          actions={
+            <div className="flex items-center gap-2">
+              <Pill>{p.status === 'ACTIVE' ? 'Active' : p.status === 'NOTICE' ? 'On notice' : 'Exited'}</Pill>
+              {canEdit && (
+                <Button size="sm" onClick={() => setSheet('basics')}>
+                  <Pencil /> Edit
+                </Button>
+              )}
+              {(canEdit || canSalary) && (
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button variant="outline" size="icon" aria-label="More actions">
+                      <MoreHorizontal />
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end" className="w-56">
+                    {canSalary && <DropdownMenuItem onSelect={() => go('loans')}>{canEditSalary ? 'Give loan or advance' : 'Loans and advances'}</DropdownMenuItem>}
+                    {canEdit && u.attendanceType !== null && <DropdownMenuItem onSelect={() => setDialog('target')}>Set target</DropdownMenuItem>}
+                    {canEdit && <DropdownMenuItem onSelect={() => setSheet('rules')}>Attendance and pay rules</DropdownMenuItem>}
+                    {canEdit && <DropdownMenuItem onSelect={() => setSheet('employment')}>Probation and leaving</DropdownMenuItem>}
+                    {canEdit && <DropdownMenuSeparator />}
+                    {canEdit && <DropdownMenuItem onSelect={() => setDialog('password')}>{u.canLogin ? 'Reset password' : 'Create login'}</DropdownMenuItem>}
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              )}
+            </div>
+          }
         />
       </div>
-      <nav aria-label="Employee" className="flex flex-wrap gap-1.5">
-        {TABS.filter((t) => t.id !== 'salary' || canSalary).map((t) => (
-          <button
-            key={t.id}
-            type="button"
-            onClick={() => go(t.id)}
-            aria-current={t.id === tab ? 'page' : undefined}
-            className={cn(
-              'rounded-md border px-3 py-1.5 text-sm transition-colors',
-              t.id === tab ? 'border-[#c6e3d8] bg-accent text-accent-foreground font-medium' : 'text-muted-foreground hover:bg-accent/50 bg-card',
-            )}
-          >
-            {t.label}
-          </button>
-        ))}
+      <nav aria-label="Employee" className="flex flex-wrap gap-x-5 gap-y-2">
+        {(['Profile', 'Pay', 'Time'] as const).map((g) => {
+          const tabs = TABS.filter((t) => t.group === g && (g !== 'Pay' || canSalary) && (t.id !== 'target' || u.attendanceType !== null));
+          return tabs.length === 0 ? null : (
+            <div key={g} className="flex flex-wrap items-center gap-1.5">
+              <span className="text-muted-foreground mr-0.5 text-xs font-semibold uppercase tracking-wide">{g}</span>
+              {tabs.map((t) => (
+                <button
+                  key={t.id}
+                  type="button"
+                  onClick={() => go(t.id)}
+                  aria-current={t.id === tab ? 'page' : undefined}
+                  className={cn(
+                    'rounded-md border px-3 py-1.5 text-sm transition-colors',
+                    t.id === tab ? 'border-[#c6e3d8] bg-accent text-accent-foreground font-medium' : 'text-muted-foreground hover:bg-accent/50 bg-card',
+                  )}
+                >
+                  {t.label}
+                </button>
+              ))}
+            </div>
+          );
+        })}
       </nav>
 
       <Panel className="space-y-4 p-[18px]">
@@ -132,21 +178,8 @@ export function EmployeeProfilePage({ userId }: { userId: string }) {
               ['Work state', orDash(p.workState)],
               ['Mobile', orDash(u.phone)],
               ['App access', u.canLogin ? 'Has a login' : 'No login'],
-              ['This month\'s target', u.attendanceType === null ? '—' : 'Set it from the buttons below'],
             ]}
           />
-        )}
-        {tab === 'overview' && canEdit && (
-          <div className="flex flex-wrap gap-2">
-            <Button variant="outline" size="sm" onClick={() => setDialog('password')}>
-              {u.canLogin ? 'Reset password' : 'Create login'}
-            </Button>
-            {u.attendanceType !== null && (
-              <Button variant="outline" size="sm" onClick={() => setDialog('target')}>
-                Set target
-              </Button>
-            )}
-          </div>
         )}
         {tab === 'personal' && (
           <>
@@ -179,10 +212,10 @@ export function EmployeeProfilePage({ userId }: { userId: string }) {
               ]}
             />
             <div className="flex flex-wrap gap-2">
-              {edit('basics', 'Edit job basics')}
-              {edit('profile', 'Edit HR details')}
-              {edit('rules', 'Rules for them')}
-              {edit('employment', 'Probation & exit')}
+              {edit('basics', 'Edit role, department and login')}
+              {edit('profile', 'Edit HR details and attendance machine')}
+              {edit('rules', 'Attendance and pay rules')}
+              {edit('employment', 'Probation and leaving')}
             </div>
           </>
         )}
@@ -201,36 +234,16 @@ export function EmployeeProfilePage({ userId }: { userId: string }) {
             <ProfileOvertime userId={userId} overtime={p.overtime} canEdit={canEdit} />
             <div className="flex flex-wrap gap-2">
               <Button variant="outline" size="sm" onClick={() => setSheet('salary')}>
-                Salary
-              </Button>
-              <Button variant="outline" size="sm" onClick={() => setSheet('loans')}>
-                Loans and advances
+                {canEditSalary ? 'View or change salary' : 'View salary'}
               </Button>
             </div>
           </>
         )}
-        {tab === 'documents' &&
-          (docs.isPending ? (
-            <Skeleton className="h-24 w-full" />
-          ) : (docs.data ?? []).length === 0 ? (
-            <p className="text-muted-foreground text-sm">No documents uploaded yet.</p>
-          ) : (
-            <ul className="divide-y text-sm">
-              {docs.data!.map((d) => (
-                <li key={d.key} className="flex items-center gap-3 py-2.5">
-                  <span className="flex-1 font-medium">{d.customName ?? d.typeName}</span>
-                  {d.number && <span className="text-muted-foreground">{d.number}</span>}
-                  <span className="flex gap-2">
-                    {d.files.map((f) => (
-                      <a key={f.id} href={f.url} target="_blank" rel="noreferrer" className="text-primary text-xs">
-                        {f.label}
-                      </a>
-                    ))}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          ))}
+        {tab === 'documents' && (canEdit ? <DocumentsEditor userId={userId} /> : <DocumentsList docs={docs.data ?? []} loading={docs.isPending} />)}
+        {tab === 'payslips' && canSalary && <PayslipsTab userId={userId} />}
+        {tab === 'loans' && canSalary && <LoansTab userId={userId} name={u.name} canEdit={canEditSalary} onOpen={() => setSheet('loans')} />}
+        {tab === 'target' && u.attendanceType !== null && <TargetTab userId={userId} canEdit={canEdit} onSet={() => setDialog('target')} />}
+        {tab === 'leave' && <LeaveTab userId={userId} />}
         {tab === 'history' &&
           (life.isPending ? (
             <Skeleton className="h-24 w-full" />
@@ -263,5 +276,48 @@ export function EmployeeProfilePage({ userId }: { userId: string }) {
       {dialog === 'password' && <PasswordDialog user={u} onClose={() => setDialog(null)} />}
       {dialog === 'target' && <TargetDialog user={u} initialMonth={currentMonth()} onClose={() => setDialog(null)} />}
     </PageBody>
+  );
+}
+
+function DocumentsList({ docs, loading }: { docs: Array<{ key: string; customName: string | null; typeName: string; number: string | null; files: Array<{ id: string; url: string; label: string }> }>; loading: boolean }) {
+  if (loading) return <Skeleton className="h-24 w-full" />;
+  if (docs.length === 0) return <p className="text-muted-foreground text-sm">No documents uploaded yet.</p>;
+  return (
+    <ul className="divide-y text-sm">
+      {docs.map((d) => (
+        <li key={d.key} className="flex items-center gap-3 py-2.5">
+          <span className="flex-1 font-medium">{d.customName ?? d.typeName}</span>
+          {d.number && <span className="text-muted-foreground">{d.number}</span>}
+          <span className="flex gap-2">
+            {d.files.map((f) => (
+              <a key={f.id} href={f.url} target="_blank" rel="noreferrer" className="text-primary text-xs">
+                {f.label}
+              </a>
+            ))}
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** This month's target for the person, and how to change it. The achieved amount comes from won leads (history to follow). */
+function TargetTab({ userId, canEdit, onSet }: { userId: string; canEdit: boolean; onSet: () => void }) {
+  const month = currentMonth();
+  const q = useTargets(month);
+  const row = q.data?.rows.find((r) => r.userId === userId);
+  return (
+    <div className="space-y-3">
+      <div className="bg-muted/40 max-w-sm rounded-lg border px-3 py-2.5">
+        <p className="text-muted-foreground text-xs">Target for {month}</p>
+        <p className="tabular text-2xl font-semibold">{row ? formatINR(row.amount) : 'Not set'}</p>
+        {row?.carriedFrom && <p className="text-muted-foreground text-xs">Carried over from {row.carriedFrom}</p>}
+      </div>
+      {canEdit && (
+        <Button variant="outline" size="sm" onClick={onSet}>
+          {row ? 'Change target' : 'Set target'}
+        </Button>
+      )}
+    </div>
   );
 }

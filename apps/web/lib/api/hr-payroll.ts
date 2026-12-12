@@ -113,6 +113,14 @@ export const useRemoveAdjustment = (id: string, userId: string) =>
     ),
   );
 
+/** One person's finalized payslips, for the HR view of an employee. */
+export const usePersonPayslips = (userId: string, enabled = true) =>
+  useQuery({
+    queryKey: ['hr', 'payslips', 'person', userId],
+    enabled,
+    queryFn: ({ signal }) => api<MyPayslipsDto>(`/hr/payroll/people/${userId}/payslips`, { signal }),
+  });
+
 export const useMyPayslips = () =>
   useQuery({
     queryKey: ['hr', 'payslips', 'me'],

@@ -39,6 +39,24 @@ const message = (e: unknown) =>
  * "Other" is for anything else, named by hand. Skip it now and add documents later.
  */
 export function StepDocuments({ userId, next, back }: StepProps) {
+  const docs = useDocuments(userId);
+  const list = docs.data ?? [];
+  return (
+    <form
+      className="space-y-3"
+      onSubmit={(e) => {
+        e.preventDefault();
+        next();
+      }}
+    >
+      <DocumentsEditor userId={userId} />
+      <StepFooter busy={false} back={back} continueLabel={list.length ? 'Save & continue' : 'Skip for now'} />
+    </form>
+  );
+}
+
+/** Every kind of document in the master list for one person: upload, replace, remove, number. Used in onboarding and on the profile. */
+export function DocumentsEditor({ userId }: { userId: string }) {
   const types = useDocTypes();
   const docs = useDocuments(userId);
   const [others, setOthers] = useState<string[]>([]);
@@ -60,13 +78,7 @@ export function StepDocuments({ userId, next, back }: StepProps) {
   ).length;
 
   return (
-    <form
-      className="space-y-3"
-      onSubmit={(e) => {
-        e.preventDefault();
-        next();
-      }}
-    >
+    <div className="space-y-3">
       {types.isPending || docs.isPending ? (
         <div className="space-y-2" aria-hidden>
           <Skeleton className="h-16 w-full" />
@@ -98,10 +110,9 @@ export function StepDocuments({ userId, next, back }: StepProps) {
       <p className="text-muted-foreground text-xs">
         PDF or photo, up to {HR_DOCUMENT_MAX_MB} MB each.{' '}
         {lacking > 0 &&
-          `${lacking} required document${lacking === 1 ? ' is' : 's are'} still needed before they go live.`}
+          `${lacking} required document${lacking === 1 ? ' is' : 's are'} still needed.`}
       </p>
-      <StepFooter busy={false} back={back} continueLabel={list.length ? 'Save & continue' : 'Skip for now'} />
-    </form>
+    </div>
   );
 }
 

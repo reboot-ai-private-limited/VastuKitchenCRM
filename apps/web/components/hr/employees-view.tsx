@@ -2,7 +2,7 @@
 
 import { STAFF_ROLES, type StaffRole, type UserDto } from '@vastu/contracts';
 import { KeyRound, MoreHorizontal, Plus, Search, Users } from 'lucide-react';
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import Link from 'next/link';
 import { useDrafts } from '@/lib/api/hr-onboarding';
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -36,6 +36,8 @@ import { EMPLOYEE_PAGE_SIZE, useEmployees, useStaffOptions, useTargets, useUpdat
 import { StatCard } from '@/components/common/stat-card';
 import { useAuth } from '@/lib/auth';
 import { useLoans } from '@/lib/api/hr-loans';
+import { useMyPermissions } from '@/lib/api/access';
+import { LoansSheet } from './payroll/loans';
 import { useCurrentSalaries } from '@/lib/api/hr-salary';
 import { formatINR, formatINRShort } from '@/lib/format';
 import {
@@ -68,7 +70,8 @@ type Dialog =
         | 'salary'
         | 'employment'
         | 'loans'
-        | 'rules';
+        | 'rules'
+        | 'loansSheet';
       user: UserDto;
     }
   | { kind: 'add' }
@@ -97,6 +100,9 @@ export function EmployeesView() {
   const drafts = useDrafts();
   const params = useSearchParams();
   const { user: me } = useAuth();
+  const perms = useMyPermissions();
+  const canSalary = me?.role === 'ADMIN' || (perms.data?.salary.level !== undefined && perms.data.salary.level !== 'NONE' && perms.data.salary.scope === 'ALL');
+  const canEditSalary = me?.role === 'ADMIN' || perms.data?.salary.level === 'EDIT';
   const filters = useMemo(() => parseEmployeeFilters(params), [params]);
   const [dialog, setDialog] = useState<Dialog>(null);
 
@@ -277,6 +283,8 @@ export function EmployeesView() {
                     structureGross={gross.data?.[u.id] ?? null}
                     balance={owed.get(u.id) ?? 0}
                     onTarget={() => setDialog({ kind: 'target', user: u })}
+                    canSalary={canSalary}
+                    canEditSalary={canEditSalary}
                     onAction={(kind) => setDialog({ kind, user: u })}
                   />
                 ))}
@@ -326,6 +334,9 @@ export function EmployeesView() {
       {dialog?.kind === 'target' && (
         <TargetDialog user={dialog.user} initialMonth={month} onClose={() => setDialog(null)} />
       )}
+      {dialog?.kind === 'loansSheet' && (
+        <LoansSheet person={{ userId: dialog.user.id, name: dialog.user.name }} canEdit={canEditSalary} onClose={() => setDialog(null)} />
+      )}
       {dialog?.kind === 'password' && (
         <PasswordDialog user={dialog.user} onClose={() => setDialog(null)} />
       )}
@@ -345,6 +356,8 @@ function EmployeeRow({
   structureGross,
   balance,
   onTarget,
+  canSalary,
+  canEditSalary,
   onAction,
 }: {
   u: UserDto;
@@ -357,7 +370,9 @@ function EmployeeRow({
   /** This month's target in rupees; null when none has been set. */
   target: number | null;
   onTarget: () => void;
-  onAction: (kind: 'password' | 'deactivate' | 'editAccount' | 'deleteAccount') => void;
+  canSalary: boolean;
+  canEditSalary: boolean;
+  onAction: (kind: 'password' | 'deactivate' | 'editAccount' | 'deleteAccount' | 'loansSheet') => void;
   department: string | null;
 }) {
   const update = useUpdateEmployee(u.id);
@@ -448,27 +463,56 @@ function EmployeeRow({
           <Button asChild variant="outline" size="sm">
             <Link href={`/hr/employees/${u.id}`}>Open</Link>
           </Button>
-          {(canManage || u.attendanceType !== null) && (
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button variant="ghost" size="icon" aria-label={`More for ${u.name}`}>
-                  <MoreHorizontal />
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
-                {canManage && isLoginOnly(u) && (
-                  <DropdownMenuItem onSelect={() => onAction('editAccount')}>Edit admin</DropdownMenuItem>
-                )}
-                {canManage && <DropdownMenuItem onSelect={() => onAction('password')}>{u.canLogin ? 'Reset password' : 'Create login'}</DropdownMenuItem>}
-                {u.attendanceType !== null && <DropdownMenuItem onSelect={onTarget}>Set target</DropdownMenuItem>}
-                {canManage && !isMe && isLoginOnly(u) && (
-                  <DropdownMenuItem className="text-danger" onSelect={() => onAction('deleteAccount')}>
-                    Delete admin
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="ghost" size="icon" aria-label={`More for ${u.name}`}>
+                <MoreHorizontal />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-56">
+              <DropdownMenuLabel className="text-muted-foreground text-xs">Open</DropdownMenuLabel>
+              {!isLoginOnly(u) && (
+                <>
+                  <DropdownMenuItem asChild>
+                    <Link href={`/hr/employees/${u.id}?tab=documents`}>Documents</Link>
                   </DropdownMenuItem>
-                )}
-              </DropdownMenuContent>
-            </DropdownMenu>
-          )}
+                  <DropdownMenuItem asChild>
+                    <Link href={`/hr/employees/${u.id}?tab=leave`}>Leave</Link>
+                  </DropdownMenuItem>
+                  {canSalary && (
+                    <DropdownMenuItem asChild>
+                      <Link href={`/hr/employees/${u.id}?tab=payslips`}>Payslips</Link>
+                    </DropdownMenuItem>
+                  )}
+                </>
+              )}
+              {(canSalary || u.attendanceType !== null) && !isLoginOnly(u) && (
+                <>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuLabel className="text-muted-foreground text-xs">Pay</DropdownMenuLabel>
+                  {canSalary && (
+                    <DropdownMenuItem onSelect={() => onAction('loansSheet')}>
+                      {canEditSalary ? 'Give loan or advance' : 'Loans and advances'}
+                    </DropdownMenuItem>
+                  )}
+                  {u.attendanceType !== null && <DropdownMenuItem onSelect={onTarget}>Set target</DropdownMenuItem>}
+                </>
+              )}
+              {canManage && (
+                <>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuLabel className="text-muted-foreground text-xs">Account</DropdownMenuLabel>
+                  {isLoginOnly(u) && <DropdownMenuItem onSelect={() => onAction('editAccount')}>Edit admin</DropdownMenuItem>}
+                  <DropdownMenuItem onSelect={() => onAction('password')}>{u.canLogin ? 'Reset password' : 'Create login'}</DropdownMenuItem>
+                  {!isMe && isLoginOnly(u) && (
+                    <DropdownMenuItem className="text-danger" onSelect={() => onAction('deleteAccount')}>
+                      Delete admin
+                    </DropdownMenuItem>
+                  )}
+                </>
+              )}
+            </DropdownMenuContent>
+          </DropdownMenu>
         </div>
       </TableCell>
     </TableRow>

@@ -99,7 +99,6 @@ export function LeaveTypesPanel({ canEdit }: { canEdit: boolean }) {
                   {describeLeaveType(t)}
                   {!t.usableOnProbation && ' · after probation'}
                   {t.encashOnExit && ' · paid out on leaving'}
-                  {t.countOffDays && ' · counts weekly offs inside'}
                   {t.employmentTypes.length > 0 &&
                     ` · ${t.employmentTypes.map((e) => e.toLowerCase()).join(', ')} only`}
                 </TableCell>
@@ -131,14 +130,10 @@ const BLANK: LeaveTypeBodyDto = {
   paid: true,
   accrual: 'YEARLY',
   accrualDays: 12,
-  proRataOnJoin: true,
   carryForwardMax: 0,
-  encashUnused: false,
   encashOnExit: false,
   halfDayAllowed: true,
-  countOffDays: false,
   usableOnProbation: true,
-  allowNegative: false,
   employmentTypes: [],
   active: true,
 };
@@ -183,13 +178,9 @@ function LeaveTypeDialog({ type, onClose }: { type: LeaveTypeDto | null; onClose
   const sw = (
     k:
       | 'paid'
-      | 'proRataOnJoin'
-      | 'encashUnused'
       | 'encashOnExit'
       | 'halfDayAllowed'
-      | 'countOffDays'
       | 'usableOnProbation'
-      | 'allowNegative'
       | 'active',
     label: string,
   ) => (
@@ -281,15 +272,9 @@ function LeaveTypeDialog({ type, onClose }: { type: LeaveTypeDto | null; onClose
           </div>
           <div className="grid gap-2 sm:grid-cols-2">
             {sw('paid', 'Paid')}
-            {f.accrual !== 'NONE' && sw('proRataOnJoin', 'Pro-rata in the joining period')}
-            {f.accrual !== 'NONE' &&
-              carry !== '' &&
-              sw('encashUnused', 'Pay out what does not carry over')}
-            {f.accrual !== 'NONE' && sw('encashOnExit', 'Pay out what is left when someone leaves')}
             {sw('halfDayAllowed', 'Half days allowed')}
-            {sw('countOffDays', 'Weekly offs and holidays inside count')}
             {sw('usableOnProbation', 'Usable on probation')}
-            {f.accrual !== 'NONE' && sw('allowNegative', 'May go below zero')}
+            {f.accrual !== 'NONE' && sw('encashOnExit', 'Pay out what is left when someone leaves')}
             {type && sw('active', 'In use')}
           </div>
           <div className="space-y-1.5">

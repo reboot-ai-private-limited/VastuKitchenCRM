@@ -296,7 +296,7 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
     slug: 'payroll',
     label: 'Salary & payroll',
     description: 'Salary structures, components and the pay cycle.',
-    layout: 'rows',
+    layout: 'tabs',
     items: [
       { id: 'salary', label: 'Salary structure', description: 'Choose a ready-made structure and adjust components.' },
       { id: 'payCycle', label: 'Pay cycle', description: 'Payroll month, proration and payment date.', policy: 'payCycle' },
@@ -338,7 +338,7 @@ export const masterSection = (id: string | null | undefined): SettingsSectionId 
   SETTINGS_ITEMS.find((i) => i.id === id)?.id ?? null;
 
 /** Policies that are one plain company value with no start date (the rest still have dated changes). */
-export const SIMPLE_POLICY_TYPES: readonly HrPolicyType[] = ['probation', 'attendance', 'weeklyOff', 'overtime'];
+export const SIMPLE_POLICY_TYPES: readonly HrPolicyType[] = ['probation', 'attendance', 'weeklyOff', 'overtime', 'leaveYear', 'leaveEntitlement', 'payCycle'];
 
 /** The line under the page title on Shifts and Weekly days off. */
 export const MONTH_START_NOTE =

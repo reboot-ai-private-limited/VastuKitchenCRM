@@ -77,6 +77,21 @@ describe('salary structure: Basic 30% preset (the screen in the brief)', () => {
   });
 });
 
+describe('salary structure: round to a step', () => {
+  it('rounds a part to the nearest ₹5 and the balance absorbs the difference', () => {
+    const comps = preset('basic-30').map((c) => (c.code === 'HRA' ? { ...c, roundTo: 5 as const } : c));
+    const r = computeStructure({ ctcAnnual: 300000, components: comps, statutory: IN });
+    expect(line(r, 'HRA') % 5).toBe(0);
+    expect(r.monthly.ctc).toBe(2_500_000);
+  });
+  it('keeps rupee rounding when no step is set, and still reads the old rule', () => {
+    const base = computeStructure({ ctcAnnual: 300000, components: preset('basic-30'), statutory: IN });
+    expect(line(base, 'HRA')).toBe(4977);
+    const up = preset('basic-30').map((c) => (c.code === 'HRA' ? { ...c, rounding: 'UP_RUPEE' as const } : c));
+    expect(Number.isInteger(line(computeStructure({ ctcAnnual: 300000, components: up, statutory: IN }), 'HRA'))).toBe(true);
+  });
+});
+
 describe('salary structure: employer contributions inside CTC', () => {
   it('caps EPF at the wage ceiling', () => {
     const r = computeStructure({ ctcAnnual: 600000, components: preset('labour-code-50'), statutory: IN });

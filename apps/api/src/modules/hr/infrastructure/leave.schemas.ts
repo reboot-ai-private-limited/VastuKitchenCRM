@@ -11,14 +11,10 @@ export interface LeaveTypeDoc {
   paid: boolean;
   accrual: (typeof LEAVE_ACCRUALS)[number];
   accrualDays: number;
-  proRataOnJoin: boolean;
   carryForwardMax: number | null;
-  encashUnused: boolean;
   encashOnExit: boolean;
   halfDayAllowed: boolean;
-  countOffDays: boolean;
   usableOnProbation: boolean;
-  allowNegative: boolean;
   employmentTypes: string[];
   active: boolean;
 }
@@ -31,14 +27,10 @@ const leaveTypeSchema = new Schema<LeaveTypeDoc>(
     paid: { type: Boolean, required: true },
     accrual: { type: String, enum: LEAVE_ACCRUALS, required: true },
     accrualDays: { type: Number, default: 0 },
-    proRataOnJoin: { type: Boolean, default: true },
     carryForwardMax: { type: Number, default: null },
-    encashUnused: { type: Boolean, default: false },
     encashOnExit: { type: Boolean, default: false },
     halfDayAllowed: { type: Boolean, default: true },
-    countOffDays: { type: Boolean, default: false },
     usableOnProbation: { type: Boolean, default: true },
-    allowNegative: { type: Boolean, default: false },
     employmentTypes: { type: [String], default: [] },
     active: { type: Boolean, default: true },
   },

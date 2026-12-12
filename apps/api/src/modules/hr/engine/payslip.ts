@@ -86,7 +86,7 @@ export function prorateSalary(input: ProrateInput): { lines: PayslipLine[]; tota
     const fullRupees = (input.full[code] ?? 0) / 100;
     if (def.kind === 'EARNING') {
       const scaled = def.prorated !== false && input.factor < 1;
-      values[code] = scaled ? round(fullRupees * input.factor, def.rounding) : fullRupees;
+      values[code] = scaled ? round(fullRupees * input.factor, def.rounding, def.roundTo) : fullRupees;
       explain[code] = scaled ? `${inr(fullRupees * 100)} × ${input.factorExplain}` : 'Full amount';
       continue;
     }
@@ -124,7 +124,7 @@ export function prorateSalary(input: ProrateInput): { lines: PayslipLine[]; tota
         break;
       }
     }
-    values[code] = Math.max(0, round(raw, def.rounding));
+    values[code] = Math.max(0, round(raw, def.rounding, def.roundTo));
   }
 
   const toPaise = (r: number) => Math.round(r * 100);

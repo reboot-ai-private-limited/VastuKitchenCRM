@@ -46,10 +46,10 @@ export interface LeaveViewer {
 
 /** The usual Indian set, for "Add the usual leave types". */
 export const LEAVE_TYPE_PRESETS: Array<Omit<LeaveType, 'id'>> = [
-  { code: 'CL', name: 'Casual leave', paid: true, accrual: 'YEARLY', accrualDays: 12, proRataOnJoin: true, carryForwardMax: 0, encashUnused: false, encashOnExit: false, halfDayAllowed: true, countOffDays: false, usableOnProbation: true, allowNegative: false, employmentTypes: [], active: true },
-  { code: 'SL', name: 'Sick leave', paid: true, accrual: 'YEARLY', accrualDays: 6, proRataOnJoin: true, carryForwardMax: 0, encashUnused: false, encashOnExit: false, halfDayAllowed: true, countOffDays: false, usableOnProbation: true, allowNegative: false, employmentTypes: [], active: true },
-  { code: 'EL', name: 'Earned leave', paid: true, accrual: 'MONTHLY', accrualDays: 1.25, proRataOnJoin: true, carryForwardMax: 30, encashUnused: false, encashOnExit: true, halfDayAllowed: false, countOffDays: true, usableOnProbation: false, allowNegative: false, employmentTypes: ['SALARIED'], active: true },
-  { code: 'LWP', name: 'Leave without pay', paid: false, accrual: 'NONE', accrualDays: 0, proRataOnJoin: false, carryForwardMax: null, encashUnused: false, encashOnExit: false, halfDayAllowed: true, countOffDays: false, usableOnProbation: true, allowNegative: true, employmentTypes: [], active: true },
+  { code: 'CL', name: 'Casual leave', paid: true, accrual: 'YEARLY', accrualDays: 12, carryForwardMax: 0, encashOnExit: false, halfDayAllowed: true, usableOnProbation: true, employmentTypes: [], active: true },
+  { code: 'SL', name: 'Sick leave', paid: true, accrual: 'YEARLY', accrualDays: 6, carryForwardMax: 0, encashOnExit: false, halfDayAllowed: true, usableOnProbation: true, employmentTypes: [], active: true },
+  { code: 'EL', name: 'Earned leave', paid: true, accrual: 'MONTHLY', accrualDays: 1.25, carryForwardMax: 30, encashOnExit: true, halfDayAllowed: false, usableOnProbation: false, employmentTypes: ['SALARIED'], active: true },
+  { code: 'LWP', name: 'Leave without pay', paid: false, accrual: 'NONE', accrualDays: 0, carryForwardMax: null, encashOnExit: false, halfDayAllowed: true, usableOnProbation: true, employmentTypes: [], active: true },
 ];
 
 const tracked = (t: LeaveType) => t.accrual !== 'NONE';
@@ -193,7 +193,7 @@ export class LeaveUseCases implements LeaveDaysPort {
           balance: tracked(t) ? balance : 0,
           pending: asked,
           usedThisYear: used,
-          available: tracked(t) && !t.allowNegative ? balance - asked : null,
+          available: tracked(t) ? balance - asked : null,
           rule: { accrualDays: rule.accrualDays, carryForwardMax: rule.carryForwardMax, from: rule.from, fromName: rule.fromName },
         };
       });
@@ -255,7 +255,7 @@ export class LeaveUseCases implements LeaveDaysPort {
     const locked = await this.lockedMonth(body.from, body.to);
     if (locked) return fail(`The payroll for ${locked} is finalized; leave in that month cannot change.`);
     const calendar = (await loadCalendars(this.settings, this.today())).of(person);
-    const { days, dates } = leaveDays(body.from, body.to, body.halfDay, calendar.isNonWorking, type.countOffDays);
+    const { days, dates } = leaveDays(body.from, body.to, body.halfDay, calendar.isNonWorking);
     if (days === 0) return fail('Those days are all weekly offs or holidays.', 0, dates);
     if (dates.length > 62) return fail('Ask for at most two months at a time.', days, dates);
 
@@ -276,7 +276,7 @@ export class LeaveUseCases implements LeaveDaysPort {
       .reduce((s, r) => s + r.days, 0);
     const availableAfter = balance - pending - days;
     const problem =
-      availableAfter < 0 && !type.allowNegative
+      availableAfter < 0
         ? `Not enough ${type.name}: ${balance - pending} day${balance - pending === 1 ? '' : 's'} available, ${days} asked.`
         : null;
     return { days, dates, balance, availableAfter, problem, type };

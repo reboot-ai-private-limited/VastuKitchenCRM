@@ -70,7 +70,7 @@ export function describeRule(
 export function describeLeaveType(
   t: Pick<
     LeaveTypeDto,
-    'paid' | 'accrual' | 'accrualDays' | 'carryForwardMax' | 'encashUnused' | 'proRataOnJoin'
+    'paid' | 'accrual' | 'accrualDays' | 'carryForwardMax'
   >,
 ): string {
   if (t.accrual === 'NONE') return `${t.paid ? 'Paid' : 'Unpaid'}, no balance kept`;
@@ -82,9 +82,9 @@ export function describeLeaveType(
     t.carryForwardMax === null
       ? 'all carries over'
       : t.carryForwardMax === 0
-        ? `nothing carries over${t.encashUnused ? ' (paid out)' : ''}`
-        : `up to ${daysLabel(t.carryForwardMax)} carry over${t.encashUnused ? ', the rest paid out' : ''}`;
-  return [earn, t.proRataOnJoin ? 'pro-rata on joining' : null, carry, t.paid ? 'paid' : 'unpaid']
+        ? 'nothing carries over'
+        : `up to ${daysLabel(t.carryForwardMax)} carry over`;
+  return [earn, carry, t.paid ? 'paid' : 'unpaid']
     .filter(Boolean)
     .join(' · ');
 }

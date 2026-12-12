@@ -135,7 +135,8 @@ export function validateStructure(components: ComponentDef[]): void {
   prepare(components);
 }
 
-export function round(rupees: number, rule: Rounding | undefined): number {
+export function round(rupees: number, rule: Rounding | undefined, roundTo?: number | undefined): number {
+  if (roundTo !== undefined) return Math.round(Math.round(rupees / roundTo + 1e-9) * roundTo * 100) / 100;
   switch (rule ?? 'NEAREST_RUPEE') {
     case 'NEAREST_RUPEE':
       return Math.round(rupees);
@@ -228,7 +229,7 @@ export function computeStructure(input: StructureInput): StructureResult {
           break;
         }
       }
-      const v = calc.type === 'BALANCE' ? Math.round(raw * 100) / 100 : round(raw, def.rounding);
+      const v = calc.type === 'BALANCE' ? Math.round(raw * 100) / 100 : round(raw, def.rounding, def.roundTo);
       values[code] = Math.max(0, v);
       explain[code] = why;
     }

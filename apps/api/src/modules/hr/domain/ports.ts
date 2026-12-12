@@ -410,9 +410,7 @@ export interface LeaveType extends LeaveTypeRules {
   name: string;
   halfDayAllowed: boolean;
   encashOnExit: boolean;
-  countOffDays: boolean;
   usableOnProbation: boolean;
-  allowNegative: boolean;
   employmentTypes: string[];
   active: boolean;
 }

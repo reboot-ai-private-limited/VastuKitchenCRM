@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { balanceOf, dueAccruals, dueYearEnds, effectiveRules, leaveDays, leaveYearOf, type LeaveEntry, type LeaveTypeRules } from './leave.js';
 
-const EL: LeaveTypeRules = { code: 'EL', paid: true, accrual: 'MONTHLY', accrualDays: 1.25, proRataOnJoin: true, carryForwardMax: 30, encashUnused: false };
-const CL: LeaveTypeRules = { code: 'CL', paid: true, accrual: 'YEARLY', accrualDays: 12, proRataOnJoin: true, carryForwardMax: 0, encashUnused: false };
+const EL: LeaveTypeRules = { code: 'EL', paid: true, accrual: 'MONTHLY', accrualDays: 1.25, carryForwardMax: 30 };
+const CL: LeaveTypeRules = { code: 'CL', paid: true, accrual: 'YEARLY', accrualDays: 12, carryForwardMax: 0 };
 const none = new Set<string>();
 
 describe('leave years', () => {
@@ -56,9 +56,9 @@ describe('year end', () => {
     expect(balanceOf([...entries, ...ye], 'CL', '2027-01-02')).toBe(0);
   });
 
-  it('carries up to the limit, encashes the rest when set, and records a no-op year end', () => {
+  it('carries up to the limit, lapses the rest, and records a no-op year end', () => {
     const big = [credit('EL', '2026-01-01', 40, 'ACC:x')];
-    expect(dueYearEnds({ ...EL, encashUnused: true }, big, '2027-01-01', 1, none)).toMatchObject([{ kind: 'ENCASH', days: -10 }]);
+    expect(dueYearEnds(EL, big, '2027-01-01', 1, none)).toMatchObject([{ kind: 'CARRY_LAPSE', days: -10 }]);
     expect(dueYearEnds(EL, [credit('EL', '2026-01-01', 5, 'ACC:x')], '2027-01-01', 1, none)).toMatchObject([{ days: 0, key: 'YE:2026' }]);
   });
 
@@ -72,12 +72,11 @@ describe('what a request costs', () => {
   const sunday = (d: string) => new Date(`${d}T00:00:00Z`).getUTCDay() === 0;
   it('skips weekly offs and holidays unless the type counts them', () => {
     // Fri 6 Nov – Mon 9 Nov 2026: Sat, Sun, Mon → Sunday is free.
-    expect(leaveDays('2026-11-06', '2026-11-09', false, sunday, false)).toEqual({ days: 3, dates: ['2026-11-06', '2026-11-07', '2026-11-09'] });
-    expect(leaveDays('2026-11-06', '2026-11-09', false, sunday, true).days).toBe(4);
+    expect(leaveDays('2026-11-06', '2026-11-09', false, sunday)).toEqual({ days: 3, dates: ['2026-11-06', '2026-11-07', '2026-11-09'] });
   });
   it('half a day, and nothing when the only day is off', () => {
-    expect(leaveDays('2026-11-06', '2026-11-06', true, sunday, false).days).toBe(0.5);
-    expect(leaveDays('2026-11-08', '2026-11-08', false, sunday, false).days).toBe(0);
+    expect(leaveDays('2026-11-06', '2026-11-06', true, sunday).days).toBe(0.5);
+    expect(leaveDays('2026-11-08', '2026-11-08', false, sunday).days).toBe(0);
   });
 });
 

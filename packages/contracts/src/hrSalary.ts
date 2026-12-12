@@ -20,6 +20,8 @@ export const STATUTORY_HANDLERS = [
   'LWF',
   'LWF_EMPLOYER',
 ] as const;
+/** Round a part to the nearest ₹1 (default), ₹5, ₹10 or ₹100, or keep paise (0.01). */
+export const ROUND_TO = [1, 5, 10, 100, 0.01] as const;
 export const ROUNDINGS = ['NEAREST_RUPEE', 'UP_RUPEE', 'DOWN_RUPEE', 'PAISE'] as const;
 
 const code = z
@@ -60,6 +62,8 @@ export const salaryComponentSchema = z.object({
   prorated: z.boolean().optional(),
   condition: z.string().trim().max(500).optional(),
   rounding: z.enum(ROUNDINGS).optional(),
+  /** Nearest step to round to; wins over `rounding` when set. */
+  roundTo: z.union([z.literal(1), z.literal(5), z.literal(10), z.literal(100), z.literal(0.01)]).optional(),
 });
 export type SalaryComponentDto = z.infer<typeof salaryComponentSchema>;
 

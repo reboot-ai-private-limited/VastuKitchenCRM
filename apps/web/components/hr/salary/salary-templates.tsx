@@ -211,7 +211,15 @@ function ComponentList({
                 )}
               </td>
               <td className="text-muted-foreground py-1.5 pr-2 font-mono text-xs">{c.code}</td>
-              <td className="py-1.5 pr-2">{describeCalc(c.calc, components)}</td>
+              <td className="py-1.5 pr-2">
+                {describeCalc(c.calc, components)}
+                {c.roundTo && c.roundTo !== 1 && (
+                  <span className="text-muted-foreground">
+                    {' · '}
+                    {c.roundTo === 0.01 ? 'exact paise' : `nearest ₹${c.roundTo}`}
+                  </span>
+                )}
+              </td>
               <td className="py-1.5 pr-2">{KIND_LABEL[c.kind]}</td>
               {onEdit && (
                 <td className="py-1 text-right whitespace-nowrap">
@@ -258,7 +266,6 @@ function TemplateEditor({
 }) {
   const save = useSaveSalaryTemplate(template?.id ?? null);
   const [name, setName] = useState(template?.name ?? start?.name ?? '');
-  const [description, setDescription] = useState(template?.description ?? '');
   const [active, setActive] = useState(template?.active ?? true);
   const [components, setComponents] = useState<SalaryComponentDto[]>(
     template?.components ?? start?.components ?? [],
@@ -275,10 +282,9 @@ function TemplateEditor({
     () =>
       !template ||
       name !== template.name ||
-      (description || null) !== template.description ||
       active !== template.active ||
       JSON.stringify(components) !== JSON.stringify(template.components),
-    [template, name, description, active, components],
+    [template, name, active, components],
   );
 
   useEffect(() => {
@@ -300,7 +306,7 @@ function TemplateEditor({
     setError(null);
     if (!name.trim()) return setError('Give the template a name.');
     save.mutate(
-      { name: name.trim(), description: description.trim() || null, components, active },
+      { name: name.trim(), description: template?.description ?? null, components, active },
       {
         onSuccess: (t) => {
           toast.success('Template saved');
@@ -336,7 +342,7 @@ function TemplateEditor({
 
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_24rem]">
         <section className="bg-card space-y-4 rounded-xl border p-4">
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid gap-3">
             <div className="space-y-1.5">
               <Label htmlFor="tpl-name">Name</Label>
               <Input
@@ -345,15 +351,6 @@ function TemplateEditor({
                 value={name}
                 placeholder="Staff standard"
                 onChange={(e) => setName(e.target.value)}
-              />
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="tpl-desc">Description (optional)</Label>
-              <Input
-                id="tpl-desc"
-                maxLength={300}
-                value={description}
-                onChange={(e) => setDescription(e.target.value)}
               />
             </div>
           </div>

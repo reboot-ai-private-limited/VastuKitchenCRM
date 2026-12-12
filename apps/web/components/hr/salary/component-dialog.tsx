@@ -68,6 +68,7 @@ export function ComponentDialog({
   const [countsAsWages, setCountsAsWages] = useState(initial?.countsAsWages ?? false);
   const [inCtc, setInCtc] = useState(initial?.inCtc);
   const [condition, setCondition] = useState(initial?.condition ?? '');
+  const [roundTo, setRoundTo] = useState<string>(String(initial?.roundTo ?? 1));
   const [amountText, setAmountText] = useState(
     calc.type === 'FIXED'
       ? String(calc.amount)
@@ -96,7 +97,6 @@ export function ComponentDialog({
       setCalc({
         type: 'STATUTORY',
         handler: kind === 'EMPLOYER_CONTRIBUTION' ? 'EPF_EMPLOYER' : 'EPF',
-        base: [],
       });
     setAmountText(t === 'FIXED' ? '0' : t === 'PERCENT_OF' ? '10' : '');
   }
@@ -118,7 +118,7 @@ export function ComponentDialog({
       return setError('The code is capital letters, digits and _, starting with a letter.');
     if (!calcOnly && others.some((c) => c.code === effectiveCode))
       return setError(`Another component already uses ${effectiveCode}.`);
-    if (calc.type === 'STATUTORY' && calc.base?.length === 0)
+    if (calc.type === 'STATUTORY')
       final = { type: 'STATUTORY', handler: calc.handler };
     onSave({
       ...(initial ?? {}),
@@ -129,6 +129,7 @@ export function ComponentDialog({
       ...(countsAsWages ? { countsAsWages: true } : { countsAsWages: undefined }),
       ...(inCtc === undefined ? { inCtc: undefined } : { inCtc }),
       ...(condition.trim() ? { condition: condition.trim() } : { condition: undefined }),
+      roundTo: roundTo === '1' ? undefined : (Number(roundTo) as SalaryComponentDto['roundTo']),
     } as SalaryComponentDto);
   }
 
@@ -204,15 +205,17 @@ export function ComponentDialog({
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                {(Object.keys(CALC_LABEL) as CalcType[]).map((t) => (
-                  <SelectItem
-                    key={t}
-                    value={t}
-                    disabled={t === 'BALANCE' && (balanceTaken || kind !== 'EARNING')}
-                  >
-                    {CALC_LABEL[t]}
-                  </SelectItem>
-                ))}
+                {(Object.keys(CALC_LABEL) as CalcType[])
+                  .filter((t) => t !== 'FORMULA' || calc.type === 'FORMULA')
+                  .map((t) => (
+                    <SelectItem
+                      key={t}
+                      value={t}
+                      disabled={t === 'BALANCE' && (balanceTaken || kind !== 'EARNING')}
+                    >
+                      {CALC_LABEL[t]}
+                    </SelectItem>
+                  ))}
               </SelectContent>
             </Select>
           </div>
@@ -308,32 +311,31 @@ export function ComponentDialog({
                 </SelectContent>
               </Select>
               {(calc.handler === 'EPF' || calc.handler === 'EPF_EMPLOYER') && (
-                <>
-                  <p className="text-muted-foreground text-xs">
-                    On the total of (none ticked: wages, i.e. components marked as wages, topped up
-                    to the Code on Wages share):
-                  </p>
-                  <div className="grid grid-cols-2 gap-1.5">
-                    {others.map((t) => (
-                      <label key={t.code} className="flex items-center gap-2 text-sm">
-                        <Checkbox
-                          checked={!!calc.base?.includes(t.code)}
-                          onCheckedChange={(on) =>
-                            setCalc({
-                              ...calc,
-                              base: toggleOf(t.code, on === true, calc.base ?? []),
-                            })
-                          }
-                        />
-                        {t.name}
-                      </label>
-                    ))}
-                  </div>
-                </>
+                <p className="text-muted-foreground text-xs">
+                  Worked out on the parts marked &quot;Counts as wages&quot; (Basic, DA).
+                </p>
               )}
               <p className="text-muted-foreground text-xs">
                 Rates, ceilings and slabs come from HR settings → Statutory values.
               </p>
+            </div>
+          )}
+
+          {calc.type !== 'BALANCE' && calc.type !== 'STATUTORY' && (
+            <div className="space-y-1.5">
+              <Label htmlFor="comp-round">Round to</Label>
+              <Select value={roundTo} onValueChange={setRoundTo}>
+                <SelectTrigger id="comp-round" className="w-48">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="1">Nearest ₹1</SelectItem>
+                  <SelectItem value="5">Nearest ₹5</SelectItem>
+                  <SelectItem value="10">Nearest ₹10</SelectItem>
+                  <SelectItem value="100">Nearest ₹100</SelectItem>
+                  <SelectItem value="0.01">Exact paise</SelectItem>
+                </SelectContent>
+              </Select>
             </div>
           )}
 

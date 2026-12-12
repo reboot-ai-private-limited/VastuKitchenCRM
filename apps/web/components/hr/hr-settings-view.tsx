@@ -188,6 +188,20 @@ export function HrSettingsView() {
               <WeeklyOffForm key={policy.type} policy={policy} canEdit={canEdit} />
             ) : policy && item.policy === 'overtime' ? (
               <OvertimeForm key={policy.type} policy={policy} canEdit={canEdit} />
+            ) : policy && item.policy === 'payCycle' ? (
+              <PayCycleForm key={policy.type} policy={policy} canEdit={canEdit} />
+            ) : policy && item.policy === 'leaveYear' ? (
+              <LeaveYearForm key={policy.type} policy={policy} canEdit={canEdit} />
+            ) : policy && item.policy === 'leaveEntitlement' ? (
+              <section className="space-y-4">
+                <div className="space-y-1">
+                  <h2 className="text-lg font-semibold">{policy.label}</h2>
+                  <p className="text-muted-foreground max-w-prose text-sm">
+                    Days a year for each role. Click a number to change it; faint numbers follow the company.
+                  </p>
+                </div>
+                <EntitlementTable policy={policy} canEdit={canEdit} />
+              </section>
             ) : policy ? (
               <PolicyCard key={`${policy.type}:${item.id}`} policy={policy} canEdit={canEdit} only={item.only} sections={item.sections} inline={item.inline} />
             ) : null)}
@@ -997,11 +1011,12 @@ function StatutoryEditor({
         summary={Object.keys(v.lwf ?? {}).join(', ') || 'None'}
       >
         <p className="text-muted-foreground text-xs">
-          Fixed amounts by work state, taken only in the listed months. Add the LWF components to a
-          salary template to use it.
+          Fixed amounts by work state, taken each time it falls due. How often and in which months
+          differs by state: confirm with your CA. Add the LWF components to a salary template to
+          use it.
         </p>
         {Object.entries(v.lwf ?? {}).map(([state, rule]) => (
-          <div key={state} className="grid grid-cols-[4rem_1fr_1fr_1.5fr_auto] items-end gap-2">
+          <div key={state} className="grid grid-cols-[4rem_1fr_1fr_2fr_auto] items-end gap-2">
             <p className="pb-2 font-mono text-sm">{state}</p>
             <NumberField
               id={`lwf-${state}-ee`}
@@ -1017,24 +1032,11 @@ function StatutoryEditor({
               value={rule.employer}
               onChange={(x) => set((d) => void (d.lwf![state]!.employer = num(x)))}
             />
-            <div className="space-y-1.5">
-              <Label htmlFor={`lwf-${state}-m`} className="text-xs">
-                Months (1–12)
-              </Label>
-              <Input
-                id={`lwf-${state}-m`}
-                defaultValue={rule.months.join(', ')}
-                onChange={(e) =>
-                  set(
-                    (d) =>
-                      void (d.lwf![state]!.months = e.target.value
-                        .split(/[\s,]+/)
-                        .map(Number)
-                        .filter((n) => Number.isInteger(n) && n >= 1 && n <= 12)),
-                  )
-                }
-              />
-            </div>
+            <LwfMonths
+              id={`lwf-${state}-m`}
+              months={rule.months}
+              onChange={(m) => set((d) => void (d.lwf![state]!.months = m))}
+            />
             <Button
               type="button"
               variant="ghost"
@@ -1387,6 +1389,38 @@ function ProbationForm({ policy, canEdit }: { policy: HrPolicyDto; canEdit: bool
   );
 }
 
+/** Pay cycle: how a day's pay is worked out, and the payment day. */
+function PayCycleForm({ policy, canEdit }: { policy: HrPolicyDto; canEdit: boolean }) {
+  return (
+    <SimplePolicyForm<PayCyclePolicyDto>
+      policy={policy}
+      canEdit={canEdit}
+      normalize={(raw) => {
+        const r = raw as PayCyclePolicyDto;
+        return { prorationBasis: r.prorationBasis, payDay: r.payDay };
+      }}
+      problem={(v) => (whole(v.payDay, 31) && v.payDay >= 1 ? null : 'The payment day is 1 to 31.')}
+    >
+      {(v, set) => <PayCycleEditor value={v} onChange={set} />}
+    </SimplePolicyForm>
+  );
+}
+
+/** Leave year: which month it starts in. */
+function LeaveYearForm({ policy, canEdit }: { policy: HrPolicyDto; canEdit: boolean }) {
+  type Value = { startMonth: number };
+  return (
+    <SimplePolicyForm<Value>
+      policy={policy}
+      canEdit={canEdit}
+      normalize={(raw) => ({ startMonth: (raw as Value).startMonth })}
+      problem={() => null}
+    >
+      {(v, set) => <LeaveYearEditor value={v} onChange={set} />}
+    </SimplePolicyForm>
+  );
+}
+
 /** Shifts: the one company working day. */
 function ShiftsForm({ policy, canEdit }: { policy: HrPolicyDto; canEdit: boolean }) {
   return (
@@ -1686,6 +1720,106 @@ function LeaveYearEditor({
           <SelectItem value="4">April to March</SelectItem>
         </SelectContent>
       </Select>
+    </div>
+  );
+}
+
+const MONTH_NAMES = [
+  'Jan',
+  'Feb',
+  'Mar',
+  'Apr',
+  'May',
+  'Jun',
+  'Jul',
+  'Aug',
+  'Sep',
+  'Oct',
+  'Nov',
+  'Dec',
+];
+
+/** How often Labour Welfare Fund is taken: every month, twice a year or once a year. */
+function LwfMonths({
+  id,
+  months,
+  onChange,
+}: {
+  id: string;
+  months: number[];
+  onChange: (m: number[]) => void;
+}) {
+  const sorted = [...months].sort((a, b) => a - b);
+  const freq =
+    sorted.length === 12
+      ? 'MONTHLY'
+      : sorted.length === 2
+        ? 'TWICE'
+        : sorted.length === 1
+          ? 'ONCE'
+          : 'CUSTOM';
+  const pick = (value: number, slot: number) => {
+    const next = [...sorted];
+    next[slot] = value;
+    onChange([...new Set(next)].sort((a, b) => a - b));
+  };
+  const monthSelect = (slot: number, label: string) => (
+    <Select value={String(sorted[slot] ?? 1)} onValueChange={(v) => pick(Number(v), slot)}>
+      <SelectTrigger aria-label={label} className="w-24">
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent>
+        {MONTH_NAMES.map((n, i) => (
+          <SelectItem key={n} value={String(i + 1)}>
+            {n}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  );
+  return (
+    <div className="space-y-1.5">
+      <Label htmlFor={id} className="text-xs">
+        How often
+      </Label>
+      <div className="flex flex-wrap items-center gap-2">
+        <Select
+          value={freq}
+          onValueChange={(v) =>
+            onChange(
+              v === 'MONTHLY'
+                ? [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+                : v === 'TWICE'
+                  ? [6, 12]
+                  : v === 'ONCE'
+                    ? [12]
+                    : sorted,
+            )
+          }
+        >
+          <SelectTrigger id={id} className="w-36">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="MONTHLY">Every month</SelectItem>
+            <SelectItem value="TWICE">Twice a year</SelectItem>
+            <SelectItem value="ONCE">Once a year</SelectItem>
+            {freq === 'CUSTOM' && <SelectItem value="CUSTOM">Custom</SelectItem>}
+          </SelectContent>
+        </Select>
+        {freq === 'TWICE' && (
+          <>
+            {monthSelect(0, 'First month')}
+            {monthSelect(1, 'Second month')}
+          </>
+        )}
+        {freq === 'ONCE' && monthSelect(0, 'Month')}
+        {freq === 'CUSTOM' && (
+          <span className="text-muted-foreground text-xs">
+            {sorted.map((m) => MONTH_NAMES[m - 1]).join(', ') || 'No month set'}
+          </span>
+        )}
+      </div>
     </div>
   );
 }

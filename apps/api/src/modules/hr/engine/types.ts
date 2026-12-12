@@ -46,6 +46,8 @@ export interface ComponentDef {
   /** Formula; the component is 0 when it evaluates to 0/false. */
   condition?: string | undefined;
   rounding?: Rounding | undefined;
+  /** Round to the nearest ₹1, ₹5, ₹10, ₹100 (or 0.01 = paise); wins over `rounding`. */
+  roundTo?: 1 | 5 | 10 | 100 | 0.01 | undefined;
 }
 
 export interface PtSlab {

@@ -1,12 +1,10 @@
 'use client';
 
-import { Plus, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { toast } from 'sonner';
 import {
   STAFF_ROLES,
   type HrPolicyDto,
-  type HrPolicyPreviewDto,
   type HrScopeDto,
   type LeaveTypeDto,
   type StaffRole,
@@ -16,13 +14,6 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
 import {
   Table,
@@ -35,9 +26,10 @@ import {
 import { ApiError } from '@/lib/api/client';
 import { useStaffOptions } from '@/lib/api/hr';
 import { useLeaveTypes } from '@/lib/api/hr-leave';
-import { usePreviewHrPolicy, useSaveHrPolicy } from '@/lib/api/hr-settings';
-import { businessDate, formatDay } from '@/lib/format';
+import { useSaveHrPolicy } from '@/lib/api/hr-settings';
+import { businessDate } from '@/lib/format';
 import { ROLE_LABEL } from '@/lib/hr';
+import { SIMPLE_POLICY_BASE_DATE } from '@vastu/contracts';
 import { cellOf, cellText, withCell, type EntOverride } from '@/lib/hr-entitlement';
 import { cn } from '@/lib/utils';
 
@@ -59,7 +51,7 @@ export function EntitlementTable({
 }) {
   const types = (useLeaveTypes().data ?? []).filter((t) => t.active && t.accrual !== 'NONE');
   const staff = useStaffOptions();
-  const [from, setFrom] = useState(businessDate());
+  const from = SIMPLE_POLICY_BASE_DATE;
   const today = businessDate();
   const company = overridesOf(p.current);
 
@@ -80,20 +72,6 @@ export function EntitlementTable({
     );
   return (
     <div className="space-y-3">
-      {canEdit && (
-        <div className="flex flex-wrap items-center gap-2 text-sm">
-          <Label htmlFor="ent-from" className="text-muted-foreground text-xs">
-            Changes start on
-          </Label>
-          <Input
-            id="ent-from"
-            type="date"
-            className="w-40"
-            value={from}
-            onChange={(e) => setFrom(e.target.value || today)}
-          />
-        </div>
-      )}
       <div className="overflow-x-auto rounded-xl border">
         <Table>
           <TableHeader>
@@ -137,7 +115,6 @@ export function EntitlementTable({
                   {types.map((t) => (
                     <Cell
                       key={t.code}
-                      policy={p}
                       type={t}
                       role={r}
                       rule={rule}
@@ -152,11 +129,6 @@ export function EntitlementTable({
           </TableBody>
         </Table>
       </div>
-      <p className="text-muted-foreground text-xs">
-        <Dot /> has carry-over, probation or years-of-service settings. A role with its own
-        rule replaces the company&apos;s for its people from the date above; faint numbers still
-        follow the company. Click a number to change it.
-      </p>
       {rows.length === 0 && (
         <p className="text-sm">
           No role has people yet. Add people under Employees.
@@ -174,7 +146,6 @@ const Dot = () => (
 );
 
 function Cell({
-  policy,
   type,
   role,
   rule,
@@ -182,7 +153,6 @@ function Cell({
   from,
   canEdit,
 }: {
-  policy: HrPolicyDto;
   type: LeaveTypeDto;
   role: StaffRole;
   rule: EntOverride[] | null;
@@ -214,7 +184,6 @@ function Cell({
         <PopoverContent className="w-80 text-left" align="center">
           {open && (
             <CellForm
-              policy={policy}
               type={type}
               role={role}
               rule={rule}
@@ -230,7 +199,6 @@ function Cell({
 }
 
 function CellForm({
-  policy,
   type,
   role,
   rule,
@@ -238,7 +206,6 @@ function CellForm({
   from,
   onDone,
 }: {
-  policy: HrPolicyDto;
   type: LeaveTypeDto;
   role: StaffRole;
   rule: EntOverride[] | null;
@@ -247,7 +214,6 @@ function CellForm({
   onDone: () => void;
 }) {
   const save = useSaveHrPolicy('leaveEntitlement');
-  const preview = usePreviewHrPolicy('leaveEntitlement');
   const current = (rule ?? company).find((o) => o.typeCode === type.code);
   const [eligible, setEligible] = useState(current?.eligible !== false);
   const [days, setDays] = useState(String(current?.accrualDays ?? type.accrualDays));
@@ -255,16 +221,14 @@ function CellForm({
   const [carry, setCarry] = useState(
     typeof current?.carryForwardMax === 'number' ? String(current.carryForwardMax) : '',
   );
-  const [probation, setProbation] = useState<'default' | 'yes' | 'no'>(
-    current?.usableOnProbation === undefined ? 'default' : current.usableOnProbation ? 'yes' : 'no',
-  );
-  const [bonus, setBonus] = useState(current?.tenureBonus ?? []);
-  const [impact, setImpact] = useState<HrPolicyPreviewDto | null>(null);
   const [error, setError] = useState<string | null>(null);
   const scope: HrScopeDto = { level: 'ROLE', ref: role };
 
   function entry(): EntOverride | string {
+    // Settings this form no longer shows (probation use, service-year bonus) are kept as they were.
     const e: EntOverride = { typeCode: type.code };
+    if (current?.usableOnProbation !== undefined) e.usableOnProbation = current.usableOnProbation;
+    if (current?.tenureBonus?.length) e.tenureBonus = current.tenureBonus;
     if (!eligible) return { ...e, eligible: false };
     const d = Number(days);
     if (days.trim() === '' || !Number.isFinite(d) || d < 0 || !Number.isInteger(d * 4))
@@ -276,8 +240,6 @@ function CellForm({
       if (!Number.isFinite(n) || n < 0) return 'Carries over: a number of days.';
       e.carryForwardMax = n;
     }
-    if (probation !== 'default') e.usableOnProbation = probation === 'yes';
-    if (bonus.length) e.tenureBonus = bonus;
     return e;
   }
   const payload = () => {
@@ -294,23 +256,13 @@ function CellForm({
         };
   };
 
-  async function check() {
-    const p = payload();
-    if (typeof p === 'string') return setError(p);
-    setError(null);
-    try {
-      setImpact(await preview.mutateAsync({ effectiveFrom: from, payload: p, scope }));
-    } catch (err) {
-      fail(err);
-    }
-  }
   function submit(p: ReturnType<typeof payload>, done: string) {
     if (typeof p === 'string') return setError(p);
     save.mutate(
       { effectiveFrom: from, payload: p, note: null, scope },
       {
         onSuccess: () => {
-          toast.success(`${done}, from ${formatDay(from)}`);
+          toast.success(done);
           onDone();
         },
         onError: fail,
@@ -358,74 +310,6 @@ function CellForm({
             <Checkbox checked={carryAll} onCheckedChange={(c) => setCarryAll(c === true)} /> All
             unused days carry over
           </label>
-          <div className="space-y-1">
-            <Label className="text-xs font-medium">Usable on probation</Label>
-            <Select value={probation} onValueChange={(v) => setProbation(v as typeof probation)}>
-              <SelectTrigger className="w-full" size="sm">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="default">
-                  As the leave type ({type.usableOnProbation ? 'yes' : 'no'})
-                </SelectItem>
-                <SelectItem value="yes">Yes</SelectItem>
-                <SelectItem value="no">No</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-          <div className="space-y-1.5">
-            <p className="text-xs font-medium">Extra days with years of service</p>
-            {bonus.map((b, k) => (
-              <div key={k} className="grid grid-cols-[1fr_1fr_auto] items-center gap-2 text-xs">
-                <Input
-                  aria-label="After years"
-                  inputMode="numeric"
-                  value={b.afterYears}
-                  onChange={(e) =>
-                    setBonus(
-                      bonus.map((x, m) =>
-                        m === k ? { ...x, afterYears: Number(e.target.value) || 0 } : x,
-                      ),
-                    )
-                  }
-                />
-                <Input
-                  aria-label="Extra days"
-                  inputMode="decimal"
-                  value={b.extraDays}
-                  onChange={(e) =>
-                    setBonus(
-                      bonus.map((x, m) =>
-                        m === k ? { ...x, extraDays: Number(e.target.value) || 0 } : x,
-                      ),
-                    )
-                  }
-                />
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon"
-                  aria-label="Remove row"
-                  onClick={() => setBonus(bonus.filter((_, m) => m !== k))}
-                >
-                  <Trash2 />
-                </Button>
-              </div>
-            ))}
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() =>
-                setBonus([
-                  ...bonus,
-                  { afterYears: (bonus.at(-1)?.afterYears ?? 0) + 2, extraDays: 1 },
-                ])
-              }
-            >
-              <Plus /> After years / extra days
-            </Button>
-          </div>
         </>
       )}
       {error && (
@@ -433,22 +317,9 @@ function CellForm({
           {error}
         </p>
       )}
-      {impact && (
-        <p className="bg-muted rounded-md p-2 text-xs" aria-live="polite">
-          {impact.changed.length === 0
-            ? 'This changes nobody.'
-            : `Changes ${impact.changed.length} of ${impact.considered} people: ${impact.changed
-                .slice(0, 4)
-                .map((c) => c.name)
-                .join(', ')}${impact.changed.length > 4 ? '…' : ''}`}
-        </p>
-      )}
       <div className="flex flex-wrap gap-2">
         <Button size="sm" disabled={save.isPending} onClick={() => submit(payload(), 'Saved')}>
           {save.isPending ? 'Saving…' : 'Save'}
-        </Button>
-        <Button size="sm" variant="outline" disabled={preview.isPending} onClick={check}>
-          Who changes?
         </Button>
         {rule !== null && (
           <Button
@@ -466,9 +337,6 @@ function CellForm({
           </Button>
         )}
       </div>
-      <p className="text-muted-foreground text-[0.6875rem]">
-        {policy.label}: saved for {ROLE_LABEL[role]} only, from {formatDay(from)}.
-      </p>
     </div>
   );
 }

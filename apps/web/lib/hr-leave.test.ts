@@ -32,28 +32,22 @@ describe('leave helpers', () => {
         accrual: 'YEARLY',
         accrualDays: 12,
         carryForwardMax: 0,
-        encashUnused: false,
-        proRataOnJoin: true,
       }),
-    ).toBe('12 days a year · pro-rata on joining · nothing carries over · paid');
+    ).toBe('12 days a year · nothing carries over · paid');
     expect(
       describeLeaveType({
         paid: true,
         accrual: 'MONTHLY',
         accrualDays: 1.25,
         carryForwardMax: 30,
-        encashUnused: true,
-        proRataOnJoin: false,
       }),
-    ).toBe('1.25 days a month · up to 30 days carry over, the rest paid out · paid');
+    ).toBe('1.25 days a month · up to 30 days carry over · paid');
     expect(
       describeLeaveType({
         paid: false,
         accrual: 'NONE',
         accrualDays: 0,
         carryForwardMax: null,
-        encashUnused: false,
-        proRataOnJoin: false,
       }),
     ).toBe('Unpaid, no balance kept');
   });

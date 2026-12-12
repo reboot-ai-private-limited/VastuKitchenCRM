@@ -18,18 +18,12 @@ export const leaveTypeBodySchema = z.object({
   paid: z.boolean(),
   accrual: z.enum(LEAVE_ACCRUALS),
   accrualDays: halves.pipe(z.number().min(0).max(60)),
-  proRataOnJoin: z.boolean().default(true),
   /** null = everything carries over; 0 = nothing does. */
   carryForwardMax: z.number().min(0).max(365).nullable(),
-  encashUnused: z.boolean().default(false),
   /** What is left is paid out in the final settlement when someone leaves. */
   encashOnExit: z.boolean().default(false),
   halfDayAllowed: z.boolean().default(true),
-  /** Weekly offs and holidays inside a leave count as leave too ("sandwich"). */
-  countOffDays: z.boolean().default(false),
   usableOnProbation: z.boolean().default(true),
-  /** Taking more than the balance is allowed (it goes negative). */
-  allowNegative: z.boolean().default(false),
   /** Empty = everyone. */
   employmentTypes: z.array(z.enum(EMPLOYMENT_TYPES)).default([]),
   active: z.boolean().default(true),

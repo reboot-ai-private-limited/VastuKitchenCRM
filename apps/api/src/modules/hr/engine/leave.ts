@@ -14,12 +14,8 @@ export interface LeaveTypeRules {
   accrual: 'MONTHLY' | 'YEARLY' | 'NONE';
   /** Days credited each period (each month, or each leave year). */
   accrualDays: number;
-  /** Credit only part of the first period when someone joins during it. */
-  proRataOnJoin: boolean;
   /** Days that carry into the next leave year; null = all of them; 0 = none (everything lapses). */
   carryForwardMax: number | null;
-  /** What does not carry over is paid out (encashed) instead of lapsing. */
-  encashUnused: boolean;
 }
 
 /**
@@ -134,7 +130,7 @@ export function dueAccruals(
       const left = first ? total - Number(joiningDate.slice(8, 10)) + 1 : total;
       const date = first ? joiningDate : `${ym}-01`;
       const perMonth = rulesOn(date).accrualDays;
-      const days = first && type.proRataOnJoin ? toHalf((perMonth * left) / total) : perMonth;
+      const days = first ? toHalf((perMonth * left) / total) : perMonth;
       if (days > 0)
         out.push({ typeCode: type.code, date, kind: 'ACCRUAL', days, key, note: `Earned for ${ym}${first && days < perMonth ? ' (joined mid-month)' : ''}` });
     }
@@ -148,7 +144,7 @@ export function dueAccruals(
     const date = first ? joiningDate : year.start;
     const perYear = rulesOn(date).accrualDays;
     let days = perYear;
-    if (first && type.proRataOnJoin) {
+    if (first) {
       const monthsLeft = monthsBetween(joiningDate, year.end);
       days = toHalf((perYear * monthsLeft) / 12);
     }
@@ -203,10 +199,10 @@ export function dueYearEnds(
       const e: LeaveEntry = {
         typeCode: type.code,
         date: year.end,
-        kind: type.encashUnused ? 'ENCASH' : 'CARRY_LAPSE',
+        kind: 'CARRY_LAPSE',
         days: -excess,
         key,
-        note: `${type.encashUnused ? 'Paid out' : 'Lapsed'}: over the ${carry}-day carry-forward at the end of ${year.label}`,
+        note: `Lapsed: over the ${carry}-day carry-forward at the end of ${year.label}`,
       };
       out.push(e);
       all.push(e);
@@ -221,12 +217,11 @@ export function dueYearEnds(
 }
 
 /**
- * Days a request costs. Weekly offs and holidays inside the range are free unless the type counts
- * them ("sandwich"); a half day is only for a single day.
+ * Days a request costs. Weekly offs and holidays inside the range are free; a half day is only for a single day.
  */
-export function leaveDays(from: string, to: string, halfDay: boolean, isNonWorking: (date: string) => boolean, countOffDays: boolean): { days: number; dates: string[] } {
+export function leaveDays(from: string, to: string, halfDay: boolean, isNonWorking: (date: string) => boolean): { days: number; dates: string[] } {
   const dates: string[] = [];
-  for (let d = from; d <= to; d = addDay(d)) if (countOffDays || !isNonWorking(d)) dates.push(d);
+  for (let d = from; d <= to; d = addDay(d)) if (!isNonWorking(d)) dates.push(d);
   if (halfDay) return { days: dates.length ? 0.5 : 0, dates };
   return { days: dates.length, dates };
 }

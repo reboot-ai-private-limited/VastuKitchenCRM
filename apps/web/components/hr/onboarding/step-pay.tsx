@@ -2,7 +2,14 @@
 
 import { useState } from 'react';
 import { toast } from 'sonner';
-import type { PayBasis, SalaryPresetDto, SalaryTemplateDto, UserDto } from '@vastu/contracts';
+import type {
+  PayBasis,
+  SalaryOverridesDto,
+  SalaryPresetDto,
+  SalaryTemplateDto,
+  StateCode,
+  UserDto,
+} from '@vastu/contracts';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
@@ -25,13 +32,13 @@ import {
   useSetEmployeeSalary,
 } from '@/lib/api/hr-salary';
 import { useEmployeeProfile } from '@/lib/api/hr-settings';
-import { businessDate, formatINR } from '@/lib/format';
-import { parseCtc, rupeesOf } from '@/lib/hr-salary';
+import { businessDate, formatDate, formatINR } from '@/lib/format';
+import { parseCtc } from '@/lib/hr-salary';
 import { BreakdownTable } from '../salary/breakdown-table';
+import { ComponentDialog } from '../salary/component-dialog';
 import { Field, type StepProps } from './field';
 import { useBankDraft, type BankDraft } from './bank-compliance';
 import { ErrorBanner, StepFooter } from './step-kit';
-import { ListRow, Panel } from '../ui/primitives';
 
 const message = (e: unknown) =>
   e instanceof ApiError ? e.message : 'Something went wrong. Please try again.';
@@ -43,15 +50,6 @@ export function StepPay({ user, next, back }: StepProps & { user: UserDto }) {
     <ContractualPay user={user} next={next} back={back} userId={user.id} bank={bank} />
   ) : (
     <SalariedPay user={user} next={next} back={back} userId={user.id} bank={bank} />
-  );
-}
-
-/** The link to the salary template master, as the prototype's 1.5.1.1 row. */
-function BuilderRow() {
-  return (
-    <Panel>
-      <ListRow title="Salary structure builder" sub="CTC-to-breakup templates; statutory calculation is separate." href="/hr/masters?section=salary" />
-    </Panel>
   );
 }
 
@@ -135,14 +133,14 @@ function ContractualPay({ user, next, back, bank }: StepProps & { user: UserDto;
         </p>
       )}
       {bank.node}
-      <BuilderRow />
       <ErrorBanner text={bank.banner} />
       <StepFooter busy={update.isPending} back={back} />
     </form>
   );
 }
 
-const SIMPLE = 'simple';
+/** Starting templates that suit someone on a salary (the flat contractual one is for step 5's other branch). */
+const STARTERS = ['staff-standard', 'staff-senior'];
 
 function SalariedPay({ user, next, back, bank }: StepProps & { user: UserDto; bank: BankDraft }) {
   const templates = useSalaryTemplates();
@@ -151,7 +149,6 @@ function SalariedPay({ user, next, back, bank }: StepProps & { user: UserDto; ba
   const profile = useEmployeeProfile(user.id);
   if (templates.isPending || presets.isPending || salary.isPending || profile.isPending)
     return <Skeleton className="h-48 w-full" />;
-  const preset = presets.data?.find((p) => p.id === SIMPLE) ?? null;
   return (
     <SalariedForm
       user={user}
@@ -160,9 +157,10 @@ function SalariedPay({ user, next, back, bank }: StepProps & { user: UserDto; ba
       userId={user.id}
       bank={bank}
       templates={(templates.data ?? []).filter((t) => t.active)}
-      simplePreset={preset}
+      starters={(presets.data ?? []).filter((p) => STARTERS.includes(p.id))}
       current={salary.data?.current ?? null}
       joiningDate={profile.data?.joiningDate ?? businessDate()}
+      workState={profile.data?.workState ?? null}
     />
   );
 }
@@ -173,74 +171,78 @@ function SalariedForm({
   back,
   bank,
   templates,
-  simplePreset,
+  starters,
   current,
   joiningDate,
+  workState,
 }: StepProps & {
   user: UserDto;
   bank: BankDraft;
   templates: SalaryTemplateDto[];
-  simplePreset: SalaryPresetDto | null;
-  current: { templateId: string; ctcAnnual: number } | null;
+  starters: SalaryPresetDto[];
+  current: { templateId: string; ctcAnnual: number; overrides?: SalaryOverridesDto } | null;
   joiningDate: string;
+  workState: string | null;
 }) {
   const saveTemplate = useSaveSalaryTemplate(null);
   const setSalary = useSetEmployeeSalary(user.id);
-  const simpleTemplate = simplePreset
-    ? (templates.find((t) => t.name === simplePreset.name) ?? null)
-    : null;
-  const others = templates.filter((t) => t.id !== simpleTemplate?.id);
-  const [choice, setChoice] = useState<'simple' | 'template'>(
-    current
-      ? current.templateId === simpleTemplate?.id
-        ? 'simple'
-        : 'template'
-      : others.length === 0 && simplePreset
-        ? 'simple'
-        : others.length
-          ? 'template'
-          : 'simple',
-  );
-  const [templateId, setTemplateId] = useState(
-    current && current.templateId !== simpleTemplate?.id
-      ? current.templateId
-      : (others[0]?.id ?? ''),
+  // The company's own templates first, then the starting ones it has not created yet.
+  const fresh = starters.filter((p) => !templates.some((t) => t.name === p.name));
+  const options = [
+    ...templates.map((t) => ({ key: `t:${t.id}`, name: t.name, note: null as string | null })),
+    ...fresh.map((p) => ({ key: `p:${p.id}`, name: p.name, note: 'starting template' })),
+  ];
+  const [pick, setPick] = useState(
+    current ? `t:${current.templateId}` : (options[0]?.key ?? ''),
   );
   const [ctcText, setCtcText] = useState(current ? String(current.ctcAnnual) : '');
   const [from, setFrom] = useState(joiningDate);
+  const [changingDate, setChangingDate] = useState(false);
+  const [overrides, setOverrides] = useState<SalaryOverridesDto>(current?.overrides ?? {});
+  const [overriding, setOverriding] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const ctc = parseCtc(ctcText);
-  const chosen =
-    choice === 'simple' ? simpleTemplate : (others.find((t) => t.id === templateId) ?? null);
+  const template = pick.startsWith('t:') ? (templates.find((t) => `t:${t.id}` === pick) ?? null) : null;
+  const starter = pick.startsWith('p:') ? (fresh.find((p) => `p:${p.id}` === pick) ?? null) : null;
+  const components = template?.components ?? starter?.components ?? [];
+  // A personal rule for a part the chosen template does not have is dropped, not sent.
+  const kept: SalaryOverridesDto = Object.fromEntries(
+    Object.entries(overrides).filter(([c]) => components.some((x) => x.code === c)),
+  );
   const preview = useSalaryPreview(
-    chosen && ctc !== null
-      ? { templateId: chosen.id, ctcAnnual: ctc, on: from || undefined }
+    (template || starter) && ctc !== null
+      ? {
+          ...(template ? { templateId: template.id } : { components }),
+          ctcAnnual: ctc,
+          on: from || undefined,
+          overrides: kept,
+          ...(workState ? { state: workState as StateCode } : {}),
+        }
       : null,
   );
   const busy = saveTemplate.isPending || setSalary.isPending;
+  const comp = components.find((c) => c.code === overriding);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
+    if (!template && !starter) return setError('Pick a salary template.');
     if (ctc === null) return setError('Enter the CTC a year, e.g. 2,16,000 or 2.5L.');
-    if (choice === 'template' && !chosen) return setError('Pick a salary template.');
     setError(null);
     try {
-      let template = chosen;
-      // The first time Simple is used it becomes one of the company's templates.
-      if (choice === 'simple' && !template) {
-        if (!simplePreset) return setError('The Simple template is not available.');
-        template = await saveTemplate.mutateAsync({
-          name: simplePreset.name,
-          description: simplePreset.description,
-          components: simplePreset.components,
+      let chosen = template;
+      // The first time a starting template is used it becomes one of the company's templates.
+      if (!chosen && starter)
+        chosen = await saveTemplate.mutateAsync({
+          name: starter.name,
+          description: starter.description,
+          components: starter.components,
           active: true,
         });
-      }
       await setSalary.mutateAsync({
         effectiveFrom: from,
-        templateId: template!.id,
+        templateId: chosen!.id,
         ctcAnnual: ctc,
-        overrides: {},
+        overrides: kept,
         note: 'Set during onboarding',
       });
       if (!(await bank.save())) return;
@@ -251,65 +253,31 @@ function SalariedForm({
     }
   }
 
+  if (options.length === 0)
+    return (
+      <p className="bg-muted rounded-md p-3 text-sm">
+        There are no salary templates yet. Add one in HR Masters, Salary &amp; payroll, then come back.
+      </p>
+    );
+
   return (
     <form onSubmit={submit} className="space-y-4">
-      <fieldset className="space-y-3">
-        <legend className="mb-1 text-sm font-semibold">Salary</legend>
-        <RadioGroup
-          value={choice}
-          onValueChange={(v) => setChoice(v as 'simple' | 'template')}
-          className="grid gap-3 sm:grid-cols-2"
-        >
-          {simplePreset && (
-            <Label
-              htmlFor="pay-c-simple"
-              className="has-[[data-state=checked]]:border-primary has-[[data-state=checked]]:bg-primary/5 flex cursor-pointer items-start gap-3 rounded-lg border p-3 font-normal"
-            >
-              <RadioGroupItem id="pay-c-simple" value="simple" className="mt-0.5" />
-              <span>
-                <span className="block text-sm font-semibold">Simple: all Basic</span>
-                <span className="text-muted-foreground text-xs">
-                  The whole CTC is paid as Basic. No EPF, ESI or tax taken. Good for a small team.
-                </span>
-              </span>
-            </Label>
-          )}
-          {others.length > 0 && (
-            <Label
-              htmlFor="pay-c-template"
-              className="has-[[data-state=checked]]:border-primary has-[[data-state=checked]]:bg-primary/5 flex cursor-pointer items-start gap-3 rounded-lg border p-3 font-normal"
-            >
-              <RadioGroupItem id="pay-c-template" value="template" className="mt-0.5" />
-              <span className="min-w-0 flex-1">
-                <span className="block text-sm font-semibold">A company template</span>
-                <span className="text-muted-foreground block text-xs">
-                  Basic, allowances and statutory deductions as set in HR settings.
-                </span>
-              </span>
-            </Label>
-          )}
-        </RadioGroup>
-        {choice === 'template' && others.length > 0 && (
-          <div className="max-w-sm">
-            <Field id="pay-template" label="Template">
-              <Select value={templateId} onValueChange={setTemplateId}>
-                <SelectTrigger id="pay-template" className="w-full">
-                  <SelectValue placeholder="Pick one" />
-                </SelectTrigger>
-                <SelectContent>
-                  {others.map((t) => (
-                    <SelectItem key={t.id} value={t.id}>
-                      {t.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </Field>
-          </div>
-        )}
-      </fieldset>
-
       <div className="grid gap-3 sm:grid-cols-2">
+        <Field id="pay-template" label="Salary template">
+          <Select value={pick} onValueChange={setPick}>
+            <SelectTrigger id="pay-template" className="w-full">
+              <SelectValue placeholder="Pick one" />
+            </SelectTrigger>
+            <SelectContent>
+              {options.map((o) => (
+                <SelectItem key={o.key} value={o.key}>
+                  {o.name}
+                  {o.note ? ` · ${o.note}` : ''}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </Field>
         <Field
           id="pay-ctc"
           label="CTC a year *"
@@ -328,27 +296,55 @@ function SalariedForm({
             onChange={(e) => setCtcText(e.target.value)}
           />
         </Field>
-        <Field id="pay-from" label="Starts on" hint="Usually the joining date.">
-          <Input
-            id="pay-from"
-            type="date"
-            required
-            value={from}
-            onChange={(e) => setFrom(e.target.value)}
-          />
-        </Field>
       </div>
+      <p className="text-muted-foreground text-xs">
+        {changingDate ? (
+          <span className="inline-flex items-center gap-2">
+            Starts on
+            <Input
+              id="pay-from"
+              type="date"
+              required
+              className="h-8 w-40"
+              value={from}
+              onChange={(e) => setFrom(e.target.value)}
+            />
+          </span>
+        ) : (
+          <>
+            Starts on {formatDate(from)}
+            {from === joiningDate ? ' (the joining date)' : ''}.{' '}
+            <button
+              type="button"
+              className="text-primary underline underline-offset-2"
+              onClick={() => setChangingDate(true)}
+            >
+              Change
+            </button>
+          </>
+        )}
+      </p>
 
       {preview.isError ? (
         <p className="text-danger text-sm">{message(preview.error)}</p>
       ) : preview.data ? (
-        <BreakdownTable breakdown={preview.data} dim={preview.isFetching} />
-      ) : choice === 'simple' && !simpleTemplate && ctc !== null ? (
-        <p className="bg-muted rounded-md p-3 text-sm">
-          Basic{' '}
-          <span className="tabular font-semibold">{rupeesOf(Math.round((ctc / 12) * 100))}</span> a
-          month, nothing deducted.
-        </p>
+        <div className="space-y-2">
+          <BreakdownTable
+            breakdown={preview.data}
+            dim={preview.isFetching}
+            onEdit={setOverriding}
+            onReset={(code) =>
+              setOverrides((o) => {
+                const n = { ...o };
+                delete n[code];
+                return n;
+              })
+            }
+          />
+          <p className="text-muted-foreground text-xs">
+            Use the pencil to change a part for {user.name} only; the template stays as it is.
+          </p>
+        </div>
       ) : null}
 
       {error && (
@@ -357,9 +353,22 @@ function SalariedForm({
         </p>
       )}
       {bank.node}
-      <BuilderRow />
       <ErrorBanner text={bank.banner} />
       <StepFooter busy={busy} back={back} />
+
+      {comp && (
+        <ComponentDialog
+          calcOnly
+          title={`${comp.name} for ${user.name}`}
+          initial={comp}
+          all={components}
+          onClose={() => setOverriding(null)}
+          onSave={(c) => {
+            setOverrides((o) => ({ ...o, [c.code]: c.calc }));
+            setOverriding(null);
+          }}
+        />
+      )}
     </form>
   );
 }

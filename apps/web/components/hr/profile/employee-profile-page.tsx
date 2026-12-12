@@ -11,7 +11,6 @@ import { useMyPermissions } from '@/lib/api/access';
 import { useDepartments } from '@/lib/api/hr-departments';
 import { usePersonLifecycle } from '@/lib/api/hr-lifecycle';
 import { useDocuments, useDraftUser } from '@/lib/api/hr-onboarding';
-import { useStaffOptions } from '@/lib/api/hr';
 import { useEmployeeProfile } from '@/lib/api/hr-settings';
 import { useAuth } from '@/lib/auth';
 import { formatDate, formatDay } from '@/lib/format';
@@ -64,7 +63,6 @@ export function EmployeeProfilePage({ userId }: { userId: string }) {
   const life = usePersonLifecycle(userId);
   const docs = useDocuments(userId);
   const departments = useDepartments();
-  const staff = useStaffOptions();
   const [sheet, setSheet] = useState<'basics' | 'profile' | 'salary' | 'loans' | 'rules' | 'employment' | null>(null);
   const [dialog, setDialog] = useState<'password' | 'target' | null>(null);
   const tabParam = search.get('tab');
@@ -175,7 +173,6 @@ export function EmployeeProfilePage({ userId }: { userId: string }) {
               rows={[
                 ['Role', ROLE_LABEL[u.role]],
                 ['Department', orDash(dept)],
-                  ['Reports to', orDash(staff.data?.items.find((x) => x.id === p.reportingManagerId)?.name)],
                 ['Employee code', orDash(p.employeeCode)],
                 ['Probation ends', p.probationEndsOn ? formatDay(p.probationEndsOn) : '—'],
                 ['Contract ends', p.contractEndsOn ? formatDay(p.contractEndsOn) : '—'],

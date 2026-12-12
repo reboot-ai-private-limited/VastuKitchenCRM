@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { toast } from 'sonner';
+import { stateLabel } from '@vastu/contracts';
 import type {
   AttendanceType,
   EmploymentType,
@@ -21,7 +22,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { ApiError } from '@/lib/api/client';
-import { useStaffOptions, useUpdateEmployee } from '@/lib/api/hr';
+import { useUpdateEmployee } from '@/lib/api/hr';
 import { useDepartments } from '@/lib/api/hr-departments';
 import {
   useEmployeeProfile,
@@ -32,9 +33,8 @@ import { useAuth } from '@/lib/auth';
 import { businessDate } from '@/lib/format';
 import { ATTENDANCE_LABEL, ROLE_LABEL, assignableRoles } from '@/lib/hr';
 import { BiometricMachine } from '@/components/hr/biometric/biometric-card';
-import { useEmployeeBiometric, useLocations, useSetEmployeeBiometric } from '@/lib/api/hr-biometric';
+import { useDevices, useEmployeeBiometric, useLocations, useSetEmployeeBiometric } from '@/lib/api/hr-biometric';
 import { Field, type StepProps } from './field';
-import { PolicyPreset } from './policy-preset';
 import { ErrorBanner, FormSection, StepFooter } from './step-kit';
 
 /** Step 3 (prototype 4.2.3): job details, how attendance is tracked, and the rules they start with. */
@@ -81,10 +81,12 @@ function JobForm({
   const code = typedCode ?? suggestion.data?.code ?? '';
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [banner, setBanner] = useState<string | null>(null);
-  const staffList = useStaffOptions();
   const departments = useDepartments();
   const [departmentId, setDepartmentId] = useState((initial?.['departmentId'] as string | null) ?? '');
-  const [managerId, setManagerId] = useState((initial?.['reportingManagerId'] as string | null) ?? '');
+  // A department picked by hand is not replaced when the role changes.
+  const [deptTouched, setDeptTouched] = useState(!!initial?.['departmentId']);
+  const [attendanceTouched, setAttendanceTouched] = useState(!!initial?.['joiningDate']);
+  const devices = useDevices();
   const busy = update.isPending || saveProfile.isPending;
   async function persist(): Promise<boolean> {
     setBanner(null);
@@ -106,7 +108,6 @@ function JobForm({
         contractEndsOn: employment === 'CONTRACTUAL' ? contractEnds || null : null,
         workState: workState.trim() || null,
         employeeCode: code.trim() || null,
-        reportingManagerId: managerId || null,
         departmentId: departmentId || null,
       };
       await saveProfile.mutateAsync(body as UpdateEmployeeProfileBodyDto);
@@ -128,6 +129,20 @@ function JobForm({
     }
   }
 
+  function pickRole(r: StaffRole) {
+    setRole(r);
+    const home = (departments.data ?? []).find((d) => d.active && d.roles.includes(r));
+    if (home && !deptTouched) setDepartmentId(home.id);
+  }
+  // The place sets the state (professional tax follows it) and, where it has machines, how attendance is tracked.
+  function pickLocation(id: string) {
+    setBio.mutate({ locationId: id || null }, { onError: fail });
+    const place = (locations.data ?? []).find((l) => l.id === id);
+    if (place?.state) setWorkState(place.state);
+    if (id && !attendanceTouched && (devices.data ?? []).some((d) => d.locationId === id))
+      setAttendance('BIOMETRIC');
+  }
+  const place = (locations.data ?? []).find((l) => l.id === locationId);
   const fail = (e: unknown) => toast.error(e instanceof ApiError ? e.message : 'Something went wrong.');
   return (
     <form onSubmit={submit} noValidate className="space-y-5">
@@ -145,7 +160,13 @@ function JobForm({
           </Select>
         </Field>
         <Field id="job-department" label="Department">
-          <Select value={departmentId || 'none'} onValueChange={(v) => setDepartmentId(v === 'none' ? '' : v)}>
+          <Select
+            value={departmentId || 'none'}
+            onValueChange={(v) => {
+              setDeptTouched(true);
+              setDepartmentId(v === 'none' ? '' : v);
+            }}
+          >
             <SelectTrigger id="job-department" className="w-full">
               <SelectValue />
             </SelectTrigger>
@@ -161,8 +182,8 @@ function JobForm({
             </SelectContent>
           </Select>
         </Field>
-        <Field id="job-role" label="Role *" error={errors['role']} hint="Their job title and what they can open in the app. Its rules are the preset below.">
-          <Select value={role} onValueChange={(v) => setRole(v as StaffRole)}>
+        <Field id="job-role" label="Role *" error={errors['role']} hint="Their job title and what they can open in the app.">
+          <Select value={role} onValueChange={(v) => pickRole(v as StaffRole)}>
             <SelectTrigger id="job-role" className="w-full" aria-invalid={!!errors['role']}>
               <SelectValue placeholder="Choose" />
             </SelectTrigger>
@@ -175,32 +196,14 @@ function JobForm({
             </SelectContent>
           </Select>
         </Field>
-        <Field id="job-manager" label="Reporting manager">
-          <Select value={managerId || 'none'} onValueChange={(v) => setManagerId(v === 'none' ? '' : v)}>
-            <SelectTrigger id="job-manager" className="w-full">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="none">No one</SelectItem>
-              {(staffList.data?.items ?? [])
-                .filter((u) => u.id !== user.id)
-                .map((u) => (
-                  <SelectItem key={u.id} value={u.id}>
-                    {u.name}
-                    {` · ${ROLE_LABEL[u.role]}`}
-                  </SelectItem>
-                ))}
-            </SelectContent>
-          </Select>
-        </Field>
         <Field id="job-joining" label="Joining date *" error={errors['joiningDate']}>
           <Input id="job-joining" type="date" value={joining} onChange={(e) => setJoining(e.target.value)} />
         </Field>
         <Field id="job-code" label="Employee code" error={errors['employeeCode']} hint="The next free code. Change it if you like.">
           <Input id="job-code" value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} />
         </Field>
-        <Field id="job-location" label="Location" hint="Where they work. Machines for biometric follow it.">
-          <Select value={locationId || 'none'} onValueChange={(v) => setBio.mutate({ locationId: v === 'none' ? null : v }, { onError: fail })}>
+        <Field id="job-location" label="Location" hint="Where they work. Its state and machines are filled in.">
+          <Select value={locationId || 'none'} onValueChange={(v) => pickLocation(v === 'none' ? '' : v)}>
             <SelectTrigger id="job-location" className="w-full">
               <SelectValue />
             </SelectTrigger>
@@ -216,9 +219,15 @@ function JobForm({
             </SelectContent>
           </Select>
         </Field>
-        <Field id="job-state" label="Work state" error={errors['workState']} hint="Professional tax follows it.">
-          <StatePicker id="job-state" value={workState} onChange={setWorkState} clearable />
-        </Field>
+        {place?.state ? (
+          <p className="text-muted-foreground self-end pb-2 text-xs">
+            Professional tax state: <span className="text-foreground font-medium">{stateLabel(place.state)}</span> (from the location)
+          </p>
+        ) : (
+          <Field id="job-state" label="Work state" error={errors['workState']} hint="Professional tax follows it.">
+            <StatePicker id="job-state" value={workState} onChange={setWorkState} clearable />
+          </Field>
+        )}
         {employment === 'CONTRACTUAL' ? (
           <Field id="job-contract-end" label="Contract end" error={errors['contractEndsOn']}>
             <Input id="job-contract-end" type="date" value={contractEnds} onChange={(e) => setContractEnds(e.target.value)} />
@@ -241,7 +250,13 @@ function JobForm({
 
       <FormSection title="Time & attendance">
         <Field id="job-attendance" label="How attendance is tracked">
-          <Select value={attendance} onValueChange={(v) => setAttendance(v as AttendanceType)}>
+          <Select
+            value={attendance}
+            onValueChange={(v) => {
+              setAttendanceTouched(true);
+              setAttendance(v as AttendanceType);
+            }}
+          >
             <SelectTrigger id="job-attendance" className="w-full">
               <SelectValue />
             </SelectTrigger>
@@ -269,10 +284,6 @@ function JobForm({
             </div>
           )}
         </div>
-      </FormSection>
-
-      <FormSection title="Policy preset" cols={1}>
-        <PolicyPreset userId={user.id} role={role ? ROLE_LABEL[role] : ''} />
       </FormSection>
 
       <StepFooter

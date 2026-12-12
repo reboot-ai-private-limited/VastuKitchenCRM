@@ -29,7 +29,7 @@ We look forward to working with you.`,
 
 With reference to your application and the discussions we have had, we are pleased to appoint you as {{role}} at {{company}} from {{joining_date}} (employee code {{employee_code}}).
 
-You will report to {{reporting_manager}}. Your employment is subject to the company's policies as updated from time to time.`,
+Your employment is subject to the company's policies as updated from time to time.`,
   },
   {
     name: 'Confirmation letter',

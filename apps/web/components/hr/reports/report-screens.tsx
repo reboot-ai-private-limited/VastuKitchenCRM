@@ -67,7 +67,6 @@ function EmployeeRegister() {
         type: TYPE(r.employmentType),
         joining: r.joiningDate ? formatDate(r.joiningDate) : '',
         status: r.active ? STATUS[r.status] : 'Inactive',
-        manager: r.reportingManager ?? '',
         lastDay: r.lastWorkingDay ? formatDate(r.lastWorkingDay) : '',
       })),
     [q.data],
@@ -79,7 +78,6 @@ function EmployeeRegister() {
     { key: 'type', label: 'Type' },
     { key: 'joining', label: 'Joining' },
     { key: 'status', label: 'Status' },
-    { key: 'manager', label: 'Reports to' },
     { key: 'lastDay', label: 'Last working day' },
   ];
   return (

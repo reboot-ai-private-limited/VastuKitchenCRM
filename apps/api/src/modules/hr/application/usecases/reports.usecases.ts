@@ -29,7 +29,6 @@ export class HrReportUseCases {
           joiningDate: p?.joiningDate ?? null,
           confirmedOn: p?.confirmedOn ?? null,
           workState: p?.workState ?? null,
-          reportingManager: p?.reportingManagerId ? (name.get(p.reportingManagerId) ?? null) : null,
           status: p?.status ?? ('ACTIVE' as const),
           lastWorkingDay: p?.lastWorkingDay ?? null,
           active: s.active,

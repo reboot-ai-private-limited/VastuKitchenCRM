@@ -19,24 +19,32 @@ function setup(inDept = 0) {
 describe('departments', () => {
   it('adds, counts people and refuses a duplicate name', async () => {
     const uc = setup(2);
-    const d = await uc.create('a', { name: 'Design', active: true });
+    const d = await uc.create('a', { name: 'Design', active: true, roles: [] });
     expect(d.employeeCount).toBe(2);
-    await expect(uc.create('a', { name: 'design', active: true })).rejects.toThrow(/already a department/);
+    await expect(uc.create('a', { name: 'design', active: true, roles: [] })).rejects.toThrow(/already a department/);
   });
   it('will not switch off a department that still has people', async () => {
     const uc = setup(1);
-    const d = await uc.create('a', { name: 'Sales', active: true });
-    await expect(uc.update('a', d.id, { name: 'Sales', active: false })).rejects.toThrow(/Move them first/);
+    const d = await uc.create('a', { name: 'Sales', active: true, roles: [] });
+    await expect(uc.update('a', d.id, { name: 'Sales', active: false, roles: [] })).rejects.toThrow(/Move them first/);
+  });
+  it('a role starts in one department only: giving it to another takes it from the first', async () => {
+    const uc = setup(0);
+    const a = await uc.create('a', { name: 'Design', active: true, roles: ['DESIGNER'] });
+    const b = await uc.create('a', { name: 'Studio', active: true, roles: ['DESIGNER', 'SALES'] });
+    const list = await uc.list();
+    expect(list.find((d) => d.id === a.id)?.roles).toEqual([]);
+    expect(list.find((d) => d.id === b.id)?.roles).toEqual(['DESIGNER', 'SALES']);
   });
   it('deletes a department with nobody in it', async () => {
     const uc = setup(0);
-    const d = await uc.create('a', { name: 'Old', active: true });
+    const d = await uc.create('a', { name: 'Old', active: true, roles: [] });
     await uc.remove('a', d.id);
     expect(await uc.list()).toHaveLength(0);
   });
   it('will not delete a department that has people', async () => {
     const uc = setup(3);
-    const d = await uc.create('a', { name: 'Sales', active: true });
+    const d = await uc.create('a', { name: 'Sales', active: true, roles: [] });
     await expect(uc.remove('a', d.id)).rejects.toThrow(/3 people are in Sales/);
   });
   it('says so when the department is missing', async () => {

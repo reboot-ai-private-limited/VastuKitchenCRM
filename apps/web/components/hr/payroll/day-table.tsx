@@ -9,7 +9,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { ApiError } from '@/lib/api/client';
-import { useSetPayslipDays } from '@/lib/api/hr-payroll';
+import { useRefreshPerson, useSetPayslipDays } from '@/lib/api/hr-payroll';
 import { formatDate } from '@/lib/format';
 import { STATUS_CHOICES, STATUS_LABEL, toOverrides, totalsOf, viewRow, type DayEdit, type DayEdits, type DayStatus } from '@/lib/hr-day-table';
 import { hm, parseHours, rupeesOf } from '@/lib/hr-salary';
@@ -36,7 +36,7 @@ export function DayTableSection({ run, p, canEdit }: { run: PayrollRunDetailDto;
   const changed = Object.keys(edits).length > 0;
   const editable = canEdit && run.status === 'DRAFT';
 
-  if (p.dayRows.length === 0) return <LegacyOvertime p={p} />;
+  if (p.dayRows.length === 0) return <NoDays run={run} p={p} editable={editable} />;
 
   const rule = { allowed: o?.allowed ?? false, ratePerHour: o?.ratePerHour ?? 0, multiplier: o?.multipliers?.WORKING_DAY ?? 1 };
   const t = totalsOf(rows, rule);
@@ -245,5 +245,37 @@ function LegacyOvertime({ p }: { p: PayslipDto }) {
         </p>
       )}
     </section>
+  );
+}
+
+/** No day rows on this payslip: say so, and let HR load them (drafts) rather than hide the table. */
+function NoDays({ run, p, editable }: { run: PayrollRunDetailDto; p: PayslipDto; editable: boolean }) {
+  const refresh = useRefreshPerson(run.id);
+  return (
+    <>
+      <section className="space-y-2 rounded-lg border border-dashed p-4 text-sm" aria-label="Days of the month">
+        <h3 className="font-semibold">Days of the month</h3>
+        <p className="text-muted-foreground text-xs">
+          {editable
+            ? 'The days of this month were not saved on this payslip.'
+            : 'The days of this month were not kept on this payslip, which was finalized before they were.'}
+        </p>
+        {editable && (
+          <Button
+            size="sm"
+            disabled={refresh.isPending}
+            onClick={() =>
+              refresh.mutate(p.userId, {
+                onSuccess: () => toast.success('Days loaded from attendance'),
+                onError: (e) => toast.error(e instanceof ApiError ? e.message : 'Something went wrong. Please try again.'),
+              })
+            }
+          >
+            {refresh.isPending ? 'Loading…' : 'Load days from attendance'}
+          </Button>
+        )}
+      </section>
+      <LegacyOvertime p={p} />
+    </>
   );
 }

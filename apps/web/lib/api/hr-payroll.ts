@@ -59,6 +59,11 @@ export const useFinalizeRun = (id: string) =>
   useRunAction((userIds?: string[]) =>
     api<PayrollRunDetailDto>(`/hr/payroll/runs/${id}/finalize`, { method: 'POST', body: userIds ? { userIds } : {} }),
   );
+/** Work one person's draft out again from attendance (fills their days table). */
+export const useRefreshPerson = (id: string) =>
+  useRunAction((userId: string) =>
+    api<PayrollRunDetailDto>(`/hr/payroll/runs/${id}/payslips/${userId}/refresh`, { method: 'POST' }),
+  );
 export const useReopenPerson = (id: string) =>
   useRunAction((v: { userId: string; reason: string }) =>
     api<PayrollRunDetailDto>(`/hr/payroll/runs/${id}/payslips/${v.userId}/reopen`, { method: 'POST', body: { reason: v.reason } }),

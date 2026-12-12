@@ -61,9 +61,7 @@ export function RunTable({
           {run.notes.map((n) => (
             <p key={n}>{n}</p>
           ))}
-          {run.skipped.length > 0 && (
-            <p>Not paid: {run.skipped.map((s) => `${s.name} (${s.reason.toLowerCase()})`).join('; ')}.</p>
-          )}
+          {run.skipped.length > 0 && <SkippedNote skipped={run.skipped} />}
         </div>
       )}
 
@@ -108,7 +106,7 @@ export function RunTable({
               <TableRow key={p.id} className="cursor-pointer" onClick={() => onOpen(p.userId)}>
                 <TableCell>
                   <span className="font-medium">{p.name}</span>
-                  <span className="mt-0.5 flex flex-wrap gap-1">
+                  <span className="mt-1 flex flex-wrap items-center gap-1.5">
                     {isFinal(p) && <Badge variant="secondary">{p.status === 'PAID' ? 'Paid' : 'Finalized'}</Badge>}
                     {r.changed && <Badge variant="outline">Changed</Badge>}
                     {r.blocked && <Badge variant="destructive">Net below zero</Badge>}
@@ -122,17 +120,21 @@ export function RunTable({
                 <TableCell className="tabular text-right">{r.workingDays}</TableCell>
                 <TableCell className="tabular text-right">
                   {days(r.worked)}
-                  <span className="text-muted-foreground block text-xs">
-                    {[r.leave > 0 && `${days(r.leave)} leave`, r.lopDays > 0 && `${days(r.lopDays)} LOP`].filter(Boolean).join(' · ')}
-                  </span>
+                  {(r.leave > 0 || r.lopDays > 0) && (
+                    <span className="text-muted-foreground block text-xs">
+                      {[r.leave > 0 && `${days(r.leave)} leave`, r.lopDays > 0 && `${days(r.lopDays)} loss of pay`].filter(Boolean).join(' · ')}
+                    </span>
+                  )}
                 </TableCell>
                 <TableCell className="tabular text-right">{rupeesOf(r.basic)}</TableCell>
                 <TableCell className="tabular text-right">{rupeesOf(r.allowances)}</TableCell>
                 <TableCell className="tabular text-right">
                   {r.overtimePaid > 0 ? rupeesOf(r.overtimePaid) : '—'}
-                  <span className="text-muted-foreground block text-xs">
-                    {r.overtimeMinutes > 0 ? `${hours(r.overtimeMinutes)} total` : ''}
-                  </span>
+                  {r.overtimeMinutes > 0 && (
+                    <span className="text-muted-foreground block text-xs">
+                      {r.overtimeOff && r.overtimePaid === 0 ? `Not paid · ${hours(r.overtimeMinutes)}` : `${hours(r.overtimeMinutes)} total`}
+                    </span>
+                  )}
                 </TableCell>
                 <TableCell className="tabular text-right">
                   {r.overtimeDue > 0 ? rupeesOf(r.overtimeDue) : '—'}
@@ -177,5 +179,27 @@ export function RunTable({
         asked for next month.
       </p>
     </section>
+  );
+}
+
+/** People left out, grouped by reason so a long list reads as one line. */
+function SkippedNote({ skipped }: { skipped: PayrollRunDetailDto['skipped'] }) {
+  const [open, setOpen] = useState(false);
+  const clean = (r: string) => r.replace(/\s*\(.*\)\s*$/, '').trim();
+  const reasons = [...new Set(skipped.map((s) => clean(s.reason)))];
+  return (
+    <div>
+      <p>
+        {skipped.length} {skipped.length === 1 ? 'person' : 'people'} not paid: {reasons.map((r) => r.toLowerCase()).join(', ')}.{' '}
+        <button type="button" className="underline" onClick={() => setOpen((o) => !o)}>
+          {open ? 'Hide' : 'See who'}
+        </button>{' '}
+        ·{' '}
+        <Link className="underline" href="/hr/employees">
+          Set their pay
+        </Link>
+      </p>
+      {open && <p className="mt-1 text-xs">{skipped.map((s) => s.name).join(', ')}</p>}
+    </div>
   );
 }

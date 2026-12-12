@@ -457,7 +457,7 @@ function PayslipSheet({
             </DialogDescription>
           </DialogHeader>
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
-            <Stat label="Paid days" value={`${p.days.paidDays} of ${p.days.workingDays}`} />
+            <Stat label="Paid working days" value={`${Math.max(0, p.days.workingDays - p.days.lopDays)} of ${p.days.workingDays}`} />
             <Stat label="Loss of pay" value={String(p.days.lopDays)} />
             <Stat label="Gross" value={rupeesOf(p.totals.gross)} />
             <Stat label="Deductions" value={rupeesOf(p.totals.deductions)} />

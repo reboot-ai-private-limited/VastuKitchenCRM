@@ -31,6 +31,8 @@ export function payrollChecks(r: Pick<PayrollRunDetailDto, 'payslips' | 'skipped
 }
 
 const isBasic = (l: { code: string; name: string }) => /^basic/i.test(l.code) || /^basic/i.test(l.name);
+/** A plain fixed salary or daily wage is one line, "Salary" or "Wages": that is the basic. */
+const isPlainPay = (l: { code: string; name: string }) => /^(salary|wages?|daily wage|pay)\b/i.test(l.name) || /^(salary|wages?)$/i.test(l.code);
 const isLoan = (a: { label: string }) => /^(advance|loan) recovery/i.test(a.label);
 const isOvertime = (a: { label: string }) => /^overtime/i.test(a.label);
 
@@ -53,15 +55,21 @@ export interface PayrollRow {
   net: number;
   /** HR changed days or typed overtime by hand. */
   changed: boolean;
+  /** Overtime is not paid for this person (their rule or the company's). */
+  overtimeOff: boolean;
+  /** Working days paid (working days less loss of pay), as the payslip words it: 9 of 25. */
+  paidWorking: number;
   /** Net pay is below zero: cannot be finalized until fixed. */
   blocked: boolean;
 }
 
 export function rowOf(p: PayslipDto): PayrollRow {
   const earn = p.lines.filter((l) => l.kind === 'EARNING');
-  const basic = earn.filter(isBasic).reduce((s, l) => s + l.amount, 0);
+  const named = earn.some(isBasic);
+  const basicOf = named ? isBasic : isPlainPay;
+  const basic = earn.filter(basicOf).reduce((s, l) => s + l.amount, 0);
   const extraEarn = p.adjustments.filter((a) => a.kind === 'EARNING' && !isOvertime(a)).reduce((s, a) => s + a.amount, 0);
-  const allowances = earn.filter((l) => !isBasic(l)).reduce((s, l) => s + l.amount, 0) + extraEarn;
+  const allowances = earn.filter((l) => !basicOf(l)).reduce((s, l) => s + l.amount, 0) + extraEarn;
   const ot = p.overtime;
   const overtimePaid = p.adjustments.filter((a) => a.kind === 'EARNING' && isOvertime(a)).reduce((s, a) => s + a.amount, 0);
   const sumMin = (m: { WORKING_DAY: number; WEEKLY_OFF: number; HOLIDAY: number }) => m.WORKING_DAY + m.WEEKLY_OFF + m.HOLIDAY;
@@ -82,6 +90,8 @@ export function rowOf(p: PayslipDto): PayrollRow {
     deductions: p.totals.deductions,
     net: p.totals.net,
     changed: p.dayRows.some((d) => d.edited) || p.adjustments.some((a) => !a.auto),
+    overtimeOff: ot ? !ot.allowed : false,
+    paidWorking: Math.max(0, p.days.workingDays - p.days.lopDays),
     blocked: p.totals.net < 0,
   };
 }

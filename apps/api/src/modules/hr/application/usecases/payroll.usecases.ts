@@ -534,10 +534,53 @@ export class PayrollUseCases implements PayrollLockPort {
     return Promise.all(runs.map((r) => this.runDto(r)));
   }
 
+  /** A draft payslip made before day rows were kept has none; work those people out again once. */
+  private async fillDays(run: PayrollRun, slips: Payslip[]): Promise<Payslip[]> {
+    if (run.kind !== 'REGULAR' || run.status !== 'DRAFT') return slips;
+    const lacking = (p: Payslip) =>
+      !slipFinal(p, run) && (p.dayRows === undefined || (p.dayRows.length === 0 && p.days.present + p.days.halfDays + p.days.absent + p.days.leave > 0));
+    const out: Payslip[] = [];
+    let changed = false;
+    for (const p of slips) {
+      if (!lacking(p)) {
+        out.push(p);
+        continue;
+      }
+      try {
+        const fresh = await this.redo(run, p.userId, p);
+        // Nothing to show after all (no days kept for them): leave the payslip as it was.
+        if (!fresh.dayRows?.length) {
+          out.push(p);
+          continue;
+        }
+        const next: Payslip = { ...fresh, id: p.id, runId: p.runId };
+        await this.repo.savePayslip(next);
+        out.push(next);
+        changed = true;
+      } catch {
+        out.push(p);
+      }
+    }
+    if (changed) await this.refreshTotals(run);
+    return out;
+  }
+
+  /** Works one person's draft out again from attendance (their days table, overtime and totals). */
+  async refreshPerson(actorId: string, runId: string, userId: string): Promise<PayrollRunDetailDto> {
+    const run = await this.draft(runId);
+    const slip = await this.slipOf(runId, userId);
+    this.open(slip, run);
+    const fresh = await this.redo(run, userId, slip);
+    await this.repo.savePayslip({ ...fresh, id: slip.id, runId: slip.runId });
+    await this.refreshTotals(run);
+    await this.audit.record({ at: this.clock.now(), actorId, entity: 'payslip', entityId: slip.id, action: 'REFRESH', before: null, after: { net: fresh.totals.net }, note: null });
+    return this.detail(runId);
+  }
+
   async detail(id: string): Promise<PayrollRunDetailDto> {
     const run = await this.repo.findRun(id);
     if (!run) throw AppError.notFound('No such payroll run.');
-    const slips = await this.repo.payslips(id);
+    const slips = await this.fillDays(run, await this.repo.payslips(id));
     return { ...(await this.runDto(run)), payslips: await Promise.all(slips.sort((a, b) => a.name.localeCompare(b.name)).map((p) => this.payslipDto(p, slipStatus(p, run)))) };
   }
 

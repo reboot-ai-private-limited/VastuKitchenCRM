@@ -381,6 +381,22 @@ describe('full and final settlement', () => {
     expect(await uc.isLocked('2026-11')).toBe(false);
   });
 
+  const dayList = (): LedgerDayDto[] => Array.from({ length: 30 }, (_, i) => ({ date: `2026-11-${String(i + 1).padStart(2, '0')}`, status: 'PRESENT', inTime: '09:00', outTime: '18:00', workedMinutes: 540, overtimeMinutes: 0, paid: 1, lop: 0, working: true, reason: '', edited: false, note: null, original: null, hoursOvertime: 0, rawOvertime: 0, otSet: false, kind: 'WORKING_DAY' }) as never);
+
+  it('a draft made before day rows were kept gets them when opened', async () => {
+    const { uc, repo } = setup('2026-12-05T06:00:00Z', { personDays: dayList(), daysByUser: new Map([[ID.gps, dayList()]]) });
+    const d = await uc.create(ID.hr, '2026-11');
+    expect(slip(d, ID.gps).dayRows.length).toBeGreaterThan(0);
+    // Strip the rows the way an old draft would be stored.
+    repo.slips = repo.slips.map((p) => {
+      const { dayRows: _drop, ...rest } = p;
+      return rest as typeof p;
+    });
+    const again = await uc.detail(d.id);
+    expect(slip(again, ID.gps).dayRows.length).toBeGreaterThan(0);
+    const one = await uc.refreshPerson(ID.hr, d.id, ID.gps);
+    expect(slip(one, ID.gps).dayRows.length).toBeGreaterThan(0);
+  });
   it('needs an exit first', async () => {
     const { uc } = setup();
     await expect(uc.createSettlement(ID.hr, ID.bio)).rejects.toThrow('Start their exit first');
@@ -794,5 +810,6 @@ describe('overtime and the day table', () => {
     expect(slip(re, ID.gps).status).toBe('PAID');
     expect(await uc.isLocked('2026-11', other.userId)).toBe(false);
   });
+
 
 });

@@ -20,6 +20,17 @@ describe('payroll steps', () => {
     const r = { payslips: [{ warnings: [1, 2] }, { warnings: [] }], skipped: [1], notes: [] } as never;
     expect(payrollChecks(r)).toEqual({ warnings: 2, skipped: 1, notes: 0 });
   });
+  it('a plain fixed salary counts as basic', () => {
+    const p = {
+      days: { workingDays: 25, present: 9, halfDays: 0, leave: 0, lopDays: 16 },
+      lines: [{ code: 'SALARY', name: 'Salary', kind: 'EARNING', amount: 864000 }],
+      adjustments: [],
+      overtime: { allowed: false, effective: { WORKING_DAY: 0, WEEKLY_OFF: 0, HOLIDAY: 0 }, system: { WORKING_DAY: 450, WEEKLY_OFF: 0, HOLIDAY: 0 } },
+      totals: { deductions: 0, net: 864000 },
+      dayRows: [],
+    } as never;
+    expect(rowOf(p)).toMatchObject({ basic: 864000, allowances: 0, overtimeOff: true, paidWorking: 9 });
+  });
   it('splits a payslip into the table columns', () => {
     const p = {
       days: { workingDays: 26, present: 22, halfDays: 2, leave: 1, lopDays: 1 },

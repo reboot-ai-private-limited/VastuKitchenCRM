@@ -2242,7 +2242,7 @@ function OvertimeEditor({
           checked={v.mode === 'PAY'}
           onCheckedChange={(c) => onChange({ ...v, mode: c ? 'PAY' : 'OFF' })}
         />{' '}
-        Pay overtime
+        Add overtime to payroll automatically
       </label>
       {v.mode === 'PAY' && (
         <div className="grid gap-4 sm:grid-cols-2">
@@ -2311,7 +2311,7 @@ function OvertimeEditor({
       )}
       {v.mode === 'PAY' && <p className="text-muted-foreground text-xs">{overtimeExample(v)}</p>}
       <p className="text-muted-foreground text-xs">
-        Hours beyond the standard day, and every hour on a weekly off or holiday, are overtime. A person can have their own rate, grace and counting on their profile.
+        Hours beyond the standard day, and every hour on a weekly off or holiday, are overtime. A person can have their own rate, grace and counting on their profile. When this is off, overtime is still counted, and only people whose profile is set to Custom are paid. A person set to No overtime is never paid.
       </p>
     </div>
   );

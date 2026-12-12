@@ -17,17 +17,18 @@ import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { ApiError } from '@/lib/api/client';
 import { useAdjustDay, useClearDayAdjust } from '@/lib/api/hr-attendance';
+import { useGrantLeave, useLeaveTypes } from '@/lib/api/hr-leave';
+import { Switch } from '@/components/ui/switch';
 import { formatDay } from '@/lib/format';
 import { hm } from '@/lib/hr-salary';
 
-type Choice = 'PRESENT' | 'HALF_DAY' | 'ABSENT' | 'LEAVE_PAID' | 'LEAVE_UNPAID' | 'WEEKLY_OFF' | 'HOLIDAY';
+type Choice = 'PRESENT' | 'HALF_DAY' | 'ABSENT' | 'LEAVE' | 'WEEKLY_OFF' | 'HOLIDAY';
 
 const CHOICES: Array<{ value: Choice; label: string }> = [
   { value: 'PRESENT', label: 'Present' },
   { value: 'HALF_DAY', label: 'Half day' },
   { value: 'ABSENT', label: 'Absent' },
-  { value: 'LEAVE_PAID', label: 'Paid leave' },
-  { value: 'LEAVE_UNPAID', label: 'Unpaid leave (no pay)' },
+  { value: 'LEAVE', label: 'Leave' },
   { value: 'WEEKLY_OFF', label: 'Weekly off' },
   { value: 'HOLIDAY', label: 'Holiday' },
 ];
@@ -37,7 +38,7 @@ const message = (e: unknown) => (e instanceof ApiError ? e.message : 'Something 
 /** The status of a ledger day as one of the choices above. */
 export function choiceOf(l: Pick<BoardLedgerDto, 'status' | 'leaveType'> | null): Choice {
   if (!l) return 'PRESENT';
-  if (l.status === 'LEAVE') return l.leaveType === 'Unpaid leave' || l.leaveType === 'LWP' ? 'LEAVE_UNPAID' : 'LEAVE_PAID';
+  if (l.status === 'LEAVE') return 'LEAVE';
   if (l.status === 'FUTURE') return 'PRESENT';
   return l.status;
 }
@@ -73,48 +74,62 @@ export function EditDayDialog({
 }) {
   const save = useAdjustDay(userId);
   const clear = useClearDayAdjust(userId);
+  const grant = useGrantLeave();
+  const types = useLeaveTypes();
+  const leaveTypes = (types.data ?? []).filter((t) => t.active);
   const base = ledger?.original ?? ledger;
   const [choice, setChoice] = useState<Choice>(choiceOf(ledger));
   const [inTime, setInTime] = useState(ledger?.inTime ?? '');
   const [outTime, setOutTime] = useState(ledger?.outTime ?? '');
   const [overtime, setOvertime] = useState(ledger ? minutesText(ledger.overtimeMinutes) : '0:00');
   const [note, setNote] = useState(ledger?.note ?? '');
+  const [leaveCode, setLeaveCode] = useState<string>('');
+  const [unpaid, setUnpaid] = useState(ledger?.leaveType === 'Unpaid leave');
   const [error, setError] = useState<string | null>(null);
   const otMinutes = parseMinutes(overtime);
-  const busy = save.isPending || clear.isPending;
+  const busy = save.isPending || clear.isPending || grant.isPending;
+  const code = leaveCode || leaveTypes.find((t) => t.code === ledger?.leaveType || t.name === ledger?.leaveType)?.code || leaveTypes[0]?.code || '';
+  const baseIsLeave = (ledger?.original ? ledger.original.status : ledger?.status) === 'LEAVE';
   const problem =
     otMinutes === null
       ? 'Overtime as hours and minutes, like 1:30'
       : inTime && outTime && inTime === outTime
         ? 'In and out are the same time'
-        : null;
+        : choice === 'LEAVE' && !baseIsLeave && !code
+          ? 'Pick a leave type'
+          : null;
 
   function submit() {
     setError(null);
-    const status = choice === 'LEAVE_PAID' || choice === 'LEAVE_UNPAID' ? ('LEAVE' as const) : choice;
     // Only what differs from the records is sent, so the rest keeps following them.
     const baseChoice = ledger?.original ? choiceOf({ status: ledger.original.status as BoardLedgerDto['status'], leaveType: null }) : choiceOf(ledger);
     const statusChanged = choice !== baseChoice;
+    // Leave comes from the leave records (type, balance, paid or not), so it is added there.
+    const addLeave = choice === 'LEAVE' && !baseIsLeave;
     const body = {
       date,
-      ...(statusChanged ? { status } : {}),
-      ...(status === 'LEAVE' && (statusChanged || choice === 'LEAVE_UNPAID') ? { unpaid: choice === 'LEAVE_UNPAID' } : {}),
+      ...(statusChanged && choice !== 'LEAVE' ? { status: choice } : {}),
       ...((inTime || null) !== (base?.inTime ?? null) ? { inTime: inTime || null } : {}),
       ...((outTime || null) !== (base?.outTime ?? null) ? { outTime: outTime || null } : {}),
       ...(otMinutes !== null && (ledger?.overtimeSet || otMinutes !== (base?.overtimeMinutes ?? 0)) ? { overtimeMinutes: otMinutes } : {}),
       note: note.trim() || null,
     };
-    if (Object.keys(body).length <= 2 && !body.note && !ledger?.edited) {
+    const something = Object.keys(body).length > 2 || !!body.note || !!ledger?.edited;
+    if (!something && !addLeave) {
       setError('Change something about the day first.');
       return;
     }
-    save.mutate(body, {
-      onSuccess: () => {
-        toast.success('Day saved');
-        onClose();
-      },
-      onError: (e) => setError(message(e)),
-    });
+    const done = () => {
+      toast.success('Day saved');
+      onClose();
+    };
+    const saveRest = () => (something ? save.mutate(body, { onSuccess: done, onError: (e) => setError(message(e)) }) : done());
+    if (addLeave)
+      grant.mutate(
+        { userId, typeCode: code, from: date, to: date, halfDay: false, unpaid, reason: note.trim() || 'Added by HR from attendance' },
+        { onSuccess: saveRest, onError: (e) => setError(message(e)) },
+      );
+    else saveRest();
   }
 
   const raw = ledger?.rawOvertime ?? 0;
@@ -150,6 +165,33 @@ export function EditDayDialog({
               </SelectContent>
             </Select>
           </div>
+          {choice === 'LEAVE' && (
+            baseIsLeave ? (
+              <p className="bg-muted rounded-md p-2 text-xs">
+                This day is already on leave{ledger?.leaveType ? ` (${ledger.leaveType})` : ''}. Change or cancel it on the Leave page.
+              </p>
+            ) : (
+              <div className="space-y-1.5">
+                <Label htmlFor="ed-leave">Leave type</Label>
+                <Select value={code} onValueChange={setLeaveCode}>
+                  <SelectTrigger id="ed-leave">
+                    <SelectValue placeholder="Pick a type" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {leaveTypes.map((t) => (
+                      <SelectItem key={t.code} value={t.code}>
+                        {t.name} ({t.code}){t.paid ? '' : ' · unpaid'}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <label className="flex items-center gap-2 text-sm">
+                  <Switch size="sm" checked={unpaid} onCheckedChange={setUnpaid} /> Unpaid, whatever the type says (loss of pay)
+                </label>
+                <p className="text-muted-foreground text-xs">Added to their leave: a paid type uses their balance.</p>
+              </div>
+            )
+          )}
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5">
               <Label htmlFor="ed-in">In</Label>

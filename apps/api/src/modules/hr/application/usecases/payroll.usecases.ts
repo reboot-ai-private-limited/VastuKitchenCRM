@@ -714,6 +714,7 @@ export class PayrollUseCases implements PayrollLockPort {
       previousDueAmount: before?.amount ?? 0,
       duePaidMinutes: o?.duePaid?.minutes ?? 0,
       duePaidAmount: o?.duePaid?.amount ?? 0,
+      decision: await this.decisions?.find(userId, month).then((d) => (d ? { carryMinutes: d.carryMinutes, payDueMinutes: d.payDueMinutes } : null)) ?? null,
     };
   }
 

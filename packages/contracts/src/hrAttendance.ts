@@ -185,6 +185,8 @@ export const overtimePayoutSchema = z.object({
   /** Of those, paid with this month's payslip. */
   duePaidMinutes: z.number().int(),
   duePaidAmount: z.number().int(),
+  /** HR's saved choice for the month (null: none, so everything allowed is paid). */
+  decision: z.object({ carryMinutes: z.number().int(), payDueMinutes: z.number().int() }).nullable().optional(),
 });
 export type OvertimePayoutDto = z.infer<typeof overtimePayoutSchema>;
 

@@ -5,6 +5,10 @@ import type {
   AddAdjustmentBodyDto,
   MarkPaidBodyDto,
   MyPayslipsDto,
+  OvertimeDecisionBodyDto,
+  OvertimeDecisionBulkBodyDto,
+  OvertimeDecisionResultDto,
+  OvertimeHistoryDto,
   PayrollRunDetailDto,
   PayrollRunDto,
   PayslipDto,
@@ -124,3 +128,31 @@ export async function downloadPayrollExport(
   a.click();
   URL.revokeObjectURL(url);
 }
+
+/** HR's overtime choice for one person and month (from the Overtime page). */
+export function useDecideOvertime(userId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: OvertimeDecisionBodyDto) =>
+      api<{ saved: boolean; reason: string | null }>(`/hr/payroll/overtime/${userId}/decision`, { method: 'PUT', body }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['hr'] }),
+  });
+}
+
+/** The same choice for several people. */
+export function useDecideOvertimeMany() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: OvertimeDecisionBulkBodyDto) =>
+      api<OvertimeDecisionResultDto>('/hr/payroll/overtime/decisions', { method: 'POST', body }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['hr'] }),
+  });
+}
+
+/** One person's overtime history (day edits, choices, what payroll paid or held back). */
+export const useOvertimeHistory = (userId: string, enabled = true) =>
+  useQuery({
+    queryKey: ['hr', 'overtime', 'history', userId],
+    queryFn: ({ signal }) => api<OvertimeHistoryDto>(`/hr/payroll/overtime/${userId}/history`, { signal }),
+    enabled: enabled && !!userId,
+  });

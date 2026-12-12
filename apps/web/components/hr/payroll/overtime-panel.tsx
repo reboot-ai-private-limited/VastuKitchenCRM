@@ -1,5 +1,6 @@
 'use client';
 
+import { OvertimeHistory } from '../overtime/overtime-history';
 import { useState } from 'react';
 import { toast } from 'sonner';
 import type { PayrollRunDetailDto, PayslipDto } from '@vastu/contracts';
@@ -159,6 +160,10 @@ export function OvertimePanel({
           </div>
         </div>
       )}
+      <details className="border-t pt-2">
+        <summary className="text-muted-foreground cursor-pointer text-xs font-medium">Overtime history</summary>
+        <OvertimeHistory userId={p.userId} className="pt-2" />
+      </details>
     </section>
   );
 }

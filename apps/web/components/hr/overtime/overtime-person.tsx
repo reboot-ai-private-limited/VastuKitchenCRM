@@ -16,7 +16,9 @@ import { formatDay } from '@/lib/format';
 import { hm, rupeesOf } from '@/lib/hr-salary';
 import { cn } from '@/lib/utils';
 import { MonthStepper } from '../month-stepper';
-import { EditDayDialog, ledgerOfDay } from '../edit-day-dialog';
+import { ledgerOfDay } from '../edit-day-dialog';
+import { EditOvertimeDialog } from './edit-overtime-dialog';
+import { OvertimeHistory } from './overtime-history';
 
 const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const KIND = { WORKING_DAY: 'working day', WEEKLY_OFF: 'weekly off', HOLIDAY: 'holiday' } as const;
@@ -126,7 +128,7 @@ export function OvertimePerson({ userId }: { userId: string }) {
                   ) : (
                     picked <= currentDate() && (
                       <Button size="sm" onClick={() => setEditing(true)}>
-                        Edit day…
+                        Edit overtime…
                       </Button>
                     )
                   )}
@@ -145,14 +147,17 @@ export function OvertimePerson({ userId }: { userId: string }) {
           </div>
         </>
       )}
+      <div className="bg-card shadow-card rounded-xl border p-4">
+        <OvertimeHistory userId={userId} />
+      </div>
       {editing && picked && day && (
-        <EditDayDialog
+        <EditOvertimeDialog
           key={picked}
           userId={userId}
           name={ledger.data?.name ?? ''}
           date={picked}
+          month={month}
           ledger={ledgerOfDay(day)}
-          graceMinutes={o?.graceMinutes}
           onClose={() => setEditing(false)}
         />
       )}

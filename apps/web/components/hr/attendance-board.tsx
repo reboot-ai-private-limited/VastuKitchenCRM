@@ -250,7 +250,7 @@ export function AttendanceBoard({ date }: { date: string }) {
                             {led.status === 'LEAVE' && led.leaveType ? led.leaveType : (LEDGER_LABEL[led.status] ?? led.status)}
                           </span>
                         ) : (
-                          <StatusBadge kind="day" value={d.status} />
+                          <StatusBadge kind="day" value={led ? (led.status === 'PRESENT' ? 'PRESENT' : led.status === 'ABSENT' ? 'ABSENT' : led.status === 'FUTURE' ? 'FUTURE' : 'OFF') : d.status} />
                         )}
                         {led?.edited && <Pencil className="text-muted-foreground size-3.5" aria-label="Edited by HR" />}
                         {d.missingOut && (

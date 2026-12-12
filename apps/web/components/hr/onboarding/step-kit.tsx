@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, type ReactNode } from 'react';
+import { createContext, useContext, useState, type ReactNode } from 'react';
 import { toast } from 'sonner';
 import type { UpdateEmployeeProfileBodyDto } from '@vastu/contracts';
 import { Button } from '@/components/ui/button';
@@ -29,6 +29,15 @@ export function FormSection({
   );
 }
 
+/**
+ * Wrap an onboarding form in this to use it as an edit-in-place form on a profile: the footer then
+ * reads Cancel and Save (no Back, no draft, no arrow).
+ */
+const InlineEditContext = createContext<{ onCancel: () => void } | null>(null);
+export function InlineEdit({ onCancel, children }: { onCancel: () => void; children: ReactNode }) {
+  return <InlineEditContext.Provider value={{ onCancel }}>{children}</InlineEditContext.Provider>;
+}
+
 /** Back, Save draft, Save & continue: the same on every step. */
 export function StepFooter({
   back,
@@ -42,6 +51,18 @@ export function StepFooter({
   onSaveDraft?: (() => void) | undefined;
   continueLabel?: string;
 }) {
+  const inline = useContext(InlineEditContext);
+  if (inline)
+    return (
+      <div className="flex flex-wrap items-center justify-end gap-2 border-t pt-4">
+        <Button type="button" variant="ghost" onClick={inline.onCancel} disabled={busy}>
+          Cancel
+        </Button>
+        <Button type="submit" disabled={busy}>
+          {busy ? 'Saving…' : 'Save'}
+        </Button>
+      </div>
+    );
   return (
     <div className="flex flex-wrap items-center gap-2 border-t pt-4">
       {back && (

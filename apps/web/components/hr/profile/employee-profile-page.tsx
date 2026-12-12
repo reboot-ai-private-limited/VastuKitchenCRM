@@ -12,6 +12,11 @@ import { usePersonTargets } from '@/lib/api/queries';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { formatINR } from '@/lib/format';
 import { DocumentsEditor } from '../onboarding/step-documents';
+import { toast } from 'sonner';
+import { InlineEdit } from '../onboarding/step-kit';
+import { StepEducation } from '../onboarding/step-education';
+import { StepJob } from '../onboarding/step-job';
+import { StepPerson } from '../onboarding/step-person';
 import { HistoryTab } from './history-tab';
 import { SalaryOverview } from './salary-overview';
 import { ProbationCard } from './probation-card';
@@ -78,6 +83,7 @@ export function EmployeeProfilePage({ userId }: { userId: string }) {
   const docs = useDocuments(userId);
   const departments = useDepartments();
   const [sheet, setSheet] = useState<'basics' | 'profile' | 'salary' | 'loans' | 'rules' | 'employment' | null>(null);
+  const [editing, setEditing] = useState<'person' | 'education' | 'job' | null>(null);
   const [dialog, setDialog] = useState<'password' | 'target' | null>(null);
   const tabParam = search.get('tab');
   const tab: TabId = TABS.some((t) => t.id === tabParam) ? (tabParam as TabId) : 'overview';
@@ -93,13 +99,14 @@ export function EmployeeProfilePage({ userId }: { userId: string }) {
   const dept = departments.data?.find((d) => d.id === p.departmentId)?.name;
   const go = (t: TabId) => {
     setSheet(null);
+    setEditing(null);
     router.replace(`/hr/employees/${userId}?tab=${t}`, { scroll: false });
   };
   // The header's Edit follows the tab: each tab edits what it shows.
-  const mainEdit: { sheet: NonNullable<typeof sheet>; label: string } | null =
+  const mainEdit: { sheet: NonNullable<typeof sheet> | 'personal' | 'job'; label: string } | null =
     tab === 'salary' ? (canEditSalary ? { sheet: 'salary', label: 'Edit salary' } : null)
-    : tab === 'personal' ? (canEdit ? { sheet: 'profile', label: 'Edit personal details' } : null)
-    : tab === 'job' || tab === 'overview' ? (canEdit ? { sheet: 'basics', label: 'Edit job details' } : null)
+    : tab === 'personal' ? (canEdit ? { sheet: 'personal', label: 'Edit personal details' } : null)
+    : tab === 'job' || tab === 'overview' ? (canEdit ? { sheet: 'job', label: 'Edit job details' } : null)
     : null;
   const edit = (which: NonNullable<typeof sheet>, label: string) =>
     canEdit && (
@@ -124,7 +131,7 @@ export function EmployeeProfilePage({ userId }: { userId: string }) {
             <div className="flex items-center gap-2">
               <Pill>{p.status === 'ACTIVE' ? 'Active' : p.status === 'NOTICE' ? 'On notice' : 'Exited'}</Pill>
               {mainEdit && (
-                <Button size="sm" onClick={() => setSheet(mainEdit.sheet)}>
+                <Button size="sm" onClick={() => (mainEdit.sheet === 'personal' ? (setEditing('person')) : mainEdit.sheet === 'job' ? (go('job'), setEditing('job')) : setSheet(mainEdit.sheet))}>
                   <Pencil /> {mainEdit.label}
                 </Button>
               )}
@@ -192,37 +199,74 @@ export function EmployeeProfilePage({ userId }: { userId: string }) {
         )}
         {tab === 'personal' && (
           <>
-            <Grid
-              rows={[
-                ['Full name', u.name],
-                ['Mobile', orDash(u.phone)],
-                ['Alternate mobile', orDash(p.alternateMobile)],
-                ['Date of birth', p.dateOfBirth ? formatDay(p.dateOfBirth) : '—'],
-                ['Emergency contact', orDash(p.emergencyName)],
-                ['Emergency mobile', orDash(p.emergencyMobile)],
-                ['Present address', orDash(p.presentAddress)],
-                ['Permanent address', orDash(p.permanentAddress)],
-                ['Qualification', orDash(p.qualification)],
-                ['Previous employer', orDash(p.previousEmployer)],
-              ]}
-            />
-            {edit('profile', 'Edit details')}
+            <EditableSection
+              title="Personal details"
+              canEdit={canEdit}
+              editing={editing === 'person'}
+              onEdit={() => setEditing('person')}
+              onClose={() => setEditing(null)}
+              form={<StepPerson user={u} onSaved={() => (setEditing(null), toast.success('Saved'))} />}
+            >
+              <Grid
+                rows={[
+                  ['Full name', u.name],
+                  ['Mobile', orDash(u.phone)],
+                  ['Alternate mobile', orDash(p.alternateMobile)],
+                  ['Email', orDash(p.email)],
+                  ['Date of birth', p.dateOfBirth ? formatDay(p.dateOfBirth) : '—'],
+                  ['Emergency contact', orDash(p.emergencyName)],
+                  ['Emergency mobile', orDash(p.emergencyMobile)],
+                  ['Present address', orDash(p.presentAddress)],
+                  ['Permanent address', orDash(p.permanentAddress)],
+                ]}
+              />
+            </EditableSection>
+            <EditableSection
+              title="Education and experience"
+              canEdit={canEdit}
+              editing={editing === 'education'}
+              onEdit={() => setEditing('education')}
+              onClose={() => setEditing(null)}
+              form={<StepEducation userId={userId} next={() => (setEditing(null), toast.success('Saved'))} back={() => setEditing(null)} />}
+            >
+              <Grid
+                rows={[
+                  ['Qualification', orDash(p.qualification)],
+                  ['Course', orDash(p.course)],
+                  ['Passing year', orDash(p.passingYear)],
+                  ['Previous employer', orDash(p.previousEmployer)],
+                  ['Experience', p.experienceYears === null || p.experienceYears === undefined ? '—' : `${p.experienceYears} years`],
+                  ['Skills', orDash(p.skills)],
+                ]}
+              />
+            </EditableSection>
           </>
         )}
         {tab === 'job' && (
           <>
             <ProbationCard userId={userId} canEdit={canEdit} />
-            <Grid
-              rows={[
-                ['Role', ROLE_LABEL[u.role]],
-                ['Department', orDash(dept)],
-                ['Employee code', orDash(p.employeeCode)],
-                ['Contract ends', p.contractEndsOn ? formatDay(p.contractEndsOn) : '—'],
-              ]}
-            />
+            <EditableSection
+              title="Job details"
+              canEdit={canEdit}
+              editing={editing === 'job'}
+              onEdit={() => setEditing('job')}
+              onClose={() => setEditing(null)}
+              form={<StepJob user={u} userId={userId} next={() => (setEditing(null), toast.success('Saved'))} back={() => setEditing(null)} />}
+            >
+              <Grid
+                rows={[
+                  ['Role', ROLE_LABEL[u.role]],
+                  ['Department', orDash(dept)],
+                  ['Employee code', orDash(p.employeeCode)],
+                  ['Employment type', orDash(p.employmentType)],
+                  ['Joining date', p.joiningDate ? formatDay(p.joiningDate) : '—'],
+                  ['Work state', orDash(p.workState)],
+                  ['Attendance', u.attendanceType === null ? 'Not tracked' : u.attendanceType === 'GPS' ? 'GPS (phone app)' : 'Biometric machine'],
+                  ['Contract ends', p.contractEndsOn ? formatDay(p.contractEndsOn) : '—'],
+                ]}
+              />
+            </EditableSection>
             <div className="flex flex-wrap gap-2">
-              {edit('basics', 'Edit role, department and login')}
-              {edit('profile', 'Edit HR details and attendance machine')}
               {edit('rules', 'Attendance and pay rules')}
               {edit('employment', 'Resign or leave…')}
             </div>
@@ -355,5 +399,22 @@ function TargetTab({ userId, canEdit, onSet }: { userId: string; canEdit: boolea
         <p className="text-muted-foreground mt-2 text-xs">Won is the value of the latest proposal sent on each lead marked Won in that month.</p>
       </div>
     </div>
+  );
+}
+
+/** A titled block that shows its fields, and turns into the onboarding form (in the same place) on Edit. */
+function EditableSection({ title, canEdit, editing, onEdit, onClose, form, children }: { title: string; canEdit: boolean; editing: boolean; onEdit: () => void; onClose: () => void; form: ReactNode; children: ReactNode }) {
+  return (
+    <section className="space-y-3">
+      <div className="flex items-center justify-between gap-2">
+        <h3 className="text-sm font-semibold">{title}</h3>
+        {canEdit && !editing && (
+          <Button variant="outline" size="sm" onClick={onEdit}>
+            <Pencil /> Edit
+          </Button>
+        )}
+      </div>
+      {editing ? <InlineEdit onCancel={onClose}>{form}</InlineEdit> : children}
+    </section>
   );
 }

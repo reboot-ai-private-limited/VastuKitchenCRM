@@ -292,7 +292,7 @@ export function EmployeesView() {
                   <TableHead>Role</TableHead>
                   <TableHead className="hidden lg:table-cell">Department</TableHead>
                   <TableHead className="hidden lg:table-cell">Attendance</TableHead>
-                  <TableHead className="hidden md:table-cell">Probation</TableHead>
+                  <TableHead className="hidden text-right md:table-cell" title="Days left in probation; negative means overdue to confirm"><span title="Days left in probation; negative means overdue to confirm">Probation (days)</span></TableHead>
                   <TableHead className="hidden sm:table-cell text-right">Salary</TableHead>
                   <TableHead className="hidden text-right sm:table-cell">Balance</TableHead>
                   <TableHead className="hidden text-right sm:table-cell">Target</TableHead>

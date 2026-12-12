@@ -34,10 +34,9 @@ import { formatDay } from '@/lib/format';
 import { currentMonth, monthLabel, ROLE_LABEL } from '@/lib/hr';
 import { cn } from '@/lib/utils';
 import { EmployeeHrProfileSheet } from '../employee-hr-profile-sheet';
-import { EmployeeSalarySheet } from '../salary/employee-salary-sheet';
+import { SalaryEditor } from '../salary/employee-salary-sheet';
 import { EmployeeRulesSheet } from '../rules/employee-rules';
 import { LifecycleSheet } from '../lifecycle/lifecycle';
-import { LoansSheet } from '../payroll/loans';
 import { ProfileOvertime } from './profile-overtime';
 import { EmployeeSheet } from '../employee-sheet';
 import { PasswordDialog, TargetDialog } from '../employee-dialogs';
@@ -83,8 +82,8 @@ export function EmployeeProfilePage({ userId }: { userId: string }) {
   const profile = useEmployeeProfile(userId);
   const docs = useDocuments(userId);
   const departments = useDepartments();
-  const [sheet, setSheet] = useState<'basics' | 'profile' | 'salary' | 'loans' | 'rules' | 'employment' | null>(null);
-  const [editing, setEditing] = useState<'person' | 'education' | 'job' | 'bank' | null>(null);
+  const [sheet, setSheet] = useState<'basics' | 'profile' | 'rules' | 'employment' | null>(null);
+  const [editing, setEditing] = useState<'person' | 'education' | 'job' | 'bank' | 'salary' | null>(null);
   const [dialog, setDialog] = useState<'password' | 'target' | null>(null);
   const tabParam = search.get('tab');
   const tab: TabId = TABS.some((t) => t.id === tabParam) ? (tabParam as TabId) : 'overview';
@@ -103,12 +102,6 @@ export function EmployeeProfilePage({ userId }: { userId: string }) {
     setEditing(null);
     router.replace(`/hr/employees/${userId}?tab=${t}`, { scroll: false });
   };
-  // The header's Edit follows the tab: each tab edits what it shows.
-  const mainEdit: { sheet: NonNullable<typeof sheet> | 'personal' | 'job'; label: string } | null =
-    tab === 'salary' ? (canEditSalary ? { sheet: 'salary', label: 'Edit salary' } : null)
-    : tab === 'personal' ? (canEdit ? { sheet: 'personal', label: 'Edit personal details' } : null)
-    : tab === 'job' || tab === 'overview' ? (canEdit ? { sheet: 'job', label: 'Edit job details' } : null)
-    : null;
   const edit = (which: NonNullable<typeof sheet>, label: string) =>
     canEdit && (
       <Button variant="outline" size="sm" onClick={() => setSheet(which)}>
@@ -131,11 +124,6 @@ export function EmployeeProfilePage({ userId }: { userId: string }) {
           actions={
             <div className="flex items-center gap-2">
               <Pill>{p.status === 'ACTIVE' ? 'Active' : p.status === 'NOTICE' ? 'On notice' : 'Exited'}</Pill>
-              {mainEdit && (
-                <Button size="sm" onClick={() => (mainEdit.sheet === 'personal' ? (setEditing('person')) : mainEdit.sheet === 'job' ? (go('job'), setEditing('job')) : setSheet(mainEdit.sheet))}>
-                  <Pencil /> {mainEdit.label}
-                </Button>
-              )}
               {(canEdit || canSalary) && (
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
@@ -185,18 +173,27 @@ export function EmployeeProfilePage({ userId }: { userId: string }) {
       <Panel className="space-y-4 p-[18px]">
         {tab === 'overview' && <ProbationCard userId={userId} canEdit={canEdit} compact />}
         {tab === 'overview' && (
-          <Grid
-            rows={[
-              ['Department', orDash(dept)],
-              ['Works as', ROLE_LABEL[u.role]],
-              ['Employment type', orDash(p.employmentType)],
-              ['Joining date', p.joiningDate ? formatDay(p.joiningDate) : '—'],
-              ['Confirmed on', p.confirmedOn ? formatDay(p.confirmedOn) : '—'],
-              ['Work state', orDash(p.workState)],
-              ['Mobile', orDash(u.phone)],
-              ['App access', u.canLogin ? 'Has a login' : 'No login'],
-            ]}
-          />
+          <>
+            <Grid
+              rows={[
+                ['Department', orDash(dept)],
+                ['Works as', ROLE_LABEL[u.role]],
+                ['Employment type', orDash(p.employmentType)],
+                ['Joining date', p.joiningDate ? formatDay(p.joiningDate) : '—'],
+              ]}
+            />
+            <p className="text-muted-foreground text-sm">
+              More in{' '}
+              {(['personal', 'job', 'documents'] as const).map((t, i) => (
+                <span key={t}>
+                  {i > 0 && ' · '}
+                  <button type="button" className="text-primary" onClick={() => go(t)}>
+                    {TABS.find((x) => x.id === t)!.label}
+                  </button>
+                </span>
+              ))}
+            </p>
+          </>
         )}
         {tab === 'personal' && (
           <>
@@ -275,7 +272,13 @@ export function EmployeeProfilePage({ userId }: { userId: string }) {
         )}
         {tab === 'salary' && canSalary && (
           <>
-            <SalaryOverview userId={userId} />
+            {editing === 'salary' ? (
+              <InlineEdit onCancel={() => setEditing(null)}>
+                <SalaryEditor user={u} onDone={() => setEditing(null)} />
+              </InlineEdit>
+            ) : (
+              <SalaryOverview userId={userId} canEdit={canEditSalary} onEdit={() => setEditing('salary')} />
+            )}
             <EditableSection
               title="Bank, IDs and overtime"
               canEdit={canEdit}
@@ -300,7 +303,7 @@ export function EmployeeProfilePage({ userId }: { userId: string }) {
         )}
         {tab === 'documents' && (canEdit ? <DocumentsEditor userId={userId} /> : <DocumentsList docs={docs.data ?? []} loading={docs.isPending} />)}
         {tab === 'payslips' && canSalary && <PayslipsTab userId={userId} />}
-        {tab === 'loans' && canSalary && <LoansTab userId={userId} name={u.name} canEdit={canEditSalary} onOpen={() => setSheet('loans')} />}
+        {tab === 'loans' && canSalary && <LoansTab userId={userId} name={u.name} canEdit={canEditSalary} />}
         {tab === 'target' && u.attendanceType !== null && <TargetTab userId={userId} canEdit={canEdit} onSet={() => setDialog('target')} />}
         {tab === 'leave' && <LeaveTab userId={userId} />}
         {tab === 'history' && <HistoryTab userId={userId} joiningDate={p.joiningDate} canSalary={canSalary} />}
@@ -309,8 +312,6 @@ export function EmployeeProfilePage({ userId }: { userId: string }) {
       <InlineSurfaces>
         {sheet === 'basics' && <EmployeeSheet key="b" user={u} open onOpenChange={(o) => !o && setSheet(null)} />}
         {sheet === 'profile' && <EmployeeHrProfileSheet key="p" user={u} onClose={() => setSheet(null)} />}
-        {sheet === 'salary' && <EmployeeSalarySheet key="s" user={u} canEdit={canEditSalary} startEditing onClose={() => setSheet(null)} />}
-        {sheet === 'loans' && <LoansSheet key="l" person={{ userId: u.id, name: u.name }} canEdit={canEditSalary} onClose={() => setSheet(null)} />}
         {sheet === 'rules' && <EmployeeRulesSheet key="r" person={{ userId: u.id, name: u.name, weeklyOff: u.weeklyOff ?? null }} onClose={() => setSheet(null)} />}
         {sheet === 'employment' && (
           <LifecycleSheet key="e" person={{ userId: u.id, name: u.name }} canEdit={canEdit} canSettle={canEditSalary} onClose={() => setSheet(null)} />

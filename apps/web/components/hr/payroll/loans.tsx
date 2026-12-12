@@ -131,7 +131,7 @@ export function LoansSheet({
   );
 }
 
-function NewLoan({ userId, onDone }: { userId: string; onDone: () => void }) {
+export function NewLoan({ userId, onDone }: { userId: string; onDone: () => void }) {
   const create = useCreateLoan();
   const [kind, setKind] = useState<LoanDto['kind']>('ADVANCE');
   const [amount, setAmount] = useState('');
@@ -268,7 +268,7 @@ function NewLoan({ userId, onDone }: { userId: string; onDone: () => void }) {
   );
 }
 
-function LoanCard({ loan: l, canEdit }: { loan: LoanDto; canEdit: boolean }) {
+export function LoanCard({ loan: l, canEdit }: { loan: LoanDto; canEdit: boolean }) {
   const update = useUpdateLoan(l.id);
   const [closing, setClosing] = useState(false);
   const [note, setNote] = useState('');

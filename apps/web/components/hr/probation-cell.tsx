@@ -20,10 +20,11 @@ const TONE = { ON: 'text-blue-700', SOON: 'text-amber-700 font-medium', OVERDUE:
 export function ProbationCell({ info, endsOn }: { info: ProbationInfo; endsOn: string | null }) {
   if (info.state === 'NONE' || info.state === 'CONFIRMED') return null;
   const days = info.days!;
-  const text = info.state === 'OVERDUE' ? `${-days} day${-days === 1 ? '' : 's'} overdue` : days === 0 ? 'Ends today' : `${days} day${days === 1 ? '' : 's'} left`;
+  const words = info.state === 'OVERDUE' ? `${-days} day${-days === 1 ? '' : 's'} overdue` : days === 0 ? 'Ends today' : `${days} day${days === 1 ? '' : 's'} left`;
+  const tip = `${words}${endsOn ? ` · ${info.state === 'OVERDUE' ? 'ended' : 'ends'} ${formatDay(endsOn)}` : ''}`;
   return (
-    <span className={cn('whitespace-nowrap text-sm', TONE[info.state])} title={endsOn ? `Probation ends ${formatDay(endsOn)}` : undefined}>
-      {text}
+    <span className={cn('tabular block cursor-help text-right text-sm', TONE[info.state])} title={tip} aria-label={tip}>
+      {days}
     </span>
   );
 }

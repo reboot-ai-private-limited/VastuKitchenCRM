@@ -9,6 +9,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { useLoans } from '@/lib/api/hr-loans';
 import { formatINR, formatDay } from '@/lib/format';
 import { monthLabel } from '@/lib/hr';
+import { LoanCard, NewLoan } from '../payroll/loans';
 import { Pager } from './pager';
 
 interface Item {
@@ -35,9 +36,10 @@ function timeline(loans: LoanDto[]): Item[] {
   return out.sort((a, b) => b.sort.localeCompare(a.sort));
 }
 
-export function LoansTab({ userId, name, canEdit, onOpen }: { userId: string; name: string; canEdit: boolean; onOpen: () => void }) {
+export function LoansTab({ userId, name, canEdit }: { userId: string; name: string; canEdit: boolean }) {
   const q = useLoans({ userId });
   const [page, setPage] = useState(1);
+  const [adding, setAdding] = useState(false);
   if (q.isPending) return <Skeleton className="h-40 w-full" />;
   if (q.isError) return <ErrorState error={q.error} onRetry={() => q.refetch()} />;
   const owed = q.data.filter((l) => l.status === 'ACTIVE').reduce((s, l) => s + l.outstanding, 0);
@@ -55,10 +57,21 @@ export function LoansTab({ userId, name, canEdit, onOpen }: { userId: string; na
           <p className="tabular text-xl font-semibold">{formatINR(given)}</p>
         </div>
         <span className="flex-1" />
-        <Button variant="outline" size="sm" onClick={onOpen}>
-          {canEdit ? (<><Plus /> Give or manage</>) : 'Open details'}
-        </Button>
+        {canEdit && !adding && (
+          <Button size="sm" onClick={() => setAdding(true)}>
+            <Plus /> Give a loan or advance
+          </Button>
+        )}
       </div>
+      {adding && <NewLoan userId={userId} onDone={() => setAdding(false)} />}
+      {canEdit && q.data.some((l) => l.status === 'ACTIVE' && l.outstanding > 0) && (
+        <section className="space-y-2">
+          <h3 className="text-sm font-semibold">Running now</h3>
+          {q.data.filter((l) => l.status === 'ACTIVE' && l.outstanding > 0).map((l) => (
+            <LoanCard key={l.id} loan={l} canEdit={canEdit} />
+          ))}
+        </section>
+      )}
       {items.length === 0 ? (
         <p className="text-muted-foreground text-sm">No loans or advances yet.</p>
       ) : (

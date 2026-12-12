@@ -1,16 +1,12 @@
 'use client';
 
-import { Pencil, Trash2, Undo2 } from 'lucide-react';
 import { useState } from 'react';
 import { toast } from 'sonner';
 import type {
-  ComponentCalcDto,
   SalaryOverridesDto,
   SalaryRevisionDto,
   UserDto,
 } from '@vastu/contracts';
-import { ConfirmButton } from '@/components/common/confirm-button';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -21,153 +17,25 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { Surface, SurfaceContent, SurfaceDescription, SurfaceHeader, SurfaceTitle } from '@/components/hr/ui/surface';
 import { Skeleton } from '@/components/ui/skeleton';
 import { ApiError } from '@/lib/api/client';
 import { useEmployeeProfile } from '@/lib/api/hr-settings';
 import {
   useEmployeeSalary,
-  useRemoveSalaryRevision,
   useSalaryPreview,
   useSalaryTemplates,
   useSetEmployeeSalary,
 } from '@/lib/api/hr-salary';
 import { businessDate, formatDay, formatINR } from '@/lib/format';
-import { describeCalc, parseCtc, rupeesOf } from '@/lib/hr-salary';
+import { parseCtc } from '@/lib/hr-salary';
 import { BreakdownTable } from './breakdown-table';
 import { ComponentDialog } from './component-dialog';
 
 const message = (e: unknown) =>
   e instanceof ApiError ? e.message : 'Something went wrong. Please try again.';
 
-/** One person's CTC: what applies now, every dated change, and setting a new one. */
-export function EmployeeSalarySheet({
-  user,
-  canEdit,
-  startEditing = false,
-  onClose,
-}: {
-  user: UserDto;
-  canEdit: boolean;
-  /** Open straight on the change-CTC form (the Edit button of the Salary tab). */
-  startEditing?: boolean;
-  onClose: () => void;
-}) {
-  const q = useEmployeeSalary(user.id);
-  const remove = useRemoveSalaryRevision(user.id);
-  const [setting, setSetting] = useState(startEditing && canEdit);
-  const today = businessDate();
-
-  return (
-    <Surface open onOpenChange={(o) => !o && onClose()}>
-      <SurfaceContent className="w-full overflow-y-auto sm:max-w-xl">
-        <SurfaceHeader>
-          <SurfaceTitle>Salary · {user.name}</SurfaceTitle>
-          <SurfaceDescription>
-            {q.data?.current
-              ? `${formatINR(q.data.current.ctcAnnual)} a year on ${q.data.current.templateName}, since ${formatDay(q.data.current.effectiveFrom)}`
-              : 'No CTC set yet. Until one is, the salary sheet uses their fixed monthly salary.'}
-          </SurfaceDescription>
-        </SurfaceHeader>
-        <div className="space-y-5 px-4 pb-6">
-          {q.isPending ? (
-            <Skeleton className="h-64 w-full" />
-          ) : q.isError ? (
-            <p className="text-danger text-sm">{message(q.error)}</p>
-          ) : setting ? (
-            <SetSalaryForm
-              user={user}
-              latest={q.data.revisions[0] ?? null}
-              onDone={() => (startEditing ? onClose() : setSetting(false))}
-            />
-          ) : (
-            <>
-              {canEdit && (
-                <Button onClick={() => setSetting(true)}>
-                  {q.data.current || q.data.revisions.length ? 'Change CTC from a date' : 'Set CTC'}
-                </Button>
-              )}
-              {q.data.current && <BreakdownTable breakdown={q.data.current.breakdown} />}
-              {q.data.revisions.length > 0 && (
-                <section className="space-y-2">
-                  <h3 className="text-sm font-semibold">History</h3>
-                  <ol className="divide-y rounded-lg border text-sm">
-                    {q.data.revisions.map((r) => (
-                      <HistoryRow
-                        key={r.id}
-                        r={r}
-                        inForce={q.data.current?.id === r.id}
-                        upcoming={r.effectiveFrom > today}
-                        canEdit={canEdit}
-                        onRemove={() =>
-                          remove.mutate(r.id, {
-                            onSuccess: () => toast.success('Salary change removed'),
-                            onError: (e) => toast.error(message(e)),
-                          })
-                        }
-                      />
-                    ))}
-                  </ol>
-                </section>
-              )}
-            </>
-          )}
-        </div>
-      </SurfaceContent>
-    </Surface>
-  );
-}
-
-function HistoryRow({
-  r,
-  inForce,
-  upcoming,
-  canEdit,
-  onRemove,
-}: {
-  r: SalaryRevisionDto;
-  inForce: boolean;
-  upcoming: boolean;
-  canEdit: boolean;
-  onRemove: () => void;
-}) {
-  return (
-    <li className="flex items-start gap-2 px-3 py-2">
-      <div className="min-w-0 flex-1">
-        <p>
-          <span className="font-medium">From {formatDay(r.effectiveFrom)}:</span>{' '}
-          {formatINR(r.ctcAnnual)} a year · take-home {rupeesOf(r.breakdown.monthly.net)} a month
-        </p>
-        <p className="text-muted-foreground text-xs">
-          {r.templateName}
-          {Object.keys(r.overrides).length > 0 &&
-            ` · ${Object.keys(r.overrides).length} personal rule${Object.keys(r.overrides).length === 1 ? '' : 's'}`}
-          {r.note && ` · ${r.note}`}
-          {r.createdByName && ` · by ${r.createdByName}`}
-        </p>
-      </div>
-      {inForce && <Badge>In force</Badge>}
-      {upcoming && <Badge variant="outline">Upcoming</Badge>}
-      {canEdit && (
-        <ConfirmButton
-          title={`Remove the salary from ${formatDay(r.effectiveFrom)}?`}
-          description="The salary before it carries on in its place."
-          onConfirm={onRemove}
-        >
-          <Button
-            variant="ghost"
-            size="icon"
-            aria-label={`Remove the salary from ${formatDay(r.effectiveFrom)}`}
-          >
-            <Trash2 />
-          </Button>
-        </ConfirmButton>
-      )}
-    </li>
-  );
-}
-
-function SetSalaryForm({
+/** Setting a person's CTC from a date: template, CTC, a note, personal rules from the table, and a live breakdown. */
+export function SetSalaryForm({
   user,
   latest,
   onDone,
@@ -302,66 +170,21 @@ function SetSalaryForm({
         </p>
       )}
 
-      {chosen && (
-        <details className="rounded-md border p-3 text-sm" open={Object.keys(kept).length > 0}>
-          <summary className="cursor-pointer font-medium">
-            Rules for this person only
-            {Object.keys(kept).length ? ` (${Object.keys(kept).length})` : ''}
-          </summary>
-          <ul className="mt-2 divide-y">
-            {chosen.components.map((c) => {
-              const own = kept[c.code] as ComponentCalcDto | undefined;
-              return (
-                <li key={c.code} className="flex items-center gap-2 py-1.5">
-                  <div className="min-w-0 flex-1">
-                    <span className="font-medium">{c.name}</span>
-                    <span className="text-muted-foreground block text-xs">
-                      {own ? (
-                        <>
-                          <s>{describeCalc(c.calc, chosen.components)}</s> →{' '}
-                          {describeCalc(own, chosen.components)}
-                        </>
-                      ) : (
-                        describeCalc(c.calc, chosen.components)
-                      )}
-                    </span>
-                  </div>
-                  {own ? (
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      onClick={() =>
-                        setOverrides((o) => {
-                          const n = { ...o };
-                          delete n[c.code];
-                          return n;
-                        })
-                      }
-                    >
-                      <Undo2 /> Template rule
-                    </Button>
-                  ) : (
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => setOverriding(c.code)}
-                    >
-                      <Pencil /> Change
-                    </Button>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
-        </details>
-      )}
-
       {preview.isError ? (
         <p className="text-danger text-sm">{message(preview.error)}</p>
       ) : preview.data ? (
-        <BreakdownTable breakdown={preview.data} dim={preview.isFetching} />
+        <BreakdownTable
+          breakdown={preview.data}
+          dim={preview.isFetching}
+          onEdit={setOverriding}
+          onReset={(code) =>
+            setOverrides((o) => {
+              const n = { ...o };
+              delete n[code];
+              return n;
+            })
+          }
+        />
       ) : null}
 
       {error && (
@@ -393,4 +216,12 @@ function SetSalaryForm({
       )}
     </form>
   );
+}
+
+/** The change-CTC form, in place: loads the latest revision, then shows the form with its live table. */
+export function SalaryEditor({ user, onDone }: { user: UserDto; onDone: () => void }) {
+  const q = useEmployeeSalary(user.id);
+  if (q.isPending) return <Skeleton className="h-64 w-full" />;
+  if (q.isError) return <p className="text-danger text-sm">{message(q.error)}</p>;
+  return <SetSalaryForm user={user} latest={q.data.revisions[0] ?? null} onDone={onDone} />;
 }

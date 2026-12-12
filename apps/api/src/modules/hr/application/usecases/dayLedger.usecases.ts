@@ -12,7 +12,7 @@ import type {
 } from '@vastu/contracts';
 import { AppError } from '@/shared/errors/AppError.js';
 import { datesOfMonth } from '@/shared/time/weeklyOff.js';
-import { applyDayOverrides, buildLedger, countingFor, countWords, dayOvertime, hoursText, ratePerHourFor, summarize, summarizeOvertime, totalMinutes, type DayInput, type LedgerDay, type OvertimePolicy, type PayDay } from '../../engine/index.js';
+import { applyDayOverrides, buildLedger, countingFor, overtimeEligibility, countWords, dayOvertime, hoursText, ratePerHourFor, summarize, summarizeOvertime, totalMinutes, type DayInput, type LedgerDay, type OvertimePolicy, type PayDay } from '../../engine/index.js';
 import type {
   AttendanceRepositoryPort,
   DayAdjustment,
@@ -205,7 +205,8 @@ export class DayLedgerUseCases {
       }));
     const byKind = { WORKING_DAY: 0, WEEKLY_OFF: 0, HOLIDAY: 0 };
     for (const d of ledger) byKind[d.kind] += d.overtimeMinutes;
-    const rate = rule.mode === 'PAY' ? ratePerHourFor(rule, own) : null;
+    const eligible = overtimeEligibility(rule, own);
+    const rate = eligible.rate;
     return {
       userId,
       month,
@@ -213,7 +214,7 @@ export class DayLedgerUseCases {
       ruleSummary:
         rate !== null
           ? `Overtime is paid ₹${rate} an hour after ${hoursText(rule.standardMinutes)} a day, and for every hour on a weekly off or holiday${countWords(counting)}.`
-          : own?.type === 'NONE' && rule.mode === 'PAY'
+          : own?.type === 'NONE'
             ? 'Overtime is not paid for you. Hours are still shown so you can talk to HR.'
             : 'Overtime is not paid. Hours are still shown so you can talk to HR.',
       standardMinutes: rule.standardMinutes,

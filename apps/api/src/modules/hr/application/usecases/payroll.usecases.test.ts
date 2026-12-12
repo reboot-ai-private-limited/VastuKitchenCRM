@@ -15,6 +15,7 @@ import type {
   SalaryRevision,
   SalaryRevisionRepositoryPort,
   Loan,
+  OvertimeDecision,
   SettlementHooks,
   StoredPolicyVersion,
   StoredLeaveEntry,
@@ -88,7 +89,7 @@ const summary = (over: Partial<LedgerSummaryDto> = {}): LedgerSummaryDto => ({
 function setup(now = '2026-12-05T06:00:00Z', extra: { personDays?: LedgerDayDto[]; hooks?: SettlementHooks; loans?: Loan[]; daysByUser?: Map<string, LedgerDayDto[]>; overtime?: unknown } = {}) {
   const w = world(now);
   const policyRows: StoredPolicyVersion[] = [];
-  const audits: Array<{ action: string; entity: string; before: unknown; after: unknown }> = [];
+  const audits: Array<{ at: Date; actorId: string | null; entityId: string; note: string | null; action: string; entity: string; before: unknown; after: unknown }> = [];
   const repo = new FakePayroll();
   const revisions: SalaryRevision[] = [rev('A', ID.gps, '2026-04-01', 300000)];
   const revRepo: SalaryRevisionRepositoryPort = {
@@ -113,23 +114,29 @@ function setup(now = '2026-12-05T06:00:00Z', extra: { personDays?: LedgerDayDto[
   Object.assign(bimal, { employmentType: 'CONTRACTUAL', payBasis: 'DAILY', dailyRate: 800 });
   // Anil: no salary at all.
   w.directory.rows.find((r) => r.id === ID.gps2)!.fixedSalary = 0;
+  const decided = new Map<string, OvertimeDecision>();
   const uc = new PayrollUseCases(
     repo,
     w.directory,
     { find: async (id) => (profiles.has(id) ? ({ userId: id, ...profiles.get(id) } as EmployeeProfile) : null), all: async () => [], findByCode: async () => null, save: async () => {}, remove: async () => {} },
     revRepo,
     { list: async () => [], find: async () => null, create: async () => { throw new Error(''); }, update: async () => null, findByName: async () => null },
-    { forMonth: async (month) => ({ month, rows: [...ledgerRows].map(([userId, s]) => ({ userId, name: userId, summary: s })) }), personDays: async (u) => extra.daysByUser?.get(u) ?? extra.personDays ?? [], daysOfMonth: async () => extra.daysByUser ?? new Map(), overtimeSheet: async (month) => ({ month, rows: [] }), overtimeOf: async () => { throw new Error('unused'); } },
+    { forMonth: async (month) => ({ month, rows: [...ledgerRows].map(([userId, s]) => ({ userId, name: userId, summary: s })) }), personDays: async (u) => extra.daysByUser?.get(u) ?? extra.personDays ?? [], daysOfMonth: async () => extra.daysByUser ?? new Map(), overtimeSheet: async (month) => ({ month, rows: [] }), overtimeOf: async (_v, u, month) => ({ userId: u, month, allowed: (profiles.get(u) as { overtime?: { type?: string } } | undefined)?.overtime?.type !== 'NONE' }) as never },
     new HrPolicyReader(policyRepoOf(policyRows), HR_POLICIES),
     leaveRepo,
     { names: async (ids) => new Map(ids.map((i) => [i, `N-${i}`])) },
-    { record: async (e) => void audits.push(e), list: async () => [] },
+    { record: async (e) => void audits.push(e), list: async (f) => audits.filter((a) => (!f.entity || a.entity === f.entity) && (!f.entityId || a.entityId === f.entityId)).map((a, i) => ({ id: String(i), ...a })).reverse() },
     w.clock,
     async () => ({ name: 'Vastu Kitchen', address: 'Siliguri' }),
     extra.hooks ?? null,
     extra.loans ? { list: async (f) => extra.loans!.filter((l) => l.userId === f.userId && (!f.status || l.status === f.status)), find: async () => null, create: async () => { throw new Error(''); }, update: async () => null } : null,
+    {
+      forMonth: async (m) => [...decided.values()].filter((d) => d.month === m),
+      find: async (u, m) => decided.get(`${u}|${m}`) ?? null,
+      save: async (d) => void decided.set(`${d.userId}|${d.month}`, d),
+    },
   );
-  return { w, uc, repo, revisions, ledgerRows, leave, profiles, policyRows, audits };
+  return { w, uc, decided, repo, revisions, ledgerRows, leave, profiles, policyRows, audits };
 }
 const slip = (d: Awaited<ReturnType<PayrollUseCases['detail']>>, userId: string) => d.payslips.find((p) => p.userId === userId)!;
 const line = (p: { lines: Array<{ code: string; amount: number }> }, code: string) => p.lines.find((l) => l.code === code)!.amount / 100;
@@ -514,6 +521,52 @@ describe('overtime and the day table', () => {
     expect(paid.adjustments.find((a) => a.label.startsWith('Overtime due from earlier months'))).toMatchObject({ amount: 30000, kind: 'EARNING' });
   });
 
+  it('HR decides from the Overtime page before the draft exists; payroll follows, and it can be changed until finalized', async () => {
+    const t = start();
+    const r = await t.uc.decideOvertime(ID.hr, ID.gps, { month: '2026-11', carryMinutes: 240, payDueMinutes: 0 });
+    expect(r).toEqual({ saved: true, reason: null });
+    const nov = await t.uc.create(ID.hr, '2026-11');
+    expect(slip(nov, ID.gps).overtime).toMatchObject({ amount: 60000, carry: { minutes: 240, amount: 40000 } });
+    // Turned back on (pay all) while it is a draft: the payslip follows at once.
+    await t.uc.decideOvertime(ID.hr, ID.gps, { month: '2026-11', carryMinutes: 0, payDueMinutes: 0 });
+    expect((await t.uc.detail(nov.id)).payslips.find((p) => p.userId === ID.gps)!.overtime).toMatchObject({ amount: 100000, carry: null });
+    expect((await t.uc.overtimePayout(ID.gps, '2026-11')).status).toBe('DRAFT');
+    await t.uc.finalize(ID.hr, nov.id);
+    await expect(t.uc.decideOvertime(ID.hr, ID.gps, { month: '2026-11', carryMinutes: 60, payDueMinutes: 0 })).rejects.toThrow('finalized');
+  });
+
+  it('in bulk: hold everyone back, then pay them; people their setting does not allow are skipped', async () => {
+    const t = start();
+    t.profiles.set(ID.gps2, { ...t.profiles.get(ID.gps2), overtime: { type: 'NONE' } });
+    const held = await t.uc.decideOvertimeMany(ID.hr, { month: '2026-11', userIds: [ID.gps, ID.gps2], action: 'HOLD_ALL' });
+    expect(held.saved).toBe(1);
+    expect(held.skipped).toEqual([expect.objectContaining({ userId: ID.gps2, reason: expect.stringContaining('customization') })]);
+    const nov = await t.uc.create(ID.hr, '2026-11');
+    expect(slip(nov, ID.gps).overtime).toMatchObject({ amount: 0, carry: { minutes: 600, amount: 100000 } });
+    await t.uc.decideOvertimeMany(ID.hr, { month: '2026-11', userIds: [ID.gps], action: 'PAY_ALL' });
+    expect((await t.uc.detail(nov.id)).payslips.find((p) => p.userId === ID.gps)!.overtime).toMatchObject({ amount: 100000 });
+  });
+
+  it('a person set to "no overtime" is never paid; "custom" is paid even when the company rule is off', async () => {
+    const t = start(null);
+    t.profiles.set(ID.gps, { ...t.profiles.get(ID.gps), overtime: { type: 'CUSTOM', ratePerHour: 200 } });
+    const nov = await t.uc.create(ID.hr, '2026-11');
+    expect(slip(nov, ID.gps).overtime).toMatchObject({ allowed: true, ratePerHour: 20000, amount: 200000 });
+    t.profiles.set(ID.gps, { ...t.profiles.get(ID.gps), overtime: { type: 'NONE' } });
+    expect(slip(await t.uc.recalculate(ID.hr, nov.id), ID.gps).overtime).toMatchObject({ allowed: false, amount: 0 });
+  });
+
+  it('keeps a history of choices and what each payroll paid or held back', async () => {
+    const t = start();
+    await t.uc.decideOvertime(ID.hr, ID.gps, { month: '2026-11', carryMinutes: 240, payDueMinutes: 0 });
+    const nov = await t.uc.create(ID.hr, '2026-11');
+    await t.uc.finalize(ID.hr, nov.id);
+    const h = await t.uc.overtimeHistory(ID.gps);
+    expect(h.events.map((e) => e.kind).sort()).toEqual(['CHOICE', 'HELD', 'PAID']);
+    expect(h.events.find((e) => e.kind === 'PAID')).toMatchObject({ month: '2026-11', detail: '6h · ₹600' });
+    expect(h.events.find((e) => e.kind === 'CHOICE')).toMatchObject({ detail: 'hold 4h back' });
+  });
+
   it('a person can have their own rate: 10 h at ₹150', async () => {
     const t = start();
     t.profiles.set(ID.gps, { ...t.profiles.get(ID.gps), overtime: { type: 'CUSTOM', ratePerHour: 150 } });
@@ -571,15 +624,19 @@ describe('overtime and the day table', () => {
       expect(row(ravi, '2026-11-02')).toMatchObject({ status: 'ABSENT', lop: 1, overtimeMinutes: 0 });
     });
 
-    it('a typed overtime figure is paid even when the company rule is off', async () => {
-      const { uc } = start(null);
-      const nov = await uc.create(ID.hr, '2026-11');
+    it('a typed overtime figure is not paid while the company rule is off, unless the person is set to Custom', async () => {
+      const t = start(null);
+      const nov = await t.uc.create(ID.hr, '2026-11');
       expect(otLine(slip(nov, ID.gps))).toBeUndefined();
-      const ravi = slip(await uc.setDays(ID.hr, nov.id, ID.gps, { overrides: [{ date: '2026-11-05', overtimeMinutes: 180, note: 'Diwali rush' }] }), ID.gps);
-      expect(otLine(ravi)).toMatchObject({ label: 'Overtime: 3h', amount: 3 * 100 * 100 });
-      expect(row(ravi, '2026-11-05')).toMatchObject({ overtimeMinutes: 180, edited: true });
+      const off = slip(await t.uc.setDays(ID.hr, nov.id, ID.gps, { overrides: [{ date: '2026-11-05', overtimeMinutes: 180, note: 'Diwali rush' }] }), ID.gps);
+      expect(otLine(off)).toBeUndefined();
+      expect(row(off, '2026-11-05')).toMatchObject({ overtimeMinutes: 180, edited: true });
+      // Allowed for this one person in their customization: paid although the company rule is off.
+      t.profiles.set(ID.gps, { ...t.profiles.get(ID.gps), overtime: { type: 'CUSTOM', ratePerHour: 100 } });
+      const ravi = slip(await t.uc.recalculate(ID.hr, nov.id), ID.gps);
+      expect(ravi.overtime).toMatchObject({ allowed: true });
+      expect(otLine(ravi)).toMatchObject({ label: expect.stringContaining('Overtime:') });
       expect(ravi.warnings.map((w) => w.code)).not.toContain('OT_NOT_ALLOWED');
-      expect(ravi.warnings.map((w) => w.code)).not.toContain('OT_EDITED');
     });
 
     it('survives recalculation, other adjustments and a second edit replaces the first', async () => {

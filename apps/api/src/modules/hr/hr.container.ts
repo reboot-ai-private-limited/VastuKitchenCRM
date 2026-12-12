@@ -112,6 +112,7 @@ import {
   MongoPunchPushRepository,
   MongoRemovedDayRepository,
   MongoDayAdjustmentRepository,
+  MongoOvertimeDecisionRepository,
   MongoWorkLocationRepository,
 } from './infrastructure/biometric.schema.js';
 import { NoBiometricProvider, SalaryBoxProvider } from './infrastructure/salarybox.provider.js';
@@ -241,6 +242,7 @@ export function buildHrContainer(deps: HrDeps): HrContainer {
         ).completed(input),
     },
     loanRepo,
+    new MongoOvertimeDecisionRepository(),
   );
   const loans = new LoanUseCases(loanRepo, payrollRepo, staff, people, audit, clock);
   const lifecycle = new LifecycleUseCases(profiles, lifecycleEvents, staff, policyReader, people, audit, clock, payroll);

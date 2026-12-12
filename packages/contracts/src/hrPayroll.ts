@@ -297,3 +297,45 @@ export const myPayslipsSchema = z.array(
   }),
 );
 export type MyPayslipsDto = z.infer<typeof myPayslipsSchema>;
+
+/** HR's overtime choice for one person and month, made from the Overtime page. */
+export const overtimeDecisionBodySchema = z.object({
+  month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/),
+  /** Minutes of the month's overtime to hold back; a big number holds everything. */
+  carryMinutes: z.number().int().min(0).max(24 * 60 * 31),
+  /** Minutes of earlier months' dues to pay with this month. */
+  payDueMinutes: z.number().int().min(0).max(24 * 60 * 31 * 12),
+});
+export type OvertimeDecisionBodyDto = z.input<typeof overtimeDecisionBodySchema>;
+
+/** The same choice for several people at once. */
+export const overtimeDecisionBulkBodySchema = z.object({
+  month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/),
+  userIds: z.array(z.string().min(1)).min(1).max(500),
+  action: z.enum(['PAY_ALL', 'HOLD_ALL', 'PAY_DUES']),
+});
+export type OvertimeDecisionBulkBodyDto = z.input<typeof overtimeDecisionBulkBodySchema>;
+
+export const overtimeDecisionResultSchema = z.object({
+  /** People whose choice was saved. */
+  saved: z.number().int(),
+  /** People left alone, with the reason (month finalized, not paid by their setting…). */
+  skipped: z.array(z.object({ userId: z.string(), name: z.string(), reason: z.string() })),
+});
+export type OvertimeDecisionResultDto = z.infer<typeof overtimeDecisionResultSchema>;
+
+export const overtimeHistoryEventSchema = z.object({
+  at: z.string(),
+  kind: z.enum(['DAY_EDITED', 'CHOICE', 'PAID', 'HELD', 'DUES_PAID', 'PAYROLL']),
+  /** The month the overtime belongs to (or the payroll month). */
+  month: z.string(),
+  title: z.string(),
+  detail: z.string().nullable(),
+  byName: z.string().nullable(),
+});
+export const overtimeHistorySchema = z.object({
+  userId: z.string(),
+  name: z.string(),
+  events: z.array(overtimeHistoryEventSchema),
+});
+export type OvertimeHistoryDto = z.infer<typeof overtimeHistorySchema>;

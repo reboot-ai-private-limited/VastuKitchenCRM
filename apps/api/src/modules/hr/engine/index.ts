@@ -84,6 +84,7 @@ export {
   type OvertimePolicy,
   multipliersOf,
   ratePerHourFor,
+  overtimeEligibility,
   type PersonOvertime,
   type StoredOvertimeRule,
 } from './overtime.js';

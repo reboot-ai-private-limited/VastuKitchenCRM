@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import type { LedgerDayDto, LedgerMonthDto, LedgerSummaryDto, MyPayslipsDto, OvertimeMonthDto, OvertimePayoutDto, OvertimeSheetDto, PayrollRunDetailDto, PayrollRunDto, PayslipDto, SetPayslipDaysBodyDto } from '@vastu/contracts';
+import type { LedgerDayDto, LedgerMonthDto, LedgerSummaryDto, MyPayslipsDto, OvertimeDecisionResultDto, OvertimeHistoryDto, OvertimeMonthDto, OvertimePayoutDto, OvertimeSheetDto, PayrollRunDetailDto, PayrollRunDto, PayslipDto, SetPayslipDaysBodyDto } from '@vastu/contracts';
 import { AppError } from '@/shared/errors/AppError.js';
 import {
   applyDayOverrides,
@@ -19,6 +19,7 @@ import {
   summarize,
   totalMinutes,
   splitCarry,
+  overtimeEligibility,
   outstandingDue,
   payFromDue,
   noticeShortfall,
@@ -40,6 +41,7 @@ import type {
   HrAuditPort,
   LeaveLedgerRepositoryPort,
   LoanRepositoryPort,
+  OvertimeDecisionRepositoryPort,
   PayrollLockPort,
   PayrollRepositoryPort,
   PayrollRun,
@@ -108,6 +110,8 @@ export class PayrollUseCases implements PayrollLockPort {
     private readonly company: () => Promise<{ name: string; address: string } | null> = async () => null,
     private readonly settlement: SettlementHooks | null = null,
     private readonly loans: LoanRepositoryPort | null = null,
+    /** HR's overtime choices per person and month; without it only the draft payslip holds a choice. */
+    private readonly decisions: OvertimeDecisionRepositoryPort | null = null,
   ) {}
 
   private today() {
@@ -320,14 +324,16 @@ export class PayrollUseCases implements PayrollLockPort {
     // says so, and always for a day HR set by hand.
     const otDays = payDays.filter((d) => !cutoff || d.date <= cutoff.lastWorkingDay);
     // The person's own setting goes over the company's: their rate, the company rate, or none.
+    // "Custom" pays even when the company rule is off; "no overtime" never pays, whatever HR types.
     const personRate = ratePerHourFor(otRule, profile?.overtime);
+    const eligible = overtimeEligibility(otRule, profile?.overtime);
     const personOff = personRate === null;
-    const allowed = otRule.mode === 'PAY' && !personOff;
+    const allowed = eligible.allowed;
     const system: MinutesByKind = { ...NO_MINUTES };
     const paid: MinutesByKind = { ...NO_MINUTES };
     for (const d of otDays) {
       system[d.kind] += d.hoursOvertime;
-      if (!personOff && (allowed || d.otSet)) paid[d.kind] += d.overtimeMinutes;
+      if (allowed) paid[d.kind] += d.overtimeMinutes;
     }
     // HR may hold some of this month's overtime back (it is due, and paid with a later month) and pay earlier dues now.
     const plan = dayIn?.plan;
@@ -423,7 +429,7 @@ export class PayrollUseCases implements PayrollLockPort {
       const run = await this.repo.findRun(e.runId);
       if (run && done(run.status)) finalizedEarlier.push(e);
     }
-    const out = await this.computeOne(p, month, ctx.summary, profile, ctx.revs, finalizedEarlier, undefined, { days: ctx.days, overrides: kept?.dayOverrides ?? [], plan: kept?.overtimePlan });
+    const out = await this.computeOne(p, month, ctx.summary, profile, ctx.revs, finalizedEarlier, undefined, { days: ctx.days, overrides: kept?.dayOverrides ?? [], plan: await this.planOf(p.id, month, kept) });
     if ('skip' in out) return { skip: out.skip, visible: p.role !== 'ADMIN' || p.attendanceType !== null };
     const manual = kept?.adjustments.filter((a) => !a.auto) ?? [];
     return { payslip: applyTds({ ...out.payslip, adjustments: [...out.payslip.adjustments, ...manual] }) };
@@ -676,6 +682,12 @@ export class PayrollUseCases implements PayrollLockPort {
     return fresh;
   }
 
+  /** HR's overtime choice for the person and month: the saved one, else what the draft held. */
+  private async planOf(userId: string, month: string, kept: Payslip | undefined): Promise<Payslip['overtimePlan']> {
+    const d = await this.decisions?.find(userId, month);
+    return d ? { carryMinutes: d.carryMinutes, payDueMinutes: d.payDueMinutes } : kept?.overtimePlan;
+  }
+
   /** What a month's payroll did with one person's overtime (before any payroll: nothing). */
   async overtimePayout(userId: string, month: string): Promise<OvertimePayoutDto> {
     const run = await this.repo.findRunByMonth(month);
@@ -726,6 +738,86 @@ export class PayrollUseCases implements PayrollLockPort {
   }
 
   /**
+   * HR's overtime choice made from the Overtime page, before or while the month's payroll is a
+   * draft. Saved for the person and month; a draft payslip is worked out again with it.
+   */
+  async decideOvertime(actorId: string, userId: string, body: { month: string; carryMinutes: number; payDueMinutes: number }): Promise<{ saved: boolean; reason: string | null }> {
+    const run = await this.repo.findRunByMonth(body.month);
+    if (run && done(run.status)) throw AppError.conflict('The payroll for that month is finalized. Reopen it to change overtime, or pay it with the next month.');
+    const person = (await this.staff.all()).find((x) => x.id === userId);
+    if (!person) throw AppError.notFound('No such staff member.');
+    const o = await this.ledger.overtimeOf({ id: actorId, canViewAll: true }, userId, body.month);
+    const dues = (await this.overtimePayout(userId, body.month)).previousDueMinutes;
+    if (!o.allowed && dues === 0) return { saved: false, reason: 'Overtime is not paid by their setting. Allow it in their customization first.' };
+    const plan = { carryMinutes: Math.max(0, Math.floor(body.carryMinutes)), payDueMinutes: Math.max(0, Math.floor(body.payDueMinutes)) };
+    const at = this.clock.now();
+    const before = await this.decisions?.find(userId, body.month);
+    await this.decisions?.save({ userId, month: body.month, ...plan, byId: actorId, at });
+    await this.audit.record({ at, actorId, entity: 'overtimeDecision', entityId: `${userId}:${body.month}`, action: 'CHOICE', before: before ? { carryMinutes: before.carryMinutes, payDueMinutes: before.payDueMinutes } : null, after: plan, note: null });
+    const slip = run ? (await this.repo.payslips(run.id)).find((x) => x.userId === userId) : undefined;
+    if (run && slip) {
+      const fresh = await this.redo(run, userId, { ...slip, overtimePlan: plan.carryMinutes || plan.payDueMinutes ? plan : undefined });
+      await this.repo.savePayslip({ ...fresh, id: slip.id, runId: slip.runId });
+      await this.refreshTotals(run);
+    }
+    return { saved: true, reason: null };
+  }
+
+  /** The same choice for several people: pay all, hold all back, or pay their dues. */
+  async decideOvertimeMany(actorId: string, body: { month: string; userIds: string[]; action: 'PAY_ALL' | 'HOLD_ALL' | 'PAY_DUES' }): Promise<OvertimeDecisionResultDto> {
+    const run = await this.repo.findRunByMonth(body.month);
+    if (run && done(run.status)) throw AppError.conflict('The payroll for that month is finalized.');
+    const names = new Map((await this.staff.all()).map((x) => [x.id, x.name]));
+    const ALL = 24 * 60 * 31;
+    let saved = 0;
+    const skipped: OvertimeDecisionResultDto['skipped'] = [];
+    for (const userId of body.userIds) {
+      const was = await this.decisions?.find(userId, body.month);
+      // Paying dues leaves the choice about this month's overtime as it was.
+      const plan =
+        body.action === 'PAY_ALL' ? { carryMinutes: 0, payDueMinutes: was?.payDueMinutes ?? 0 } : body.action === 'HOLD_ALL' ? { carryMinutes: ALL, payDueMinutes: was?.payDueMinutes ?? 0 } : { carryMinutes: was?.carryMinutes ?? 0, payDueMinutes: ALL * 12 };
+      const r = await this.decideOvertime(actorId, userId, { month: body.month, ...plan });
+      if (r.saved) saved += 1;
+      else skipped.push({ userId, name: names.get(userId) ?? 'Someone', reason: r.reason ?? 'Skipped' });
+    }
+    return { saved, skipped };
+  }
+
+  /** One person's overtime history: day edits, HR's choices, and what each payroll paid or held back. */
+  async overtimeHistory(userId: string): Promise<OvertimeHistoryDto> {
+    const person = (await this.staff.all()).find((x) => x.id === userId);
+    if (!person) throw AppError.notFound('No such staff member.');
+    const events: Array<OvertimeHistoryDto['events'][number] & { by: string | null }> = [];
+    const words = (a: unknown): string => {
+      const x = (a ?? {}) as { status?: string; overtimeMinutes?: number; inTime?: string | null; outTime?: string | null };
+      return [x.status ? x.status.replace('_', ' ').toLowerCase() : '', x.inTime || x.outTime ? `${x.inTime ?? '—'} to ${x.outTime ?? '—'}` : '', x.overtimeMinutes !== undefined ? `overtime ${hoursText(x.overtimeMinutes)}` : ''].filter(Boolean).join(', ');
+    };
+    for (const e of await this.audit.list({ entity: 'attendanceDay', limit: 1000 })) {
+      if (!e.entityId.startsWith(`${userId}:`)) continue;
+      const date = e.entityId.split(':')[1]!;
+      events.push({ at: e.at.toISOString(), kind: 'DAY_EDITED', month: date.slice(0, 7), title: e.action === 'DELETE' ? `Edit of ${date} undone` : `Day ${date} edited`, detail: e.action === 'DELETE' ? null : (words(e.after) || null), by: e.actorId, byName: null });
+    }
+    for (const e of await this.audit.list({ entity: 'overtimeDecision', limit: 1000 })) {
+      if (!e.entityId.startsWith(`${userId}:`)) continue;
+      const month = e.entityId.split(':')[1]!;
+      const a = (e.after ?? {}) as { carryMinutes?: number; payDueMinutes?: number };
+      const parts = [(a.carryMinutes ?? 0) > 0 ? ((a.carryMinutes ?? 0) >= 24 * 60 * 31 ? 'hold all back' : `hold ${hoursText(a.carryMinutes ?? 0)} back`) : 'pay this month in full', (a.payDueMinutes ?? 0) > 0 ? 'pay earlier dues' : ''].filter(Boolean);
+      events.push({ at: e.at.toISOString(), kind: 'CHOICE', month, title: `Choice for ${monthLabel(month)}`, detail: parts.join('; '), by: e.actorId, byName: null });
+    }
+    for (const p of await this.repo.payslipsForUser(userId)) {
+      const run = await this.repo.findRun(p.runId);
+      if (!run || !done(run.status) || !p.overtime) continue;
+      const at = (run.finalizedAt ?? run.createdAt).toISOString();
+      const paid = overtimeResult(p.overtime);
+      if (paid.amount > 0) events.push({ at, kind: 'PAID', month: p.month, title: `Paid with the ${monthLabel(p.month)} payslip`, detail: `${hoursText(totalMinutes(paid.effective))} · ${rupees(paid.amount)}`, by: run.finalizedById, byName: null });
+      if (p.overtime.carry) events.push({ at, kind: 'HELD', month: p.month, title: `Held back from ${monthLabel(p.month)}`, detail: `${hoursText(p.overtime.carry.minutes)} · ${rupees(p.overtime.carry.amount)} due`, by: run.finalizedById, byName: null });
+      if (p.overtime.duePaid) events.push({ at, kind: 'DUES_PAID', month: p.month, title: `Earlier dues paid with ${monthLabel(p.month)}`, detail: `${hoursText(p.overtime.duePaid.minutes)} · ${rupees(p.overtime.duePaid.amount)}`, by: run.finalizedById, byName: null });
+    }
+    const names = await this.names(events.map((e) => e.by));
+    return { userId, name: person.name, events: events.sort((a, b) => b.at.localeCompare(a.at)).map(({ by, ...e }) => ({ ...e, byName: by ? (names.get(by) ?? null) : null })) };
+  }
+
+  /**
    * HR chooses what happens to overtime on a draft payslip: hold some of this month's back (it is
    * due, and can be paid with a later month) and pay some of the dues of earlier months now.
    */
@@ -733,6 +825,7 @@ export class PayrollUseCases implements PayrollLockPort {
     const run = await this.draft(runId);
     const slip = await this.slipOf(runId, userId);
     const plan = { carryMinutes: Math.max(0, Math.floor(body.carryMinutes)), payDueMinutes: Math.max(0, Math.floor(body.payDueMinutes)) };
+    await this.decisions?.save({ userId, month: run.month, ...plan, byId: actorId, at: this.clock.now() });
     const fresh = await this.redo(run, userId, { ...slip, overtimePlan: plan.carryMinutes || plan.payDueMinutes ? plan : undefined });
     await this.repo.savePayslip({ ...fresh, id: slip.id, runId: slip.runId });
     await this.refreshTotals(run);

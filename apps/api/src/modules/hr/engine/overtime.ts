@@ -93,6 +93,19 @@ export function ratePerHourFor(company: Pick<OvertimePolicy, 'ratePerHour'>, per
   return typeof rate === 'number' && Number.isFinite(rate) && rate > 0 ? rate : (company.ratePerHour > 0 ? company.ratePerHour : DEFAULT_OVERTIME_POLICY.ratePerHour);
 }
 
+/**
+ * Whether overtime is paid for a person, and at what rate (rupees an hour):
+ * - their own setting "No overtime": never;
+ * - their own setting "Custom": always, even when the company rule is off (how one person is allowed);
+ * - otherwise the company rule.
+ */
+export function overtimeEligibility(company: Pick<OvertimePolicy, 'mode' | 'ratePerHour'>, person: PersonOvertime | null | undefined): { allowed: boolean; rate: number | null; why: 'COMPANY' | 'CUSTOM' | 'PERSON_OFF' | 'COMPANY_OFF' } {
+  const own = person?.type ?? 'COMPANY';
+  if (own === 'NONE') return { allowed: false, rate: null, why: 'PERSON_OFF' };
+  if (own === 'CUSTOM') return { allowed: true, rate: ratePerHourFor(company, person), why: 'CUSTOM' };
+  return company.mode === 'PAY' ? { allowed: true, rate: ratePerHourFor(company, person), why: 'COMPANY' } : { allowed: false, rate: null, why: 'COMPANY_OFF' };
+}
+
 export interface OvertimeDayInput {
   date: string;
   /** Minutes between check-in and check-out; null with no check-out. */

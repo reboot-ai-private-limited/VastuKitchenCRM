@@ -17,6 +17,10 @@ import {
   reopenPayrollBodySchema,
   setPayslipDaysBodySchema,
   setOvertimePlanBodySchema,
+  overtimeDecisionBodySchema,
+  overtimeDecisionBulkBodySchema,
+  overtimeDecisionResultSchema,
+  overtimeHistorySchema,
 } from '@vastu/contracts';
 import { AppError } from '@/shared/errors/AppError.js';
 import { can, permission, requireSection } from '@/shared/access/permissions.js';
@@ -43,6 +47,10 @@ doc('delete', '/api/hr/payroll/runs/{id}/payslips/{userId}/adjustments/{adjustme
 doc('put', '/api/hr/payroll/runs/{id}/payslips/{userId}/days', 'Edit a person’s days of the draft month by hand (Salary: edit)', { params: payslipParamsSchema, body: json(setPayslipDaysBodySchema) }, { 200: run, 400: errorResponse('A date outside the month, a date twice, or attendance not tracked'), 409: locked },
   'Replaces the person’s earlier edits. Each edit can change the status, the in and out times and the overtime of one date; what is left out keeps what the attendance records say. Loss of pay and overtime are worked out again from the result, the edits survive “recalculate”, and each save is recorded in the HR history.');
 doc('put', '/api/hr/payroll/runs/{id}/payslips/{userId}/overtime', 'Hold some of this month\'s overtime back (due) and pay dues of earlier months now (Salary: edit)', { params: payslipParamsSchema, body: json(setOvertimePlanBodySchema) }, { 200: run, 409: locked });
+doc('put', '/api/hr/payroll/overtime/{userId}/decision', 'HR\'s overtime choice for one person and month: hold back, pay, pay earlier dues (Salary: edit)', { params: zod.object({ userId: zod.string() }), body: json(overtimeDecisionBodySchema) }, { 200: okResponse('Saved, or why not', zod.object({ saved: zod.boolean(), reason: zod.string().nullable() })), 409: locked },
+  'Saved for the person and month; a draft payslip is worked out again with it, and later payroll runs read it. Only for people whose setting allows overtime.');
+doc('post', '/api/hr/payroll/overtime/decisions', 'The same choice for several people: pay all, hold all back, pay dues (Salary: edit)', { body: json(overtimeDecisionBulkBodySchema) }, { 200: okResponse('How many were saved, and who was skipped', overtimeDecisionResultSchema), 409: locked });
+doc('get', '/api/hr/payroll/overtime/{userId}/history', 'One person\'s overtime history: day edits, choices, paid and held back (Salary: view)', { params: zod.object({ userId: zod.string() }) }, { 200: okResponse('Newest first', overtimeHistorySchema) });
 doc('post', '/api/hr/payroll/runs/{id}/finalize', 'Lock the month: payslips become visible to staff; its attendance and leave can no longer change', { params: payrollRunParamsSchema }, { 200: run });
 doc('post', '/api/hr/payroll/runs/{id}/reopen', 'Back to draft, with a reason (Admin only; not once paid or a later month is finalized)', { params: payrollRunParamsSchema, body: json(reopenPayrollBodySchema) }, { 200: run, 403: errorResponse('Admin only') });
 doc('post', '/api/hr/payroll/runs/{id}/paid', 'Mark the salaries paid', { params: payrollRunParamsSchema, body: json(markPaidBodySchema) }, { 200: run });
@@ -91,6 +99,14 @@ export function addHrPayrollRoutes(router: Router, uc: PayrollUseCases): void {
     validate({ params: payslipParamsSchema, body: setOvertimePlanBodySchema }),
     h((req) => uc.setOvertimePlan(actor(req).sub, id(req), String(req.params['userId']), req.body), 'Overtime saved.'),
   );
+  router.put(
+    '/payroll/overtime/:userId/decision',
+    edit,
+    validate({ body: overtimeDecisionBodySchema }),
+    h((req) => uc.decideOvertime(actor(req).sub, String(req.params['userId']), req.body), 'Overtime saved.'),
+  );
+  router.post('/payroll/overtime/decisions', edit, validate({ body: overtimeDecisionBulkBodySchema }), h((req) => uc.decideOvertimeMany(actor(req).sub, req.body), 'Overtime saved.'));
+  router.get('/payroll/overtime/:userId/history', view, h((req) => uc.overtimeHistory(String(req.params['userId']))));
   router.post('/payroll/runs/:id/finalize', edit, runParams, h((req) => uc.finalize(actor(req).sub, id(req)), 'Finalized.'));
   router.post('/payroll/runs/:id/reopen', edit, runParams, validate({ body: reopenPayrollBodySchema }), h((req) => uc.reopen({ id: actor(req).sub, role: actor(req).role }, id(req), req.body.reason), 'Reopened.'));
   router.post('/payroll/runs/:id/paid', edit, runParams, validate({ body: markPaidBodySchema }), h((req) => uc.markPaid(actor(req).sub, id(req), req.body.paidOn, req.body.reference), 'Marked paid.'));

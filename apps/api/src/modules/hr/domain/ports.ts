@@ -865,6 +865,25 @@ export interface DayAdjustmentRepositoryPort {
   remove(userId: string, date: string): Promise<boolean>;
 }
 
+/**
+ * HR's choice for one person's overtime of one month: how much of it to hold back (due) and how
+ * much of the dues of earlier months to pay. Payroll reads it whenever it works the payslip out.
+ */
+export interface OvertimeDecision {
+  userId: string;
+  month: string;
+  carryMinutes: number;
+  payDueMinutes: number;
+  byId: string | null;
+  at: Date;
+}
+
+export interface OvertimeDecisionRepositoryPort {
+  forMonth(month: string): Promise<OvertimeDecision[]>;
+  find(userId: string, month: string): Promise<OvertimeDecision | null>;
+  save(d: OvertimeDecision): Promise<void>;
+}
+
 // ---- departments ----
 
 export interface Department {

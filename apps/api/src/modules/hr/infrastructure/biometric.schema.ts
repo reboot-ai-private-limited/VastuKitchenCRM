@@ -10,6 +10,8 @@ import type {
   RemovedDayRepositoryPort,
   DayAdjustmentRepositoryPort,
   DayAdjustment,
+  OvertimeDecision,
+  OvertimeDecisionRepositoryPort,
   PunchSyncLogRepositoryPort,
   WorkLocation,
   WorkLocationRepositoryPort,
@@ -379,5 +381,47 @@ export class MongoDayAdjustmentRepository implements DayAdjustmentRepositoryPort
   }
   async remove(userId: string, date: string) {
     return (await AdjustmentModel.deleteOne({ tenantId: this.tenantId, userId, date })).deletedCount > 0;
+  }
+}
+
+// ---- HR's overtime choice for a person and month ----
+
+interface DecisionDoc {
+  tenantId: string;
+  userId: Types.ObjectId;
+  month: string;
+  carryMinutes: number;
+  payDueMinutes: number;
+  byId: string | null;
+  at: Date;
+}
+const decisionSchema = new Schema<DecisionDoc>(
+  {
+    tenantId: { type: String, required: true, default: DEFAULT_TENANT },
+    userId: { type: Schema.Types.ObjectId, required: true },
+    month: { type: String, required: true },
+    carryMinutes: { type: Number, required: true, default: 0 },
+    payDueMinutes: { type: Number, required: true, default: 0 },
+    byId: { type: String, default: null },
+    at: { type: Date, required: true },
+  },
+  { collection: 'hr_overtime_decisions' },
+);
+decisionSchema.index({ tenantId: 1, userId: 1, month: 1 }, { unique: true, name: 'one_per_person_month' });
+const DecisionModel = model('HrOvertimeDecision', decisionSchema);
+const toDecision = (d: DecisionDoc): OvertimeDecision => ({ userId: d.userId.toString(), month: d.month, carryMinutes: d.carryMinutes, payDueMinutes: d.payDueMinutes, byId: d.byId ?? null, at: d.at });
+
+export class MongoOvertimeDecisionRepository implements OvertimeDecisionRepositoryPort {
+  constructor(private readonly tenantId = DEFAULT_TENANT) {}
+  async forMonth(month: string) {
+    return (await DecisionModel.find({ tenantId: this.tenantId, month }).lean()).map((r) => toDecision(r as unknown as DecisionDoc));
+  }
+  async find(userId: string, month: string) {
+    const r = await DecisionModel.findOne({ tenantId: this.tenantId, userId, month }).lean();
+    return r ? toDecision(r as unknown as DecisionDoc) : null;
+  }
+  async save(d: OvertimeDecision) {
+    const { userId, month, ...rest } = d;
+    await DecisionModel.updateOne({ tenantId: this.tenantId, userId, month }, { $set: rest }, { upsert: true });
   }
 }

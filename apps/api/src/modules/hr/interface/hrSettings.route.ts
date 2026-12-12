@@ -165,6 +165,7 @@ const bad = errorResponse('A structure that does not work (the message says why)
 sdoc('get', '/api/hr/salary/presets', 'Starting structures for the setup wizard', undefined, {
   200: okResponse('Presets', zod.array(salaryPresetSchema)),
 });
+sdoc('get', '/api/hr/salary/current', 'Each person\'s monthly gross in force today, by user id (HR settings or Salary: view)', undefined, { 200: okResponse('Rupees by user id', zod.record(zod.string(), zod.number())) });
 sdoc('get', '/api/hr/salary/templates', 'Salary templates (HR settings or Salary: view)', undefined, {
   200: okResponse('Templates, active first', zod.array(salaryTemplateSchema)),
 });
@@ -319,6 +320,7 @@ export function buildHrSettingsRouter(uc: HrSettingsUseCases): Router {
 
   router.get('/salary/presets', salaryOrSettings, h(async () => sal.presets()));
   router.get('/salary/templates', salaryOrSettings, h(() => sal.listTemplates()));
+  router.get('/salary/current', salaryOrSettings, h(() => sal.currentGross()));
   router.post(
     '/salary/templates',
     edit,

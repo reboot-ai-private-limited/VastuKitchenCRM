@@ -16,6 +16,14 @@ import { api } from './client';
 
 const TEMPLATES = ['hr', 'salary', 'templates'] as const;
 
+/** Monthly gross in force today for everyone who has a salary structure, by user id. */
+export const useCurrentSalaries = (enabled = true) =>
+  useQuery({
+    queryKey: ['hr', 'salary', 'current'],
+    enabled,
+    queryFn: ({ signal }) => api<Record<string, number>>('/hr/salary/current', { signal }),
+  });
+
 /** The company's templates; with `forUser`, also the structure made for that one person. */
 export const useSalaryTemplates = (opts?: { forUser?: string }) =>
   useQuery({

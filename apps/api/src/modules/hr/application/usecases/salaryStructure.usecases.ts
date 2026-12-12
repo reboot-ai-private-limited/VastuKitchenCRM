@@ -360,6 +360,11 @@ export class SalaryStructureUseCases {
     return { effectiveFrom: body.effectiveFrom, rows, applied: toSave.length };
   }
 
+  /** Everyone's monthly gross (rupees) in force today, as a plain object for the employees list. */
+  async currentGross(): Promise<Record<string, number>> {
+    return Object.fromEntries(await this.grossOn(this.today()));
+  }
+
   /** Monthly gross in rupees of the salary in force on `date`, per person (for the salary sheet). */
   async grossOn(date: string): Promise<Map<string, number>> {
     const byUser = new Map<string, SalaryRevision[]>();

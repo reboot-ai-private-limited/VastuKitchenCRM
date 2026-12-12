@@ -35,6 +35,8 @@ import { useEmployeeRegister } from '@/lib/api/hr-reports';
 import { EMPLOYEE_PAGE_SIZE, useEmployees, useStaffOptions, useTargets, useUpdateEmployee } from '@/lib/api/hr';
 import { StatCard } from '@/components/common/stat-card';
 import { useAuth } from '@/lib/auth';
+import { useLoans } from '@/lib/api/hr-loans';
+import { useCurrentSalaries } from '@/lib/api/hr-salary';
 import { formatINR, formatINRShort } from '@/lib/format';
 import {
   ATTENDANCE_LABEL,
@@ -120,6 +122,10 @@ export function EmployeesView() {
   const targets = useTargets(month);
   const targetOf = (id: string) => targets.data?.rows.find((r) => r.userId === id);
   const q = useEmployees(filters);
+  const gross = useCurrentSalaries();
+  const loans = useLoans({ status: 'ACTIVE' });
+  const owed = new Map<string, number>();
+  for (const l of loans.data ?? []) owed.set(l.userId, (owed.get(l.userId) ?? 0) + l.outstanding);
   const register = useEmployeeRegister();
   const departmentOf = new Map((register.data?.rows ?? []).map((r) => [r.userId, r.department]));
   const data = q.data;
@@ -251,6 +257,7 @@ export function EmployeesView() {
                   <TableHead className="hidden lg:table-cell">Department</TableHead>
                   <TableHead className="hidden lg:table-cell">Attendance</TableHead>
                   <TableHead className="hidden sm:table-cell text-right">Salary</TableHead>
+                  <TableHead className="hidden text-right sm:table-cell">Balance</TableHead>
                   <TableHead className="hidden text-right sm:table-cell">Target</TableHead>
                   <TableHead>Active</TableHead>
                   <TableHead className="w-px whitespace-nowrap">
@@ -267,6 +274,8 @@ export function EmployeesView() {
                     canManage={canManageUser(me?.role, u.role)}
                     department={departmentOf.get(u.id) ?? null}
                     target={targetOf(u.id)?.amount ?? null}
+                    structureGross={gross.data?.[u.id] ?? null}
+                    balance={owed.get(u.id) ?? 0}
                     onTarget={() => setDialog({ kind: 'target', user: u })}
                     onAction={(kind) => setDialog({ kind, user: u })}
                   />
@@ -333,12 +342,18 @@ function EmployeeRow({
   canManage,
   department,
   target,
+  structureGross,
+  balance,
   onTarget,
   onAction,
 }: {
   u: UserDto;
   isMe: boolean;
   canManage: boolean;
+  /** Monthly gross of the salary structure in force today; null when none is set. */
+  structureGross: number | null;
+  /** Owed on active loans and advances. */
+  balance: number;
   /** This month's target in rupees; null when none has been set. */
   target: number | null;
   onTarget: () => void;
@@ -383,7 +398,18 @@ function EmployeeRow({
         {u.attendanceType ? ATTENDANCE_LABEL[u.attendanceType] : '—'}
       </TableCell>
       <TableCell className="tabular hidden text-right sm:table-cell">
-        {u.fixedSalary !== undefined ? formatINR(u.fixedSalary) : '—'}
+        {structureGross !== null ? (
+          formatINR(structureGross)
+        ) : u.fixedSalary ? (
+          formatINR(u.fixedSalary)
+        ) : u.fixedSalary === undefined ? (
+          '—'
+        ) : (
+          <span className="text-muted-foreground">Not set</span>
+        )}
+      </TableCell>
+      <TableCell className="tabular hidden text-right sm:table-cell">
+        {balance > 0 ? formatINR(balance) : <span className="text-muted-foreground">—</span>}
       </TableCell>
       <TableCell className="tabular hidden text-right sm:table-cell">
         {u.attendanceType === null ? (

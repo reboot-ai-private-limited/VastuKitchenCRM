@@ -161,11 +161,11 @@ describe('settings sections', () => {
 });
 
 describe('dated rules and the page header', () => {
-  const group = (policy: 'overtime' | 'incomeTax') => ({ slug: 'g', label: 'G', description: 'About G.', layout: 'rows' as const, items: [{ id: policy, label: 'x', description: 'x', policy }] });
-  it('a group with a dated policy says changes start on a chosen date', () => {
-    expect(groupHasDates(group('incomeTax'))).toBe(true);
+  const group = (policy: 'overtime' | 'dated') => ({ slug: 'g', label: 'G', description: 'About G.', layout: 'rows' as const, items: [{ id: 'overtime' as const, label: 'x', description: 'x', policy: policy as never }] });
+  it('a group with a policy that is not simple says changes start on a chosen date', () => {
+    expect(groupHasDates(group('dated'))).toBe(true);
     expect(groupHasDates(group('overtime'))).toBe(false);
-    expect(headerRule(group('incomeTax'))).toContain('starts on a date you choose');
+    expect(headerRule(group('dated'))).toContain('starts on a date you choose');
     expect(headerRule(group('overtime'))).toBe('About G.');
   });
   it('shifts and weekly days off start from a month', () => {

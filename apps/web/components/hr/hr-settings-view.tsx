@@ -64,6 +64,7 @@ import {
   nextMonthStarts,
   upcomingRule,
   type SettingsGroup,
+  type SettingsItem,
   SETTINGS_ITEMS,
   masterSection,
   nextSlab,
@@ -188,6 +189,10 @@ export function HrSettingsView() {
               <WeeklyOffForm key={policy.type} policy={policy} canEdit={canEdit} />
             ) : policy && item.policy === 'overtime' ? (
               <OvertimeForm key={policy.type} policy={policy} canEdit={canEdit} />
+            ) : policy && item.policy === 'statutory.in' ? (
+              <StatutoryForm key={item.id} policy={policy} canEdit={canEdit} item={item} />
+            ) : policy && item.policy === 'incomeTax' ? (
+              <IncomeTaxForm key={policy.type} policy={policy} canEdit={canEdit} item={item} />
             ) : policy && item.policy === 'payCycle' ? (
               <PayCycleForm key={policy.type} policy={policy} canEdit={canEdit} />
             ) : policy && item.policy === 'leaveYear' ? (
@@ -1208,7 +1213,12 @@ function SimplePolicyForm<T extends object>({
   problem,
   children,
   fromMonth = false,
+  title,
+  description,
 }: {
+  /** Heading and line under it; the policy's own when omitted (one policy can feed several screens). */
+  title?: string;
+  description?: string;
   policy: HrPolicyDto;
   canEdit: boolean;
   /** Shifts and weekly days off: the change starts from a month picked here (next month or later). */
@@ -1255,9 +1265,9 @@ function SimplePolicyForm<T extends object>({
     <section className="space-y-4" aria-labelledby={`policy-${p.type}`}>
       <div className="space-y-1">
         <h2 id={`policy-${p.type}`} className="text-lg font-semibold">
-          {p.label}
+          {title ?? p.label}
         </h2>
-        <p className="text-muted-foreground max-w-prose text-sm">{p.description}</p>
+        <p className="text-muted-foreground max-w-prose text-sm">{description ?? p.description}</p>
       </div>
       <form onSubmit={submit} className="bg-card space-y-4 rounded-[10px] border p-[18px]">
         {fromMonth && !first && (
@@ -1385,6 +1395,38 @@ function ProbationForm({ policy, canEdit }: { policy: HrPolicyDto; canEdit: bool
           </div>
         </div>
       )}
+    </SimplePolicyForm>
+  );
+}
+
+/** The statutory screens that share one stored policy: PF & ESIC, PT & LWF, Gratuity & wages. */
+function StatutoryForm({ policy, canEdit, item }: { policy: HrPolicyDto; canEdit: boolean; item: SettingsItem }) {
+  return (
+    <SimplePolicyForm<IndiaStatutoryDto>
+      policy={policy}
+      canEdit={canEdit}
+      title={item.label}
+      description={item.description}
+      normalize={(raw) => structuredClone(raw as IndiaStatutoryDto)}
+      problem={(v) => clientProblem('statutory.in', v)}
+    >
+      {(v, set) => <StatutoryEditor value={v} onChange={set} sections={item.sections} />}
+    </SimplePolicyForm>
+  );
+}
+
+/** Income tax (TDS). */
+function IncomeTaxForm({ policy, canEdit, item }: { policy: HrPolicyDto; canEdit: boolean; item: SettingsItem }) {
+  return (
+    <SimplePolicyForm<IncomeTaxPolicyDto>
+      policy={policy}
+      canEdit={canEdit}
+      title={item.label}
+      description={item.description}
+      normalize={(raw) => structuredClone(raw as IncomeTaxPolicyDto)}
+      problem={() => null}
+    >
+      {(v, set) => <IncomeTaxEditor value={v} onChange={set} />}
     </SimplePolicyForm>
   );
 }

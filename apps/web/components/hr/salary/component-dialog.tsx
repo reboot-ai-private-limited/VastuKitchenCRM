@@ -66,8 +66,6 @@ export function ComponentDialog({
     initial?.calc ?? { type: 'PERCENT_OF', percent: 10, of: ['CTC'] },
   );
   const [countsAsWages, setCountsAsWages] = useState(initial?.countsAsWages ?? false);
-  const [inCtc, setInCtc] = useState(initial?.inCtc);
-  const [condition, setCondition] = useState(initial?.condition ?? '');
   const [roundTo, setRoundTo] = useState<string>(String(initial?.roundTo ?? 1));
   const [amountText, setAmountText] = useState(
     calc.type === 'FIXED'
@@ -118,8 +116,12 @@ export function ComponentDialog({
       return setError('The code is capital letters, digits and _, starting with a letter.');
     if (!calcOnly && others.some((c) => c.code === effectiveCode))
       return setError(`Another component already uses ${effectiveCode}.`);
+    // The parts a rule is worked out on are kept as saved (the template sets them); this form no
+    // longer edits them.
     if (calc.type === 'STATUTORY')
-      final = { type: 'STATUTORY', handler: calc.handler };
+      final = calc.base?.length
+        ? { type: 'STATUTORY', handler: calc.handler, base: calc.base }
+        : { type: 'STATUTORY', handler: calc.handler };
     onSave({
       ...(initial ?? {}),
       name: calcOnly ? initial!.name : name.trim(),
@@ -127,8 +129,6 @@ export function ComponentDialog({
       kind: calcOnly ? initial!.kind : kind,
       calc: final,
       ...(countsAsWages ? { countsAsWages: true } : { countsAsWages: undefined }),
-      ...(inCtc === undefined ? { inCtc: undefined } : { inCtc }),
-      ...(condition.trim() ? { condition: condition.trim() } : { condition: undefined }),
       roundTo: roundTo === '1' ? undefined : (Number(roundTo) as SalaryComponentDto['roundTo']),
     } as SalaryComponentDto);
   }
@@ -312,7 +312,7 @@ export function ComponentDialog({
               </Select>
               {(calc.handler === 'EPF' || calc.handler === 'EPF_EMPLOYER') && (
                 <p className="text-muted-foreground text-xs">
-                  Worked out on the parts marked &quot;Counts as wages&quot; (Basic, DA).
+                  Worked out on the parts the template sets for it; if none, on the parts marked &quot;Counts as wages&quot; (Basic, DA), topped up to the Code on Wages share.
                 </p>
               )}
               <p className="text-muted-foreground text-xs">
@@ -339,35 +339,11 @@ export function ComponentDialog({
             </div>
           )}
 
-          {!calcOnly && (
-            <details className="rounded-md border p-3 text-sm">
-              <summary className="cursor-pointer font-medium">More options</summary>
-              <div className="mt-3 space-y-3">
-                {kind === 'EARNING' && (
-                  <label className="flex items-center gap-2">
-                    <Switch checked={countsAsWages} onCheckedChange={setCountsAsWages} />
-                    Counts as wages (Basic, DA, retaining allowance)
-                  </label>
-                )}
-                <label className="flex items-center gap-2">
-                  <Switch
-                    checked={inCtc ?? kind !== 'DEDUCTION'}
-                    onCheckedChange={(v) => setInCtc(v)}
-                  />
-                  Part of the CTC
-                </label>
-                <div className="space-y-1.5">
-                  <Label htmlFor="comp-cond">Only when (optional)</Label>
-                  <Input
-                    id="comp-cond"
-                    className="font-mono"
-                    placeholder="BASIC > 10000"
-                    value={condition}
-                    onChange={(e) => setCondition(e.target.value)}
-                  />
-                </div>
-              </div>
-            </details>
+          {!calcOnly && kind === 'EARNING' && (
+            <label className="flex items-center gap-2 text-sm">
+              <Switch checked={countsAsWages} onCheckedChange={setCountsAsWages} />
+              Counts as wages (Basic, DA, retaining allowance)
+            </label>
           )}
 
           <p className="bg-muted rounded-md px-3 py-2 text-sm">

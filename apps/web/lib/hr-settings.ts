@@ -306,13 +306,12 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
     slug: 'statutory',
     label: 'Statutory compliance',
     description: 'EPF, ESI, professional tax and income tax (TDS).',
-    layout: 'rows',
-    note: 'No statutory rates have been assumed as current. Enter verified, effective-dated values approved by your CA or compliance team. Salaries already set keep their figures until their CTC is re-applied.',
+    layout: 'tabs',
     items: [
       { id: 'statutory', label: 'PF & ESIC', description: 'Contribution rates and wage ceilings.', policy: 'statutory.in', only: ['EPF', 'ESI'], sections: ['EPF', 'ESI'], inline: true },
       { id: 'statutoryPt', label: 'Professional tax & LWF', description: 'State-specific slabs and contribution schedules.', policy: 'statutory.in', only: ['Professional tax', 'Labour welfare fund'], sections: ['Professional tax', 'Labour Welfare Fund'], inline: true },
       { id: 'incomeTax', label: 'Income tax (TDS)', description: 'Maintain financial-year-specific salary TDS settings.', policy: 'incomeTax', inline: true },
-      { id: 'gratuity', label: 'Gratuity & bonus', description: 'Gratuity ceiling and the minimum Basic + DA share of gross.', policy: 'statutory.in', only: ['Gratuity cap', 'Basic + DA at least'], sections: ['Gratuity', 'Code on Wages'], inline: true },
+      { id: 'gratuity', label: 'Gratuity & wages', description: 'Gratuity ceiling and the minimum Basic + DA share of gross.', policy: 'statutory.in', only: ['Gratuity cap', 'Basic + DA at least'], sections: ['Gratuity', 'Code on Wages'], inline: true },
     ],
   },
   {
@@ -338,7 +337,7 @@ export const masterSection = (id: string | null | undefined): SettingsSectionId 
   SETTINGS_ITEMS.find((i) => i.id === id)?.id ?? null;
 
 /** Policies that are one plain company value with no start date (the rest still have dated changes). */
-export const SIMPLE_POLICY_TYPES: readonly HrPolicyType[] = ['probation', 'attendance', 'weeklyOff', 'overtime', 'leaveYear', 'leaveEntitlement', 'payCycle'];
+export const SIMPLE_POLICY_TYPES: readonly HrPolicyType[] = ['probation', 'attendance', 'weeklyOff', 'overtime', 'leaveYear', 'leaveEntitlement', 'payCycle', 'statutory.in', 'incomeTax'];
 
 /** The line under the page title on Shifts and Weekly days off. */
 export const MONTH_START_NOTE =

@@ -17,6 +17,7 @@ import { InlineEdit } from '../onboarding/step-kit';
 import { StepEducation } from '../onboarding/step-education';
 import { StepJob } from '../onboarding/step-job';
 import { StepPerson } from '../onboarding/step-person';
+import { BankEditor } from './bank-editor';
 import { HistoryTab } from './history-tab';
 import { SalaryOverview } from './salary-overview';
 import { ProbationCard } from './probation-card';
@@ -83,7 +84,7 @@ export function EmployeeProfilePage({ userId }: { userId: string }) {
   const docs = useDocuments(userId);
   const departments = useDepartments();
   const [sheet, setSheet] = useState<'basics' | 'profile' | 'salary' | 'loans' | 'rules' | 'employment' | null>(null);
-  const [editing, setEditing] = useState<'person' | 'education' | 'job' | null>(null);
+  const [editing, setEditing] = useState<'person' | 'education' | 'job' | 'bank' | null>(null);
   const [dialog, setDialog] = useState<'password' | 'target' | null>(null);
   const tabParam = search.get('tab');
   const tab: TabId = TABS.some((t) => t.id === tabParam) ? (tabParam as TabId) : 'overview';
@@ -275,21 +276,26 @@ export function EmployeeProfilePage({ userId }: { userId: string }) {
         {tab === 'salary' && canSalary && (
           <>
             <SalaryOverview userId={userId} />
-            <div className="flex items-center justify-between gap-2 pt-2">
-              <h3 className="text-sm font-semibold">Bank and IDs</h3>
-              {edit('profile', 'Edit bank and IDs')}
-            </div>
-            <Grid
-              rows={[
-                ['Bank account name', orDash(p.bankAccountName)],
-                ['IFSC', orDash(p.bankIfsc)],
-                ['PAN', p.pan ? 'On file' : '—'],
-                ['UAN', p.uan ? 'On file' : '—'],
-                ['ESI number', p.esiNumber ? 'On file' : '—'],
-                ['PF member earlier', orDash(p.pfMember)],
-              ]}
-            />
-            <ProfileOvertime userId={userId} overtime={p.overtime} canEdit={canEdit} />
+            <EditableSection
+              title="Bank, IDs and overtime"
+              canEdit={canEdit}
+              editing={editing === 'bank'}
+              onEdit={() => setEditing('bank')}
+              onClose={() => setEditing(null)}
+              form={<BankEditor userId={userId} onDone={() => setEditing(null)} onCancel={() => setEditing(null)} />}
+            >
+              <Grid
+                rows={[
+                  ['Bank account name', orDash(p.bankAccountName)],
+                  ['IFSC', orDash(p.bankIfsc)],
+                  ['PAN', p.pan ? 'On file' : '—'],
+                  ['UAN', p.uan ? 'On file' : '—'],
+                  ['ESI number', p.esiNumber ? 'On file' : '—'],
+                  ['PF member earlier', orDash(p.pfMember)],
+                ]}
+              />
+              <ProfileOvertime userId={userId} overtime={p.overtime} canEdit={false} />
+            </EditableSection>
           </>
         )}
         {tab === 'documents' && (canEdit ? <DocumentsEditor userId={userId} /> : <DocumentsList docs={docs.data ?? []} loading={docs.isPending} />)}

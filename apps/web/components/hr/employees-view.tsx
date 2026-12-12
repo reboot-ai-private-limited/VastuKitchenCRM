@@ -38,7 +38,7 @@ import { useAuth } from '@/lib/auth';
 import { useLoans } from '@/lib/api/hr-loans';
 import { useMyPermissions } from '@/lib/api/access';
 import { LoansSheet } from './payroll/loans';
-import { ProbationCell } from './probation-cell';
+import { ProbationCell, ProbationDialog } from './probation-cell';
 import { matchesProbation, probationOf } from '@/lib/hr-probation';
 import { useCurrentSalaries } from '@/lib/api/hr-salary';
 import { businessDate, formatINR, formatINRShort } from '@/lib/format';
@@ -73,7 +73,8 @@ type Dialog =
         | 'employment'
         | 'loans'
         | 'rules'
-        | 'loansSheet';
+        | 'loansSheet'
+        | 'probation';
       user: UserDto;
     }
   | { kind: 'add' }
@@ -366,6 +367,9 @@ export function EmployeesView() {
       {dialog?.kind === 'target' && (
         <TargetDialog user={dialog.user} initialMonth={month} onClose={() => setDialog(null)} />
       )}
+      {dialog?.kind === 'probation' && (
+        <ProbationDialog userId={dialog.user.id} name={dialog.user.name} endsOn={probationOfUser(dialog.user.id).endsOn} onClose={() => setDialog(null)} />
+      )}
       {dialog?.kind === 'loansSheet' && (
         <LoansSheet person={{ userId: dialog.user.id, name: dialog.user.name }} canEdit={canEditSalary} onClose={() => setDialog(null)} />
       )}
@@ -406,7 +410,7 @@ function EmployeeRow({
   onTarget: () => void;
   canSalary: boolean;
   canEditSalary: boolean;
-  onAction: (kind: 'password' | 'deactivate' | 'editAccount' | 'deleteAccount' | 'loansSheet') => void;
+  onAction: (kind: 'password' | 'deactivate' | 'editAccount' | 'deleteAccount' | 'loansSheet' | 'probation') => void;
   department: string | null;
   probation: { info: ReturnType<typeof probationOf>; endsOn: string | null };
   canEditEmployees: boolean;
@@ -452,7 +456,7 @@ function EmployeeRow({
         {u.attendanceType ? ATTENDANCE_LABEL[u.attendanceType] : '—'}
       </TableCell>
       <TableCell className="hidden md:table-cell">
-        <ProbationCell userId={u.id} name={u.name} info={probation.info} endsOn={probation.endsOn} canEdit={canEditEmployees} />
+        <ProbationCell info={probation.info} endsOn={probation.endsOn} />
       </TableCell>
       <TableCell className="tabular hidden text-right sm:table-cell">
         {structureGross !== null ? (
@@ -526,6 +530,13 @@ function EmployeeRow({
                       <Link href={`/hr/employees/${u.id}?tab=payslips`}>Payslips</Link>
                     </DropdownMenuItem>
                   )}
+                </>
+              )}
+              {canEditEmployees && (probation.info.state === 'ON' || probation.info.state === 'SOON' || probation.info.state === 'OVERDUE') && (
+                <>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuLabel className="text-muted-foreground text-xs">Probation</DropdownMenuLabel>
+                  <DropdownMenuItem onSelect={() => onAction('probation')}>Confirm or extend probation</DropdownMenuItem>
                 </>
               )}
               {(canSalary || u.attendanceType !== null) && !isLoginOnly(u) && (

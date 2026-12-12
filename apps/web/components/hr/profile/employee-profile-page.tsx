@@ -13,6 +13,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { formatINR } from '@/lib/format';
 import { DocumentsEditor } from '../onboarding/step-documents';
 import { HistoryTab } from './history-tab';
+import { ProbationCard } from './probation-card';
 import { LeaveTab } from './leave-tab';
 import { LoansTab } from './loans-tab';
 import { PayslipsTab } from './payslips-tab';
@@ -131,7 +132,7 @@ export function EmployeeProfilePage({ userId }: { userId: string }) {
                     {canSalary && <DropdownMenuItem onSelect={() => go('loans')}>{canEditSalary ? 'Give loan or advance' : 'Loans and advances'}</DropdownMenuItem>}
                     {canEdit && u.attendanceType !== null && <DropdownMenuItem onSelect={() => setDialog('target')}>Set target</DropdownMenuItem>}
                     {canEdit && <DropdownMenuItem onSelect={() => setSheet('rules')}>Attendance and pay rules</DropdownMenuItem>}
-                    {canEdit && <DropdownMenuItem onSelect={() => setSheet('employment')}>Probation and leaving</DropdownMenuItem>}
+                    {canEdit && <DropdownMenuItem onSelect={() => setSheet('employment')}>Resign or leave</DropdownMenuItem>}
                     {canEdit && <DropdownMenuSeparator />}
                     {canEdit && <DropdownMenuItem onSelect={() => setDialog('password')}>{u.canLogin ? 'Reset password' : 'Create login'}</DropdownMenuItem>}
                   </DropdownMenuContent>
@@ -167,6 +168,7 @@ export function EmployeeProfilePage({ userId }: { userId: string }) {
       </nav>
 
       <Panel className="space-y-4 p-[18px]">
+        {tab === 'overview' && <ProbationCard userId={userId} canEdit={canEdit} compact />}
         {tab === 'overview' && (
           <Grid
             rows={[
@@ -202,12 +204,12 @@ export function EmployeeProfilePage({ userId }: { userId: string }) {
         )}
         {tab === 'job' && (
           <>
+            <ProbationCard userId={userId} canEdit={canEdit} />
             <Grid
               rows={[
                 ['Role', ROLE_LABEL[u.role]],
                 ['Department', orDash(dept)],
                 ['Employee code', orDash(p.employeeCode)],
-                ['Probation ends', p.probationEndsOn ? formatDay(p.probationEndsOn) : '—'],
                 ['Contract ends', p.contractEndsOn ? formatDay(p.contractEndsOn) : '—'],
               ]}
             />
@@ -215,7 +217,7 @@ export function EmployeeProfilePage({ userId }: { userId: string }) {
               {edit('basics', 'Edit role, department and login')}
               {edit('profile', 'Edit HR details and attendance machine')}
               {edit('rules', 'Attendance and pay rules')}
-              {edit('employment', 'Probation and leaving')}
+              {edit('employment', 'Resign or leave…')}
             </div>
           </>
         )}

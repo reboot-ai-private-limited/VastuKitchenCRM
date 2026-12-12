@@ -28,7 +28,10 @@ export function DayTableSection({ run, p, canEdit }: { run: PayrollRunDetailDto;
   const o = p.overtime;
   const save = useSetPayslipDays(run.id, p.userId);
   const [edits, setEdits] = useState<DayEdits>({});
-  const std = o?.standardMinutes ?? 480;
+  const std = useMemo(
+    () => ({ standardMinutes: o?.standardMinutes ?? 480, graceMinutes: o?.graceMinutes, stepMinutes: o?.stepMinutes }),
+    [o?.standardMinutes, o?.graceMinutes, o?.stepMinutes],
+  );
   const rows = useMemo(() => p.dayRows.map((r) => viewRow(r, edits[r.date], std)), [p.dayRows, edits, std]);
   const changed = Object.keys(edits).length > 0;
   const editable = canEdit && run.status === 'DRAFT';

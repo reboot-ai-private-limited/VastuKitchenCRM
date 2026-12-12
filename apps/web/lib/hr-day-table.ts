@@ -52,13 +52,30 @@ export function spanMinutes(inTime: string | null, outTime: string | null): numb
 }
 
 /** Overtime a day's hours give: beyond the standard day on a working day, every hour on a day off. */
-export function overtimeFromHours(row: Pick<PayslipDayRowDto, 'status' | 'working'>, worked: number | null, standardMinutes: number): number {
+export function overtimeFromHours(row: Pick<PayslipDayRowDto, 'status' | 'working'>, worked: number | null, rule: Counting): number {
   if (worked === null || worked <= 0 || row.status === 'ABSENT' || row.status === 'FUTURE') return 0;
-  return row.working ? Math.max(0, worked - standardMinutes) : worked;
+  const c = typeof rule === 'number' ? { standardMinutes: rule } : rule;
+  const raw = row.working ? Math.max(0, worked - c.standardMinutes) : worked;
+  return roundOvertime(raw, c.graceMinutes, c.stepMinutes);
+}
+
+/** The standard day alone, or with the grace and block the company counts overtime in. */
+export type Counting = number | { standardMinutes: number; graceMinutes?: number | undefined; stepMinutes?: number | undefined };
+
+/**
+ * Overtime of the grace or less is nothing; otherwise whole blocks count and the leftover is one
+ * more block only when it is more than the grace (block 60, grace 15: 1h15 is 1h, 1h16 is 2h).
+ * The same rule as the API's.
+ */
+export function roundOvertime(minutes: number, graceMinutes = 0, stepMinutes = 1): number {
+  if (minutes <= Math.max(0, graceMinutes)) return 0;
+  const step = Math.max(1, Math.floor(stepMinutes));
+  const whole = Math.floor(minutes / step) * step;
+  return minutes - whole > Math.max(0, graceMinutes) ? whole + step : whole;
 }
 
 /** The row as the table shows it once the local edit is applied. */
-export function viewRow(row: PayslipDayRowDto, edit: DayEdit | 'RESET' | undefined, standardMinutes: number): PayslipDayRowDto {
+export function viewRow(row: PayslipDayRowDto, edit: DayEdit | 'RESET' | undefined, standardMinutes: Counting): PayslipDayRowDto {
   if (edit === 'RESET') {
     if (!row.original) return row;
     const o = row.original;
@@ -119,7 +136,7 @@ export function totalsOf(rows: readonly PayslipDayRowDto[], rule: { allowed: boo
 }
 
 /** The whole list of hand edits to save: the ones already on the payslip plus what HR changed now. */
-export function toOverrides(rows: readonly PayslipDayRowDto[], edits: DayEdits, standardMinutes: number): DayOverrideDto[] {
+export function toOverrides(rows: readonly PayslipDayRowDto[], edits: DayEdits, standardMinutes: Counting): DayOverrideDto[] {
   const out: DayOverrideDto[] = [];
   for (const row of rows) {
     const edit = edits[row.date];

@@ -68,6 +68,9 @@ export const payslipOvertimeSchema = z.object({
   /** In words: "Overtime is paid at ₹100 an hour after 8h a day." or "Overtime is not paid." */
   ruleSummary: z.string(),
   standardMinutes: z.number(),
+  /** Leftover minutes ignored and the block overtime is counted in; missing on old payslips (none, by the minute). */
+  graceMinutes: z.number().int().optional(),
+  stepMinutes: z.number().int().optional(),
   /** Paise paid for each overtime hour (old payslips: the hourly pay before the multipliers). */
   ratePerHour: z.number().int(),
   /** Old payslips only: what the rate was multiplied by, by kind of day. Missing on new ones. */

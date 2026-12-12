@@ -338,9 +338,10 @@ describe('which rule applies, and who a change would reach', () => {
     await expect(save.execute('u1', 'probation', { ...body(3, 30), payload: { months: 3, noticeDaysConfirmed: 30 } })).rejects.toBeInstanceOf(AppError);
   });
 
-  it('shifts, weekly days off and overtime are company-only, like probation', async () => {
+  it('weekly days off and overtime are company-only, like probation; a shift can also be one person’s', async () => {
     const { HR_POLICIES } = await import('../../domain/policy.registry.js');
-    for (const t of ['probation', 'attendance', 'weeklyOff', 'overtime'] as const) expect(HR_POLICIES[t].scopes).toEqual(['ORG']);
+    for (const t of ['probation', 'weeklyOff', 'overtime'] as const) expect(HR_POLICIES[t].scopes).toEqual(['ORG']);
+    expect(HR_POLICIES.attendance.scopes).toContain('EMPLOYEE');
   });
 });
 

@@ -17,13 +17,33 @@ export interface OvertimePolicy {
   standardMinutes: number;
   /** Whole rupees for each overtime hour. */
   ratePerHour: number;
+  /** A day's leftover minutes up to this many are not counted (0 counts every minute). */
+  graceMinutes: number;
+  /** Overtime is counted in blocks of this many minutes (1 = by the minute). */
+  stepMinutes: number;
 }
 
 export const DEFAULT_OVERTIME_POLICY: OvertimePolicy = {
   mode: 'OFF',
   standardMinutes: 480,
   ratePerHour: 100,
+  graceMinutes: 0,
+  stepMinutes: 1,
 };
+
+/** What `dayOvertime` needs from a rule; grace and step are missing on old rules (none). */
+export type OvertimeCounting = Pick<OvertimePolicy, 'standardMinutes'> & Partial<Pick<OvertimePolicy, 'graceMinutes' | 'stepMinutes'>>;
+
+/**
+ * Overtime of the grace or less is nothing. Otherwise whole blocks count; what is left over counts
+ * as one more block only when it is more than the grace. Block 60, grace 15: 1h15m is 1h, 1h16m is 2h, 10m is nothing.
+ */
+export function roundOvertime(minutes: number, graceMinutes = 0, stepMinutes = 1): number {
+  if (minutes <= Math.max(0, graceMinutes)) return 0;
+  const step = Math.max(1, Math.floor(stepMinutes));
+  const whole = Math.floor(minutes / step) * step;
+  return minutes - whole > Math.max(0, graceMinutes) ? whole + step : whole;
+}
 
 /**
  * The rule as stored on a payslip. Payslips worked out before the fixed rate carry one multiplier
@@ -32,6 +52,8 @@ export const DEFAULT_OVERTIME_POLICY: OvertimePolicy = {
 export interface StoredOvertimeRule {
   mode: 'OFF' | 'PAY';
   standardMinutes: number;
+  graceMinutes?: number | undefined;
+  stepMinutes?: number | undefined;
   ratePerHour?: number | undefined;
   multiplier?: number | undefined;
   multipliers?: Record<OvertimeKind, number> | undefined;
@@ -48,6 +70,19 @@ export function multipliersOf(rule: StoredOvertimeRule): Record<OvertimeKind, nu
 export interface PersonOvertime {
   type: 'COMPANY' | 'CUSTOM' | 'NONE';
   ratePerHour?: number | undefined;
+  /** Their own grace and block; missing means the company's. Only for a custom rule. */
+  graceMinutes?: number | undefined;
+  stepMinutes?: number | undefined;
+}
+
+/** The company rule with a person's own grace and block laid over it. */
+export function countingFor(company: OvertimeCounting, person: PersonOvertime | null | undefined): OvertimeCounting {
+  const own = person?.type === 'CUSTOM' ? person : null;
+  return {
+    standardMinutes: company.standardMinutes,
+    graceMinutes: own?.graceMinutes ?? company.graceMinutes ?? 0,
+    stepMinutes: own?.stepMinutes ?? company.stepMinutes ?? 1,
+  };
 }
 
 /** The rupees an hour for one person: their own, the company's, or null when not paid for them. */
@@ -66,9 +101,10 @@ export interface OvertimeDayInput {
 }
 
 /** Overtime minutes of one day. */
-export function dayOvertime(d: OvertimeDayInput, p: Pick<OvertimePolicy, 'standardMinutes'>): number {
+export function dayOvertime(d: OvertimeDayInput, p: OvertimeCounting): number {
   if (d.workedMinutes === null || d.workedMinutes <= 0) return 0;
-  return d.kind === 'WORKING_DAY' ? Math.max(0, d.workedMinutes - p.standardMinutes) : d.workedMinutes;
+  const raw = d.kind === 'WORKING_DAY' ? Math.max(0, d.workedMinutes - p.standardMinutes) : d.workedMinutes;
+  return roundOvertime(raw, p.graceMinutes, p.stepMinutes);
 }
 
 export type MinutesByKind = Record<OvertimeKind, number>;
@@ -76,7 +112,7 @@ export const NO_MINUTES: MinutesByKind = { WORKING_DAY: 0, WEEKLY_OFF: 0, HOLIDA
 export const totalMinutes = (m: MinutesByKind): number => m.WORKING_DAY + m.WEEKLY_OFF + m.HOLIDAY;
 
 /** The month's overtime from its days, by kind of day. */
-export function summarizeOvertime(days: readonly OvertimeDayInput[], p: Pick<OvertimePolicy, 'standardMinutes'>): { byKind: MinutesByKind } {
+export function summarizeOvertime(days: readonly OvertimeDayInput[], p: OvertimeCounting): { byKind: MinutesByKind } {
   const byKind: MinutesByKind = { ...NO_MINUTES };
   for (const d of days) byKind[d.kind] += dayOvertime(d, p);
   return { byKind };
@@ -88,6 +124,14 @@ export function summarizeOvertime(days: readonly OvertimeDayInput[], p: Pick<Ove
  */
 export function overtimePay(minutes: MinutesByKind, ratePerHour: number, multipliers?: Record<OvertimeKind, number> | null): number {
   return Math.round(OVERTIME_KINDS.reduce((s, k) => s + (minutes[k] / 60) * ratePerHour * (multipliers?.[k] ?? 1), 0) * 100);
+}
+
+/** ", the first 15 minutes ignored, counted by the hour" — empty for a rule with neither. */
+export function countWords(r: { graceMinutes?: number | undefined; stepMinutes?: number | undefined }): string {
+  const g = r.graceMinutes ?? 0;
+  const s = r.stepMinutes ?? 1;
+  const step = s === 60 ? 'by the hour' : s > 1 ? `in ${s}-minute blocks` : '';
+  return [g > 0 ? `the first ${g} minutes over are ignored` : '', step ? `counted ${step}` : ''].filter(Boolean).map((x) => `, ${x}`).join('');
 }
 
 /** "6h 30m", "45m", "2h". */

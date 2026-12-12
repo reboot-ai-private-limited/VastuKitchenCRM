@@ -2,7 +2,7 @@
  * HR's hand edits of a person's days in a draft payroll, applied over the attendance ledger before
  * loss of pay and overtime are worked out. Pure: days and edits in, days out.
  */
-import { dayOvertime, type OvertimeKind } from './overtime.js';
+import { dayOvertime, type OvertimeCounting, type OvertimeKind } from './overtime.js';
 import type { LedgerDay, LedgerStatus } from './attendance.js';
 
 export type OverrideStatus = Exclude<LedgerStatus, 'FUTURE'>;
@@ -63,7 +63,7 @@ const countsOvertime = (s: LedgerStatus): boolean => s !== 'ABSENT' && s !== 'FU
 const kindOf = (working: boolean, holiday: string | null, status: LedgerStatus): OvertimeKind =>
   working ? 'WORKING_DAY' : holiday !== null || status === 'HOLIDAY' ? 'HOLIDAY' : 'WEEKLY_OFF';
 
-export function applyDayOverrides(days: readonly LedgerDay[], overrides: readonly DayOverride[], policy: { standardMinutes: number }): PayDay[] {
+export function applyDayOverrides(days: readonly LedgerDay[], overrides: readonly DayOverride[], policy: OvertimeCounting): PayDay[] {
   const byDate = new Map(overrides.map((o) => [o.date, o]));
   return days.map((d): PayDay => {
     const kind = kindOf(d.working, d.holiday, d.status);

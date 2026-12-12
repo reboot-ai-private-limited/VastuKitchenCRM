@@ -10,6 +10,7 @@ export interface SalaryTemplateDoc {
   /** Engine ComponentDef[], validated by the use case before it gets here. */
   components: unknown[];
   active: boolean;
+  personalFor?: string | null;
   updatedById: Types.ObjectId | null;
   updatedAt: Date;
 }
@@ -21,6 +22,7 @@ const salaryTemplateSchema = new Schema<SalaryTemplateDoc>(
     description: { type: String, default: null },
     components: { type: [Schema.Types.Mixed], required: true },
     active: { type: Boolean, default: true },
+    personalFor: { type: String, default: null },
     updatedById: { type: Schema.Types.ObjectId, default: null },
     updatedAt: { type: Date, required: true },
   },

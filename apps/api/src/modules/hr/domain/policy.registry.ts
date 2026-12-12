@@ -71,7 +71,8 @@ export const HR_POLICIES: HrPolicyRegistry = {
     },
   },
   attendance: {
-    scopes: COMPANY_ONLY,
+    // The company shift; one person can have their own (set on their profile or while onboarding).
+    scopes: ANYONE,
     label: 'Shifts',
     description:
       'When the day starts, how many minutes late is still on time, how many hours make a full or half day, and what a missed check-out counts as. By default any check-in is a full day.',

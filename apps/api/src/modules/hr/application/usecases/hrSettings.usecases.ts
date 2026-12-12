@@ -428,7 +428,12 @@ export class EmployeeProfileUseCases {
       if (body.overtime.type === 'CUSTOM') {
         if (!(body.overtime.ratePerHour && body.overtime.ratePerHour > 0))
           throw AppError.badRequest('Enter the overtime rate for this person.', [{ path: ['overtime', 'ratePerHour'], message: 'Required' }]);
-        next.overtime = { type: 'CUSTOM', ratePerHour: body.overtime.ratePerHour };
+        next.overtime = {
+          type: 'CUSTOM',
+          ratePerHour: body.overtime.ratePerHour,
+          ...(body.overtime.graceMinutes !== undefined ? { graceMinutes: body.overtime.graceMinutes } : {}),
+          ...(body.overtime.stepMinutes !== undefined ? { stepMinutes: body.overtime.stepMinutes } : {}),
+        };
       } else next.overtime = { type: body.overtime.type };
     }
 

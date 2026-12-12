@@ -7,6 +7,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { useExplainPolicy, useHrPolicies } from '@/lib/api/hr-settings';
 import { formatDay } from '@/lib/format';
 import { describePolicy } from '@/lib/hr-settings';
+import { PersonRules } from './person-rules';
 import { scopeName } from './scoped-rules';
 
 const LEVEL_WORDS = {
@@ -21,7 +22,7 @@ export function EmployeeRulesSheet({
   person,
   onClose,
 }: {
-  person: { userId: string; name: string };
+  person: { userId: string; name: string; weeklyOff: string | null };
   onClose: () => void;
 }) {
   const policies = useHrPolicies();
@@ -32,15 +33,18 @@ export function EmployeeRulesSheet({
         <SurfaceHeader>
           <SurfaceTitle>Rules for {person.name}</SurfaceTitle>
           <SurfaceDescription>
-            What applies to them today and why: their own rule first, then their role,
-            employment type, then the company.
+            What applies to them today. Change a rule to give this person their own; the rest
+            follow the company.
           </SurfaceDescription>
         </SurfaceHeader>
         <div className="space-y-3 px-4 pb-6">
           {policies.isPending && <Skeleton className="h-32 w-full" />}
-          {scopable.map((p) => (
-            <Row key={p.type} type={p.type} label={p.label} userId={person.userId} />
-          ))}
+          <PersonRules person={{ id: person.userId, name: person.name, weeklyOff: person.weeklyOff }} />
+          {scopable
+            .filter((p) => p.type !== 'attendance' && p.type !== 'leaveEntitlement')
+            .map((p) => (
+              <Row key={p.type} type={p.type} label={p.label} userId={person.userId} />
+            ))}
         </div>
       </SurfaceContent>
     </Surface>

@@ -34,6 +34,7 @@ import { businessDate } from '@/lib/format';
 import { ATTENDANCE_LABEL, ROLE_LABEL, assignableRoles } from '@/lib/hr';
 import { BiometricMachine } from '@/components/hr/biometric/biometric-card';
 import { useDevices, useEmployeeBiometric, useLocations, useSetEmployeeBiometric } from '@/lib/api/hr-biometric';
+import { PersonRules } from '@/components/hr/rules/person-rules';
 import { Field, type StepProps } from './field';
 import { ErrorBanner, FormSection, StepFooter } from './step-kit';
 
@@ -285,6 +286,18 @@ function JobForm({
           )}
         </div>
       </FormSection>
+
+      <details className="group rounded-lg border">
+        <summary className="hover:bg-muted/50 cursor-pointer list-none rounded-lg p-3 text-sm font-semibold">
+          Rules for {user.name}{' '}
+          <span className="text-muted-foreground font-normal">
+            · weekly days off, shift and leave follow the company unless you change them here
+          </span>
+        </summary>
+        <div className="p-3 pt-0">
+          <PersonRules person={{ id: user.id, name: user.name, weeklyOff: user.weeklyOff ?? null }} />
+        </div>
+      </details>
 
       <StepFooter
         busy={busy}

@@ -450,6 +450,10 @@ export interface LeaveRequest {
   dates: string[];
   days: number;
   reason: string;
+  /** Taken as loss of pay whatever the type says (HR's choice when adding leave for someone). */
+  unpaid?: boolean | undefined;
+  /** HR added it for the person; it was approved on the spot. */
+  byHr?: boolean | undefined;
   status: LeaveRequestStatus;
   decidedById: string | null;
   decidedAt: Date | null;

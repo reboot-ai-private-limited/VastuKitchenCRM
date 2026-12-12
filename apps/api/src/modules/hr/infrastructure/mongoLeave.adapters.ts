@@ -73,6 +73,8 @@ const toRequest = (d: WithId<LeaveRequestDoc>): LeaveRequest => ({
   dates: d.dates,
   days: d.days,
   reason: d.reason,
+  ...(d.unpaid ? { unpaid: true } : {}),
+  ...(d.byHr ? { byHr: true } : {}),
   status: d.status,
   decidedById: d.decidedById ? d.decidedById.toString() : null,
   decidedAt: d.decidedAt,

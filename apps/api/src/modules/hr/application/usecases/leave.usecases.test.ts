@@ -222,6 +222,27 @@ describe('asking for leave', () => {
     expect(days.find((d) => d.date === '2026-11-20')).toMatchObject({ status: 'LEAVE', paid: 0, lop: 1, reason: 'Unpaid leave (LWP)' });
   });
 
+  it('HR adds leave for someone: approved at once, paid by the type or marked unpaid', async () => {
+    const { uc, dayLedger } = setup();
+    await uc.addPresets('admin');
+    const grant = (typeCode: string, from: string, to = from, unpaid = false) => ({ userId: ID.gps, typeCode, from, to, halfDay: false, unpaid, reason: 'Phoned in sick' });
+    await expect(uc.grant(ravi, grant('CL', '2026-11-03'))).rejects.toThrow();
+    const paid = await uc.grant(hr, grant('CL', '2026-11-03'));
+    expect(paid).toMatchObject({ status: 'APPROVED', byHr: true, days: 1 });
+    expect(await bal(uc, ravi, 'CL')).toMatchObject({ balance: 5, usedThisYear: 1 });
+    // The same casual leave marked unpaid: loss of pay, and the balance is left alone.
+    const unpaid = await uc.grant(hr, grant('CL', '2026-11-04', '2026-11-04', true));
+    expect(unpaid).toMatchObject({ unpaid: true, byHr: true });
+    expect(await bal(uc, ravi, 'CL')).toMatchObject({ balance: 5, usedThisYear: 1 });
+    const days = (await dayLedger.forPerson({ id: ID.gps, canViewAll: false }, ID.gps, '2026-11')).days;
+    expect(days.find((d) => d.date === '2026-11-03')).toMatchObject({ status: 'LEAVE', paid: 1, lop: 0 });
+    expect(days.find((d) => d.date === '2026-11-04')).toMatchObject({ status: 'LEAVE', paid: 0, lop: 1 });
+    // Cancelling the unpaid one gives nothing back.
+    await uc.cancel(hr, unpaid.id);
+    expect(await bal(uc, ravi, 'CL')).toMatchObject({ balance: 5 });
+    await expect(uc.grant(hr, grant('CL', '2026-11-03'))).rejects.toThrow('already have');
+  });
+
   it('approving checks the balance again', async () => {
     const { uc } = setup();
     await uc.addPresets('admin');

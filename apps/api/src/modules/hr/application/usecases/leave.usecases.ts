@@ -305,6 +305,8 @@ export class LeaveUseCases implements LeaveDaysPort {
         halfDay: r.halfDay,
         days: r.days,
         reason: r.reason,
+        ...(r.unpaid ? { unpaid: true } : {}),
+        ...(r.byHr ? { byHr: true } : {}),
         status: r.status,
         decidedByName: r.decidedById ? (names.get(r.decidedById) ?? null) : null,
         decidedAt: r.decidedAt?.toISOString() ?? null,
@@ -335,6 +337,40 @@ export class LeaveUseCases implements LeaveDaysPort {
       decisionNote: null,
       createdAt: this.clock.now(),
     });
+    return (await this.toDtos([created], viewer))[0]!;
+  }
+
+  /**
+   * HR adds leave for someone (a day they were away and nobody asked, or a sick day phoned in):
+   * approved at once, same checks as a request, paid by the type or marked unpaid.
+   */
+  async grant(viewer: LeaveViewer, body: { userId: string; typeCode: string; from: string; to: string; halfDay: boolean; unpaid: boolean; reason: string }): Promise<LeaveRequestDto> {
+    if (!viewer.canEditAll) throw AppError.forbidden();
+    const q = await this.quote(body.userId, body);
+    // Unpaid days take nothing from the balance, so a short balance is no problem for them.
+    const problem = body.unpaid && q.problem?.startsWith('Not enough') ? null : q.problem;
+    if (problem) throw AppError.badRequest(problem, [{ path: ['typeCode'], message: problem }]);
+    const at = this.clock.now();
+    const created = await this.requests.create({
+      userId: body.userId,
+      typeCode: body.typeCode,
+      from: body.from,
+      to: body.to,
+      halfDay: body.halfDay,
+      dates: q.dates,
+      days: q.days,
+      reason: body.reason,
+      ...(body.unpaid ? { unpaid: true } : {}),
+      byHr: true,
+      status: 'APPROVED',
+      decidedById: viewer.id,
+      decidedAt: at,
+      decisionNote: 'Added by HR',
+      createdAt: at,
+    });
+    if (q.type && tracked(q.type) && !body.unpaid)
+      await this.ledger.add([{ userId: body.userId, typeCode: body.typeCode, date: body.from, kind: 'USE', days: -q.days, key: `REQ:${created.id}`, note: `${body.from}${body.to !== body.from ? ` – ${body.to}` : ''}${body.halfDay ? ' (half day)' : ''}`, byId: viewer.id, at }]);
+    await this.audit.record({ at, actorId: viewer.id, entity: 'leaveRequest', entityId: created.id, action: 'GRANTED', before: null, after: { userId: body.userId, typeCode: body.typeCode, from: body.from, to: body.to, days: q.days, unpaid: body.unpaid }, note: body.reason });
     return (await this.toDtos([created], viewer))[0]!;
   }
 
@@ -388,7 +424,7 @@ export class LeaveUseCases implements LeaveDaysPort {
     if (!done) throw AppError.conflict('This request is already closed.');
     if (r.status === 'APPROVED') {
       const type = (await this.types.all()).find((t) => t.code === r.typeCode);
-      if (type && tracked(type))
+      if (type && tracked(type) && !r.unpaid)
         await this.ledger.add([{ userId: r.userId, typeCode: r.typeCode, date: r.from, kind: 'CANCEL_USE', days: r.days, key: `CANCEL:${r.id}`, note: `Cancelled ${r.from}${r.to !== r.from ? ` – ${r.to}` : ''}`, byId: viewer.id, at }]);
       await this.audit.record({ at, actorId: viewer.id, entity: 'leaveRequest', entityId: id, action: 'CANCELLED', before: { status: 'APPROVED' }, after: null, note: null });
     }
@@ -422,7 +458,7 @@ export class LeaveUseCases implements LeaveDaysPort {
     const [types, approved] = await Promise.all([this.types.all(), this.requests.list({ statuses: ['APPROVED'], overlaps: { from: `${month}-01`, to: `${month}-31` } })]);
     const out = new Map<string, Map<string, { type: string; fraction: 1 | 0.5; paid: boolean }>>();
     for (const r of approved) {
-      const paid = types.find((t) => t.code === r.typeCode)?.paid ?? true;
+      const paid = r.unpaid ? false : (types.find((t) => t.code === r.typeCode)?.paid ?? true);
       const mine = out.get(r.userId) ?? new Map();
       for (const d of r.dates) if (d.startsWith(month)) mine.set(d, { type: r.typeCode, fraction: r.halfDay ? 0.5 : 1, paid });
       out.set(r.userId, mine);

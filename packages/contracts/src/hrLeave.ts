@@ -132,6 +132,22 @@ export const leaveRequestBodySchema = z
   });
 export type LeaveRequestBodyDto = z.input<typeof leaveRequestBodySchema>;
 
+/** HR adds leave for a person: approved on the spot, paid by the leave type or marked unpaid. */
+export const grantLeaveBodySchema = z
+  .object({
+    userId: objectId,
+    typeCode: z.string().min(1).max(8),
+    from: ymd,
+    to: ymd,
+    halfDay: z.boolean().default(false),
+    /** Loss of pay for these days, whatever the leave type says; takes nothing from the balance. */
+    unpaid: z.boolean().default(false),
+    reason: z.string().trim().min(3).max(300),
+  })
+  .refine((b) => b.to >= b.from, { message: 'The last day is before the first', path: ['to'] })
+  .refine((b) => !b.halfDay || b.from === b.to, { message: 'A half day is for one day', path: ['halfDay'] });
+export type GrantLeaveBodyDto = z.input<typeof grantLeaveBodySchema>;
+
 export const leaveQuoteSchema = z.object({
   days: z.number(),
   dates: z.array(ymd),
@@ -153,6 +169,10 @@ export const leaveRequestSchema = z.object({
   halfDay: z.boolean(),
   days: z.number(),
   reason: z.string(),
+  /** Loss of pay, whatever the type says. */
+  unpaid: z.boolean().optional(),
+  /** Added by HR for the person. */
+  byHr: z.boolean().optional(),
   status: z.enum(LEAVE_REQUEST_STATUSES),
   decidedByName: z.string().nullable(),
   decidedAt: z.string().nullable(),

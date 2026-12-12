@@ -84,6 +84,8 @@ export interface LeaveRequestDoc {
   dates: string[];
   days: number;
   reason: string;
+  unpaid?: boolean;
+  byHr?: boolean;
   status: (typeof LEAVE_REQUEST_STATUSES)[number];
   decidedById: Types.ObjectId | null;
   decidedAt: Date | null;
@@ -102,6 +104,8 @@ const leaveRequestSchema = new Schema<LeaveRequestDoc>(
     dates: { type: [String], default: [] },
     days: { type: Number, required: true },
     reason: { type: String, required: true },
+    unpaid: { type: Boolean },
+    byHr: { type: Boolean },
     status: { type: String, enum: LEAVE_REQUEST_STATUSES, default: 'PENDING' },
     decidedById: { type: Schema.Types.ObjectId, default: null },
     decidedAt: { type: Date, default: null },

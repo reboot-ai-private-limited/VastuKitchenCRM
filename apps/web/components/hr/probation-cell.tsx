@@ -30,7 +30,7 @@ export function ProbationChip({ info, endsOn, onClick }: { info: ProbationInfo; 
   const words = overdue ? `${-days} day${-days === 1 ? '' : 's'} overdue to confirm` : days === 0 ? 'Probation ends today' : `${days} day${days === 1 ? '' : 's'} left in probation`;
   const tip = `${words}${endsOn ? ` · ${overdue ? 'ended' : 'ends'} ${formatDay(endsOn)}` : ''}${onClick ? ' · click to confirm or extend' : ''}`;
   const label = `Probation ${overdue ? '-' : '+'}${Math.abs(days)}`;
-  const cls = cn('tabular inline-block rounded-full px-1.5 text-xs font-medium', TONE[info.state]);
+  const cls = cn('tabular ml-2 inline-block rounded-full px-1.5 text-xs font-medium', TONE[info.state]);
   return onClick ? (
     <button type="button" className={cn(cls, 'hover:underline')} title={tip} aria-label={tip} onClick={onClick}>
       {label}

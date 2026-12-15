@@ -229,6 +229,20 @@ describe('onboarding drafts', () => {
     await expect(create.draft(HR, { name: 'Other', phone: '9876500077' })).rejects.toMatchObject({ statusCode: 409 });
   });
 
+  it('names who holds a taken number, and what they are', async () => {
+    const { create, users } = await setup();
+    await addUser(users, { name: 'Sudaksina', phone: '9641498879', role: 'CUSTOMER', attendanceType: null });
+    await expect(create.draft(HR, { name: 'New', phone: '9641498879' })).rejects.toMatchObject({
+      statusCode: 409,
+      message: 'This number belongs to customer Sudaksina.',
+      publicDetails: { owner: { name: 'Sudaksina', kind: 'CUSTOMER', extraNumber: false } },
+    });
+    await create.draft(HR, { name: 'Ravi', phone: '9876500077' });
+    await expect(create.draft(HR, { name: 'Other', phone: '9876500077' })).rejects.toMatchObject({
+      message: 'This number belongs to an unfinished onboarding for Ravi.',
+    });
+  });
+
   it('cannot be switched on from the edit screen: only finishing onboarding does that', async () => {
     const { create, update } = await setup();
     const d = await create.draft(HR, { name: 'Ravi', phone: '9876500077' });

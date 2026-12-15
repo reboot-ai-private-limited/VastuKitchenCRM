@@ -78,6 +78,26 @@ export class OnboardingUseCases {
     return p;
   }
 
+  /** Corrects a draft's mobile number (it is their login). Only while they are still a draft. */
+  async changePhone(actorId: string, userId: string, phone: string): Promise<OnboardingDraftDto> {
+    const d = await this.draft(userId);
+    if (!/^\d{10}$/.test(phone)) throw AppError.badRequest('Enter a 10-digit mobile number.');
+    if (d.phone !== phone) {
+      if (!(await this.directory.setPhone(userId, phone))) throw AppError.conflict('They are already onboarded.');
+      await this.audit.record({
+        at: this.clock.now(),
+        actorId,
+        entity: 'onboarding',
+        entityId: userId,
+        action: 'PHONE_CHANGED',
+        before: { phone: d.phone },
+        after: { phone },
+        note: null,
+      });
+    }
+    return this.get(userId);
+  }
+
   /** Throws a draft away with everything HR saved for it. Real people are never removed here. */
   async discard(actorId: string, userId: string): Promise<void> {
     const d = await this.draft(userId);

@@ -17,9 +17,9 @@ export const customerSchema = z.object({
   name: z.string(),
   phone: z.string(),
   city: z.string().nullable(),
-  /** The lead behind this customer: its timeline is the customer's timeline. */
-  leadId: z.string(),
-  leadStatus: leadStatusSchema,
+  /** The lead behind this customer (its timeline is theirs); null for an account that has none. */
+  leadId: z.string().nullable(),
+  leadStatus: leadStatusSchema.nullable(),
   /** The Sales person who owns the lead. */
   owner: person.nullable(),
   /** Newest first. */
@@ -38,6 +38,10 @@ export const customerSchema = z.object({
   startedAgain: z.boolean(),
   lastActivityAt: z.string(),
   createdAt: z.string(),
+  /** What is missing: no lead behind them, or no project yet. */
+  flags: z.array(z.enum(['NO_LEAD', 'NO_PROJECT'])),
+  /** A customer needs a lead or a project; with neither, the account is an empty shell (Admin may remove it). */
+  valid: z.boolean(),
 });
 export type CustomerDto = z.infer<typeof customerSchema>;
 

@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useState } from 'react';
 import { toast } from 'sonner';
@@ -11,10 +12,64 @@ import { Label } from '@/components/ui/label';
 import { linkedMessage, useLinkBiometric } from '@/lib/api/hr-biometric';
 import { ApiError } from '@/lib/api/client';
 import { useUpdateEmployee } from '@/lib/api/hr';
-import { useCreateDraft } from '@/lib/api/hr-onboarding';
+import { useChangeDraftPhone, useCreateDraft } from '@/lib/api/hr-onboarding';
 import { useEmployeeProfile } from '@/lib/api/hr-settings';
+import { RemoveCustomerButton } from '@/components/customers/remove-customer-button';
+import { useCustomer } from '@/lib/api/customers';
+import { useAuth } from '@/lib/auth';
 import { Field } from './field';
 import { ErrorBanner, FormSection, StepFooter, useProfileSave } from './step-kit';
+
+interface PhoneOwner {
+  id: string;
+  name: string;
+  kind: 'DRAFT' | 'STAFF' | 'CUSTOMER';
+}
+
+function ownerOf(details: unknown): PhoneOwner | null {
+  const o = (details as { owner?: PhoneOwner } | null)?.owner;
+  return o && typeof o.id === 'string' ? o : null;
+}
+
+/** What to do about a taken number: open the draft, or (Admin) clear out a customer account nobody uses. */
+function PhoneOwnerNote({ owner, onFree }: { owner: PhoneOwner; onFree: () => void }) {
+  const { user: me } = useAuth();
+  // The customer's own record says whether anything is attached to them (Admin and Office can open it).
+  const customer = useCustomer(owner.id, owner.kind === 'CUSTOMER');
+  const empty = customer.data ? !customer.data.valid : false;
+  return (
+    <div className="bg-muted/50 text-muted-foreground sm:col-span-2 space-y-2 rounded-md border p-3 text-sm">
+      {owner.kind === 'DRAFT' && (
+        <p>
+          <Link className="text-primary underline" href={`/hr/employees/onboard?draft=${owner.id}&step=person`}>
+            Open {owner.name}&apos;s onboarding
+          </Link>{' '}
+          instead of starting another, or use a different number.
+        </p>
+      )}
+      {owner.kind === 'STAFF' && <p>That is an existing employee. Use a different number, or open their profile under Employees.</p>}
+      {owner.kind === 'CUSTOMER' && (
+        <>
+          <p>
+            {empty
+              ? `${owner.name} is a customer account with no lead and no project, so nothing needs it.`
+              : `${owner.name} is a customer.`}{' '}
+            <Link className="text-primary underline" href={`/customers/${owner.id}`}>
+              Open their page
+            </Link>
+            , or use a different number.
+          </p>
+          {empty && me?.role === 'ADMIN' && (
+            <div className="flex items-center gap-2">
+              <RemoveCustomerButton id={owner.id} name={owner.name} onRemoved={onFree} />
+              <span className="text-xs">or use a different number above.</span>
+            </div>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
 
 const NO_ADDRESS: AddressPartsDto = { line1: '', city: '', state: '', pin: '', landmark: '' };
 
@@ -67,6 +122,9 @@ function AddressFields({
 
 function PersonForm({ user, initial, onSaved }: { user: UserDto | null; initial: Initial; onSaved: (userId: string) => void }) {
   const createDraft = useCreateDraft();
+  // A draft's number can still be corrected; a real person's is their login and stays.
+  const phoneLocked = !!user && user.onboarding !== 'DRAFT';
+  const changePhone = useChangeDraftPhone(user?.id ?? '');
   const update = useUpdateEmployee(user?.id ?? '');
   const { save, busy: saving, errors, setErrors, banner, setBanner } = useProfileSave(user?.id ?? null);
   const text = (k: string) => String(initial?.[k] ?? '');
@@ -94,12 +152,15 @@ function PersonForm({ user, initial, onSaved }: { user: UserDto | null; initial:
   const [same, setSame] = useState(initial ? initial['addressSame'] === true || (!initial['permanentAddress'] && !initial['permanentAddressParts']) : true);
   const busy = createDraft.isPending || update.isPending || saving;
   const [creating, setCreating] = useState(false);
+  // Who holds the number, when it is taken (the API names them).
+  const [owner, setOwner] = useState<PhoneOwner | null>(null);
 
   /** Saves everything on this step. Returns the draft's id, or null when it did not go through. */
   async function persist(): Promise<string | null> {
+    setOwner(null);
     const next: Record<string, string> = {};
     if (!name.trim()) next['name'] = 'Enter their name.';
-    if (!user && !/^\d{10}$/.test(phone.trim())) next['phone'] = 'Enter a 10-digit mobile number.';
+    if (!phoneLocked && !/^\d{10}$/.test(phone.trim())) next['phone'] = 'Enter a 10-digit mobile number.';
     setErrors(next);
     if (Object.keys(next).length) return null;
     setCreating(true);
@@ -113,7 +174,10 @@ function PersonForm({ user, initial, onSaved }: { user: UserDto | null; initial:
             .then((r) => toast.success(linkedMessage(r)))
             .catch(() => toast.error('Added, but not linked to the machine. Link them in the Job step.'));
       }
-      else if (name.trim() !== user?.name) await update.mutateAsync({ name: name.trim() });
+      else {
+        if (!phoneLocked && phone.trim() !== user?.phone) await changePhone.mutateAsync(phone.trim());
+        if (name.trim() !== user?.name) await update.mutateAsync({ name: name.trim() });
+      }
       const blank = (a: AddressPartsDto) => !Object.values(a).some((v) => v.trim());
       const body: UpdateEmployeeProfileBodyDto = {
         email: email.trim() || null,
@@ -131,7 +195,10 @@ function PersonForm({ user, initial, onSaved }: { user: UserDto | null; initial:
       return ok ? id : null;
     } catch (err) {
       if (err instanceof ApiError) {
-        if (err.status === 409) setErrors({ phone: 'Someone already has this phone number (they may be a draft).' });
+        if (err.status === 409) {
+          setOwner(ownerOf(err.details));
+          setErrors({ phone: err.message });
+        }
         else setErrors(err.fieldErrors);
         setBanner(Object.keys(err.fieldErrors).length || err.status === 409 ? 'Fix the marked fields.' : err.message);
       } else setBanner('Something went wrong. Please try again.');
@@ -164,9 +231,10 @@ function PersonForm({ user, initial, onSaved }: { user: UserDto | null; initial:
         <Field id="ob-name" label="Full name *" error={errors['name']}>
           <Input id="ob-name" value={name} onChange={(e) => setName(e.target.value)} autoFocus />
         </Field>
-        <Field id="ob-phone" label="Mobile *" error={errors['phone']} hint={user ? 'Cannot be changed.' : undefined}>
-          <Input id="ob-phone" inputMode="tel" placeholder="10 digits" value={phone} disabled={!!user} onChange={(e) => setPhone(e.target.value)} />
+        <Field id="ob-phone" label="Mobile *" error={errors['phone']} hint={phoneLocked ? 'Cannot be changed.' : user ? 'This is their login. Fix it here while they are a draft.' : undefined}>
+          <Input id="ob-phone" inputMode="tel" placeholder="10 digits" value={phone} disabled={phoneLocked} onChange={(e) => setPhone(e.target.value)} />
         </Field>
+        {owner && <PhoneOwnerNote owner={owner} onFree={() => setOwner(null)} />}
         <Field id="ob-email" label="Email" error={errors['email']}>
           <Input id="ob-email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
         </Field>

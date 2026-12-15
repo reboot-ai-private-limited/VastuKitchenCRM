@@ -182,6 +182,16 @@ function CustomerRow({ c }: { c: CustomerDto }) {
       </TableCell>
       <TableCell>
         <div className="flex flex-wrap items-center gap-1.5 text-xs">
+          {c.valid ? null : (
+            <span className="bg-destructive/10 text-destructive rounded-full px-2 py-0.5 font-medium">
+              Incomplete: no lead, no project
+            </span>
+          )}
+          {c.valid && c.flags.includes('NO_LEAD') && (
+            <span className="bg-warning-soft text-warning rounded-full px-2 py-0.5 font-medium">
+              No lead
+            </span>
+          )}
           {c.projectsCount === 0 ? (
             <span className="bg-secondary text-muted-foreground rounded-full px-2 py-0.5 font-medium">
               No project yet

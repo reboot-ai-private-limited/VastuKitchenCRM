@@ -1,5 +1,5 @@
 import { Router, type RequestHandler } from 'express';
-import type { z } from 'zod';
+import { z } from 'zod';
 import {
   addCustomerBodySchema,
   customerIdParamsSchema,
@@ -10,6 +10,7 @@ import {
   listCustomersQuerySchema,
 } from '@vastu/contracts';
 import { authenticate } from '@/shared/http/authenticate.middleware.js';
+import { requireRole } from '@/shared/http/authorize.middleware.js';
 import { requireSection } from '@/shared/access/permissions.js';
 import { errorResponse, okResponse, openApiRegistry } from '@/shared/http/swagger.util.js';
 import { validate } from '@/shared/http/validate.middleware.js';
@@ -20,7 +21,7 @@ const json = (schema: z.ZodTypeAny) => ({ content: { 'application/json': { schem
 const params = { params: customerIdParamsSchema };
 
 const doc = (
-  method: 'get' | 'post',
+  method: 'get' | 'post' | 'delete',
   path: string,
   summary: string,
   request: Record<string, unknown> | undefined,
@@ -83,7 +84,11 @@ doc(
   'Puts their lead back to New on the same timeline. Its next win makes another project.',
 );
 
+doc('delete', '/api/customers/{customerId}', 'Remove a customer account that has no lead and no project (Admin)', params, { 200: okResponse('Removed', z.object({})), 409: errorResponse('It has a lead or a project') },
+  'Only an empty shell goes. A customer with a lead or a project is never removed here.');
+
 export interface CustomersControllers {
+  remove: RequestHandler;
   list: RequestHandler;
   get: RequestHandler;
   add: RequestHandler;
@@ -101,6 +106,7 @@ export function buildCustomersRouter(c: CustomersControllers): Router {
   router.get('/', validate({ query: listCustomersQuerySchema }), c.list);
   router.post('/', edit, validate({ body: addCustomerBodySchema }), c.add);
   router.get('/:customerId', p, c.get);
+  router.delete('/:customerId', requireRole('ADMIN'), edit, p, c.remove);
   router.post('/:customerId/new-project', edit, p, c.startNewProject);
   return router;
 }

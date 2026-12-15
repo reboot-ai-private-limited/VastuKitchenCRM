@@ -11,6 +11,8 @@ export interface UserRepositoryPort {
     id: string,
     patch: Partial<Omit<User, 'id' | 'createdAt' | 'phone'>>,
   ): Promise<User | null>;
+  /** Changes the phone (login key). Throws `AppError.conflict` if someone else has it. */
+  updatePhone(id: string, phone: string): Promise<User | null>;
   list(filter: UserListFilter): Promise<{ items: User[]; total: number }>;
   /** Everyone except customers (staff, active or not), for HR's attendance and salary. */
   findStaff(): Promise<User[]>;

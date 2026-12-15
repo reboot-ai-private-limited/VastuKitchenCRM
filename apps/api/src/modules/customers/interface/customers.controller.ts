@@ -8,6 +8,7 @@ import type {
   GetCustomerUseCase,
   ImportCustomersUseCase,
   ListCustomersUseCase,
+  RemoveCustomerUseCase,
   StartNewProjectForCustomerUseCase,
 } from '../application/usecases/customers.usecases.js';
 import { toCustomerDto } from './customers.mapper.js';
@@ -65,4 +66,10 @@ export const makeStartNewProject = (uc: StartNewProjectForCustomerUseCase): Requ
       toCustomerDto(await uc.execute(actorOf(req), customerId(req))),
       'New project started.',
     );
+  });
+
+export const makeRemove = (uc: RemoveCustomerUseCase): RequestHandler =>
+  asyncHandler(async (req, res) => {
+    await uc.execute(customerId(req));
+    sendSuccess(req, res, {}, 'Customer account removed.');
   });

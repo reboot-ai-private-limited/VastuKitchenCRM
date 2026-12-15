@@ -26,6 +26,7 @@ import {
   FindCustomerLeadUseCase,
   ListCustomerLeadsUseCase,
   StartNewProjectUseCase,
+  toCustomerLead,
 } from './application/usecases/customerLeads.usecase.js';
 import { GetLeadUseCase } from './application/usecases/getLead.usecase.js';
 import { ImportLeadsUseCase } from './application/usecases/importLeads.usecase.js';
@@ -295,6 +296,12 @@ export function buildLeadsContainer({
       recordProjectEvent: (leadId, event) => recordProjectEvent.execute(leadId, event),
       getLeadJourney: (actor, leadId) => getLeadJourney.execute(actor, leadId),
       listCustomerLeads: (actor, query) => listCustomerLeads.execute(actor, query),
+      findCustomerLeads: async (customerIds) => {
+        const docs = await LeadModel.find({ customerId: { $in: customerIds } }).select('_id').lean();
+        return (await leads.findByIds(docs.map((d) => String(d._id)))).filter((l) => l.customerId).map(toCustomerLead);
+      },
+      customerIdsWithLead: async (customerIds) =>
+        (await LeadModel.distinct('customerId', { customerId: { $in: customerIds } })).map(String),
       findCustomerLead: (actor, customerId) => findCustomerLead.execute(actor, customerId),
       addCustomerLead: (actor, input) => addCustomerLead.execute(actor, input),
       startNewProject: (actor, customerId) => startNewProject.execute(actor, customerId),

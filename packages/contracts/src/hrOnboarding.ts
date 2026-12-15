@@ -20,6 +20,8 @@ export const onboardingDraftSchema = z.object({
   /** What still blocks going live, in plain words; empty means ready. */
   missing: z.array(z.string()),
 });
+export const changeDraftPhoneBodySchema = z.object({ phone: z.string().regex(/^\d{10}$/, 'Enter a 10-digit mobile number.') });
+export type ChangeDraftPhoneBodyDto = z.infer<typeof changeDraftPhoneBodySchema>;
 export type OnboardingDraftDto = z.infer<typeof onboardingDraftSchema>;
 
 /* ── employee documents ───────────────────────────────────────────────────── */

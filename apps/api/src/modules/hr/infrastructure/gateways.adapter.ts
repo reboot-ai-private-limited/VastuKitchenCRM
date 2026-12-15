@@ -50,6 +50,10 @@ export class IdentityOnboardingDirectory implements OnboardingDirectoryPort {
   discard(userId: string) {
     return this.identity.discardDraft(userId);
   }
+
+  setPhone(userId: string, phone: string) {
+    return this.identity.setDraftPhone(userId, phone);
+  }
 }
 
 export class SettingsGateway implements HrSettingsPort {

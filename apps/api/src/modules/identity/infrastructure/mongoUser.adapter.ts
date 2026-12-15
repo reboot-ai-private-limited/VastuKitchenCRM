@@ -63,6 +63,17 @@ export class MongoUserRepository implements UserRepositoryPort {
     return doc ? toEntity(doc) : null;
   }
 
+  async updatePhone(id: string, phone: string): Promise<User | null> {
+    if (!isValidObjectId(id)) return null;
+    try {
+      const doc = await UserModel.findByIdAndUpdate(id, { $set: { phone } }, { new: true });
+      return doc ? toEntity(doc) : null;
+    } catch (err) {
+      if (isDuplicateKey(err)) throw AppError.conflict('A user with this phone number already exists.');
+      throw err;
+    }
+  }
+
   async list(filter: UserListFilter): Promise<{ items: User[]; total: number }> {
     const query: Record<string, unknown> = {};
     // Customers are not employees: left out unless that role is asked for explicitly.

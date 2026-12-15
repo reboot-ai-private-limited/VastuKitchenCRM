@@ -32,6 +32,11 @@ function setup(draft: DraftRecord) {
         state.draft = null;
         return true;
       },
+      setPhone: async (_id, phone) => {
+        if (!state.draft) return false;
+        state.draft = { ...state.draft, phone };
+        return true;
+      },
     },
     {
       find: async () => state.profile,
@@ -90,6 +95,21 @@ describe('onboarding progress', () => {
     expect((await b.uc.get('d1')).missing).toEqual(['Set the daily rate (step 5).']);
     b.state.draft = { ...b.state.draft!, dailyRate: 700 };
     expect((await b.uc.get('d1')).missing).toEqual([]);
+  });
+});
+
+describe('correcting a draft number', () => {
+  it('changes the phone of a draft and audits it', async () => {
+    const { uc, state } = setup(base());
+    const before = state.draft!.phone;
+    const out = await uc.changePhone('hr1', 'd1', '9876543210');
+    expect(out.phone).toBe('9876543210');
+    expect(state.audit[0]).toMatchObject({ action: 'PHONE_CHANGED', before: { phone: before }, after: { phone: '9876543210' } });
+  });
+  it('rejects a bad number, and anyone who is not a draft', async () => {
+    const { uc } = setup(base());
+    await expect(uc.changePhone('hr1', 'd1', '12345')).rejects.toMatchObject({ statusCode: 400 });
+    await expect(uc.changePhone('hr1', 'nope', '9876543210')).rejects.toMatchObject({ statusCode: 404 });
   });
 });
 

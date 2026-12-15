@@ -20,7 +20,7 @@ export interface CustomerLead {
   createdAt: Date;
 }
 
-const toCustomerLead = (l: Lead): CustomerLead => ({
+export const toCustomerLead = (l: Lead): CustomerLead => ({
   id: l.id,
   name: l.name,
   phone: l.phone,

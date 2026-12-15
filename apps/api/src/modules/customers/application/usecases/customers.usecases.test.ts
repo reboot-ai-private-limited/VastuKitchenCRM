@@ -41,10 +41,10 @@ describe('the list', () => {
       createdAt: new Date('2026-11-05T10:00:00Z'),
     });
     const all = await w.list.execute(admin, { page: 1, pageSize: 24 });
-    expect(all.items.map((v) => v.lead.name)).toEqual(['Mr Das', 'Mrs Sen', 'Mr Roy']);
+    expect(all.items.map((v) => v.name)).toEqual(['Mr Das', 'Mrs Sen', 'Mr Roy']);
     expect(all.items[0]).toMatchObject({ projects: [{ id: 'p1' }] });
     const mine = await w.list.execute(sales1, { page: 1, pageSize: 24 });
-    expect(mine.items.map((v) => v.lead.name).sort()).toEqual(['Mr Das', 'Mrs Sen']);
+    expect(mine.items.map((v) => v.name).sort()).toEqual(['Mr Das', 'Mrs Sen']);
   });
 
   it('counts active projects and notices a new project in progress', async () => {
@@ -106,5 +106,38 @@ describe('starting a new project', () => {
     await expect(w.start.execute(sales2, c.lead.customerId)).rejects.toMatchObject({
       statusCode: 404,
     });
+  });
+});
+
+describe('customer accounts with no lead', () => {
+  const lone = { id: 'c-lone', name: 'Sudaksina', phone: '9641498879', createdAt: new Date('2026-12-10T12:00:00Z') };
+
+  it('are in the list like anyone else, flagged, for Admin; Sales never see them', async () => {
+    const w = world();
+    await w.add.execute(sales1, sen);
+    w.identity.extra.push(lone);
+    const all = (await w.list.execute(admin, { page: 1, pageSize: 24 })).items;
+    expect(all.map((v) => v.name).sort()).toEqual(['Mrs Sen', 'Sudaksina']);
+    expect(all.find((v) => v.name === 'Sudaksina')?.lead).toBeNull();
+    expect((await w.list.execute(sales1, { page: 1, pageSize: 24 })).items.map((v) => v.name)).toEqual(['Mrs Sen']);
+  });
+
+  it('open on their own for Admin, and are not found for Sales', async () => {
+    const w = world();
+    w.identity.extra.push(lone);
+    expect((await w.get.execute(admin, 'c-lone')).lead).toBeNull();
+    await expect(w.get.execute(sales1, 'c-lone')).rejects.toMatchObject({ statusCode: 404 });
+  });
+
+  it('are removed only while they have neither a lead nor a project', async () => {
+    const w = world();
+    const c = await w.add.execute(sales1, sen);
+    w.identity.extra.push(lone);
+    await expect(w.remove.execute(c.id)).rejects.toMatchObject({ statusCode: 409 });
+    w.projects.rows.push({ id: 'p1', name: 'X', customerId: 'c-lone', stage: 'DESIGN', createdAt: new Date() });
+    await expect(w.remove.execute('c-lone')).rejects.toMatchObject({ statusCode: 409 });
+    w.projects.rows = [];
+    await w.remove.execute('c-lone');
+    expect((await w.list.execute(admin, { page: 1, pageSize: 24 })).items.map((v) => v.name)).toEqual(['Mrs Sen']);
   });
 });

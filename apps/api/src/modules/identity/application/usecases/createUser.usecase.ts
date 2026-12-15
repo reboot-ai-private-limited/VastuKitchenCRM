@@ -1,4 +1,5 @@
 import type { CreateAccountBodyDto, CreateDraftBodyDto, CreateUserBodyDto } from '@vastu/contracts';
+import { findPhoneOwner, phoneTakenError } from '../services/phoneOwner.js';
 import { AppError } from '@/shared/errors/AppError.js';
 import type { PasswordHasherPort } from '../../domain/passwordHasher.port.js';
 import type { User } from '../../domain/user.entity.js';
@@ -21,9 +22,8 @@ export class CreateUserUseCase {
   async draft(actor: ActingUser, input: CreateDraftBodyDto): Promise<User> {
     const manager = await managerOf(this.users, actor);
     if (!canAssignRole(manager, 'OFFICE')) throw AppError.forbidden();
-    if (await this.users.findByPhone(input.phone)) {
-      throw AppError.conflict('A user with this phone number already exists.');
-    }
+    const owner = await findPhoneOwner(this.users, input.phone);
+    if (owner) throw phoneTakenError(owner);
     return this.users.create({
       name: input.name,
       phone: input.phone,
@@ -51,9 +51,8 @@ export class CreateUserUseCase {
     if (input.isLead && !canSetLead(manager, input.role)) {
       throw AppError.forbidden('Only a Super admin can make another Super admin.');
     }
-    if (await this.users.findByPhone(input.phone)) {
-      throw AppError.conflict('A user with this phone number already exists.');
-    }
+    const owner = await findPhoneOwner(this.users, input.phone);
+    if (owner) throw phoneTakenError(owner);
     return this.users.create({
       name: input.name,
       phone: input.phone,
@@ -75,9 +74,8 @@ export class CreateUserUseCase {
       throw AppError.forbidden('Only a Super admin can make another Super admin.');
     }
 
-    if (await this.users.findByPhone(input.phone)) {
-      throw AppError.conflict('A user with this phone number already exists.');
-    }
+    const owner = await findPhoneOwner(this.users, input.phone);
+    if (owner) throw phoneTakenError(owner);
 
     return this.users.create({
       name: input.name,

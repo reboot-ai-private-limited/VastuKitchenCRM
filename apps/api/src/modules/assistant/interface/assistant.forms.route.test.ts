@@ -221,6 +221,8 @@ function makeDeps(repo: FakeAssistantRepository) {
         startedAgain: false,
         lastActivityAt: '2026-12-04T09:00:00.000Z',
         createdAt: '2026-12-04T09:00:00.000Z',
+        flags: ['NO_PROJECT'],
+        valid: true,
       }) satisfies CustomerDto,
   } as Partial<CustomersPublicContract> as CustomersPublicContract;
 

@@ -189,6 +189,8 @@ export interface OnboardingDirectoryPort {
   /** False when they are not a draft. */
   finish(userId: string): Promise<boolean>;
   discard(userId: string): Promise<boolean>;
+  /** False when they are not a draft. Throws a conflict when the number is taken. */
+  setPhone(userId: string, phone: string): Promise<boolean>;
 }
 
 export interface HrSettingsPort {

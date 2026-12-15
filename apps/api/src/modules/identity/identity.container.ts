@@ -4,6 +4,7 @@ import { env, isProduction } from '@/config/env.js';
 import { AppError } from '@/shared/errors/AppError.js';
 import { logger } from '@/shared/logging/logger.js';
 import { WaAgentClient } from '@/shared/whatsapp/waAgentClient.js';
+import { findPhoneOwner, phoneTakenError } from './application/services/phoneOwner.js';
 import { SessionIssuer } from './application/services/sessionIssuer.js';
 import { ChangePasswordUseCase } from './application/usecases/changePassword.usecase.js';
 import {
@@ -234,6 +235,30 @@ export function buildIdentityContainer(): IdentityContainer {
       discardDraft: async (userId) => {
         const u = await users.findById(userId);
         if (u?.onboarding !== 'DRAFT') return false;
+        await sessions.revokeAllForUser(userId);
+        return users.remove(userId);
+      },
+      setDraftPhone: async (userId, phone) => {
+        const u = await users.findById(userId);
+        if (u?.onboarding !== 'DRAFT') return false;
+        if (u.phone === phone) return true;
+        const owner = await findPhoneOwner(users, phone, userId);
+        if (owner) throw phoneTakenError(owner);
+        await users.updatePhone(userId, phone);
+        await sessions.revokeAllForUser(userId);
+        return true;
+      },
+      listCustomerAccounts: async (q) => {
+        const { items, total } = await users.list({ role: 'CUSTOMER', page: q.page, pageSize: q.pageSize, ...(q.search ? { search: q.search } : {}) });
+        return { items: items.map((u) => ({ id: u.id, name: u.name, phone: u.phone, createdAt: u.createdAt })), total };
+      },
+      findCustomerAccount: async (id) => {
+        const u = await users.findById(id);
+        return u?.role === 'CUSTOMER' ? { id: u.id, name: u.name, phone: u.phone, createdAt: u.createdAt } : null;
+      },
+      deleteCustomerAccount: async (userId) => {
+        const u = await users.findById(userId);
+        if (u?.role !== 'CUSTOMER') return false;
         await sessions.revokeAllForUser(userId);
         return users.remove(userId);
       },

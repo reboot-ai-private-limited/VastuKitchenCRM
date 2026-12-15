@@ -26,8 +26,18 @@ export const useCustomers = (search: string, page: number, enabled = true) =>
     placeholderData: keepPreviousData,
   });
 
-export const useCustomer = (id: string) =>
+/** Removes an empty customer account (no lead, no project). Admin. */
+export function useRemoveCustomer() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api(`/customers/${id}`, { method: 'DELETE' }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['customers'] }),
+  });
+}
+
+export const useCustomer = (id: string, enabled = true) =>
   useQuery({
+    enabled: enabled && !!id,
     queryKey: ['customers', 'detail', id],
     queryFn: ({ signal }) => api<CustomerDto>(`/customers/${id}`, { signal }),
   });

@@ -13,7 +13,7 @@ import {
   GetCustomerUseCase,
   ImportCustomersUseCase,
   ListCustomersUseCase,
-  OrphanCustomersUseCase,
+  RemoveCustomerUseCase,
   StartNewProjectForCustomerUseCase,
 } from '../usecases/customers.usecases.js';
 
@@ -63,8 +63,8 @@ export class FakeLeadsGateway implements LeadsGatewayPort {
     const linked = this.plainLeads.has(input.phone);
     return { lead, outcome: linked ? ('linked' as const) : ('created' as const) };
   }
-  async idsWithLead(ids: string[]) {
-    return this.rows.map((l) => l.customerId).filter((i) => ids.includes(i));
+  async forCustomers(ids: string[]) {
+    return this.rows.filter((l) => ids.includes(l.customerId));
   }
   async startNewProject(actor: Actor, customerId: string) {
     const lead = await this.find(actor, customerId);
@@ -93,15 +93,22 @@ export class FakeIdentityGateway implements IdentityGatewayPort {
   }
   /** Customer accounts that exist without being made through `ensureCustomer`. */
   extra: Array<{ id: string; name: string; phone: string; createdAt: Date }> = [];
-  async customerAccounts() {
+  private all() {
     const made = [...this.accounts].map(([phone, id]) => ({ id, name: id, phone, createdAt: new Date('2026-11-01T10:00:00Z') }));
     return [...made, ...this.extra];
   }
+  async accountsPage(q: { search?: string; page: number; pageSize: number }) {
+    const items = this.all().filter((a) => !q.search || a.name.toLowerCase().includes(q.search.toLowerCase()));
+    return { items, total: items.length };
+  }
+  async account(id: string) {
+    return this.all().find((a) => a.id === id) ?? null;
+  }
   async deleteCustomer(id: string) {
-    const before = this.extra.length + this.accounts.size;
+    const before = this.all().length;
     this.extra = this.extra.filter((c) => c.id !== id);
     for (const [phone, i] of this.accounts) if (i === id) this.accounts.delete(phone);
-    return this.extra.length + this.accounts.size < before;
+    return this.all().length < before;
   }
   async names(ids: string[]) {
     return ids.filter((i) => this.names_.has(i)).map((id) => ({ id, name: this.names_.get(id)! }));
@@ -124,11 +131,11 @@ export function world() {
     leads,
     identity,
     projects,
-    list: new ListCustomersUseCase(leads, views),
-    get: new GetCustomerUseCase(leads, views),
+    list: new ListCustomersUseCase(leads, identity, views),
+    get: new GetCustomerUseCase(leads, identity, views),
     add: new AddCustomerUseCase(leads, identity, views),
     importer: new ImportCustomersUseCase(leads, identity),
-    orphans: new OrphanCustomersUseCase(leads, identity, projects),
+    remove: new RemoveCustomerUseCase(leads, identity, projects),
     start: new StartNewProjectForCustomerUseCase(leads, views),
   };
 }

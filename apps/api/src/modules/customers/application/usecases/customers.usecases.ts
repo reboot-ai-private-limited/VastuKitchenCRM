@@ -5,13 +5,18 @@ import {
   type ImportCustomersResultDto,
   type ListCustomersQueryDto,
 } from '@vastu/contracts';
+import { scopeFor } from '@/shared/access/scope.js';
 import { AppError } from '@/shared/errors/AppError.js';
 import type { Actor, IdentityGatewayPort, LeadsGatewayPort, ProjectsGatewayPort } from '../../domain/ports.js';
-import type { CustomerView, CustomerViewBuilder } from '../services/customerViews.js';
+import type { CustomerView, CustomerViewBuilder, LeadCustomerView } from '../services/customerViews.js';
+
+/** Admin and Office see every customer account, even one no lead points at; a Sales person sees their leads' customers. */
+const seesEveryone = (actor: Actor) => scopeFor(actor, 'leads') !== 'assigned';
 
 export class ListCustomersUseCase {
   constructor(
     private readonly leads: LeadsGatewayPort,
+    private readonly identity: IdentityGatewayPort,
     private readonly views: CustomerViewBuilder,
   ) {}
 
@@ -19,12 +24,21 @@ export class ListCustomersUseCase {
     actor: Actor,
     q: ListCustomersQueryDto,
   ): Promise<{ items: CustomerView[]; total: number }> {
-    const { items, total } = await this.leads.list(actor, {
-      page: q.page,
-      pageSize: q.pageSize,
-      ...(q.search ? { search: q.search } : {}),
-    });
-    const views = await this.views.build(items);
+    let views: CustomerView[];
+    let total: number;
+    if (seesEveryone(actor)) {
+      const accounts = await this.identity.accountsPage({ page: q.page, pageSize: q.pageSize, ...(q.search ? { search: q.search } : {}) });
+      total = accounts.total;
+      views = await this.views.buildForAccounts(accounts.items, await this.leads.forCustomers(accounts.items.map((a) => a.id)));
+    } else {
+      const { items, total: n } = await this.leads.list(actor, {
+        page: q.page,
+        pageSize: q.pageSize,
+        ...(q.search ? { search: q.search } : {}),
+      });
+      total = n;
+      views = await this.views.build(items);
+    }
     // Customers with a project come first; inside each group the most recently active first.
     views.sort(
       (a, b) =>
@@ -35,24 +49,18 @@ export class ListCustomersUseCase {
   }
 }
 
-/** Customer accounts with no lead behind them: invisible in the list, yet they still hold the phone. */
-export class OrphanCustomersUseCase {
+/** Removes an empty shell: a customer account with no lead and no project. Admin only (the route says so). */
+export class RemoveCustomerUseCase {
   constructor(
     private readonly leads: LeadsGatewayPort,
     private readonly identity: IdentityGatewayPort,
     private readonly projects: ProjectsGatewayPort,
   ) {}
 
-  async list(): Promise<Array<{ id: string; name: string; phone: string; createdAt: Date }>> {
-    const all = await this.identity.customerAccounts();
-    const withLead = new Set(await this.leads.idsWithLead(all.map((c) => c.id)));
-    return all.filter((c) => !withLead.has(c.id));
-  }
-
-  /** Removes one, only while nothing points at it (no lead, no project). */
-  async remove(customerId: string): Promise<void> {
-    const orphan = (await this.list()).find((c) => c.id === customerId);
-    if (!orphan) throw AppError.conflict('This customer has a lead, so it is not removed here. Open them under Customers.');
+  async execute(customerId: string): Promise<void> {
+    if (!(await this.identity.account(customerId))) throw AppError.notFound('Customer not found.');
+    if ((await this.leads.forCustomers([customerId])).length)
+      throw AppError.conflict('This customer has a lead, so it is not removed. Remove or change the lead instead.');
     if ((await this.projects.forCustomers([customerId])).length)
       throw AppError.conflict('This customer has projects, so it is not removed.');
     if (!(await this.identity.deleteCustomer(customerId))) throw AppError.notFound('Customer not found.');
@@ -62,11 +70,20 @@ export class OrphanCustomersUseCase {
 export class GetCustomerUseCase {
   constructor(
     private readonly leads: LeadsGatewayPort,
+    private readonly identity: IdentityGatewayPort,
     private readonly views: CustomerViewBuilder,
   ) {}
 
   async execute(actor: Actor, customerId: string): Promise<CustomerView> {
-    return (await this.views.build([await this.leads.find(actor, customerId)]))[0]!;
+    try {
+      return (await this.views.build([await this.leads.find(actor, customerId)]))[0]!;
+    } catch (err) {
+      // No lead behind them: still a customer, for those who see everyone.
+      if (!(err instanceof AppError) || err.statusCode !== 404 || !seesEveryone(actor)) throw err;
+      const account = await this.identity.account(customerId);
+      if (!account) throw err;
+      return (await this.views.buildForAccounts([account], []))[0]!;
+    }
   }
 }
 
@@ -82,7 +99,7 @@ export class AddCustomerUseCase {
     private readonly views: CustomerViewBuilder,
   ) {}
 
-  async execute(actor: Actor, input: AddCustomerBodyDto): Promise<CustomerView> {
+  async execute(actor: Actor, input: AddCustomerBodyDto): Promise<LeadCustomerView> {
     const account = await this.identity.ensureCustomer({ name: input.name, phone: input.phone });
     const { lead, outcome } = await this.leads.add(actor, {
       name: input.name,
@@ -168,7 +185,7 @@ export class StartNewProjectForCustomerUseCase {
     private readonly views: CustomerViewBuilder,
   ) {}
 
-  async execute(actor: Actor, customerId: string): Promise<CustomerView> {
+  async execute(actor: Actor, customerId: string): Promise<LeadCustomerView> {
     const lead = await this.leads.startNewProject(actor, customerId);
     return (await this.views.build([lead]))[0]!;
   }

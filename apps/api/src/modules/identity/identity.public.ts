@@ -10,6 +10,13 @@ import type { DraftMember, StaffMember, UserSummary } from './domain/user.entity
 
 export type { DraftMember, StaffMember, UserSummary } from './domain/user.entity.js';
 
+export interface CustomerAccount {
+  id: string;
+  name: string;
+  phone: string;
+  createdAt: Date;
+}
+
 export interface CreatedCustomerInvite {
   token: string;
   url: string;
@@ -32,8 +39,9 @@ export interface IdentityPublicContract {
   discardDraft(userId: string): Promise<boolean>;
   /** Changes a draft's phone. False when they are not a draft. Throws a conflict if the number is taken. */
   setDraftPhone(userId: string, phone: string): Promise<boolean>;
-  /** Every customer account (with or without a lead), newest first. */
-  listCustomerAccounts(): Promise<Array<{ id: string; name: string; phone: string; createdAt: Date }>>;
+  /** Customer accounts (with or without a lead), newest first, by name or number. */
+  listCustomerAccounts(query: { search?: string; page: number; pageSize: number }): Promise<{ items: CustomerAccount[]; total: number }>;
+  findCustomerAccount(id: string): Promise<CustomerAccount | null>;
   /** Deletes a customer account. False when it is not a customer (staff are never deleted this way). */
   deleteCustomerAccount(userId: string): Promise<boolean>;
   /** Every active Admin: the fallback recipient when an alert has no one else to go to. */

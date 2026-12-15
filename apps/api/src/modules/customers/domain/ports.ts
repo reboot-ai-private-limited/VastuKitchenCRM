@@ -31,7 +31,15 @@ export interface LeadsGatewayPort {
     input: { name: string; phone: string; city: string | null; customerId: string },
   ): Promise<{ lead: CustomerLead; outcome: 'created' | 'linked' | 'existing' }>;
   startNewProject(actor: Actor, customerId: string): Promise<CustomerLead>;
-  idsWithLead(customerIds: string[]): Promise<string[]>;
+  /** The leads behind these customer accounts, whoever may see them. */
+  forCustomers(customerIds: string[]): Promise<CustomerLead[]>;
+}
+
+export interface CustomerAccount {
+  id: string;
+  name: string;
+  phone: string;
+  createdAt: Date;
 }
 
 export interface ProjectSummary {
@@ -50,6 +58,7 @@ export interface IdentityGatewayPort {
   /** Find-or-create the CUSTOMER account for a phone. Throws CONFLICT when the phone is a staff account. */
   ensureCustomer(input: { name: string; phone: string }): Promise<{ id: string }>;
   names(ids: string[]): Promise<Array<{ id: string; name: string }>>;
-  customerAccounts(): Promise<Array<{ id: string; name: string; phone: string; createdAt: Date }>>;
+  accountsPage(q: { search?: string; page: number; pageSize: number }): Promise<{ items: CustomerAccount[]; total: number }>;
+  account(id: string): Promise<CustomerAccount | null>;
   deleteCustomer(id: string): Promise<boolean>;
 }

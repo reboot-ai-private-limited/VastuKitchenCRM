@@ -8,7 +8,7 @@ import type {
   GetCustomerUseCase,
   ImportCustomersUseCase,
   ListCustomersUseCase,
-  OrphanCustomersUseCase,
+  RemoveCustomerUseCase,
   StartNewProjectForCustomerUseCase,
 } from '../application/usecases/customers.usecases.js';
 import { toCustomerDto } from './customers.mapper.js';
@@ -68,14 +68,8 @@ export const makeStartNewProject = (uc: StartNewProjectForCustomerUseCase): Requ
     );
   });
 
-export const makeOrphans = (uc: OrphanCustomersUseCase): RequestHandler =>
+export const makeRemove = (uc: RemoveCustomerUseCase): RequestHandler =>
   asyncHandler(async (req, res) => {
-    const rows = await uc.list();
-    sendSuccess(req, res, rows.map((r) => ({ ...r, createdAt: r.createdAt.toISOString() })), 'OK');
-  });
-
-export const makeRemoveOrphan = (uc: OrphanCustomersUseCase): RequestHandler =>
-  asyncHandler(async (req, res) => {
-    await uc.remove(customerId(req));
+    await uc.execute(customerId(req));
     sendSuccess(req, res, {}, 'Customer account removed.');
   });

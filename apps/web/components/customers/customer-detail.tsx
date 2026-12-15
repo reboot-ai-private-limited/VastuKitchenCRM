@@ -31,6 +31,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
+import { RemoveCustomerButton } from './remove-customer-button';
 import { PhoneInput } from '@/components/ui/phone-input';
 import { Skeleton } from '@/components/ui/skeleton';
 import { NewProjectDialog } from '@/components/projects/new-project-dialog';
@@ -72,7 +73,8 @@ export function CustomerDetail({ id }: { id: string }) {
     );
   const c = q.data;
   // Their lead is in the pipeline for a new project: planning continues there.
-  const inProgress = c.leadStatus !== 'WON' && c.leadStatus !== 'LOST';
+  const leadId = c.leadId;
+  const inProgress = !!leadId && c.leadStatus !== 'WON' && c.leadStatus !== 'LOST';
 
   return (
     <PageBody>
@@ -113,10 +115,15 @@ export function CustomerDetail({ id }: { id: string }) {
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <Button variant="outline" asChild>
-            <Link href={`/leads/${c.leadId}`}>Open lead</Link>
-          </Button>
-          {!inProgress && (
+          {leadId && (
+            <Button variant="outline" asChild>
+              <Link href={`/leads/${leadId}`}>Open lead</Link>
+            </Button>
+          )}
+          {!c.valid && user?.role === 'ADMIN' && (
+            <RemoveCustomerButton id={c.id} name={c.name} onRemoved={() => router.push('/customers')} />
+          )}
+          {leadId && !inProgress && (
             <Button
               variant={user?.role === 'ADMIN' ? 'outline' : 'default'}
               onClick={() => setConfirm(true)}
@@ -139,6 +146,14 @@ export function CustomerDetail({ id }: { id: string }) {
         />
       )}
 
+      {!leadId && (
+        <div className="border-warning/30 bg-warning-soft/30 rounded-xl border p-4 text-sm">
+          {c.valid
+            ? 'No lead is linked to this customer, so there is no lead timeline. Their projects are below.'
+            : 'No lead and no project: this is an empty account. It still holds the phone number, so it cannot be used for someone new until it is removed.'}
+        </div>
+      )}
+
       {inProgress && (
         <div className="border-warning/30 bg-warning-soft/30 flex flex-wrap items-center gap-3 rounded-xl border p-4 text-sm">
           <p className="min-w-0 flex-1">
@@ -147,9 +162,9 @@ export function CustomerDetail({ id }: { id: string }) {
               : 'Their first project is being planned.'}{' '}
             Visits and proposals continue on their lead, on this same timeline.
           </p>
-          <StatusBadge kind="lead" value={c.leadStatus} />
+          {c.leadStatus && <StatusBadge kind="lead" value={c.leadStatus} />}
           <Button size="sm" asChild>
-            <Link href={`/leads/${c.leadId}`}>Continue on the lead</Link>
+            <Link href={`/leads/${leadId}`}>Continue on the lead</Link>
           </Button>
         </div>
       )}
@@ -272,6 +287,7 @@ export function CustomerDetail({ id }: { id: string }) {
         )}
       </section>
 
+      {leadId && (
       <section aria-label="Timeline" className="space-y-3">
         <div>
           <h2 className="text-sm font-semibold">Timeline</h2>
@@ -281,9 +297,10 @@ export function CustomerDetail({ id }: { id: string }) {
           </p>
         </div>
         <div className="bg-card shadow-card overflow-hidden rounded-xl border">
-          <Timeline id={c.leadId} />
+          <Timeline id={leadId} />
         </div>
       </section>
+      )}
 
       <Dialog open={confirm} onOpenChange={(o) => !start.isPending && setConfirm(o)}>
         <DialogContent>
@@ -306,7 +323,7 @@ export function CustomerDetail({ id }: { id: string }) {
                   onSuccess: (updated) => {
                     toast.success('New project started');
                     setConfirm(false);
-                    router.push(`/leads/${updated.leadId}`);
+                    router.push(updated.leadId ? `/leads/${updated.leadId}` : '/customers');
                   },
                   onError: (e) => {
                     setConfirm(false);

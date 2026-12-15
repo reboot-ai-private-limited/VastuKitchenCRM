@@ -59,7 +59,7 @@ function CustomerDetail() {
   const phonesQ = useCustomerPhones(id);
   const addPhone = useAddCustomerPhone(id);
   const removePhone = useRemoveCustomerPhone(id);
-  const timeline = useCustomerTimeline(c?.leadId);
+  const timeline = useCustomerTimeline(c?.leadId ?? undefined);
   const startNew = useStartNewProject(id);
   const invite = useInviteCustomer(id);
 
@@ -152,14 +152,14 @@ function CustomerDetail() {
   } else {
     const additional = phonesQ.data?.additionalPhones ?? [];
     const primaryPhone = phonesQ.data?.primaryPhone ?? c.phone;
-    const inProgress = c.leadStatus !== 'WON' && c.leadStatus !== 'LOST';
+    const inProgress = !!c.leadId && c.leadStatus !== 'WON' && c.leadStatus !== 'LOST';
     const events = timeline.data ?? [];
     body = (
       <>
         <Reveal>
           <Text variant="title">{c.name}</Text>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space[2], marginTop: space[2] }}>
-            <Badge label={STATUS_LABEL[c.leadStatus]} t={STATUS_TONE[c.leadStatus]} />
+            {c.leadStatus ? <Badge label={STATUS_LABEL[c.leadStatus]} t={STATUS_TONE[c.leadStatus]} /> : <Badge label="No lead" t="info" />}
             {c.startedAgain ? <Badge label="New project in progress" t="info" /> : null}
           </View>
         </Reveal>
@@ -210,6 +210,7 @@ function CustomerDetail() {
                 <Text>{c.owner.name}</Text>
               </View>
             ) : null}
+            {c.leadId ? (
             <PressableScale
               onPress={() => router.push({ pathname: '/leads/[id]', params: { id: c.leadId } } as Href)}
               accessibilityLabel="Open linked lead record"
@@ -220,6 +221,7 @@ function CustomerDetail() {
               </Text>
               <Feather name="arrow-right" size={14} color={colors.primary} />
             </PressableScale>
+            ) : null}
           </Card>
         </Reveal>
 
@@ -334,7 +336,7 @@ function CustomerDetail() {
           {inProgress ? (
             <View style={styles.inProgressBanner}>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: space[2] }}>
-                <Badge label={STATUS_LABEL[c.leadStatus]} t={STATUS_TONE[c.leadStatus]} />
+                {c.leadStatus ? <Badge label={STATUS_LABEL[c.leadStatus]} t={STATUS_TONE[c.leadStatus]} /> : null}
                 <Text variant="caption" color={colors.inkDeep} style={{ flex: 1 }}>
                   {c.projects.length > 0
                     ? 'A new project is being planned.'
@@ -495,7 +497,7 @@ function CustomerDetail() {
               startNew.mutate(undefined, {
                 onSuccess: (updated) => {
                   setConfirmNewOpen(false);
-                  router.push({ pathname: '/leads/[id]', params: { id: updated.leadId } } as Href);
+                  if (updated.leadId) router.push({ pathname: '/leads/[id]', params: { id: updated.leadId } } as Href);
                 },
                 onError: (err) =>
                   setStartError(

@@ -142,6 +142,8 @@ export interface LeadsPublicContract {
   ): Promise<{ items: CustomerLead[]; total: number }>;
   /** Which of these customer accounts have a lead behind them. */
   customerIdsWithLead(customerIds: string[]): Promise<string[]>;
+  /** The leads behind these customer accounts (all of them: the caller decides who sees what). */
+  findCustomerLeads(customerIds: string[]): Promise<CustomerLead[]>;
   /** The lead behind a customer account, or NOT FOUND when `actor` may not see it. */
   findCustomerLead(actor: LeadActor, customerId: string): Promise<CustomerLead>;
   /** A customer added by hand or imported: creates or links their lead (see AddCustomerLeadUseCase). */

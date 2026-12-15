@@ -1,7 +1,14 @@
-import type { CustomerLead, IdentityGatewayPort, ProjectsGatewayPort } from '../../domain/ports.js';
+import type { CustomerAccount, CustomerLead, IdentityGatewayPort, ProjectsGatewayPort } from '../../domain/ports.js';
 
 export interface CustomerView {
-  lead: CustomerLead;
+  /** The customer account's id. */
+  id: string;
+  name: string;
+  phone: string;
+  city: string | null;
+  createdAt: Date;
+  /** The lead behind them; null for an account none points at. */
+  lead: CustomerLead | null;
   owner: { id: string; name: string } | null;
   projects: Array<{
     id: string;
@@ -12,6 +19,9 @@ export interface CustomerView {
   lastActivityAt: Date;
 }
 
+/** A customer that came from a lead: the lead is always there. */
+export type LeadCustomerView = CustomerView & { lead: CustomerLead };
+
 /** Puts a customer's lead, owner and projects together: one query each, whatever the page size. */
 export class CustomerViewBuilder {
   constructor(
@@ -19,25 +29,45 @@ export class CustomerViewBuilder {
     private readonly identity: IdentityGatewayPort,
   ) {}
 
-  async build(leads: CustomerLead[]): Promise<CustomerView[]> {
-    if (leads.length === 0) return [];
+  async build(leads: CustomerLead[]): Promise<LeadCustomerView[]> {
+    const views = await this.assemble(
+      leads.map((lead) => ({ id: lead.customerId, name: lead.name, phone: lead.phone, createdAt: lead.createdAt })),
+      new Map(leads.map((l) => [l.customerId, l])),
+    );
+    return views as LeadCustomerView[];
+  }
+
+  /** Accounts as they are, each with its lead if it has one. */
+  async buildForAccounts(accounts: CustomerAccount[], leads: CustomerLead[]): Promise<CustomerView[]> {
+    return this.assemble(accounts, new Map(leads.map((l) => [l.customerId, l])));
+  }
+
+  private async assemble(accounts: CustomerAccount[], leadOf: Map<string, CustomerLead>): Promise<CustomerView[]> {
+    if (accounts.length === 0) return [];
     const [projects, owners] = await Promise.all([
-      this.projects.forCustomers(leads.map((l) => l.customerId)),
+      this.projects.forCustomers(accounts.map((a) => a.id)),
       this.identity.names([
-        ...new Set(leads.map((l) => l.assignedToId).filter((x): x is string => !!x)),
+        ...new Set([...leadOf.values()].map((l) => l.assignedToId).filter((x): x is string => !!x)),
       ]),
     ]);
     const ownerById = new Map(owners.map((o) => [o.id, o]));
-    return leads.map((lead) => {
+    return accounts.map((a) => {
+      const lead = leadOf.get(a.id) ?? null;
       const mine = projects
-        .filter((p) => p.customerId === lead.customerId)
-        .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
+        .filter((p) => p.customerId === a.id)
+        .sort((x, y) => y.createdAt.getTime() - x.createdAt.getTime());
       const newest = mine[0]?.createdAt;
+      const base = lead?.statusChangedAt ?? a.createdAt;
       return {
+        id: a.id,
+        name: lead?.name ?? a.name,
+        phone: lead?.phone ?? a.phone,
+        city: lead?.city ?? null,
+        createdAt: lead?.createdAt ?? a.createdAt,
         lead,
-        owner: lead.assignedToId ? (ownerById.get(lead.assignedToId) ?? null) : null,
+        owner: lead?.assignedToId ? (ownerById.get(lead.assignedToId) ?? null) : null,
         projects: mine.map(({ id, name, stage, createdAt }) => ({ id, name, stage, createdAt })),
-        lastActivityAt: newest && newest > lead.statusChangedAt ? newest : lead.statusChangedAt,
+        lastActivityAt: newest && newest > base ? newest : base,
       };
     });
   }

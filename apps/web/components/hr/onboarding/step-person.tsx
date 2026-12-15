@@ -14,8 +14,8 @@ import { ApiError } from '@/lib/api/client';
 import { useUpdateEmployee } from '@/lib/api/hr';
 import { useChangeDraftPhone, useCreateDraft } from '@/lib/api/hr-onboarding';
 import { useEmployeeProfile } from '@/lib/api/hr-settings';
-import { RemoveOrphanButton } from '@/components/customers/orphan-customers';
-import { useOrphanCustomers } from '@/lib/api/customers';
+import { RemoveCustomerButton } from '@/components/customers/remove-customer-button';
+import { useCustomer } from '@/lib/api/customers';
 import { useAuth } from '@/lib/auth';
 import { Field } from './field';
 import { ErrorBanner, FormSection, StepFooter, useProfileSave } from './step-kit';
@@ -34,8 +34,9 @@ function ownerOf(details: unknown): PhoneOwner | null {
 /** What to do about a taken number: open the draft, or (Admin) clear out a customer account nobody uses. */
 function PhoneOwnerNote({ owner, onFree }: { owner: PhoneOwner; onFree: () => void }) {
   const { user: me } = useAuth();
-  const orphans = useOrphanCustomers(owner.kind === 'CUSTOMER' && me?.role === 'ADMIN');
-  const orphan = orphans.data?.some((o) => o.id === owner.id) ?? false;
+  // The customer's own record says whether anything is attached to them (Admin and Office can open it).
+  const customer = useCustomer(owner.id, owner.kind === 'CUSTOMER');
+  const empty = customer.data ? !customer.data.valid : false;
   return (
     <div className="bg-muted/50 text-muted-foreground sm:col-span-2 space-y-2 rounded-md border p-3 text-sm">
       {owner.kind === 'DRAFT' && (
@@ -50,13 +51,17 @@ function PhoneOwnerNote({ owner, onFree }: { owner: PhoneOwner; onFree: () => vo
       {owner.kind === 'CUSTOMER' && (
         <>
           <p>
-            {orphan
-              ? `${owner.name} is a customer account with no lead linked, so the Customers list does not show it.`
-              : `${owner.name} is a customer. Find them under Customers, or use a different number.`}
+            {empty
+              ? `${owner.name} is a customer account with no lead and no project, so nothing needs it.`
+              : `${owner.name} is a customer.`}{' '}
+            <Link className="text-primary underline" href={`/customers/${owner.id}`}>
+              Open their page
+            </Link>
+            , or use a different number.
           </p>
-          {orphan && (
+          {empty && me?.role === 'ADMIN' && (
             <div className="flex items-center gap-2">
-              <RemoveOrphanButton id={owner.id} name={owner.name} onRemoved={onFree} />
+              <RemoveCustomerButton id={owner.id} name={owner.name} onRemoved={onFree} />
               <span className="text-xs">or use a different number above.</span>
             </div>
           )}

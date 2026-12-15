@@ -9,7 +9,7 @@ import {
   GetCustomerUseCase,
   ImportCustomersUseCase,
   ListCustomersUseCase,
-  OrphanCustomersUseCase,
+  RemoveCustomerUseCase,
   StartNewProjectForCustomerUseCase,
 } from './application/usecases/customers.usecases.js';
 import {
@@ -45,10 +45,10 @@ export function buildCustomersContainer(deps: CustomersDeps): CustomersContainer
   const identity = new IdentityGateway(deps.identity);
   const views = new CustomerViewBuilder(projects, identity);
 
-  const listUc = new ListCustomersUseCase(leads, views);
-  const getUc = new GetCustomerUseCase(leads, views);
+  const listUc = new ListCustomersUseCase(leads, identity, views);
+  const getUc = new GetCustomerUseCase(leads, identity, views);
   const addUc = new AddCustomerUseCase(leads, identity, views);
-  const orphansUc = new OrphanCustomersUseCase(leads, identity, projects);
+  const removeUc = new RemoveCustomerUseCase(leads, identity, projects);
   const startAgainUc = new StartNewProjectForCustomerUseCase(leads, views);
 
   return {
@@ -68,8 +68,7 @@ export function buildCustomersContainer(deps: CustomersDeps): CustomersContainer
     },
     buildRouter: () =>
       buildCustomersRouter({
-        orphans: c.makeOrphans(orphansUc),
-        removeOrphan: c.makeRemoveOrphan(orphansUc),
+        remove: c.makeRemove(removeUc),
         list: c.makeList(listUc),
         get: c.makeGet(getUc),
         add: c.makeAdd(addUc),

@@ -248,13 +248,14 @@ export function buildIdentityContainer(): IdentityContainer {
         await sessions.revokeAllForUser(userId);
         return true;
       },
-      listCustomerAccounts: async () =>
-        (await users.list({ role: 'CUSTOMER', page: 1, pageSize: 1000 })).items.map((u) => ({
-          id: u.id,
-          name: u.name,
-          phone: u.phone,
-          createdAt: u.createdAt,
-        })),
+      listCustomerAccounts: async (q) => {
+        const { items, total } = await users.list({ role: 'CUSTOMER', page: q.page, pageSize: q.pageSize, ...(q.search ? { search: q.search } : {}) });
+        return { items: items.map((u) => ({ id: u.id, name: u.name, phone: u.phone, createdAt: u.createdAt })), total };
+      },
+      findCustomerAccount: async (id) => {
+        const u = await users.findById(id);
+        return u?.role === 'CUSTOMER' ? { id: u.id, name: u.name, phone: u.phone, createdAt: u.createdAt } : null;
+      },
       deleteCustomerAccount: async (userId) => {
         const u = await users.findById(userId);
         if (u?.role !== 'CUSTOMER') return false;

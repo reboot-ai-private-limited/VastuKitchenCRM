@@ -12,23 +12,14 @@ export const MAX_CUSTOMER_IMPORT_ROWS = 500;
  * A customer: a person with an account (`id` is the CUSTOMER user). Their lead is their record and
  * their timeline: one phone, one lead, so there is nothing to merge.
  */
-/** A customer account that no lead points at, so the Customers list cannot show it. */
-export const orphanCustomerSchema = z.object({
-  id: z.string(),
-  name: z.string(),
-  phone: z.string(),
-  createdAt: z.string(),
-});
-export type OrphanCustomerDto = z.infer<typeof orphanCustomerSchema>;
-
 export const customerSchema = z.object({
   id: z.string(),
   name: z.string(),
   phone: z.string(),
   city: z.string().nullable(),
-  /** The lead behind this customer: its timeline is the customer's timeline. */
-  leadId: z.string(),
-  leadStatus: leadStatusSchema,
+  /** The lead behind this customer (its timeline is theirs); null for an account that has none. */
+  leadId: z.string().nullable(),
+  leadStatus: leadStatusSchema.nullable(),
   /** The Sales person who owns the lead. */
   owner: person.nullable(),
   /** Newest first. */
@@ -47,6 +38,10 @@ export const customerSchema = z.object({
   startedAgain: z.boolean(),
   lastActivityAt: z.string(),
   createdAt: z.string(),
+  /** What is missing: no lead behind them, or no project yet. */
+  flags: z.array(z.enum(['NO_LEAD', 'NO_PROJECT'])),
+  /** A customer needs a lead or a project; with neither, the account is an empty shell (Admin may remove it). */
+  valid: z.boolean(),
 });
 export type CustomerDto = z.infer<typeof customerSchema>;
 

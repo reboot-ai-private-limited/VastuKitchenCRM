@@ -8,7 +8,6 @@ import {
   importCustomersBodySchema,
   importCustomersResultSchema,
   listCustomersQuerySchema,
-  orphanCustomerSchema,
 } from '@vastu/contracts';
 import { authenticate } from '@/shared/http/authenticate.middleware.js';
 import { requireRole } from '@/shared/http/authorize.middleware.js';
@@ -85,13 +84,11 @@ doc(
   'Puts their lead back to New on the same timeline. Its next win makes another project.',
 );
 
-doc('get', '/api/customers/orphans', 'Customer accounts with no lead (Admin)', undefined, { 200: okResponse('Newest first', z.array(orphanCustomerSchema)) },
-  'These never show in the list but still hold their phone number.');
-doc('delete', '/api/customers/orphans/{customerId}', 'Remove a customer account with no lead (Admin)', params, { 200: okResponse('Removed', z.object({})), 409: errorResponse('It has a lead or a project') });
+doc('delete', '/api/customers/{customerId}', 'Remove a customer account that has no lead and no project (Admin)', params, { 200: okResponse('Removed', z.object({})), 409: errorResponse('It has a lead or a project') },
+  'Only an empty shell goes. A customer with a lead or a project is never removed here.');
 
 export interface CustomersControllers {
-  orphans: RequestHandler;
-  removeOrphan: RequestHandler;
+  remove: RequestHandler;
   list: RequestHandler;
   get: RequestHandler;
   add: RequestHandler;
@@ -106,11 +103,10 @@ export function buildCustomersRouter(c: CustomersControllers): Router {
   const edit = requireSection('customers', 'EDIT');
   // Fixed paths first, so `/import` is never read as a customer id.
   router.post('/import', edit, validate({ body: importCustomersBodySchema }), c.importCustomers);
-  router.get('/orphans', requireRole('ADMIN'), c.orphans);
-  router.delete('/orphans/:customerId', requireRole('ADMIN'), edit, p, c.removeOrphan);
   router.get('/', validate({ query: listCustomersQuerySchema }), c.list);
   router.post('/', edit, validate({ body: addCustomerBodySchema }), c.add);
   router.get('/:customerId', p, c.get);
+  router.delete('/:customerId', requireRole('ADMIN'), edit, p, c.remove);
   router.post('/:customerId/new-project', edit, p, c.startNewProject);
   return router;
 }

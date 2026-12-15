@@ -38,7 +38,7 @@ import { useAuth } from '@/lib/auth';
 import { useLoans } from '@/lib/api/hr-loans';
 import { useMyPermissions } from '@/lib/api/access';
 import { LoansSheet } from './payroll/loans';
-import { BulkConfirmDialog, ProbationCell, ProbationDialog, type OverdueRow } from './probation-cell';
+import { BulkConfirmDialog, ProbationChip, ProbationDialog, type OverdueRow } from './probation-cell';
 import { matchesProbation, probationOf } from '@/lib/hr-probation';
 import { useCurrentSalaries } from '@/lib/api/hr-salary';
 import { businessDate, formatINR, formatINRShort } from '@/lib/format';
@@ -311,7 +311,6 @@ export function EmployeesView() {
                   <TableHead>Role</TableHead>
                   <TableHead className="hidden lg:table-cell">Department</TableHead>
                   <TableHead className="hidden lg:table-cell">Attendance</TableHead>
-                  <TableHead className="hidden text-center md:table-cell" title="Days left in probation; negative means overdue to confirm"><span title="Days left in probation; negative means overdue to confirm">Probation</span></TableHead>
                   <TableHead className="hidden sm:table-cell text-center">Salary</TableHead>
                   <TableHead className="hidden text-center sm:table-cell">Balance</TableHead>
                   <TableHead className="hidden text-center sm:table-cell">Target</TableHead>
@@ -457,6 +456,7 @@ function EmployeeRow({
         {u.isLead && (
           <span className="bg-primary/10 text-primary ml-2 rounded-full px-1.5 text-xs font-medium">Lead</span>
         )}
+        <ProbationChip info={probation.info} endsOn={probation.endsOn} onClick={canEditEmployees ? () => onAction('probation') : undefined} />
         {isMe && <span className="text-muted-foreground ml-1 text-xs">(you)</span>}
         {!u.canLogin && (
           <span className="bg-secondary text-secondary-foreground ml-2 rounded-full px-1.5 text-xs">
@@ -474,9 +474,6 @@ function EmployeeRow({
       <TableCell className="hidden lg:table-cell">{department ?? '—'}</TableCell>
       <TableCell className="hidden lg:table-cell">
         {u.attendanceType ? ATTENDANCE_LABEL[u.attendanceType] : '—'}
-      </TableCell>
-      <TableCell className="hidden text-center md:table-cell">
-        <ProbationCell info={probation.info} endsOn={probation.endsOn} />
       </TableCell>
       <TableCell className="tabular hidden text-center sm:table-cell">
         {structureGross !== null ? (

@@ -16,17 +16,28 @@ import { cn } from '@/lib/utils';
 
 const message = (e: unknown) => (e instanceof ApiError ? e.message : 'Something went wrong. Please try again.');
 
-const TONE = { ON: 'text-blue-700', SOON: 'text-amber-700 font-medium', OVERDUE: 'text-red-700 font-medium' } as const;
+const TONE = {
+  ON: 'bg-secondary text-secondary-foreground',
+  SOON: 'bg-amber-100 text-amber-800 font-semibold',
+  OVERDUE: 'bg-red-100 text-red-700 font-semibold',
+} as const;
 
-/** The table's probation column: just the days left or overdue. Nothing for anyone not on probation. */
-export function ProbationCell({ info, endsOn }: { info: ProbationInfo; endsOn: string | null }) {
+/** The chip behind a name: "Probation +20" (days left) or "Probation -558" (overdue). Nothing when not on probation. */
+export function ProbationChip({ info, endsOn, onClick }: { info: ProbationInfo; endsOn: string | null; onClick?: () => void }) {
   if (info.state === 'NONE' || info.state === 'CONFIRMED') return null;
   const days = info.days!;
-  const words = info.state === 'OVERDUE' ? `${-days} day${-days === 1 ? '' : 's'} overdue` : days === 0 ? 'Ends today' : `${days} day${days === 1 ? '' : 's'} left`;
-  const tip = `${words}${endsOn ? ` · ${info.state === 'OVERDUE' ? 'ended' : 'ends'} ${formatDay(endsOn)}` : ''}`;
-  return (
-    <span className={cn('tabular block cursor-help text-center text-sm', TONE[info.state])} title={tip} aria-label={tip}>
-      {days}
+  const overdue = info.state === 'OVERDUE';
+  const words = overdue ? `${-days} day${-days === 1 ? '' : 's'} overdue to confirm` : days === 0 ? 'Probation ends today' : `${days} day${days === 1 ? '' : 's'} left in probation`;
+  const tip = `${words}${endsOn ? ` · ${overdue ? 'ended' : 'ends'} ${formatDay(endsOn)}` : ''}${onClick ? ' · click to confirm or extend' : ''}`;
+  const label = `Probation ${overdue ? '-' : '+'}${Math.abs(days)}`;
+  const cls = cn('tabular ml-2 inline-block rounded-full px-1.5 text-xs font-medium', TONE[info.state]);
+  return onClick ? (
+    <button type="button" className={cn(cls, 'hover:underline')} title={tip} aria-label={tip} onClick={onClick}>
+      {label}
+    </button>
+  ) : (
+    <span className={cn(cls, 'cursor-help')} title={tip} aria-label={tip}>
+      {label}
     </span>
   );
 }

@@ -456,12 +456,16 @@ function EmployeeRow({
         {u.isLead && (
           <span className="bg-primary/10 text-primary ml-2 rounded-full px-1.5 text-xs font-medium">Lead</span>
         )}
-        <ProbationChip info={probation.info} endsOn={probation.endsOn} onClick={canEditEmployees ? () => onAction('probation') : undefined} />
         {isMe && <span className="text-muted-foreground ml-1 text-xs">(you)</span>}
         {!u.canLogin && (
           <span className="bg-secondary text-secondary-foreground ml-2 rounded-full px-1.5 text-xs">
             No login
           </span>
+        )}
+        {(probation.info.state === 'ON' || probation.info.state === 'SOON' || probation.info.state === 'OVERDUE') && (
+          <div className="mt-0.5">
+            <ProbationChip info={probation.info} endsOn={probation.endsOn} onClick={canEditEmployees ? () => onAction('probation') : undefined} />
+          </div>
         )}
         <span className="tabular text-muted-foreground block text-xs md:hidden">
           {formatPhone(u.phone)}

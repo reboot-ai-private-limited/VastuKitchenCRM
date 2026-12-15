@@ -1,10 +1,6 @@
-import { SectionGate } from '@/components/common/section-gate';
-import { LeadsPool } from '@/components/leads/leads-pool';
+import { redirect } from 'next/navigation';
 
+/** The pool is now the Unassigned filter on the Leads page; old links still land there. */
 export default function LeadsPoolPage() {
-  return (
-    <SectionGate section="leads">
-      <LeadsPool />
-    </SectionGate>
-  );
+  redirect('/leads?assigned=unassigned');
 }

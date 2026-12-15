@@ -2,7 +2,7 @@ import type { ListLeadsQueryDto } from '@vastu/contracts';
 import type { BusinessClock } from '@/shared/time/businessClock.js';
 import { addDays } from '@/shared/time/businessDate.js';
 import type { LeadRepositoryPort } from '../../domain/lead.repository.port.js';
-import { visibilityOf, type Actor } from '../services/leadAccess.js';
+import { isSalesLeader, visibilityOf, type Actor } from '../services/leadAccess.js';
 import type { LeadView, LeadViewBuilder } from '../services/leadViews.js';
 
 export class ListLeadsUseCase {
@@ -23,6 +23,8 @@ export class ListLeadsUseCase {
     let assignedToId: string | null | undefined;
     if (query.assignedTo === 'me') assignedToId = actor.id;
     // Someone who sees only their own leads cannot widen that by asking for another owner's.
+    // A Sales leader asking for the unassigned leads sees them all (that is how they hand them out).
+    else if (!v.all && query.assignedTo === 'unassigned' && isSalesLeader(actor)) assignedToId = null;
     else if (!v.all) assignedToId = undefined;
     else if (query.assignedTo === 'unassigned') assignedToId = null;
     else assignedToId = query.assignedTo;
@@ -35,8 +37,8 @@ export class ListLeadsUseCase {
       source: query.source,
       product: query.product,
       assignedToId,
-      memberId: v.all ? undefined : v.memberId,
-      orStatuses: v.all || !v.orStatuses ? undefined : [...v.orStatuses],
+      memberId: v.all || assignedToId === null ? undefined : v.memberId,
+      orStatuses: v.all || assignedToId === null || !v.orStatuses ? undefined : [...v.orStatuses],
       stuckBefore:
         query.stuck === true
           ? new Date(this.now().getTime() - (await this.stuckDays()) * 86_400_000)

@@ -5,7 +5,6 @@ import {
   formatPhone,
   leadPermissions,
   leadRowActions,
-  mayAssignLead,
   parseFilters,
   telUrl,
   whatsappUrl,
@@ -51,39 +50,24 @@ describe('lead permissions', () => {
     expect(p.changeStatus).toBe(false);
     expect(p.edit).toBe(false);
   });
-  it('admin and sales assign; office and others do not', () => {
+  it('only Admin and Sales leaders assign', () => {
     expect(leadPermissions('ADMIN').assign).toBe(true);
-    expect(leadPermissions('SALES').assign).toBe(true);
-    expect(leadPermissions('OFFICE').assign).toBe(false);
-  });
-
-  it('the pool is for Admin and Sales leaders only', () => {
-    expect(leadPermissions('ADMIN').pool).toBe(true);
-    expect(leadPermissions('SALES', true).pool).toBe(true);
-    expect(leadPermissions('SALES', false).pool).toBe(false);
-    expect(leadPermissions('DESIGNER', true).pool).toBe(false);
-  });
-
-  it('a sales person assigns their own lead, a leader any on the team, Admin any', () => {
-    const mine = { assignedTo: { id: 'u1' } };
-    const theirs = { assignedTo: { id: 'u2' } };
-    expect(mayAssignLead('SALES', false, 'u1', mine)).toBe(true);
-    expect(mayAssignLead('SALES', false, 'u1', theirs)).toBe(false);
-    expect(mayAssignLead('SALES', true, 'u1', theirs)).toBe(true);
-    expect(mayAssignLead('ADMIN', false, 'a', theirs)).toBe(true);
-    expect(mayAssignLead('OFFICE', true, 'o', mine)).toBe(false);
+    expect(leadPermissions('SALES', true).assign).toBe(true);
+    expect(leadPermissions('SALES', false).assign).toBe(false);
+    expect(leadPermissions('OFFICE', true).assign).toBe(false);
+    expect(leadPermissions('DESIGNER', true).assign).toBe(false);
   });
 });
 
 describe('the row actions', () => {
-  it('Admin and Sales: status, assign, proposal; Office: none', () => {
+  it('Admin: status, assign, proposal; Sales: status, proposal; Sales leader adds assign; Office: none', () => {
     expect(leadRowActions(leadPermissions('ADMIN'), 'NEW')).toEqual([
       'status',
       'assign',
       'proposal',
     ]);
-    expect(leadRowActions(leadPermissions('SALES'), 'NEW')).toEqual(['status', 'assign', 'proposal']);
-    expect(leadRowActions(leadPermissions('SALES'), 'NEW', false)).toEqual(['status', 'proposal']);
+    expect(leadRowActions(leadPermissions('SALES'), 'NEW')).toEqual(['status', 'proposal']);
+    expect(leadRowActions(leadPermissions('SALES', true), 'NEW')).toEqual(['status', 'assign', 'proposal']);
     expect(leadRowActions(leadPermissions('OFFICE'), 'NEW')).toEqual([]);
   });
 

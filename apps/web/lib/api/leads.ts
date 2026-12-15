@@ -10,7 +10,6 @@ import {
 import type {
   BulkAssignLeadsBodyDto,
   BulkAssignLeadsResultDto,
-  LeadPoolDto,
   AppConfigDto,
   AddLeadMemberBodyDto,
   LeadTeamCandidateDto,
@@ -84,19 +83,21 @@ export const useSalespeople = (enabled = true) =>
     staleTime: 5 * 60_000,
   });
 
-export const useLeadPool = (page: number, search: string) =>
+/** How many leads nobody owns yet: the red dot on the Unassigned filter. */
+export const useUnassignedCount = (enabled: boolean) =>
   useQuery({
-    queryKey: ['leads', 'pool', page, search],
+    queryKey: ['leads', 'unassigned-count'],
     queryFn: ({ signal }) =>
-      api<LeadPoolDto>('/leads/pool', { query: { page, pageSize: 20, search: search || undefined }, signal }),
-    placeholderData: (prev) => prev,
+      api<PaginatedDto<LeadDto>>('/leads', { query: { assignedTo: 'unassigned', pageSize: 1, excludeLost: 'true' }, signal }).then((r) => r.total),
+    enabled,
+    refetchInterval: 60_000,
   });
 
 export function useBulkAssignLeads() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (body: BulkAssignLeadsBodyDto) =>
-      api<BulkAssignLeadsResultDto>('/leads/pool/assign', { method: 'POST', body }),
+      api<BulkAssignLeadsResultDto>('/leads/bulk-assign', { method: 'POST', body }),
     onSuccess: () =>
       Promise.all([qc.invalidateQueries({ queryKey: ['leads'] }), qc.invalidateQueries({ queryKey: ['dashboard'] })]),
   });

@@ -225,7 +225,7 @@ export const assignLeadBodySchema = z.object({
 });
 export type AssignLeadBodyDto = z.infer<typeof assignLeadBodySchema>;
 
-/** The Leads pool: unassigned leads a Sales leader or Admin hands out, several at a time. */
+/** Several leads to one sales person at once (Admin, Sales leader). */
 export const bulkAssignLeadsBodySchema = z.object({
   leadIds: z.array(z.string().min(1)).min(1).max(100),
   userId: z.string().min(1),
@@ -237,16 +237,7 @@ export const bulkAssignLeadsResultSchema = z.object({
   skipped: z.number().int(),
 });
 export type BulkAssignLeadsResultDto = z.infer<typeof bulkAssignLeadsResultSchema>;
-export const leadPoolQuerySchema = z.object({
-  page: z.coerce.number().int().min(1).default(1),
-  pageSize: z.coerce.number().int().min(1).max(100).default(20),
-  search: z.string().trim().min(1).optional(),
-});
-export type LeadPoolQueryDto = z.infer<typeof leadPoolQuerySchema>;
-export const leadPoolSchema = paginatedSchema(leadSchema).extend({
-  salespeople: z.array(z.object({ id: z.string(), name: z.string() })),
-});
-export type LeadPoolDto = z.infer<typeof leadPoolSchema>;
+
 
 export const changeLeadStatusBodySchema = z
   .object({

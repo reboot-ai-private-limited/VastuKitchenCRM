@@ -6,8 +6,6 @@ import {
   assignLeadBodySchema,
   bulkAssignLeadsBodySchema,
   bulkAssignLeadsResultSchema,
-  leadPoolQuerySchema,
-  leadPoolSchema,
   leadMemberParamsSchema,
   leadWorkParamsSchema,
   teamCandidatesQuerySchema,
@@ -111,20 +109,11 @@ openApiRegistry.registerPath({
   },
 });
 openApiRegistry.registerPath({
-  method: 'get',
-  path: '/api/leads/pool',
-  tags: TAG,
-  security,
-  summary: 'Unassigned leads and the sales people to give them to (Admin, Sales leader)',
-  request: { query: leadPoolQuerySchema },
-  responses: { 200: okResponse('The pool', leadPoolSchema), 403: errorResponse('Not a Sales leader') },
-});
-openApiRegistry.registerPath({
   method: 'post',
-  path: '/api/leads/pool/assign',
+  path: '/api/leads/bulk-assign',
   tags: TAG,
   security,
-  summary: 'Assign several unassigned leads to one sales person (Admin, Sales leader)',
+  summary: 'Assign several leads to one sales person (Admin, Sales leader); leads you may not hand out are skipped',
   request: { body: json(bulkAssignLeadsBodySchema) },
   responses: {
     200: okResponse('Assigned', bulkAssignLeadsResultSchema),
@@ -137,7 +126,7 @@ openApiRegistry.registerPath({
   tags: TAG,
   security,
   summary:
-    'Assign to a sales person. Admin: any lead, or `userId: null` to unassign. Sales: their own lead, or (Sales leader) one on their team',
+    'Assign to a sales person. Admin: any lead, or `userId: null` to unassign. Sales leader: an unassigned lead or one on their team. Other sales people cannot assign',
   request: { ...params, body: json(assignLeadBodySchema) },
   responses: {
     200: okResponse('Assigned', leadSchema),
@@ -293,7 +282,6 @@ export interface LeadsControllers {
   listDesigns: RequestHandler;
   setEstimators: RequestHandler;
   estimatorCandidates: RequestHandler;
-  pool: RequestHandler;
   poolAssign: RequestHandler;
   salespeople: RequestHandler;
   addMember: RequestHandler;
@@ -321,9 +309,8 @@ export function buildLeadsRouter(c: LeadsControllers): Router {
     c.importLeads,
   );
   router.get('/salespeople', requireRole('ADMIN', 'SALES'), c.salespeople);
-  router.get('/pool', requireRole('ADMIN', 'SALES'), validate({ query: leadPoolQuerySchema }), c.pool);
   router.post(
-    '/pool/assign',
+    '/bulk-assign',
     requireRole('ADMIN', 'SALES'),
     validate({ body: bulkAssignLeadsBodySchema }),
     c.poolAssign,

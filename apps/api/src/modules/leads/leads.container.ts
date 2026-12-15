@@ -8,7 +8,7 @@ import { buildLeadRagDoc } from '@/shared/rag/ragDocuments.js';
 import type { StoragePort } from '@/shared/storage/storage.port.js';
 import { LeadAccess } from './application/services/leadAccess.js';
 import { LeadViewBuilder } from './application/services/leadViews.js';
-import { LeadPoolUseCase } from './application/usecases/leadPool.usecase.js';
+import { BulkAssignLeadsUseCase } from './application/usecases/bulkAssign.usecase.js';
 import { AssignLeadUseCase } from './application/usecases/assignLead.usecase.js';
 import {
   EstimatorCandidatesUseCase,
@@ -63,7 +63,6 @@ import { LeadModel } from './infrastructure/lead.schema.js';
 import { MongoVisitRepository } from './infrastructure/mongoVisit.adapter.js';
 import {
   makeAssignLeadController,
-  makeLeadPoolController,
   makeSalespeopleController,
   makeBulkAssignController,
   makeSetEstimatorsController,
@@ -203,7 +202,7 @@ export function buildLeadsContainer({
   const listLeads = new ListLeadsUseCase(leads, views, stuckDays, clock);
   const updateLead = new UpdateLeadUseCase(access, leads, views);
   const assignLead = new AssignLeadUseCase(leads, activities, directory, leadEvents, views);
-  const pool = new LeadPoolUseCase(leads, activities, directory, leadEvents, views);
+  const bulkAssign = new BulkAssignLeadsUseCase(leads, activities, directory, leadEvents);
   const setEstimators = new SetEstimatorsUseCase(access, leads, directory, leadEvents, views);
   const team = new LeadTeamUseCase(
     access,
@@ -398,9 +397,8 @@ export function buildLeadsContainer({
         get: makeGetLeadController(getLead),
         update: makeUpdateLeadController(updateLead),
         assign: makeAssignLeadController(assignLead),
-        pool: makeLeadPoolController(pool),
-        poolAssign: makeBulkAssignController(pool),
-        salespeople: makeSalespeopleController(pool),
+        poolAssign: makeBulkAssignController(bulkAssign),
+        salespeople: makeSalespeopleController(bulkAssign),
         setEstimators: makeSetEstimatorsController(setEstimators),
         estimatorCandidates: makeEstimatorCandidatesController(
           new EstimatorCandidatesUseCase(directory),

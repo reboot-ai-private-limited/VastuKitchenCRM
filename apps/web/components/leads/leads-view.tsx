@@ -56,7 +56,10 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
-import { PAGE_SIZE, useLeads, useSalesUsers } from '@/lib/api/leads';
+import { toast } from 'sonner';
+import { Checkbox } from '@/components/ui/checkbox';
+import { ApiError } from '@/lib/api/client';
+import { PAGE_SIZE, useBulkAssignLeads, useLeads, useSalesUsers, useSalespeople, useUnassignedCount } from '@/lib/api/leads';
 import { useAuth } from '@/lib/auth';
 import { relativeAge } from '@/lib/format';
 import {
@@ -68,7 +71,6 @@ import {
   formatPhone,
   leadPermissions,
   leadRowActions,
-  mayAssignLead,
   parseFilters,
   type LeadFilters,
 } from '@/lib/leads';
@@ -77,7 +79,6 @@ import { AddLeadSheet } from './add-lead-sheet';
 import { ImportDialog } from './import-dialog';
 import { AssignDialog, StatusDialog } from './lead-dialogs';
 import { LeadsBoard } from './leads-board';
-import { LeadsTabs } from './leads-tabs';
 
 const ALL = '__all__';
 
@@ -92,11 +93,14 @@ export function LeadsView() {
   const [adding, setAdding] = useState(false);
   const [importing, setImporting] = useState(false);
   const [dialog, setDialog] = useState<Dialog>(null);
+  const [picked, setPicked] = useState<Set<string>>(new Set());
+  const [bulkTo, setBulkTo] = useState('');
 
   const setFilters = useCallback(
     (patch: Partial<LeadFilters>) => {
       // Any filter change goes back to page 1; only paging keeps the page.
       const next = { ...filters, page: 1, ...patch };
+      setPicked(new Set());
       router.replace(`/leads${filtersToSearch(next)}`, { scroll: false });
     },
     [filters, router],
@@ -120,13 +124,29 @@ export function LeadsView() {
   const board = filters.view === 'board';
   const leads = useLeads(filters, !board);
   const team = useSalesUsers(can.filterByAssignee);
+  const salespeople = useSalespeople(can.assign);
+  const unassigned = useUnassignedCount(can.assign);
+  const bulk = useBulkAssignLeads();
+  const onlyUnassigned = filters.assignedTo === 'unassigned';
+  function runBulk() {
+    const who = salespeople.data?.find((s) => s.id === bulkTo)?.name;
+    bulk.mutate(
+      { leadIds: [...picked], userId: bulkTo },
+      {
+        onSuccess: (r) => {
+          toast.success(`${r.assigned} ${r.assigned === 1 ? 'lead' : 'leads'} assigned to ${who}${r.skipped ? ` · ${r.skipped} skipped` : ''}`);
+          setPicked(new Set());
+        },
+        onError: (e) => toast.error(e instanceof ApiError ? e.message : 'Something went wrong. Please try again.'),
+      },
+    );
+  }
   const data = leads.data;
   const filtered =
     JSON.stringify({ ...filters, page: 1, view: 'table' }) !== JSON.stringify(DEFAULT_FILTERS);
 
   return (
     <PageBody>
-      <LeadsTabs active="leads" />
       <PageHeader
         title="Leads"
         description={
@@ -234,6 +254,21 @@ export function LeadsView() {
             ))}
           </SelectContent>
         </Select>
+        {can.assign && (
+          <Button
+            variant={onlyUnassigned ? 'secondary' : 'outline'}
+            aria-pressed={onlyUnassigned}
+            onClick={() => setFilters({ assignedTo: onlyUnassigned ? null : 'unassigned' })}
+            title={unassigned.data ? `${unassigned.data} unassigned` : 'Leads nobody owns yet'}
+          >
+            Unassigned
+            {!!unassigned.data && (
+              <span className="relative -mt-2 flex size-2" role="status" aria-label={`${unassigned.data} unassigned leads`}>
+                <span className="absolute inline-flex size-2 rounded-full bg-red-500" />
+              </span>
+            )}
+          </Button>
+        )}
         {can.filterByAssignee && (
           <Select
             value={filters.assignedTo ?? ALL}
@@ -305,9 +340,50 @@ export function LeadsView() {
             />
           ) : data ? (
             <>
+              {can.assign && picked.size > 0 && (
+                <div className="bg-secondary/60 flex flex-wrap items-center gap-2 border-b px-3 py-2 text-sm">
+                  <span className="font-medium">{picked.size} selected</span>
+                  <Select value={bulkTo} onValueChange={setBulkTo}>
+                    <SelectTrigger aria-label="Assign selected to" className="w-48">
+                      <SelectValue placeholder="Assign to…" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {salespeople.data?.map((s) => (
+                        <SelectItem key={s.id} value={s.id}>
+                          {s.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  <Button size="sm" onClick={runBulk} disabled={!bulkTo || bulk.isPending}>
+                    {bulk.isPending ? 'Assigning…' : 'Assign'}
+                  </Button>
+                  <Button size="sm" variant="ghost" onClick={() => setPicked(new Set())}>
+                    Clear
+                  </Button>
+                </div>
+              )}
               <Table className={cn(leads.isPlaceholderData && 'opacity-60 transition-opacity')}>
                 <TableHeader>
                   <TableRow>
+                    {can.assign && (
+                      <TableHead className="w-10">
+                        <Checkbox
+                          aria-label="Select all on this page"
+                          checked={data.items.length > 0 && data.items.every((l) => picked.has(l.id))}
+                          onCheckedChange={(c) =>
+                            setPicked((p) => {
+                              const n = new Set(p);
+                              for (const l of data.items) {
+                                if (c === true) n.add(l.id);
+                                else n.delete(l.id);
+                              }
+                              return n;
+                            })
+                          }
+                        />
+                      </TableHead>
+                    )}
                     <TableHead>Lead</TableHead>
                     <TableHead>Status</TableHead>
                     <TableHead className="hidden md:table-cell">Source</TableHead>
@@ -325,6 +401,15 @@ export function LeadsView() {
                       key={lead.id}
                       lead={lead}
                       can={can}
+                      selected={can.assign ? picked.has(lead.id) : undefined}
+                      onSelect={(on) =>
+                        setPicked((p) => {
+                          const n = new Set(p);
+                          if (on) n.add(lead.id);
+                          else n.delete(lead.id);
+                          return n;
+                        })
+                      }
                       onAction={(kind) => setDialog({ kind, lead })}
                     />
                   ))}
@@ -356,20 +441,29 @@ export function LeadsView() {
 function LeadRow({
   lead,
   can,
+  selected,
+  onSelect,
   onAction,
 }: {
   lead: LeadDto;
   can: ReturnType<typeof leadPermissions>;
+  /** Undefined when the person cannot assign: no tick box. */
+  selected?: boolean | undefined;
+  onSelect?: (on: boolean) => void;
   onAction: (kind: 'status' | 'assign') => void;
 }) {
   const router = useRouter();
   const href = `/leads/${lead.id}`;
-  const { user: me } = useAuth();
-  const actions = leadRowActions(can, lead.status, mayAssignLead(me?.role, me?.isLead, me?.id, lead));
+  const actions = leadRowActions(can, lead.status);
   // The whole row opens the lead; the name stays a real link (keyboard, middle-click) and the
   // action links stop the click so they do not also navigate.
   return (
-    <TableRow className="cursor-pointer" onClick={() => router.push(href)}>
+    <TableRow className="cursor-pointer" data-state={selected ? 'selected' : undefined} onClick={() => router.push(href)}>
+      {selected !== undefined && (
+        <TableCell onClick={(e) => e.stopPropagation()}>
+          <Checkbox aria-label={`Select ${lead.name}`} checked={selected} onCheckedChange={(c) => onSelect?.(c === true)} />
+        </TableCell>
+      )}
       <TableCell>
         <Link
           href={href}

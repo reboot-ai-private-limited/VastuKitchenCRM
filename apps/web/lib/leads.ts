@@ -106,9 +106,8 @@ export function leadPermissions(role: RoleName | undefined, isLead = false) {
       role === 'DESIGNER' ||
       role === 'ESTIMATION' ||
       role === 'MEASUREMENT',
-    assign: role === 'ADMIN' || role === 'SALES',
-    /** The Leads pool (unassigned leads, handed out in bulk): Admin and Sales leaders. */
-    pool: role === 'ADMIN' || (role === 'SALES' && isLead),
+    /** Only Admin and Sales leaders hand leads out (one by one or in bulk) and see the unassigned ones. */
+    assign: role === 'ADMIN' || (role === 'SALES' && isLead),
     /** Office has no access to proposals. */
     sendProposal: role === 'ADMIN' || role === 'SALES',
     filterByAssignee: role === 'ADMIN',
@@ -198,22 +197,10 @@ export function formatPhone(phone: string): string {
 export function leadRowActions(
   can: ReturnType<typeof leadPermissions>,
   status: LeadStatus,
-  assignable = true,
 ): Array<'status' | 'assign' | 'proposal'> {
   return [
     ...(can.changeStatus && status !== 'WON' ? (['status'] as const) : []),
-    ...(can.assign && assignable ? (['assign'] as const) : []),
+    ...(can.assign ? (['assign'] as const) : []),
     ...(can.sendProposal ? (['proposal'] as const) : []),
   ];
-}
-
-/** Admin: any lead. A sales person: their own. A Sales leader: also the ones on their team (the API checks). */
-export function mayAssignLead(
-  role: RoleName | undefined,
-  isLead: boolean | undefined,
-  userId: string | undefined,
-  lead: { assignedTo: { id: string } | null },
-): boolean {
-  if (role === 'ADMIN') return true;
-  return role === 'SALES' && (!!isLead || (!!userId && lead.assignedTo?.id === userId));
 }

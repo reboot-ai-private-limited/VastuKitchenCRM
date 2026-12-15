@@ -6,8 +6,7 @@ import { AppError } from '@/shared/errors/AppError.js';
 import { asyncHandler } from '@/shared/http/asyncHandler.js';
 import { sendSuccess } from '@/shared/http/response.util.js';
 import type { Actor } from '../application/services/leadAccess.js';
-import type { LeadPoolUseCase } from '../application/usecases/leadPool.usecase.js';
-import type { LeadPoolQueryDto } from '@vastu/contracts';
+import type { BulkAssignLeadsUseCase } from '../application/usecases/bulkAssign.usecase.js';
 import type { AssignLeadUseCase } from '../application/usecases/assignLead.usecase.js';
 import type {
   EstimatorCandidatesUseCase,
@@ -301,33 +300,13 @@ export function makeTeamCandidatesController(useCase: LeadTeamUseCase): RequestH
   });
 }
 
-export function makeLeadPoolController(useCase: LeadPoolUseCase): RequestHandler {
-  return asyncHandler(async (req, res) => {
-    const query = req.query as unknown as LeadPoolQueryDto;
-    const { items, total, salespeople } = await useCase.list(actorOf(req), query);
-    sendSuccess(
-      req,
-      res,
-      {
-        items: items.map(toLeadDto),
-        page: query.page,
-        pageSize: query.pageSize,
-        total,
-        totalPages: Math.max(1, Math.ceil(total / query.pageSize)),
-        salespeople,
-      },
-      'OK',
-    );
-  });
-}
-
-export function makeBulkAssignController(useCase: LeadPoolUseCase): RequestHandler {
+export function makeBulkAssignController(useCase: BulkAssignLeadsUseCase): RequestHandler {
   return asyncHandler(async (req, res) => {
     sendSuccess(req, res, await useCase.assign(actorOf(req), req.body), 'Leads assigned.');
   });
 }
 
-export function makeSalespeopleController(useCase: LeadPoolUseCase): RequestHandler {
+export function makeSalespeopleController(useCase: BulkAssignLeadsUseCase): RequestHandler {
   return asyncHandler(async (req, res) => {
     sendSuccess(req, res, await useCase.salespeople(actorOf(req)), 'OK');
   });

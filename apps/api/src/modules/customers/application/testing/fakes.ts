@@ -13,6 +13,7 @@ import {
   GetCustomerUseCase,
   ImportCustomersUseCase,
   ListCustomersUseCase,
+  OrphanCustomersUseCase,
   StartNewProjectForCustomerUseCase,
 } from '../usecases/customers.usecases.js';
 
@@ -62,6 +63,9 @@ export class FakeLeadsGateway implements LeadsGatewayPort {
     const linked = this.plainLeads.has(input.phone);
     return { lead, outcome: linked ? ('linked' as const) : ('created' as const) };
   }
+  async idsWithLead(ids: string[]) {
+    return this.rows.map((l) => l.customerId).filter((i) => ids.includes(i));
+  }
   async startNewProject(actor: Actor, customerId: string) {
     const lead = await this.find(actor, customerId);
     lead.status = 'NEW';
@@ -86,6 +90,18 @@ export class FakeIdentityGateway implements IdentityGatewayPort {
       this.accounts.set(input.phone, id);
     }
     return { id };
+  }
+  /** Customer accounts that exist without being made through `ensureCustomer`. */
+  extra: Array<{ id: string; name: string; phone: string; createdAt: Date }> = [];
+  async customerAccounts() {
+    const made = [...this.accounts].map(([phone, id]) => ({ id, name: id, phone, createdAt: new Date('2026-11-01T10:00:00Z') }));
+    return [...made, ...this.extra];
+  }
+  async deleteCustomer(id: string) {
+    const before = this.extra.length + this.accounts.size;
+    this.extra = this.extra.filter((c) => c.id !== id);
+    for (const [phone, i] of this.accounts) if (i === id) this.accounts.delete(phone);
+    return this.extra.length + this.accounts.size < before;
   }
   async names(ids: string[]) {
     return ids.filter((i) => this.names_.has(i)).map((id) => ({ id, name: this.names_.get(id)! }));
@@ -112,6 +128,7 @@ export function world() {
     get: new GetCustomerUseCase(leads, views),
     add: new AddCustomerUseCase(leads, identity, views),
     importer: new ImportCustomersUseCase(leads, identity),
+    orphans: new OrphanCustomersUseCase(leads, identity, projects),
     start: new StartNewProjectForCustomerUseCase(leads, views),
   };
 }

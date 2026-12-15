@@ -4,6 +4,7 @@ import { env, isProduction } from '@/config/env.js';
 import { AppError } from '@/shared/errors/AppError.js';
 import { logger } from '@/shared/logging/logger.js';
 import { WaAgentClient } from '@/shared/whatsapp/waAgentClient.js';
+import { findPhoneOwner, phoneTakenError } from './application/services/phoneOwner.js';
 import { SessionIssuer } from './application/services/sessionIssuer.js';
 import { ChangePasswordUseCase } from './application/usecases/changePassword.usecase.js';
 import {
@@ -241,11 +242,24 @@ export function buildIdentityContainer(): IdentityContainer {
         const u = await users.findById(userId);
         if (u?.onboarding !== 'DRAFT') return false;
         if (u.phone === phone) return true;
-        const other = await users.findByPhone(phone);
-        if (other && other.id !== userId) throw AppError.conflict('A user with this phone number already exists.');
+        const owner = await findPhoneOwner(users, phone, userId);
+        if (owner) throw phoneTakenError(owner);
         await users.updatePhone(userId, phone);
         await sessions.revokeAllForUser(userId);
         return true;
+      },
+      listCustomerAccounts: async () =>
+        (await users.list({ role: 'CUSTOMER', page: 1, pageSize: 1000 })).items.map((u) => ({
+          id: u.id,
+          name: u.name,
+          phone: u.phone,
+          createdAt: u.createdAt,
+        })),
+      deleteCustomerAccount: async (userId) => {
+        const u = await users.findById(userId);
+        if (u?.role !== 'CUSTOMER') return false;
+        await sessions.revokeAllForUser(userId);
+        return users.remove(userId);
       },
       setStaffActive: async (userId, active) => {
         const u = await users.findById(userId);

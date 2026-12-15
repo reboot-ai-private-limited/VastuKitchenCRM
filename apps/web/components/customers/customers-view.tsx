@@ -25,6 +25,7 @@ import { initials, relativeAge } from '@/lib/format';
 import { formatPhone } from '@/lib/leads';
 import { cn } from '@/lib/utils';
 import { AddCustomerDialog } from './add-customer-dialog';
+import { OrphanCustomers } from './orphan-customers';
 import { ImportCustomersDialog } from './import-customers-dialog';
 
 /** Customers: people with an account, those with a project first. A row opens their page. */
@@ -150,6 +151,8 @@ export function CustomersView() {
           )}
         </div>
       ) : null}
+
+      <OrphanCustomers />
 
       <AddCustomerDialog open={adding} onOpenChange={setAdding} />
       <ImportCustomersDialog open={importing} onOpenChange={setImporting} />

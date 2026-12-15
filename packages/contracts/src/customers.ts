@@ -12,6 +12,15 @@ export const MAX_CUSTOMER_IMPORT_ROWS = 500;
  * A customer: a person with an account (`id` is the CUSTOMER user). Their lead is their record and
  * their timeline: one phone, one lead, so there is nothing to merge.
  */
+/** A customer account that no lead points at, so the Customers list cannot show it. */
+export const orphanCustomerSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  phone: z.string(),
+  createdAt: z.string(),
+});
+export type OrphanCustomerDto = z.infer<typeof orphanCustomerSchema>;
+
 export const customerSchema = z.object({
   id: z.string(),
   name: z.string(),

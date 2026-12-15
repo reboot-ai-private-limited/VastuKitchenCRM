@@ -295,6 +295,8 @@ export function buildLeadsContainer({
       recordProjectEvent: (leadId, event) => recordProjectEvent.execute(leadId, event),
       getLeadJourney: (actor, leadId) => getLeadJourney.execute(actor, leadId),
       listCustomerLeads: (actor, query) => listCustomerLeads.execute(actor, query),
+      customerIdsWithLead: async (customerIds) =>
+        (await LeadModel.distinct('customerId', { customerId: { $in: customerIds } })).map(String),
       findCustomerLead: (actor, customerId) => findCustomerLead.execute(actor, customerId),
       addCustomerLead: (actor, input) => addCustomerLead.execute(actor, input),
       startNewProject: (actor, customerId) => startNewProject.execute(actor, customerId),

@@ -20,6 +20,7 @@ export class LeadsGateway implements LeadsGatewayPort {
   ) => this.leads.addCustomerLead(actor, input);
   startNewProject = (actor: Actor, customerId: string) =>
     this.leads.startNewProject(actor, customerId);
+  idsWithLead = (customerIds: string[]) => this.leads.customerIdsWithLead(customerIds);
 }
 
 export class ProjectsGateway implements ProjectsGatewayPort {
@@ -32,6 +33,8 @@ export class IdentityGateway implements IdentityGatewayPort {
   ensureCustomer = async (input: { name: string; phone: string }) => ({
     id: (await this.identity.createCustomer(input)).id,
   });
+  customerAccounts = () => this.identity.listCustomerAccounts();
+  deleteCustomer = (id: string) => this.identity.deleteCustomerAccount(id);
   names = async (ids: string[]) =>
     (await this.identity.getUserSummaries(ids)).map((u) => ({ id: u.id, name: u.name }));
 }

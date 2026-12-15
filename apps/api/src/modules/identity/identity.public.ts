@@ -32,6 +32,10 @@ export interface IdentityPublicContract {
   discardDraft(userId: string): Promise<boolean>;
   /** Changes a draft's phone. False when they are not a draft. Throws a conflict if the number is taken. */
   setDraftPhone(userId: string, phone: string): Promise<boolean>;
+  /** Every customer account (with or without a lead), newest first. */
+  listCustomerAccounts(): Promise<Array<{ id: string; name: string; phone: string; createdAt: Date }>>;
+  /** Deletes a customer account. False when it is not a customer (staff are never deleted this way). */
+  deleteCustomerAccount(userId: string): Promise<boolean>;
   /** Every active Admin: the fallback recipient when an alert has no one else to go to. */
   getActiveAdminIds(): Promise<string[]>;
   /** Active ADMIN matching `phone` (normalized across +91 / +975 / +977), or null for everyone else. */

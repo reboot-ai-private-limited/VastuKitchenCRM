@@ -6,7 +6,7 @@ import {
   type ListCustomersQueryDto,
 } from '@vastu/contracts';
 import { AppError } from '@/shared/errors/AppError.js';
-import type { Actor, IdentityGatewayPort, LeadsGatewayPort } from '../../domain/ports.js';
+import type { Actor, IdentityGatewayPort, LeadsGatewayPort, ProjectsGatewayPort } from '../../domain/ports.js';
 import type { CustomerView, CustomerViewBuilder } from '../services/customerViews.js';
 
 export class ListCustomersUseCase {
@@ -32,6 +32,30 @@ export class ListCustomersUseCase {
         b.lastActivityAt.getTime() - a.lastActivityAt.getTime(),
     );
     return { items: views, total };
+  }
+}
+
+/** Customer accounts with no lead behind them: invisible in the list, yet they still hold the phone. */
+export class OrphanCustomersUseCase {
+  constructor(
+    private readonly leads: LeadsGatewayPort,
+    private readonly identity: IdentityGatewayPort,
+    private readonly projects: ProjectsGatewayPort,
+  ) {}
+
+  async list(): Promise<Array<{ id: string; name: string; phone: string; createdAt: Date }>> {
+    const all = await this.identity.customerAccounts();
+    const withLead = new Set(await this.leads.idsWithLead(all.map((c) => c.id)));
+    return all.filter((c) => !withLead.has(c.id));
+  }
+
+  /** Removes one, only while nothing points at it (no lead, no project). */
+  async remove(customerId: string): Promise<void> {
+    const orphan = (await this.list()).find((c) => c.id === customerId);
+    if (!orphan) throw AppError.conflict('This customer has a lead, so it is not removed here. Open them under Customers.');
+    if ((await this.projects.forCustomers([customerId])).length)
+      throw AppError.conflict('This customer has projects, so it is not removed.');
+    if (!(await this.identity.deleteCustomer(customerId))) throw AppError.notFound('Customer not found.');
   }
 }
 

@@ -108,3 +108,26 @@ describe('starting a new project', () => {
     });
   });
 });
+
+describe('customer accounts with no lead', () => {
+  const lone = { id: 'c-lone', name: 'Sudaksina', phone: '9641498879', createdAt: new Date('2026-12-10T12:00:00Z') };
+
+  it('lists only the accounts no lead points at', async () => {
+    const w = world();
+    await w.add.execute(sales1, sen);
+    w.identity.extra.push(lone);
+    expect(await w.orphans.list()).toEqual([lone]);
+  });
+
+  it('removes one and frees the number; never one with a lead or a project', async () => {
+    const w = world();
+    const c = await w.add.execute(sales1, sen);
+    w.identity.extra.push(lone);
+    await expect(w.orphans.remove(c.lead.customerId)).rejects.toMatchObject({ statusCode: 409 });
+    w.projects.rows.push({ id: 'p1', name: 'X', customerId: 'c-lone', stage: 'DESIGN', createdAt: new Date() });
+    await expect(w.orphans.remove('c-lone')).rejects.toMatchObject({ statusCode: 409 });
+    w.projects.rows = [];
+    await w.orphans.remove('c-lone');
+    expect(await w.orphans.list()).toEqual([]);
+  });
+});

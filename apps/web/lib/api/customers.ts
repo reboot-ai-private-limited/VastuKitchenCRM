@@ -7,6 +7,7 @@ import type {
   CustomerPhonesDto,
   ImportCustomersBodyDto,
   ImportCustomersResultDto,
+  OrphanCustomerDto,
   PaginatedDto,
 } from '@vastu/contracts';
 import { api } from './client';
@@ -25,6 +26,22 @@ export const useCustomers = (search: string, page: number, enabled = true) =>
     enabled,
     placeholderData: keepPreviousData,
   });
+
+/** Customer accounts no lead points at (Admin): they never show in the list, yet hold their phone. */
+export const useOrphanCustomers = (enabled = true) =>
+  useQuery({
+    queryKey: ['customers', 'orphans'],
+    queryFn: ({ signal }) => api<OrphanCustomerDto[]>('/customers/orphans', { signal }),
+    enabled,
+  });
+
+export function useRemoveOrphanCustomer() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api(`/customers/orphans/${id}`, { method: 'DELETE' }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['customers'] }),
+  });
+}
 
 export const useCustomer = (id: string) =>
   useQuery({

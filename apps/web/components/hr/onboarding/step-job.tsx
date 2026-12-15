@@ -23,6 +23,8 @@ import {
 } from '@/components/ui/select';
 import { ApiError } from '@/lib/api/client';
 import { useUpdateEmployee } from '@/lib/api/hr';
+import { useHrPolicies } from '@/lib/api/hr-settings';
+import { addMonths } from '@/lib/hr-probation';
 import { useDepartments } from '@/lib/api/hr-departments';
 import {
   useEmployeeProfile,
@@ -70,10 +72,17 @@ function JobForm({
   const bio = useEmployeeBiometric(user.id);
   const setBio = useSetEmployeeBiometric(user.id);
   const locationId = bio.data?.locationId ?? '';
-  const [probationEnds, setProbationEnds] = useState(
-    (initial?.['probationEndsOn'] as string | null) ?? '',
-  );
-  const [noProbation, setNoProbation] = useState(false);
+  const savedEnds = (initial?.['probationEndsOn'] as string | null) ?? '';
+  const alreadyConfirmed = !!initial?.['confirmedOn'];
+  // The company rule: months from the joining date. Shown as the date until someone types another.
+  const policies = useHrPolicies();
+  const ruleMonths = (policies.data?.find((p) => p.type === 'probation')?.current as { months?: number } | undefined)?.months ?? 0;
+  const ruleEnds = joining && ruleMonths > 0 ? addMonths(joining, ruleMonths) : '';
+  const [typedEnds, setProbationEnds] = useState<string | null>(null);
+  const probationEnds = typedEnds ?? (savedEnds || ruleEnds);
+  // null = not touched: on probation when the date is still ahead (a saved one, or the company rule).
+  const [tick, setTick] = useState<boolean | null>(null);
+  const onProbation = tick ?? (!alreadyConfirmed && !!probationEnds && probationEnds >= businessDate());
   const [workState, setWorkState] = useState((initial?.['workState'] as string | null) ?? '');
   // null = not touched: the box shows the suggested next code until the person types.
   const [typedCode, setCode] = useState<string | null>(
@@ -107,7 +116,14 @@ function JobForm({
       const body: Record<string, unknown> = {
         joiningDate: joining,
         // Empty = worked out from the company rule (an old joiner's is saved as completed); the box says none at all.
-        probationEndsOn: employment !== 'SALARIED' || noProbation ? null : probationEnds || undefined,
+        // Not on probation = none at all, so it can never turn overdue. A completed one is left as it is.
+        ...(employment !== 'SALARIED'
+          ? { probationEndsOn: null }
+          : onProbation
+            ? { probationEndsOn: probationEnds || undefined }
+            : tick === null && alreadyConfirmed
+              ? {}
+              : { probationEndsOn: null }),
         contractEndsOn: employment === 'CONTRACTUAL' ? contractEnds || null : null,
         workState: workState.trim() || null,
         employeeCode: code.trim() || null,
@@ -236,25 +252,32 @@ function JobForm({
             <Input id="job-contract-end" type="date" value={contractEnds} onChange={(e) => setContractEnds(e.target.value)} />
           </Field>
         ) : (
-          <Field
-            id="job-probation"
-            label="Probation ends on"
-            hint={
-              noProbation
-                ? 'No probation for this person.'
-                : probationEnds && probationEnds < businessDate()
-                  ? 'This date has passed, so they would show as overdue until confirmed. Leave it empty to record it as completed.'
-                  : 'Left empty, it is worked out from the company probation rule. If that date has already passed (they joined long ago), it is saved as completed, not overdue.'
-            }
-          >
-            <Input id="job-probation" type="date" value={noProbation ? '' : probationEnds} disabled={noProbation} onChange={(e) => setProbationEnds(e.target.value)} />
-            <div className="mt-1.5 flex items-center gap-2">
-              <Checkbox id="job-no-probation" checked={noProbation} onCheckedChange={(c) => setNoProbation(c === true)} />
-              <Label htmlFor="job-no-probation" className="text-xs font-normal">
-                No probation for this person
-              </Label>
+          <div className="space-y-2 sm:col-span-2">
+            <div className="flex items-center gap-2">
+              <Checkbox id="job-on-probation" checked={onProbation} onCheckedChange={(c) => setTick(c === true)} />
+              <Label htmlFor="job-on-probation">On probation</Label>
+              <span className="text-muted-foreground text-xs">
+                {alreadyConfirmed && !onProbation ? 'Probation already completed.' : 'Leave it unticked for someone who is already confirmed.'}
+              </span>
             </div>
-          </Field>
+            {onProbation && (
+              <Field
+                id="job-probation"
+                label="Probation ends on"
+                hint={
+                  probationEnds && probationEnds < businessDate()
+                    ? 'This date has passed, so they will show as overdue until confirmed. Untick “On probation” if this is an old record.'
+                    : ruleMonths > 0 && probationEnds === ruleEnds
+                      ? `Company rule: ${ruleMonths} ${ruleMonths === 1 ? 'month' : 'months'} from the joining date. Change it if needed.`
+                      : ruleMonths > 0
+                        ? `Company rule is ${ruleMonths} ${ruleMonths === 1 ? 'month' : 'months'} (${ruleEnds}).`
+                        : 'Pick the date probation ends.'
+                }
+              >
+                <Input id="job-probation" type="date" value={probationEnds} onChange={(e) => setProbationEnds(e.target.value)} />
+              </Field>
+            )}
+          </div>
         )}
         {role && role !== 'ADMIN' && (
           <div className="flex items-start gap-2 sm:col-span-2">

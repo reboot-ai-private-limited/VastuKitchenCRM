@@ -59,6 +59,14 @@ export function useCreateDraft() {
   });
 }
 
+export function useChangeDraftPhone(userId: string) {
+  const refresh = useRefreshOnboarding();
+  return useMutation({
+    mutationFn: (phone: string) => api<unknown>(`/hr/onboarding/${userId}/phone`, { method: 'POST', body: { phone } }),
+    onSuccess: refresh,
+  });
+}
+
 export function useCompleteOnboarding(userId: string) {
   const qc = useQueryClient();
   return useMutation({

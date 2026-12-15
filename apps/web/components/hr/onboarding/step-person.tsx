@@ -11,7 +11,7 @@ import { Label } from '@/components/ui/label';
 import { linkedMessage, useLinkBiometric } from '@/lib/api/hr-biometric';
 import { ApiError } from '@/lib/api/client';
 import { useUpdateEmployee } from '@/lib/api/hr';
-import { useCreateDraft } from '@/lib/api/hr-onboarding';
+import { useChangeDraftPhone, useCreateDraft } from '@/lib/api/hr-onboarding';
 import { useEmployeeProfile } from '@/lib/api/hr-settings';
 import { Field } from './field';
 import { ErrorBanner, FormSection, StepFooter, useProfileSave } from './step-kit';
@@ -67,6 +67,9 @@ function AddressFields({
 
 function PersonForm({ user, initial, onSaved }: { user: UserDto | null; initial: Initial; onSaved: (userId: string) => void }) {
   const createDraft = useCreateDraft();
+  // A draft's number can still be corrected; a real person's is their login and stays.
+  const phoneLocked = !!user && user.onboarding !== 'DRAFT';
+  const changePhone = useChangeDraftPhone(user?.id ?? '');
   const update = useUpdateEmployee(user?.id ?? '');
   const { save, busy: saving, errors, setErrors, banner, setBanner } = useProfileSave(user?.id ?? null);
   const text = (k: string) => String(initial?.[k] ?? '');
@@ -99,7 +102,7 @@ function PersonForm({ user, initial, onSaved }: { user: UserDto | null; initial:
   async function persist(): Promise<string | null> {
     const next: Record<string, string> = {};
     if (!name.trim()) next['name'] = 'Enter their name.';
-    if (!user && !/^\d{10}$/.test(phone.trim())) next['phone'] = 'Enter a 10-digit mobile number.';
+    if (!phoneLocked && !/^\d{10}$/.test(phone.trim())) next['phone'] = 'Enter a 10-digit mobile number.';
     setErrors(next);
     if (Object.keys(next).length) return null;
     setCreating(true);
@@ -113,7 +116,10 @@ function PersonForm({ user, initial, onSaved }: { user: UserDto | null; initial:
             .then((r) => toast.success(linkedMessage(r)))
             .catch(() => toast.error('Added, but not linked to the machine. Link them in the Job step.'));
       }
-      else if (name.trim() !== user?.name) await update.mutateAsync({ name: name.trim() });
+      else {
+        if (!phoneLocked && phone.trim() !== user?.phone) await changePhone.mutateAsync(phone.trim());
+        if (name.trim() !== user?.name) await update.mutateAsync({ name: name.trim() });
+      }
       const blank = (a: AddressPartsDto) => !Object.values(a).some((v) => v.trim());
       const body: UpdateEmployeeProfileBodyDto = {
         email: email.trim() || null,
@@ -164,8 +170,8 @@ function PersonForm({ user, initial, onSaved }: { user: UserDto | null; initial:
         <Field id="ob-name" label="Full name *" error={errors['name']}>
           <Input id="ob-name" value={name} onChange={(e) => setName(e.target.value)} autoFocus />
         </Field>
-        <Field id="ob-phone" label="Mobile *" error={errors['phone']} hint={user ? 'Cannot be changed.' : undefined}>
-          <Input id="ob-phone" inputMode="tel" placeholder="10 digits" value={phone} disabled={!!user} onChange={(e) => setPhone(e.target.value)} />
+        <Field id="ob-phone" label="Mobile *" error={errors['phone']} hint={phoneLocked ? 'Cannot be changed.' : user ? 'This is their login. Fix it here while they are a draft.' : undefined}>
+          <Input id="ob-phone" inputMode="tel" placeholder="10 digits" value={phone} disabled={phoneLocked} onChange={(e) => setPhone(e.target.value)} />
         </Field>
         <Field id="ob-email" label="Email" error={errors['email']}>
           <Input id="ob-email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} />

@@ -1,6 +1,6 @@
 import type { Request, RequestHandler, Router } from 'express';
 import { z } from 'zod';
-import { onboardingDraftSchema, onboardingParamsSchema } from '@vastu/contracts';
+import { changeDraftPhoneBodySchema, onboardingDraftSchema, onboardingParamsSchema } from '@vastu/contracts';
 import { AppError } from '@/shared/errors/AppError.js';
 import { requireSection } from '@/shared/access/permissions.js';
 import { asyncHandler } from '@/shared/http/asyncHandler.js';
@@ -17,6 +17,8 @@ doc('get', '/api/hr/onboarding/drafts', 'People still being onboarded, and what 
 doc('get', '/api/hr/onboarding/{userId}', 'One draft and what it still needs (Employees: view)', { params: onboardingParamsSchema }, { 200: okResponse('The draft', onboardingDraftSchema), 404: errorResponse('Not a draft') });
 doc('post', '/api/hr/onboarding/{userId}/complete', 'Finish onboarding: they go live (Employees: edit)', { params: onboardingParamsSchema }, { 200: okResponse('Onboarded', onboardingDraftSchema), 400: errorResponse('Something is still missing') },
   'Needs a role, a joining date, and the salary (or daily rate). From now on they are in attendance and payroll.');
+doc('post', '/api/hr/onboarding/{userId}/phone', "Correct a draft's mobile number (Employees: edit)", { params: onboardingParamsSchema, body: { content: { 'application/json': { schema: changeDraftPhoneBodySchema } } } }, { 200: okResponse('Changed', onboardingDraftSchema), 404: errorResponse('Not a draft'), 409: errorResponse('Number already used') },
+  'Only while they are a draft. The number is their login, so they are signed out.');
 doc('delete', '/api/hr/onboarding/{userId}', 'Throw a draft away with everything saved for it (Employees: edit)', { params: onboardingParamsSchema }, { 200: okResponse('Removed', z.object({})), 404: errorResponse('Not a draft') },
   'Only drafts: a person who is already onboarded is never removed this way.');
 
@@ -33,6 +35,7 @@ export function addHrOnboardingRoutes(router: Router, uc: OnboardingUseCases): v
   router.get('/onboarding/drafts', view, h(() => uc.list()));
   router.get('/onboarding/:userId', view, validate({ params: onboardingParamsSchema }), h((req) => uc.get(id(req))));
   router.post('/onboarding/:userId/complete', edit, validate({ params: onboardingParamsSchema }), h((req) => uc.complete(actorId(req), id(req)), 'They are now live.'));
+  router.post('/onboarding/:userId/phone', edit, validate({ params: onboardingParamsSchema, body: changeDraftPhoneBodySchema }), h((req) => uc.changePhone(actorId(req), id(req), String(req.body.phone)), 'Number changed.'));
   router.delete(
     '/onboarding/:userId',
     edit,

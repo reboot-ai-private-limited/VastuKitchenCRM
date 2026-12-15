@@ -237,6 +237,16 @@ export function buildIdentityContainer(): IdentityContainer {
         await sessions.revokeAllForUser(userId);
         return users.remove(userId);
       },
+      setDraftPhone: async (userId, phone) => {
+        const u = await users.findById(userId);
+        if (u?.onboarding !== 'DRAFT') return false;
+        if (u.phone === phone) return true;
+        const other = await users.findByPhone(phone);
+        if (other && other.id !== userId) throw AppError.conflict('A user with this phone number already exists.');
+        await users.updatePhone(userId, phone);
+        await sessions.revokeAllForUser(userId);
+        return true;
+      },
       setStaffActive: async (userId, active) => {
         const u = await users.findById(userId);
         if (!u || u.role === 'CUSTOMER') return;

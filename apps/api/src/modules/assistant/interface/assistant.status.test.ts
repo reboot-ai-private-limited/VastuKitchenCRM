@@ -19,6 +19,7 @@ class FakeSettings implements SettingsPublicContract {
     'projects.autoCreateOnWon': true,
     'leads.stuckDays': 2,
     'leads.autoAssignToCreator': true,
+    'leads.leadersHandOutUnassigned': true,
     'reminders.unseenDays': 2,
     'reminders.noActionDays': 2,
     'reminders.stagnantMax': 3,

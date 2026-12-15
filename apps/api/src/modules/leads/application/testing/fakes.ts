@@ -91,6 +91,7 @@ export class FakeLeads implements LeadRepositoryPort {
     const items = this.rows.filter(
       (l) =>
         (filter.assignedToId === undefined || l.assignedToId === filter.assignedToId) &&
+        (!filter.hasOwner || l.assignedToId !== null) &&
         (filter.estimatorId === undefined || l.estimatorIds.includes(filter.estimatorId)) &&
         (filter.memberId === undefined ||
           l.assignedToId === filter.memberId ||

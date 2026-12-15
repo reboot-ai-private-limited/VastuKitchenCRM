@@ -63,7 +63,7 @@ import { LeadModel } from './infrastructure/lead.schema.js';
 import { MongoVisitRepository } from './infrastructure/mongoVisit.adapter.js';
 import {
   makeAssignLeadController,
-  makeSalespeopleController,
+  makeAssignOptionsController,
   makeBulkAssignController,
   makeSetEstimatorsController,
   makeEstimatorCandidatesController,
@@ -191,7 +191,8 @@ export function buildLeadsContainer({
 
   // 2. Shared services and use cases, depending only on ports
   const clock = createBusinessClock(env.BUSINESS_TIMEZONE);
-  const access = new LeadAccess(leads);
+  const leadersSeeUnassigned = () => settings.get('leads.leadersHandOutUnassigned');
+  const access = new LeadAccess(leads, leadersSeeUnassigned);
   const progress = new LeadProgress(leads, activities, leadEvents);
   const stuckDays = () => settings.get('leads.stuckDays');
   const views = new LeadViewBuilder(directory, stuckDays);
@@ -199,10 +200,10 @@ export function buildLeadsContainer({
   const createLead = new CreateLeadUseCase(leads, activities, undefined, leadEvents, () =>
     settings.get('leads.autoAssignToCreator'),
   );
-  const listLeads = new ListLeadsUseCase(leads, views, stuckDays, clock);
+  const listLeads = new ListLeadsUseCase(leads, views, stuckDays, clock, undefined, leadersSeeUnassigned);
   const updateLead = new UpdateLeadUseCase(access, leads, views);
-  const assignLead = new AssignLeadUseCase(leads, activities, directory, leadEvents, views);
-  const bulkAssign = new BulkAssignLeadsUseCase(leads, activities, directory, leadEvents);
+  const assignLead = new AssignLeadUseCase(leads, activities, directory, leadEvents, views, undefined, leadersSeeUnassigned);
+  const bulkAssign = new BulkAssignLeadsUseCase(leads, activities, directory, leadEvents, undefined, leadersSeeUnassigned);
   const setEstimators = new SetEstimatorsUseCase(access, leads, directory, leadEvents, views);
   const team = new LeadTeamUseCase(
     access,
@@ -398,7 +399,7 @@ export function buildLeadsContainer({
         update: makeUpdateLeadController(updateLead),
         assign: makeAssignLeadController(assignLead),
         poolAssign: makeBulkAssignController(bulkAssign),
-        salespeople: makeSalespeopleController(bulkAssign),
+        assignOptions: makeAssignOptionsController(bulkAssign),
         setEstimators: makeSetEstimatorsController(setEstimators),
         estimatorCandidates: makeEstimatorCandidatesController(
           new EstimatorCandidatesUseCase(directory),

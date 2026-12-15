@@ -52,24 +52,30 @@ export const isOnLead = (lead: Lead, userId: string): boolean =>
 export const isSalesLeader = (actor: Actor): boolean => actor.role === 'SALES' && actor.isLead === true;
 
 /** Who may give this lead to someone: a Sales leader, for an unassigned lead or one on their team. */
-export const mayHandOver = (actor: Actor, lead: Lead): boolean =>
+export const mayHandOver = (actor: Actor, lead: Lead, leadersTakeUnassigned = true): boolean =>
   actor.role === 'ADMIN' ||
-  (isSalesLeader(actor) && (lead.assignedToId === null || isOnLead(lead, actor.id)));
+  (isSalesLeader(actor) &&
+    ((lead.assignedToId === null && leadersTakeUnassigned) || isOnLead(lead, actor.id)));
 
 /**
  * Loads a lead the actor is allowed to touch. A lead outside the actor's scope is reported as
  * NOT FOUND, not forbidden, so ids of other people's leads cannot be probed.
  */
 export class LeadAccess {
-  constructor(private readonly leads: LeadRepositoryPort) {}
+  constructor(
+    private readonly leads: LeadRepositoryPort,
+    /** The setting: may a Sales leader open the unassigned leads? */
+    private readonly leadersSeeUnassigned: () => Promise<boolean> = async () => true,
+  ) {}
 
   async load(id: string, actor: Actor): Promise<Lead> {
     const lead = await this.leads.findById(id);
     if (!lead) throw AppError.notFound('Lead not found.');
+    // A Sales leader sees the team's leads; the unassigned ones only while the setting allows.
+    if (isSalesLeader(actor) && lead.assignedToId === null && !(await this.leadersSeeUnassigned()))
+      throw AppError.notFound('Lead not found.');
     const v = visibilityOf(actor);
     if (v.all || isOnLead(lead, actor.id) || v.orStatuses?.includes(lead.status)) return lead;
-    // A Sales leader also opens the leads nobody owns yet, to decide who gets them.
-    if (isSalesLeader(actor) && lead.assignedToId === null) return lead;
     throw AppError.notFound('Lead not found.');
   }
 }

@@ -23,7 +23,15 @@ export const SETTINGS: SettingRegistry = {
     group: 'Leads',
     label: 'A lead added by a sales person is assigned to them',
     description:
-      'On: a lead a sales person adds is theirs from the start. Off: it goes to the Leads pool, where a Sales leader or Admin assigns it. Leads added by others always go to the pool.',
+      'On: a lead a sales person adds is theirs from the start. Off: it stays unassigned until a Sales leader or Admin assigns it. Leads added by others always start unassigned.',
+    type: 'boolean',
+    default: true,
+  },
+  'leads.leadersHandOutUnassigned': {
+    group: 'Leads',
+    label: 'Sales leaders can see and assign unassigned leads',
+    description:
+      'On: a Sales leader sees the Unassigned filter, opens unassigned leads and hands them out (one by one or in bulk). Off: only Admins deal with unassigned leads; leaders can still assign the leads on their team.',
     type: 'boolean',
     default: true,
   },

@@ -1,4 +1,4 @@
-import type { BulkAssignLeadsBodyDto, BulkAssignLeadsResultDto } from '@vastu/contracts';
+import type { AssignOptionsDto, BulkAssignLeadsBodyDto, BulkAssignLeadsResultDto } from '@vastu/contracts';
 import { AppError } from '@/shared/errors/AppError.js';
 import type { LeadEventsPort } from '../../domain/leadEvents.port.js';
 import type { LeadActivityRepositoryPort } from '../../domain/leadActivity.repository.port.js';
@@ -17,15 +17,19 @@ export class BulkAssignLeadsUseCase {
     private readonly directory: UserDirectoryPort,
     private readonly events: LeadEventsPort,
     private readonly now: () => Date = () => new Date(),
+    private readonly leadersTakeUnassigned: () => Promise<boolean> = async () => true,
   ) {}
 
-  /** Active sales people: who a lead can be handed to. */
-  async salespeople(actor: Actor): Promise<Array<{ id: string; name: string }>> {
+  /** Who a lead can be handed to, and whether this person deals with unassigned leads at all. */
+  async options(actor: Actor): Promise<AssignOptionsDto> {
     if (!canAssign(actor)) throw AppError.forbidden();
-    return ((await this.directory.activeStaffWithRole?.('SALES')) ?? []).map((u) => ({
-      id: u.id,
-      name: u.name,
-    }));
+    return {
+      salespeople: ((await this.directory.activeStaffWithRole?.('SALES')) ?? []).map((u) => ({
+        id: u.id,
+        name: u.name,
+      })),
+      seesUnassigned: actor.role === 'ADMIN' || (await this.leadersTakeUnassigned()),
+    };
   }
 
   async assign(actor: Actor, input: BulkAssignLeadsBodyDto): Promise<BulkAssignLeadsResultDto> {
@@ -36,12 +40,13 @@ export class BulkAssignLeadsUseCase {
         { path: ['userId'], message: 'Not an active sales user' },
       ]);
     }
+    const takeFree = await this.leadersTakeUnassigned();
     const ids = [...new Set(input.leadIds)];
     let assigned = 0;
     for (const id of ids) {
       const lead = await this.leads.findById(id);
       // Skipped: gone, not theirs to hand out, or already with this person.
-      if (!lead || !mayHandOver(actor, lead) || lead.assignedToId === user.id) continue;
+      if (!lead || !mayHandOver(actor, lead, takeFree) || lead.assignedToId === user.id) continue;
       const from = lead.assignedToId;
       const updated = await this.leads.update(id, { assignedToId: user.id });
       if (!updated) continue;

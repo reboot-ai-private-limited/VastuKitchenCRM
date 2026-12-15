@@ -4,6 +4,7 @@ import { ImportLeadsUseCase } from './importLeads.usecase.js';
 import { ListLeadsUseCase } from './listLeads.usecase.js';
 import { addLead, admin, office, sales1, sales2, world } from '../testing/fakes.js';
 import { isStuck } from '../../domain/lead.entity.js';
+import { LeadAccess } from '../services/leadAccess.js';
 import { BulkAssignLeadsUseCase } from './bulkAssign.usecase.js';
 import { RecordCallUseCase } from './calls.usecase.js';
 import { createBusinessClock } from '@/shared/time/businessClock.js';
@@ -141,6 +142,27 @@ describe('who may assign', () => {
     expect(asLeader.items.map((l) => l.lead.id)).toEqual([free.id]);
     const asSales = await list.execute(sales1, { ...query, assignedTo: 'unassigned' });
     expect(asSales.items).toEqual([]);
+  });
+
+  it('with the setting off, a Sales leader no longer deals with unassigned leads', async () => {
+    const w = world();
+    const free = await addLead(w, { assignedToId: null, phone: '9876500021' });
+    const own = await addLead(w, { assignedToId: 'sales1', phone: '9876500022' });
+    const off = async () => false;
+    const list = new ListLeadsUseCase(w.leads, w.views, async () => 7, createBusinessClock('Asia/Kolkata'), undefined, off);
+    // Everything else of the team stays; the unassigned leads drop out, even when asked for.
+    expect((await list.execute(leader, query)).items.map((l) => l.lead.id)).toEqual([own.id]);
+    expect((await list.execute(leader, { ...query, assignedTo: 'unassigned' })).items).toEqual([]);
+    expect((await list.execute(admin, { ...query, assignedTo: 'unassigned' })).items.map((l) => l.lead.id)).toEqual([free.id]);
+    await expect(new LeadAccess(w.leads, off).load(free.id, leader)).rejects.toMatchObject({ statusCode: 404 });
+    await expect(new LeadAccess(w.leads).load(free.id, leader)).resolves.toBeDefined();
+    const assign = new AssignLeadUseCase(w.leads, w.activities, w.directory, w.events, w.views, undefined, off);
+    await expect(assign.execute(leader, free.id, { userId: 'sales2' })).rejects.toMatchObject({ statusCode: 404 });
+    expect((await assign.execute(leader, own.id, { userId: 'sales2' })).lead.assignedToId).toBe('sales2');
+    const bulk = new BulkAssignLeadsUseCase(w.leads, w.activities, w.directory, w.events, undefined, off);
+    expect(await bulk.assign(leader, { leadIds: [free.id], userId: 'sales2' })).toEqual({ assigned: 0, skipped: 1 });
+    expect((await bulk.options(leader)).seesUnassigned).toBe(false);
+    expect((await bulk.options(admin)).seesUnassigned).toBe(true);
   });
 
   it('bulk assigns for leaders and Admin only, and skips what is not theirs to hand out', async () => {

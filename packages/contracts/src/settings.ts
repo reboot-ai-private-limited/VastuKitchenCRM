@@ -9,6 +9,7 @@ export const SETTING_TYPES = {
   'projects.autoCreateOnWon': 'boolean',
   'leads.stuckDays': 'number',
   'leads.autoAssignToCreator': 'boolean',
+  'leads.leadersHandOutUnassigned': 'boolean',
   'reminders.unseenDays': 'number',
   'reminders.noActionDays': 'number',
   'reminders.stagnantMax': 'number',

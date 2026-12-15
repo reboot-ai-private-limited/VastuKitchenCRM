@@ -283,7 +283,7 @@ export interface LeadsControllers {
   setEstimators: RequestHandler;
   estimatorCandidates: RequestHandler;
   poolAssign: RequestHandler;
-  salespeople: RequestHandler;
+  assignOptions: RequestHandler;
   addMember: RequestHandler;
   removeMember: RequestHandler;
   teamCandidates: RequestHandler;
@@ -308,7 +308,7 @@ export function buildLeadsRouter(c: LeadsControllers): Router {
     validate({ body: importLeadsBodySchema }),
     c.importLeads,
   );
-  router.get('/salespeople', requireRole('ADMIN', 'SALES'), c.salespeople);
+  router.get('/assign-options', requireRole('ADMIN', 'SALES'), c.assignOptions);
   router.post(
     '/bulk-assign',
     requireRole('ADMIN', 'SALES'),

@@ -15,6 +15,7 @@ export class AssignLeadUseCase {
     private readonly events: LeadEventsPort,
     private readonly views: LeadViewBuilder,
     private readonly now: () => Date = () => new Date(),
+    private readonly leadersTakeUnassigned: () => Promise<boolean> = async () => true,
   ) {}
 
   async execute(actor: Actor, id: string, input: AssignLeadBodyDto): Promise<LeadView> {
@@ -23,7 +24,7 @@ export class AssignLeadUseCase {
     // Admin hands out anything. A Sales leader hands out unassigned leads and the ones on their
     // team. Other sales people cannot assign. Taking a lead away (unassigning) is Admin's.
     if (actor.role !== 'ADMIN') {
-      if (!mayHandOver(actor, lead)) throw AppError.notFound('Lead not found.');
+      if (!mayHandOver(actor, lead, await this.leadersTakeUnassigned())) throw AppError.notFound('Lead not found.');
       if (input.userId === null) throw AppError.forbidden('Only an Admin can unassign a lead.');
     }
 

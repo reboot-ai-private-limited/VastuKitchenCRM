@@ -12,6 +12,7 @@ export class ListLeadsUseCase {
     private readonly stuckDays: () => Promise<number>,
     private readonly clock: BusinessClock,
     private readonly now: () => Date = () => new Date(),
+    private readonly leadersSeeUnassigned: () => Promise<boolean> = async () => true,
   ) {}
 
   async execute(
@@ -23,8 +24,6 @@ export class ListLeadsUseCase {
     let assignedToId: string | null | undefined;
     if (query.assignedTo === 'me') assignedToId = actor.id;
     // Someone who sees only their own leads cannot widen that by asking for another owner's.
-    // A Sales leader asking for the unassigned leads sees them all (that is how they hand them out).
-    else if (!v.all && query.assignedTo === 'unassigned' && isSalesLeader(actor)) assignedToId = null;
     else if (!v.all) assignedToId = undefined;
     else if (query.assignedTo === 'unassigned') assignedToId = null;
     else assignedToId = query.assignedTo;
@@ -37,8 +36,10 @@ export class ListLeadsUseCase {
       source: query.source,
       product: query.product,
       assignedToId,
-      memberId: v.all || assignedToId === null ? undefined : v.memberId,
-      orStatuses: v.all || assignedToId === null || !v.orStatuses ? undefined : [...v.orStatuses],
+      memberId: v.all ? undefined : v.memberId,
+      orStatuses: v.all || !v.orStatuses ? undefined : [...v.orStatuses],
+      // A Sales leader sees the whole team's leads; with the setting off, not the unassigned ones.
+      hasOwner: isSalesLeader(actor) && !(await this.leadersSeeUnassigned()) ? true : undefined,
       stuckBefore:
         query.stuck === true
           ? new Date(this.now().getTime() - (await this.stuckDays()) * 86_400_000)

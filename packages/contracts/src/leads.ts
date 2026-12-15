@@ -237,6 +237,12 @@ export const bulkAssignLeadsResultSchema = z.object({
   skipped: z.number().int(),
 });
 export type BulkAssignLeadsResultDto = z.infer<typeof bulkAssignLeadsResultSchema>;
+export const assignOptionsSchema = z.object({
+  salespeople: z.array(z.object({ id: z.string(), name: z.string() })),
+  /** Does this person deal with unassigned leads (the filter, the red dot)? */
+  seesUnassigned: z.boolean(),
+});
+export type AssignOptionsDto = z.infer<typeof assignOptionsSchema>;
 
 
 export const changeLeadStatusBodySchema = z

@@ -306,8 +306,8 @@ export function makeBulkAssignController(useCase: BulkAssignLeadsUseCase): Reque
   });
 }
 
-export function makeSalespeopleController(useCase: BulkAssignLeadsUseCase): RequestHandler {
+export function makeAssignOptionsController(useCase: BulkAssignLeadsUseCase): RequestHandler {
   return asyncHandler(async (req, res) => {
-    sendSuccess(req, res, await useCase.salespeople(actorOf(req)), 'OK');
+    sendSuccess(req, res, await useCase.options(actorOf(req)), 'OK');
   });
 }

@@ -145,6 +145,10 @@ export class MongoLeadRepository implements LeadRepositoryPort {
       }
       query['assignedToId'] = filter.assignedToId;
     }
+    if (filter.hasOwner) {
+      if (filter.assignedToId === null) return { items: [], total: 0 };
+      if (filter.assignedToId === undefined) query['assignedToId'] = { $ne: null };
+    }
 
     if (filter.stuckBefore) query['statusChangedAt'] = { $lt: filter.stuckBefore };
     // `$lt` on a date never matches null, so leads with no follow-up drop out.

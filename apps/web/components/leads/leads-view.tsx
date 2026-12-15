@@ -59,7 +59,7 @@ import {
 import { toast } from 'sonner';
 import { Checkbox } from '@/components/ui/checkbox';
 import { ApiError } from '@/lib/api/client';
-import { PAGE_SIZE, useBulkAssignLeads, useLeads, useSalesUsers, useSalespeople, useUnassignedCount } from '@/lib/api/leads';
+import { PAGE_SIZE, useAssignOptions, useBulkAssignLeads, useLeads, useSalesUsers, useUnassignedCount } from '@/lib/api/leads';
 import { useAuth } from '@/lib/auth';
 import { relativeAge } from '@/lib/format';
 import {
@@ -124,8 +124,11 @@ export function LeadsView() {
   const board = filters.view === 'board';
   const leads = useLeads(filters, !board);
   const team = useSalesUsers(can.filterByAssignee);
-  const salespeople = useSalespeople(can.assign);
-  const unassigned = useUnassignedCount(can.assign);
+  const options = useAssignOptions(can.assign);
+  const salespeople = { data: options.data?.salespeople };
+  // Admin always; a Sales leader only while the setting lets them handle unassigned leads.
+  const seesUnassigned = can.assign && options.data?.seesUnassigned === true;
+  const unassigned = useUnassignedCount(seesUnassigned);
   const bulk = useBulkAssignLeads();
   const onlyUnassigned = filters.assignedTo === 'unassigned';
   function runBulk() {
@@ -254,7 +257,7 @@ export function LeadsView() {
             ))}
           </SelectContent>
         </Select>
-        {can.assign && (
+        {seesUnassigned && (
           <Button
             variant={onlyUnassigned ? 'secondary' : 'outline'}
             aria-pressed={onlyUnassigned}

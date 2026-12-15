@@ -87,6 +87,8 @@ export interface LeadListFilter {
   status?: LeadStatus | undefined;
   /** Restrict to a set of statuses (e.g. Designer team sees measurement-done onwards). */
   statuses?: readonly LeadStatus[] | undefined;
+  /** Only leads somebody owns (leaves out the unassigned ones). */
+  hasOwner?: boolean | undefined;
   source?: LeadSource | readonly LeadSource[] | undefined;
   product?: LeadProductOfInterest | readonly LeadProductOfInterest[] | undefined;
   /** `undefined` = any assignee, `null` = unassigned, string = that user. */

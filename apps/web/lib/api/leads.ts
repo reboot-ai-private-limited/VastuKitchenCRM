@@ -8,6 +8,7 @@ import {
   useQueryClient,
 } from '@tanstack/react-query';
 import type {
+  AssignOptionsDto,
   BulkAssignLeadsBodyDto,
   BulkAssignLeadsResultDto,
   AppConfigDto,
@@ -75,13 +76,18 @@ export const useLeadTimeline = (id: string) =>
   });
 
 /** The "assign to" picker. `/identity/users` is Admin/HR only, so only mount this for Admin. */
-export const useSalespeople = (enabled = true) =>
+/** Who a lead can be handed to, and whether this person deals with unassigned leads (the setting). */
+export const useAssignOptions = (enabled = true) =>
   useQuery({
-    queryKey: ['leads', 'salespeople'],
-    queryFn: ({ signal }) => api<Array<{ id: string; name: string }>>('/leads/salespeople', { signal }),
+    queryKey: ['leads', 'assign-options'],
+    queryFn: ({ signal }) => api<AssignOptionsDto>('/leads/assign-options', { signal }),
     enabled,
-    staleTime: 5 * 60_000,
+    staleTime: 60_000,
   });
+export const useSalespeople = (enabled = true) => {
+  const q = useAssignOptions(enabled);
+  return { ...q, data: q.data?.salespeople };
+};
 
 /** How many leads nobody owns yet: the red dot on the Unassigned filter. */
 export const useUnassignedCount = (enabled: boolean) =>

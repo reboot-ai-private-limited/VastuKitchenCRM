@@ -4,6 +4,7 @@ import { ImportLeadsUseCase } from './importLeads.usecase.js';
 import { ListLeadsUseCase } from './listLeads.usecase.js';
 import { addLead, admin, office, sales1, sales2, world } from '../testing/fakes.js';
 import { isStuck } from '../../domain/lead.entity.js';
+import { LeadPoolUseCase } from './leadPool.usecase.js';
 import { RecordCallUseCase } from './calls.usecase.js';
 import { createBusinessClock } from '@/shared/time/businessClock.js';
 
@@ -97,6 +98,47 @@ describe('AssignLeadUseCase', () => {
         byUserId: 'admin1',
       },
     ]);
+  });
+});
+
+describe('who may assign', () => {
+  const leader = { ...sales1, isLead: true };
+  const assignOf = (w: ReturnType<typeof world>) =>
+    new AssignLeadUseCase(w.leads, w.activities, w.directory, w.events, w.views);
+
+  it('lets a sales person pass on their own lead, but not take another\'s or unassign', async () => {
+    const w = world();
+    const mine = await addLead(w, { assignedToId: 'sales1' });
+    const theirs = await addLead(w, { assignedToId: 'sales2', phone: '9876500009' });
+    const assign = assignOf(w);
+    expect((await assign.execute(sales1, mine.id, { userId: 'sales2' })).lead.assignedToId).toBe('sales2');
+    await expect(assign.execute(sales1, theirs.id, { userId: 'sales1' })).rejects.toMatchObject({ statusCode: 404 });
+    const again = await addLead(w, { assignedToId: 'sales1', phone: '9876500010' });
+    await expect(assign.execute(sales1, again.id, { userId: null })).rejects.toMatchObject({ statusCode: 403 });
+  });
+
+  it('keeps others out of assigning', async () => {
+    const w = world();
+    const lead = await addLead(w, { assignedToId: null });
+    await expect(assignOf(w).execute(office, lead.id, { userId: 'sales2' })).rejects.toMatchObject({ statusCode: 404 });
+  });
+
+  it('hands a pool lead out: leaders and Admin only, only what is still unassigned', async () => {
+    const w = world();
+    const a = await addLead(w, { assignedToId: null, phone: '9876500011' });
+    const b = await addLead(w, { assignedToId: null, phone: '9876500012' });
+    const taken = await addLead(w, { assignedToId: 'sales1', phone: '9876500013' });
+    const pool = new LeadPoolUseCase(w.leads, w.activities, w.directory, w.events, w.views);
+    await expect(pool.list(sales1, { page: 1, pageSize: 20 })).rejects.toMatchObject({ statusCode: 403 });
+    await expect(pool.assign(sales1, { leadIds: [a.id], userId: 'sales2' })).rejects.toMatchObject({ statusCode: 403 });
+    const listed = await pool.list(leader, { page: 1, pageSize: 20 });
+    expect(listed.items.map((l) => l.lead.id).sort()).toEqual([a.id, b.id].sort());
+    const res = await pool.assign(leader, { leadIds: [a.id, b.id, taken.id], userId: 'sales2' });
+    expect(res).toEqual({ assigned: 2, skipped: 1 });
+    expect((await w.leads.findById(a.id))?.assignedToId).toBe('sales2');
+    expect((await w.leads.findById(taken.id))?.assignedToId).toBe('sales1');
+    expect(w.events.assigned).toHaveLength(2);
+    await expect(pool.assign(admin, { leadIds: [a.id], userId: 'designer1' })).rejects.toMatchObject({ statusCode: 400 });
   });
 });
 

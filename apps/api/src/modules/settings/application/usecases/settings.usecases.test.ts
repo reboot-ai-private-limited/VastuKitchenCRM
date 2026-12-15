@@ -18,6 +18,13 @@ const REGISTRY: SettingRegistry = {
     type: 'boolean',
     default: true,
   },
+  'leads.autoAssignToCreator': {
+    group: 'Leads',
+    label: 'Auto assign',
+    description: 'd',
+    type: 'boolean',
+    default: true,
+  },
   'leads.stuckDays': {
     group: 'Leads',
     label: 'Stuck',
@@ -256,7 +263,7 @@ describe('listing', () => {
     const { list, update } = setup();
     await update.execute('admin1', { 'leads.stuckDays': 5, 'company.name': 'Vaastu' });
     const all = await list.execute();
-    expect(all).toHaveLength(18);
+    expect(all).toHaveLength(19);
     const byKey = Object.fromEntries(all.map((s) => [s.key, s]));
     expect(byKey['leads.stuckDays']).toMatchObject({
       value: 5,

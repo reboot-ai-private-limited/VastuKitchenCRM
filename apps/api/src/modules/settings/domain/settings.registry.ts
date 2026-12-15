@@ -19,6 +19,14 @@ export const SETTINGS: SettingRegistry = {
     type: 'boolean',
     default: true,
   },
+  'leads.autoAssignToCreator': {
+    group: 'Leads',
+    label: 'A lead added by a sales person is assigned to them',
+    description:
+      'On: a lead a sales person adds is theirs from the start. Off: it goes to the Leads pool, where a Sales leader or Admin assigns it. Leads added by others always go to the pool.',
+    type: 'boolean',
+    default: true,
+  },
   'leads.stuckDays': {
     group: 'Leads',
     label: 'A lead is "stuck" after (days)',

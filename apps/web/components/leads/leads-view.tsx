@@ -68,6 +68,7 @@ import {
   formatPhone,
   leadPermissions,
   leadRowActions,
+  mayAssignLead,
   parseFilters,
   type LeadFilters,
 } from '@/lib/leads';
@@ -76,6 +77,7 @@ import { AddLeadSheet } from './add-lead-sheet';
 import { ImportDialog } from './import-dialog';
 import { AssignDialog, StatusDialog } from './lead-dialogs';
 import { LeadsBoard } from './leads-board';
+import { LeadsTabs } from './leads-tabs';
 
 const ALL = '__all__';
 
@@ -124,6 +126,7 @@ export function LeadsView() {
 
   return (
     <PageBody>
+      <LeadsTabs active="leads" />
       <PageHeader
         title="Leads"
         description={
@@ -361,7 +364,8 @@ function LeadRow({
 }) {
   const router = useRouter();
   const href = `/leads/${lead.id}`;
-  const actions = leadRowActions(can, lead.status);
+  const { user: me } = useAuth();
+  const actions = leadRowActions(can, lead.status, mayAssignLead(me?.role, me?.isLead, me?.id, lead));
   // The whole row opens the lead; the name stays a real link (keyboard, middle-click) and the
   // action links stop the click so they do not also navigate.
   return (

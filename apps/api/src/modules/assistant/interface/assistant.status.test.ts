@@ -18,6 +18,7 @@ class FakeSettings implements SettingsPublicContract {
   values: Record<SettingKey, boolean | number | string> = {
     'projects.autoCreateOnWon': true,
     'leads.stuckDays': 2,
+    'leads.autoAssignToCreator': true,
     'reminders.unseenDays': 2,
     'reminders.noActionDays': 2,
     'reminders.stagnantMax': 3,

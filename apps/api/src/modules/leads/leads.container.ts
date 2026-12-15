@@ -8,6 +8,7 @@ import { buildLeadRagDoc } from '@/shared/rag/ragDocuments.js';
 import type { StoragePort } from '@/shared/storage/storage.port.js';
 import { LeadAccess } from './application/services/leadAccess.js';
 import { LeadViewBuilder } from './application/services/leadViews.js';
+import { LeadPoolUseCase } from './application/usecases/leadPool.usecase.js';
 import { AssignLeadUseCase } from './application/usecases/assignLead.usecase.js';
 import {
   EstimatorCandidatesUseCase,
@@ -62,6 +63,9 @@ import { LeadModel } from './infrastructure/lead.schema.js';
 import { MongoVisitRepository } from './infrastructure/mongoVisit.adapter.js';
 import {
   makeAssignLeadController,
+  makeLeadPoolController,
+  makeSalespeopleController,
+  makeBulkAssignController,
   makeSetEstimatorsController,
   makeEstimatorCandidatesController,
   makeCallStatsController,
@@ -193,10 +197,13 @@ export function buildLeadsContainer({
   const stuckDays = () => settings.get('leads.stuckDays');
   const views = new LeadViewBuilder(directory, stuckDays);
   const getLead = new GetLeadUseCase(access, views);
-  const createLead = new CreateLeadUseCase(leads, activities, undefined, leadEvents);
+  const createLead = new CreateLeadUseCase(leads, activities, undefined, leadEvents, () =>
+    settings.get('leads.autoAssignToCreator'),
+  );
   const listLeads = new ListLeadsUseCase(leads, views, stuckDays, clock);
   const updateLead = new UpdateLeadUseCase(access, leads, views);
   const assignLead = new AssignLeadUseCase(leads, activities, directory, leadEvents, views);
+  const pool = new LeadPoolUseCase(leads, activities, directory, leadEvents, views);
   const setEstimators = new SetEstimatorsUseCase(access, leads, directory, leadEvents, views);
   const team = new LeadTeamUseCase(
     access,
@@ -391,6 +398,9 @@ export function buildLeadsContainer({
         get: makeGetLeadController(getLead),
         update: makeUpdateLeadController(updateLead),
         assign: makeAssignLeadController(assignLead),
+        pool: makeLeadPoolController(pool),
+        poolAssign: makeBulkAssignController(pool),
+        salespeople: makeSalespeopleController(pool),
         setEstimators: makeSetEstimatorsController(setEstimators),
         estimatorCandidates: makeEstimatorCandidatesController(
           new EstimatorCandidatesUseCase(directory),

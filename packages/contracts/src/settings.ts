@@ -8,6 +8,7 @@ import { z } from 'zod';
 export const SETTING_TYPES = {
   'projects.autoCreateOnWon': 'boolean',
   'leads.stuckDays': 'number',
+  'leads.autoAssignToCreator': 'boolean',
   'reminders.unseenDays': 'number',
   'reminders.noActionDays': 'number',
   'reminders.stagnantMax': 'number',

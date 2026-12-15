@@ -72,6 +72,7 @@ import {
   leadPermissions,
   telUrl,
   whatsappUrl,
+  mayAssignLead,
 } from '@/lib/leads';
 import { CompleteDesignDialog } from './complete-design-dialog';
 import { EditLeadDialog } from './edit-lead-dialog';
@@ -158,7 +159,7 @@ export function LeadDetail({ id }: { id: string }) {
                     <CheckCircle2 /> Add {WORK_TAB[k].toLowerCase()}
                   </Button>
                 ))}
-            {can.assign && (
+            {can.assign && mayAssignLead(user?.role, user?.isLead, user?.id, l) && (
               <Button variant="outline" onClick={() => setDialog('assign')}>
                 <UserPlus /> Assign
               </Button>

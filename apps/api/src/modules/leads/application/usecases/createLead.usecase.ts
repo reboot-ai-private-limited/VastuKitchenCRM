@@ -12,6 +12,8 @@ export class CreateLeadUseCase {
     private readonly activities: LeadActivityRepositoryPort,
     private readonly now: () => Date = () => new Date(),
     private readonly events?: LeadEventsPort,
+    /** The setting: does a sales person's own lead start as theirs? Off = it goes to the pool. */
+    private readonly autoAssign: () => Promise<boolean> = async () => true,
   ) {}
 
   async execute(actor: Actor, input: CreateLeadBodyDto): Promise<Lead> {
@@ -34,8 +36,8 @@ export class CreateLeadUseCase {
       source: input.source,
       status: 'NEW',
       statusChangedAt: now,
-      // A sales person who adds a lead owns it; Admin/Office leads wait for an assignment.
-      assignedToId: actor.role === 'SALES' ? actor.id : null,
+      // A sales person who adds a lead owns it (when the setting is on); the rest wait in the pool.
+      assignedToId: actor.role === 'SALES' && (await this.autoAssign()) ? actor.id : null,
       lostReason: null,
       customerId: null,
       createdById: actor.id,

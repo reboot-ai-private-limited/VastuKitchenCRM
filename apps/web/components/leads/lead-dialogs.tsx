@@ -28,7 +28,7 @@ import {
   useAssignLead,
   useChangeLeadStatus,
   useLeadTeamCandidates,
-  useSalesUsers,
+  useSalespeople,
 } from '@/lib/api/leads';
 import { ROLE_LABEL } from '@/lib/hr';
 import { STATUS_LABEL, statusesFor } from '@/lib/leads';
@@ -254,9 +254,10 @@ export function StatusDialog({
 
 const NONE = '__none__';
 
-/** Admin only: assign to an active SALES user, or unassign. */
+/** Assign to an active sales person. Admin can also unassign. */
 export function AssignDialog({ lead, onClose }: { lead: LeadDto; onClose: () => void }) {
-  const users = useSalesUsers(true);
+  const { user: me } = useAuth();
+  const users = useSalespeople(true);
   const [userId, setUserId] = useState<string>(lead.assignedTo?.id ?? NONE);
   const [error, setError] = useState<string | null>(null);
   const assign = useAssignLead();
@@ -289,8 +290,8 @@ export function AssignDialog({ lead, onClose }: { lead: LeadDto; onClose: () => 
               <SelectValue placeholder={users.isPending ? 'Loading…' : 'Choose'} />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value={NONE}>Unassigned</SelectItem>
-              {users.data?.items.map((u) => (
+              {me?.role === 'ADMIN' && <SelectItem value={NONE}>Unassigned</SelectItem>}
+              {users.data?.map((u) => (
                 <SelectItem key={u.id} value={u.id}>
                   {u.name}
                 </SelectItem>

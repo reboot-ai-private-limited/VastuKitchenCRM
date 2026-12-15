@@ -13,6 +13,12 @@ describe('CreateLeadUseCase', () => {
     expect(w.activities.types(lead.id)).toEqual(['CREATED']);
   });
 
+  it('sends a sales person\'s lead to the pool when the setting is off', async () => {
+    const w = world();
+    const lead = await new CreateLeadUseCase(w.leads, w.activities, undefined, undefined, async () => false).execute(sales1, input);
+    expect(lead.assignedToId).toBeNull();
+  });
+
   it('leaves Admin and Office leads unassigned', async () => {
     const w = world();
     const create = new CreateLeadUseCase(w.leads, w.activities);

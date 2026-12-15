@@ -8,6 +8,9 @@ import {
   useQueryClient,
 } from '@tanstack/react-query';
 import type {
+  BulkAssignLeadsBodyDto,
+  BulkAssignLeadsResultDto,
+  LeadPoolDto,
   AppConfigDto,
   AddLeadMemberBodyDto,
   LeadTeamCandidateDto,
@@ -73,6 +76,32 @@ export const useLeadTimeline = (id: string) =>
   });
 
 /** The "assign to" picker. `/identity/users` is Admin/HR only, so only mount this for Admin. */
+export const useSalespeople = (enabled = true) =>
+  useQuery({
+    queryKey: ['leads', 'salespeople'],
+    queryFn: ({ signal }) => api<Array<{ id: string; name: string }>>('/leads/salespeople', { signal }),
+    enabled,
+    staleTime: 5 * 60_000,
+  });
+
+export const useLeadPool = (page: number, search: string) =>
+  useQuery({
+    queryKey: ['leads', 'pool', page, search],
+    queryFn: ({ signal }) =>
+      api<LeadPoolDto>('/leads/pool', { query: { page, pageSize: 20, search: search || undefined }, signal }),
+    placeholderData: (prev) => prev,
+  });
+
+export function useBulkAssignLeads() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: BulkAssignLeadsBodyDto) =>
+      api<BulkAssignLeadsResultDto>('/leads/pool/assign', { method: 'POST', body }),
+    onSuccess: () =>
+      Promise.all([qc.invalidateQueries({ queryKey: ['leads'] }), qc.invalidateQueries({ queryKey: ['dashboard'] })]),
+  });
+}
+
 export const useSalesUsers = (enabled: boolean) =>
   useQuery({
     queryKey: ['users', 'sales'],

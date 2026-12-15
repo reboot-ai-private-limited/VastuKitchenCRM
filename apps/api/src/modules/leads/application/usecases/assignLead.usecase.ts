@@ -4,7 +4,7 @@ import type { LeadEventsPort } from '../../domain/leadEvents.port.js';
 import type { LeadActivityRepositoryPort } from '../../domain/leadActivity.repository.port.js';
 import type { LeadRepositoryPort } from '../../domain/lead.repository.port.js';
 import type { UserDirectoryPort } from '../../domain/userDirectory.port.js';
-import type { Actor } from '../services/leadAccess.js';
+import { isOnLead, type Actor } from '../services/leadAccess.js';
 import type { LeadView, LeadViewBuilder } from '../services/leadViews.js';
 
 export class AssignLeadUseCase {
@@ -20,6 +20,14 @@ export class AssignLeadUseCase {
   async execute(actor: Actor, id: string, input: AssignLeadBodyDto): Promise<LeadView> {
     const lead = await this.leads.findById(id);
     if (!lead) throw AppError.notFound('Lead not found.');
+    // Admin hands out anything. A sales person can pass on their own lead; a Sales leader also the
+    // leads on their team. Taking a lead away (unassigning) is Admin's.
+    if (actor.role !== 'ADMIN') {
+      const mine = lead.assignedToId === actor.id;
+      const mayHandOver = actor.role === 'SALES' && (mine || (actor.isLead && isOnLead(lead, actor.id)));
+      if (!mayHandOver) throw AppError.notFound('Lead not found.');
+      if (input.userId === null) throw AppError.forbidden('Only an Admin can unassign a lead.');
+    }
 
     let assigneeName: string | null = null;
     if (input.userId !== null) {

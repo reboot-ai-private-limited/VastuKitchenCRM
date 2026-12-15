@@ -298,7 +298,7 @@ export function LeadsView() {
             aria-pressed={filters.showLost}
             onClick={() => setFilters({ showLost: !filters.showLost })}
           >
-            <Archive /> Show lost
+            <Archive /> Show lost & invalid
           </Button>
         )}
         {filtered && (

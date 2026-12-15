@@ -45,6 +45,18 @@ describe('ListLeadsUseCase scope', () => {
   });
 });
 
+describe('lost and invalid leads', () => {
+  it('are left out of the list unless asked for', async () => {
+    const w = world();
+    const ok = await addLead(w, { assignedToId: null, phone: '9876500031' });
+    await addLead(w, { assignedToId: null, phone: '9876500032', status: 'INVALID_DATA' });
+    await addLead(w, { assignedToId: null, phone: '9876500033', status: 'LOST' });
+    const list = new ListLeadsUseCase(w.leads, w.views, async () => 7, createBusinessClock('Asia/Kolkata'));
+    expect((await list.execute(admin, { ...query, excludeLost: true })).items.map((l) => l.lead.id)).toEqual([ok.id]);
+    expect((await list.execute(admin, query)).items).toHaveLength(3);
+  });
+});
+
 describe('stuck', () => {
   const now = new Date('2026-11-10T12:00:00Z');
   const days = (n: number) => new Date(now.getTime() - n * 86_400_000);

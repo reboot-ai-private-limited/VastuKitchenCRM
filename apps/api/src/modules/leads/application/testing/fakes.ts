@@ -108,7 +108,7 @@ export class FakeLeads implements LeadRepositoryPort {
             ? l.productsOfInterest.includes(filter.product)
             : filter.product.some((p) => l.productsOfInterest.includes(p)))) &&
         (!filter.statuses || filter.statuses.includes(l.status)) &&
-        (!filter.excludeLost || l.status !== 'LOST'),
+        (!filter.excludeLost || (l.status !== 'LOST' && l.status !== 'INVALID_DATA')),
     );
     return { items, total: items.length };
   }

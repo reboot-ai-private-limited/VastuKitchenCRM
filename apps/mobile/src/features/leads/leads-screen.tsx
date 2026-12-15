@@ -150,7 +150,7 @@ export function LeadsScreen() {
   const [showLost, setShowLost] = useState(false);
   const [sheet, setSheet] = useState<'stage' | 'filters' | null>(null);
   const debounced = useDebouncedValue(search.trim(), 350);
-  // Lost leads are hidden unless asked for; choosing a stage overrides that.
+  // Lost and invalid leads are hidden unless asked for; choosing a stage overrides that.
   const excludeLost = !showLost && !status ? true : undefined;
   const countExcludeLost = showLost ? undefined : true;
   const q = useLeadsList(
@@ -409,7 +409,7 @@ export function LeadsScreen() {
             >
               <View style={{ flex: 1, gap: 2 }}>
                 <Text color={crm.heading} style={styles.toggleLabel}>
-                  Show lost leads
+                  Show lost and invalid leads
                 </Text>
                 {status ? (
                   <Text color={crm.muted} style={styles.toggleHint}>

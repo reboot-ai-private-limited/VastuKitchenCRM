@@ -113,7 +113,7 @@ export class MongoLeadRepository implements LeadRepositoryPort {
     const query: Record<string, unknown> = {};
     if (filter.status) query['status'] = filter.status;
     else if (filter.statuses) query['status'] = { $in: filter.statuses };
-    else if (filter.excludeLost) query['status'] = { $ne: 'LOST' };
+    else if (filter.excludeLost) query['status'] = { $nin: ['LOST', 'INVALID_DATA'] };
     if (filter.source) {
       query['source'] = Array.isArray(filter.source) ? { $in: filter.source } : filter.source;
     }

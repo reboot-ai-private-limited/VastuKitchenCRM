@@ -103,7 +103,7 @@ export interface LeadListFilter {
   customersOnly?: boolean | undefined;
   /** Only leads (not Won/Lost) whose status last changed before this moment. */
   stuckBefore?: Date | undefined;
-  /** Hide LOST leads unless explicitly requested. */
+  /** Hide LOST and INVALID_DATA leads unless a status is asked for. */
   excludeLost?: boolean | undefined;
   /** Only open leads with a follow-up before this moment, soonest first. */
   followUpBefore?: Date | undefined;

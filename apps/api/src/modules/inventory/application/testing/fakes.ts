@@ -426,8 +426,12 @@ export class FakeSales implements SalesRepositoryPort {
     if (o) o.status = status;
   }
   async addDelivered(soId: string, variantId: string, quantity: number) {
-    const l = (await this.findSo(soId))?.lines.find((x) => x.variantId === variantId);
-    if (l) l.deliveredQuantity += quantity;
+    let left = quantity;
+    for (const l of (await this.findSo(soId))?.lines.filter((x) => x.variantId === variantId) ?? []) {
+      const put = Math.min(Math.max(0, l.quantity - l.deliveredQuantity), left);
+      l.deliveredQuantity += put;
+      left -= put;
+    }
   }
   async listSo() {
     return { items: [...this.orders].reverse(), total: this.orders.length };

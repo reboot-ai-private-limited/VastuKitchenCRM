@@ -73,6 +73,23 @@ describe('sales orders and deliveries', () => {
     await expect(t.sales.validateDelivery(actor, d.id, { lines: [{ lineId: d.lines[0]!.id, quantity: 4 }] })).rejects.toThrow(/already done/);
   });
 
+  it('the same product on two lines (the second free at price 0): both are set aside and delivered', async () => {
+    const t = await setup(10);
+    const base = so(t, 4);
+    const body = { ...base, lines: [base.lines[0]!, { ...base.lines[0]!, quantity: 2, unitPrice: 0 }] };
+    const created = await t.sales.create(actor, body);
+    expect(created.lines).toHaveLength(2);
+    expect(created.total).toBe((await t.sales.create(actor, { ...body, lines: [base.lines[0]!] })).total); // the free line adds nothing
+    const c = await t.sales.confirm(actor, created.id);
+    expect(await level(t)).toEqual({ onHand: 10, reserved: 6 });
+    const d = await t.sales.getDelivery(c.deliveries[0]!.id);
+    await t.sales.validateDelivery(actor, d.id, { lines: d.lines.map((l) => ({ lineId: l.id, quantity: l.expected })) });
+    const after = await t.sales.get(c.id);
+    expect(after.status).toBe('DELIVERED');
+    expect(after.lines.map((l) => l.deliveredQuantity)).toEqual([4, 2]);
+    expect(await level(t)).toEqual({ onHand: 4, reserved: 0 });
+  });
+
   it('a short stock order waits, and a purchase receipt fills it automatically', async () => {
     const t = await setup(3);
     const c = await t.sales.confirm(actor, (await t.sales.create(actor, so(t, 8))).id);

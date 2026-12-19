@@ -65,15 +65,10 @@ const soFields = {
   note: z.string().trim().max(1000).nullish().transform((v) => v || null),
   lines: z.array(soLineInputSchema).min(1, 'Add at least one line').max(200),
 };
-const noDup = (v: { lines?: { variantId: string }[] | undefined }, ctx: z.RefinementCtx) => {
-  const ids = (v.lines ?? []).map((l) => l.variantId);
-  if (new Set(ids).size !== ids.length) {
-    ctx.addIssue({ code: 'custom', path: ['lines'], message: 'A product appears twice. Combine its quantity.' });
-  }
-};
-export const createSoBodySchema = z.object(soFields).superRefine(noDup);
+// A product may appear on more than one line (for example a second line at price 0 for what is given free).
+export const createSoBodySchema = z.object(soFields);
 export type CreateSoBodyDto = z.infer<typeof createSoBodySchema>;
-export const updateSoBodySchema = z.object(soFields).partial().superRefine(noDup);
+export const updateSoBodySchema = z.object(soFields).partial();
 export type UpdateSoBodyDto = z.infer<typeof updateSoBodySchema>;
 
 export const soLineSchema = z.object({

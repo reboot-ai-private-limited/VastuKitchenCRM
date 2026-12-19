@@ -126,11 +126,15 @@ export class MongoSalesRepository implements SalesRepositoryPort {
     await SalesOrderModel.updateOne({ _id: oid(id) }, { $set: { status } });
   }
   async addDelivered(soId: string, variantId: string, quantity: number): Promise<void> {
-    await SalesOrderModel.updateOne(
-      { _id: oid(soId) },
-      { $inc: { 'lines.$[l].deliveredQuantity': quantity } },
-      { arrayFilters: [{ 'l.variantId': variantId }] },
-    );
+    // A product can be on several lines: fill them in order, never past what each line asked for.
+    const so = await SalesOrderModel.findById(oid(soId)).lean();
+    let left = quantity;
+    for (const l of (so?.lines ?? []).filter((x) => x.variantId === variantId)) {
+      const put = Math.min(Math.max(0, l.quantity - l.deliveredQuantity), left);
+      if (put <= 0) continue;
+      await SalesOrderModel.updateOne({ _id: oid(soId), 'lines._id': l._id }, { $inc: { 'lines.$.deliveredQuantity': put } });
+      left -= put;
+    }
   }
   async listSo(f: Parameters<SalesRepositoryPort['listSo']>[0], page: { page: number; pageSize: number }) {
     const filter: Record<string, unknown> = {};

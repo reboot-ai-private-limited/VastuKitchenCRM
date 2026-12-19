@@ -168,13 +168,15 @@ export class BoqService {
       projectId,
       deliveryDate: null,
       note: `BOQ of ${access.name}`,
-      lines: view.lines.map((l) => ({
-        variantId: l.variantId,
-        quantity: l.quantity,
-        freeQuantity: l.freeQuantity,
-        unitPrice: l.salePrice ?? 0,
-        discountPercent: l.discountPercent,
-      })),
+      // What is given free is its own line at price 0, after the priced one.
+      lines: view.lines.flatMap((l) => [
+        ...(l.quantity - l.freeQuantity > 0
+          ? [{ variantId: l.variantId, quantity: l.quantity - l.freeQuantity, freeQuantity: 0, unitPrice: l.salePrice ?? 0, discountPercent: l.discountPercent }]
+          : []),
+        ...(l.freeQuantity > 0
+          ? [{ variantId: l.variantId, quantity: l.freeQuantity, freeQuantity: 0, unitPrice: 0, discountPercent: 0 }]
+          : []),
+      ]),
     });
 
     const byVendor = new Map<string, BoqLineDto[]>();

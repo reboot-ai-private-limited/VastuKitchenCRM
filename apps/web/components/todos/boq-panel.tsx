@@ -119,8 +119,6 @@ function Editor({ projectId, boq }: { projectId: string; boq: BoqDto }) {
                 <span className="text-muted-foreground text-xs">{r.unit ?? ''}</span>
                 <Input aria-label="Discount %" type="number" min={0} max={100} className="h-8 w-16" disabled={!editable} value={r.discountPercent} onChange={(e) => change(r.variantId, { discountPercent: Math.round(Number(e.target.value)) })} />
                 <span className="text-muted-foreground text-xs">% off</span>
-                <Input aria-label="Free quantity" type="number" min={0} step="any" className="h-8 w-16" disabled={!editable} value={r.freeQuantity} onChange={(e) => change(r.variantId, { freeQuantity: Number(e.target.value) })} />
-                <span className="text-muted-foreground text-xs">free</span>
                 {editable && (
                   <Button size="icon" variant="ghost" aria-label={`Remove ${r.label}`} onClick={() => setRows((rs) => rs.filter((x) => x.variantId !== r.variantId))}>
                     <Trash2 />

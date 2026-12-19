@@ -14,9 +14,11 @@ import { Label } from '@/components/ui/label';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { ApiError, api } from '@/lib/api/client';
+import { useCustomer } from '@/lib/api/customers';
 import { useCreateSo, useSalesOrder, useSoAction, useUpdateSo } from '@/lib/api/inventory';
 import { formatINR } from '@/lib/format';
 import { formatQty, parseQty } from '@/lib/stocks';
+import { CustomerPicker } from './customer-picker';
 import { DeliveryDialog } from './delivery-dialog';
 import { DeliveryStatusBadge, SoStatusBadge } from './po-status-badge';
 import { VariantPicker } from './variant-picker';
@@ -52,9 +54,14 @@ function SoForm({ order }: { order: SalesOrderDto | null }) {
   const create = useCreateSo();
   const update = useUpdateSo();
   const action = useSoAction();
+  const [customerId, setCustomerId] = useState(order?.customer.id ?? '');
   const [name, setName] = useState(order?.customer.name ?? '');
   const [phone, setPhone] = useState(order?.customer.phone ?? '');
   const [address, setAddress] = useState(order?.customer.address ?? '');
+  const [projectId, setProjectId] = useState(order?.projectId ?? '');
+  const [tried, setTried] = useState(false);
+  const customer = useCustomer(customerId, editable && customerId !== '');
+  const projects = customer.data?.projects ?? [];
   const [date, setDate] = useState(order?.deliveryDate ?? '');
   const [note, setNote] = useState(order?.note ?? '');
   const [rows, setRows] = useState<Row[]>(
@@ -85,12 +92,15 @@ function SoForm({ order }: { order: SalesOrderDto | null }) {
     p: r.unitPrice.trim() === '' ? null : Number(r.unitPrice),
     d: r.discount.trim() === '' ? 0 : Number(r.discount),
   }));
-  const linesOk = parsed.every(
-    (x) =>
-      x.r.variantId && x.q !== null && x.q > 0 && x.f !== null && x.f >= 0 && x.f <= x.q &&
-      x.p !== null && Number.isInteger(x.p) && x.p >= 0 && Number.isInteger(x.d) && x.d >= 0 && x.d <= 100,
-  );
-  const ready = name.trim() !== '' && linesOk && rows.length > 0;
+  const lineError = (x: (typeof parsed)[number]): { product?: string; qty?: string; price?: string } => ({
+    ...(x.r.variantId ? {} : { product: 'Pick a product.' }),
+    ...(x.q !== null && x.q > 0 ? {} : { qty: 'Enter a quantity above 0.' }),
+    ...(x.p === null || (Number.isInteger(x.p) && x.p >= 0) ? {} : { price: 'Whole rupees, 0 or more.' }),
+    ...(Number.isInteger(x.d) && x.d >= 0 && x.d <= 100 ? {} : { price: 'Discount is 0 to 100.' }),
+  });
+  const customerError = customerId === '' && !order ? 'Pick a customer.' : name.trim() === '' ? 'Pick a customer.' : null;
+  const linesOk = parsed.every((x) => Object.keys(lineError(x)).length === 0);
+  const ready = customerError === null && linesOk && rows.length > 0;
   const live = parsed.map((x) => salesLineTotals(x.q ?? 0, x.f ?? 0, x.p ?? 0, x.d, x.r.gstPercent ?? 0));
   const subtotal = order && !editable ? order.subtotal : live.reduce((n, t) => n + t.gross, 0);
   const discount = order && !editable ? order.discountAmount : live.reduce((n, t) => n + t.discount, 0);
@@ -98,14 +108,14 @@ function SoForm({ order }: { order: SalesOrderDto | null }) {
 
   const fail = (e: unknown) => setError(e instanceof ApiError ? e.message : 'Something went wrong. Please try again.');
   const body = () => ({
-    customer: { id: order?.customer.id ?? null, name: name.trim(), phone: phone.trim() || null, address: address.trim() || null },
-    projectId: order?.projectId ?? null,
+    customer: { id: customerId || null, name: name.trim(), phone: phone.trim() || null, address: address.trim() || null },
+    projectId: projectId || null,
     deliveryDate: date || null,
     note: note.trim() || null,
     lines: parsed.map((x) => ({
       variantId: x.r.variantId,
       quantity: x.q ?? 0,
-      freeQuantity: x.f ?? 0,
+      freeQuantity: x.f ?? 0, // lines saved earlier may still carry one; new free items are their own line at price 0
       unitPrice: x.p ?? 0,
       discountPercent: x.d,
       ...(x.r.gstPercent !== null ? { gstPercent: x.r.gstPercent } : {}),
@@ -114,6 +124,8 @@ function SoForm({ order }: { order: SalesOrderDto | null }) {
 
   function save(then?: 'confirm') {
     setError(null);
+    setTried(true);
+    if (!ready) return;
     const done = (o: SalesOrderDto) => {
       if (then === 'confirm') {
         action.mutate({ id: o.id, action: 'confirm' }, {
@@ -169,8 +181,8 @@ function SoForm({ order }: { order: SalesOrderDto | null }) {
               )}
               {editable && (
                 <>
-                  <Button variant="outline" disabled={!ready || pending} onClick={() => save()}>Save</Button>
-                  <Button disabled={!ready || pending} onClick={() => save('confirm')}>Confirm order</Button>
+                  <Button variant="outline" disabled={pending} onClick={() => save()}>Save</Button>
+                  <Button disabled={pending} onClick={() => save('confirm')}>Confirm order</Button>
                 </>
               )}
               {waiting
@@ -184,28 +196,66 @@ function SoForm({ order }: { order: SalesOrderDto | null }) {
       </div>
 
       <div className="space-y-5 print:hidden">
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <section aria-label="Order details" className="bg-card grid gap-4 rounded-xl border p-4 sm:grid-cols-2 lg:grid-cols-3">
           <div className="space-y-1.5">
-            <Label htmlFor="so-name">Customer</Label>
-            <Input id="so-name" disabled={!editable} value={name} maxLength={120} onChange={(e) => setName(e.target.value)} />
+            <Label htmlFor="so-customer">Customer</Label>
+            {editable ? (
+              <CustomerPicker
+                id="so-customer"
+                value={name}
+                invalid={tried && customerError !== null}
+                onPick={(c) => {
+                  setCustomerId(c.id);
+                  setName(c.name);
+                  setPhone(c.phone);
+                  setProjectId('');
+                }}
+              />
+            ) : order?.customer.id ? (
+              <Link href={`/customers/${order.customer.id}`} className="text-primary block pt-1.5 text-sm font-medium underline-offset-2 hover:underline">{name}</Link>
+            ) : (
+              <p className="pt-1.5 text-sm font-medium">{name}</p>
+            )}
+            {tried && customerError && <p role="alert" className="text-destructive text-xs">{customerError}</p>}
           </div>
           <div className="space-y-1.5">
-            <Label htmlFor="so-phone">Phone</Label>
-            <Input id="so-phone" disabled={!editable} inputMode="tel" value={phone} maxLength={20} onChange={(e) => setPhone(e.target.value)} />
+            <Label>Phone</Label>
+            <p className="text-muted-foreground pt-1.5 text-sm">{phone || '—'}</p>
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="so-project">Project (optional)</Label>
+            {editable ? (
+              <select
+                id="so-project"
+                className="border-input bg-background h-9 w-full rounded-md border px-2 text-sm disabled:opacity-60"
+                disabled={customerId === ''}
+                value={projectId}
+                onChange={(e) => setProjectId(e.target.value)}
+              >
+                <option value="">{customerId === '' ? 'Pick a customer first' : 'No project'}</option>
+                {projects.map((p) => (
+                  <option key={p.id} value={p.id}>{p.name}</option>
+                ))}
+              </select>
+            ) : order?.projectId ? (
+              <Link href={`/projects/${order.projectId}`} className="text-primary block pt-1.5 text-sm font-medium underline-offset-2 hover:underline">Open project</Link>
+            ) : (
+              <p className="text-muted-foreground pt-1.5 text-sm">—</p>
+            )}
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="so-date">Deliver by</Label>
             <Input id="so-date" type="date" disabled={!editable} value={date} onChange={(e) => setDate(e.target.value)} />
           </div>
           <div className="space-y-1.5">
-            <Label htmlFor="so-note">Note</Label>
-            <Input id="so-note" disabled={!editable} value={note} maxLength={1000} onChange={(e) => setNote(e.target.value)} />
-          </div>
-          <div className="space-y-1.5 sm:col-span-2 lg:col-span-4">
             <Label htmlFor="so-addr">Delivery address</Label>
             <Input id="so-addr" disabled={!editable} value={address} maxLength={300} onChange={(e) => setAddress(e.target.value)} />
           </div>
-        </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="so-note">Note</Label>
+            <Input id="so-note" disabled={!editable} value={note} maxLength={1000} onChange={(e) => setNote(e.target.value)} />
+          </div>
+        </section>
 
         <div className="bg-card overflow-x-auto rounded-xl border">
           <Table>
@@ -213,7 +263,6 @@ function SoForm({ order }: { order: SalesOrderDto | null }) {
               <TableRow>
                 <TableHead className="min-w-64">Product</TableHead>
                 <TableHead className="w-24 text-right">Qty</TableHead>
-                <TableHead className="w-24 text-right">Free qty</TableHead>
                 <TableHead className="w-28 text-right">Price (₹)</TableHead>
                 <TableHead className="w-24 text-right">Discount %</TableHead>
                 <TableHead className="w-16 text-right">GST</TableHead>
@@ -247,15 +296,21 @@ function SoForm({ order }: { order: SalesOrderDto | null }) {
                       ) : (
                         <span className="font-medium">{r.label}</span>
                       )}
+                      {tried && lineError(parsed[i]!).product && <span role="alert" className="text-destructive mt-1 block text-xs">{lineError(parsed[i]!).product}</span>}
                       {short && (
                         <span className="text-muted-foreground mt-1 block text-xs">
                           Only {formatQty(r.inStock ?? 0)} free now. The rest waits for stock after you confirm.
                         </span>
                       )}
                     </TableCell>
-                    <TableCell><Input aria-label={`Quantity ${i + 1}`} className="text-right" disabled={!editable} inputMode="decimal" value={r.quantity} onChange={(e) => patch(r.key, { quantity: e.target.value })} /></TableCell>
-                    <TableCell><Input aria-label={`Free quantity ${i + 1}`} className="text-right" disabled={!editable} inputMode="decimal" value={r.free} onChange={(e) => patch(r.key, { free: e.target.value })} /></TableCell>
-                    <TableCell><Input aria-label={`Price ${i + 1}`} className="text-right" disabled={!editable} inputMode="numeric" value={r.unitPrice} onChange={(e) => patch(r.key, { unitPrice: e.target.value })} /></TableCell>
+                    <TableCell>
+                      <Input aria-label={`Quantity ${i + 1}`} aria-invalid={tried && !!lineError(parsed[i]!).qty} className="text-right" disabled={!editable} inputMode="decimal" value={r.quantity} onChange={(e) => patch(r.key, { quantity: e.target.value })} />
+                      {tried && lineError(parsed[i]!).qty && <span role="alert" className="text-destructive mt-1 block text-xs">{lineError(parsed[i]!).qty}</span>}
+                    </TableCell>
+                    <TableCell>
+                      <Input aria-label={`Price ${i + 1}`} aria-invalid={tried && !!lineError(parsed[i]!).price} className="text-right" disabled={!editable} inputMode="numeric" value={r.unitPrice} onChange={(e) => patch(r.key, { unitPrice: e.target.value })} />
+                      {tried && lineError(parsed[i]!).price && <span role="alert" className="text-destructive mt-1 block text-xs">{lineError(parsed[i]!).price}</span>}
+                    </TableCell>
                     <TableCell><Input aria-label={`Discount ${i + 1}`} className="text-right" disabled={!editable} inputMode="numeric" value={r.discount} onChange={(e) => patch(r.key, { discount: e.target.value })} /></TableCell>
                     <TableCell className="text-right tabular-nums">{r.gstPercent ?? 0}%</TableCell>
                     <TableCell className="text-right tabular-nums">{formatINR(live[i]?.total ?? 0)}</TableCell>
@@ -279,7 +334,7 @@ function SoForm({ order }: { order: SalesOrderDto | null }) {
           </Button>
         )}
 
-        <dl className="ml-auto w-full max-w-xs space-y-1 text-sm">
+        <dl className="bg-card ml-auto w-full max-w-xs space-y-1 rounded-xl border p-4 text-sm">
           <div className="flex justify-between"><dt className="text-muted-foreground">Subtotal</dt><dd className="tabular-nums">{formatINR(subtotal)}</dd></div>
           {discount > 0 && <div className="flex justify-between"><dt className="text-muted-foreground">Discount</dt><dd className="tabular-nums">−{formatINR(discount)}</dd></div>}
           <div className="flex justify-between"><dt className="text-muted-foreground">GST</dt><dd className="tabular-nums">{formatINR(tax)}</dd></div>
@@ -289,10 +344,10 @@ function SoForm({ order }: { order: SalesOrderDto | null }) {
         {order && order.deliveries.length > 0 && (
           <div className="space-y-2">
             <h2 className="text-sm font-medium">Deliveries</h2>
-            <ul className="space-y-1 text-sm">
+            <ul className="max-w-md space-y-2 text-sm">
               {order.deliveries.map((d) => (
-                <li key={d.id} className="flex items-center gap-2">
-                  <span className="font-medium">{d.number}</span>
+                <li key={d.id} className="bg-card flex items-center gap-3 rounded-lg border px-3 py-2">
+                  <Link href="/inventory/transfers?tab=deliveries" className="font-medium hover:underline">{d.number}</Link>
                   <DeliveryStatusBadge status={d.status} availability={d.availability} />
                 </li>
               ))}

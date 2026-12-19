@@ -220,18 +220,21 @@ export async function uploadTodoFile(projectId: string, file: File) {
   };
 }
 
-export const useTodoMaster = () =>
+export const useTodoMaster = (typeId: string) =>
   useQuery({
-    queryKey: ['todo-master'],
-    queryFn: ({ signal }) => api<TodoMasterDto>('/todo-master', { signal }),
+    queryKey: ['todo-master', typeId],
+    queryFn: ({ signal }) => api<TodoMasterDto>('/todo-master', { query: { typeId }, signal }),
   });
 
-export function useSaveTodoMaster() {
+export function useSaveTodoMaster(typeId: string) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (body: TodoMasterDto) =>
-      api<TodoMasterDto>('/todo-master', { method: 'PUT', body }),
-    onSuccess: (saved) => qc.setQueryData(['todo-master'], saved),
+      api<TodoMasterDto>('/todo-master', { method: 'PUT', query: { typeId }, body }),
+    onSuccess: (saved) => {
+      qc.setQueryData(['todo-master', typeId], saved);
+      void qc.invalidateQueries({ queryKey: ['project-types'] });
+    },
   });
 }
 

@@ -70,6 +70,7 @@ export class CreateProjectUseCase {
       value: input.value ?? (leadId ? await this.proposals.latestSentTotal(leadId) : null),
       stage: 'DESIGN',
       designStage: 'NOT_STARTED',
+      projectTypeId: input.projectTypeId ?? null,
       designerId: null,
       memberIds: [],
       createdById: actor.id,
@@ -108,6 +109,7 @@ export class CreateProjectFromWonLeadUseCase {
     name: string;
     byUserId: string;
     again?: boolean;
+    projectTypeId?: string;
   }): Promise<void> {
     // The Admin can switch automatic creation off (Settings). Then someone makes the project by hand.
     if (!(await this.settings.autoCreateOnWon())) {
@@ -131,6 +133,7 @@ export class CreateProjectFromWonLeadUseCase {
         value: await this.proposals.latestSentTotal(event.leadId),
         stage: 'DESIGN',
         designStage: 'NOT_STARTED',
+        projectTypeId: event.projectTypeId ?? null,
         designerId: null,
         ...team,
         createdById: event.byUserId,
@@ -153,6 +156,7 @@ export class CreateProjectFromWonLeadUseCase {
       value: await this.proposals.latestSentTotal(event.leadId),
       stage: 'DESIGN',
       designStage: 'NOT_STARTED',
+      projectTypeId: event.projectTypeId ?? null,
       designerId: null,
       ...team,
       createdById: event.byUserId,

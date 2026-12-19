@@ -160,6 +160,7 @@ export class ChangeLeadStatusUseCase {
         name: updated.name,
         phone: updated.phone,
         byUserId: actor.id,
+        interests: [...updated.productsOfInterest],
         ...(again ? { again: true } : {}),
       });
     }

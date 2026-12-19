@@ -12,6 +12,7 @@ export interface ProjectDoc {
   step: (typeof PROJECT_STEPS)[number] | null;
   stepLate: boolean;
   designStage: (typeof DESIGN_STAGES)[number];
+  projectTypeId: string | null;
   designerId: Types.ObjectId | null;
   memberIds: Types.ObjectId[];
   leadIds: Types.ObjectId[];
@@ -34,6 +35,7 @@ const schema = new Schema<ProjectDoc>(
     step: { type: String, enum: [...PROJECT_STEPS, null], default: null },
     stepLate: { type: Boolean, default: false },
     designStage: { type: String, enum: DESIGN_STAGES, required: true, default: 'NOT_STARTED' },
+    projectTypeId: { type: String, default: null },
     designerId: { type: Schema.Types.ObjectId, default: null, index: true },
     memberIds: { type: [Schema.Types.ObjectId], default: [], index: true },
     leadIds: { type: [Schema.Types.ObjectId], default: [] },

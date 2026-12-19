@@ -121,3 +121,49 @@ export const DEFAULT_TODO_MASTER: TodoMasterDto = {
     item('HANDOVER', 'Handover', 'SALES', ['INSTALLATION'], 2, high),
   ],
 };
+
+/* ── project types: one master list each ─────────────────────────────────── */
+
+/** The original master list is the first type (a kitchen); its id stays `default`. */
+export const DEFAULT_PROJECT_TYPE_ID = 'default';
+
+export const projectTypeSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  /** Lead interests that suggest opening this kind of project (`LEAD_PRODUCTS_OF_INTEREST`). */
+  interestKeys: z.array(z.string()),
+  archived: z.boolean(),
+  /** How many to-dos its list has. */
+  todoCount: z.number().int(),
+});
+export type ProjectTypeDto = z.infer<typeof projectTypeSchema>;
+
+export const createProjectTypeBodySchema = z.object({
+  name: z.string().trim().min(1).max(60),
+  /** Start from this type's list (the original when left out). */
+  copyFromId: z.string().min(1).max(40).optional(),
+  interestKeys: z.array(z.string().max(40)).max(10).default([]),
+});
+export type CreateProjectTypeBodyDto = z.infer<typeof createProjectTypeBodySchema>;
+
+export const updateProjectTypeBodySchema = z
+  .object({
+    name: z.string().trim().min(1).max(60),
+    interestKeys: z.array(z.string().max(40)).max(10),
+    archived: z.boolean(),
+  })
+  .partial()
+  .refine((v) => Object.keys(v).length > 0, 'Nothing to update');
+export type UpdateProjectTypeBodyDto = z.infer<typeof updateProjectTypeBodySchema>;
+
+export const projectTypeParamsSchema = z.object({ typeId: z.string().min(1).max(40) });
+export const masterQuerySchema = z.object({ typeId: z.string().min(1).max(40).default(DEFAULT_PROJECT_TYPE_ID) });
+
+/** The projects to offer when a lead is won: one per live type that one of the interests points at. */
+export const suggestProjectTypes = (
+  interests: readonly string[],
+  types: readonly Pick<ProjectTypeDto, 'id' | 'name' | 'interestKeys' | 'archived'>[],
+): { projectTypeId: string; name: string }[] =>
+  types
+    .filter((t) => !t.archived && t.interestKeys.some((k) => interests.includes(k)))
+    .map((t) => ({ projectTypeId: t.id, name: t.name }));

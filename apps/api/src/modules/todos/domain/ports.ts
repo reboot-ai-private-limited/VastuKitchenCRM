@@ -5,6 +5,7 @@ import type {
   ProjectActivityDto,
   ProjectActivityType,
   ProjectStage,
+  ProjectTypeDto,
   RoleName,
   TodoMasterDto,
 } from '@vastu/contracts';
@@ -52,9 +53,20 @@ export interface TodoRepositoryPort {
 }
 
 export interface TodoMasterRepositoryPort {
-  /** The saved master list, or the built-in default. */
-  get(): Promise<TodoMasterDto>;
-  save(master: TodoMasterDto): Promise<void>;
+  /** A project type's saved master list, or the built-in default for the original type. */
+  get(typeId?: string): Promise<TodoMasterDto>;
+  save(master: TodoMasterDto, typeId?: string): Promise<void>;
+}
+
+export interface ProjectTypeRepositoryPort {
+  /** Every project type, original first. */
+  listTypes(): Promise<ProjectTypeDto[]>;
+  findType(typeId: string): Promise<ProjectTypeDto | null>;
+  createType(input: { id: string; name: string; interestKeys: string[]; master: TodoMasterDto }): Promise<ProjectTypeDto>;
+  updateType(
+    typeId: string,
+    patch: { name?: string; interestKeys?: string[]; archived?: boolean },
+  ): Promise<ProjectTypeDto | null>;
 }
 
 export interface TodoCommentRepositoryPort {
@@ -86,6 +98,8 @@ export interface ProjectBasics {
   name: string;
   stage: ProjectStage;
   designStage: DesignStage;
+  /** Which master to-do list the project was given. Null: the original one. */
+  projectTypeId?: string | null;
   memberIds: string[];
   /** One team lead per department. */
   leadIds: string[];

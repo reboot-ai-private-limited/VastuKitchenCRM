@@ -3,14 +3,23 @@ import type { StoredFile, SystemTodo } from '../domain/todo.entity.js';
 
 export interface TodoMasterDoc {
   _id: string;
+  /** The project type this list belongs to (the original one has no name saved: it is Kitchen). */
+  name?: string;
+  interestKeys?: string[];
+  archived?: boolean;
   autoCreate: boolean;
+  otherFilesInDocs?: boolean;
   items: unknown[];
 }
 
 const masterSchema = new Schema<TodoMasterDoc>(
   {
     _id: { type: String },
+    name: { type: String },
+    interestKeys: { type: [String], default: undefined },
+    archived: { type: Boolean },
     autoCreate: { type: Boolean, required: true },
+    otherFilesInDocs: { type: Boolean },
     items: { type: [Schema.Types.Mixed], default: [] },
   },
   { timestamps: true, collection: 'todo_master' },

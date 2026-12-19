@@ -1,4 +1,5 @@
 import type { Router } from 'express';
+import { suggestProjectTypes } from '@vastu/contracts';
 import { env } from '@/config/env.js';
 import { can, hidesMoney } from '@/shared/access/permissions.js';
 import { projectTodoFilesFolder } from '@/shared/storage/folders.js';
@@ -243,6 +244,7 @@ export function buildTodosContainer(deps: TodosDeps): TodosContainer {
       onDesignApproved: (projectId) => plan.sync(projectId),
       onPaymentsChanged: (projectId) => plan.sync(projectId),
       onProjectCreated: (projectId, byId) => plan.onProjectCreated(projectId, byId),
+      suggestProjectTypes: async (interests) => suggestProjectTypes(interests, await master.listTypes()),
       findOverdue: (window) => overdue.execute(window),
       listMyTodos: async (actor, query) => (await mine.execute(actor, query)).map(toMyTodoDto),
       listLists: async (actor, projectId, archived = false) =>

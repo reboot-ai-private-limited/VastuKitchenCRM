@@ -15,6 +15,11 @@ import {
   todoListParamsSchema,
   todoListSchema,
   todoMasterSchema,
+  masterQuerySchema,
+  projectTypeSchema,
+  projectTypeParamsSchema,
+  createProjectTypeBodySchema,
+  updateProjectTypeBodySchema,
   todoOverrideBodySchema,
   todoStatusBodySchema,
   todoProjectParamsSchema,
@@ -167,14 +172,23 @@ doc(
   { 200: okResponse('Deleted', z.object({})), 403: errorResponse('Not yours') },
 );
 
-doc('get', '/api/todo-master', 'The master list of locked to-dos (Admin)', undefined, {
+doc('get', '/api/todo-master', 'A project type\'s master list of locked to-dos (Admin). `typeId` defaults to the original', { query: masterQuerySchema }, {
   200: okResponse('Master list', todoMasterSchema),
+});
+doc('get', '/api/project-types', 'The project types (kitchen, wardrobe …), each with its own master list', undefined, {
+  200: okResponse('Types', z.array(projectTypeSchema)),
+});
+doc('post', '/api/project-types', 'Add a project type, copying another one\'s list (Admin)', { body: json(createProjectTypeBodySchema) }, {
+  200: okResponse('The type', projectTypeSchema),
+});
+doc('patch', '/api/project-types/{typeId}', 'Rename, link to lead interests, or archive a type (Admin)', { params: projectTypeParamsSchema, body: json(updateProjectTypeBodySchema) }, {
+  200: okResponse('The type', projectTypeSchema),
 });
 doc(
   'put',
   '/api/todo-master',
   'Save the master list (Admin). Projects that already have to-dos keep them',
-  { body: json(todoMasterSchema) },
+  { query: masterQuerySchema, body: json(todoMasterSchema) },
   { 200: okResponse('Saved', todoMasterSchema), 400: errorResponse('Loop or unknown to-do') },
 );
 doc(
@@ -225,6 +239,9 @@ export interface TodosControllers {
   createComment: RequestHandler;
   deleteComment: RequestHandler;
   getMaster: RequestHandler;
+  listTypes: RequestHandler;
+  createType: RequestHandler;
+  updateType: RequestHandler;
   saveMaster: RequestHandler;
   addMaster: RequestHandler;
   start: RequestHandler;
@@ -327,8 +344,16 @@ export function buildTodosRouter(c: TodosControllers): Router {
     c.deleteComment,
   );
 
-  router.get('/todo-master', authenticate, c.getMaster);
-  router.put('/todo-master', authenticate, validate({ body: todoMasterSchema }), c.saveMaster);
+  router.get('/todo-master', authenticate, validate({ query: masterQuerySchema }), c.getMaster);
+  router.put('/todo-master', authenticate, validate({ query: masterQuerySchema, body: todoMasterSchema }), c.saveMaster);
+  router.get('/project-types', authenticate, c.listTypes);
+  router.post('/project-types', authenticate, validate({ body: createProjectTypeBodySchema }), c.createType);
+  router.patch(
+    '/project-types/:typeId',
+    authenticate,
+    validate({ params: projectTypeParamsSchema, body: updateProjectTypeBodySchema }),
+    c.updateType,
+  );
   const projectParams = validate({ params: todoProjectParamsSchema });
   router.post('/projects/:projectId/todos/from-master', authenticate, projectParams, c.addMaster);
   router.post('/projects/:projectId/todos/adopt', authenticate, projectParams, c.adopt);

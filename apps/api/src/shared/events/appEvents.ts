@@ -18,6 +18,8 @@ export interface LeadWonEvent {
   byUserId: string;
   /** True when an existing customer's lead was started again: this win makes ANOTHER project. */
   again?: boolean;
+  /** What the lead was interested in (kitchen, wardrobe …): decides which kind of project to open. */
+  interests?: string[];
 }
 
 export interface ProposalSeenEvent {

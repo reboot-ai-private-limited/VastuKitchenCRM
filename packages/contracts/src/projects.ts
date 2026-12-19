@@ -141,6 +141,8 @@ export const projectSchema = z.object({
   /** That step is past its planned date. */
   stepLate: z.boolean(),
   designStage: designStageSchema,
+  /** Which master to-do list it was given (a kitchen, a wardrobe …). Null: the original one. */
+  projectTypeId: z.string().nullish(),
   designer: person.nullable(),
   /** Staff on the project (includes the designer), with their department and team-lead flag. */
   members: z.array(projectMemberSchema),
@@ -164,6 +166,8 @@ export const createProjectBodySchema = z
     name: z.string().trim().min(1).max(160),
     siteAddress: z.string().trim().min(1).max(500).optional(),
     value: z.number().int().min(0).max(10_000_000_000).optional(),
+    /** Which kind of project: decides its to-dos. Left out: the original (Kitchen). */
+    projectTypeId: z.string().min(1).max(40).optional(),
   })
   .refine((v) => (v.customerId === undefined) !== (v.leadId === undefined), {
     message: 'Give either customerId or leadId, not both',

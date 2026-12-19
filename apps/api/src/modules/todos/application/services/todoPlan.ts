@@ -80,7 +80,7 @@ export class TodoPlan {
   async addTo(projectId: string, byId: string, adopting = false, only?: string): Promise<void> {
     const project = await this.projects.basics(projectId);
     if (!project || project.stage === 'CLOSED') return;
-    const { items } = await this.master.get();
+    const { items } = await this.master.get(project.projectTypeId ?? undefined);
     const have = new Set((await this.all(projectId)).map((t) => t.system?.key));
     const missing = items.filter((i) => !have.has(i.key) && (!only || i.key === only));
     if (missing.length === 0) return;
@@ -113,7 +113,8 @@ export class TodoPlan {
 
   /** The "new project" hook: the whole list if switched on, else just the design to-do. */
   async onProjectCreated(projectId: string, byId: string): Promise<void> {
-    const { autoCreate } = await this.master.get();
+    const project = await this.projects.basics(projectId);
+    const { autoCreate } = await this.master.get(project?.projectTypeId ?? undefined);
     await this.addTo(projectId, byId, false, autoCreate ? undefined : DESIGN_KEY);
   }
 

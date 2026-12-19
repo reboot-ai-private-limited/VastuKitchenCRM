@@ -18,6 +18,8 @@ export interface Project {
   /** That step is past its planned date. */
   stepLate: boolean;
   designStage: DesignStage;
+  /** Which master to-do list it was given. Null: the original one. */
+  projectTypeId: string | null;
   /** The primary designer (the "design view" filters on it). Always also in `memberIds`. */
   designerId: string | null;
   /** Staff with access to the project. The customer is separate (`customerId`). */
@@ -41,8 +43,16 @@ export interface Project {
 
 export type NewProject = Omit<
   Project,
-  'id' | 'createdAt' | 'leadIds' | 'pendingMemberIds' | 'paymentClearedAt' | 'step' | 'stepLate'
+  | 'id'
+  | 'createdAt'
+  | 'leadIds'
+  | 'pendingMemberIds'
+  | 'paymentClearedAt'
+  | 'step'
+  | 'stepLate'
+  | 'projectTypeId'
 > & {
+  projectTypeId?: string | null;
   step?: ProjectStep;
   stepLate?: boolean;
   leadIds?: string[];

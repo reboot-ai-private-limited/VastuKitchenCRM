@@ -1,7 +1,11 @@
 'use client';
 
 import {
+  DEFAULT_PROJECT_TYPE_ID,
+  LEAD_PRODUCTS_OF_INTEREST,
   STAFF_ROLES,
+  type ProjectTypeDto,
+  type UpdateProjectTypeBodyDto,
   todoMasterSchema,
   type MasterTodoDto,
   type TodoMasterDto,
@@ -19,7 +23,9 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Switch } from '@/components/ui/switch';
 import { ApiError } from '@/lib/api/client';
 import { useStaffUsers } from '@/lib/api/projects';
+import { useCreateProjectType, useProjectTypes, useUpdateProjectType } from '@/lib/api/project-types';
 import { useSaveTodoMaster, useTodoMaster } from '@/lib/api/todos';
+import { PRODUCT_OF_INTEREST_LABEL } from '@/lib/leads';
 import { ROLE_LABEL } from '@/lib/hr';
 import { addAtEnd, addParallel, insertBetween, removeTodo } from '@/lib/todo-flow';
 import { cn } from '@/lib/utils';
@@ -36,15 +42,149 @@ const doneBy = (i: MasterTodoDto) => (i.money ? 'PAYMENT' : i.needsFile ? 'FILE'
 
 /** The locked to-dos every project is given: what, who, when, and what each one waits for. */
 export function TodoMasterEditor() {
-  const q = useTodoMaster();
+  const types = useProjectTypes();
+  const [typeId, setTypeId] = useState(DEFAULT_PROJECT_TYPE_ID);
+  const q = useTodoMaster(typeId);
+  if (types.isError) return <ErrorState error={types.error} onRetry={() => types.refetch()} />;
   if (q.isError) return <ErrorState error={q.error} onRetry={() => q.refetch()} />;
-  if (!q.data) return <Skeleton className="h-40 w-full rounded-xl" />;
-  return <Editor saved={q.data} />;
+  if (!q.data || !types.data) return <Skeleton className="h-40 w-full rounded-xl" />;
+  const current = types.data.find((t) => t.id === typeId) ?? types.data[0];
+  return (
+    <div className="space-y-3">
+      <ProjectTypeBar types={types.data} typeId={typeId} onPick={setTypeId} />
+      {current && <ProjectTypeSettings key={current.id} type={current} />}
+      <Editor key={typeId} saved={q.data} typeId={typeId} typeName={current?.name ?? ''} />
+    </div>
+  );
 }
 
-function Editor({ saved }: { saved: TodoMasterDto }) {
+/** Kitchen, wardrobe, TV unit …: pick which list to edit, or add a type (a copy of another). */
+function ProjectTypeBar({
+  types,
+  typeId,
+  onPick,
+}: {
+  types: ProjectTypeDto[];
+  typeId: string;
+  onPick: (id: string) => void;
+}) {
+  const create = useCreateProjectType();
+  const [adding, setAdding] = useState(false);
+  const [name, setName] = useState('');
+  const [from, setFrom] = useState(typeId);
+  const live = types.filter((t) => !t.archived || t.id === typeId);
+  const dup = types.some((t) => t.name.toLowerCase() === name.trim().toLowerCase());
+  return (
+    <div className="bg-card shadow-card flex flex-wrap items-center gap-2 rounded-xl border p-3">
+      <span className="text-sm font-semibold">Project type</span>
+      <div className="flex flex-wrap gap-1" role="tablist" aria-label="Project type">
+        {live.map((t) => (
+          <Button
+            key={t.id}
+            role="tab"
+            aria-selected={t.id === typeId}
+            size="sm"
+            variant={t.id === typeId ? 'default' : 'outline'}
+            onClick={() => onPick(t.id)}
+          >
+            {t.name}
+            {t.archived ? ' (archived)' : ''}
+          </Button>
+        ))}
+        {!adding && (
+          <Button size="sm" variant="ghost" onClick={() => { setFrom(typeId); setAdding(true); }}>
+            <Plus /> Add type
+          </Button>
+        )}
+      </div>
+      {adding && (
+        <form
+          className="flex w-full flex-wrap items-center gap-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (!name.trim() || dup || create.isPending) return;
+            create.mutate(
+              { name: name.trim(), copyFromId: from, interestKeys: [] },
+              {
+                onSuccess: (t) => {
+                  toast.success(`${t.name} added. It starts as a copy of the list you chose.`);
+                  setAdding(false);
+                  setName('');
+                  onPick(t.id);
+                },
+                onError: (err) => toast.error(err instanceof ApiError ? err.message : 'Couldn’t add.'),
+              },
+            );
+          }}
+        >
+          <Input aria-label="New type name" placeholder="e.g. Vanity" className="w-44" value={name} maxLength={60} onChange={(e) => setName(e.target.value)} />
+          <label className="flex items-center gap-2 text-sm">
+            Start from
+            <select className={SELECT + ' w-40'} value={from} onChange={(e) => setFrom(e.target.value)}>
+              {types.map((t) => (
+                <option key={t.id} value={t.id}>{t.name}</option>
+              ))}
+            </select>
+          </label>
+          <Button type="submit" size="sm" disabled={!name.trim() || dup || create.isPending}>Add</Button>
+          <Button type="button" size="sm" variant="ghost" onClick={() => setAdding(false)}>Cancel</Button>
+          {dup && <span className="text-danger text-xs">That name is taken.</span>}
+        </form>
+      )}
+    </div>
+  );
+}
+
+/** The type's own name, the lead interests that suggest it, and archiving. */
+function ProjectTypeSettings({ type }: { type: ProjectTypeDto }) {
+  const update = useUpdateProjectType();
+  const [name, setName] = useState(type.name);
+  const original = type.id === DEFAULT_PROJECT_TYPE_ID;
+  const patch = (body: UpdateProjectTypeBodyDto, done?: string) =>
+    update.mutate(
+      { id: type.id, body },
+      {
+        onSuccess: () => done && toast.success(done),
+        onError: (e) => toast.error(e instanceof ApiError ? e.message : 'Couldn’t save.'),
+      },
+    );
+  return (
+    <div className="bg-card shadow-card space-y-3 rounded-xl border p-3 text-sm">
+      <div className="flex flex-wrap items-center gap-2">
+        <Input aria-label="Type name" className="w-48" value={name} maxLength={60} onChange={(e) => setName(e.target.value)} />
+        <Button size="sm" variant="outline" disabled={!name.trim() || name.trim() === type.name || update.isPending} onClick={() => patch({ name: name.trim() }, 'Renamed')}>
+          Rename
+        </Button>
+        {!original && (
+          <Button size="sm" variant="ghost" className="ml-auto" disabled={update.isPending} onClick={() => patch({ archived: !type.archived }, type.archived ? 'Restored' : 'Archived')}>
+            {type.archived ? 'Restore type' : 'Archive type'}
+          </Button>
+        )}
+      </div>
+      <div>
+        <p className="text-xs font-semibold">Suggest this project when a lead is won and was interested in</p>
+        <div className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1.5">
+          {LEAD_PRODUCTS_OF_INTEREST.map((k) => (
+            <label key={k} className="flex items-center gap-1.5 text-xs">
+              <Checkbox
+                checked={type.interestKeys.includes(k)}
+                disabled={update.isPending}
+                onCheckedChange={(c) =>
+                  patch({ interestKeys: c ? [...type.interestKeys, k] : type.interestKeys.filter((x) => x !== k) })
+                }
+              />
+              {PRODUCT_OF_INTEREST_LABEL[k]}
+            </label>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function Editor({ saved, typeId, typeName }: { saved: TodoMasterDto; typeId: string; typeName: string }) {
   const [draft, setDraft] = useState(saved);
-  const save = useSaveTodoMaster();
+  const save = useSaveTodoMaster(typeId);
   const staff = useStaffUsers(true).data?.items ?? [];
   const dirty = JSON.stringify(draft) !== JSON.stringify(saved);
   const [openKey, setOpenKey] = useState<string | null>(null);
@@ -79,7 +219,7 @@ function Editor({ saved }: { saved: TodoMasterDto }) {
     <section aria-labelledby="todo-master-title" className="bg-card shadow-card rounded-xl border">
       <div className="bg-muted/70 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-t-xl border-b px-4 py-2.5">
         <h2 id="todo-master-title" className="text-sm font-semibold">
-          Production to-do list
+          {typeName} to-do list
         </h2>
         <span className="text-muted-foreground text-xs">{draft.items.length} to-dos</span>
         <label className="ml-auto flex items-center gap-2 text-sm">

@@ -63,6 +63,8 @@ export interface ProjectsPublicContract {
     byUserId: string;
     /** An existing customer's lead started again: make one MORE project (not idempotent per lead). */
     again?: boolean;
+    /** Which master to-do list the project gets. Left out: the original one. */
+    projectTypeId?: string;
   }): Promise<void>;
   /** Every project of these customers, newest first: for the Customers list and page. */
   getCustomerProjects(customerIds: string[]): Promise<CustomerProjectSummary[]>;
@@ -105,6 +107,8 @@ export interface ProjectsPublicContract {
     customerId: string;
     stage: ProjectStage;
     designStage: DesignStage;
+    /** Which master to-do list it was given. Null: the original one. */
+    projectTypeId: string | null;
     designerId: string | null;
     siteAddress: string | null;
     /** One team lead per department. */

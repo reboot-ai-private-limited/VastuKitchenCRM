@@ -41,6 +41,7 @@ export const toProjectDto = (
   step: p.step,
   stepLate: p.stepLate,
   designStage: p.designStage,
+  projectTypeId: p.projectTypeId,
   designer,
   members,
   myAccess: accessOf(p, viewer),

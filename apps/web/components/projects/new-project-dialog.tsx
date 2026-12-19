@@ -24,6 +24,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { ApiError } from '@/lib/api/client';
 import { useAddCustomer, useCustomers } from '@/lib/api/customers';
 import { useLeads } from '@/lib/api/leads';
+import { useProjectTypes } from '@/lib/api/project-types';
 import { useCreateProject } from '@/lib/api/projects';
 import { DEFAULT_FILTERS, STATUS_LABEL, formatPhone } from '@/lib/leads';
 import { cn } from '@/lib/utils';
@@ -40,11 +41,14 @@ export function NewProjectDialog({
   open,
   onOpenChange,
   initial,
+  initialTypeId,
 }: {
   open: boolean;
   onOpenChange: (o: boolean) => void;
   /** Opened from a lead or customer page: that one is already chosen. */
   initial?: NewProjectFor;
+  /** Which kind of project is preselected (a suggestion from the lead's interests). */
+  initialTypeId?: string;
 }) {
   const router = useRouter();
   const [mode, setMode] = useState<Mode>(initial?.kind ?? 'lead');
@@ -62,6 +66,8 @@ export function NewProjectDialog({
   const [site, setSite] = useState('');
   const [value, setValue] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const types = useProjectTypes(open);
+  const [typeId, setTypeId] = useState(initialTypeId ?? 'default');
   const create = useCreateProject();
   const addCustomer = useAddCustomer();
   const [newName, setNewName] = useState('');
@@ -134,6 +140,7 @@ export function NewProjectDialog({
     const body: CreateProjectBodyDto = {
       ...(mode === 'lead' ? { leadId: lead!.id } : { customerId: forCustomer }),
       name: name.trim(),
+      projectTypeId: typeId,
       ...(site.trim() ? { siteAddress: site.trim() } : {}),
       ...(valueNum !== undefined ? { value: valueNum } : {}),
     };
@@ -337,6 +344,24 @@ export function NewProjectDialog({
               maxLength={160}
               onChange={(e) => setName(e.target.value)}
             />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="np-type">Kind of project</Label>
+            <select
+              id="np-type"
+              className="border-input bg-card h-9 w-full rounded-md border px-2 text-sm"
+              value={typeId}
+              onChange={(e) => setTypeId(e.target.value)}
+            >
+              {(types.data ?? [])
+                .filter((t) => !t.archived)
+                .map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.name}
+                  </option>
+                ))}
+            </select>
+            <p className="text-muted-foreground text-xs">Decides which to-do list the project is given.</p>
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="np-site">Site address (optional)</Label>

@@ -26,6 +26,7 @@ function toEntity(doc: HydratedDocument<ProjectDoc>): Project {
     step: doc.step ?? (doc.stage === 'CLOSED' ? 'HANDED_OVER' : 'DESIGN'),
     stepLate: doc.stepLate ?? false,
     designStage: doc.designStage,
+    projectTypeId: doc.projectTypeId ?? null,
     designerId: idOrNull(doc.designerId),
     memberIds: doc.memberIds.map((m) => m.toString()),
     leadIds: (doc.leadIds ?? []).map((m) => m.toString()),

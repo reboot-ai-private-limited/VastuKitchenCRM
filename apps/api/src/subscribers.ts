@@ -64,6 +64,11 @@ export function registerSubscribers({
       name: e.name,
       byUserId: e.byUserId,
       ...(e.again ? { again: true } : {}),
+      // The first kind of project the lead's interests point at; the rest are offered on the lead.
+      ...(await (async () => {
+        const [first] = await todos.contract.suggestProjectTypes(e.interests ?? []);
+        return first ? { projectTypeId: first.projectTypeId } : {};
+      })()),
     });
   });
 

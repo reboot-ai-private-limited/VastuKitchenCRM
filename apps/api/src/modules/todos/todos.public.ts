@@ -30,6 +30,8 @@ export interface TodosPublicContract {
   /** Moves a project run by hand in Production onto to-dos, keeping what is finished. */
   adoptProduction(projectId: string, byId: string): Promise<void>;
   onPaymentsChanged(projectId: string): Promise<void>;
+  /** The project types a lead's interests point at (live ones only), in list order. */
+  suggestProjectTypes(interests: string[]): Promise<Array<{ projectTypeId: string; name: string }>>;
   /** A project was made: give it the master to-dos, if that is switched on. */
   onProjectCreated(projectId: string, byId: string): Promise<void>;
   /**

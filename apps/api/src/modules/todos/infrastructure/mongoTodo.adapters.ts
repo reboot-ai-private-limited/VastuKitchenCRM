@@ -1,8 +1,14 @@
 import { Types, isValidObjectId, type HydratedDocument } from 'mongoose';
-import { DEFAULT_TODO_MASTER, type TodoMasterDto } from '@vastu/contracts';
+import {
+  DEFAULT_PROJECT_TYPE_ID,
+  DEFAULT_TODO_MASTER,
+  type ProjectTypeDto,
+  type TodoMasterDto,
+} from '@vastu/contracts';
 import type {
   TodoCommentRepositoryPort,
   TodoListRepositoryPort,
+  ProjectTypeRepositoryPort,
   TodoMasterRepositoryPort,
   TodoRepositoryPort,
 } from '../domain/ports.js';
@@ -146,16 +152,84 @@ export class MongoTodoListRepository implements TodoListRepositoryPort {
   }
 }
 
-export class MongoTodoMasterRepository implements TodoMasterRepositoryPort {
-  async get(): Promise<TodoMasterDto> {
-    const doc = await TodoMasterModel.findById('default').lean();
-    return doc
-      ? { autoCreate: doc.autoCreate, items: doc.items as TodoMasterDto['items'] }
-      : DEFAULT_TODO_MASTER;
+const ORIGINAL_NAME = 'Kitchen';
+/** Until the Admin changes it, winning a kitchen (or a whole home) suggests a kitchen project. */
+const ORIGINAL_INTERESTS = ['MODULAR_KITCHEN', 'FULL_HOME_INTERIOR'];
+
+export class MongoTodoMasterRepository implements TodoMasterRepositoryPort, ProjectTypeRepositoryPort {
+  async get(typeId: string = DEFAULT_PROJECT_TYPE_ID): Promise<TodoMasterDto> {
+    const doc = await TodoMasterModel.findById(typeId).lean();
+    if (!doc) return DEFAULT_TODO_MASTER;
+    return {
+      autoCreate: doc.autoCreate,
+      ...(doc.otherFilesInDocs !== undefined ? { otherFilesInDocs: doc.otherFilesInDocs } : {}),
+      items: doc.items as TodoMasterDto['items'],
+    };
   }
 
-  async save(master: TodoMasterDto): Promise<void> {
-    await TodoMasterModel.updateOne({ _id: 'default' }, { $set: master }, { upsert: true });
+  async save(master: TodoMasterDto, typeId: string = DEFAULT_PROJECT_TYPE_ID): Promise<void> {
+    // Only an existing type can be saved to (the original always exists).
+    if (typeId !== DEFAULT_PROJECT_TYPE_ID && !(await TodoMasterModel.exists({ _id: typeId }))) return;
+    await TodoMasterModel.updateOne({ _id: typeId }, { $set: master }, { upsert: true });
+  }
+
+  private toType(doc: {
+    _id: string;
+    name?: string | undefined;
+    interestKeys?: string[] | undefined;
+    archived?: boolean | undefined;
+    items?: unknown[] | undefined;
+  }): ProjectTypeDto {
+    const original = doc._id === DEFAULT_PROJECT_TYPE_ID;
+    return {
+      id: doc._id,
+      name: doc.name ?? (original ? ORIGINAL_NAME : doc._id),
+      interestKeys: doc.interestKeys ?? (original ? ORIGINAL_INTERESTS : []),
+      archived: doc.archived ?? false,
+      todoCount: (doc.items ?? (original ? DEFAULT_TODO_MASTER.items : [])).length,
+    };
+  }
+
+  async listTypes(): Promise<ProjectTypeDto[]> {
+    const docs = await TodoMasterModel.find().sort({ createdAt: 1 }).lean();
+    const types = docs.map((d) => this.toType(d));
+    if (!types.some((t) => t.id === DEFAULT_PROJECT_TYPE_ID)) {
+      types.unshift(this.toType({ _id: DEFAULT_PROJECT_TYPE_ID }));
+    }
+    // The original is always first.
+    return types.sort((a, b) => Number(b.id === DEFAULT_PROJECT_TYPE_ID) - Number(a.id === DEFAULT_PROJECT_TYPE_ID));
+  }
+
+  async findType(typeId: string): Promise<ProjectTypeDto | null> {
+    return (await this.listTypes()).find((t) => t.id === typeId) ?? null;
+  }
+
+  async createType(input: {
+    id: string;
+    name: string;
+    interestKeys: string[];
+    master: TodoMasterDto;
+  }): Promise<ProjectTypeDto> {
+    const doc = await TodoMasterModel.create({
+      _id: input.id,
+      name: input.name,
+      interestKeys: input.interestKeys,
+      archived: false,
+      ...input.master,
+    });
+    return this.toType(doc.toObject());
+  }
+
+  async updateType(
+    typeId: string,
+    patch: { name?: string; interestKeys?: string[]; archived?: boolean },
+  ): Promise<ProjectTypeDto | null> {
+    if (typeId === DEFAULT_PROJECT_TYPE_ID && !(await TodoMasterModel.exists({ _id: typeId }))) {
+      // The original list is built in until first saved: save it so it can be renamed.
+      await TodoMasterModel.create({ _id: typeId, ...DEFAULT_TODO_MASTER });
+    }
+    const doc = await TodoMasterModel.findByIdAndUpdate(typeId, { $set: patch }, { new: true }).lean();
+    return doc ? this.toType(doc) : null;
   }
 }
 

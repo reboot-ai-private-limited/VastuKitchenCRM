@@ -1,5 +1,5 @@
 import type { Request, RequestHandler } from 'express';
-import type { ListTodosQueryDto, MyTodosQueryDto } from '@vastu/contracts';
+import { DEFAULT_PROJECT_TYPE_ID, type ListTodosQueryDto, type MyTodosQueryDto } from '@vastu/contracts';
 import { AppError } from '@/shared/errors/AppError.js';
 import { asyncHandler } from '@/shared/http/asyncHandler.js';
 import { sendSuccess } from '@/shared/http/response.util.js';
@@ -180,8 +180,14 @@ export function makePlan(
       sendSuccess(req, res, await fn(req), message);
     });
   return {
-    getMaster: handle((req) => master.get(actorOf(req))),
-    saveMaster: handle((req) => master.save(actorOf(req), req.body), 'Master list saved.'),
+    getMaster: handle((req) => master.get(actorOf(req), (req.query as { typeId?: string }).typeId)),
+    saveMaster: handle(
+      (req) => master.save(actorOf(req), (req.query as { typeId?: string }).typeId ?? DEFAULT_PROJECT_TYPE_ID, req.body),
+      'Master list saved.',
+    ),
+    listTypes: handle((req) => master.listTypes(actorOf(req))),
+    createType: handle((req) => master.createType(actorOf(req), req.body), 'Project type added.'),
+    updateType: handle((req) => master.updateType(actorOf(req), p(req, 'typeId'), req.body), 'Saved.'),
     addMaster: handle(async (req) => {
       await add.execute(actorOf(req), p(req, 'projectId'));
       return {};

@@ -1,6 +1,6 @@
 'use client';
 
-import { LEAD_WORK_KINDS, type LeadWorkKind } from '@vastu/contracts';
+import { LEAD_WORK_KINDS, suggestProjectTypes, type LeadWorkKind } from '@vastu/contracts';
 import {
   ArrowLeft,
   BookOpen,
@@ -56,6 +56,7 @@ import {
   useLeadVisits,
 } from '@/lib/api/leads';
 import { useMyPermissions } from '@/lib/api/access';
+import { useProjectTypes } from '@/lib/api/project-types';
 import { useLeadProjects } from '@/lib/api/projects';
 import { useProposals } from '@/lib/api/proposals';
 import { ProposalChipBadge } from '@/components/proposals/proposals-view';
@@ -94,7 +95,9 @@ export function LeadDetail({ id }: { id: string }) {
   const searchParams = useSearchParams();
   const [dialog, setDialog] = useState<'status' | 'assign' | 'edit' | 'estimators' | null>(null);
   const [tab, setTab] = useState('timeline');
-  const [creatingProject, setCreatingProject] = useState(false);
+  // false: closed; true: open; a type id: open with that kind of project preselected.
+  const [creatingProject, setCreatingProject] = useState<boolean | string>(false);
+  const projectTypes = useProjectTypes(lead.data?.status === 'WON');
   const [brochureOpen, setBrochureOpen] = useState(() => searchParams.get('brochure') === '1');
   const chat = useWhatsappConversationByPhone(lead.data?.phone);
   // Office has no call or visit log access; those tabs are for Admin and Sales.
@@ -125,6 +128,11 @@ export function LeadDetail({ id }: { id: string }) {
   }
   const l = lead.data;
   const locked = l.status === 'WON';
+  // What the lead was interested in suggests the kinds of project to open; those already opened drop out.
+  const opened = new Set((projects.data?.items ?? []).map((p) => p.projectTypeId ?? 'default'));
+  const openable = suggestProjectTypes(l.productsOfInterest, projectTypes.data ?? []).filter(
+    (s) => !opened.has(s.projectTypeId),
+  );
   const canEditEstimators = canSetEstimators(user?.role, user?.isLead) && !locked;
 
   return (
@@ -464,6 +472,21 @@ export function LeadDetail({ id }: { id: string }) {
               ))}
             </div>
           )}
+          {locked && openable.length > 0 && (
+            <div className="mt-3 space-y-1.5">
+              <p className="text-muted-foreground text-xs font-medium">Open a project for</p>
+              <div className="flex flex-wrap gap-1.5">
+                {openable.map((s) => (
+                  <Button key={s.projectTypeId} size="sm" variant="outline" onClick={() => setCreatingProject(s.projectTypeId)}>
+                    {s.name}
+                  </Button>
+                ))}
+              </div>
+              <p className="text-muted-foreground text-xs">
+                From what {l.name} was interested in. Use “New project” for anything else.
+              </p>
+            </div>
+          )}
           {l.customerId && (
             <p className="text-success bg-success-soft mt-3 rounded-md p-2 text-xs">
               Customer account created. Won leads are locked.
@@ -473,11 +496,12 @@ export function LeadDetail({ id }: { id: string }) {
       </div>
 
       {dialog === 'status' && <StatusDialog lead={l} onClose={() => setDialog(null)} />}
-      {creatingProject && (
+      {creatingProject !== false && (
         <NewProjectDialog
           open
           onOpenChange={(o) => !o && setCreatingProject(false)}
           initial={{ kind: 'lead', lead: l }}
+          {...(creatingProject !== true ? { initialTypeId: creatingProject } : {})}
         />
       )}
       {brochureOpen && <SendBrochureDialog lead={l} open onOpenChange={setBrochureOpen} />}

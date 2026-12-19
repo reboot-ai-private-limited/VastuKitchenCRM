@@ -1,10 +1,17 @@
-import type { TodoMasterDto } from '@vastu/contracts';
+import {
+  DEFAULT_PROJECT_TYPE_ID,
+  type CreateProjectTypeBodyDto,
+  type ProjectTypeDto,
+  type TodoMasterDto,
+  type UpdateProjectTypeBodyDto,
+} from '@vastu/contracts';
 import { AppError } from '@/shared/errors/AppError.js';
 import { isLocked, mayOverride, mayChangeStatus, DESIGN_KEY } from '../../domain/plan.rules.js';
 import { statusesFor } from '@vastu/contracts';
 import type {
   ActorRef,
   ProjectsGatewayPort,
+  ProjectTypeRepositoryPort,
   TodoMasterRepositoryPort,
   TodoRepositoryPort,
 } from '../../domain/ports.js';
@@ -16,18 +23,78 @@ function assertAdmin(actor: ActorRef): void {
   if (actor.role !== 'ADMIN') throw AppError.forbidden('Only an Admin can do that.');
 }
 
-export class TodoMasterUseCase {
-  constructor(private readonly master: TodoMasterRepositoryPort) {}
+const slug = (name: string) =>
+  name
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '')
+    .slice(0, 24);
 
-  get(actor: ActorRef): Promise<TodoMasterDto> {
+export class TodoMasterUseCase {
+  constructor(private readonly master: TodoMasterRepositoryPort & ProjectTypeRepositoryPort) {}
+
+  async get(actor: ActorRef, typeId: string = DEFAULT_PROJECT_TYPE_ID): Promise<TodoMasterDto> {
     assertAdmin(actor);
-    return this.master.get();
+    await this.requireType(typeId);
+    return this.master.get(typeId);
   }
 
-  async save(actor: ActorRef, input: TodoMasterDto): Promise<TodoMasterDto> {
+  async save(actor: ActorRef, typeId: string, input: TodoMasterDto): Promise<TodoMasterDto> {
     assertAdmin(actor);
-    await this.master.save(input);
+    await this.requireType(typeId);
+    await this.master.save(input, typeId);
     return input;
+  }
+
+  /** Any staff member: the lead's "open projects" dialog needs them. The customer never sees these. */
+  async listTypes(actor: ActorRef): Promise<ProjectTypeDto[]> {
+    if (actor.role === 'CUSTOMER') throw AppError.forbidden();
+    return this.master.listTypes();
+  }
+
+  async createType(actor: ActorRef, input: CreateProjectTypeBodyDto): Promise<ProjectTypeDto> {
+    assertAdmin(actor);
+    const from = input.copyFromId ?? DEFAULT_PROJECT_TYPE_ID;
+    await this.requireType(from);
+    const taken = new Set((await this.master.listTypes()).map((t) => t.id));
+    const base = slug(input.name) || 'type';
+    let id = base;
+    for (let n = 2; taken.has(id); n += 1) id = `${base}_${n}`;
+    if ((await this.master.listTypes()).some((t) => t.name.toLowerCase() === input.name.toLowerCase())) {
+      throw AppError.conflict('A project type with that name already exists.');
+    }
+    return this.master.createType({
+      id,
+      name: input.name,
+      interestKeys: input.interestKeys,
+      master: await this.master.get(from),
+    });
+  }
+
+  async updateType(actor: ActorRef, typeId: string, patch: UpdateProjectTypeBodyDto): Promise<ProjectTypeDto> {
+    assertAdmin(actor);
+    await this.requireType(typeId);
+    const clean = {
+      ...(patch.name !== undefined ? { name: patch.name } : {}),
+      ...(patch.interestKeys !== undefined ? { interestKeys: patch.interestKeys } : {}),
+      ...(patch.archived !== undefined ? { archived: patch.archived } : {}),
+    };
+    if (clean.archived && typeId === DEFAULT_PROJECT_TYPE_ID) {
+      throw AppError.conflict('The original project type cannot be archived.');
+    }
+    if (clean.name !== undefined) {
+      const dup = (await this.master.listTypes()).some(
+        (t) => t.id !== typeId && t.name.toLowerCase() === clean.name!.toLowerCase(),
+      );
+      if (dup) throw AppError.conflict('A project type with that name already exists.');
+    }
+    const updated = await this.master.updateType(typeId, clean);
+    if (!updated) throw AppError.notFound('Project type not found.');
+    return updated;
+  }
+
+  private async requireType(typeId: string): Promise<void> {
+    if (!(await this.master.findType(typeId))) throw AppError.notFound('Project type not found.');
   }
 }
 

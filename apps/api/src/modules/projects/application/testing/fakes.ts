@@ -52,6 +52,7 @@ export class FakeProjects implements ProjectRepositoryPort {
       step: p.stage === 'CLOSED' ? 'HANDED_OVER' : 'DESIGN',
       stepLate: false,
       ...p,
+      projectTypeId: p.projectTypeId ?? null,
       id: `proj${++this.seq}`,
       createdAt: new Date(),
     };

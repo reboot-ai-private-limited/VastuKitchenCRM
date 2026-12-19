@@ -109,6 +109,12 @@ export function buildInventoryContainer(deps: InventoryDeps): InventoryContainer
     allowStandalone: () => deps.settings.get('inventory.allowStandaloneSales'),
   });
   const purchase = new PurchaseService({
+    direct: {
+      describe: (soId) => sales.directTarget(soId),
+      check: (soId, lines) => sales.checkDirect(soId, lines),
+      locationId: () => sales.directLocationId(),
+      deliver: (actor, soId, lines, note, from) => sales.deliverDirect(actor, soId, lines, note, from),
+    },
     allowStandalone: () => deps.settings.get('inventory.allowStandalonePurchase'),
     onStockArrived: (ids) => sales.allocate(ids),
     repo: purchaseRepo,

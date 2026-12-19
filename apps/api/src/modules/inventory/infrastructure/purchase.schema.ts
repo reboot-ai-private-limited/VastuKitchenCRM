@@ -18,6 +18,7 @@ export interface PurchaseOrderDoc {
   note: string | null;
   lines: PoLineDoc[];
   createdById: string | null;
+  salesOrderId: string | null;
   confirmedAt: Date | null;
   createdAt: Date;
   updatedAt: Date;
@@ -40,6 +41,7 @@ const poSchema = new Schema<PurchaseOrderDoc>(
     note: { type: String, default: null },
     lines: { type: [lineSchema], default: [] },
     createdById: { type: String, default: null },
+    salesOrderId: { type: String, default: null },
     confirmedAt: { type: Date, default: null },
   },
   { timestamps: true, collection: 'inventory_purchase_orders' },

@@ -207,6 +207,27 @@ export class MongoSalesRepository implements SalesRepositoryPort {
     ).lean();
     return after ? { before, after: toDelivery(after) } : null;
   }
+  async trimExpected(deliveryId: string, lineId: string, by: number): Promise<Reservation[] | null> {
+    if (!valid(deliveryId)) return null;
+    const cur = await DeliveryModel.findOne({ _id: oid(deliveryId), status: 'READY' }).lean();
+    if (!cur) return null;
+    const freed: Reservation[] = [];
+    const lines = cur.lines.map((l) => {
+      if (String(l._id) !== lineId) return l;
+      const expected = Math.max(0, l.expected - by);
+      let extra = l.reservations.reduce((sum, r) => sum + r.quantity, 0) - expected;
+      const kept: Reservation[] = [];
+      for (const r of [...l.reservations].reverse()) {
+        const give = Math.min(extra, r.quantity);
+        if (give > 0) freed.push({ locationId: r.locationId, quantity: give });
+        extra -= give;
+        if (r.quantity - give > 0) kept.unshift({ locationId: r.locationId, quantity: r.quantity - give });
+      }
+      return { ...l, expected, reservations: kept };
+    });
+    const res = await DeliveryModel.updateOne({ _id: oid(deliveryId), status: 'READY' }, { $set: { lines } });
+    return res.modifiedCount === 1 ? freed : null;
+  }
   async cancelDelivery(id: string): Promise<Delivery | null> {
     if (!valid(id)) return null;
     const d = await DeliveryModel.findOneAndUpdate(

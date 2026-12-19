@@ -34,6 +34,19 @@ export interface PurchaseDeps {
   now: () => Date;
   /** May a quotation be made by hand (not from a project BOQ)? Asked each time, so the setting applies at once. */
   allowStandalone?: (() => Promise<boolean>) | undefined;
+  /** Goods bought for a customer's order may go straight to them (wired to the sales side). */
+  direct?: {
+    describe(soId: string): Promise<{ number: string; customerName: string; projectId: string | null; open: boolean } | null>;
+    check(soId: string, lines: { variantId: string; quantity: number }[]): Promise<void>;
+    locationId(): Promise<string>;
+    deliver(
+      actor: Actor,
+      soId: string,
+      lines: { productId: string; variantId: string; quantity: number }[],
+      note: string,
+      fromLocationId: string,
+    ): Promise<void>;
+  } | undefined;
   /** New stock arrived for these variants: waiting deliveries may now be filled. */
   onStockArrived?: ((variantIds: string[]) => Promise<void>) | undefined;
 }
@@ -57,6 +70,7 @@ export class PurchaseService {
     );
     return Promise.all(
       orders.map(async (o) => {
+        const target = o.salesOrderId && this.d.direct ? await this.d.direct.describe(o.salesOrderId) : null;
         const lines = o.lines.map((l) => {
           const i = info.get(l.variantId);
           const t = orderLineTotals(l.quantity, l.unitPrice, l.gstPercent);
@@ -96,6 +110,10 @@ export class PurchaseService {
               receivedTotal: got.reduce((n, t) => n + t.total, 0),
             };
           })(),
+          directTo:
+            o.salesOrderId && target
+              ? { salesOrderId: o.salesOrderId, salesOrderNumber: target.number, customerName: target.customerName, projectId: target.projectId }
+              : null,
           receipts: (await this.d.repo.receiptsOfPo(o.id)).map((r) => ({ id: r.id, number: r.number, status: r.status })),
           createdBy: o.createdById ? { id: o.createdById, name: names.get(o.createdById) ?? 'Staff' } : null,
           createdAt: o.createdAt.toISOString(),
@@ -103,6 +121,11 @@ export class PurchaseService {
         };
       }),
     );
+  }
+
+  private async locationLabel(id: string): Promise<string> {
+    const name = await this.d.products.locationName(id);
+    return name.endsWith('Direct to site') ? 'Straight to the customer' : name;
   }
 
   async receiptDtos(receipts: Receipt[]): Promise<ReceiptDto[]> {
@@ -121,6 +144,7 @@ export class PurchaseService {
       receipts.map(async (r) => {
         const po = orders.get(r.poId);
         const vendor = po ? await this.d.masters.find(po.vendorId) : null;
+        const target = po?.salesOrderId && this.d.direct ? await this.d.direct.describe(po.salesOrderId) : null;
         return {
           id: r.id,
           number: r.number,
@@ -128,6 +152,7 @@ export class PurchaseService {
           purchaseOrderId: r.poId,
           purchaseOrderNumber: po?.number ?? '?',
           vendorName: vendor?.name ?? null,
+          directTo: target?.open && r.status === 'READY' ? { salesOrderNumber: target.number, customerName: target.customerName } : null,
           lines: r.lines.map((l) => {
             const i: VariantInfo | undefined = info.get(l.variantId);
             return {
@@ -143,7 +168,7 @@ export class PurchaseService {
               receivedSoFar: (po?.lines ?? []).filter((x) => x.variantId === l.variantId).reduce((n, x) => n + x.receivedQuantity, 0),
             };
           }),
-          location: r.locationId ? await this.d.products.locationName(r.locationId) : null,
+          location: r.locationId ? await this.locationLabel(r.locationId) : null,
           doneAt: r.doneAt?.toISOString() ?? null,
           doneBy: r.doneById ? { id: r.doneById, name: names.get(r.doneById) ?? 'Staff' } : null,
           createdAt: r.createdAt.toISOString(),
@@ -212,6 +237,8 @@ export class PurchaseService {
       vendorId: body.vendorId,
       expectedDate: body.expectedDate,
       note: body.note,
+      // Only a project BOQ may link the goods to a customer order.
+      salesOrderId: opts.fromBoq ? (body.salesOrderId ?? null) : null,
       lines,
       createdById: actor.id,
     });
@@ -283,8 +310,15 @@ export class PurchaseService {
     const receipt = await this.d.repo.findReceipt(receiptId);
     if (!receipt) throw AppError.notFound('Receipt not found.');
     if (receipt.status !== 'READY') throw AppError.conflict('This receipt was already done or cancelled.');
-    const loc = await this.d.masters.find(body.locationId);
-    if (!loc || loc.kind !== 'location' || loc.archived) throw AppError.badRequest('Pick an active location.');
+    const po = await this.d.repo.findPo(receipt.poId);
+    let locationId = body.locationId ?? '';
+    const direct = body.direct === true;
+    if (direct) {
+      if (!po?.salesOrderId || !this.d.direct) throw AppError.badRequest('These goods were not bought for a customer order. Put them away in a location.');
+    } else {
+      const loc = await this.d.masters.find(locationId);
+      if (!loc || loc.kind !== 'location' || loc.archived) throw AppError.badRequest('Pick an active location.');
+    }
     const byLine = new Map(body.lines.map((l) => [l.lineId, l.quantity]));
     for (const l of receipt.lines) {
       const q = byLine.get(l.id) ?? 0;
@@ -292,9 +326,17 @@ export class PurchaseService {
     }
     const received = receipt.lines.map((l) => ({ lineId: l.id, quantity: byLine.get(l.id) ?? 0 }));
     if (received.every((r) => r.quantity === 0)) throw AppError.badRequest('Enter what arrived.');
+    if (direct) {
+      // Check the customer order can take it before anything is written.
+      await this.d.direct!.check(
+        po!.salesOrderId!,
+        receipt.lines.map((l) => ({ variantId: l.variantId, quantity: byLine.get(l.id) ?? 0 })).filter((l) => l.quantity > 0),
+      );
+      locationId = await this.d.direct!.locationId();
+    }
 
     const done = await this.d.repo.claimReceipt(receiptId, {
-      locationId: body.locationId,
+      locationId,
       doneById: actor.id,
       at: this.d.now(),
       received,
@@ -309,7 +351,7 @@ export class PurchaseService {
         type: 'RECEIPT',
         qty: l.received,
         fromLocationId: null,
-        toLocationId: body.locationId,
+        toLocationId: locationId,
         note: `${receipt.number}`,
         byId: actor.id,
         at: done.doneAt ?? this.d.now(),
@@ -326,7 +368,18 @@ export class PurchaseService {
       });
     }
     await this.recompute(done.poId);
-    await this.d.onStockArrived?.(done.lines.filter((l) => l.received > 0).map((l) => l.variantId));
+    if (direct) {
+      // It came in and goes straight out: the customer order is delivered by that much, the shelf never holds it.
+      await this.d.direct!.deliver(
+        actor,
+        po!.salesOrderId!,
+        done.lines.filter((l) => l.received > 0).map((l) => ({ productId: l.productId, variantId: l.variantId, quantity: l.received })),
+        done.number,
+        locationId,
+      );
+    } else {
+      await this.d.onStockArrived?.(done.lines.filter((l) => l.received > 0).map((l) => l.variantId));
+    }
     const [dto] = await this.receiptDtos([done]);
     await this.d.audit.record({
       actor,

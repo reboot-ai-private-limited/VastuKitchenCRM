@@ -26,13 +26,15 @@ export function ReceiptDialog({ receipt, onClose }: { receipt: ReceiptDto; onClo
     Object.fromEntries(receipt.lines.map((l) => [l.id, String(l.expected)])),
   );
   const [locationId, setLocationId] = useState('');
+  // Goods bought for a customer's order may skip the shelf.
+  const [direct, setDirect] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [requestId] = useState(() => crypto.randomUUID());
   const locations = useMasters('location');
   const validate = useValidateReceipt();
   const parsed = receipt.lines.map((l) => ({ l, q: parseQty(qty[l.id] ?? '') }));
   const ready =
-    locationId !== '' &&
+    (direct || locationId !== '') &&
     parsed.every((p) => p.q !== null && p.q <= p.l.expected) &&
     parsed.some((p) => (p.q ?? 0) > 0);
   const short = parsed.some((p) => (p.q ?? 0) < p.l.expected);
@@ -43,7 +45,7 @@ export function ReceiptDialog({ receipt, onClose }: { receipt: ReceiptDto; onClo
       {
         id: receipt.id,
         body: {
-          locationId,
+          ...(direct ? { direct: true } : { locationId }),
           requestId,
           lines: parsed.map((p) => ({ lineId: p.l.id, quantity: p.q ?? 0 })),
         },
@@ -106,17 +108,36 @@ export function ReceiptDialog({ receipt, onClose }: { receipt: ReceiptDto; onClo
               </div>
             ))}
           </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="r-loc">Put away in</Label>
-            <select id="r-loc" className={sel} value={locationId} onChange={(e) => setLocationId(e.target.value)}>
-              <option value="">Pick a location</option>
-              {(locations.data?.items ?? []).map((l) => (
-                <option key={l.id} value={l.id}>
-                  {l.fullName}
-                </option>
-              ))}
-            </select>
-          </div>
+          {receipt.directTo && (
+            <fieldset className="space-y-1.5 rounded-lg border p-3">
+              <legend className="px-1 text-xs">Where do these go?</legend>
+              <label className="flex items-center gap-2 text-sm">
+                <input type="radio" name="r-dest" checked={!direct} onChange={() => setDirect(false)} /> Put away in a location
+              </label>
+              <label className="flex items-center gap-2 text-sm">
+                <input type="radio" name="r-dest" checked={direct} onChange={() => setDirect(true)} />
+                <span>
+                  Send straight to the customer / site
+                  <span className="text-muted-foreground block text-xs">
+                    For {receipt.directTo.customerName} · {receipt.directTo.salesOrderNumber}. It is counted in and straight out, so nothing stays on the shelf.
+                  </span>
+                </span>
+              </label>
+            </fieldset>
+          )}
+          {!direct && (
+            <div className="space-y-1.5">
+              <Label htmlFor="r-loc">Put away in</Label>
+              <select id="r-loc" className={sel} value={locationId} onChange={(e) => setLocationId(e.target.value)}>
+                <option value="">Pick a location</option>
+                {(locations.data?.items ?? []).map((l) => (
+                  <option key={l.id} value={l.id}>
+                    {l.fullName}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
           {short && ready && (
             <p className="text-muted-foreground text-sm">
               Less than ordered: the rest stays open as a new receipt until it arrives or you cancel it.

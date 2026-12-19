@@ -37,6 +37,7 @@ const toPo = (d: PurchaseOrderDoc & { _id: unknown }): PurchaseOrder => ({
     gstPercent: l.gstPercent,
   })),
   createdById: d.createdById,
+  salesOrderId: d.salesOrderId ?? null,
   createdAt: d.createdAt,
   confirmedAt: d.confirmedAt,
 });

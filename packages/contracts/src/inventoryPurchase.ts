@@ -59,7 +59,13 @@ const poFields = {
     .transform((v) => v || null),
   lines: z.array(poLineInputSchema).min(1, 'Add at least one line').max(200),
 };
-export const createPoBodySchema = z.object(poFields).superRefine(noDuplicateVariants);
+export const createPoBodySchema = z
+  .object({
+    ...poFields,
+    /** Only a project BOQ sets this: the sales order these goods are bought for, so they can go straight to the customer. */
+    salesOrderId: z.string().optional(),
+  })
+  .superRefine(noDuplicateVariants);
 export type CreatePoBodyDto = z.infer<typeof createPoBodySchema>;
 export const updatePoBodySchema = z.object(poFields).partial().superRefine(noDuplicateVariants);
 export type UpdatePoBodyDto = z.infer<typeof updatePoBodySchema>;
@@ -115,6 +121,8 @@ export const receiptSchema = z.object({
   purchaseOrderId: z.string(),
   purchaseOrderNumber: z.string(),
   vendorName: z.string().nullable(),
+  /** The customer order these goods were bought for: they may go straight there (and the order is still open). */
+  directTo: z.object({ salesOrderNumber: z.string(), customerName: z.string() }).nullable(),
   lines: z.array(receiptLineSchema),
   /** Where it was put away (DONE). */
   location: z.string().nullable(),
@@ -139,6 +147,8 @@ export const purchaseOrderSchema = z.object({
   receivedSubtotal: z.number().int(),
   receivedTaxAmount: z.number().int(),
   receivedTotal: z.number().int(),
+  /** Bought for a customer's order (from a project BOQ): the goods may go straight to them. */
+  directTo: z.object({ salesOrderId: z.string(), salesOrderNumber: z.string(), customerName: z.string(), projectId: z.string().nullable() }).nullable(),
   receipts: z.array(z.object({ id: z.string(), number: z.string(), status: receiptStatusSchema })),
   createdBy: z.object({ id: z.string(), name: z.string() }).nullable(),
   createdAt: z.string(),
@@ -195,9 +205,14 @@ export const receiptsPageSchema = paginatedSchema(receiptSchema);
 export const receiptParamsSchema = z.object({ receiptId: z.string().regex(/^[a-f\d]{24}$/i) });
 
 /** What actually arrived and where it was put. Less than expected leaves a backorder receipt. */
-export const validateReceiptBodySchema = z.object({
-  locationId: id,
-  lines: z.array(z.object({ lineId: id, quantity: z.number().finite().min(0).max(1_000_000) })).min(1),
-  requestId: z.string().min(8).max(64).optional(),
-});
+export const validateReceiptBodySchema = z
+  .object({
+    /** Where it is put away. Left out when the goods go straight to the customer (`direct`). */
+    locationId: id.optional(),
+    /** Goods go straight to the customer or site of the order they were bought for, and never sit on a shelf. */
+    direct: z.boolean().optional(),
+    lines: z.array(z.object({ lineId: id, quantity: z.number().finite().min(0).max(1_000_000) })).min(1),
+    requestId: z.string().min(8).max(64).optional(),
+  })
+  .refine((v) => v.direct === true || !!v.locationId, { path: ['locationId'], message: 'Pick where it is put away.' });
 export type ValidateReceiptBodyDto = z.infer<typeof validateReceiptBodySchema>;

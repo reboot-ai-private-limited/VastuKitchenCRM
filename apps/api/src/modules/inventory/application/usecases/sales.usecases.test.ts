@@ -31,8 +31,9 @@ async function setup(opening = 10) {
     variants: [{ code: 'H-1', brandId: null, size: null, color: null, dimension: null, salePrice: null, costPrice: null, image: null, openingQuantity: opening }],
   });
   const sales = new SalesService({ repo: new FakeSales(), masters, products, engine, users, audit, now });
-  const po = new PurchaseService({ repo: new FakePurchase(), masters, products, engine, users, audit, now, onStockArrived: (ids) => sales.allocate(ids) });
-  return { sales, po, engine, vendor: vendor.master.id, rack: rack.master.id, v: p.variants[0]!.id };
+  const deps = { repo: new FakePurchase(), masters, products, engine, users, audit, now, onStockArrived: (ids: string[]) => sales.allocate(ids) };
+  const po = new PurchaseService(deps);
+  return { sales, po, deps, engine, vendor: vendor.master.id, rack: rack.master.id, v: p.variants[0]!.id };
 }
 type T = Awaited<ReturnType<typeof setup>>;
 const so = (t: T, quantity: number, extra = {}) => ({
@@ -88,6 +89,38 @@ describe('sales orders and deliveries', () => {
     expect(after.status).toBe('DELIVERED');
     expect(after.lines.map((l) => l.deliveredQuantity)).toEqual([4, 2]);
     expect(await level(t)).toEqual({ onHand: 4, reserved: 0 });
+  });
+
+  it('goods bought for the order go straight to the customer and never sit on a shelf', async () => {
+    const t = await setup(0);
+    const direct = {
+      describe: (id: string) => t.sales.directTarget(id),
+      check: (id: string, l: { variantId: string; quantity: number }[]) => t.sales.checkDirect(id, l),
+      locationId: () => t.sales.directLocationId(),
+      deliver: (a: typeof actor, id: string, l: { productId: string; variantId: string; quantity: number }[], n: string, f: string) => t.sales.deliverDirect(a, id, l, n, f),
+    };
+    const po = new PurchaseService({ ...t.deps, direct });
+    const order = await t.sales.confirm(actor, (await t.sales.create(actor, so(t, 5))).id);
+    expect(order.deliveries[0]!.availability).toBe('WAITING');
+    const lines = (q: number) => [{ variantId: t.v, quantity: q, unitPrice: 50 }];
+    const base = { vendorId: t.vendor, expectedDate: null, note: null };
+    // A purchase order that was not bought for a customer cannot go direct.
+    const loose = await po.confirm(actor, (await po.create(actor, { ...base, lines: lines(5) })).id);
+    const lr = await po.getReceipt(loose.receipts[0]!.id);
+    await expect(po.validateReceipt(actor, lr.id, { direct: true, lines: [{ lineId: lr.lines[0]!.id, quantity: 5 }] })).rejects.toThrow(/not bought for a customer/);
+    // One from the BOQ is linked to the order. More than the order lacks is refused.
+    const linked = await po.confirm(actor, (await po.create(actor, { ...base, salesOrderId: order.id, lines: lines(8) }, { fromBoq: true })).id);
+    expect(linked.directTo).toMatchObject({ salesOrderNumber: order.number, customerName: 'Mehta' });
+    const rec = await po.getReceipt(linked.receipts[0]!.id);
+    await expect(po.validateReceipt(actor, rec.id, { direct: true, lines: [{ lineId: rec.lines[0]!.id, quantity: 8 }] })).rejects.toThrow(/still needs/);
+    const done = await po.validateReceipt(actor, rec.id, { direct: true, lines: [{ lineId: rec.lines[0]!.id, quantity: 5 }] });
+    expect(done.location).toBe('Straight to the customer');
+    const after = await t.sales.get(order.id);
+    expect(after.status).toBe('DELIVERED');
+    expect(after.lines[0]!.deliveredQuantity).toBe(5);
+    expect(await level(t)).toEqual({ onHand: 0, reserved: 0 });
+    // The vendor still owes 3, as a backorder receipt; the goods are accounted for in the order.
+    expect((await po.get(linked.id)).lines[0]!.receivedQuantity).toBe(5);
   });
 
   it('a short stock order waits, and a purchase receipt fills it automatically', async () => {

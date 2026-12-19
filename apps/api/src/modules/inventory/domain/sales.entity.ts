@@ -112,6 +112,11 @@ export interface SalesRepositoryPort {
     id: string,
     done: { doneById: string; at: Date; delivered: { lineId: string; quantity: number }[] },
   ): Promise<{ before: Delivery; after: Delivery } | null>;
+  /**
+   * Takes `by` off what a waiting delivery line still expects (goods went straight to the customer
+   * another way). Returns the reservations that are no longer needed, to give back; null if it is not waiting.
+   */
+  trimExpected(deliveryId: string, lineId: string, by: number): Promise<Reservation[] | null>;
   /** Atomic READY → CANCELLED. Returns it as it was (with reservations to give back). */
   cancelDelivery(id: string): Promise<Delivery | null>;
 }

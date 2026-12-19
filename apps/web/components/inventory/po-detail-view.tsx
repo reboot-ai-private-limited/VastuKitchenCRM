@@ -243,6 +243,13 @@ function PoForm({ order, seed = null, vendor = '' }: { order: PurchaseOrderDto |
           </div>
         </section>
 
+        {order?.directTo && (
+          <p className="text-muted-foreground text-sm">
+            Bought for {order.directTo.customerName} ·{' '}
+            <Link href={`/inventory/sales/${order.directTo.salesOrderId}`} className="text-primary underline-offset-2 hover:underline">{order.directTo.salesOrderNumber}</Link>
+            . When it arrives you can send it straight to them.
+          </p>
+        )}
         {order && !editable && order.status !== 'CANCELLED' && (
           <p className="text-muted-foreground text-sm">
             {formatQty(order.lines.reduce((n, l) => n + l.receivedQuantity, 0))} of {formatQty(order.lines.reduce((n, l) => n + l.quantity, 0))} received

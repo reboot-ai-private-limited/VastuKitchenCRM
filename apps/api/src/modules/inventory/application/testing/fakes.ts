@@ -281,6 +281,7 @@ export class FakePurchase implements PurchaseRepositoryPort {
   async createPo(input: NewPo) {
     const po: PurchaseOrder = {
       ...input,
+      salesOrderId: input.salesOrderId ?? null,
       id: `po${++this.n}`,
       status: 'QUOTATION',
       confirmedAt: null,
@@ -480,6 +481,23 @@ export class FakeSales implements SalesRepositoryPort {
     d.doneById = done.doneById;
     for (const l of d.lines) l.delivered = done.delivered.find((x) => x.lineId === l.id)?.quantity ?? 0;
     return { before, after: d };
+  }
+  async trimExpected(deliveryId: string, lineId: string, by: number) {
+    const d = await this.findDelivery(deliveryId);
+    const l = d?.lines.find((x) => x.id === lineId);
+    if (!d || d.status !== 'READY' || !l) return null;
+    l.expected = Math.max(0, l.expected - by);
+    let extra = l.reservations.reduce((n, r) => n + r.quantity, 0) - l.expected;
+    const freed: Reservation[] = [];
+    const kept: Reservation[] = [];
+    for (const r of [...l.reservations].reverse()) {
+      const give = Math.min(extra, r.quantity);
+      if (give > 0) freed.push({ locationId: r.locationId, quantity: give });
+      extra -= give;
+      if (r.quantity - give > 0) kept.unshift({ locationId: r.locationId, quantity: r.quantity - give });
+    }
+    l.reservations = kept;
+    return freed;
   }
   async cancelDelivery(id: string) {
     const d = await this.findDelivery(id);

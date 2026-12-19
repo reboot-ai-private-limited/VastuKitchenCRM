@@ -189,6 +189,7 @@ export class BoqService {
         vendorId,
         expectedDate: null,
         note: `For ${access.name}`,
+        salesOrderId: so.id,
         lines: ls.map((l) => ({ variantId: l.variantId, quantity: l.shortfall, unitPrice: l.costPrice ?? 0 })),
       };
       poIds.push((await this.d.inventory.createPurchaseQuotation(actor, body)).id);

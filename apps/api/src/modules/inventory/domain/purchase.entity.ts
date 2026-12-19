@@ -19,6 +19,8 @@ export interface PurchaseOrder {
   note: string | null;
   lines: PoLine[];
   createdById: string | null;
+  /** The customer's sales order this was bought for (from a project BOQ), if any. */
+  salesOrderId: string | null;
   createdAt: Date;
   confirmedAt: Date | null;
 }
@@ -37,6 +39,7 @@ export interface NewPo {
   note: string | null;
   lines: NewPoLine[];
   createdById: string | null;
+  salesOrderId?: string | null;
 }
 export type PoPatch = Partial<Pick<NewPo, 'vendorId' | 'expectedDate' | 'note' | 'lines'>>;
 

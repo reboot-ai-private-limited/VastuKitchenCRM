@@ -220,6 +220,109 @@ export class SalesService {
     await this.d.repo.setSoStatus(soId, status);
   }
 
+  /* ── straight to the customer (goods bought for this order skip the shelf) ───── */
+
+  /** The system place goods pass through on their way to the customer: archived, so no picker offers it, and always empty after. */
+  async directLocationId(): Promise<string> {
+    const name = 'Direct to site';
+    const have = await this.d.masters.findByName('location', name);
+    if (have) return have.id;
+    const wh = (await this.d.masters.list({ kind: 'warehouse', includeArchived: false }, { page: 1, pageSize: 1 })).items[0];
+    if (!wh) throw AppError.conflict('Add a warehouse under Masters first.');
+    const made = await this.d.masters.create({
+      kind: 'location', name, shortName: null, address: null, percent: null, gstin: null, phone: null,
+      warehouseId: wh.id, parentId: wh.id, locationType: 'INTERNAL',
+    } as never);
+    if (!made.ok) throw AppError.conflict('Could not set up the direct delivery place.');
+    await this.d.masters.update(made.master.id, { archived: true });
+    return made.master.id;
+  }
+
+  /** What the receiving screen shows about the order the goods are for. */
+  async directTarget(soId: string): Promise<{ number: string; customerName: string; projectId: string | null; open: boolean } | null> {
+    const so = await this.d.repo.findSo(soId);
+    return so ? { number: so.number, customerName: so.customer.name, projectId: so.projectId, open: so.status === 'CONFIRMED' || so.status === 'PARTLY_DELIVERED' } : null;
+  }
+
+  /** Can the order take these straight from the vendor? It must be open, and never more than it still lacks. */
+  async checkDirect(soId: string, lines: { variantId: string; quantity: number }[]): Promise<void> {
+    const so = await this.require(soId);
+    if (so.status !== 'CONFIRMED' && so.status !== 'PARTLY_DELIVERED') {
+      throw AppError.conflict('The customer order is not open. Put the goods away in a location instead.');
+    }
+    const need = new Map<string, number>();
+    for (const l of so.lines) need.set(l.variantId, (need.get(l.variantId) ?? 0) + Math.max(0, l.quantity - l.deliveredQuantity));
+    const got = new Map<string, number>();
+    for (const l of lines) got.set(l.variantId, (got.get(l.variantId) ?? 0) + l.quantity);
+    for (const [variantId, q] of got) {
+      if (q > (need.get(variantId) ?? 0)) {
+        throw AppError.badRequest('More than the customer order still needs, or a product that is not on it. Put that part away in a location.');
+      }
+    }
+  }
+
+  /** The goods arrived and went straight out: the order's delivery shrinks by that much, and a finished delivery records it. */
+  async deliverDirect(
+    actor: Actor,
+    soId: string,
+    lines: { productId: string; variantId: string; quantity: number }[],
+    note: string,
+    fromLocationId: string,
+  ): Promise<void> {
+    const at = this.d.now();
+    const open = (await this.d.repo.deliveriesOfSo(soId)).filter((r) => r.status === 'READY');
+    for (const l of lines) {
+      let left = l.quantity;
+      for (const del of open) {
+        for (const dl of del.lines.filter((x) => x.variantId === l.variantId)) {
+          const by = Math.min(left, dl.expected);
+          if (by <= 0) continue;
+          const freed = await this.d.repo.trimExpected(del.id, dl.id, by);
+          for (const f of freed ?? []) await this.d.engine.release(l.variantId, f.locationId, f.quantity);
+          left -= by;
+        }
+      }
+    }
+    for (const del of open) {
+      const now = await this.d.repo.findDelivery(del.id);
+      if (now && now.status === 'READY' && now.lines.every((x) => x.expected <= 0)) await this.d.repo.cancelDelivery(del.id);
+    }
+    const done = await this.d.repo.createDelivery({
+      number: await this.d.repo.nextNumber('DLV', at.getFullYear()),
+      soId,
+      lines: lines.map((l) => ({ productId: l.productId, variantId: l.variantId, expected: l.quantity })),
+    });
+    const claimed = await this.d.repo.claimDelivery(done.id, {
+      doneById: actor.id,
+      at,
+      delivered: done.lines.map((x) => ({ lineId: x.id, quantity: x.expected })),
+    });
+    for (const l of lines) {
+      await this.d.engine.applyMove({
+        productId: l.productId,
+        variantId: l.variantId,
+        type: 'DELIVERY',
+        qty: l.quantity,
+        fromLocationId,
+        toLocationId: null,
+        note: `${claimed?.after.number ?? done.number} straight to the customer (${note})`,
+        byId: actor.id,
+        at,
+      });
+      await this.d.repo.addDelivered(soId, l.variantId, l.quantity);
+    }
+    await this.recompute(soId);
+    await this.d.audit.record({
+      actor,
+      action: 'delivery.direct',
+      entity: 'delivery',
+      entityId: done.id,
+      entityLabel: claimed?.after.number ?? done.number,
+      after: { from: note, lines: lines.map((l) => ({ variantId: l.variantId, quantity: l.quantity })) },
+    });
+    await this.moved(lines.map((l) => l.variantId));
+  }
+
   /* ── reservation ─────────────────────────────────────────────────────── */
 
   /** Sets aside what is free for the lines of one delivery that still lack stock. */

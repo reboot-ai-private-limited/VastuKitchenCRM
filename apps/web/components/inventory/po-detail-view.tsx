@@ -63,8 +63,10 @@ export function PoDetailView({ poId }: { poId: string | null }) {
   return <PoForm key={po.data.id + po.data.status} order={po.data} />;
 }
 
-function Remaining({ left }: { left: number }) {
-  return left > 0 ? <span className="font-medium text-amber-600">{formatQty(left)}</span> : <span className="text-muted-foreground">✓</span>;
+function Remaining({ left, closed }: { left: number; closed: boolean }) {
+  if (left <= 0) return <span className="text-muted-foreground">✓</span>;
+  // On a closed order the rest will not come.
+  return <span className={closed ? 'text-muted-foreground' : 'font-medium text-amber-600'}>{closed ? `${formatQty(left)} not received` : formatQty(left)}</span>;
 }
 
 function PoForm({ order, seed = null, vendor = '' }: { order: PurchaseOrderDto | null; vendor?: string; seed?: { v: CatalogVariantDto; quantity: number } | null }) {
@@ -159,8 +161,9 @@ function PoForm({ order, seed = null, vendor = '' }: { order: PurchaseOrderDto |
     }
   }
 
+  const closedShort = order?.status === 'CLOSED_SHORT';
   const waiting = order?.receipts.filter((r) => r.status === 'READY') ?? [];
-  const canCancel = !!order && order.status !== 'RECEIVED' && order.status !== 'CANCELLED';
+  const canCancel = !!order && order.status !== 'RECEIVED' && order.status !== 'CLOSED_SHORT' && order.status !== 'CANCELLED';
 
   return (
     <PageBody>
@@ -243,7 +246,7 @@ function PoForm({ order, seed = null, vendor = '' }: { order: PurchaseOrderDto |
           <p className="text-muted-foreground text-sm">
             {formatQty(order.lines.reduce((n, l) => n + l.receivedQuantity, 0))} of {formatQty(order.lines.reduce((n, l) => n + l.quantity, 0))} received
             {' · '}
-            {formatQty(order.lines.reduce((n, l) => n + Math.max(0, l.quantity - l.receivedQuantity), 0))} still to come
+            {formatQty(order.lines.reduce((n, l) => n + Math.max(0, l.quantity - l.receivedQuantity), 0))} {order.status === 'CLOSED_SHORT' ? 'not received (closed)' : 'still to come'}
           </p>
         )}
         <div className="bg-card overflow-x-auto rounded-xl border">
@@ -301,7 +304,7 @@ function PoForm({ order, seed = null, vendor = '' }: { order: PurchaseOrderDto |
                     <>
                       <TableCell className="text-right tabular-nums">{formatQty(order?.lines[i]?.receivedQuantity ?? 0)}</TableCell>
                       <TableCell className="text-right tabular-nums">
-                        <Remaining left={(order?.lines[i]?.quantity ?? 0) - (order?.lines[i]?.receivedQuantity ?? 0)} />
+                        <Remaining left={(order?.lines[i]?.quantity ?? 0) - (order?.lines[i]?.receivedQuantity ?? 0)} closed={order?.status === 'CLOSED_SHORT'} />
                       </TableCell>
                     </>
                   )}
@@ -324,9 +327,20 @@ function PoForm({ order, seed = null, vendor = '' }: { order: PurchaseOrderDto |
         )}
 
         <dl className="bg-card ml-auto w-full max-w-xs space-y-1 rounded-xl border p-4 text-sm">
-          <div className="flex justify-between"><dt className="text-muted-foreground">Subtotal</dt><dd className="tabular-nums">{formatINR(subtotal)}</dd></div>
-          <div className="flex justify-between"><dt className="text-muted-foreground">GST</dt><dd className="tabular-nums">{formatINR(tax)}</dd></div>
-          <div className="flex justify-between border-t pt-2 text-base font-semibold"><dt>Total</dt><dd className="tabular-nums">{formatINR(subtotal + tax)}</dd></div>
+          {closedShort && order ? (
+            <>
+              <div className="flex justify-between"><dt className="text-muted-foreground">Subtotal received</dt><dd className="tabular-nums">{formatINR(order.receivedSubtotal)}</dd></div>
+              <div className="flex justify-between"><dt className="text-muted-foreground">GST</dt><dd className="tabular-nums">{formatINR(order.receivedTaxAmount)}</dd></div>
+              <div className="flex justify-between border-t pt-2 text-base font-semibold"><dt>Received</dt><dd className="tabular-nums">{formatINR(order.receivedTotal)}</dd></div>
+              <div className="text-muted-foreground flex justify-between text-xs"><dt>Ordered</dt><dd className="tabular-nums">{formatINR(order.total)}</dd></div>
+            </>
+          ) : (
+            <>
+              <div className="flex justify-between"><dt className="text-muted-foreground">Subtotal</dt><dd className="tabular-nums">{formatINR(subtotal)}</dd></div>
+              <div className="flex justify-between"><dt className="text-muted-foreground">GST</dt><dd className="tabular-nums">{formatINR(tax)}</dd></div>
+              <div className="flex justify-between border-t pt-2 text-base font-semibold"><dt>Total</dt><dd className="tabular-nums">{formatINR(subtotal + tax)}</dd></div>
+            </>
+          )}
         </dl>
 
         {order && order.receipts.length > 0 && (
@@ -403,6 +417,7 @@ function PoPrintSheet({ order }: { order: PurchaseOrderDto }) {
         <div className="flex justify-between"><dt>Subtotal</dt><dd>{formatINR(order.subtotal)}</dd></div>
         <div className="flex justify-between"><dt>GST</dt><dd>{formatINR(order.taxAmount)}</dd></div>
         <div className="flex justify-between border-t pt-1 font-semibold"><dt>Total</dt><dd>{formatINR(order.total)}</dd></div>
+        {order.status === 'CLOSED_SHORT' && <div className="flex justify-between"><dt>Received</dt><dd>{formatINR(order.receivedTotal)}</dd></div>}
       </dl>
       {order.note && <p className="mt-6">Note: {order.note}</p>}
     </article>

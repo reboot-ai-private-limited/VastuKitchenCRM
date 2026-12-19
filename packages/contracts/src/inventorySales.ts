@@ -7,7 +7,7 @@ const money = z.number().int().min(0).max(1_000_000_000);
 const dateOnly = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use YYYY-MM-DD');
 
 /** Quotation: editable, nothing promised. Confirmed: stock is reserved and a delivery is made. */
-export const SO_STATUSES = ['QUOTATION', 'CONFIRMED', 'PARTLY_DELIVERED', 'DELIVERED', 'CANCELLED'] as const;
+export const SO_STATUSES = ['QUOTATION', 'CONFIRMED', 'PARTLY_DELIVERED', 'DELIVERED', 'CLOSED_SHORT', 'CANCELLED'] as const;
 export const soStatusSchema = z.enum(SO_STATUSES);
 export type SoStatus = z.infer<typeof soStatusSchema>;
 export const SO_STATUS_LABEL: Record<SoStatus, string> = {
@@ -15,6 +15,7 @@ export const SO_STATUS_LABEL: Record<SoStatus, string> = {
   CONFIRMED: 'Confirmed',
   PARTLY_DELIVERED: 'Partly delivered',
   DELIVERED: 'Delivered',
+  CLOSED_SHORT: 'Partly delivered · closed',
   CANCELLED: 'Cancelled',
 };
 
@@ -142,6 +143,11 @@ export const salesOrderSchema = z.object({
   discountAmount: z.number().int(),
   taxAmount: z.number().int(),
   total: z.number().int(),
+  /** What actually went out, in proportion to each line (free and discount follow the line). */
+  deliveredSubtotal: z.number().int(),
+  deliveredDiscountAmount: z.number().int(),
+  deliveredTaxAmount: z.number().int(),
+  deliveredTotal: z.number().int(),
   deliveries: z.array(z.object({ id: z.string(), number: z.string(), status: deliveryStatusSchema, availability: deliveryAvailabilitySchema })),
   createdBy: z.object({ id: z.string(), name: z.string() }).nullable(),
   createdAt: z.string(),

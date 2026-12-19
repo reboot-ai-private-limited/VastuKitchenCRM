@@ -112,7 +112,9 @@ describe('sales orders and deliveries', () => {
     expect(after.deliveries).toHaveLength(2);
     expect(await level(t)).toEqual({ onHand: 0, reserved: 0 });
     const cancelled = await t.sales.cancel(actor, c.id);
-    expect(cancelled.status).toBe('DELIVERED');
+    expect(cancelled.status).toBe('CLOSED_SHORT');
+    expect(cancelled.deliveredTotal).toBeLessThan(cancelled.total);
+    expect(cancelled.deliveredTotal).toBeGreaterThan(0);
   });
 
   it('one stock cannot be promised twice', async () => {

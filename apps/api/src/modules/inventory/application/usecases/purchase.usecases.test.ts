@@ -138,7 +138,11 @@ describe('purchase orders and receipts', () => {
     const rid = b.receipts[0]!.id;
     const line = (await t.po.getReceipt(rid)).lines[0]!.id;
     await t.po.validateReceipt(actor, rid, { locationId: t.rack, lines: [{ lineId: line, quantity: 3 }] });
-    expect((await t.po.cancel(actor, b.id)).status).toBe('RECEIVED');
+    const closed = await t.po.cancel(actor, b.id);
+    // Part came and the rest was cancelled: closed short, and worth only what came (3 of 10 at 100 + 18% GST).
+    expect(closed.status).toBe('CLOSED_SHORT');
+    expect(closed.total).toBe(1180);
+    expect(closed).toMatchObject({ receivedSubtotal: 300, receivedTaxAmount: 54, receivedTotal: 354 });
     await expect(t.po.cancel(actor, b.id)).rejects.toThrow(/already/);
   });
 

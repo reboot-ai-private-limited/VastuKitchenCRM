@@ -137,7 +137,14 @@ function VendorOrders({ vendorId }: { vendorId: string }) {
                     <TableCell className="text-right tabular-nums">{formatQty(ordered)}</TableCell>
                     <TableCell className="text-right tabular-nums">{formatQty(got)}</TableCell>
                     <TableCell className="text-right tabular-nums">{p.status === 'QUOTATION' || p.status === 'CANCELLED' ? '—' : formatQty(Math.max(0, ordered - got))}</TableCell>
-                    <TableCell className="text-right tabular-nums">{formatINR(p.total)}</TableCell>
+                    <TableCell className="text-right tabular-nums">{p.status === 'CLOSED_SHORT' ? (
+                        <>
+                          {formatINR(p.receivedTotal)} <span className="text-muted-foreground text-xs">of {formatINR(p.total)}</span>
+                        </>
+                      ) : (
+                        formatINR(p.total)
+                      )}
+                    </TableCell>
                     <TableCell><PoStatusBadge status={p.status} /></TableCell>
                   </TableRow>
                 );

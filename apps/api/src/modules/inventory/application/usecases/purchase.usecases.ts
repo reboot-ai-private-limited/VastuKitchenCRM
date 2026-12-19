@@ -88,6 +88,14 @@ export class PurchaseService {
           subtotal: lines.reduce((n, l) => n + l.amount, 0),
           taxAmount: lines.reduce((n, l) => n + l.tax, 0),
           total: lines.reduce((n, l) => n + l.total, 0),
+          ...(() => {
+            const got = o.lines.map((l) => orderLineTotals(l.receivedQuantity, l.unitPrice, l.gstPercent));
+            return {
+              receivedSubtotal: got.reduce((n, t) => n + t.amount, 0),
+              receivedTaxAmount: got.reduce((n, t) => n + t.tax, 0),
+              receivedTotal: got.reduce((n, t) => n + t.total, 0),
+            };
+          })(),
           receipts: (await this.d.repo.receiptsOfPo(o.id)).map((r) => ({ id: r.id, number: r.number, status: r.status })),
           createdBy: o.createdById ? { id: o.createdById, name: names.get(o.createdById) ?? 'Staff' } : null,
           createdAt: o.createdAt.toISOString(),
@@ -179,7 +187,13 @@ export class PurchaseService {
     const rs = await this.d.repo.receiptsOfPo(poId);
     const ready = rs.some((r) => r.status === 'READY');
     const done = rs.some((r) => r.status === 'DONE');
-    const status: PoStatus = ready ? (done ? 'PARTLY_RECEIVED' : 'CONFIRMED') : done ? 'RECEIVED' : 'CANCELLED';
+    // Nothing left waiting: everything came (received), or the rest was cancelled (closed short).
+    let closed: PoStatus = 'RECEIVED';
+    if (!ready && done) {
+      const po = await this.d.repo.findPo(poId);
+      if (po?.lines.some((l) => l.receivedQuantity < l.quantity)) closed = 'CLOSED_SHORT';
+    }
+    const status: PoStatus = ready ? (done ? 'PARTLY_RECEIVED' : 'CONFIRMED') : done ? closed : 'CANCELLED';
     await this.d.repo.setPoStatus(poId, status);
   }
 
@@ -248,8 +262,8 @@ export class PurchaseService {
 
   async cancel(actor: Actor, id: string): Promise<PurchaseOrderDto> {
     const po = await this.require(id);
-    if (po.status === 'RECEIVED' || po.status === 'CANCELLED') {
-      throw AppError.conflict(`This order is already ${po.status === 'RECEIVED' ? 'received' : 'cancelled'}.`);
+    if (po.status === 'RECEIVED' || po.status === 'CLOSED_SHORT' || po.status === 'CANCELLED') {
+      throw AppError.conflict(`This order is already ${po.status === 'CANCELLED' ? 'cancelled' : po.status === 'CLOSED_SHORT' ? 'closed' : 'received'}.`);
     }
     if (po.status === 'QUOTATION') await this.d.repo.setPoStatus(id, 'CANCELLED');
     else {
@@ -388,7 +402,8 @@ export class PurchaseService {
     return {
       orders: counted.length,
       openOrders: counted.filter((o) => o.status === 'CONFIRMED' || o.status === 'PARTLY_RECEIVED').length,
-      valueBought: counted.reduce((n, o) => n + o.total, 0),
+      // An order closed short is only what came; an open one counts what was ordered.
+      valueBought: counted.reduce((n, o) => n + (o.status === 'CLOSED_SHORT' ? o.receivedTotal : o.total), 0),
       toReceive: counted.reduce((n, o) => n + o.lines.reduce((m, l) => m + Math.max(0, l.quantity - l.receivedQuantity), 0), 0),
       prices: [...byVariant.values()].sort((a, b) => a.label.localeCompare(b.label)).map((p) => ({ ...p, history: [...p.history].reverse() })),
     };

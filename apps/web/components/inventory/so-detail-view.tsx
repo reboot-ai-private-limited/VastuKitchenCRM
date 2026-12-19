@@ -152,7 +152,7 @@ function SoForm({ order }: { order: SalesOrderDto | null }) {
   }
 
   const waiting = order?.deliveries.filter((d) => d.status === 'READY') ?? [];
-  const canCancel = !!order && order.status !== 'DELIVERED' && order.status !== 'CANCELLED';
+  const canCancel = !!order && order.status !== 'DELIVERED' && order.status !== 'CLOSED_SHORT' && order.status !== 'CANCELLED';
 
   return (
     <PageBody>
@@ -264,7 +264,7 @@ function SoForm({ order }: { order: SalesOrderDto | null }) {
           <p className="text-muted-foreground text-sm">
             {formatQty(order.lines.reduce((n, l) => n + l.deliveredQuantity, 0))} of {formatQty(order.lines.reduce((n, l) => n + l.quantity, 0))} delivered
             {' · '}
-            {formatQty(order.lines.reduce((n, l) => n + Math.max(0, l.quantity - l.deliveredQuantity), 0))} still to go
+            {formatQty(order.lines.reduce((n, l) => n + Math.max(0, l.quantity - l.deliveredQuantity), 0))} {order.status === 'CLOSED_SHORT' ? 'not delivered (closed)' : 'still to go'}
           </p>
         )}
         <div className="bg-card overflow-x-auto rounded-xl border">
@@ -331,7 +331,9 @@ function SoForm({ order }: { order: SalesOrderDto | null }) {
                         <TableCell className="text-right tabular-nums">{formatQty(order?.lines[i]?.deliveredQuantity ?? 0)}</TableCell>
                         <TableCell className="text-right tabular-nums">
                           {(order?.lines[i]?.quantity ?? 0) - (order?.lines[i]?.deliveredQuantity ?? 0) > 0 ? (
-                            <span className="font-medium text-amber-600">{formatQty((order?.lines[i]?.quantity ?? 0) - (order?.lines[i]?.deliveredQuantity ?? 0))}</span>
+                            <span className={order?.status === 'CLOSED_SHORT' ? 'text-muted-foreground' : 'font-medium text-amber-600'}>
+                              {formatQty((order?.lines[i]?.quantity ?? 0) - (order?.lines[i]?.deliveredQuantity ?? 0))}{order?.status === 'CLOSED_SHORT' && ' not delivered'}
+                            </span>
                           ) : (
                             <span className="text-muted-foreground">✓</span>
                           )}
@@ -358,10 +360,22 @@ function SoForm({ order }: { order: SalesOrderDto | null }) {
         )}
 
         <dl className="bg-card ml-auto w-full max-w-xs space-y-1 rounded-xl border p-4 text-sm">
-          <div className="flex justify-between"><dt className="text-muted-foreground">Subtotal</dt><dd className="tabular-nums">{formatINR(subtotal)}</dd></div>
-          {discount > 0 && <div className="flex justify-between"><dt className="text-muted-foreground">Discount</dt><dd className="tabular-nums">−{formatINR(discount)}</dd></div>}
-          <div className="flex justify-between"><dt className="text-muted-foreground">GST</dt><dd className="tabular-nums">{formatINR(tax)}</dd></div>
-          <div className="flex justify-between border-t pt-2 text-base font-semibold"><dt>Total</dt><dd className="tabular-nums">{formatINR(subtotal - discount + tax)}</dd></div>
+          {order?.status === 'CLOSED_SHORT' ? (
+            <>
+              <div className="flex justify-between"><dt className="text-muted-foreground">Subtotal delivered</dt><dd className="tabular-nums">{formatINR(order.deliveredSubtotal)}</dd></div>
+              {order.deliveredDiscountAmount > 0 && <div className="flex justify-between"><dt className="text-muted-foreground">Discount</dt><dd className="tabular-nums">−{formatINR(order.deliveredDiscountAmount)}</dd></div>}
+              <div className="flex justify-between"><dt className="text-muted-foreground">GST</dt><dd className="tabular-nums">{formatINR(order.deliveredTaxAmount)}</dd></div>
+              <div className="flex justify-between border-t pt-2 text-base font-semibold"><dt>Delivered</dt><dd className="tabular-nums">{formatINR(order.deliveredTotal)}</dd></div>
+              <div className="text-muted-foreground flex justify-between text-xs"><dt>Ordered</dt><dd className="tabular-nums">{formatINR(order.total)}</dd></div>
+            </>
+          ) : (
+            <>
+              <div className="flex justify-between"><dt className="text-muted-foreground">Subtotal</dt><dd className="tabular-nums">{formatINR(subtotal)}</dd></div>
+              {discount > 0 && <div className="flex justify-between"><dt className="text-muted-foreground">Discount</dt><dd className="tabular-nums">−{formatINR(discount)}</dd></div>}
+              <div className="flex justify-between"><dt className="text-muted-foreground">GST</dt><dd className="tabular-nums">{formatINR(tax)}</dd></div>
+              <div className="flex justify-between border-t pt-2 text-base font-semibold"><dt>Total</dt><dd className="tabular-nums">{formatINR(subtotal - discount + tax)}</dd></div>
+            </>
+          )}
         </dl>
 
         {order && order.deliveries.length > 0 && (

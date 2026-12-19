@@ -101,6 +101,16 @@ export class SalesService {
           discountAmount: lines.reduce((n, l) => n + l.discount, 0),
           taxAmount: lines.reduce((n, l) => n + l.tax, 0),
           total: lines.reduce((n, l) => n + l.total, 0),
+          ...(() => {
+            // Delivered value: each line's figures in proportion to what went out.
+            const part = (v: number, l: { quantity: number; deliveredQuantity: number }) => (l.quantity > 0 ? Math.round((v * l.deliveredQuantity) / l.quantity) : 0);
+            return {
+              deliveredSubtotal: lines.reduce((n, l) => n + part(l.gross, l), 0),
+              deliveredDiscountAmount: lines.reduce((n, l) => n + part(l.discount, l), 0),
+              deliveredTaxAmount: lines.reduce((n, l) => n + part(l.tax, l), 0),
+              deliveredTotal: lines.reduce((n, l) => n + part(l.total, l), 0),
+            };
+          })(),
           deliveries: (await this.d.repo.deliveriesOfSo(o.id)).map((r) => ({
             id: r.id,
             number: r.number,
@@ -199,7 +209,12 @@ export class SalesService {
     const ds = await this.d.repo.deliveriesOfSo(soId);
     const ready = ds.some((r) => r.status === 'READY');
     const done = ds.some((r) => r.status === 'DONE');
-    const status: SoStatus = ready ? (done ? 'PARTLY_DELIVERED' : 'CONFIRMED') : done ? 'DELIVERED' : 'CANCELLED';
+    let closed: SoStatus = 'DELIVERED';
+    if (!ready && done) {
+      const so = await this.d.repo.findSo(soId);
+      if (so?.lines.some((l) => l.deliveredQuantity < l.quantity)) closed = 'CLOSED_SHORT';
+    }
+    const status: SoStatus = ready ? (done ? 'PARTLY_DELIVERED' : 'CONFIRMED') : done ? closed : 'CANCELLED';
     await this.d.repo.setSoStatus(soId, status);
   }
 
@@ -301,8 +316,8 @@ export class SalesService {
 
   async cancel(actor: Actor, id: string): Promise<SalesOrderDto> {
     const so = await this.require(id);
-    if (so.status === 'DELIVERED' || so.status === 'CANCELLED') {
-      throw AppError.conflict(`This order is already ${so.status === 'DELIVERED' ? 'delivered' : 'cancelled'}.`);
+    if (so.status === 'DELIVERED' || so.status === 'CLOSED_SHORT' || so.status === 'CANCELLED') {
+      throw AppError.conflict(`This order is already ${so.status === 'CANCELLED' ? 'cancelled' : so.status === 'CLOSED_SHORT' ? 'closed' : 'delivered'}.`);
     }
     if (so.status === 'QUOTATION') await this.d.repo.setSoStatus(id, 'CANCELLED');
     else {

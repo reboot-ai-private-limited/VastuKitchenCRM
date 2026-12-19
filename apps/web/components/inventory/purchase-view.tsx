@@ -85,7 +85,14 @@ export function PurchaseView() {
                   </TableCell>
                   <TableCell>{o.vendor.name}</TableCell>
                   <TableCell>{o.expectedDate ?? '—'}</TableCell>
-                  <TableCell className="text-right tabular-nums">{formatINR(o.total)}</TableCell>
+                  <TableCell className="text-right tabular-nums">{o.status === 'CLOSED_SHORT' ? (
+                      <>
+                        {formatINR(o.receivedTotal)} <span className="text-muted-foreground text-xs">of {formatINR(o.total)}</span>
+                      </>
+                    ) : (
+                      formatINR(o.total)
+                    )}
+                  </TableCell>
                   <TableCell>
                     <PoStatusBadge status={o.status} />
                   </TableCell>

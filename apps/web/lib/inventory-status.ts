@@ -5,6 +5,7 @@ export const PO_TONE: Record<PoStatus, 'neutral' | 'info' | 'warning' | 'success
   CONFIRMED: 'info',
   PARTLY_RECEIVED: 'warning',
   RECEIVED: 'success',
+  CLOSED_SHORT: 'warning',
   CANCELLED: 'danger',
 };
 export const RECEIPT_TONE: Record<ReceiptStatus, 'info' | 'success' | 'danger'> = {
@@ -23,6 +24,7 @@ export const SO_TONE: Record<SoStatus, 'neutral' | 'info' | 'warning' | 'success
   CONFIRMED: 'info',
   PARTLY_DELIVERED: 'warning',
   DELIVERED: 'success',
+  CLOSED_SHORT: 'warning',
   CANCELLED: 'danger',
 };
 /** A waiting delivery says whether its stock is all set aside, some of it, or none. */

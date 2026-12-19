@@ -85,7 +85,14 @@ export function SalesView() {
                   </TableCell>
                   <TableCell>{o.customer.name}</TableCell>
                   <TableCell>{o.deliveryDate ?? '—'}</TableCell>
-                  <TableCell className="text-right tabular-nums">{formatINR(o.total)}</TableCell>
+                  <TableCell className="text-right tabular-nums">{o.status === 'CLOSED_SHORT' ? (
+                      <>
+                        {formatINR(o.deliveredTotal)} <span className="text-muted-foreground text-xs">of {formatINR(o.total)}</span>
+                      </>
+                    ) : (
+                      formatINR(o.total)
+                    )}
+                  </TableCell>
                   <TableCell>
                     <SoStatusBadge status={o.status} />
                   </TableCell>

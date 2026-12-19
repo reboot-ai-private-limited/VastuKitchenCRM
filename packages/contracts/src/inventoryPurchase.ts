@@ -15,6 +15,8 @@ export const PO_STATUSES = [
   'CONFIRMED',
   'PARTLY_RECEIVED',
   'RECEIVED',
+  /** Part came, the rest was cancelled: closed with less than was ordered. */
+  'CLOSED_SHORT',
   'CANCELLED',
 ] as const;
 export const poStatusSchema = z.enum(PO_STATUSES);
@@ -24,6 +26,7 @@ export const PO_STATUS_LABEL: Record<PoStatus, string> = {
   CONFIRMED: 'Confirmed',
   PARTLY_RECEIVED: 'Partly received',
   RECEIVED: 'Received',
+  CLOSED_SHORT: 'Partly received · closed',
   CANCELLED: 'Cancelled',
 };
 
@@ -129,6 +132,10 @@ export const purchaseOrderSchema = z.object({
   subtotal: z.number().int(),
   taxAmount: z.number().int(),
   total: z.number().int(),
+  /** What actually came: received quantity × price, with GST (the same rounding as the lines). */
+  receivedSubtotal: z.number().int(),
+  receivedTaxAmount: z.number().int(),
+  receivedTotal: z.number().int(),
   receipts: z.array(z.object({ id: z.string(), number: z.string(), status: receiptStatusSchema })),
   createdBy: z.object({ id: z.string(), name: z.string() }).nullable(),
   createdAt: z.string(),

@@ -19,10 +19,11 @@ import { useCreateSo, useSalesOrder, useSoAction, useUpdateSo } from '@/lib/api/
 import { formatINR } from '@/lib/format';
 import { formatQty, parseQty } from '@/lib/stocks';
 import { CustomerPicker } from './customer-picker';
+import { DeliveryDetails } from './delivery-details';
 import { DownloadMenu } from './download-menu';
 import { GstSelect } from './gst-select';
 import { DeliveryDialog } from './delivery-dialog';
-import { DeliveryStatusBadge, SoStatusBadge } from './po-status-badge';
+import { SoStatusBadge } from './po-status-badge';
 import { VariantPicker } from './variant-picker';
 import { HistoryLink } from './history-link';
 
@@ -381,12 +382,16 @@ function SoForm({ order }: { order: SalesOrderDto | null }) {
         {order && order.deliveries.length > 0 && (
           <div className="space-y-2">
             <h2 className="text-sm font-medium">Deliveries</h2>
-            <ul className="max-w-md space-y-2 text-sm">
+            <ul className="max-w-xl space-y-2 text-sm">
               {order.deliveries.map((d) => (
-                <li key={d.id} className="bg-card flex items-center gap-3 rounded-lg border px-3 py-2">
-                  <Link href="/inventory/transfers?tab=deliveries" className="font-medium hover:underline">{d.number}</Link>
-                  <DeliveryStatusBadge status={d.status} availability={d.availability} />
-                </li>
+                <DeliveryDetails
+                  key={d.id}
+                  id={d.id}
+                  number={d.number}
+                  status={d.status}
+                  availability={d.availability}
+                  action={d.status === 'READY' && d.availability !== 'WAITING' ? <Button size="sm" variant="outline" onClick={() => void deliver(d.id)}>Deliver</Button> : undefined}
+                />
               ))}
             </ul>
           </div>

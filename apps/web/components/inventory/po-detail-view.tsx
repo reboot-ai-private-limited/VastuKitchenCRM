@@ -24,8 +24,9 @@ import {
 } from '@/lib/api/inventory';
 import { formatINR } from '@/lib/format';
 import { formatQty, parseQty } from '@/lib/stocks';
-import { PoStatusBadge, ReceiptStatusBadge } from './po-status-badge';
+import { PoStatusBadge } from './po-status-badge';
 import { ReceiptDialog } from './receipt-dialog';
+import { ReceiptDetails } from './receipt-details';
 import { DownloadMenu } from './download-menu';
 import { GstSelect } from './gst-select';
 import { VariantPicker } from './variant-picker';
@@ -346,12 +347,15 @@ function PoForm({ order, seed = null, vendor = '' }: { order: PurchaseOrderDto |
         {order && order.receipts.length > 0 && (
           <div className="space-y-2">
             <h2 className="text-sm font-medium">Receipts</h2>
-            <ul className="max-w-md space-y-2 text-sm">
+            <ul className="max-w-xl space-y-2 text-sm">
               {order.receipts.map((r) => (
-                <li key={r.id} className="bg-card flex items-center gap-3 rounded-lg border px-3 py-2">
-                  <Link href="/inventory/transfers?tab=receipts" className="font-medium hover:underline">{r.number}</Link>
-                  <ReceiptStatusBadge status={r.status} />
-                </li>
+                <ReceiptDetails
+                  key={r.id}
+                  id={r.id}
+                  number={r.number}
+                  status={r.status}
+                  action={r.status === 'READY' && order.status !== 'CANCELLED' ? <Button size="sm" variant="outline" onClick={() => void receive(r.id)}>Receive</Button> : undefined}
+                />
               ))}
             </ul>
           </div>

@@ -191,6 +191,11 @@ export const useCountStock = () =>
 export const fetchProductUploadTicket = () =>
   api<UploadTicketDto>('/inventory/products/upload-ticket', { method: 'POST' });
 
+export const useReceipt = (id: string, enabled: boolean) =>
+  useQuery({ queryKey: ['inventory', 'receipt', id], enabled, queryFn: ({ signal }) => api<ReceiptDto>(`/inventory/receipts/${id}`, { signal }) });
+export const useDelivery = (id: string, enabled: boolean) =>
+  useQuery({ queryKey: ['inventory', 'delivery', id], enabled, queryFn: ({ signal }) => api<DeliveryDto>(`/inventory/deliveries/${id}`, { signal }) });
+
 /** Delete a picture that was uploaded in a form but will not be saved. Quiet: a leftover file is not worth an error. */
 export const discardProductUpload = (publicId: string) =>
   api<void>('/inventory/products/upload', { method: 'DELETE', query: { publicId } }).catch(() => undefined);

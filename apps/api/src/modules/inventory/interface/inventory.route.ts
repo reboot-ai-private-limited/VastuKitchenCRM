@@ -156,6 +156,7 @@ export interface InventoryControllers {
   listProducts: RequestHandler;
   createProduct: RequestHandler;
   uploadTicket: RequestHandler;
+  discardUpload: RequestHandler;
   getProduct: RequestHandler;
   updateProduct: RequestHandler;
   moves: RequestHandler;
@@ -209,6 +210,7 @@ export function buildInventoryRouter(c: InventoryControllers): Router {
   router.get('/products', validate({ query: listProductsQuerySchema }), c.listProducts);
   router.post('/products', edit, validate({ body: createProductBodySchema }), c.createProduct);
   router.post('/products/upload-ticket', edit, c.uploadTicket);
+  router.delete('/products/upload', edit, c.discardUpload);
   router.get('/products/:productId', p, c.getProduct);
   router.patch(
     '/products/:productId',

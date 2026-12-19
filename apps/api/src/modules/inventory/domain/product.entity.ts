@@ -124,6 +124,8 @@ export interface ProductRepositoryPort {
   find(id: string): Promise<Product | null>;
   findByIds(ids: string[]): Promise<Product[]>;
   findByVariantId(variantId: string): Promise<Product | null>;
+  /** Is this uploaded picture a product's or a variant's picture? */
+  imageInUse(publicId: string): Promise<boolean>;
   findByVariantIds(variantIds: string[]): Promise<Product[]>;
   list(
     f: ProductFilter,

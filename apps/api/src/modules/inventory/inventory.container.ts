@@ -146,6 +146,11 @@ export function buildInventoryContainer(deps: InventoryDeps): InventoryContainer
     uploadTicket: asyncHandler(async (req, res) => {
       sendSuccess(req, res, products.uploadTicket());
     }),
+    discardUpload: asyncHandler(async (req, res) => {
+      const publicId = typeof req.query['publicId'] === 'string' ? req.query['publicId'] : '';
+      await products.discardUpload(publicId);
+      res.status(204).end();
+    }),
     getProduct: asyncHandler(async (req, res) => {
       sendSuccess(req, res, await products.get(id(req)));
     }),

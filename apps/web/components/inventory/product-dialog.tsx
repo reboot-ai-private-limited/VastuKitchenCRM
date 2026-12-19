@@ -1,13 +1,12 @@
 'use client';
 
-import type {
-  CreateProductBodyDto,
+import { CATCH_ALL_UNIT, type CreateProductBodyDto,
   ImageInputDto,
   ProductDto,
   UpdateProductBodyDto,
 } from '@vastu/contracts';
 import { Plus } from 'lucide-react';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import {
@@ -21,11 +20,11 @@ import {
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { ApiError } from '@/lib/api/client';
-import { useCreateProduct, useMasters, useUpdateProduct } from '@/lib/api/inventory';
+import { discardProductUpload, useCreateProduct, useMasters, useUpdateProduct } from '@/lib/api/inventory';
 import { parseQty } from '@/lib/stocks';
 import { ProductImageField } from './product-image-field';
 
-const sel = 'border-input bg-background h-9 w-full rounded-md border px-2 text-sm disabled:opacity-50';
+const sel = 'border-input aria-invalid:border-destructive bg-background h-9 w-full rounded-md border px-2 text-sm disabled:opacity-50';
 
 interface Row {
   key: string;
@@ -118,15 +117,30 @@ export function ProductDialog({
   const sale = money(salePrice);
   const cost = money(costPrice);
   const needsLocation = !product && rows.some((r) => (parseQty(r.opening) ?? 0) > 0);
-  const ready =
-    name.trim() !== '' &&
-    unitId !== '' &&
-    min !== null &&
-    sale !== 'bad' &&
-    cost !== 'bad' &&
-    rows.length > 0 &&
-    rows.every((r) => r.code.trim() !== '' && money(r.salePrice) !== 'bad' && parseQty(r.opening) !== null) &&
-    (!needsLocation || locationId !== '');
+  const [tried, setTried] = useState(false);
+  const form = useRef<HTMLFormElement>(null);
+  // The catch-all "Unit" is pre-selected on a new product, once the master list is in.
+  const catchAll = units.data?.items.find((u) => u.name === CATCH_ALL_UNIT[0])?.id ?? '';
+  const unit = unitId || (!product ? catchAll : '');
+  const errors: Record<string, string> = {};
+  if (name.trim() === '') errors['p-name'] = 'Enter the product name.';
+  if (unit === '') errors['p-unit'] = 'Pick what it is counted in.';
+  if (min === null) errors['p-min'] = 'Enter a number, 0 or more.';
+  if (sale === 'bad') errors['p-sale'] = 'Whole rupees, 0 or more.';
+  if (cost === 'bad') errors['p-cost'] = 'Whole rupees, 0 or more.';
+  rows.forEach((r, i) => {
+    if (r.code.trim() === '') errors[`v-code-${r.key}`] = `Enter a code for variant ${i + 1}.`;
+    if (money(r.salePrice) === 'bad') errors[`v-price-${r.key}`] = 'Whole rupees.';
+    if (parseQty(r.opening) === null) errors[`v-open-${r.key}`] = 'Enter a number.';
+  });
+  if (needsLocation && locationId === '') errors['p-loc'] = 'Pick where the opening stock is kept.';
+  const err = (id: string) =>
+    tried && errors[id] ? (
+      <p role="alert" className="text-destructive mt-1 text-xs">
+        {errors[id]}
+      </p>
+    ) : null;
+  const bad = (id: string) => (tried && errors[id] ? true : undefined);
 
   const fail = (e: unknown) =>
     setError(e instanceof ApiError ? e.message : 'Something went wrong. Please try again.');
@@ -134,6 +148,24 @@ export function ProductDialog({
     toast.success(product ? 'Product saved' : 'Product added');
     onClose();
   };
+  /** Closing without saving: pictures uploaded in this form are deleted from storage. */
+  const cancel = () => {
+    if (image) void discardProductUpload(image.publicId);
+    for (const r of rows) if (r.image) void discardProductUpload(r.image.publicId);
+    onClose();
+  };
+
+  function tryToSubmit() {
+    setTried(true);
+    const first = Object.keys(errors)[0];
+    if (first) {
+      const el = form.current?.querySelector<HTMLElement>(`#${CSS.escape(first)}`);
+      el?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      el?.focus({ preventScroll: true });
+      return;
+    }
+    submit();
+  }
 
   function submit() {
     if (min === null || sale === 'bad' || cost === 'bad') return;
@@ -150,7 +182,7 @@ export function ProductDialog({
     const common = {
       name: name.trim(),
       categoryId: categoryId || null,
-      unitId,
+      unitId: unit,
       gstId: gstId || null,
       vendorId: vendorId || null,
       minLevel: min,
@@ -196,7 +228,7 @@ export function ProductDialog({
   );
 
   return (
-    <Dialog open onOpenChange={(o) => !pending && !o && onClose()}>
+    <Dialog open onOpenChange={(o) => !pending && !o && cancel()}>
       <DialogContent className="max-h-[92dvh] overflow-y-auto sm:max-w-3xl">
         <DialogHeader>
           <DialogTitle>{product ? 'Edit product' : 'Add a product'}</DialogTitle>
@@ -205,17 +237,20 @@ export function ProductDialog({
           </DialogDescription>
         </DialogHeader>
         <form
+          ref={form}
+          noValidate
           className="space-y-5"
           onSubmit={(e) => {
             e.preventDefault();
-            if (ready && !pending) submit();
+            if (!pending) tryToSubmit();
           }}
         >
           <div className="flex gap-4">
             <ProductImageField label="Product picture" current={product?.image ?? null} value={image} onChange={setImage} />
             <div className="min-w-0 flex-1 space-y-1.5">
               <Label htmlFor="p-name">Name</Label>
-              <Input id="p-name" value={name} maxLength={160} onChange={(e) => setName(e.target.value)} />
+              <Input id="p-name" aria-invalid={bad('p-name')} value={name} maxLength={160} onChange={(e) => setName(e.target.value)} />
+              {err('p-name')}
             </div>
           </div>
           <div className="grid gap-4 sm:grid-cols-3">
@@ -227,9 +262,10 @@ export function ProductDialog({
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="p-unit">Counted in</Label>
-              <select id="p-unit" className={sel} value={unitId} onChange={(e) => setUnitId(e.target.value)}>
+              <select id="p-unit" aria-invalid={bad('p-unit')} className={sel} value={unit} onChange={(e) => setUnitId(e.target.value)}>
                 {opts(units.data?.items, 'Pick a unit')}
               </select>
+              {err('p-unit')}
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="p-gst">GST</Label>
@@ -250,15 +286,18 @@ export function ProductDialog({
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="p-sale">Selling price (₹)</Label>
-              <Input id="p-sale" inputMode="numeric" value={salePrice} onChange={(e) => setSalePrice(e.target.value)} />
+              <Input id="p-sale" aria-invalid={bad('p-sale')} inputMode="numeric" value={salePrice} onChange={(e) => setSalePrice(e.target.value)} />
+              {err('p-sale')}
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="p-cost">Buying price (₹)</Label>
-              <Input id="p-cost" inputMode="numeric" value={costPrice} onChange={(e) => setCostPrice(e.target.value)} />
+              <Input id="p-cost" aria-invalid={bad('p-cost')} inputMode="numeric" value={costPrice} onChange={(e) => setCostPrice(e.target.value)} />
+              {err('p-cost')}
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="p-min">Low-stock level</Label>
-              <Input id="p-min" inputMode="decimal" value={minLevel} onChange={(e) => setMinLevel(e.target.value)} />
+              <Input id="p-min" aria-invalid={bad('p-min')} inputMode="decimal" value={minLevel} onChange={(e) => setMinLevel(e.target.value)} />
+              {err('p-min')}
             </div>
           </div>
 
@@ -278,7 +317,8 @@ export function ProductDialog({
                   </legend>
                   <div className="sm:col-span-2">
                     <Label className="text-xs" htmlFor={`v-code-${r.key}`}>Code (unique)</Label>
-                    <Input id={`v-code-${r.key}`} value={r.code} maxLength={40} onChange={(e) => patch(r.key, { code: e.target.value })} />
+                    <Input id={`v-code-${r.key}`} aria-invalid={bad(`v-code-${r.key}`)} value={r.code} maxLength={40} onChange={(e) => patch(r.key, { code: e.target.value })} />
+                    {err(`v-code-${r.key}`)}
                   </div>
                   <div className="sm:col-span-2">
                     <Label className="text-xs" htmlFor={`v-brand-${r.key}`}>Brand</Label>
@@ -300,12 +340,14 @@ export function ProductDialog({
                   </div>
                   <div>
                     <Label className="text-xs" htmlFor={`v-price-${r.key}`}>Own price (₹)</Label>
-                    <Input id={`v-price-${r.key}`} inputMode="numeric" placeholder="Same" value={r.salePrice} onChange={(e) => patch(r.key, { salePrice: e.target.value })} />
+                    <Input id={`v-price-${r.key}`} aria-invalid={bad(`v-price-${r.key}`)} inputMode="numeric" placeholder="Same" value={r.salePrice} onChange={(e) => patch(r.key, { salePrice: e.target.value })} />
+                    {err(`v-price-${r.key}`)}
                   </div>
                   {!product && (
                     <div>
                       <Label className="text-xs" htmlFor={`v-open-${r.key}`}>Opening stock</Label>
-                      <Input id={`v-open-${r.key}`} inputMode="decimal" value={r.opening} onChange={(e) => patch(r.key, { opening: e.target.value })} />
+                      <Input id={`v-open-${r.key}`} aria-invalid={bad(`v-open-${r.key}`)} inputMode="decimal" value={r.opening} onChange={(e) => patch(r.key, { opening: e.target.value })} />
+                      {err(`v-open-${r.key}`)}
                     </div>
                   )}
                   <div className="flex items-end gap-3">
@@ -330,7 +372,7 @@ export function ProductDialog({
           {needsLocation && (
             <div className="space-y-1.5">
               <Label htmlFor="p-loc">Keep the opening stock in</Label>
-              <select id="p-loc" className={sel} value={locationId} onChange={(e) => setLocationId(e.target.value)}>
+              <select id="p-loc" aria-invalid={bad('p-loc')} className={sel} value={locationId} onChange={(e) => setLocationId(e.target.value)}>
                 <option value="">Pick a location</option>
                 {(locations.data?.items ?? []).map((l) => (
                   <option key={l.id} value={l.id}>
@@ -338,6 +380,7 @@ export function ProductDialog({
                   </option>
                 ))}
               </select>
+              {err('p-loc')}
               {(locations.data?.items.length ?? 1) === 0 && (
                 <p className="text-muted-foreground text-xs">Add a warehouse and a location under Masters first.</p>
               )}
@@ -349,10 +392,10 @@ export function ProductDialog({
             </p>
           )}
           <DialogFooter>
-            <Button type="button" variant="outline" disabled={pending} onClick={onClose}>
+            <Button type="button" variant="outline" disabled={pending} onClick={cancel}>
               Cancel
             </Button>
-            <Button type="submit" disabled={!ready || pending}>
+            <Button type="submit" disabled={pending}>
               {pending ? 'Saving…' : product ? 'Save' : 'Add product'}
             </Button>
           </DialogFooter>

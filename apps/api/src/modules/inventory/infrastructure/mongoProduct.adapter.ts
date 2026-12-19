@@ -127,6 +127,10 @@ export class MongoProductRepository implements ProductRepositoryPort {
     return doc ? toProduct(doc) : null;
   }
 
+  async imageInUse(publicId: string): Promise<boolean> {
+    return (await ProductModel.exists({ $or: [{ 'image.publicId': publicId }, { 'variants.image.publicId': publicId }] })) !== null;
+  }
+
   async findByVariantId(variantId: string): Promise<Product | null> {
     if (!Types.ObjectId.isValid(variantId)) return null;
     const doc = await ProductModel.findOne({ 'variants._id': oid(variantId) }).lean();

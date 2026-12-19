@@ -3,7 +3,7 @@
 import type { ImageDto, ImageInputDto } from '@vastu/contracts';
 import { ImagePlus, X } from 'lucide-react';
 import { useRef, useState } from 'react';
-import { fetchProductUploadTicket } from '@/lib/api/inventory';
+import { discardProductUpload, fetchProductUploadTicket } from '@/lib/api/inventory';
 import { imageProblem, uploadToTicket } from '@/lib/upload';
 
 /** A single picture: pick a file, it goes straight to storage, and the field holds what to save. */
@@ -38,6 +38,8 @@ export function ProductImageField({
     try {
       const ticket = await fetchProductUploadTicket();
       const uploaded = await uploadToTicket(ticket, file, setProgress);
+      // A picture uploaded here earlier and replaced now is not wanted any more.
+      if (value) void discardProductUpload(value.publicId);
       setPreview(URL.createObjectURL(file));
       onChange(uploaded);
     } catch (e) {
@@ -74,8 +76,10 @@ export function ProductImageField({
             aria-label={`Remove ${label.toLowerCase()}`}
             className="text-muted-foreground hover:text-foreground"
             onClick={() => {
+              // Uploaded in this form and not saved yet: delete it from storage too.
+              if (value) void discardProductUpload(value.publicId);
               setPreview(null);
-              onChange(null);
+              onChange(value ? undefined : null);
             }}
           >
             <X className="size-4" />

@@ -14,9 +14,11 @@ async function setup() {
   if (!rack.ok || !unit.ok) throw new Error('setup');
   const audit = new FakeAudit();
   const engine = new FakeEngine();
+  const deleted: string[] = [];
   const storage = {
     rootFolder: 'root',
     imageUrls: (id: string) => ({ url: `u/${id}`, thumbUrl: `t/${id}` }),
+    deleteAsset: async (id: string) => void deleted.push(id),
   } as unknown as StoragePort;
   const service = new ProductService({
     products: new FakeProducts(),
@@ -27,7 +29,7 @@ async function setup() {
     audit,
     now: () => new Date('2026-12-19T10:00:00Z'),
   });
-  return { service, audit, engine, rack: rack.master.id, unit: unit.master.id };
+  return { service, deleted, audit, engine, rack: rack.master.id, unit: unit.master.id };
 }
 
 const variant = (code: string, openingQuantity = 0) => ({
@@ -63,6 +65,22 @@ describe('products and stock', () => {
     expect(p.variants.map((v) => v.effectiveSalePrice)).toEqual([100, 100]);
     expect((await t.service.stockAt(p.id))[0]?.location).toBe('MAIN/Rack 1');
     expect(t.audit.lines.map((l) => l.action)).toEqual(['product.create']);
+  });
+
+  it('deletes pictures from storage: a discarded upload, and one a save replaced', async () => {
+    const t = await setup();
+    const a = 'root/inventory/products/a';
+    const b = 'root/inventory/products/b';
+    await expect(t.service.discardUpload('elsewhere/x')).rejects.toThrow(/not uploaded/);
+    await t.service.discardUpload(a);
+    expect(t.deleted).toEqual([a]);
+    const body = { name: 'A', categoryId: null, unitId: t.unit, gstId: null, vendorId: null, minLevel: 0, salePrice: null, costPrice: null, image: { publicId: a }, variants: [variant('P1')], openingLocationId: null };
+    const made = await t.service.create(actor, body as never);
+    await expect(t.service.discardUpload(a)).rejects.toThrow(/in use/);
+    await t.service.update(actor, made.id, { image: { publicId: b } } as never);
+    expect(t.deleted).toEqual([a, a]);
+    await t.service.update(actor, made.id, { image: null });
+    expect(t.deleted).toEqual([a, a, b]);
   });
 
   it('refuses a code that another variant already uses', async () => {

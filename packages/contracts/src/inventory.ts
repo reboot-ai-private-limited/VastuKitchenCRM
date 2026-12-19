@@ -113,6 +113,8 @@ export const masterParamsSchema = z.object({ masterId: z.string().min(1) });
 
 /** Slabs seeded into the GST master the first time Inventory starts. */
 export const DEFAULT_GST_PERCENTS = [0, 5, 12, 18, 28] as const;
+/** The catch-all unit: pre-selected on a new product, for anything counted in a way the Unit master does not have yet. */
+export const CATCH_ALL_UNIT = ['Unit', 'unit'] as const;
 export const DEFAULT_UNITS = [
   ['Pieces', 'pcs'],
   ['Sheet', 'sheet'],

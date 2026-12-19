@@ -267,6 +267,7 @@ export class ProductService {
       if (new Set(codes).size !== codes.length) throw AppError.badRequest('Two variants share a code.');
     }
     const { variants, image, ...rest } = body;
+    const hadImages = [before.image?.publicId, ...before.variants.map((v) => v.image?.publicId)];
     const product = this.unwrap(
       await this.d.products.update(id, {
         ...Object.fromEntries(Object.entries(rest).filter(([, v]) => v !== undefined)),
@@ -274,6 +275,10 @@ export class ProductService {
         ...(variants ? { variants: await Promise.all(variants.map((v) => this.variant(v))) } : {}),
       }),
     );
+    // Pictures this save replaced or removed are no longer wanted: free the storage.
+    const kept = new Set([product.image?.publicId, ...product.variants.map((v) => v.image?.publicId)].filter(Boolean));
+    const dropped = hadImages.filter((x): x is string => !!x && !kept.has(x));
+    await Promise.all(dropped.map((pid) => this.d.storage.deleteAsset(pid).catch(() => undefined)));
     const [after] = await this.toDtos([product]);
     const [was] = await this.toDtos([before]);
     const archiveChange = body.archived !== undefined && body.archived !== before.archived;
@@ -440,6 +445,15 @@ export class ProductService {
 
   uploadTicket() {
     return this.d.storage.signImageUpload(inventoryProductsFolder(this.d.storage.rootFolder));
+  }
+
+  /** A picture was uploaded in the form and then removed or the form was cancelled: delete it, unless a product already uses it. */
+  async discardUpload(publicId: string): Promise<void> {
+    if (!isInFolder(publicId, inventoryProductsFolder(this.d.storage.rootFolder))) {
+      throw AppError.badRequest('That picture was not uploaded for a product.');
+    }
+    if (await this.d.products.imageInUse(publicId)) throw AppError.conflict('That picture is already in use.');
+    await this.d.storage.deleteAsset(publicId);
   }
 
   async locationName(id: string): Promise<string> {

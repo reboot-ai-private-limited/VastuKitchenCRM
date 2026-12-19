@@ -120,6 +120,9 @@ export class FakeProducts implements ProductRepositoryPort {
   async findByIds(ids: string[]) {
     return this.rows.filter((p) => ids.includes(p.id));
   }
+  async imageInUse(publicId: string) {
+    return this.rows.some((p) => p.image?.publicId === publicId || p.variants.some((v) => v.image?.publicId === publicId));
+  }
   async findByVariantId(variantId: string) {
     return this.rows.find((p) => p.variants.some((v) => v.id === variantId)) ?? null;
   }

@@ -1,5 +1,5 @@
 import { Types } from 'mongoose';
-import { DEFAULT_GST_PERCENTS, DEFAULT_UNITS, type MasterKind } from '@vastu/contracts';
+import { CATCH_ALL_UNIT, DEFAULT_GST_PERCENTS, DEFAULT_UNITS, type MasterKind } from '@vastu/contracts';
 import { isDuplicateKey } from '@/shared/db/mongoErrors.js';
 import type {
   Master,
@@ -124,6 +124,11 @@ export class MongoMasterRepository implements MasterRepositoryPort {
           locationType: null,
         });
       }
+    }
+    // Older databases already have units: make sure the catch-all one exists (an archived one counts, so it is not re-added).
+    const [name, shortName] = CATCH_ALL_UNIT;
+    if ((await MasterModel.countDocuments({ kind: 'unit', name })) === 0) {
+      await this.create({ kind: 'unit', name, shortName, percent: null, address: null, gstin: null, phone: null, warehouseId: null, locationType: null });
     }
   }
 }

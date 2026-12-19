@@ -190,6 +190,10 @@ export const useCountStock = () =>
 export const fetchProductUploadTicket = () =>
   api<UploadTicketDto>('/inventory/products/upload-ticket', { method: 'POST' });
 
+/** Delete a picture that was uploaded in a form but will not be saved. Quiet: a leftover file is not worth an error. */
+export const discardProductUpload = (publicId: string) =>
+  api<void>('/inventory/products/upload', { method: 'DELETE', query: { publicId } }).catch(() => undefined);
+
 /* ── purchase orders and receipts ───────────────────────────────────────── */
 
 export const usePurchaseOrders = (f: { page: number; status: PoStatus | null; search: string }) =>

@@ -30,6 +30,10 @@ export const masterTodoSchema = z.object({
   paymentPercent: z.number().int().min(1).max(100).nullable().optional(),
   /** Its files also appear under Docs → To-dos (on unless switched off). */
   keepInDocs: z.boolean().optional(),
+  /** The stage of the project this step belongs to (Design, BOQ, Production …): groups cards and shows progress. */
+  stage: z.string().trim().min(1).max(40).optional(),
+  /** Waits for EVERY step of these stages, as well as `waitsFor`. Turned into step keys when a project is given its list. */
+  waitsForStages: z.array(z.string().trim().min(1).max(40)).max(10).optional(),
   /** Steps shown on the to-do: the first is where it starts, choosing the last marks it done. */
   statuses: z.array(z.string().trim().min(1).max(40)).max(10).optional(),
 });
@@ -46,6 +50,23 @@ export const DEFAULT_DESIGN_STATUSES = [
 export const statusesFor = (key: string, statuses?: string[] | null): string[] =>
   statuses ?? (key === 'DESIGN_APPROVED' ? DEFAULT_DESIGN_STATUSES : []);
 
+/**
+ * What each step waits for once "waits for a whole stage" is spelled out as step keys. A step never
+ * waits for itself, so "Packing waits for Production" leaves Packing out of its own stage's list.
+ */
+export function expandWaits(
+  items: readonly Pick<MasterTodoDto, 'key' | 'waitsFor' | 'stage' | 'waitsForStages'>[],
+): Map<string, string[]> {
+  return new Map(
+    items.map((i) => {
+      const fromStages = items
+        .filter((o) => o.key !== i.key && o.stage !== undefined && (i.waitsForStages ?? []).includes(o.stage))
+        .map((o) => o.key);
+      return [i.key, [...new Set([...i.waitsFor, ...fromStages])]] as const;
+    }),
+  );
+}
+
 export const todoMasterSchema = z
   .object({
     /** Add these to every new project. */
@@ -56,15 +77,19 @@ export const todoMasterSchema = z
   })
   .superRefine((master, ctx) => {
     const byKey = new Map(master.items.map((i) => [i.key, i]));
+    const stages = new Set(master.items.flatMap((i) => (i.stage ? [i.stage] : [])));
+    const expanded = expandWaits(master.items);
     const issue = (index: number, message: string) =>
       ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['items', index], message });
     if (byKey.size !== master.items.length) issue(0, 'Two to-dos have the same key');
     const reaches = (from: string, target: string, seen = new Set<string>()): boolean =>
-      (byKey.get(from)?.waitsFor ?? []).some(
+      (expanded.get(from) ?? []).some(
         (k) => k === target || (!seen.has(k) && !!seen.add(k) && reaches(k, target, seen)),
       );
     master.items.forEach((item, index) => {
-      if (item.waitsFor.some((k) => !byKey.has(k)))
+      const missingStage = (item.waitsForStages ?? []).find((s) => !stages.has(s));
+      if (missingStage) issue(index, `"${item.title}" waits for the stage "${missingStage}", which no step has`);
+      else if (item.waitsFor.some((k) => !byKey.has(k)))
         issue(index, `"${item.title}" waits for a to-do that is not in the list`);
       else if (reaches(item.key, item.key))
         issue(index, `"${item.title}" ends up waiting for itself`);
@@ -103,22 +128,24 @@ const high = { highImpact: true };
 export const DEFAULT_TODO_MASTER: TodoMasterDto = {
   autoCreate: false,
   items: [
-    item('DESIGN_APPROVED', 'Design approved', 'DESIGNER', [], 7, high),
-    item('FINAL_BOQ', 'Final BOQ / costing', 'ESTIMATION', ['DESIGN_APPROVED'], 3, file),
-    item('CUT_LIST', 'Cut list', 'PRODUCTION', ['FINAL_BOQ'], 2, { ...file, ...high }),
-    item('HARDWARE_BOQ', 'Hardware BOQ', 'PRODUCTION', ['FINAL_BOQ'], 2, file),
-    item('APPLIANCES_LIST', 'Appliances list', 'PRODUCTION', ['FINAL_BOQ'], 2, file),
-    item('STONE_LIST', 'Stone list', 'PRODUCTION', ['FINAL_BOQ'], 2, file),
-    item('MATERIAL', 'Material ready', 'OFFICE', ['CUT_LIST', 'HARDWARE_BOQ'], 5, high),
-    item('PASTING', 'Pasting', 'FACTORY', [...LISTS, 'MATERIAL'], 2),
-    item('CUTTING', 'Cutting', 'FACTORY', ['PASTING'], 2),
-    item('EDGE_BINDING', 'Edge binding', 'FACTORY', ['CUTTING'], 1),
-    item('BORING', 'Boring', 'FACTORY', ['EDGE_BINDING'], 1),
-    item('PACKING', 'Packing', 'FACTORY', ['BORING'], 1),
-    item('PAYMENT', 'Payment cleared', 'ACCOUNTS', ['PACKING'], 2, { money: true, paymentPercent: 100, ...high }),
-    item('DISPATCH', 'Dispatch', 'DISPATCH', ['PACKING', 'PAYMENT'], 2, high),
-    item('INSTALLATION', 'Installation', 'INSTALLATION', ['DISPATCH'], 3, high),
-    item('HANDOVER', 'Handover', 'SALES', ['INSTALLATION'], 2, high),
+    item('DESIGN_APPROVED', 'Design approved', 'DESIGNER', [], 7, { ...high, stage: 'Design' }),
+    item('FINAL_BOQ', 'Final BOQ / costing', 'ESTIMATION', ['DESIGN_APPROVED'], 3, { ...file, stage: 'BOQ' }),
+    item('CUT_LIST', 'Cut list', 'PRODUCTION', ['FINAL_BOQ'], 2, { ...file, ...high, stage: 'BOQ' }),
+    item('HARDWARE_BOQ', 'Hardware BOQ', 'PRODUCTION', ['FINAL_BOQ'], 2, { ...file, stage: 'BOQ' }),
+    item('APPLIANCES_LIST', 'Appliances list', 'PRODUCTION', ['FINAL_BOQ'], 2, { ...file, stage: 'BOQ' }),
+    item('STONE_LIST', 'Stone list', 'PRODUCTION', ['FINAL_BOQ'], 2, { ...file, stage: 'BOQ' }),
+    item('MATERIAL', 'Material ready', 'OFFICE', ['CUT_LIST', 'HARDWARE_BOQ'], 5, { ...high, stage: 'Production' }),
+    item('PASTING', 'Pasting', 'FACTORY', [...LISTS, 'MATERIAL'], 2, { stage: 'Production' }),
+    item('CUTTING', 'Cutting', 'FACTORY', ['PASTING'], 2, { stage: 'Production' }),
+    item('EDGE_BINDING', 'Edge binding', 'FACTORY', ['CUTTING'], 1, { stage: 'Production' }),
+    // After edge binding these two are done side by side, by different people.
+    item('BORING', 'Drilling', 'FACTORY', ['EDGE_BINDING'], 1, { stage: 'Production' }),
+    item('CLEANING', 'Clean', 'FACTORY', ['EDGE_BINDING'], 1, { stage: 'Production' }),
+    item('PACKING', 'Packing', 'FACTORY', ['BORING', 'CLEANING'], 1, { stage: 'Production' }),
+    item('PAYMENT', 'Payment cleared', 'ACCOUNTS', ['PACKING'], 2, { money: true, paymentPercent: 100, ...high, stage: 'Dispatch' }),
+    item('DISPATCH', 'Dispatch', 'DISPATCH', ['PACKING', 'PAYMENT'], 2, { ...high, stage: 'Dispatch' }),
+    item('INSTALLATION', 'Installation', 'INSTALLATION', ['DISPATCH'], 3, { ...high, stage: 'Installation' }),
+    item('HANDOVER', 'Handover', 'SALES', ['INSTALLATION'], 2, { ...high, stage: 'Installation' }),
   ],
 };
 

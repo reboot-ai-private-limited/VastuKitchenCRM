@@ -1,5 +1,5 @@
 import type { MasterTodoDto } from '@vastu/contracts';
-import { statusesFor } from '@vastu/contracts';
+import { expandWaits, statusesFor } from '@vastu/contracts';
 import { AppError } from '@/shared/errors/AppError.js';
 import { addDays } from '@/shared/time/businessDate.js';
 import {
@@ -35,10 +35,11 @@ function paymentReached(
 
 export const PLAN_LIST_NAME = 'Project plan';
 
-const systemOf = (m: MasterTodoDto): SystemTodo => ({
+const systemOf = (m: MasterTodoDto, waitsFor: string[]): SystemTodo => ({
   key: m.key,
   team: m.team,
-  waitsFor: [...m.waitsFor],
+  waitsFor,
+  stage: m.stage ?? null,
   dueFrom: m.dueFrom,
   dueDays: m.dueDays,
   assign: m.assign,
@@ -82,6 +83,7 @@ export class TodoPlan {
     if (!project || project.stage === 'CLOSED') return;
     const { items } = await this.master.get(project.projectTypeId ?? undefined);
     const have = new Set((await this.all(projectId)).map((t) => t.system?.key));
+    const waits = expandWaits(items);
     const missing = items.filter((i) => !have.has(i.key) && (!only || i.key === only));
     if (missing.length === 0) return;
     if (!adopting && (await this.production?.state(projectId))?.inProduction)
@@ -105,7 +107,7 @@ export class TodoPlan {
         dueOn:
           item.dueFrom === 'START' && item.dueDays !== null ? addDays(start, item.dueDays) : null,
         createdById: byId,
-        system: systemOf(item),
+        system: systemOf(item, waits.get(item.key) ?? [...item.waitsFor]),
       });
     }
     if (!adopting) await this.sync(projectId);

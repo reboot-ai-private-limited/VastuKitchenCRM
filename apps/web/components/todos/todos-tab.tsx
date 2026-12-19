@@ -100,6 +100,15 @@ export function TodosTab({
     { label: 'Done', items: shown.filter((t) => t.completed) },
   ].filter((g) => g.items.length > 0);
   const current = everything.find((t) => t.id === open);
+  // Progress by stage, in the order the stages first appear in the list.
+  const stageProgress = production.reduce<{ stage: string; done: number; total: number }[]>((acc, t) => {
+    const stage = t.system?.stage;
+    if (!stage) return acc;
+    const row = acc.find((r) => r.stage === stage) ?? acc[acc.push({ stage, done: 0, total: 0 }) - 1]!;
+    row.total += 1;
+    if (t.completed) row.done += 1;
+    return acc;
+  }, []);
   // Run by hand in Production: it has to be moved, not given a second set of to-dos.
   const byHand = job.data?.fromTodos === false;
   const isAdmin = user?.role === 'ADMIN';
@@ -189,6 +198,22 @@ export function TodosTab({
             </DropdownMenuContent>
           </DropdownMenu>
         </form>
+      )}
+
+      {stageProgress.length > 1 && tab !== 'other' && (
+        <ol aria-label="Progress by stage" className="flex flex-wrap gap-1.5 text-xs">
+          {stageProgress.map((s) => (
+            <li
+              key={s.stage}
+              className={cn(
+                'rounded-full border px-2.5 py-1',
+                s.done === s.total ? 'border-success bg-success-soft text-success' : 'bg-card text-muted-foreground',
+              )}
+            >
+              {s.stage} <span className="tabular font-medium">{s.done}/{s.total}</span>
+            </li>
+          ))}
+        </ol>
       )}
 
       {todos.isPending || lists.isPending ? (

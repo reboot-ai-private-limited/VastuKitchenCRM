@@ -214,6 +214,7 @@ function Editor({ saved, typeId, typeName }: { saved: TodoMasterDto; typeId: str
   const checked = todoMasterSchema.safeParse(draft);
   const problem = checked.success ? null : checked.error.issues[0]?.message;
   const i = draft.items.find((x) => x.key === openKey);
+  const stages = [...new Set(draft.items.flatMap((x) => (x.stage ? [x.stage] : [])))];
 
   return (
     <section aria-labelledby="todo-master-title" className="bg-card shadow-card rounded-xl border">
@@ -404,6 +405,56 @@ function Editor({ saved, typeId, typeName }: { saved: TodoMasterDto; typeId: str
                     })}
                 </div>
               </fieldset>
+
+              <Field label="Stage">
+                <Input
+                  list="master-stages"
+                  value={i.stage ?? ''}
+                  maxLength={40}
+                  placeholder="e.g. Production"
+                  onChange={(e) => change(i.key, { stage: e.target.value.trim() === '' ? undefined : e.target.value })}
+                />
+                <datalist id="master-stages">
+                  {stages.map((s) => (
+                    <option key={s} value={s} />
+                  ))}
+                </datalist>
+                <span className="text-muted-foreground mt-1 block text-xs">
+                  Groups steps and shows progress on the project (Design, BOQ, Production …).
+                </span>
+              </Field>
+              {stages.filter((s) => s !== i.stage).length > 0 && (
+                <fieldset>
+                  <legend className="mb-1.5 text-xs font-semibold">Waits for a whole stage</legend>
+                  <div className="flex flex-wrap gap-1.5">
+                    {stages
+                      .filter((s) => s !== i.stage)
+                      .map((s) => {
+                        const on = (i.waitsForStages ?? []).includes(s);
+                        return (
+                          <button
+                            key={s}
+                            type="button"
+                            aria-pressed={on}
+                            onClick={() => {
+                              const cur = i.waitsForStages ?? [];
+                              const next = on ? cur.filter((x) => x !== s) : [...cur, s];
+                              change(i.key, { waitsForStages: next.length ? next : undefined });
+                            }}
+                            className={cn(
+                              'rounded-full border px-2.5 py-1 text-xs',
+                              on
+                                ? 'border-primary bg-primary-soft text-primary font-medium'
+                                : 'bg-card text-muted-foreground hover:text-foreground',
+                            )}
+                          >
+                            All of {s}
+                          </button>
+                        );
+                      })}
+                  </div>
+                </fieldset>
+              )}
 
               <label className="block space-y-1">
                 <span className="text-muted-foreground text-xs">

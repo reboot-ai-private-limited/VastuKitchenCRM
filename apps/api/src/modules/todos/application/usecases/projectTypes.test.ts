@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_PROJECT_TYPE_ID,
   DEFAULT_TODO_MASTER,
+  expandWaits,
+  todoMasterSchema,
   suggestProjectTypes,
   type ProjectTypeDto,
   type TodoMasterDto,
@@ -80,5 +82,46 @@ describe('suggesting projects from a lead\'s interests', () => {
   });
   it('a whole-home interest suggests every live type it is linked to, never an archived one', () => {
     expect(suggestProjectTypes(['FULL_HOME_INTERIOR'], types).map((t) => t.projectTypeId)).toEqual(['default', 'wardrobe']);
+  });
+});
+
+describe('stages and parallel steps', () => {
+  it('the built-in list is valid and Drilling and Clean open together after edge binding', () => {
+    expect(todoMasterSchema.safeParse(DEFAULT_TODO_MASTER).success).toBe(true);
+    const w = expandWaits(DEFAULT_TODO_MASTER.items);
+    expect(w.get('BORING')).toEqual(['EDGE_BINDING']);
+    expect(w.get('CLEANING')).toEqual(['EDGE_BINDING']);
+    expect(w.get('PACKING')).toEqual(['BORING', 'CLEANING']);
+  });
+
+  it('"waits for a whole stage" becomes the keys of that stage, never the step itself', () => {
+    const base = { waitsFor: [] as string[] };
+    const items = [
+      { key: 'A', ...base, stage: 'Production' },
+      { key: 'B', ...base, stage: 'Production' },
+      { key: 'C', ...base, stage: 'Production', waitsForStages: ['Production'] },
+      { key: 'D', ...base, stage: 'Dispatch', waitsFor: ['X'], waitsForStages: ['Production'] },
+    ];
+    const w = expandWaits(items);
+    expect(w.get('C')).toEqual(['A', 'B']);
+    expect(w.get('D')).toEqual(['X', 'A', 'B', 'C']);
+  });
+
+  it('refuses a stage nobody has, and a loop made through a stage', () => {
+    const mk = (over: Partial<TodoMasterDto['items'][number]>[]) => ({
+      autoCreate: false,
+      items: over.map((o, i) => ({
+        key: `K${i}`, title: `T${i}`, team: 'FACTORY' as const, waitsFor: [], dueFrom: 'OPEN' as const,
+        dueDays: null, assign: 'NONE' as const, personId: null, needsFile: false, highImpact: false, money: false, ...o,
+      })),
+    });
+    expect(todoMasterSchema.safeParse(mk([{ waitsForStages: ['Ghost'] }])).success).toBe(false);
+    // K0 (stage A) waits for stage B; K1 (stage B) waits for stage A.
+    expect(
+      todoMasterSchema.safeParse(
+        mk([{ stage: 'A', waitsForStages: ['B'] }, { stage: 'B', waitsForStages: ['A'] }]),
+      ).success,
+    ).toBe(false);
+    expect(todoMasterSchema.safeParse(mk([{ stage: 'A' }, { stage: 'B', waitsForStages: ['A'] }])).success).toBe(true);
   });
 });

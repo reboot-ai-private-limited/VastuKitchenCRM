@@ -77,6 +77,8 @@ export const todoSystemSchema = z.object({
   status: z.string().nullable().optional(),
   canChangeStatus: z.boolean().optional(),
   team: z.string(),
+  /** The stage of the project this step belongs to. */
+  stage: z.string().nullish(),
   highImpact: z.boolean(),
   needsFile: z.boolean(),
   /** A payment to-do and the share of the order value that completes it; null otherwise. */

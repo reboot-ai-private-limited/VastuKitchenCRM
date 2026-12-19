@@ -30,6 +30,8 @@ export interface SystemTodo {
   key: string;
   team: StaffRole;
   waitsFor: string[];
+  /** The stage of the project it belongs to (Design, BOQ, Production …). */
+  stage?: string | null;
   dueFrom: 'START' | 'OPEN';
   dueDays: number | null;
   assign: 'NONE' | 'TEAM' | 'PERSON';

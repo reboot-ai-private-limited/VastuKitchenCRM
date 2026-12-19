@@ -59,6 +59,7 @@ function systemView(todo: Todo, siblings: Todo[], who: TodoViewer): TodoDto['sys
   if (!s) return null;
   return {
     team: s.team,
+    stage: s.stage ?? null,
     highImpact: s.highImpact,
     needsFile: s.needsFile,
     paymentPercent: s.money ? (s.paymentPercent ?? 100) : null,

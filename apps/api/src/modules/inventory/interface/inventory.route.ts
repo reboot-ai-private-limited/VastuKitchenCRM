@@ -1,6 +1,17 @@
 import { Router, type RequestHandler } from 'express';
 import type { z } from 'zod';
 import {
+  createPoBodySchema,
+  listPoQuerySchema,
+  listReceiptsQuerySchema,
+  poPageSchema,
+  poParamsSchema,
+  purchaseOrderSchema,
+  receiptParamsSchema,
+  receiptSchema,
+  receiptsPageSchema,
+  updatePoBodySchema,
+  validateReceiptBodySchema,
   catalogVariantQuerySchema,
   catalogVariantSchema,
   countStockBodySchema,
@@ -95,6 +106,17 @@ doc('get', '/api/inventory/catalog', 'Variants to pick from', { query: catalogVa
   200: okResponse('Variants', catalogVariantSchema.array()),
 });
 
+doc('get', '/api/inventory/purchase-orders', 'List purchase orders', { query: listPoQuerySchema }, { 200: okResponse('A page of orders', poPageSchema) });
+doc('post', '/api/inventory/purchase-orders', 'Make a purchase quotation (RFQ)', { body: json(createPoBodySchema) }, { 201: okResponse('The order', purchaseOrderSchema) });
+doc('get', '/api/inventory/purchase-orders/{poId}', 'One purchase order', { params: poParamsSchema }, { 200: okResponse('The order', purchaseOrderSchema), 404: errorResponse('Not found') });
+doc('patch', '/api/inventory/purchase-orders/{poId}', 'Edit a quotation', { params: poParamsSchema, body: json(updatePoBodySchema) }, { 200: okResponse('The order', purchaseOrderSchema), 409: errorResponse('Already confirmed') });
+doc('post', '/api/inventory/purchase-orders/{poId}/confirm', 'Confirm a quotation; makes its receipt', { params: poParamsSchema }, { 200: okResponse('The order', purchaseOrderSchema), 409: errorResponse('Not a quotation') });
+doc('post', '/api/inventory/purchase-orders/{poId}/cancel', 'Cancel an order and its waiting receipts', { params: poParamsSchema }, { 200: okResponse('The order', purchaseOrderSchema) });
+doc('get', '/api/inventory/receipts', 'List receipts', { query: listReceiptsQuerySchema }, { 200: okResponse('A page of receipts', receiptsPageSchema) });
+doc('get', '/api/inventory/receipts/{receiptId}', 'One receipt', { params: receiptParamsSchema }, { 200: okResponse('The receipt', receiptSchema) });
+doc('post', '/api/inventory/receipts/{receiptId}/validate', 'Put received goods into stock (partial leaves a backorder)', { params: receiptParamsSchema, body: json(validateReceiptBodySchema) }, { 200: okResponse('The receipt', receiptSchema), 409: errorResponse('Already done') });
+doc('post', '/api/inventory/receipts/{receiptId}/cancel', 'Cancel a waiting receipt', { params: receiptParamsSchema }, { 200: okResponse('The receipt', receiptSchema) });
+
 export interface InventoryControllers {
   listMasters: RequestHandler;
   createMaster: RequestHandler;
@@ -108,6 +130,16 @@ export interface InventoryControllers {
   stockAt: RequestHandler;
   count: RequestHandler;
   catalog: RequestHandler;
+  listPo: RequestHandler;
+  createPo: RequestHandler;
+  getPo: RequestHandler;
+  updatePo: RequestHandler;
+  confirmPo: RequestHandler;
+  cancelPo: RequestHandler;
+  listReceipts: RequestHandler;
+  getReceipt: RequestHandler;
+  validateReceipt: RequestHandler;
+  cancelReceipt: RequestHandler;
 }
 
 export function buildInventoryRouter(c: InventoryControllers): Router {
@@ -127,7 +159,7 @@ export function buildInventoryRouter(c: InventoryControllers): Router {
     c.updateMaster,
   );
   const p = validate({ params: productParamsSchema });
-  router.use(['/products', '/stock', '/catalog'], view);
+  router.use(['/products', '/stock', '/catalog', '/purchase-orders', '/receipts'], view);
   router.get('/products', validate({ query: listProductsQuerySchema }), c.listProducts);
   router.post('/products', edit, validate({ body: createProductBodySchema }), c.createProduct);
   router.post('/products/upload-ticket', edit, c.uploadTicket);
@@ -142,5 +174,17 @@ export function buildInventoryRouter(c: InventoryControllers): Router {
   router.get('/products/:productId/stock', p, c.stockAt);
   router.post('/stock/count', edit, validate({ body: countStockBodySchema }), c.count);
   router.get('/catalog', validate({ query: catalogVariantQuerySchema }), c.catalog);
+  const po = validate({ params: poParamsSchema });
+  const rc = validate({ params: receiptParamsSchema });
+  router.get('/purchase-orders', validate({ query: listPoQuerySchema }), c.listPo);
+  router.post('/purchase-orders', edit, validate({ body: createPoBodySchema }), c.createPo);
+  router.get('/purchase-orders/:poId', po, c.getPo);
+  router.patch('/purchase-orders/:poId', edit, validate({ params: poParamsSchema, body: updatePoBodySchema }), c.updatePo);
+  router.post('/purchase-orders/:poId/confirm', edit, po, c.confirmPo);
+  router.post('/purchase-orders/:poId/cancel', edit, po, c.cancelPo);
+  router.get('/receipts', validate({ query: listReceiptsQuerySchema }), c.listReceipts);
+  router.get('/receipts/:receiptId', rc, c.getReceipt);
+  router.post('/receipts/:receiptId/validate', edit, validate({ params: receiptParamsSchema, body: validateReceiptBodySchema }), c.validateReceipt);
+  router.post('/receipts/:receiptId/cancel', edit, rc, c.cancelReceipt);
   return router;
 }

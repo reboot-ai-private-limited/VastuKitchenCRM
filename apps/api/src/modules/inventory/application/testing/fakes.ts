@@ -113,6 +113,9 @@ export class FakeProducts implements ProductRepositoryPort {
   async find(id: string) {
     return this.rows.find((p) => p.id === id) ?? null;
   }
+  async findByVariantIds(ids: string[]) {
+    return this.rows.filter((p) => p.variants.some((v) => ids.includes(v.id)));
+  }
   async findByIds(ids: string[]) {
     return this.rows.filter((p) => ids.includes(p.id));
   }
@@ -198,5 +201,108 @@ export class FakeEngine implements StockEnginePort {
   async listMoves(productId: string) {
     const items = this.moves.filter((m) => m.productId === productId).reverse();
     return { items, total: items.length };
+  }
+}
+
+import type {
+  NewPo,
+  NewReceipt,
+  PoPatch,
+  PurchaseOrder,
+  PurchaseRepositoryPort,
+  Receipt,
+} from '../../domain/purchase.entity.js';
+
+export class FakePurchase implements PurchaseRepositoryPort {
+  orders: PurchaseOrder[] = [];
+  receipts: Receipt[] = [];
+  private seq = new Map<string, number>();
+  private n = 0;
+  async nextNumber(prefix: string, year: number) {
+    const k = `${prefix}/${year}`;
+    const v = (this.seq.get(k) ?? 0) + 1;
+    this.seq.set(k, v);
+    return `${k}/${String(v).padStart(4, '0')}`;
+  }
+  async createPo(input: NewPo) {
+    const po: PurchaseOrder = {
+      ...input,
+      id: `po${++this.n}`,
+      status: 'QUOTATION',
+      confirmedAt: null,
+      createdAt: new Date(),
+      lines: input.lines.map((l, i) => ({ ...l, id: `po${this.n}l${i}`, receivedQuantity: 0 })),
+    };
+    this.orders.push(po);
+    return po;
+  }
+  async findPo(id: string) {
+    return this.orders.find((o) => o.id === id) ?? null;
+  }
+  async updateQuotation(id: string, patch: PoPatch) {
+    const po = this.orders.find((o) => o.id === id && o.status === 'QUOTATION');
+    if (!po) return null;
+    const { lines, ...rest } = patch;
+    Object.assign(po, rest);
+    if (lines) po.lines = lines.map((l, i) => ({ ...l, id: `${id}l${i}`, receivedQuantity: 0 }));
+    return po;
+  }
+  async confirmQuotation(id: string, at: Date) {
+    const po = this.orders.find((o) => o.id === id && o.status === 'QUOTATION');
+    if (!po) return null;
+    po.status = 'CONFIRMED';
+    po.confirmedAt = at;
+    return po;
+  }
+  async setPoStatus(id: string, status: PurchaseOrder['status']) {
+    const po = this.orders.find((o) => o.id === id);
+    if (po) po.status = status;
+  }
+  async addReceived(poId: string, variantId: string, q: number) {
+    const l = this.orders.find((o) => o.id === poId)?.lines.find((x) => x.variantId === variantId);
+    if (l) l.receivedQuantity += q;
+  }
+  async listPo() {
+    return { items: this.orders, total: this.orders.length };
+  }
+  async createReceipt(input: NewReceipt) {
+    const r: Receipt = {
+      id: `r${this.receipts.length + 1}`,
+      number: input.number,
+      poId: input.poId,
+      status: 'READY',
+      locationId: null,
+      doneAt: null,
+      doneById: null,
+      createdAt: new Date(),
+      lines: input.lines.map((l, i) => ({ ...l, id: `r${this.receipts.length + 1}l${i}`, received: 0 })),
+    };
+    this.receipts.push(r);
+    return r;
+  }
+  async findReceipt(id: string) {
+    return this.receipts.find((r) => r.id === id) ?? null;
+  }
+  async receiptsOfPo(poId: string) {
+    return this.receipts.filter((r) => r.poId === poId);
+  }
+  async listReceipts() {
+    return { items: this.receipts, total: this.receipts.length };
+  }
+  async claimReceipt(id: string, done: Parameters<PurchaseRepositoryPort['claimReceipt']>[1]) {
+    const r = this.receipts.find((x) => x.id === id && x.status === 'READY');
+    if (!r) return null;
+    r.status = 'DONE';
+    r.locationId = done.locationId;
+    r.doneById = done.doneById;
+    r.doneAt = done.at;
+    for (const l of r.lines) l.received = done.received.find((x) => x.lineId === l.id)?.quantity ?? 0;
+    return r;
+  }
+  async cancelReceipt(id: string) {
+    const r = this.receipts.find((x) => x.id === id && x.status === 'READY');
+    if (!r) return null;
+    r.status = 'CANCELLED';
+    return r;
   }
 }

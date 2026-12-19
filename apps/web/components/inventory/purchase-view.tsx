@@ -1,0 +1,116 @@
+'use client';
+
+import { PO_STATUSES, PO_STATUS_LABEL, type PoStatus } from '@vastu/contracts';
+import { Plus, ShoppingCart } from 'lucide-react';
+import Link from 'next/link';
+import { useState } from 'react';
+import { EmptyState } from '@/components/common/empty-state';
+import { ErrorState } from '@/components/common/error-state';
+import { PageBody, PageHeader } from '@/components/common/page-header';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Skeleton } from '@/components/ui/skeleton';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { useDebounced } from '@/hooks/use-debounced';
+import { usePurchaseOrders } from '@/lib/api/inventory';
+import { formatINR } from '@/lib/format';
+import { PoStatusBadge } from './po-status-badge';
+
+export function PurchaseView() {
+  const [status, setStatus] = useState<PoStatus | null>(null);
+  const [typed, setTyped] = useState('');
+  const [page, setPage] = useState(1);
+  const search = useDebounced(typed.trim(), 250);
+  const list = usePurchaseOrders({ page, status, search });
+  const rows = list.data?.items ?? [];
+
+  return (
+    <PageBody>
+      <PageHeader
+        title="Purchase"
+        description="Quotations to vendors. Confirm one and its receipt appears under Transfers."
+        actions={
+          <Button asChild>
+            <Link href="/inventory/purchase/new">
+              <Plus /> New quotation
+            </Link>
+          </Button>
+        }
+      />
+      <div className="flex flex-wrap items-center gap-2">
+        <Input
+          aria-label="Search orders"
+          placeholder="Search number or vendor"
+          className="max-w-xs"
+          value={typed}
+          onChange={(e) => {
+            setTyped(e.target.value);
+            setPage(1);
+          }}
+        />
+        <Button size="sm" variant={status === null ? 'default' : 'outline'} onClick={() => { setStatus(null); setPage(1); }}>
+          All
+        </Button>
+        {PO_STATUSES.map((s) => (
+          <Button key={s} size="sm" variant={status === s ? 'default' : 'outline'} aria-pressed={status === s} onClick={() => { setStatus(s); setPage(1); }}>
+            {PO_STATUS_LABEL[s]}
+          </Button>
+        ))}
+      </div>
+      <div className="bg-card overflow-hidden rounded-xl border">
+        {list.isPending ? (
+          <div className="space-y-2 p-4">
+            <Skeleton className="h-9 w-full" />
+            <Skeleton className="h-9 w-full" />
+          </div>
+        ) : list.isError ? (
+          <ErrorState error={list.error} onRetry={() => list.refetch()} />
+        ) : rows.length === 0 ? (
+          <EmptyState icon={ShoppingCart} title="No purchase orders" description="Make a quotation to a vendor to start." />
+        ) : (
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Number</TableHead>
+                <TableHead>Vendor</TableHead>
+                <TableHead>Expected</TableHead>
+                <TableHead className="text-right">Total</TableHead>
+                <TableHead>Status</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {rows.map((o) => (
+                <TableRow key={o.id}>
+                  <TableCell className="font-medium">
+                    <Link href={`/inventory/purchase/${o.id}`} className="hover:underline">
+                      {o.number}
+                    </Link>
+                  </TableCell>
+                  <TableCell>{o.vendor.name}</TableCell>
+                  <TableCell>{o.expectedDate ?? '—'}</TableCell>
+                  <TableCell className="text-right tabular-nums">{formatINR(o.total)}</TableCell>
+                  <TableCell>
+                    <PoStatusBadge status={o.status} />
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        )}
+      </div>
+      {list.data && list.data.totalPages > 1 && (
+        <div className="flex items-center justify-between text-sm">
+          <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => setPage(page - 1)}>
+            Previous
+          </Button>
+          <span className="text-muted-foreground">
+            Page {list.data.page} of {list.data.totalPages}
+          </span>
+          <Button variant="outline" size="sm" disabled={page >= list.data.totalPages} onClick={() => setPage(page + 1)}>
+            Next
+          </Button>
+        </div>
+      )}
+    </PageBody>
+  );
+}

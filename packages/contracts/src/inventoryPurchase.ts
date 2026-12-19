@@ -1,0 +1,158 @@
+import { z } from 'zod';
+import { paginatedSchema, paginationQuerySchema } from './pagination.js';
+
+const id = z.string().min(1);
+const qty = z.number().finite().gt(0).max(1_000_000);
+const money = z.number().int().min(0).max(1_000_000_000);
+const dateOnly = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use YYYY-MM-DD');
+
+/**
+ * Quotation (RFQ): editable, nothing counted. Confirmed: locked, counted as incoming.
+ * Partly received / Received: the receipts. Printing or saving a PDF never changes the status.
+ */
+export const PO_STATUSES = [
+  'QUOTATION',
+  'CONFIRMED',
+  'PARTLY_RECEIVED',
+  'RECEIVED',
+  'CANCELLED',
+] as const;
+export const poStatusSchema = z.enum(PO_STATUSES);
+export type PoStatus = z.infer<typeof poStatusSchema>;
+export const PO_STATUS_LABEL: Record<PoStatus, string> = {
+  QUOTATION: 'Quotation',
+  CONFIRMED: 'Confirmed',
+  PARTLY_RECEIVED: 'Partly received',
+  RECEIVED: 'Received',
+  CANCELLED: 'Cancelled',
+};
+
+/** A line's money: qty × price, then GST on that. Whole rupees, rounded per line. */
+export const orderLineTotals = (quantity: number, unitPrice: number, gstPercent: number) => {
+  const amount = Math.round(quantity * unitPrice);
+  const tax = Math.round((amount * gstPercent) / 100);
+  return { amount, tax, total: amount + tax };
+};
+
+export const poLineInputSchema = z.object({
+  variantId: id,
+  quantity: qty,
+  unitPrice: money,
+  /** Left out: the product's own GST (or none). */
+  gstPercent: z.number().int().min(0).max(100).nullish(),
+});
+export type PoLineInputDto = z.infer<typeof poLineInputSchema>;
+
+const poFields = {
+  vendorId: id,
+  expectedDate: dateOnly.nullish().transform((v) => v ?? null),
+  note: z
+    .string()
+    .trim()
+    .max(1000)
+    .nullish()
+    .transform((v) => v || null),
+  lines: z.array(poLineInputSchema).min(1, 'Add at least one line').max(200),
+};
+export const createPoBodySchema = z.object(poFields).superRefine(noDuplicateVariants);
+export type CreatePoBodyDto = z.infer<typeof createPoBodySchema>;
+export const updatePoBodySchema = z.object(poFields).partial().superRefine(noDuplicateVariants);
+export type UpdatePoBodyDto = z.infer<typeof updatePoBodySchema>;
+
+function noDuplicateVariants(v: { lines?: { variantId: string }[] | undefined }, ctx: z.RefinementCtx) {
+  const ids = (v.lines ?? []).map((l) => l.variantId);
+  if (new Set(ids).size !== ids.length) {
+    ctx.addIssue({ code: 'custom', path: ['lines'], message: 'A product appears twice. Combine its quantity.' });
+  }
+}
+
+export const poLineSchema = z.object({
+  id: z.string(),
+  productId: z.string(),
+  variantId: z.string(),
+  code: z.string(),
+  label: z.string(),
+  unit: z.string().nullable(),
+  quantity: z.number(),
+  receivedQuantity: z.number(),
+  unitPrice: z.number().int(),
+  gstPercent: z.number().int(),
+  amount: z.number().int(),
+  tax: z.number().int(),
+  total: z.number().int(),
+});
+export type PoLineDto = z.infer<typeof poLineSchema>;
+
+export const receiptStatusSchema = z.enum(['READY', 'DONE', 'CANCELLED']);
+export type ReceiptStatus = z.infer<typeof receiptStatusSchema>;
+
+export const receiptLineSchema = z.object({
+  id: z.string(),
+  productId: z.string(),
+  variantId: z.string(),
+  code: z.string(),
+  label: z.string(),
+  unit: z.string().nullable(),
+  /** What is still to come on this receipt (READY), or what was expected. */
+  expected: z.number(),
+  /** What actually came in (DONE). */
+  received: z.number(),
+});
+export type ReceiptLineDto = z.infer<typeof receiptLineSchema>;
+
+export const receiptSchema = z.object({
+  id: z.string(),
+  number: z.string(),
+  status: receiptStatusSchema,
+  purchaseOrderId: z.string(),
+  purchaseOrderNumber: z.string(),
+  vendorName: z.string().nullable(),
+  lines: z.array(receiptLineSchema),
+  /** Where it was put away (DONE). */
+  location: z.string().nullable(),
+  doneAt: z.string().nullable(),
+  doneBy: z.object({ id: z.string(), name: z.string() }).nullable(),
+  createdAt: z.string(),
+});
+export type ReceiptDto = z.infer<typeof receiptSchema>;
+
+export const purchaseOrderSchema = z.object({
+  id: z.string(),
+  number: z.string(),
+  status: poStatusSchema,
+  vendor: z.object({ id: z.string(), name: z.string(), gstin: z.string().nullable(), address: z.string().nullable() }),
+  expectedDate: z.string().nullable(),
+  note: z.string().nullable(),
+  lines: z.array(poLineSchema),
+  subtotal: z.number().int(),
+  taxAmount: z.number().int(),
+  total: z.number().int(),
+  receipts: z.array(z.object({ id: z.string(), number: z.string(), status: receiptStatusSchema })),
+  createdBy: z.object({ id: z.string(), name: z.string() }).nullable(),
+  createdAt: z.string(),
+  confirmedAt: z.string().nullable(),
+});
+export type PurchaseOrderDto = z.infer<typeof purchaseOrderSchema>;
+
+export const listPoQuerySchema = paginationQuerySchema.extend({
+  status: poStatusSchema.optional(),
+  vendorId: z.string().optional(),
+});
+export type ListPoQueryDto = z.infer<typeof listPoQuerySchema>;
+export const poPageSchema = paginatedSchema(purchaseOrderSchema);
+export const poParamsSchema = z.object({ poId: z.string().regex(/^[a-f\d]{24}$/i) });
+
+export const listReceiptsQuerySchema = paginationQuerySchema.extend({
+  status: receiptStatusSchema.optional(),
+});
+export type ListReceiptsQueryDto = z.infer<typeof listReceiptsQuerySchema>;
+export const receiptsPageSchema = paginatedSchema(receiptSchema);
+export const receiptParamsSchema = z.object({ receiptId: z.string().regex(/^[a-f\d]{24}$/i) });
+
+/** What actually arrived and where it was put. Less than expected leaves a backorder receipt. */
+export const validateReceiptBodySchema = z.object({
+  locationId: id,
+  lines: z.array(z.object({ lineId: id, quantity: z.number().finite().min(0).max(1_000_000) })).min(1),
+  requestId: z.string().min(8).max(64).optional(),
+});
+export type ValidateReceiptBodyDto = z.infer<typeof validateReceiptBodySchema>;

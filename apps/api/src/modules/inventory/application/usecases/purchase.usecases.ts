@@ -1,0 +1,344 @@
+import {
+  orderLineTotals,
+  type CreatePoBodyDto,
+  type ListPoQueryDto,
+  type ListReceiptsQueryDto,
+  type PoStatus,
+  type PurchaseOrderDto,
+  type ReceiptDto,
+  type UpdatePoBodyDto,
+  type ValidateReceiptBodyDto,
+} from '@vastu/contracts';
+import { AppError } from '@/shared/errors/AppError.js';
+import type { AuditPublicContract } from '@/modules/audit/audit.public.js';
+import type { MasterRepositoryPort } from '../../domain/master.entity.js';
+import type { StockEnginePort } from '../../domain/product.entity.js';
+import type {
+  NewPoLine,
+  PurchaseOrder,
+  PurchaseRepositoryPort,
+  Receipt,
+} from '../../domain/purchase.entity.js';
+import type { Actor } from './masters.usecases.js';
+import type { ProductService, UserNames, VariantInfo } from './products.usecases.js';
+
+export interface PurchaseDeps {
+  repo: PurchaseRepositoryPort;
+  masters: MasterRepositoryPort;
+  products: ProductService;
+  engine: StockEnginePort;
+  users: UserNames;
+  audit: AuditPublicContract;
+  now: () => Date;
+}
+
+export class PurchaseService {
+  constructor(private readonly d: PurchaseDeps) {}
+
+  /* ── shaping ─────────────────────────────────────────────────────────── */
+
+  async poDtos(orders: PurchaseOrder[]): Promise<PurchaseOrderDto[]> {
+    const info = await this.d.products.variantInfo(orders.flatMap((o) => o.lines.map((l) => l.variantId)));
+    const vendors = new Map(
+      await Promise.all(
+        [...new Set(orders.map((o) => o.vendorId))].map(async (id) => [id, await this.d.masters.find(id)] as const),
+      ),
+    );
+    const names = new Map(
+      (await this.d.users.find([...new Set(orders.map((o) => o.createdById).filter((x): x is string => !!x))])).map(
+        (u) => [u.id, u.name],
+      ),
+    );
+    return Promise.all(
+      orders.map(async (o) => {
+        const lines = o.lines.map((l) => {
+          const i = info.get(l.variantId);
+          const t = orderLineTotals(l.quantity, l.unitPrice, l.gstPercent);
+          return {
+            id: l.id,
+            productId: l.productId,
+            variantId: l.variantId,
+            code: i?.code ?? '?',
+            label: i?.label ?? 'Unknown product',
+            unit: i?.unit ?? null,
+            quantity: l.quantity,
+            receivedQuantity: l.receivedQuantity,
+            unitPrice: l.unitPrice,
+            gstPercent: l.gstPercent,
+            amount: t.amount,
+            tax: t.tax,
+            total: t.total,
+          };
+        });
+        const v = vendors.get(o.vendorId);
+        return {
+          id: o.id,
+          number: o.number,
+          status: o.status,
+          vendor: { id: o.vendorId, name: v?.name ?? 'Unknown vendor', gstin: v?.gstin ?? null, address: v?.address ?? null },
+          expectedDate: o.expectedDate,
+          note: o.note,
+          lines,
+          subtotal: lines.reduce((n, l) => n + l.amount, 0),
+          taxAmount: lines.reduce((n, l) => n + l.tax, 0),
+          total: lines.reduce((n, l) => n + l.total, 0),
+          receipts: (await this.d.repo.receiptsOfPo(o.id)).map((r) => ({ id: r.id, number: r.number, status: r.status })),
+          createdBy: o.createdById ? { id: o.createdById, name: names.get(o.createdById) ?? 'Staff' } : null,
+          createdAt: o.createdAt.toISOString(),
+          confirmedAt: o.confirmedAt?.toISOString() ?? null,
+        };
+      }),
+    );
+  }
+
+  async receiptDtos(receipts: Receipt[]): Promise<ReceiptDto[]> {
+    const orders = new Map(
+      await Promise.all(
+        [...new Set(receipts.map((r) => r.poId))].map(async (id) => [id, await this.d.repo.findPo(id)] as const),
+      ),
+    );
+    const info = await this.d.products.variantInfo(receipts.flatMap((r) => r.lines.map((l) => l.variantId)));
+    const names = new Map(
+      (await this.d.users.find([...new Set(receipts.map((r) => r.doneById).filter((x): x is string => !!x))])).map(
+        (u) => [u.id, u.name],
+      ),
+    );
+    return Promise.all(
+      receipts.map(async (r) => {
+        const po = orders.get(r.poId);
+        const vendor = po ? await this.d.masters.find(po.vendorId) : null;
+        return {
+          id: r.id,
+          number: r.number,
+          status: r.status,
+          purchaseOrderId: r.poId,
+          purchaseOrderNumber: po?.number ?? '?',
+          vendorName: vendor?.name ?? null,
+          lines: r.lines.map((l) => {
+            const i: VariantInfo | undefined = info.get(l.variantId);
+            return {
+              id: l.id,
+              productId: l.productId,
+              variantId: l.variantId,
+              code: i?.code ?? '?',
+              label: i?.label ?? 'Unknown product',
+              unit: i?.unit ?? null,
+              expected: l.expected,
+              received: l.received,
+            };
+          }),
+          location: r.locationId ? await this.d.products.locationName(r.locationId) : null,
+          doneAt: r.doneAt?.toISOString() ?? null,
+          doneBy: r.doneById ? { id: r.doneById, name: names.get(r.doneById) ?? 'Staff' } : null,
+          createdAt: r.createdAt.toISOString(),
+        };
+      }),
+    );
+  }
+
+  /* ── checks ──────────────────────────────────────────────────────────── */
+
+  private async requireVendor(id: string): Promise<void> {
+    const v = await this.d.masters.find(id);
+    if (!v || v.kind !== 'vendor' || v.archived) throw AppError.badRequest('Pick an active vendor.');
+  }
+
+  private async lines(input: CreatePoBodyDto['lines']): Promise<NewPoLine[]> {
+    const info = await this.d.products.variantInfo(input.map((l) => l.variantId));
+    return input.map((l) => {
+      const i = info.get(l.variantId);
+      if (!i || i.archived) throw AppError.badRequest('A product on this order is missing or archived.');
+      return {
+        productId: i.productId,
+        variantId: l.variantId,
+        quantity: l.quantity,
+        unitPrice: l.unitPrice,
+        gstPercent: l.gstPercent ?? i.gstPercent ?? 0,
+      };
+    });
+  }
+
+  private async require(id: string): Promise<PurchaseOrder> {
+    const po = await this.d.repo.findPo(id);
+    if (!po) throw AppError.notFound('Purchase order not found.');
+    return po;
+  }
+
+  private async one(po: PurchaseOrder): Promise<PurchaseOrderDto> {
+    return (await this.poDtos([po]))[0] as PurchaseOrderDto;
+  }
+
+  /** READY receipts keep it open; none left means it is received (closed) or, if nothing came, cancelled. */
+  private async recompute(poId: string): Promise<void> {
+    const rs = await this.d.repo.receiptsOfPo(poId);
+    const ready = rs.some((r) => r.status === 'READY');
+    const done = rs.some((r) => r.status === 'DONE');
+    const status: PoStatus = ready ? (done ? 'PARTLY_RECEIVED' : 'CONFIRMED') : done ? 'RECEIVED' : 'CANCELLED';
+    await this.d.repo.setPoStatus(poId, status);
+  }
+
+  /* ── commands ────────────────────────────────────────────────────────── */
+
+  async create(actor: Actor, body: CreatePoBodyDto): Promise<PurchaseOrderDto> {
+    await this.requireVendor(body.vendorId);
+    const lines = await this.lines(body.lines);
+    const now = this.d.now();
+    const po = await this.d.repo.createPo({
+      number: await this.d.repo.nextNumber('PO', now.getFullYear()),
+      vendorId: body.vendorId,
+      expectedDate: body.expectedDate,
+      note: body.note,
+      lines,
+      createdById: actor.id,
+    });
+    const dto = await this.one(po);
+    await this.d.audit.record({ actor, action: 'purchase_order.create', entity: 'purchase_order', entityId: po.id, entityLabel: po.number, after: dto });
+    return dto;
+  }
+
+  async update(actor: Actor, id: string, body: UpdatePoBodyDto): Promise<PurchaseOrderDto> {
+    const before = await this.require(id);
+    if (body.vendorId) await this.requireVendor(body.vendorId);
+    const patch = {
+      ...(body.vendorId ? { vendorId: body.vendorId } : {}),
+      ...(body.expectedDate !== undefined ? { expectedDate: body.expectedDate } : {}),
+      ...(body.note !== undefined ? { note: body.note } : {}),
+      ...(body.lines ? { lines: await this.lines(body.lines) } : {}),
+    };
+    const po = await this.d.repo.updateQuotation(id, patch);
+    if (!po) throw AppError.conflict('Only a quotation can be edited. This order is already confirmed.');
+    const dto = await this.one(po);
+    await this.d.audit.record({ actor, action: 'purchase_order.update', entity: 'purchase_order', entityId: id, entityLabel: po.number, before: await this.one(before), after: dto });
+    return dto;
+  }
+
+  async confirm(actor: Actor, id: string): Promise<PurchaseOrderDto> {
+    const po = await this.d.repo.confirmQuotation(id, this.d.now());
+    if (!po) {
+      await this.require(id);
+      throw AppError.conflict('This order is already confirmed or cancelled.');
+    }
+    await this.d.repo.createReceipt({
+      number: await this.d.repo.nextNumber('RCPT', this.d.now().getFullYear()),
+      poId: po.id,
+      lines: po.lines.map((l) => ({ productId: l.productId, variantId: l.variantId, expected: l.quantity })),
+    });
+    const dto = await this.one(po);
+    await this.d.audit.record({ actor, action: 'purchase_order.confirm', entity: 'purchase_order', entityId: id, entityLabel: po.number, after: { status: 'CONFIRMED', total: dto.total } });
+    return dto;
+  }
+
+  async cancel(actor: Actor, id: string): Promise<PurchaseOrderDto> {
+    const po = await this.require(id);
+    if (po.status === 'RECEIVED' || po.status === 'CANCELLED') {
+      throw AppError.conflict(`This order is already ${po.status === 'RECEIVED' ? 'received' : 'cancelled'}.`);
+    }
+    if (po.status === 'QUOTATION') await this.d.repo.setPoStatus(id, 'CANCELLED');
+    else {
+      for (const r of await this.d.repo.receiptsOfPo(id)) {
+        if (r.status === 'READY') await this.d.repo.cancelReceipt(r.id);
+      }
+      await this.recompute(id);
+    }
+    const after = await this.require(id);
+    await this.d.audit.record({ actor, action: 'purchase_order.cancel', entity: 'purchase_order', entityId: id, entityLabel: po.number, before: { status: po.status }, after: { status: after.status } });
+    return this.one(after);
+  }
+
+  async validateReceipt(actor: Actor, receiptId: string, body: ValidateReceiptBodyDto): Promise<ReceiptDto> {
+    const receipt = await this.d.repo.findReceipt(receiptId);
+    if (!receipt) throw AppError.notFound('Receipt not found.');
+    if (receipt.status !== 'READY') throw AppError.conflict('This receipt was already done or cancelled.');
+    const loc = await this.d.masters.find(body.locationId);
+    if (!loc || loc.kind !== 'location' || loc.archived) throw AppError.badRequest('Pick an active location.');
+    const byLine = new Map(body.lines.map((l) => [l.lineId, l.quantity]));
+    for (const l of receipt.lines) {
+      const q = byLine.get(l.id) ?? 0;
+      if (q > l.expected) throw AppError.badRequest('You cannot receive more than was ordered.');
+    }
+    const received = receipt.lines.map((l) => ({ lineId: l.id, quantity: byLine.get(l.id) ?? 0 }));
+    if (received.every((r) => r.quantity === 0)) throw AppError.badRequest('Enter what arrived.');
+
+    const done = await this.d.repo.claimReceipt(receiptId, {
+      locationId: body.locationId,
+      doneById: actor.id,
+      at: this.d.now(),
+      received,
+    });
+    if (!done) throw AppError.conflict('This receipt was just validated by someone else.');
+
+    for (const l of done.lines) {
+      if (l.received <= 0) continue;
+      await this.d.engine.applyMove({
+        productId: l.productId,
+        variantId: l.variantId,
+        type: 'RECEIPT',
+        qty: l.received,
+        fromLocationId: null,
+        toLocationId: body.locationId,
+        note: `${receipt.number}`,
+        byId: actor.id,
+        at: done.doneAt ?? this.d.now(),
+        requestId: body.requestId ? `${body.requestId}:${l.id}` : undefined,
+      });
+      await this.d.repo.addReceived(done.poId, l.variantId, l.received);
+    }
+    const short = done.lines.filter((l) => l.expected - l.received > 0);
+    if (short.length > 0) {
+      await this.d.repo.createReceipt({
+        number: await this.d.repo.nextNumber('RCPT', this.d.now().getFullYear()),
+        poId: done.poId,
+        lines: short.map((l) => ({ productId: l.productId, variantId: l.variantId, expected: l.expected - l.received })),
+      });
+    }
+    await this.recompute(done.poId);
+    const [dto] = await this.receiptDtos([done]);
+    await this.d.audit.record({
+      actor,
+      action: 'receipt.validate',
+      entity: 'receipt',
+      entityId: done.id,
+      entityLabel: done.number,
+      after: { location: dto?.location, lines: dto?.lines.map((l) => ({ code: l.code, expected: l.expected, received: l.received })), backorder: short.length > 0 },
+    });
+    return dto as ReceiptDto;
+  }
+
+  async cancelReceipt(actor: Actor, receiptId: string): Promise<ReceiptDto> {
+    const r = await this.d.repo.cancelReceipt(receiptId);
+    if (!r) throw AppError.conflict('Only a receipt that is still waiting can be cancelled.');
+    await this.recompute(r.poId);
+    await this.d.audit.record({ actor, action: 'receipt.cancel', entity: 'receipt', entityId: r.id, entityLabel: r.number });
+    return (await this.receiptDtos([r]))[0] as ReceiptDto;
+  }
+
+  /* ── queries ─────────────────────────────────────────────────────────── */
+
+  async get(id: string): Promise<PurchaseOrderDto> {
+    return this.one(await this.require(id));
+  }
+
+  async list(q: ListPoQueryDto) {
+    let vendorIds: string[] | undefined;
+    if (q.search) {
+      const hit = await this.d.masters.list({ kind: 'vendor', includeArchived: true, search: q.search }, { page: 1, pageSize: 50 });
+      vendorIds = hit.items.map((v) => v.id);
+    }
+    const { items, total } = await this.d.repo.listPo(
+      { status: q.status, vendorId: q.vendorId, vendorIds, search: q.search },
+      q,
+    );
+    return { items: await this.poDtos(items), total };
+  }
+
+  async getReceipt(id: string): Promise<ReceiptDto> {
+    const r = await this.d.repo.findReceipt(id);
+    if (!r) throw AppError.notFound('Receipt not found.');
+    return (await this.receiptDtos([r]))[0] as ReceiptDto;
+  }
+
+  async listReceipts(q: ListReceiptsQueryDto) {
+    const { items, total } = await this.d.repo.listReceipts({ status: q.status }, q);
+    return { items: await this.receiptDtos(items), total };
+  }
+}

@@ -1,5 +1,10 @@
 import type { Request, RequestHandler, Router } from 'express';
-import type { ListMastersQueryDto, ListProductsQueryDto } from '@vastu/contracts';
+import type {
+  ListMastersQueryDto,
+  ListPoQueryDto,
+  ListProductsQueryDto,
+  ListReceiptsQueryDto,
+} from '@vastu/contracts';
 import { AppError } from '@/shared/errors/AppError.js';
 import { asyncHandler } from '@/shared/http/asyncHandler.js';
 import { sendSuccess } from '@/shared/http/response.util.js';
@@ -8,6 +13,8 @@ import type { IdentityPublicContract } from '@/modules/identity/identity.public.
 import type { StocksPublicContract } from '@/modules/stocks/stocks.public.js';
 import type { StoragePort } from '@/shared/storage/storage.port.js';
 import { LegacyStocks } from './application/legacyStocks.js';
+import { PurchaseService } from './application/usecases/purchase.usecases.js';
+import { MongoPurchaseRepository } from './infrastructure/mongoPurchase.adapter.js';
 import { ProductService } from './application/usecases/products.usecases.js';
 import { MongoProductRepository, MongoStockEngine } from './infrastructure/mongoProduct.adapter.js';
 import {
@@ -72,6 +79,15 @@ export function buildInventoryContainer(deps: InventoryDeps): InventoryContainer
     audit: deps.audit,
     now,
   });
+  const purchase = new PurchaseService({
+    repo: new MongoPurchaseRepository(),
+    masters,
+    products,
+    engine,
+    users,
+    audit: deps.audit,
+    now,
+  });
   const legacy = new LegacyStocks(products, productRepo, masters, engine, users, deps.audit, now);
 
   const list: RequestHandler = asyncHandler(async (req, res) => {
@@ -124,6 +140,45 @@ export function buildInventoryContainer(deps: InventoryDeps): InventoryContainer
     }),
   };
 
+  const poId = (req: Request) => String(req.params['poId']);
+  const receiptId = (req: Request) => String(req.params['receiptId']);
+  const purchaseHandlers = {
+    listPo: asyncHandler(async (req, res) => {
+      const q = req.query as unknown as ListPoQueryDto;
+      const { items, total } = await purchase.list(q);
+      sendSuccess(req, res, { items, ...pageOf(q, total) });
+    }),
+    createPo: asyncHandler(async (req, res) => {
+      sendSuccess(req, res, await purchase.create(actorOf(req), req.body), 'Quotation saved.', 201);
+    }),
+    getPo: asyncHandler(async (req, res) => {
+      sendSuccess(req, res, await purchase.get(poId(req)));
+    }),
+    updatePo: asyncHandler(async (req, res) => {
+      sendSuccess(req, res, await purchase.update(actorOf(req), poId(req), req.body), 'Saved.');
+    }),
+    confirmPo: asyncHandler(async (req, res) => {
+      sendSuccess(req, res, await purchase.confirm(actorOf(req), poId(req)), 'Order confirmed.');
+    }),
+    cancelPo: asyncHandler(async (req, res) => {
+      sendSuccess(req, res, await purchase.cancel(actorOf(req), poId(req)), 'Order cancelled.');
+    }),
+    listReceipts: asyncHandler(async (req, res) => {
+      const q = req.query as unknown as ListReceiptsQueryDto;
+      const { items, total } = await purchase.listReceipts(q);
+      sendSuccess(req, res, { items, ...pageOf(q, total) });
+    }),
+    getReceipt: asyncHandler(async (req, res) => {
+      sendSuccess(req, res, await purchase.getReceipt(receiptId(req)));
+    }),
+    validateReceipt: asyncHandler(async (req, res) => {
+      sendSuccess(req, res, await purchase.validateReceipt(actorOf(req), receiptId(req), req.body), 'Stock received.');
+    }),
+    cancelReceipt: asyncHandler(async (req, res) => {
+      sendSuccess(req, res, await purchase.cancelReceipt(actorOf(req), receiptId(req)), 'Receipt cancelled.');
+    }),
+  };
+
   return {
     legacyStocks: legacy,
     contract: {
@@ -139,6 +194,7 @@ export function buildInventoryContainer(deps: InventoryDeps): InventoryContainer
         createMaster: create,
         updateMaster: update,
         ...productHandlers,
+        ...purchaseHandlers,
       }),
   };
 }

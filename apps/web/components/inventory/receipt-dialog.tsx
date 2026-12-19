@@ -1,0 +1,130 @@
+'use client';
+
+import type { ReceiptDto } from '@vastu/contracts';
+import { useState } from 'react';
+import { toast } from 'sonner';
+import { Button } from '@/components/ui/button';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { ApiError } from '@/lib/api/client';
+import { useMasters, useValidateReceipt } from '@/lib/api/inventory';
+import { formatQty, parseQty } from '@/lib/stocks';
+
+const sel = 'border-input bg-background h-9 w-full rounded-md border px-2 text-sm';
+
+/** Say what arrived and where it goes. Less than ordered leaves a backorder receipt for the rest. */
+export function ReceiptDialog({ receipt, onClose }: { receipt: ReceiptDto; onClose: () => void }) {
+  const [qty, setQty] = useState<Record<string, string>>(
+    Object.fromEntries(receipt.lines.map((l) => [l.id, String(l.expected)])),
+  );
+  const [locationId, setLocationId] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [requestId] = useState(() => crypto.randomUUID());
+  const locations = useMasters('location');
+  const validate = useValidateReceipt();
+  const parsed = receipt.lines.map((l) => ({ l, q: parseQty(qty[l.id] ?? '') }));
+  const ready =
+    locationId !== '' &&
+    parsed.every((p) => p.q !== null && p.q <= p.l.expected) &&
+    parsed.some((p) => (p.q ?? 0) > 0);
+  const short = parsed.some((p) => (p.q ?? 0) < p.l.expected);
+
+  function submit() {
+    setError(null);
+    validate.mutate(
+      {
+        id: receipt.id,
+        body: {
+          locationId,
+          requestId,
+          lines: parsed.map((p) => ({ lineId: p.l.id, quantity: p.q ?? 0 })),
+        },
+      },
+      {
+        onSuccess: () => {
+          toast.success('Stock received');
+          onClose();
+        },
+        onError: (e) => setError(e instanceof ApiError ? e.message : 'Something went wrong. Please try again.'),
+      },
+    );
+  }
+
+  return (
+    <Dialog open onOpenChange={(o) => !validate.isPending && !o && onClose()}>
+      <DialogContent className="max-h-[90dvh] overflow-y-auto">
+        <DialogHeader>
+          <DialogTitle>Receive {receipt.number}</DialogTitle>
+          <DialogDescription>
+            {receipt.purchaseOrderNumber}
+            {receipt.vendorName ? ` · ${receipt.vendorName}` : ''}. Enter what actually arrived.
+          </DialogDescription>
+        </DialogHeader>
+        <form
+          className="space-y-4"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (ready && !validate.isPending) submit();
+          }}
+        >
+          <div className="space-y-2">
+            {receipt.lines.map((l) => (
+              <div key={l.id} className="flex items-center gap-3">
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-sm font-medium">{l.label}</p>
+                  <p className="text-muted-foreground text-xs">
+                    {l.code} · ordered {formatQty(l.expected)} {l.unit}
+                  </p>
+                </div>
+                <Input
+                  aria-label={`Received ${l.code}`}
+                  className="w-24 text-right"
+                  inputMode="decimal"
+                  value={qty[l.id] ?? ''}
+                  onChange={(e) => setQty({ ...qty, [l.id]: e.target.value })}
+                />
+              </div>
+            ))}
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="r-loc">Put away in</Label>
+            <select id="r-loc" className={sel} value={locationId} onChange={(e) => setLocationId(e.target.value)}>
+              <option value="">Pick a location</option>
+              {(locations.data?.items ?? []).map((l) => (
+                <option key={l.id} value={l.id}>
+                  {l.fullName}
+                </option>
+              ))}
+            </select>
+          </div>
+          {short && ready && (
+            <p className="text-muted-foreground text-sm">
+              Less than ordered: the rest stays open as a new receipt until it arrives or you cancel it.
+            </p>
+          )}
+          {error && (
+            <p role="alert" className="text-destructive text-sm">
+              {error}
+            </p>
+          )}
+          <DialogFooter>
+            <Button type="button" variant="outline" disabled={validate.isPending} onClick={onClose}>
+              Cancel
+            </Button>
+            <Button type="submit" disabled={!ready || validate.isPending}>
+              {validate.isPending ? 'Saving…' : 'Validate receipt'}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}

@@ -33,6 +33,18 @@ export interface UserNames {
   find(ids: string[]): Promise<{ id: string; name: string }[]>;
 }
 
+export interface VariantInfo {
+  productId: string;
+  productName: string;
+  archived: boolean;
+  code: string;
+  label: string;
+  unit: string | null;
+  gstPercent: number | null;
+  costPrice: number | null;
+  salePrice: number | null;
+}
+
 export interface ProductDeps {
   products: ProductRepositoryPort;
   masters: MasterRepositoryPort;
@@ -354,6 +366,29 @@ export class ProductService {
       }
     }
     return out.slice(0, limit);
+  }
+
+  /** Name, code, unit and GST of variants, for documents (orders, receipts). Archived ones are included. */
+  async variantInfo(variantIds: string[]): Promise<Map<string, VariantInfo>> {
+    const dtos = await this.toDtos(await this.d.products.findByVariantIds(variantIds));
+    const out = new Map<string, VariantInfo>();
+    for (const p of dtos) {
+      for (const v of p.variants) {
+        const bits = [v.brandName, v.size, v.color, v.dimension].filter(Boolean);
+        out.set(v.id, {
+          productId: p.id,
+          productName: p.name,
+          archived: p.archived || v.archived,
+          code: v.code,
+          label: bits.length > 0 ? `${p.name} · ${bits.join(' · ')}` : p.name,
+          unit: p.unitShort,
+          gstPercent: p.gstPercent,
+          costPrice: v.costPrice ?? p.costPrice,
+          salePrice: v.effectiveSalePrice,
+        });
+      }
+    }
+    return out;
   }
 
   async stockAt(productId: string): Promise<StockAtLocationDto[]> {

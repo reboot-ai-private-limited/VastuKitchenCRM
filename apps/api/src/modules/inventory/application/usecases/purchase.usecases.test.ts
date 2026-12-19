@@ -1,0 +1,131 @@
+import { describe, expect, it } from 'vitest';
+import type { StoragePort } from '@/shared/storage/storage.port.js';
+import { FakeAudit, FakeEngine, FakeMasters, FakeProducts, FakePurchase } from '../testing/fakes.js';
+import { ProductService } from './products.usecases.js';
+import { PurchaseService } from './purchase.usecases.js';
+
+const actor = { id: 'u1', role: 'ADMIN' };
+const blank = { shortName: null, address: null, percent: null, gstin: null, phone: null, warehouseId: null, locationType: null } as const;
+
+async function setup() {
+  const masters = new FakeMasters();
+  const wh = await masters.create({ ...blank, kind: 'warehouse', name: 'Main', shortName: 'MAIN' });
+  const vendor = await masters.create({ ...blank, kind: 'vendor', name: 'Hettich' });
+  const unit = await masters.create({ ...blank, kind: 'unit', name: 'Pieces', shortName: 'pcs' });
+  const gst = await masters.create({ ...blank, kind: 'gst', name: 'GST 18%', percent: 18 });
+  if (!wh.ok || !vendor.ok || !unit.ok || !gst.ok) throw new Error('setup');
+  const rack = await masters.create({ ...blank, kind: 'location', name: 'Rack 1', warehouseId: wh.master.id, locationType: 'INTERNAL' });
+  if (!rack.ok) throw new Error('setup');
+  const audit = new FakeAudit();
+  const engine = new FakeEngine();
+  const productsRepo = new FakeProducts();
+  const products = new ProductService({
+    products: productsRepo,
+    masters,
+    engine,
+    storage: { rootFolder: 'root', imageUrls: () => ({ url: '', thumbUrl: '' }) } as unknown as StoragePort,
+    users: { find: async (ids) => ids.map((id) => ({ id, name: 'Asha' })) },
+    audit,
+    now: () => new Date('2026-12-19T10:00:00Z'),
+  });
+  const p = await products.create(actor, {
+    name: 'Hinge', categoryId: null, unitId: unit.master.id, gstId: gst.master.id, vendorId: null, minLevel: 0,
+    salePrice: null, costPrice: null, image: null, openingLocationId: null,
+    variants: [{ code: 'H-1', brandId: null, size: null, color: null, dimension: null, salePrice: null, costPrice: null, image: null, openingQuantity: 0 }],
+  });
+  const po = new PurchaseService({
+    repo: new FakePurchase(),
+    masters,
+    products,
+    engine,
+    users: { find: async (ids) => ids.map((id) => ({ id, name: 'Asha' })) },
+    audit,
+    now: () => new Date('2026-12-19T10:00:00Z'),
+  });
+  return { po, audit, engine, products, vendor: vendor.master.id, rack: rack.master.id, variantId: p.variants[0]!.id };
+}
+
+const body = (t: Awaited<ReturnType<typeof setup>>, quantity = 10) => ({
+  vendorId: t.vendor,
+  expectedDate: null,
+  note: null,
+  lines: [{ variantId: t.variantId, quantity, unitPrice: 100 }],
+});
+
+describe('purchase orders and receipts', () => {
+  it('makes a numbered quotation with GST from the product, counting nothing yet', async () => {
+    const t = await setup();
+    const q = await t.po.create(actor, body(t));
+    expect(q).toMatchObject({ number: 'PO/2026/0001', status: 'QUOTATION', subtotal: 1000, taxAmount: 180, total: 1180 });
+    expect(q.receipts).toEqual([]);
+    expect((await t.engine.onHand([t.variantId])).get(t.variantId)).toBe(0);
+  });
+
+  it('can be edited as a quotation but not once confirmed', async () => {
+    const t = await setup();
+    const q = await t.po.create(actor, body(t));
+    expect((await t.po.update(actor, q.id, { note: 'rush' })).note).toBe('rush');
+    const c = await t.po.confirm(actor, q.id);
+    expect(c.status).toBe('CONFIRMED');
+    expect(c.receipts).toHaveLength(1);
+    await expect(t.po.update(actor, q.id, { note: 'late' })).rejects.toThrow(/Only a quotation/);
+    await expect(t.po.confirm(actor, q.id)).rejects.toThrow(/already confirmed/);
+  });
+
+  it('receives in parts: a short receipt leaves a backorder and the order stays open', async () => {
+    const t = await setup();
+    const q = await t.po.confirm(actor, (await t.po.create(actor, body(t))).id);
+    const first = q.receipts[0]!;
+    const r1 = await t.po.getReceipt(first.id);
+    const done = await t.po.validateReceipt(actor, first.id, {
+      locationId: t.rack,
+      lines: [{ lineId: r1.lines[0]!.id, quantity: 6 }],
+    });
+    expect(done).toMatchObject({ status: 'DONE', location: 'MAIN/Rack 1' });
+    expect((await t.engine.onHand([t.variantId])).get(t.variantId)).toBe(6);
+    const mid = await t.po.get(q.id);
+    expect(mid.status).toBe('PARTLY_RECEIVED');
+    expect(mid.lines[0]!.receivedQuantity).toBe(6);
+    const back = mid.receipts.find((r) => r.status === 'READY')!;
+    const rb = await t.po.getReceipt(back.id);
+    expect(rb.lines[0]!.expected).toBe(4);
+    await t.po.validateReceipt(actor, back.id, { locationId: t.rack, lines: [{ lineId: rb.lines[0]!.id, quantity: 4 }] });
+    expect((await t.po.get(q.id)).status).toBe('RECEIVED');
+    expect((await t.engine.onHand([t.variantId])).get(t.variantId)).toBe(10);
+  });
+
+  it('refuses to receive more than ordered, or the same receipt twice', async () => {
+    const t = await setup();
+    const q = await t.po.confirm(actor, (await t.po.create(actor, body(t))).id);
+    const rid = q.receipts[0]!.id;
+    const line = (await t.po.getReceipt(rid)).lines[0]!.id;
+    await expect(t.po.validateReceipt(actor, rid, { locationId: t.rack, lines: [{ lineId: line, quantity: 11 }] })).rejects.toThrow(/more than/);
+    await t.po.validateReceipt(actor, rid, { locationId: t.rack, lines: [{ lineId: line, quantity: 10 }] });
+    await expect(t.po.validateReceipt(actor, rid, { locationId: t.rack, lines: [{ lineId: line, quantity: 10 }] })).rejects.toThrow(/already done/);
+    expect((await t.engine.onHand([t.variantId])).get(t.variantId)).toBe(10);
+  });
+
+  it('cancelling a confirmed order cancels its waiting receipt; after a part-receipt it closes the order', async () => {
+    const t = await setup();
+    const a = await t.po.confirm(actor, (await t.po.create(actor, body(t))).id);
+    expect((await t.po.cancel(actor, a.id)).status).toBe('CANCELLED');
+    const b = await t.po.confirm(actor, (await t.po.create(actor, body(t))).id);
+    const rid = b.receipts[0]!.id;
+    const line = (await t.po.getReceipt(rid)).lines[0]!.id;
+    await t.po.validateReceipt(actor, rid, { locationId: t.rack, lines: [{ lineId: line, quantity: 3 }] });
+    expect((await t.po.cancel(actor, b.id)).status).toBe('RECEIVED');
+    await expect(t.po.cancel(actor, b.id)).rejects.toThrow(/already/);
+  });
+
+  it('writes the audit trail for each step', async () => {
+    const t = await setup();
+    const q = await t.po.confirm(actor, (await t.po.create(actor, body(t))).id);
+    const line = (await t.po.getReceipt(q.receipts[0]!.id)).lines[0]!.id;
+    await t.po.validateReceipt(actor, q.receipts[0]!.id, { locationId: t.rack, lines: [{ lineId: line, quantity: 10 }] });
+    expect(t.audit.lines.map((l) => l.action).filter((a) => /^(purchase|receipt)/.test(a))).toEqual([
+      'purchase_order.create',
+      'purchase_order.confirm',
+      'receipt.validate',
+    ]);
+  });
+});

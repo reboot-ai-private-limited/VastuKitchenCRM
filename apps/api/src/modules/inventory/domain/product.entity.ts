@@ -115,6 +115,7 @@ export interface ProductRepositoryPort {
   find(id: string): Promise<Product | null>;
   findByIds(ids: string[]): Promise<Product[]>;
   findByVariantId(variantId: string): Promise<Product | null>;
+  findByVariantIds(variantIds: string[]): Promise<Product[]>;
   list(
     f: ProductFilter,
     page: { page: number; pageSize: number },

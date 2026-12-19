@@ -132,6 +132,12 @@ export class MongoProductRepository implements ProductRepositoryPort {
     return doc ? toProduct(doc) : null;
   }
 
+  async findByVariantIds(variantIds: string[]): Promise<Product[]> {
+    const valid = variantIds.filter((i) => Types.ObjectId.isValid(i));
+    if (valid.length === 0) return [];
+    return (await ProductModel.find({ 'variants._id': { $in: valid.map(oid) } }).lean()).map(toProduct);
+  }
+
   async findByIds(ids: string[]): Promise<Product[]> {
     const valid = ids.filter((i) => Types.ObjectId.isValid(i));
     if (valid.length === 0) return [];

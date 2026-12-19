@@ -1,0 +1,352 @@
+'use client';
+
+import { orderLineTotals, type PurchaseOrderDto, type ReceiptDto } from '@vastu/contracts';
+import { ArrowLeft, Plus, Printer, Trash2 } from 'lucide-react';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { useState } from 'react';
+import { toast } from 'sonner';
+import { ErrorState } from '@/components/common/error-state';
+import { PageBody, PageHeader } from '@/components/common/page-header';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Skeleton } from '@/components/ui/skeleton';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { ApiError, api } from '@/lib/api/client';
+import {
+  useCreatePo,
+  useMasters,
+  usePoAction,
+  usePurchaseOrder,
+  useUpdatePo,
+} from '@/lib/api/inventory';
+import { formatINR } from '@/lib/format';
+import { formatQty, parseQty } from '@/lib/stocks';
+import { PoStatusBadge, ReceiptStatusBadge } from './po-status-badge';
+import { ReceiptDialog } from './receipt-dialog';
+import { VariantPicker } from './variant-picker';
+
+const sel = 'border-input bg-background h-9 w-full rounded-md border px-2 text-sm disabled:opacity-60';
+
+interface Row {
+  key: string;
+  variantId: string;
+  label: string;
+  unit: string | null;
+  quantity: string;
+  unitPrice: string;
+  gstPercent: number | null;
+}
+let seq = 0;
+const blank = (): Row => ({ key: `n${++seq}`, variantId: '', label: '', unit: null, quantity: '1', unitPrice: '', gstPercent: null });
+
+/** `poId` null = a new quotation. A quotation is editable; once confirmed the page is read-only. */
+export function PoDetailView({ poId }: { poId: string | null }) {
+  const po = usePurchaseOrder(poId ?? '');
+  if (poId === null) return <PoForm order={null} />;
+  if (po.isPending) return <Skeleton className="h-64 w-full rounded-xl" />;
+  if (po.isError) return <ErrorState error={po.error} onRetry={() => po.refetch()} />;
+  return <PoForm key={po.data.id + po.data.status} order={po.data} />;
+}
+
+function PoForm({ order }: { order: PurchaseOrderDto | null }) {
+  const router = useRouter();
+  const editable = order === null || order.status === 'QUOTATION';
+  const vendors = useMasters('vendor');
+  const create = useCreatePo();
+  const update = useUpdatePo();
+  const action = usePoAction();
+  const [vendorId, setVendorId] = useState(order?.vendor.id ?? '');
+  const [expected, setExpected] = useState(order?.expectedDate ?? '');
+  const [note, setNote] = useState(order?.note ?? '');
+  const [rows, setRows] = useState<Row[]>(
+    order
+      ? order.lines.map((l) => ({
+          key: l.id,
+          variantId: l.variantId,
+          label: l.label,
+          unit: l.unit,
+          quantity: String(l.quantity),
+          unitPrice: String(l.unitPrice),
+          gstPercent: l.gstPercent,
+        }))
+      : [blank()],
+  );
+  const [error, setError] = useState<string | null>(null);
+  const [receiving, setReceiving] = useState<ReceiptDto | null>(null);
+  const pending = create.isPending || update.isPending || action.isPending;
+
+  const patch = (key: string, p: Partial<Row>) => setRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...p } : r)));
+  const parsed = rows.map((r) => ({ r, q: parseQty(r.quantity), p: r.unitPrice.trim() === '' ? null : Number(r.unitPrice) }));
+  const linesOk = parsed.every((x) => x.r.variantId && x.q !== null && x.q > 0 && x.p !== null && Number.isInteger(x.p) && x.p >= 0);
+  const ready = vendorId !== '' && linesOk && rows.length > 0;
+  const live = parsed.map((x) => orderLineTotals(x.q ?? 0, x.p ?? 0, x.r.gstPercent ?? 0));
+  const subtotal = order && !editable ? order.subtotal : live.reduce((n, t) => n + t.amount, 0);
+  const tax = order && !editable ? order.taxAmount : live.reduce((n, t) => n + t.tax, 0);
+
+  const fail = (e: unknown) => setError(e instanceof ApiError ? e.message : 'Something went wrong. Please try again.');
+  const body = () => ({
+    vendorId,
+    expectedDate: expected || null,
+    note: note.trim() || null,
+    lines: parsed.map((x) => ({
+      variantId: x.r.variantId,
+      quantity: x.q ?? 0,
+      unitPrice: x.p ?? 0,
+      ...(x.r.gstPercent !== null ? { gstPercent: x.r.gstPercent } : {}),
+    })),
+  });
+
+  function save(then?: 'confirm') {
+    setError(null);
+    const done = (o: PurchaseOrderDto) => {
+      if (then === 'confirm') {
+        action.mutate({ id: o.id, action: 'confirm' }, {
+          onSuccess: () => { toast.success('Order confirmed'); router.replace(`/inventory/purchase/${o.id}`); },
+          onError: fail,
+        });
+      } else {
+        toast.success('Saved');
+        if (!order) router.replace(`/inventory/purchase/${o.id}`);
+      }
+    };
+    if (order) update.mutate({ id: order.id, body: body() }, { onSuccess: done, onError: fail });
+    else create.mutate(body(), { onSuccess: done, onError: fail });
+  }
+
+  async function receive(id: string) {
+    try {
+      setReceiving(await api<ReceiptDto>(`/inventory/receipts/${id}`));
+    } catch (e) {
+      fail(e);
+    }
+  }
+
+  const waiting = order?.receipts.filter((r) => r.status === 'READY') ?? [];
+  const canCancel = !!order && order.status !== 'RECEIVED' && order.status !== 'CANCELLED';
+
+  return (
+    <PageBody>
+      <Link href="/inventory/purchase" className="text-muted-foreground hover:text-foreground inline-flex items-center gap-1 text-sm print:hidden">
+        <ArrowLeft className="size-4" /> Purchase
+      </Link>
+      <div className="print:hidden">
+        <PageHeader
+          title={order ? order.number : 'New quotation'}
+          description={order ? undefined : 'Saved as a quotation. Nothing is counted until you confirm it.'}
+          actions={
+            <>
+              {order && <PoStatusBadge status={order.status} />}
+              {order && (
+                <Button variant="outline" onClick={() => window.print()}>
+                  <Printer /> Print / PDF
+                </Button>
+              )}
+              {canCancel && (
+                <Button
+                  variant="outline"
+                  disabled={pending}
+                  onClick={() =>
+                    action.mutate({ id: order.id, action: 'cancel' }, { onSuccess: () => toast.success('Order cancelled'), onError: fail })
+                  }
+                >
+                  Cancel order
+                </Button>
+              )}
+              {editable && (
+                <>
+                  <Button variant="outline" disabled={!ready || pending} onClick={() => save()}>
+                    Save
+                  </Button>
+                  <Button disabled={!ready || pending} onClick={() => save('confirm')}>
+                    Confirm order
+                  </Button>
+                </>
+              )}
+              {waiting.map((r) => (
+                <Button key={r.id} onClick={() => void receive(r.id)}>
+                  Receive {r.number}
+                </Button>
+              ))}
+            </>
+          }
+        />
+      </div>
+
+      <div className="space-y-5 print:hidden">
+        <div className="grid gap-4 sm:grid-cols-3">
+          <div className="space-y-1.5">
+            <Label htmlFor="po-vendor">Vendor</Label>
+            <select id="po-vendor" className={sel} disabled={!editable} value={vendorId} onChange={(e) => setVendorId(e.target.value)}>
+              <option value="">Pick a vendor</option>
+              {(vendors.data?.items ?? []).map((v) => (
+                <option key={v.id} value={v.id}>
+                  {v.name}
+                </option>
+              ))}
+              {order && !vendors.data?.items.some((v) => v.id === order.vendor.id) && (
+                <option value={order.vendor.id}>{order.vendor.name}</option>
+              )}
+            </select>
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="po-date">Expected on</Label>
+            <Input id="po-date" type="date" disabled={!editable} value={expected} onChange={(e) => setExpected(e.target.value)} />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="po-note">Note</Label>
+            <Input id="po-note" disabled={!editable} value={note} maxLength={1000} onChange={(e) => setNote(e.target.value)} />
+          </div>
+        </div>
+
+        <div className="bg-card overflow-x-auto rounded-xl border">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead className="min-w-64">Product</TableHead>
+                <TableHead className="w-28 text-right">Qty</TableHead>
+                <TableHead className="w-32 text-right">Price (₹)</TableHead>
+                <TableHead className="w-20 text-right">GST</TableHead>
+                <TableHead className="w-32 text-right">Total</TableHead>
+                {!editable && <TableHead className="w-24 text-right">Received</TableHead>}
+                {editable && <TableHead className="w-10"><span className="sr-only">Remove</span></TableHead>}
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {rows.map((r, i) => (
+                <TableRow key={r.key}>
+                  <TableCell>
+                    {editable ? (
+                      <VariantPicker
+                        label={`Product ${i + 1}`}
+                        value={r.label}
+                        onPick={(v) =>
+                          patch(r.key, {
+                            variantId: v.variantId,
+                            label: v.label,
+                            unit: v.unit,
+                            gstPercent: v.gstPercent,
+                          })
+                        }
+                      />
+                    ) : (
+                      <span className="font-medium">{r.label}</span>
+                    )}
+                  </TableCell>
+                  <TableCell>
+                    <Input aria-label={`Quantity ${i + 1}`} className="text-right" disabled={!editable} inputMode="decimal" value={r.quantity} onChange={(e) => patch(r.key, { quantity: e.target.value })} />
+                  </TableCell>
+                  <TableCell>
+                    <Input aria-label={`Price ${i + 1}`} className="text-right" disabled={!editable} inputMode="numeric" value={r.unitPrice} onChange={(e) => patch(r.key, { unitPrice: e.target.value })} />
+                  </TableCell>
+                  <TableCell className="text-right tabular-nums">{r.gstPercent ?? 0}%</TableCell>
+                  <TableCell className="text-right tabular-nums">{formatINR(live[i]?.total ?? 0)}</TableCell>
+                  {!editable && (
+                    <TableCell className="text-right tabular-nums">
+                      {formatQty(order?.lines[i]?.receivedQuantity ?? 0)}
+                    </TableCell>
+                  )}
+                  {editable && (
+                    <TableCell>
+                      <Button type="button" variant="ghost" size="icon" aria-label={`Remove line ${i + 1}`} disabled={rows.length === 1} onClick={() => setRows((rs) => rs.filter((x) => x.key !== r.key))}>
+                        <Trash2 />
+                      </Button>
+                    </TableCell>
+                  )}
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </div>
+        {editable && (
+          <Button type="button" variant="outline" size="sm" onClick={() => setRows((rs) => [...rs, blank()])}>
+            <Plus /> Add line
+          </Button>
+        )}
+
+        <dl className="ml-auto w-full max-w-xs space-y-1 text-sm">
+          <div className="flex justify-between"><dt className="text-muted-foreground">Subtotal</dt><dd className="tabular-nums">{formatINR(subtotal)}</dd></div>
+          <div className="flex justify-between"><dt className="text-muted-foreground">GST</dt><dd className="tabular-nums">{formatINR(tax)}</dd></div>
+          <div className="flex justify-between border-t pt-2 text-base font-semibold"><dt>Total</dt><dd className="tabular-nums">{formatINR(subtotal + tax)}</dd></div>
+        </dl>
+
+        {order && order.receipts.length > 0 && (
+          <div className="space-y-2">
+            <h2 className="text-sm font-medium">Receipts</h2>
+            <ul className="space-y-1 text-sm">
+              {order.receipts.map((r) => (
+                <li key={r.id} className="flex items-center gap-2">
+                  <span className="font-medium">{r.number}</span>
+                  <ReceiptStatusBadge status={r.status} />
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+        {error && (
+          <p role="alert" className="text-destructive text-sm">
+            {error}
+          </p>
+        )}
+      </div>
+
+      {order && <PoPrintSheet order={order} />}
+      {receiving && <ReceiptDialog receipt={receiving} onClose={() => setReceiving(null)} />}
+    </PageBody>
+  );
+}
+
+/** What prints (and saves as PDF): only this sheet, on a clean page. */
+function PoPrintSheet({ order }: { order: PurchaseOrderDto }) {
+  return (
+    <article className="print-sheet hidden bg-white p-8 text-sm text-black print:block">
+      <header className="flex items-start justify-between border-b pb-4">
+        <div>
+          <h1 className="text-xl font-semibold">{order.status === 'QUOTATION' ? 'Request for quotation' : 'Purchase order'}</h1>
+          <p className="mt-1 text-base">{order.number}</p>
+        </div>
+        <div className="text-right">
+          <p>Date: {new Date(order.createdAt).toLocaleDateString('en-IN', { dateStyle: 'medium' })}</p>
+          {order.expectedDate && <p>Expected: {order.expectedDate}</p>}
+        </div>
+      </header>
+      <section className="py-4">
+        <p className="font-medium">{order.vendor.name}</p>
+        {order.vendor.address && <p>{order.vendor.address}</p>}
+        {order.vendor.gstin && <p>GSTIN: {order.vendor.gstin}</p>}
+      </section>
+      <table className="w-full border-collapse">
+        <thead>
+          <tr className="border-y text-left">
+            <th className="py-2">Item</th>
+            <th className="py-2 text-right">Qty</th>
+            <th className="py-2 text-right">Price</th>
+            <th className="py-2 text-right">GST</th>
+            <th className="py-2 text-right">Amount</th>
+          </tr>
+        </thead>
+        <tbody>
+          {order.lines.map((l) => (
+            <tr key={l.id} className="border-b">
+              <td className="py-2">
+                {l.label}
+                <span className="block text-xs">{l.code}</span>
+              </td>
+              <td className="py-2 text-right">{formatQty(l.quantity)} {l.unit}</td>
+              <td className="py-2 text-right">{formatINR(l.unitPrice)}</td>
+              <td className="py-2 text-right">{l.gstPercent}%</td>
+              <td className="py-2 text-right">{formatINR(l.total)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <dl className="mt-4 ml-auto w-64 space-y-1">
+        <div className="flex justify-between"><dt>Subtotal</dt><dd>{formatINR(order.subtotal)}</dd></div>
+        <div className="flex justify-between"><dt>GST</dt><dd>{formatINR(order.taxAmount)}</dd></div>
+        <div className="flex justify-between border-t pt-1 font-semibold"><dt>Total</dt><dd>{formatINR(order.total)}</dd></div>
+      </dl>
+      {order.note && <p className="mt-6">Note: {order.note}</p>}
+    </article>
+  );
+}

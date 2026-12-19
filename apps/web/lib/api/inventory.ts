@@ -144,12 +144,15 @@ export const useProductMoves = (id: string, page: number) =>
     placeholderData: keepPreviousData,
   });
 
-export const useCatalogVariants = (search: string, enabled = true) =>
+export const useCatalogVariants = (search: string, enabled = true, locationId?: string) =>
   useQuery({
-    queryKey: ['inventory', 'catalog', search],
+    queryKey: ['inventory', 'catalog', search, locationId ?? null],
     enabled,
     queryFn: ({ signal }) =>
-      api<CatalogVariantDto[]>('/inventory/catalog', { query: { search: search || undefined, limit: 20 }, signal }),
+      api<CatalogVariantDto[]>('/inventory/catalog', {
+        query: { search: search || undefined, limit: 20, locationId },
+        signal,
+      }),
   });
 
 function useInventoryMutation<V, R>(fn: (v: V) => Promise<R>) {

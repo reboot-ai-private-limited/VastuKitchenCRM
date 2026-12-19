@@ -155,6 +155,8 @@ export interface StockEnginePort {
   /** Gives a reservation back. */
   release(variantId: string, locationId: string, quantity: number): Promise<void>;
   quants(variantIds: string[]): Promise<QuantRow[]>;
+  /** Every variant with stock in one location. */
+  quantsAt(locationId: string): Promise<QuantRow[]>;
   listMoves(
     productId: string,
     page: { page: number; pageSize: number },

@@ -354,11 +354,25 @@ export class ProductService {
     return { items: await this.toDtos(items), total };
   }
 
-  async catalog(search: string | undefined, limit: number): Promise<CatalogVariantDto[]> {
-    const products = await this.toDtos(await this.d.products.searchVariants(search, limit));
+  async catalog(search: string | undefined, limit: number, locationId?: string): Promise<CatalogVariantDto[]> {
+    // At one location: only what has free stock there (so a move can only pick what can move).
+    const here = locationId
+      ? new Map((await this.d.engine.quantsAt(locationId)).map((q) => [q.variantId, q.qty - q.reserved]))
+      : null;
+    const needle = search?.trim().toLowerCase();
+    const products = await this.toDtos(
+      here
+        ? await this.d.products.findByVariantIds([...here].filter(([, free]) => free > 0).map(([id]) => id))
+        : await this.d.products.searchVariants(search, limit),
+    );
     const out: CatalogVariantDto[] = [];
     for (const p of products) {
       for (const v of p.variants.filter((x) => !x.archived)) {
+        if (here && !((here.get(v.id) ?? 0) > 0)) continue;
+        if (here && needle) {
+          const hay = [p.name, v.code, v.brandName, v.size, v.color, v.dimension].filter(Boolean).join(' ').toLowerCase();
+          if (!hay.includes(needle)) continue;
+        }
         const bits = [v.brandName, v.size, v.color, v.dimension].filter(Boolean);
         out.push({
           productId: p.id,
@@ -372,6 +386,7 @@ export class ProductService {
           free: v.free,
           costPrice: v.costPrice ?? p.costPrice,
           image: v.image ?? p.image,
+          atLocation: here ? (here.get(v.id) ?? 0) : null,
         });
       }
     }

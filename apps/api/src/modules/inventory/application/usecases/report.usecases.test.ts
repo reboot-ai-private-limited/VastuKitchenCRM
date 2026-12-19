@@ -37,7 +37,7 @@ async function setup() {
   const po = new PurchaseService({ repo: purchaseRepo, masters, products, engine, users, audit, now, onStockArrived: (ids) => sales.allocate(ids) });
   const transfers = new TransferService({ repo: new FakeTransfers(), products, engine, users, audit, now });
   const report = new ReportService({ products, engine, purchase: purchaseRepo, sales: salesRepo, now });
-  return { sales, po, transfers, report, engine, vendor: vendor.master.id, r1: r1.master.id, r2: r2.master.id, v: p.variants[0]!.id, productId: p.id };
+  return { products, sales, po, transfers, report, engine, vendor: vendor.master.id, r1: r1.master.id, r2: r2.master.id, v: p.variants[0]!.id, productId: p.id };
 }
 const q = { includeDrafts: false, page: 1, pageSize: 20 };
 const cust = { id: null, name: 'Mehta', phone: null, address: null };
@@ -81,6 +81,22 @@ describe('stock report', () => {
     expect(earlier).toMatchObject({ opening: 0, in: 0, out: 0, closing: 0 });
     const later = (await t.report.run({ ...q, from: '2026-12-25' })).items[0]!;
     expect(later).toMatchObject({ opening: 20, in: 0, out: 0, closing: 20 });
+  });
+});
+
+describe('picking products for a move', () => {
+  it('offers only what has free stock in the chosen location, with how much', async () => {
+    const t = await setup();
+    const at1 = await t.products.catalog(undefined, 20, t.r1);
+    expect(at1.map((x) => [x.code, x.atLocation])).toEqual([['H-1', 20]]);
+    expect(await t.products.catalog(undefined, 20, t.r2)).toEqual([]);
+    expect(await t.products.catalog('hing', 20, t.r1)).toHaveLength(1);
+    expect(await t.products.catalog('zzz', 20, t.r1)).toEqual([]);
+    // Promised stock cannot move: it is not offered.
+    await t.sales.confirm(actor, (await t.sales.create(actor, { customer: { id: null, name: 'M', phone: null, address: null }, projectId: null, deliveryDate: null, note: null, lines: [{ variantId: t.v, quantity: 12, freeQuantity: 0, unitPrice: 100, discountPercent: 0, gstPercent: null }] })).id);
+    expect((await t.products.catalog(undefined, 20, t.r1))[0]!.atLocation).toBe(8);
+    // Without a location, everything is offered and no location quantity is shown.
+    expect((await t.products.catalog(undefined, 20))[0]!.atLocation).toBeNull();
   });
 });
 

@@ -259,6 +259,11 @@ export class MongoStockEngine implements StockEnginePort {
     return rows.map((r) => ({ variantId: r.variantId, locationId: r.locationId, qty: r.qty, reserved: r.reserved ?? 0 }));
   }
 
+  async quantsAt(locationId: string): Promise<QuantRow[]> {
+    const rows = await QuantModel.find({ locationId, qty: { $gt: 0 } }).lean();
+    return rows.map((r) => ({ variantId: r.variantId, locationId: r.locationId, qty: r.qty, reserved: r.reserved ?? 0 }));
+  }
+
   async reserve(variantId: string, quantity: number): Promise<{ locationId: string; quantity: number }[]> {
     const got: { locationId: string; quantity: number }[] = [];
     let left = quantity;

@@ -174,6 +174,9 @@ export class FakeEngine implements StockEnginePort {
   async quants(ids: string[]) {
     return this.quantRows.filter((r) => ids.includes(r.variantId) && r.qty > 0);
   }
+  async quantsAt(locationId: string) {
+    return this.quantRows.filter((r) => r.locationId === locationId && r.qty > 0);
+  }
   async reserve(variantId: string, quantity: number) {
     const got: { locationId: string; quantity: number }[] = [];
     let left = quantity;

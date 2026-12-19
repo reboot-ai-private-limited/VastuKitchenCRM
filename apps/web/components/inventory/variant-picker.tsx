@@ -15,17 +15,22 @@ export function VariantPicker({
   value,
   onPick,
   disabled,
+  locationId,
+  placeholder = 'Pick a product',
 }: {
   label: string;
   value: string;
   onPick: (v: CatalogVariantDto) => void;
   disabled?: boolean;
+  /** Offer only products with free stock in this location (a move's "From"). */
+  locationId?: string;
+  placeholder?: string;
 }) {
   const listId = useId();
   const [open, setOpen] = useState(false);
   const [text, setText] = useState('');
   const query = useDebounced(text.trim(), 200);
-  const catalog = useCatalogVariants(query, open);
+  const catalog = useCatalogVariants(query, open, locationId);
   const items = catalog.data ?? [];
   return (
     <Popover open={open} onOpenChange={setOpen}>
@@ -39,7 +44,7 @@ export function VariantPicker({
           disabled={disabled}
           className="border-input bg-background flex h-9 w-full items-center justify-between gap-2 rounded-md border px-3 text-left text-sm disabled:opacity-50"
         >
-          <span className={value ? 'truncate' : 'text-muted-foreground truncate'}>{value || 'Pick a product'}</span>
+          <span className={value ? 'truncate' : 'text-muted-foreground truncate'}>{value || placeholder}</span>
           <ChevronsUpDown className="size-4 shrink-0 opacity-50" aria-hidden />
         </button>
       </PopoverTrigger>
@@ -48,7 +53,7 @@ export function VariantPicker({
         <ul id={listId} role="listbox" className="mt-2 max-h-64 overflow-y-auto">
           {items.length === 0 && (
             <li className="text-muted-foreground px-2 py-3 text-center text-sm">
-              {catalog.isPending ? 'Searching…' : 'No product found'}
+              {catalog.isPending ? 'Searching…' : locationId ? 'Nothing with free stock here' : 'No product found'}
             </li>
           )}
           {items.map((i) => (
@@ -67,7 +72,9 @@ export function VariantPicker({
                   <span className="text-muted-foreground text-xs">{i.code}</span>
                 </span>
                 <span className="text-muted-foreground shrink-0 text-xs tabular-nums">
-                  {formatQty(i.free)} free · {formatQty(i.onHand)} {i.unit}
+                  {i.atLocation != null
+                    ? `${formatQty(i.atLocation)} ${i.unit ?? ''} here`
+                    : `${formatQty(i.free)} free · ${formatQty(i.onHand)} ${i.unit}`}
                 </span>
               </button>
             </li>

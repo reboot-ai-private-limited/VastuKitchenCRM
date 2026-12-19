@@ -232,9 +232,13 @@ export const catalogVariantSchema = z.object({
   free: z.number(),
   costPrice: z.number().int().nullable(),
   image: imageSchema.nullable(),
+  /** Free stock in the location asked for; null when no location was asked for. */
+  atLocation: z.number().nullable().optional(),
 });
 export type CatalogVariantDto = z.infer<typeof catalogVariantSchema>;
 export const catalogVariantQuerySchema = z.object({
   search: z.string().trim().min(1).optional(),
   limit: z.coerce.number().int().min(1).max(50).default(20),
+  /** Only products with free stock here (the "From" of a move). */
+  locationId: z.string().min(1).optional(),
 });

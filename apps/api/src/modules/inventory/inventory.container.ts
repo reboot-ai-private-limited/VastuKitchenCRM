@@ -160,8 +160,8 @@ export function buildInventoryContainer(deps: InventoryDeps): InventoryContainer
       sendSuccess(req, res, await products.count(actorOf(req), req.body), 'Count recorded.', 201);
     }),
     catalog: asyncHandler(async (req, res) => {
-      const q = req.query as unknown as { search?: string; limit: number };
-      sendSuccess(req, res, await products.catalog(q.search, q.limit));
+      const q = req.query as unknown as { search?: string; limit: number; locationId?: string };
+      sendSuccess(req, res, await products.catalog(q.search, q.limit, q.locationId));
     }),
   };
 

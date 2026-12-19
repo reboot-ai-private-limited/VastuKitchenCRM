@@ -13,9 +13,9 @@ import { parseQty } from '@/lib/stocks';
 import { VariantPicker } from './variant-picker';
 
 const sel = 'border-input bg-background h-9 w-full rounded-md border px-2 text-sm';
-interface Row { key: string; variantId: string; label: string; quantity: string }
+interface Row { key: string; variantId: string; label: string; quantity: string; max: number }
 let seq = 0;
-const blank = (): Row => ({ key: `t${++seq}`, variantId: '', label: '', quantity: '1' });
+const blank = (): Row => ({ key: `t${++seq}`, variantId: '', label: '', quantity: '1', max: Infinity });
 
 /** Move stock from one location to another (Rack 1 → Quality area). Only stock that is free can move. */
 export function TransferDialog({ onClose }: { onClose: () => void }) {
@@ -29,7 +29,7 @@ export function TransferDialog({ onClose }: { onClose: () => void }) {
   const [requestId] = useState(() => crypto.randomUUID());
   const parsed = rows.map((r) => ({ r, q: parseQty(r.quantity) }));
   const ids = rows.map((r) => r.variantId).filter(Boolean);
-  const ready = from !== '' && to !== '' && from !== to && parsed.every((p) => p.r.variantId && p.q !== null && p.q > 0) && new Set(ids).size === ids.length;
+  const ready = from !== '' && to !== '' && from !== to && parsed.every((p) => p.r.variantId && p.q !== null && p.q > 0 && p.q <= p.r.max) && new Set(ids).size === ids.length;
   const places = locations.data?.items ?? [];
 
   function submit() {
@@ -54,7 +54,17 @@ export function TransferDialog({ onClose }: { onClose: () => void }) {
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5">
               <Label htmlFor="t-from">From</Label>
-              <select id="t-from" className={sel} value={from} onChange={(e) => setFrom(e.target.value)}>
+              <select
+                id="t-from"
+                className={sel}
+                value={from}
+                onChange={(e) => {
+                  // The products on the lines were picked from the old place: start them over.
+                  if (rows.some((r) => r.variantId)) setRows([blank()]);
+                  setFrom(e.target.value);
+                  if (e.target.value === to) setTo('');
+                }}
+              >
                 <option value="">Pick a location</option>
                 {places.map((l) => <option key={l.id} value={l.id}>{l.fullName}</option>)}
               </select>
@@ -71,9 +81,16 @@ export function TransferDialog({ onClose }: { onClose: () => void }) {
             {rows.map((r, i) => (
               <div key={r.key} className="flex items-center gap-2">
                 <div className="min-w-0 flex-1">
-                  <VariantPicker label={`Product ${i + 1}`} value={r.label} onPick={(v) => setRows((rs) => rs.map((x) => (x.key === r.key ? { ...x, variantId: v.variantId, label: v.label } : x)))} />
+                  <VariantPicker
+                    label={`Product ${i + 1}`}
+                    value={r.label}
+                    disabled={from === ''}
+                    placeholder={from === '' ? 'Pick “From” first' : 'Pick a product'}
+                    {...(from ? { locationId: from } : {})}
+                    onPick={(v) => setRows((rs) => rs.map((x) => (x.key === r.key ? { ...x, variantId: v.variantId, label: v.label, max: v.atLocation ?? Infinity } : x)))}
+                  />
                 </div>
-                <Input aria-label={`Quantity ${i + 1}`} className="w-24 text-right" inputMode="decimal" value={r.quantity} onChange={(e) => setRows((rs) => rs.map((x) => (x.key === r.key ? { ...x, quantity: e.target.value } : x)))} />
+                <Input aria-label={`Quantity ${i + 1}`} aria-invalid={parsed[i]?.q != null && parsed[i]!.q! > r.max} className="w-24 text-right" inputMode="decimal" value={r.quantity} onChange={(e) => setRows((rs) => rs.map((x) => (x.key === r.key ? { ...x, quantity: e.target.value } : x)))} />
                 <Button type="button" variant="ghost" size="icon" aria-label={`Remove line ${i + 1}`} disabled={rows.length === 1} onClick={() => setRows((rs) => rs.filter((x) => x.key !== r.key))}><Trash2 /></Button>
               </div>
             ))}
@@ -83,6 +100,9 @@ export function TransferDialog({ onClose }: { onClose: () => void }) {
             <Label htmlFor="t-note">Note</Label>
             <Input id="t-note" value={note} maxLength={500} onChange={(e) => setNote(e.target.value)} />
           </div>
+          {parsed.some((p) => p.q !== null && p.q > p.r.max) && (
+            <p role="alert" className="text-destructive text-sm">Only what is free in that location can move: not more than the amount shown for the product.</p>
+          )}
           {error && <p role="alert" className="text-destructive text-sm">{error}</p>}
           <DialogFooter>
             <Button type="button" variant="outline" disabled={create.isPending} onClick={onClose}>Cancel</Button>

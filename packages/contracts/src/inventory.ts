@@ -41,10 +41,12 @@ export const masterSchema = z.object({
   percent: z.number().nullable(),
   gstin: z.string().nullable(),
   phone: z.string().nullable(),
-  /** Location: the warehouse it sits in, and its type. */
+  /** Location: the warehouse it sits in (at any depth), and its type. */
   warehouseId: z.string().nullable(),
+  /** Location: the location it sits inside; null when it is directly in the warehouse. */
+  parentId: z.string().nullish(),
   locationType: locationTypeSchema.nullable(),
-  /** Location only: `MAIN/Rack 1`. */
+  /** Location only: the whole path, `MAIN/Stock/Rack 1`. */
   fullName: z.string().nullable(),
   archived: z.boolean(),
   updatedAt: z.string(),
@@ -73,7 +75,8 @@ export const createMasterBodySchema = z.discriminatedUnion('kind', [
     address: optText(300),
   }),
   create('location', {
-    warehouseId: z.string().min(1),
+    /** What it sits inside: a warehouse, or another location (`MAIN/Stock` → `MAIN/Stock/Rack 1`). */
+    parentId: z.string().min(1),
     locationType: locationTypeSchema.optional(),
   }),
   create('gst', { percent: z.number().int().min(0).max(100) }),

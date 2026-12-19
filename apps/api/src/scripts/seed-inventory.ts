@@ -97,8 +97,8 @@ async function main() {
   token = login.accessToken;
 
   const wh = await ensure('warehouse', 'Main Warehouse', { shortName: 'MAIN', address: 'Factory, Salt Lake, Kolkata' });
-  const rackA = await ensure('location', 'Rack A (boards)', { warehouseId: wh });
-  const rackB = await ensure('location', 'Rack B (hardware)', { warehouseId: wh });
+  const rackA = await ensure('location', 'Rack A (boards)', { parentId: wh });
+  const rackB = await ensure('location', 'Rack B (hardware)', { parentId: wh });
   const vendors = new Map<string, string>();
   for (const v of ['Shree Timber Traders', 'Hettich India', 'Hafele Sales'])
     vendors.set(v, await ensure('vendor', v, { gstin: null, phone: null }));

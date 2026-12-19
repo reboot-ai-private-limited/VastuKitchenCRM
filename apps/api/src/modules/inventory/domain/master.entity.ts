@@ -10,6 +10,8 @@ export interface Master {
   gstin: string | null;
   phone: string | null;
   warehouseId: string | null;
+  /** A location inside another location; null when it sits directly in its warehouse. */
+  parentId?: string | null;
   locationType: LocationType | null;
   archived: boolean;
   updatedAt: Date;

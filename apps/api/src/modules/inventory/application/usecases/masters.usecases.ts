@@ -23,34 +23,54 @@ const LABEL: Record<string, string> = {
   category: 'category',
 };
 
-/** Shapes a master for the wire; a location gets its full name (`MAIN/Rack 1`). */
+/** A location's whole path (`MAIN/Stock/Rack 1`): its warehouse's short name, then each place it sits inside. */
+export async function locationPath(
+  repo: MasterRepositoryPort,
+  m: Master,
+  cache: Map<string, Master | null> = new Map(),
+): Promise<string> {
+  const get = async (id: string) => {
+    if (!cache.has(id)) cache.set(id, await repo.find(id));
+    return cache.get(id) ?? null;
+  };
+  const names = [m.name];
+  let up = m.parentId ?? null;
+  for (let depth = 0; up && depth < 10; depth += 1) {
+    const p = await get(up);
+    if (!p) break;
+    names.unshift(p.name);
+    up = p.parentId ?? null;
+  }
+  const wh = m.warehouseId ? await get(m.warehouseId) : null;
+  return [wh?.shortName ?? wh?.name ?? '?', ...names].join('/');
+}
+
+/** Shapes a master for the wire; a location gets its full path (`MAIN/Stock/Rack 1`). */
 export async function toMasterDtos(
   repo: MasterRepositoryPort,
   rows: Master[],
 ): Promise<MasterDto[]> {
-  const shortOf = new Map<string, string>();
-  for (const id of new Set(rows.map((r) => r.warehouseId).filter((v): v is string => !!v))) {
-    const wh = await repo.find(id);
-    if (wh) shortOf.set(id, wh.shortName ?? wh.name);
+  const cache = new Map<string, Master | null>();
+  const out: MasterDto[] = [];
+  for (const m of rows) {
+    out.push({
+      id: m.id,
+      kind: m.kind,
+      name: m.name,
+      shortName: m.shortName,
+      address: m.address,
+      percent: m.percent,
+      gstin: m.gstin,
+      phone: m.phone,
+      warehouseId: m.warehouseId,
+      parentId: m.parentId ?? null,
+      locationType: m.locationType,
+      fullName: m.kind === 'location' && m.warehouseId ? await locationPath(repo, m, cache) : null,
+      archived: m.archived,
+      updatedAt: m.updatedAt.toISOString(),
+    });
   }
-  return rows.map((m) => ({
-    id: m.id,
-    kind: m.kind,
-    name: m.name,
-    shortName: m.shortName,
-    address: m.address,
-    percent: m.percent,
-    gstin: m.gstin,
-    phone: m.phone,
-    warehouseId: m.warehouseId,
-    locationType: m.locationType,
-    fullName:
-      m.kind === 'location' && m.warehouseId
-        ? `${shortOf.get(m.warehouseId) ?? '?'}/${m.name}`
-        : null,
-    archived: m.archived,
-    updatedAt: m.updatedAt.toISOString(),
-  }));
+  return out;
 }
 
 function unwrap(w: MasterWrite, kind: string): Master {
@@ -67,12 +87,14 @@ export class CreateMasterUseCase {
 
   async execute(actor: Actor, body: CreateMasterBodyDto): Promise<Master> {
     let warehouseId: string | null = null;
+    let parentId: string | null = null;
     if (body.kind === 'location') {
-      const wh = await this.repo.find(body.warehouseId);
-      if (!wh || wh.kind !== 'warehouse' || wh.archived) {
-        throw AppError.badRequest('Pick an active warehouse for this location.');
+      const parent = await this.repo.find(body.parentId);
+      if (!parent || parent.archived || (parent.kind !== 'warehouse' && parent.kind !== 'location')) {
+        throw AppError.badRequest('Pick an active warehouse or location to put this one inside.');
       }
-      warehouseId = wh.id;
+      warehouseId = parent.kind === 'warehouse' ? parent.id : parent.warehouseId;
+      parentId = parent.kind === 'location' ? parent.id : null;
     }
     const master = unwrap(
       await this.repo.create({
@@ -84,6 +106,7 @@ export class CreateMasterUseCase {
         gstin: 'gstin' in body ? body.gstin : null,
         phone: 'phone' in body ? body.phone : null,
         warehouseId,
+        parentId,
         locationType: body.kind === 'location' ? (body.locationType ?? 'INTERNAL') : null,
       }),
       body.kind,

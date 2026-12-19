@@ -51,7 +51,7 @@ const SINGULAR: Record<MasterKind, string> = {
 
 const HINT: Record<MasterKind, string> = {
   warehouse: 'Where stock is kept. The short name starts every location, like MAIN/Rack 1.',
-  location: 'A rack or shelf inside a warehouse, like Rack 1.',
+  location: 'A place inside a warehouse or inside another location: MAIN/Stock, then MAIN/Stock/Rack 1.',
   gst: 'The GST slabs offered in every GST dropdown: quotations, purchase and sales.',
   unit: 'How products are counted.',
   vendor: 'Who you buy from.',
@@ -212,10 +212,15 @@ function MasterDialog({
   const [percent, setPercent] = useState(master?.percent != null ? String(master.percent) : '');
   const [gstin, setGstin] = useState(master?.gstin ?? '');
   const [phone, setPhone] = useState(master?.phone ?? '');
-  const [warehouseId, setWarehouseId] = useState(master?.warehouseId ?? '');
+  const [parentId, setParentId] = useState('');
   const [error, setError] = useState<string | null>(null);
   const warehouses = useMasters('warehouse', { enabled: kind === 'location' && !master });
+  const places = useMasters('location', { enabled: kind === 'location' && !master });
   const create = useCreateMaster();
+  const pathPreview =
+    (warehouses.data?.items ?? []).find((w) => w.id === parentId)?.shortName ??
+    (places.data?.items ?? []).find((l) => l.id === parentId)?.fullName ??
+    '';
   const update = useUpdateMaster();
   const pending = create.isPending || update.isPending;
 
@@ -225,7 +230,7 @@ function MasterDialog({
     (kind !== 'warehouse' || /^[A-Za-z0-9]{2,10}$/.test(shortName.trim())) &&
     (kind !== 'unit' || shortName.trim() !== '') &&
     (kind !== 'gst' || (pct !== null && pct >= 0 && pct <= 100)) &&
-    (kind !== 'location' || warehouseId !== '');
+    (kind !== 'location' || parentId !== '');
 
   const fail = (e: unknown) =>
     setError(e instanceof ApiError ? e.message : 'Something went wrong. Please try again.');
@@ -259,7 +264,7 @@ function MasterDialog({
       kind === 'warehouse'
         ? { kind, name: n, shortName: shortName.trim().toUpperCase(), address: address.trim() || null }
         : kind === 'location'
-          ? { kind, name: n, warehouseId }
+          ? { kind, name: n, parentId }
           : kind === 'gst'
             ? { kind, name: n, percent: pct ?? 0 }
             : kind === 'unit'
@@ -288,24 +293,34 @@ function MasterDialog({
         >
           {kind === 'location' && !master && (
             <div className="space-y-1.5">
-              <Label htmlFor="m-wh">Warehouse</Label>
+              <Label htmlFor="m-wh">Inside</Label>
               <select
                 id="m-wh"
                 className={sel}
-                value={warehouseId}
-                onChange={(e) => setWarehouseId(e.target.value)}
+                value={parentId}
+                onChange={(e) => setParentId(e.target.value)}
               >
-                <option value="">Pick a warehouse</option>
-                {(warehouses.data?.items ?? []).map((w) => (
-                  <option key={w.id} value={w.id}>
-                    {w.name} ({w.shortName})
-                  </option>
-                ))}
+                <option value="">Pick a warehouse or a location</option>
+                <optgroup label="Warehouses">
+                  {(warehouses.data?.items ?? []).map((w) => (
+                    <option key={w.id} value={w.id}>
+                      {w.shortName ?? w.name}
+                    </option>
+                  ))}
+                </optgroup>
+                <optgroup label="Locations">
+                  {(places.data?.items ?? []).map((l) => (
+                    <option key={l.id} value={l.id}>
+                      {l.fullName ?? l.name}
+                    </option>
+                  ))}
+                </optgroup>
               </select>
+              {parentId && <p className="text-muted-foreground text-xs">Becomes {pathPreview}/{name.trim() || '…'}</p>}
             </div>
           )}
           <div className="space-y-1.5">
-            <Label htmlFor="m-name">{kind === 'location' ? 'Rack or area name' : 'Name'}</Label>
+            <Label htmlFor="m-name">{kind === 'location' ? 'Name (Stock, Rack 1 …)' : 'Name'}</Label>
             <Input id="m-name" value={name} maxLength={120} onChange={(e) => setName(e.target.value)} />
           </div>
           {(kind === 'warehouse' || kind === 'unit') && (

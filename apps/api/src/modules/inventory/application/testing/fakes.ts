@@ -16,6 +16,7 @@ export class FakeMasters implements MasterRepositoryPort {
         r.id !== self &&
         r.kind === m.kind &&
         r.warehouseId === m.warehouseId &&
+        (r.parentId ?? null) === ((m as { parentId?: string | null }).parentId ?? null) &&
         (m.kind === 'gst' ? r.percent === m.percent : r.name.toLowerCase() === m.name.toLowerCase()),
     );
   }

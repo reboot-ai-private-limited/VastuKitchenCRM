@@ -27,7 +27,7 @@ describe('inventory masters', () => {
     await t.create.execute(actor, {
       kind: 'location',
       name: 'Rack 1',
-      warehouseId: wh.id,
+      parentId: wh.id,
       locationType: 'INTERNAL',
     });
     const { items } = await t.list.execute({
@@ -40,11 +40,28 @@ describe('inventory masters', () => {
     expect(items.map((i) => i.fullName)).toEqual(['MAIN/Rack 1']);
   });
 
+  it('puts a location inside another: MAIN/Stock, then MAIN/Stock/Rack 1', async () => {
+    const t = setup();
+    const wh = await t.create.execute(actor, warehouse);
+    const stock = await t.create.execute(actor, { kind: 'location', name: 'Stock', parentId: wh.id });
+    const rack = await t.create.execute(actor, { kind: 'location', name: 'Rack 1', parentId: stock.id });
+    expect(rack.warehouseId).toBe(wh.id);
+    expect(rack.parentId).toBe(stock.id);
+    // The same name may be used in another place, but not twice in the same one.
+    await t.create.execute(actor, { kind: 'location', name: 'Rack 1', parentId: wh.id });
+    await expect(t.create.execute(actor, { kind: 'location', name: 'rack 1', parentId: stock.id })).rejects.toThrow(/already exists/);
+    const { items } = await t.list.execute({ kind: 'location', includeArchived: false, page: 1, pageSize: 20, sortOrder: 'desc' });
+    expect(items.map((i) => i.fullName).sort()).toEqual(['MAIN/Rack 1', 'MAIN/Stock', 'MAIN/Stock/Rack 1']);
+    // A vendor cannot be a parent.
+    const v = await t.create.execute(actor, { kind: 'vendor', name: 'V', gstin: null, phone: null, address: null });
+    await expect(t.create.execute(actor, { kind: 'location', name: 'X', parentId: v.id })).rejects.toThrow(/warehouse or location/);
+  });
+
   it('refuses a location in a missing warehouse', async () => {
     const t = setup();
     await expect(
-      t.create.execute(actor, { kind: 'location', name: 'Rack 1', warehouseId: 'nope', locationType: 'INTERNAL' }),
-    ).rejects.toThrow(/active warehouse/);
+      t.create.execute(actor, { kind: 'location', name: 'Rack 1', parentId: 'nope', locationType: 'INTERNAL' }),
+    ).rejects.toThrow(/warehouse or location/);
   });
 
   it('refuses a duplicate GST slab', async () => {

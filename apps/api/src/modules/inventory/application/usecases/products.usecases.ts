@@ -27,7 +27,7 @@ import type {
   ProductWrite,
   StockEnginePort,
 } from '../../domain/product.entity.js';
-import type { Actor } from './masters.usecases.js';
+import { locationPath, type Actor } from './masters.usecases.js';
 
 export interface UserNames {
   find(ids: string[]): Promise<{ id: string; name: string }[]>;
@@ -444,9 +444,7 @@ export class ProductService {
 
   async locationName(id: string): Promise<string> {
     const loc = await this.d.masters.find(id);
-    if (!loc) return '?';
-    const wh = loc.warehouseId ? await this.d.masters.find(loc.warehouseId) : null;
-    return `${wh?.shortName ?? wh?.name ?? '?'}/${loc.name}`;
+    return loc ? locationPath(this.d.masters, loc) : '?';
   }
 
   private async moveDtos(p: Product, moves: Move[]): Promise<StockMoveDto[]> {

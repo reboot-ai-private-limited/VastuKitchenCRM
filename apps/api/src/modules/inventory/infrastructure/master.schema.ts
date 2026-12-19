@@ -12,6 +12,7 @@ export interface MasterDoc {
   gstin: string | null;
   phone: string | null;
   warehouseId: string | null;
+  parentId?: string | null;
   locationType: (typeof LOCATION_TYPES)[number] | null;
   archived: boolean;
   updatedAt: Date;
@@ -29,6 +30,7 @@ const schema = new Schema<MasterDoc>(
     gstin: { type: String, default: null },
     phone: { type: String, default: null },
     warehouseId: { type: String, default: null },
+    parentId: { type: String, default: null },
     locationType: { type: String, enum: LOCATION_TYPES, default: null },
     archived: { type: Boolean, default: false },
   },

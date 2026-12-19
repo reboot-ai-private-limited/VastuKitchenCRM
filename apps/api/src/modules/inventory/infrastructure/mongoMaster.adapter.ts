@@ -23,6 +23,7 @@ const toMaster = (d: MasterDoc & { _id: unknown }): Master => ({
   gstin: d.gstin,
   phone: d.phone,
   warehouseId: d.warehouseId,
+  parentId: d.parentId ?? null,
   locationType: d.locationType,
   archived: d.archived,
   updatedAt: d.updatedAt,
@@ -34,7 +35,7 @@ export class MongoMasterRepository implements MasterRepositoryPort {
       const doc = await MasterModel.create({
         ...input,
         // A GST slab is unique by its percent; everything else by name (a rack, by name within its warehouse).
-        key: input.kind === 'gst' ? String(input.percent) : keyOf(input.name, input.warehouseId),
+        key: input.kind === 'gst' ? String(input.percent) : keyOf(input.name, input.parentId ?? input.warehouseId),
       });
       return { ok: true, master: toMaster(doc) };
     } catch (err) {
@@ -50,7 +51,7 @@ export class MongoMasterRepository implements MasterRepositoryPort {
     const next: Partial<MasterDoc> = { ...patch };
     if (current.kind === 'gst' && patch.percent !== undefined) next.key = String(patch.percent);
     else if (current.kind !== 'gst' && patch.name !== undefined) {
-      next.key = keyOf(patch.name, current.warehouseId);
+      next.key = keyOf(patch.name, current.parentId ?? current.warehouseId);
     }
     try {
       const doc = await MasterModel.findByIdAndUpdate(id, { $set: next }, { new: true });

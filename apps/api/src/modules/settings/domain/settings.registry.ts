@@ -19,6 +19,22 @@ export const SETTINGS: SettingRegistry = {
     type: 'boolean',
     default: true,
   },
+  'inventory.allowStandalonePurchase': {
+    group: 'Inventory',
+    label: 'Allow purchase orders that do not come from a project BOQ',
+    description:
+      'On: Purchase has a "New quotation" button, for stock or anything else. Off: purchase quotations are made only from a project BOQ ("Create orders").',
+    type: 'boolean',
+    default: true,
+  },
+  'inventory.allowStandaloneSales': {
+    group: 'Inventory',
+    label: 'Allow sales orders that do not come from a project',
+    description:
+      'On: Sales has a "New quotation" button. Off: sales quotations are made only from a project BOQ ("Create orders").',
+    type: 'boolean',
+    default: true,
+  },
   'leads.autoAssignToCreator': {
     group: 'Leads',
     label: 'A lead added by a sales person is assigned to them',

@@ -17,6 +17,8 @@ const CUSTOMER_ID = '507f1f77bcf86cd799439014';
 class FakeSettings implements SettingsPublicContract {
   values: Record<SettingKey, boolean | number | string> = {
     'projects.autoCreateOnWon': true,
+    'inventory.allowStandalonePurchase': true,
+    'inventory.allowStandaloneSales': true,
     'leads.stuckDays': 2,
     'leads.autoAssignToCreator': true,
     'leads.leadersHandOutUnassigned': true,

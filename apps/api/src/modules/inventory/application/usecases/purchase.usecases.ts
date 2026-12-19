@@ -30,6 +30,8 @@ export interface PurchaseDeps {
   users: UserNames;
   audit: AuditPublicContract;
   now: () => Date;
+  /** May a quotation be made by hand (not from a project BOQ)? Asked each time, so the setting applies at once. */
+  allowStandalone?: (() => Promise<boolean>) | undefined;
   /** New stock arrived for these variants: waiting deliveries may now be filled. */
   onStockArrived?: ((variantIds: string[]) => Promise<void>) | undefined;
 }
@@ -181,7 +183,9 @@ export class PurchaseService {
 
   /* ── commands ────────────────────────────────────────────────────────── */
 
-  async create(actor: Actor, body: CreatePoBodyDto): Promise<PurchaseOrderDto> {
+  async create(actor: Actor, body: CreatePoBodyDto, opts: { fromBoq?: boolean } = {}): Promise<PurchaseOrderDto> {
+    if (!opts.fromBoq && this.d.allowStandalone && !(await this.d.allowStandalone()))
+      throw AppError.forbidden('Purchase quotations are made from a project BOQ. An Admin can allow them to be made by hand in Settings.');
     await this.requireVendor(body.vendorId);
     const lines = await this.lines(body.lines);
     const now = this.d.now();

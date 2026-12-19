@@ -12,7 +12,7 @@ import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { useDebounced } from '@/hooks/use-debounced';
-import { usePurchaseOrders } from '@/lib/api/inventory';
+import { useInventoryOptions, usePurchaseOrders } from '@/lib/api/inventory';
 import { formatINR } from '@/lib/format';
 import { StatusFilter } from './status-filter';
 import { PoStatusBadge } from './po-status-badge';
@@ -22,6 +22,7 @@ export function PurchaseView() {
   const [typed, setTyped] = useState('');
   const [page, setPage] = useState(1);
   const search = useDebounced(typed.trim(), 250);
+  const options = useInventoryOptions();
   const list = usePurchaseOrders({ page, status, search });
   const rows = list.data?.items ?? [];
 
@@ -31,11 +32,13 @@ export function PurchaseView() {
         title="Purchase"
         description="Quotations to vendors. Confirm one and its receipt appears under Transfers."
         actions={
-          <Button asChild>
-            <Link href="/inventory/purchase/new">
-              <Plus /> New quotation
-            </Link>
-          </Button>
+          options.data?.allowStandalonePurchase === false ? undefined : (
+            <Button asChild>
+              <Link href="/inventory/purchase/new">
+                <Plus /> New quotation
+              </Link>
+            </Button>
+          )
         }
       />
       <div className="flex flex-wrap items-center gap-2">

@@ -33,6 +33,8 @@ export interface SalesDeps {
   audit: AuditPublicContract;
   now: () => Date;
   onStockMoved?: ((variantIds: string[]) => Promise<void>) | undefined;
+  /** May a quotation be made by hand (not from a project BOQ)? Asked each time. */
+  allowStandalone?: (() => Promise<boolean>) | undefined;
 }
 
 const sumByLocation = (rs: Reservation[]): Reservation[] => {
@@ -245,7 +247,9 @@ export class SalesService {
 
   /* ── commands ────────────────────────────────────────────────────────── */
 
-  async create(actor: Actor, body: CreateSoBodyDto): Promise<SalesOrderDto> {
+  async create(actor: Actor, body: CreateSoBodyDto, opts: { fromBoq?: boolean } = {}): Promise<SalesOrderDto> {
+    if (!opts.fromBoq && this.d.allowStandalone && !(await this.d.allowStandalone()))
+      throw AppError.forbidden('Sales quotations are made from a project BOQ. An Admin can allow them to be made by hand in Settings.');
     const lines = await this.lines(body.lines);
     const so = await this.d.repo.createSo({
       number: await this.d.repo.nextNumber('SO', this.d.now().getFullYear()),

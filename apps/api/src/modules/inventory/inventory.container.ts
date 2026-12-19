@@ -12,6 +12,7 @@ import { AppError } from '@/shared/errors/AppError.js';
 import { asyncHandler } from '@/shared/http/asyncHandler.js';
 import { sendSuccess } from '@/shared/http/response.util.js';
 import type { AuditPublicContract } from '@/modules/audit/audit.public.js';
+import type { SettingsPublicContract } from '@/modules/settings/settings.public.js';
 import type { IdentityPublicContract } from '@/modules/identity/identity.public.js';
 import type { StocksPublicContract } from '@/modules/stocks/stocks.public.js';
 import type { StoragePort } from '@/shared/storage/storage.port.js';
@@ -50,6 +51,7 @@ export interface InventoryDeps {
   audit: AuditPublicContract;
   identity: IdentityPublicContract;
   storage: StoragePort;
+  settings: SettingsPublicContract;
   /** Stock was moved, reserved or freed for these products. Never throws into the caller. */
   onStockMoved?: (variantIds: string[]) => Promise<void>;
 }
@@ -102,8 +104,10 @@ export function buildInventoryContainer(deps: InventoryDeps): InventoryContainer
     audit: deps.audit,
     now,
     onStockMoved: deps.onStockMoved,
+    allowStandalone: () => deps.settings.get('inventory.allowStandaloneSales'),
   });
   const purchase = new PurchaseService({
+    allowStandalone: () => deps.settings.get('inventory.allowStandalonePurchase'),
     onStockArrived: (ids) => sales.allocate(ids),
     repo: purchaseRepo,
     masters,
@@ -158,6 +162,12 @@ export function buildInventoryContainer(deps: InventoryDeps): InventoryContainer
     }),
     count: asyncHandler(async (req, res) => {
       sendSuccess(req, res, await products.count(actorOf(req), req.body), 'Count recorded.', 201);
+    }),
+    options: asyncHandler(async (req, res) => {
+      sendSuccess(req, res, {
+        allowStandalonePurchase: await deps.settings.get('inventory.allowStandalonePurchase'),
+        allowStandaloneSales: await deps.settings.get('inventory.allowStandaloneSales'),
+      });
     }),
     catalog: asyncHandler(async (req, res) => {
       const q = req.query as unknown as { search?: string; limit: number; locationId?: string };
@@ -296,8 +306,8 @@ export function buildInventoryContainer(deps: InventoryDeps): InventoryContainer
         });
       },
       searchVariants: (search, limit) => products.catalog(search, limit),
-      createSalesQuotation: (actor, body) => sales.create(actor, body),
-      createPurchaseQuotation: (actor, body) => purchase.create(actor, body),
+      createSalesQuotation: (actor, body) => sales.create(actor, body, { fromBoq: true }),
+      createPurchaseQuotation: (actor, body) => purchase.create(actor, body, { fromBoq: true }),
       getSalesOrder: (id) => sales.get(id),
       getPurchaseOrder: (id) => purchase.get(id),
     },

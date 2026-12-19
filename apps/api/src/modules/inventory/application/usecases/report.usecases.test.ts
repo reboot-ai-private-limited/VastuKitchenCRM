@@ -11,7 +11,7 @@ const actor = { id: 'u1', role: 'ADMIN' };
 const blank = { shortName: null, address: null, percent: null, gstin: null, phone: null, warehouseId: null, locationType: null } as const;
 const NOW = new Date('2026-12-19T10:00:00Z');
 
-async function setup() {
+async function setup(standalone = true) {
   const masters = new FakeMasters();
   const wh = await masters.create({ ...blank, kind: 'warehouse', name: 'Main', shortName: 'MAIN' });
   const vendor = await masters.create({ ...blank, kind: 'vendor', name: 'Hettich' });
@@ -33,8 +33,8 @@ async function setup() {
   });
   const purchaseRepo = new FakePurchase();
   const salesRepo = new FakeSales();
-  const sales = new SalesService({ repo: salesRepo, masters, products, engine, users, audit, now });
-  const po = new PurchaseService({ repo: purchaseRepo, masters, products, engine, users, audit, now, onStockArrived: (ids) => sales.allocate(ids) });
+  const sales = new SalesService({ repo: salesRepo, masters, products, engine, users, audit, now, allowStandalone: async () => standalone });
+  const po = new PurchaseService({ repo: purchaseRepo, masters, products, engine, users, audit, now, allowStandalone: async () => standalone, onStockArrived: (ids) => sales.allocate(ids) });
   const transfers = new TransferService({ repo: new FakeTransfers(), products, engine, users, audit, now });
   const report = new ReportService({ products, engine, purchase: purchaseRepo, sales: salesRepo, now });
   return { products, sales, po, transfers, report, engine, vendor: vendor.master.id, r1: r1.master.id, r2: r2.master.id, v: p.variants[0]!.id, productId: p.id };
@@ -81,6 +81,20 @@ describe('stock report', () => {
     expect(earlier).toMatchObject({ opening: 0, in: 0, out: 0, closing: 0 });
     const later = (await t.report.run({ ...q, from: '2026-12-25' })).items[0]!;
     expect(later).toMatchObject({ opening: 20, in: 0, out: 0, closing: 20 });
+  });
+});
+
+describe('standalone orders (a Settings switch)', () => {
+  it('when off, a quotation by hand is refused but one from a project BOQ is allowed', async () => {
+    const t = await setup(false);
+    const so = { customer: cust, projectId: null, deliveryDate: null, note: null, lines: [{ variantId: t.v, quantity: 1, freeQuantity: 0, unitPrice: 100, discountPercent: 0, gstPercent: null }] };
+    const po = { vendorId: t.vendor, expectedDate: null, note: null, lines: [{ variantId: t.v, quantity: 1, unitPrice: 50 }] };
+    await expect(t.sales.create(actor, so)).rejects.toThrow(/project BOQ/);
+    await expect(t.po.create(actor, po)).rejects.toThrow(/project BOQ/);
+    await expect(t.sales.create(actor, so, { fromBoq: true })).resolves.toBeDefined();
+    await expect(t.po.create(actor, po, { fromBoq: true })).resolves.toBeDefined();
+    const on = await setup(true);
+    await expect(on.sales.create(actor, so)).resolves.toBeDefined();
   });
 });
 

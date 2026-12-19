@@ -18,6 +18,8 @@ const REGISTRY: SettingRegistry = {
     type: 'boolean',
     default: true,
   },
+  'inventory.allowStandalonePurchase': { group: 'Inventory', label: 'p', description: 'd', type: 'boolean', default: true },
+  'inventory.allowStandaloneSales': { group: 'Inventory', label: 's', description: 'd', type: 'boolean', default: true },
   'leads.autoAssignToCreator': {
     group: 'Leads',
     label: 'Auto assign',
@@ -270,7 +272,7 @@ describe('listing', () => {
     const { list, update } = setup();
     await update.execute('admin1', { 'leads.stuckDays': 5, 'company.name': 'Vaastu' });
     const all = await list.execute();
-    expect(all).toHaveLength(20);
+    expect(all).toHaveLength(22);
     const byKey = Object.fromEntries(all.map((s) => [s.key, s]));
     expect(byKey['leads.stuckDays']).toMatchObject({
       value: 5,

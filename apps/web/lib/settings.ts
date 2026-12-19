@@ -34,11 +34,12 @@ const SECTION_OF: Record<string, { id: string; label: string }> = {
   Leads: { id: 'leads', label: 'Leads and reminders' },
   Reminders: { id: 'leads', label: 'Leads and reminders' },
   Projects: { id: 'projects', label: 'Projects' },
+  Inventory: { id: 'inventory', label: 'Inventory' },
   Proposals: { id: 'proposals', label: 'Proposals' },
   Documents: { id: 'documents', label: 'Documents' },
   Assistant: { id: 'assistant', label: 'Vaastu Agent' },
 };
-const SECTION_ORDER = ['company', 'leads', 'projects', 'proposals', 'documents', 'assistant'];
+const SECTION_ORDER = ['company', 'leads', 'projects', 'inventory', 'proposals', 'documents', 'assistant'];
 
 /** The sections of the Settings page, in a fixed order; a group with nothing to show is left out. */
 export function settingsSections(list: SettingDto[]): SettingsSection[] {

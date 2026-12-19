@@ -91,6 +91,7 @@ export function buildContainers(): AppContainers {
     audit: audit.contract,
     identity: identity.contract,
     storage,
+    settings: settings.contract,
     onStockMoved: (ids) => boqMoved?.(ids) ?? Promise.resolve(),
   });
   const stocks = buildStocksContainer({ stocks: inventory.legacyStocks });

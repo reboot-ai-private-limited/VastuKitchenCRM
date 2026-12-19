@@ -236,6 +236,12 @@ export const catalogVariantSchema = z.object({
   atLocation: z.number().nullable().optional(),
 });
 export type CatalogVariantDto = z.infer<typeof catalogVariantSchema>;
+/** The Settings switches the Inventory screens follow (whether "New quotation" is offered). */
+export const inventoryOptionsSchema = z.object({
+  allowStandalonePurchase: z.boolean(),
+  allowStandaloneSales: z.boolean(),
+});
+export type InventoryOptionsDto = z.infer<typeof inventoryOptionsSchema>;
 export const catalogVariantQuerySchema = z.object({
   search: z.string().trim().min(1).optional(),
   limit: z.coerce.number().int().min(1).max(50).default(20),

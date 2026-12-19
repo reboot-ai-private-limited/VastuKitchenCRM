@@ -12,7 +12,7 @@ import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { useDebounced } from '@/hooks/use-debounced';
-import { useSalesOrders } from '@/lib/api/inventory';
+import { useInventoryOptions, useSalesOrders } from '@/lib/api/inventory';
 import { formatINR } from '@/lib/format';
 import { StatusFilter } from './status-filter';
 import { SoStatusBadge } from './po-status-badge';
@@ -22,6 +22,7 @@ export function SalesView() {
   const [typed, setTyped] = useState('');
   const [page, setPage] = useState(1);
   const search = useDebounced(typed.trim(), 250);
+  const options = useInventoryOptions();
   const list = useSalesOrders({ page, status, search });
   const rows = list.data?.items ?? [];
 
@@ -31,11 +32,13 @@ export function SalesView() {
         title="Sales"
         description="Quotations to customers. Confirm one and stock is set aside; its delivery appears under Transfers."
         actions={
-          <Button asChild>
-            <Link href="/inventory/sales/new">
-              <Plus /> New quotation
-            </Link>
-          </Button>
+          options.data?.allowStandaloneSales === false ? undefined : (
+            <Button asChild>
+              <Link href="/inventory/sales/new">
+                <Plus /> New quotation
+              </Link>
+            </Button>
+          )
         }
       />
       <div className="flex flex-wrap items-center gap-2">

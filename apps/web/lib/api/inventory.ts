@@ -3,6 +3,7 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type {
   CatalogVariantDto,
+  InventoryOptionsDto,
   CountStockBodyDto,
   CreateProductBodyDto,
   ListProductsQueryDto,
@@ -142,6 +143,14 @@ export const useProductMoves = (id: string, page: number) =>
         signal,
       }),
     placeholderData: keepPreviousData,
+  });
+
+/** Which Settings switches shape the screens (is "New quotation" offered?). Offered until known. */
+export const useInventoryOptions = () =>
+  useQuery({
+    queryKey: ['inventory', 'options'],
+    queryFn: ({ signal }) => api<InventoryOptionsDto>('/inventory/options', { signal }),
+    staleTime: 60_000,
   });
 
 export const useCatalogVariants = (search: string, enabled = true, locationId?: string) =>

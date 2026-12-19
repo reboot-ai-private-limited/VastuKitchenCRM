@@ -1,9 +1,9 @@
 'use client';
 
-import { orderLineTotals, type PurchaseOrderDto, type ReceiptDto } from '@vastu/contracts';
+import { orderLineTotals, type CatalogVariantDto, type PurchaseOrderDto, type ReceiptDto } from '@vastu/contracts';
 import { ArrowLeft, Plus, Printer, Trash2 } from 'lucide-react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { useState } from 'react';
 import { toast } from 'sonner';
 import { ErrorState } from '@/components/common/error-state';
@@ -15,6 +15,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { ApiError, api } from '@/lib/api/client';
 import {
+  useCatalogVariants,
   useCreatePo,
   useMasters,
   usePoAction,
@@ -44,13 +45,22 @@ const blank = (): Row => ({ key: `n${++seq}`, variantId: '', label: '', unit: nu
 /** `poId` null = a new quotation. A quotation is editable; once confirmed the page is read-only. */
 export function PoDetailView({ poId }: { poId: string | null }) {
   const po = usePurchaseOrder(poId ?? '');
-  if (poId === null) return <PoForm order={null} />;
+  const params = useSearchParams();
+  const code = poId === null ? (params.get('code') ?? '') : '';
+  const seedQty = Number(params.get('qty') ?? '');
+  const seed = useCatalogVariants(code, code !== '');
+  if (poId === null) {
+    // Coming from "Order" on a product: start with that product and the suggested quantity.
+    if (code !== '' && seed.isPending) return <Skeleton className="h-64 w-full rounded-xl" />;
+    const hit = seed.data?.find((v) => v.code === code);
+    return <PoForm order={null} seed={hit ? { v: hit, quantity: Number.isFinite(seedQty) && seedQty > 0 ? seedQty : 1 } : null} />;
+  }
   if (po.isPending) return <Skeleton className="h-64 w-full rounded-xl" />;
   if (po.isError) return <ErrorState error={po.error} onRetry={() => po.refetch()} />;
   return <PoForm key={po.data.id + po.data.status} order={po.data} />;
 }
 
-function PoForm({ order }: { order: PurchaseOrderDto | null }) {
+function PoForm({ order, seed = null }: { order: PurchaseOrderDto | null; seed?: { v: CatalogVariantDto; quantity: number } | null }) {
   const router = useRouter();
   const editable = order === null || order.status === 'QUOTATION';
   const vendors = useMasters('vendor');
@@ -71,7 +81,9 @@ function PoForm({ order }: { order: PurchaseOrderDto | null }) {
           unitPrice: String(l.unitPrice),
           gstPercent: l.gstPercent,
         }))
-      : [blank()],
+      : seed
+        ? [{ ...blank(), variantId: seed.v.variantId, label: seed.v.label, unit: seed.v.unit, gstPercent: seed.v.gstPercent, quantity: String(seed.quantity), unitPrice: seed.v.costPrice != null ? String(seed.v.costPrice) : '' }]
+        : [blank()],
   );
   const [error, setError] = useState<string | null>(null);
   const [receiving, setReceiving] = useState<ReceiptDto | null>(null);

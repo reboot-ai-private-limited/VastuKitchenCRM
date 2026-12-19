@@ -21,10 +21,11 @@ import { formatINR } from '@/lib/format';
 import { formatQty } from '@/lib/stocks';
 import { cn } from '@/lib/utils';
 import { CountDialog } from './count-dialog';
+import { ForecastPanel } from './forecast-panel';
 import { LevelBadge } from './level-badge';
 import { ProductDialog } from './product-dialog';
 
-type Tab = 'history' | 'locations';
+type Tab = 'history' | 'locations' | 'forecast';
 
 const when = (iso: string) =>
   new Date(iso).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' });
@@ -119,7 +120,7 @@ export function ProductDetailView({ productId }: { productId: string }) {
       </div>
 
       <div role="tablist" className="flex gap-1 border-b">
-        {(['history', 'locations'] as const).map((t) => (
+        {(['history', 'locations', 'forecast'] as const).map((t) => (
           <button
             key={t}
             role="tab"
@@ -130,12 +131,14 @@ export function ProductDetailView({ productId }: { productId: string }) {
               tab === t ? 'border-primary' : 'text-muted-foreground hover:text-foreground border-transparent',
             )}
           >
-            {t === 'history' ? 'History' : 'Locations'}
+            {t === 'history' ? 'History' : t === 'locations' ? 'Locations' : 'Forecast'}
           </button>
         ))}
       </div>
 
-      {tab === 'locations' ? (
+      {tab === 'forecast' ? (
+        <ForecastPanel productId={productId} />
+      ) : tab === 'locations' ? (
         <div className="bg-card overflow-hidden rounded-xl border">
           {stock.isError ? (
             <ErrorState error={stock.error} onRetry={() => stock.refetch()} />

@@ -146,6 +146,8 @@ export interface StockEnginePort {
     },
   ): Promise<MoveOutcome | { ok: true; move: null }>;
   onHand(variantIds: string[]): Promise<Map<string, number>>;
+  /** What came in and went out between two moments (moves between locations count as neither). */
+  flows(variantIds: string[], from: Date, to: Date): Promise<Map<string, { in: number; out: number }>>;
   /** On hand and reserved per variant. */
   levels(variantIds: string[]): Promise<Map<string, StockLevel>>;
   /** Sets aside up to `quantity` of what is free, rack by rack; returns what it got. */

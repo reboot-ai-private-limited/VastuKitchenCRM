@@ -370,6 +370,7 @@ export class ProductService {
           salePrice: v.effectiveSalePrice,
           onHand: v.onHand,
           free: v.free,
+          costPrice: v.costPrice ?? p.costPrice,
           image: v.image ?? p.image,
         });
       }

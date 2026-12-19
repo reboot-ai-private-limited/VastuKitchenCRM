@@ -5,6 +5,7 @@ export interface InventoryTab {
 }
 
 export const INVENTORY_TABS: readonly InventoryTab[] = [
+  { href: '/inventory/stock', label: 'Stock' },
   { href: '/inventory/products', label: 'Products' },
   { href: '/inventory/purchase', label: 'Purchase' },
   { href: '/inventory/sales', label: 'Sales' },
@@ -12,4 +13,4 @@ export const INVENTORY_TABS: readonly InventoryTab[] = [
   { href: '/inventory/masters', label: 'Masters' },
 ];
 
-export const INVENTORY_LANDING = INVENTORY_TABS[0]?.href ?? '/inventory/products';
+export const INVENTORY_LANDING = INVENTORY_TABS[0]?.href ?? '/inventory/stock';

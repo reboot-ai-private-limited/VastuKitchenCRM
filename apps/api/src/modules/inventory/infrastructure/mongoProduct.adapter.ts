@@ -220,6 +220,23 @@ export class MongoStockEngine implements StockEnginePort {
     return res.modifiedCount === 1;
   }
 
+  async flows(variantIds: string[], from: Date, to: Date): Promise<Map<string, { in: number; out: number }>> {
+    const out = new Map<string, { in: number; out: number }>(variantIds.map((v) => [v, { in: 0, out: 0 }]));
+    if (variantIds.length === 0 || to <= from) return out;
+    const rows = await MoveModel.aggregate<{ _id: string; in: number; out: number }>([
+      { $match: { variantId: { $in: variantIds }, at: { $gte: from, $lt: to } } },
+      {
+        $group: {
+          _id: '$variantId',
+          in: { $sum: { $cond: [{ $and: [{ $eq: ['$fromLocationId', null] }, { $ne: ['$toLocationId', null] }] }, '$qty', 0] } },
+          out: { $sum: { $cond: [{ $and: [{ $eq: ['$toLocationId', null] }, { $ne: ['$fromLocationId', null] }] }, '$qty', 0] } },
+        },
+      },
+    ]);
+    for (const r of rows) out.set(r._id, { in: r.in, out: r.out });
+    return out;
+  }
+
   async levels(variantIds: string[]): Promise<Map<string, StockLevel>> {
     const out = new Map<string, StockLevel>(variantIds.map((v) => [v, { onHand: 0, reserved: 0 }]));
     if (variantIds.length === 0) return out;

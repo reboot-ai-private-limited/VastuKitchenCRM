@@ -150,6 +150,16 @@ export class FakeEngine implements StockEnginePort {
     this.quantRows.push(row);
     return row;
   }
+  async flows(ids: string[], from: Date, to: Date) {
+    const out = new Map(ids.map((v) => [v, { in: 0, out: 0 }]));
+    for (const m of this.moves) {
+      const f = out.get(m.variantId);
+      if (!f || m.at < from || m.at >= to) continue;
+      if (!m.fromLocationId && m.toLocationId) f.in += m.qty;
+      if (m.fromLocationId && !m.toLocationId) f.out += m.qty;
+    }
+    return out;
+  }
   async levels(ids: string[]) {
     return new Map(
       ids.map((v) => {
@@ -244,6 +254,13 @@ import type {
 } from '../../domain/purchase.entity.js';
 
 export class FakePurchase implements PurchaseRepositoryPort {
+  async incomingByVariant(ids: string[], drafts: boolean) {
+    const out = new Map<string, number>();
+    const add = (v: string, n: number) => ids.includes(v) && out.set(v, (out.get(v) ?? 0) + n);
+    for (const r of this.receipts) if (r.status === 'READY') for (const l of r.lines) add(l.variantId, l.expected);
+    if (drafts) for (const o of this.orders) if (o.status === 'QUOTATION') for (const l of o.lines) add(l.variantId, l.quantity);
+    return out;
+  }
   orders: PurchaseOrder[] = [];
   receipts: Receipt[] = [];
   private seq = new Map<string, number>();
@@ -348,6 +365,13 @@ import type {
 } from '../../domain/sales.entity.js';
 
 export class FakeSales implements SalesRepositoryPort {
+  async outgoingByVariant(ids: string[], drafts: boolean) {
+    const out = new Map<string, number>();
+    const add = (v: string, n: number) => ids.includes(v) && out.set(v, (out.get(v) ?? 0) + n);
+    for (const d of this.deliveries) if (d.status === 'READY') for (const l of d.lines) add(l.variantId, l.expected);
+    if (drafts) for (const o of this.orders) if (o.status === 'QUOTATION') for (const l of o.lines) add(l.variantId, l.quantity);
+    return out;
+  }
   orders: SalesOrder[] = [];
   deliveries: Delivery[] = [];
   private seq = new Map<string, number>();
@@ -452,5 +476,23 @@ export class FakeSales implements SalesRepositoryPort {
     const was: Delivery = structuredClone(d);
     d.status = 'CANCELLED';
     return was;
+  }
+}
+
+import type { NewTransfer, Transfer, TransferRepositoryPort } from '../../domain/transfer.entity.js';
+
+export class FakeTransfers implements TransferRepositoryPort {
+  items: Transfer[] = [];
+  private n = 0;
+  async nextNumber(prefix: string, year: number) {
+    return `${prefix}/${year}/${String((this.n += 1)).padStart(4, '0')}`;
+  }
+  async create(input: NewTransfer) {
+    const t: Transfer = { id: `t${this.n}`, ...input };
+    this.items.push(t);
+    return t;
+  }
+  async list() {
+    return { items: [...this.items].reverse(), total: this.items.length };
   }
 }

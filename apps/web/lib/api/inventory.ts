@@ -12,6 +12,10 @@ import type {
   UpdateProductBodyDto,
   UploadTicketDto,
   CreatePoBodyDto,
+  CreateTransferBodyDto,
+  StockReportDto,
+  TransferDto,
+  ReportPeriod,
   CreateSoBodyDto,
   DeliveryDto,
   DeliveryStatus,
@@ -275,3 +279,49 @@ export const useValidateDelivery = () =>
   );
 export const useCancelDelivery = () =>
   useInventoryMutation((id: string) => api<DeliveryDto>(`/inventory/deliveries/${id}/cancel`, { method: 'POST' }));
+
+/* ── stock report and internal transfers ────────────────────────────────── */
+
+export interface ReportFilters {
+  period: ReportPeriod;
+  date: string;
+  from: string;
+  to: string;
+  includeDrafts: boolean;
+  search: string;
+  page: number;
+  productId?: string;
+}
+export const useStockReport = (f: ReportFilters, enabled = true) =>
+  useQuery({
+    queryKey: ['inventory', 'report', f],
+    enabled: enabled && (f.period !== 'custom' || (f.from !== '' && f.to !== '' && f.to >= f.from)),
+    queryFn: ({ signal }) =>
+      api<StockReportDto>('/inventory/report', {
+        query: {
+          period: f.period,
+          date: f.date || undefined,
+          from: f.period === 'custom' ? f.from : undefined,
+          to: f.period === 'custom' ? f.to : undefined,
+          includeDrafts: f.includeDrafts ? 'true' : 'false',
+          search: f.search || undefined,
+          productId: f.productId,
+          page: f.page,
+          pageSize: 25,
+        },
+        signal,
+      }),
+    placeholderData: keepPreviousData,
+  });
+
+export const useTransfers = (page: number) =>
+  useQuery({
+    queryKey: ['inventory', 'transfers', page],
+    queryFn: ({ signal }) =>
+      api<PaginatedDto<TransferDto>>('/inventory/transfers', { query: { page, pageSize: 20 }, signal }),
+    placeholderData: keepPreviousData,
+  });
+export const useCreateTransfer = () =>
+  useInventoryMutation((body: CreateTransferBodyDto) =>
+    api<TransferDto>('/inventory/transfers', { method: 'POST', body }),
+  );

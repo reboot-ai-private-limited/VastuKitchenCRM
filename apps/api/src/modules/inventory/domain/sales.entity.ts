@@ -82,6 +82,8 @@ export interface NewDelivery {
 export const reservedOf = (l: DeliveryLine): number => l.reservations.reduce((n, r) => n + r.quantity, 0);
 
 export interface SalesRepositoryPort {
+  /** Promised to customers and not yet delivered, per variant (confirmed; plus quotations when asked). */
+  outgoingByVariant(variantIds: string[], includeDrafts: boolean): Promise<Map<string, number>>;
   nextNumber(prefix: string, year: number): Promise<string>;
   createSo(input: NewSo): Promise<SalesOrder>;
   findSo(id: string): Promise<SalesOrder | null>;

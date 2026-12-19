@@ -1,0 +1,70 @@
+'use client';
+
+import type { StockReportRowDto } from '@vastu/contracts';
+import { cn } from '@/lib/utils';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { formatQty } from '@/lib/stocks';
+
+const n = 'text-right tabular-nums';
+
+/** On hand, free to use, incoming, outgoing and the forecast, one row per variant. */
+export function ForecastTable({
+  rows,
+  label,
+  showPeriod,
+  renderAction,
+}: {
+  rows: StockReportRowDto[];
+  /** The period shown in the "During …" columns. */
+  label: string;
+  showPeriod: boolean;
+  renderAction?: (r: StockReportRowDto) => React.ReactNode;
+}) {
+  return (
+    <Table>
+      <TableHeader>
+        <TableRow>
+          <TableHead className="min-w-56">Product</TableHead>
+          {showPeriod && (
+            <>
+              <TableHead className={n} title={`At the start of ${label}`}>Opening</TableHead>
+              <TableHead className={n}>In</TableHead>
+              <TableHead className={n}>Out</TableHead>
+              <TableHead className={n} title={`At the end of ${label}`}>Closing</TableHead>
+            </>
+          )}
+          <TableHead className={n}>On hand</TableHead>
+          <TableHead className={n}>Free to use</TableHead>
+          <TableHead className={n}>Incoming</TableHead>
+          <TableHead className={n}>Outgoing</TableHead>
+          <TableHead className={n}>Forecast</TableHead>
+          {renderAction && <TableHead className="text-right"><span className="sr-only">Actions</span></TableHead>}
+        </TableRow>
+      </TableHeader>
+      <TableBody>
+        {rows.map((r) => (
+          <TableRow key={r.variantId}>
+            <TableCell>
+              <span className="block font-medium">{r.label}</span>
+              <span className="text-muted-foreground text-xs">{r.code}</span>
+            </TableCell>
+            {showPeriod && (
+              <>
+                <TableCell className={n}>{formatQty(r.opening)}</TableCell>
+                <TableCell className={n}>{r.in ? `+${formatQty(r.in)}` : '—'}</TableCell>
+                <TableCell className={n}>{r.out ? `−${formatQty(r.out)}` : '—'}</TableCell>
+                <TableCell className={n}>{formatQty(r.closing)}</TableCell>
+              </>
+            )}
+            <TableCell className={n}>{formatQty(r.onHand)} {r.unit}</TableCell>
+            <TableCell className={n}>{formatQty(r.free)}</TableCell>
+            <TableCell className={n}>{r.incoming ? formatQty(r.incoming) : '—'}</TableCell>
+            <TableCell className={n}>{r.outgoing ? formatQty(r.outgoing) : '—'}</TableCell>
+            <TableCell className={cn(n, 'font-medium', r.forecast < 0 && 'text-destructive')}>{formatQty(r.forecast)}</TableCell>
+            {renderAction && <TableCell className="text-right">{renderAction(r)}</TableCell>}
+          </TableRow>
+        ))}
+      </TableBody>
+    </Table>
+  );
+}

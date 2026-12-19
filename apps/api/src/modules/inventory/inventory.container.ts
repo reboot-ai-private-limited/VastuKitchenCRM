@@ -6,6 +6,7 @@ import type {
   ListReceiptsQueryDto,
   ListSoQueryDto,
   ListDeliveriesQueryDto,
+  StockReportQueryDto,
 } from '@vastu/contracts';
 import { AppError } from '@/shared/errors/AppError.js';
 import { asyncHandler } from '@/shared/http/asyncHandler.js';
@@ -16,6 +17,9 @@ import type { StocksPublicContract } from '@/modules/stocks/stocks.public.js';
 import type { StoragePort } from '@/shared/storage/storage.port.js';
 import { LegacyStocks } from './application/legacyStocks.js';
 import { PurchaseService } from './application/usecases/purchase.usecases.js';
+import { ReportService } from './application/usecases/report.usecases.js';
+import { TransferService } from './application/usecases/transfers.usecases.js';
+import { MongoTransferRepository } from './infrastructure/mongoTransfer.adapter.js';
 import { SalesService } from './application/usecases/sales.usecases.js';
 import { MongoSalesRepository } from './infrastructure/mongoSales.adapter.js';
 import { MongoPurchaseRepository } from './infrastructure/mongoPurchase.adapter.js';
@@ -83,8 +87,12 @@ export function buildInventoryContainer(deps: InventoryDeps): InventoryContainer
     audit: deps.audit,
     now,
   });
+  const salesRepo = new MongoSalesRepository();
+  const purchaseRepo = new MongoPurchaseRepository();
+  const transfers = new TransferService({ repo: new MongoTransferRepository(), products, engine, users, audit: deps.audit, now });
+  const report = new ReportService({ products, engine, purchase: purchaseRepo, sales: salesRepo, now });
   const sales = new SalesService({
-    repo: new MongoSalesRepository(),
+    repo: salesRepo,
     masters,
     products,
     engine,
@@ -94,7 +102,7 @@ export function buildInventoryContainer(deps: InventoryDeps): InventoryContainer
   });
   const purchase = new PurchaseService({
     onStockArrived: (ids) => sales.allocate(ids),
-    repo: new MongoPurchaseRepository(),
+    repo: purchaseRepo,
     masters,
     products,
     engine,
@@ -193,6 +201,20 @@ export function buildInventoryContainer(deps: InventoryDeps): InventoryContainer
     }),
   };
 
+  const stockHandlers = {
+    report: asyncHandler(async (req, res) => {
+      sendSuccess(req, res, await report.run(req.query as never));
+    }),
+    listTransfers: asyncHandler(async (req, res) => {
+      const q = req.query as unknown as { page: number; pageSize: number };
+      const { items, total } = await transfers.list(q);
+      sendSuccess(req, res, { items, ...pageOf(q, total) });
+    }),
+    createTransfer: asyncHandler(async (req, res) => {
+      sendSuccess(req, res, await transfers.create(actorOf(req), req.body), 'Stock moved.', 201);
+    }),
+  };
+
   const soId = (req: Request) => String(req.params['soId']);
   const deliveryId = (req: Request) => String(req.params['deliveryId']);
   const salesHandlers = {
@@ -249,6 +271,7 @@ export function buildInventoryContainer(deps: InventoryDeps): InventoryContainer
         ...productHandlers,
         ...purchaseHandlers,
         ...salesHandlers,
+        ...stockHandlers,
       }),
   };
 }

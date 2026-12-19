@@ -1,0 +1,95 @@
+'use client';
+
+import { Plus, Trash2 } from 'lucide-react';
+import { useState } from 'react';
+import { toast } from 'sonner';
+import { Button } from '@/components/ui/button';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { ApiError } from '@/lib/api/client';
+import { useCreateTransfer, useMasters } from '@/lib/api/inventory';
+import { parseQty } from '@/lib/stocks';
+import { VariantPicker } from './variant-picker';
+
+const sel = 'border-input bg-background h-9 w-full rounded-md border px-2 text-sm';
+interface Row { key: string; variantId: string; label: string; quantity: string }
+let seq = 0;
+const blank = (): Row => ({ key: `t${++seq}`, variantId: '', label: '', quantity: '1' });
+
+/** Move stock from one location to another (Rack 1 → Quality area). Only stock that is free can move. */
+export function TransferDialog({ onClose }: { onClose: () => void }) {
+  const locations = useMasters('location');
+  const create = useCreateTransfer();
+  const [from, setFrom] = useState('');
+  const [to, setTo] = useState('');
+  const [note, setNote] = useState('');
+  const [rows, setRows] = useState<Row[]>([blank()]);
+  const [error, setError] = useState<string | null>(null);
+  const [requestId] = useState(() => crypto.randomUUID());
+  const parsed = rows.map((r) => ({ r, q: parseQty(r.quantity) }));
+  const ids = rows.map((r) => r.variantId).filter(Boolean);
+  const ready = from !== '' && to !== '' && from !== to && parsed.every((p) => p.r.variantId && p.q !== null && p.q > 0) && new Set(ids).size === ids.length;
+  const places = locations.data?.items ?? [];
+
+  function submit() {
+    setError(null);
+    create.mutate(
+      { fromLocationId: from, toLocationId: to, note: note.trim() || null, requestId, lines: parsed.map((p) => ({ variantId: p.r.variantId, quantity: p.q ?? 0 })) },
+      {
+        onSuccess: (t) => { toast.success(`Moved (${t.number})`); onClose(); },
+        onError: (e) => setError(e instanceof ApiError ? e.message : 'Something went wrong. Please try again.'),
+      },
+    );
+  }
+
+  return (
+    <Dialog open onOpenChange={(o) => !create.isPending && !o && onClose()}>
+      <DialogContent className="max-h-[90dvh] overflow-y-auto">
+        <DialogHeader>
+          <DialogTitle>Move stock</DialogTitle>
+          <DialogDescription>From one location to another. The total does not change.</DialogDescription>
+        </DialogHeader>
+        <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); if (ready && !create.isPending) submit(); }}>
+          <div className="grid grid-cols-2 gap-3">
+            <div className="space-y-1.5">
+              <Label htmlFor="t-from">From</Label>
+              <select id="t-from" className={sel} value={from} onChange={(e) => setFrom(e.target.value)}>
+                <option value="">Pick a location</option>
+                {places.map((l) => <option key={l.id} value={l.id}>{l.fullName}</option>)}
+              </select>
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="t-to">To</Label>
+              <select id="t-to" className={sel} value={to} onChange={(e) => setTo(e.target.value)}>
+                <option value="">Pick a location</option>
+                {places.filter((l) => l.id !== from).map((l) => <option key={l.id} value={l.id}>{l.fullName}</option>)}
+              </select>
+            </div>
+          </div>
+          <div className="space-y-2">
+            {rows.map((r, i) => (
+              <div key={r.key} className="flex items-center gap-2">
+                <div className="min-w-0 flex-1">
+                  <VariantPicker label={`Product ${i + 1}`} value={r.label} onPick={(v) => setRows((rs) => rs.map((x) => (x.key === r.key ? { ...x, variantId: v.variantId, label: v.label } : x)))} />
+                </div>
+                <Input aria-label={`Quantity ${i + 1}`} className="w-24 text-right" inputMode="decimal" value={r.quantity} onChange={(e) => setRows((rs) => rs.map((x) => (x.key === r.key ? { ...x, quantity: e.target.value } : x)))} />
+                <Button type="button" variant="ghost" size="icon" aria-label={`Remove line ${i + 1}`} disabled={rows.length === 1} onClick={() => setRows((rs) => rs.filter((x) => x.key !== r.key))}><Trash2 /></Button>
+              </div>
+            ))}
+            <Button type="button" variant="outline" size="sm" onClick={() => setRows((rs) => [...rs, blank()])}><Plus /> Add product</Button>
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="t-note">Note</Label>
+            <Input id="t-note" value={note} maxLength={500} onChange={(e) => setNote(e.target.value)} />
+          </div>
+          {error && <p role="alert" className="text-destructive text-sm">{error}</p>}
+          <DialogFooter>
+            <Button type="button" variant="outline" disabled={create.isPending} onClick={onClose}>Cancel</Button>
+            <Button type="submit" disabled={!ready || create.isPending}>{create.isPending ? 'Moving…' : 'Move stock'}</Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}

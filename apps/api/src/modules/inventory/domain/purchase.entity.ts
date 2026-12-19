@@ -65,6 +65,8 @@ export interface NewReceipt {
 }
 
 export interface PurchaseRepositoryPort {
+  /** Ordered from vendors and not yet received, per variant (confirmed orders; plus quotations when asked). */
+  incomingByVariant(variantIds: string[], includeDrafts: boolean): Promise<Map<string, number>>;
   /** `PO/2026/0001`: an atomic counter per prefix and year. */
   nextNumber(prefix: string, year: number): Promise<string>;
   createPo(input: NewPo): Promise<PurchaseOrder>;

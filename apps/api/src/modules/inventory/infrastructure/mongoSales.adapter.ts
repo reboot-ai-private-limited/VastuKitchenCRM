@@ -64,6 +64,33 @@ const toDelivery = (d: DeliveryDoc & { _id: unknown }): Delivery => ({
 });
 
 export class MongoSalesRepository implements SalesRepositoryPort {
+  async outgoingByVariant(variantIds: string[], includeDrafts: boolean): Promise<Map<string, number>> {
+    const out = new Map<string, number>();
+    if (variantIds.length === 0) return out;
+    const add = (rows: { _id: string; n: number }[]) => {
+      for (const r of rows) out.set(r._id, (out.get(r._id) ?? 0) + r.n);
+    };
+    add(
+      await DeliveryModel.aggregate<{ _id: string; n: number }>([
+        { $match: { status: 'READY', 'lines.variantId': { $in: variantIds } } },
+        { $unwind: '$lines' },
+        { $match: { 'lines.variantId': { $in: variantIds } } },
+        { $group: { _id: '$lines.variantId', n: { $sum: '$lines.expected' } } },
+      ]),
+    );
+    if (includeDrafts) {
+      add(
+        await SalesOrderModel.aggregate<{ _id: string; n: number }>([
+          { $match: { status: 'QUOTATION', 'lines.variantId': { $in: variantIds } } },
+          { $unwind: '$lines' },
+          { $match: { 'lines.variantId': { $in: variantIds } } },
+          { $group: { _id: '$lines.variantId', n: { $sum: '$lines.quantity' } } },
+        ]),
+      );
+    }
+    return out;
+  }
+
   async nextNumber(prefix: string, year: number): Promise<string> {
     const c = await CounterModel.findOneAndUpdate(
       { _id: `${prefix}/${year}` },

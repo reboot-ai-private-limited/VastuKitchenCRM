@@ -6,6 +6,12 @@ import {
   listReceiptsQuerySchema,
   poPageSchema,
   poParamsSchema,
+  stockReportQuerySchema,
+  stockReportSchema,
+  createTransferBodySchema,
+  transferSchema,
+  listTransfersQuerySchema,
+  transfersPageSchema,
   salesOrderSchema,
   soPageSchema,
   soParamsSchema,
@@ -126,6 +132,9 @@ doc('post', '/api/inventory/purchase-orders/{poId}/cancel', 'Cancel an order and
 doc('get', '/api/inventory/receipts', 'List receipts', { query: listReceiptsQuerySchema }, { 200: okResponse('A page of receipts', receiptsPageSchema) });
 doc('get', '/api/inventory/receipts/{receiptId}', 'One receipt', { params: receiptParamsSchema }, { 200: okResponse('The receipt', receiptSchema) });
 doc('post', '/api/inventory/receipts/{receiptId}/validate', 'Put received goods into stock (partial leaves a backorder)', { params: receiptParamsSchema, body: json(validateReceiptBodySchema) }, { 200: okResponse('The receipt', receiptSchema), 409: errorResponse('Already done') });
+doc('get', '/api/inventory/report', 'Stock report: opening, in, out, closing, free, incoming, outgoing, forecast', { query: stockReportQuerySchema }, { 200: okResponse('The report', stockReportSchema) });
+doc('get', '/api/inventory/transfers', 'List moves between locations', { query: listTransfersQuerySchema }, { 200: okResponse('A page of moves', transfersPageSchema) });
+doc('post', '/api/inventory/transfers', 'Move stock from one location to another', { body: json(createTransferBodySchema) }, { 201: okResponse('The move', transferSchema), 409: errorResponse('Not enough free stock') });
 doc('get', '/api/inventory/sales-orders', 'List sales orders', { query: listSoQuerySchema }, { 200: okResponse('A page of orders', soPageSchema) });
 doc('post', '/api/inventory/sales-orders', 'Make a sales quotation', { body: json(createSoBodySchema) }, { 201: okResponse('The order', salesOrderSchema) });
 doc('get', '/api/inventory/sales-orders/{soId}', 'One sales order', { params: soParamsSchema }, { 200: okResponse('The order', salesOrderSchema), 404: errorResponse('Not found') });
@@ -161,6 +170,9 @@ export interface InventoryControllers {
   getReceipt: RequestHandler;
   validateReceipt: RequestHandler;
   cancelReceipt: RequestHandler;
+  report: RequestHandler;
+  listTransfers: RequestHandler;
+  createTransfer: RequestHandler;
   listSo: RequestHandler;
   createSo: RequestHandler;
   getSo: RequestHandler;
@@ -190,7 +202,7 @@ export function buildInventoryRouter(c: InventoryControllers): Router {
     c.updateMaster,
   );
   const p = validate({ params: productParamsSchema });
-  router.use(['/products', '/stock', '/catalog', '/purchase-orders', '/receipts', '/sales-orders', '/deliveries'], view);
+  router.use(['/products', '/stock', '/catalog', '/purchase-orders', '/receipts', '/sales-orders', '/deliveries', '/report', '/transfers'], view);
   router.get('/products', validate({ query: listProductsQuerySchema }), c.listProducts);
   router.post('/products', edit, validate({ body: createProductBodySchema }), c.createProduct);
   router.post('/products/upload-ticket', edit, c.uploadTicket);
@@ -217,6 +229,9 @@ export function buildInventoryRouter(c: InventoryControllers): Router {
   router.get('/receipts/:receiptId', rc, c.getReceipt);
   router.post('/receipts/:receiptId/validate', edit, validate({ params: receiptParamsSchema, body: validateReceiptBodySchema }), c.validateReceipt);
   router.post('/receipts/:receiptId/cancel', edit, rc, c.cancelReceipt);
+  router.get('/report', validate({ query: stockReportQuerySchema }), c.report);
+  router.get('/transfers', validate({ query: listTransfersQuerySchema }), c.listTransfers);
+  router.post('/transfers', edit, validate({ body: createTransferBodySchema }), c.createTransfer);
   const so = validate({ params: soParamsSchema });
   const dl = validate({ params: deliveryParamsSchema });
   router.get('/sales-orders', validate({ query: listSoQuerySchema }), c.listSo);

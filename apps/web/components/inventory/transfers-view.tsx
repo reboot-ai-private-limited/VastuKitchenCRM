@@ -17,6 +17,8 @@ import { RECEIPT_LABEL } from '@/lib/inventory-status';
 import { formatQty } from '@/lib/stocks';
 import { ReceiptStatusBadge } from './po-status-badge';
 import { DeliveriesList } from './deliveries-list';
+import { MovesList } from './moves-list';
+import { TransferDialog } from './transfer-dialog';
 import { ReceiptDialog } from './receipt-dialog';
 
 const FILTERS: (ReceiptStatus | null)[] = ['READY', 'DONE', 'CANCELLED', null];
@@ -115,20 +117,29 @@ function ReceiptsList() {
   );
 }
 
-/** Goods coming in (receipts) and going out (deliveries). Internal moves join in the next step. */
+/** Goods coming in (receipts), going out (deliveries), and moved between racks. */
 export function TransfersView() {
-  const [tab, setTab] = useState<'in' | 'out'>('in');
+  const [tab, setTab] = useState<'in' | 'out' | 'moves'>('in');
+  const [moving, setMoving] = useState(false);
+  const desc = {
+    in: 'Receipts from vendors. Validate one when the goods arrive.',
+    out: 'Deliveries to customers. Validate one when the goods leave.',
+    moves: 'Stock moved from one location to another.',
+  }[tab];
   return (
     <PageBody>
       <PageHeader
         title="Transfers"
-        description={tab === 'in' ? 'Receipts from vendors. Validate one when the goods arrive.' : 'Deliveries to customers. Validate one when the goods leave.'}
+        description={desc}
+        actions={<Button variant="outline" onClick={() => setMoving(true)}>Move stock</Button>}
       />
       <div className="flex gap-2" role="group" aria-label="Kind of transfer">
         <Button size="sm" variant={tab === 'in' ? 'default' : 'outline'} aria-pressed={tab === 'in'} onClick={() => setTab('in')}>Receipts</Button>
         <Button size="sm" variant={tab === 'out' ? 'default' : 'outline'} aria-pressed={tab === 'out'} onClick={() => setTab('out')}>Deliveries</Button>
+        <Button size="sm" variant={tab === 'moves' ? 'default' : 'outline'} aria-pressed={tab === 'moves'} onClick={() => setTab('moves')}>Moves</Button>
       </div>
-      {tab === 'in' ? <ReceiptsList /> : <DeliveriesList />}
+      {tab === 'in' ? <ReceiptsList /> : tab === 'out' ? <DeliveriesList /> : <MovesList />}
+      {moving && <TransferDialog onClose={() => { setMoving(false); setTab('moves'); }} />}
     </PageBody>
   );
 }

@@ -155,7 +155,7 @@ export class ProductService {
   }
 
   private async variant(
-    v: Omit<VariantInputDto, 'openingQuantity' | 'image'> & { image?: ImageInputDto | null | undefined },
+    v: Omit<VariantInputDto, 'openingQuantity' | 'image' | 'code'> & { code: string; image?: ImageInputDto | null | undefined },
   ): Promise<NewVariant> {
     await this.assertMaster('brand', v.brandId);
     return {
@@ -205,9 +205,19 @@ export class ProductService {
     ]);
     const opening = body.variants.some((v) => v.openingQuantity > 0);
     if (opening && body.openingLocationId) await this.requireLocation(body.openingLocationId);
-    const variants = await Promise.all(body.variants.map((v) => this.variant(v)));
-    const product = this.unwrap(
-      await this.d.products.create({
+    // A product with no kinds has no code to type: make one from its name, and try the next number if it is taken.
+    const base = body.name.toUpperCase().replace(/[^A-Z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 30) || 'ITEM';
+    let write: ProductWrite | null = null;
+    for (let attempt = 1; attempt <= 25; attempt++) {
+      const variants = await Promise.all(
+        body.variants.map((v, i) =>
+          this.variant({
+            ...v,
+            code: v.code ?? `${base}${body.variants.length > 1 ? `-${i + 1}` : ''}${attempt > 1 ? `-${attempt}` : ''}`,
+          }),
+        ),
+      );
+      write = await this.d.products.create({
         name: body.name,
         categoryId: body.categoryId,
         unitId: body.unitId,
@@ -218,8 +228,10 @@ export class ProductService {
         costPrice: body.costPrice,
         image: this.image(body.image),
         variants,
-      }),
-    );
+      });
+      if (write.ok || body.variants.every((v) => v.code)) break;
+    }
+    const product = this.unwrap(write as ProductWrite);
     if (opening && body.openingLocationId) {
       // Variants come back in the order they were sent.
       for (const [i, v] of body.variants.entries()) {
@@ -263,6 +275,7 @@ export class ProductService {
       for (const v of body.variants) {
         if (v.id && !ids.has(v.id)) throw AppError.badRequest('A variant does not belong to this product.');
       }
+      if (body.variants.some((v) => !v.code)) throw AppError.badRequest('Every variant needs a code.');
       const codes = body.variants.map((v) => v.code);
       if (new Set(codes).size !== codes.length) throw AppError.badRequest('Two variants share a code.');
     }
@@ -272,7 +285,7 @@ export class ProductService {
       await this.d.products.update(id, {
         ...Object.fromEntries(Object.entries(rest).filter(([, v]) => v !== undefined)),
         ...(image !== undefined ? { image: this.image(image) } : {}),
-        ...(variants ? { variants: await Promise.all(variants.map((v) => this.variant(v))) } : {}),
+        ...(variants ? { variants: await Promise.all(variants.map((v) => this.variant({ ...v, code: v.code ?? '' }))) } : {}),
       }),
     );
     // Pictures this save replaced or removed are no longer wanted: free the storage.

@@ -99,6 +99,10 @@ export function ProductDialog({
         }))
       : [blankRow()],
   );
+  // A product that comes in one plain kind needs no variant list: just a code (made from the name if left empty) and opening stock.
+  const [kinds, setKinds] = useState(
+    !!product && (product.variants.length > 1 || product.variants.some((v) => v.size || v.color || v.dimension || v.brandId || v.salePrice != null)),
+  );
   const [error, setError] = useState<string | null>(null);
 
   const categories = useMasters('category');
@@ -129,7 +133,7 @@ export function ProductDialog({
   if (sale === 'bad') errors['p-sale'] = 'Whole rupees, 0 or more.';
   if (cost === 'bad') errors['p-cost'] = 'Whole rupees, 0 or more.';
   rows.forEach((r, i) => {
-    if (r.code.trim() === '') errors[`v-code-${r.key}`] = `Enter a code for variant ${i + 1}.`;
+    if (r.code.trim() === '' && (kinds || !!r.id)) errors[`v-code-${r.key}`] = `Enter a code for variant ${i + 1}.`;
     if (money(r.salePrice) === 'bad') errors[`v-price-${r.key}`] = 'Whole rupees.';
     if (parseQty(r.opening) === null) errors[`v-open-${r.key}`] = 'Enter a number.';
   });
@@ -171,7 +175,7 @@ export function ProductDialog({
     if (min === null || sale === 'bad' || cost === 'bad') return;
     setError(null);
     const variantBase = (r: Row) => ({
-      code: r.code.trim().toUpperCase(),
+      ...(r.code.trim() !== '' ? { code: r.code.trim().toUpperCase() } : {}),
       brandId: r.brandId || null,
       size: r.size.trim() || null,
       color: r.color.trim() || null,
@@ -302,17 +306,61 @@ export function ProductDialog({
           </div>
 
           <div className="space-y-2">
-            <div className="flex items-center justify-between">
-              <Label>Variants</Label>
-              <Button type="button" size="sm" variant="outline" onClick={() => setRows((r) => [...r, blankRow()])}>
-                <Plus /> Add variant
-              </Button>
-            </div>
+            <label className="flex items-center gap-2 text-sm">
+              <input
+                type="checkbox"
+                checked={kinds}
+                disabled={kinds && rows.length > 1}
+                onChange={(e) => setKinds(e.target.checked)}
+              />
+              This product comes in kinds (size, colour, brand…)
+            </label>
+            {kinds && rows.length > 1 && (
+              <p className="text-muted-foreground text-xs">Remove the extra kinds to turn this off.</p>
+            )}
+            {kinds && (
+              <div className="flex items-center justify-between">
+                <Label>Kinds</Label>
+                <Button type="button" size="sm" variant="outline" onClick={() => setRows((r) => [...r, blankRow()])}>
+                  <Plus /> Add kind
+                </Button>
+              </div>
+            )}
+            {!kinds && rows[0] && (
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div>
+                  <Label className="text-xs" htmlFor={`v-code-${rows[0].key}`}>Code</Label>
+                  <Input
+                    id={`v-code-${rows[0].key}`}
+                    aria-invalid={bad(`v-code-${rows[0].key}`)}
+                    placeholder="Made from the name"
+                    value={rows[0].code}
+                    maxLength={40}
+                    onChange={(e) => patch(rows[0]!.key, { code: e.target.value })}
+                  />
+                  {err(`v-code-${rows[0].key}`)}
+                </div>
+                {!product && (
+                  <div>
+                    <Label className="text-xs" htmlFor={`v-open-${rows[0].key}`}>Opening stock</Label>
+                    <Input
+                      id={`v-open-${rows[0].key}`}
+                      aria-invalid={bad(`v-open-${rows[0].key}`)}
+                      inputMode="decimal"
+                      value={rows[0].opening}
+                      onChange={(e) => patch(rows[0]!.key, { opening: e.target.value })}
+                    />
+                    {err(`v-open-${rows[0].key}`)}
+                  </div>
+                )}
+              </div>
+            )}
+            {kinds && (
             <div className="space-y-3">
               {rows.map((r, i) => (
                 <fieldset key={r.key} className="grid gap-2 rounded-lg border p-3 sm:grid-cols-6">
                   <legend className="text-muted-foreground px-1 text-xs">
-                    Variant {i + 1}
+                    Kind {i + 1}
                     {r.archived && ' (archived)'}
                   </legend>
                   <div className="sm:col-span-2">
@@ -358,7 +406,7 @@ export function ProductDialog({
                         Archived
                       </label>
                     )}
-                    {!product && rows.length > 1 && (
+                    {rows.length > 1 && !r.id && (
                       <Button type="button" variant="ghost" size="sm" onClick={() => setRows((rs) => rs.filter((x) => x.key !== r.key))}>
                         Remove
                       </Button>
@@ -367,6 +415,7 @@ export function ProductDialog({
                 </fieldset>
               ))}
             </div>
+            )}
           </div>
 
           {needsLocation && (

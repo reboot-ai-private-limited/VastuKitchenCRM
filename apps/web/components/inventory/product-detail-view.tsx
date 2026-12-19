@@ -49,6 +49,9 @@ export function ProductDetailView({ productId }: { productId: string }) {
   if (product.isPending) return <Skeleton className="h-64 w-full rounded-xl" />;
   if (product.isError) return <ErrorState error={product.error} onRetry={() => product.refetch()} />;
   const p = product.data;
+  // One plain kind (no size, colour, dimension or brand): there is nothing to list, so no Variants tab.
+  const plain = p.variants.length === 1 && !p.variants[0]!.size && !p.variants[0]!.color && !p.variants[0]!.dimension && !p.variants[0]!.brandName;
+  const tabs = TABS.filter((t) => !(plain && t.id === 'variants'));
   const sub = [p.categoryName, p.vendorName && `Vendor: ${p.vendorName}`, `Counted in ${p.unitShort}`].filter(Boolean).join(' · ');
 
   return (
@@ -91,9 +94,9 @@ export function ProductDetailView({ productId }: { productId: string }) {
         </div>
       </section>
 
-      <Tabs defaultValue="variants">
+      <Tabs defaultValue={plain ? 'locations' : 'variants'}>
         <TabsList variant="line" className="h-auto border-b">
-          {TABS.map((t) => (
+          {tabs.map((t) => (
             <TabsTrigger key={t.id} value={t.id} className="px-3 py-2">
               {t.label}
             </TabsTrigger>

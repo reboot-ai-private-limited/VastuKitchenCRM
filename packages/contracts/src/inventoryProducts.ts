@@ -79,7 +79,8 @@ export type ProductDto = z.infer<typeof productSchema>;
 export const variantInputSchema = z.object({
   /** Present when editing an existing variant. */
   id: id.optional(),
-  code: variantCodeSchema,
+  /** Left out for a product with no kinds: the server makes one from the name. */
+  code: variantCodeSchema.optional(),
   brandId: id.nullish().transform((v) => v ?? null),
   size: optText(60),
   color: optText(60),
@@ -113,7 +114,7 @@ export const createProductBodySchema = z
     openingLocationId: id.nullish().transform((v) => v ?? null),
   })
   .superRefine((v, ctx) => {
-    const codes = v.variants.map((x) => x.code);
+    const codes = v.variants.map((x) => x.code).filter(Boolean);
     if (new Set(codes).size !== codes.length) {
       ctx.addIssue({ code: 'custom', path: ['variants'], message: 'Two variants share a code.' });
     }

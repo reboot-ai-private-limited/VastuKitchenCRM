@@ -83,6 +83,15 @@ describe('products and stock', () => {
     expect(t.deleted).toEqual([a, a, b]);
   });
 
+  it('a product with no kinds gets a code from its name, and the next number when taken', async () => {
+    const t = await setup();
+    const body = { name: 'Chimney 60 cm', categoryId: null, unitId: t.unit, gstId: null, vendorId: null, minLevel: 0, salePrice: null, costPrice: null, image: null, variants: [{ ...variant('X'), code: undefined }], openingLocationId: null };
+    const a = await t.service.create(actor, body as never);
+    const b = await t.service.create(actor, body as never);
+    expect(a.variants[0]!.code).toBe('CHIMNEY-60-CM');
+    expect(b.variants[0]!.code).toBe('CHIMNEY-60-CM-2');
+  });
+
   it('refuses a code that another variant already uses', async () => {
     const t = await setup();
     const body = { name: 'A', categoryId: null, unitId: t.unit, gstId: null, vendorId: null, minLevel: 0, salePrice: null, costPrice: null, image: null, variants: [variant('DUP')], openingLocationId: null };

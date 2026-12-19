@@ -9,6 +9,7 @@ import {
   type MasterKind,
 } from '@vastu/contracts';
 import { Archive, ArchiveRestore, Pencil, Plus, SlidersHorizontal } from 'lucide-react';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { useState } from 'react';
 import { toast } from 'sonner';
 import { EmptyState } from '@/components/common/empty-state';
@@ -26,6 +27,7 @@ import {
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Skeleton } from '@/components/ui/skeleton';
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import {
   Table,
   TableBody,
@@ -62,7 +64,9 @@ const sel =
   'border-input bg-background h-9 w-full rounded-md border px-2 text-sm disabled:opacity-50';
 
 export function MastersView() {
-  const [kind, setKind] = useState<MasterKind>('warehouse');
+  const router = useRouter();
+  const asked = useSearchParams().get('tab');
+  const kind: MasterKind = MASTER_KINDS.find((k) => k === asked) ?? 'warehouse';
   const [showArchived, setShowArchived] = useState(false);
   const [editing, setEditing] = useState<MasterDto | 'new' | null>(null);
   const list = useMasters(kind, { includeArchived: showArchived });
@@ -83,27 +87,22 @@ export function MastersView() {
     <PageBody>
       <PageHeader
         title="Masters"
-        description="The lists Inventory picks from. Edit them here, once."
+        description={HINT[kind]}
         actions={
           <Button onClick={() => setEditing('new')}>
             <Plus /> Add {SINGULAR[kind]}
           </Button>
         }
       />
-      <div className="flex flex-wrap items-center gap-2">
-        {MASTER_KINDS.map((k) => (
-          <Button
-            key={k}
-            size="sm"
-            variant={k === kind ? 'default' : 'outline'}
-            aria-pressed={k === kind}
-            onClick={() => setKind(k)}
-          >
-            {MASTER_LABEL[k]}
-          </Button>
-        ))}
-      </div>
-      <p className="text-muted-foreground text-sm">{HINT[kind]}</p>
+      <Tabs value={kind} onValueChange={(k) => router.replace(`/inventory/masters?tab=${k}`, { scroll: false })}>
+        <TabsList variant="line" className="h-auto max-w-full justify-start overflow-x-auto border-b">
+          {MASTER_KINDS.map((k) => (
+            <TabsTrigger key={k} value={k} className="flex-none px-3 py-2">
+              {MASTER_LABEL[k]}
+            </TabsTrigger>
+          ))}
+        </TabsList>
+      </Tabs>
 
       <div className="bg-card overflow-hidden rounded-xl border">
         {list.isPending ? (

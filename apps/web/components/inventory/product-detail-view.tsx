@@ -24,6 +24,7 @@ import { CountDialog } from './count-dialog';
 import { ForecastPanel } from './forecast-panel';
 import { LevelBadge } from './level-badge';
 import { ProductDialog } from './product-dialog';
+import { HistoryLink } from './history-link';
 
 type Tab = 'history' | 'locations' | 'forecast';
 
@@ -53,6 +54,7 @@ export function ProductDetailView({ productId }: { productId: string }) {
         description={[p.categoryName, p.vendorName && `Vendor: ${p.vendorName}`].filter(Boolean).join(' · ') || undefined}
         actions={
           <>
+            <HistoryLink search={p.name} />
             <Button variant="outline" onClick={() => setCounting(true)} disabled={!stock.data}>
               <Scale /> Recount
             </Button>

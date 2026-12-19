@@ -20,6 +20,7 @@ import { formatQty, parseQty } from '@/lib/stocks';
 import { DeliveryDialog } from './delivery-dialog';
 import { DeliveryStatusBadge, SoStatusBadge } from './po-status-badge';
 import { VariantPicker } from './variant-picker';
+import { HistoryLink } from './history-link';
 
 interface Row {
   key: string;
@@ -151,6 +152,7 @@ function SoForm({ order }: { order: SalesOrderDto | null }) {
           actions={
             <>
               {order && <SoStatusBadge status={order.status} />}
+              {order && <HistoryLink search={order.number} />}
               {order && (
                 <Button variant="outline" onClick={() => window.print()}>
                   <Printer /> Print / PDF

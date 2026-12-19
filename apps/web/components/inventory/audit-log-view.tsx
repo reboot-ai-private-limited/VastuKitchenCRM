@@ -1,6 +1,7 @@
 'use client';
 
 import { ScrollText } from 'lucide-react';
+import { useSearchParams } from 'next/navigation';
 import { Fragment, useState } from 'react';
 import { EmptyState } from '@/components/common/empty-state';
 import { ErrorState } from '@/components/common/error-state';
@@ -31,7 +32,8 @@ const actionLabel = (a: string) => {
 
 export function AuditLogView() {
   const [page, setPage] = useState(1);
-  const [typed, setTyped] = useState('');
+  const initial = useSearchParams().get('search') ?? '';
+  const [typed, setTyped] = useState(initial);
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
   const [open, setOpen] = useState<string | null>(null);

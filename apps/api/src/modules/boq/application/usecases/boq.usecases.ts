@@ -23,6 +23,8 @@ export interface BoqDeps {
   customers: BoqCustomersPort;
   inventory: BoqInventoryPort;
   /** Something that depends on stock may have changed for this project. */
+  /** The audit log; never throws. */
+  audit?: { record(input: { actor: { id: string; role: string }; action: string; entity: string; entityId: string; entityLabel: string; after?: unknown }): Promise<void> };
   onChanged?: (projectId: string) => Promise<void>;
   now?: () => Date;
 }
@@ -137,6 +139,7 @@ export class BoqService {
       note: l.note,
     }));
     await this.d.repo.saveLines(projectId, lines, actor.id, this.now());
+    await this.d.audit?.record({ actor, action: 'boq.save', entity: 'boq', entityId: projectId, entityLabel: access.name, after: { lines: lines.length } });
     return this.get(actor, projectId);
   }
 
@@ -191,6 +194,7 @@ export class BoqService {
 
     const saved = await this.d.repo.saveOrders(projectId, { salesOrderId: so.id, purchaseOrderIds: poIds, createdAt: this.now() });
     if (!saved) throw AppError.conflict('Someone just made the orders.');
+    await this.d.audit?.record({ actor, action: 'boq.orders', entity: 'boq', entityId: projectId, entityLabel: access.name, after: { salesOrder: so.number, purchaseOrders: poIds.length } });
     return this.get(actor, projectId);
   }
 

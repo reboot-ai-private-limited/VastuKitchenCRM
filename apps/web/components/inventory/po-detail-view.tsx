@@ -27,6 +27,7 @@ import { formatQty, parseQty } from '@/lib/stocks';
 import { PoStatusBadge, ReceiptStatusBadge } from './po-status-badge';
 import { ReceiptDialog } from './receipt-dialog';
 import { VariantPicker } from './variant-picker';
+import { HistoryLink } from './history-link';
 
 const sel = 'border-input bg-background h-9 w-full rounded-md border px-2 text-sm disabled:opacity-60';
 
@@ -150,6 +151,7 @@ function PoForm({ order, seed = null }: { order: PurchaseOrderDto | null; seed?:
           actions={
             <>
               {order && <PoStatusBadge status={order.status} />}
+              {order && <HistoryLink search={order.number} />}
               {order && (
                 <Button variant="outline" onClick={() => window.print()}>
                   <Printer /> Print / PDF

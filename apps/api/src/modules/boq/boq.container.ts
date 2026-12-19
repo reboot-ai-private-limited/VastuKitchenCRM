@@ -1,4 +1,5 @@
 import type { Router } from 'express';
+import type { AuditPublicContract } from '@/modules/audit/audit.public.js';
 import type { CustomersPublicContract } from '@/modules/customers/customers.public.js';
 import type { InventoryPublicContract } from '@/modules/inventory/inventory.public.js';
 import type { ProjectsPublicContract } from '@/modules/projects/projects.public.js';
@@ -20,10 +21,12 @@ export interface BoqDeps {
   todos: TodosPublicContract;
   customers: CustomersPublicContract;
   inventory: InventoryPublicContract;
+  audit: AuditPublicContract;
 }
 
 export function buildBoqContainer(deps: BoqDeps): BoqContainer {
   const svc = new BoqService({
+    audit: deps.audit,
     onChanged: (projectId) => deps.todos.onStockChanged(projectId),
     repo: new MongoBoqRepository(),
     projects: {

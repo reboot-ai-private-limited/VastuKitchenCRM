@@ -11,6 +11,7 @@ import {
 import { Plus, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { ProductPicker } from './product-picker';
+import { useMasters } from '@/lib/api/inventory';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { formatINR } from '@/lib/format';
@@ -115,6 +116,14 @@ export function QuotationEditor({
   disabled?: boolean;
 }) {
   const t = quoteTotals(value);
+  const gstMaster = useMasters('gst');
+  // The GST master decides the choices; the saved rate stays selectable even if it was archived since.
+  const gstOptions = Array.from(
+    new Set([
+      ...(gstMaster.data?.items.map((m) => m.percent ?? 0) ?? [...GST_RATES]),
+      value.gst,
+    ]),
+  ).sort((a, b) => a - b);
   const set = (key: string, patch: Partial<QuoteRow>) =>
     onChange({ ...value, rows: value.rows.map((r) => (r.key === key ? { ...r, ...patch } : r)) });
   const lineOf = (r: QuoteRow) => Math.round(n(r.quantity) * Math.round(n(r.rate)));
@@ -231,7 +240,7 @@ export function QuotationEditor({
               disabled={disabled}
               onChange={(e) => onChange({ ...value, gst: Number(e.target.value) })}
             >
-              {GST_RATES.map((g) => (
+              {gstOptions.map((g) => (
                 <option key={g} value={g}>
                   {g === 0 ? '0% (none)' : `${g}%`}
                 </option>

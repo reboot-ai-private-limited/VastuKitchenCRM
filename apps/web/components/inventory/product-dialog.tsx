@@ -1,0 +1,363 @@
+'use client';
+
+import type {
+  CreateProductBodyDto,
+  ImageInputDto,
+  ProductDto,
+  UpdateProductBodyDto,
+} from '@vastu/contracts';
+import { Plus } from 'lucide-react';
+import { useState } from 'react';
+import { toast } from 'sonner';
+import { Button } from '@/components/ui/button';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { ApiError } from '@/lib/api/client';
+import { useCreateProduct, useMasters, useUpdateProduct } from '@/lib/api/inventory';
+import { parseQty } from '@/lib/stocks';
+import { ProductImageField } from './product-image-field';
+
+const sel = 'border-input bg-background h-9 w-full rounded-md border px-2 text-sm disabled:opacity-50';
+
+interface Row {
+  key: string;
+  id?: string;
+  code: string;
+  brandId: string;
+  size: string;
+  color: string;
+  dimension: string;
+  salePrice: string;
+  opening: string;
+  archived: boolean;
+  /** undefined = keep, null = remove, object = new picture. */
+  image: ImageInputDto | null | undefined;
+  current: ProductDto['variants'][number]['image'];
+}
+
+let seq = 0;
+const blankRow = (): Row => ({
+  key: `new-${++seq}`,
+  code: '',
+  brandId: '',
+  size: '',
+  color: '',
+  dimension: '',
+  salePrice: '',
+  opening: '0',
+  archived: false,
+  image: undefined,
+  current: null,
+});
+
+const money = (v: string): number | null | 'bad' => {
+  if (v.trim() === '') return null;
+  const n = Number(v.replace(/,/g, ''));
+  return Number.isInteger(n) && n >= 0 ? n : 'bad';
+};
+
+/** Add a product (with variants and opening stock) or edit one. Variants are archived, never deleted. */
+export function ProductDialog({
+  product,
+  onClose,
+}: {
+  product: ProductDto | null;
+  onClose: () => void;
+}) {
+  const [name, setName] = useState(product?.name ?? '');
+  const [categoryId, setCategoryId] = useState(product?.categoryId ?? '');
+  const [unitId, setUnitId] = useState(product?.unitId ?? '');
+  const [gstId, setGstId] = useState(product?.gstId ?? '');
+  const [vendorId, setVendorId] = useState(product?.vendorId ?? '');
+  const [minLevel, setMinLevel] = useState(String(product?.minLevel ?? 0));
+  const [salePrice, setSalePrice] = useState(product?.salePrice != null ? String(product.salePrice) : '');
+  const [costPrice, setCostPrice] = useState(product?.costPrice != null ? String(product.costPrice) : '');
+  const [image, setImage] = useState<ImageInputDto | null | undefined>(undefined);
+  const [locationId, setLocationId] = useState('');
+  const [rows, setRows] = useState<Row[]>(
+    product
+      ? product.variants.map((v) => ({
+          key: v.id,
+          id: v.id,
+          code: v.code,
+          brandId: v.brandId ?? '',
+          size: v.size ?? '',
+          color: v.color ?? '',
+          dimension: v.dimension ?? '',
+          salePrice: v.salePrice != null ? String(v.salePrice) : '',
+          opening: '0',
+          archived: v.archived,
+          image: undefined,
+          current: v.image,
+        }))
+      : [blankRow()],
+  );
+  const [error, setError] = useState<string | null>(null);
+
+  const categories = useMasters('category');
+  const units = useMasters('unit');
+  const gst = useMasters('gst');
+  const vendors = useMasters('vendor');
+  const brands = useMasters('brand');
+  const locations = useMasters('location', { enabled: !product });
+  const create = useCreateProduct();
+  const update = useUpdateProduct();
+  const pending = create.isPending || update.isPending;
+
+  const patch = (key: string, p: Partial<Row>) =>
+    setRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...p } : r)));
+  const min = parseQty(minLevel);
+  const sale = money(salePrice);
+  const cost = money(costPrice);
+  const needsLocation = !product && rows.some((r) => (parseQty(r.opening) ?? 0) > 0);
+  const ready =
+    name.trim() !== '' &&
+    unitId !== '' &&
+    min !== null &&
+    sale !== 'bad' &&
+    cost !== 'bad' &&
+    rows.length > 0 &&
+    rows.every((r) => r.code.trim() !== '' && money(r.salePrice) !== 'bad' && parseQty(r.opening) !== null) &&
+    (!needsLocation || locationId !== '');
+
+  const fail = (e: unknown) =>
+    setError(e instanceof ApiError ? e.message : 'Something went wrong. Please try again.');
+  const done = () => {
+    toast.success(product ? 'Product saved' : 'Product added');
+    onClose();
+  };
+
+  function submit() {
+    if (min === null || sale === 'bad' || cost === 'bad') return;
+    setError(null);
+    const variantBase = (r: Row) => ({
+      code: r.code.trim().toUpperCase(),
+      brandId: r.brandId || null,
+      size: r.size.trim() || null,
+      color: r.color.trim() || null,
+      dimension: r.dimension.trim() || null,
+      salePrice: money(r.salePrice) as number | null,
+      costPrice: null,
+    });
+    const common = {
+      name: name.trim(),
+      categoryId: categoryId || null,
+      unitId,
+      gstId: gstId || null,
+      vendorId: vendorId || null,
+      minLevel: min,
+      salePrice: sale,
+      costPrice: cost,
+    };
+    if (product) {
+      const body: UpdateProductBodyDto = {
+        ...common,
+        ...(image !== undefined ? { image } : {}),
+        variants: rows.map((r) => ({
+          ...(r.id ? { id: r.id } : {}),
+          ...variantBase(r),
+          archived: r.archived,
+          ...(r.image !== undefined ? { image: r.image } : {}),
+        })),
+      };
+      update.mutate({ id: product.id, body }, { onSuccess: done, onError: fail });
+      return;
+    }
+    const body: CreateProductBodyDto = {
+      ...common,
+      image: image ?? null,
+      openingLocationId: needsLocation ? locationId : null,
+      variants: rows.map((r) => ({
+        ...variantBase(r),
+        image: r.image ?? null,
+        openingQuantity: parseQty(r.opening) ?? 0,
+      })),
+    };
+    create.mutate(body, { onSuccess: done, onError: fail });
+  }
+
+  const opts = (items: { id: string; name: string }[] | undefined, none: string) => (
+    <>
+      <option value="">{none}</option>
+      {(items ?? []).map((m) => (
+        <option key={m.id} value={m.id}>
+          {m.name}
+        </option>
+      ))}
+    </>
+  );
+
+  return (
+    <Dialog open onOpenChange={(o) => !pending && !o && onClose()}>
+      <DialogContent className="max-h-[92dvh] overflow-y-auto sm:max-w-3xl">
+        <DialogHeader>
+          <DialogTitle>{product ? 'Edit product' : 'Add a product'}</DialogTitle>
+          <DialogDescription>
+            Stock is counted per variant. A product with one kind only needs one variant with a code.
+          </DialogDescription>
+        </DialogHeader>
+        <form
+          className="space-y-5"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (ready && !pending) submit();
+          }}
+        >
+          <div className="flex gap-4">
+            <ProductImageField label="Product picture" current={product?.image ?? null} value={image} onChange={setImage} />
+            <div className="min-w-0 flex-1 space-y-1.5">
+              <Label htmlFor="p-name">Name</Label>
+              <Input id="p-name" value={name} maxLength={160} onChange={(e) => setName(e.target.value)} />
+            </div>
+          </div>
+          <div className="grid gap-4 sm:grid-cols-3">
+            <div className="space-y-1.5">
+              <Label htmlFor="p-cat">Category</Label>
+              <select id="p-cat" className={sel} value={categoryId} onChange={(e) => setCategoryId(e.target.value)}>
+                {opts(categories.data?.items, 'None')}
+              </select>
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="p-unit">Counted in</Label>
+              <select id="p-unit" className={sel} value={unitId} onChange={(e) => setUnitId(e.target.value)}>
+                {opts(units.data?.items, 'Pick a unit')}
+              </select>
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="p-gst">GST</Label>
+              <select id="p-gst" className={sel} value={gstId} onChange={(e) => setGstId(e.target.value)}>
+                <option value="">None</option>
+                {(gst.data?.items ?? []).map((g) => (
+                  <option key={g.id} value={g.id}>
+                    {g.percent}%
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="p-vendor">Usual vendor</Label>
+              <select id="p-vendor" className={sel} value={vendorId} onChange={(e) => setVendorId(e.target.value)}>
+                {opts(vendors.data?.items, 'None')}
+              </select>
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="p-sale">Selling price (₹)</Label>
+              <Input id="p-sale" inputMode="numeric" value={salePrice} onChange={(e) => setSalePrice(e.target.value)} />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="p-cost">Buying price (₹)</Label>
+              <Input id="p-cost" inputMode="numeric" value={costPrice} onChange={(e) => setCostPrice(e.target.value)} />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="p-min">Low-stock level</Label>
+              <Input id="p-min" inputMode="decimal" value={minLevel} onChange={(e) => setMinLevel(e.target.value)} />
+            </div>
+          </div>
+
+          <div className="space-y-2">
+            <div className="flex items-center justify-between">
+              <Label>Variants</Label>
+              <Button type="button" size="sm" variant="outline" onClick={() => setRows((r) => [...r, blankRow()])}>
+                <Plus /> Add variant
+              </Button>
+            </div>
+            <div className="space-y-3">
+              {rows.map((r, i) => (
+                <fieldset key={r.key} className="grid gap-2 rounded-lg border p-3 sm:grid-cols-6">
+                  <legend className="text-muted-foreground px-1 text-xs">
+                    Variant {i + 1}
+                    {r.archived && ' (archived)'}
+                  </legend>
+                  <div className="sm:col-span-2">
+                    <Label className="text-xs" htmlFor={`v-code-${r.key}`}>Code (unique)</Label>
+                    <Input id={`v-code-${r.key}`} value={r.code} maxLength={40} onChange={(e) => patch(r.key, { code: e.target.value })} />
+                  </div>
+                  <div className="sm:col-span-2">
+                    <Label className="text-xs" htmlFor={`v-brand-${r.key}`}>Brand</Label>
+                    <select id={`v-brand-${r.key}`} className={sel} value={r.brandId} onChange={(e) => patch(r.key, { brandId: e.target.value })}>
+                      {opts(brands.data?.items, 'None')}
+                    </select>
+                  </div>
+                  <div>
+                    <Label className="text-xs" htmlFor={`v-size-${r.key}`}>Size</Label>
+                    <Input id={`v-size-${r.key}`} value={r.size} maxLength={60} onChange={(e) => patch(r.key, { size: e.target.value })} />
+                  </div>
+                  <div>
+                    <Label className="text-xs" htmlFor={`v-color-${r.key}`}>Colour</Label>
+                    <Input id={`v-color-${r.key}`} value={r.color} maxLength={60} onChange={(e) => patch(r.key, { color: e.target.value })} />
+                  </div>
+                  <div className="sm:col-span-2">
+                    <Label className="text-xs" htmlFor={`v-dim-${r.key}`}>Dimension</Label>
+                    <Input id={`v-dim-${r.key}`} value={r.dimension} maxLength={60} placeholder="e.g. 2440 × 1220 × 18 mm" onChange={(e) => patch(r.key, { dimension: e.target.value })} />
+                  </div>
+                  <div>
+                    <Label className="text-xs" htmlFor={`v-price-${r.key}`}>Own price (₹)</Label>
+                    <Input id={`v-price-${r.key}`} inputMode="numeric" placeholder="Same" value={r.salePrice} onChange={(e) => patch(r.key, { salePrice: e.target.value })} />
+                  </div>
+                  {!product && (
+                    <div>
+                      <Label className="text-xs" htmlFor={`v-open-${r.key}`}>Opening stock</Label>
+                      <Input id={`v-open-${r.key}`} inputMode="decimal" value={r.opening} onChange={(e) => patch(r.key, { opening: e.target.value })} />
+                    </div>
+                  )}
+                  <div className="flex items-end gap-3">
+                    <ProductImageField label={`Variant ${i + 1} picture`} size="sm" current={r.current} value={r.image} onChange={(v) => patch(r.key, { image: v })} />
+                    {product && r.id && (
+                      <label className="text-muted-foreground flex items-center gap-1 text-xs">
+                        <input type="checkbox" checked={r.archived} onChange={(e) => patch(r.key, { archived: e.target.checked })} />
+                        Archived
+                      </label>
+                    )}
+                    {!product && rows.length > 1 && (
+                      <Button type="button" variant="ghost" size="sm" onClick={() => setRows((rs) => rs.filter((x) => x.key !== r.key))}>
+                        Remove
+                      </Button>
+                    )}
+                  </div>
+                </fieldset>
+              ))}
+            </div>
+          </div>
+
+          {needsLocation && (
+            <div className="space-y-1.5">
+              <Label htmlFor="p-loc">Keep the opening stock in</Label>
+              <select id="p-loc" className={sel} value={locationId} onChange={(e) => setLocationId(e.target.value)}>
+                <option value="">Pick a location</option>
+                {(locations.data?.items ?? []).map((l) => (
+                  <option key={l.id} value={l.id}>
+                    {l.fullName}
+                  </option>
+                ))}
+              </select>
+              {(locations.data?.items.length ?? 1) === 0 && (
+                <p className="text-muted-foreground text-xs">Add a warehouse and a location under Masters first.</p>
+              )}
+            </div>
+          )}
+          {error && (
+            <p role="alert" className="text-destructive text-sm">
+              {error}
+            </p>
+          )}
+          <DialogFooter>
+            <Button type="button" variant="outline" disabled={pending} onClick={onClose}>
+              Cancel
+            </Button>
+            <Button type="submit" disabled={!ready || pending}>
+              {pending ? 'Saving…' : product ? 'Save' : 'Add product'}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}

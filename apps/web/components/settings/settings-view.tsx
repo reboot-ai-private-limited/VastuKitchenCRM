@@ -1,6 +1,7 @@
 'use client';
 
 import { Save } from 'lucide-react';
+import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
@@ -139,6 +140,11 @@ export function SettingsView() {
         description="Changes apply straight away. Everything saves together or not at all."
         actions={
           <>
+            {user?.role === 'ADMIN' && (
+              <Button variant="outline" asChild>
+                <Link href="/audit-log">Audit log</Link>
+              </Button>
+            )}
             {dirty && (
               <Button
                 variant="ghost"

@@ -1,14 +1,6 @@
-import { Suspense } from 'react';
-import { SectionGate } from '@/components/common/section-gate';
-import { StocksView } from '@/components/stocks/stocks-view';
+import { redirect } from 'next/navigation';
 
-/** Stock is for Admin and Office. Cosmetic gate: the API refuses everyone else. */
+/** Stocks moved into Inventory; old links and bookmarks land on its product list. */
 export default function StocksPage() {
-  return (
-    <SectionGate section="stocks">
-      <Suspense>
-        <StocksView />
-      </Suspense>
-    </SectionGate>
-  );
+  redirect('/inventory/products');
 }

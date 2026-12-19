@@ -28,15 +28,10 @@ export const QUOTE_UNITS = [
 export const quoteUnitSchema = z.enum(QUOTE_UNITS);
 export type QuoteUnit = z.infer<typeof quoteUnitSchema>;
 
-/** GST slabs offered on a quotation (0 = not applicable). */
+/** The default GST slabs (0 = not applicable). The live list is the GST master (Inventory → Masters). */
 export const GST_RATES = [0, 5, 12, 18, 28] as const;
-export const gstRateSchema = z.union([
-  z.literal(0),
-  z.literal(5),
-  z.literal(12),
-  z.literal(18),
-  z.literal(28),
-]);
+/** Any whole percent: the slabs on offer come from the GST master, which can gain or lose entries. */
+export const gstRateSchema = z.number().int().min(0).max(100);
 
 /**
  * One place for the quotation maths so the web preview and the API agree to the rupee:

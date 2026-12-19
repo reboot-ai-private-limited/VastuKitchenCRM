@@ -1,0 +1,390 @@
+'use client';
+
+import {
+  MASTER_KINDS,
+  MASTER_LABEL,
+  type CreateMasterBodyDto,
+  type LocationType,
+  type MasterDto,
+  type MasterKind,
+} from '@vastu/contracts';
+import { Archive, ArchiveRestore, Pencil, Plus, SlidersHorizontal } from 'lucide-react';
+import { useState } from 'react';
+import { toast } from 'sonner';
+import { EmptyState } from '@/components/common/empty-state';
+import { ErrorState } from '@/components/common/error-state';
+import { PageBody, PageHeader } from '@/components/common/page-header';
+import { Button } from '@/components/ui/button';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Skeleton } from '@/components/ui/skeleton';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
+import { ApiError } from '@/lib/api/client';
+import { useCreateMaster, useMasters, useUpdateMaster } from '@/lib/api/inventory';
+import { cn } from '@/lib/utils';
+
+const SINGULAR: Record<MasterKind, string> = {
+  warehouse: 'warehouse',
+  location: 'location',
+  gst: 'GST slab',
+  unit: 'unit',
+  vendor: 'vendor',
+  brand: 'brand',
+  category: 'category',
+};
+
+const HINT: Record<MasterKind, string> = {
+  warehouse: 'Where stock is kept. The short name starts every location, like MAIN/Rack 1.',
+  location: 'A rack or area inside a warehouse, like Rack 1 or Quality area.',
+  gst: 'The GST slabs offered in every GST dropdown: quotations, purchase and sales.',
+  unit: 'How products are counted.',
+  vendor: 'Who you buy from.',
+  brand: 'Brand names a product variant can carry.',
+  category: 'Groups products in lists and reports.',
+};
+
+const sel =
+  'border-input bg-background h-9 w-full rounded-md border px-2 text-sm disabled:opacity-50';
+
+export function MastersView() {
+  const [kind, setKind] = useState<MasterKind>('warehouse');
+  const [showArchived, setShowArchived] = useState(false);
+  const [editing, setEditing] = useState<MasterDto | 'new' | null>(null);
+  const list = useMasters(kind, { includeArchived: showArchived });
+  const update = useUpdateMaster();
+  const rows = list.data?.items ?? [];
+
+  function toggleArchive(m: MasterDto) {
+    update.mutate(
+      { id: m.id, body: { archived: !m.archived } },
+      {
+        onSuccess: () => toast.success(m.archived ? 'Restored' : 'Archived'),
+        onError: (e) => toast.error(e instanceof ApiError ? e.message : 'Could not save.'),
+      },
+    );
+  }
+
+  return (
+    <PageBody>
+      <PageHeader
+        title="Masters"
+        description="The lists Inventory picks from. Edit them here, once."
+        actions={
+          <Button onClick={() => setEditing('new')}>
+            <Plus /> Add {SINGULAR[kind]}
+          </Button>
+        }
+      />
+      <div className="flex flex-wrap items-center gap-2">
+        {MASTER_KINDS.map((k) => (
+          <Button
+            key={k}
+            size="sm"
+            variant={k === kind ? 'default' : 'outline'}
+            aria-pressed={k === kind}
+            onClick={() => setKind(k)}
+          >
+            {MASTER_LABEL[k]}
+          </Button>
+        ))}
+      </div>
+      <p className="text-muted-foreground text-sm">{HINT[kind]}</p>
+
+      <div className="bg-card overflow-hidden rounded-xl border">
+        {list.isPending ? (
+          <div className="space-y-2 p-4">
+            <Skeleton className="h-9 w-full" />
+            <Skeleton className="h-9 w-full" />
+          </div>
+        ) : list.isError ? (
+          <ErrorState error={list.error} onRetry={() => list.refetch()} />
+        ) : rows.length === 0 ? (
+          <EmptyState
+            icon={SlidersHorizontal}
+            title={`No ${MASTER_LABEL[kind].toLowerCase()} yet`}
+            action={
+              <Button onClick={() => setEditing('new')}>
+                <Plus /> Add {SINGULAR[kind]}
+              </Button>
+            }
+          />
+        ) : (
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>{kind === 'location' ? 'Location' : 'Name'}</TableHead>
+                {kind === 'warehouse' && <TableHead>Short name</TableHead>}
+                {kind === 'warehouse' && <TableHead>Address</TableHead>}
+                {kind === 'location' && <TableHead>Type</TableHead>}
+                {kind === 'gst' && <TableHead className="text-right">Rate</TableHead>}
+                {kind === 'unit' && <TableHead>Short form</TableHead>}
+                {kind === 'vendor' && <TableHead>GSTIN</TableHead>}
+                {kind === 'vendor' && <TableHead>Phone</TableHead>}
+                <TableHead className="w-24 text-right">
+                  <span className="sr-only">Actions</span>
+                </TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {rows.map((m) => (
+                <TableRow key={m.id} className={cn(m.archived && 'text-muted-foreground')}>
+                  <TableCell className="font-medium">
+                    {m.fullName ?? m.name}
+                    {m.archived && <span className="ml-2 text-xs">(archived)</span>}
+                  </TableCell>
+                  {kind === 'warehouse' && <TableCell>{m.shortName}</TableCell>}
+                  {kind === 'warehouse' && <TableCell>{m.address ?? '—'}</TableCell>}
+                  {kind === 'location' && (
+                    <TableCell>{m.locationType === 'QUALITY' ? 'Quality area' : 'Storage'}</TableCell>
+                  )}
+                  {kind === 'gst' && <TableCell className="text-right tabular-nums">{m.percent}%</TableCell>}
+                  {kind === 'unit' && <TableCell>{m.shortName}</TableCell>}
+                  {kind === 'vendor' && <TableCell>{m.gstin ?? '—'}</TableCell>}
+                  {kind === 'vendor' && <TableCell>{m.phone ?? '—'}</TableCell>}
+                  <TableCell className="text-right">
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      aria-label={`Edit ${m.name}`}
+                      onClick={() => setEditing(m)}
+                    >
+                      <Pencil />
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      aria-label={`${m.archived ? 'Restore' : 'Archive'} ${m.name}`}
+                      disabled={update.isPending}
+                      onClick={() => toggleArchive(m)}
+                    >
+                      {m.archived ? <ArchiveRestore /> : <Archive />}
+                    </Button>
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        )}
+      </div>
+      <label className="text-muted-foreground flex items-center gap-2 text-sm">
+        <input
+          type="checkbox"
+          checked={showArchived}
+          onChange={(e) => setShowArchived(e.target.checked)}
+        />
+        Show archived
+      </label>
+
+      {editing && (
+        <MasterDialog
+          // Remounted per entry, so the form always starts from the right values.
+          key={editing === 'new' ? `new-${kind}` : editing.id}
+          kind={kind}
+          master={editing === 'new' ? null : editing}
+          onClose={() => setEditing(null)}
+        />
+      )}
+    </PageBody>
+  );
+}
+
+function MasterDialog({
+  kind,
+  master,
+  onClose,
+}: {
+  kind: MasterKind;
+  master: MasterDto | null;
+  onClose: () => void;
+}) {
+  const [name, setName] = useState(master?.name ?? '');
+  const [shortName, setShortName] = useState(master?.shortName ?? '');
+  const [address, setAddress] = useState(master?.address ?? '');
+  const [percent, setPercent] = useState(master?.percent != null ? String(master.percent) : '');
+  const [gstin, setGstin] = useState(master?.gstin ?? '');
+  const [phone, setPhone] = useState(master?.phone ?? '');
+  const [warehouseId, setWarehouseId] = useState(master?.warehouseId ?? '');
+  const [locationType, setLocationType] = useState<LocationType>(master?.locationType ?? 'INTERNAL');
+  const [error, setError] = useState<string | null>(null);
+  const warehouses = useMasters('warehouse', { enabled: kind === 'location' && !master });
+  const create = useCreateMaster();
+  const update = useUpdateMaster();
+  const pending = create.isPending || update.isPending;
+
+  const pct = percent.trim() === '' ? null : Number(percent);
+  const ready =
+    name.trim() !== '' &&
+    (kind !== 'warehouse' || /^[A-Za-z0-9]{2,10}$/.test(shortName.trim())) &&
+    (kind !== 'unit' || shortName.trim() !== '') &&
+    (kind !== 'gst' || (pct !== null && pct >= 0 && pct <= 100)) &&
+    (kind !== 'location' || warehouseId !== '');
+
+  const fail = (e: unknown) =>
+    setError(e instanceof ApiError ? e.message : 'Something went wrong. Please try again.');
+  const done = () => {
+    toast.success(master ? 'Saved' : 'Added');
+    onClose();
+  };
+
+  function submit() {
+    setError(null);
+    const n = name.trim();
+    if (master) {
+      update.mutate(
+        {
+          id: master.id,
+          body: {
+            name: n,
+            ...(kind === 'warehouse' || kind === 'unit' ? { shortName: shortName.trim() } : {}),
+            ...(kind === 'warehouse' ? { address: address.trim() || null } : {}),
+            ...(kind === 'gst' && pct !== null ? { percent: pct } : {}),
+            ...(kind === 'vendor'
+              ? { gstin: gstin.trim() || null, phone: phone.trim() || null, address: address.trim() || null }
+              : {}),
+            ...(kind === 'location' ? { locationType } : {}),
+          },
+        },
+        { onSuccess: done, onError: fail },
+      );
+      return;
+    }
+    const body: CreateMasterBodyDto =
+      kind === 'warehouse'
+        ? { kind, name: n, shortName: shortName.trim().toUpperCase(), address: address.trim() || null }
+        : kind === 'location'
+          ? { kind, name: n, warehouseId, locationType }
+          : kind === 'gst'
+            ? { kind, name: n, percent: pct ?? 0 }
+            : kind === 'unit'
+              ? { kind, name: n, shortName: shortName.trim() }
+              : kind === 'vendor'
+                ? { kind, name: n, gstin: gstin.trim() || null, phone: phone.trim() || null, address: address.trim() || null }
+                : { kind, name: n };
+    create.mutate(body, { onSuccess: done, onError: fail });
+  }
+
+  return (
+    <Dialog open onOpenChange={(o) => !pending && !o && onClose()}>
+      <DialogContent className="max-h-[90dvh] overflow-y-auto">
+        <DialogHeader>
+          <DialogTitle>
+            {master ? 'Edit' : 'Add'} {SINGULAR[kind]}
+          </DialogTitle>
+          <DialogDescription>{HINT[kind]}</DialogDescription>
+        </DialogHeader>
+        <form
+          className="space-y-4"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (ready && !pending) submit();
+          }}
+        >
+          {kind === 'location' && !master && (
+            <div className="space-y-1.5">
+              <Label htmlFor="m-wh">Warehouse</Label>
+              <select
+                id="m-wh"
+                className={sel}
+                value={warehouseId}
+                onChange={(e) => setWarehouseId(e.target.value)}
+              >
+                <option value="">Pick a warehouse</option>
+                {(warehouses.data?.items ?? []).map((w) => (
+                  <option key={w.id} value={w.id}>
+                    {w.name} ({w.shortName})
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+          <div className="space-y-1.5">
+            <Label htmlFor="m-name">{kind === 'location' ? 'Rack or area name' : 'Name'}</Label>
+            <Input id="m-name" value={name} maxLength={120} onChange={(e) => setName(e.target.value)} />
+          </div>
+          {(kind === 'warehouse' || kind === 'unit') && (
+            <div className="space-y-1.5">
+              <Label htmlFor="m-short">{kind === 'warehouse' ? 'Short name' : 'Short form'}</Label>
+              <Input
+                id="m-short"
+                value={shortName}
+                maxLength={kind === 'warehouse' ? 10 : 12}
+                onChange={(e) => setShortName(e.target.value)}
+              />
+            </div>
+          )}
+          {kind === 'gst' && (
+            <div className="space-y-1.5">
+              <Label htmlFor="m-pct">Rate (%)</Label>
+              <Input
+                id="m-pct"
+                inputMode="decimal"
+                value={percent}
+                onChange={(e) => setPercent(e.target.value)}
+              />
+            </div>
+          )}
+          {kind === 'location' && (
+            <div className="space-y-1.5">
+              <Label htmlFor="m-type">Kind of area</Label>
+              <select
+                id="m-type"
+                className={sel}
+                value={locationType}
+                onChange={(e) => setLocationType(e.target.value as LocationType)}
+              >
+                <option value="INTERNAL">Storage (rack, shelf)</option>
+                <option value="QUALITY">Quality area</option>
+              </select>
+            </div>
+          )}
+          {kind === 'vendor' && (
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div className="space-y-1.5">
+                <Label htmlFor="m-gstin">GSTIN (optional)</Label>
+                <Input id="m-gstin" value={gstin} maxLength={20} onChange={(e) => setGstin(e.target.value)} />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="m-phone">Phone (optional)</Label>
+                <Input id="m-phone" value={phone} maxLength={20} onChange={(e) => setPhone(e.target.value)} />
+              </div>
+            </div>
+          )}
+          {(kind === 'warehouse' || kind === 'vendor') && (
+            <div className="space-y-1.5">
+              <Label htmlFor="m-addr">Address (optional)</Label>
+              <Input id="m-addr" value={address} maxLength={300} onChange={(e) => setAddress(e.target.value)} />
+            </div>
+          )}
+          {error && (
+            <p role="alert" className="text-destructive text-sm">
+              {error}
+            </p>
+          )}
+          <DialogFooter>
+            <Button type="button" variant="outline" disabled={pending} onClick={onClose}>
+              Cancel
+            </Button>
+            <Button type="submit" disabled={!ready || pending}>
+              {master ? 'Save' : 'Add'}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}

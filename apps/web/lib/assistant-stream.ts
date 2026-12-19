@@ -159,7 +159,7 @@ export function citationHref(c: AssistantCitationDto): string {
     case 'WHATSAPP':
       return `/whatsapp?conversation=${id}`;
     case 'STOCK':
-      return '/stocks';
+      return `/inventory/products/${id}`;
     case 'EMPLOYEE':
       return `/employees/${id}`;
   }

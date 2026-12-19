@@ -9,6 +9,8 @@ import { buildCustomersContainer } from '@/modules/customers/customers.container
 import { buildComplaintsContainer } from '@/modules/complaints/complaints.container.js';
 import { buildDashboardContainer } from '@/modules/dashboard/dashboard.container.js';
 import { buildStocksContainer } from '@/modules/stocks/stocks.container.js';
+import { buildAuditContainer } from '@/modules/audit/audit.container.js';
+import { buildInventoryContainer } from '@/modules/inventory/inventory.container.js';
 import { buildHrContainer } from '@/modules/hr/hr.container.js';
 import { buildDocsContainer } from '@/modules/docs/docs.container.js';
 import { buildTodosContainer } from '@/modules/todos/todos.container.js';
@@ -25,6 +27,7 @@ import { LeadVisitModel } from '@/modules/leads/infrastructure/leadVisit.schema.
 import { OpsModel } from '@/modules/operations/infrastructure/ops.schema.js';
 import { ProjectCommentModel } from '@/modules/projects/infrastructure/projectComment.schema.js';
 import { ProjectPostModel } from '@/modules/projects/infrastructure/projectPost.schema.js';
+import { ProductModel } from '@/modules/inventory/infrastructure/product.schema.js';
 import { ProposalModel } from '@/modules/proposals/infrastructure/proposal.schema.js';
 import { TodoCommentModel, TodoModel } from '@/modules/todos/infrastructure/todo.schemas.js';
 import { can } from '@/shared/access/permissions.js';
@@ -47,6 +50,8 @@ export interface AppContainers {
   customers: ReturnType<typeof buildCustomersContainer>;
   hr: ReturnType<typeof buildHrContainer>;
   stocks: ReturnType<typeof buildStocksContainer>;
+  audit: ReturnType<typeof buildAuditContainer>;
+  inventory: ReturnType<typeof buildInventoryContainer>;
   dashboard: ReturnType<typeof buildDashboardContainer>;
   operations: ReturnType<typeof buildOperationsContainer>;
   access: ReturnType<typeof buildAccessContainer>;
@@ -72,7 +77,16 @@ export function buildContainers(): AppContainers {
     events,
     storage,
   });
-  const stocks = buildStocksContainer({ identity: identity.contract });
+  const audit = buildAuditContainer({
+    identity: identity.contract,
+    isSuperAdmin: (actor) => identity.isSuperAdmin(actor),
+  });
+  const inventory = buildInventoryContainer({
+    audit: audit.contract,
+    identity: identity.contract,
+    storage,
+  });
+  const stocks = buildStocksContainer({ stocks: inventory.legacyStocks });
   const proposals = buildProposalsContainer({
     leads: leads.contract,
     stocks: stocks.contract,
@@ -177,6 +191,9 @@ export function buildContainers(): AppContainers {
           ],
         }),
         ProposalModel.exists({ 'files.publicId': publicId }),
+        ProductModel.exists({
+          $or: [{ 'image.publicId': publicId }, { 'variants.image.publicId': publicId }],
+        }),
       ]);
       return hits.some(Boolean);
     },
@@ -225,6 +242,8 @@ export function buildContainers(): AppContainers {
       customers,
       hr,
       stocks,
+      audit,
+      inventory,
       dashboard,
       operations,
       access,

@@ -12,13 +12,13 @@ import {
   FileText,
   FolderKanban,
   LayoutDashboard,
-  Boxes,
   Contact,
   LifeBuoy,
   MessageCircle,
   ListChecks,
   Settings,
   Users,
+  Warehouse,
   type LucideIcon,
 } from 'lucide-react';
 import type { PermissionRow, RoleName, Section } from '@vastu/contracts';
@@ -149,9 +149,9 @@ export const NAV: readonly NavItem[] = [
     group: 'Operations',
   },
   {
-    href: '/stocks',
-    label: 'Stocks',
-    icon: Boxes,
+    href: '/inventory',
+    label: 'Inventory',
+    icon: Warehouse,
     roles: ['ADMIN', 'OFFICE'],
     group: 'Operations',
   },
@@ -177,7 +177,7 @@ const SECTION_OF: Record<string, Section> = {
   '/projects': 'projects',
   '/todos': 'todos',
   '/complaints': 'complaints',
-  '/stocks': 'stocks',
+  '/inventory': 'stocks',
   ...Object.fromEntries(HR_TABS.map((t) => [t.href, t.section])),
   '/settings': 'settings',
 };

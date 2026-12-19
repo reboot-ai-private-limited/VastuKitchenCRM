@@ -135,7 +135,7 @@ describe('citationHref', () => {
     expect(citationHref({ kind: 'WHATSAPP', id: 'w1', label: 'WA' })).toBe(
       '/whatsapp?conversation=w1',
     );
-    expect(citationHref({ kind: 'STOCK', id: 's1', label: 'Stock' })).toBe('/stocks');
+    expect(citationHref({ kind: 'STOCK', id: 's1', label: 'Stock' })).toBe('/inventory/products/s1');
     expect(citationHref({ kind: 'EMPLOYEE', id: 'e1', label: 'Emp' })).toBe('/employees/e1');
   });
 });

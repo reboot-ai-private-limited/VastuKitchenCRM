@@ -1,0 +1,144 @@
+import type { Request, RequestHandler, Router } from 'express';
+import type { ListMastersQueryDto, ListProductsQueryDto } from '@vastu/contracts';
+import { AppError } from '@/shared/errors/AppError.js';
+import { asyncHandler } from '@/shared/http/asyncHandler.js';
+import { sendSuccess } from '@/shared/http/response.util.js';
+import type { AuditPublicContract } from '@/modules/audit/audit.public.js';
+import type { IdentityPublicContract } from '@/modules/identity/identity.public.js';
+import type { StocksPublicContract } from '@/modules/stocks/stocks.public.js';
+import type { StoragePort } from '@/shared/storage/storage.port.js';
+import { LegacyStocks } from './application/legacyStocks.js';
+import { ProductService } from './application/usecases/products.usecases.js';
+import { MongoProductRepository, MongoStockEngine } from './infrastructure/mongoProduct.adapter.js';
+import {
+  CreateMasterUseCase,
+  ListMastersUseCase,
+  UpdateMasterUseCase,
+  toMasterDtos,
+  type Actor,
+} from './application/usecases/masters.usecases.js';
+import { MongoMasterRepository } from './infrastructure/mongoMaster.adapter.js';
+import type { InventoryPublicContract } from './inventory.public.js';
+import { buildInventoryRouter } from './interface/inventory.route.js';
+
+export interface InventoryContainer {
+  contract: InventoryPublicContract;
+  /** Creates the default GST slabs and units on a fresh database. Call once at start-up. */
+  seedDefaults: () => Promise<void>;
+  /** The old Stocks contract, served from Inventory (mobile app, assistant, quotation picker). */
+  legacyStocks: StocksPublicContract;
+  /** Mounted at `/api/inventory`. */
+  buildRouter: () => Router;
+}
+
+export interface InventoryDeps {
+  audit: AuditPublicContract;
+  identity: IdentityPublicContract;
+  storage: StoragePort;
+}
+
+const actorOf = (req: Request): Actor => {
+  if (!req.user) throw AppError.unauthenticated();
+  return { id: req.user.sub, role: req.user.role };
+};
+const pageOf = (q: { page: number; pageSize: number }, total: number) => ({
+  page: q.page,
+  pageSize: q.pageSize,
+  total,
+  totalPages: Math.max(1, Math.ceil(total / q.pageSize)),
+});
+
+export function buildInventoryContainer(deps: InventoryDeps): InventoryContainer {
+  const masters = new MongoMasterRepository();
+  const listMasters = new ListMastersUseCase(masters);
+  const createMaster = new CreateMasterUseCase(masters, deps.audit);
+  const updateMaster = new UpdateMasterUseCase(masters, deps.audit);
+
+  const productRepo = new MongoProductRepository();
+  const engine = new MongoStockEngine();
+  const users = {
+    find: async (ids: string[]) =>
+      ids.length === 0
+        ? []
+        : (await deps.identity.getUserSummaries(ids)).map((u) => ({ id: u.id, name: u.name })),
+  };
+  const now = () => new Date();
+  const products = new ProductService({
+    products: productRepo,
+    masters,
+    engine,
+    storage: deps.storage,
+    users,
+    audit: deps.audit,
+    now,
+  });
+  const legacy = new LegacyStocks(products, productRepo, masters, engine, users, deps.audit, now);
+
+  const list: RequestHandler = asyncHandler(async (req, res) => {
+    const q = req.query as unknown as ListMastersQueryDto;
+    const { items, total } = await listMasters.execute(q);
+    sendSuccess(req, res, { items, ...pageOf(q, total) });
+  });
+  const create: RequestHandler = asyncHandler(async (req, res) => {
+    const m = await createMaster.execute(actorOf(req), req.body);
+    sendSuccess(req, res, (await toMasterDtos(masters, [m]))[0], 'Added.', 201);
+  });
+  const update: RequestHandler = asyncHandler(async (req, res) => {
+    const m = await updateMaster.execute(actorOf(req), String(req.params['masterId']), req.body);
+    sendSuccess(req, res, (await toMasterDtos(masters, [m]))[0], 'Saved.');
+  });
+
+  const id = (req: Request) => String(req.params['productId']);
+  const productHandlers = {
+    listProducts: asyncHandler(async (req, res) => {
+      const q = req.query as unknown as ListProductsQueryDto;
+      const { items, total } = await products.list(q);
+      sendSuccess(req, res, { items, ...pageOf(q, total) });
+    }),
+    createProduct: asyncHandler(async (req, res) => {
+      sendSuccess(req, res, await products.create(actorOf(req), req.body), 'Product added.', 201);
+    }),
+    uploadTicket: asyncHandler(async (req, res) => {
+      sendSuccess(req, res, products.uploadTicket());
+    }),
+    getProduct: asyncHandler(async (req, res) => {
+      sendSuccess(req, res, await products.get(id(req)));
+    }),
+    updateProduct: asyncHandler(async (req, res) => {
+      sendSuccess(req, res, await products.update(actorOf(req), id(req), req.body), 'Saved.');
+    }),
+    moves: asyncHandler(async (req, res) => {
+      const q = req.query as unknown as { page: number; pageSize: number };
+      const { items, total } = await products.moves(id(req), q);
+      sendSuccess(req, res, { items, ...pageOf(q, total) });
+    }),
+    stockAt: asyncHandler(async (req, res) => {
+      sendSuccess(req, res, await products.stockAt(id(req)));
+    }),
+    count: asyncHandler(async (req, res) => {
+      sendSuccess(req, res, await products.count(actorOf(req), req.body), 'Count recorded.', 201);
+    }),
+    catalog: asyncHandler(async (req, res) => {
+      const q = req.query as unknown as { search?: string; limit: number };
+      sendSuccess(req, res, await products.catalog(q.search, q.limit));
+    }),
+  };
+
+  return {
+    legacyStocks: legacy,
+    contract: {
+      listMasters: async (q) => {
+        const { items, total } = await listMasters.execute(q);
+        return { items, ...pageOf(q, total) };
+      },
+    },
+    seedDefaults: () => masters.seedDefaults(),
+    buildRouter: () =>
+      buildInventoryRouter({
+        listMasters: list,
+        createMaster: create,
+        updateMaster: update,
+        ...productHandlers,
+      }),
+  };
+}

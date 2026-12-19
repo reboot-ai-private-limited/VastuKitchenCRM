@@ -1,0 +1,416 @@
+import {
+  inventoryLevelOf,
+  type CatalogVariantDto,
+  type CountStockBodyDto,
+  type CreateProductBodyDto,
+  type ImageDto,
+  type ImageInputDto,
+  type ListProductsQueryDto,
+  type MasterKind,
+  type ProductDto,
+  type StockAtLocationDto,
+  type StockMoveDto,
+  type UpdateProductBodyDto,
+  type VariantInputDto,
+} from '@vastu/contracts';
+import { AppError } from '@/shared/errors/AppError.js';
+import { inventoryProductsFolder, isInFolder } from '@/shared/storage/folders.js';
+import type { StoragePort } from '@/shared/storage/storage.port.js';
+import type { AuditPublicContract } from '@/modules/audit/audit.public.js';
+import type { Master, MasterRepositoryPort } from '../../domain/master.entity.js';
+import type {
+  ImageRef,
+  Move,
+  NewVariant,
+  Product,
+  ProductRepositoryPort,
+  ProductWrite,
+  StockEnginePort,
+} from '../../domain/product.entity.js';
+import type { Actor } from './masters.usecases.js';
+
+export interface UserNames {
+  find(ids: string[]): Promise<{ id: string; name: string }[]>;
+}
+
+export interface ProductDeps {
+  products: ProductRepositoryPort;
+  masters: MasterRepositoryPort;
+  engine: StockEnginePort;
+  storage: StoragePort;
+  users: UserNames;
+  audit: AuditPublicContract;
+  now: () => Date;
+}
+
+const KIND_LABEL: Record<string, string> = {
+  category: 'category',
+  unit: 'unit',
+  gst: 'GST slab',
+  vendor: 'vendor',
+  brand: 'brand',
+  location: 'location',
+};
+
+export class ProductService {
+  constructor(private readonly d: ProductDeps) {}
+
+  /* ── shaping ─────────────────────────────────────────────────────────── */
+
+  private imageDto(i: ImageRef | null): ImageDto | null {
+    if (!i) return null;
+    const urls = this.d.storage.imageUrls(i.publicId);
+    return { publicId: i.publicId, url: urls.url, thumbUrl: urls.thumbUrl, width: i.width, height: i.height };
+  }
+
+  async toDtos(products: Product[]): Promise<ProductDto[]> {
+    const masterIds = new Map<string, Master | null>();
+    const need = new Set<string>();
+    for (const p of products) {
+      for (const id of [p.categoryId, p.unitId, p.gstId, p.vendorId, ...p.variants.map((v) => v.brandId)]) {
+        if (id) need.add(id);
+      }
+    }
+    await Promise.all([...need].map(async (id) => masterIds.set(id, await this.d.masters.find(id))));
+    const nameOf = (id: string | null) => (id ? (masterIds.get(id)?.name ?? null) : null);
+    const onHand = await this.d.engine.onHand(products.flatMap((p) => p.variants.map((v) => v.id)));
+
+    return products.map((p) => {
+      const variants = p.variants.map((v) => ({
+        id: v.id,
+        code: v.code,
+        brandId: v.brandId,
+        brandName: nameOf(v.brandId),
+        size: v.size,
+        color: v.color,
+        dimension: v.dimension,
+        salePrice: v.salePrice,
+        costPrice: v.costPrice,
+        effectiveSalePrice: v.salePrice ?? p.salePrice,
+        image: this.imageDto(v.image),
+        archived: v.archived,
+        onHand: onHand.get(v.id) ?? 0,
+      }));
+      const total = variants.reduce((n, v) => n + v.onHand, 0);
+      return {
+        id: p.id,
+        name: p.name,
+        categoryId: p.categoryId,
+        categoryName: nameOf(p.categoryId),
+        unitId: p.unitId,
+        unitName: nameOf(p.unitId),
+        unitShort: p.unitId ? (masterIds.get(p.unitId)?.shortName ?? null) : null,
+        gstId: p.gstId,
+        gstPercent: p.gstId ? (masterIds.get(p.gstId)?.percent ?? null) : null,
+        vendorId: p.vendorId,
+        vendorName: nameOf(p.vendorId),
+        minLevel: p.minLevel,
+        salePrice: p.salePrice,
+        costPrice: p.costPrice,
+        image: this.imageDto(p.image),
+        archived: p.archived,
+        variants,
+        onHand: total,
+        level: inventoryLevelOf(total, p.minLevel),
+        updatedAt: p.updatedAt.toISOString(),
+      };
+    });
+  }
+
+  /* ── checks ──────────────────────────────────────────────────────────── */
+
+  private async assertMaster(kind: MasterKind, id: string | null): Promise<void> {
+    if (!id) return;
+    const m = await this.d.masters.find(id);
+    if (!m || m.kind !== kind) {
+      throw AppError.badRequest(`Pick a valid ${KIND_LABEL[kind] ?? kind}.`);
+    }
+  }
+
+  private image(input: ImageInputDto | null): ImageRef | null {
+    if (!input) return null;
+    if (!isInFolder(input.publicId, inventoryProductsFolder(this.d.storage.rootFolder))) {
+      throw AppError.badRequest('That picture was not uploaded for a product.');
+    }
+    return {
+      publicId: input.publicId,
+      width: input.width ?? null,
+      height: input.height ?? null,
+      bytes: input.bytes ?? null,
+    };
+  }
+
+  private async variant(
+    v: Omit<VariantInputDto, 'openingQuantity' | 'image'> & { image?: ImageInputDto | null | undefined },
+  ): Promise<NewVariant> {
+    await this.assertMaster('brand', v.brandId);
+    return {
+      ...(v.id ? { id: v.id } : {}),
+      code: v.code,
+      brandId: v.brandId,
+      size: v.size,
+      color: v.color,
+      dimension: v.dimension,
+      salePrice: v.salePrice,
+      costPrice: v.costPrice,
+      ...(v.image !== undefined ? { image: this.image(v.image) } : {}),
+      ...(v.archived !== undefined ? { archived: v.archived } : {}),
+    };
+  }
+
+  private unwrap(w: ProductWrite): Product {
+    if (w.ok) return w.product;
+    if (w.reason === 'NOT_FOUND') throw AppError.notFound('Product not found.');
+    throw AppError.conflict(
+      w.code ? `The code ${w.code} is already used by another variant.` : 'A variant code is already used.',
+    );
+  }
+
+  private async requireProduct(id: string): Promise<Product> {
+    const p = await this.d.products.find(id);
+    if (!p) throw AppError.notFound('Product not found.');
+    return p;
+  }
+
+  private async requireLocation(id: string): Promise<Master> {
+    const loc = await this.d.masters.find(id);
+    if (!loc || loc.kind !== 'location' || loc.archived) {
+      throw AppError.badRequest('Pick an active location.');
+    }
+    return loc;
+  }
+
+  /* ── commands ────────────────────────────────────────────────────────── */
+
+  async create(actor: Actor, body: CreateProductBodyDto): Promise<ProductDto> {
+    await Promise.all([
+      this.assertMaster('category', body.categoryId),
+      this.assertMaster('unit', body.unitId),
+      this.assertMaster('gst', body.gstId),
+      this.assertMaster('vendor', body.vendorId),
+    ]);
+    const opening = body.variants.some((v) => v.openingQuantity > 0);
+    if (opening && body.openingLocationId) await this.requireLocation(body.openingLocationId);
+    const variants = await Promise.all(body.variants.map((v) => this.variant(v)));
+    const product = this.unwrap(
+      await this.d.products.create({
+        name: body.name,
+        categoryId: body.categoryId,
+        unitId: body.unitId,
+        gstId: body.gstId,
+        vendorId: body.vendorId,
+        minLevel: body.minLevel,
+        salePrice: body.salePrice,
+        costPrice: body.costPrice,
+        image: this.image(body.image),
+        variants,
+      }),
+    );
+    if (opening && body.openingLocationId) {
+      // Variants come back in the order they were sent.
+      for (const [i, v] of body.variants.entries()) {
+        const made = product.variants[i];
+        if (!made || v.openingQuantity <= 0) continue;
+        await this.d.engine.applyMove({
+          productId: product.id,
+          variantId: made.id,
+          type: 'OPENING',
+          qty: v.openingQuantity,
+          fromLocationId: null,
+          toLocationId: body.openingLocationId,
+          note: 'Opening stock',
+          byId: actor.id,
+          at: this.d.now(),
+        });
+      }
+    }
+    const [dto] = await this.toDtos([product]);
+    await this.d.audit.record({
+      actor,
+      action: 'product.create',
+      entity: 'product',
+      entityId: product.id,
+      entityLabel: product.name,
+      after: dto,
+    });
+    return dto as ProductDto;
+  }
+
+  async update(actor: Actor | null, id: string, body: UpdateProductBodyDto): Promise<ProductDto> {
+    const before = await this.requireProduct(id);
+    await Promise.all([
+      body.categoryId !== undefined ? this.assertMaster('category', body.categoryId) : undefined,
+      body.unitId !== undefined ? this.assertMaster('unit', body.unitId) : undefined,
+      body.gstId !== undefined ? this.assertMaster('gst', body.gstId) : undefined,
+      body.vendorId !== undefined ? this.assertMaster('vendor', body.vendorId) : undefined,
+    ]);
+    if (body.variants) {
+      const ids = new Set(before.variants.map((v) => v.id));
+      for (const v of body.variants) {
+        if (v.id && !ids.has(v.id)) throw AppError.badRequest('A variant does not belong to this product.');
+      }
+      const codes = body.variants.map((v) => v.code);
+      if (new Set(codes).size !== codes.length) throw AppError.badRequest('Two variants share a code.');
+    }
+    const { variants, image, ...rest } = body;
+    const product = this.unwrap(
+      await this.d.products.update(id, {
+        ...Object.fromEntries(Object.entries(rest).filter(([, v]) => v !== undefined)),
+        ...(image !== undefined ? { image: this.image(image) } : {}),
+        ...(variants ? { variants: await Promise.all(variants.map((v) => this.variant(v))) } : {}),
+      }),
+    );
+    const [after] = await this.toDtos([product]);
+    const [was] = await this.toDtos([before]);
+    const archiveChange = body.archived !== undefined && body.archived !== before.archived;
+    await this.d.audit.record({
+      actor,
+      action: archiveChange ? (body.archived ? 'product.archive' : 'product.restore') : 'product.update',
+      entity: 'product',
+      entityId: id,
+      entityLabel: product.name,
+      before: was,
+      after,
+    });
+    return after as ProductDto;
+  }
+
+  async count(actor: Actor, body: CountStockBodyDto): Promise<StockMoveDto | null> {
+    const product = await this.d.products.findByVariantId(body.variantId);
+    if (!product) throw AppError.notFound('Variant not found.');
+    const productId = product.id;
+    const loc = await this.requireLocation(body.locationId);
+    const before = (await this.d.engine.quants([body.variantId])).find(
+      (q) => q.locationId === body.locationId,
+    )?.qty ?? 0;
+    const out = await this.d.engine.count({
+      productId,
+      variantId: body.variantId,
+      locationId: body.locationId,
+      counted: body.counted,
+      note: body.note,
+      byId: actor.id,
+      at: this.d.now(),
+      requestId: body.requestId,
+    });
+    if (!out.ok) throw AppError.conflict('That count was already recorded.');
+    const variant = product.variants.find((v) => v.id === body.variantId);
+    await this.d.audit.record({
+      actor,
+      action: 'stock.count',
+      entity: 'product',
+      entityId: product.id,
+      entityLabel: `${product.name} (${variant?.code ?? ''}) at ${await this.locationName(loc.id)}`,
+      before: { quantity: before },
+      after: { quantity: body.counted, note: body.note },
+    });
+    if (!out.move) return null;
+    return (await this.moveDtos(product, [out.move]))[0] ?? null;
+  }
+
+  /* ── queries ─────────────────────────────────────────────────────────── */
+
+  async get(id: string): Promise<ProductDto> {
+    const [dto] = await this.toDtos([await this.requireProduct(id)]);
+    return dto as ProductDto;
+  }
+
+  async list(q: ListProductsQueryDto): Promise<{ items: ProductDto[]; total: number }> {
+    let ids: string[] | undefined;
+    if (q.lowOnly) {
+      const live = await this.d.products.listLive();
+      const onHand = await this.d.engine.onHand(live.flatMap((p) => p.variants.map((v) => v.id)));
+      ids = live
+        .filter((p) => {
+          const total = p.variants.reduce((n, v) => n + (onHand.get(v.id) ?? 0), 0);
+          return inventoryLevelOf(total, p.minLevel) !== 'OK';
+        })
+        .map((p) => p.id);
+    }
+    const { items, total } = await this.d.products.list(
+      { search: q.search, categoryId: q.categoryId, includeArchived: q.includeArchived, ids },
+      q,
+    );
+    return { items: await this.toDtos(items), total };
+  }
+
+  async catalog(search: string | undefined, limit: number): Promise<CatalogVariantDto[]> {
+    const products = await this.toDtos(await this.d.products.searchVariants(search, limit));
+    const out: CatalogVariantDto[] = [];
+    for (const p of products) {
+      for (const v of p.variants.filter((x) => !x.archived)) {
+        const bits = [v.brandName, v.size, v.color, v.dimension].filter(Boolean);
+        out.push({
+          productId: p.id,
+          variantId: v.id,
+          code: v.code,
+          label: bits.length > 0 ? `${p.name} · ${bits.join(' · ')}` : p.name,
+          unit: p.unitShort,
+          gstPercent: p.gstPercent,
+          salePrice: v.effectiveSalePrice,
+          onHand: v.onHand,
+          image: v.image ?? p.image,
+        });
+      }
+    }
+    return out.slice(0, limit);
+  }
+
+  async stockAt(productId: string): Promise<StockAtLocationDto[]> {
+    const p = await this.requireProduct(productId);
+    const quants = await this.d.engine.quants(p.variants.map((v) => v.id));
+    const code = new Map(p.variants.map((v) => [v.id, v.code]));
+    const dtos = await Promise.all(
+      quants.map(async (q) => ({
+        variantId: q.variantId,
+        variantCode: code.get(q.variantId) ?? '',
+        locationId: q.locationId,
+        location: await this.locationName(q.locationId),
+        quantity: q.qty,
+      })),
+    );
+    return dtos.sort((a, b) => a.location.localeCompare(b.location) || a.variantCode.localeCompare(b.variantCode));
+  }
+
+  async moves(productId: string, page: { page: number; pageSize: number }) {
+    const p = await this.requireProduct(productId);
+    const { items, total } = await this.d.engine.listMoves(productId, page);
+    return { items: await this.moveDtos(p, items), total };
+  }
+
+  uploadTicket() {
+    return this.d.storage.signImageUpload(inventoryProductsFolder(this.d.storage.rootFolder));
+  }
+
+  async locationName(id: string): Promise<string> {
+    const loc = await this.d.masters.find(id);
+    if (!loc) return '?';
+    const wh = loc.warehouseId ? await this.d.masters.find(loc.warehouseId) : null;
+    return `${wh?.shortName ?? wh?.name ?? '?'}/${loc.name}`;
+  }
+
+  private async moveDtos(p: Product, moves: Move[]): Promise<StockMoveDto[]> {
+    const names = new Map(
+      (await this.d.users.find([...new Set(moves.map((m) => m.byId).filter((x): x is string => !!x))])).map(
+        (u) => [u.id, u.name],
+      ),
+    );
+    const code = new Map(p.variants.map((v) => [v.id, v.code]));
+    return Promise.all(
+      moves.map(async (m) => ({
+        id: m.id,
+        productId: m.productId,
+        variantId: m.variantId,
+        variantCode: code.get(m.variantId) ?? null,
+        type: m.type,
+        quantity: m.qty,
+        fromLocation: m.fromLocationId ? await this.locationName(m.fromLocationId) : null,
+        toLocation: m.toLocationId ? await this.locationName(m.toLocationId) : null,
+        balanceAfter: m.balanceAfter,
+        note: m.note,
+        by: m.byId ? { id: m.byId, name: names.get(m.byId) ?? 'Staff' } : null,
+        at: m.at.toISOString(),
+      })),
+    );
+  }
+}

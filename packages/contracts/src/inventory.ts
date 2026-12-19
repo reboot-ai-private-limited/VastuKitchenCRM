@@ -1,0 +1,122 @@
+import { z } from 'zod';
+import { paginatedSchema, paginationQuerySchema } from './pagination.js';
+
+/** The small lists the Inventory pages pick from. One place (Inventory → Masters) edits them all. */
+export const MASTER_KINDS = [
+  'warehouse',
+  'location',
+  'gst',
+  'unit',
+  'vendor',
+  'brand',
+  'category',
+] as const;
+export const masterKindSchema = z.enum(MASTER_KINDS);
+export type MasterKind = z.infer<typeof masterKindSchema>;
+
+export const MASTER_LABEL: Record<MasterKind, string> = {
+  warehouse: 'Warehouses',
+  location: 'Locations',
+  gst: 'GST',
+  unit: 'Units',
+  vendor: 'Vendors',
+  brand: 'Brands',
+  category: 'Categories',
+};
+
+/** INTERNAL holds sellable stock; QUALITY holds stock under inspection (still counted on hand). */
+export const LOCATION_TYPES = ['INTERNAL', 'QUALITY'] as const;
+export const locationTypeSchema = z.enum(LOCATION_TYPES);
+export type LocationType = z.infer<typeof locationTypeSchema>;
+
+/** One row of any master. Fields that do not apply to a kind are null. */
+export const masterSchema = z.object({
+  id: z.string(),
+  kind: masterKindSchema,
+  name: z.string(),
+  /** Warehouse short name (`MAIN`), unit short form (`pcs`). */
+  shortName: z.string().nullable(),
+  address: z.string().nullable(),
+  /** GST percent. */
+  percent: z.number().nullable(),
+  gstin: z.string().nullable(),
+  phone: z.string().nullable(),
+  /** Location: the warehouse it sits in, and its type. */
+  warehouseId: z.string().nullable(),
+  locationType: locationTypeSchema.nullable(),
+  /** Location only: `MAIN/Rack 1`. */
+  fullName: z.string().nullable(),
+  archived: z.boolean(),
+  updatedAt: z.string(),
+});
+export type MasterDto = z.infer<typeof masterSchema>;
+
+const text = (max: number) => z.string().trim().min(1).max(max);
+const optText = (max: number) =>
+  z
+    .string()
+    .trim()
+    .max(max)
+    .nullish()
+    .transform((v) => v || null);
+
+const create = <K extends MasterKind, S extends z.ZodRawShape>(kind: K, shape: S) =>
+  z.object({ kind: z.literal(kind), name: text(120), ...shape });
+
+export const createMasterBodySchema = z.discriminatedUnion('kind', [
+  create('warehouse', {
+    shortName: z
+      .string()
+      .trim()
+      .toUpperCase()
+      .regex(/^[A-Z0-9]{2,10}$/, 'Use 2 to 10 letters or digits'),
+    address: optText(300),
+  }),
+  create('location', {
+    warehouseId: z.string().min(1),
+    locationType: locationTypeSchema.default('INTERNAL'),
+  }),
+  create('gst', { percent: z.number().int().min(0).max(100) }),
+  create('unit', { shortName: text(12) }),
+  create('vendor', { gstin: optText(20), phone: optText(20), address: optText(300) }),
+  create('brand', {}),
+  create('category', {}),
+]);
+export type CreateMasterBodyDto = z.infer<typeof createMasterBodySchema>;
+
+export const updateMasterBodySchema = z
+  .object({
+    name: text(120),
+    shortName: text(12),
+    address: z.string().trim().max(300).nullable(),
+    percent: z.number().int().min(0).max(100),
+    gstin: z.string().trim().max(20).nullable(),
+    phone: z.string().trim().max(20).nullable(),
+    locationType: locationTypeSchema,
+    archived: z.boolean(),
+  })
+  .partial()
+  .refine((v) => Object.keys(v).length > 0, { message: 'Nothing to update.' });
+export type UpdateMasterBodyDto = z.infer<typeof updateMasterBodySchema>;
+
+export const listMastersQuerySchema = paginationQuerySchema.extend({
+  kind: masterKindSchema,
+  includeArchived: z.coerce.boolean().default(false),
+  warehouseId: z.string().optional(),
+});
+export type ListMastersQueryDto = z.infer<typeof listMastersQuerySchema>;
+export const mastersPageSchema = paginatedSchema(masterSchema);
+export const masterParamsSchema = z.object({ masterId: z.string().min(1) });
+
+/** Slabs seeded into the GST master the first time Inventory starts. */
+export const DEFAULT_GST_PERCENTS = [0, 5, 12, 18, 28] as const;
+export const DEFAULT_UNITS = [
+  ['Pieces', 'pcs'],
+  ['Sheet', 'sheet'],
+  ['Kilogram', 'kg'],
+  ['Metre', 'm'],
+  ['Foot', 'ft'],
+  ['Box', 'box'],
+  ['Set', 'set'],
+  ['Litre', 'litre'],
+] as const;

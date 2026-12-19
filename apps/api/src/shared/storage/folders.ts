@@ -60,3 +60,8 @@ export function isInFolder(publicId: string, folder: string): boolean {
 export function hrDocumentsFolder(root: string, userId: string): string {
   return `${root}/hr/${userId}/documents`;
 }
+
+/** Where Inventory product and variant pictures are uploaded. */
+export function inventoryProductsFolder(root: string): string {
+  return `${root}/inventory/products`;
+}

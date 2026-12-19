@@ -19,9 +19,14 @@ async function start() {
   const jobs: IntervalJob[] = [];
   let ready: Promise<void> = Promise.resolve();
   const app = createApp({
-    onContainers: ({ reminders, access, operations, hr }) => {
+    onContainers: ({ reminders, access, operations, hr, inventory }) => {
       // The Admin's roles & permissions matrix, before the first request is served.
       ready = access.load();
+      inventory
+        .seedDefaults()
+        .catch((cause: unknown) =>
+          logger.error({ err: String(cause) }, 'could not seed inventory defaults'),
+        );
       operations.contract
         .repairClearances()
         .catch((cause: unknown) =>

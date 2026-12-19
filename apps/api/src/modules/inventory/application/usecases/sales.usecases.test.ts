@@ -1,0 +1,111 @@
+import { describe, expect, it } from 'vitest';
+import type { StoragePort } from '@/shared/storage/storage.port.js';
+import { FakeAudit, FakeEngine, FakeMasters, FakeProducts, FakePurchase, FakeSales } from '../testing/fakes.js';
+import { ProductService } from './products.usecases.js';
+import { PurchaseService } from './purchase.usecases.js';
+import { SalesService } from './sales.usecases.js';
+
+const actor = { id: 'u1', role: 'ADMIN' };
+const blank = { shortName: null, address: null, percent: null, gstin: null, phone: null, warehouseId: null, locationType: null } as const;
+
+async function setup(opening = 10) {
+  const masters = new FakeMasters();
+  const wh = await masters.create({ ...blank, kind: 'warehouse', name: 'Main', shortName: 'MAIN' });
+  const vendor = await masters.create({ ...blank, kind: 'vendor', name: 'Hettich' });
+  const unit = await masters.create({ ...blank, kind: 'unit', name: 'Pieces', shortName: 'pcs' });
+  const gst = await masters.create({ ...blank, kind: 'gst', name: 'GST 18%', percent: 18 });
+  if (!wh.ok || !vendor.ok || !unit.ok || !gst.ok) throw new Error('setup');
+  const rack = await masters.create({ ...blank, kind: 'location', name: 'Rack 1', warehouseId: wh.master.id, locationType: 'INTERNAL' });
+  if (!rack.ok) throw new Error('setup');
+  const audit = new FakeAudit();
+  const engine = new FakeEngine();
+  const users = { find: async (ids: string[]) => ids.map((id) => ({ id, name: 'Asha' })) };
+  const now = () => new Date('2026-12-19T10:00:00Z');
+  const products = new ProductService({
+    products: new FakeProducts(), masters, engine, users, audit, now,
+    storage: { rootFolder: 'root', imageUrls: () => ({ url: '', thumbUrl: '' }) } as unknown as StoragePort,
+  });
+  const p = await products.create(actor, {
+    name: 'Hinge', categoryId: null, unitId: unit.master.id, gstId: gst.master.id, vendorId: null, minLevel: 0,
+    salePrice: null, costPrice: null, image: null, openingLocationId: opening > 0 ? rack.master.id : null,
+    variants: [{ code: 'H-1', brandId: null, size: null, color: null, dimension: null, salePrice: null, costPrice: null, image: null, openingQuantity: opening }],
+  });
+  const sales = new SalesService({ repo: new FakeSales(), masters, products, engine, users, audit, now });
+  const po = new PurchaseService({ repo: new FakePurchase(), masters, products, engine, users, audit, now, onStockArrived: (ids) => sales.allocate(ids) });
+  return { sales, po, engine, vendor: vendor.master.id, rack: rack.master.id, v: p.variants[0]!.id };
+}
+type T = Awaited<ReturnType<typeof setup>>;
+const so = (t: T, quantity: number, extra = {}) => ({
+  customer: { id: null, name: 'Mehta', phone: null, address: null },
+  projectId: null,
+  deliveryDate: null,
+  note: null,
+  lines: [{ variantId: t.v, quantity, freeQuantity: 0, unitPrice: 100, discountPercent: 0, gstPercent: null, ...extra }],
+});
+const level = async (t: T) => (await t.engine.levels([t.v])).get(t.v)!;
+
+describe('sales orders and deliveries', () => {
+  it('a quotation promises nothing; totals include discount, free qty and GST', async () => {
+    const t = await setup();
+    const q = await t.sales.create(actor, so(t, 10, { freeQuantity: 2, discountPercent: 10 }));
+    expect(q).toMatchObject({ number: 'SO/2026/0001', status: 'QUOTATION', subtotal: 800, discountAmount: 80, taxAmount: 130, total: 850 });
+    expect(await level(t)).toEqual({ onHand: 10, reserved: 0 });
+  });
+
+  it('confirming sets stock aside and makes a ready delivery', async () => {
+    const t = await setup();
+    const c = await t.sales.confirm(actor, (await t.sales.create(actor, so(t, 4))).id);
+    expect(c.status).toBe('CONFIRMED');
+    expect(c.deliveries[0]).toMatchObject({ status: 'READY', availability: 'READY' });
+    expect(await level(t)).toEqual({ onHand: 10, reserved: 4 });
+    await expect(t.sales.update(actor, c.id, { note: 'x' })).rejects.toThrow(/Only a quotation/);
+  });
+
+  it('delivering takes stock out and closes the order', async () => {
+    const t = await setup();
+    const c = await t.sales.confirm(actor, (await t.sales.create(actor, so(t, 4))).id);
+    const d = await t.sales.getDelivery(c.deliveries[0]!.id);
+    await expect(t.sales.validateDelivery(actor, d.id, { lines: [{ lineId: d.lines[0]!.id, quantity: 5 }] })).rejects.toThrow(/set aside/);
+    const done = await t.sales.validateDelivery(actor, d.id, { lines: [{ lineId: d.lines[0]!.id, quantity: 4 }] });
+    expect(done.status).toBe('DONE');
+    expect(await level(t)).toEqual({ onHand: 6, reserved: 0 });
+    expect((await t.sales.get(c.id)).status).toBe('DELIVERED');
+    await expect(t.sales.validateDelivery(actor, d.id, { lines: [{ lineId: d.lines[0]!.id, quantity: 4 }] })).rejects.toThrow(/already done/);
+  });
+
+  it('a short stock order waits, and a purchase receipt fills it automatically', async () => {
+    const t = await setup(3);
+    const c = await t.sales.confirm(actor, (await t.sales.create(actor, so(t, 8))).id);
+    expect(c.deliveries[0]!.availability).toBe('PARTIAL');
+    expect(await level(t)).toEqual({ onHand: 3, reserved: 3 });
+    const p = await t.po.confirm(actor, (await t.po.create(actor, { vendorId: t.vendor, expectedDate: null, note: null, lines: [{ variantId: t.v, quantity: 5, unitPrice: 50 }] })).id);
+    const r = await t.po.getReceipt(p.receipts[0]!.id);
+    await t.po.validateReceipt(actor, r.id, { locationId: t.rack, lines: [{ lineId: r.lines[0]!.id, quantity: 5 }] });
+    expect((await t.sales.get(c.id)).deliveries[0]!.availability).toBe('READY');
+    expect(await level(t)).toEqual({ onHand: 8, reserved: 8 });
+  });
+
+  it('a partial delivery leaves a backorder; cancelling gives stock back', async () => {
+    const t = await setup(3);
+    const c = await t.sales.confirm(actor, (await t.sales.create(actor, so(t, 8))).id);
+    const d = await t.sales.getDelivery(c.deliveries[0]!.id);
+    await t.sales.validateDelivery(actor, d.id, { lines: [{ lineId: d.lines[0]!.id, quantity: 3 }] });
+    const after = await t.sales.get(c.id);
+    expect(after.status).toBe('PARTLY_DELIVERED');
+    expect(after.deliveries).toHaveLength(2);
+    expect(await level(t)).toEqual({ onHand: 0, reserved: 0 });
+    const cancelled = await t.sales.cancel(actor, c.id);
+    expect(cancelled.status).toBe('DELIVERED');
+  });
+
+  it('one stock cannot be promised twice', async () => {
+    const t = await setup(5);
+    const a = await t.sales.confirm(actor, (await t.sales.create(actor, so(t, 4))).id);
+    const b = await t.sales.confirm(actor, (await t.sales.create(actor, so(t, 4))).id);
+    expect(a.deliveries[0]!.availability).toBe('READY');
+    expect(b.deliveries[0]!.availability).toBe('PARTIAL');
+    expect(await level(t)).toEqual({ onHand: 5, reserved: 5 });
+    await t.sales.cancel(actor, a.id);
+    expect((await t.sales.get(b.id)).deliveries[0]!.availability).toBe('READY');
+  });
+});

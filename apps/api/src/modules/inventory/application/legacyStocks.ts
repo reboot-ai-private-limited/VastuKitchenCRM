@@ -240,7 +240,12 @@ export class LegacyStocks implements StocksPublicContract {
     if (product.archived) throw AppError.conflict('This item is archived.');
     const variant = product.variants.find((v) => !v.archived);
     if (!variant) throw AppError.conflict('This item has no active variant.');
-    const quants = (await this.engine.quants([variant.id])).sort((a, b) => b.qty - a.qty);
+    // Only what is free can be taken by hand; reserved stock belongs to a sales order.
+    const raw = await this.engine.quants([variant.id]);
+    const quants = raw
+      .map((q) => ({ ...q, qty: q.qty - q.reserved }))
+      .filter((q) => q.qty > 0)
+      .sort((a, b) => b.qty - a.qty);
     const base = { productId: product.id, variantId: variant.id, note: body.note, byId: actor.id, at: this.now() };
     let balanceAfter = 0;
     let moved = body.quantity;
@@ -268,13 +273,15 @@ export class LegacyStocks implements StocksPublicContract {
       }
     } else {
       // ADJUST: the counted total for the item; the difference lands in the main location.
-      const total = quants.reduce((n, q) => n + q.qty, 0);
-      const loc = quants[0]?.locationId ?? (await this.defaultLocationId());
-      const here = quants.find((q) => q.locationId === loc)?.qty ?? 0;
+      const total = raw.reduce((n, q) => n + q.qty, 0);
+      const loc = raw[0]?.locationId ?? (await this.defaultLocationId());
+      const here = raw.find((q) => q.locationId === loc)?.qty ?? 0;
       const counted = body.quantity - (total - here);
       if (counted < 0) throw AppError.conflict('That total is lower than what is kept in other locations.');
       const r = await this.engine.count({ ...base, locationId: loc, counted, note: body.note ?? 'Recount', requestId: body.requestId });
-      if (!r.ok) throw AppError.conflict('That was already recorded.');
+      if (!r.ok) {
+        throw AppError.conflict(r.reason === 'RESERVED' ? 'Some of this is promised to a sales order.' : 'That was already recorded.');
+      }
       moved = body.quantity - total;
       balanceAfter = r.move?.balanceAfter ?? body.quantity;
       at = r.move?.at ?? at;

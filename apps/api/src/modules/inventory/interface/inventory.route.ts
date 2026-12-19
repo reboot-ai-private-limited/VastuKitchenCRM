@@ -6,6 +6,17 @@ import {
   listReceiptsQuerySchema,
   poPageSchema,
   poParamsSchema,
+  salesOrderSchema,
+  soPageSchema,
+  soParamsSchema,
+  listSoQuerySchema,
+  createSoBodySchema,
+  updateSoBodySchema,
+  deliverySchema,
+  deliveriesPageSchema,
+  deliveryParamsSchema,
+  listDeliveriesQuerySchema,
+  validateDeliveryBodySchema,
   purchaseOrderSchema,
   receiptParamsSchema,
   receiptSchema,
@@ -115,6 +126,16 @@ doc('post', '/api/inventory/purchase-orders/{poId}/cancel', 'Cancel an order and
 doc('get', '/api/inventory/receipts', 'List receipts', { query: listReceiptsQuerySchema }, { 200: okResponse('A page of receipts', receiptsPageSchema) });
 doc('get', '/api/inventory/receipts/{receiptId}', 'One receipt', { params: receiptParamsSchema }, { 200: okResponse('The receipt', receiptSchema) });
 doc('post', '/api/inventory/receipts/{receiptId}/validate', 'Put received goods into stock (partial leaves a backorder)', { params: receiptParamsSchema, body: json(validateReceiptBodySchema) }, { 200: okResponse('The receipt', receiptSchema), 409: errorResponse('Already done') });
+doc('get', '/api/inventory/sales-orders', 'List sales orders', { query: listSoQuerySchema }, { 200: okResponse('A page of orders', soPageSchema) });
+doc('post', '/api/inventory/sales-orders', 'Make a sales quotation', { body: json(createSoBodySchema) }, { 201: okResponse('The order', salesOrderSchema) });
+doc('get', '/api/inventory/sales-orders/{soId}', 'One sales order', { params: soParamsSchema }, { 200: okResponse('The order', salesOrderSchema), 404: errorResponse('Not found') });
+doc('patch', '/api/inventory/sales-orders/{soId}', 'Edit a quotation', { params: soParamsSchema, body: json(updateSoBodySchema) }, { 200: okResponse('The order', salesOrderSchema), 409: errorResponse('Already confirmed') });
+doc('post', '/api/inventory/sales-orders/{soId}/confirm', 'Confirm; makes its delivery and sets stock aside', { params: soParamsSchema }, { 200: okResponse('The order', salesOrderSchema), 409: errorResponse('Not a quotation') });
+doc('post', '/api/inventory/sales-orders/{soId}/cancel', 'Cancel an order and give its stock back', { params: soParamsSchema }, { 200: okResponse('The order', salesOrderSchema) });
+doc('get', '/api/inventory/deliveries', 'List deliveries', { query: listDeliveriesQuerySchema }, { 200: okResponse('A page of deliveries', deliveriesPageSchema) });
+doc('get', '/api/inventory/deliveries/{deliveryId}', 'One delivery', { params: deliveryParamsSchema }, { 200: okResponse('The delivery', deliverySchema) });
+doc('post', '/api/inventory/deliveries/{deliveryId}/validate', 'Send out what is set aside (short leaves a backorder)', { params: deliveryParamsSchema, body: json(validateDeliveryBodySchema) }, { 200: okResponse('The delivery', deliverySchema), 409: errorResponse('Already done') });
+doc('post', '/api/inventory/deliveries/{deliveryId}/cancel', 'Cancel a waiting delivery', { params: deliveryParamsSchema }, { 200: okResponse('The delivery', deliverySchema) });
 doc('post', '/api/inventory/receipts/{receiptId}/cancel', 'Cancel a waiting receipt', { params: receiptParamsSchema }, { 200: okResponse('The receipt', receiptSchema) });
 
 export interface InventoryControllers {
@@ -140,6 +161,16 @@ export interface InventoryControllers {
   getReceipt: RequestHandler;
   validateReceipt: RequestHandler;
   cancelReceipt: RequestHandler;
+  listSo: RequestHandler;
+  createSo: RequestHandler;
+  getSo: RequestHandler;
+  updateSo: RequestHandler;
+  confirmSo: RequestHandler;
+  cancelSo: RequestHandler;
+  listDeliveries: RequestHandler;
+  getDelivery: RequestHandler;
+  validateDelivery: RequestHandler;
+  cancelDelivery: RequestHandler;
 }
 
 export function buildInventoryRouter(c: InventoryControllers): Router {
@@ -159,7 +190,7 @@ export function buildInventoryRouter(c: InventoryControllers): Router {
     c.updateMaster,
   );
   const p = validate({ params: productParamsSchema });
-  router.use(['/products', '/stock', '/catalog', '/purchase-orders', '/receipts'], view);
+  router.use(['/products', '/stock', '/catalog', '/purchase-orders', '/receipts', '/sales-orders', '/deliveries'], view);
   router.get('/products', validate({ query: listProductsQuerySchema }), c.listProducts);
   router.post('/products', edit, validate({ body: createProductBodySchema }), c.createProduct);
   router.post('/products/upload-ticket', edit, c.uploadTicket);
@@ -186,5 +217,17 @@ export function buildInventoryRouter(c: InventoryControllers): Router {
   router.get('/receipts/:receiptId', rc, c.getReceipt);
   router.post('/receipts/:receiptId/validate', edit, validate({ params: receiptParamsSchema, body: validateReceiptBodySchema }), c.validateReceipt);
   router.post('/receipts/:receiptId/cancel', edit, rc, c.cancelReceipt);
+  const so = validate({ params: soParamsSchema });
+  const dl = validate({ params: deliveryParamsSchema });
+  router.get('/sales-orders', validate({ query: listSoQuerySchema }), c.listSo);
+  router.post('/sales-orders', edit, validate({ body: createSoBodySchema }), c.createSo);
+  router.get('/sales-orders/:soId', so, c.getSo);
+  router.patch('/sales-orders/:soId', edit, validate({ params: soParamsSchema, body: updateSoBodySchema }), c.updateSo);
+  router.post('/sales-orders/:soId/confirm', edit, so, c.confirmSo);
+  router.post('/sales-orders/:soId/cancel', edit, so, c.cancelSo);
+  router.get('/deliveries', validate({ query: listDeliveriesQuerySchema }), c.listDeliveries);
+  router.get('/deliveries/:deliveryId', dl, c.getDelivery);
+  router.post('/deliveries/:deliveryId/validate', edit, validate({ params: deliveryParamsSchema, body: validateDeliveryBodySchema }), c.validateDelivery);
+  router.post('/deliveries/:deliveryId/cancel', edit, dl, c.cancelDelivery);
   return router;
 }

@@ -143,16 +143,42 @@ export class FakeEngine implements StockEnginePort {
   quantRows: QuantRow[] = [];
   moves: Move[] = [];
   private seen = new Set<string>();
-  private q(v: string, l: string) {
-    let row = this.quantRows.find((r) => r.variantId === v && r.locationId === l);
-    if (!row) this.quantRows.push((row = { variantId: v, locationId: l, qty: 0 }));
+  private q(v: string, l: string): QuantRow {
+    const found = this.quantRows.find((r) => r.variantId === v && r.locationId === l);
+    if (found) return found;
+    const row: QuantRow = { variantId: v, locationId: l, qty: 0, reserved: 0 };
+    this.quantRows.push(row);
     return row;
   }
+  async levels(ids: string[]) {
+    return new Map(
+      ids.map((v) => {
+        const rows = this.quantRows.filter((r) => r.variantId === v);
+        return [v, { onHand: rows.reduce((n, r) => n + r.qty, 0), reserved: rows.reduce((n, r) => n + r.reserved, 0) }] as const;
+      }),
+    );
+  }
   async onHand(ids: string[]) {
-    return new Map(ids.map((v) => [v, this.quantRows.filter((r) => r.variantId === v).reduce((n, r) => n + r.qty, 0)]));
+    return new Map([...(await this.levels(ids))].map(([k, v]) => [k, v.onHand]));
   }
   async quants(ids: string[]) {
     return this.quantRows.filter((r) => ids.includes(r.variantId) && r.qty > 0);
+  }
+  async reserve(variantId: string, quantity: number) {
+    const got: { locationId: string; quantity: number }[] = [];
+    let left = quantity;
+    for (const r of this.quantRows.filter((x) => x.variantId === variantId).sort((a, b) => b.qty - b.reserved - (a.qty - a.reserved))) {
+      const take = Math.min(left, r.qty - r.reserved);
+      if (take <= 0) continue;
+      r.reserved += take;
+      left -= take;
+      got.push({ locationId: r.locationId, quantity: take });
+    }
+    return got;
+  }
+  async release(variantId: string, locationId: string, quantity: number) {
+    const r = this.q(variantId, locationId);
+    r.reserved = Math.max(0, r.reserved - quantity);
   }
   private log(i: MoveInput): Move {
     const move: Move = {
@@ -172,11 +198,14 @@ export class FakeEngine implements StockEnginePort {
     return move;
   }
   async applyMove(i: MoveInput): Promise<MoveOutcome> {
-    if (i.requestId && this.seen.has(i.requestId)) return { ok: true, move: this.moves[this.moves.length - 1]! };
+    const last = this.moves[this.moves.length - 1];
+    if (i.requestId && this.seen.has(i.requestId) && last) return { ok: true, move: last };
     if (i.fromLocationId) {
       const from = this.q(i.variantId, i.fromLocationId);
-      if (from.qty < i.qty) return { ok: false, reason: 'INSUFFICIENT', available: from.qty };
+      const free = i.fromReserved ? from.qty : from.qty - from.reserved;
+      if (free < i.qty || (i.fromReserved && from.reserved < i.qty)) return { ok: false, reason: 'INSUFFICIENT', available: Math.max(0, free) };
       from.qty -= i.qty;
+      if (i.fromReserved) from.reserved -= i.qty;
     }
     if (i.toLocationId) this.q(i.variantId, i.toLocationId).qty += i.qty;
     if (i.requestId) this.seen.add(i.requestId);
@@ -184,6 +213,7 @@ export class FakeEngine implements StockEnginePort {
   }
   async count(i: Parameters<StockEnginePort['count']>[0]) {
     const row = this.q(i.variantId, i.locationId);
+    if (row.reserved > i.counted) return { ok: false as const, reason: 'RESERVED' as const };
     const delta = i.counted - row.qty;
     row.qty = i.counted;
     if (delta === 0) return { ok: true as const, move: null };
@@ -304,5 +334,123 @@ export class FakePurchase implements PurchaseRepositoryPort {
     if (!r) return null;
     r.status = 'CANCELLED';
     return r;
+  }
+}
+
+import type {
+  Delivery,
+  NewDelivery,
+  NewSo,
+  Reservation,
+  SalesOrder,
+  SalesRepositoryPort,
+  SoPatch,
+} from '../../domain/sales.entity.js';
+
+export class FakeSales implements SalesRepositoryPort {
+  orders: SalesOrder[] = [];
+  deliveries: Delivery[] = [];
+  private seq = new Map<string, number>();
+  private n = 0;
+  async nextNumber(prefix: string, year: number) {
+    const k = `${prefix}/${year}`;
+    const v = (this.seq.get(k) ?? 0) + 1;
+    this.seq.set(k, v);
+    return `${k}/${String(v).padStart(4, '0')}`;
+  }
+  async createSo(i: NewSo) {
+    const so: SalesOrder = {
+      id: `so${(this.n += 1)}`,
+      number: i.number,
+      customer: i.customer,
+      projectId: i.projectId,
+      status: 'QUOTATION',
+      deliveryDate: i.deliveryDate,
+      note: i.note,
+      lines: i.lines.map((l, k) => ({ id: `sl${this.n}-${k}`, deliveredQuantity: 0, ...l })),
+      createdById: i.createdById,
+      createdAt: new Date('2026-12-19T10:00:00Z'),
+      confirmedAt: null,
+    };
+    this.orders.push(so);
+    return so;
+  }
+  async findSo(id: string) {
+    return this.orders.find((o) => o.id === id) ?? null;
+  }
+  async updateQuotation(id: string, patch: SoPatch) {
+    const o = await this.findSo(id);
+    if (!o || o.status !== 'QUOTATION') return null;
+    const { lines, ...rest } = patch;
+    Object.assign(o, rest);
+    if (lines) o.lines = lines.map((l, k) => ({ id: `sl${id}-${k}x`, deliveredQuantity: 0, ...l }));
+    return o;
+  }
+  async confirmQuotation(id: string, at: Date) {
+    const o = await this.findSo(id);
+    if (!o || o.status !== 'QUOTATION') return null;
+    o.status = 'CONFIRMED';
+    o.confirmedAt = at;
+    return o;
+  }
+  async setSoStatus(id: string, status: SalesOrder['status']) {
+    const o = await this.findSo(id);
+    if (o) o.status = status;
+  }
+  async addDelivered(soId: string, variantId: string, quantity: number) {
+    const l = (await this.findSo(soId))?.lines.find((x) => x.variantId === variantId);
+    if (l) l.deliveredQuantity += quantity;
+  }
+  async listSo() {
+    return { items: [...this.orders].reverse(), total: this.orders.length };
+  }
+  async createDelivery(i: NewDelivery) {
+    const d: Delivery = {
+      id: `dl${(this.n += 1)}`,
+      number: i.number,
+      soId: i.soId,
+      status: 'READY',
+      lines: i.lines.map((l, k) => ({ id: `dll${this.n}-${k}`, reservations: [], delivered: 0, ...l })),
+      doneAt: null,
+      doneById: null,
+      createdAt: new Date(`2026-12-19T10:00:${String(this.n).padStart(2, '0')}Z`),
+    };
+    this.deliveries.push(d);
+    return d;
+  }
+  async findDelivery(id: string) {
+    return this.deliveries.find((d) => d.id === id) ?? null;
+  }
+  async deliveriesOfSo(soId: string) {
+    return this.deliveries.filter((d) => d.soId === soId);
+  }
+  async listDeliveries() {
+    return { items: [...this.deliveries].reverse(), total: this.deliveries.length };
+  }
+  async readyDeliveriesFor(ids: string[]) {
+    return this.deliveries.filter((d) => d.status === 'READY' && d.lines.some((l) => ids.includes(l.variantId)));
+  }
+  async addReservations(deliveryId: string, lineId: string, rs: Reservation[]) {
+    const d = await this.findDelivery(deliveryId);
+    if (!d || d.status !== 'READY') return false;
+    d.lines.find((l) => l.id === lineId)?.reservations.push(...rs);
+    return true;
+  }
+  async claimDelivery(id: string, done: { doneById: string; at: Date; delivered: { lineId: string; quantity: number }[] }) {
+    const d = await this.findDelivery(id);
+    if (!d || d.status !== 'READY') return null;
+    const before: Delivery = structuredClone(d);
+    d.status = 'DONE';
+    d.doneAt = done.at;
+    d.doneById = done.doneById;
+    for (const l of d.lines) l.delivered = done.delivered.find((x) => x.lineId === l.id)?.quantity ?? 0;
+    return { before, after: d };
+  }
+  async cancelDelivery(id: string) {
+    const d = await this.findDelivery(id);
+    if (!d || d.status !== 'READY') return null;
+    const was: Delivery = structuredClone(d);
+    d.status = 'CANCELLED';
+    return was;
   }
 }

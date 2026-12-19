@@ -87,12 +87,15 @@ export interface QuantDoc {
   variantId: string;
   locationId: string;
   qty: number;
+  /** Part of `qty` promised to confirmed sales orders. */
+  reserved: number;
 }
 const quantSchema = new Schema<QuantDoc>(
   {
     variantId: { type: String, required: true },
     locationId: { type: String, required: true },
     qty: { type: Number, required: true, default: 0, min: 0 },
+    reserved: { type: Number, required: true, default: 0, min: 0 },
   },
   { collection: 'inventory_quants', versionKey: false },
 );

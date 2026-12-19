@@ -1,0 +1,188 @@
+import { Types } from 'mongoose';
+import type { DeliveryStatus, SoStatus } from '@vastu/contracts';
+import { escapeRegex } from '@/shared/db/mongoErrors.js';
+import type {
+  Delivery,
+  NewDelivery,
+  NewSo,
+  Reservation,
+  SalesOrder,
+  SalesRepositoryPort,
+  SoPatch,
+} from '../domain/sales.entity.js';
+import { CounterModel } from './purchase.schema.js';
+import {
+  DeliveryModel,
+  SalesOrderModel,
+  type DeliveryDoc,
+  type SalesOrderDoc,
+} from './sales.schema.js';
+
+const oid = (id: string) => new Types.ObjectId(id);
+const valid = (id: string) => Types.ObjectId.isValid(id);
+
+const toSo = (d: SalesOrderDoc & { _id: unknown }): SalesOrder => ({
+  id: String(d._id),
+  number: d.number,
+  customer: { id: d.customer.id ?? null, name: d.customer.name, phone: d.customer.phone ?? null, address: d.customer.address ?? null },
+  projectId: d.projectId,
+  status: d.status,
+  deliveryDate: d.deliveryDate,
+  note: d.note,
+  lines: d.lines.map((l) => ({
+    id: String(l._id),
+    productId: l.productId,
+    variantId: l.variantId,
+    quantity: l.quantity,
+    freeQuantity: l.freeQuantity,
+    deliveredQuantity: l.deliveredQuantity,
+    unitPrice: l.unitPrice,
+    discountPercent: l.discountPercent,
+    gstPercent: l.gstPercent,
+  })),
+  createdById: d.createdById,
+  createdAt: d.createdAt,
+  confirmedAt: d.confirmedAt,
+});
+
+const toDelivery = (d: DeliveryDoc & { _id: unknown }): Delivery => ({
+  id: String(d._id),
+  number: d.number,
+  soId: d.soId,
+  status: d.status,
+  lines: d.lines.map((l) => ({
+    id: String(l._id),
+    productId: l.productId,
+    variantId: l.variantId,
+    expected: l.expected,
+    reservations: l.reservations.map((r) => ({ locationId: r.locationId, quantity: r.quantity })),
+    delivered: l.delivered,
+  })),
+  doneAt: d.doneAt,
+  doneById: d.doneById,
+  createdAt: d.createdAt,
+});
+
+export class MongoSalesRepository implements SalesRepositoryPort {
+  async nextNumber(prefix: string, year: number): Promise<string> {
+    const c = await CounterModel.findOneAndUpdate(
+      { _id: `${prefix}/${year}` },
+      { $inc: { seq: 1 } },
+      { upsert: true, new: true },
+    );
+    return `${prefix}/${year}/${String(c.seq).padStart(4, '0')}`;
+  }
+
+  async createSo(input: NewSo): Promise<SalesOrder> {
+    return toSo(await SalesOrderModel.create(input));
+  }
+  async findSo(id: string): Promise<SalesOrder | null> {
+    if (!valid(id)) return null;
+    const d = await SalesOrderModel.findById(id).lean();
+    return d ? toSo(d) : null;
+  }
+  async updateQuotation(id: string, patch: SoPatch): Promise<SalesOrder | null> {
+    if (!valid(id)) return null;
+    const d = await SalesOrderModel.findOneAndUpdate({ _id: oid(id), status: 'QUOTATION' }, { $set: patch }, { new: true }).lean();
+    return d ? toSo(d) : null;
+  }
+  async confirmQuotation(id: string, at: Date): Promise<SalesOrder | null> {
+    if (!valid(id)) return null;
+    const d = await SalesOrderModel.findOneAndUpdate(
+      { _id: oid(id), status: 'QUOTATION' },
+      { $set: { status: 'CONFIRMED', confirmedAt: at } },
+      { new: true },
+    ).lean();
+    return d ? toSo(d) : null;
+  }
+  async setSoStatus(id: string, status: SoStatus): Promise<void> {
+    await SalesOrderModel.updateOne({ _id: oid(id) }, { $set: { status } });
+  }
+  async addDelivered(soId: string, variantId: string, quantity: number): Promise<void> {
+    await SalesOrderModel.updateOne(
+      { _id: oid(soId) },
+      { $inc: { 'lines.$[l].deliveredQuantity': quantity } },
+      { arrayFilters: [{ 'l.variantId': variantId }] },
+    );
+  }
+  async listSo(f: Parameters<SalesRepositoryPort['listSo']>[0], page: { page: number; pageSize: number }) {
+    const filter: Record<string, unknown> = {};
+    if (f.status) filter['status'] = f.status;
+    if (f.projectId) filter['projectId'] = f.projectId;
+    if (f.search) {
+      const rx = new RegExp(escapeRegex(f.search), 'i');
+      filter['$or'] = [{ number: rx }, { 'customer.name': rx }];
+    }
+    const [docs, total] = await Promise.all([
+      SalesOrderModel.find(filter).sort({ createdAt: -1 }).skip((page.page - 1) * page.pageSize).limit(page.pageSize).lean(),
+      SalesOrderModel.countDocuments(filter),
+    ]);
+    return { items: docs.map(toSo), total };
+  }
+
+  async createDelivery(input: NewDelivery): Promise<Delivery> {
+    return toDelivery(await DeliveryModel.create(input));
+  }
+  async findDelivery(id: string): Promise<Delivery | null> {
+    if (!valid(id)) return null;
+    const d = await DeliveryModel.findById(id).lean();
+    return d ? toDelivery(d) : null;
+  }
+  async deliveriesOfSo(soId: string): Promise<Delivery[]> {
+    return (await DeliveryModel.find({ soId }).sort({ createdAt: 1 }).lean()).map(toDelivery);
+  }
+  async listDeliveries(f: { status?: DeliveryStatus | undefined }, page: { page: number; pageSize: number }) {
+    const filter = f.status ? { status: f.status } : {};
+    const [docs, total] = await Promise.all([
+      DeliveryModel.find(filter).sort({ createdAt: -1 }).skip((page.page - 1) * page.pageSize).limit(page.pageSize).lean(),
+      DeliveryModel.countDocuments(filter),
+    ]);
+    return { items: docs.map(toDelivery), total };
+  }
+  async readyDeliveriesFor(variantIds: string[]): Promise<Delivery[]> {
+    return (
+      await DeliveryModel.find({ status: 'READY', 'lines.variantId': { $in: variantIds } }).sort({ createdAt: 1 }).lean()
+    ).map(toDelivery);
+  }
+  async addReservations(deliveryId: string, lineId: string, reservations: Reservation[]): Promise<boolean> {
+    if (reservations.length === 0) return true;
+    const res = await DeliveryModel.updateOne(
+      { _id: oid(deliveryId), status: 'READY', 'lines._id': oid(lineId) },
+      { $push: { 'lines.$.reservations': { $each: reservations } } },
+    );
+    return res.modifiedCount === 1;
+  }
+  async claimDelivery(
+    id: string,
+    done: Parameters<SalesRepositoryPort['claimDelivery']>[1],
+  ): Promise<{ before: Delivery; after: Delivery } | null> {
+    if (!valid(id)) return null;
+    const current = await DeliveryModel.findOne({ _id: oid(id), status: 'READY' });
+    if (!current) return null;
+    const got = new Map(done.delivered.map((x) => [x.lineId, x.quantity]));
+    const lines = current.lines.map((l) => ({
+      _id: l._id,
+      productId: l.productId,
+      variantId: l.variantId,
+      expected: l.expected,
+      reservations: l.reservations,
+      delivered: got.get(String(l._id)) ?? 0,
+    }));
+    const before = toDelivery(current.toObject());
+    const after = await DeliveryModel.findOneAndUpdate(
+      { _id: oid(id), status: 'READY' },
+      { $set: { status: 'DONE', doneById: done.doneById, doneAt: done.at, lines } },
+      { new: true },
+    ).lean();
+    return after ? { before, after: toDelivery(after) } : null;
+  }
+  async cancelDelivery(id: string): Promise<Delivery | null> {
+    if (!valid(id)) return null;
+    const d = await DeliveryModel.findOneAndUpdate(
+      { _id: oid(id), status: 'READY' },
+      { $set: { status: 'CANCELLED' } },
+      { new: false },
+    ).lean();
+    return d ? toDelivery(d) : null;
+  }
+}

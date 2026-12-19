@@ -1,0 +1,98 @@
+'use client';
+
+import type { DeliveryDto } from '@vastu/contracts';
+import { useState } from 'react';
+import { toast } from 'sonner';
+import { Button } from '@/components/ui/button';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
+import { ApiError } from '@/lib/api/client';
+import { useValidateDelivery } from '@/lib/api/inventory';
+import { formatQty, parseQty } from '@/lib/stocks';
+
+/** Say what is going out. It starts at what is set aside; less leaves a backorder delivery for the rest. */
+export function DeliveryDialog({ delivery, onClose }: { delivery: DeliveryDto; onClose: () => void }) {
+  const [qty, setQty] = useState<Record<string, string>>(
+    Object.fromEntries(delivery.lines.map((l) => [l.id, String(l.reserved)])),
+  );
+  const [error, setError] = useState<string | null>(null);
+  const [requestId] = useState(() => crypto.randomUUID());
+  const validate = useValidateDelivery();
+  const parsed = delivery.lines.map((l) => ({ l, q: parseQty(qty[l.id] ?? '') }));
+  const ready = parsed.every((p) => p.q !== null && p.q <= p.l.reserved) && parsed.some((p) => (p.q ?? 0) > 0);
+  const short = parsed.some((p) => (p.q ?? 0) < p.l.expected);
+
+  function submit() {
+    setError(null);
+    validate.mutate(
+      { id: delivery.id, body: { requestId, lines: parsed.map((p) => ({ lineId: p.l.id, quantity: p.q ?? 0 })) } },
+      {
+        onSuccess: () => {
+          toast.success('Delivery done');
+          onClose();
+        },
+        onError: (e) => setError(e instanceof ApiError ? e.message : 'Something went wrong. Please try again.'),
+      },
+    );
+  }
+
+  return (
+    <Dialog open onOpenChange={(o) => !validate.isPending && !o && onClose()}>
+      <DialogContent className="max-h-[90dvh] overflow-y-auto">
+        <DialogHeader>
+          <DialogTitle>Deliver {delivery.number}</DialogTitle>
+          <DialogDescription>
+            {delivery.salesOrderNumber}
+            {delivery.customerName ? ` · ${delivery.customerName}` : ''}. Only stock that is set aside can go out.
+          </DialogDescription>
+        </DialogHeader>
+        <form
+          className="space-y-4"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (ready && !validate.isPending) submit();
+          }}
+        >
+          <div className="space-y-2">
+            {delivery.lines.map((l) => (
+              <div key={l.id} className="flex items-center gap-3">
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-sm font-medium">{l.label}</p>
+                  <p className="text-muted-foreground text-xs">
+                    {l.code} · ordered {formatQty(l.expected)} {l.unit} · set aside {formatQty(l.reserved)}
+                    {l.from.length > 0 && ` (${l.from.map((f) => `${f.location} ${formatQty(f.quantity)}`).join(', ')})`}
+                  </p>
+                </div>
+                <Input
+                  aria-label={`Delivered ${l.code}`}
+                  className="w-24 text-right"
+                  inputMode="decimal"
+                  value={qty[l.id] ?? ''}
+                  onChange={(e) => setQty({ ...qty, [l.id]: e.target.value })}
+                />
+              </div>
+            ))}
+          </div>
+          {short && ready && (
+            <p className="text-muted-foreground text-sm">
+              Less than ordered: the rest stays open as a new delivery and fills itself when stock arrives.
+            </p>
+          )}
+          {error && (
+            <p role="alert" className="text-destructive text-sm">
+              {error}
+            </p>
+          )}
+          <DialogFooter>
+            <Button type="button" variant="outline" disabled={validate.isPending} onClick={onClose}>
+              Cancel
+            </Button>
+            <Button type="submit" disabled={!ready || validate.isPending}>
+              {validate.isPending ? 'Saving…' : 'Validate delivery'}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}

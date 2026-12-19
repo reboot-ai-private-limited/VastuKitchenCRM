@@ -12,6 +12,13 @@ import type {
   UpdateProductBodyDto,
   UploadTicketDto,
   CreatePoBodyDto,
+  CreateSoBodyDto,
+  DeliveryDto,
+  DeliveryStatus,
+  SalesOrderDto,
+  SoStatus,
+  UpdateSoBodyDto,
+  ValidateDeliveryBodyDto,
   PoStatus,
   PurchaseOrderDto,
   ReceiptDto,
@@ -218,3 +225,53 @@ export const useValidateReceipt = () =>
   );
 export const useCancelReceipt = () =>
   useInventoryMutation((id: string) => api<ReceiptDto>(`/inventory/receipts/${id}/cancel`, { method: 'POST' }));
+
+/* ── sales orders and deliveries ────────────────────────────────────────── */
+
+export const useSalesOrders = (f: { page: number; status: SoStatus | null; search: string }) =>
+  useQuery({
+    queryKey: ['inventory', 'so', 'list', f],
+    queryFn: ({ signal }) =>
+      api<PaginatedDto<SalesOrderDto>>('/inventory/sales-orders', {
+        query: { page: f.page, pageSize: 20, status: f.status ?? undefined, search: f.search || undefined },
+        signal,
+      }),
+    placeholderData: keepPreviousData,
+  });
+
+export const useSalesOrder = (id: string) =>
+  useQuery({
+    queryKey: ['inventory', 'so', id],
+    enabled: id !== '',
+    queryFn: ({ signal }) => api<SalesOrderDto>(`/inventory/sales-orders/${id}`, { signal }),
+  });
+
+export const useCreateSo = () =>
+  useInventoryMutation((body: CreateSoBodyDto) =>
+    api<SalesOrderDto>('/inventory/sales-orders', { method: 'POST', body }),
+  );
+export const useUpdateSo = () =>
+  useInventoryMutation((v: { id: string; body: UpdateSoBodyDto }) =>
+    api<SalesOrderDto>(`/inventory/sales-orders/${v.id}`, { method: 'PATCH', body: v.body }),
+  );
+export const useSoAction = () =>
+  useInventoryMutation((v: { id: string; action: 'confirm' | 'cancel' }) =>
+    api<SalesOrderDto>(`/inventory/sales-orders/${v.id}/${v.action}`, { method: 'POST' }),
+  );
+
+export const useDeliveries = (f: { page: number; status: DeliveryStatus | null }) =>
+  useQuery({
+    queryKey: ['inventory', 'deliveries', f],
+    queryFn: ({ signal }) =>
+      api<PaginatedDto<DeliveryDto>>('/inventory/deliveries', {
+        query: { page: f.page, pageSize: 20, status: f.status ?? undefined },
+        signal,
+      }),
+    placeholderData: keepPreviousData,
+  });
+export const useValidateDelivery = () =>
+  useInventoryMutation((v: { id: string; body: ValidateDeliveryBodyDto }) =>
+    api<DeliveryDto>(`/inventory/deliveries/${v.id}/validate`, { method: 'POST', body: v.body }),
+  );
+export const useCancelDelivery = () =>
+  useInventoryMutation((id: string) => api<DeliveryDto>(`/inventory/deliveries/${id}/cancel`, { method: 'POST' }));

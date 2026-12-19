@@ -96,17 +96,26 @@ export interface MoveInput {
   note: string | null;
   byId: string | null;
   at: Date;
+  /** The stock leaving was set aside for this move (a delivery): it uses up its reservation. */
+  fromReserved?: boolean | undefined;
   requestId?: string | undefined;
 }
 
 export type MoveOutcome =
   | { ok: true; move: Move }
-  | { ok: false; reason: 'INSUFFICIENT' | 'DUPLICATE'; available?: number };
+  | { ok: false; reason: 'INSUFFICIENT' | 'DUPLICATE' | 'RESERVED'; available?: number };
 
 export interface QuantRow {
   variantId: string;
   locationId: string;
   qty: number;
+  /** Part of `qty` promised to confirmed sales orders. */
+  reserved: number;
+}
+
+export interface StockLevel {
+  onHand: number;
+  reserved: number;
 }
 
 export interface ProductRepositoryPort {
@@ -137,6 +146,12 @@ export interface StockEnginePort {
     },
   ): Promise<MoveOutcome | { ok: true; move: null }>;
   onHand(variantIds: string[]): Promise<Map<string, number>>;
+  /** On hand and reserved per variant. */
+  levels(variantIds: string[]): Promise<Map<string, StockLevel>>;
+  /** Sets aside up to `quantity` of what is free, rack by rack; returns what it got. */
+  reserve(variantId: string, quantity: number): Promise<{ locationId: string; quantity: number }[]>;
+  /** Gives a reservation back. */
+  release(variantId: string, locationId: string, quantity: number): Promise<void>;
   quants(variantIds: string[]): Promise<QuantRow[]>;
   listMoves(
     productId: string,

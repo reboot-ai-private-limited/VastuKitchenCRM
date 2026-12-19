@@ -85,7 +85,7 @@ export class ProductService {
     }
     await Promise.all([...need].map(async (id) => masterIds.set(id, await this.d.masters.find(id))));
     const nameOf = (id: string | null) => (id ? (masterIds.get(id)?.name ?? null) : null);
-    const onHand = await this.d.engine.onHand(products.flatMap((p) => p.variants.map((v) => v.id)));
+    const levels = await this.d.engine.levels(products.flatMap((p) => p.variants.map((v) => v.id)));
 
     return products.map((p) => {
       const variants = p.variants.map((v) => ({
@@ -101,7 +101,9 @@ export class ProductService {
         effectiveSalePrice: v.salePrice ?? p.salePrice,
         image: this.imageDto(v.image),
         archived: v.archived,
-        onHand: onHand.get(v.id) ?? 0,
+        onHand: levels.get(v.id)?.onHand ?? 0,
+        reserved: levels.get(v.id)?.reserved ?? 0,
+        free: (levels.get(v.id)?.onHand ?? 0) - (levels.get(v.id)?.reserved ?? 0),
       }));
       const total = variants.reduce((n, v) => n + v.onHand, 0);
       return {
@@ -305,7 +307,13 @@ export class ProductService {
       at: this.d.now(),
       requestId: body.requestId,
     });
-    if (!out.ok) throw AppError.conflict('That count was already recorded.');
+    if (!out.ok) {
+      throw AppError.conflict(
+        out.reason === 'RESERVED'
+          ? 'Some of this is promised to a sales order. Count at least that much, or cancel the delivery first.'
+          : 'That count was already recorded.',
+      );
+    }
     const variant = product.variants.find((v) => v.id === body.variantId);
     await this.d.audit.record({
       actor,
@@ -361,6 +369,7 @@ export class ProductService {
           gstPercent: p.gstPercent,
           salePrice: v.effectiveSalePrice,
           onHand: v.onHand,
+          free: v.free,
           image: v.image ?? p.image,
         });
       }

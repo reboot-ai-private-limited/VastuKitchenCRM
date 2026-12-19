@@ -1,0 +1,108 @@
+import mongoose, { Schema, type Model, type Types } from 'mongoose';
+import { SO_STATUSES } from '@vastu/contracts';
+
+export interface SoLineDoc {
+  _id: Types.ObjectId;
+  productId: string;
+  variantId: string;
+  quantity: number;
+  freeQuantity: number;
+  deliveredQuantity: number;
+  unitPrice: number;
+  discountPercent: number;
+  gstPercent: number;
+}
+export interface SalesOrderDoc {
+  number: string;
+  customer: { id: string | null; name: string; phone: string | null; address: string | null };
+  projectId: string | null;
+  status: (typeof SO_STATUSES)[number];
+  deliveryDate: string | null;
+  note: string | null;
+  lines: SoLineDoc[];
+  createdById: string | null;
+  confirmedAt: Date | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+const lineSchema = new Schema<SoLineDoc>({
+  productId: { type: String, required: true },
+  variantId: { type: String, required: true },
+  quantity: { type: Number, required: true },
+  freeQuantity: { type: Number, default: 0 },
+  deliveredQuantity: { type: Number, default: 0 },
+  unitPrice: { type: Number, required: true },
+  discountPercent: { type: Number, default: 0 },
+  gstPercent: { type: Number, required: true },
+});
+const soSchema = new Schema<SalesOrderDoc>(
+  {
+    number: { type: String, required: true, unique: true },
+    customer: {
+      type: { id: String, name: String, phone: String, address: String },
+      required: true,
+      _id: false,
+    },
+    projectId: { type: String, default: null },
+    status: { type: String, enum: SO_STATUSES, default: 'QUOTATION' },
+    deliveryDate: { type: String, default: null },
+    note: { type: String, default: null },
+    lines: { type: [lineSchema], default: [] },
+    createdById: { type: String, default: null },
+    confirmedAt: { type: Date, default: null },
+  },
+  { timestamps: true, collection: 'inventory_sales_orders' },
+);
+soSchema.index({ status: 1, createdAt: -1 });
+soSchema.index({ projectId: 1 });
+soSchema.index({ 'lines.variantId': 1, status: 1 });
+
+export const SalesOrderModel: Model<SalesOrderDoc> =
+  (mongoose.models['InventorySalesOrder'] as Model<SalesOrderDoc> | undefined) ??
+  mongoose.model<SalesOrderDoc>('InventorySalesOrder', soSchema);
+
+export interface DeliveryLineDoc {
+  _id: Types.ObjectId;
+  productId: string;
+  variantId: string;
+  expected: number;
+  reservations: { locationId: string; quantity: number }[];
+  delivered: number;
+}
+export interface DeliveryDoc {
+  number: string;
+  soId: string;
+  status: 'READY' | 'DONE' | 'CANCELLED';
+  lines: DeliveryLineDoc[];
+  doneAt: Date | null;
+  doneById: string | null;
+  createdAt: Date;
+}
+const deliveryLine = new Schema<DeliveryLineDoc>({
+  productId: { type: String, required: true },
+  variantId: { type: String, required: true },
+  expected: { type: Number, required: true },
+  reservations: {
+    type: [new Schema({ locationId: String, quantity: Number }, { _id: false })],
+    default: [],
+  },
+  delivered: { type: Number, default: 0 },
+});
+const deliverySchema = new Schema<DeliveryDoc>(
+  {
+    number: { type: String, required: true, unique: true },
+    soId: { type: String, required: true },
+    status: { type: String, enum: ['READY', 'DONE', 'CANCELLED'], default: 'READY' },
+    lines: { type: [deliveryLine], default: [] },
+    doneAt: { type: Date, default: null },
+    doneById: { type: String, default: null },
+  },
+  { timestamps: { createdAt: true, updatedAt: false }, collection: 'inventory_deliveries' },
+);
+deliverySchema.index({ soId: 1 });
+deliverySchema.index({ status: 1, createdAt: 1 });
+deliverySchema.index({ status: 1, 'lines.variantId': 1 });
+
+export const DeliveryModel: Model<DeliveryDoc> =
+  (mongoose.models['InventoryDelivery'] as Model<DeliveryDoc> | undefined) ??
+  mongoose.model<DeliveryDoc>('InventoryDelivery', deliverySchema);

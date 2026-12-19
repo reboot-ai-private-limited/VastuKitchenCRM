@@ -4,6 +4,8 @@ import type {
   ListPoQueryDto,
   ListProductsQueryDto,
   ListReceiptsQueryDto,
+  ListSoQueryDto,
+  ListDeliveriesQueryDto,
 } from '@vastu/contracts';
 import { AppError } from '@/shared/errors/AppError.js';
 import { asyncHandler } from '@/shared/http/asyncHandler.js';
@@ -14,6 +16,8 @@ import type { StocksPublicContract } from '@/modules/stocks/stocks.public.js';
 import type { StoragePort } from '@/shared/storage/storage.port.js';
 import { LegacyStocks } from './application/legacyStocks.js';
 import { PurchaseService } from './application/usecases/purchase.usecases.js';
+import { SalesService } from './application/usecases/sales.usecases.js';
+import { MongoSalesRepository } from './infrastructure/mongoSales.adapter.js';
 import { MongoPurchaseRepository } from './infrastructure/mongoPurchase.adapter.js';
 import { ProductService } from './application/usecases/products.usecases.js';
 import { MongoProductRepository, MongoStockEngine } from './infrastructure/mongoProduct.adapter.js';
@@ -79,7 +83,17 @@ export function buildInventoryContainer(deps: InventoryDeps): InventoryContainer
     audit: deps.audit,
     now,
   });
+  const sales = new SalesService({
+    repo: new MongoSalesRepository(),
+    masters,
+    products,
+    engine,
+    users,
+    audit: deps.audit,
+    now,
+  });
   const purchase = new PurchaseService({
+    onStockArrived: (ids) => sales.allocate(ids),
     repo: new MongoPurchaseRepository(),
     masters,
     products,
@@ -179,6 +193,45 @@ export function buildInventoryContainer(deps: InventoryDeps): InventoryContainer
     }),
   };
 
+  const soId = (req: Request) => String(req.params['soId']);
+  const deliveryId = (req: Request) => String(req.params['deliveryId']);
+  const salesHandlers = {
+    listSo: asyncHandler(async (req, res) => {
+      const q = req.query as unknown as ListSoQueryDto;
+      const { items, total } = await sales.list(q);
+      sendSuccess(req, res, { items, ...pageOf(q, total) });
+    }),
+    createSo: asyncHandler(async (req, res) => {
+      sendSuccess(req, res, await sales.create(actorOf(req), req.body), 'Quotation saved.', 201);
+    }),
+    getSo: asyncHandler(async (req, res) => {
+      sendSuccess(req, res, await sales.get(soId(req)));
+    }),
+    updateSo: asyncHandler(async (req, res) => {
+      sendSuccess(req, res, await sales.update(actorOf(req), soId(req), req.body), 'Saved.');
+    }),
+    confirmSo: asyncHandler(async (req, res) => {
+      sendSuccess(req, res, await sales.confirm(actorOf(req), soId(req)), 'Order confirmed.');
+    }),
+    cancelSo: asyncHandler(async (req, res) => {
+      sendSuccess(req, res, await sales.cancel(actorOf(req), soId(req)), 'Order cancelled.');
+    }),
+    listDeliveries: asyncHandler(async (req, res) => {
+      const q = req.query as unknown as ListDeliveriesQueryDto;
+      const { items, total } = await sales.listDeliveries(q);
+      sendSuccess(req, res, { items, ...pageOf(q, total) });
+    }),
+    getDelivery: asyncHandler(async (req, res) => {
+      sendSuccess(req, res, await sales.getDelivery(deliveryId(req)));
+    }),
+    validateDelivery: asyncHandler(async (req, res) => {
+      sendSuccess(req, res, await sales.validateDelivery(actorOf(req), deliveryId(req), req.body), 'Delivery done.');
+    }),
+    cancelDelivery: asyncHandler(async (req, res) => {
+      sendSuccess(req, res, await sales.cancelDelivery(actorOf(req), deliveryId(req)), 'Delivery cancelled.');
+    }),
+  };
+
   return {
     legacyStocks: legacy,
     contract: {
@@ -195,6 +248,7 @@ export function buildInventoryContainer(deps: InventoryDeps): InventoryContainer
         updateMaster: update,
         ...productHandlers,
         ...purchaseHandlers,
+        ...salesHandlers,
       }),
   };
 }

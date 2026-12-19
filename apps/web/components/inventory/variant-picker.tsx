@@ -67,7 +67,7 @@ export function VariantPicker({
                   <span className="text-muted-foreground text-xs">{i.code}</span>
                 </span>
                 <span className="text-muted-foreground shrink-0 text-xs tabular-nums">
-                  {formatQty(i.onHand)} {i.unit}
+                  {formatQty(i.free)} free · {formatQty(i.onHand)} {i.unit}
                 </span>
               </button>
             </li>

@@ -43,6 +43,10 @@ export const variantSchema = z.object({
   image: imageSchema.nullable(),
   archived: z.boolean(),
   onHand: z.number(),
+  /** Promised to confirmed sales orders that have not gone out yet. */
+  reserved: z.number(),
+  /** On hand minus reserved: what can still be promised. */
+  free: z.number(),
 });
 export type VariantDto = z.infer<typeof variantSchema>;
 
@@ -162,7 +166,7 @@ export const productUploadTicketQuerySchema = z.object({});
 
 /* ── stock: where it is, what happened ───────────────────────────────────── */
 
-export const MOVE_TYPES = ['OPENING', 'COUNT', 'MANUAL_IN', 'MANUAL_OUT', 'RECEIPT'] as const;
+export const MOVE_TYPES = ['OPENING', 'COUNT', 'MANUAL_IN', 'MANUAL_OUT', 'RECEIPT', 'DELIVERY'] as const;
 export const moveTypeSchema = z.enum(MOVE_TYPES);
 export type MoveType = z.infer<typeof moveTypeSchema>;
 
@@ -172,6 +176,7 @@ export const MOVE_LABEL: Record<MoveType, string> = {
   MANUAL_IN: 'Added by hand',
   MANUAL_OUT: 'Removed by hand',
   RECEIPT: 'Received from vendor',
+  DELIVERY: 'Delivered to customer',
 };
 
 export const stockMoveSchema = z.object({
@@ -223,6 +228,7 @@ export const catalogVariantSchema = z.object({
   gstPercent: z.number().nullable(),
   salePrice: z.number().int().nullable(),
   onHand: z.number(),
+  free: z.number(),
   image: imageSchema.nullable(),
 });
 export type CatalogVariantDto = z.infer<typeof catalogVariantSchema>;

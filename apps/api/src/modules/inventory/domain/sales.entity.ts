@@ -1,0 +1,115 @@
+import type { DeliveryStatus, SoStatus } from '@vastu/contracts';
+
+export interface SoLine {
+  id: string;
+  productId: string;
+  variantId: string;
+  quantity: number;
+  freeQuantity: number;
+  deliveredQuantity: number;
+  unitPrice: number;
+  discountPercent: number;
+  gstPercent: number;
+}
+export interface SoCustomer {
+  id: string | null;
+  name: string;
+  phone: string | null;
+  address: string | null;
+}
+export interface SalesOrder {
+  id: string;
+  number: string;
+  customer: SoCustomer;
+  projectId: string | null;
+  status: SoStatus;
+  deliveryDate: string | null;
+  note: string | null;
+  lines: SoLine[];
+  createdById: string | null;
+  createdAt: Date;
+  confirmedAt: Date | null;
+}
+export interface NewSoLine {
+  productId: string;
+  variantId: string;
+  quantity: number;
+  freeQuantity: number;
+  unitPrice: number;
+  discountPercent: number;
+  gstPercent: number;
+}
+export interface NewSo {
+  number: string;
+  customer: SoCustomer;
+  projectId: string | null;
+  deliveryDate: string | null;
+  note: string | null;
+  lines: NewSoLine[];
+  createdById: string | null;
+}
+export type SoPatch = Partial<Pick<NewSo, 'customer' | 'projectId' | 'deliveryDate' | 'note' | 'lines'>>;
+
+/** Stock set aside for one delivery line, rack by rack. */
+export interface Reservation {
+  locationId: string;
+  quantity: number;
+}
+export interface DeliveryLine {
+  id: string;
+  productId: string;
+  variantId: string;
+  expected: number;
+  reservations: Reservation[];
+  delivered: number;
+}
+export interface Delivery {
+  id: string;
+  number: string;
+  soId: string;
+  status: DeliveryStatus;
+  lines: DeliveryLine[];
+  doneAt: Date | null;
+  doneById: string | null;
+  createdAt: Date;
+}
+export interface NewDelivery {
+  number: string;
+  soId: string;
+  lines: { productId: string; variantId: string; expected: number }[];
+}
+
+export const reservedOf = (l: DeliveryLine): number => l.reservations.reduce((n, r) => n + r.quantity, 0);
+
+export interface SalesRepositoryPort {
+  nextNumber(prefix: string, year: number): Promise<string>;
+  createSo(input: NewSo): Promise<SalesOrder>;
+  findSo(id: string): Promise<SalesOrder | null>;
+  updateQuotation(id: string, patch: SoPatch): Promise<SalesOrder | null>;
+  confirmQuotation(id: string, at: Date): Promise<SalesOrder | null>;
+  setSoStatus(id: string, status: SoStatus): Promise<void>;
+  addDelivered(soId: string, variantId: string, quantity: number): Promise<void>;
+  listSo(
+    f: { status?: SoStatus | undefined; projectId?: string | undefined; search?: string | undefined },
+    page: { page: number; pageSize: number },
+  ): Promise<{ items: SalesOrder[]; total: number }>;
+
+  createDelivery(input: NewDelivery): Promise<Delivery>;
+  findDelivery(id: string): Promise<Delivery | null>;
+  deliveriesOfSo(soId: string): Promise<Delivery[]>;
+  listDeliveries(
+    f: { status?: DeliveryStatus | undefined },
+    page: { page: number; pageSize: number },
+  ): Promise<{ items: Delivery[]; total: number }>;
+  /** Waiting deliveries that include any of these variants, oldest first (the queue for new stock). */
+  readyDeliveriesFor(variantIds: string[]): Promise<Delivery[]>;
+  /** Atomic append: concurrent reservers never overwrite each other. */
+  addReservations(deliveryId: string, lineId: string, reservations: Reservation[]): Promise<boolean>;
+  /** Atomic READY → DONE. Returns the delivery as it was just before (with its reservations); null if not READY. */
+  claimDelivery(
+    id: string,
+    done: { doneById: string; at: Date; delivered: { lineId: string; quantity: number }[] },
+  ): Promise<{ before: Delivery; after: Delivery } | null>;
+  /** Atomic READY → CANCELLED. Returns it as it was (with reservations to give back). */
+  cancelDelivery(id: string): Promise<Delivery | null>;
+}

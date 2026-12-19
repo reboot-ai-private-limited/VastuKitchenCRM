@@ -30,6 +30,8 @@ export interface PurchaseDeps {
   users: UserNames;
   audit: AuditPublicContract;
   now: () => Date;
+  /** New stock arrived for these variants: waiting deliveries may now be filled. */
+  onStockArrived?: ((variantIds: string[]) => Promise<void>) | undefined;
 }
 
 export class PurchaseService {
@@ -292,6 +294,7 @@ export class PurchaseService {
       });
     }
     await this.recompute(done.poId);
+    await this.d.onStockArrived?.(done.lines.filter((l) => l.received > 0).map((l) => l.variantId));
     const [dto] = await this.receiptDtos([done]);
     await this.d.audit.record({
       actor,

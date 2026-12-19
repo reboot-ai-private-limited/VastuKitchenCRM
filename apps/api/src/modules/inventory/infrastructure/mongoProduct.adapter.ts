@@ -14,6 +14,7 @@ import type {
   ProductWrite,
   QuantRow,
   StockEnginePort,
+  StockLevel,
   Variant,
 } from '../domain/product.entity.js';
 import {
@@ -197,43 +198,85 @@ const toMove = (d: MoveDoc & { _id: unknown }): Move => ({
 });
 
 export class MongoStockEngine implements StockEnginePort {
-  /** Adds `delta` (may be negative) to one location; a decrease is refused when it would go below zero. */
-  private async bump(variantId: string, locationId: string, delta: number): Promise<boolean> {
+  /**
+   * Adds `delta` (may be negative) to one location. A decrease only takes what is free
+   * (quantity minus reserved), unless `fromReserved`: then it uses up that much of the reservation too.
+   */
+  private async bump(variantId: string, locationId: string, delta: number, fromReserved = false): Promise<boolean> {
     if (delta >= 0) {
-      await QuantModel.updateOne(
-        { variantId, locationId },
-        { $inc: { qty: delta } },
-        { upsert: true },
-      );
+      await QuantModel.updateOne({ variantId, locationId }, { $inc: { qty: delta } }, { upsert: true });
       return true;
     }
-    const res = await QuantModel.updateOne(
-      { variantId, locationId, qty: { $gte: -delta } },
-      { $inc: { qty: delta } },
-    );
+    const n = -delta;
+    const res = fromReserved
+      ? await QuantModel.updateOne(
+          { variantId, locationId, qty: { $gte: n }, reserved: { $gte: n } },
+          { $inc: { qty: -n, reserved: -n } },
+        )
+      : await QuantModel.updateOne(
+          { variantId, locationId, $expr: { $gte: [{ $subtract: ['$qty', '$reserved'] }, n] } },
+          { $inc: { qty: -n } },
+        );
     return res.modifiedCount === 1;
   }
 
-  async onHand(variantIds: string[]): Promise<Map<string, number>> {
-    const out = new Map<string, number>(variantIds.map((v) => [v, 0]));
+  async levels(variantIds: string[]): Promise<Map<string, StockLevel>> {
+    const out = new Map<string, StockLevel>(variantIds.map((v) => [v, { onHand: 0, reserved: 0 }]));
     if (variantIds.length === 0) return out;
-    const rows = await QuantModel.aggregate<{ _id: string; qty: number }>([
+    const rows = await QuantModel.aggregate<{ _id: string; qty: number; reserved: number }>([
       { $match: { variantId: { $in: variantIds } } },
-      { $group: { _id: '$variantId', qty: { $sum: '$qty' } } },
+      { $group: { _id: '$variantId', qty: { $sum: '$qty' }, reserved: { $sum: '$reserved' } } },
     ]);
-    for (const r of rows) out.set(r._id, r.qty);
+    for (const r of rows) out.set(r._id, { onHand: r.qty, reserved: r.reserved });
     return out;
+  }
+
+  async onHand(variantIds: string[]): Promise<Map<string, number>> {
+    const levels = await this.levels(variantIds);
+    return new Map([...levels].map(([k, v]) => [k, v.onHand]));
   }
 
   async quants(variantIds: string[]): Promise<QuantRow[]> {
     if (variantIds.length === 0) return [];
     const rows = await QuantModel.find({ variantId: { $in: variantIds }, qty: { $gt: 0 } }).lean();
-    return rows.map((r) => ({ variantId: r.variantId, locationId: r.locationId, qty: r.qty }));
+    return rows.map((r) => ({ variantId: r.variantId, locationId: r.locationId, qty: r.qty, reserved: r.reserved ?? 0 }));
   }
 
-  private async record(input: MoveInput, delta: number): Promise<MoveOutcome> {
+  async reserve(variantId: string, quantity: number): Promise<{ locationId: string; quantity: number }[]> {
+    const got: { locationId: string; quantity: number }[] = [];
+    let left = quantity;
+    for (let attempt = 0; attempt < 3 && left > 0; attempt += 1) {
+      const rows = (await QuantModel.find({ variantId }).lean())
+        .map((r) => ({ locationId: r.locationId, free: r.qty - (r.reserved ?? 0) }))
+        .filter((r) => r.free > 0)
+        .sort((a, b) => b.free - a.free);
+      if (rows.length === 0) break;
+      for (const row of rows) {
+        if (left <= 0) break;
+        const take = Math.min(left, row.free);
+        // Guarded: only if that much is still free there, so two reservers can never both have it.
+        const res = await QuantModel.updateOne(
+          { variantId, locationId: row.locationId, $expr: { $gte: [{ $subtract: ['$qty', '$reserved'] }, take] } },
+          { $inc: { reserved: take } },
+        );
+        if (res.modifiedCount === 1) {
+          left -= take;
+          const mine = got.find((g) => g.locationId === row.locationId);
+          if (mine) mine.quantity += take;
+          else got.push({ locationId: row.locationId, quantity: take });
+        }
+      }
+    }
+    return got;
+  }
+
+  async release(variantId: string, locationId: string, quantity: number): Promise<void> {
+    if (quantity <= 0) return;
+    await QuantModel.updateOne({ variantId, locationId, reserved: { $gte: quantity } }, { $inc: { reserved: -quantity } });
+  }
+
+  private async record(input: MoveInput): Promise<MoveOutcome> {
     const balance = (await this.onHand([input.variantId])).get(input.variantId) ?? 0;
-    void delta;
     try {
       const doc = await MoveModel.create({
         productId: input.productId,
@@ -260,54 +303,60 @@ export class MongoStockEngine implements StockEnginePort {
       const seen = await MoveModel.findOne({ requestId: input.requestId }).lean();
       if (seen) return { ok: true, move: toMove(seen) };
     }
-    if (input.fromLocationId && !(await this.bump(input.variantId, input.fromLocationId, -input.qty))) {
+    const reserved = input.fromReserved ?? false;
+    if (input.fromLocationId && !(await this.bump(input.variantId, input.fromLocationId, -input.qty, reserved))) {
       const q = await QuantModel.findOne({ variantId: input.variantId, locationId: input.fromLocationId }).lean();
-      return { ok: false, reason: 'INSUFFICIENT', available: q?.qty ?? 0 };
+      return { ok: false, reason: 'INSUFFICIENT', available: Math.max(0, (q?.qty ?? 0) - (reserved ? 0 : (q?.reserved ?? 0))) };
     }
     if (input.toLocationId) await this.bump(input.variantId, input.toLocationId, input.qty);
-    const out = await this.record(input, input.qty);
+    const out = await this.record(input);
     if (!out.ok) {
       // Another copy of this request won: undo what this one did.
       if (input.toLocationId) await this.bump(input.variantId, input.toLocationId, -input.qty);
-      if (input.fromLocationId) await this.bump(input.variantId, input.fromLocationId, input.qty);
-      const first = input.requestId
-        ? await MoveModel.findOne({ requestId: input.requestId }).lean()
-        : null;
+      if (input.fromLocationId) {
+        await QuantModel.updateOne(
+          { variantId: input.variantId, locationId: input.fromLocationId },
+          { $inc: { qty: input.qty, ...(reserved ? { reserved: input.qty } : {}) } },
+        );
+      }
+      const first = input.requestId ? await MoveModel.findOne({ requestId: input.requestId }).lean() : null;
       return first ? { ok: true, move: toMove(first) } : out;
     }
     return out;
   }
 
-  async count(
-    input: Parameters<StockEnginePort['count']>[0],
-  ): Promise<MoveOutcome | { ok: true; move: null }> {
+  async count(input: Parameters<StockEnginePort['count']>[0]): Promise<MoveOutcome | { ok: true; move: null }> {
     if (input.requestId) {
       const seen = await MoveModel.findOne({ requestId: input.requestId }).lean();
       if (seen) return { ok: true, move: toMove(seen) };
     }
-    const before = await QuantModel.findOneAndUpdate(
-      { variantId: input.variantId, locationId: input.locationId },
-      { $set: { qty: input.counted } },
-      { upsert: true, new: false },
-    );
+    let before;
+    try {
+      // Never count below what is already promised to a delivery; that would break the promise.
+      before = await QuantModel.findOneAndUpdate(
+        { variantId: input.variantId, locationId: input.locationId, reserved: { $lte: input.counted } },
+        { $set: { qty: input.counted } },
+        { upsert: true, new: false },
+      );
+    } catch (err) {
+      if (isDuplicateKey(err)) return { ok: false, reason: 'RESERVED' };
+      throw err;
+    }
     const delta = input.counted - (before?.qty ?? 0);
     if (delta === 0) return { ok: true, move: null };
-    return this.record(
-      {
-        productId: input.productId,
-        variantId: input.variantId,
-        type: 'COUNT',
-        qty: Math.abs(delta),
-        // A surplus appears from nowhere, a shortage leaves to nowhere: the count correction.
-        fromLocationId: delta < 0 ? input.locationId : null,
-        toLocationId: delta > 0 ? input.locationId : null,
-        note: input.note,
-        byId: input.byId,
-        at: input.at,
-        requestId: input.requestId,
-      },
-      delta,
-    );
+    return this.record({
+      productId: input.productId,
+      variantId: input.variantId,
+      type: 'COUNT',
+      qty: Math.abs(delta),
+      // A surplus appears from nowhere, a shortage leaves to nowhere: the count correction.
+      fromLocationId: delta < 0 ? input.locationId : null,
+      toLocationId: delta > 0 ? input.locationId : null,
+      note: input.note,
+      byId: input.byId,
+      at: input.at,
+      requestId: input.requestId,
+    });
   }
 
   async listMoves(productId: string, page: { page: number; pageSize: number }) {

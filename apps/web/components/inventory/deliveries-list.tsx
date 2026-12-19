@@ -1,0 +1,114 @@
+'use client';
+
+import { Truck } from 'lucide-react';
+import Link from 'next/link';
+import { useState } from 'react';
+import { toast } from 'sonner';
+import type { DeliveryDto, DeliveryStatus } from '@vastu/contracts';
+import { EmptyState } from '@/components/common/empty-state';
+import { ErrorState } from '@/components/common/error-state';
+import { Button } from '@/components/ui/button';
+import { Skeleton } from '@/components/ui/skeleton';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { ApiError } from '@/lib/api/client';
+import { useCancelDelivery, useDeliveries } from '@/lib/api/inventory';
+import { formatQty } from '@/lib/stocks';
+import { DeliveryDialog } from './delivery-dialog';
+import { DeliveryStatusBadge } from './po-status-badge';
+
+const FILTERS: { v: DeliveryStatus | null; label: string }[] = [
+  { v: 'READY', label: 'Open' },
+  { v: 'DONE', label: 'Delivered' },
+  { v: 'CANCELLED', label: 'Cancelled' },
+  { v: null, label: 'All' },
+];
+
+export function DeliveriesList() {
+  const [status, setStatus] = useState<DeliveryStatus | null>('READY');
+  const [page, setPage] = useState(1);
+  const [delivering, setDelivering] = useState<DeliveryDto | null>(null);
+  const list = useDeliveries({ page, status });
+  const cancel = useCancelDelivery();
+  const rows = list.data?.items ?? [];
+
+  return (
+    <>
+      <div className="flex flex-wrap items-center gap-2">
+        {FILTERS.map((f) => (
+          <Button key={f.label} size="sm" variant={status === f.v ? 'default' : 'outline'} aria-pressed={status === f.v} onClick={() => { setStatus(f.v); setPage(1); }}>
+            {f.label}
+          </Button>
+        ))}
+      </div>
+      <div className="bg-card overflow-hidden rounded-xl border">
+        {list.isPending ? (
+          <div className="space-y-2 p-4"><Skeleton className="h-9 w-full" /><Skeleton className="h-9 w-full" /></div>
+        ) : list.isError ? (
+          <ErrorState error={list.error} onRetry={() => list.refetch()} />
+        ) : rows.length === 0 ? (
+          <EmptyState icon={Truck} title="Nothing here" description="Deliveries appear when you confirm a sales order." />
+        ) : (
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Delivery</TableHead>
+                <TableHead>Order</TableHead>
+                <TableHead>Customer</TableHead>
+                <TableHead>Items</TableHead>
+                <TableHead>Status</TableHead>
+                <TableHead className="text-right"><span className="sr-only">Actions</span></TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {rows.map((d) => (
+                <TableRow key={d.id}>
+                  <TableCell className="font-medium">{d.number}</TableCell>
+                  <TableCell>
+                    <Link href={`/inventory/sales/${d.salesOrderId}`} className="hover:underline">{d.salesOrderNumber}</Link>
+                  </TableCell>
+                  <TableCell>{d.customerName ?? '—'}</TableCell>
+                  <TableCell className="text-sm">
+                    {d.lines.map((l) => (
+                      <span key={l.id} className="block">
+                        {l.label} · {d.status === 'DONE' ? formatQty(l.delivered) : `${formatQty(l.reserved)} of ${formatQty(l.expected)}`} {l.unit}
+                      </span>
+                    ))}
+                  </TableCell>
+                  <TableCell><DeliveryStatusBadge status={d.status} availability={d.availability} /></TableCell>
+                  <TableCell className="text-right whitespace-nowrap">
+                    {d.status === 'READY' && (
+                      <>
+                        <Button size="sm" disabled={d.availability === 'WAITING'} onClick={() => setDelivering(d)}>Deliver</Button>{' '}
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          disabled={cancel.isPending}
+                          onClick={() =>
+                            cancel.mutate(d.id, {
+                              onSuccess: () => toast.success('Delivery cancelled'),
+                              onError: (e) => toast.error(e instanceof ApiError ? e.message : 'Could not cancel.'),
+                            })
+                          }
+                        >
+                          Cancel
+                        </Button>
+                      </>
+                    )}
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        )}
+      </div>
+      {list.data && list.data.totalPages > 1 && (
+        <div className="flex items-center justify-between text-sm">
+          <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => setPage(page - 1)}>Previous</Button>
+          <span className="text-muted-foreground">Page {list.data.page} of {list.data.totalPages}</span>
+          <Button variant="outline" size="sm" disabled={page >= list.data.totalPages} onClick={() => setPage(page + 1)}>Next</Button>
+        </div>
+      )}
+      {delivering && <DeliveryDialog delivery={delivering} onClose={() => setDelivering(null)} />}
+    </>
+  );
+}

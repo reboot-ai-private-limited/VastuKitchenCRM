@@ -16,12 +16,13 @@ import { useCancelReceipt, useReceipts } from '@/lib/api/inventory';
 import { RECEIPT_LABEL } from '@/lib/inventory-status';
 import { formatQty } from '@/lib/stocks';
 import { ReceiptStatusBadge } from './po-status-badge';
+import { DeliveriesList } from './deliveries-list';
 import { ReceiptDialog } from './receipt-dialog';
 
 const FILTERS: (ReceiptStatus | null)[] = ['READY', 'DONE', 'CANCELLED', null];
 
 /** Goods coming in. Deliveries and internal moves join this list in the next steps. */
-export function TransfersView() {
+function ReceiptsList() {
   const [status, setStatus] = useState<ReceiptStatus | null>('READY');
   const [page, setPage] = useState(1);
   const [receiving, setReceiving] = useState<ReceiptDto | null>(null);
@@ -30,8 +31,7 @@ export function TransfersView() {
   const rows = list.data?.items ?? [];
 
   return (
-    <PageBody>
-      <PageHeader title="Transfers" description="Receipts from vendors. Validate one when the goods arrive." />
+    <>
       <div className="flex flex-wrap items-center gap-2">
         {FILTERS.map((s) => (
           <Button key={s ?? 'all'} size="sm" variant={status === s ? 'default' : 'outline'} aria-pressed={status === s} onClick={() => { setStatus(s); setPage(1); }}>
@@ -111,6 +111,24 @@ export function TransfersView() {
         </div>
       )}
       {receiving && <ReceiptDialog receipt={receiving} onClose={() => setReceiving(null)} />}
+    </>
+  );
+}
+
+/** Goods coming in (receipts) and going out (deliveries). Internal moves join in the next step. */
+export function TransfersView() {
+  const [tab, setTab] = useState<'in' | 'out'>('in');
+  return (
+    <PageBody>
+      <PageHeader
+        title="Transfers"
+        description={tab === 'in' ? 'Receipts from vendors. Validate one when the goods arrive.' : 'Deliveries to customers. Validate one when the goods leave.'}
+      />
+      <div className="flex gap-2" role="group" aria-label="Kind of transfer">
+        <Button size="sm" variant={tab === 'in' ? 'default' : 'outline'} aria-pressed={tab === 'in'} onClick={() => setTab('in')}>Receipts</Button>
+        <Button size="sm" variant={tab === 'out' ? 'default' : 'outline'} aria-pressed={tab === 'out'} onClick={() => setTab('out')}>Deliveries</Button>
+      </div>
+      {tab === 'in' ? <ReceiptsList /> : <DeliveriesList />}
     </PageBody>
   );
 }

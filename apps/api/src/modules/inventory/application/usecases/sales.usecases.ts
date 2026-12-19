@@ -1,0 +1,407 @@
+import {
+  salesLineTotals,
+  type CreateSoBodyDto,
+  type DeliveryDto,
+  type ListDeliveriesQueryDto,
+  type ListSoQueryDto,
+  type SalesOrderDto,
+  type SoStatus,
+  type UpdateSoBodyDto,
+  type ValidateDeliveryBodyDto,
+} from '@vastu/contracts';
+import { AppError } from '@/shared/errors/AppError.js';
+import type { AuditPublicContract } from '@/modules/audit/audit.public.js';
+import type { MasterRepositoryPort } from '../../domain/master.entity.js';
+import type { StockEnginePort } from '../../domain/product.entity.js';
+import {
+  reservedOf,
+  type Delivery,
+  type NewSoLine,
+  type Reservation,
+  type SalesOrder,
+  type SalesRepositoryPort,
+} from '../../domain/sales.entity.js';
+import type { Actor } from './masters.usecases.js';
+import type { ProductService, UserNames } from './products.usecases.js';
+
+export interface SalesDeps {
+  repo: SalesRepositoryPort;
+  masters: MasterRepositoryPort;
+  products: ProductService;
+  engine: StockEnginePort;
+  users: UserNames;
+  audit: AuditPublicContract;
+  now: () => Date;
+}
+
+const sumByLocation = (rs: Reservation[]): Reservation[] => {
+  const m = new Map<string, number>();
+  for (const r of rs) m.set(r.locationId, (m.get(r.locationId) ?? 0) + r.quantity);
+  return [...m].map(([locationId, quantity]) => ({ locationId, quantity }));
+};
+
+export class SalesService {
+  constructor(private readonly d: SalesDeps) {}
+
+  /* ── shaping ─────────────────────────────────────────────────────────── */
+
+  private availability(r: Delivery): 'READY' | 'PARTIAL' | 'WAITING' {
+    const need = r.lines.reduce((n, l) => n + l.expected, 0);
+    const have = r.lines.reduce((n, l) => n + reservedOf(l), 0);
+    return have >= need ? 'READY' : have > 0 ? 'PARTIAL' : 'WAITING';
+  }
+
+  async soDtos(orders: SalesOrder[]): Promise<SalesOrderDto[]> {
+    const variantIds = orders.flatMap((o) => o.lines.map((l) => l.variantId));
+    const info = await this.d.products.variantInfo(variantIds);
+    const levels = await this.d.engine.levels(variantIds);
+    const names = new Map(
+      (await this.d.users.find([...new Set(orders.map((o) => o.createdById).filter((x): x is string => !!x))])).map((u) => [u.id, u.name]),
+    );
+    return Promise.all(
+      orders.map(async (o) => {
+        const lines = o.lines.map((l) => {
+          const i = info.get(l.variantId);
+          const t = salesLineTotals(l.quantity, l.freeQuantity, l.unitPrice, l.discountPercent, l.gstPercent);
+          const lv = levels.get(l.variantId);
+          return {
+            id: l.id,
+            productId: l.productId,
+            variantId: l.variantId,
+            code: i?.code ?? '?',
+            label: i?.label ?? 'Unknown product',
+            unit: i?.unit ?? null,
+            quantity: l.quantity,
+            freeQuantity: l.freeQuantity,
+            deliveredQuantity: l.deliveredQuantity,
+            unitPrice: l.unitPrice,
+            discountPercent: l.discountPercent,
+            gstPercent: l.gstPercent,
+            amount: t.amount,
+            tax: t.tax,
+            total: t.total,
+            discount: t.discount,
+            gross: t.gross,
+            free: (lv?.onHand ?? 0) - (lv?.reserved ?? 0),
+          };
+        });
+        return {
+          id: o.id,
+          number: o.number,
+          status: o.status,
+          customer: o.customer,
+          projectId: o.projectId,
+          deliveryDate: o.deliveryDate,
+          note: o.note,
+          lines: lines.map(({ discount: _d, gross: _g, ...l }) => l),
+          subtotal: lines.reduce((n, l) => n + l.gross, 0),
+          discountAmount: lines.reduce((n, l) => n + l.discount, 0),
+          taxAmount: lines.reduce((n, l) => n + l.tax, 0),
+          total: lines.reduce((n, l) => n + l.total, 0),
+          deliveries: (await this.d.repo.deliveriesOfSo(o.id)).map((r) => ({
+            id: r.id,
+            number: r.number,
+            status: r.status,
+            availability: this.availability(r),
+          })),
+          createdBy: o.createdById ? { id: o.createdById, name: names.get(o.createdById) ?? 'Staff' } : null,
+          createdAt: o.createdAt.toISOString(),
+          confirmedAt: o.confirmedAt?.toISOString() ?? null,
+        };
+      }),
+    );
+  }
+
+  async deliveryDtos(deliveries: Delivery[]): Promise<DeliveryDto[]> {
+    const orders = new Map(
+      await Promise.all([...new Set(deliveries.map((r) => r.soId))].map(async (id) => [id, await this.d.repo.findSo(id)] as const)),
+    );
+    const info = await this.d.products.variantInfo(deliveries.flatMap((r) => r.lines.map((l) => l.variantId)));
+    const names = new Map(
+      (await this.d.users.find([...new Set(deliveries.map((r) => r.doneById).filter((x): x is string => !!x))])).map((u) => [u.id, u.name]),
+    );
+    return Promise.all(
+      deliveries.map(async (r) => {
+        const so = orders.get(r.soId);
+        return {
+          id: r.id,
+          number: r.number,
+          status: r.status,
+          availability: this.availability(r),
+          salesOrderId: r.soId,
+          salesOrderNumber: so?.number ?? '?',
+          customerName: so?.customer.name ?? null,
+          lines: await Promise.all(
+            r.lines.map(async (l) => {
+              const i = info.get(l.variantId);
+              return {
+                id: l.id,
+                productId: l.productId,
+                variantId: l.variantId,
+                code: i?.code ?? '?',
+                label: i?.label ?? 'Unknown product',
+                unit: i?.unit ?? null,
+                expected: l.expected,
+                reserved: r.status === 'READY' ? reservedOf(l) : 0,
+                delivered: l.delivered,
+                from:
+                  r.status === 'READY'
+                    ? await Promise.all(
+                        sumByLocation(l.reservations).map(async (x) => ({
+                          location: await this.d.products.locationName(x.locationId),
+                          quantity: x.quantity,
+                        })),
+                      )
+                    : [],
+              };
+            }),
+          ),
+          doneAt: r.doneAt?.toISOString() ?? null,
+          doneBy: r.doneById ? { id: r.doneById, name: names.get(r.doneById) ?? 'Staff' } : null,
+          createdAt: r.createdAt.toISOString(),
+        };
+      }),
+    );
+  }
+
+  /* ── checks ──────────────────────────────────────────────────────────── */
+
+  private async lines(input: CreateSoBodyDto['lines']): Promise<NewSoLine[]> {
+    const info = await this.d.products.variantInfo(input.map((l) => l.variantId));
+    return input.map((l) => {
+      const i = info.get(l.variantId);
+      if (!i || i.archived) throw AppError.badRequest('A product on this order is missing or archived.');
+      return {
+        productId: i.productId,
+        variantId: l.variantId,
+        quantity: l.quantity,
+        freeQuantity: l.freeQuantity,
+        unitPrice: l.unitPrice,
+        discountPercent: l.discountPercent,
+        gstPercent: l.gstPercent ?? i.gstPercent ?? 0,
+      };
+    });
+  }
+
+  private async require(id: string): Promise<SalesOrder> {
+    const so = await this.d.repo.findSo(id);
+    if (!so) throw AppError.notFound('Sales order not found.');
+    return so;
+  }
+  private async one(so: SalesOrder): Promise<SalesOrderDto> {
+    return (await this.soDtos([so]))[0] as SalesOrderDto;
+  }
+
+  private async recompute(soId: string): Promise<void> {
+    const ds = await this.d.repo.deliveriesOfSo(soId);
+    const ready = ds.some((r) => r.status === 'READY');
+    const done = ds.some((r) => r.status === 'DONE');
+    const status: SoStatus = ready ? (done ? 'PARTLY_DELIVERED' : 'CONFIRMED') : done ? 'DELIVERED' : 'CANCELLED';
+    await this.d.repo.setSoStatus(soId, status);
+  }
+
+  /* ── reservation ─────────────────────────────────────────────────────── */
+
+  /** Sets aside what is free for the lines of one delivery that still lack stock. */
+  private async reserveLines(delivery: Delivery): Promise<void> {
+    for (const l of delivery.lines) {
+      const need = l.expected - reservedOf(l);
+      if (need <= 0) continue;
+      const got = await this.d.engine.reserve(l.variantId, need);
+      if (got.length === 0) continue;
+      const ok = await this.d.repo.addReservations(delivery.id, l.id, got);
+      // The delivery was cancelled meanwhile: give it straight back.
+      if (!ok) for (const g of got) await this.d.engine.release(l.variantId, g.locationId, g.quantity);
+    }
+  }
+
+  /** New stock arrived (or was freed): the oldest waiting deliveries get it first. */
+  async allocate(variantIds: string[]): Promise<void> {
+    if (variantIds.length === 0) return;
+    for (const delivery of await this.d.repo.readyDeliveriesFor(variantIds)) {
+      await this.reserveLines(delivery);
+    }
+  }
+
+  private async releaseAll(delivery: Delivery, only?: Map<string, number>): Promise<void> {
+    for (const l of delivery.lines) {
+      for (const r of sumByLocation(l.reservations)) {
+        const give = only ? Math.min(r.quantity, only.get(`${l.id}:${r.locationId}`) ?? 0) : r.quantity;
+        await this.d.engine.release(l.variantId, r.locationId, give);
+      }
+    }
+  }
+
+  /* ── commands ────────────────────────────────────────────────────────── */
+
+  async create(actor: Actor, body: CreateSoBodyDto): Promise<SalesOrderDto> {
+    const lines = await this.lines(body.lines);
+    const so = await this.d.repo.createSo({
+      number: await this.d.repo.nextNumber('SO', this.d.now().getFullYear()),
+      customer: body.customer,
+      projectId: body.projectId,
+      deliveryDate: body.deliveryDate,
+      note: body.note,
+      lines,
+      createdById: actor.id,
+    });
+    const dto = await this.one(so);
+    await this.d.audit.record({ actor, action: 'sales_order.create', entity: 'sales_order', entityId: so.id, entityLabel: so.number, after: dto });
+    return dto;
+  }
+
+  async update(actor: Actor, id: string, body: UpdateSoBodyDto): Promise<SalesOrderDto> {
+    const before = await this.require(id);
+    const patch = {
+      ...(body.customer ? { customer: body.customer } : {}),
+      ...(body.projectId !== undefined ? { projectId: body.projectId } : {}),
+      ...(body.deliveryDate !== undefined ? { deliveryDate: body.deliveryDate } : {}),
+      ...(body.note !== undefined ? { note: body.note } : {}),
+      ...(body.lines ? { lines: await this.lines(body.lines) } : {}),
+    };
+    const so = await this.d.repo.updateQuotation(id, patch);
+    if (!so) throw AppError.conflict('Only a quotation can be edited. This order is already confirmed.');
+    const dto = await this.one(so);
+    await this.d.audit.record({ actor, action: 'sales_order.update', entity: 'sales_order', entityId: id, entityLabel: so.number, before: await this.one(before), after: dto });
+    return dto;
+  }
+
+  async confirm(actor: Actor, id: string): Promise<SalesOrderDto> {
+    const so = await this.d.repo.confirmQuotation(id, this.d.now());
+    if (!so) {
+      await this.require(id);
+      throw AppError.conflict('This order is already confirmed or cancelled.');
+    }
+    const delivery = await this.d.repo.createDelivery({
+      number: await this.d.repo.nextNumber('DLV', this.d.now().getFullYear()),
+      soId: so.id,
+      lines: so.lines.map((l) => ({ productId: l.productId, variantId: l.variantId, expected: l.quantity })),
+    });
+    await this.reserveLines(delivery);
+    const dto = await this.one(so);
+    await this.d.audit.record({ actor, action: 'sales_order.confirm', entity: 'sales_order', entityId: id, entityLabel: so.number, after: { status: 'CONFIRMED', total: dto.total } });
+    return dto;
+  }
+
+  async cancel(actor: Actor, id: string): Promise<SalesOrderDto> {
+    const so = await this.require(id);
+    if (so.status === 'DELIVERED' || so.status === 'CANCELLED') {
+      throw AppError.conflict(`This order is already ${so.status === 'DELIVERED' ? 'delivered' : 'cancelled'}.`);
+    }
+    if (so.status === 'QUOTATION') await this.d.repo.setSoStatus(id, 'CANCELLED');
+    else {
+      const freed: string[] = [];
+      for (const dl of await this.d.repo.deliveriesOfSo(id)) {
+        if (dl.status !== 'READY') continue;
+        const was = await this.d.repo.cancelDelivery(dl.id);
+        if (was) {
+          await this.releaseAll(was);
+          freed.push(...was.lines.map((l) => l.variantId));
+        }
+      }
+      await this.recompute(id);
+      await this.allocate(freed);
+    }
+    const after = await this.require(id);
+    await this.d.audit.record({ actor, action: 'sales_order.cancel', entity: 'sales_order', entityId: id, entityLabel: so.number, before: { status: so.status }, after: { status: after.status } });
+    return this.one(after);
+  }
+
+  async validateDelivery(actor: Actor, deliveryId: string, body: ValidateDeliveryBodyDto): Promise<DeliveryDto> {
+    const delivery = await this.d.repo.findDelivery(deliveryId);
+    if (!delivery) throw AppError.notFound('Delivery not found.');
+    if (delivery.status !== 'READY') throw AppError.conflict('This delivery was already done or cancelled.');
+    const byLine = new Map(body.lines.map((l) => [l.lineId, l.quantity]));
+    for (const l of delivery.lines) {
+      const q = byLine.get(l.id) ?? 0;
+      if (q > reservedOf(l)) {
+        throw AppError.badRequest('You can only send what is set aside. Wait for stock, or send less.');
+      }
+    }
+    const delivered = delivery.lines.map((l) => ({ lineId: l.id, quantity: byLine.get(l.id) ?? 0 }));
+    if (delivered.every((x) => x.quantity === 0)) throw AppError.badRequest('Enter what is going out.');
+
+    const claimed = await this.d.repo.claimDelivery(deliveryId, { doneById: actor.id, at: this.d.now(), delivered });
+    if (!claimed) throw AppError.conflict('This delivery was just validated by someone else.');
+    const { before, after } = claimed;
+
+    const freed = new Map<string, number>();
+    for (const l of before.lines) {
+      let left = byLine.get(l.id) ?? 0;
+      for (const r of sumByLocation(l.reservations)) {
+        const take = Math.min(left, r.quantity);
+        if (take > 0) {
+          await this.d.engine.applyMove({
+            productId: l.productId,
+            variantId: l.variantId,
+            type: 'DELIVERY',
+            qty: take,
+            fromLocationId: r.locationId,
+            toLocationId: null,
+            fromReserved: true,
+            note: after.number,
+            byId: actor.id,
+            at: after.doneAt ?? this.d.now(),
+            requestId: body.requestId ? `${body.requestId}:${l.id}:${r.locationId}` : undefined,
+          });
+          left -= take;
+        }
+        // What was set aside but is not going out now goes back to the shelf.
+        freed.set(`${l.id}:${r.locationId}`, r.quantity - take);
+      }
+      if ((byLine.get(l.id) ?? 0) > 0) await this.d.repo.addDelivered(before.soId, l.variantId, byLine.get(l.id) ?? 0);
+    }
+    await this.releaseAll(before, freed);
+
+    const short = after.lines.filter((l) => l.expected - l.delivered > 0);
+    if (short.length > 0) {
+      const back = await this.d.repo.createDelivery({
+        number: await this.d.repo.nextNumber('DLV', this.d.now().getFullYear()),
+        soId: after.soId,
+        lines: short.map((l) => ({ productId: l.productId, variantId: l.variantId, expected: l.expected - l.delivered })),
+      });
+      await this.reserveLines(back);
+    }
+    await this.recompute(after.soId);
+    await this.allocate(before.lines.map((l) => l.variantId));
+    const [dto] = await this.deliveryDtos([after]);
+    await this.d.audit.record({
+      actor,
+      action: 'delivery.validate',
+      entity: 'delivery',
+      entityId: after.id,
+      entityLabel: after.number,
+      after: { lines: dto?.lines.map((l) => ({ code: l.code, expected: l.expected, delivered: l.delivered })), backorder: short.length > 0 },
+    });
+    return dto as DeliveryDto;
+  }
+
+  async cancelDelivery(actor: Actor, deliveryId: string): Promise<DeliveryDto> {
+    const was = await this.d.repo.cancelDelivery(deliveryId);
+    if (!was) throw AppError.conflict('Only a delivery that is still waiting can be cancelled.');
+    await this.releaseAll(was);
+    await this.recompute(was.soId);
+    await this.allocate(was.lines.map((l) => l.variantId));
+    await this.d.audit.record({ actor, action: 'delivery.cancel', entity: 'delivery', entityId: was.id, entityLabel: was.number });
+    return (await this.deliveryDtos([{ ...was, status: 'CANCELLED' }]))[0] as DeliveryDto;
+  }
+
+  /* ── queries ─────────────────────────────────────────────────────────── */
+
+  async get(id: string): Promise<SalesOrderDto> {
+    return this.one(await this.require(id));
+  }
+  async list(q: ListSoQueryDto) {
+    const { items, total } = await this.d.repo.listSo({ status: q.status, projectId: q.projectId, search: q.search }, q);
+    return { items: await this.soDtos(items), total };
+  }
+  async getDelivery(id: string): Promise<DeliveryDto> {
+    const r = await this.d.repo.findDelivery(id);
+    if (!r) throw AppError.notFound('Delivery not found.');
+    return (await this.deliveryDtos([r]))[0] as DeliveryDto;
+  }
+  async listDeliveries(q: ListDeliveriesQueryDto) {
+    const { items, total } = await this.d.repo.listDeliveries({ status: q.status }, q);
+    return { items: await this.deliveryDtos(items), total };
+  }
+}

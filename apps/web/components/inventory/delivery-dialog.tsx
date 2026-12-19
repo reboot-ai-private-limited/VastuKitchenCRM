@@ -59,17 +59,29 @@ export function DeliveryDialog({ delivery, onClose }: { delivery: DeliveryDto; o
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm font-medium">{l.label}</p>
                   <p className="text-muted-foreground text-xs">
-                    {l.code} · ordered {formatQty(l.expected)} {l.unit} · set aside {formatQty(l.reserved)}
+                    {l.code} · ordered {formatQty(l.orderedTotal)} {l.unit}
+                    {l.deliveredSoFar > 0 && ` · delivered ${formatQty(l.deliveredSoFar)}`} · going out now {formatQty(l.expected)} · set aside {formatQty(l.reserved)}
                     {l.from.length > 0 && ` (${l.from.map((f) => `${f.location} ${formatQty(f.quantity)}`).join(', ')})`}
                   </p>
                 </div>
-                <Input
-                  aria-label={`Delivered ${l.code}`}
-                  className="w-24 text-right"
-                  inputMode="decimal"
-                  value={qty[l.id] ?? ''}
-                  onChange={(e) => setQty({ ...qty, [l.id]: e.target.value })}
-                />
+                <div className="flex shrink-0 items-center gap-1.5">
+                  <Input
+                    aria-label={`Delivered ${l.code}`}
+                    aria-invalid={(parsed.find((p) => p.l.id === l.id)?.q ?? 0) > l.reserved}
+                    className="w-20 text-right"
+                    inputMode="decimal"
+                    value={qty[l.id] ?? ''}
+                    onChange={(e) => setQty({ ...qty, [l.id]: e.target.value })}
+                  />
+                  <button
+                    type="button"
+                    title="All that is set aside"
+                    className="text-muted-foreground hover:text-foreground w-14 text-left text-sm tabular-nums"
+                    onClick={() => setQty({ ...qty, [l.id]: String(l.reserved) })}
+                  >
+                    / {formatQty(l.reserved)}
+                  </button>
+                </div>
               </div>
             ))}
           </div>

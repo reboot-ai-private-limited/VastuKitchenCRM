@@ -157,6 +157,8 @@ export class SalesService {
                 expected: l.expected,
                 reserved: r.status === 'READY' ? reservedOf(l) : 0,
                 delivered: l.delivered,
+                orderedTotal: (so?.lines ?? []).filter((x) => x.variantId === l.variantId).reduce((n, x) => n + x.quantity, 0),
+                deliveredSoFar: (so?.lines ?? []).filter((x) => x.variantId === l.variantId).reduce((n, x) => n + x.deliveredQuantity, 0),
                 from:
                   r.status === 'READY'
                     ? await Promise.all(

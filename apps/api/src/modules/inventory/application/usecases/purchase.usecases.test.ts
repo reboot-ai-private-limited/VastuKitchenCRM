@@ -114,6 +114,7 @@ describe('purchase orders and receipts', () => {
     const back = mid.receipts.find((r) => r.status === 'READY')!;
     const rb = await t.po.getReceipt(back.id);
     expect(rb.lines[0]!.expected).toBe(4);
+    expect(rb.lines[0]).toMatchObject({ orderedTotal: 10, receivedSoFar: 6 });
     await t.po.validateReceipt(actor, back.id, { locationId: t.rack, lines: [{ lineId: rb.lines[0]!.id, quantity: 4 }] });
     expect((await t.po.get(q.id)).status).toBe('RECEIVED');
     expect((await t.engine.onHand([t.variantId])).get(t.variantId)).toBe(10);

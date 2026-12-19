@@ -81,16 +81,28 @@ export function ReceiptDialog({ receipt, onClose }: { receipt: ReceiptDto; onClo
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm font-medium">{l.label}</p>
                   <p className="text-muted-foreground text-xs">
-                    {l.code} · ordered {formatQty(l.expected)} {l.unit}
+                    {l.code} · ordered {formatQty(l.orderedTotal)} {l.unit}
+                    {l.receivedSoFar > 0 && ` · already received ${formatQty(l.receivedSoFar)}`} · arriving now {formatQty(l.expected)}
                   </p>
                 </div>
-                <Input
-                  aria-label={`Received ${l.code}`}
-                  className="w-24 text-right"
-                  inputMode="decimal"
-                  value={qty[l.id] ?? ''}
-                  onChange={(e) => setQty({ ...qty, [l.id]: e.target.value })}
-                />
+                <div className="flex shrink-0 items-center gap-1.5">
+                  <Input
+                    aria-label={`Received ${l.code}`}
+                    aria-invalid={(parsed.find((p) => p.l.id === l.id)?.q ?? 0) > l.expected}
+                    className="w-20 text-right"
+                    inputMode="decimal"
+                    value={qty[l.id] ?? ''}
+                    onChange={(e) => setQty({ ...qty, [l.id]: e.target.value })}
+                  />
+                  <button
+                    type="button"
+                    title="Everything that was due"
+                    className="text-muted-foreground hover:text-foreground w-14 text-left text-sm tabular-nums"
+                    onClick={() => setQty({ ...qty, [l.id]: String(l.expected) })}
+                  >
+                    / {formatQty(l.expected)}
+                  </button>
+                </div>
               </div>
             ))}
           </div>

@@ -102,6 +102,9 @@ export const receiptLineSchema = z.object({
   expected: z.number(),
   /** What actually came in (DONE). */
   received: z.number(),
+  /** On the whole order: how many of this product were ordered, and how many have come so far. */
+  orderedTotal: z.number(),
+  receivedSoFar: z.number(),
 });
 export type ReceiptLineDto = z.infer<typeof receiptLineSchema>;
 

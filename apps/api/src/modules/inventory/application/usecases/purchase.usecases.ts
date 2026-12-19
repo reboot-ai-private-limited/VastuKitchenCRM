@@ -139,6 +139,8 @@ export class PurchaseService {
               unit: i?.unit ?? null,
               expected: l.expected,
               received: l.received,
+              orderedTotal: (po?.lines ?? []).filter((x) => x.variantId === l.variantId).reduce((n, x) => n + x.quantity, 0),
+              receivedSoFar: (po?.lines ?? []).filter((x) => x.variantId === l.variantId).reduce((n, x) => n + x.receivedQuantity, 0),
             };
           }),
           location: r.locationId ? await this.d.products.locationName(r.locationId) : null,

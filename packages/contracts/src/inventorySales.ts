@@ -110,6 +110,9 @@ export const deliveryLineSchema = z.object({
   /** Set aside for this delivery and the most it can ship now. */
   reserved: z.number(),
   delivered: z.number(),
+  /** On the whole order: how many of this product were ordered, and how many have gone out so far. */
+  orderedTotal: z.number(),
+  deliveredSoFar: z.number(),
   /** Where the reserved stock sits. */
   from: z.array(z.object({ location: z.string(), quantity: z.number() })),
 });

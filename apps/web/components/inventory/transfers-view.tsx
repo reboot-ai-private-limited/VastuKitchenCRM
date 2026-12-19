@@ -28,7 +28,7 @@ const FILTERS: ReceiptStatus[] = ['READY', 'DONE', 'CANCELLED'];
 
 /** Goods coming in. Deliveries and internal moves join this list in the next steps. */
 function ReceiptsList() {
-  const [status, setStatus] = useState<ReceiptStatus | null>('READY');
+  const [status, setStatus] = useState<ReceiptStatus | null>(null);
   const [page, setPage] = useState(1);
   const [receiving, setReceiving] = useState<ReceiptDto | null>(null);
   const list = useReceipts({ page, status });

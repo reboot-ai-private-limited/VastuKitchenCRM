@@ -25,7 +25,7 @@ const FILTERS: { v: DeliveryStatus | null; label: string }[] = [
 ];
 
 export function DeliveriesList() {
-  const [status, setStatus] = useState<DeliveryStatus | null>('READY');
+  const [status, setStatus] = useState<DeliveryStatus | null>(null);
   const [page, setPage] = useState(1);
   const [delivering, setDelivering] = useState<DeliveryDto | null>(null);
   const list = useDeliveries({ page, status });

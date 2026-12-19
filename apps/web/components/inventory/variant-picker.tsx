@@ -42,7 +42,8 @@ export function VariantPicker({
           aria-expanded={open}
           aria-controls={listId}
           disabled={disabled}
-          className="border-input bg-background flex h-9 w-full items-center justify-between gap-2 rounded-md border px-3 text-left text-sm disabled:opacity-50"
+          title={value || undefined}
+          className="border-input bg-background flex h-9 w-full min-w-0 items-center justify-between gap-2 rounded-md border px-3 text-left text-sm disabled:opacity-50"
         >
           <span className={value ? 'truncate' : 'text-muted-foreground truncate'}>{value || placeholder}</span>
           <ChevronsUpDown className="size-4 shrink-0 opacity-50" aria-hidden />

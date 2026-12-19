@@ -9,7 +9,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { ApiError } from '@/lib/api/client';
 import { useCreateTransfer, useMasters } from '@/lib/api/inventory';
-import { parseQty } from '@/lib/stocks';
+import { formatQty, parseQty } from '@/lib/stocks';
 import { VariantPicker } from './variant-picker';
 
 const sel = 'border-input bg-background h-9 w-full rounded-md border px-2 text-sm';
@@ -45,12 +45,12 @@ export function TransferDialog({ onClose }: { onClose: () => void }) {
 
   return (
     <Dialog open onOpenChange={(o) => !create.isPending && !o && onClose()}>
-      <DialogContent className="max-h-[90dvh] overflow-y-auto">
+      <DialogContent className="max-h-[90dvh] grid-cols-[minmax(0,1fr)] overflow-x-hidden overflow-y-auto sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>Move stock</DialogTitle>
           <DialogDescription>From one location to another. The total does not change.</DialogDescription>
         </DialogHeader>
-        <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); if (ready && !create.isPending) submit(); }}>
+        <form className="min-w-0 space-y-4" onSubmit={(e) => { e.preventDefault(); if (ready && !create.isPending) submit(); }}>
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5">
               <Label htmlFor="t-from">From</Label>
@@ -79,7 +79,7 @@ export function TransferDialog({ onClose }: { onClose: () => void }) {
           </div>
           <div className="space-y-2">
             {rows.map((r, i) => (
-              <div key={r.key} className="flex items-center gap-2">
+              <div key={r.key} className="flex min-w-0 items-center gap-2">
                 <div className="min-w-0 flex-1">
                   <VariantPicker
                     label={`Product ${i + 1}`}
@@ -90,7 +90,19 @@ export function TransferDialog({ onClose }: { onClose: () => void }) {
                     onPick={(v) => setRows((rs) => rs.map((x) => (x.key === r.key ? { ...x, variantId: v.variantId, label: v.label, max: v.atLocation ?? Infinity } : x)))}
                   />
                 </div>
-                <Input aria-label={`Quantity ${i + 1}`} aria-invalid={parsed[i]?.q != null && parsed[i]!.q! > r.max} className="w-24 text-right" inputMode="decimal" value={r.quantity} onChange={(e) => setRows((rs) => rs.map((x) => (x.key === r.key ? { ...x, quantity: e.target.value } : x)))} />
+                <div className="flex shrink-0 items-center gap-1.5">
+                  <Input aria-label={`Quantity ${i + 1}`} aria-invalid={parsed[i]?.q != null && parsed[i]!.q! > r.max} className="w-20 text-right" inputMode="decimal" value={r.quantity} onChange={(e) => setRows((rs) => rs.map((x) => (x.key === r.key ? { ...x, quantity: e.target.value } : x)))} />
+                  {r.variantId !== '' && Number.isFinite(r.max) && (
+                    <button
+                      type="button"
+                      title="Move all"
+                      className="text-muted-foreground hover:text-foreground w-14 text-left text-sm tabular-nums"
+                      onClick={() => setRows((rs) => rs.map((x) => (x.key === r.key ? { ...x, quantity: String(r.max) } : x)))}
+                    >
+                      / {formatQty(r.max)}
+                    </button>
+                  )}
+                </div>
                 <Button type="button" variant="ghost" size="icon" aria-label={`Remove line ${i + 1}`} disabled={rows.length === 1} onClick={() => setRows((rs) => rs.filter((x) => x.key !== r.key))}><Trash2 /></Button>
               </div>
             ))}

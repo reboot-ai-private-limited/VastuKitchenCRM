@@ -18,6 +18,8 @@ import type { StocksPublicContract } from '@/modules/stocks/stocks.public.js';
 import type { StoragePort } from '@/shared/storage/storage.port.js';
 import { LegacyStocks } from './application/legacyStocks.js';
 import { PurchaseService } from './application/usecases/purchase.usecases.js';
+import { ExportService, type ExportFormat } from './application/usecases/export.usecases.js';
+import { renderTablePdf } from './infrastructure/tablePdf.js';
 import { ReportService } from './application/usecases/report.usecases.js';
 import { TransferService } from './application/usecases/transfers.usecases.js';
 import { MongoTransferRepository } from './infrastructure/mongoTransfer.adapter.js';
@@ -222,6 +224,27 @@ export function buildInventoryContainer(deps: InventoryDeps): InventoryContainer
     }),
   };
 
+  const exporter = new ExportService({ purchase, sales, report, renderPdf: renderTablePdf });
+  const sendFile = (res: Parameters<RequestHandler>[1], f: { filename: string; contentType: string; body: Buffer | string }) => {
+    res.setHeader('Content-Type', f.contentType);
+    res.setHeader('Content-Disposition', `attachment; filename="${f.filename}"`);
+    res.setHeader('Cache-Control', 'no-store');
+    res.end(f.body);
+  };
+  const formatOf = (req: Parameters<RequestHandler>[0]): ExportFormat => (req.query['format'] === 'csv' ? 'csv' : 'pdf');
+  const downloadHandlers = {
+    downloadPo: asyncHandler(async (req, res) => sendFile(res, await exporter.purchaseOrder(req.params['poId'] as string, formatOf(req)))),
+    downloadSo: asyncHandler(async (req, res) => sendFile(res, await exporter.salesOrder(req.params['soId'] as string, formatOf(req)))),
+    downloadReport: asyncHandler(async (req, res) => {
+      const q = req.query as { from?: string; to?: string; search?: string; includeDrafts?: string };
+      sendFile(res, await exporter.stockReport({ from: q.from, to: q.to, search: q.search, includeDrafts: q.includeDrafts === 'true' }, formatOf(req)));
+    }),
+    downloadVendor: asyncHandler(async (req, res) => {
+      const id = req.params['vendorId'] as string;
+      sendFile(res, await exporter.vendorStatement(id, (await masters.find(id))?.name ?? '', formatOf(req)));
+    }),
+  };
+
   const stockHandlers = {
     report: asyncHandler(async (req, res) => {
       sendSuccess(req, res, await report.run(req.query as never));
@@ -329,6 +352,7 @@ export function buildInventoryContainer(deps: InventoryDeps): InventoryContainer
         ...purchaseHandlers,
         ...salesHandlers,
         ...stockHandlers,
+        ...downloadHandlers,
       }),
   };
 }

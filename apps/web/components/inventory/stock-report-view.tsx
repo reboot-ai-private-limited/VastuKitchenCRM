@@ -12,6 +12,7 @@ import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useDebounced } from '@/hooks/use-debounced';
 import { useStockReport } from '@/lib/api/inventory';
+import { DownloadMenu } from './download-menu';
 import { ForecastTable } from './forecast-table';
 
 const today = () => new Date(Date.now() + 330 * 60_000).toISOString().slice(0, 10);
@@ -28,7 +29,7 @@ export function StockReportView() {
 
   return (
     <PageBody>
-      <PageHeader title="Stock" />
+      <PageHeader title="Stock" actions={<DownloadMenu path="/inventory/report/download" query={{ from: range.from, to: range.to, search: search || undefined, includeDrafts: drafts }} label="Download report" name={`stock-report-${range.from}`} />} />
       <div className="flex flex-wrap items-center gap-2">
         <Input aria-label="Search products" placeholder="Search name or code" className="max-w-xs" value={typed} onChange={(e) => { setTyped(e.target.value); setPage(1); }} />
         <DateRangePicker value={range} onChange={(r) => { setRange(r); setPage(1); }} />

@@ -26,6 +26,7 @@ import { formatINR } from '@/lib/format';
 import { formatQty, parseQty } from '@/lib/stocks';
 import { PoStatusBadge, ReceiptStatusBadge } from './po-status-badge';
 import { ReceiptDialog } from './receipt-dialog';
+import { DownloadMenu } from './download-menu';
 import { GstSelect } from './gst-select';
 import { VariantPicker } from './variant-picker';
 import { HistoryLink } from './history-link';
@@ -174,6 +175,7 @@ function PoForm({ order, seed = null, vendor = '' }: { order: PurchaseOrderDto |
             <>
               {order && <PoStatusBadge status={order.status} />}
               {order && <HistoryLink search={order.number} />}
+              {order && <DownloadMenu path={`/inventory/purchase-orders/${order.id}/download`} name={order.number.replace(/\W+/g, '-')} />}
               {order && (
                 <Button variant="outline" onClick={() => window.print()}>
                   <Printer /> Print / PDF

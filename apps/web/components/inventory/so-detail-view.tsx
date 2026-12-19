@@ -19,6 +19,7 @@ import { useCreateSo, useSalesOrder, useSoAction, useUpdateSo } from '@/lib/api/
 import { formatINR } from '@/lib/format';
 import { formatQty, parseQty } from '@/lib/stocks';
 import { CustomerPicker } from './customer-picker';
+import { DownloadMenu } from './download-menu';
 import { GstSelect } from './gst-select';
 import { DeliveryDialog } from './delivery-dialog';
 import { DeliveryStatusBadge, SoStatusBadge } from './po-status-badge';
@@ -166,6 +167,7 @@ function SoForm({ order }: { order: SalesOrderDto | null }) {
             <>
               {order && <SoStatusBadge status={order.status} />}
               {order && <HistoryLink search={order.number} />}
+              {order && <DownloadMenu path={`/inventory/sales-orders/${order.id}/download`} name={order.number.replace(/\W+/g, '-')} />}
               {order && (
                 <Button variant="outline" onClick={() => window.print()}>
                   <Printer /> Print / PDF

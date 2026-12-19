@@ -168,6 +168,10 @@ export interface InventoryControllers {
   catalog: RequestHandler;
   options: RequestHandler;
   vendorOverview: RequestHandler;
+  downloadPo: RequestHandler;
+  downloadSo: RequestHandler;
+  downloadReport: RequestHandler;
+  downloadVendor: RequestHandler;
   listPo: RequestHandler;
   createPo: RequestHandler;
   getPo: RequestHandler;
@@ -226,6 +230,10 @@ export function buildInventoryRouter(c: InventoryControllers): Router {
   router.get('/products/:productId/stock', p, c.stockAt);
   router.post('/stock/count', edit, validate({ body: countStockBodySchema }), c.count);
   router.get('/options', c.options);
+  router.get('/vendors/:vendorId/download', validate({ params: vendorParamsSchema }), c.downloadVendor);
+  router.get('/purchase-orders/:poId/download', validate({ params: poParamsSchema }), c.downloadPo);
+  router.get('/sales-orders/:soId/download', validate({ params: soParamsSchema }), c.downloadSo);
+  router.get('/report/download', c.downloadReport);
   router.get('/vendors/:vendorId/overview', validate({ params: vendorParamsSchema }), c.vendorOverview);
   router.get('/catalog', validate({ query: catalogVariantQuerySchema }), c.catalog);
   const po = validate({ params: poParamsSchema });

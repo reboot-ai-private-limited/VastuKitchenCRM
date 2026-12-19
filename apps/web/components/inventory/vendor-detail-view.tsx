@@ -13,6 +13,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useInventoryOptions, useMasters, usePurchaseOrders, useVendorOverview } from '@/lib/api/inventory';
 import { formatINR } from '@/lib/format';
 import { formatQty } from '@/lib/stocks';
+import { DownloadMenu } from './download-menu';
 import { HistoryLink } from './history-link';
 import { MasterDialog } from './masters-view';
 import { PoStatusBadge } from './po-status-badge';
@@ -50,6 +51,7 @@ export function VendorDetailView({ vendorId }: { vendorId: string }) {
           {vendor.address && <p className="text-muted-foreground text-sm">{vendor.address}</p>}
         </div>
         <div className="flex gap-2">
+          <DownloadMenu path={`/inventory/vendors/${vendor.id}/download`} label="Statement" name={`vendor-${vendor.name.replace(/\W+/g, '-')}`} />
           <HistoryLink search={vendor.name} />
           <Button variant="outline" size="sm" onClick={() => setEditing(true)}>
             <Pencil /> Edit

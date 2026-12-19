@@ -14,7 +14,7 @@ const today = () => new Date(Date.now() + 330 * 60_000).toISOString().slice(0, 1
 /** On the product page: what is coming and going, the forecast, and what to order. */
 export function ForecastPanel({ productId }: { productId: string }) {
   const [drafts, setDrafts] = useState(false);
-  const report = useStockReport({ period: 'day', date: today(), from: '', to: '', includeDrafts: drafts, search: '', page: 1, productId });
+  const report = useStockReport({ from: today(), to: today(), includeDrafts: drafts, search: '', page: 1, productId });
   if (report.isPending) return <Skeleton className="h-32 w-full rounded-xl" />;
   if (report.isError) return <ErrorState error={report.error} onRetry={() => report.refetch()} />;
   const rows = report.data.items;

@@ -2,6 +2,7 @@ import type { StockReportDto, StockReportRowDto } from '@vastu/contracts';
 import { AppError } from '@/shared/errors/AppError.js';
 import type { StockEnginePort } from '../../domain/product.entity.js';
 import type { PurchaseRepositoryPort } from '../../domain/purchase.entity.js';
+import { MAX_REPORT_DAYS } from '@vastu/contracts';
 import type { SalesRepositoryPort } from '../../domain/sales.entity.js';
 import type { ProductService } from './products.usecases.js';
 
@@ -10,8 +11,6 @@ const IST = '+05:30';
 const DAY = 86_400_000;
 
 export interface ReportInput {
-  period: 'day' | 'week' | 'month' | 'custom';
-  date?: string | undefined;
   from?: string | undefined;
   to?: string | undefined;
   includeDrafts: boolean;
@@ -25,30 +24,15 @@ const istDay = (d: Date): string => new Date(d.getTime() + 330 * 60_000).toISOSt
 const start = (day: string): Date => new Date(`${day}T00:00:00${IST}`);
 const addDays = (day: string, n: number): string => istDay(new Date(start(day).getTime() + n * DAY + 3_600_000));
 
-/** [from, to) and a label. Week runs Monday to Sunday. */
-export function rangeOf(i: Pick<ReportInput, 'period' | 'date' | 'from' | 'to'>, now: Date): { from: Date; to: Date; label: string } {
-  const today = istDay(now);
-  const anchor = i.date ?? today;
+/** [from, to) and a label: one day when only `from` (or nothing, meaning today) is given, else the days from `from` to `to`, both included. */
+export function rangeOf(i: Pick<ReportInput, 'from' | 'to'>, now: Date): { from: Date; to: Date; label: string } {
+  const first = i.from ?? i.to ?? istDay(now);
+  const last = i.to ?? first;
   const fmt = (d: string) => new Date(start(d)).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' });
-  if (i.period === 'day') return { from: start(anchor), to: start(addDays(anchor, 1)), label: fmt(anchor) };
-  if (i.period === 'week') {
-    const monday = addDays(anchor, -((new Date(`${anchor}T12:00:00Z`).getUTCDay() + 6) % 7));
-    return { from: start(monday), to: start(addDays(monday, 7)), label: `${fmt(monday)} – ${fmt(addDays(monday, 6))}` };
-  }
-  if (i.period === 'month') {
-    const first = `${anchor.slice(0, 7)}-01`;
-    const y = Number(anchor.slice(0, 4));
-    const m = Number(anchor.slice(5, 7));
-    const next = m === 12 ? `${y + 1}-01-01` : `${y}-${String(m + 1).padStart(2, '0')}-01`;
-    return {
-      from: start(first),
-      to: start(next),
-      label: new Date(`${first}T12:00:00Z`).toLocaleDateString('en-IN', { month: 'long', year: 'numeric', timeZone: 'UTC' }),
-    };
-  }
-  if (!i.from || !i.to) throw AppError.badRequest('Pick a start and an end date.');
-  if (i.to < i.from) throw AppError.badRequest('The end date is before the start date.');
-  return { from: start(i.from), to: start(addDays(i.to, 1)), label: `${fmt(i.from)} – ${fmt(i.to)}` };
+  if (last < first) throw AppError.badRequest('The end date is before the start date.');
+  if (Math.round((start(last).getTime() - start(first).getTime()) / DAY) + 1 > MAX_REPORT_DAYS)
+    throw AppError.badRequest('Pick a range of at most a year.');
+  return { from: start(first), to: start(addDays(last, 1)), label: first === last ? fmt(first) : `${fmt(first)} – ${fmt(last)}` };
 }
 
 export interface ReportDeps {

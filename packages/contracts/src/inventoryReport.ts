@@ -44,22 +44,13 @@ export const transfersPageSchema = paginatedSchema(transferSchema);
 
 /* ── stock report ─────────────────────────────────────────────────────────── */
 
-export const REPORT_PERIODS = ['day', 'week', 'month', 'custom'] as const;
-export const reportPeriodSchema = z.enum(REPORT_PERIODS);
-export type ReportPeriod = z.infer<typeof reportPeriodSchema>;
-export const REPORT_PERIOD_LABEL: Record<ReportPeriod, string> = {
-  day: 'Daily',
-  week: 'Weekly',
-  month: 'Monthly',
-  custom: 'Custom',
-};
+/** The longest range a report may cover. */
+export const MAX_REPORT_DAYS = 366;
 
 export const stockReportQuerySchema = paginationQuerySchema.extend({
-  period: reportPeriodSchema.default('day'),
-  /** Any day inside the period; today when left out. */
-  date: dateOnly.optional(),
-  /** For `custom`. */
+  /** First day (India time). Today when left out. */
   from: dateOnly.optional(),
+  /** Last day, included. The same as `from` (one day) when left out. */
   to: dateOnly.optional(),
   /** Count draft quotations (purchase and sales) in incoming / outgoing / forecast. */
   includeDrafts: z.enum(['true', 'false']).default('false').transform((v) => v === 'true'),

@@ -15,7 +15,6 @@ import type {
   CreateTransferBodyDto,
   StockReportDto,
   TransferDto,
-  ReportPeriod,
   CreateSoBodyDto,
   DeliveryDto,
   DeliveryStatus,
@@ -283,8 +282,7 @@ export const useCancelDelivery = () =>
 /* ── stock report and internal transfers ────────────────────────────────── */
 
 export interface ReportFilters {
-  period: ReportPeriod;
-  date: string;
+  /** First day, `YYYY-MM-DD` (one day: `to` is the same). */
   from: string;
   to: string;
   includeDrafts: boolean;
@@ -295,14 +293,12 @@ export interface ReportFilters {
 export const useStockReport = (f: ReportFilters, enabled = true) =>
   useQuery({
     queryKey: ['inventory', 'report', f],
-    enabled: enabled && (f.period !== 'custom' || (f.from !== '' && f.to !== '' && f.to >= f.from)),
+    enabled: enabled && f.from !== '' && f.to >= f.from,
     queryFn: ({ signal }) =>
       api<StockReportDto>('/inventory/report', {
         query: {
-          period: f.period,
-          date: f.date || undefined,
-          from: f.period === 'custom' ? f.from : undefined,
-          to: f.period === 'custom' ? f.to : undefined,
+          from: f.from,
+          to: f.to,
           includeDrafts: f.includeDrafts ? 'true' : 'false',
           search: f.search || undefined,
           productId: f.productId,

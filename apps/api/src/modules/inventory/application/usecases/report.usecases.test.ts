@@ -39,21 +39,27 @@ async function setup() {
   const report = new ReportService({ products, engine, purchase: purchaseRepo, sales: salesRepo, now });
   return { sales, po, transfers, report, engine, vendor: vendor.master.id, r1: r1.master.id, r2: r2.master.id, v: p.variants[0]!.id, productId: p.id };
 }
-const q = { period: 'day' as const, includeDrafts: false, page: 1, pageSize: 20 };
+const q = { includeDrafts: false, page: 1, pageSize: 20 };
 const cust = { id: null, name: 'Mehta', phone: null, address: null };
 
 describe('stock report', () => {
-  it('uses Indian days; a week runs Monday to Sunday; a month is the calendar month', () => {
-    const d = rangeOf({ period: 'day', date: '2026-12-19' }, NOW);
+  it('uses Indian days: one day, or a range with both ends included', () => {
+    const d = rangeOf({ from: '2026-12-19' }, NOW);
     expect(d.from.toISOString()).toBe('2026-12-18T18:30:00.000Z');
     expect(d.to.toISOString()).toBe('2026-12-19T18:30:00.000Z');
-    const w = rangeOf({ period: 'week', date: '2026-12-19' }, NOW); // a Saturday
-    expect(w.from.toISOString()).toBe('2026-12-13T18:30:00.000Z'); // Monday 14th, 00:00 IST
-    expect(w.to.toISOString()).toBe('2026-12-20T18:30:00.000Z');
-    const m = rangeOf({ period: 'month', date: '2026-12-19' }, NOW);
-    expect(m.from.toISOString()).toBe('2026-11-30T18:30:00.000Z');
-    expect(m.to.toISOString()).toBe('2026-12-31T18:30:00.000Z');
-    expect(() => rangeOf({ period: 'custom', from: '2026-12-05', to: '2026-12-01' }, NOW)).toThrow();
+    expect(d.label).toBe('19 Dec 2026');
+    expect(rangeOf({}, NOW).label).toBe('19 Dec 2026'); // today
+    const r = rangeOf({ from: '2026-12-01', to: '2026-12-19' }, NOW);
+    expect(r.from.toISOString()).toBe('2026-11-30T18:30:00.000Z');
+    expect(r.to.toISOString()).toBe('2026-12-19T18:30:00.000Z');
+    expect(r.label).toBe('1 Dec 2026 – 19 Dec 2026');
+    expect(rangeOf({ from: '2026-12-05', to: '2026-12-05' }, NOW).label).toBe('5 Dec 2026');
+  });
+
+  it('refuses an end before the start, and more than a year', () => {
+    expect(() => rangeOf({ from: '2026-12-05', to: '2026-12-01' }, NOW)).toThrow();
+    expect(() => rangeOf({ from: '2025-01-01', to: '2026-12-01' }, NOW)).toThrow(/year/);
+    expect(() => rangeOf({ from: '2026-01-01', to: '2026-12-31' }, NOW)).not.toThrow();
   });
 
   it('shows on hand, free, incoming, outgoing and forecast; drafts only when asked', async () => {
@@ -69,11 +75,11 @@ describe('stock report', () => {
 
   it('opening + in − out = closing for the day, from the move ledger', async () => {
     const t = await setup();
-    const r = (await t.report.run({ ...q, date: '2026-12-19' })).items[0]!;
+    const r = (await t.report.run({ ...q, from: '2026-12-19' })).items[0]!;
     expect(r).toMatchObject({ opening: 0, in: 20, out: 0, closing: 20 });
-    const earlier = (await t.report.run({ ...q, date: '2026-12-10' })).items[0]!;
+    const earlier = (await t.report.run({ ...q, from: '2026-12-10' })).items[0]!;
     expect(earlier).toMatchObject({ opening: 0, in: 0, out: 0, closing: 0 });
-    const later = (await t.report.run({ ...q, date: '2026-12-25' })).items[0]!;
+    const later = (await t.report.run({ ...q, from: '2026-12-25' })).items[0]!;
     expect(later).toMatchObject({ opening: 20, in: 0, out: 0, closing: 20 });
   });
 });

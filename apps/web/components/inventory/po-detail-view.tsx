@@ -103,7 +103,6 @@ function PoForm({ order, seed = null }: { order: PurchaseOrderDto | null; seed?:
     };
   };
   const vendorError = vendorId === '' ? 'Pick a vendor.' : null;
-  const ready = vendorError === null && rows.length > 0 && parsed.every((x) => Object.values(rowError(x)).every((m) => m === null));
   const live = parsed.map((x) => orderLineTotals(x.q ?? 0, x.p ?? 0, x.r.gstPercent ?? 0));
   const subtotal = order && !editable ? order.subtotal : live.reduce((n, t) => n + t.amount, 0);
   const tax = order && !editable ? order.taxAmount : live.reduce((n, t) => n + t.tax, 0);

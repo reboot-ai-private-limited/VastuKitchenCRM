@@ -84,6 +84,7 @@ export const toSystem = (s: SystemTodo): SystemTodo => ({
   team: s.team,
   waitsFor: [...s.waitsFor],
   stage: s.stage ?? null,
+  boq: s.boq ?? false,
   dueFrom: s.dueFrom,
   dueDays: s.dueDays,
   assign: s.assign,

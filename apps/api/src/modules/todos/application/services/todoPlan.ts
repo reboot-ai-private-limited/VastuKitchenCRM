@@ -40,6 +40,7 @@ const systemOf = (m: MasterTodoDto, waitsFor: string[]): SystemTodo => ({
   team: m.team,
   waitsFor,
   stage: m.stage ?? null,
+  boq: m.boq ?? false,
   dueFrom: m.dueFrom,
   dueDays: m.dueDays,
   assign: m.assign,

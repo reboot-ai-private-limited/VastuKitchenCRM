@@ -406,6 +406,25 @@ function Editor({ saved, typeId, typeName }: { saved: TodoMasterDto; typeId: str
                 </div>
               </fieldset>
 
+              <label className="flex items-start gap-2 text-sm">
+                <Checkbox
+                  checked={i.boq === true}
+                  onCheckedChange={(c) =>
+                    setDraft((d) => ({
+                      ...d,
+                      // Only one step holds the BOQ.
+                      items: d.items.map((x) => ({ ...x, boq: c === true && x.key === i.key ? true : undefined })),
+                    }))
+                  }
+                />
+                <span>
+                  Holds the project’s BOQ
+                  <span className="text-muted-foreground block text-xs">
+                    The products list opens here. It can’t be marked done with no products, and marking it done locks the list.
+                  </span>
+                </span>
+              </label>
+
               <Field label="Stage">
                 <Input
                   list="master-stages"

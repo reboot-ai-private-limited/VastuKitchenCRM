@@ -30,6 +30,8 @@ export interface SystemTodo {
   key: string;
   team: StaffRole;
   waitsFor: string[];
+  /** The project's BOQ is kept in this step. */
+  boq?: boolean;
   /** The stage of the project it belongs to (Design, BOQ, Production …). */
   stage?: string | null;
   dueFrom: 'START' | 'OPEN';

@@ -60,6 +60,7 @@ function systemView(todo: Todo, siblings: Todo[], who: TodoViewer): TodoDto['sys
   return {
     team: s.team,
     stage: s.stage ?? null,
+    ...(s.boq ? { boq: true } : {}),
     highImpact: s.highImpact,
     needsFile: s.needsFile,
     paymentPercent: s.money ? (s.paymentPercent ?? 100) : null,

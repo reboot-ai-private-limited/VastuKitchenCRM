@@ -42,6 +42,7 @@ import { MAX_IMAGES_PER_COMMENT } from '@/lib/upload';
 import { DueBadge } from './todo-bits';
 import { useDesignApproval } from './design-approval';
 import { DayMarker, TodoHistoryLine, useTodoStream } from './todo-history';
+import { BoqPanel } from './boq-panel';
 import { TodoSystem } from './todo-system';
 
 type Member = ProjectDto['members'][number];
@@ -215,6 +216,7 @@ function Body({
       {/* A disabled fieldset switches off every control inside it. */}
       <fieldset disabled={closed} className="min-w-0 space-y-6">
         <TodoSystem todo={todo} />
+        {todo.system?.boq && <BoqPanel projectId={todo.projectId} />}
 
         <dl className="grid gap-4 text-sm sm:grid-cols-2">
           <Row label="Assigned to">

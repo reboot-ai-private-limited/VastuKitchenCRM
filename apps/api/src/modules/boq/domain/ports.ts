@@ -1,0 +1,40 @@
+import type { CatalogVariantDto, CreatePoBodyDto, CreateSoBodyDto, PurchaseOrderDto, RoleName, SalesOrderDto } from '@vastu/contracts';
+import type { InventoryVariantStock } from '@/modules/inventory/inventory.public.js';
+import type { BoqLineRecord, BoqOrdersRecord, ProjectBoq } from './boq.entity.js';
+
+export interface BoqActor {
+  id: string;
+  role: RoleName;
+  isLead?: boolean | undefined;
+}
+
+export interface BoqRepositoryPort {
+  get(projectId: string): Promise<ProjectBoq>;
+  saveLines(projectId: string, lines: BoqLineRecord[], byId: string, at: Date): Promise<void>;
+  /** Records the orders made from the BOQ, only if none were yet. False when someone got there first. */
+  saveOrders(projectId: string, orders: BoqOrdersRecord): Promise<boolean>;
+  clearOrders(projectId: string): Promise<void>;
+}
+
+export interface BoqProjectsPort {
+  /** Throws when the actor is not on the project (an Admin always is). Returns whether they are a member. */
+  access(actor: BoqActor, projectId: string): Promise<{ name: string; customerId: string; isMember: boolean }>;
+}
+
+export interface BoqTodosPort {
+  /** The BOQ to-do of the project; done means locked. Null when its list has none. */
+  boqTodo(projectId: string): Promise<{ id: string; completed: boolean } | null>;
+}
+
+export interface BoqCustomersPort {
+  customer(actor: BoqActor, customerId: string): Promise<{ id: string; name: string; phone: string | null }>;
+}
+
+export interface BoqInventoryPort {
+  stocks(variantIds: string[]): Promise<InventoryVariantStock[]>;
+  search(search: string | undefined, limit: number): Promise<CatalogVariantDto[]>;
+  createSalesQuotation(actor: BoqActor, body: CreateSoBodyDto): Promise<SalesOrderDto>;
+  createPurchaseQuotation(actor: BoqActor, body: CreatePoBodyDto): Promise<PurchaseOrderDto>;
+  salesOrder(id: string): Promise<SalesOrderDto | null>;
+  purchaseOrder(id: string): Promise<PurchaseOrderDto | null>;
+}

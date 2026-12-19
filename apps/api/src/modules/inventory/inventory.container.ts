@@ -261,6 +261,42 @@ export function buildInventoryContainer(deps: InventoryDeps): InventoryContainer
         const { items, total } = await listMasters.execute(q);
         return { items, ...pageOf(q, total) };
       },
+      variantStocks: async (variantIds) => {
+        const info = await products.variantInfo(variantIds);
+        const levels = await engine.levels(variantIds);
+        const incoming = await purchaseRepo.incomingByVariant(variantIds, false);
+        const dtos = await products.toDtos(await productRepo.findByVariantIds(variantIds));
+        const vendorOf = new Map(dtos.map((p) => [p.id, { id: p.vendorId, name: p.vendorName }]));
+        return variantIds.flatMap((variantId) => {
+          const i = info.get(variantId);
+          if (!i) return [];
+          const lv = levels.get(variantId) ?? { onHand: 0, reserved: 0 };
+          const vendor = vendorOf.get(i.productId);
+          return [
+            {
+              variantId,
+              productId: i.productId,
+              code: i.code,
+              label: i.label,
+              unit: i.unit,
+              archived: i.archived,
+              onHand: lv.onHand,
+              reserved: lv.reserved,
+              free: lv.onHand - lv.reserved,
+              incoming: incoming.get(variantId) ?? 0,
+              vendorId: vendor?.id ?? null,
+              vendorName: vendor?.name ?? null,
+              salePrice: i.salePrice,
+              costPrice: i.costPrice,
+            },
+          ];
+        });
+      },
+      searchVariants: (search, limit) => products.catalog(search, limit),
+      createSalesQuotation: (actor, body) => sales.create(actor, body),
+      createPurchaseQuotation: (actor, body) => purchase.create(actor, body),
+      getSalesOrder: (id) => sales.get(id),
+      getPurchaseOrder: (id) => purchase.get(id),
     },
     seedDefaults: () => masters.seedDefaults(),
     buildRouter: () =>

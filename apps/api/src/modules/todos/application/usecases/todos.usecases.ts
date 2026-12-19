@@ -375,6 +375,8 @@ export class CompleteTodoUseCase {
     private readonly views: TodoViewBuilder,
     private readonly now: () => Date = () => new Date(),
     private readonly plan?: TodoPlan,
+    /** How many products the project's BOQ has: the BOQ to-do needs at least one. */
+    private readonly boqLineCount?: (projectId: string) => Promise<number>,
   ) {}
 
   async execute(actor: ActorRef, todoId: string): Promise<TodoView> {
@@ -382,6 +384,8 @@ export class CompleteTodoUseCase {
 
     if (!todo.completedAt) {
       if (isLocked(todo)) throw AppError.conflict('This to-do is still waiting for earlier work.');
+      if (todo.system?.boq && this.boqLineCount && (await this.boqLineCount(todo.projectId)) === 0)
+        throw AppError.conflict('Add the products to the BOQ first, then mark it done.');
       if (todo.system?.needsFile && todo.files.length === 0 && todo.images.length === 0)
         throw AppError.conflict('Attach the file first, then mark it done.');
       await this.plan?.beforeComplete(actor, todo);

@@ -110,6 +110,7 @@ const systemSchema = new Schema(
     team: { type: String, required: true },
     waitsFor: { type: [String], default: [] },
     stage: { type: String, default: null },
+    boq: { type: Boolean, default: false },
     dueFrom: { type: String, required: true },
     dueDays: { type: Number, default: null },
     assign: { type: String, required: true },

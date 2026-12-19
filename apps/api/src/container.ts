@@ -13,6 +13,7 @@ import { buildAuditContainer } from '@/modules/audit/audit.container.js';
 import { buildInventoryContainer } from '@/modules/inventory/inventory.container.js';
 import { buildHrContainer } from '@/modules/hr/hr.container.js';
 import { buildDocsContainer } from '@/modules/docs/docs.container.js';
+import { buildBoqContainer } from '@/modules/boq/boq.container.js';
 import { buildTodosContainer } from '@/modules/todos/todos.container.js';
 import { buildAccessContainer } from '@/modules/access/access.container.js';
 import { buildOperationsContainer } from '@/modules/operations/operations.container.js';
@@ -45,6 +46,7 @@ export interface AppContainers {
   proposals: ReturnType<typeof buildProposalsContainer>;
   projects: ReturnType<typeof buildProjectsContainer>;
   todos: ReturnType<typeof buildTodosContainer>;
+  boq: ReturnType<typeof buildBoqContainer>;
   docs: ReturnType<typeof buildDocsContainer>;
   complaints: ReturnType<typeof buildComplaintsContainer>;
   customers: ReturnType<typeof buildCustomersContainer>;
@@ -111,7 +113,10 @@ export function buildContainers(): AppContainers {
     notifications: notifications.contract,
     storage,
   });
+  // The BOQ module is built after to-dos (it asks them about its step), so they reach it lazily.
+  let boqLines: ((projectId: string) => Promise<number>) | undefined;
   const todos = buildTodosContainer({
+    boqLineCount: (projectId) => boqLines?.(projectId) ?? Promise.resolve(1),
     projects: projects.contract,
     identity: identity.contract,
     notifications: notifications.contract,
@@ -139,6 +144,13 @@ export function buildContainers(): AppContainers {
     projects: projects.contract,
     identity: identity.contract,
   });
+  const boq = buildBoqContainer({
+    projects: projects.contract,
+    todos: todos.contract,
+    customers: customers.contract,
+    inventory: inventory.contract,
+  });
+  boqLines = (projectId) => boq.contract.lineCount(projectId);
   const hr = buildHrContainer({
     identity: identity.contract,
     settings: settings.contract,
@@ -237,6 +249,7 @@ export function buildContainers(): AppContainers {
       proposals,
       projects,
       todos,
+      boq,
       docs,
       complaints,
       customers,

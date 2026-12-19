@@ -73,6 +73,8 @@ export interface TodosDeps {
   notifications: NotificationsPublicContract;
   storage: StoragePort;
   operations: OperationsPublicContract;
+  /** How many products a project's BOQ has. Asked per call, so the BOQ module can be built after to-dos. */
+  boqLineCount?: (projectId: string) => Promise<number>;
   events?: EventBus;
 }
 
@@ -222,6 +224,7 @@ export function buildTodosContainer(deps: TodosDeps): TodosContainer {
     views,
     undefined,
     plan,
+    deps.boqLineCount,
   );
   const updateTodo = new UpdateTodoUseCase(
     access,
@@ -244,6 +247,10 @@ export function buildTodosContainer(deps: TodosDeps): TodosContainer {
       onDesignApproved: (projectId) => plan.sync(projectId),
       onPaymentsChanged: (projectId) => plan.sync(projectId),
       onProjectCreated: (projectId, byId) => plan.onProjectCreated(projectId, byId),
+      getBoqTodo: async (projectId) => {
+        const t = (await rawTodos.list({ projectId, status: 'all' })).find((x) => x.system?.boq);
+        return t ? { id: t.id, completed: !!t.completedAt } : null;
+      },
       suggestProjectTypes: async (interests) => suggestProjectTypes(interests, await master.listTypes()),
       findOverdue: (window) => overdue.execute(window),
       listMyTodos: async (actor, query) => (await mine.execute(actor, query)).map(toMyTodoDto),

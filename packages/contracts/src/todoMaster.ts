@@ -30,6 +30,8 @@ export const masterTodoSchema = z.object({
   paymentPercent: z.number().int().min(1).max(100).nullable().optional(),
   /** Its files also appear under Docs → To-dos (on unless switched off). */
   keepInDocs: z.boolean().optional(),
+  /** The project's BOQ lines are kept in this step; it cannot be ticked with none, and ticking it locks them. */
+  boq: z.boolean().optional(),
   /** The stage of the project this step belongs to (Design, BOQ, Production …): groups cards and shows progress. */
   stage: z.string().trim().min(1).max(40).optional(),
   /** Waits for EVERY step of these stages, as well as `waitsFor`. Turned into step keys when a project is given its list. */
@@ -129,7 +131,7 @@ export const DEFAULT_TODO_MASTER: TodoMasterDto = {
   autoCreate: false,
   items: [
     item('DESIGN_APPROVED', 'Design approved', 'DESIGNER', [], 7, { ...high, stage: 'Design' }),
-    item('FINAL_BOQ', 'Final BOQ / costing', 'ESTIMATION', ['DESIGN_APPROVED'], 3, { ...file, stage: 'BOQ' }),
+    item('FINAL_BOQ', 'Final BOQ / costing', 'ESTIMATION', ['DESIGN_APPROVED'], 3, { boq: true, stage: 'BOQ' }),
     item('CUT_LIST', 'Cut list', 'PRODUCTION', ['FINAL_BOQ'], 2, { ...file, ...high, stage: 'BOQ' }),
     item('HARDWARE_BOQ', 'Hardware BOQ', 'PRODUCTION', ['FINAL_BOQ'], 2, { ...file, stage: 'BOQ' }),
     item('APPLIANCES_LIST', 'Appliances list', 'PRODUCTION', ['FINAL_BOQ'], 2, { ...file, stage: 'BOQ' }),

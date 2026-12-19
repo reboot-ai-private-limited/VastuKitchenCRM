@@ -77,6 +77,8 @@ export const todoSystemSchema = z.object({
   status: z.string().nullable().optional(),
   canChangeStatus: z.boolean().optional(),
   team: z.string(),
+  /** The project's BOQ is kept in this step. */
+  boq: z.boolean().optional(),
   /** The stage of the project this step belongs to. */
   stage: z.string().nullish(),
   highImpact: z.boolean(),

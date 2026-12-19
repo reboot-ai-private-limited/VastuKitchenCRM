@@ -1,0 +1,181 @@
+import {
+  boqStatusOf,
+  type BoqDto,
+  type BoqLineDto,
+  type CreatePoBodyDto,
+  type SaveBoqBodyDto,
+} from '@vastu/contracts';
+import { AppError } from '@/shared/errors/AppError.js';
+import { ORDER_ROLES, type BoqLineRecord } from '../../domain/boq.entity.js';
+import type {
+  BoqActor,
+  BoqCustomersPort,
+  BoqInventoryPort,
+  BoqProjectsPort,
+  BoqRepositoryPort,
+  BoqTodosPort,
+} from '../../domain/ports.js';
+
+export interface BoqDeps {
+  repo: BoqRepositoryPort;
+  projects: BoqProjectsPort;
+  todos: BoqTodosPort;
+  customers: BoqCustomersPort;
+  inventory: BoqInventoryPort;
+  now?: () => Date;
+}
+
+/** Reads and writes a project's BOQ and turns it into orders. */
+export class BoqService {
+  constructor(private readonly d: BoqDeps) {}
+  private now = () => (this.d.now ?? (() => new Date()))();
+
+  async lineCount(projectId: string): Promise<number> {
+    return (await this.d.repo.get(projectId)).lines.length;
+  }
+
+  async get(actor: BoqActor, projectId: string): Promise<BoqDto> {
+    const access = await this.d.projects.access(actor, projectId);
+    const boq = await this.d.repo.get(projectId);
+    const todo = await this.d.todos.boqTodo(projectId);
+    const locked = todo?.completed ?? false;
+
+    const stocks = new Map((await this.d.inventory.stocks(boq.lines.map((l) => l.variantId))).map((s) => [s.variantId, s]));
+    const lines: BoqLineDto[] = boq.lines.flatMap((l) => {
+      const s = stocks.get(l.variantId);
+      if (!s) return [];
+      const status = boqStatusOf(l.quantity, s.free);
+      return [
+        {
+          variantId: l.variantId,
+          productId: s.productId,
+          code: s.code,
+          label: s.label,
+          unit: s.unit,
+          group: l.group,
+          quantity: l.quantity,
+          discountPercent: l.discountPercent,
+          freeQuantity: l.freeQuantity,
+          note: l.note,
+          onHand: s.onHand,
+          free: s.free,
+          incoming: s.incoming,
+          status,
+          shortfall: Math.max(0, l.quantity - Math.max(0, s.free) - s.incoming),
+          vendorId: s.vendorId,
+          vendorName: s.vendorName,
+          salePrice: s.salePrice,
+          costPrice: s.costPrice,
+        },
+      ];
+    });
+
+    const orders = boq.orders
+      ? {
+          salesOrder: await this.salesRef(boq.orders.salesOrderId),
+          purchaseOrders: (
+            await Promise.all(boq.orders.purchaseOrderIds.map((id) => this.d.inventory.purchaseOrder(id)))
+          ).flatMap((p) => (p ? [{ id: p.id, number: p.number, status: p.status, vendorName: p.vendor.name }] : [])),
+          createdAt: boq.orders.createdAt.toISOString(),
+        }
+      : null;
+
+    return {
+      projectId,
+      lines,
+      locked,
+      canEdit: !locked && !!todo && (actor.role === 'ADMIN' || access.isMember),
+      canOrder: lines.length > 0 && (ORDER_ROLES as readonly string[]).includes(actor.role),
+      orders,
+      withoutVendor: lines.filter((l) => l.shortfall > 0 && !l.vendorId).map((l) => l.label),
+    };
+  }
+
+  async search(actor: BoqActor, projectId: string, search: string | undefined, limit: number) {
+    await this.d.projects.access(actor, projectId);
+    return this.d.inventory.search(search, limit);
+  }
+
+  async save(actor: BoqActor, projectId: string, body: SaveBoqBodyDto): Promise<BoqDto> {
+    const access = await this.d.projects.access(actor, projectId);
+    const todo = await this.d.todos.boqTodo(projectId);
+    if (!todo) throw AppError.conflict('This project’s to-do list has no BOQ step.');
+    if (actor.role !== 'ADMIN' && !access.isMember) throw AppError.forbidden('Only people on the project can change its BOQ.');
+    if (todo.completed) throw AppError.conflict('The BOQ is marked done. Reopen its to-do to change it.');
+
+    const known = new Set((await this.d.inventory.stocks(body.lines.map((l) => l.variantId))).filter((s) => !s.archived).map((s) => s.variantId));
+    const missing = body.lines.find((l) => !known.has(l.variantId));
+    if (missing) throw AppError.badRequest('One of the products is not in the catalog any more.');
+
+    const lines: BoqLineRecord[] = body.lines.map((l) => ({
+      variantId: l.variantId,
+      group: l.group,
+      quantity: l.quantity,
+      discountPercent: l.discountPercent,
+      freeQuantity: l.freeQuantity,
+      note: l.note,
+    }));
+    await this.d.repo.saveLines(projectId, lines, actor.id, this.now());
+    return this.get(actor, projectId);
+  }
+
+  /**
+   * One sales quotation for the customer with every line, and one purchase quotation per preferred
+   * vendor for what is short. Nothing is confirmed.
+   */
+  async createOrders(actor: BoqActor, projectId: string): Promise<BoqDto> {
+    if (!(ORDER_ROLES as readonly string[]).includes(actor.role))
+      throw AppError.forbidden('Only the Admin, Office and Estimation can make the orders.');
+    const access = await this.d.projects.access(actor, projectId);
+    let view = await this.get(actor, projectId);
+    // Cancelled in Inventory: the BOQ may make fresh ones.
+    if (view.orders?.salesOrder?.status === 'CANCELLED') {
+      await this.d.repo.clearOrders(projectId);
+      view = await this.get(actor, projectId);
+    }
+    if (view.lines.length === 0) throw AppError.conflict('Add products to the BOQ first.');
+    if (view.orders) throw AppError.conflict('The orders are already made. Cancel the sales order in Inventory to make them again.');
+    if (view.withoutVendor.length > 0)
+      throw AppError.conflict(`Pick a vendor on the product first: ${view.withoutVendor.join(', ')}.`);
+
+    const customer = await this.d.customers.customer(actor, access.customerId);
+    const so = await this.d.inventory.createSalesQuotation(actor, {
+      customer: { id: customer.id, name: customer.name, phone: customer.phone, address: null },
+      projectId,
+      deliveryDate: null,
+      note: `BOQ of ${access.name}`,
+      lines: view.lines.map((l) => ({
+        variantId: l.variantId,
+        quantity: l.quantity,
+        freeQuantity: l.freeQuantity,
+        unitPrice: l.salePrice ?? 0,
+        discountPercent: l.discountPercent,
+      })),
+    });
+
+    const byVendor = new Map<string, BoqLineDto[]>();
+    for (const l of view.lines.filter((x) => x.shortfall > 0)) {
+      byVendor.set(l.vendorId!, [...(byVendor.get(l.vendorId!) ?? []), l]);
+    }
+    const poIds: string[] = [];
+    for (const [vendorId, ls] of byVendor) {
+      const body: CreatePoBodyDto = {
+        vendorId,
+        expectedDate: null,
+        note: `For ${access.name}`,
+        lines: ls.map((l) => ({ variantId: l.variantId, quantity: l.shortfall, unitPrice: l.costPrice ?? 0 })),
+      };
+      poIds.push((await this.d.inventory.createPurchaseQuotation(actor, body)).id);
+    }
+
+    const saved = await this.d.repo.saveOrders(projectId, { salesOrderId: so.id, purchaseOrderIds: poIds, createdAt: this.now() });
+    if (!saved) throw AppError.conflict('Someone just made the orders.');
+    return this.get(actor, projectId);
+  }
+
+  private async salesRef(id: string | null) {
+    if (!id) return null;
+    const so = await this.d.inventory.salesOrder(id);
+    return so ? { id: so.id, number: so.number, status: so.status } : null;
+  }
+}

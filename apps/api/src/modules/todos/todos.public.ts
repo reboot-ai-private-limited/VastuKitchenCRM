@@ -32,6 +32,8 @@ export interface TodosPublicContract {
   onPaymentsChanged(projectId: string): Promise<void>;
   /** The project types a lead's interests point at (live ones only), in list order. */
   suggestProjectTypes(interests: string[]): Promise<Array<{ projectTypeId: string; name: string }>>;
+  /** The project's BOQ to-do, if its list has one: done means the BOQ is locked. */
+  getBoqTodo(projectId: string): Promise<{ id: string; completed: boolean } | null>;
   /** A project was made: give it the master to-dos, if that is switched on. */
   onProjectCreated(projectId: string, byId: string): Promise<void>;
   /**

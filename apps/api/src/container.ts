@@ -83,10 +83,15 @@ export function buildContainers(): AppContainers {
     identity: identity.contract,
     isSuperAdmin: (actor) => identity.isSuperAdmin(actor),
   });
+  // The BOQ module is built after inventory and to-dos (it needs both), so they reach it lazily.
+  let boqLines: ((projectId: string) => Promise<number>) | undefined;
+  let boqReady: ((projectId: string) => Promise<boolean | null>) | undefined;
+  let boqMoved: ((variantIds: string[]) => Promise<void>) | undefined;
   const inventory = buildInventoryContainer({
     audit: audit.contract,
     identity: identity.contract,
     storage,
+    onStockMoved: (ids) => boqMoved?.(ids) ?? Promise.resolve(),
   });
   const stocks = buildStocksContainer({ stocks: inventory.legacyStocks });
   const proposals = buildProposalsContainer({
@@ -113,10 +118,9 @@ export function buildContainers(): AppContainers {
     notifications: notifications.contract,
     storage,
   });
-  // The BOQ module is built after to-dos (it asks them about its step), so they reach it lazily.
-  let boqLines: ((projectId: string) => Promise<number>) | undefined;
   const todos = buildTodosContainer({
     boqLineCount: (projectId) => boqLines?.(projectId) ?? Promise.resolve(1),
+    boqReady: (projectId) => boqReady?.(projectId) ?? Promise.resolve(null),
     projects: projects.contract,
     identity: identity.contract,
     notifications: notifications.contract,
@@ -151,6 +155,8 @@ export function buildContainers(): AppContainers {
     inventory: inventory.contract,
   });
   boqLines = (projectId) => boq.contract.lineCount(projectId);
+  boqReady = (projectId) => boq.contract.materialReady(projectId);
+  boqMoved = (ids) => boq.contract.onStockMoved(ids);
   const hr = buildHrContainer({
     identity: identity.contract,
     settings: settings.contract,

@@ -75,6 +75,8 @@ export interface TodosDeps {
   operations: OperationsPublicContract;
   /** How many products a project's BOQ has. Asked per call, so the BOQ module can be built after to-dos. */
   boqLineCount?: (projectId: string) => Promise<number>;
+  /** Is every product of the project's BOQ ready (null: no BOQ)? Same lazy wiring as `boqLineCount`. */
+  boqReady?: (projectId: string) => Promise<boolean | null>;
   events?: EventBus;
 }
 
@@ -187,6 +189,7 @@ export function buildTodosContainer(deps: TodosDeps): TodosContainer {
     async (change) => {
       deps.events?.emit('todo.filesChanged', change);
     },
+    deps.boqReady,
   );
   const override = new OverrideTodoUseCase(
     access,
@@ -247,6 +250,7 @@ export function buildTodosContainer(deps: TodosDeps): TodosContainer {
       onDesignApproved: (projectId) => plan.sync(projectId),
       onPaymentsChanged: (projectId) => plan.sync(projectId),
       onProjectCreated: (projectId, byId) => plan.onProjectCreated(projectId, byId),
+      onStockChanged: (projectId) => plan.sync(projectId),
       getBoqTodo: async (projectId) => {
         const t = (await rawTodos.list({ projectId, status: 'all' })).find((x) => x.system?.boq);
         return t ? { id: t.id, completed: !!t.completedAt } : null;

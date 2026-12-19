@@ -41,6 +41,7 @@ const systemOf = (m: MasterTodoDto, waitsFor: string[]): SystemTodo => ({
   waitsFor,
   stage: m.stage ?? null,
   boq: m.boq ?? false,
+  autoFrom: m.autoFrom ?? null,
   dueFrom: m.dueFrom,
   dueDays: m.dueDays,
   assign: m.assign,
@@ -72,6 +73,8 @@ export class TodoPlan {
     private readonly now: () => Date = () => new Date(),
     private readonly production?: ProductionPort,
     private readonly filesChanged?: (change: TodoFilesChange) => Promise<void>,
+    /** Is every product of the project's BOQ ready? Null: no BOQ to judge by. */
+    private readonly boqReady?: (projectId: string) => Promise<boolean | null>,
   ) {}
 
   private all(projectId: string): Promise<Todo[]> {
@@ -176,6 +179,7 @@ export class TodoPlan {
         changed = true;
       }
     }
+    if (await this.settleMaterial(project.id, all)) changed = true;
     const money = all.filter((t) => t.system?.money);
     if (money.length === 0 || !this.production) return changed;
     const state = await this.production.state(project.id);
@@ -200,6 +204,41 @@ export class TodoPlan {
             actorId: null,
             data: { ...this.line(reopened), auto: 'PAYMENT' },
             hidden: true,
+          });
+          await this.reopened(reopened);
+        }
+        changed = true;
+      }
+    }
+    return changed;
+  }
+
+  /**
+   * "Material ready" and the like finish by themselves once the BOQ products are ready, and reopen
+   * (only if it was this that finished them) when they no longer are.
+   */
+  private async settleMaterial(projectId: string, all: Todo[]): Promise<boolean> {
+    const auto = all.filter((t) => t.system?.autoFrom === 'BOQ_STOCK');
+    if (auto.length === 0 || !this.boqReady) return false;
+    const ready = await this.boqReady(projectId);
+    if (ready === null) return false;
+    let changed = false;
+    for (const todo of auto) {
+      if (!todo.completedAt && ready && !isLocked(todo) && !todo.system!.skippedReason) {
+        if (await this.todos.complete(todo.id, todo.createdById, this.now()))
+          await this.projects.recordActivity(projectId, {
+            type: 'TODO_COMPLETED',
+            actorId: null,
+            data: { ...this.line(todo), auto: 'BOQ_STOCK' },
+          });
+        changed = true;
+      } else if (todo.completedAt && !ready && todo.completedById === todo.createdById) {
+        const reopened = await this.todos.reopen(todo.id);
+        if (reopened) {
+          await this.projects.recordActivity(projectId, {
+            type: 'TODO_REOPENED',
+            actorId: null,
+            data: { ...this.line(reopened), auto: 'BOQ_STOCK' },
           });
           await this.reopened(reopened);
         }

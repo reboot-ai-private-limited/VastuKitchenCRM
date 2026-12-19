@@ -50,6 +50,8 @@ export interface InventoryDeps {
   audit: AuditPublicContract;
   identity: IdentityPublicContract;
   storage: StoragePort;
+  /** Stock was moved, reserved or freed for these products. Never throws into the caller. */
+  onStockMoved?: (variantIds: string[]) => Promise<void>;
 }
 
 const actorOf = (req: Request): Actor => {
@@ -99,6 +101,7 @@ export function buildInventoryContainer(deps: InventoryDeps): InventoryContainer
     users,
     audit: deps.audit,
     now,
+    onStockMoved: deps.onStockMoved,
   });
   const purchase = new PurchaseService({
     onStockArrived: (ids) => sales.allocate(ids),

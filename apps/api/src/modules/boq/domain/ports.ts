@@ -14,6 +14,8 @@ export interface BoqRepositoryPort {
   /** Records the orders made from the BOQ, only if none were yet. False when someone got there first. */
   saveOrders(projectId: string, orders: BoqOrdersRecord): Promise<boolean>;
   clearOrders(projectId: string): Promise<void>;
+  /** Projects whose BOQ has any of these products. */
+  projectsWith(variantIds: string[]): Promise<string[]>;
 }
 
 export interface BoqProjectsPort {

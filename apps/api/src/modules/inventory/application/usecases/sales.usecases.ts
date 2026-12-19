@@ -32,6 +32,7 @@ export interface SalesDeps {
   users: UserNames;
   audit: AuditPublicContract;
   now: () => Date;
+  onStockMoved?: ((variantIds: string[]) => Promise<void>) | undefined;
 }
 
 const sumByLocation = (rs: Reservation[]): Reservation[] => {
@@ -221,6 +222,16 @@ export class SalesService {
     for (const delivery of await this.d.repo.readyDeliveriesFor(variantIds)) {
       await this.reserveLines(delivery);
     }
+    await this.moved(variantIds);
+  }
+
+  /** Tells whoever follows stock (project BOQs). A failure there never undoes the stock move. */
+  private async moved(variantIds: string[]): Promise<void> {
+    try {
+      await this.d.onStockMoved?.(variantIds);
+    } catch {
+      /* the next to-do change looks again */
+    }
   }
 
   private async releaseAll(delivery: Delivery, only?: Map<string, number>): Promise<void> {
@@ -278,6 +289,7 @@ export class SalesService {
       lines: so.lines.map((l) => ({ productId: l.productId, variantId: l.variantId, expected: l.quantity })),
     });
     await this.reserveLines(delivery);
+    await this.moved(so.lines.map((l) => l.variantId));
     const dto = await this.one(so);
     await this.d.audit.record({ actor, action: 'sales_order.confirm', entity: 'sales_order', entityId: id, entityLabel: so.number, after: { status: 'CONFIRMED', total: dto.total } });
     return dto;

@@ -111,6 +111,7 @@ const systemSchema = new Schema(
     waitsFor: { type: [String], default: [] },
     stage: { type: String, default: null },
     boq: { type: Boolean, default: false },
+    autoFrom: { type: String, default: null },
     dueFrom: { type: String, required: true },
     dueDays: { type: Number, default: null },
     assign: { type: String, required: true },

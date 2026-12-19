@@ -14,14 +14,18 @@ const stock = (id: string, over: Partial<InventoryVariantStock> = {}): Inventory
 });
 
 function world(opts: { stocks: InventoryVariantStock[]; completed?: boolean; hasTodo?: boolean }) {
+  let completed = opts.completed ?? false;
   let boq: ProjectBoq = { projectId: 'p1', lines: [], orders: null, updatedById: null, updatedAt: null };
   const sos: unknown[] = [];
+  const changed: string[] = [];
+  let soState: { status: string; deliveries: { status: string; availability: string }[] } = { status: 'QUOTATION', deliveries: [] };
   const pos: { vendorId: string; lines: { variantId: string; quantity: number }[] }[] = [];
   const repo: BoqRepositoryPort = {
     get: async () => boq,
     saveLines: async (_p, lines, by, at) => { boq = { ...boq, lines, updatedById: by, updatedAt: at }; },
     saveOrders: async (_p, orders) => { if (boq.orders) return false; boq = { ...boq, orders }; return true; },
     clearOrders: async () => { boq = { ...boq, orders: null }; },
+    projectsWith: async (ids) => (boq.lines.some((l) => ids.includes(l.variantId)) ? ['p1'] : []),
   };
   const svc = new BoqService({
     repo,
@@ -32,19 +36,20 @@ function world(opts: { stocks: InventoryVariantStock[]; completed?: boolean; has
         return { name: 'Mehta kitchen', customerId: 'c1', isMember };
       },
     },
-    todos: { boqTodo: async () => (opts.hasTodo === false ? null : { id: 't1', completed: opts.completed ?? false }) },
+    todos: { boqTodo: async () => (opts.hasTodo === false ? null : { id: 't1', completed }) },
     customers: { customer: async () => ({ id: 'c1', name: 'Mehta', phone: '98' }) },
     inventory: {
       stocks: async (ids) => opts.stocks.filter((s) => ids.includes(s.variantId)),
       search: async () => [],
       createSalesQuotation: async (_a, body) => { sos.push(body); return { id: 'so1', number: 'SO-1', status: 'QUOTATION' } as never; },
       createPurchaseQuotation: async (_a, body) => { pos.push(body as never); return { id: `po${pos.length}`, number: `PO-${pos.length}`, status: 'QUOTATION', vendor: { name: 'V' } } as never; },
-      salesOrder: async (id) => ({ id, number: 'SO-1', status: 'QUOTATION' }) as never,
+      salesOrder: async (id) => ({ id, number: 'SO-1', ...soState }) as never,
       purchaseOrder: async (id) => ({ id, number: 'PO', status: 'QUOTATION', vendor: { name: 'Vendor One' } }) as never,
     },
+    onChanged: async (id) => { changed.push(id); },
     now: () => new Date('2026-12-19T10:00:00Z'),
   });
-  return { svc, sos, pos };
+  return { svc, sos, pos, changed, setSo: (s: typeof soState) => { soState = s; }, finish: () => { completed = true; } };
 }
 const line = (variantId: string, quantity: number) => ({ variantId, group: 'MATERIAL' as const, quantity, discountPercent: 0, freeQuantity: 0, note: null });
 
@@ -116,5 +121,48 @@ describe('making the orders', () => {
     await x.svc.createOrders(admin, 'p1');
     expect(x.pos).toHaveLength(0);
     await expect(x.svc.createOrders(admin, 'p1')).rejects.toThrow(/already made/);
+  });
+});
+
+describe('"Material ready" from the BOQ', () => {
+  it('has nothing to judge by with no lines, and waits for the BOQ to be marked done', async () => {
+    const w = world({ stocks: [stock('a', { free: 10 })] });
+    expect(await w.svc.materialReady('p1')).toBeNull();
+    await w.svc.save(admin, 'p1', { lines: [line('a', 5)] });
+    expect(await w.svc.materialReady('p1')).toBe(false);
+  });
+
+  it('with no order yet: ready when every line is in free stock', async () => {
+    const ok = world({ stocks: [stock('a', { free: 10 }), stock('b', { free: 5 })] });
+    await ok.svc.save(admin, 'p1', { lines: [line('a', 5), line('b', 5)] });
+    ok.finish();
+    expect(await ok.svc.materialReady('p1')).toBe(true);
+    const short = world({ stocks: [stock('a', { free: 10 }), stock('b', { free: 2 })] });
+    await short.svc.save(admin, 'p1', { lines: [line('a', 5), line('b', 5)] });
+    short.finish();
+    expect(await short.svc.materialReady('p1')).toBe(false);
+  });
+
+  it('with orders made: ready when the delivery is reserved, not while it waits or is only a quotation', async () => {
+    const w = world({ stocks: [stock('a', { free: 0, vendorId: 'v1' })] });
+    await w.svc.save(admin, 'p1', { lines: [line('a', 5)] });
+    await w.svc.createOrders(admin, 'p1');
+    w.finish();
+    w.setSo({ status: 'QUOTATION', deliveries: [] });
+    expect(await w.svc.materialReady('p1')).toBe(false);
+    w.setSo({ status: 'CONFIRMED', deliveries: [{ status: 'READY', availability: 'WAITING' }] });
+    expect(await w.svc.materialReady('p1')).toBe(false);
+    w.setSo({ status: 'CONFIRMED', deliveries: [{ status: 'READY', availability: 'READY' }] });
+    expect(await w.svc.materialReady('p1')).toBe(true);
+    w.setSo({ status: 'DELIVERED', deliveries: [{ status: 'DONE', availability: 'READY' }] });
+    expect(await w.svc.materialReady('p1')).toBe(true);
+  });
+
+  it('tells the projects that use a product to look again', async () => {
+    const w = world({ stocks: [stock('a')] });
+    await w.svc.save(admin, 'p1', { lines: [line('a', 1)] });
+    await w.svc.onStockMoved(['a']);
+    await w.svc.onStockMoved(['zzz']);
+    expect(w.changed).toEqual(['p1']);
   });
 });

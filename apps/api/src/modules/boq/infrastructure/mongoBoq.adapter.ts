@@ -36,6 +36,11 @@ export class MongoBoqRepository implements BoqRepositoryPort {
     return r.modifiedCount === 1;
   }
 
+  async projectsWith(variantIds: string[]): Promise<string[]> {
+    const docs = await BoqModel.find({ 'lines.variantId': { $in: variantIds } }, { projectId: 1 }).lean();
+    return docs.map((d) => d.projectId.toString());
+  }
+
   async clearOrders(projectId: string): Promise<void> {
     await BoqModel.updateOne({ projectId: new Types.ObjectId(projectId) }, { $set: { orders: null } });
   }

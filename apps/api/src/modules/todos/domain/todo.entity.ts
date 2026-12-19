@@ -32,6 +32,8 @@ export interface SystemTodo {
   waitsFor: string[];
   /** The project's BOQ is kept in this step. */
   boq?: boolean;
+  /** Finishes by itself when the BOQ products are ready. */
+  autoFrom?: 'BOQ_STOCK' | null;
   /** The stage of the project it belongs to (Design, BOQ, Production …). */
   stage?: string | null;
   dueFrom: 'START' | 'OPEN';

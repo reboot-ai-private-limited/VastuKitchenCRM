@@ -425,6 +425,19 @@ function Editor({ saved, typeId, typeName }: { saved: TodoMasterDto; typeId: str
                 </span>
               </label>
 
+              <label className="flex items-start gap-2 text-sm">
+                <Checkbox
+                  checked={i.autoFrom === 'BOQ_STOCK'}
+                  onCheckedChange={(c) => change(i.key, { autoFrom: c === true ? 'BOQ_STOCK' : undefined })}
+                />
+                <span>
+                  Done by itself when the BOQ products are ready
+                  <span className="text-muted-foreground block text-xs">
+                    Once the BOQ step is done and every product is in stock or its delivery is reserved. Reopens if that stops being true.
+                  </span>
+                </span>
+              </label>
+
               <Field label="Stage">
                 <Input
                   list="master-stages"

@@ -22,6 +22,8 @@ export interface BoqDeps {
   todos: BoqTodosPort;
   customers: BoqCustomersPort;
   inventory: BoqInventoryPort;
+  /** Something that depends on stock may have changed for this project. */
+  onChanged?: (projectId: string) => Promise<void>;
   now?: () => Date;
 }
 
@@ -32,6 +34,25 @@ export class BoqService {
 
   async lineCount(projectId: string): Promise<number> {
     return (await this.d.repo.get(projectId)).lines.length;
+  }
+
+  /** Every product of the project is ready: its delivery is reserved, or (with no order yet) it is in free stock. */
+  async materialReady(projectId: string): Promise<boolean | null> {
+    const boq = await this.d.repo.get(projectId);
+    if (boq.lines.length === 0) return null;
+    if (!(await this.d.todos.boqTodo(projectId))?.completed) return false;
+    const so = boq.orders?.salesOrderId ? await this.d.inventory.salesOrder(boq.orders.salesOrderId) : null;
+    if (so && so.status !== 'CANCELLED') {
+      if (so.status === 'QUOTATION') return false;
+      const live = so.deliveries.filter((x) => x.status !== 'CANCELLED');
+      return live.length > 0 && live.every((x) => x.status === 'DONE' || x.availability === 'READY');
+    }
+    const stocks = new Map((await this.d.inventory.stocks(boq.lines.map((l) => l.variantId))).map((s) => [s.variantId, s]));
+    return boq.lines.every((l) => (stocks.get(l.variantId)?.free ?? 0) >= l.quantity);
+  }
+
+  async onStockMoved(variantIds: string[]): Promise<void> {
+    for (const projectId of await this.d.repo.projectsWith(variantIds)) await this.d.onChanged?.(projectId);
   }
 
   async get(actor: BoqActor, projectId: string): Promise<BoqDto> {

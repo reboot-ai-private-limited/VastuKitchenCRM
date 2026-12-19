@@ -24,6 +24,7 @@ export interface BoqDeps {
 
 export function buildBoqContainer(deps: BoqDeps): BoqContainer {
   const svc = new BoqService({
+    onChanged: (projectId) => deps.todos.onStockChanged(projectId),
     repo: new MongoBoqRepository(),
     projects: {
       access: async (actor: BoqActor, projectId) => {
@@ -48,5 +49,5 @@ export function buildBoqContainer(deps: BoqDeps): BoqContainer {
       purchaseOrder: (id) => deps.inventory.getPurchaseOrder(id).catch(() => null),
     },
   });
-  return { contract: { lineCount: (id) => svc.lineCount(id) }, buildRouter: () => buildBoqRouter(svc) };
+  return { contract: { lineCount: (id) => svc.lineCount(id), materialReady: (id) => svc.materialReady(id), onStockMoved: (ids) => svc.onStockMoved(ids) }, buildRouter: () => buildBoqRouter(svc) };
 }

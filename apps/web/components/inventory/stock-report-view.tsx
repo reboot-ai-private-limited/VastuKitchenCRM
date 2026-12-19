@@ -7,7 +7,7 @@ import { ErrorState } from '@/components/common/error-state';
 import { PageBody, PageHeader } from '@/components/common/page-header';
 import Link from 'next/link';
 import { Button } from '@/components/ui/button';
-import { DateRangePicker, describeRange, type DayRange } from '@/components/ui/date-range-picker';
+import { DateRangePicker, type DayRange } from '@/components/ui/date-range-picker';
 import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useDebounced } from '@/hooks/use-debounced';
@@ -28,10 +28,7 @@ export function StockReportView() {
 
   return (
     <PageBody>
-      <PageHeader
-        title="Stock"
-        description="What is on hand, what is promised, what is coming, and what moved. Forecast = on hand + incoming − outgoing."
-      />
+      <PageHeader title="Stock" />
       <div className="flex flex-wrap items-center gap-2">
         <Input aria-label="Search products" placeholder="Search name or code" className="max-w-xs" value={typed} onChange={(e) => { setTyped(e.target.value); setPage(1); }} />
         <DateRangePicker value={range} onChange={(r) => { setRange(r); setPage(1); }} />
@@ -40,7 +37,6 @@ export function StockReportView() {
           Include draft quotations
         </label>
       </div>
-      {report.data && <p className="text-muted-foreground text-sm">Opening, In, Out and Closing are for {describeRange(range)}. On hand, Free, Incoming, Outgoing and Forecast are as of now.</p>}
       <div className="bg-card overflow-x-auto rounded-xl border">
         {report.isPending ? (
           <div className="space-y-2 p-4"><Skeleton className="h-9 w-full" /><Skeleton className="h-9 w-full" /><Skeleton className="h-9 w-full" /></div>

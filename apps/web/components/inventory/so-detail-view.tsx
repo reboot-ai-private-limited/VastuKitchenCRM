@@ -19,6 +19,7 @@ import { useCreateSo, useSalesOrder, useSoAction, useUpdateSo } from '@/lib/api/
 import { formatINR } from '@/lib/format';
 import { formatQty, parseQty } from '@/lib/stocks';
 import { CustomerPicker } from './customer-picker';
+import { GstSelect } from './gst-select';
 import { DeliveryDialog } from './delivery-dialog';
 import { DeliveryStatusBadge, SoStatusBadge } from './po-status-badge';
 import { VariantPicker } from './variant-picker';
@@ -257,17 +258,24 @@ function SoForm({ order }: { order: SalesOrderDto | null }) {
           </div>
         </section>
 
+        {order && !editable && order.status !== 'CANCELLED' && (
+          <p className="text-muted-foreground text-sm">
+            {formatQty(order.lines.reduce((n, l) => n + l.deliveredQuantity, 0))} of {formatQty(order.lines.reduce((n, l) => n + l.quantity, 0))} delivered
+            {' · '}
+            {formatQty(order.lines.reduce((n, l) => n + Math.max(0, l.quantity - l.deliveredQuantity), 0))} still to go
+          </p>
+        )}
         <div className="bg-card overflow-x-auto rounded-xl border">
           <Table>
             <TableHeader>
               <TableRow>
                 <TableHead className="min-w-64">Product</TableHead>
-                <TableHead className="w-24 text-right">Qty</TableHead>
+                <TableHead className="w-24 text-right">{editable ? 'Qty' : 'Ordered'}</TableHead>
                 <TableHead className="w-28 text-right">Price (₹)</TableHead>
                 <TableHead className="w-24 text-right">Discount %</TableHead>
-                <TableHead className="w-16 text-right">GST</TableHead>
+                <TableHead className="w-24 text-right">GST %</TableHead>
                 <TableHead className="w-28 text-right">Total</TableHead>
-                {!editable && <TableHead className="w-24 text-right">Delivered</TableHead>}
+                {!editable && <><TableHead className="w-24 text-right">Delivered</TableHead><TableHead className="w-24 text-right">Remaining</TableHead></>}
                 {editable && <TableHead className="w-10"><span className="sr-only">Remove</span></TableHead>}
               </TableRow>
             </TableHeader>
@@ -312,9 +320,22 @@ function SoForm({ order }: { order: SalesOrderDto | null }) {
                       {tried && lineError(parsed[i]!).price && <span role="alert" className="text-destructive mt-1 block text-xs">{lineError(parsed[i]!).price}</span>}
                     </TableCell>
                     <TableCell><Input aria-label={`Discount ${i + 1}`} className="text-right" disabled={!editable} inputMode="numeric" value={r.discount} onChange={(e) => patch(r.key, { discount: e.target.value })} /></TableCell>
-                    <TableCell className="text-right tabular-nums">{r.gstPercent ?? 0}%</TableCell>
+                    <TableCell className="text-right tabular-nums">
+                      {editable ? <GstSelect label={`GST ${i + 1}`} value={r.gstPercent} onChange={(g) => patch(r.key, { gstPercent: g })} /> : `${r.gstPercent ?? 0}%`}
+                    </TableCell>
                     <TableCell className="text-right tabular-nums">{formatINR(live[i]?.total ?? 0)}</TableCell>
-                    {!editable && <TableCell className="text-right tabular-nums">{formatQty(order?.lines[i]?.deliveredQuantity ?? 0)}</TableCell>}
+                    {!editable && (
+                      <>
+                        <TableCell className="text-right tabular-nums">{formatQty(order?.lines[i]?.deliveredQuantity ?? 0)}</TableCell>
+                        <TableCell className="text-right tabular-nums">
+                          {(order?.lines[i]?.quantity ?? 0) - (order?.lines[i]?.deliveredQuantity ?? 0) > 0 ? (
+                            <span className="font-medium text-amber-600">{formatQty((order?.lines[i]?.quantity ?? 0) - (order?.lines[i]?.deliveredQuantity ?? 0))}</span>
+                          ) : (
+                            <span className="text-muted-foreground">✓</span>
+                          )}
+                        </TableCell>
+                      </>
+                    )}
                     {editable && (
                       <TableCell>
                         <Button type="button" variant="ghost" size="icon" aria-label={`Remove line ${i + 1}`} disabled={rows.length === 1} onClick={() => setRows((rs) => rs.filter((x) => x.key !== r.key))}>

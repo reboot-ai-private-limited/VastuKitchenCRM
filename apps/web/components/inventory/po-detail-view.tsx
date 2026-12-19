@@ -26,6 +26,7 @@ import { formatINR } from '@/lib/format';
 import { formatQty, parseQty } from '@/lib/stocks';
 import { PoStatusBadge, ReceiptStatusBadge } from './po-status-badge';
 import { ReceiptDialog } from './receipt-dialog';
+import { GstSelect } from './gst-select';
 import { VariantPicker } from './variant-picker';
 import { HistoryLink } from './history-link';
 
@@ -59,6 +60,10 @@ export function PoDetailView({ poId }: { poId: string | null }) {
   if (po.isPending) return <Skeleton className="h-64 w-full rounded-xl" />;
   if (po.isError) return <ErrorState error={po.error} onRetry={() => po.refetch()} />;
   return <PoForm key={po.data.id + po.data.status} order={po.data} />;
+}
+
+function Remaining({ left }: { left: number }) {
+  return left > 0 ? <span className="font-medium text-amber-600">{formatQty(left)}</span> : <span className="text-muted-foreground">✓</span>;
 }
 
 function PoForm({ order, seed = null }: { order: PurchaseOrderDto | null; seed?: { v: CatalogVariantDto; quantity: number } | null }) {
@@ -232,16 +237,23 @@ function PoForm({ order, seed = null }: { order: PurchaseOrderDto | null; seed?:
           </div>
         </section>
 
+        {order && !editable && order.status !== 'CANCELLED' && (
+          <p className="text-muted-foreground text-sm">
+            {formatQty(order.lines.reduce((n, l) => n + l.receivedQuantity, 0))} of {formatQty(order.lines.reduce((n, l) => n + l.quantity, 0))} received
+            {' · '}
+            {formatQty(order.lines.reduce((n, l) => n + Math.max(0, l.quantity - l.receivedQuantity), 0))} still to come
+          </p>
+        )}
         <div className="bg-card overflow-x-auto rounded-xl border">
           <Table>
             <TableHeader>
               <TableRow>
                 <TableHead className="min-w-64">Product</TableHead>
-                <TableHead className="w-28 text-right">Qty</TableHead>
+                <TableHead className="w-28 text-right">{editable ? 'Qty' : 'Ordered'}</TableHead>
                 <TableHead className="w-32 text-right">Price (₹)</TableHead>
                 <TableHead className="w-24 text-right">GST %</TableHead>
                 <TableHead className="w-32 text-right">Total</TableHead>
-                {!editable && <TableHead className="w-24 text-right">Received</TableHead>}
+                {!editable && <><TableHead className="w-24 text-right">Received</TableHead><TableHead className="w-24 text-right">Remaining</TableHead></>}
                 {editable && <TableHead className="w-10"><span className="sr-only">Remove</span></TableHead>}
               </TableRow>
             </TableHeader>
@@ -277,26 +289,19 @@ function PoForm({ order, seed = null }: { order: PurchaseOrderDto | null; seed?:
                   </TableCell>
                   <TableCell className="text-right tabular-nums">
                     {editable ? (
-                      <Input
-                        aria-label={`GST % ${i + 1}`}
-                        className="text-right"
-                        inputMode="decimal"
-                        value={r.gstPercent === null ? '' : String(r.gstPercent)}
-                        onChange={(e) => {
-                          const t = e.target.value.trim();
-                          const n = Number(t);
-                          patch(r.key, { gstPercent: t === '' ? null : Number.isFinite(n) && n >= 0 && n <= 100 ? n : r.gstPercent });
-                        }}
-                      />
+                      <GstSelect label={`GST ${i + 1}`} value={r.gstPercent} onChange={(g) => patch(r.key, { gstPercent: g })} />
                     ) : (
                       `${r.gstPercent ?? 0}%`
                     )}
                   </TableCell>
                   <TableCell className="text-right tabular-nums">{formatINR(live[i]?.total ?? 0)}</TableCell>
                   {!editable && (
-                    <TableCell className="text-right tabular-nums">
-                      {formatQty(order?.lines[i]?.receivedQuantity ?? 0)}
-                    </TableCell>
+                    <>
+                      <TableCell className="text-right tabular-nums">{formatQty(order?.lines[i]?.receivedQuantity ?? 0)}</TableCell>
+                      <TableCell className="text-right tabular-nums">
+                        <Remaining left={(order?.lines[i]?.quantity ?? 0) - (order?.lines[i]?.receivedQuantity ?? 0)} />
+                      </TableCell>
+                    </>
                   )}
                   {editable && (
                     <TableCell>

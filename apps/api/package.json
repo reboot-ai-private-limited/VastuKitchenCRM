@@ -16,6 +16,7 @@
     "seed:demo": "tsx src/scripts/seed-demo.ts",
     "seed:targets": "tsx src/scripts/seed-targets.ts",
     "seed:stock": "tsx src/scripts/seed-stock.ts",
+    "seed:inventory": "tsx src/scripts/seed-inventory.ts",
     "seed:content": "tsx src/scripts/seed-demo-content.ts",
     "seed:ops": "tsx src/scripts/seed-demo-ops.ts",
     "seed:test-accounts": "tsx src/scripts/seed-test-accounts.ts",

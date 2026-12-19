@@ -19,13 +19,18 @@ import {
   Settings,
   Users,
   Warehouse,
+  Package,
+  ShoppingCart,
+  Receipt,
+  ArrowLeftRight,
+  Database,
   type LucideIcon,
 } from 'lucide-react';
 import type { PermissionRow, RoleName, Section } from '@vastu/contracts';
 import { canOpenHrTab, HR_TABS } from './hr-nav';
 
 /** Sidebar sections, in display order. 'Overview' has no heading. */
-export const NAV_GROUPS = ['Overview', 'Sales', 'Operations', 'HR', 'Admin'] as const;
+export const NAV_GROUPS = ['Overview', 'Sales', 'Operations', 'Inventory', 'HR', 'Admin'] as const;
 export type NavGroup = (typeof NAV_GROUPS)[number];
 
 export interface NavItem {
@@ -37,6 +42,16 @@ export interface NavItem {
   /** Own-data page: anyone with access opens it; otherwise it needs access to everyone's records. */
   selfService?: boolean;
 }
+
+/** The Inventory module: one sidebar page each. Same access as before (the `stocks` section). */
+const INVENTORY_ITEMS: NavItem[] = [
+  { href: '/inventory/stock', label: 'Stock', icon: Warehouse },
+  { href: '/inventory/products', label: 'Products', icon: Package },
+  { href: '/inventory/purchase', label: 'Purchase', icon: ShoppingCart },
+  { href: '/inventory/sales', label: 'Sales', icon: Receipt },
+  { href: '/inventory/transfers', label: 'Transfers', icon: ArrowLeftRight },
+  { href: '/inventory/masters', label: 'Masters', icon: Database },
+].map((i) => ({ ...i, roles: ['ADMIN', 'OFFICE'] as const, group: 'Inventory' as const }));
 
 /** The operations departments (production → installation). */
 const OPS_DEPTS: readonly RoleName[] = [
@@ -148,13 +163,7 @@ export const NAV: readonly NavItem[] = [
     roles: [...PROJECT_STAFF, 'CUSTOMER'],
     group: 'Operations',
   },
-  {
-    href: '/inventory',
-    label: 'Inventory',
-    icon: Warehouse,
-    roles: ['ADMIN', 'OFFICE'],
-    group: 'Operations',
-  },
+  ...INVENTORY_ITEMS,
   ...HR_ITEMS,
   { href: '/settings', label: 'Settings', icon: Settings, roles: ['ADMIN'], group: 'Admin' },
   {
@@ -177,7 +186,12 @@ const SECTION_OF: Record<string, Section> = {
   '/projects': 'projects',
   '/todos': 'todos',
   '/complaints': 'complaints',
-  '/inventory': 'stocks',
+  '/inventory/stock': 'stocks',
+  '/inventory/products': 'stocks',
+  '/inventory/purchase': 'stocks',
+  '/inventory/sales': 'stocks',
+  '/inventory/transfers': 'stocks',
+  '/inventory/masters': 'stocks',
   ...Object.fromEntries(HR_TABS.map((t) => [t.href, t.section])),
   '/settings': 'settings',
 };

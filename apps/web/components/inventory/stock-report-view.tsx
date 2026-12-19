@@ -6,6 +6,7 @@ import { useState } from 'react';
 import { EmptyState } from '@/components/common/empty-state';
 import { ErrorState } from '@/components/common/error-state';
 import { PageBody, PageHeader } from '@/components/common/page-header';
+import Link from 'next/link';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -63,7 +64,16 @@ export function StockReportView() {
         ) : report.isError ? (
           <ErrorState error={report.error} onRetry={() => report.refetch()} />
         ) : rows.length === 0 ? (
-          <EmptyState icon={BarChart3} title="No products" description="Add products to see their stock here." />
+          <EmptyState
+            icon={BarChart3}
+            title="No products"
+            description="Add products to see their stock here."
+            action={
+              <Button asChild>
+                <Link href="/inventory/products">Go to Products</Link>
+              </Button>
+            }
+          />
         ) : (
           <ForecastTable rows={rows} label={report.data.range.label} showPeriod />
         )}

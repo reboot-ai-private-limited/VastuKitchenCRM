@@ -30,7 +30,12 @@ describe('navigation per role (docs/05-design/layout-and-navigation.md)', () => 
       'Projects',
       'To-dos',
       'Complaints',
-      'Inventory',
+      'Stock',
+      'Products',
+      'Purchase',
+      'Sales',
+      'Transfers',
+      'Masters',
       'Overview',
       'Employees',
       'Attendance',
@@ -82,7 +87,12 @@ describe('navigation per role (docs/05-design/layout-and-navigation.md)', () => 
       'Projects',
       'To-dos',
       'Complaints',
-      'Inventory',
+      'Stock',
+      'Products',
+      'Purchase',
+      'Sales',
+      'Transfers',
+      'Masters',
       'Attendance',
       'Leave',
       'Payslips',
@@ -170,7 +180,8 @@ describe('menu from the roles & permissions matrix', () => {
     row.stocks = { level: 'VIEW', scope: 'ALL' };
     row.complaints = { level: 'NONE', scope: 'OWN' };
     const menu = navFor('PRODUCTION', row).map((i) => i.label);
-    expect(menu).toContain('Inventory');
+    expect(menu).toContain('Stock');
+    expect(menu).toContain('Masters');
     expect(menu).not.toContain('Complaints');
   });
 

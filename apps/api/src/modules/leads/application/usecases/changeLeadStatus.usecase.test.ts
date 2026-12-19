@@ -65,6 +65,7 @@ describe('ChangeLeadStatusUseCase', () => {
         name: 'Mrs Rao',
         phone: '9876500001',
         byUserId: 'sales1',
+        interests: [],
       },
     ]);
 

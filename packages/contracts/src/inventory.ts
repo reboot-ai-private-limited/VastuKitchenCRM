@@ -74,7 +74,7 @@ export const createMasterBodySchema = z.discriminatedUnion('kind', [
   }),
   create('location', {
     warehouseId: z.string().min(1),
-    locationType: locationTypeSchema.default('INTERNAL'),
+    locationType: locationTypeSchema.optional(),
   }),
   create('gst', { percent: z.number().int().min(0).max(100) }),
   create('unit', { shortName: text(12) }),

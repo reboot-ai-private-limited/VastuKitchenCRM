@@ -84,7 +84,7 @@ export class CreateMasterUseCase {
         gstin: 'gstin' in body ? body.gstin : null,
         phone: 'phone' in body ? body.phone : null,
         warehouseId,
-        locationType: body.kind === 'location' ? body.locationType : null,
+        locationType: body.kind === 'location' ? (body.locationType ?? 'INTERNAL') : null,
       }),
       body.kind,
     );

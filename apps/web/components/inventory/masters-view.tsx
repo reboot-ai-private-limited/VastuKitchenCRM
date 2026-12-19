@@ -4,7 +4,6 @@ import {
   MASTER_KINDS,
   MASTER_LABEL,
   type CreateMasterBodyDto,
-  type LocationType,
   type MasterDto,
   type MasterKind,
 } from '@vastu/contracts';
@@ -52,7 +51,7 @@ const SINGULAR: Record<MasterKind, string> = {
 
 const HINT: Record<MasterKind, string> = {
   warehouse: 'Where stock is kept. The short name starts every location, like MAIN/Rack 1.',
-  location: 'A rack or area inside a warehouse, like Rack 1 or Quality area.',
+  location: 'A rack or shelf inside a warehouse, like Rack 1.',
   gst: 'The GST slabs offered in every GST dropdown: quotations, purchase and sales.',
   unit: 'How products are counted.',
   vendor: 'Who you buy from.',
@@ -129,7 +128,6 @@ export function MastersView() {
                 <TableHead>{kind === 'location' ? 'Location' : 'Name'}</TableHead>
                 {kind === 'warehouse' && <TableHead>Short name</TableHead>}
                 {kind === 'warehouse' && <TableHead>Address</TableHead>}
-                {kind === 'location' && <TableHead>Type</TableHead>}
                 {kind === 'gst' && <TableHead className="text-right">Rate</TableHead>}
                 {kind === 'unit' && <TableHead>Short form</TableHead>}
                 {kind === 'vendor' && <TableHead>GSTIN</TableHead>}
@@ -148,9 +146,6 @@ export function MastersView() {
                   </TableCell>
                   {kind === 'warehouse' && <TableCell>{m.shortName}</TableCell>}
                   {kind === 'warehouse' && <TableCell>{m.address ?? '—'}</TableCell>}
-                  {kind === 'location' && (
-                    <TableCell>{m.locationType === 'QUALITY' ? 'Quality area' : 'Storage'}</TableCell>
-                  )}
                   {kind === 'gst' && <TableCell className="text-right tabular-nums">{m.percent}%</TableCell>}
                   {kind === 'unit' && <TableCell>{m.shortName}</TableCell>}
                   {kind === 'vendor' && <TableCell>{m.gstin ?? '—'}</TableCell>}
@@ -218,7 +213,6 @@ function MasterDialog({
   const [gstin, setGstin] = useState(master?.gstin ?? '');
   const [phone, setPhone] = useState(master?.phone ?? '');
   const [warehouseId, setWarehouseId] = useState(master?.warehouseId ?? '');
-  const [locationType, setLocationType] = useState<LocationType>(master?.locationType ?? 'INTERNAL');
   const [error, setError] = useState<string | null>(null);
   const warehouses = useMasters('warehouse', { enabled: kind === 'location' && !master });
   const create = useCreateMaster();
@@ -255,7 +249,6 @@ function MasterDialog({
             ...(kind === 'vendor'
               ? { gstin: gstin.trim() || null, phone: phone.trim() || null, address: address.trim() || null }
               : {}),
-            ...(kind === 'location' ? { locationType } : {}),
           },
         },
         { onSuccess: done, onError: fail },
@@ -266,7 +259,7 @@ function MasterDialog({
       kind === 'warehouse'
         ? { kind, name: n, shortName: shortName.trim().toUpperCase(), address: address.trim() || null }
         : kind === 'location'
-          ? { kind, name: n, warehouseId, locationType }
+          ? { kind, name: n, warehouseId }
           : kind === 'gst'
             ? { kind, name: n, percent: pct ?? 0 }
             : kind === 'unit'
@@ -335,20 +328,6 @@ function MasterDialog({
                 value={percent}
                 onChange={(e) => setPercent(e.target.value)}
               />
-            </div>
-          )}
-          {kind === 'location' && (
-            <div className="space-y-1.5">
-              <Label htmlFor="m-type">Kind of area</Label>
-              <select
-                id="m-type"
-                className={sel}
-                value={locationType}
-                onChange={(e) => setLocationType(e.target.value as LocationType)}
-              >
-                <option value="INTERNAL">Storage (rack, shelf)</option>
-                <option value="QUALITY">Quality area</option>
-              </select>
             </div>
           )}
           {kind === 'vendor' && (

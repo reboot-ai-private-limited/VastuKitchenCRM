@@ -219,6 +219,16 @@ export class PurchaseService {
   }
 
   async confirm(actor: Actor, id: string): Promise<PurchaseOrderDto> {
+    // A quotation may be saved half-filled; it cannot be confirmed that way.
+    const draft = await this.d.repo.findPo(id);
+    if (draft && draft.status === 'QUOTATION') {
+      const names = await this.d.products.variantInfo(draft.lines.map((l) => l.variantId));
+      const open = draft.lines.filter((l) => !(l.quantity > 0) || !(l.unitPrice > 0));
+      if (open.length > 0)
+        throw AppError.conflict(
+          `Fill in the quantity and price before confirming: ${open.map((l) => names.get(l.variantId)?.productName ?? 'a product').join(', ')}.`,
+        );
+    }
     const po = await this.d.repo.confirmQuotation(id, this.d.now());
     if (!po) {
       await this.require(id);

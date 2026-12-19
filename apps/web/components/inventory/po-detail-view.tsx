@@ -92,8 +92,18 @@ function PoForm({ order, seed = null }: { order: PurchaseOrderDto | null; seed?:
 
   const patch = (key: string, p: Partial<Row>) => setRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...p } : r)));
   const parsed = rows.map((r) => ({ r, q: parseQty(r.quantity), p: r.unitPrice.trim() === '' ? null : Number(r.unitPrice) }));
-  const linesOk = parsed.every((x) => x.r.variantId && x.q !== null && x.q > 0 && x.p !== null && Number.isInteger(x.p) && x.p >= 0);
-  const ready = vendorId !== '' && linesOk && rows.length > 0;
+  const [tried, setTried] = useState<'save' | 'confirm' | null>(null);
+  // Saving a quotation needs only a vendor and a product on each line; quantity and price can wait until it is confirmed.
+  const rowError = (x: (typeof parsed)[number]) => {
+    const confirming = tried === 'confirm';
+    return {
+      product: x.r.variantId ? null : 'Pick a product.',
+      qty: x.r.quantity.trim() !== '' && (x.q === null || x.q < 0) ? 'Enter a number.' : confirming && !(x.q !== null && x.q > 0) ? 'Needed to confirm.' : null,
+      price: x.r.unitPrice.trim() !== '' && (x.p === null || !Number.isInteger(x.p) || x.p < 0) ? 'Whole rupees.' : confirming && !(x.p !== null && x.p > 0) ? 'Needed to confirm.' : null,
+    };
+  };
+  const vendorError = vendorId === '' ? 'Pick a vendor.' : null;
+  const ready = vendorError === null && rows.length > 0 && parsed.every((x) => Object.values(rowError(x)).every((m) => m === null));
   const live = parsed.map((x) => orderLineTotals(x.q ?? 0, x.p ?? 0, x.r.gstPercent ?? 0));
   const subtotal = order && !editable ? order.subtotal : live.reduce((n, t) => n + t.amount, 0);
   const tax = order && !editable ? order.taxAmount : live.reduce((n, t) => n + t.tax, 0);
@@ -113,6 +123,14 @@ function PoForm({ order, seed = null }: { order: PurchaseOrderDto | null; seed?:
 
   function save(then?: 'confirm') {
     setError(null);
+    setTried(then ?? 'save');
+    const confirming = then === 'confirm';
+    const bad = parsed.some((x) => {
+      const e = rowError(x);
+      return e.product !== null || (x.r.quantity.trim() !== '' && (x.q === null || x.q < 0)) || (x.r.unitPrice.trim() !== '' && (x.p === null || !Number.isInteger(x.p) || x.p < 0)) ||
+        (confirming && !(x.q !== null && x.q > 0 && x.p !== null && x.p > 0));
+    });
+    if (vendorError !== null || bad) return;
     const done = (o: PurchaseOrderDto) => {
       if (then === 'confirm') {
         action.mutate({ id: o.id, action: 'confirm' }, {
@@ -170,10 +188,10 @@ function PoForm({ order, seed = null }: { order: PurchaseOrderDto | null; seed?:
               )}
               {editable && (
                 <>
-                  <Button variant="outline" disabled={!ready || pending} onClick={() => save()}>
+                  <Button variant="outline" disabled={pending} onClick={() => save()}>
                     Save
                   </Button>
-                  <Button disabled={!ready || pending} onClick={() => save('confirm')}>
+                  <Button disabled={pending} onClick={() => save('confirm')}>
                     Confirm order
                   </Button>
                 </>
@@ -189,7 +207,7 @@ function PoForm({ order, seed = null }: { order: PurchaseOrderDto | null; seed?:
       </div>
 
       <div className="space-y-5 print:hidden">
-        <div className="grid gap-4 sm:grid-cols-3">
+        <section aria-label="Order details" className="bg-card grid gap-4 rounded-xl border p-4 sm:grid-cols-3">
           <div className="space-y-1.5">
             <Label htmlFor="po-vendor">Vendor</Label>
             <select id="po-vendor" className={sel} disabled={!editable} value={vendorId} onChange={(e) => setVendorId(e.target.value)}>
@@ -203,6 +221,7 @@ function PoForm({ order, seed = null }: { order: PurchaseOrderDto | null; seed?:
                 <option value={order.vendor.id}>{order.vendor.name}</option>
               )}
             </select>
+            {tried && vendorError && <p role="alert" className="text-destructive text-xs">{vendorError}</p>}
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="po-date">Expected on</Label>
@@ -212,7 +231,7 @@ function PoForm({ order, seed = null }: { order: PurchaseOrderDto | null; seed?:
             <Label htmlFor="po-note">Note</Label>
             <Input id="po-note" disabled={!editable} value={note} maxLength={1000} onChange={(e) => setNote(e.target.value)} />
           </div>
-        </div>
+        </section>
 
         <div className="bg-card overflow-x-auto rounded-xl border">
           <Table>
@@ -221,7 +240,7 @@ function PoForm({ order, seed = null }: { order: PurchaseOrderDto | null; seed?:
                 <TableHead className="min-w-64">Product</TableHead>
                 <TableHead className="w-28 text-right">Qty</TableHead>
                 <TableHead className="w-32 text-right">Price (₹)</TableHead>
-                <TableHead className="w-20 text-right">GST</TableHead>
+                <TableHead className="w-24 text-right">GST %</TableHead>
                 <TableHead className="w-32 text-right">Total</TableHead>
                 {!editable && <TableHead className="w-24 text-right">Received</TableHead>}
                 {editable && <TableHead className="w-10"><span className="sr-only">Remove</span></TableHead>}
@@ -247,14 +266,33 @@ function PoForm({ order, seed = null }: { order: PurchaseOrderDto | null; seed?:
                     ) : (
                       <span className="font-medium">{r.label}</span>
                     )}
+                    {tried && rowError(parsed[i]!).product && <span role="alert" className="text-destructive mt-1 block text-xs">{rowError(parsed[i]!).product}</span>}
                   </TableCell>
                   <TableCell>
-                    <Input aria-label={`Quantity ${i + 1}`} className="text-right" disabled={!editable} inputMode="decimal" value={r.quantity} onChange={(e) => patch(r.key, { quantity: e.target.value })} />
+                    <Input aria-label={`Quantity ${i + 1}`} aria-invalid={tried !== null && !!rowError(parsed[i]!).qty} className="text-right" disabled={!editable} inputMode="decimal" value={r.quantity} onChange={(e) => patch(r.key, { quantity: e.target.value })} />
+                    {tried && rowError(parsed[i]!).qty && <span role="alert" className="text-destructive mt-1 block text-xs">{rowError(parsed[i]!).qty}</span>}
                   </TableCell>
                   <TableCell>
-                    <Input aria-label={`Price ${i + 1}`} className="text-right" disabled={!editable} inputMode="numeric" value={r.unitPrice} onChange={(e) => patch(r.key, { unitPrice: e.target.value })} />
+                    <Input aria-label={`Price ${i + 1}`} aria-invalid={tried !== null && !!rowError(parsed[i]!).price} className="text-right" disabled={!editable} inputMode="numeric" value={r.unitPrice} onChange={(e) => patch(r.key, { unitPrice: e.target.value })} />
+                    {tried && rowError(parsed[i]!).price && <span role="alert" className="text-destructive mt-1 block text-xs">{rowError(parsed[i]!).price}</span>}
                   </TableCell>
-                  <TableCell className="text-right tabular-nums">{r.gstPercent ?? 0}%</TableCell>
+                  <TableCell className="text-right tabular-nums">
+                    {editable ? (
+                      <Input
+                        aria-label={`GST % ${i + 1}`}
+                        className="text-right"
+                        inputMode="decimal"
+                        value={r.gstPercent === null ? '' : String(r.gstPercent)}
+                        onChange={(e) => {
+                          const t = e.target.value.trim();
+                          const n = Number(t);
+                          patch(r.key, { gstPercent: t === '' ? null : Number.isFinite(n) && n >= 0 && n <= 100 ? n : r.gstPercent });
+                        }}
+                      />
+                    ) : (
+                      `${r.gstPercent ?? 0}%`
+                    )}
+                  </TableCell>
                   <TableCell className="text-right tabular-nums">{formatINR(live[i]?.total ?? 0)}</TableCell>
                   {!editable && (
                     <TableCell className="text-right tabular-nums">
@@ -279,7 +317,7 @@ function PoForm({ order, seed = null }: { order: PurchaseOrderDto | null; seed?:
           </Button>
         )}
 
-        <dl className="ml-auto w-full max-w-xs space-y-1 text-sm">
+        <dl className="bg-card ml-auto w-full max-w-xs space-y-1 rounded-xl border p-4 text-sm">
           <div className="flex justify-between"><dt className="text-muted-foreground">Subtotal</dt><dd className="tabular-nums">{formatINR(subtotal)}</dd></div>
           <div className="flex justify-between"><dt className="text-muted-foreground">GST</dt><dd className="tabular-nums">{formatINR(tax)}</dd></div>
           <div className="flex justify-between border-t pt-2 text-base font-semibold"><dt>Total</dt><dd className="tabular-nums">{formatINR(subtotal + tax)}</dd></div>
@@ -288,10 +326,10 @@ function PoForm({ order, seed = null }: { order: PurchaseOrderDto | null; seed?:
         {order && order.receipts.length > 0 && (
           <div className="space-y-2">
             <h2 className="text-sm font-medium">Receipts</h2>
-            <ul className="space-y-1 text-sm">
+            <ul className="max-w-md space-y-2 text-sm">
               {order.receipts.map((r) => (
-                <li key={r.id} className="flex items-center gap-2">
-                  <span className="font-medium">{r.number}</span>
+                <li key={r.id} className="bg-card flex items-center gap-3 rounded-lg border px-3 py-2">
+                  <Link href="/inventory/transfers?tab=receipts" className="font-medium hover:underline">{r.number}</Link>
                   <ReceiptStatusBadge status={r.status} />
                 </li>
               ))}

@@ -36,8 +36,10 @@ export const orderLineTotals = (quantity: number, unitPrice: number, gstPercent:
 
 export const poLineInputSchema = z.object({
   variantId: id,
-  quantity: qty,
-  unitPrice: money,
+  /** A quotation may be saved with 0 here (not decided yet); confirming needs more than 0. */
+  quantity: z.number().finite().min(0).max(1_000_000).default(0),
+  /** Left out or 0 while it is a quotation; confirming needs a price. */
+  unitPrice: money.default(0),
   /** Left out: the product's own GST (or none). */
   gstPercent: z.number().int().min(0).max(100).nullish(),
 });

@@ -13,6 +13,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { ApiError } from '@/lib/api/client';
 import { useCancelDelivery, useDeliveries } from '@/lib/api/inventory';
 import { formatQty } from '@/lib/stocks';
+import { StatusFilter } from './status-filter';
 import { DeliveryDialog } from './delivery-dialog';
 import { DeliveryStatusBadge } from './po-status-badge';
 
@@ -34,11 +35,7 @@ export function DeliveriesList() {
   return (
     <>
       <div className="flex flex-wrap items-center gap-2">
-        {FILTERS.map((f) => (
-          <Button key={f.label} size="sm" variant={status === f.v ? 'default' : 'outline'} aria-pressed={status === f.v} onClick={() => { setStatus(f.v); setPage(1); }}>
-            {f.label}
-          </Button>
-        ))}
+        <StatusFilter value={status} options={FILTERS.filter((f) => f.v !== null).map((f) => ({ value: f.v as DeliveryStatus, label: f.label }))} onChange={(v) => { setStatus(v); setPage(1); }} />
       </div>
       <div className="bg-card overflow-hidden rounded-xl border">
         {list.isPending ? (

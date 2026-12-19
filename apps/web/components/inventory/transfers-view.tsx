@@ -2,6 +2,7 @@
 
 import { PackageCheck } from 'lucide-react';
 import Link from 'next/link';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { useState } from 'react';
 import { toast } from 'sonner';
 import type { ReceiptDto, ReceiptStatus } from '@vastu/contracts';
@@ -9,19 +10,21 @@ import { EmptyState } from '@/components/common/empty-state';
 import { ErrorState } from '@/components/common/error-state';
 import { PageBody, PageHeader } from '@/components/common/page-header';
 import { Button } from '@/components/ui/button';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { ApiError } from '@/lib/api/client';
 import { useCancelReceipt, useReceipts } from '@/lib/api/inventory';
 import { RECEIPT_LABEL } from '@/lib/inventory-status';
 import { formatQty } from '@/lib/stocks';
+import { StatusFilter } from './status-filter';
 import { ReceiptStatusBadge } from './po-status-badge';
 import { DeliveriesList } from './deliveries-list';
 import { MovesList } from './moves-list';
 import { TransferDialog } from './transfer-dialog';
 import { ReceiptDialog } from './receipt-dialog';
 
-const FILTERS: (ReceiptStatus | null)[] = ['READY', 'DONE', 'CANCELLED', null];
+const FILTERS: ReceiptStatus[] = ['READY', 'DONE', 'CANCELLED'];
 
 /** Goods coming in. Deliveries and internal moves join this list in the next steps. */
 function ReceiptsList() {
@@ -35,11 +38,7 @@ function ReceiptsList() {
   return (
     <>
       <div className="flex flex-wrap items-center gap-2">
-        {FILTERS.map((s) => (
-          <Button key={s ?? 'all'} size="sm" variant={status === s ? 'default' : 'outline'} aria-pressed={status === s} onClick={() => { setStatus(s); setPage(1); }}>
-            {s ? RECEIPT_LABEL[s] : 'All'}
-          </Button>
-        ))}
+        <StatusFilter value={status} options={FILTERS.map((v) => ({ value: v, label: RECEIPT_LABEL[v] }))} onChange={(v) => { setStatus(v); setPage(1); }} />
       </div>
       <div className="bg-card overflow-hidden rounded-xl border">
         {list.isPending ? (
@@ -117,29 +116,41 @@ function ReceiptsList() {
   );
 }
 
-/** Goods coming in (receipts), going out (deliveries), and moved between racks. */
+const TABS = [
+  { id: 'deliveries', label: 'Deliveries', about: 'Goods going out to customers. Validate one when the goods leave.' },
+  { id: 'receipts', label: 'Receipts', about: 'Goods coming in from vendors. Validate one when the goods arrive.' },
+  { id: 'internal', label: 'Internal transfers', about: 'Stock moved from one location to another.' },
+] as const;
+type TabId = (typeof TABS)[number]['id'];
+
+/** Deliveries, receipts and internal transfers: three tabs, the open one kept in the address. */
 export function TransfersView() {
-  const [tab, setTab] = useState<'in' | 'out' | 'moves'>('in');
+  const router = useRouter();
+  const asked = useSearchParams().get('tab');
+  const tab: TabId = TABS.find((t) => t.id === asked)?.id ?? 'deliveries';
   const [moving, setMoving] = useState(false);
-  const desc = {
-    in: 'Receipts from vendors. Validate one when the goods arrive.',
-    out: 'Deliveries to customers. Validate one when the goods leave.',
-    moves: 'Stock moved from one location to another.',
-  }[tab];
+  const current = TABS.find((t) => t.id === tab)!;
+  const open = (id: string) => router.replace(`/inventory/transfers?tab=${id}`, { scroll: false });
   return (
     <PageBody>
       <PageHeader
         title="Transfers"
-        description={desc}
-        actions={<Button variant="outline" onClick={() => setMoving(true)}>Move stock</Button>}
+        description={current.about}
+        actions={tab === 'internal' ? <Button onClick={() => setMoving(true)}>Move stock</Button> : undefined}
       />
-      <div className="flex gap-2" role="group" aria-label="Kind of transfer">
-        <Button size="sm" variant={tab === 'in' ? 'default' : 'outline'} aria-pressed={tab === 'in'} onClick={() => setTab('in')}>Receipts</Button>
-        <Button size="sm" variant={tab === 'out' ? 'default' : 'outline'} aria-pressed={tab === 'out'} onClick={() => setTab('out')}>Deliveries</Button>
-        <Button size="sm" variant={tab === 'moves' ? 'default' : 'outline'} aria-pressed={tab === 'moves'} onClick={() => setTab('moves')}>Moves</Button>
-      </div>
-      {tab === 'in' ? <ReceiptsList /> : tab === 'out' ? <DeliveriesList /> : <MovesList />}
-      {moving && <TransferDialog onClose={() => { setMoving(false); setTab('moves'); }} />}
+      <Tabs value={tab} onValueChange={open}>
+        <TabsList variant="line" className="h-auto border-b">
+          {TABS.map((t) => (
+            <TabsTrigger key={t.id} value={t.id} className="px-3 py-2">
+              {t.label}
+            </TabsTrigger>
+          ))}
+        </TabsList>
+        <TabsContent value="deliveries" className="space-y-4 pt-3"><DeliveriesList /></TabsContent>
+        <TabsContent value="receipts" className="space-y-4 pt-3"><ReceiptsList /></TabsContent>
+        <TabsContent value="internal" className="space-y-4 pt-3"><MovesList /></TabsContent>
+      </Tabs>
+      {moving && <TransferDialog onClose={() => setMoving(false)} />}
     </PageBody>
   );
 }

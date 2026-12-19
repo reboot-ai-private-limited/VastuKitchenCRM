@@ -14,6 +14,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { useDebounced } from '@/hooks/use-debounced';
 import { useSalesOrders } from '@/lib/api/inventory';
 import { formatINR } from '@/lib/format';
+import { StatusFilter } from './status-filter';
 import { SoStatusBadge } from './po-status-badge';
 
 export function SalesView() {
@@ -48,14 +49,7 @@ export function SalesView() {
             setPage(1);
           }}
         />
-        <Button size="sm" variant={status === null ? 'default' : 'outline'} onClick={() => { setStatus(null); setPage(1); }}>
-          All
-        </Button>
-        {SO_STATUSES.map((s) => (
-          <Button key={s} size="sm" variant={status === s ? 'default' : 'outline'} aria-pressed={status === s} onClick={() => { setStatus(s); setPage(1); }}>
-            {SO_STATUS_LABEL[s]}
-          </Button>
-        ))}
+        <StatusFilter value={status} options={SO_STATUSES.map((v) => ({ value: v, label: SO_STATUS_LABEL[v] }))} onChange={(v) => { setStatus(v); setPage(1); }} />
       </div>
       <div className="bg-card overflow-hidden rounded-xl border">
         {list.isPending ? (

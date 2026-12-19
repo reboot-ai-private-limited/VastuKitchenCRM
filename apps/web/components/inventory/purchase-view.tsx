@@ -14,6 +14,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { useDebounced } from '@/hooks/use-debounced';
 import { usePurchaseOrders } from '@/lib/api/inventory';
 import { formatINR } from '@/lib/format';
+import { StatusFilter } from './status-filter';
 import { PoStatusBadge } from './po-status-badge';
 
 export function PurchaseView() {
@@ -48,14 +49,7 @@ export function PurchaseView() {
             setPage(1);
           }}
         />
-        <Button size="sm" variant={status === null ? 'default' : 'outline'} onClick={() => { setStatus(null); setPage(1); }}>
-          All
-        </Button>
-        {PO_STATUSES.map((s) => (
-          <Button key={s} size="sm" variant={status === s ? 'default' : 'outline'} aria-pressed={status === s} onClick={() => { setStatus(s); setPage(1); }}>
-            {PO_STATUS_LABEL[s]}
-          </Button>
-        ))}
+        <StatusFilter value={status} options={PO_STATUSES.map((v) => ({ value: v, label: PO_STATUS_LABEL[v] }))} onChange={(v) => { setStatus(v); setPage(1); }} />
       </div>
       <div className="bg-card overflow-hidden rounded-xl border">
         {list.isPending ? (

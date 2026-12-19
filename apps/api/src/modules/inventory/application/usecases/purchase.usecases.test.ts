@@ -70,6 +70,22 @@ describe('purchase orders and receipts', () => {
     expect((await t.po.confirm(actor, fixed.id)).status).toBe('CONFIRMED');
   });
 
+  it('a vendor overview counts confirmed orders only, with each product\'s price over time', async () => {
+    const t = await setup();
+    const q = await t.po.create(actor, body(t, 10)); // stays a quotation
+    const a = await t.po.confirm(actor, (await t.po.create(actor, { ...body(t, 10), lines: [{ variantId: t.variantId, quantity: 10, unitPrice: 100 }] })).id);
+    const b = await t.po.confirm(actor, (await t.po.create(actor, { ...body(t, 5), lines: [{ variantId: t.variantId, quantity: 5, unitPrice: 120 }] })).id);
+    const c = await t.po.create(actor, body(t, 3));
+    await t.po.cancel(actor, c.id);
+    const o = await t.po.vendorOverview(t.vendor);
+    expect(o).toMatchObject({ orders: 2, openOrders: 2, toReceive: 15 });
+    expect(o.valueBought).toBe(a.total + b.total);
+    expect(o.prices).toHaveLength(1);
+    expect(o.prices[0]).toMatchObject({ minPrice: 100, maxPrice: 120, lastPrice: 120, totalQuantity: 15 });
+    expect(o.prices[0]!.history.map((h) => h.unitPrice)).toEqual([120, 100]);
+    expect(q.status).toBe('QUOTATION');
+  });
+
   it('can be edited as a quotation but not once confirmed', async () => {
     const t = await setup();
     const q = await t.po.create(actor, body(t));

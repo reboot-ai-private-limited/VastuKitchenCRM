@@ -168,6 +168,9 @@ export function buildInventoryContainer(deps: InventoryDeps): InventoryContainer
     count: asyncHandler(async (req, res) => {
       sendSuccess(req, res, await products.count(actorOf(req), req.body), 'Count recorded.', 201);
     }),
+    vendorOverview: asyncHandler(async (req, res) => {
+      sendSuccess(req, res, await purchase.vendorOverview(req.params['vendorId'] as string));
+    }),
     options: asyncHandler(async (req, res) => {
       sendSuccess(req, res, {
         allowStandalonePurchase: await deps.settings.get('inventory.allowStandalonePurchase'),

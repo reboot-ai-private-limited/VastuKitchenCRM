@@ -31,6 +31,8 @@ import {
   validateReceiptBodySchema,
   catalogVariantQuerySchema,
   inventoryOptionsSchema,
+  vendorOverviewSchema,
+  vendorParamsSchema,
   catalogVariantSchema,
   countStockBodySchema,
   createProductBodySchema,
@@ -120,6 +122,7 @@ doc('get', '/api/inventory/products/{productId}/stock', 'Where a product is kept
 doc('post', '/api/inventory/stock/count', 'Record a recount of one variant in one location', { body: json(countStockBodySchema) }, {
   201: okResponse('The correction (null if nothing changed)', stockMoveSchema.nullable()),
 });
+doc('get', '/api/inventory/vendors/{vendorId}/overview', 'What one vendor has sold us: totals and prices over time', { params: vendorParamsSchema }, { 200: okResponse('The overview', vendorOverviewSchema), 404: errorResponse('Not found') });
 doc('get', '/api/inventory/options', 'Which Settings switches shape the Inventory screens', {}, { 200: okResponse('Switches', inventoryOptionsSchema) });
 doc('get', '/api/inventory/catalog', 'Variants to pick from', { query: catalogVariantQuerySchema }, {
   200: okResponse('Variants', catalogVariantSchema.array()),
@@ -164,6 +167,7 @@ export interface InventoryControllers {
   count: RequestHandler;
   catalog: RequestHandler;
   options: RequestHandler;
+  vendorOverview: RequestHandler;
   listPo: RequestHandler;
   createPo: RequestHandler;
   getPo: RequestHandler;
@@ -206,7 +210,7 @@ export function buildInventoryRouter(c: InventoryControllers): Router {
     c.updateMaster,
   );
   const p = validate({ params: productParamsSchema });
-  router.use(['/products', '/stock', '/catalog', '/options', '/purchase-orders', '/receipts', '/sales-orders', '/deliveries', '/report', '/transfers'], view);
+  router.use(['/products', '/stock', '/catalog', '/options', '/vendors', '/purchase-orders', '/receipts', '/sales-orders', '/deliveries', '/report', '/transfers'], view);
   router.get('/products', validate({ query: listProductsQuerySchema }), c.listProducts);
   router.post('/products', edit, validate({ body: createProductBodySchema }), c.createProduct);
   router.post('/products/upload-ticket', edit, c.uploadTicket);
@@ -222,6 +226,7 @@ export function buildInventoryRouter(c: InventoryControllers): Router {
   router.get('/products/:productId/stock', p, c.stockAt);
   router.post('/stock/count', edit, validate({ body: countStockBodySchema }), c.count);
   router.get('/options', c.options);
+  router.get('/vendors/:vendorId/overview', validate({ params: vendorParamsSchema }), c.vendorOverview);
   router.get('/catalog', validate({ query: catalogVariantQuerySchema }), c.catalog);
   const po = validate({ params: poParamsSchema });
   const rc = validate({ params: receiptParamsSchema });

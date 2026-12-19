@@ -6,6 +6,8 @@ import {
   type PoStatus,
   type PurchaseOrderDto,
   type ReceiptDto,
+  type VendorOverviewDto,
+  type VendorPriceDto,
   type UpdatePoBodyDto,
   type ValidateReceiptBodyDto,
 } from '@vastu/contracts';
@@ -346,6 +348,50 @@ export class PurchaseService {
       q,
     );
     return { items: await this.poDtos(items), total };
+  }
+
+  async vendorOverview(vendorId: string): Promise<VendorOverviewDto> {
+    const vendor = await this.d.masters.find(vendorId);
+    if (!vendor || vendor.kind !== 'vendor') throw AppError.notFound('Vendor not found.');
+    const { items } = await this.d.repo.listPo({ vendorId }, { page: 1, pageSize: 5000 });
+    const counted = (await this.poDtos(items)).filter((o) => o.status !== 'QUOTATION' && o.status !== 'CANCELLED');
+    const byVariant = new Map<string, VendorPriceDto>();
+    // Oldest first, so each product's history reads forward and the last entry is the latest price.
+    for (const o of [...counted].sort((a, b) => (a.confirmedAt ?? a.createdAt).localeCompare(b.confirmedAt ?? b.createdAt))) {
+      for (const l of o.lines) {
+        const at = o.confirmedAt ?? o.createdAt;
+        const row = byVariant.get(l.variantId);
+        const entry = { at, poId: o.id, poNumber: o.number, quantity: l.quantity, unitPrice: l.unitPrice };
+        if (!row) {
+          byVariant.set(l.variantId, {
+            variantId: l.variantId,
+            code: l.code,
+            label: l.label,
+            unit: l.unit,
+            lastPrice: l.unitPrice,
+            minPrice: l.unitPrice,
+            maxPrice: l.unitPrice,
+            totalQuantity: l.quantity,
+            lastAt: at,
+            history: [entry],
+          });
+        } else {
+          row.lastPrice = l.unitPrice;
+          row.minPrice = Math.min(row.minPrice, l.unitPrice);
+          row.maxPrice = Math.max(row.maxPrice, l.unitPrice);
+          row.totalQuantity += l.quantity;
+          row.lastAt = at;
+          row.history.push(entry);
+        }
+      }
+    }
+    return {
+      orders: counted.length,
+      openOrders: counted.filter((o) => o.status === 'CONFIRMED' || o.status === 'PARTLY_RECEIVED').length,
+      valueBought: counted.reduce((n, o) => n + o.total, 0),
+      toReceive: counted.reduce((n, o) => n + o.lines.reduce((m, l) => m + Math.max(0, l.quantity - l.receivedQuantity), 0), 0),
+      prices: [...byVariant.values()].sort((a, b) => a.label.localeCompare(b.label)).map((p) => ({ ...p, history: [...p.history].reverse() })),
+    };
   }
 
   async getReceipt(id: string): Promise<ReceiptDto> {

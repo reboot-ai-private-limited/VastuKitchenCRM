@@ -55,7 +55,7 @@ export function PoDetailView({ poId }: { poId: string | null }) {
     // Coming from "Order" on a product: start with that product and the suggested quantity.
     if (code !== '' && seed.isPending) return <Skeleton className="h-64 w-full rounded-xl" />;
     const hit = seed.data?.find((v) => v.code === code);
-    return <PoForm order={null} seed={hit ? { v: hit, quantity: Number.isFinite(seedQty) && seedQty > 0 ? seedQty : 1 } : null} />;
+    return <PoForm order={null} vendor={params.get('vendor') ?? ''} seed={hit ? { v: hit, quantity: Number.isFinite(seedQty) && seedQty > 0 ? seedQty : 1 } : null} />;
   }
   if (po.isPending) return <Skeleton className="h-64 w-full rounded-xl" />;
   if (po.isError) return <ErrorState error={po.error} onRetry={() => po.refetch()} />;
@@ -66,14 +66,14 @@ function Remaining({ left }: { left: number }) {
   return left > 0 ? <span className="font-medium text-amber-600">{formatQty(left)}</span> : <span className="text-muted-foreground">✓</span>;
 }
 
-function PoForm({ order, seed = null }: { order: PurchaseOrderDto | null; seed?: { v: CatalogVariantDto; quantity: number } | null }) {
+function PoForm({ order, seed = null, vendor = '' }: { order: PurchaseOrderDto | null; vendor?: string; seed?: { v: CatalogVariantDto; quantity: number } | null }) {
   const router = useRouter();
   const editable = order === null || order.status === 'QUOTATION';
   const vendors = useMasters('vendor');
   const create = useCreatePo();
   const update = useUpdatePo();
   const action = usePoAction();
-  const [vendorId, setVendorId] = useState(order?.vendor.id ?? '');
+  const [vendorId, setVendorId] = useState(order?.vendor.id ?? vendor);
   const [expected, setExpected] = useState(order?.expectedDate ?? '');
   const [note, setNote] = useState(order?.note ?? '');
   const [rows, setRows] = useState<Row[]>(

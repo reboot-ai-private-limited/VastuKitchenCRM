@@ -136,6 +136,39 @@ export const purchaseOrderSchema = z.object({
 });
 export type PurchaseOrderDto = z.infer<typeof purchaseOrderSchema>;
 
+/** What one vendor has sold us: totals, and each product's price over time. Quotations and cancelled orders do not count. */
+export const vendorPriceSchema = z.object({
+  variantId: z.string(),
+  code: z.string(),
+  label: z.string(),
+  unit: z.string().nullable(),
+  lastPrice: z.number().int(),
+  minPrice: z.number().int(),
+  maxPrice: z.number().int(),
+  totalQuantity: z.number(),
+  lastAt: z.string(),
+  history: z.array(
+    z.object({
+      at: z.string(),
+      poId: z.string(),
+      poNumber: z.string(),
+      quantity: z.number(),
+      unitPrice: z.number().int(),
+    }),
+  ),
+});
+export type VendorPriceDto = z.infer<typeof vendorPriceSchema>;
+export const vendorOverviewSchema = z.object({
+  orders: z.number().int(),
+  openOrders: z.number().int(),
+  valueBought: z.number().int(),
+  /** Units ordered and not yet received. */
+  toReceive: z.number(),
+  prices: z.array(vendorPriceSchema),
+});
+export type VendorOverviewDto = z.infer<typeof vendorOverviewSchema>;
+export const vendorParamsSchema = z.object({ vendorId: z.string().regex(/^[a-f\d]{24}$/i) });
+
 export const listPoQuerySchema = paginationQuerySchema.extend({
   status: poStatusSchema.optional(),
   vendorId: z.string().optional(),

@@ -65,7 +65,7 @@ const sel =
 export function MastersView() {
   const router = useRouter();
   const asked = useSearchParams().get('tab');
-  const kind: MasterKind = MASTER_KINDS.find((k) => k === asked) ?? 'warehouse';
+  const kind: MasterKind = MASTER_KINDS.find((k) => k === asked && k !== 'vendor') ?? 'warehouse';
   const [showArchived, setShowArchived] = useState(false);
   const [editing, setEditing] = useState<MasterDto | 'new' | null>(null);
   const list = useMasters(kind, { includeArchived: showArchived });
@@ -95,7 +95,7 @@ export function MastersView() {
       />
       <Tabs value={kind} onValueChange={(k) => router.replace(`/inventory/masters?tab=${k}`, { scroll: false })}>
         <TabsList variant="line" className="h-auto max-w-full justify-start overflow-x-auto border-b">
-          {MASTER_KINDS.map((k) => (
+          {MASTER_KINDS.filter((k) => k !== 'vendor').map((k) => (
             <TabsTrigger key={k} value={k} className="flex-none px-3 py-2">
               {MASTER_LABEL[k]}
             </TabsTrigger>
@@ -197,7 +197,7 @@ export function MastersView() {
   );
 }
 
-function MasterDialog({
+export function MasterDialog({
   kind,
   master,
   onClose,

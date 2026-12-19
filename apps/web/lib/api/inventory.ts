@@ -35,6 +35,7 @@ import type {
   MasterDto,
   MasterKind,
   PaginatedDto,
+  VendorOverviewDto,
   UpdateMasterBodyDto,
 } from '@vastu/contracts';
 import { api } from './client';
@@ -196,15 +197,21 @@ export const discardProductUpload = (publicId: string) =>
 
 /* ── purchase orders and receipts ───────────────────────────────────────── */
 
-export const usePurchaseOrders = (f: { page: number; status: PoStatus | null; search: string }) =>
+export const usePurchaseOrders = (f: { page: number; status: PoStatus | null; search: string; vendorId?: string }) =>
   useQuery({
     queryKey: ['inventory', 'po', 'list', f],
     queryFn: ({ signal }) =>
       api<PaginatedDto<PurchaseOrderDto>>('/inventory/purchase-orders', {
-        query: { page: f.page, pageSize: 20, status: f.status ?? undefined, search: f.search || undefined },
+        query: { page: f.page, pageSize: 20, status: f.status ?? undefined, search: f.search || undefined, vendorId: f.vendorId },
         signal,
       }),
     placeholderData: keepPreviousData,
+  });
+
+export const useVendorOverview = (vendorId: string) =>
+  useQuery({
+    queryKey: ['inventory', 'vendor', vendorId, 'overview'],
+    queryFn: ({ signal }) => api<VendorOverviewDto>(`/inventory/vendors/${vendorId}/overview`, { signal }),
   });
 
 export const usePurchaseOrder = (id: string) =>

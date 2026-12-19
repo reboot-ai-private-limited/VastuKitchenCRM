@@ -24,6 +24,7 @@ import {
   Receipt,
   ArrowLeftRight,
   Database,
+  Truck,
   type LucideIcon,
 } from 'lucide-react';
 import type { PermissionRow, RoleName, Section } from '@vastu/contracts';
@@ -50,6 +51,7 @@ const INVENTORY_ITEMS: NavItem[] = [
   { href: '/inventory/purchase', label: 'Purchase', icon: ShoppingCart },
   { href: '/inventory/sales', label: 'Sales', icon: Receipt },
   { href: '/inventory/transfers', label: 'Transfers', icon: ArrowLeftRight },
+  { href: '/inventory/vendors', label: 'Vendors', icon: Truck },
   { href: '/inventory/masters', label: 'Masters', icon: Database },
 ].map((i) => ({ ...i, roles: ['ADMIN', 'OFFICE'] as const, group: 'Inventory' as const }));
 
@@ -191,6 +193,7 @@ const SECTION_OF: Record<string, Section> = {
   '/inventory/purchase': 'stocks',
   '/inventory/sales': 'stocks',
   '/inventory/transfers': 'stocks',
+  '/inventory/vendors': 'stocks',
   '/inventory/masters': 'stocks',
   ...Object.fromEntries(HR_TABS.map((t) => [t.href, t.section])),
   '/settings': 'settings',

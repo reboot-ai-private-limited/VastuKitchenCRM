@@ -4,7 +4,6 @@ import {
   DEFAULT_PROJECT_TYPE_ID,
   STAFF_ROLES,
   type ProjectTypeDto,
-  type UpdateProjectTypeBodyDto,
   todoMasterSchema,
   type MasterTodoDto,
   type TodoMasterDto,
@@ -22,22 +21,14 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Switch } from '@/components/ui/switch';
 import { ApiError } from '@/lib/api/client';
 import { useStaffUsers } from '@/lib/api/projects';
-import { useCreateProjectType, useProjectTypes, useUpdateProjectType } from '@/lib/api/project-types';
+import { useProjectTypes } from '@/lib/api/project-types';
 import { useSaveTodoMaster, useTodoMaster } from '@/lib/api/todos';
-import { useProductTypes } from '@/lib/api/product-types';
 import { ROLE_LABEL } from '@/lib/hr';
 import { addAtEnd, addParallel, insertBetween, removeTodo } from '@/lib/todo-flow';
 import { cn } from '@/lib/utils';
 import { TodoFlow } from './todo-flow';
 
 const SELECT = 'border-input bg-card h-9 w-full min-w-0 rounded-md border px-2 text-sm';
-/** How a to-do gets done. Stored as the two switches it implies. */
-const DONE_BY = {
-  TICK: { label: 'Someone ticks it', needsFile: false, money: false },
-  FILE: { label: 'Uploading a file', needsFile: true, money: false },
-  PAYMENT: { label: 'Receiving payment', needsFile: false, money: true },
-} as const;
-const doneBy = (i: MasterTodoDto) => (i.money ? 'PAYMENT' : i.needsFile ? 'FILE' : 'TICK');
 
 /** The locked to-dos every project is given: what, who, when, and what each one waits for. */
 export function TodoMasterEditor() {
@@ -51,13 +42,12 @@ export function TodoMasterEditor() {
   return (
     <div className="space-y-3">
       <ProjectTypeBar types={types.data} typeId={typeId} onPick={setTypeId} />
-      {current && <ProjectTypeSettings key={current.id} type={current} />}
       <Editor key={typeId} saved={q.data} typeId={typeId} typeName={current?.name ?? ''} />
     </div>
   );
 }
 
-/** Kitchen, wardrobe, TV unit …: pick which list to edit, or add a type (a copy of another). */
+/** Kitchen, wardrobe, TV unit …: pick which type's list to edit. Types themselves are in Settings → Project types. */
 function ProjectTypeBar({
   types,
   typeId,
@@ -67,12 +57,7 @@ function ProjectTypeBar({
   typeId: string;
   onPick: (id: string) => void;
 }) {
-  const create = useCreateProjectType();
-  const [adding, setAdding] = useState(false);
-  const [name, setName] = useState('');
-  const [from, setFrom] = useState(typeId);
   const live = types.filter((t) => !t.archived || t.id === typeId);
-  const dup = types.some((t) => t.name.toLowerCase() === name.trim().toLowerCase());
   return (
     <div className="bg-card shadow-card flex flex-wrap items-center gap-2 rounded-xl border p-3">
       <span className="text-sm font-semibold">Project type</span>
@@ -90,94 +75,10 @@ function ProjectTypeBar({
             {t.archived ? ' (archived)' : ''}
           </Button>
         ))}
-        {!adding && (
-          <Button size="sm" variant="ghost" onClick={() => { setFrom(typeId); setAdding(true); }}>
-            <Plus /> Add type
-          </Button>
-        )}
       </div>
-      {adding && (
-        <form
-          className="flex w-full flex-wrap items-center gap-2"
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (!name.trim() || dup || create.isPending) return;
-            create.mutate(
-              { name: name.trim(), copyFromId: from, interestKeys: [] },
-              {
-                onSuccess: (t) => {
-                  toast.success(`${t.name} added. It starts as a copy of the list you chose.`);
-                  setAdding(false);
-                  setName('');
-                  onPick(t.id);
-                },
-                onError: (err) => toast.error(err instanceof ApiError ? err.message : 'Couldn’t add.'),
-              },
-            );
-          }}
-        >
-          <Input aria-label="New type name" placeholder="e.g. Vanity" className="w-44" value={name} maxLength={60} onChange={(e) => setName(e.target.value)} />
-          <label className="flex items-center gap-2 text-sm">
-            Start from
-            <select className={SELECT + ' w-40'} value={from} onChange={(e) => setFrom(e.target.value)}>
-              {types.map((t) => (
-                <option key={t.id} value={t.id}>{t.name}</option>
-              ))}
-            </select>
-          </label>
-          <Button type="submit" size="sm" disabled={!name.trim() || dup || create.isPending}>Add</Button>
-          <Button type="button" size="sm" variant="ghost" onClick={() => setAdding(false)}>Cancel</Button>
-          {dup && <span className="text-danger text-xs">That name is taken.</span>}
-        </form>
-      )}
-    </div>
-  );
-}
-
-/** The type's own name, the lead interests that suggest it, and archiving. */
-function ProjectTypeSettings({ type }: { type: ProjectTypeDto }) {
-  const update = useUpdateProjectType();
-  const productTypes = useProductTypes();
-  const [name, setName] = useState(type.name);
-  const original = type.id === DEFAULT_PROJECT_TYPE_ID;
-  const patch = (body: UpdateProjectTypeBodyDto, done?: string) =>
-    update.mutate(
-      { id: type.id, body },
-      {
-        onSuccess: () => done && toast.success(done),
-        onError: (e) => toast.error(e instanceof ApiError ? e.message : 'Couldn’t save.'),
-      },
-    );
-  return (
-    <div className="bg-card shadow-card space-y-3 rounded-xl border p-3 text-sm">
-      <div className="flex flex-wrap items-center gap-2">
-        <Input aria-label="Type name" className="w-48" value={name} maxLength={60} onChange={(e) => setName(e.target.value)} />
-        <Button size="sm" variant="outline" disabled={!name.trim() || name.trim() === type.name || update.isPending} onClick={() => patch({ name: name.trim() }, 'Renamed')}>
-          Rename
-        </Button>
-        {!original && (
-          <Button size="sm" variant="ghost" className="ml-auto" disabled={update.isPending} onClick={() => patch({ archived: !type.archived }, type.archived ? 'Restored' : 'Archived')}>
-            {type.archived ? 'Restore type' : 'Archive type'}
-          </Button>
-        )}
-      </div>
-      <div>
-        <p className="text-xs font-semibold">Suggest this project when a lead is won and was interested in</p>
-        <div className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1.5">
-          {productTypes.options(type.interestKeys).map(({ key: k }) => (
-            <label key={k} className="flex items-center gap-1.5 text-xs">
-              <Checkbox
-                checked={type.interestKeys.includes(k)}
-                disabled={update.isPending}
-                onCheckedChange={(c) =>
-                  patch({ interestKeys: c ? [...type.interestKeys, k] : type.interestKeys.filter((x) => x !== k) })
-                }
-              />
-              {productTypes.label(k)}
-            </label>
-          ))}
-        </div>
-      </div>
+      <span className="text-muted-foreground ml-auto text-xs">
+        Add or rename types in Settings → Project types.
+      </span>
     </div>
   );
 }
@@ -283,26 +184,32 @@ function Editor({ saved, typeId, typeName }: { saved: TodoMasterDto; typeId: str
                   ))}
                 </select>
               </Field>
-              <Field label="How it gets done">
-                <select
-                  className={SELECT}
-                  value={doneBy(i)}
-                  onChange={(e) => {
-                    const { needsFile, money } = DONE_BY[e.target.value as keyof typeof DONE_BY];
-                    change(i.key, {
-                      needsFile,
-                      money,
-                      paymentPercent: money ? (i.paymentPercent ?? 100) : null,
-                    });
-                  }}
-                >
-                  {Object.entries(DONE_BY).map(([id, d]) => (
-                    <option key={id} value={id}>
-                      {d.label}
-                    </option>
-                  ))}
-                </select>
-              </Field>
+              <label className="flex items-start gap-2 text-sm">
+                <Checkbox
+                  checked={i.needsFile}
+                  onCheckedChange={(c) => change(i.key, { needsFile: c === true })}
+                />
+                <span>
+                  Needs a file before it can be marked done
+                  <span className="text-muted-foreground block text-xs">
+                    Someone still taps Mark done; an upload never finishes it.
+                  </span>
+                </span>
+              </label>
+              <label className="flex items-start gap-2 text-sm">
+                <Checkbox
+                  checked={i.money}
+                  onCheckedChange={(c) =>
+                    change(i.key, { money: c === true, paymentPercent: c === true ? (i.paymentPercent ?? 100) : null })
+                  }
+                />
+                <span>
+                  Money: needs a share of the order value received
+                  <span className="text-muted-foreground block text-xs">
+                    Can be marked done once that share is in. Hidden from people who can’t see payments.
+                  </span>
+                </span>
+              </label>
               {i.money && (
                 <Field label="Share of order value to receive (%)">
                   <Input
@@ -314,10 +221,7 @@ function Editor({ saved, typeId, typeName }: { saved: TodoMasterDto; typeId: str
                       change(i.key, { paymentPercent: Number(e.target.value) || null })
                     }
                   />
-                  <span className="text-muted-foreground mt-1 block text-xs">
-                    Hidden from people who can’t see payments.
-                  </span>
-                </Field>
+                                  </Field>
               )}
               <Field label="Assign to">
                 <select
@@ -333,8 +237,8 @@ function Editor({ saved, typeId, typeName }: { saved: TodoMasterDto; typeId: str
                     );
                   }}
                 >
-                  <option value="TEAM">The project’s department team</option>
-                  <option value="LEAD">The project’s team lead</option>
+                  <option value="TEAM">Everyone in this to-do’s team</option>
+                  <option value="LEAD">Team lead of this to-do’s team</option>
                   <option value="NONE">Nobody (Admin hands it out)</option>
                   <optgroup label="One person">
                     {staff.map((u) => (
@@ -445,20 +349,7 @@ function Editor({ saved, typeId, typeName }: { saved: TodoMasterDto; typeId: str
                 </span>
               </label>
 
-              <label className="flex items-start gap-2 text-sm">
-                <Checkbox
-                  checked={i.autoFrom === 'BOQ_STOCK'}
-                  onCheckedChange={(c) => change(i.key, { autoFrom: c === true ? 'BOQ_STOCK' : undefined })}
-                />
-                <span>
-                  Done by itself when the BOQ products are ready
-                  <span className="text-muted-foreground block text-xs">
-                    Once the BOQ step is done and every product is in stock or its delivery is reserved. Reopens if that stops being true.
-                  </span>
-                </span>
-              </label>
-
-              <Field label="Stage">
+              <Field label="Group">
                 <Input
                   list="master-stages"
                   value={i.stage ?? ''}
@@ -477,7 +368,7 @@ function Editor({ saved, typeId, typeName }: { saved: TodoMasterDto; typeId: str
               </Field>
               {stages.filter((s) => s !== i.stage).length > 0 && (
                 <fieldset>
-                  <legend className="mb-1.5 text-xs font-semibold">Waits for a whole stage</legend>
+                  <legend className="mb-1.5 text-xs font-semibold">Waits for a whole group</legend>
                   <div className="flex flex-wrap gap-1.5">
                     {stages
                       .filter((s) => s !== i.stage)

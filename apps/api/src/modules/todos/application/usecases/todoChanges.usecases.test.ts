@@ -137,13 +137,15 @@ describe('"needs a file" to-dos', () => {
     resourceType: 'raw' as const,
   });
 
-  it('stay open after an upload unless "mark done" is asked for', async () => {
+  it('stay open after an upload, even from an older app that asks for "mark done"; a tap finishes them', async () => {
     const s = await fileTodo();
     await s.update.execute(designer, s.id, { files: [file(1)] });
     expect(s.byTitle('Cut list').completedAt).toBeNull();
     await s.update.execute(designer, s.id, { files: [file(1), file(2)], markDone: true });
-    expect(s.byTitle('Cut list').completedAt).not.toBeNull();
+    expect(s.byTitle('Cut list').completedAt).toBeNull();
     expect(s.byTitle('Cut list').files).toHaveLength(2);
+    await s.complete.execute(designer, s.id);
+    expect(s.byTitle('Cut list').completedAt).not.toBeNull();
   });
 
   it('cannot be ticked with no file', async () => {

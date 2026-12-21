@@ -80,6 +80,14 @@ export const SETTINGS: SettingRegistry = {
     type: 'boolean',
     default: true,
   },
+  'whatsapp.leadersSeeAll': {
+    group: 'Leads',
+    label: 'Sales leaders see every WhatsApp chat',
+    description:
+      'On: a Sales team lead sees all chats, including numbers that match no lead. Off: they see only the chats of leads they own, like their team; only Admins see the rest. Which teams get WhatsApp at all is set in Roles and permissions.',
+    type: 'boolean',
+    default: true,
+  },
   'leads.measurementLeadAssigns': {
     group: 'Leads',
     label: 'Measurement team lead can assign their people',

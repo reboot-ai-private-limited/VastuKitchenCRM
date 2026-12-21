@@ -24,10 +24,12 @@ import {
 import { SettingField } from './setting-field';
 import { TodoMasterEditor } from './todo-master-editor';
 import { ProductTypesEditor } from './product-types-editor';
+import { ProjectTypesEditor } from './project-types-editor';
 import { cn } from '@/lib/utils';
 
 const PERMISSIONS = 'permissions';
 const PRODUCT_TYPES = 'product-types';
+const PROJECT_TYPES = 'project-types';
 
 /** A copy of `obj` without `key`. */
 function without<T>(obj: Record<string, T>, key: string): Record<string, T> {
@@ -64,6 +66,7 @@ export function SettingsView() {
     ...(isAdmin
       ? [
           { id: PRODUCT_TYPES, label: 'Product types' },
+          { id: PROJECT_TYPES, label: 'Project types' },
           { id: PERMISSIONS, label: 'Roles and permissions' },
         ]
       : []),
@@ -72,7 +75,7 @@ export function SettingsView() {
   const current = nav.find((n) => n.id === asked)?.id ?? nav[0]?.id ?? '';
   const go = (id: string) => router.replace(`/settings?section=${id}`, { scroll: false });
   const section = sections.find((x) => x.id === current);
-  const hasTabs = isAdmin && current === 'projects';
+  const hasTabs = isAdmin && current === 'production';
   const masterTab = hasTabs && search.get('tab') === 'master';
 
   /** Show the section holding a setting, then put the cursor in it (the page shows one at a time). */
@@ -226,7 +229,7 @@ export function SettingsView() {
           </nav>
           <div className="min-w-0">
             {hasTabs && (
-              <div role="tablist" aria-label="Projects" className="mb-4 flex gap-4 border-b">
+              <div role="tablist" aria-label="Production" className="mb-4 flex gap-4 border-b">
                 {[
                   { id: 'settings', label: 'Settings' },
                   { id: 'master', label: 'Production to-do' },
@@ -239,7 +242,7 @@ export function SettingsView() {
                       role="tab"
                       aria-selected={on}
                       onClick={() =>
-                        router.replace(`/settings?section=projects&tab=${t.id}`, { scroll: false })
+                        router.replace(`/settings?section=production&tab=${t.id}`, { scroll: false })
                       }
                       className={cn(
                         '-mb-px border-b-2 px-1 pb-2 text-sm font-medium',
@@ -256,6 +259,8 @@ export function SettingsView() {
             )}
             {masterTab ? null : current === PRODUCT_TYPES && isAdmin ? (
               <ProductTypesEditor />
+            ) : current === PROJECT_TYPES && isAdmin ? (
+              <ProjectTypesEditor />
             ) : current === PERMISSIONS && isAdmin ? (
               <PermissionsGrid />
             ) : (

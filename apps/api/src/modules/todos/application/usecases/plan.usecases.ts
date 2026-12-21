@@ -54,8 +54,9 @@ export class TodoMasterUseCase {
 
   async createType(actor: ActorRef, input: CreateProjectTypeBodyDto): Promise<ProjectTypeDto> {
     assertAdmin(actor);
-    const from = input.copyFromId ?? DEFAULT_PROJECT_TYPE_ID;
-    await this.requireType(from);
+    // A new type starts empty (no to-dos) unless the Admin chose another type's list to copy.
+    const from = input.copyFromId;
+    if (from) await this.requireType(from);
     const taken = new Set((await this.master.listTypes()).map((t) => t.id));
     const base = slug(input.name) || 'type';
     let id = base;
@@ -67,7 +68,7 @@ export class TodoMasterUseCase {
       id,
       name: input.name,
       interestKeys: input.interestKeys,
-      master: await this.master.get(from),
+      master: from ? await this.master.get(from) : { autoCreate: true, items: [] },
     });
   }
 

@@ -1,6 +1,6 @@
 /** On the to-do screen: why it is where it is, its payment, its files and the ways past a lock. */
 import { useState } from 'react';
-import { Alert, Linking, StyleSheet, Switch, View } from 'react-native';
+import { Alert, Linking, StyleSheet, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import type { TodoDto } from '@vastu/contracts';
 import { Badge } from '@/components/ui/badge';
@@ -161,24 +161,10 @@ export function FileActionBar({
   marking: boolean;
   onMarkDone: () => void;
 }) {
-  // Closes by itself after the upload unless switched off, to add several batches.
-  const [markDone, setMarkDone] = useState(true);
-  const adder = useFileAdder(todo, markDone);
+  const adder = useFileAdder(todo);
   const has = todo.files.length + todo.images.length > 0;
   return (
     <View style={{ gap: space[2] }}>
-      <View style={styles.switchRow}>
-        <Text color={colors.inkDeep} style={{ flex: 1 }}>
-          Mark done after upload
-        </Text>
-        <Switch
-          value={markDone}
-          onValueChange={setMarkDone}
-          disabled={adder.busy}
-          trackColor={{ true: colors.primary }}
-          accessibilityLabel="Mark done after upload"
-        />
-      </View>
       <View style={styles.actions}>
         <View style={{ flex: 1 }}>
           <Button
@@ -206,8 +192,8 @@ const report = (title: string) => (problem: string | null) => {
 };
 
 /** The "where from?" sheet and the upload behind it. */
-function useFileAdder(todo: TodoDto, markDone: boolean) {
-  const files = useTodoFiles(todo, markDone);
+function useFileAdder(todo: TodoDto) {
+  const files = useTodoFiles(todo);
   const [choosing, setChoosing] = useState(false);
 
   const add = (source: 'documents' | 'camera' | 'gallery') => {
@@ -232,7 +218,7 @@ function useFileAdder(todo: TodoDto, markDone: boolean) {
 }
 
 function FilesCard({ todo, closed }: { todo: TodoDto; closed: boolean }) {
-  const files = useFileAdder(todo, false);
+  const files = useFileAdder(todo);
 
   const confirmRemove = (publicId: string, name: string) =>
     Alert.alert('Remove file?', name, [
@@ -361,7 +347,6 @@ const styles = StyleSheet.create({
     gap: space[2],
   },
   wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: space[2] },
-  switchRow: { flexDirection: 'row', alignItems: 'center', gap: space[3], minHeight: hit },
   actions: { flexDirection: 'row', gap: space[2] },
   file: { flexDirection: 'row', alignItems: 'center' },
   fileMain: { flex: 1, minHeight: hit, flexDirection: 'row', alignItems: 'center', gap: space[3] },

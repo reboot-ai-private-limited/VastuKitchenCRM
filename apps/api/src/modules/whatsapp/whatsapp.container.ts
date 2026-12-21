@@ -74,6 +74,7 @@ export function buildWhatsappContainer({ leads, settings, events }: WhatsappDeps
       findContactPhones: (filter) => leads.findContactPhones(filter),
     },
     async () => (settings ? settings.get('leads.leadersHandOutUnassigned') : true),
+    async () => (settings ? settings.get('whatsapp.leadersSeeAll') : true),
   );
   const messenger =
     env.WA_AGENT_API_KEY && env.WA_AGENT_PHONE_NUMBER_ID

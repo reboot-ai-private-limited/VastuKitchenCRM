@@ -367,18 +367,6 @@ export class UpdateTodoUseCase {
         });
     }
 
-    // "Mark done after upload": a "needs a file" to-do is finished once its new files are saved.
-    // Without it, more files can follow and someone ticks it later.
-    if (
-      input.markDone === true &&
-      this.complete &&
-      updated.system?.needsFile &&
-      !updated.completedAt &&
-      !isLocked(updated) &&
-      updated.files.some((f) => !hadFiles.has(f.publicId))
-    )
-      return this.complete.execute(actor, todoId);
-
     return (
       await this.views.build([updated], {
         id: actor.id,

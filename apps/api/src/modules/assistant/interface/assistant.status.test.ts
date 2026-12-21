@@ -25,6 +25,7 @@ class FakeSettings implements SettingsPublicContract {
     'leads.stuckDays': 2,
     'leads.autoAssignToCreator': true,
     'leads.leadersHandOutUnassigned': true,
+    'whatsapp.leadersSeeAll': true,
     'leads.measurementLeadAssigns': true,
     'leads.estimationLeadAssigns': true,
     'reminders.unseenDays': 2,

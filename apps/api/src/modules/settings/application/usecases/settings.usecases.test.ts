@@ -37,6 +37,13 @@ const REGISTRY: SettingRegistry = {
     type: 'boolean',
     default: true,
   },
+  'whatsapp.leadersSeeAll': {
+    group: 'Leads',
+    label: 'Leaders see all chats',
+    description: 'd',
+    type: 'boolean',
+    default: true,
+  },
   'leads.measurementLeadAssigns': {
     group: 'Leads',
     label: 'Team lead assigns',
@@ -289,7 +296,7 @@ describe('listing', () => {
     const { list, update } = setup();
     await update.execute('admin1', { 'leads.stuckDays': 5, 'company.name': 'Vaastu' });
     const all = await list.execute();
-    expect(all).toHaveLength(27);
+    expect(all).toHaveLength(28);
     const byKey = Object.fromEntries(all.map((s) => [s.key, s]));
     expect(byKey['leads.stuckDays']).toMatchObject({
       value: 5,

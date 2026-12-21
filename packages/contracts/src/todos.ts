@@ -236,7 +236,7 @@ export const updateTodoBodySchema = z
     files: z.array(todoFileInputSchema).max(30),
     /** Required to move the due date of a to-do from the master list. */
     dueReason: z.string().trim().min(3).max(500),
-    /** With new `files` on a "needs a file" to-do: mark it done once they are saved. */
+    /** Ignored: an upload never completes a to-do any more. Still accepted from older apps. */
     markDone: z.boolean(),
   })
   .partial()

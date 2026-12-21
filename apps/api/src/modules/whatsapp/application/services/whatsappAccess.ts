@@ -4,6 +4,7 @@ import {
   type RoleName,
   type WhatsappContactMatchStatus,
 } from '@vastu/contracts';
+import { permission } from '@/shared/access/permissions.js';
 import { scopeFor } from '@/shared/access/scope.js';
 import { AppError } from '@/shared/errors/AppError.js';
 import type { WhatsappConversation } from '../../domain/conversation.entity.js';
@@ -42,10 +43,6 @@ export interface ChatFilter {
 }
 
 const isSalesLeader = (actor: WhatsappActor) => actor.role === 'SALES' && actor.isLead === true;
-const seesUnknown = (actor: WhatsappActor) =>
-  actor.role === 'ADMIN' || (isSalesLeader(actor) && scopeFor(actor, 'whatsapp') === 'all');
-const seesTeamChats = (actor: WhatsappActor) =>
-  actor.role === 'ADMIN' || scopeFor(actor, 'whatsapp') === 'all';
 
 const UNMATCHED: ConversationMatchInfo = {
   contactMatchStatus: 'UNMATCHED',
@@ -128,7 +125,20 @@ export class WhatsappAccess {
     private readonly contacts: WhatsappCrmContactsPort,
     /** The `leads.leadersHandOutUnassigned` setting. */
     private readonly leadersSeeUnassigned: () => Promise<boolean> = async () => true,
+    /** The `whatsapp.leadersSeeAll` setting. */
+    private readonly leadersSeeAll: () => Promise<boolean> = async () => true,
   ) {}
+
+  /** The whole team's chats: the grid's "All", or a team lead while the setting lets leaders. */
+  private async seesTeamChats(actor: WhatsappActor): Promise<boolean> {
+    if (actor.role === 'ADMIN') return true;
+    if (await this.leadersSeeAll()) return scopeFor(actor, 'whatsapp') === 'all';
+    return permission(actor.role, 'whatsapp').scope === 'ALL';
+  }
+
+  private async seesUnknown(actor: WhatsappActor): Promise<boolean> {
+    return actor.role === 'ADMIN' || (isSalesLeader(actor) && (await this.seesTeamChats(actor)));
+  }
 
   private async seesUnassigned(actor: WhatsappActor): Promise<boolean> {
     return !isSalesLeader(actor) || (await this.leadersSeeUnassigned());
@@ -166,7 +176,7 @@ export class WhatsappAccess {
    * right. A filter the reader may not use is ignored.
    */
   async addressScopeFor(actor: WhatsappActor, filter: ChatFilter = {}): Promise<AddressScope> {
-    if (!seesTeamChats(actor)) return this.only({ ownerId: actor.id });
+    if (!(await this.seesTeamChats(actor))) return this.only({ ownerId: actor.id });
     if (filter.view === 'mine') return this.only({ ownerId: actor.id });
 
     const admin = actor.role === 'ADMIN';
@@ -174,12 +184,12 @@ export class WhatsappAccess {
     if (filter.owner === 'unassigned') {
       return unassignedToo ? this.only({ ownerId: null }) : { allowedCustomerAddresses: [] };
     }
-    if (filter.owner === 'unknown' && seesUnknown(actor)) {
+    if (filter.owner === 'unknown' && (await this.seesUnknown(actor))) {
       return { excludedCustomerAddresses: await this.matchedAddresses({}) };
     }
     if (filter.owner && filter.owner !== 'unknown') return this.only({ ownerId: filter.owner });
     if (admin) return {};
-    if (!seesUnknown(actor)) return this.only({ ownedOnly: !unassignedToo });
+    if (!(await this.seesUnknown(actor))) return this.only({ ownedOnly: !unassignedToo });
     // Unknown numbers plus every lead's chat, less the unassigned ones while the setting says so.
     return unassignedToo ? {} : { excludedCustomerAddresses: await this.matchedAddresses({ ownerId: null }) };
   }
@@ -207,11 +217,11 @@ export class WhatsappAccess {
   ): Promise<ConversationMatchInfo | null> {
     const matched = match.contactMatchStatus === 'MATCHED';
     if (actor.role === 'ADMIN') return { ...match, canAssign: matched };
-    if (!matched) return seesUnknown(actor) ? { ...match, canAssign: false } : null;
+    if (!matched) return (await this.seesUnknown(actor)) ? { ...match, canAssign: false } : null;
     const free = match.assignedToId === null;
     const own = match.assignedToId === actor.id;
     if (!own) {
-      if (scopeFor(actor, 'whatsapp') !== 'all') return null;
+      if (!(await this.seesTeamChats(actor))) return null;
       if (free && !(await this.seesUnassigned(actor))) return null;
     }
     // Same rule as handing out a lead: the unassigned ones, or one the leader is working on.

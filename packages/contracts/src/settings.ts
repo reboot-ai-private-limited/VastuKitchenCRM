@@ -15,6 +15,7 @@ export const SETTING_TYPES = {
   'leads.stuckDays': 'number',
   'leads.autoAssignToCreator': 'boolean',
   'leads.leadersHandOutUnassigned': 'boolean',
+  'whatsapp.leadersSeeAll': 'boolean',
   'leads.measurementLeadAssigns': 'boolean',
   'leads.estimationLeadAssigns': 'boolean',
   'reminders.unseenDays': 'number',

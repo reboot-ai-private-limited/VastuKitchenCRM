@@ -30,7 +30,7 @@ export const masterTodoSchema = z.object({
   paymentPercent: z.number().int().min(1).max(100).nullable().optional(),
   /** Its files also appear under Docs → To-dos (on unless switched off). */
   keepInDocs: z.boolean().optional(),
-  /** Done by itself: `BOQ_STOCK` when every BOQ product is ready for the project (in stock, or its delivery is ready). */
+  /** Retired: nothing finishes by itself any more. Old saved lists may still carry it; it is ignored. */
   autoFrom: z.enum(['BOQ_STOCK']).optional(),
   /** The project's BOQ lines are kept in this step; it cannot be ticked with none, and ticking it locks them. */
   boq: z.boolean().optional(),
@@ -141,7 +141,7 @@ export const DEFAULT_TODO_MASTER: TodoMasterDto = {
     item('HARDWARE_BOQ', 'Hardware BOQ', 'PRODUCTION', ['FINAL_BOQ'], 2, { ...file, stage: 'BOQ' }),
     item('APPLIANCES_LIST', 'Appliances list', 'PRODUCTION', ['FINAL_BOQ'], 2, { ...file, stage: 'BOQ' }),
     item('STONE_LIST', 'Stone list', 'PRODUCTION', ['FINAL_BOQ'], 2, { ...file, stage: 'BOQ' }),
-    item('MATERIAL', 'Material ready', 'OFFICE', ['CUT_LIST', 'HARDWARE_BOQ'], 5, { ...high, autoFrom: 'BOQ_STOCK', stage: 'Production' }),
+    item('MATERIAL', 'Material ready', 'OFFICE', ['CUT_LIST', 'HARDWARE_BOQ'], 5, { ...high, stage: 'Production' }),
     item('PASTING', 'Pasting', 'FACTORY', [...LISTS, 'MATERIAL'], 2, { stage: 'Production' }),
     item('CUTTING', 'Cutting', 'FACTORY', ['PASTING'], 2, { stage: 'Production' }),
     item('EDGE_BINDING', 'Edge binding', 'FACTORY', ['CUTTING'], 1, { stage: 'Production' }),
@@ -174,7 +174,7 @@ export type ProjectTypeDto = z.infer<typeof projectTypeSchema>;
 
 export const createProjectTypeBodySchema = z.object({
   name: z.string().trim().min(1).max(60),
-  /** Start from this type's list (the original when left out). */
+  /** Copy this type's list. Left out, the new type starts empty: no to-dos until the Admin adds them. */
   copyFromId: z.string().min(1).max(40).optional(),
   interestKeys: z.array(z.string().max(40)).max(40).default([]),
 });

@@ -13,7 +13,7 @@ const LEADERS = '+919830000003';
 const FREE = '+919830000004'; // unassigned
 const UNKNOWN = '+919830000005';
 
-async function setup(leadersSeeUnassigned = true) {
+async function setup(leadersSeeUnassigned = true, leadersSeeAll = true) {
   const repo = new FakeWhatsappRepository();
   const contacts = new FakeCrmContacts();
   const lead = (id: string, phone: string, assignedToId: string | null, extra?: string) => ({
@@ -39,7 +39,7 @@ async function setup(leadersSeeUnassigned = true) {
       customerName: null,
     });
   }
-  const access = new WhatsappAccess(repo, contacts, async () => leadersSeeUnassigned);
+  const access = new WhatsappAccess(repo, contacts, async () => leadersSeeUnassigned, async () => leadersSeeAll);
   const list = new ListWhatsappConversationsUseCase(repo, access);
   const seen = async (actor: WhatsappActor, filter: ChatFilter = {}) => {
     const res = await list.execute(actor, { page: 1, pageSize: 20, ...filter });
@@ -71,6 +71,13 @@ describe('WhatsApp chats follow the lead owner', () => {
     expect(await seen(LEADER)).toEqual([OWN, EXTRA, LEADERS, UNKNOWN]);
     expect(await seen(LEADER, { owner: 'unassigned' })).toEqual([]);
     expect(await seen(ADMIN, { owner: 'unassigned' })).toEqual([FREE]);
+  });
+
+  it('limits a Sales leader to their own chats when "leaders see every chat" is off', async () => {
+    const { seen } = await setup(true, false);
+    expect(await seen(LEADER)).toEqual([LEADERS]);
+    expect(await seen(LEADER, { owner: 'unknown' })).toEqual([LEADERS]);
+    expect(await seen(ADMIN)).toEqual([OWN, EXTRA, LEADERS, FREE, UNKNOWN]);
   });
 
   it('gives Admin everything, with employee and unknown filters', async () => {

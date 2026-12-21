@@ -260,6 +260,9 @@ describe('real-world conditions', () => {
     s.state.paid = 500;
     s.state.openRequirements = 0;
     await s.plan.sync('proj1');
+    // Money in does not finish the to-do: someone marks it done.
+    expect(s.byTitle('Payment').completedAt).toBeNull();
+    await s.run('Payment');
     expect(s.byTitle('Payment').completedAt).not.toBeNull();
     await s.run('Handover');
     expect(s.projects.closed).toEqual(['proj1']);
@@ -289,7 +292,8 @@ describe('real-world conditions', () => {
     const s = await real();
     await s.plan.addTo('proj1', 'admin1');
     s.state.paid = 600;
-    await s.plan.sync('proj1');
+    await s.run('Payment');
+    expect(s.byTitle('Payment').completedAt).not.toBeNull();
     s.state.paid = 0;
     await s.plan.sync('proj1');
     expect(s.byTitle('Payment').completedAt).toBeNull();

@@ -150,7 +150,7 @@ const asInput = ({ publicId, fileName, resourceType }: TodoDto['files'][number])
   resourceType,
 });
 
-export function useTodoFiles(todo: TodoDto, markDone = false) {
+export function useTodoFiles(todo: TodoDto) {
   const qc = useQueryClient();
   const [progress, setProgress] = useState<string | null>(null);
   const [removing, setRemoving] = useState(false);
@@ -195,7 +195,6 @@ export function useTodoFiles(todo: TodoDto, markDone = false) {
           try {
             await updateTodo(todo.id, {
               files: [...files.map(asInput), ...added],
-              ...(markDone ? { markDone: true } : {}),
             });
           } catch (e) {
             problems.push(e instanceof Error ? e.message : 'Could not save the files.');
@@ -207,7 +206,7 @@ export function useTodoFiles(todo: TodoDto, markDone = false) {
       }
       return problems.length ? problems.join('\n') : null;
     },
-    [files, markDone, qc, todo.id, todo.projectId],
+    [files, qc, todo.id, todo.projectId],
   );
 
   const remove = useCallback(

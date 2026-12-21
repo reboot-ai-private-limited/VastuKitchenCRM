@@ -47,11 +47,22 @@ describe('project types', () => {
   it('adds a type as a copy of another list; editing one never touches the other', async () => {
     const repo = new FakeMasters();
     const uc = new TodoMasterUseCase(repo);
-    const w = await uc.createType(admin, { name: 'Wardrobe', interestKeys: ['WARDROBE'] });
+    const w = await uc.createType(admin, {
+      name: 'Wardrobe',
+      interestKeys: ['WARDROBE'],
+      copyFromId: DEFAULT_PROJECT_TYPE_ID,
+    });
     expect(w).toMatchObject({ id: 'wardrobe', todoCount: DEFAULT_TODO_MASTER.items.length });
     await uc.save(admin, 'wardrobe', { ...DEFAULT_TODO_MASTER, items: DEFAULT_TODO_MASTER.items.slice(0, 3) });
     expect((await uc.get(admin, 'wardrobe')).items).toHaveLength(3);
     expect((await uc.get(admin, DEFAULT_PROJECT_TYPE_ID)).items).toHaveLength(DEFAULT_TODO_MASTER.items.length);
+  });
+
+  it('adds a type with no to-dos unless a list is chosen to copy: empty means empty', async () => {
+    const uc = new TodoMasterUseCase(new FakeMasters());
+    const v = await uc.createType(admin, { name: 'Vanity', interestKeys: [] });
+    expect(v).toMatchObject({ id: 'vanity', todoCount: 0 });
+    expect((await uc.get(admin, 'vanity')).items).toHaveLength(0);
   });
 
   it('refuses a duplicate name, an unknown type, a non-admin, and archiving the original', async () => {

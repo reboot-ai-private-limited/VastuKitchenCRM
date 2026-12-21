@@ -21,6 +21,7 @@
     "seed:content": "tsx src/scripts/seed-demo-content.ts",
     "seed:ops": "tsx src/scripts/seed-demo-ops.ts",
     "seed:test-accounts": "tsx src/scripts/seed-test-accounts.ts",
+    "seed:e2e-team": "tsx src/scripts/seed-e2e-team.ts",
     "backfill:state-codes": "tsx src/scripts/backfill-state-codes.ts",
     "migrate:drop-designation": "tsx src/scripts/migrate-drop-designation.ts",
     "migrate:drop-optional-holiday": "tsx src/scripts/migrate-drop-optional-holiday.ts",

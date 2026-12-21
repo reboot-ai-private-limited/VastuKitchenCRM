@@ -1,6 +1,7 @@
 import { randomInt, timingSafeEqual } from 'node:crypto';
 import type { ClientKind } from '@vastu/contracts';
 import { AppError } from '@/shared/errors/AppError.js';
+import type { DeviceContext } from '../../domain/signIn.js';
 import type { OtpRepositoryPort } from '../../domain/otp.repository.port.js';
 import { OTP_MAX_ATTEMPTS } from '../../domain/otp.entity.js';
 import type { OtpSenderPort } from '../../domain/otpSender.port.js';
@@ -46,6 +47,7 @@ export class RequestOtpUseCase {
     const code = this.fixedCode ?? String(randomInt(100_000, 1_000_000));
     await this.otps.replaceForUser({
       userId: user.id,
+      phone,
       codeHash: this.tokens.hash(code),
       expiresAt: new Date(now.getTime() + OTP_TTL_MS),
     });
@@ -67,6 +69,7 @@ export class VerifyOtpUseCase {
   async execute(
     input: { phone: string; code: string },
     client: ClientKind,
+    device: DeviceContext | null = null,
   ): Promise<IssuedSession> {
     const user = await this.users.findByPhone(input.phone);
     if (!user || !user.active || (user.role !== 'CUSTOMER' && !user.passwordHash)) {
@@ -79,13 +82,16 @@ export class VerifyOtpUseCase {
 
     const given = Buffer.from(this.tokens.hash(input.code), 'hex');
     const stored = Buffer.from(challenge.codeHash, 'hex');
-    const match = given.length === stored.length && timingSafeEqual(given, stored);
+    const match =
+      (challenge.phone === null || challenge.phone === input.phone) &&
+      given.length === stored.length &&
+      timingSafeEqual(given, stored);
     if (!match) {
       await this.otps.recordFailure(challenge.id);
       throw invalid();
     }
     // Atomic: two simultaneous correct submissions cannot both sign in.
     if (!(await this.otps.consume(challenge.id, now))) throw invalid();
-    return this.issuer.issue(user, client);
+    return this.issuer.issue(user, client, undefined, { phone: input.phone, method: 'OTP', device });
   }
 }

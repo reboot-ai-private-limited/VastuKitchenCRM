@@ -50,6 +50,7 @@ describe('navigation per role (docs/05-design/layout-and-navigation.md)', () => 
       'HR Documents',
       'Reports',
       'HR Masters',
+      'App access',
       'Settings',
     ]);
   });
@@ -67,6 +68,7 @@ describe('navigation per role (docs/05-design/layout-and-navigation.md)', () => 
       'HR Documents',
       'Reports',
       'HR Masters',
+      'App access',
     ]);
   });
 
@@ -103,6 +105,7 @@ describe('navigation per role (docs/05-design/layout-and-navigation.md)', () => 
       'Attendance',
       'Leave',
       'Payslips',
+      'App access',
     ]);
     expect(labels('DESIGNER')).toEqual([
       'Leads',

@@ -40,6 +40,9 @@ export function createApp(options: CreateAppOptions = {}): Express {
         'X-Request-Id',
         'X-App-Version',
         'X-Platform',
+        'X-Device-Id',
+        'X-Device-Name',
+        'X-OS-Version',
       ],
     }),
   );

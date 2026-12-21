@@ -1,5 +1,6 @@
 import { clearSession, getAccessToken, hasFreshToken, refreshAccessToken } from './session';
 import { API_BASE, API_CREDENTIALS } from './base';
+import { deviceHeaders } from '../device';
 
 /** What the API said went wrong, in a shape forms can use. */
 export class ApiError extends Error {
@@ -58,7 +59,7 @@ export function withQuery(path: string, query?: RequestOptions['query']): string
 }
 
 async function send(path: string, opts: RequestOptions, token: string | null): Promise<Response> {
-  const headers: Record<string, string> = { 'X-Client': 'web' };
+  const headers: Record<string, string> = { 'X-Client': 'web', ...deviceHeaders() };
   if (opts.body !== undefined) headers['Content-Type'] = 'application/json';
   if (token) headers['Authorization'] = `Bearer ${token}`;
   return fetch(`${API_BASE}/api${withQuery(path, opts.query)}`, {

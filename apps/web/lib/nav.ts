@@ -27,6 +27,7 @@ import {
   Database,
   Truck,
   Ticket,
+  Smartphone,
   type LucideIcon,
 } from 'lucide-react';
 import type { PermissionRow, RoleName, Section } from '@vastu/contracts';
@@ -178,6 +179,13 @@ export const NAV: readonly NavItem[] = [
   },
   ...INVENTORY_ITEMS,
   ...HR_ITEMS,
+  {
+    href: '/sign-ins',
+    label: 'App access',
+    icon: Smartphone,
+    roles: ['ADMIN', 'OFFICE', 'HR'],
+    group: 'Admin',
+  },
   { href: '/settings', label: 'Settings', icon: Settings, roles: ['ADMIN'], group: 'Admin' },
   {
     href: '/agent-usage',

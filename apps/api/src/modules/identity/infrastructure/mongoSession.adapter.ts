@@ -8,6 +8,8 @@ const toEntity = (doc: HydratedDocument<SessionDoc>): Session => ({
   userId: doc.userId.toString(),
   tokenHash: doc.tokenHash,
   client: doc.client,
+  phone: doc.phone ?? null,
+  deviceId: doc.deviceId ?? null,
   family: doc.family ?? null,
   expiresAt: doc.expiresAt,
   revokedAt: doc.revokedAt,
@@ -64,5 +66,12 @@ export class MongoSessionRepository implements SessionRepositoryPort {
 
   async revokeAllForUser(userId: string): Promise<void> {
     await SessionModel.updateMany({ userId, revokedAt: null }, { $set: { revokedAt: new Date() } });
+  }
+
+  async revokeByPhone(userId: string, phone: string): Promise<void> {
+    await SessionModel.updateMany(
+      { userId, phone: { $in: [phone, null] }, revokedAt: null },
+      { $set: { revokedAt: new Date() } },
+    );
   }
 }

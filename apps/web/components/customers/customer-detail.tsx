@@ -46,6 +46,7 @@ import {
   useRemoveCustomerPhone,
   useStartNewProject,
 } from '@/lib/api/customers';
+import { AccessCard } from '@/components/sign-ins/access-card';
 import { useAuth } from '@/lib/auth';
 import { initials, relativeAge } from '@/lib/format';
 import { formatPhone, telUrl, whatsappUrl } from '@/lib/leads';
@@ -265,6 +266,8 @@ export function CustomerDetail({ id }: { id: string }) {
             )}
         </div>
       </section>
+
+      <AccessCard userId={c.id} kind="customer" />
 
       <section aria-label="Projects" className="space-y-3">
         <h2 className="text-sm font-semibold">

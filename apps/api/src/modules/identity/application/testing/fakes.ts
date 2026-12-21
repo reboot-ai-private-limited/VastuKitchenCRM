@@ -13,6 +13,7 @@ import type { TokenGeneratorPort } from '../../domain/tokenGenerator.port.js';
 import type { NewUser, User, UserListFilter } from '../../domain/user.entity.js';
 import type { UserRepositoryPort } from '../../domain/user.repository.port.js';
 import type { AccessTokenSignerPort } from '../../domain/accessTokenSigner.port.js';
+import type { SignInRecord, SignInRepositoryPort, SignInSighting } from '../../domain/signIn.js';
 import { SessionIssuer } from '../services/sessionIssuer.js';
 
 /** In-memory ports for use-case tests. They honour the same contracts as the Mongo adapters. */
@@ -92,6 +93,8 @@ export class FakeSessions implements SessionRepositoryPort {
   async create(s: NewSession) {
     const created: Session = {
       ...s,
+      phone: s.phone ?? null,
+      deviceId: s.deviceId ?? null,
       id: `s${++this.seq}`,
       revokedAt: null,
       rotatedAt: null,
@@ -133,6 +136,11 @@ export class FakeSessions implements SessionRepositoryPort {
   }
   async revokeAllForUser(userId: string) {
     for (const s of this.rows) if (s.userId === userId && !s.revokedAt) s.revokedAt = new Date();
+  }
+  async revokeByPhone(userId: string, phone: string) {
+    for (const s of this.rows)
+      if (s.userId === userId && (s.phone === phone || s.phone === null) && !s.revokedAt)
+        s.revokedAt = new Date();
   }
 }
 
@@ -183,8 +191,9 @@ export function makeIssuer(
   sessions: SessionRepositoryPort,
   tokens: TokenGeneratorPort,
   now?: () => Date,
+  signIns: SignInRepositoryPort | null = null,
 ) {
-  return new SessionIssuer(sessions, fakeSigner, tokens, { staffDays: 30, customerDays: 90 }, now);
+  return new SessionIssuer(sessions, fakeSigner, tokens, { staffDays: 30, customerDays: 90 }, now, signIns);
 }
 
 export async function addUser(users: FakeUsers, over: Partial<NewUser> = {}) {
@@ -242,5 +251,43 @@ export class FakeOtpSender implements OtpSenderPort {
   sent: Array<{ phone: string; code: string }> = [];
   async send(phone: string, code: string) {
     this.sent.push({ phone, code });
+  }
+}
+
+export class FakeSignIns implements SignInRepositoryPort {
+  rows: SignInRecord[] = [];
+  async record({ device, method, at, ...key }: SignInSighting) {
+    const deviceId = device?.deviceId ?? `unknown-${key.client}`;
+    let row = this.rows.find(
+      (r) => r.userId === key.userId && r.phone === key.phone && r.deviceId === deviceId,
+    );
+    if (!row) {
+      row = {
+        ...key,
+        id: `d${this.rows.length + 1}`,
+        deviceId,
+        method: null,
+        deviceName: device?.deviceName ?? null,
+        platform: device?.platform ?? null,
+        osVersion: device?.osVersion ?? null,
+        browser: device?.browser ?? null,
+        appVersion: device?.appVersion ?? null,
+        firstSeenAt: at,
+        lastSeenAt: at,
+        signInCount: 0,
+      };
+      this.rows.push(row);
+    }
+    row.lastSeenAt = at;
+    if (method) {
+      row.method = method;
+      row.signInCount += 1;
+    }
+  }
+  async forUsers(userIds: string[]) {
+    return this.rows.filter((r) => userIds.includes(r.userId));
+  }
+  async removeForUser(userId: string) {
+    this.rows = this.rows.filter((r) => r.userId !== userId);
   }
 }

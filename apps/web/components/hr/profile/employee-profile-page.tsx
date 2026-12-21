@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { AccessCard } from '@/components/sign-ins/access-card';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { MoreHorizontal, Pencil } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
@@ -172,6 +173,7 @@ export function EmployeeProfilePage({ userId }: { userId: string }) {
 
       <Panel className="space-y-4 p-[18px]">
         {tab === 'overview' && <ProbationCard userId={userId} canEdit={canEdit} compact />}
+        {tab === 'overview' && <AccessCard userId={userId} kind="staff" />}
         {tab === 'overview' && (
           <>
             <Grid

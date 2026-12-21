@@ -3,6 +3,7 @@ import Constants from 'expo-constants';
 import type { AuthTokensDto } from '@vastu/contracts';
 import { API_URL } from '@/lib/config';
 import { session } from '@/lib/auth/session';
+import { deviceHeaders } from './device';
 
 type Issue = { path?: unknown; message?: string };
 
@@ -90,6 +91,7 @@ async function send<T>(method: string, path: string, body: unknown, token: strin
           'X-Client': 'mobile',
           'X-App-Version': APP_VERSION,
           'X-Platform': Platform.OS,
+          ...(await deviceHeaders()),
           ...o.headers,
           ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },

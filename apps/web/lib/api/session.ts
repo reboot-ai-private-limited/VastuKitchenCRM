@@ -1,3 +1,4 @@
+import { deviceHeaders } from '../device';
 import { API_BASE, API_CREDENTIALS } from './base';
 /**
  * The browser-side session: the short-lived ACCESS token lives in memory only (never localStorage,
@@ -91,7 +92,7 @@ async function callRefresh(): Promise<string | null> {
   try {
     res = await fetch(REFRESH_URL, {
       method: 'POST',
-      headers: { 'X-Client': 'web' },
+      headers: { 'X-Client': 'web', ...deviceHeaders() },
       credentials: API_CREDENTIALS,
     });
   } catch {

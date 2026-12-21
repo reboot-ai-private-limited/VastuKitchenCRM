@@ -5,6 +5,8 @@ import {
   type CustomerPhonesDto,
 } from '@vastu/contracts';
 import { AppError } from '@/shared/errors/AppError.js';
+import type { DeviceContext } from '../../domain/signIn.js';
+import type { SessionRepositoryPort } from '../../domain/session.repository.port.js';
 import type { InviteRepositoryPort } from '../../domain/invite.repository.port.js';
 import type { TokenGeneratorPort } from '../../domain/tokenGenerator.port.js';
 import type { User } from '../../domain/user.entity.js';
@@ -89,13 +91,17 @@ export class RedeemInviteUseCase {
     private readonly now: () => Date = () => new Date(),
   ) {}
 
-  async execute(token: string, client: ClientKind): Promise<IssuedSession> {
+  async execute(
+    token: string,
+    client: ClientKind,
+    device: DeviceContext | null = null,
+  ): Promise<IssuedSession> {
     const invite = await this.invites.consume(this.tokens.hash(token), this.now());
     if (!invite) throw invalidInvite();
 
     const user = await this.users.findById(invite.userId);
     if (!user || !user.active || user.role !== 'CUSTOMER') throw invalidInvite();
-    return this.issuer.issue(user, client);
+    return this.issuer.issue(user, client, undefined, { phone: invite.phone ?? user.phone, method: 'INVITE', device });
   }
 }
 
@@ -135,7 +141,11 @@ export class AddCustomerPhoneUseCase {
 }
 
 export class RemoveCustomerPhoneUseCase {
-  constructor(private readonly users: UserRepositoryPort) {}
+  constructor(
+    private readonly users: UserRepositoryPort,
+    private readonly sessions: SessionRepositoryPort,
+    private readonly invites: InviteRepositoryPort,
+  ) {}
 
   async execute(customerId: string, phone: string): Promise<CustomerPhonesDto> {
     const customer = await this.users.findById(customerId);
@@ -146,6 +156,9 @@ export class RemoveCustomerPhoneUseCase {
     const next = customer.additionalPhones.filter((p) => p !== phone);
     const updated = await this.users.update(customerId, { additionalPhones: next });
     if (!updated) throw AppError.notFound('Customer not found.');
+    // Whoever holds that number stops being able to renew their sign-in.
+    await this.sessions.revokeByPhone(customerId, phone);
+    await this.invites.revokeFor(customerId, [phone]);
     return { primaryPhone: updated.phone, additionalPhones: updated.additionalPhones };
   }
 }

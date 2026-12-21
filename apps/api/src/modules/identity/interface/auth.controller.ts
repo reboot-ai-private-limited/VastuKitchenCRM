@@ -11,13 +11,14 @@ import type { GetUserUseCase } from '../application/usecases/getUser.usecase.js'
 import type { LoginUseCase } from '../application/usecases/login.usecase.js';
 import type { LogoutUseCase } from '../application/usecases/logout.usecase.js';
 import type { RefreshSessionUseCase } from '../application/usecases/refreshSession.usecase.js';
+import { deviceOf } from './device.js';
 import { clearRefreshCookie, deliverTokens, readRefreshToken } from './refreshCookie.js';
 import { toUserDto } from './user.mapper.js';
 
 export function makeLoginController(useCase: LoginUseCase): RequestHandler {
   return asyncHandler(async (req, res) => {
     const client = requireClientKind(req);
-    const session = await useCase.execute(req.body, client);
+    const session = await useCase.execute(req.body, client, deviceOf(req));
     const body: LoginResponseDto = {
       ...deliverTokens(res, client, session),
       user: toUserDto(session.user, session.user.role),
@@ -36,7 +37,7 @@ export function makeRefreshController(useCase: RefreshSessionUseCase): RequestHa
         code: 'TOKEN_INVALID',
         message: 'Please sign in again.',
       });
-    const session = await useCase.execute(token, client);
+    const session = await useCase.execute(token, client, deviceOf(req));
     sendSuccess(req, res, deliverTokens(res, client, session), 'Session refreshed.');
   });
 }
@@ -72,7 +73,7 @@ export function makeChangePasswordController(useCase: ChangePasswordUseCase): Re
 export function makeRedeemInviteController(useCase: RedeemInviteUseCase): RequestHandler {
   return asyncHandler(async (req, res) => {
     const client = requireClientKind(req);
-    const session = await useCase.execute(req.body.token, client);
+    const session = await useCase.execute(req.body.token, client, deviceOf(req));
     const body: LoginResponseDto = {
       ...deliverTokens(res, client, session),
       user: toUserDto(session.user, session.user.role),
@@ -92,7 +93,7 @@ export function makeRequestOtpController(useCase: RequestOtpUseCase): RequestHan
 export function makeVerifyOtpController(useCase: VerifyOtpUseCase): RequestHandler {
   return asyncHandler(async (req, res) => {
     const client = requireClientKind(req);
-    const session = await useCase.execute(req.body, client);
+    const session = await useCase.execute(req.body, client, deviceOf(req));
     const body: LoginResponseDto = {
       ...deliverTokens(res, client, session),
       user: toUserDto(session.user, session.user.role),

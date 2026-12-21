@@ -1,4 +1,5 @@
 import { AppError } from '@/shared/errors/AppError.js';
+import type { SignInRepositoryPort } from '../../domain/signIn.js';
 import type { SessionRepositoryPort } from '../../domain/session.repository.port.js';
 import type { UserRepositoryPort } from '../../domain/user.repository.port.js';
 import { canManageUser } from '../../domain/userManagement.policy.js';
@@ -14,6 +15,7 @@ export class DeleteAccountUseCase {
   constructor(
     private readonly users: UserRepositoryPort,
     private readonly sessions: SessionRepositoryPort,
+    private readonly signIns: SignInRepositoryPort | null = null,
   ) {}
 
   async execute(actor: ActingUser & { id: string }, targetId: string): Promise<void> {
@@ -31,5 +33,6 @@ export class DeleteAccountUseCase {
     }
     await this.sessions.revokeAllForUser(targetId);
     await this.users.remove(targetId);
+    await this.signIns?.removeForUser(targetId);
   }
 }

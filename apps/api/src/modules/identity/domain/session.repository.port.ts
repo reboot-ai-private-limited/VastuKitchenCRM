@@ -17,4 +17,6 @@ export interface SessionRepositoryPort {
   /** Signs out one login chain (one device) and leaves the user's other devices alone. */
   revokeFamily(userId: string, family: string): Promise<void>;
   revokeAllForUser(userId: string): Promise<void>;
+  /** Signs out one login number, plus sessions whose number was never recorded. */
+  revokeByPhone(userId: string, phone: string): Promise<void>;
 }

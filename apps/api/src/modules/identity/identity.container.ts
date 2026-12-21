@@ -39,6 +39,10 @@ import { JwtAccessTokenSigner } from './infrastructure/jwtAccessTokenSigner.adap
 import { MongoInviteRepository } from './infrastructure/mongoInvite.adapter.js';
 import { MongoOtpRepository } from './infrastructure/mongoOtp.adapter.js';
 import { ConsoleOtpSender, WaAgentOtpSender } from './infrastructure/waAgentOtpSender.adapter.js';
+import { MongoSignInRepository } from './infrastructure/mongoSignIn.adapter.js';
+import { GetUserAccessUseCase, ListSignInsUseCase } from './application/usecases/signIns.usecases.js';
+import { makeGetUserAccessController, makeListSignInsController } from './interface/signIns.controller.js';
+import { buildSignInsRouter } from './interface/signIns.route.js';
 import { MongoSessionRepository } from './infrastructure/mongoSession.adapter.js';
 import { MongoUserRepository } from './infrastructure/mongoUser.adapter.js';
 import {
@@ -94,6 +98,7 @@ export function buildIdentityContainer(): IdentityContainer {
   // 1. Adapters
   const users = new MongoUserRepository();
   const sessions = new MongoSessionRepository();
+  const signIns = new MongoSignInRepository();
   const invites = new MongoInviteRepository();
   const hasher = new BcryptPasswordHasher(env.BCRYPT_COST);
   const signer = new JwtAccessTokenSigner();
@@ -137,7 +142,7 @@ export function buildIdentityContainer(): IdentityContainer {
   const issuer = new SessionIssuer(sessions, signer, tokens, {
     staffDays: env.REFRESH_TTL_DAYS,
     customerDays: env.CUSTOMER_REFRESH_TTL_DAYS,
-  });
+  }, undefined, signIns);
   const login = new LoginUseCase(users, hasher, issuer);
   const requestOtp = new RequestOtpUseCase(
     users,
@@ -158,7 +163,7 @@ export function buildIdentityContainer(): IdentityContainer {
   const getUser = new GetUserUseCase(users);
   const changePassword = new ChangePasswordUseCase(users, hasher, sessions);
   const createUser = new CreateUserUseCase(users, hasher);
-  const deleteAccount = new DeleteAccountUseCase(users, sessions);
+  const deleteAccount = new DeleteAccountUseCase(users, sessions, signIns);
   const updateUser = new UpdateUserUseCase(users, sessions);
   const setUserPassword = new SetUserPasswordUseCase(users, hasher, sessions);
   const listUsers = new ListUsersUseCase(users);
@@ -173,7 +178,9 @@ export function buildIdentityContainer(): IdentityContainer {
   const redeemInvite = new RedeemInviteUseCase(users, invites, tokens, issuer);
   const getCustomerPhones = new GetCustomerPhonesUseCase(users);
   const addCustomerPhone = new AddCustomerPhoneUseCase(users);
-  const removeCustomerPhone = new RemoveCustomerPhoneUseCase(users);
+  const removeCustomerPhone = new RemoveCustomerPhoneUseCase(users, sessions, invites);
+  const listSignIns = new ListSignInsUseCase(users, signIns);
+  const getUserAccess = new GetUserAccessUseCase(users, signIns);
 
   const summarise = (u: {
     id: string;
@@ -254,6 +261,7 @@ export function buildIdentityContainer(): IdentityContainer {
         const u = await users.findById(userId);
         if (u?.onboarding !== 'DRAFT') return false;
         await sessions.revokeAllForUser(userId);
+        await signIns.removeForUser(userId);
         return users.remove(userId);
       },
       setDraftPhone: async (userId, phone) => {
@@ -278,6 +286,7 @@ export function buildIdentityContainer(): IdentityContainer {
         const u = await users.findById(userId);
         if (u?.role !== 'CUSTOMER') return false;
         await sessions.revokeAllForUser(userId);
+        await signIns.removeForUser(userId);
         return users.remove(userId);
       },
       setStaffActive: async (userId, active) => {
@@ -340,6 +349,13 @@ export function buildIdentityContainer(): IdentityContainer {
           deleteAccount: makeDeleteAccountController(deleteAccount),
           update: makeUpdateUserController(updateUser),
           setPassword: makeSetUserPasswordController(setUserPassword),
+        }),
+      );
+      router.use(
+        '/sign-ins',
+        buildSignInsRouter({
+          list: makeListSignInsController(listSignIns),
+          get: makeGetUserAccessController(getUserAccess),
         }),
       );
       router.use(

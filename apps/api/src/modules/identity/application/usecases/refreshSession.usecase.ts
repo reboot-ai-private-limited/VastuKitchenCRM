@@ -1,6 +1,7 @@
 import type { ClientKind } from '@vastu/contracts';
 import { AppError } from '@/shared/errors/AppError.js';
 import { logger } from '@/shared/logging/logger.js';
+import type { DeviceContext } from '../../domain/signIn.js';
 import type { Session } from '../../domain/session.entity.js';
 import type { SessionRepositoryPort } from '../../domain/session.repository.port.js';
 import type { TokenGeneratorPort } from '../../domain/tokenGenerator.port.js';
@@ -36,7 +37,11 @@ export class RefreshSessionUseCase {
     private readonly now: () => Date = () => new Date(),
   ) {}
 
-  async execute(refreshToken: string, client: ClientKind): Promise<IssuedSession> {
+  async execute(
+    refreshToken: string,
+    client: ClientKind,
+    device: DeviceContext | null = null,
+  ): Promise<IssuedSession> {
     const hash = this.tokens.hash(refreshToken);
     const session = await this.sessions.findByTokenHash(hash);
     if (!session) return this.reject('unknown_token', client);
@@ -70,7 +75,13 @@ export class RefreshSessionUseCase {
       await this.sessions.revokeAllForUser(consumed.userId);
       return this.reject('inactive_user', client, consumed);
     }
-    return this.issuer.issue(user, client, consumed.family ?? consumed.id);
+    // Staff have one number; a customer's older session does not say which of theirs it was.
+    const onlyNumber = user.additionalPhones.length === 0 ? user.phone : null;
+    return this.issuer.issue(user, client, consumed.family ?? consumed.id, {
+      phone: consumed.phone ?? onlyNumber,
+      method: null,
+      device: device && { ...device, deviceId: device.deviceId ?? consumed.deviceId },
+    });
   }
 
   /** Always throws; says why in the log (never the token) so a surprise sign-out can be explained. */

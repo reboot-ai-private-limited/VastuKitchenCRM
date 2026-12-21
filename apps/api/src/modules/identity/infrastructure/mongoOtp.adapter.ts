@@ -6,6 +6,7 @@ import { OtpChallengeModel, type OtpChallengeDoc } from './otp.schema.js';
 const toEntity = (doc: HydratedDocument<OtpChallengeDoc> & { createdAt?: Date }): OtpChallenge => ({
   id: doc.id as string,
   userId: doc.userId.toString(),
+  phone: doc.phone ?? null,
   codeHash: doc.codeHash,
   expiresAt: doc.expiresAt,
   attempts: doc.attempts,

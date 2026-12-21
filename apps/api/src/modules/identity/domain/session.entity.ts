@@ -6,6 +6,9 @@ export interface Session {
   userId: string;
   tokenHash: string;
   client: ClientKind;
+  /** The number signed in with, and the install; null on rows from before they were recorded. */
+  phone: string | null;
+  deviceId: string | null;
   /** One id per login, carried through every refresh. A replay revokes only this chain, not the user's other devices. Null on rows from before families existed. */
   family: string | null;
   expiresAt: Date;
@@ -16,6 +19,8 @@ export interface Session {
   graceUsedAt: Date | null;
 }
 
-export type NewSession = Omit<Session, 'id' | 'revokedAt' | 'rotatedAt' | 'graceUsedAt' | 'family'> & {
+export type NewSession = Omit<Session, 'id' | 'revokedAt' | 'rotatedAt' | 'graceUsedAt' | 'family' | 'phone' | 'deviceId'> & {
   family: string;
+  phone?: string | null;
+  deviceId?: string | null;
 };

@@ -2,6 +2,7 @@ import mongoose, { Schema, type Model, type Types } from 'mongoose';
 
 export interface OtpChallengeDoc {
   userId: Types.ObjectId;
+  phone?: string | null;
   codeHash: string;
   expiresAt: Date;
   attempts: number;
@@ -11,6 +12,7 @@ export interface OtpChallengeDoc {
 const schema = new Schema<OtpChallengeDoc>(
   {
     userId: { type: Schema.Types.ObjectId, required: true, index: true },
+    phone: { type: String, default: null },
     codeHash: { type: String, required: true },
     expiresAt: { type: Date, required: true },
     attempts: { type: Number, default: 0 },

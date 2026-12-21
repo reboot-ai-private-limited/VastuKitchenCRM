@@ -39,6 +39,7 @@ import { formatINR, relativeAge } from '@/lib/format';
 import { parseRupees } from '@/lib/hr';
 import { uploadFileToTicket } from '@/lib/upload-file';
 import { ProposalChipBadge } from './proposals-view';
+import { ProposalTypes } from './proposal-types';
 import {
   QuotationEditor,
   quoteFromProposal,
@@ -176,6 +177,8 @@ export function FilesProposalScreen({
           </div>
         </div>
       </div>
+
+      <ProposalTypes proposal={p} />
 
       {p.items.length > 0 && <QuotationCard p={p} draft={draft} />}
 

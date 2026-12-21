@@ -13,6 +13,7 @@ import Link from 'next/link';
 import { useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { PageBody } from '@/components/common/page-header';
+import { ProductInterestPicker } from '@/components/leads/product-interest-picker';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -63,6 +64,7 @@ export function NewProposal({ lead }: { lead: LeadDto }) {
   const create = useCreateProposal();
   const [mode, setMode] = useState<Mode>('build');
   const [quote, setQuote] = useState<QuoteForm>(emptyQuote);
+  const [productTypes, setProductTypes] = useState<string[]>(lead.productsOfInterest);
   const [amount, setAmount] = useState('');
   const [files, setFiles] = useState<File[]>([]);
   const [stage, setStage] = useState('');
@@ -138,6 +140,7 @@ export function NewProposal({ lead }: { lead: LeadDto }) {
           leadId: lead.id,
           kind: 'FILES',
           title: 'Quotation',
+          productTypes,
           validUntil: new Date(validUntil()),
           ...body!,
         });
@@ -257,6 +260,16 @@ export function NewProposal({ lead }: { lead: LeadDto }) {
                 </span>
               </button>
             ))}
+          </div>
+          <div className="mt-4 space-y-1.5">
+            <Label htmlFor="np-types">Type (one or more)</Label>
+            <ProductInterestPicker
+              id="np-types"
+              placeholder="Select types"
+              value={productTypes}
+              onChange={setProductTypes}
+              disabled={!!created}
+            />
           </div>
         </div>
 

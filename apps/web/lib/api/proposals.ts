@@ -81,6 +81,15 @@ export function useUpdateProposal(id: string) {
   });
 }
 
+export function useSetProposalTypes(id: string) {
+  const invalidate = useInvalidate();
+  return useMutation({
+    mutationFn: (productTypes: string[]) =>
+      api<ProposalDto>(`/proposals/${id}/types`, { method: 'PUT', body: { productTypes } }),
+    onSuccess: invalidate,
+  });
+}
+
 export function useSendProposal(id: string) {
   const invalidate = useInvalidate();
   return useMutation({

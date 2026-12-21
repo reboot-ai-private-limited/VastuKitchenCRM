@@ -3,6 +3,7 @@ import { hidesMoney } from '@/shared/access/permissions.js';
 import type { StoragePort } from '@/shared/storage/storage.port.js';
 import {
   DESIGN_KEY,
+  DISPATCH_KEY,
   dateAtRisk,
   isLocked,
   mayOverride,
@@ -64,6 +65,7 @@ function systemView(todo: Todo, siblings: Todo[], who: TodoViewer): TodoDto['sys
     team: s.team,
     stage: s.stage ?? null,
     ...(s.boq ? { boq: true } : {}),
+    ...(s.key === DISPATCH_KEY ? { gatePass: true } : {}),
     ...(s.measurement
       ? {
           measurement: true,

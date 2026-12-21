@@ -62,6 +62,7 @@ export function buildApiRouter(containers: AppContainers): Router {
   // of /api — and LAST, so it can never sit in front of another module's routes.
   router.use('/', containers.todos.buildRouter());
   router.use('/', containers.boq.buildRouter());
+  router.use('/', containers.gatepass.buildRouter());
   router.use('/', containers.docs.buildRouter());
   return router;
 }

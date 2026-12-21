@@ -36,7 +36,7 @@
 const MODULE_TIERS = [
   ['health', 'config', 'settings'], //    Tier 0 — no dependencies (settings: Admin-editable values)
   ['identity'], //                        Tier 1 — users, roles, auth, customer magic link
-  ['notifications', 'access'], //         Tier 2 — in-app notifications / push; permissions matrix
+  ['notifications', 'access', 'audit'], // Tier 2 — notifications / push; permissions matrix; audit log
   ['leads', 'hr', 'stocks'], //           Tier 3 — leads + calls + visits; employees, attendance, salary
   ['proposals'], //                       Tier 4 — reads leads
   ['projects'], //                        Tier 5 — projects, feed, timeline

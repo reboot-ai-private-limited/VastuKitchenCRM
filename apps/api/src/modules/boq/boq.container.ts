@@ -52,5 +52,5 @@ export function buildBoqContainer(deps: BoqDeps): BoqContainer {
       purchaseOrder: (id) => deps.inventory.getPurchaseOrder(id).catch(() => null),
     },
   });
-  return { contract: { lineCount: (id) => svc.lineCount(id), materialReady: (id) => svc.materialReady(id), onStockMoved: (ids) => svc.onStockMoved(ids) }, buildRouter: () => buildBoqRouter(svc) };
+  return { contract: { lineCount: (id) => svc.lineCount(id), materialReady: (id) => svc.materialReady(id), onStockMoved: (ids) => svc.onStockMoved(ids), lines: (id) => svc.gateLines(id) }, buildRouter: () => buildBoqRouter(svc) };
 }

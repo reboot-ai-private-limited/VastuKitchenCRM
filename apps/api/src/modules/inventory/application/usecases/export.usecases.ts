@@ -1,19 +1,10 @@
+import type { TableDoc } from '@/shared/pdf/tablePdf.js';
 import { AppError } from '@/shared/errors/AppError.js';
 import type { PurchaseService } from './purchase.usecases.js';
 import type { ReportService } from './report.usecases.js';
 import type { SalesService } from './sales.usecases.js';
 
-/** A table to put in a file: the same rows make the PDF and the spreadsheet. */
-export interface TableDoc {
-  title: string;
-  /** Lines under the title: who, when. */
-  info: string[];
-  columns: { header: string; align?: 'right' }[];
-  rows: (string | number)[][];
-  /** Label and value, shown under the table (totals). */
-  totals: [string, string | number][];
-  filename: string;
-}
+export type { TableDoc };
 
 export type ExportFormat = 'pdf' | 'csv';
 export interface ExportFile {

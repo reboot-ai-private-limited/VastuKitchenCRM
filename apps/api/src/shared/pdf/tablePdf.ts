@@ -1,6 +1,17 @@
 import { Document, Page, renderToBuffer, StyleSheet, Text, View } from '@react-pdf/renderer';
 import { createElement as h } from 'react';
-import type { TableDoc } from '../application/usecases/export.usecases.js';
+
+/** A table to put in a file: the same rows make the PDF and the spreadsheet. */
+export interface TableDoc {
+  title: string;
+  /** Lines under the title: who, when. */
+  info: string[];
+  columns: { header: string; align?: 'right' }[];
+  rows: (string | number)[][];
+  /** Label and value, shown under the table (totals). */
+  totals: [string, string | number][];
+  filename: string;
+}
 
 const GREEN = '#0f766e';
 const MUTED = '#6b7280';

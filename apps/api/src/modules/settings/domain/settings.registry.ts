@@ -35,6 +35,14 @@ export const SETTINGS: SettingRegistry = {
     type: 'boolean',
     default: true,
   },
+  'inventory.gatePassDeliversStock': {
+    group: 'Inventory',
+    label: 'A gate pass takes the stock out of inventory',
+    description:
+      'On: marking a gate pass "Gone out" also delivers those products on the project’s sales order. Off: the gate pass only records what left, and the delivery is done in Inventory.',
+    type: 'boolean',
+    default: true,
+  },
   'leads.autoAssignToCreator': {
     group: 'Leads',
     label: 'A lead added by a sales person is assigned to them',

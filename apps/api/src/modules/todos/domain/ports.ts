@@ -49,6 +49,8 @@ export interface TodoRepositoryPort {
   /** Every to-do on every project (an Admin's overview), newest first, capped. */
   listAll(status: TodoStatusFilter): Promise<Todo[]>;
   findOverdue(window: OverdueWindow): Promise<Todo[]>;
+  /** Open, unlocked master to-dos with this key, across projects (capped). */
+  listReady(key: string): Promise<Todo[]>;
   adjustCommentCount(id: string, delta: 1 | -1): Promise<void>;
 }
 

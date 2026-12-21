@@ -19,6 +19,7 @@ class FakeSettings implements SettingsPublicContract {
     'projects.autoCreateOnWon': true,
     'inventory.allowStandalonePurchase': true,
     'inventory.allowStandaloneSales': true,
+    'inventory.gatePassDeliversStock': true,
     'leads.stuckDays': 2,
     'leads.autoAssignToCreator': true,
     'leads.leadersHandOutUnassigned': true,

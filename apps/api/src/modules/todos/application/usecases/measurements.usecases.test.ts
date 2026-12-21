@@ -150,3 +150,33 @@ describe('measurements', () => {
     expect(await later.addMeasurementStep('proj1', 'admin1')).toBe(false);
   });
 });
+
+describe('Dispatch and the gate pass', () => {
+  const master: TodoMasterDto = {
+    autoCreate: true,
+    items: DEFAULT_TODO_MASTER.items
+      .filter((i) => i.key === 'DISPATCH')
+      .map((i) => ({ ...i, waitsFor: [] })),
+  };
+
+  it('cannot be ticked by hand until something has gone out, and the pass finishes it', async () => {
+    const s = await setup(master);
+    const dispatch = () => s.todos.rows.find((t) => t.system?.key === 'DISPATCH')!;
+    const guarded = new CompleteTodoUseCase(
+      s.access,
+      s.todos,
+      s.projects,
+      s.directory,
+      s.alerts,
+      s.views,
+      () => NOW,
+      s.plan,
+      undefined,
+      async () => false,
+    );
+    await expect(guarded.execute(admin, dispatch().id)).rejects.toThrow(/Gone out/);
+    expect(await s.plan.goodsGoneOut('proj1', 'admin1')).toBe(true);
+    expect(dispatch().completedAt).not.toBeNull();
+    expect(await s.plan.goodsGoneOut('proj1', 'admin1')).toBe(false);
+  });
+});

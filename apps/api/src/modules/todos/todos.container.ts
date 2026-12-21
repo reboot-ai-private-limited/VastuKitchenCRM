@@ -1,6 +1,7 @@
 import type { Router } from 'express';
 import { suggestProjectTypes } from '@vastu/contracts';
 import { env } from '@/config/env.js';
+import { DISPATCH_KEY, isLocked } from './domain/plan.rules.js';
 import type { AuditPublicContract } from '@/modules/audit/audit.public.js';
 import type { LeadMeasurement } from './domain/ports.js';
 import { MeasurementsUseCase } from './application/usecases/measurements.usecases.js';
@@ -81,6 +82,8 @@ export interface TodosDeps {
   /** Is every product of the project's BOQ ready (null: no BOQ)? Same lazy wiring as `boqLineCount`. */
   boqReady?: (projectId: string) => Promise<boolean | null>;
   events?: EventBus;
+  /** Has a gate pass for this project gone out? Same lazy wiring as `boqReady`. */
+  hasGoneOutPass?: (projectId: string) => Promise<boolean>;
   /** Measurements taken on the lead a project came from. */
   leadMeasurements?: (leadId: string) => Promise<LeadMeasurement[]>;
   audit?: AuditPublicContract;
@@ -151,6 +154,7 @@ export function buildTodosContainer(deps: TodosDeps): TodosContainer {
     countsByList: (projectId) => rawTodos.countsByList(projectId),
     listAssigned: (userId, status) => rawTodos.listAssigned(userId, status),
     listAll: (status) => rawTodos.listAll(status),
+    listReady: (key) => rawTodos.listReady(key),
     findOverdue: (w) => rawTodos.findOverdue(w),
     adjustCommentCount: (id, delta) => rawTodos.adjustCommentCount(id, delta),
   };
@@ -234,6 +238,7 @@ export function buildTodosContainer(deps: TodosDeps): TodosContainer {
     undefined,
     plan,
     deps.boqLineCount,
+    deps.hasGoneOutPass,
   );
   const updateTodo = new UpdateTodoUseCase(
     access,
@@ -268,6 +273,21 @@ export function buildTodosContainer(deps: TodosDeps): TodosContainer {
     contract: {
       adoptProduction: (projectId, byId) => plan.adopt(projectId, byId),
       addMeasurementStep: (projectId, byId) => plan.addMeasurementStep(projectId, byId),
+      getDispatchTodo: async (projectId) => {
+        const t = (await rawTodos.list({ projectId, status: 'all' })).find(
+          (x) => x.system?.key === DISPATCH_KEY,
+        );
+        return t
+          ? {
+              id: t.id,
+              title: t.title,
+              completed: t.completedAt !== null,
+              released: t.completedAt !== null || (!isLocked(t) && !t.system!.skippedReason),
+            }
+          : null;
+      },
+      dispatchReady: async () => (await rawTodos.listReady(DISPATCH_KEY)).map((t) => t.projectId),
+      onGoodsGoneOut: (projectId, byId) => plan.goodsGoneOut(projectId, byId),
       onDesignApproved: (projectId) => plan.sync(projectId),
       onPaymentsChanged: (projectId) => plan.sync(projectId),
       onProjectCreated: (projectId, byId) => plan.onProjectCreated(projectId, byId),

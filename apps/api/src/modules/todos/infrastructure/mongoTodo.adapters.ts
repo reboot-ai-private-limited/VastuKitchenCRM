@@ -353,6 +353,19 @@ export class MongoTodoRepository implements TodoRepositoryPort {
     return (await TodoModel.find(filter).sort({ createdAt: -1 }).limit(MINE_LIMIT)).map(toTodo);
   }
 
+  async listReady(key: string): Promise<Todo[]> {
+    const docs = await TodoModel.find({
+      'system.key': key,
+      'system.openedAt': { $ne: null },
+      'system.skippedReason': null,
+      completedAt: null,
+      deletedAt: null,
+    })
+      .sort({ dueOn: 1 })
+      .limit(200);
+    return docs.map(toTodo);
+  }
+
   async findOverdue(w: OverdueWindow): Promise<Todo[]> {
     const docs = await TodoModel.find({
       deletedAt: null,

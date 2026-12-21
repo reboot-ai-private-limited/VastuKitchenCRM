@@ -44,6 +44,7 @@ import { useDesignApproval } from './design-approval';
 import { DayMarker, TodoHistoryLine, useTodoStream } from './todo-history';
 import { BoqPanel } from './boq-panel';
 import { MeasurementPanel } from './measurement-panel';
+import { GatePassSection } from '@/components/gatepass/gate-pass-panel';
 import { TodoSystem } from './todo-system';
 
 type Member = ProjectDto['members'][number];
@@ -221,6 +222,7 @@ function Body({
         <TodoSystem todo={todo} />
         {todo.system?.boq && <BoqPanel projectId={todo.projectId} />}
         {todo.system?.measurement && <MeasurementPanel todo={todo} />}
+        {todo.system?.gatePass && <GatePassSection projectId={todo.projectId} />}
 
         <dl className="grid gap-4 text-sm sm:grid-cols-2">
           <Row label="Assigned to">

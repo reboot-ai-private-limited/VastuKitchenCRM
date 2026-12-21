@@ -25,6 +25,7 @@ import {
   ArrowLeftRight,
   Database,
   Truck,
+  Ticket,
   type LucideIcon,
 } from 'lucide-react';
 import type { PermissionRow, RoleName, Section } from '@vastu/contracts';
@@ -165,6 +166,13 @@ export const NAV: readonly NavItem[] = [
     roles: [...PROJECT_STAFF, 'CUSTOMER'],
     group: 'Operations',
   },
+  {
+    href: '/gate-passes',
+    label: 'Gate pass',
+    icon: Ticket,
+    roles: ['ADMIN', 'FACTORY'],
+    group: 'Operations',
+  },
   ...INVENTORY_ITEMS,
   ...HR_ITEMS,
   { href: '/settings', label: 'Settings', icon: Settings, roles: ['ADMIN'], group: 'Admin' },
@@ -188,6 +196,7 @@ const SECTION_OF: Record<string, Section> = {
   '/projects': 'projects',
   '/todos': 'todos',
   '/complaints': 'complaints',
+  '/gate-passes': 'gatePass',
   '/inventory/stock': 'stocks',
   '/inventory/products': 'stocks',
   '/inventory/purchase': 'stocks',
@@ -204,8 +213,10 @@ const SECTION_OF: Record<string, Section> = {
  * section is not NONE; without them (still loading) the built-in defaults apply. A customer's menu
  * is fixed (they are not in the staff matrix).
  */
-export const navFor = (role: RoleName, perms?: PermissionRow | null): NavItem[] =>
+export const navFor = (role: RoleName, perms?: PermissionRow | null, isLead?: boolean): NavItem[] =>
   NAV.filter((i) => {
+    // In Factory, gate passes are the team lead's job.
+    if (i.href === '/gate-passes' && role === 'FACTORY' && isLead === false) return false;
     if (i.href === '/agent-usage' && process.env.NODE_ENV !== 'development') return false;
     if (role === 'CUSTOMER' || !perms) return i.roles.includes(role);
     if (role === 'ADMIN') return true;

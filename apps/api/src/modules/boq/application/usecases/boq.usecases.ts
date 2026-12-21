@@ -38,6 +38,25 @@ export class BoqService {
     return (await this.d.repo.get(projectId)).lines.length;
   }
 
+  async gateLines(projectId: string) {
+    const boq = await this.d.repo.get(projectId);
+    const stocks = new Map(
+      (await this.d.inventory.stocks(boq.lines.map((l) => l.variantId))).map((s) => [
+        s.variantId,
+        s,
+      ]),
+    );
+    return {
+      lines: boq.lines.map((l) => ({
+        variantId: l.variantId,
+        label: stocks.get(l.variantId)?.label ?? 'Product',
+        unit: stocks.get(l.variantId)?.unit ?? null,
+        quantity: l.quantity,
+      })),
+      salesOrderId: boq.orders?.salesOrderId ?? null,
+    };
+  }
+
   /** Every product of the project is ready: its delivery is reserved, or (with no order yet) it is in free stock. */
   async materialReady(projectId: string): Promise<boolean | null> {
     const boq = await this.d.repo.get(projectId);

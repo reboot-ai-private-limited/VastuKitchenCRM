@@ -13,6 +13,7 @@ const VERB: Record<ProjectActivityType, string> = {
   TODO_STATUS: 'changed a status',
   TODO_FILES_ADDED: 'added files to a to-do',
   TODO_MEASUREMENT: 'updated a measurement',
+  GATE_PASS: 'updated a gate pass',
   TODO_CLEARED: 'cleared a payment with money due',
   FILE_ADDED: 'added a file',
   FILE_SHARED: 'shared a file with the client',
@@ -83,6 +84,19 @@ export function activityDetail(a: ProjectActivityDto): string | null {
       const name = str(d['name']);
       return done && name ? `${done} "${name}"` : null;
     }
+    case 'GATE_PASS': {
+      const what = {
+        made: 'made',
+        gone_out: 'gone out',
+        cancelled: 'cancelled',
+        not_sending: 'not sending',
+        sending: 'sending again',
+      };
+      const done = what[d['what'] as keyof typeof what];
+      if (!done) return null;
+      const number = str(d['number']);
+      return `${number ? `${number} ` : ''}${done}${str(d['detail']) ? `: ${str(d['detail'])}` : ''}`;
+    }
     default:
       return null;
   }
@@ -105,6 +119,7 @@ const IN_TODO: Partial<Record<ProjectActivityType, string>> = {
   TODO_FILES_ADDED: 'added',
   TODO_CLEARED: 'cleared it with money due',
   TODO_MEASUREMENT: 'updated a measurement',
+  GATE_PASS: 'gate pass',
 };
 
 export function describeTodoLine(a: ProjectActivityDto): { who: string; what: string } {
@@ -113,15 +128,23 @@ export function describeTodoLine(a: ProjectActivityDto): { who: string; what: st
     a.type === 'TODO_OPENED'
       ? 'It'
       : (a.actor?.name ??
-        (auto === 'DESIGN' ? 'Design approval' : auto === 'PAYMENT' ? 'Payments' : 'Someone'));
+        (auto === 'GATE_PASS'
+          ? 'Gate pass'
+          : auto === 'DESIGN'
+            ? 'Design approval'
+            : auto === 'PAYMENT'
+              ? 'Payments'
+              : 'Someone'));
   const verb =
-    auto === 'DESIGN' && a.type === 'TODO_COMPLETED'
-      ? 'ticked it'
-      : auto === 'PAYMENT' && a.type === 'TODO_COMPLETED'
-        ? 'ticked it: enough was received'
-        : auto === 'PAYMENT' && a.type === 'TODO_REOPENED'
-          ? 'reopened it: a receipt was removed'
-          : (IN_TODO[a.type] ?? (VERB[a.type] || 'changed it'));
+    auto === 'GATE_PASS' && a.type === 'TODO_COMPLETED'
+      ? 'marked it done: everything has gone out'
+      : auto === 'DESIGN' && a.type === 'TODO_COMPLETED'
+        ? 'ticked it'
+        : auto === 'PAYMENT' && a.type === 'TODO_COMPLETED'
+          ? 'ticked it: enough was received'
+          : auto === 'PAYMENT' && a.type === 'TODO_REOPENED'
+            ? 'reopened it: a receipt was removed'
+            : (IN_TODO[a.type] ?? (VERB[a.type] || 'changed it'));
   const detail = activityDetail(a);
   return {
     who,

@@ -9,6 +9,7 @@ export const SETTING_TYPES = {
   'projects.autoCreateOnWon': 'boolean',
   'inventory.allowStandalonePurchase': 'boolean',
   'inventory.allowStandaloneSales': 'boolean',
+  'inventory.gatePassDeliversStock': 'boolean',
   'leads.stuckDays': 'number',
   'leads.autoAssignToCreator': 'boolean',
   'leads.leadersHandOutUnassigned': 'boolean',

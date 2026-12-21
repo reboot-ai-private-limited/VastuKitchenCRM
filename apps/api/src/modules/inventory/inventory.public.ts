@@ -43,5 +43,12 @@ export interface InventoryPublicContract {
   /** Make a purchase quotation (RFQ). Nothing is expected until it is confirmed. */
   createPurchaseQuotation(actor: { id: string; role: string }, body: CreatePoBodyDto): Promise<PurchaseOrderDto>;
   getSalesOrder(id: string): Promise<SalesOrderDto>;
+  /** Delivers what is set aside on the order, up to these quantities. Says what could not be. */
+  shipReserved(
+    actor: { id: string; role: string },
+    soId: string,
+    wanted: { variantId: string; quantity: number }[],
+    ref: string,
+  ): Promise<{ deliveries: string[]; short: { variantId: string; quantity: number }[] }>;
   getPurchaseOrder(id: string): Promise<PurchaseOrderDto>;
 }

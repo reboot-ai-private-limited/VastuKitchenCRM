@@ -4,6 +4,7 @@ import { AppError } from '@/shared/errors/AppError.js';
 import { addDays } from '@/shared/time/businessDate.js';
 import {
   DESIGN_KEY,
+  DISPATCH_KEY,
   downstreamOf,
   hasWork,
   isLocked,
@@ -248,6 +249,25 @@ export class TodoPlan {
       }
     }
     return changed;
+  }
+
+  /** Everything has left on gate passes: finishes Dispatch, whoever on the project could or could not. */
+  async goodsGoneOut(projectId: string, byId: string): Promise<boolean> {
+    const project = await this.projects.basics(projectId);
+    if (!project || project.stage === 'CLOSED') return false;
+    const todo = (await this.all(projectId)).find((t) => t.system?.key === DISPATCH_KEY);
+    if (!todo || todo.completedAt || isLocked(todo) || todo.system!.skippedReason) return false;
+    const done = await this.todos.complete(todo.id, byId, this.now());
+    if (!done) return false;
+    await this.projects.recordActivity(projectId, {
+      type: 'TODO_COMPLETED',
+      actorId: byId,
+      data: { ...this.line(done), auto: 'GATE_PASS' },
+    });
+    const name = (await this.directory.find([byId]))[0]?.name ?? 'Someone';
+    await this.alerts.completed(done, name, byId, project.name);
+    await this.sync(projectId);
+    return true;
   }
 
   /**

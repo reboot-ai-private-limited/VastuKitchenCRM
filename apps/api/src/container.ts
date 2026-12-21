@@ -14,6 +14,7 @@ import { buildInventoryContainer } from '@/modules/inventory/inventory.container
 import { buildHrContainer } from '@/modules/hr/hr.container.js';
 import { buildDocsContainer } from '@/modules/docs/docs.container.js';
 import { buildBoqContainer } from '@/modules/boq/boq.container.js';
+import { buildGatePassContainer } from '@/modules/gatepass/gatepass.container.js';
 import { buildTodosContainer } from '@/modules/todos/todos.container.js';
 import { buildAccessContainer } from '@/modules/access/access.container.js';
 import { buildOperationsContainer } from '@/modules/operations/operations.container.js';
@@ -47,6 +48,7 @@ export interface AppContainers {
   projects: ReturnType<typeof buildProjectsContainer>;
   todos: ReturnType<typeof buildTodosContainer>;
   boq: ReturnType<typeof buildBoqContainer>;
+  gatepass: ReturnType<typeof buildGatePassContainer>;
   docs: ReturnType<typeof buildDocsContainer>;
   complaints: ReturnType<typeof buildComplaintsContainer>;
   customers: ReturnType<typeof buildCustomersContainer>;
@@ -86,6 +88,7 @@ export function buildContainers(): AppContainers {
   // The BOQ module is built after inventory and to-dos (it needs both), so they reach it lazily.
   let boqLines: ((projectId: string) => Promise<number>) | undefined;
   let boqReady: ((projectId: string) => Promise<boolean | null>) | undefined;
+  let goneOutPass: ((projectId: string) => Promise<boolean>) | undefined;
   let boqMoved: ((variantIds: string[]) => Promise<void>) | undefined;
   const inventory = buildInventoryContainer({
     audit: audit.contract,
@@ -122,6 +125,7 @@ export function buildContainers(): AppContainers {
   const todos = buildTodosContainer({
     boqLineCount: (projectId) => boqLines?.(projectId) ?? Promise.resolve(1),
     boqReady: (projectId) => boqReady?.(projectId) ?? Promise.resolve(null),
+    hasGoneOutPass: (projectId) => goneOutPass?.(projectId) ?? Promise.resolve(true),
     projects: projects.contract,
     identity: identity.contract,
     notifications: notifications.contract,
@@ -161,6 +165,16 @@ export function buildContainers(): AppContainers {
   boqLines = (projectId) => boq.contract.lineCount(projectId);
   boqReady = (projectId) => boq.contract.materialReady(projectId);
   boqMoved = (ids) => boq.contract.onStockMoved(ids);
+  const gatepass = buildGatePassContainer({
+    projects: projects.contract,
+    todos: todos.contract,
+    boq: boq.contract,
+    inventory: inventory.contract,
+    identity: identity.contract,
+    settings: settings.contract,
+    audit: audit.contract,
+  });
+  goneOutPass = (projectId) => gatepass.contract.hasGoneOut(projectId);
   const hr = buildHrContainer({
     identity: identity.contract,
     settings: settings.contract,
@@ -266,6 +280,7 @@ export function buildContainers(): AppContainers {
       projects,
       todos,
       boq,
+      gatepass,
       docs,
       complaints,
       customers,

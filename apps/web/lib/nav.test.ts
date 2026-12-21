@@ -30,6 +30,7 @@ describe('navigation per role (docs/05-design/layout-and-navigation.md)', () => 
       'Projects',
       'To-dos',
       'Complaints',
+      'Gate pass',
       'Stock',
       'Products',
       'Purchase',
@@ -118,12 +119,19 @@ describe('navigation per role (docs/05-design/layout-and-navigation.md)', () => 
     ]);
   });
 
+  it('in Factory, only the team lead sees Gate pass', () => {
+    const menu = (isLead: boolean) => navFor('FACTORY', null, isLead).map((i) => i.label);
+    expect(menu(true)).toContain('Gate pass');
+    expect(menu(false)).not.toContain('Gate pass');
+  });
+
   it('operations teams and estimation work from Projects (production is a tab inside each project)', () => {
     for (const role of ['PRODUCTION', 'FACTORY', 'DISPATCH', 'ACCOUNTS', 'INSTALLATION'] as const) {
       expect(labels(role)).toEqual([
         'Projects',
         'To-dos',
         'Complaints',
+        ...(role === 'FACTORY' ? ['Gate pass'] : []),
         'Attendance',
       'Leave',
       'Payslips',

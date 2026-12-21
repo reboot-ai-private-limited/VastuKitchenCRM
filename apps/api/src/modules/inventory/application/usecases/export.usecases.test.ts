@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { renderTablePdf } from '../../infrastructure/tablePdf.js';
+import { renderTablePdf } from '@/shared/pdf/tablePdf.js';
 import { toCsv, type TableDoc } from './export.usecases.js';
 
 const doc: TableDoc = {

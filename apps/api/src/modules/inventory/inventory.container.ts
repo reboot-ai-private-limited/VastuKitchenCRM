@@ -19,7 +19,7 @@ import type { StoragePort } from '@/shared/storage/storage.port.js';
 import { LegacyStocks } from './application/legacyStocks.js';
 import { PurchaseService } from './application/usecases/purchase.usecases.js';
 import { ExportService, type ExportFormat } from './application/usecases/export.usecases.js';
-import { renderTablePdf } from './infrastructure/tablePdf.js';
+import { renderTablePdf } from '@/shared/pdf/tablePdf.js';
 import { ReportService } from './application/usecases/report.usecases.js';
 import { TransferService } from './application/usecases/transfers.usecases.js';
 import { MongoTransferRepository } from './infrastructure/mongoTransfer.adapter.js';
@@ -346,6 +346,7 @@ export function buildInventoryContainer(deps: InventoryDeps): InventoryContainer
       createSalesQuotation: (actor, body) => sales.create(actor, body, { fromBoq: true }),
       createPurchaseQuotation: (actor, body) => purchase.create(actor, body, { fromBoq: true }),
       getSalesOrder: (id) => sales.get(id),
+      shipReserved: (actor, soId, wanted, ref) => sales.shipReserved(actor, soId, wanted, ref),
       getPurchaseOrder: (id) => purchase.get(id),
     },
     seedDefaults: () => masters.seedDefaults(),

@@ -9,6 +9,7 @@ import type { RoleName } from '@vastu/contracts';
 import { NAV, NAV_GROUPS, isActive, navFor } from '@/lib/nav';
 import { groupOpen } from '@/lib/nav-collapse';
 import { useMyPermissions } from '@/lib/api/access';
+import { useAuth } from '@/lib/auth';
 import { useAssistantStatus } from '@/lib/api/assistant';
 import { cn } from '@/lib/utils';
 
@@ -41,7 +42,8 @@ export function SidebarNav({ role, onNavigate }: { role: RoleName; onNavigate?: 
   const pathname = usePathname();
   const perms = useMyPermissions();
   const assistant = useAssistantStatus(role === 'ADMIN');
-  const items = navFor(role, perms.data);
+  const { user } = useAuth();
+  const items = navFor(role, perms.data, user?.isLead);
   const collapsed = useSyncExternalStore(subscribe, getFolded, getFolded);
   const toggle = (group: string, open: boolean) => {
     const next = new Set(collapsed);

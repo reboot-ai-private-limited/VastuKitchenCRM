@@ -140,6 +140,8 @@ export const todoSystemSchema = z.object({
   measurement: z.boolean().optional(),
   canAddMeasurement: z.boolean().optional(),
   canMarkFinal: z.boolean().optional(),
+  /** The Dispatch step: gate passes are made and listed here. */
+  gatePass: z.boolean().optional(),
   /** The stage of the project this step belongs to. */
   stage: z.string().nullish(),
   highImpact: z.boolean(),

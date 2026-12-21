@@ -4,6 +4,8 @@ import type { Todo } from './todo.entity.js';
 
 /** The master step that finishes when the design is approved. */
 export const DESIGN_KEY = 'DESIGN_APPROVED';
+/** The master step that finishes when everything has left on gate passes. */
+export const DISPATCH_KEY = 'DISPATCH';
 
 /**
  * "Start anyway" and "Not needed": the Admin, or the team lead of the department the to-do belongs

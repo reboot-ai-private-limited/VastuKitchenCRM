@@ -46,6 +46,8 @@ export interface SystemTodo {
   boq?: boolean;
   /** Measurements are kept in this step; marking one Final completes it. */
   measurement?: boolean;
+  /** The Dispatch step: gate passes and the delivery status follow it. */
+  dispatch?: boolean;
   /** Finishes by itself when the BOQ products are ready. */
   autoFrom?: 'BOQ_STOCK' | null;
   /** The stage of the project it belongs to (Design, BOQ, Production …). */

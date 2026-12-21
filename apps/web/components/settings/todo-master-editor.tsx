@@ -349,6 +349,25 @@ function Editor({ saved, typeId, typeName }: { saved: TodoMasterDto; typeId: str
                 </span>
               </label>
 
+              <label className="flex items-start gap-2 text-sm">
+                <Checkbox
+                  checked={i.dispatch === true}
+                  onCheckedChange={(c) =>
+                    setDraft((d) => ({
+                      ...d,
+                      // Only one step is the Dispatch step.
+                      items: d.items.map((x) => ({ ...x, dispatch: c === true && x.key === i.key ? true : undefined })),
+                    }))
+                  }
+                />
+                <span>
+                  This is the Dispatch step
+                  <span className="text-muted-foreground block text-xs">
+                    Gate passes wait for it to open, and the project’s deliveries show inside it.
+                  </span>
+                </span>
+              </label>
+
               <Field label="Group">
                 <Input
                   list="master-stages"

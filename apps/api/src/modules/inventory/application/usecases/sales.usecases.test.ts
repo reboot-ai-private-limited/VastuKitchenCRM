@@ -65,6 +65,8 @@ describe('sales orders and deliveries', () => {
     expect((await sales.listDeliveries(page, true)).total).toBe(0);
     expect((await sales.listDeliveries(page)).total).toBe(1);
     await expect(sales.assertCleared(id)).rejects.toThrow(/not found/);
+    expect((await sales.listDeliveries({ ...page, projectId: 'p2' })).total).toBe(0);
+    expect((await sales.listDeliveries({ ...page, projectId: 'p1' })).total).toBe(1);
     cleared = true;
     expect((await sales.listDeliveries(page, true)).total).toBe(1);
     await expect(sales.assertCleared(id)).resolves.toBeUndefined();

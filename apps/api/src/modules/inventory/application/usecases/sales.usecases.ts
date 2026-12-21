@@ -560,7 +560,7 @@ export class SalesService {
   }
   async listDeliveries(q: ListDeliveriesQueryDto, clearedOnly = false) {
     const excludeSoIds = clearedOnly ? await this.unclearedSoIds() : undefined;
-    const { items, total } = await this.d.repo.listDeliveries({ status: q.status, excludeSoIds }, q);
+    const { items, total } = await this.d.repo.listDeliveries({ status: q.status, excludeSoIds, projectId: q.projectId }, q);
     return { items: await this.deliveryDtos(items), total };
   }
 }

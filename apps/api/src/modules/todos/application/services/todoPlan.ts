@@ -42,6 +42,7 @@ const systemOf = (m: MasterTodoDto, waitsFor: string[]): SystemTodo => ({
   stage: m.stage ?? null,
   boq: m.boq ?? false,
   measurement: m.measurement ?? false,
+  dispatch: m.dispatch ?? false,
   autoFrom: m.autoFrom ?? null,
   dueFrom: m.dueFrom,
   dueDays: m.dueDays,

@@ -96,6 +96,7 @@ export const toSystem = (s: SystemTodo): SystemTodo => ({
   stage: s.stage ?? null,
   boq: s.boq ?? false,
   measurement: s.measurement ?? false,
+  dispatch: s.dispatch ?? false,
   autoFrom: s.autoFrom ?? null,
   dueFrom: s.dueFrom,
   dueDays: s.dueDays,
@@ -351,6 +352,22 @@ export class MongoTodoRepository implements TodoRepositoryPort {
     const filter: Record<string, unknown> = { deletedAt: null };
     applyStatus(filter, status);
     return (await TodoModel.find(filter).sort({ createdAt: -1 }).limit(MINE_LIMIT)).map(toTodo);
+  }
+
+  async listReadyDispatch(includeLocked = false): Promise<Todo[]> {
+    const docs = await TodoModel.find({
+      $or: [{ 'system.dispatch': true }, { 'system.key': 'DISPATCH' }],
+      ...(includeLocked ? {} : { 'system.openedAt': { $ne: null } }),
+      'system.skippedReason': null,
+      completedAt: null,
+      deletedAt: null,
+    })
+      .sort({ dueOn: 1 })
+      .limit(400);
+    const todos = docs.map(toTodo);
+    // A project with a flagged step ignores its built-in one.
+    const flagged = new Set(todos.filter((t) => t.system?.dispatch).map((t) => t.projectId));
+    return todos.filter((t) => t.system?.dispatch || !flagged.has(t.projectId));
   }
 
   async listReady(key: string, includeLocked = false): Promise<Todo[]> {

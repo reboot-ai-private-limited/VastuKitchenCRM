@@ -140,6 +140,15 @@ export class FakeTodos implements TodoRepositoryPort {
   async listAll(s: TodoStatusFilter) {
     return this.rows.filter((t) => !t.deleted && status(t, s));
   }
+  async listReadyDispatch(includeLocked = false) {
+    return this.rows.filter(
+      (t) =>
+        !t.deleted &&
+        (t.system?.dispatch || t.system?.key === 'DISPATCH') &&
+        (includeLocked || t.system.openedAt !== null) &&
+        t.completedAt === null,
+    );
+  }
   async listReady(key: string, includeLocked = false) {
     return this.rows.filter(
       (t) =>

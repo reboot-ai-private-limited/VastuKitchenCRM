@@ -36,6 +36,8 @@ export const masterTodoSchema = z.object({
   boq: z.boolean().optional(),
   /** Measurements are kept in this step: marking one of them Final is what completes it. */
   measurement: z.boolean().optional(),
+  /** This is the Dispatch step: gate passes and the delivery status follow it. At most one per list. */
+  dispatch: z.boolean().optional(),
   /** The stage of the project this step belongs to (Design, BOQ, Production …): groups cards and shows progress. */
   stage: z.string().trim().min(1).max(40).optional(),
   /** Waits for EVERY step of these stages, as well as `waitsFor`. Turned into step keys when a project is given its list. */
@@ -88,6 +90,7 @@ export const todoMasterSchema = z
     const issue = (index: number, message: string) =>
       ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['items', index], message });
     if (byKey.size !== master.items.length) issue(0, 'Two to-dos have the same key');
+    if (master.items.filter((i) => i.dispatch).length > 1) issue(0, 'Only one to-do can be the Dispatch step');
     const reaches = (from: string, target: string, seen = new Set<string>()): boolean =>
       (expanded.get(from) ?? []).some(
         (k) => k === target || (!seen.has(k) && !!seen.add(k) && reaches(k, target, seen)),
@@ -150,7 +153,7 @@ export const DEFAULT_TODO_MASTER: TodoMasterDto = {
     item('CLEANING', 'Clean', 'FACTORY', ['EDGE_BINDING'], 1, { stage: 'Production' }),
     item('PACKING', 'Packing', 'FACTORY', ['BORING', 'CLEANING'], 1, { stage: 'Production' }),
     item('PAYMENT', 'Payment cleared', 'ACCOUNTS', ['PACKING'], 2, { money: true, paymentPercent: 100, ...high, stage: 'Dispatch' }),
-    item('DISPATCH', 'Dispatch', 'DISPATCH', ['PACKING', 'PAYMENT'], 2, { ...high, stage: 'Dispatch' }),
+    item('DISPATCH', 'Dispatch', 'DISPATCH', ['PACKING', 'PAYMENT'], 2, { ...high, dispatch: true, stage: 'Dispatch' }),
     item('INSTALLATION', 'Installation', 'INSTALLATION', ['DISPATCH'], 3, { ...high, stage: 'Installation' }),
     item('HANDOVER', 'Handover', 'SALES', ['INSTALLATION'], 2, { ...high, stage: 'Installation' }),
   ],

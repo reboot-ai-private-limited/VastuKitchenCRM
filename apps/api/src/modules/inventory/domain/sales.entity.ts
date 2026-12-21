@@ -105,7 +105,7 @@ export interface SalesRepositoryPort {
   /** Every order made for a project, with that project. */
   soProjects(): Promise<{ id: string; projectId: string }[]>;
   listDeliveries(
-    f: { status?: DeliveryStatus | undefined; excludeSoIds?: string[] | undefined },
+    f: { status?: DeliveryStatus | undefined; excludeSoIds?: string[] | undefined; projectId?: string | undefined },
     page: { page: number; pageSize: number },
   ): Promise<{ items: Delivery[]; total: number }>;
   /** Waiting deliveries that include any of these variants, oldest first (the queue for new stock). */

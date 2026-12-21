@@ -1,7 +1,7 @@
 import type { Router } from 'express';
 import { suggestProjectTypes } from '@vastu/contracts';
 import { env } from '@/config/env.js';
-import { DISPATCH_KEY, isLocked } from './domain/plan.rules.js';
+import { isDispatchStep, isLocked } from './domain/plan.rules.js';
 import type { AuditPublicContract } from '@/modules/audit/audit.public.js';
 import type { LeadMeasurement } from './domain/ports.js';
 import { MeasurementsUseCase } from './application/usecases/measurements.usecases.js';
@@ -154,6 +154,7 @@ export function buildTodosContainer(deps: TodosDeps): TodosContainer {
     listAssigned: (userId, status) => rawTodos.listAssigned(userId, status),
     listAll: (status) => rawTodos.listAll(status),
     listReady: (key, includeLocked) => rawTodos.listReady(key, includeLocked),
+    listReadyDispatch: (includeLocked) => rawTodos.listReadyDispatch(includeLocked),
     findOverdue: (w) => rawTodos.findOverdue(w),
     adjustCommentCount: (id, delta) => rawTodos.adjustCommentCount(id, delta),
   };
@@ -272,9 +273,8 @@ export function buildTodosContainer(deps: TodosDeps): TodosContainer {
       adoptProduction: (projectId, byId) => plan.adopt(projectId, byId),
       addMeasurementStep: (projectId, byId) => plan.addMeasurementStep(projectId, byId),
       getDispatchTodo: async (projectId) => {
-        const t = (await rawTodos.list({ projectId, status: 'all' })).find(
-          (x) => x.system?.key === DISPATCH_KEY,
-        );
+        const all = await rawTodos.list({ projectId, status: 'all' });
+        const t = all.find((x) => isDispatchStep(x, all));
         return t
           ? {
               id: t.id,
@@ -285,7 +285,7 @@ export function buildTodosContainer(deps: TodosDeps): TodosContainer {
           : null;
       },
       dispatchReady: async (includeLocked) =>
-        (await rawTodos.listReady(DISPATCH_KEY, includeLocked)).map((t) => t.projectId),
+        [...new Set((await rawTodos.listReadyDispatch(includeLocked)).map((t) => t.projectId))],
       onDesignApproved: (projectId) => plan.sync(projectId),
       onSalesOwnerChanged: (projectId, ownerId) => plan.reassignHandover(projectId, ownerId),
       onPaymentsChanged: (projectId) => plan.sync(projectId),

@@ -47,6 +47,7 @@ import { BoqPanel } from './boq-panel';
 import { ReviewPanel } from '@/components/projects/review-panel';
 import { MeasurementPanel } from './measurement-panel';
 import { GatePassSection } from '@/components/gatepass/gate-pass-panel';
+import { ProjectDeliveriesSection } from '@/components/inventory/project-deliveries';
 import { TodoSystem } from './todo-system';
 
 type Member = ProjectDto['members'][number];
@@ -229,6 +230,7 @@ function Body({
         <TodoSystem todo={todo} />
         {todo.system?.boq && <BoqPanel projectId={todo.projectId} />}
         {todo.system?.measurement && <MeasurementPanel todo={todo} />}
+        {todo.system?.gatePass && <ProjectDeliveriesSection projectId={todo.projectId} />}
         {todo.system?.gatePass && <GatePassSection projectId={todo.projectId} />}
         {todo.system?.handover && <ReviewPanel projectId={todo.projectId} />}
 

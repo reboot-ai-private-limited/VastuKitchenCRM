@@ -51,6 +51,8 @@ export interface TodoRepositoryPort {
   findOverdue(window: OverdueWindow): Promise<Todo[]>;
   /** Not-done master to-dos with this key across projects (capped); locked ones only if asked. */
   listReady(key: string, includeLocked?: boolean): Promise<Todo[]>;
+  /** Open (or, with `includeLocked`, any waiting) Dispatch steps: the flagged ones, else the built-in one. */
+  listReadyDispatch(includeLocked?: boolean): Promise<Todo[]>;
   adjustCommentCount(id: string, delta: 1 | -1): Promise<void>;
 }
 

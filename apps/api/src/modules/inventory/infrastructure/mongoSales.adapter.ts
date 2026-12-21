@@ -169,12 +169,22 @@ export class MongoSalesRepository implements SalesRepositoryPort {
     return docs.map((d) => ({ id: String(d._id), projectId: String(d.projectId) }));
   }
   async listDeliveries(
-    f: { status?: DeliveryStatus | undefined; excludeSoIds?: string[] | undefined },
+    f: { status?: DeliveryStatus | undefined; excludeSoIds?: string[] | undefined; projectId?: string | undefined },
     page: { page: number; pageSize: number },
   ) {
+    const ofProject = f.projectId
+      ? (await SalesOrderModel.find({ projectId: f.projectId }, { _id: 1 }).lean()).map((o) => String(o._id))
+      : null;
     const filter = {
       ...(f.status ? { status: f.status } : {}),
-      ...(f.excludeSoIds?.length ? { soId: { $nin: f.excludeSoIds } } : {}),
+      ...(f.excludeSoIds?.length || ofProject
+        ? {
+            soId: {
+              ...(f.excludeSoIds?.length ? { $nin: f.excludeSoIds } : {}),
+              ...(ofProject ? { $in: ofProject } : {}),
+            },
+          }
+        : {}),
     };
     const [docs, total] = await Promise.all([
       DeliveryModel.find(filter).sort({ createdAt: -1 }).skip((page.page - 1) * page.pageSize).limit(page.pageSize).lean(),

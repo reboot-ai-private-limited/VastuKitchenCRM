@@ -139,6 +139,7 @@ const systemSchema = new Schema(
     stage: { type: String, default: null },
     boq: { type: Boolean, default: false },
     measurement: { type: Boolean, default: false },
+    dispatch: { type: Boolean, default: false },
     autoFrom: { type: String, default: null },
     dueFrom: { type: String, required: true },
     dueDays: { type: Number, default: null },

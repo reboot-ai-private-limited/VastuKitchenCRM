@@ -170,7 +170,11 @@ export type ListSoQueryDto = z.infer<typeof listSoQuerySchema>;
 export const soPageSchema = paginatedSchema(salesOrderSchema);
 export const soParamsSchema = z.object({ soId: z.string().regex(/^[a-f\d]{24}$/i) });
 
-export const listDeliveriesQuerySchema = paginationQuerySchema.extend({ status: deliveryStatusSchema.optional() });
+export const listDeliveriesQuerySchema = paginationQuerySchema.extend({
+  status: deliveryStatusSchema.optional(),
+  /** Only the deliveries of the orders made for this project. */
+  projectId: z.string().regex(/^[a-f\d]{24}$/i).optional(),
+});
 export type ListDeliveriesQueryDto = z.infer<typeof listDeliveriesQuerySchema>;
 export const deliveriesPageSchema = paginatedSchema(deliverySchema);
 export const deliveryParamsSchema = z.object({ deliveryId: z.string().regex(/^[a-f\d]{24}$/i) });

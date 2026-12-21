@@ -304,6 +304,15 @@ export const useDeliveries = (f: { page: number; status: DeliveryStatus | null }
       }),
     placeholderData: keepPreviousData,
   });
+/** The deliveries of the orders made for one project. A person without access just gets nothing. */
+export const useProjectDeliveries = (projectId: string) =>
+  useQuery({
+    queryKey: ['inventory', 'deliveries', 'project', projectId],
+    queryFn: ({ signal }) =>
+      api<PaginatedDto<DeliveryDto>>('/inventory/deliveries', { query: { projectId, pageSize: 50 }, signal }),
+    retry: false,
+    staleTime: 30_000,
+  });
 export const useValidateDelivery = () =>
   useInventoryMutation((v: { id: string; body: ValidateDeliveryBodyDto }) =>
     api<DeliveryDto>(`/inventory/deliveries/${v.id}/validate`, { method: 'POST', body: v.body }),

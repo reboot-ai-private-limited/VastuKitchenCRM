@@ -8,6 +8,20 @@ export const DESIGN_KEY = 'DESIGN_APPROVED';
 export const DISPATCH_KEY = 'DISPATCH';
 
 /**
+ * Is this the project's Dispatch step? The one the Admin flagged; a project made before the flag
+ * existed (or from a list with none flagged) falls back to the built-in `DISPATCH` step.
+ */
+export function isDispatchStep(
+  todo: { system?: { key: string; dispatch?: boolean | undefined } | null },
+  siblings: ReadonlyArray<{ system?: { key: string; dispatch?: boolean | undefined } | null }>,
+): boolean {
+  const s = todo.system;
+  if (!s) return false;
+  if (s.dispatch) return true;
+  return s.key === DISPATCH_KEY && !siblings.some((t) => t.system?.dispatch);
+}
+
+/**
  * "Start anyway" and "Not needed": the Admin, or the team lead of the department the to-do belongs
  * to (a Factory lead for a Factory step).
  */

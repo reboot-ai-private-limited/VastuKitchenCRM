@@ -102,6 +102,8 @@ export interface LeadListFilter {
   memberId?: string | undefined;
   /** …or that are in one of these statuses (a department lead's own stages). */
   orStatuses?: LeadStatus[] | undefined;
+  /** With `memberId`: also every owned lead that is not Lost or Invalid data. */
+  orOwned?: boolean | undefined;
   /** Only leads that have a customer account (the Customers list). */
   customersOnly?: boolean | undefined;
   /** Only leads (not Won/Lost) whose status last changed before this moment. */

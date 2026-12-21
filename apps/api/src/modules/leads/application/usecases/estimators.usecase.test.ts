@@ -87,7 +87,8 @@ describe('lead estimators', () => {
   it('the Estimation head sees the whole design pipeline', async () => {
     const { w, list } = setup();
     await addLead(w, { status: 'MEASUREMENT_DONE', phone: '9811111111' });
-    await addLead(w, { status: 'NEW', phone: '9822222222' });
+    // Nobody owns it yet, so it is not handed to the team lead either.
+    await addLead(w, { status: 'NEW', phone: '9822222222', assignedToId: null });
     const { items } = await list.execute(estHead, page);
     expect(items.map((v) => v.lead.status)).toEqual(['MEASUREMENT_DONE']);
   });

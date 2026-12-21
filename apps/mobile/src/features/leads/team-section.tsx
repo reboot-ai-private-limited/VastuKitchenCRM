@@ -32,7 +32,9 @@ export function TeamSection({ lead }: { lead: LeadDto }) {
   const [adding, setAdding] = useState(false);
   const locked = lead.status === 'WON';
   const isOwner = !!user && lead.assignedTo?.id === user.id;
-  const parts = locked ? [] : manageableParts(user?.role, !!user?.isLead, isOwner);
+  // A Measurement or Estimation team lead the Admin switched off adds nobody.
+  const isLead = !!user?.isLead && !lead.teamLeadsCannotAssign?.includes(user.role);
+  const parts = locked ? [] : manageableParts(user?.role, isLead, isOwner);
 
   // Estimators are kept in their own list on the server.
   const people = [
@@ -89,7 +91,7 @@ export function TeamSection({ lead }: { lead: LeadDto }) {
                   {p.star ? ' · Team lead' : ''}
                 </Text>
               </View>
-              {!locked && mayRemoveMember(user?.role, !!user?.isLead, isOwner, p.role) ? (
+              {!locked && mayRemoveMember(user?.role, isLead, isOwner, p.role) ? (
                 <PressableScale
                   disabled={change.isPending}
                   onPress={() => confirmRemove(p.id, p.name)}

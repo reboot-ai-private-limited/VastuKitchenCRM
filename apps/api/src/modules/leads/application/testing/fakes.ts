@@ -26,7 +26,7 @@ import type {
 } from '../../domain/userDirectory.port.js';
 import type { NewVisit, Visit } from '../../domain/visit.entity.js';
 import type { VisitRepositoryPort } from '../../domain/visit.repository.port.js';
-import { LeadAccess, type Actor } from '../services/leadAccess.js';
+import { LeadAccess, isOpenOwned, type Actor } from '../services/leadAccess.js';
 import { LeadViewBuilder } from '../services/leadViews.js';
 import { leadNumbers } from '../services/leadNumbers.js';
 
@@ -103,7 +103,8 @@ export class FakeLeads implements LeadRepositoryPort {
           l.assignedToId === filter.memberId ||
           l.estimatorIds.includes(filter.memberId) ||
           l.members.some((m) => m.userId === filter.memberId) ||
-          (filter.orStatuses ?? []).includes(l.status)) &&
+          (filter.orStatuses ?? []).includes(l.status) ||
+          (filter.orOwned === true && isOpenOwned(l))) &&
         (!filter.customersOnly || l.customerId !== null) &&
         (!filter.source ||
           (typeof filter.source === 'string'

@@ -144,6 +144,8 @@ export class MongoLeadRepository implements LeadRepositoryPort {
         { 'members.userId': filter.memberId },
       ];
       if (filter.orStatuses) or.push({ status: { $in: filter.orStatuses } });
+      if (filter.orOwned)
+        or.push({ assignedToId: { $ne: null }, status: { $nin: ['LOST', 'INVALID_DATA'] } });
       query['$and'] = [{ $or: or }];
     }
     if (filter.estimatorId !== undefined) {

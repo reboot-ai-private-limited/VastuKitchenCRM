@@ -56,6 +56,8 @@ export interface LeadAssignedEvent {
   /** The new assignee, or null when the lead was unassigned. */
   toUserId: string | null;
   byUserId: string;
+  /** The lead had no owner before this. */
+  firstOwner?: boolean;
 }
 
 export interface LeadCreatedEvent {

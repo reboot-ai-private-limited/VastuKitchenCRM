@@ -90,6 +90,11 @@ export class ChangeLeadStatusUseCase {
         throw AppError.badRequest('Choose who will measure.', [
           { path: ['measurerId'], message: 'Not an active staff member' },
         ]);
+      // Naming someone else here puts them on the team, so the team lead's switch covers it too.
+      const newcomer =
+        measurer.id !== actor.id && !lead.members.some((m) => m.userId === input.measurerId);
+      if (newcomer && actor.isLead && !(await this.access.mayStaffOwnTeam(actor)))
+        throw AppError.forbidden('Ask the Sales leader or an Admin to add who measures.');
     }
 
     let announce = false;

@@ -4,7 +4,7 @@ import type { LeadEventsPort } from '../../domain/leadEvents.port.js';
 import type { LeadActivityRepositoryPort } from '../../domain/leadActivity.repository.port.js';
 import type { LeadRepositoryPort } from '../../domain/lead.repository.port.js';
 import type { UserDirectoryPort } from '../../domain/userDirectory.port.js';
-import { isSalesLeader, mayHandOver, type Actor } from '../services/leadAccess.js';
+import { isOpenOwned, isSalesLeader, mayHandOver, type Actor } from '../services/leadAccess.js';
 
 /** Only Admin and Sales leaders hand leads out; everyone else has no say in who owns a lead. */
 export const canAssign = (actor: Actor): boolean => actor.role === 'ADMIN' || isSalesLeader(actor);
@@ -63,6 +63,7 @@ export class BulkAssignLeadsUseCase {
         leadPhone: updated.phone,
         toUserId: user.id,
         byUserId: actor.id,
+        firstOwner: from === null && isOpenOwned(updated),
       });
       assigned += 1;
     }

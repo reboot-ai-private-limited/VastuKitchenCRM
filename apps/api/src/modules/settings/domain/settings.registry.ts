@@ -80,6 +80,22 @@ export const SETTINGS: SettingRegistry = {
     type: 'boolean',
     default: true,
   },
+  'leads.measurementLeadAssigns': {
+    group: 'Leads',
+    label: 'Measurement team lead can assign their people',
+    description:
+      'On: the Measurement team lead sees a lead as soon as a sales person owns it, is alerted, and puts their own people on it. Off: only Admins, the Sales leader and the lead owner do that; the team lead sees the lead from the measurement stage on, as before. People already on a lead stay.',
+    type: 'boolean',
+    default: true,
+  },
+  'leads.estimationLeadAssigns': {
+    group: 'Leads',
+    label: 'Estimation team lead can assign their people',
+    description:
+      'On: the Estimation team lead sees a lead as soon as a sales person owns it, is alerted, and puts their own people on it. Off: only Admins, the Sales leader and the lead owner do that; the team lead sees the lead from the estimation stage on, as before. People already on a lead stay.',
+    type: 'boolean',
+    default: true,
+  },
   'leads.stuckDays': {
     group: 'Leads',
     label: 'A lead is "stuck" after (days)',

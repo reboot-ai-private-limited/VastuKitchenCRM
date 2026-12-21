@@ -2,6 +2,7 @@ import type { LeadTeamPart } from '@vastu/contracts';
 import type { Lead } from '../../domain/lead.entity.js';
 import { isStuck } from '../../domain/lead.entity.js';
 import type { UserDirectoryPort } from '../../domain/userDirectory.port.js';
+import { SWITCHED_ROLES, type TeamLeadSwitch } from './leadAccess.js';
 
 export interface LeadView {
   lead: Lead;
@@ -9,6 +10,7 @@ export interface LeadView {
   isStuck: boolean;
   estimators: Array<{ id: string; name: string; lead: boolean }>;
   team: Array<{ id: string; name: string; role: string; part: LeadTeamPart }>;
+  teamLeadsCannotAssign: string[];
 }
 
 /** Adds the assignee's name and the computed `isStuck` flag to leads. */
@@ -18,6 +20,7 @@ export class LeadViewBuilder {
     /** Read per call, so an Admin's change to the setting applies at once. */
     private readonly stuckDays: () => Promise<number>,
     private readonly now: () => Date = () => new Date(),
+    private readonly teamLeadSwitch: TeamLeadSwitch = async () => true,
   ) {}
 
   async build(leads: Lead[]): Promise<LeadView[]> {
@@ -33,10 +36,13 @@ export class LeadViewBuilder {
     const roles = new Map(people.map((u) => [u.id, u.role as string]));
     const now = this.now();
     const stuckDays = await this.stuckDays();
+    const switches = await Promise.all(SWITCHED_ROLES.map((r) => this.teamLeadSwitch(r)));
+    const teamLeadsCannotAssign = SWITCHED_ROLES.filter((_, i) => !switches[i]);
     return leads.map((lead) => ({
       lead,
       assigneeName: lead.assignedToId ? (names.get(lead.assignedToId) ?? null) : null,
       isStuck: isStuck(lead, stuckDays, now),
+      teamLeadsCannotAssign,
       estimators: lead.estimatorIds
         .filter((id) => names.has(id))
         .map((id) => ({ id, name: names.get(id)!, lead: id === lead.estimatorLeadId }))

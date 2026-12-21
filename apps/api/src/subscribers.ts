@@ -124,6 +124,36 @@ export function registerSubscribers({
     });
   });
 
+  // A lead got its first owner → the Measurement and Estimation team leads can assign their
+  // people, unless the Admin switched that team lead off in Settings.
+  const alertTeamLeads = async (e: { leadId: string; leadName: string; byUserId: string }) => {
+    const roles: string[] = [];
+    if (await settings.contract.get('leads.measurementLeadAssigns')) roles.push('MEASUREMENT');
+    if (await settings.contract.get('leads.estimationLeadAssigns')) roles.push('ESTIMATION');
+    if (roles.length === 0) return;
+    const heads = (await identity.contract.getStaff()).filter(
+      (u) => u.active && u.isLead && roles.includes(u.role) && u.id !== e.byUserId,
+    );
+    await Promise.all(
+      heads.map((u) =>
+        notifications.contract.notify({
+          userId: u.id,
+          type: 'LEAD_ASSIGNED',
+          title: 'New lead: assign your person',
+          body: e.leadName,
+          ref: { kind: 'LEAD', id: e.leadId },
+          dedupeKey: `lead-team-lead:${e.leadId}`,
+        }),
+      ),
+    );
+  };
+  events.on('lead.assigned', async (e) => {
+    if (e.firstOwner) await alertTeamLeads(e);
+  });
+  events.on('lead.created', async (e) => {
+    if (e.assignedToId !== null) await alertTeamLeads(e);
+  });
+
   // The new owner takes over any handover waiting on this lead's projects.
   events.on('lead.assigned', async (e) => {
     if (e.toUserId === null) return;

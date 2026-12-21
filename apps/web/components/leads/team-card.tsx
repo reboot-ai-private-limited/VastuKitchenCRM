@@ -70,12 +70,15 @@ export function TeamCard({ lead, locked }: { lead: LeadDto; locked: boolean }) {
       lead: e.lead,
     })),
   ];
-  const parts = manageableParts(user?.role, user?.isLead, user?.id === lead.assignedTo?.id);
+  const isOwner = user?.id === lead.assignedTo?.id;
+  // A Measurement or Estimation team lead the Admin switched off adds nobody.
+  const isLead = user?.isLead && !lead.teamLeadsCannotAssign.includes(user.role);
+  const parts = manageableParts(user?.role, isLead, isOwner);
   const mayChange = (p: Person) =>
     user?.role === 'ADMIN' ||
     user?.id === lead.assignedTo?.id ||
     (user?.role === 'SALES' && user.isLead) ||
-    (user?.isLead === true && user.role === p.role);
+    (isLead === true && user?.role === p.role);
 
   if (people.length === 0 && (parts.length === 0 || locked)) return null;
 

@@ -7,7 +7,7 @@ import type { EventBus } from '@/shared/events/appEvents.js';
 import { withOperationIdempotency } from '@/shared/idempotency/operationIdempotency.js';
 import { buildLeadRagDoc } from '@/shared/rag/ragDocuments.js';
 import type { StoragePort } from '@/shared/storage/storage.port.js';
-import { LeadAccess } from './application/services/leadAccess.js';
+import { LeadAccess, type TeamLeadSwitch } from './application/services/leadAccess.js';
 import { LeadViewBuilder } from './application/services/leadViews.js';
 import { BulkAssignLeadsUseCase } from './application/usecases/bulkAssign.usecase.js';
 import { AssignLeadUseCase } from './application/usecases/assignLead.usecase.js';
@@ -204,16 +204,28 @@ export function buildLeadsContainer({
   // 2. Shared services and use cases, depending only on ports
   const clock = createBusinessClock(env.BUSINESS_TIMEZONE);
   const leadersSeeUnassigned = () => settings.get('leads.leadersHandOutUnassigned');
-  const access = new LeadAccess(leads, leadersSeeUnassigned);
+  const teamLeadSwitch: TeamLeadSwitch = (role) =>
+    settings.get(
+      role === 'MEASUREMENT' ? 'leads.measurementLeadAssigns' : 'leads.estimationLeadAssigns',
+    );
+  const access = new LeadAccess(leads, leadersSeeUnassigned, teamLeadSwitch);
   const progress = new LeadProgress(leads, activities, leadEvents);
   const stuckDays = () => settings.get('leads.stuckDays');
-  const views = new LeadViewBuilder(directory, stuckDays);
+  const views = new LeadViewBuilder(directory, stuckDays, undefined, teamLeadSwitch);
   const getLead = new GetLeadUseCase(access, views);
   const createLead = new CreateLeadUseCase(leads, activities, undefined, leadEvents, () =>
     settings.get('leads.autoAssignToCreator'),
     checkProductTypes,
   );
-  const listLeads = new ListLeadsUseCase(leads, views, stuckDays, clock, undefined, leadersSeeUnassigned);
+  const listLeads = new ListLeadsUseCase(
+    leads,
+    views,
+    stuckDays,
+    clock,
+    undefined,
+    leadersSeeUnassigned,
+    teamLeadSwitch,
+  );
   const updateLead = new UpdateLeadUseCase(access, leads, views, checkProductTypes);
   const assignLead = new AssignLeadUseCase(leads, activities, directory, leadEvents, views, undefined, leadersSeeUnassigned);
   const bulkAssign = new BulkAssignLeadsUseCase(leads, activities, directory, leadEvents, undefined, leadersSeeUnassigned);
@@ -473,7 +485,7 @@ export function buildLeadsContainer({
         assignOptions: makeAssignOptionsController(bulkAssign),
         setEstimators: makeSetEstimatorsController(setEstimators),
         estimatorCandidates: makeEstimatorCandidatesController(
-          new EstimatorCandidatesUseCase(directory),
+          new EstimatorCandidatesUseCase(directory, access),
         ),
         changeStatus: makeChangeStatusController(changeStatus),
         timeline: makeTimelineController(timeline),

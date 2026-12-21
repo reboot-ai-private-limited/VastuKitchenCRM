@@ -135,7 +135,10 @@ export function LeadDetail({ id }: { id: string }) {
   const openable = suggestProjectTypes(l.productsOfInterest, projectTypes.data ?? []).filter(
     (s) => !opened.has(s.projectTypeId),
   );
-  const canEditEstimators = canSetEstimators(user?.role, user?.isLead) && !locked;
+  const canEditEstimators =
+    canSetEstimators(user?.role, user?.isLead) &&
+    !l.teamLeadsCannotAssign.includes(user?.role ?? '') &&
+    !locked;
 
   return (
     <PageBody>

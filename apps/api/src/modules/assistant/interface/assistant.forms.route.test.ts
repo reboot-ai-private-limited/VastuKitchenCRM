@@ -82,6 +82,7 @@ function makeDeps(repo: FakeAssistantRepository) {
     nextAction: null,
     estimators: [],
     team: [],
+    teamLeadsCannotAssign: [],
     measurementAt: null,
     estimateAt: null,
     createdAt: '2026-12-04T09:00:00.000Z',

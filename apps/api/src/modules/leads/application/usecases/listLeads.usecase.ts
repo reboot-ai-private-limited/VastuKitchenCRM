@@ -2,7 +2,13 @@ import type { ListLeadsQueryDto } from '@vastu/contracts';
 import type { BusinessClock } from '@/shared/time/businessClock.js';
 import { addDays } from '@/shared/time/businessDate.js';
 import type { LeadRepositoryPort } from '../../domain/lead.repository.port.js';
-import { isSalesLeader, visibilityOf, type Actor } from '../services/leadAccess.js';
+import {
+  isSalesLeader,
+  seesOwnedLeads,
+  visibilityOf,
+  type Actor,
+  type TeamLeadSwitch,
+} from '../services/leadAccess.js';
 import type { LeadView, LeadViewBuilder } from '../services/leadViews.js';
 
 export class ListLeadsUseCase {
@@ -13,6 +19,7 @@ export class ListLeadsUseCase {
     private readonly clock: BusinessClock,
     private readonly now: () => Date = () => new Date(),
     private readonly leadersSeeUnassigned: () => Promise<boolean> = async () => true,
+    private readonly teamLeadSwitch: TeamLeadSwitch = async () => true,
   ) {}
 
   async execute(
@@ -20,7 +27,7 @@ export class ListLeadsUseCase {
     query: ListLeadsQueryDto,
   ): Promise<{ items: LeadView[]; total: number }> {
     // Everyone else sees the leads they are on; a department head also their stages.
-    const v = visibilityOf(actor);
+    const v = visibilityOf(actor, await seesOwnedLeads(actor, this.teamLeadSwitch));
     let assignedToId: string | null | undefined;
     if (query.assignedTo === 'me') assignedToId = actor.id;
     // Someone who sees only their own leads cannot widen that by asking for another owner's.
@@ -38,6 +45,7 @@ export class ListLeadsUseCase {
       assignedToId,
       memberId: v.all ? undefined : v.memberId,
       orStatuses: v.all || !v.orStatuses ? undefined : [...v.orStatuses],
+      orOwned: v.all ? undefined : v.orOwned,
       // A Sales leader sees the whole team's leads; with the setting off, not the unassigned ones.
       hasOwner: isSalesLeader(actor) && !(await this.leadersSeeUnassigned()) ? true : undefined,
       stuckBefore:

@@ -19,6 +19,7 @@ export const toLeadDto = ({
   isStuck,
   estimators,
   team,
+  teamLeadsCannotAssign,
 }: LeadView): LeadDto => ({
   id: lead.id,
   name: lead.name,
@@ -42,6 +43,7 @@ export const toLeadDto = ({
   nextAction: lead.nextAction,
   estimators,
   team,
+  teamLeadsCannotAssign,
   measurementAt: lead.measurementAt?.toISOString() ?? null,
   estimateAt: lead.estimateAt?.toISOString() ?? null,
   createdAt: lead.createdAt.toISOString(),

@@ -4,7 +4,7 @@ import type { LeadEventsPort } from '../../domain/leadEvents.port.js';
 import type { LeadActivityRepositoryPort } from '../../domain/leadActivity.repository.port.js';
 import type { LeadRepositoryPort } from '../../domain/lead.repository.port.js';
 import type { UserDirectoryPort } from '../../domain/userDirectory.port.js';
-import { mayHandOver, type Actor } from '../services/leadAccess.js';
+import { isOpenOwned, mayHandOver, type Actor } from '../services/leadAccess.js';
 import type { LeadView, LeadViewBuilder } from '../services/leadViews.js';
 
 export class AssignLeadUseCase {
@@ -58,6 +58,7 @@ export class AssignLeadUseCase {
         leadPhone: updated.phone,
         toUserId: input.userId,
         byUserId: actor.id,
+        firstOwner: previousAssigneeId === null && isOpenOwned(updated),
       });
     }
     const [view] = await this.views.build([updated]);

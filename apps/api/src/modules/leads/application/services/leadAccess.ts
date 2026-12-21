@@ -29,17 +29,41 @@ const HEAD_STAGES: Partial<Record<RoleName, readonly LeadStatus[]>> = {
   ESTIMATION: DESIGN_VISIBLE_LEAD_STATUSES,
 };
 
+/** Departments whose team lead the Admin can switch off from assigning (Settings → Leads). */
+export const SWITCHED_ROLES = ['MEASUREMENT', 'ESTIMATION'] as const;
+export type SwitchedRole = (typeof SWITCHED_ROLES)[number];
+export type TeamLeadSwitch = (role: SwitchedRole) => Promise<boolean>;
+
+const isSwitched = (role: RoleName): role is SwitchedRole =>
+  (SWITCHED_ROLES as readonly string[]).includes(role);
+
+/** May this department lead put their own people on a lead? Design and the rest always may. */
+export const teamLeadMayAssign = async (role: RoleName, on: TeamLeadSwitch): Promise<boolean> =>
+  !isSwitched(role) || on(role);
+
+/** A Measurement / Estimation lead whose switch is on sees every lead a sales person owns. */
+export const seesOwnedLeads = async (actor: Actor, on: TeamLeadSwitch): Promise<boolean> =>
+  actor.isLead === true && isSwitched(actor.role) && on(actor.role);
+
+/** Leads a team lead can be handed early: owned, and not thrown out. */
+export const isOpenOwned = (lead: { assignedToId: string | null; status: LeadStatus }): boolean =>
+  lead.assignedToId !== null && lead.status !== 'LOST' && lead.status !== 'INVALID_DATA';
+
 /** What an actor may see: everything, or the leads they are on (plus a head's stages). */
 export type LeadVisibility =
-  { all: true } | { all: false; memberId: string; orStatuses?: readonly LeadStatus[] };
+  | { all: true }
+  | { all: false; memberId: string; orStatuses?: readonly LeadStatus[]; orOwned?: boolean };
 
-export function visibilityOf(actor: Actor): LeadVisibility {
+export function visibilityOf(actor: Actor, seesOwned = false): LeadVisibility {
   if (permission(actor.role, 'leads').level !== 'NONE' && scopeFor(actor, 'leads') === 'all')
     return { all: true };
   const stages = actor.isLead ? HEAD_STAGES[actor.role] : undefined;
-  return stages
-    ? { all: false, memberId: actor.id, orStatuses: stages }
-    : { all: false, memberId: actor.id };
+  return {
+    all: false,
+    memberId: actor.id,
+    ...(stages ? { orStatuses: stages } : {}),
+    ...(seesOwned ? { orOwned: true } : {}),
+  };
 }
 
 /** Owner, estimator or anyone on the team. */
@@ -66,7 +90,13 @@ export class LeadAccess {
     private readonly leads: LeadRepositoryPort,
     /** The setting: may a Sales leader open the unassigned leads? */
     private readonly leadersSeeUnassigned: () => Promise<boolean> = async () => true,
+    readonly teamLeadSwitch: TeamLeadSwitch = async () => true,
   ) {}
+
+  /** False only for a team lead the Admin has switched off from assigning. */
+  async mayStaffOwnTeam(actor: Actor): Promise<boolean> {
+    return teamLeadMayAssign(actor.role, this.teamLeadSwitch);
+  }
 
   async load(id: string, actor: Actor): Promise<Lead> {
     const lead = await this.leads.findById(id);
@@ -74,8 +104,14 @@ export class LeadAccess {
     // A Sales leader sees the team's leads; the unassigned ones only while the setting allows.
     if (isSalesLeader(actor) && lead.assignedToId === null && !(await this.leadersSeeUnassigned()))
       throw AppError.notFound('Lead not found.');
-    const v = visibilityOf(actor);
-    if (v.all || isOnLead(lead, actor.id) || v.orStatuses?.includes(lead.status)) return lead;
+    const v = visibilityOf(actor, await seesOwnedLeads(actor, this.teamLeadSwitch));
+    if (
+      v.all ||
+      isOnLead(lead, actor.id) ||
+      v.orStatuses?.includes(lead.status) ||
+      (v.orOwned && isOpenOwned(lead))
+    )
+      return lead;
     throw AppError.notFound('Lead not found.');
   }
 }

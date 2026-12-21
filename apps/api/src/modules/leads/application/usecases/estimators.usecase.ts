@@ -26,7 +26,8 @@ export class SetEstimatorsUseCase {
   ) {}
 
   async execute(actor: Actor, id: string, input: SetEstimatorsBodyDto): Promise<LeadView> {
-    if (!canSetEstimators(actor)) throw AppError.forbidden();
+    if (!canSetEstimators(actor) || !(await this.access.mayStaffOwnTeam(actor)))
+      throw AppError.forbidden();
     const lead = await this.access.load(id, actor);
     const before = [...lead.estimatorIds];
     const userIds = [...new Set(input.userIds)];
@@ -63,10 +64,14 @@ export class SetEstimatorsUseCase {
 
 /** Who can be put on a lead as estimator (same people who may assign them can ask). */
 export class EstimatorCandidatesUseCase {
-  constructor(private readonly directory: UserDirectoryPort) {}
+  constructor(
+    private readonly directory: UserDirectoryPort,
+    private readonly access: LeadAccess,
+  ) {}
 
   async execute(actor: Actor) {
-    if (!canSetEstimators(actor)) throw AppError.forbidden();
+    if (!canSetEstimators(actor) || !(await this.access.mayStaffOwnTeam(actor)))
+      throw AppError.forbidden();
     return ((await this.directory.activeStaffWithRole?.('ESTIMATION')) ?? []).map((u) => ({
       id: u.id,
       name: u.name,

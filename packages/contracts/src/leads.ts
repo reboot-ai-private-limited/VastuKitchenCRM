@@ -167,6 +167,8 @@ export const leadSchema = z.object({
       z.object({ id: z.string(), name: z.string(), role: z.string(), part: leadTeamPartSchema }),
     )
     .default([]),
+  /** Departments whose team lead is switched off in Settings from assigning their people. */
+  teamLeadsCannotAssign: z.array(z.string()).default([]),
   measurementAt: z.string().nullable().default(null),
   estimateAt: z.string().nullable().default(null),
   createdAt: z.string(),

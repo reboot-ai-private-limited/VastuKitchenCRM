@@ -102,6 +102,7 @@ describe('AssignLeadUseCase', () => {
         leadPhone: '9876500001',
         toUserId: 'sales2',
         byUserId: 'admin1',
+        firstOwner: true,
       },
       {
         leadId: lead.id,
@@ -109,6 +110,7 @@ describe('AssignLeadUseCase', () => {
         leadPhone: '9876500001',
         toUserId: null,
         byUserId: 'admin1',
+        firstOwner: false,
       },
     ]);
   });

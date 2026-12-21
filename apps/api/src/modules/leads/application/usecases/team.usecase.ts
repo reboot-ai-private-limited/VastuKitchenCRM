@@ -48,7 +48,7 @@ export class LeadTeamUseCase {
       throw AppError.badRequest('Choose an active person from that department.', [
         { path: ['userId'], message: 'Not someone who can do this part' },
       ]);
-    if (!mayManage(actor, lead, person))
+    if (!(await this.mayStaff(actor, lead, person)))
       throw AppError.forbidden('Only the owner, an Admin or their department lead can add them.');
     return this.put(actor, lead, person, input.part);
   }
@@ -117,7 +117,7 @@ export class LeadTeamUseCase {
     const onTeam =
       lead.estimatorIds.includes(userId) || lead.members.some((m) => m.userId === userId);
     if (!onTeam) return this.view(lead);
-    if (!mayManage(actor, lead, person ?? { role: '' }))
+    if (!(await this.mayStaff(actor, lead, person ?? { role: '' })))
       throw AppError.forbidden(
         'Only the owner, an Admin or their department lead can remove them.',
       );
@@ -147,6 +147,13 @@ export class LeadTeamUseCase {
       await Promise.all(roles.map((r) => this.directory.activeStaffWithRole?.(r) ?? []))
     ).flat();
     return people.sort((a, b) => a.name.localeCompare(b.name));
+  }
+
+  /** `mayManage`, less a team lead who is only that and has been switched off in Settings. */
+  private async mayStaff(actor: Actor, lead: Lead, person: { role: string }): Promise<boolean> {
+    if (!mayManage(actor, lead, person)) return false;
+    if (actor.role === 'ADMIN' || lead.assignedToId === actor.id) return true;
+    return this.access.mayStaffOwnTeam(actor);
   }
 
   private async view(lead: Lead): Promise<LeadView> {

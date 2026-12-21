@@ -35,6 +35,7 @@ function makeLeadDto(over: Partial<LeadDto> = {}): LeadDto {
     nextAction: null,
     estimators: [],
     team: [],
+    teamLeadsCannotAssign: [],
     measurementAt: null,
     estimateAt: null,
     createdAt: '2026-12-04T08:00:00.000Z',

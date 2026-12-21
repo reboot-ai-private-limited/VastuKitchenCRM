@@ -1,3 +1,4 @@
+import type { RoleName } from '@vastu/contracts';
 import { AppError } from '@/shared/errors/AppError.js';
 import type {
   ActorRef,
@@ -101,3 +102,15 @@ export async function assertPeople(
   });
   return unique;
 }
+
+/**
+ * Who may bring someone new onto the project by giving them a to-do: the Admin, the department's
+ * head, or the project's lead for that department.
+ */
+export const mayBringIn = (actor: ActorRef, team: string, leadIds: string[]): boolean =>
+  actor.role === 'ADMIN' ||
+  (actor.role === team && (actor.isLead === true || leadIds.includes(actor.id)));
+
+/** The to-do's department: a master to-do's team, or an extra requirement's. */
+export const teamOf = (todo: Todo): RoleName | null =>
+  (todo.system?.team ?? (todo.extraTeam as RoleName | null | undefined)) || null;

@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_TODO_MASTER, type TodoMasterDto } from '@vastu/contracts';
 import { TodoPlan } from '../services/todoPlan.js';
-import { NOW, admin, designer, today, world } from '../testing/fakes.js';
+import { NOW, admin, designer, office, tech, today, world } from '../testing/fakes.js';
 import {
   CompleteTodoUseCase,
   CreateTodoUseCase,
   GetTodoHistoryUseCase,
+  ListTodoCandidatesUseCase,
   UpdateTodoUseCase,
 } from './todos.usecases.js';
 import { CreateTodoListUseCase } from './lists.usecases.js';
@@ -198,5 +199,54 @@ describe("a to-do's history", () => {
     ).toBe(true);
     // Someone who may not see money cannot open its history.
     await expect(s.history.execute(designer, pay.id)).rejects.toThrow(/not found/);
+  });
+});
+
+describe('handing a to-do to someone who is not on the project', () => {
+  async function extra() {
+    const s = setup();
+    const { list } = await s.createList.execute(admin, 'proj1', { name: 'Site' });
+    await s.create.execute(admin, list.id, {
+      ...empty,
+      title: 'Shelf',
+      assigneeIds: [],
+      siteRequirement: true,
+      team: 'TECHNICIAN',
+    });
+    const candidates = new ListTodoCandidatesUseCase(s.w.access, s.w.projects, s.w.directory);
+    return { ...s, id: s.byTitle('Shelf').id, candidates };
+  }
+
+  it("lets the Admin, the department head and the project's lead add from that department", async () => {
+    for (const actor of ['admin', 'head', 'lead'] as const) {
+      const s = await extra();
+      if (actor === 'lead') s.w.projects.leadIds = ['tech1'];
+      const who = actor === 'admin' ? admin : actor === 'head' ? { ...tech, isLead: true } : tech;
+      expect((await s.candidates.execute(who, s.id)).map((c) => c.id)).toEqual(['tech2']);
+      await s.update.execute(who, s.id, { assigneeIds: ['tech1', 'tech2'] });
+      expect(s.w.projects.members).toContain('tech2');
+    }
+  });
+
+  it('refuses anyone else, and anyone from another department', async () => {
+    const s = await extra();
+    expect(await s.candidates.execute(tech, s.id)).toEqual([]);
+    await expect(s.update.execute(tech, s.id, { assigneeIds: ['tech2'] })).rejects.toThrow(
+      /on this project/,
+    );
+    await expect(
+      s.update.execute({ ...office, isLead: true }, s.id, { assigneeIds: ['tech2'] }),
+    ).rejects.toThrow(/on this project/);
+    await expect(s.update.execute(admin, s.id, { assigneeIds: ['designer2'] })).rejects.toThrow(
+      /on this project/,
+    );
+    expect(s.w.projects.members).not.toContain('tech2');
+  });
+
+  it('still saves when someone already on it has since left', async () => {
+    const s = await extra();
+    s.w.directory.users.find((u) => u.id === 'tech1')!.active = false;
+    await s.update.execute(admin, s.id, { title: 'Shelves', assigneeIds: ['tech1'] });
+    expect(s.byTitle('Shelves').assigneeIds).toEqual(['tech1']);
   });
 });

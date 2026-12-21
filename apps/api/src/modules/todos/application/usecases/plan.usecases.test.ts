@@ -376,3 +376,80 @@ describe('production to-dos stay', () => {
     ).rejects.toThrow(/cannot be changed/);
   });
 });
+
+describe('who a to-do goes to', () => {
+  const step = (team: 'TECHNICIAN' | 'DISPATCH', assign: 'TEAM' | 'LEAD') => ({
+    ...base,
+    key: 'S',
+    title: 'Step',
+    waitsFor: [],
+    team,
+    assign,
+  });
+  async function run(item: TodoMasterDto['items'][number], arrange: (w: ReturnType<typeof world>) => void) {
+    const w = world();
+    arrange(w);
+    const plan = new TodoPlan(
+      { get: async () => ({ autoCreate: true, items: [item] }), save: async () => {} },
+      w.todos,
+      w.lists,
+      w.projects,
+      w.directory,
+      w.alerts,
+      today,
+      () => NOW,
+    );
+    await plan.addTo('proj1', 'admin1');
+    return { ...w, todo: w.todos.rows[0]! };
+  }
+  const head = (w: ReturnType<typeof world>, id: string) => {
+    w.directory.users.find((u) => u.id === id)!.isLead = true;
+  };
+
+  it("gives it to the project's lead only", async () => {
+    const s = await run(step('TECHNICIAN', 'LEAD'), (w) => {
+      w.projects.members.push('tech2');
+      w.projects.leadIds = ['tech2'];
+    });
+    expect(s.todo.assigneeIds).toEqual(['tech2']);
+  });
+
+  it('brings in the department head when the department is not on the project', async () => {
+    for (const assign of ['TEAM', 'LEAD'] as const) {
+      const s = await run(step('TECHNICIAN', assign), (w) => {
+        w.projects.members = ['designer1'];
+        head(w, 'tech2');
+      });
+      expect(s.todo.assigneeIds).toEqual(['tech2']);
+      expect(s.projects.members).toContain('tech2');
+    }
+  });
+
+  it('leaves it for the Admins when there is no head', async () => {
+    const s = await run(step('TECHNICIAN', 'LEAD'), (w) => {
+      w.projects.members = ['designer1'];
+    });
+    expect(s.todo.assigneeIds).toEqual([]);
+    expect(s.sender.ofType('TODO_ASSIGNED')[0]!.userIds).toEqual(['admin1']);
+  });
+
+  it('keeps an inactive lead and tells the Admins to reassign', async () => {
+    const s = await run(step('TECHNICIAN', 'LEAD'), (w) => {
+      w.projects.leadIds = ['tech1'];
+      w.directory.users.find((u) => u.id === 'tech1')!.active = false;
+    });
+    expect(s.todo.assigneeIds).toEqual(['tech1']);
+    const told = s.sender.sent.find((a) => a.alert.title === 'Reassign: Step')!;
+    expect(told.userIds).toEqual(['admin1']);
+  });
+
+  it('holds the alert of a head who waits for payment', async () => {
+    const s = await run(step('DISPATCH', 'LEAD'), (w) => {
+      head(w, 'dispatch1');
+      w.projects.queueJoins = ['dispatch1'];
+    });
+    expect(s.todo.assigneeIds).toEqual(['dispatch1']);
+    expect(s.projects.pending).toEqual(['dispatch1']);
+    expect(s.sender.sent).toEqual([]);
+  });
+});

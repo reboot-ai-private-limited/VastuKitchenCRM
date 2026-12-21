@@ -70,6 +70,16 @@ export class TodoAlerts {
     });
   }
 
+  /** A to-do went to a lead whose account is off: the Admins have to hand it on. */
+  leadInactive(todo: Todo, adminIds: string[], lead: string, projectName: string): Promise<void> {
+    return this.deliver(without(adminIds), {
+      type: 'TODO_ASSIGNED',
+      title: `Reassign: ${todo.title}`,
+      body: `${projectName} · ${lead}'s account is off`,
+      ref: this.ref(todo),
+    });
+  }
+
   /** A locked to-do opened: it is someone's turn. */
   opened(todo: Todo, userIds: string[], projectName: string): Promise<void> {
     return this.deliver(without(userIds), {

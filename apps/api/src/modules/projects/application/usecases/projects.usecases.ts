@@ -258,6 +258,44 @@ export class SetTeamUseCase {
   }
 }
 
+/**
+ * Puts one person on their department's team, replacing nobody. They lead it when it has no lead
+ * yet. Dispatch / Installation wait for the payment like everyone else. No permission check: the
+ * caller (to-do auto-assign and hand-over) has its own.
+ */
+export class AddToTeamUseCase {
+  constructor(
+    private readonly projects: ProjectRepositoryPort,
+    private readonly directory: UserDirectoryPort,
+    private readonly alerts: ProjectAlerts,
+  ) {}
+
+  async execute(projectId: string, userId: string, byId: string | null): Promise<void> {
+    const project = await this.projects.findById(projectId);
+    if (!project || project.stage === 'CLOSED') return;
+    const [user] = await this.directory.find([userId]);
+    if (!user || !user.active || user.role === 'CUSTOMER') return;
+
+    const joined = project.memberIds.includes(userId);
+    const queued = project.pendingMemberIds.includes(userId);
+    const waiting =
+      !joined &&
+      (queued || (AFTER_CLEARANCE_ROLES.includes(user.role) && project.paymentClearedAt === null));
+    const colleagues = await this.directory.find(project.leadIds);
+    const hasLead = colleagues.some((u) => u.role === user.role);
+    if ((joined || queued) && hasLead) return;
+
+    const updated = await this.projects.update(projectId, {
+      ...(joined || waiting ? {} : { memberIds: [...project.memberIds, userId] }),
+      ...(!queued && waiting ? { pendingMemberIds: [...project.pendingMemberIds, userId] } : {}),
+      ...(hasLead ? {} : { leadIds: [...project.leadIds, userId] }),
+      ...(user.role === 'DESIGNER' && !hasLead && !project.designerId ? { designerId: userId } : {}),
+    });
+    if (updated && !joined && !queued && !waiting)
+      await this.alerts.membersAdded(updated, [userId], byId ?? '');
+  }
+}
+
 /** Who can be put on a project for one department (same rule as managing that team). */
 export class TeamCandidatesUseCase {
   constructor(private readonly directory: UserDirectoryPort) {}

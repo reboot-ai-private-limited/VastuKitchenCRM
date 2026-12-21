@@ -124,6 +124,11 @@ export interface ProjectsPublicContract {
    * when there is nobody.
    */
   joinSalesOwner(projectId: string): Promise<string | null>;
+  /**
+   * Puts a staff member on their department's team (its lead if it has none), replacing nobody.
+   * `byId` is told nothing. No access check.
+   */
+  addToDepartmentTeam(projectId: string, userId: string, byId: string | null): Promise<void>;
   /** The lead was reassigned: joins the new owner to its projects that are at handover. */
   salesOwnerChanged(leadId: string): Promise<Array<{ projectId: string; ownerId: string }>>;
   /** Sets the order value (from the payment panel). */

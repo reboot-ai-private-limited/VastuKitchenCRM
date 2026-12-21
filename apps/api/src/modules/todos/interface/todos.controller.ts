@@ -28,6 +28,7 @@ import type {
   GetTodoHistoryUseCase,
   GetTodoUseCase,
   ListTodosUseCase,
+  ListTodoCandidatesUseCase,
   ReopenTodoUseCase,
   UpdateTodoUseCase,
 } from '../application/usecases/todos.usecases.js';
@@ -98,6 +99,11 @@ export const makeGetTodo = (uc: GetTodoUseCase): RequestHandler =>
   });
 
 export const makeTodoHistory = (uc: GetTodoHistoryUseCase): RequestHandler =>
+  asyncHandler(async (req, res) => {
+    sendSuccess(req, res, await uc.execute(actorOf(req), p(req, 'todoId')), 'OK');
+  });
+
+export const makeTodoCandidates = (uc: ListTodoCandidatesUseCase): RequestHandler =>
   asyncHandler(async (req, res) => {
     sendSuccess(req, res, await uc.execute(actorOf(req), p(req, 'todoId')), 'OK');
   });

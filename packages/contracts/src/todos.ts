@@ -281,6 +281,10 @@ export const createTodoCommentBodySchema = z
   });
 export type CreateTodoCommentBodyDto = z.infer<typeof createTodoCommentBodySchema>;
 
+/** Someone who can be added to the project by giving them this to-do. */
+export const todoCandidateSchema = z.object({ id: z.string(), name: z.string() });
+export type TodoCandidateDto = z.infer<typeof todoCandidateSchema>;
+
 /* ── my assignments ───────────────────────────────────────────────────────── */
 
 export const myTodoSchema = todoSchema.extend({

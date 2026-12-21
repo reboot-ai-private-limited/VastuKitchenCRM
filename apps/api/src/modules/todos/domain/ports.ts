@@ -136,6 +136,8 @@ export interface ProjectsGatewayPort {
   close(actor: ActorRef, projectId: string): Promise<void>;
   /** Puts the customer's sales person on the project and says who they are. */
   joinSalesOwner(projectId: string): Promise<string | null>;
+  /** Puts a staff member on their department's team, replacing nobody. No access check. */
+  addToTeam(projectId: string, userId: string, byId: string | null): Promise<void>;
   /** No access check: for the system's own work. */
   basics(projectId: string): Promise<ProjectBasics | null>;
   /** The projects `actor` may use as staff, with names. */
@@ -201,11 +203,15 @@ export interface DirectoryUser {
   name: string;
   role: RoleName;
   active: boolean;
+  /** Department head. Only filled by `withRole`. */
+  isLead?: boolean | undefined;
 }
 
 export interface UserDirectoryPort {
   find(ids: string[]): Promise<DirectoryUser[]>;
   adminIds(): Promise<string[]>;
+  /** Active staff of one department (role), heads marked. */
+  withRole(role: RoleName): Promise<DirectoryUser[]>;
 }
 
 export interface Alert {

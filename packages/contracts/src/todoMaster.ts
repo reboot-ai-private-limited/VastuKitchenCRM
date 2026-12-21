@@ -8,8 +8,8 @@ import { staffRoleSchema, type StaffRole } from './identity.js';
 
 /** Due N days after the project starts, or N days after the to-do opens. */
 export const TODO_DUE_FROM = ['START', 'OPEN'] as const;
-/** Who gets it when it opens: nobody, the project's people of that department, or one person. */
-export const TODO_ASSIGN_MODES = ['NONE', 'TEAM', 'PERSON'] as const;
+/** Who gets it when it opens: nobody, the project's people of that department, their lead, or one person. */
+export const TODO_ASSIGN_MODES = ['NONE', 'TEAM', 'LEAD', 'PERSON'] as const;
 
 export const masterTodoSchema = z.object({
   key: z.string().regex(/^[A-Z0-9_]{1,40}$/),

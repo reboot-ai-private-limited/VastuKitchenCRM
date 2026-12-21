@@ -329,11 +329,12 @@ function Editor({ saved, typeId, typeName }: { saved: TodoMasterDto; typeId: str
                       i.key,
                       v.startsWith('P:')
                         ? { assign: 'PERSON', personId: v.slice(2) }
-                        : { assign: v as 'NONE' | 'TEAM', personId: null },
+                        : { assign: v as 'NONE' | 'TEAM' | 'LEAD', personId: null },
                     );
                   }}
                 >
                   <option value="TEAM">The project’s department team</option>
+                  <option value="LEAD">The project’s team lead</option>
                   <option value="NONE">Nobody (Admin hands it out)</option>
                   <optgroup label="One person">
                     {staff.map((u) => (

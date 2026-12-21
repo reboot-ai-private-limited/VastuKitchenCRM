@@ -11,6 +11,7 @@ import type { StoragePort } from '@/shared/storage/storage.port.js';
 import type {
   ActorRef,
   DirectoryUser,
+  Membership,
   ProjectsGatewayPort,
   TodoListRepositoryPort,
   TodoRepositoryPort,
@@ -19,7 +20,13 @@ import type {
 import { isLocked, mayOverride } from '../../domain/plan.rules.js';
 import type { StoredImage, Todo, TodoPatch } from '../../domain/todo.entity.js';
 import type { TodoPlan } from '../services/todoPlan.js';
-import { assertOpen, assertPeople, type TodoAccessService } from '../services/todoAccess.js';
+import {
+  assertOpen,
+  assertPeople,
+  mayBringIn,
+  teamOf,
+  type TodoAccessService,
+} from '../services/todoAccess.js';
 import type { TodoAlerts } from '../services/todoAlerts.js';
 import type { TodoView, TodoViewBuilder } from '../services/todoViews.js';
 
@@ -198,6 +205,24 @@ export class UpdateTodoUseCase {
     private readonly complete?: CompleteTodoUseCase,
   ) {}
 
+  /** Of the newly chosen people, those this actor may bring onto the project with the to-do. */
+  private async joinable(
+    actor: ActorRef,
+    todo: Todo,
+    membership: Membership,
+    added: string[],
+  ): Promise<string[]> {
+    const team = teamOf(todo);
+    const outside = added.filter(
+      (id) => !membership.memberIds.includes(id) && !membership.pendingMemberIds.includes(id),
+    );
+    if (!team || outside.length === 0) return [];
+    const leadIds = (await this.projects.basics(todo.projectId))?.leadIds ?? [];
+    if (!mayBringIn(actor, team, leadIds)) return [];
+    const department = new Set((await this.directory.withRole(team)).map((u) => u.id));
+    return outside.filter((id) => department.has(id));
+  }
+
   async execute(actor: ActorRef, todoId: string, input: UpdateTodoBodyDto): Promise<TodoView> {
     const { todo: before, membership, isAdmin } = await this.access.loadTodoForChange(todoId, actor);
     // Captured now: a repository may hand back a live object that the update below mutates.
@@ -241,20 +266,30 @@ export class UpdateTodoUseCase {
     if (input.images !== undefined)
       patch.images = checkImages(this.storage, before.projectId, input.images);
     if (input.dueOn !== undefined) patch.dueOn = input.dueOn;
-    if (input.assigneeIds !== undefined)
-      patch.assigneeIds = await assertPeople(
+    // Only newly chosen people are checked: someone who has since left must not block a save.
+    let joining: string[] = [];
+    if (input.assigneeIds !== undefined) {
+      const chosen = [...new Set(input.assigneeIds)];
+      const added = chosen.filter((id) => !previous.assigneeIds.includes(id));
+      joining = await this.joinable(actor, before, membership, added);
+      await assertPeople(
         this.directory,
-        membership,
-        input.assigneeIds,
+        { ...membership, memberIds: [...membership.memberIds, ...joining] },
+        added,
         'assigneeIds',
       );
-    if (input.notifyOnDoneIds !== undefined)
-      patch.notifyOnDoneIds = await assertPeople(
+      patch.assigneeIds = chosen;
+    }
+    if (input.notifyOnDoneIds !== undefined) {
+      const chosen = [...new Set(input.notifyOnDoneIds)];
+      await assertPeople(
         this.directory,
         membership,
-        input.notifyOnDoneIds,
+        chosen.filter((id) => !before.notifyOnDoneIds.includes(id)),
         'notifyOnDoneIds',
       );
+      patch.notifyOnDoneIds = chosen;
+    }
     if (input.listId !== undefined && input.listId !== before.listId) {
       const target = await this.lists.findById(input.listId);
       if (!target || target.projectId !== before.projectId) {
@@ -265,6 +300,10 @@ export class UpdateTodoUseCase {
       if (target.archived) throw AppError.conflict('That list is archived.');
       patch.listId = input.listId;
     }
+
+    // Last, once nothing else can refuse the change.
+    for (const userId of joining)
+      await this.projects.addToTeam(before.projectId, userId, actor.id);
 
     const updated = await this.todos.update(todoId, patch);
     if (!updated) throw AppError.notFound('To-do not found.');
@@ -545,5 +584,27 @@ export class ListTodosUseCase {
       items.filter((t) => this.access.canSee(actor, t)),
       { id: actor.id, role: actor.role, isLead: actor.isLead, isAdmin: this.access.isAdmin(actor) },
     );
+  }
+}
+
+/** People of the to-do's department who are not on the project yet; empty for anyone who may not add them. */
+export class ListTodoCandidatesUseCase {
+  constructor(
+    private readonly access: TodoAccessService,
+    private readonly projects: ProjectsGatewayPort,
+    private readonly directory: UserDirectoryPort,
+  ) {}
+
+  async execute(actor: ActorRef, todoId: string): Promise<Array<{ id: string; name: string }>> {
+    const { todo, membership } = await this.access.loadTodo(todoId, actor);
+    const team = teamOf(todo);
+    if (!team || membership.stage === 'CLOSED') return [];
+    const leadIds = (await this.projects.basics(todo.projectId))?.leadIds ?? [];
+    if (!mayBringIn(actor, team, leadIds)) return [];
+    const here = new Set([...membership.memberIds, ...membership.pendingMemberIds]);
+    return (await this.directory.withRole(team))
+      .filter((u) => !here.has(u.id))
+      .map(({ id, name }) => ({ id, name }))
+      .sort((a, b) => a.name.localeCompare(b.name));
   }
 }

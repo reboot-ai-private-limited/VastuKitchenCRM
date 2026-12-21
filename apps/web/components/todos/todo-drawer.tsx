@@ -29,6 +29,7 @@ import {
   useDeleteTodo,
   useDeleteTodoComment,
   useTodo,
+  useTodoCandidates,
   useToggleTodo,
   useUpdateTodo,
 } from '@/lib/api/todos';
@@ -115,7 +116,9 @@ function Body({
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [dueReason, setDueReason] = useState('');
-  const closed = useProject(projectId).data?.stage === 'CLOSED';
+  const project = useProject(projectId);
+  const closed = project.data?.stage === 'CLOSED';
+  const candidates = useTodoCandidates(todo.id);
   // Waiting and payment to-dos are not ticked by hand; a file to-do needs its file first.
   const s = todo.system;
   const canTick =
@@ -158,6 +161,9 @@ function Body({
           setKept(t.images);
           up.reset();
           setDueReason('');
+          // Saving may have added someone to the project team.
+          void project.refetch();
+          void candidates.refetch();
           toast.success('To-do saved');
         },
         onError: (e) =>
@@ -232,6 +238,7 @@ function Body({
               members={members}
               chosen={assignees}
               empty="Nobody yet"
+              others={(candidates.data ?? []).filter((c) => !members.some((m) => m.id === c.id))}
               onChange={(id, on) => pick(assignees, setAssignees, id, on)}
             />
           </Row>
@@ -426,15 +433,20 @@ function PeopleRow({
   members,
   chosen,
   empty,
+  others = [],
   onChange,
 }: {
   members: Member[];
   chosen: string[];
   empty: string;
+  /** Not on the project yet; choosing one adds them when the to-do is saved. */
+  others?: Array<{ id: string; name: string }>;
   onChange: (id: string, on: boolean) => void;
 }) {
   const [query, setQuery] = useState('');
   const people = members.filter((m) => chosen.includes(m.id));
+  const joining = others.filter((o) => chosen.includes(o.id));
+  const addable = others.filter((o) => o.name.toLowerCase().includes(query.trim().toLowerCase()));
   const label = (m: Member) => `${m.name} (${ROLE_LABEL[m.role] ?? m.role})`;
   const found = members.filter((m) => label(m).toLowerCase().includes(query.trim().toLowerCase()));
   return (
@@ -444,7 +456,7 @@ function PeopleRow({
           type="button"
           className="hover:bg-muted focus-visible:ring-ring flex min-h-9 w-full flex-wrap items-center gap-2 rounded-md px-1.5 py-1 text-left outline-none focus-visible:ring-2"
         >
-          {people.length === 0 ? (
+          {people.length + joining.length === 0 ? (
             <span className="text-muted-foreground">{empty}</span>
           ) : (
             people.map((m) => (
@@ -457,10 +469,18 @@ function PeopleRow({
               </span>
             ))
           )}
+          {joining.map((o) => (
+            <span key={o.id} className="inline-flex items-center gap-1.5">
+              <Avatar className="size-6">
+                <AvatarFallback className="text-[0.5625rem]">{initials(o.name)}</AvatarFallback>
+              </Avatar>
+              {o.name}
+            </span>
+          ))}
         </button>
       </PopoverTrigger>
       <PopoverContent align="start" className="max-h-80 w-72 space-y-1 overflow-y-auto p-2">
-        {members.length > 0 && (
+        {members.length + others.length > 0 && (
           <Input
             aria-label="Search people"
             placeholder="Search name or team"
@@ -471,7 +491,7 @@ function PeopleRow({
         {members.length > 0 && found.length === 0 && (
           <p className="text-muted-foreground p-1 text-xs">Nobody on this project matches.</p>
         )}
-        {members.length === 0 ? (
+        {members.length + others.length === 0 ? (
           <p className="text-muted-foreground p-1 text-xs">Add staff to the project team first.</p>
         ) : (
           found.map((m) => (
@@ -487,6 +507,25 @@ function PeopleRow({
               {m.waiting && <WaitingTag />}
             </label>
           ))
+        )}
+        {addable.length > 0 && (
+          <>
+            <p className="text-muted-foreground border-t px-1 pt-2 text-xs font-semibold">
+              Add to the project from this team
+            </p>
+            {addable.map((o) => (
+              <label
+                key={o.id}
+                className="hover:bg-muted flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-sm"
+              >
+                <Checkbox
+                  checked={chosen.includes(o.id)}
+                  onCheckedChange={(c) => onChange(o.id, c === true)}
+                />
+                <span className="min-w-0 flex-1">{o.name}</span>
+              </label>
+            ))}
+          </>
         )}
       </PopoverContent>
     </Popover>

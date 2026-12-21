@@ -10,6 +10,7 @@ import {
   myTodosQuerySchema,
   projectActivitySchema,
   todoCommentParamsSchema,
+  todoCandidateSchema,
   todoCommentSchema,
   todoIdParamsSchema,
   todoListParamsSchema,
@@ -156,6 +157,14 @@ doc(
   { 200: okResponse('History', z.array(projectActivitySchema)), 404: notFound },
   'Every change to this to-do (created, assigned, due date moved and why, files added, done, reopened, started early, not needed, cleared) as the same lines the project chat shows. Payment to-dos keep theirs here only. Merge with the comments by `at` for one chat-style stream.',
 );
+doc(
+  'get',
+  '/api/todos/{todoId}/candidates',
+  "People of the to-do's department who are not on the project yet",
+  todo,
+  { 200: okResponse('Who can be added', z.array(todoCandidateSchema)), 404: notFound },
+  'Choosing one as an assignee puts them on the project team. Empty unless you are an Admin, the department head or the project lead for that department.',
+);
 doc('get', '/api/todos/{todoId}/comments', 'The discussion, oldest first', todo, {
   200: okResponse('Comments', z.array(todoCommentSchema)),
   404: notFound,
@@ -265,6 +274,7 @@ export interface TodosControllers {
   mine: RequestHandler;
   getTodo: RequestHandler;
   history: RequestHandler;
+  candidates: RequestHandler;
   updateTodo: RequestHandler;
   complete: RequestHandler;
   reopen: RequestHandler;
@@ -329,6 +339,12 @@ export function buildTodosRouter(c: TodosControllers): Router {
   // Fixed path first, so "mine" is never read as a :todoId.
   router.get('/todos/mine', authenticate, validate({ query: myTodosQuerySchema }), c.mine);
   router.get('/todos/:todoId', authenticate, validate({ params: todoIdParamsSchema }), c.getTodo);
+  router.get(
+    '/todos/:todoId/candidates',
+    authenticate,
+    validate({ params: todoIdParamsSchema }),
+    c.candidates,
+  );
   router.patch(
     '/todos/:todoId',
     authenticate,

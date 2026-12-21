@@ -258,6 +258,12 @@ export class FakeProjects implements ProjectsGatewayPort {
       .map((id) => ({ id, name: "Mrs Rao's project" }));
   }
   leadIds: string[] = [];
+  /** Added to a department's team: Dispatch waits for payment in `queueJoins`. */
+  queueJoins: string[] = [];
+  async addToTeam(_projectId: string, userId: string) {
+    const list = this.queueJoins.includes(userId) ? this.pending : this.members;
+    if (!list.includes(userId)) list.push(userId);
+  }
   stage: 'DESIGN' | 'CLOSED' = 'DESIGN';
   designStage: 'NOT_STARTED' | 'IN_DESIGN' | 'SHARED' | 'APPROVED' | 'NOT_NEEDED' = 'NOT_STARTED';
   closed: string[] = [];
@@ -311,6 +317,9 @@ export class FakeDirectory implements UserDirectoryPort {
   }
   async adminIds() {
     return ['admin1'];
+  }
+  async withRole(role: DirectoryUser['role']) {
+    return this.users.filter((u) => u.role === role && u.active);
   }
 }
 

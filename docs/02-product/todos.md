@@ -11,7 +11,7 @@ Basecamp-style to-dos inside each project, for the **team** (never the customer)
 ## Locked to-dos (the master list)
 Settings → **Projects** → **Production to-do** holds the to-dos every project is given. Each project gets its own copy, so editing the master never changes a project that already has them. "Add these to every new project" is **off by default**; an Admin can also add them to one project from its To-dos tab.
 
-- Per to-do: team, **waits for** (any number of others), due **N days after it opens** or **after the project starts**, assign to **nobody / department team / one person**, and the switches **needs a file**, **high impact**, **money**.
+- Per to-do: team, **waits for** (any number of others), due **N days after it opens** or **after the project starts**, assign to **nobody / department team / team lead / one person** (see [Who gets a to-do](#who-gets-a-to-do)), and the switches **needs a file**, **high impact**, **money**.
 - They cannot be renamed, moved or deleted. A waiting one cannot be completed. The Admin, or the **team lead of the to-do's department** (e.g. the Factory lead for a Factory step), may **Start anyway** or mark it **Not needed**, with a reason, and bring a "Not needed" one back.
 - Moving a due date needs a reason. Later dates never move by themselves; they show **Date at risk** and their people are told.
 - Reopening one locks later untouched to-dos again; ones with work on them are marked **Check again**.
@@ -31,6 +31,15 @@ Settings → **Projects** → **Production to-do** holds the to-dos every projec
 **Files:** several at once, up to 30 a to-do, each with who added it and when. Files and photos also appear under **Docs → To-dos → <to-do>**, marked Production or Extra; nothing is copied, and they are removed from the to-do, not from Docs. A payment to-do's folder is restricted to people who see money. Voice notes and videos stay on the to-do. The Admin can switch Docs off per master to-do and for other to-dos.
 
 The project's To-dos tab shows cards under **All / Production / Other**. There is **no Production tab**. A project still run by hand in Production gets **Move to to-dos** (Admin), or `src/scripts/move-to-todos.ts` moves them all, keeping finished steps, dates and files. "Start production" is refused everywhere. Not built yet: mobile screens ([what the app has to change](../mobile/features/todos-and-production.md)), and completion by scanning a code.
+
+## Who gets a to-do
+- **Team lead:** the project's lead for the department. **Department team:** everyone of the department on the project.
+- **Nobody of the department on the project:** the department head is put on the project as its lead and given the to-do (with several heads, the first by name). Dispatch and Installation heads still wait for payment. No head: it stays unassigned and the Admins are told.
+- **Team lead, but no lead on the project:** the head, else everyone of the department there.
+- **The lead's account is off:** they keep it and the Admins are told to reassign. Leave and attendance are not looked at.
+- Someone added to a team later is **not** put on its to-dos by this.
+
+**Handing on.** The Admin, the department head and the project's lead for that department can give a master to-do or an extra requirement to anyone active in that department; if not on the project, they join it.
 
 ## Ticking, closing and defaults
 - A to-do is marked done only from inside it (green **Mark done**); lists and cards have no tick boxes.

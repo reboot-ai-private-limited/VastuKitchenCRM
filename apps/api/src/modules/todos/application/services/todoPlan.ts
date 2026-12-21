@@ -149,12 +149,16 @@ export class TodoPlan {
         if (!waiting) await this.open(todo, team);
       } else if (system.checkAgain && !waiting) {
         await this.todos.update(todo.id, { system: { ...system, checkAgain: false } });
-      } else if (system.assign === 'TEAM' && todo.assigneeIds.length === 0) {
-        // The department was put on the project after this opened.
-        const { assigneeIds, tell } = await this.people(system, team);
+      } else if (
+        (system.assign === 'TEAM' || system.assign === 'LEAD') &&
+        todo.assigneeIds.length === 0
+      ) {
+        // The department was put on the project (or got a head) after this opened.
+        const { assigneeIds, tell, inactiveLead } = await this.people(system, team);
         if (assigneeIds.length > 0) {
           await this.todos.update(todo.id, { assigneeIds });
           await this.alerts.opened(todo, tell, team.name);
+          if (inactiveLead) await this.tellLeadInactive(todo, inactiveLead, team.name);
         }
       }
     }
@@ -423,14 +427,18 @@ export class TodoPlan {
 
   async open(todo: Todo, project: ProjectBasics, overrideReason?: string): Promise<void> {
     const system = todo.system!;
-    const { assigneeIds, tell } = await this.people(system, project);
+    // Already handed out while it was waiting: leave the team alone.
+    const { assigneeIds, tell, inactiveLead } =
+      todo.assigneeIds.length > 0
+        ? { assigneeIds: todo.assigneeIds, tell: todo.assigneeIds, inactiveLead: undefined }
+        : await this.people(system, project);
     const updated = await this.todos.update(todo.id, {
       system: {
         ...system,
         openedAt: this.now(),
         overrideReason: overrideReason ?? system.overrideReason,
       },
-      assigneeIds: todo.assigneeIds.length > 0 ? todo.assigneeIds : assigneeIds,
+      assigneeIds,
       dueOn:
         todo.dueOn ??
         (system.dueFrom === 'OPEN' && system.dueDays !== null
@@ -449,6 +457,11 @@ export class TodoPlan {
     // Nobody on it: the Admins have to hand it out, or it sits unnoticed.
     const recipients = updated.assigneeIds.length > 0 ? tell : await this.directory.adminIds();
     await this.alerts.opened(updated, recipients, project.name);
+    if (inactiveLead) await this.tellLeadInactive(updated, inactiveLead, project.name);
+  }
+
+  private async tellLeadInactive(todo: Todo, lead: string, projectName: string): Promise<void> {
+    await this.alerts.leadInactive(todo, await this.directory.adminIds(), lead, projectName);
   }
 
   /**
@@ -496,22 +509,48 @@ export class TodoPlan {
     };
   }
 
+  /**
+   * Who a locked to-do goes to. A department with nobody on the project gets its head put there.
+   * `inactiveLead` names a lead who was given it although their account is off.
+   */
   private async people(
     system: SystemTodo,
     project: ProjectBasics,
-  ): Promise<{ assigneeIds: string[]; tell: string[] }> {
+  ): Promise<{ assigneeIds: string[]; tell: string[]; inactiveLead?: string }> {
     // Handover is the customer's own sales person's, whatever the list says.
     if (system.key === 'HANDOVER') {
       const owner = await this.projects.joinSalesOwner(project.id);
       if (owner) return { assigneeIds: [owner], tell: [owner] };
     }
     if (system.assign === 'NONE') return { assigneeIds: [], tell: [] };
-    const ids = system.assign === 'PERSON' ? [system.personId!] : project.memberIds;
-    const users = (await this.directory.find(ids)).filter(
-      (u) => u.active && (system.assign === 'PERSON' || u.role === system.team),
-    );
-    const assigneeIds = users.map((u) => u.id);
-    const leads = assigneeIds.filter((id) => project.leadIds.includes(id));
-    return { assigneeIds, tell: leads.length > 0 ? leads : assigneeIds };
+    if (system.assign === 'PERSON') {
+      const [person] = await this.directory.find([system.personId!]);
+      const ids = person?.active ? [person.id] : [];
+      return { assigneeIds: ids, tell: ids };
+    }
+    // People waiting for payment clearance count: their alerts are held until they join.
+    const onProject = (
+      await this.directory.find([...project.memberIds, ...project.pendingMemberIds])
+    ).filter((u) => u.role === system.team);
+    const active = onProject.filter((u) => u.active).map((u) => u.id);
+    const lead = onProject.find((u) => project.leadIds.includes(u.id));
+
+    if (system.assign === 'LEAD' && lead) {
+      return {
+        assigneeIds: [lead.id],
+        tell: lead.active ? [lead.id] : [],
+        ...(lead.active ? {} : { inactiveLead: lead.name }),
+      };
+    }
+    if (system.assign === 'TEAM' && active.length > 0) {
+      const leads = active.filter((id) => project.leadIds.includes(id));
+      return { assigneeIds: active, tell: leads.length > 0 ? leads : active };
+    }
+    const head = (await this.directory.withRole(system.team))
+      .filter((u) => u.isLead)
+      .sort((a, b) => a.name.localeCompare(b.name))[0];
+    if (!head) return { assigneeIds: active, tell: active };
+    await this.projects.addToTeam(project.id, head.id, null);
+    return { assigneeIds: [head.id], tell: [head.id] };
   }
 }

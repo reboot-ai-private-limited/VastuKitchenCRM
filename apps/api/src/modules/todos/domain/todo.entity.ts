@@ -52,7 +52,7 @@ export interface SystemTodo {
   stage?: string | null;
   dueFrom: 'START' | 'OPEN';
   dueDays: number | null;
-  assign: 'NONE' | 'TEAM' | 'PERSON';
+  assign: 'NONE' | 'TEAM' | 'LEAD' | 'PERSON';
   personId: string | null;
   needsFile: boolean;
   highImpact: boolean;

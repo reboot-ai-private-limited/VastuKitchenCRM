@@ -36,6 +36,7 @@ import {
   CreateTodoUseCase,
   DeleteTodoUseCase,
   GetTodoHistoryUseCase,
+  ListTodoCandidatesUseCase,
   GetTodoUseCase,
   ListTodosUseCase,
   ReopenTodoUseCase,
@@ -334,6 +335,9 @@ export function buildTodosContainer(deps: TodosDeps): TodosContainer {
         mine: c.makeMine(mine),
         getTodo: c.makeGetTodo(new GetTodoUseCase(access, views)),
         history: c.makeTodoHistory(new GetTodoHistoryUseCase(access, projects)),
+        candidates: c.makeTodoCandidates(
+          new ListTodoCandidatesUseCase(access, projects, directory),
+        ),
         updateTodo: c.makeUpdateTodo(updateTodo),
         ...c.makeMeasurements(measurements),
         complete: c.makeCompleteTodo(completeTodo),

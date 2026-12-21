@@ -43,6 +43,7 @@ import {
   ListProjectsUseCase,
   SetMembersUseCase,
   SetTeamUseCase,
+  AddToTeamUseCase,
   TeamCandidatesUseCase,
   UpdateProjectUseCase,
 } from './application/usecases/projects.usecases.js';
@@ -191,6 +192,7 @@ export function buildProjectsContainer(deps: ProjectsDeps): ProjectsContainer {
 
   const handover = new HandoverRules(leads, directory);
   const salesOwner = new SalesOwnerJoins(projects, handover);
+  const addToTeam = new AddToTeamUseCase(projects, directory, alerts);
   const settings = new SettingsGateway(deps.settings);
   const review = new HandoverReviewUseCases(
     access,
@@ -289,6 +291,7 @@ export function buildProjectsContainer(deps: ProjectsDeps): ProjectsContainer {
       markPaymentCleared: (projectId) => contractUseCases.markPaymentCleared(projectId),
       setStep: (projectId, step, late) => contractUseCases.setStep(projectId, step, late),
       joinSalesOwner: (projectId) => salesOwner.join(projectId),
+      addToDepartmentTeam: (projectId, userId, byId) => addToTeam.execute(projectId, userId, byId),
       salesOwnerChanged: (leadId) => salesOwner.leadReassigned(leadId),
       setValue: (projectId, value) => contractUseCases.setValue(projectId, value),
       closeProject: async (actor, projectId) => {

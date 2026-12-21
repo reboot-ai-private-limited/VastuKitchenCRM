@@ -6,6 +6,7 @@ import type {
   CreateTodoCommentBodyDto,
   MyTodoDto,
   ProjectActivityDto,
+  TodoCandidateDto,
   TodoCommentDto,
   TodoDto,
   TodoListDto,
@@ -45,6 +46,13 @@ export const useTodo = (id: string | null) =>
     queryKey: ['todos', 'detail', id],
     queryFn: ({ signal }) => api<TodoDto>(`/todos/${id}`, { signal }),
     enabled: !!id,
+  });
+
+/** People of the to-do's department who can be added with it; empty for anyone not allowed to. */
+export const useTodoCandidates = (id: string) =>
+  useQuery({
+    queryKey: ['todos', 'candidates', id],
+    queryFn: ({ signal }) => api<TodoCandidateDto[]>(`/todos/${id}/candidates`, { signal }),
   });
 
 export const useTodoComments = (id: string | null) =>

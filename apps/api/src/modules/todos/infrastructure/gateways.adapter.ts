@@ -1,3 +1,4 @@
+import type { RoleName } from '@vastu/contracts';
 import { logger } from '@/shared/logging/logger.js';
 import type { IdentityPublicContract } from '@/modules/identity/identity.public.js';
 import type { NotificationsPublicContract } from '@/modules/notifications/notifications.public.js';
@@ -55,6 +56,10 @@ export class ProjectsGateway implements ProjectsGatewayPort {
     return this.projects.joinSalesOwner(projectId);
   }
 
+  addToTeam(projectId: string, userId: string, byId: string | null) {
+    return this.projects.addToDepartmentTeam(projectId, userId, byId);
+  }
+
   basics(projectId: string) {
     return this.projects.getProjectBasics(projectId);
   }
@@ -108,6 +113,12 @@ export class IdentityUserDirectory implements UserDirectoryPort {
 
   adminIds(): Promise<string[]> {
     return this.identity.getActiveAdminIds();
+  }
+
+  async withRole(role: RoleName): Promise<DirectoryUser[]> {
+    return (await this.identity.getStaff())
+      .filter((u) => u.active && u.role === role)
+      .map(({ id, name, isLead, active }) => ({ id, name, role, isLead, active }));
   }
 }
 

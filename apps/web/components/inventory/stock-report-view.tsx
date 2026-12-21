@@ -11,7 +11,7 @@ import { DateRangePicker, type DayRange } from '@/components/ui/date-range-picke
 import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useDebounced } from '@/hooks/use-debounced';
-import { useStockReport } from '@/lib/api/inventory';
+import { useMasters, useStockReport } from '@/lib/api/inventory';
 import { DownloadMenu } from './download-menu';
 import { ForecastTable } from './forecast-table';
 
@@ -23,15 +23,25 @@ export function StockReportView() {
   const [drafts, setDrafts] = useState(false);
   const [typed, setTyped] = useState('');
   const [page, setPage] = useState(1);
+  const [categoryId, setCategoryId] = useState('');
+  const categories = useMasters('category');
   const search = useDebounced(typed.trim(), 250);
-  const report = useStockReport({ from: range.from, to: range.to, includeDrafts: drafts, search, page });
+  const report = useStockReport({ from: range.from, to: range.to, includeDrafts: drafts, search, categoryId: categoryId || undefined, page });
   const rows = report.data?.items ?? [];
 
   return (
     <PageBody>
-      <PageHeader title="Stock" actions={<DownloadMenu path="/inventory/report/download" query={{ from: range.from, to: range.to, search: search || undefined, includeDrafts: drafts }} label="Download report" name={`stock-report-${range.from}`} />} />
+      <PageHeader title="Stock" actions={<DownloadMenu path="/inventory/report/download" query={{ from: range.from, to: range.to, search: search || undefined, categoryId: categoryId || undefined, includeDrafts: drafts }} label="Download report" name={`stock-report-${range.from}`} />} />
       <div className="flex flex-wrap items-center gap-2">
         <Input aria-label="Search products" placeholder="Search name or code" className="max-w-xs" value={typed} onChange={(e) => { setTyped(e.target.value); setPage(1); }} />
+        {(categories.data?.items.length ?? 0) > 0 && (
+          <select aria-label="Category" className="border-input bg-background h-9 rounded-md border px-2 text-sm" value={categoryId} onChange={(e) => { setCategoryId(e.target.value); setPage(1); }}>
+            <option value="">All categories</option>
+            {categories.data?.items.map((c) => (
+              <option key={c.id} value={c.id}>{c.name}</option>
+            ))}
+          </select>
+        )}
         <DateRangePicker value={range} onChange={(r) => { setRange(r); setPage(1); }} />
         <label className="flex items-center gap-2 text-sm">
           <input type="checkbox" checked={drafts} onChange={(e) => setDrafts(e.target.checked)} />

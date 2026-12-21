@@ -242,8 +242,8 @@ export function buildInventoryContainer(deps: InventoryDeps): InventoryContainer
     downloadPo: asyncHandler(async (req, res) => sendFile(res, await exporter.purchaseOrder(req.params['poId'] as string, formatOf(req)))),
     downloadSo: asyncHandler(async (req, res) => sendFile(res, await exporter.salesOrder(req.params['soId'] as string, formatOf(req)))),
     downloadReport: asyncHandler(async (req, res) => {
-      const q = req.query as { from?: string; to?: string; search?: string; includeDrafts?: string };
-      sendFile(res, await exporter.stockReport({ from: q.from, to: q.to, search: q.search, includeDrafts: q.includeDrafts === 'true' }, formatOf(req)));
+      const q = req.query as { from?: string; to?: string; search?: string; includeDrafts?: string; categoryId?: string };
+      sendFile(res, await exporter.stockReport({ from: q.from, to: q.to, search: q.search, categoryId: q.categoryId, includeDrafts: q.includeDrafts === 'true' }, formatOf(req)));
     }),
     downloadVendor: asyncHandler(async (req, res) => {
       const id = req.params['vendorId'] as string;

@@ -56,6 +56,8 @@ export const stockReportQuerySchema = paginationQuerySchema.extend({
   includeDrafts: z.enum(['true', 'false']).default('false').transform((v) => v === 'true'),
   /** One product only (its own page). */
   productId: z.string().optional(),
+  /** Only the products of this category. */
+  categoryId: z.string().optional(),
 });
 export type StockReportQueryDto = z.input<typeof stockReportQuerySchema>;
 

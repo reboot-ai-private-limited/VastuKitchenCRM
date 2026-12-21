@@ -15,6 +15,7 @@ export interface ReportInput {
   to?: string | undefined;
   includeDrafts: boolean;
   productId?: string | undefined;
+  categoryId?: string | undefined;
   search?: string | undefined;
   page: number;
   pageSize: number;
@@ -53,7 +54,7 @@ export class ReportService {
       ? { items: [await this.d.products.get(i.productId)], total: 1 }
       : await this.d.products.list({
           search: i.search,
-          categoryId: undefined,
+          categoryId: i.categoryId,
           includeArchived: false,
           lowOnly: false,
           page: i.page,

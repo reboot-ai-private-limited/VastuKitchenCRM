@@ -317,6 +317,7 @@ export interface ReportFilters {
   search: string;
   page: number;
   productId?: string;
+  categoryId?: string | undefined;
 }
 export const useStockReport = (f: ReportFilters, enabled = true) =>
   useQuery({
@@ -330,6 +331,7 @@ export const useStockReport = (f: ReportFilters, enabled = true) =>
           includeDrafts: f.includeDrafts ? 'true' : 'false',
           search: f.search || undefined,
           productId: f.productId,
+          categoryId: f.categoryId,
           page: f.page,
           pageSize: 25,
         },

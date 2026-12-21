@@ -109,7 +109,7 @@ export class ExportService {
     );
   }
 
-  async stockReport(q: { from?: string | undefined; to?: string | undefined; search?: string | undefined; includeDrafts: boolean }, format: ExportFormat): Promise<ExportFile> {
+  async stockReport(q: { from?: string | undefined; to?: string | undefined; search?: string | undefined; categoryId?: string | undefined; includeDrafts: boolean }, format: ExportFormat): Promise<ExportFile> {
     // Every page, not just the one on screen.
     const first = await this.d.report.run({ ...q, page: 1, pageSize: 100 });
     const items = [...first.items];

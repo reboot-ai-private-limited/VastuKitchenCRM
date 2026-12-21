@@ -6,9 +6,10 @@ import Image from 'next/image';
 import { usePathname } from 'next/navigation';
 import { useEffect, useSyncExternalStore } from 'react';
 import type { RoleName } from '@vastu/contracts';
-import { NAV, NAV_GROUPS, isActive, navFor } from '@/lib/nav';
+import { NAV, NAV_GROUPS, isActive, isOwnLeadsOnly, navFor } from '@/lib/nav';
 import { groupOpen } from '@/lib/nav-collapse';
 import { useMyPermissions } from '@/lib/api/access';
+import { useOnALead } from '@/lib/api/leads';
 import { useAuth } from '@/lib/auth';
 import { useAssistantStatus } from '@/lib/api/assistant';
 import { cn } from '@/lib/utils';
@@ -43,7 +44,9 @@ export function SidebarNav({ role, onNavigate }: { role: RoleName; onNavigate?: 
   const perms = useMyPermissions();
   const assistant = useAssistantStatus(role === 'ADMIN');
   const { user } = useAuth();
-  const items = navFor(role, perms.data, user?.isLead);
+  const ownOnly = !!perms.data && role !== 'CUSTOMER' && isOwnLeadsOnly(role, perms.data);
+  const onALead = useOnALead(ownOnly).data ?? false;
+  const items = navFor(role, perms.data, user?.isLead, onALead);
   const collapsed = useSyncExternalStore(subscribe, getFolded, getFolded);
   const toggle = (group: string, open: boolean) => {
     const next = new Set(collapsed);

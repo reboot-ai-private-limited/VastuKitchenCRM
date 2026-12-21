@@ -6,8 +6,9 @@ import { usePathname } from 'next/navigation';
 import { useState } from 'react';
 import type { RoleName } from '@vastu/contracts';
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet';
-import { isActive, navFor } from '@/lib/nav';
+import { isActive, isOwnLeadsOnly, navFor } from '@/lib/nav';
 import { useMyPermissions } from '@/lib/api/access';
+import { useOnALead } from '@/lib/api/leads';
 import { useAuth } from '@/lib/auth';
 import { cn } from '@/lib/utils';
 import { SidebarNav } from './sidebar-nav';
@@ -18,7 +19,9 @@ export function BottomTabs({ role }: { role: RoleName }) {
   const [more, setMore] = useState(false);
   const perms = useMyPermissions();
   const { user } = useAuth();
-  const items = navFor(role, perms.data, user?.isLead);
+  const ownOnly = !!perms.data && role !== 'CUSTOMER' && isOwnLeadsOnly(role, perms.data);
+  const onALead = useOnALead(ownOnly).data ?? false;
+  const items = navFor(role, perms.data, user?.isLead, onALead);
   const needsMore = items.length > 5;
   const tabs = needsMore ? items.slice(0, 4) : items;
 

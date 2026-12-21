@@ -348,3 +348,17 @@ export const useFeature = (name: 'callLogging') => {
   });
   return q.data?.features[name] ?? 'coming_soon';
 };
+
+/**
+ * Is the person on at least one lead? Asked only of teams that merely view leads, to decide
+ * whether their "My leads" menu item shows.
+ */
+export const useOnALead = (enabled: boolean) =>
+  useQuery({
+    queryKey: ['leads', 'on-one'],
+    queryFn: ({ signal }) =>
+      api<PaginatedDto<LeadDto>>('/leads', { query: { page: 1, pageSize: 1 }, signal }),
+    select: (page) => page.total > 0,
+    enabled,
+    staleTime: 60_000,
+  });

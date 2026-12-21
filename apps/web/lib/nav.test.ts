@@ -143,6 +143,16 @@ describe('navigation per role (docs/05-design/layout-and-navigation.md)', () => 
     expect(grant({})).toEqual([]);
   });
 
+  it('a team that only views leads gets "My leads" while it is on one', () => {
+    const row = DEFAULT_MATRIX.DISPATCH;
+    const menu = (onALead: boolean) => navFor('DISPATCH', row, false, onALead).map((i) => i.label);
+    expect(menu(false)).not.toContain('My leads');
+    expect(menu(true)).toContain('My leads');
+    expect(menu(true)).not.toContain('Leads');
+    // A leads team keeps its normal item, whether or not it is on a lead.
+    expect(navFor('SALES', DEFAULT_MATRIX.SALES).map((i) => i.label)).toContain('Leads');
+  });
+
   it('in Factory, only the team lead sees Gate pass', () => {
     const menu = (isLead: boolean) => navFor('FACTORY', null, isLead).map((i) => i.label);
     expect(menu(true)).toContain('Gate pass');

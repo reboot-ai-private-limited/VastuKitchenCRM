@@ -232,12 +232,24 @@ const SECTION_OF: Record<string, Section | readonly Section[]> = {
   '/settings': 'settings',
 };
 
+/** A team that may only open the leads it is put on (view, their own), and is not a leads team. */
+export const isOwnLeadsOnly = (role: RoleName, perms: PermissionRow): boolean =>
+  perms.leads.level === 'VIEW' &&
+  perms.leads.scope === 'OWN' &&
+  !NAV.find((n) => n.href === '/leads')?.roles.includes(role);
+
 /**
  * The menu for `role`. With the caller's permissions (their matrix row), a page shows when its
  * section is not NONE; without them (still loading) the built-in defaults apply. A customer's menu
  * is fixed (they are not in the staff matrix).
  */
-export const navFor = (role: RoleName, perms?: PermissionRow | null, isLead?: boolean): NavItem[] =>
+export const navFor = (
+  role: RoleName,
+  perms?: PermissionRow | null,
+  isLead?: boolean,
+  /** Is the person on at least one lead? Decides "My leads" for teams that only view leads. */
+  onALead = false,
+): NavItem[] =>
   NAV.filter((i) => {
     // In Factory, gate passes are the team lead's job.
     if (i.href === '/gate-passes' && role === 'FACTORY' && isLead === false) return false;
@@ -249,9 +261,11 @@ export const navFor = (role: RoleName, perms?: PermissionRow | null, isLead?: bo
     const section = SECTION_OF[i.href];
     if (!section) return i.roles.includes(role);
     // View-only on Leads means "the ones I am put on": reached from the alert, not a menu page.
-    if (i.href === '/leads' && perms.leads.level === 'VIEW' && !i.roles.includes(role)) return false;
+    if (i.href === '/leads' && isOwnLeadsOnly(role, perms)) return onALead;
     return (typeof section === 'string' ? [section] : section).some((x) => (perms[x]?.level ?? 'NONE') !== 'NONE');
-  });
+  }).map((i) =>
+    i.href === '/leads' && perms && isOwnLeadsOnly(role, perms) ? { ...i, label: 'My leads' } : i,
+  );
 
 /** Where each role lands after signing in. */
 export function landingFor(role: RoleName): string {

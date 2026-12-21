@@ -78,6 +78,7 @@ export class MongoUserRepository implements UserRepositoryPort {
     const query: Record<string, unknown> = {};
     // Customers are not employees: left out unless that role is asked for explicitly.
     query['role'] = filter.role ?? { $ne: 'CUSTOMER' };
+    if (filter.ids) query['_id'] = { $in: filter.ids };
     query['onboarding'] = filter.drafts ? 'DRAFT' : { $ne: 'DRAFT' };
     if (filter.active !== undefined) query['active'] = filter.active;
     if (filter.lead) query['isLead'] = true;

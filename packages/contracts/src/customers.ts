@@ -1,6 +1,8 @@
 import { z } from 'zod';
 import { phoneSchema } from './identity.js';
 import { leadStatusSchema } from './leads.js';
+import { productTypeKeySchema } from './productTypes.js';
+import { STATE_CODES } from './states.js';
 import { paginatedSchema } from './pagination.js';
 import { projectStageSchema } from './projects.js';
 
@@ -17,6 +19,8 @@ export const customerSchema = z.object({
   name: z.string(),
   phone: z.string(),
   city: z.string().nullable(),
+  /** Their lead's product interests (type keys): the customer's tags. Empty with no lead. */
+  productTypes: z.array(z.string()),
   /** The lead behind this customer (its timeline is theirs); null for an account that has none. */
   leadId: z.string().nullable(),
   leadStatus: leadStatusSchema.nullable(),
@@ -51,6 +55,8 @@ export const listCustomersQuerySchema = z.object({
   page: z.coerce.number().int().min(1).default(1),
   pageSize: z.coerce.number().int().min(1).max(100).default(24),
   search: z.string().trim().min(1).optional(),
+  /** Only customers tagged with this product type. */
+  type: productTypeKeySchema.optional(),
 });
 export type ListCustomersQueryDto = z.infer<typeof listCustomersQuerySchema>;
 export const customerPageSchema = paginatedSchema(customerSchema);
@@ -87,3 +93,43 @@ export const importCustomersResultSchema = z.object({
   invalid: z.array(z.object({ row: z.number().int(), errors: z.array(z.string()) })),
 });
 export type ImportCustomersResultDto = z.infer<typeof importCustomersResultSchema>;
+
+/* ── GST / billing ────────────────────────────────────────────────────────── */
+
+/** 2 digits of state, the PAN (5 letters, 4 digits, a letter), an entity code, `Z`, a check digit. */
+export const GSTIN_PATTERN = /^\d{2}[A-Z]{5}\d{4}[A-Z][A-Z\d]Z[A-Z\d]$/;
+
+const orNull = (max: number) =>
+  z
+    .string()
+    .trim()
+    .max(max)
+    .nullish()
+    .transform((v) => v || null);
+
+export const customerBillingBodySchema = z.object({
+  /** The name to invoice, when it differs from the customer's. */
+  billingName: orNull(160),
+  gstin: z
+    .string()
+    .trim()
+    .toUpperCase()
+    .nullish()
+    .transform((v) => v || null)
+    .refine((v) => v === null || GSTIN_PATTERN.test(v), 'That is not a valid GSTIN'),
+  address: orNull(500),
+  state: z.enum(STATE_CODES).nullish().transform((v) => v ?? null),
+  pincode: orNull(6).refine((v) => v === null || /^\d{5,6}$/.test(v), 'Enter 5 or 6 digits'),
+});
+export type CustomerBillingBodyDto = z.input<typeof customerBillingBodySchema>;
+
+export const customerBillingSchema = z.object({
+  billingName: z.string().nullable(),
+  gstin: z.string().nullable(),
+  address: z.string().nullable(),
+  state: z.string().nullable(),
+  pincode: z.string().nullable(),
+  /** Null when nothing has been entered yet. */
+  updatedAt: z.string().nullable(),
+});
+export type CustomerBillingDto = z.infer<typeof customerBillingSchema>;

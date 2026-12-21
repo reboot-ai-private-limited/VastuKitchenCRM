@@ -324,6 +324,8 @@ export function buildLeadsContainer({
         const docs = await LeadModel.find({ customerId: { $in: customerIds } }).select('_id').lean();
         return (await leads.findByIds(docs.map((d) => String(d._id)))).filter((l) => l.customerId).map(toCustomerLead);
       },
+      customerIdsByProduct: async (type) =>
+        (await LeadModel.distinct('customerId', { productsOfInterest: type, customerId: { $ne: null } })).map(String),
       customerIdsWithLead: async (customerIds) =>
         (await LeadModel.distinct('customerId', { customerId: { $in: customerIds } })).map(String),
       findCustomerLead: (actor, customerId) => findCustomerLead.execute(actor, customerId),

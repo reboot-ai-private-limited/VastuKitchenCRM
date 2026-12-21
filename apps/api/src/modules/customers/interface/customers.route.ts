@@ -2,6 +2,8 @@ import { Router, type RequestHandler } from 'express';
 import { z } from 'zod';
 import {
   addCustomerBodySchema,
+  customerBillingBodySchema,
+  customerBillingSchema,
   customerIdParamsSchema,
   customerPageSchema,
   customerSchema,
@@ -21,7 +23,7 @@ const json = (schema: z.ZodTypeAny) => ({ content: { 'application/json': { schem
 const params = { params: customerIdParamsSchema };
 
 const doc = (
-  method: 'get' | 'post' | 'delete',
+  method: 'get' | 'post' | 'put' | 'delete',
   path: string,
   summary: string,
   request: Record<string, unknown> | undefined,
@@ -84,6 +86,21 @@ doc(
   'Puts their lead back to New on the same timeline. Its next win makes another project.',
 );
 
+doc(
+  'get',
+  '/api/customers/{customerId}/billing',
+  'GST and billing details',
+  params,
+  { 200: okResponse('Billing details (all null until entered)', customerBillingSchema), 404: notFound },
+);
+doc(
+  'put',
+  '/api/customers/{customerId}/billing',
+  'Save GST and billing details (Admin and Accounts)',
+  { ...params, body: json(customerBillingBodySchema) },
+  { 200: okResponse('Saved', customerBillingSchema), 404: notFound },
+);
+
 doc('delete', '/api/customers/{customerId}', 'Remove a customer account that has no lead and no project (Admin)', params, { 200: okResponse('Removed', z.object({})), 409: errorResponse('It has a lead or a project') },
   'Only an empty shell goes. A customer with a lead or a project is never removed here.');
 
@@ -91,6 +108,8 @@ export interface CustomersControllers {
   remove: RequestHandler;
   list: RequestHandler;
   get: RequestHandler;
+  getBilling: RequestHandler;
+  saveBilling: RequestHandler;
   add: RequestHandler;
   importCustomers: RequestHandler;
   startNewProject: RequestHandler;
@@ -106,6 +125,14 @@ export function buildCustomersRouter(c: CustomersControllers): Router {
   router.get('/', validate({ query: listCustomersQuerySchema }), c.list);
   router.post('/', edit, validate({ body: addCustomerBodySchema }), c.add);
   router.get('/:customerId', p, c.get);
+  router.get('/:customerId/billing', p, c.getBilling);
+  // Everyone who sees the customer reads these; only Admin and Accounts change them.
+  router.put(
+    '/:customerId/billing',
+    requireRole('ADMIN', 'ACCOUNTS'),
+    validate({ params: customerIdParamsSchema, body: customerBillingBodySchema }),
+    c.saveBilling,
+  );
   router.delete('/:customerId', requireRole('ADMIN'), edit, p, c.remove);
   router.post('/:customerId/new-project', edit, p, c.startNewProject);
   return router;

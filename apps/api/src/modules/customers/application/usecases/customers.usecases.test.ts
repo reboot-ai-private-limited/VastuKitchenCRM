@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { customerBillingBodySchema } from '@vastu/contracts';
 import { admin, sales1, sales2, world } from '../testing/fakes.js';
 
 const sen = { name: 'Mrs Sen', phone: '9811100001', city: 'Siliguri' };
@@ -139,5 +140,22 @@ describe('customer accounts with no lead', () => {
     w.projects.rows = [];
     await w.remove.execute('c-lone');
     expect((await w.list.execute(admin, { page: 1, pageSize: 24 })).items.map((v) => v.name)).toEqual(['Mrs Sen']);
+  });
+});
+
+describe('tags and billing', () => {
+  it("tags a customer with their lead's product interests, and filters by one", async () => {
+    const w = world();
+    const a = await w.add.execute(sales1, sen);
+    await w.add.execute(sales1, { name: 'Mr Das', phone: '9811100002' });
+    w.leads.rows.find((l) => l.customerId === a.lead.customerId)!.productsOfInterest = ['WARDROBE'];
+    const res = await w.list.execute(sales1, { page: 1, pageSize: 24, type: 'WARDROBE' });
+    expect(res.items.map((v) => v.name)).toEqual(['Mrs Sen']);
+  });
+
+  it('accepts a real GSTIN in any case, and refuses a wrong one', () => {
+    expect(customerBillingBodySchema.parse({ gstin: '19abcde1234f1z5' }).gstin).toBe('19ABCDE1234F1Z5');
+    expect(customerBillingBodySchema.safeParse({ gstin: '19ABC' }).success).toBe(false);
+    expect(customerBillingBodySchema.parse({ gstin: '' })).toMatchObject({ gstin: null, address: null });
   });
 });

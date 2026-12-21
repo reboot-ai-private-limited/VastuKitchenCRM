@@ -33,6 +33,8 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { RemoveCustomerButton } from './remove-customer-button';
+import { CustomerBilling } from './customer-billing';
+import { CustomerTags } from './customer-tags';
 import { PhoneInput } from '@/components/ui/phone-input';
 import { Skeleton } from '@/components/ui/skeleton';
 import { NewProjectDialog } from '@/components/projects/new-project-dialog';
@@ -176,6 +178,10 @@ export function CustomerDetail({ id }: { id: string }) {
           </Button>
         </div>
       )}
+
+      <CustomerTags customer={c} canEdit={canEditPhones} />
+
+      <CustomerBilling id={c.id} />
 
       <section aria-label="Login numbers" className="space-y-3">
         <div className="flex items-center justify-between gap-2">

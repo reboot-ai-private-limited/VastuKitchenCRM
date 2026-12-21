@@ -160,8 +160,10 @@ export interface LeadsPublicContract {
   /** The Customers list: leads that have an account, within what `actor` may see. */
   listCustomerLeads(
     actor: LeadActor,
-    query: { search?: string; page: number; pageSize: number },
+    query: { search?: string; type?: string; page: number; pageSize: number },
   ): Promise<{ items: CustomerLead[]; total: number }>;
+  /** The customer accounts whose lead is interested in this product type. */
+  customerIdsByProduct(type: string): Promise<string[]>;
   /** Which of these customer accounts have a lead behind them. */
   customerIdsWithLead(customerIds: string[]): Promise<string[]>;
   /** The leads behind these customer accounts (all of them: the caller decides who sees what). */

@@ -5,13 +5,15 @@ import {
   type ImportCustomersResultDto,
   type ListCustomersQueryDto,
 } from '@vastu/contracts';
+import { permission } from '@/shared/access/permissions.js';
 import { scopeFor } from '@/shared/access/scope.js';
 import { AppError } from '@/shared/errors/AppError.js';
 import type { Actor, IdentityGatewayPort, LeadsGatewayPort, ProjectsGatewayPort } from '../../domain/ports.js';
 import type { CustomerView, CustomerViewBuilder, LeadCustomerView } from '../services/customerViews.js';
 
 /** Admin and Office see every customer account, even one no lead points at; a Sales person sees their leads' customers. */
-const seesEveryone = (actor: Actor) => scopeFor(actor, 'leads') !== 'assigned';
+const seesEveryone = (actor: Actor) =>
+  scopeFor(actor, 'leads') !== 'assigned' || permission(actor.role, 'customers').scope === 'ALL';
 
 export class ListCustomersUseCase {
   constructor(
@@ -27,7 +29,12 @@ export class ListCustomersUseCase {
     let views: CustomerView[];
     let total: number;
     if (seesEveryone(actor)) {
-      const accounts = await this.identity.accountsPage({ page: q.page, pageSize: q.pageSize, ...(q.search ? { search: q.search } : {}) });
+      const accounts = await this.identity.accountsPage({
+        page: q.page,
+        pageSize: q.pageSize,
+        ...(q.search ? { search: q.search } : {}),
+        ...(q.type ? { ids: await this.leads.idsByProduct(q.type) } : {}),
+      });
       total = accounts.total;
       views = await this.views.buildForAccounts(accounts.items, await this.leads.forCustomers(accounts.items.map((a) => a.id)));
     } else {
@@ -35,6 +42,7 @@ export class ListCustomersUseCase {
         page: q.page,
         pageSize: q.pageSize,
         ...(q.search ? { search: q.search } : {}),
+        ...(q.type ? { type: q.type } : {}),
       });
       total = n;
       views = await this.views.build(items);
@@ -82,7 +90,8 @@ export class GetCustomerUseCase {
       if (!(err instanceof AppError) || err.statusCode !== 404 || !seesEveryone(actor)) throw err;
       const account = await this.identity.account(customerId);
       if (!account) throw err;
-      return (await this.views.buildForAccounts([account], []))[0]!;
+      // Someone who sees customers but not leads (Accounts) still gets the lead's details.
+      return (await this.views.buildForAccounts([account], await this.leads.forCustomers([customerId])))[0]!;
     }
   }
 }

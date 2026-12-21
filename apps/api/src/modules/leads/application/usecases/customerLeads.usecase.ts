@@ -18,6 +18,7 @@ export interface CustomerLead {
   statusChangedAt: Date;
   assignedToId: string | null;
   createdAt: Date;
+  productsOfInterest: string[];
 }
 
 export const toCustomerLead = (l: Lead): CustomerLead => ({
@@ -31,6 +32,7 @@ export const toCustomerLead = (l: Lead): CustomerLead => ({
   statusChangedAt: l.statusChangedAt,
   assignedToId: l.assignedToId,
   createdAt: l.createdAt,
+  productsOfInterest: [...l.productsOfInterest],
 });
 
 const sees = (actor: Actor, lead: Lead): boolean =>
@@ -42,13 +44,14 @@ export class ListCustomerLeadsUseCase {
 
   async execute(
     actor: Actor,
-    q: { search?: string; page: number; pageSize: number },
+    q: { search?: string; type?: string; page: number; pageSize: number },
   ): Promise<{ items: CustomerLead[]; total: number }> {
     const assigned = scopeFor(actor, 'leads') === 'assigned';
     const { items, total } = await this.leads.list({
       page: q.page,
       pageSize: q.pageSize,
       customersOnly: true,
+      ...(q.type ? { product: q.type } : {}),
       ...(q.search ? { search: q.search } : {}),
       ...(assigned ? { assignedToId: actor.id } : {}),
     });

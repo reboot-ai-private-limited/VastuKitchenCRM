@@ -128,6 +128,7 @@ describe('navigation per role (docs/05-design/layout-and-navigation.md)', () => 
   it('operations teams and estimation work from Projects (production is a tab inside each project)', () => {
     for (const role of ['PRODUCTION', 'FACTORY', 'DISPATCH', 'ACCOUNTS', 'INSTALLATION'] as const) {
       expect(labels(role)).toEqual([
+        ...(role === 'ACCOUNTS' ? ['Customers'] : []),
         'Projects',
         'To-dos',
         'Complaints',

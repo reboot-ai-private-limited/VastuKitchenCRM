@@ -135,7 +135,7 @@ export const NAV: readonly NavItem[] = [
     href: '/customers',
     label: 'Customers',
     icon: Contact,
-    roles: ['ADMIN', 'SALES', 'OFFICE'],
+    roles: ['ADMIN', 'SALES', 'OFFICE', 'ACCOUNTS'],
     group: 'Sales',
   },
   {

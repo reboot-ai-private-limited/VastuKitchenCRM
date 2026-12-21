@@ -17,13 +17,14 @@ export interface CustomerLead {
   statusChangedAt: Date;
   assignedToId: string | null;
   createdAt: Date;
+  productsOfInterest: string[];
 }
 
 /** What customers needs from leads (the adapter wraps leads' public contract). */
 export interface LeadsGatewayPort {
   list(
     actor: Actor,
-    q: { search?: string; page: number; pageSize: number },
+    q: { search?: string; type?: string; page: number; pageSize: number },
   ): Promise<{ items: CustomerLead[]; total: number }>;
   find(actor: Actor, customerId: string): Promise<CustomerLead>;
   add(
@@ -31,6 +32,8 @@ export interface LeadsGatewayPort {
     input: { name: string; phone: string; city: string | null; customerId: string },
   ): Promise<{ lead: CustomerLead; outcome: 'created' | 'linked' | 'existing' }>;
   startNewProject(actor: Actor, customerId: string): Promise<CustomerLead>;
+  /** The customer accounts tagged with this product type. */
+  idsByProduct(type: string): Promise<string[]>;
   /** The leads behind these customer accounts, whoever may see them. */
   forCustomers(customerIds: string[]): Promise<CustomerLead[]>;
 }
@@ -58,7 +61,20 @@ export interface IdentityGatewayPort {
   /** Find-or-create the CUSTOMER account for a phone. Throws CONFLICT when the phone is a staff account. */
   ensureCustomer(input: { name: string; phone: string }): Promise<{ id: string }>;
   names(ids: string[]): Promise<Array<{ id: string; name: string }>>;
-  accountsPage(q: { search?: string; page: number; pageSize: number }): Promise<{ items: CustomerAccount[]; total: number }>;
+  accountsPage(q: { search?: string; ids?: string[]; page: number; pageSize: number }): Promise<{ items: CustomerAccount[]; total: number }>;
   account(id: string): Promise<CustomerAccount | null>;
   deleteCustomer(id: string): Promise<boolean>;
+}
+
+export interface Billing {
+  billingName: string | null;
+  gstin: string | null;
+  address: string | null;
+  state: string | null;
+  pincode: string | null;
+}
+
+export interface BillingRepositoryPort {
+  find(customerId: string): Promise<(Billing & { updatedAt: Date }) | null>;
+  save(customerId: string, billing: Billing, by: string, at: Date): Promise<void>;
 }

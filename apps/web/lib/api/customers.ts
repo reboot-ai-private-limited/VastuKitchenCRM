@@ -3,6 +3,8 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type {
   AddCustomerBodyDto,
+  CustomerBillingBodyDto,
+  CustomerBillingDto,
   CustomerDto,
   CustomerPhonesDto,
   ImportCustomersBodyDto,
@@ -14,12 +16,12 @@ import { api } from './client';
 export const CUSTOMER_PAGE_SIZE = 24;
 export const CUSTOMER_IMPORT_BATCH = 500;
 
-export const useCustomers = (search: string, page: number, enabled = true) =>
+export const useCustomers = (search: string, page: number, enabled = true, type?: string | null) =>
   useQuery({
-    queryKey: ['customers', 'list', search, page],
+    queryKey: ['customers', 'list', search, page, type ?? null],
     queryFn: ({ signal }) =>
       api<PaginatedDto<CustomerDto>>('/customers', {
-        query: { search: search || undefined, page, pageSize: CUSTOMER_PAGE_SIZE },
+        query: { search: search || undefined, type, page, pageSize: CUSTOMER_PAGE_SIZE },
         signal,
       }),
     enabled,
@@ -106,5 +108,20 @@ export function useRemoveCustomerPhone(id: string) {
         method: 'DELETE',
       }),
     onSuccess: (data) => qc.setQueryData(['customers', 'phones', id], data),
+  });
+}
+
+export const useCustomerBilling = (id: string) =>
+  useQuery({
+    queryKey: ['customers', 'billing', id],
+    queryFn: ({ signal }) => api<CustomerBillingDto>(`/customers/${id}/billing`, { signal }),
+  });
+
+export function useSaveCustomerBilling(id: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: CustomerBillingBodyDto) =>
+      api<CustomerBillingDto>(`/customers/${id}/billing`, { method: 'PUT', body }),
+    onSuccess: (billing) => qc.setQueryData(['customers', 'billing', id], billing),
   });
 }

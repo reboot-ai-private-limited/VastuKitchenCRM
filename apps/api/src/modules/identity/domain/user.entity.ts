@@ -100,6 +100,8 @@ export interface DraftMember {
 }
 
 export interface UserListFilter {
+  /** Only these accounts. */
+  ids?: string[] | undefined;
   /** Only people still being onboarded (otherwise they are left out). */
   drafts?: boolean | undefined;
   page: number;

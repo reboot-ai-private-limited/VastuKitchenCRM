@@ -45,7 +45,7 @@ export interface IdentityPublicContract {
     phones?: string[] | undefined;
   }): Promise<Array<{ id: string; phones: string[] }>>;
   /** Customer accounts (with or without a lead), newest first, by name or number. */
-  listCustomerAccounts(query: { search?: string; page: number; pageSize: number }): Promise<{ items: CustomerAccount[]; total: number }>;
+  listCustomerAccounts(query: { search?: string; ids?: string[]; page: number; pageSize: number }): Promise<{ items: CustomerAccount[]; total: number }>;
   findCustomerAccount(id: string): Promise<CustomerAccount | null>;
   /** Deletes a customer account. False when it is not a customer (staff are never deleted this way). */
   deleteCustomerAccount(userId: string): Promise<boolean>;

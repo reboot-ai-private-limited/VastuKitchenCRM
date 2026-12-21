@@ -110,6 +110,7 @@ describe('Leads & Customers tools', () => {
         phone: body.phone,
         city: body.city ?? null,
         leadId: 'lead_new',
+        productTypes: [],
         leadStatus: 'NEW',
         owner: null,
         projects: [],

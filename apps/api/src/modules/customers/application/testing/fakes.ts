@@ -30,10 +30,16 @@ export class FakeLeadsGateway implements LeadsGatewayPort {
   private seq = 0;
   private sees = (a: Actor, l: CustomerLead) => a.role !== 'SALES' || l.assignedToId === a.id;
 
-  async list(actor: Actor, q: { search?: string; page: number; pageSize: number }) {
+  async idsByProduct(type: string) {
+    return this.rows.filter((l) => l.productsOfInterest.includes(type)).map((l) => l.customerId);
+  }
+
+  async list(actor: Actor, q: { search?: string; type?: string; page: number; pageSize: number }) {
     const items = this.rows.filter(
       (l) =>
-        this.sees(actor, l) && (!q.search || l.name.toLowerCase().includes(q.search.toLowerCase())),
+        this.sees(actor, l) &&
+        (!q.type || l.productsOfInterest.includes(q.type)) &&
+        (!q.search || l.name.toLowerCase().includes(q.search.toLowerCase())),
     );
     return { items, total: items.length };
   }
@@ -54,6 +60,7 @@ export class FakeLeadsGateway implements LeadsGatewayPort {
       phone: input.phone,
       city: input.city,
       customerId: input.customerId,
+      productsOfInterest: [],
       status: 'WON',
       statusChangedAt: new Date('2026-11-01T10:00:00Z'),
       assignedToId: actor.role === 'SALES' ? actor.id : null,

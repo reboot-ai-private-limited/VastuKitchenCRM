@@ -1,5 +1,6 @@
 'use client';
 
+import { useProductTypes } from '@/lib/api/product-types';
 import type { CustomerDto } from '@vastu/contracts';
 import { Contact, FileUp, Plus, Search } from 'lucide-react';
 import Link from 'next/link';
@@ -32,6 +33,8 @@ export function CustomersView() {
   const [text, setText] = useState('');
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
+  const [type, setType] = useState('');
+  const productTypes = useProductTypes();
   const [adding, setAdding] = useState(false);
   const [importing, setImporting] = useState(false);
 
@@ -43,7 +46,7 @@ export function CustomersView() {
     return () => clearTimeout(t);
   }, [text]);
 
-  const q = useCustomers(search, page);
+  const q = useCustomers(search, page, true, type || null);
   const data = q.data;
 
   return (
@@ -65,7 +68,8 @@ export function CustomersView() {
         }
       />
 
-      <div className="relative min-w-52 sm:max-w-xs">
+      <div className="flex flex-wrap items-center gap-2">
+      <div className="relative min-w-52 flex-1 sm:max-w-xs">
         <Search
           className="text-muted-foreground pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2"
           aria-hidden
@@ -78,6 +82,23 @@ export function CustomersView() {
           value={text}
           onChange={(e) => setText(e.target.value)}
         />
+      </div>
+      <select
+        aria-label="Product type"
+        className="border-input bg-background h-9 rounded-md border px-2 text-sm"
+        value={type}
+        onChange={(e) => {
+          setType(e.target.value);
+          setPage(1);
+        }}
+      >
+        <option value="">All types</option>
+        {productTypes.types.map((t) => (
+          <option key={t.key} value={t.key}>
+            {t.name}
+          </option>
+        ))}
+      </select>
       </div>
 
       {q.isError && !data ? (
@@ -94,7 +115,7 @@ export function CustomersView() {
         <div className="bg-card shadow-card rounded-xl border">
           <EmptyState
             icon={Contact}
-            title={search ? 'No customers match your search' : 'No customers yet'}
+            title={search || type ? 'No customers match your search' : 'No customers yet'}
             description={
               search
                 ? 'Try a different name or number.'
@@ -109,7 +130,7 @@ export function CustomersView() {
               <TableHeader>
                 <TableRow>
                   <TableHead>Customer</TableHead>
-                  <TableHead>Projects</TableHead>
+                  <TableHead>Projects and tags</TableHead>
                   <TableHead className="hidden md:table-cell">City</TableHead>
                   <TableHead className="hidden lg:table-cell">Owner</TableHead>
                   <TableHead className="hidden sm:table-cell">Last active</TableHead>
@@ -159,6 +180,7 @@ export function CustomersView() {
 
 function CustomerRow({ c }: { c: CustomerDto }) {
   const router = useRouter();
+  const { label } = useProductTypes();
   const href = `/customers/${c.id}`;
   // The whole row opens the customer; the name stays a real link (keyboard, middle-click).
   return (
@@ -202,6 +224,11 @@ function CustomerRow({ c }: { c: CustomerDto }) {
               {c.activeProjects > 0 ? ` · ${c.activeProjects} active` : ''}
             </span>
           )}
+          {c.productTypes.map((key) => (
+            <span key={key} className="rounded-full border px-2 py-0.5 font-medium">
+              {label(key)}
+            </span>
+          ))}
           {c.startedAgain && (
             <span className="bg-warning-soft text-warning rounded-full px-2 py-0.5 font-medium">
               New project in progress

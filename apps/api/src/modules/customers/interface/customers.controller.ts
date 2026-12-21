@@ -11,6 +11,7 @@ import type {
   RemoveCustomerUseCase,
   StartNewProjectForCustomerUseCase,
 } from '../application/usecases/customers.usecases.js';
+import type { CustomerBillingUseCases } from '../application/usecases/billing.usecases.js';
 import { toCustomerDto } from './customers.mapper.js';
 
 const actorOf = (req: Request): Actor => {
@@ -21,7 +22,7 @@ const customerId = (req: Request) => String(req.params['customerId']);
 
 export const makeList = (uc: ListCustomersUseCase): RequestHandler =>
   asyncHandler(async (req, res) => {
-    const q = req.query as unknown as { page: number; pageSize: number; search?: string };
+    const q = req.query as unknown as { page: number; pageSize: number; search?: string; type?: string };
     const { items, total } = await uc.execute(actorOf(req), q);
     sendSuccess(
       req,
@@ -72,4 +73,14 @@ export const makeRemove = (uc: RemoveCustomerUseCase): RequestHandler =>
   asyncHandler(async (req, res) => {
     await uc.execute(customerId(req));
     sendSuccess(req, res, {}, 'Customer account removed.');
+  });
+
+export const makeGetBilling = (uc: CustomerBillingUseCases): RequestHandler =>
+  asyncHandler(async (req, res) => {
+    sendSuccess(req, res, await uc.get(actorOf(req), customerId(req)), 'OK');
+  });
+
+export const makeSaveBilling = (uc: CustomerBillingUseCases): RequestHandler =>
+  asyncHandler(async (req, res) => {
+    sendSuccess(req, res, await uc.save(actorOf(req), customerId(req), req.body), 'Billing details saved.');
   });

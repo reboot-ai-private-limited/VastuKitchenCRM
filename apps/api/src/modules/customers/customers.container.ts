@@ -17,6 +17,8 @@ import {
   LeadsGateway,
   ProjectsGateway,
 } from './infrastructure/gateways.adapter.js';
+import { CustomerBillingUseCases } from './application/usecases/billing.usecases.js';
+import { MongoBillingRepository } from './infrastructure/mongoBilling.adapter.js';
 import * as c from './interface/customers.controller.js';
 import { toCustomerDto } from './interface/customers.mapper.js';
 import { buildCustomersRouter } from './interface/customers.route.js';
@@ -51,6 +53,8 @@ export function buildCustomersContainer(deps: CustomersDeps): CustomersContainer
   const removeUc = new RemoveCustomerUseCase(leads, identity, projects);
   const startAgainUc = new StartNewProjectForCustomerUseCase(leads, views);
 
+  const billing = new CustomerBillingUseCases(getUc, new MongoBillingRepository());
+
   return {
     contract: {
       listCustomers: async (actor, query) => {
@@ -71,6 +75,8 @@ export function buildCustomersContainer(deps: CustomersDeps): CustomersContainer
         remove: c.makeRemove(removeUc),
         list: c.makeList(listUc),
         get: c.makeGet(getUc),
+        getBilling: c.makeGetBilling(billing),
+        saveBilling: c.makeSaveBilling(billing),
         add: c.makeAdd(addUc),
         importCustomers: c.makeImport(new ImportCustomersUseCase(leads, identity)),
         startNewProject: c.makeStartNewProject(startAgainUc),

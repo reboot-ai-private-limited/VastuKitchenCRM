@@ -144,7 +144,7 @@ export const DEFAULT_MATRIX: PermissionMatrix = {
   MEASUREMENT: row({ ...PROJECT_WORK, leads: own('EDIT'), visits: own('EDIT') }),
   PRODUCTION: row(PROJECT_WORK),
   FACTORY: row({ ...PROJECT_WORK, gatePass: all('EDIT') }),
-  ACCOUNTS: row({ ...PROJECT_WORK, payments: all('EDIT') }),
+  ACCOUNTS: row({ ...PROJECT_WORK, customers: all('VIEW'), payments: all('EDIT') }),
   DISPATCH: row(PROJECT_WORK),
   INSTALLATION: row(PROJECT_WORK),
 };

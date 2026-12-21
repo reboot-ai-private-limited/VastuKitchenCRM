@@ -267,7 +267,7 @@ export function buildIdentityContainer(): IdentityContainer {
         return true;
       },
       listCustomerAccounts: async (q) => {
-        const { items, total } = await users.list({ role: 'CUSTOMER', page: q.page, pageSize: q.pageSize, ...(q.search ? { search: q.search } : {}) });
+        const { items, total } = await users.list({ role: 'CUSTOMER', page: q.page, pageSize: q.pageSize, ...(q.search ? { search: q.search } : {}), ...(q.ids ? { ids: q.ids } : {}) });
         return { items: items.map((u) => ({ id: u.id, name: u.name, phone: u.phone, createdAt: u.createdAt })), total };
       },
       findCustomerAccount: async (id) => {

@@ -11,7 +11,7 @@ import type {
 /** Customers' only doors into other modules: their public contracts. */
 export class LeadsGateway implements LeadsGatewayPort {
   constructor(private readonly leads: LeadsPublicContract) {}
-  list = (actor: Actor, q: { search?: string; page: number; pageSize: number }) =>
+  list = (actor: Actor, q: { search?: string; type?: string; page: number; pageSize: number }) =>
     this.leads.listCustomerLeads(actor, q);
   find = (actor: Actor, customerId: string) => this.leads.findCustomerLead(actor, customerId);
   add = (
@@ -21,6 +21,7 @@ export class LeadsGateway implements LeadsGatewayPort {
   startNewProject = (actor: Actor, customerId: string) =>
     this.leads.startNewProject(actor, customerId);
   forCustomers = (customerIds: string[]) => this.leads.findCustomerLeads(customerIds);
+  idsByProduct = (type: string) => this.leads.customerIdsByProduct(type);
 }
 
 export class ProjectsGateway implements ProjectsGatewayPort {
@@ -33,7 +34,7 @@ export class IdentityGateway implements IdentityGatewayPort {
   ensureCustomer = async (input: { name: string; phone: string }) => ({
     id: (await this.identity.createCustomer(input)).id,
   });
-  accountsPage = (q: { search?: string; page: number; pageSize: number }) => this.identity.listCustomerAccounts(q);
+  accountsPage = (q: { search?: string; ids?: string[]; page: number; pageSize: number }) => this.identity.listCustomerAccounts(q);
   account = (id: string) => this.identity.findCustomerAccount(id);
   deleteCustomer = (id: string) => this.identity.deleteCustomerAccount(id);
   names = async (ids: string[]) =>

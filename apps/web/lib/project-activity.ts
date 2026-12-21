@@ -12,6 +12,7 @@ const VERB: Record<ProjectActivityType, string> = {
   TODO_SKIPPED: 'marked a to-do not needed',
   TODO_STATUS: 'changed a status',
   TODO_FILES_ADDED: 'added files to a to-do',
+  TODO_MEASUREMENT: 'updated a measurement',
   TODO_CLEARED: 'cleared a payment with money due',
   FILE_ADDED: 'added a file',
   FILE_SHARED: 'shared a file with the client',
@@ -76,6 +77,12 @@ export function activityDetail(a: ProjectActivityDto): string | null {
       const n = typeof d['count'] === 'number' ? d['count'] : (a.files?.length ?? 0);
       return n === 1 ? '1 file' : `${n} files`;
     }
+    case 'TODO_MEASUREMENT': {
+      const what = { added: 'added', removed: 'removed', final: 'marked final', unfinal: 'no longer final' };
+      const done = what[d['what'] as keyof typeof what];
+      const name = str(d['name']);
+      return done && name ? `${done} "${name}"` : null;
+    }
     default:
       return null;
   }
@@ -97,6 +104,7 @@ const IN_TODO: Partial<Record<ProjectActivityType, string>> = {
   TODO_STATUS: 'changed the status',
   TODO_FILES_ADDED: 'added',
   TODO_CLEARED: 'cleared it with money due',
+  TODO_MEASUREMENT: 'updated a measurement',
 };
 
 export function describeTodoLine(a: ProjectActivityDto): { who: string; what: string } {

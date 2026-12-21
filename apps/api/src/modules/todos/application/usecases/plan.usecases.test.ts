@@ -12,7 +12,7 @@ import {
   UpdateTodoUseCase,
 } from './todos.usecases.js';
 
-const base = DEFAULT_TODO_MASTER.items[0]!;
+const base = DEFAULT_TODO_MASTER.items.find((i) => i.key === 'DESIGN_APPROVED')!;
 const MASTER: TodoMasterDto = {
   autoCreate: false,
   items: [
@@ -332,7 +332,16 @@ describe('to-do statuses', () => {
   it('a new project gets the design to-do even with auto-add off, and its steps move design', async () => {
     const w = world();
     const plan = new TodoPlan(
-      { get: async () => DEFAULT_TODO_MASTER, save: async () => {} },
+      // Without the measurement step, so the design is open straight away.
+      {
+        get: async () => ({
+          ...DEFAULT_TODO_MASTER,
+          items: DEFAULT_TODO_MASTER.items
+            .filter((i) => !i.measurement)
+            .map((i) => ({ ...i, waitsFor: i.waitsFor.filter((k) => k !== 'MEASUREMENT') })),
+        }),
+        save: async () => {},
+      },
       w.todos,
       w.lists,
       w.projects,

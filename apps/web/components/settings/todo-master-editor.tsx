@@ -427,6 +427,25 @@ function Editor({ saved, typeId, typeName }: { saved: TodoMasterDto; typeId: str
 
               <label className="flex items-start gap-2 text-sm">
                 <Checkbox
+                  checked={i.measurement === true}
+                  onCheckedChange={(c) =>
+                    setDraft((d) => ({
+                      ...d,
+                      // Only one step holds the measurements.
+                      items: d.items.map((x) => ({ ...x, measurement: c === true && x.key === i.key ? true : undefined })),
+                    }))
+                  }
+                />
+                <span>
+                  Holds the site measurements
+                  <span className="text-muted-foreground block text-xs">
+                    Several can be added. Marking one Final is what completes the step.
+                  </span>
+                </span>
+              </label>
+
+              <label className="flex items-start gap-2 text-sm">
+                <Checkbox
                   checked={i.autoFrom === 'BOQ_STOCK'}
                   onCheckedChange={(c) => change(i.key, { autoFrom: c === true ? 'BOQ_STOCK' : undefined })}
                 />

@@ -68,6 +68,63 @@ export const todoFileSchema = todoFileInputSchema.extend({
   addedAt: z.string().nullable(),
 });
 
+/* ── measurements ─────────────────────────────────────────────────────────── */
+
+export const MAX_MEASUREMENTS = 30;
+
+export const measurementFileInputSchema = z.object({
+  publicId: z.string().min(1).max(300),
+  fileName: z.string().trim().min(1).max(200),
+  resourceType: z.enum(['image', 'raw']),
+});
+
+/** One measurement on the Measurement to-do. Preliminary until it is the Final one. */
+export const measurementSchema = z.object({
+  id: z.string(),
+  title: z.string(),
+  note: z.string().nullable(),
+  files: z.array(
+    z.object({
+      publicId: z.string(),
+      fileName: z.string(),
+      resourceType: z.enum(['image', 'raw', 'video']),
+      url: z.string(),
+    }),
+  ),
+  by: person,
+  at: z.string(),
+  final: z.boolean(),
+  /** Set when it was copied from a measurement taken on the lead. */
+  leadEntryId: z.string().nullable(),
+});
+export type MeasurementDto = z.infer<typeof measurementSchema>;
+
+/** A new measurement, or (`leadEntryId`) a copy of one taken while this was still a lead. */
+export const addMeasurementBodySchema = z
+  .object({
+    title: z.string().trim().min(1).max(120),
+    note: z.string().trim().max(2000).optional(),
+    files: z.array(measurementFileInputSchema).max(20).default([]),
+    leadEntryId: z.string().min(1).max(40).optional(),
+  })
+  .refine((v) => !!v.leadEntryId || !!v.note || v.files.length > 0, {
+    message: 'Add a note or at least one file',
+    path: ['note'],
+  });
+export type AddMeasurementBodyDto = z.infer<typeof addMeasurementBodySchema>;
+
+export const setMeasurementFinalBodySchema = z.object({ final: z.boolean() });
+export type SetMeasurementFinalBodyDto = z.infer<typeof setMeasurementFinalBodySchema>;
+
+export const leadMeasurementSchema = z.object({
+  id: z.string(),
+  note: z.string().nullable(),
+  by: z.string(),
+  at: z.string(),
+  files: z.array(z.object({ fileName: z.string(), url: z.string() })),
+});
+export type LeadMeasurementDto = z.infer<typeof leadMeasurementSchema>;
+
 /** Present only on a locked to-do that came from the master list. */
 export const todoStatusBodySchema = z.object({ status: z.string().trim().min(1).max(40) });
 export type TodoStatusBodyDto = z.infer<typeof todoStatusBodySchema>;
@@ -79,6 +136,10 @@ export const todoSystemSchema = z.object({
   team: z.string(),
   /** The project's BOQ is kept in this step. */
   boq: z.boolean().optional(),
+  /** Measurements are kept in this step; marking one Final completes it. */
+  measurement: z.boolean().optional(),
+  canAddMeasurement: z.boolean().optional(),
+  canMarkFinal: z.boolean().optional(),
   /** The stage of the project this step belongs to. */
   stage: z.string().nullish(),
   highImpact: z.boolean(),
@@ -128,6 +189,8 @@ export const todoSchema = z.object({
   createdBy: person.nullable(),
   commentCount: z.number().int(),
   files: z.array(todoFileSchema),
+  /** Only on the Measurement to-do. */
+  measurements: z.array(measurementSchema).optional(),
   /** Something more the site needs: handover waits for all of them. */
   siteRequirement: z.boolean(),
   /** Extra requirement: the department doing it, and what the customer pays for it. */
@@ -188,6 +251,7 @@ export const todoProjectParamsSchema = z.object({ projectId: z.string().min(1) }
 export const todoListParamsSchema = z.object({ listId: z.string().min(1) });
 export const todoIdParamsSchema = z.object({ todoId: z.string().min(1) });
 export const todoCommentParamsSchema = todoIdParamsSchema.extend({ commentId: z.string().min(1) });
+export const measurementParamsSchema = todoIdParamsSchema.extend({ measurementId: z.string().min(1) });
 
 /* ── comments ─────────────────────────────────────────────────────────────── */
 

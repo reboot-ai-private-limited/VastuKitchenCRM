@@ -43,6 +43,7 @@ import { DueBadge } from './todo-bits';
 import { useDesignApproval } from './design-approval';
 import { DayMarker, TodoHistoryLine, useTodoStream } from './todo-history';
 import { BoqPanel } from './boq-panel';
+import { MeasurementPanel } from './measurement-panel';
 import { TodoSystem } from './todo-system';
 
 type Member = ProjectDto['members'][number];
@@ -118,6 +119,8 @@ function Body({
   const canTick =
     !!todo.completed ||
     (!s?.locked &&
+      // Completed by marking a measurement Final.
+      !s?.measurement &&
       s?.paymentPercent == null &&
       !(s?.needsFile && todo.files.length + todo.images.length === 0));
   const needsReason = !!todo.system && !!todo.dueOn && due !== todo.dueOn;
@@ -217,6 +220,7 @@ function Body({
       <fieldset disabled={closed} className="min-w-0 space-y-6">
         <TodoSystem todo={todo} />
         {todo.system?.boq && <BoqPanel projectId={todo.projectId} />}
+        {todo.system?.measurement && <MeasurementPanel todo={todo} />}
 
         <dl className="grid gap-4 text-sm sm:grid-cols-2">
           <Row label="Assigned to">

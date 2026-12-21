@@ -17,6 +17,8 @@ Settings → **Projects** → **Production to-do** holds the to-dos every projec
 - Reopening one locks later untouched to-dos again; ones with work on them are marked **Check again**.
 - **Money** to-dos are visible only to roles that may see payments, and write nothing in the project chat.
 
+**Measurement.** The first step of the default list, before Design approved, which waits for it. It holds several measurements (title, note, photos/files), each **Preliminary** until one is switched to **Final**; that completes the step. Switching it off (or reopening the step) reopens it; there is never more than one Final. Added by anyone in Measurement, an assignee or the Admin; marked Final by the Measurement team lead, an assignee or the Admin (with "assign to department team", that is everyone of Measurement on the project). Measurements taken at lead stage show inside as preliminary and can be copied in with **Make final**. Every new project gets it, even with auto-add off. Older data: `src/scripts/add-measurement-step.ts` (dry run by default).
+
 **Design approved.** Ticking the "Design approved" to-do **is** the approval (after a confirm: "This approves the design and opens production"): the Admin, the Design team lead, the lead designer or any designer on the project's Design team may do it; anyone else is told who can. Approving the design any other way (the Design stage menu, the customer approving a design post) still ticks it by itself.
 
 **Connected to Production.** Once the design is approved, a Production record is opened that **mirrors the to-dos**, so project status, the board and Dispatch release work as before:

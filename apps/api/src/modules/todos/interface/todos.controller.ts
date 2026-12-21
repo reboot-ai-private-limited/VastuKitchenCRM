@@ -1,3 +1,4 @@
+import type { MeasurementsUseCase } from '../application/usecases/measurements.usecases.js';
 import type { Request, RequestHandler } from 'express';
 import { DEFAULT_PROJECT_TYPE_ID, type ListTodosQueryDto, type MyTodosQueryDto } from '@vastu/contracts';
 import { AppError } from '@/shared/errors/AppError.js';
@@ -110,6 +111,31 @@ export const makeUpdateTodo = (uc: UpdateTodoUseCase): RequestHandler =>
       'To-do updated.',
     );
   });
+
+export function makeMeasurements(uc: MeasurementsUseCase) {
+  const handle = (fn: (req: Request) => Promise<unknown>, message: string): RequestHandler =>
+    asyncHandler(async (req, res) => {
+      sendSuccess(req, res, await fn(req), message);
+    });
+  return {
+    leadMeasurements: handle((req) => uc.fromLead(actorOf(req), p(req, 'todoId')), 'OK'),
+    addMeasurement: handle(
+      async (req) => toTodoDto(await uc.add(actorOf(req), p(req, 'todoId'), req.body)),
+      'Measurement added.',
+    ),
+    setMeasurementFinal: handle(
+      async (req) =>
+        toTodoDto(
+          await uc.setFinal(actorOf(req), p(req, 'todoId'), p(req, 'measurementId'), req.body.final),
+        ),
+      'Saved.',
+    ),
+    removeMeasurement: handle(
+      async (req) => toTodoDto(await uc.remove(actorOf(req), p(req, 'todoId'), p(req, 'measurementId'))),
+      'Measurement removed.',
+    ),
+  };
+}
 
 export const makeCompleteTodo = (uc: CompleteTodoUseCase): RequestHandler =>
   asyncHandler(async (req, res) => {

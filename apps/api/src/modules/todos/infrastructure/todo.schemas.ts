@@ -1,5 +1,5 @@
 import mongoose, { Schema, type Model, type Types } from 'mongoose';
-import type { StoredFile, SystemTodo } from '../domain/todo.entity.js';
+import type { Measurement, StoredFile, SystemTodo } from '../domain/todo.entity.js';
 
 export interface TodoMasterDoc {
   _id: string;
@@ -78,6 +78,7 @@ export interface TodoDoc {
   siteRequirement?: boolean;
   extraTeam?: string | null;
   charge?: number | null;
+  measurements?: Measurement[];
   position: number;
   deletedAt: Date | null;
   createdAt: Date;
@@ -104,6 +105,32 @@ const fileSchema = new Schema(
   { _id: false },
 );
 
+const measurementSchema = new Schema(
+  {
+    id: { type: String, required: true },
+    title: { type: String, required: true },
+    note: { type: String, default: null },
+    files: {
+      type: [
+        new Schema(
+          {
+            publicId: { type: String, required: true },
+            fileName: { type: String, required: true },
+            resourceType: { type: String, required: true },
+          },
+          { _id: false },
+        ),
+      ],
+      default: [],
+    },
+    byId: { type: String, required: true },
+    at: { type: Date, required: true },
+    final: { type: Boolean, default: false },
+    leadEntryId: { type: String, default: null },
+  },
+  { _id: false, id: false },
+);
+
 const systemSchema = new Schema(
   {
     key: { type: String, required: true },
@@ -111,6 +138,7 @@ const systemSchema = new Schema(
     waitsFor: { type: [String], default: [] },
     stage: { type: String, default: null },
     boq: { type: Boolean, default: false },
+    measurement: { type: Boolean, default: false },
     autoFrom: { type: String, default: null },
     dueFrom: { type: String, required: true },
     dueDays: { type: Number, default: null },
@@ -151,6 +179,7 @@ const todoSchema = new Schema<TodoDoc>(
     siteRequirement: { type: Boolean, default: false },
     extraTeam: { type: String, default: null },
     charge: { type: Number, default: null },
+    measurements: { type: [measurementSchema], default: undefined },
     position: { type: Number, required: true },
     deletedAt: { type: Date, default: null },
   },

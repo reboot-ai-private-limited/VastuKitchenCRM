@@ -46,7 +46,11 @@ export function downstreamOf(key: string, todos: Todo[]): Todo[] {
 
 /** Someone has done something on it, so reopening an earlier step must not take it away. */
 export const hasWork = (t: Todo): boolean =>
-  t.completedAt !== null || t.commentCount > 0 || t.files.length > 0 || t.images.length > 0;
+  t.completedAt !== null ||
+  t.commentCount > 0 ||
+  t.files.length > 0 ||
+  t.images.length > 0 ||
+  (t.measurements?.length ?? 0) > 0;
 
 /** A real due date never moves by itself; this only says it can no longer be met comfortably. */
 export function dateAtRisk(todo: Todo, siblings: Todo[]): boolean {
@@ -54,6 +58,22 @@ export function dateAtRisk(todo: Todo, siblings: Todo[]): boolean {
   if (!due || todo.completedAt) return false;
   return pendingFor(todo, siblings).some((dep) => dep.dueOn !== null && dep.dueOn >= due);
 }
+
+interface Person {
+  id: string;
+  isAdmin: boolean;
+  role?: string | undefined;
+  isLead?: boolean | undefined;
+}
+type Assigned = { assigneeIds: string[] };
+
+/** Anyone in Measurement, whoever it is assigned to, or the Admin adds a measurement. */
+export const mayAddMeasurement = (who: Person, todo: Assigned): boolean =>
+  who.isAdmin || who.role === 'MEASUREMENT' || todo.assigneeIds.includes(who.id);
+
+/** Final is for the Measurement team lead, whoever it is assigned to, or the Admin. */
+export const mayMarkFinal = (who: Person, todo: Assigned): boolean =>
+  who.isAdmin || (who.role === 'MEASUREMENT' && who.isLead === true) || todo.assigneeIds.includes(who.id);
 
 /** The people doing it: Admin, the team's leader, anyone of that team, or an assignee. */
 export const mayChangeStatus = (

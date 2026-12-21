@@ -41,6 +41,7 @@ const systemOf = (m: MasterTodoDto, waitsFor: string[]): SystemTodo => ({
   waitsFor,
   stage: m.stage ?? null,
   boq: m.boq ?? false,
+  measurement: m.measurement ?? false,
   autoFrom: m.autoFrom ?? null,
   dueFrom: m.dueFrom,
   dueDays: m.dueDays,
@@ -82,13 +83,13 @@ export class TodoPlan {
   }
 
   /** Adds the master to-dos a project does not have yet. Safe to repeat. */
-  async addTo(projectId: string, byId: string, adopting = false, only?: string): Promise<void> {
+  async addTo(projectId: string, byId: string, adopting = false, only?: string[]): Promise<void> {
     const project = await this.projects.basics(projectId);
     if (!project || project.stage === 'CLOSED') return;
     const { items } = await this.master.get(project.projectTypeId ?? undefined);
     const have = new Set((await this.all(projectId)).map((t) => t.system?.key));
     const waits = expandWaits(items);
-    const missing = items.filter((i) => !have.has(i.key) && (!only || i.key === only));
+    const missing = items.filter((i) => !have.has(i.key) && (!only || only.includes(i.key)));
     if (missing.length === 0) return;
     if (!adopting && (await this.production?.state(projectId))?.inProduction)
       throw AppError.conflict(
@@ -117,11 +118,12 @@ export class TodoPlan {
     if (!adopting) await this.sync(projectId);
   }
 
-  /** The "new project" hook: the whole list if switched on, else just the design to-do. */
+  /** The "new project" hook: the whole list if switched on, else just measurement and design. */
   async onProjectCreated(projectId: string, byId: string): Promise<void> {
     const project = await this.projects.basics(projectId);
-    const { autoCreate } = await this.master.get(project?.projectTypeId ?? undefined);
-    await this.addTo(projectId, byId, false, autoCreate ? undefined : DESIGN_KEY);
+    const { autoCreate, items } = await this.master.get(project?.projectTypeId ?? undefined);
+    const always = [DESIGN_KEY, ...items.filter((i) => i.measurement).map((i) => i.key)];
+    await this.addTo(projectId, byId, false, autoCreate ? undefined : always);
   }
 
   /** Opens every to-do that has nothing left to wait for, and staffs open ones that have nobody. */
@@ -248,6 +250,34 @@ export class TodoPlan {
     return changed;
   }
 
+  /**
+   * For a project made before the measurement step existed, whose design is not approved yet: adds
+   * the step, and makes the design wait for it unless the design is already under way.
+   */
+  async addMeasurementStep(projectId: string, byId: string): Promise<boolean> {
+    const project = await this.projects.basics(projectId);
+    if (!project || project.stage === 'CLOSED') return false;
+    const all = await this.all(projectId);
+    const design = all.find((t) => t.system?.key === DESIGN_KEY);
+    if (!design || design.completedAt || all.some((t) => t.system?.measurement)) return false;
+    const { items } = await this.master.get(project.projectTypeId ?? undefined);
+    const step = items.find((i) => i.measurement);
+    if (!step) return false;
+    await this.addTo(projectId, byId, true, [step.key]);
+    const system = design.system!;
+    const started = project.designStage !== 'NOT_STARTED' || hasWork(design);
+    await this.todos.update(design.id, {
+      system: {
+        ...system,
+        waitsFor: [...new Set([...system.waitsFor, step.key])],
+        ...(started ? {} : { openedAt: null }),
+      },
+      ...(started ? {} : { assigneeIds: [], dueOn: null }),
+    });
+    await this.sync(projectId);
+    return true;
+  }
+
   /** Takes over a project that was being run by hand in Production, keeping what is finished. */
   async adopt(projectId: string, byId: string): Promise<void> {
     if (!this.production) return;
@@ -258,9 +288,11 @@ export class TodoPlan {
     for (const todo of await this.all(projectId)) {
       const system = todo.system;
       if (!system) continue;
-      // Production only starts after the design is approved.
+      // Production only starts after the design is approved, so it was measured too.
       const was =
-        system.key === DESIGN_KEY ? { done: true, dueOn: null, files: [] } : done.get(system.key);
+        system.key === DESIGN_KEY || system.measurement
+          ? { done: true, dueOn: null, files: [] }
+          : done.get(system.key);
       if (!was) continue;
       await this.todos.update(todo.id, {
         ...(was.files.length > 0 ? { files: was.files } : {}),
@@ -307,6 +339,11 @@ export class TodoPlan {
       add,
       byId,
       files: [
+        ...(todo.measurements ?? []).flatMap((m) =>
+          m.files.flatMap(({ publicId, fileName, resourceType }) =>
+            resourceType === 'video' ? [] : [{ publicId, fileName, resourceType }],
+          ),
+        ),
         ...todo.files.map(({ publicId, fileName, resourceType }) => ({
           publicId,
           fileName,

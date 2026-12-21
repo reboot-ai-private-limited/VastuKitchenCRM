@@ -1,6 +1,9 @@
 import type { Router } from 'express';
 import { suggestProjectTypes } from '@vastu/contracts';
 import { env } from '@/config/env.js';
+import type { AuditPublicContract } from '@/modules/audit/audit.public.js';
+import type { LeadMeasurement } from './domain/ports.js';
+import { MeasurementsUseCase } from './application/usecases/measurements.usecases.js';
 import { can, hidesMoney } from '@/shared/access/permissions.js';
 import { projectTodoFilesFolder } from '@/shared/storage/folders.js';
 import type { IdentityPublicContract } from '@/modules/identity/identity.public.js';
@@ -78,6 +81,9 @@ export interface TodosDeps {
   /** Is every product of the project's BOQ ready (null: no BOQ)? Same lazy wiring as `boqLineCount`. */
   boqReady?: (projectId: string) => Promise<boolean | null>;
   events?: EventBus;
+  /** Measurements taken on the lead a project came from. */
+  leadMeasurements?: (leadId: string) => Promise<LeadMeasurement[]>;
+  audit?: AuditPublicContract;
 }
 
 export function buildTodosContainer(deps: TodosDeps): TodosContainer {
@@ -243,10 +249,25 @@ export function buildTodosContainer(deps: TodosDeps): TodosContainer {
   );
   const reopenTodo = new ReopenTodoUseCase(access, todos, projects, views, plan);
   const deleteTodo = new DeleteTodoUseCase(access, todos, plan);
+  const measurements = new MeasurementsUseCase({
+    access,
+    todos,
+    projects,
+    directory,
+    storage: deps.storage,
+    alerts,
+    views,
+    plan,
+    complete: completeTodo,
+    reopen: reopenTodo,
+    leadMeasurements: deps.leadMeasurements,
+    audit: deps.audit,
+  });
 
   return {
     contract: {
       adoptProduction: (projectId, byId) => plan.adopt(projectId, byId),
+      addMeasurementStep: (projectId, byId) => plan.addMeasurementStep(projectId, byId),
       onDesignApproved: (projectId) => plan.sync(projectId),
       onPaymentsChanged: (projectId) => plan.sync(projectId),
       onProjectCreated: (projectId, byId) => plan.onProjectCreated(projectId, byId),
@@ -296,6 +317,7 @@ export function buildTodosContainer(deps: TodosDeps): TodosContainer {
         getTodo: c.makeGetTodo(new GetTodoUseCase(access, views)),
         history: c.makeTodoHistory(new GetTodoHistoryUseCase(access, projects)),
         updateTodo: c.makeUpdateTodo(updateTodo),
+        ...c.makeMeasurements(measurements),
         complete: c.makeCompleteTodo(completeTodo),
         reopen: c.makeReopenTodo(reopenTodo),
         deleteTodo: c.makeDeleteTodo(deleteTodo),

@@ -98,6 +98,8 @@ export interface ProjectBasics {
   name: string;
   stage: ProjectStage;
   designStage: DesignStage;
+  /** The lead it came from, if any. */
+  leadId?: string | null;
   /** Which master to-do list the project was given. Null: the original one. */
   projectTypeId?: string | null;
   memberIds: string[];
@@ -216,3 +218,12 @@ export interface AlertSenderPort {
 
 /** "Today" as a `YYYY-MM-DD` date in the business timezone. */
 export type BusinessToday = (now: Date) => string;
+
+/** A measurement taken while the project was still a lead. */
+export interface LeadMeasurement {
+  id: string;
+  note: string | null;
+  userId: string;
+  at: Date;
+  files: Array<{ publicId: string; fileName: string; resourceType: 'image' | 'raw' | 'video' }>;
+}

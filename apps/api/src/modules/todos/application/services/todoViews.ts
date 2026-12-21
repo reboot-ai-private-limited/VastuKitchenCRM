@@ -8,6 +8,8 @@ import {
   mayOverride,
   pendingFor,
   mayChangeStatus,
+  mayAddMeasurement,
+  mayMarkFinal,
 } from '../../domain/plan.rules.js';
 import { statusesFor } from '@vastu/contracts';
 import type { BusinessToday, DirectoryUser, UserDirectoryPort } from '../../domain/ports.js';
@@ -38,6 +40,7 @@ export interface TodoView {
   }>;
   charge: number | null;
   system: TodoDto['system'];
+  measurements?: TodoDto['measurements'];
 }
 
 /** Open and past its due date, judged by the business calendar. */
@@ -61,6 +64,13 @@ function systemView(todo: Todo, siblings: Todo[], who: TodoViewer): TodoDto['sys
     team: s.team,
     stage: s.stage ?? null,
     ...(s.boq ? { boq: true } : {}),
+    ...(s.measurement
+      ? {
+          measurement: true,
+          canAddMeasurement: !isLocked(todo) && !s.skippedReason && mayAddMeasurement(who, todo),
+          canMarkFinal: !isLocked(todo) && !s.skippedReason && mayMarkFinal(who, todo),
+        }
+      : {}),
     highImpact: s.highImpact,
     needsFile: s.needsFile,
     paymentPercent: s.money ? (s.paymentPercent ?? 100) : null,
@@ -110,6 +120,7 @@ export class TodoViewBuilder {
       ids.add(t.createdById);
       if (t.completedById) ids.add(t.completedById);
       t.files.forEach((f) => f.addedById && ids.add(f.addedById));
+      t.measurements?.forEach((m) => ids.add(m.byId));
     }
     const users = new Map<string, DirectoryUser>(
       (await this.directory.find([...ids])).map((u) => [u.id, u]),
@@ -146,6 +157,29 @@ export class TodoViewBuilder {
           format: f.fileName.split('.').pop() ?? null,
         }).url,
       })),
+      ...(todo.system?.measurement
+        ? {
+            measurements: (todo.measurements ?? []).map((m) => ({
+              id: m.id,
+              title: m.title,
+              note: m.note,
+              files: m.files.map((f) => ({
+                ...f,
+                url:
+                  f.resourceType === 'video'
+                    ? this.storage.videoUrls(f.publicId).url
+                    : this.storage.fileUrls(f.publicId, 'FILE', {
+                        resourceType: f.resourceType,
+                        format: f.fileName.split('.').pop() ?? null,
+                      }).url,
+              })),
+              by: person(m.byId),
+              at: m.at.toISOString(),
+              final: m.final,
+              leadEntryId: m.leadEntryId,
+            })),
+          }
+        : {}),
       charge: viewer.seesMoney ? (todo.charge ?? null) : null,
       system: systemView(todo, projects.get(todo.projectId) ?? [], who),
     }));

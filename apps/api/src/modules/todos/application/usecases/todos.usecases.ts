@@ -386,6 +386,8 @@ export class CompleteTodoUseCase {
       if (isLocked(todo)) throw AppError.conflict('This to-do is still waiting for earlier work.');
       if (todo.system?.boq && this.boqLineCount && (await this.boqLineCount(todo.projectId)) === 0)
         throw AppError.conflict('Add the products to the BOQ first, then mark it done.');
+      if (todo.system?.measurement && !todo.measurements?.some((m) => m.final))
+        throw AppError.conflict('Mark one measurement as Final: that completes this to-do.');
       if (todo.system?.needsFile && todo.files.length === 0 && todo.images.length === 0)
         throw AppError.conflict('Attach the file first, then mark it done.');
       await this.plan?.beforeComplete(actor, todo);
@@ -445,6 +447,11 @@ export class ReopenTodoUseCase {
         data: { todoId, todoTitle: reopened.title },
         ...(reopened.system?.money ? { hidden: true } : {}),
       });
+      // Reopened by hand: no measurement is the final one any more.
+      if (reopened.system?.measurement && reopened.measurements?.some((m) => m.final))
+        await this.todos.update(todoId, {
+          measurements: reopened.measurements.map((m) => ({ ...m, final: false })),
+        });
       await this.plan?.reopened(reopened);
       if (reopened.system) await this.plan?.sync(reopened.projectId);
     }

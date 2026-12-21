@@ -128,6 +128,8 @@ export function buildContainers(): AppContainers {
     storage,
     operations: operations.contract,
     events,
+    leadMeasurements: leads.contract.measurementsOfLead,
+    audit: audit.contract,
   });
   const docs = buildDocsContainer({
     projects: projects.contract,
@@ -192,7 +194,9 @@ export function buildContainers(): AppContainers {
       const hits = await Promise.all([
         ProjectPostModel.exists(inImages),
         ProjectCommentModel.exists(inImages),
-        TodoModel.exists({ $or: [inImages, { 'files.publicId': publicId }] }),
+        TodoModel.exists({
+          $or: [inImages, { 'files.publicId': publicId }, { 'measurements.files.publicId': publicId }],
+        }),
         TodoCommentModel.exists(inImages),
         ComplaintModel.exists({
           $or: [

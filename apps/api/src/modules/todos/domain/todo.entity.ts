@@ -25,6 +25,18 @@ export interface StoredFile {
   resourceType: 'image' | 'raw';
 }
 
+export interface Measurement {
+  id: string;
+  title: string;
+  note: string | null;
+  files: Array<{ publicId: string; fileName: string; resourceType: 'image' | 'raw' | 'video' }>;
+  byId: string;
+  at: Date;
+  final: boolean;
+  /** The lead's measurement it was copied from. */
+  leadEntryId: string | null;
+}
+
 /** What makes a to-do a locked one from the master list (a copy of the master's settings). */
 export interface SystemTodo {
   key: string;
@@ -32,6 +44,8 @@ export interface SystemTodo {
   waitsFor: string[];
   /** The project's BOQ is kept in this step. */
   boq?: boolean;
+  /** Measurements are kept in this step; marking one Final completes it. */
+  measurement?: boolean;
   /** Finishes by itself when the BOQ products are ready. */
   autoFrom?: 'BOQ_STOCK' | null;
   /** The stage of the project it belongs to (Design, BOQ, Production …). */
@@ -77,6 +91,7 @@ export interface Todo {
   siteRequirement?: boolean;
   extraTeam?: string | null;
   charge?: number | null;
+  measurements?: Measurement[];
   createdAt: Date;
 }
 
@@ -91,6 +106,7 @@ export type NewTodo = Omit<
   | 'files'
   | 'system'
   | 'siteRequirement'
+  | 'measurements'
 > & {
   system?: SystemTodo;
   siteRequirement?: boolean;
@@ -109,6 +125,7 @@ export type TodoPatch = Partial<
     | 'listId'
     | 'files'
     | 'system'
+    | 'measurements'
   >
 >;
 

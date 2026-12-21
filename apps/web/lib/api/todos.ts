@@ -11,6 +11,8 @@ import type {
   TodoListDto,
   TodoMasterDto,
   UploadTicketDto,
+  AddMeasurementBodyDto,
+  LeadMeasurementDto,
   UpdateTodoBodyDto,
   UpdateTodoListBodyDto,
 } from '@vastu/contracts';
@@ -112,6 +114,38 @@ export function useUpdateTodo(id: string) {
   return useMutation({
     mutationFn: (body: UpdateTodoBodyDto) =>
       api<TodoDto>(`/todos/${id}`, { method: 'PATCH', body }),
+    onSuccess: afterChange(qc),
+  });
+}
+
+export const useLeadMeasurements = (todoId: string) =>
+  useQuery({
+    queryKey: ['lead-measurements', todoId],
+    queryFn: ({ signal }) => api<LeadMeasurementDto[]>(`/todos/${todoId}/lead-measurements`, { signal }),
+  });
+
+export function useAddMeasurement(todoId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: AddMeasurementBodyDto) =>
+      api<TodoDto>(`/todos/${todoId}/measurements`, { method: 'POST', body }),
+    onSuccess: afterChange(qc),
+  });
+}
+
+export function useSetMeasurementFinal(todoId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, final }: { id: string; final: boolean }) =>
+      api<TodoDto>(`/todos/${todoId}/measurements/${id}/final`, { method: 'PUT', body: { final } }),
+    onSuccess: afterChange(qc),
+  });
+}
+
+export function useRemoveMeasurement(todoId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api<TodoDto>(`/todos/${todoId}/measurements/${id}`, { method: 'DELETE' }),
     onSuccess: afterChange(qc),
   });
 }

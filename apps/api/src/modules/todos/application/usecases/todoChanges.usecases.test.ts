@@ -10,7 +10,7 @@ import {
 } from './todos.usecases.js';
 import { CreateTodoListUseCase } from './lists.usecases.js';
 
-const base = DEFAULT_TODO_MASTER.items[0]!;
+const base = DEFAULT_TODO_MASTER.items.find((i) => i.key === 'DESIGN_APPROVED')!;
 const FILE = `vastu-test/projects/proj1/todos/`;
 
 function setup(items: TodoMasterDto['items'] = []) {

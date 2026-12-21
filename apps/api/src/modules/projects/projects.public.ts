@@ -105,6 +105,7 @@ export interface ProjectsPublicContract {
     name: string;
     memberIds: string[];
     customerId: string;
+    leadId: string | null;
     stage: ProjectStage;
     designStage: DesignStage;
     /** Which master to-do list it was given. Null: the original one. */

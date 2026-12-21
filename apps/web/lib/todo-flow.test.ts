@@ -10,8 +10,8 @@ const waits = (next: typeof items, key: string) => next.find((i) => i.key === ke
 describe('to-do flow', () => {
   it('stacks cards that can run together', () => {
     const columns = columnsOf(items).map((c) => c.map((i) => i.key));
-    expect(columns[2]).toEqual(['CUT_LIST', 'HARDWARE_BOQ', 'APPLIANCES_LIST', 'STONE_LIST']);
-    expect(columns[0]).toEqual(['DESIGN_APPROVED']);
+    expect(columns[3]).toEqual(['CUT_LIST', 'HARDWARE_BOQ', 'APPLIANCES_LIST', 'STONE_LIST']);
+    expect(columns[0]).toEqual(['MEASUREMENT']);
   });
 
   it('keeps a card on its line when a step is inserted before it', () => {

@@ -297,6 +297,18 @@ export function buildLeadsContainer({
       wonLeadIds: (from, to, limit) => insights.wonLeadIds(from, to, limit),
       wonLeads: (from, to, limit) => insights.wonLeads(from, to, limit),
       getLeadStates: (ids) => reminderQueries.states(ids),
+      measurementsOfLead: async (leadId) =>
+        (await designs.listByLead(leadId, 'MEASUREMENT')).map((d) => ({
+          id: d.id,
+          note: d.note,
+          userId: d.userId,
+          at: d.at,
+          files: d.media.map((m, i) => ({
+            publicId: m.publicId,
+            fileName: m.fileName ?? `${m.kind.toLowerCase()} ${i + 1}`,
+            resourceType: m.resourceType ?? (m.kind === 'IMAGE' ? 'image' : m.kind === 'VIDEO' ? 'video' : 'raw'),
+          })),
+        })),
       findStuckLeads: (query) => reminderQueries.findStuck(query),
       getLeadForProposal: (actor, leadId) => getLeadForProposal.execute(actor, leadId),
       recordProposalSent: (actor, leadId, info) => recordProposalSent.execute(actor, leadId, info),

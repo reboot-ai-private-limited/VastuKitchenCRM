@@ -118,6 +118,17 @@ export interface LeadsPublicContract {
     limit: number;
   }): Promise<LeadState[]>;
 
+  /** Measurements taken on the lead, newest first. No access check: the caller has done it. */
+  measurementsOfLead(leadId: string): Promise<
+    Array<{
+      id: string;
+      note: string | null;
+      userId: string;
+      at: Date;
+      files: Array<{ publicId: string; fileName: string; resourceType: 'image' | 'raw' | 'video' }>;
+    }>
+  >;
+
   /** The lead if `actor` may access it; otherwise throws NOT FOUND. */
   getLeadForProposal(actor: LeadActor, leadId: string): Promise<LeadForProposal>;
   /** Logs a sent proposal on the timeline and moves the lead to PROPOSAL_SENT (unless Won/Lost). */

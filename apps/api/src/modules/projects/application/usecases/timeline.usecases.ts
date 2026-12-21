@@ -191,6 +191,7 @@ export class ProjectContractUseCases {
           name: p.name,
           memberIds: p.memberIds,
           customerId: p.customerId,
+          leadId: p.leadId,
           stage: p.stage,
           designStage: p.designStage,
           projectTypeId: p.projectTypeId,

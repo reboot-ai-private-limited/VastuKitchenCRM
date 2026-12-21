@@ -36,6 +36,8 @@ export interface TodosPublicContract {
   onStockChanged(projectId: string): Promise<void>;
   /** The project's BOQ to-do, if its list has one: done means the BOQ is locked. */
   getBoqTodo(projectId: string): Promise<{ id: string; completed: boolean } | null>;
+  /** For a project from before the measurement step. False when it was left alone. */
+  addMeasurementStep(projectId: string, byId: string): Promise<boolean>;
   /** A project was made: give it the master to-dos, if that is switched on. */
   onProjectCreated(projectId: string, byId: string): Promise<void>;
   /**

@@ -104,6 +104,16 @@ export class TodoAlerts {
     });
   }
 
+  /** Another measurement became the final one after the design may have been started from the old one. */
+  finalChanged(todo: Todo, userIds: string[], actorId: string, projectName: string): Promise<void> {
+    return this.deliver(without(userIds, actorId), {
+      type: 'TODO_COMMENT',
+      title: 'Final measurement changed',
+      body: `${projectName} · check the design against the new measurement`,
+      ref: this.ref(todo),
+    });
+  }
+
   /** The creator and everyone they asked to be told, except whoever completed it. */
   completed(todo: Todo, actorName: string, actorId: string, projectName: string): Promise<void> {
     return this.deliver(without([todo.createdById, ...todo.notifyOnDoneIds], actorId), {

@@ -76,6 +76,16 @@ const toTodo = (d: HydratedDocument<TodoDoc>): Todo => ({
   siteRequirement: d.siteRequirement ?? false,
   extraTeam: d.extraTeam ?? null,
   charge: d.charge ?? null,
+  measurements: (d.measurements ?? []).map((m) => ({
+    id: m.id,
+    title: m.title,
+    note: m.note ?? null,
+    files: m.files.map((f) => ({ publicId: f.publicId, fileName: f.fileName, resourceType: f.resourceType })),
+    byId: m.byId,
+    at: m.at,
+    final: m.final,
+    leadEntryId: m.leadEntryId ?? null,
+  })),
   createdAt: d.createdAt,
 });
 
@@ -85,6 +95,7 @@ export const toSystem = (s: SystemTodo): SystemTodo => ({
   waitsFor: [...s.waitsFor],
   stage: s.stage ?? null,
   boq: s.boq ?? false,
+  measurement: s.measurement ?? false,
   autoFrom: s.autoFrom ?? null,
   dueFrom: s.dueFrom,
   dueDays: s.dueDays,

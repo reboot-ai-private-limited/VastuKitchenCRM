@@ -260,6 +260,7 @@ export class FakeProjects implements ProjectsGatewayPort {
     return {
       id: 'proj1',
       name: "Mrs Rao's project",
+      leadId: 'lead1',
       stage: this.stage,
       designStage: this.designStage,
       memberIds: this.members,
@@ -289,6 +290,8 @@ export class FakeDirectory implements UserDirectoryPort {
     { id: 'tech2', name: 'Tanu', role: 'TECHNICIAN', active: true },
     { id: 'gone1', name: 'Left', role: 'OFFICE', active: false },
     { id: 'cust1', name: 'Mrs Rao', role: 'CUSTOMER', active: true },
+    { id: 'measure1', name: 'Manas', role: 'MEASUREMENT', active: true },
+    { id: 'measure2', name: 'Mita', role: 'MEASUREMENT', active: true },
   ];
   async find(ids: string[]) {
     return this.users.filter((u) => ids.includes(u.id));

@@ -22,6 +22,10 @@ import {
   updateProjectTypeBodySchema,
   todoOverrideBodySchema,
   todoStatusBodySchema,
+  addMeasurementBodySchema,
+  setMeasurementFinalBodySchema,
+  measurementParamsSchema,
+  leadMeasurementSchema,
   todoProjectParamsSchema,
   todoSchema,
   updateTodoBodySchema,
@@ -221,7 +225,37 @@ for (const [path, summary] of [
   );
 }
 
+doc('get', '/api/todos/{todoId}/lead-measurements', 'Measurements taken while the project was a lead', todo, {
+  200: okResponse('Lead measurements', z.array(leadMeasurementSchema)),
+  404: notFound,
+});
+doc(
+  'post',
+  '/api/todos/{todoId}/measurements',
+  'Add a preliminary measurement to the Measurement to-do',
+  { ...todo, body: json(addMeasurementBodySchema) },
+  { 200: okResponse('Updated', todoSchema), 403: errorResponse('Not the measurement team or assigned'), 404: notFound },
+);
+doc(
+  'put',
+  '/api/todos/{todoId}/measurements/{measurementId}/final',
+  'Mark or unmark the final measurement; marking it completes the to-do',
+  { params: measurementParamsSchema, body: json(setMeasurementFinalBodySchema) },
+  { 200: okResponse('Updated', todoSchema), 403: errorResponse('Not the team lead or assigned'), 404: notFound },
+);
+doc(
+  'delete',
+  '/api/todos/{todoId}/measurements/{measurementId}',
+  'Remove a preliminary measurement',
+  { params: measurementParamsSchema },
+  { 200: okResponse('Updated', todoSchema), 409: errorResponse('It is the final one'), 404: notFound },
+);
+
 export interface TodosControllers {
+  leadMeasurements: RequestHandler;
+  addMeasurement: RequestHandler;
+  setMeasurementFinal: RequestHandler;
+  removeMeasurement: RequestHandler;
   status: RequestHandler;
   listLists: RequestHandler;
   createList: RequestHandler;
@@ -344,6 +378,30 @@ export function buildTodosRouter(c: TodosControllers): Router {
     c.deleteComment,
   );
 
+  router.get(
+    '/todos/:todoId/lead-measurements',
+    authenticate,
+    validate({ params: todoIdParamsSchema }),
+    c.leadMeasurements,
+  );
+  router.post(
+    '/todos/:todoId/measurements',
+    authenticate,
+    validate({ params: todoIdParamsSchema, body: addMeasurementBodySchema }),
+    c.addMeasurement,
+  );
+  router.put(
+    '/todos/:todoId/measurements/:measurementId/final',
+    authenticate,
+    validate({ params: measurementParamsSchema, body: setMeasurementFinalBodySchema }),
+    c.setMeasurementFinal,
+  );
+  router.delete(
+    '/todos/:todoId/measurements/:measurementId',
+    authenticate,
+    validate({ params: measurementParamsSchema }),
+    c.removeMeasurement,
+  );
   router.get('/todo-master', authenticate, validate({ query: masterQuerySchema }), c.getMaster);
   router.put('/todo-master', authenticate, validate({ query: masterQuerySchema, body: todoMasterSchema }), c.saveMaster);
   router.get('/project-types', authenticate, c.listTypes);

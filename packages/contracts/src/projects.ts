@@ -321,6 +321,7 @@ export const PROJECT_ACTIVITY_TYPES = [
   'TODO_STATUS',
   /** Files or photos added to a to-do: `data.files` lists them, `files` on the DTO previews them. */
   'TODO_FILES_ADDED',
+  'TODO_MEASUREMENT',
   /** Accounts let a payment to-do through with money still due (`data.reason`). */
   'TODO_CLEARED',
   'FILE_ADDED',

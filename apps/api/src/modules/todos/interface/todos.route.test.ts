@@ -41,6 +41,10 @@ const stubs = Object.fromEntries(
     'adopt',
     'clear',
     'status',
+    'leadMeasurements',
+    'addMeasurement',
+    'setMeasurementFinal',
+    'removeMeasurement',
   ].map((k) => [k, ok]),
 ) as unknown as TodosControllers;
 

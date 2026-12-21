@@ -21,6 +21,8 @@ export interface MenuInput {
   stock: boolean;
   /** May receive or send goods (Warehouse). */
   warehouse?: boolean;
+  /** May open gate passes. */
+  gatePass?: boolean;
 }
 
 export interface StaffMenu {
@@ -95,6 +97,7 @@ function groups(
     t === 'leads' ? { ...ITEM_CATALOG.leads, title: leadsLabel(perms) } : ITEM_CATALOG[t],
   );
   if (perms.proposals.level !== 'NONE') work.push(ITEM_CATALOG.proposals);
+  if (input.gatePass) work.unshift(ITEM_CATALOG.gatePass);
   if (input.warehouse) work.unshift(ITEM_CATALOG.warehouse);
   if (input.stock) work.push(ITEM_CATALOG.stock);
 

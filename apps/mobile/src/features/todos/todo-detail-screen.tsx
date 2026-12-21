@@ -44,6 +44,7 @@ import { useSession } from '@/lib/auth/session';
 import { businessDate, formatDay, formatTime } from '@/lib/format';
 import { ReviewPanel } from './review-panel';
 import { ProjectDeliveries } from '@/features/warehouse/project-deliveries';
+import { ProjectGatePassCard } from '@/features/gatepass/project-gate-pass-card';
 import { describeTodoLine, historyDayLabel, mergeTodoStream } from './todo-history';
 import { PendingSyncBadge } from '@/offline';
 import { cardAction, needsDueReason, } from './todo-helpers';
@@ -278,6 +279,7 @@ export function TodoDetailScreen() {
 
         <TodoSystemSection todo={todo} closed={closed} />
         {todo.system?.gatePass ? <ProjectDeliveries projectId={todo.projectId} /> : null}
+        {todo.system?.gatePass ? <ProjectGatePassCard projectId={todo.projectId} /> : null}
         {todo.system?.handover ? <ReviewPanel projectId={todo.projectId} /> : null}
 
         <SheetRow

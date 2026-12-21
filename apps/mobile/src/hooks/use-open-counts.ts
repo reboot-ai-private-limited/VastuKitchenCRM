@@ -7,6 +7,7 @@ import { isStaffRole } from '@/constants/roles';
 import { staffMenu } from '@/constants/staff-menu';
 import { useHrAccess, useMyPermissions } from '@/features/hr/use-hr';
 import { useStockAccess } from '@/features/stock/use-stock';
+import { gateAccess } from '@/features/gatepass/gatepass-helpers';
 import { warehouseAccess } from '@/features/warehouse/warehouse-helpers';
 import { useSession } from '@/lib/auth/session';
 
@@ -59,6 +60,7 @@ export function useStaffTabs() {
     hr,
     stock: stock.view,
     warehouse: warehouseAccess(perms).any,
+    gatePass: gateAccess(user, perms).view,
   });
   return { role, tabs: menu.tabs, more: menu.more, counts };
 }

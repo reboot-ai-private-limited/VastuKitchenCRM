@@ -72,3 +72,12 @@ test('Factory and Dispatch reach the Warehouse from More, first', () => {
   }
   assert.ok(!titles('SALES').includes('Warehouse'));
 });
+
+test('the Factory lead and Dispatch get Gate pass under More; others do not', () => {
+  const m = (role: StaffRole, gatePass: boolean) =>
+    staffMenu({ role, isLead: false, attendanceType: null, openLeads: 0, hr, stock: false, gatePass })
+      .more.flatMap((g) => g.items.map((i) => i.title));
+  assert.ok(m('DISPATCH', true).includes('Gate pass'));
+  assert.ok(m('FACTORY', true).includes('Gate pass'));
+  assert.ok(!m('SALES', false).includes('Gate pass'));
+});

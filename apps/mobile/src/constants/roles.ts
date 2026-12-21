@@ -164,6 +164,14 @@ export const ITEM_CATALOG = {
     tone: 'neutral',
     href: '/warehouse' as Href,
   },
+  gatePass: {
+    key: 'gatePass',
+    title: 'Gate pass',
+    subtitle: 'What is leaving the factory',
+    icon: 'log-out',
+    tone: 'neutral',
+    href: '/gate-pass' as Href,
+  },
   stock: {
     key: 'stock',
     title: 'Stock',

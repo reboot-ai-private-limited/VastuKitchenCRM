@@ -33,6 +33,7 @@ import {
   useStaffUsers,
   useUpdateProject,
 } from '@/lib/api/projects';
+import { ReviewPanel } from './review-panel';
 import { formatDate } from '@/lib/format';
 import { formatPhone, whatsappUrl } from '@/lib/leads';
 
@@ -241,6 +242,7 @@ export function CloseDialog({
             There’s no Final Delivery post yet. Post one with photos first, then close.
           </p>
         )}
+        <ReviewPanel projectId={project.id} />
         <Err text={error} />
         <DialogFooter>
           <Button variant="outline" onClick={onClose} disabled={close.isPending}>
@@ -265,7 +267,8 @@ export function CloseDialog({
                     onClose();
                   },
                   onError: (e) => {
-                    if (e instanceof ApiError && e.status === 409) setNeedPost(true);
+                    if (e instanceof ApiError && e.status === 409 && e.message.includes('Final Delivery'))
+                      setNeedPost(true);
                     else setError(message(e));
                   },
                 })

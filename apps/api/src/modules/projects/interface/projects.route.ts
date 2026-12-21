@@ -19,6 +19,10 @@ import {
   postSchema,
   projectIdParamsSchema,
   projectSchema,
+  handoverReviewSchema,
+  reviewDoneBodySchema,
+  shareReviewBodySchema,
+  waiveReviewBodySchema,
   setMembersBodySchema,
   setTeamBodySchema,
   teamCandidateSchema,
@@ -122,13 +126,38 @@ doc(
   'post',
   '/api/projects/{id}/close',
   TAG,
-  'Close the deal (Admin) — needs a Final Delivery post',
+  'Close the deal (Admin) — needs a Final Delivery post and the Google review',
   idParams,
   {
     200: okResponse('Closed', projectSchema),
     409: errorResponse('No final delivery post yet, or already closed'),
   },
 );
+doc(
+  'get',
+  '/api/projects/{id}/review',
+  TAG,
+  "The Google review asked for before handover (team and the lead's owner)",
+  idParams,
+  { 200: okResponse('Review state', handoverReviewSchema), 404: notFound },
+);
+for (const [path, summary, body] of [
+  ['shared', 'Record that the review link was sent', shareReviewBodySchema],
+  ['done', 'Confirm the customer left the review', reviewDoneBodySchema],
+  ['waive', 'Allow handover without a review (Admin)', waiveReviewBodySchema],
+] as const)
+  doc(
+    'post',
+    `/api/projects/{id}/review/${path}`,
+    TAG,
+    summary,
+    { ...idParams, body: json(body) },
+    {
+      200: okResponse('Review state', handoverReviewSchema),
+      403: errorResponse("Not the customer's sales person or the Admin"),
+      409: errorResponse('Project is closed'),
+    },
+  );
 doc(
   'get',
   '/api/projects/{id}/journey',
@@ -263,6 +292,10 @@ export interface ProjectsControllers {
   changeStage: RequestHandler;
   changeDesignStage: RequestHandler;
   close: RequestHandler;
+  review: RequestHandler;
+  reviewShared: RequestHandler;
+  reviewDone: RequestHandler;
+  reviewWaive: RequestHandler;
   journey: RequestHandler;
   signUpload: RequestHandler;
   timeline: RequestHandler;
@@ -322,6 +355,25 @@ export function buildProjectsRouter(c: ProjectsControllers): Router {
   );
   router.post('/:id/close', requireRole('ADMIN'), id, c.close);
   router.get('/:id/journey', id, c.journey);
+
+  // Sales person or Admin: decided in the use case, from who the lead is assigned to.
+  router.get('/:id/review', id, c.review);
+  router.post(
+    '/:id/review/shared',
+    validate({ params: projectIdParamsSchema, body: shareReviewBodySchema }),
+    c.reviewShared,
+  );
+  router.post(
+    '/:id/review/done',
+    validate({ params: projectIdParamsSchema, body: reviewDoneBodySchema }),
+    c.reviewDone,
+  );
+  router.post(
+    '/:id/review/waive',
+    requireRole('ADMIN'),
+    validate({ params: projectIdParamsSchema, body: waiveReviewBodySchema }),
+    c.reviewWaive,
+  );
 
   router.post('/:id/uploads/sign', id, c.signUpload);
   router.get(

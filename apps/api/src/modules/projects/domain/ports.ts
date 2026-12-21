@@ -86,6 +86,8 @@ export interface LeadsGatewayPort {
   /** The lead's story, oldest first. NOT FOUND if `actor` may not access the lead. */
   journey(actor: ActorRef, leadId: string): Promise<JourneyEntry[]>;
   /** The lead's Estimation team (they join the project when it is won). */
+  /** Who the lead is assigned to (its sales person), if anyone. No access check. */
+  ownerOf(leadId: string): Promise<string | null>;
   estimatorsOf(leadId: string): Promise<{ userIds: string[]; leadId: string | null }>;
 }
 
@@ -132,6 +134,8 @@ export interface AlertSenderPort {
 
 /** What projects needs from system settings (the adapter wraps the settings contract). */
 export interface ProjectSettingsPort {
+  /** The Google review link ('' when not set), message template and company name. */
+  reviewRequest(): Promise<{ link: string; template: string; company: string }>;
   /** Whether winning a lead creates its project automatically. Read each time it matters. */
   autoCreateOnWon(): Promise<boolean>;
 }

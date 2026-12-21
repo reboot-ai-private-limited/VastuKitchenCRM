@@ -19,6 +19,27 @@ export const SETTINGS: SettingRegistry = {
     type: 'boolean',
     default: true,
   },
+  'projects.googleReviewLink': {
+    group: 'Projects',
+    label: 'Google review link',
+    description:
+      'Sent to the customer before handover. Paste the "Ask for reviews" link from your Google Business profile.',
+    type: 'text',
+    default: '',
+    maxLength: 500,
+    check: (text) =>
+      text === '' || /^https:\/\/\S+$/.test(text) ? null : 'Paste a full link starting with https://',
+  },
+  'projects.reviewMessage': {
+    group: 'Projects',
+    label: 'Review request message',
+    description:
+      'What is sent with the link. {customer}, {company}, {project} and {link} are filled in.',
+    type: 'longText',
+    default:
+      'Hi {customer}, thank you for choosing {company}. We would be grateful if you could share your experience in a Google review: {link}',
+    maxLength: 1000,
+  },
   'inventory.allowStandalonePurchase': {
     group: 'Inventory',
     label: 'Allow purchase orders that do not come from a project BOQ',

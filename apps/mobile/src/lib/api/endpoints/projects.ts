@@ -9,6 +9,7 @@ import type {
   PostDto,
   PostPageDto,
   PostVisibility,
+  HandoverReviewDto,
   ProjectDto,
   ProjectStage,
   SetMembersBodyDto,
@@ -148,6 +149,12 @@ export const changeDesignStage = (id: string, designStage: DesignStage) =>
 
 export const closeProject = (id: string) =>
   request<ProjectDto>('POST', `/projects/${encodeURIComponent(id)}/close`, {});
+
+export const getHandoverReview = (id: string, signal?: AbortSignal) =>
+  request<HandoverReviewDto>('GET', `/projects/${encodeURIComponent(id)}/review`, undefined, { signal });
+
+export const postHandoverReview = (id: string, step: 'shared' | 'done' | 'waive', body: unknown) =>
+  request<HandoverReviewDto>('POST', `/projects/${encodeURIComponent(id)}/review/${step}`, body);
 
 export const inviteCustomer = ({ customerId, phone }: { customerId: string; phone: string }) =>
   request<{ url: string; expiresAt: string }>(

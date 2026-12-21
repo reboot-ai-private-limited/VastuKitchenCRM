@@ -286,6 +286,7 @@ export function buildTodosContainer(deps: TodosDeps): TodosContainer {
       dispatchReady: async (includeLocked) =>
         (await rawTodos.listReady(DISPATCH_KEY, includeLocked)).map((t) => t.projectId),
       onDesignApproved: (projectId) => plan.sync(projectId),
+      onSalesOwnerChanged: (projectId, ownerId) => plan.reassignHandover(projectId, ownerId),
       onPaymentsChanged: (projectId) => plan.sync(projectId),
       onProjectCreated: (projectId, byId) => plan.onProjectCreated(projectId, byId),
       onStockChanged: (projectId) => plan.sync(projectId),

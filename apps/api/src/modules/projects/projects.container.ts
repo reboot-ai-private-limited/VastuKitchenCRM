@@ -14,6 +14,11 @@ import { ProjectAccess } from './application/services/projectAccess.js';
 import { ProjectAlerts } from './application/services/projectAlerts.js';
 import { ProjectViewBuilder } from './application/services/projectViews.js';
 import {
+  HandoverReviewUseCases,
+  HandoverRules,
+  SalesOwnerJoins,
+} from './application/usecases/review.usecases.js';
+import {
   ApprovePostUseCase,
   CreateCommentUseCase,
   CreatePostUseCase,
@@ -184,12 +189,25 @@ export function buildProjectsContainer(deps: ProjectsDeps): ProjectsContainer {
   const projectViews = new ProjectViewBuilder(directory);
   const feedViews = new FeedViewBuilder(directory, comments, deps.storage);
 
+  const handover = new HandoverRules(leads, directory);
+  const salesOwner = new SalesOwnerJoins(projects, handover);
+  const settings = new SettingsGateway(deps.settings);
+  const review = new HandoverReviewUseCases(
+    access,
+    projects,
+    activities,
+    directory,
+    settings,
+    deps.storage,
+    handover,
+  );
   const contractUseCases = new ProjectContractUseCases(
     access,
     projects,
     activities,
     directory,
     deps.storage,
+    (projectId) => salesOwner.join(projectId),
   );
   const createProject = new CreateProjectUseCase(
     projects,
@@ -219,12 +237,14 @@ export function buildProjectsContainer(deps: ProjectsDeps): ProjectsContainer {
     leads,
     alerts,
     projectViews,
+    handover,
+    activities,
   );
   const fromWonLead = new CreateProjectFromWonLeadUseCase(
     projects,
     leads,
     proposals,
-    new SettingsGateway(deps.settings),
+    settings,
     alerts,
   );
 
@@ -268,6 +288,8 @@ export function buildProjectsContainer(deps: ProjectsDeps): ProjectsContainer {
       },
       markPaymentCleared: (projectId) => contractUseCases.markPaymentCleared(projectId),
       setStep: (projectId, step, late) => contractUseCases.setStep(projectId, step, late),
+      joinSalesOwner: (projectId) => salesOwner.join(projectId),
+      salesOwnerChanged: (leadId) => salesOwner.leadReassigned(leadId),
       setValue: (projectId, value) => contractUseCases.setValue(projectId, value),
       closeProject: async (actor, projectId) => {
         await closeProject.execute(actor, projectId);
@@ -328,6 +350,10 @@ export function buildProjectsContainer(deps: ProjectsDeps): ProjectsContainer {
         changeStage: c.makeChangeStage(new ChangeStageUseCase(access, projects, projectViews)),
         changeDesignStage: c.makeChangeDesignStage(changeDesignStage),
         close: c.makeCloseProject(closeProject),
+        review: c.makeGetReview(review),
+        reviewShared: c.makeShareReview(review),
+        reviewDone: c.makeReviewDone(review),
+        reviewWaive: c.makeWaiveReview(review),
         journey: c.makeJourney(new GetJourneyUseCase(access, leads)),
         signUpload: c.makeSignUpload(new SignUploadUseCase(access, deps.storage)),
         timeline: c.makeTimeline(

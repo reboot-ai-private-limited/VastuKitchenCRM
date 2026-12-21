@@ -365,6 +365,7 @@ async function main() {
       images: [{ publicId: `${env.STORAGE_ROOT_FOLDER}/projects/${C.id}/demo-delivery` }],
     },
   );
+  await call('POST', `/projects/${C.id}/review/done`, admin, {});
   await call('POST', `/projects/${C.id}/close`, admin);
 
   // ── complaints ───────────────────────────────────────────────────────────

@@ -17,6 +17,8 @@ const CUSTOMER_ID = '507f1f77bcf86cd799439014';
 class FakeSettings implements SettingsPublicContract {
   values: Record<SettingKey, boolean | number | string> = {
     'projects.autoCreateOnWon': true,
+    'projects.googleReviewLink': '',
+    'projects.reviewMessage': '',
     'inventory.allowStandalonePurchase': true,
     'inventory.allowStandaloneSales': true,
     'gatePass.requireDispatchRelease': true,

@@ -36,7 +36,8 @@ export function canSeeJob(actor: ActorRef, record: OpsRecord, project: ProjectBa
 
 /**
  * May `actor` tick, plan or complete this stage? The Admin; anyone on the project from that stage's
- * department; that department's head. Handover is also the salesperson's and designer's.
+ * department; that department's head. Closing at handover is further limited to the customer's
+ * sales person.
  */
 export function canActOn(
   actor: ActorRef,
@@ -49,7 +50,7 @@ export function canActOn(
   if (!canSeeJob(actor, record, project)) return false;
   const dept = OPS_STAGE_ROLE[key];
   if (actor.role === dept) return isMember(actor, project) || actor.isLead === true;
-  return key === 'HANDOVER' && actor.role === 'DESIGNER' && isMember(actor, project);
+  return false;
 }
 
 /** "Send to production": the Admin, the Design head or the project's own designer. */

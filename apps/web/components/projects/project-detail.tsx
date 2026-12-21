@@ -14,6 +14,7 @@ import {
   MoreHorizontal,
   Pencil,
   RotateCcw,
+  Star,
   UserPlus,
   Users,
 } from 'lucide-react';
@@ -46,6 +47,13 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 import { ApiError } from '@/lib/api/client';
 import { useChangeDesignStage, useChangeStage, useJourney, useProject } from '@/lib/api/projects';
 import { useAuth } from '@/lib/auth';
@@ -65,10 +73,11 @@ import { StepBadge } from './step-badge';
 import { WorkspaceNav, type WorkspaceSection } from './workspace-nav';
 import { DesignStageChip } from './design-stage-chip';
 import { Feed, FeedViewToggle } from './feed';
+import { ReviewPanel } from './review-panel';
 import { CloseDialog, EditProjectDialog, InviteDialog } from './project-dialogs';
 import { TEAM_ORDER, TeamDialog, TeamNames } from './team-dialog';
 
-type Dialog = 'edit' | 'members' | 'close' | 'invite' | 'complaint' | null;
+type OpenDialog = 'edit' | 'members' | 'close' | 'invite' | 'complaint' | 'review' | null;
 /** Pages that may send you into a project; the back link returns to them. */
 const BACK_LINKS = [
   { href: '/complaints', label: 'Complaints' },
@@ -97,7 +106,7 @@ export function ProjectDetail({ id }: { id: string }) {
     }
     router.replace(`${pathname}${next.size ? `?${next}` : ''}`, { scroll: false });
   };
-  const [dialog, setDialog] = useState<Dialog>(null);
+  const [dialog, setDialog] = useState<OpenDialog>(null);
   const [finalDelivery, setFinalDelivery] = useState(false);
   const [infoOpen, setInfoOpen] = useState(false);
   const [feedView, setFeedView] = useState<PostVisibility>('TEAM');
@@ -163,6 +172,11 @@ export function ProjectDetail({ id }: { id: string }) {
           <div className="flex items-center gap-2">
             {tab === 'feed' && can.seesTeam && !can.summaryOnly && (
               <FeedViewToggle value={feedView} onChange={setFeedView} />
+            )}
+            {!can.isCustomer && (p.step === 'HANDOVER' || p.step === 'HANDED_OVER') && (
+              <Button variant="outline" size="sm" onClick={() => setDialog('review')}>
+                <Star /> Review
+              </Button>
             )}
             <Button
               variant="ghost"
@@ -275,6 +289,15 @@ export function ProjectDetail({ id }: { id: string }) {
         </SheetContent>
       </Sheet>
 
+      <Dialog open={dialog === 'review'} onOpenChange={(o) => !o && setDialog(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Customer review</DialogTitle>
+            <DialogDescription>{p.customer.name}</DialogDescription>
+          </DialogHeader>
+          <ReviewPanel projectId={p.id} />
+        </DialogContent>
+      </Dialog>
       {dialog === 'edit' && <EditProjectDialog project={p} onClose={() => setDialog(null)} />}
       {dialog === 'members' && <TeamDialog project={p} onClose={() => setDialog(null)} />}
       <RaiseDialog

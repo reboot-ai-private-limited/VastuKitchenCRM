@@ -119,6 +119,13 @@ export interface ProjectsPublicContract {
     /** The order value (₹), what the customer owes in total. */
     value: number | null;
   } | null>;
+  /**
+   * Adds the customer's sales person to the project (handover time) and says who they are; null
+   * when there is nobody.
+   */
+  joinSalesOwner(projectId: string): Promise<string | null>;
+  /** The lead was reassigned: joins the new owner to its projects that are at handover. */
+  salesOwnerChanged(leadId: string): Promise<Array<{ projectId: string; ownerId: string }>>;
   /** Sets the order value (from the payment panel). */
   setValue(projectId: string, value: number): Promise<void>;
   /** Operations cleared the payment: Dispatch / Installation people waiting on it join now. */

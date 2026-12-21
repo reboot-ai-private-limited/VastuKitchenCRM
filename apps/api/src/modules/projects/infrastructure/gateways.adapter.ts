@@ -23,6 +23,10 @@ import type {
 export class LeadsGateway implements LeadsGatewayPort {
   constructor(private readonly leads: LeadsPublicContract) {}
 
+  async ownerOf(leadId: string): Promise<string | null> {
+    return (await this.leads.getLeadStates([leadId]))[0]?.assignedToId ?? null;
+  }
+
   estimatorsOf(leadId: string) {
     return this.leads.estimatorsOf(leadId);
   }
@@ -108,6 +112,15 @@ export class NotificationsAlertSender implements AlertSenderPort {
 
 export class SettingsGateway implements ProjectSettingsPort {
   constructor(private readonly settings: SettingsPublicContract) {}
+
+  async reviewRequest() {
+    const [link, template, company] = await Promise.all([
+      this.settings.get('projects.googleReviewLink'),
+      this.settings.get('projects.reviewMessage'),
+      this.settings.get('company.name'),
+    ]);
+    return { link, template, company };
+  }
 
   autoCreateOnWon(): Promise<boolean> {
     return this.settings.get('projects.autoCreateOnWon');

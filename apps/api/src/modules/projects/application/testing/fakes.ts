@@ -209,6 +209,9 @@ export class FakeActivities implements ActivityRepositoryPort {
 /** lead1 belongs to sales1. The Admin sees every lead; anyone else gets NOT FOUND, like the real module. */
 export class FakeLeadsGateway implements LeadsGatewayPort {
   owners = new Map<string, string>([['lead1', 'sales1']]);
+  async ownerOf(leadId: string) {
+    return this.owners.get(leadId) ?? null;
+  }
   estimators = new Map<string, { userIds: string[]; leadId: string | null }>();
   async estimatorsOf(leadId: string) {
     return this.estimators.get(leadId) ?? { userIds: [], leadId: null };
@@ -412,6 +415,10 @@ export class FakeStorage implements StoragePort {
 
 export class FakeSettings implements ProjectSettingsPort {
   autoCreate = true;
+  review = { link: 'https://g.page/r/test', template: 'Hi {customer}: {link}', company: 'Vaastu' };
+  async reviewRequest() {
+    return this.review;
+  }
   async autoCreateOnWon() {
     return this.autoCreate;
   }

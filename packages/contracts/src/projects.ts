@@ -339,6 +339,12 @@ export const PROJECT_ACTIVITY_TYPES = [
   'OPS_ITEM_DONE',
   'OPS_REQUIREMENT_RAISED',
   'OPS_REQUIREMENT_RESOLVED',
+  /** The Google review link went to the customer (`data.via`). */
+  'REVIEW_LINK_SHARED',
+  'REVIEW_DONE',
+  /** The Admin allowed handover without a review (`data.reason`). */
+  'REVIEW_WAIVED',
+  'HANDED_OVER',
 ] as const;
 export const projectActivityTypeSchema = z.enum(PROJECT_ACTIVITY_TYPES);
 export type ProjectActivityType = z.infer<typeof projectActivityTypeSchema>;
@@ -382,3 +388,35 @@ export const timelinePageSchema = z.object({
   nextCursor: z.string().nullable(),
 });
 export type TimelinePageDto = z.infer<typeof timelinePageSchema>;
+
+/* ── Google review before handover ────────────────────────────────────────── */
+
+export const REVIEW_SHARE_CHANNELS = ['WHATSAPP', 'MESSAGE', 'LINK'] as const;
+export const reviewShareChannelSchema = z.enum(REVIEW_SHARE_CHANNELS);
+export type ReviewShareChannel = z.infer<typeof reviewShareChannelSchema>;
+
+export const handoverReviewSchema = z.object({
+  customer: z.object({ name: z.string(), phone: z.string() }),
+  /** The Google review link from Settings; null until the Admin adds it. */
+  link: z.string().nullable(),
+  /** The ready-to-send message (template filled in). Null without a link. */
+  message: z.string().nullable(),
+  shared: z.object({ at: z.string(), by: person, via: reviewShareChannelSchema }).nullable(),
+  done: z.object({ at: z.string(), by: person, proofUrl: z.string().nullable() }).nullable(),
+  /** The Admin let this one through without a review. */
+  waived: z.object({ at: z.string(), by: person, reason: z.string() }).nullable(),
+  /** The customer's sales person or the Admin: may share, confirm and hand over. */
+  canAct: z.boolean(),
+  canWaive: z.boolean(),
+});
+export type HandoverReviewDto = z.infer<typeof handoverReviewSchema>;
+
+export const shareReviewBodySchema = z.object({ via: reviewShareChannelSchema });
+export type ShareReviewBodyDto = z.infer<typeof shareReviewBodySchema>;
+export const reviewDoneBodySchema = z.object({
+  /** A screenshot of the review, uploaded through this project's upload ticket. */
+  proof: imageInputSchema.optional(),
+});
+export type ReviewDoneBodyDto = z.infer<typeof reviewDoneBodySchema>;
+export const waiveReviewBodySchema = z.object({ reason: z.string().trim().min(3).max(500) });
+export type WaiveReviewBodyDto = z.infer<typeof waiveReviewBodySchema>;

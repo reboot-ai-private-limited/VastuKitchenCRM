@@ -34,6 +34,7 @@ function toEntity(doc: HydratedDocument<ProjectDoc>): Project {
     paymentClearedAt: doc.paymentClearedAt ?? null,
     createdById: idOrNull(doc.createdById),
     closedAt: doc.closedAt,
+    review: doc.review ?? null,
     createdAt: doc.createdAt,
   };
 }

@@ -10,6 +10,7 @@ import {
   SetMembersUseCase,
 } from './projects.usecases.js';
 import { GetJourneyUseCase } from './feed.usecases.js';
+import { HandoverRules } from './review.usecases.js';
 import {
   admin,
   cust1,
@@ -53,6 +54,8 @@ function setup() {
       w.leads,
       w.alerts,
       w.projectViews,
+      new HandoverRules(w.leads, w.directory),
+      w.activities,
     ),
     journey: new GetJourneyUseCase(w.access, w.leads),
   };
@@ -297,6 +300,18 @@ describe('who can see a project', () => {
   });
 });
 
+const reviewed = {
+  sharedAt: null,
+  sharedById: null,
+  sharedVia: null,
+  doneAt: new Date(),
+  doneById: 'sales1',
+  proofPublicId: null,
+  waivedAt: null,
+  waivedById: null,
+  waivedReason: null,
+};
+
 describe('closing', () => {
   it('needs a Final Delivery post, then closes, tells the lead and alerts everyone (customer included)', async () => {
     const { w, close } = setup();
@@ -311,6 +326,9 @@ describe('closing', () => {
       text: null,
       images: [{ publicId: 'x', width: null, height: null, bytes: null }],
     });
+    // Still refused: no Google review yet.
+    await expect(close.execute(admin, p.id)).rejects.toThrow(/Review done/);
+    await w.projects.update(p.id, { review: reviewed });
     const view = await close.execute(admin, p.id);
     expect(view.project.stage).toBe('CLOSED');
     expect(view.project.closedAt).not.toBeNull();

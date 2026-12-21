@@ -261,6 +261,10 @@ export class FakeProjects implements ProjectsGatewayPort {
   stage: 'DESIGN' | 'CLOSED' = 'DESIGN';
   designStage: 'NOT_STARTED' | 'IN_DESIGN' | 'SHARED' | 'APPROVED' | 'NOT_NEEDED' = 'NOT_STARTED';
   closed: string[] = [];
+  salesOwners = new Map<string, string>();
+  async joinSalesOwner(projectId: string) {
+    return this.salesOwners.get(projectId) ?? null;
+  }
   async close(_actor: ActorRef, projectId: string) {
     this.closed.push(projectId);
   }

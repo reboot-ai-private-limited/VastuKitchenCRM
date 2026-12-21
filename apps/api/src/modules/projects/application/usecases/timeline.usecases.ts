@@ -116,6 +116,7 @@ export class ProjectContractUseCases {
     private readonly activities: ActivityRepositoryPort,
     private readonly directory?: UserDirectoryPort,
     private readonly storage?: StoragePort,
+    private readonly reachedHandover?: (projectId: string) => Promise<unknown>,
   ) {}
 
   /**
@@ -233,6 +234,7 @@ export class ProjectContractUseCases {
     const p = await this.projects.findById(projectId);
     if (!p || p.stage === 'CLOSED' || (p.step === step && p.stepLate === late)) return;
     await this.projects.update(projectId, { step, stepLate: late });
+    if (step === 'HANDOVER' && p.step !== step) await this.reachedHandover?.(projectId);
   }
 
   async names(projectIds: string[]): Promise<Array<{ id: string; name: string }>> {

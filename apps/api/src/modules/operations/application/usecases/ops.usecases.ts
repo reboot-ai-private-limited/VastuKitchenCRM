@@ -469,10 +469,10 @@ export class CompleteStageUseCase {
     // Payment cleared: Dispatch / Installation people waiting on it join the project now, so the
     // "ready to dispatch" alert below reaches them.
     let team = project;
-    if (key === 'PAYMENT') {
-      await this.c.projects.markPaymentCleared(projectId);
+    if (key === 'PAYMENT') await this.c.projects.markPaymentCleared(projectId);
+    // The sales person joins at handover: re-read so the alert reaches them.
+    if (key === 'PAYMENT' || opened.includes('HANDOVER'))
       team = (await this.c.projects.basics(projectId)) ?? project;
-    }
     await this.c.projects.recordActivity(projectId, {
       type: 'OPS_STAGE_DONE',
       actorId: actor.id,

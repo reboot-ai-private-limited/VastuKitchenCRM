@@ -18,6 +18,8 @@ const REGISTRY: SettingRegistry = {
     type: 'boolean',
     default: true,
   },
+  'projects.googleReviewLink': { group: 'Projects', label: 'r', description: 'd', type: 'text', default: '' },
+  'projects.reviewMessage': { group: 'Projects', label: 'm', description: 'd', type: 'longText', default: '' },
   'inventory.allowStandalonePurchase': { group: 'Inventory', label: 'p', description: 'd', type: 'boolean', default: true },
   'inventory.allowStandaloneSales': { group: 'Inventory', label: 's', description: 'd', type: 'boolean', default: true },
   'gatePass.requireDispatchRelease': { group: 'Production', label: 'g', description: 'd', type: 'boolean', default: true },
@@ -273,7 +275,7 @@ describe('listing', () => {
     const { list, update } = setup();
     await update.execute('admin1', { 'leads.stuckDays': 5, 'company.name': 'Vaastu' });
     const all = await list.execute();
-    expect(all).toHaveLength(23);
+    expect(all).toHaveLength(25);
     const byKey = Object.fromEntries(all.map((s) => [s.key, s]));
     expect(byKey['leads.stuckDays']).toMatchObject({
       value: 5,

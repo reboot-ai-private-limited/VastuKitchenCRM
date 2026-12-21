@@ -1,4 +1,22 @@
-import type { DesignStage, ProjectStage, ProjectStep } from '@vastu/contracts';
+import type {
+  DesignStage,
+  ProjectStage,
+  ProjectStep,
+  ReviewShareChannel,
+} from '@vastu/contracts';
+
+/** The Google review asked for before handover. */
+export interface HandoverReview {
+  sharedAt: Date | null;
+  sharedById: string | null;
+  sharedVia: ReviewShareChannel | null;
+  doneAt: Date | null;
+  doneById: string | null;
+  proofPublicId: string | null;
+  waivedAt: Date | null;
+  waivedById: string | null;
+  waivedReason: string | null;
+}
 
 export interface Project {
   id: string;
@@ -37,6 +55,8 @@ export interface Project {
    */
   paymentClearedAt: Date | null;
   createdById: string | null;
+  /** Null until anything happens with the review. */
+  review?: HandoverReview | null;
   closedAt: Date | null;
   createdAt: Date;
 }
@@ -75,6 +95,7 @@ export type ProjectPatch = Partial<
     | 'pendingMemberIds'
     | 'paymentClearedAt'
     | 'closedAt'
+    | 'review'
   >
 >;
 

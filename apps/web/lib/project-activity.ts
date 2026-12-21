@@ -29,6 +29,10 @@ const VERB: Record<ProjectActivityType, string> = {
   OPS_ITEM_DONE: 'ticked off',
   OPS_REQUIREMENT_RAISED: 'raised an additional requirement',
   OPS_REQUIREMENT_RESOLVED: 'resolved an additional requirement',
+  REVIEW_LINK_SHARED: 'sent the Google review link',
+  REVIEW_DONE: 'marked the Google review done',
+  REVIEW_WAIVED: 'allowed handover without a review',
+  HANDED_OVER: 'handed the project over',
 };
 
 /** `data` is loosely typed by the API: take the first readable title-ish field and never throw. */
@@ -51,6 +55,14 @@ const list = (names: string[]) =>
 export function activityDetail(a: ProjectActivityDto): string | null {
   const d = a.data;
   switch (a.type) {
+    case 'REVIEW_LINK_SHARED':
+      return d['via'] === 'WHATSAPP'
+        ? 'on WhatsApp'
+        : d['via'] === 'LINK'
+          ? 'link copied'
+          : 'message copied';
+    case 'REVIEW_WAIVED':
+      return str(d['reason']);
     case 'TODO_CREATED': {
       const to = strs(d['assigneeNames']);
       const due = day(d['dueOn']);

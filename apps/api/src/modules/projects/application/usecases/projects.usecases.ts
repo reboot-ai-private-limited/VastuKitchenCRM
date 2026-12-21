@@ -11,6 +11,7 @@ import {
 import { AppError } from '@/shared/errors/AppError.js';
 import { scopeFor } from '@/shared/access/scope.js';
 import type {
+  ActivityRepositoryPort,
   ActorRef,
   LeadsGatewayPort,
   ProjectRepositoryPort,
@@ -20,6 +21,7 @@ import type {
   UserDirectoryPort,
 } from '../../domain/ports.js';
 import type { Project } from '../../domain/project.entity.js';
+import type { HandoverRules } from './review.usecases.js';
 import type { ProjectAlerts } from '../services/projectAlerts.js';
 import {
   OVERSEEN_STAGES,
@@ -464,6 +466,8 @@ export class CloseProjectUseCase {
     private readonly leads: LeadsGatewayPort,
     private readonly alerts: ProjectAlerts,
     private readonly views: ProjectViewBuilder,
+    private readonly handover: HandoverRules,
+    private readonly activities: ActivityRepositoryPort,
     private readonly now: () => Date = () => new Date(),
   ) {}
 
@@ -473,6 +477,7 @@ export class CloseProjectUseCase {
     if (!(await this.posts.hasFinalDelivery(id))) {
       throw AppError.conflict('Add a Final Delivery post with photos before closing the project.');
     }
+    await this.handover.assertMayClose(actor, project);
 
     const updated = await this.projects.update(id, {
       stage: 'CLOSED',
@@ -481,6 +486,13 @@ export class CloseProjectUseCase {
       closedAt: this.now(),
     });
     if (!updated) throw AppError.notFound('Project not found.');
+    await this.activities.add({
+      projectId: id,
+      type: 'HANDED_OVER',
+      actorId: actor.id,
+      at: this.now(),
+      data: {},
+    });
     if (updated.leadId) {
       await this.leads.recordEvent(updated.leadId, {
         type: 'PROJECT_CLOSED',

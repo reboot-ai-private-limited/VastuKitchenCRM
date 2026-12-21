@@ -117,6 +117,13 @@ export function registerSubscribers({
     });
   });
 
+  // The new owner takes over any handover waiting on this lead's projects.
+  events.on('lead.assigned', async (e) => {
+    if (e.toUserId === null) return;
+    for (const { projectId, ownerId } of await projects.contract.salesOwnerChanged(e.leadId))
+      await todos.contract.onSalesOwnerChanged(projectId, ownerId);
+  });
+
   // A lead was created → tell its owner, or every Admin when nobody owns it yet. The person who
   // created it already knows.
   events.on('lead.created', async (e) => {

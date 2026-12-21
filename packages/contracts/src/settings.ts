@@ -7,6 +7,8 @@ import { z } from 'zod';
  */
 export const SETTING_TYPES = {
   'projects.autoCreateOnWon': 'boolean',
+  'projects.googleReviewLink': 'text',
+  'projects.reviewMessage': 'longText',
   'inventory.allowStandalonePurchase': 'boolean',
   'inventory.allowStandaloneSales': 'boolean',
   'gatePass.requireDispatchRelease': 'boolean',

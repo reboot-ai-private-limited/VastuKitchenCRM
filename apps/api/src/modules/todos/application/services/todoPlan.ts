@@ -278,6 +278,15 @@ export class TodoPlan {
     return true;
   }
 
+  /** The sales person changed: an open handover moves to the new one. */
+  async reassignHandover(projectId: string, ownerId: string): Promise<void> {
+    const todo = (await this.all(projectId)).find((t) => t.system?.key === 'HANDOVER');
+    if (!todo || todo.completedAt || isLocked(todo) || todo.assigneeIds.includes(ownerId)) return;
+    await this.todos.update(todo.id, { assigneeIds: [ownerId] });
+    const project = await this.projects.basics(projectId);
+    if (project) await this.alerts.opened(todo, [ownerId], project.name);
+  }
+
   /** Takes over a project that was being run by hand in Production, keeping what is finished. */
   async adopt(projectId: string, byId: string): Promise<void> {
     if (!this.production) return;
@@ -491,6 +500,11 @@ export class TodoPlan {
     system: SystemTodo,
     project: ProjectBasics,
   ): Promise<{ assigneeIds: string[]; tell: string[] }> {
+    // Handover is the customer's own sales person's, whatever the list says.
+    if (system.key === 'HANDOVER') {
+      const owner = await this.projects.joinSalesOwner(project.id);
+      if (owner) return { assigneeIds: [owner], tell: [owner] };
+    }
     if (system.assign === 'NONE') return { assigneeIds: [], tell: [] };
     const ids = system.assign === 'PERSON' ? [system.personId!] : project.memberIds;
     const users = (await this.directory.find(ids)).filter(

@@ -51,6 +51,10 @@ export class ProjectsGateway implements ProjectsGatewayPort {
     return this.projects.closeProject(actor, projectId);
   }
 
+  joinSalesOwner(projectId: string) {
+    return this.projects.joinSalesOwner(projectId);
+  }
+
   basics(projectId: string) {
     return this.projects.getProjectBasics(projectId);
   }

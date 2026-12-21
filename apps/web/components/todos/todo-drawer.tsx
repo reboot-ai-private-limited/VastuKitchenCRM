@@ -43,6 +43,7 @@ import { DueBadge } from './todo-bits';
 import { useDesignApproval } from './design-approval';
 import { DayMarker, TodoHistoryLine, useTodoStream } from './todo-history';
 import { BoqPanel } from './boq-panel';
+import { ReviewPanel } from '@/components/projects/review-panel';
 import { MeasurementPanel } from './measurement-panel';
 import { GatePassSection } from '@/components/gatepass/gate-pass-panel';
 import { TodoSystem } from './todo-system';
@@ -223,6 +224,7 @@ function Body({
         {todo.system?.boq && <BoqPanel projectId={todo.projectId} />}
         {todo.system?.measurement && <MeasurementPanel todo={todo} />}
         {todo.system?.gatePass && <GatePassSection projectId={todo.projectId} />}
+        {todo.system?.handover && <ReviewPanel projectId={todo.projectId} />}
 
         <dl className="grid gap-4 text-sm sm:grid-cols-2">
           <Row label="Assigned to">

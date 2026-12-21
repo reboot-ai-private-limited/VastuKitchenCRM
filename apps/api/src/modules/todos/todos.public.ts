@@ -26,6 +26,8 @@ export interface OverdueTodoState {
 export interface TodosPublicContract {
   /** The design was approved: tick that to-do and open what waits for it. */
   onDesignApproved(projectId: string): Promise<void>;
+  /** The customer's sales person changed: an open Handover to-do moves to them. */
+  onSalesOwnerChanged(projectId: string, ownerId: string): Promise<void>;
   /** Money was recorded or removed: finish or reopen the payment to-dos. */
   /** Moves a project run by hand in Production onto to-dos, keeping what is finished. */
   adoptProduction(projectId: string, byId: string): Promise<void>;

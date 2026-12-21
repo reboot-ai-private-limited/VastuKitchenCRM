@@ -1,5 +1,6 @@
 import mongoose, { Schema, type Model, type Types } from 'mongoose';
 import { DESIGN_STAGES, PROJECT_STAGES, PROJECT_STEPS } from '@vastu/contracts';
+import type { HandoverReview } from '../domain/project.entity.js';
 
 export interface ProjectDoc {
   name: string;
@@ -20,6 +21,7 @@ export interface ProjectDoc {
   paymentClearedAt: Date | null;
   createdById: Types.ObjectId | null;
   closedAt: Date | null;
+  review: HandoverReview | null;
   createdAt: Date;
 }
 
@@ -43,6 +45,7 @@ const schema = new Schema<ProjectDoc>(
     paymentClearedAt: { type: Date, default: null },
     createdById: { type: Schema.Types.ObjectId, default: null },
     closedAt: { type: Date, default: null },
+    review: { type: Schema.Types.Mixed, default: null },
   },
   { timestamps: true },
 );

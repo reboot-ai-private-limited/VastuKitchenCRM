@@ -42,6 +42,7 @@ import { useProjectDetail } from '@/features/projects/use-projects';
 import { ApiError } from '@/lib/api/client';
 import { useSession } from '@/lib/auth/session';
 import { businessDate, formatDay, formatTime } from '@/lib/format';
+import { ReviewPanel } from './review-panel';
 import { describeTodoLine, historyDayLabel, mergeTodoStream } from './todo-history';
 import { PendingSyncBadge } from '@/offline';
 import { cardAction, needsDueReason, } from './todo-helpers';
@@ -275,6 +276,7 @@ export function TodoDetailScreen() {
         </Reveal>
 
         <TodoSystemSection todo={todo} closed={closed} />
+        {todo.system?.handover ? <ReviewPanel projectId={todo.projectId} /> : null}
 
         <SheetRow
           icon="layers"

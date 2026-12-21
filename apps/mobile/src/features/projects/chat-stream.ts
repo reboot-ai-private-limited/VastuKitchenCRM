@@ -77,6 +77,16 @@ export function activityText(a: ProjectActivityDto): string {
       return `${who} shared a file${tail}`;
     case 'FILES_SAVED':
       return `${who} saved photos to Docs`;
+    case 'REVIEW_LINK_SHARED':
+      return `${who} sent the Google review link`;
+    case 'REVIEW_DONE':
+      return `${who} marked the Google review done`;
+    case 'REVIEW_WAIVED': {
+      const reason = first(a.data['reason']);
+      return `${who} allowed handover without a review${reason ? `: ${reason}` : ''}`;
+    }
+    case 'HANDED_OVER':
+      return `${who} handed the project over`;
     default:
       return `${who} updated the project`;
   }

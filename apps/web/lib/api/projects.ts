@@ -13,6 +13,9 @@ import type {
   CreatePostBodyDto,
   CreateProjectBodyDto,
   DesignStage,
+  HandoverReviewDto,
+  ReviewDoneBodyDto,
+  ReviewShareChannel,
   LeadActivityDto,
   PaginatedDto,
   PostDto,
@@ -202,6 +205,39 @@ export function useInviteCustomer() {
         body: { phone },
       }),
   });
+}
+
+export const useHandoverReview = (id: string, enabled = true) =>
+  useQuery({
+    queryKey: ['projects', 'review', id],
+    queryFn: ({ signal }) => api<HandoverReviewDto>(`/projects/${id}/review`, { signal }),
+    enabled,
+    retry: false,
+  });
+
+export function useReviewActions(id: string) {
+  const qc = useQueryClient();
+  const inv = useInvalidate();
+  const post = <T>(path: string, body: T) =>
+    api<HandoverReviewDto>(`/projects/${id}/review/${path}`, { method: 'POST', body });
+  const onSuccess = (review: HandoverReviewDto) => {
+    qc.setQueryData(['projects', 'review', id], review);
+    return inv(id);
+  };
+  return {
+    shared: useMutation({
+      mutationFn: (via: ReviewShareChannel) => post('shared', { via }),
+      onSuccess,
+    }),
+    done: useMutation({
+      mutationFn: (body: ReviewDoneBodyDto) => post('done', body),
+      onSuccess,
+    }),
+    waive: useMutation({
+      mutationFn: (reason: string) => post('waive', { reason }),
+      onSuccess,
+    }),
+  };
 }
 
 export function useSignUpload(id: string) {

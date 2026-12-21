@@ -1,4 +1,5 @@
 import type { Request, RequestHandler } from 'express';
+import type { HandoverReviewUseCases } from '../application/usecases/review.usecases.js';
 import type {
   ListTimelineQueryDto,
   TimelinePageDto,
@@ -7,6 +8,9 @@ import type {
   PaginatedDto,
   PostPageDto,
   ProjectDto,
+  ReviewDoneBodyDto,
+  ShareReviewBodyDto,
+  WaiveReviewBodyDto,
   StaffRole,
 } from '@vastu/contracts';
 import { AppError } from '@/shared/errors/AppError.js';
@@ -156,6 +160,26 @@ export const makeCloseProject = (uc: CloseProjectUseCase): RequestHandler =>
       'Project closed.',
     );
   });
+
+const sendReview = (
+  run: (actor: ActorRef, id: string, body: never) => Promise<unknown>,
+  message: string,
+): RequestHandler =>
+  asyncHandler(async (req, res) => {
+    sendSuccess(req, res, await run(actorOf(req), p(req, 'id'), req.body as never), message);
+  });
+
+export const makeGetReview = (uc: HandoverReviewUseCases) =>
+  sendReview((actor, id) => uc.get(actor, id), 'OK');
+export const makeShareReview = (uc: HandoverReviewUseCases) =>
+  sendReview((actor, id, body: ShareReviewBodyDto) => uc.shared(actor, id, body.via), 'Noted.');
+export const makeReviewDone = (uc: HandoverReviewUseCases) =>
+  sendReview((actor, id, body: ReviewDoneBodyDto) => uc.done(actor, id, body), 'Review done.');
+export const makeWaiveReview = (uc: HandoverReviewUseCases) =>
+  sendReview(
+    (actor, id, body: WaiveReviewBodyDto) => uc.waive(actor, id, body.reason),
+    'Handover allowed without a review.',
+  );
 
 export const makeJourney = (uc: GetJourneyUseCase): RequestHandler =>
   asyncHandler(async (req, res) => {

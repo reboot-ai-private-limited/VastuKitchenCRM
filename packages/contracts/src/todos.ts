@@ -142,6 +142,8 @@ export const todoSystemSchema = z.object({
   canMarkFinal: z.boolean().optional(),
   /** The Dispatch step: gate passes are made and listed here. */
   gatePass: z.boolean().optional(),
+  /** The Handover to-do: the Google review is shared and confirmed here first. */
+  handover: z.boolean().optional(),
   /** The stage of the project this step belongs to. */
   stage: z.string().nullish(),
   highImpact: z.boolean(),

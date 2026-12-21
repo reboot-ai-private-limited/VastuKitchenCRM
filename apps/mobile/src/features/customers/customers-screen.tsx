@@ -22,7 +22,7 @@ import { PageHeader } from '@/components/ui/page-header';
 import { PhoneField } from '@/components/ui/phone-field';
 import { PullRefresh } from '@/components/ui/pull-refresh';
 import { PressableScale } from '@/components/ui/pressable-scale';
-import { RoleGate } from '@/components/ui/role-gate';
+import { SectionGate } from '@/components/ui/section-gate';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Text } from '@/components/ui/text';
 import { colors, font, hit, radius, space } from '@/constants/theme';
@@ -147,9 +147,9 @@ function CustomerRow({ customer }: { customer: CustomerDto }) {
 
 export function CustomersScreen() {
   return (
-    <RoleGate roles={['ADMIN', 'SALES', 'OFFICE']}>
+    <SectionGate section="customers">
       <CustomersList />
-    </RoleGate>
+    </SectionGate>
   );
 }
 

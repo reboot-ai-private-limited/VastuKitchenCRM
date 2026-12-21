@@ -16,7 +16,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { PressableScale } from '@/components/ui/pressable-scale';
-import { RoleGate } from '@/components/ui/role-gate';
+import { SectionGate } from '@/components/ui/section-gate';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Text } from '@/components/ui/text';
 import { colors, font, hit, radius, space } from '@/constants/theme';
@@ -44,9 +44,9 @@ function addDaysYmd(days: number): string {
 /** Create (?leadId, or pick a lead) or edit a DRAFT (/proposals/edit/[id]). */
 export function ProposalFormScreen() {
   return (
-    <RoleGate roles={['ADMIN', 'SALES']}>
+    <SectionGate section="proposals">
       <FormRouter />
-    </RoleGate>
+    </SectionGate>
   );
 }
 

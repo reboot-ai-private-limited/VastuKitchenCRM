@@ -17,7 +17,7 @@ import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { PhoneField } from '@/components/ui/phone-field';
 import { PressableScale } from '@/components/ui/pressable-scale';
-import { RoleGate } from '@/components/ui/role-gate';
+import { SectionGate } from '@/components/ui/section-gate';
 import { Text } from '@/components/ui/text';
 import { colors, font, hit, radius, space } from '@/constants/theme';
 import { ApiError } from '@/lib/api/client';
@@ -51,9 +51,9 @@ type Picked = { key: string; uri: string; name: string; type: string; size?: num
 
 export function NewProposalScreen() {
   return (
-    <RoleGate roles={['ADMIN', 'SALES']}>
+    <SectionGate section="proposals">
       <NewProposal />
-    </RoleGate>
+    </SectionGate>
   );
 }
 

@@ -15,7 +15,7 @@ import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { PhoneField } from '@/components/ui/phone-field';
 import { PressableScale } from '@/components/ui/pressable-scale';
-import { RoleGate } from '@/components/ui/role-gate';
+import { SectionGate } from '@/components/ui/section-gate';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Text } from '@/components/ui/text';
 import { TemplatePreview } from '@/components/whatsapp/template-preview';
@@ -47,9 +47,9 @@ type Picked = { key: string; uri: string; name: string; type: string; size?: num
 
 export function BrochureSendScreen() {
   return (
-    <RoleGate roles={['ADMIN', 'SALES']}>
+    <SectionGate section="proposals">
       <BrochureSend />
-    </RoleGate>
+    </SectionGate>
   );
 }
 

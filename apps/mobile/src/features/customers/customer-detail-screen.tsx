@@ -25,7 +25,7 @@ import { describeActivity, STATUS_LABEL, STATUS_TONE } from '@/features/leads/le
 import { dayLabel } from '@/features/projects/chat-stream';
 import { STAGE_LABEL, STAGE_TONE } from '@/features/projects/project-meta';
 import { DaySeparator } from '@/features/projects/timeline-item';
-import { RoleGate } from '@/components/ui/role-gate';
+import { SectionGate } from '@/components/ui/section-gate';
 import { ApiError, NetworkError } from '@/lib/api/client';
 import { useSession } from '@/lib/auth/session';
 import { businessDate, formatDate, formatPhone, formatTime } from '@/lib/format';
@@ -42,9 +42,9 @@ import {
 
 export function CustomerDetailScreen() {
   return (
-    <RoleGate roles={['ADMIN', 'SALES', 'OFFICE']}>
+    <SectionGate section="customers">
       <CustomerDetail />
-    </RoleGate>
+    </SectionGate>
   );
 }
 

@@ -8,10 +8,9 @@ import { BottomSheet } from '@/components/ui/bottom-sheet';
 import { ListRow } from '@/components/ui/list-row';
 import { PressableScale } from '@/components/ui/pressable-scale';
 import { Text } from '@/components/ui/text';
-import { moreGroupsForUser, ROLE_LABEL } from '@/constants/roles';
+import { ROLE_LABEL } from '@/constants/roles';
 import { colors, font, radius, space } from '@/constants/theme';
 import { useHrAccess, usePendingApprovals } from '@/features/hr/use-hr';
-import { useStockAccess } from '@/features/stock/use-stock';
 import { useStaffTabs } from '@/hooks/use-open-counts';
 import { apiHostOf } from '@/lib/api-url';
 import { API_URL } from '@/lib/config';
@@ -26,9 +25,7 @@ export function MoreMenuContent({ onNavigate }: { onNavigate?: () => void }) {
   const router = useRouter();
   const hr = useHrAccess();
   const waiting = usePendingApprovals(hr.approvals);
-  const stock = useStockAccess();
-  const { counts } = useStaffTabs();
-  const groups = moreGroupsForUser(user, hr, stock.view, counts.leads);
+  const { more: groups } = useStaffTabs();
 
   const go = (href: Href) => {
     onNavigate?.();

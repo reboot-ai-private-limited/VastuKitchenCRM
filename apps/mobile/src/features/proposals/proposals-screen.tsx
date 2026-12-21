@@ -13,7 +13,7 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { PageHeader } from '@/components/ui/page-header';
 import { PressableScale } from '@/components/ui/pressable-scale';
 import { PullRefresh } from '@/components/ui/pull-refresh';
-import { RoleGate } from '@/components/ui/role-gate';
+import { SectionGate } from '@/components/ui/section-gate';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Text } from '@/components/ui/text';
 import { colors, font, hit, radius, space, type Tone } from '@/constants/theme';
@@ -108,9 +108,9 @@ function ProposalRow({
 
 export function ProposalsScreen() {
   return (
-    <RoleGate roles={['ADMIN', 'SALES']}>
+    <SectionGate section="proposals">
       <ProposalsList />
-    </RoleGate>
+    </SectionGate>
   );
 }
 

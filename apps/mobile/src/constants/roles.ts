@@ -1,6 +1,6 @@
 import type { Feather } from '@expo/vector-icons';
 import type { Href } from 'expo-router';
-import type { RoleName, StaffRole, UserDto } from '@vastu/contracts';
+import type { RoleName, StaffRole } from '@vastu/contracts';
 import type { Tone } from './theme';
 
 export type StaffTabKey =
@@ -58,31 +58,6 @@ export const HOME_TAB_META: Record<
   INSTALLATION: { title: 'Today', icon: 'sun' },
 };
 
-/** Everyone but HR gets the same bar. */
-const WITH_LEADS: StaffTabKey[] = ['home', 'projects', 'leads', 'alerts'];
-const NO_LEADS: StaffTabKey[] = ['home', 'projects', 'todos', 'alerts'];
-
-/** Primary bottom tabs per staff role (max 4; 'More' is added as slot 5). */
-export const STAFF_PRIMARY_TABS: Record<StaffRole, StaffTabKey[]> = {
-  ADMIN: WITH_LEADS,
-  HR: ['home', 'team', 'alerts'],
-  SALES: WITH_LEADS,
-  DESIGNER: WITH_LEADS,
-  TECHNICIAN: WITH_LEADS,
-  OFFICE: WITH_LEADS,
-  ESTIMATION: WITH_LEADS,
-  MEASUREMENT: WITH_LEADS,
-  PRODUCTION: NO_LEADS,
-  FACTORY: NO_LEADS,
-  DISPATCH: NO_LEADS,
-  ACCOUNTS: NO_LEADS,
-  INSTALLATION: NO_LEADS,
-};
-
-/** The bar for a person: someone added to an open lead gets Leads, whatever their department. */
-export const primaryTabs = (role: StaffRole, openLeads = 0): StaffTabKey[] =>
-  STAFF_PRIMARY_TABS[role] === NO_LEADS && openLeads > 0 ? WITH_LEADS : STAFF_PRIMARY_TABS[role];
-
 export function isStaffRole(role: RoleName): role is StaffRole {
   return role !== 'CUSTOMER';
 }
@@ -91,7 +66,7 @@ export function landingHrefForRole(role: RoleName): Href {
   return (role === 'CUSTOMER' ? '/project' : '/home') as Href;
 }
 
-const ITEM_CATALOG = {
+export const ITEM_CATALOG = {
   proposals: {
     key: 'proposals',
     title: 'Proposals',
@@ -193,75 +168,3 @@ const ITEM_CATALOG = {
 
 /** The HR self-service items the person may open (see `hrAccess`). Omitted: none. */
 export type HrMenuAccess = { leave: boolean; payslips: boolean; approvals: boolean };
-
-/** Grouped "In More" destinations per staff persona (profile is accessed via the top account card). */
-export function moreGroupsForUser(
-  user: UserDto | null,
-  hr?: HrMenuAccess,
-  stock = false,
-  openLeads = 0,
-): MoreGroup[] {
-  if (!user || !isStaffRole(user.role)) return [];
-  const hasAttendance = user.attendanceType !== null;
-  const work: MoreItem[] = [];
-  const people: MoreItem[] = [];
-
-  switch (user.role) {
-    case 'ADMIN':
-      work.push(
-        ITEM_CATALOG.proposals,
-        ITEM_CATALOG.customers,
-        ITEM_CATALOG.todos,
-        ITEM_CATALOG.complaints,
-      );
-      people.push(ITEM_CATALOG.attendanceBoard, ITEM_CATALOG.team);
-      break;
-    case 'HR':
-      break;
-    case 'SALES':
-      work.push(
-        ITEM_CATALOG.proposals,
-        ITEM_CATALOG.customers,
-        ITEM_CATALOG.todos,
-        ITEM_CATALOG.complaints,
-      );
-      break;
-    case 'OFFICE':
-      work.push(ITEM_CATALOG.customers, ITEM_CATALOG.todos, ITEM_CATALOG.complaints);
-      break;
-    case 'DESIGNER':
-    case 'ESTIMATION':
-    case 'MEASUREMENT':
-    case 'TECHNICIAN':
-      work.push(ITEM_CATALOG.todos, ITEM_CATALOG.complaints);
-      break;
-    case 'PRODUCTION':
-    case 'FACTORY':
-    case 'DISPATCH':
-    case 'ACCOUNTS':
-    case 'INSTALLATION':
-      // Leads took the To-dos slot: keep To-dos reachable.
-      if (primaryTabs(user.role, openLeads).includes('leads')) work.push(ITEM_CATALOG.todos);
-      work.push(ITEM_CATALOG.complaints);
-      break;
-  }
-
-  // By permission, not role: the Admin decides who sees Stock.
-  if (stock) work.push(ITEM_CATALOG.stock);
-
-  if (hasAttendance) {
-    people.push(ITEM_CATALOG.myAttendance);
-  }
-
-  // HR self-service, as on the web's HR menu: own leave and payslips, and approvals for leads/HR.
-  const hrItems: MoreItem[] = [];
-  if (hr?.leave) hrItems.push(ITEM_CATALOG.myLeave);
-  if (hr?.payslips) hrItems.push(ITEM_CATALOG.payslips);
-  if (hr?.approvals) hrItems.push(ITEM_CATALOG.approvals);
-
-  const groups: MoreGroup[] = [];
-  if (work.length > 0) groups.push({ key: 'work', title: 'Work', items: work });
-  if (people.length > 0) groups.push({ key: 'people', title: 'People', items: people });
-  if (hrItems.length > 0) groups.push({ key: 'hr', title: 'HR', items: hrItems });
-  return groups;
-}

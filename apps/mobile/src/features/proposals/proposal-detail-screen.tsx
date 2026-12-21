@@ -16,7 +16,7 @@ import { PhoneField } from '@/components/ui/phone-field';
 import { PressableScale } from '@/components/ui/pressable-scale';
 import { PullRefresh } from '@/components/ui/pull-refresh';
 import { Reveal } from '@/components/ui/reveal';
-import { RoleGate } from '@/components/ui/role-gate';
+import { SectionGate } from '@/components/ui/section-gate';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Text } from '@/components/ui/text';
 import { TemplatePreview } from '@/components/whatsapp/template-preview';
@@ -59,9 +59,9 @@ import {
 
 export function ProposalDetailScreen() {
   return (
-    <RoleGate roles={['ADMIN', 'SALES']}>
+    <SectionGate section="proposals">
       <ProposalDetail />
-    </RoleGate>
+    </SectionGate>
   );
 }
 

@@ -2,7 +2,11 @@
 import { useQuery } from '@tanstack/react-query';
 import { listLeads } from '@/lib/api/endpoints/leads';
 import { listProjects } from '@/lib/api/endpoints/projects';
-import { isStaffRole, primaryTabs } from '@/constants/roles';
+import { DEFAULT_MATRIX } from '@vastu/contracts';
+import { isStaffRole } from '@/constants/roles';
+import { staffMenu } from '@/constants/staff-menu';
+import { useHrAccess, useMyPermissions } from '@/features/hr/use-hr';
+import { useStockAccess } from '@/features/stock/use-stock';
 import { useSession } from '@/lib/auth/session';
 
 const EVERY_MINUTE = { refetchInterval: 60_000, retry: false } as const;
@@ -37,11 +41,22 @@ export function useOpenCounts(projects: boolean, leads: boolean) {
   return { projects: projectCount.data, leads: leadCount.data };
 }
 
-/** The signed-in staff member's bottom bar, and the counts it shows. */
+/** The signed-in staff member's bottom bar and More menu, from their permissions, and the counts. */
 export function useStaffTabs() {
   const { user } = useSession();
   const role = user && isStaffRole(user.role) ? user.role : 'ADMIN';
-  // HR has its own bar; everyone else may be on a lead.
-  const counts = useOpenCounts(role !== 'HR', role !== 'HR');
-  return { role, tabs: primaryTabs(role, counts.leads ?? 0), counts };
+  const perms = useMyPermissions().data ?? DEFAULT_MATRIX[role];
+  const hr = useHrAccess();
+  const stock = useStockAccess();
+  const counts = useOpenCounts(perms.projects.level !== 'NONE', perms.leads.level !== 'NONE');
+  const menu = staffMenu({
+    role,
+    isLead: user?.isLead ?? false,
+    attendanceType: user?.attendanceType ?? null,
+    perms,
+    openLeads: counts.leads ?? 0,
+    hr,
+    stock: stock.view,
+  });
+  return { role, tabs: menu.tabs, more: menu.more, counts };
 }

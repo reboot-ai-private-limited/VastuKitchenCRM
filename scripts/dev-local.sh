@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # The API and the web app on a throwaway local database, so nothing you click touches real data:
-# no cron, no push, no WhatsApp, no AI. Same ports as `pnpm dev` (API 4000, web 3001).
+# no cron, no push, no WhatsApp, no AI, and no uploads (the real storage bucket is switched off). Same ports as `pnpm dev` (API 4000, web 3001).
 #
 #   scripts/dev-local.sh          start Mongo (docker), the API and the web app
 #   scripts/dev-local.sh seed     add the test team (API must be running)
@@ -13,7 +13,8 @@ NAME=vk-local-mongo
 export MONGO_URI=$DB PORT=4000 NODE_ENV=development API_ORIGIN=http://localhost:4000 \
   ENABLE_CRON=false PUSH_ENABLED=false WHATSAPP_OUTBOUND_ENABLED=false OPENAI_API_KEY= \
   OTP_DEV_MODE=true SALARYBOX_API_KEY= CLOUDINARY_URL= CLOUDINARY_API_KEY= \
-  CLOUDINARY_API_SECRET= CLOUDINARY_CLOUD_NAME=
+  CLOUDINARY_API_SECRET= CLOUDINARY_CLOUD_NAME= \
+  S3_BUCKET= S3_REGION= AWS_ACCESS_KEY_ID= AWS_SECRET_ACCESS_KEY=
 
 mongo_up() {
   if docker ps -a --format '{{.Names}}' | grep -qx "$NAME"; then docker start "$NAME" >/dev/null

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_TODO_MASTER, todoMasterSchema } from '@vastu/contracts';
+import { DEFAULT_TODO_MASTER, todoMasterSchema, withDispatchFlag } from '@vastu/contracts';
 import { isDispatchStep } from './plan.rules.js';
 
 const step = (key: string, dispatch?: boolean) => ({ system: { key, dispatch } });
@@ -30,5 +30,15 @@ describe('the Dispatch step', () => {
     expect(DEFAULT_TODO_MASTER.items.filter((x) => x.dispatch).map((x) => x.key)).toEqual(['DISPATCH']);
     expect(todoMasterSchema.safeParse(flag(['PACKING'])).success).toBe(true);
     expect(todoMasterSchema.safeParse(flag(['PACKING', 'DISPATCH'])).success).toBe(false);
+  });
+
+  it('flags the built-in Dispatch on a list saved before the flag existed', () => {
+    const old = {
+      ...DEFAULT_TODO_MASTER,
+      items: DEFAULT_TODO_MASTER.items.map((x) => ({ ...x, dispatch: undefined })),
+    };
+    expect(withDispatchFlag(old).items.filter((x) => x.dispatch).map((x) => x.key)).toEqual(['DISPATCH']);
+    const own = { ...old, items: old.items.map((x) => (x.key === 'PACKING' ? { ...x, dispatch: true } : x)) };
+    expect(withDispatchFlag(own)).toBe(own);
   });
 });

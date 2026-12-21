@@ -2,6 +2,7 @@ import { Types, isValidObjectId, type HydratedDocument } from 'mongoose';
 import {
   DEFAULT_PROJECT_TYPE_ID,
   DEFAULT_TODO_MASTER,
+  withDispatchFlag,
   type ProjectTypeDto,
   type TodoMasterDto,
 } from '@vastu/contracts';
@@ -175,11 +176,11 @@ export class MongoTodoMasterRepository implements TodoMasterRepositoryPort, Proj
   async get(typeId: string = DEFAULT_PROJECT_TYPE_ID): Promise<TodoMasterDto> {
     const doc = await TodoMasterModel.findById(typeId).lean();
     if (!doc) return DEFAULT_TODO_MASTER;
-    return {
+    return withDispatchFlag({
       autoCreate: doc.autoCreate,
       ...(doc.otherFilesInDocs !== undefined ? { otherFilesInDocs: doc.otherFilesInDocs } : {}),
       items: doc.items as TodoMasterDto['items'],
-    };
+    });
   }
 
   async save(master: TodoMasterDto, typeId: string = DEFAULT_PROJECT_TYPE_ID): Promise<void> {

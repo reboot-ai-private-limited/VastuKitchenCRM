@@ -204,3 +204,12 @@ export const suggestProjectTypes = (
   types
     .filter((t) => !t.archived && t.interestKeys.some((k) => interests.includes(k)))
     .map((t) => ({ projectTypeId: t.id, name: t.name }));
+
+/**
+ * A list saved before the Dispatch flag existed: its built-in Dispatch to-do is the Dispatch step,
+ * so the editor shows it ticked. Lists that already flag a step are left as they are.
+ */
+export function withDispatchFlag(master: TodoMasterDto): TodoMasterDto {
+  if (master.items.some((i) => i.dispatch) || !master.items.some((i) => i.key === 'DISPATCH')) return master;
+  return { ...master, items: master.items.map((i) => (i.key === 'DISPATCH' ? { ...i, dispatch: true } : i)) };
+}

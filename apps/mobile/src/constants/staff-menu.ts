@@ -19,6 +19,8 @@ export interface MenuInput {
   hr: HrMenuAccess;
   /** May open Stock (the Stocks section). */
   stock: boolean;
+  /** May receive or send goods (Warehouse). */
+  warehouse?: boolean;
 }
 
 export interface StaffMenu {
@@ -93,6 +95,7 @@ function groups(
     t === 'leads' ? { ...ITEM_CATALOG.leads, title: leadsLabel(perms) } : ITEM_CATALOG[t],
   );
   if (perms.proposals.level !== 'NONE') work.push(ITEM_CATALOG.proposals);
+  if (input.warehouse) work.unshift(ITEM_CATALOG.warehouse);
   if (input.stock) work.push(ITEM_CATALOG.stock);
 
   const people: MoreItem[] = [];

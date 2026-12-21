@@ -7,6 +7,7 @@ import { isStaffRole } from '@/constants/roles';
 import { staffMenu } from '@/constants/staff-menu';
 import { useHrAccess, useMyPermissions } from '@/features/hr/use-hr';
 import { useStockAccess } from '@/features/stock/use-stock';
+import { warehouseAccess } from '@/features/warehouse/warehouse-helpers';
 import { useSession } from '@/lib/auth/session';
 
 const EVERY_MINUTE = { refetchInterval: 60_000, retry: false } as const;
@@ -57,6 +58,7 @@ export function useStaffTabs() {
     openLeads: counts.leads ?? 0,
     hr,
     stock: stock.view,
+    warehouse: warehouseAccess(perms).any,
   });
   return { role, tabs: menu.tabs, more: menu.more, counts };
 }

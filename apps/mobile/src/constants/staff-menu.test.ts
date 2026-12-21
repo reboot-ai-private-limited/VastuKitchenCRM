@@ -64,3 +64,11 @@ test('the Admin switching a section off removes it everywhere', () => {
 test('HR keeps its own bar', () => {
   assert.deepEqual(menu('HR').tabs, ['home', 'team', 'alerts']);
 });
+
+test('Factory and Dispatch reach the Warehouse from More, first', () => {
+  for (const role of ['FACTORY', 'DISPATCH', 'OFFICE'] as const) {
+    const m = staffMenu({ role, isLead: false, attendanceType: null, openLeads: 0, hr, stock: false, warehouse: true });
+    assert.equal(m.more[0]?.items[0]?.title, 'Warehouse', role);
+  }
+  assert.ok(!titles('SALES').includes('Warehouse'));
+});

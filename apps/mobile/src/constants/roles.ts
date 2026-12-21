@@ -156,6 +156,14 @@ export const ITEM_CATALOG = {
     tone: 'neutral',
     href: '/hr/approvals' as Href,
   },
+  warehouse: {
+    key: 'warehouse',
+    title: 'Warehouse',
+    subtitle: 'Receive goods, send goods out',
+    icon: 'truck',
+    tone: 'neutral',
+    href: '/warehouse' as Href,
+  },
   stock: {
     key: 'stock',
     title: 'Stock',

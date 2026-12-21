@@ -168,7 +168,7 @@ describe('WhatsApp inbox use cases (Steps 2 & 3)', () => {
     ).rejects.toMatchObject({ statusCode: 404, code: 'NOT_FOUND' });
   });
 
-  it('routes unmatched and ambiguous contacts to Admin only', async () => {
+  it('routes unmatched and ambiguous contacts to Admin and the Sales leader only', async () => {
     const repo = new FakeWhatsappRepository();
     const contacts = new FakeCrmContacts();
     // Ambiguous: two leads share 9830022222 (one primary, one altPhone)
@@ -222,8 +222,10 @@ describe('WhatsApp inbox use cases (Steps 2 & 3)', () => {
     expect(byPhone.get('+919830077777')!.match.contactMatchStatus).toBe('UNMATCHED');
     expect(byPhone.get('+919830022222')!.match.contactMatchStatus).toBe('AMBIGUOUS');
 
-    // Neither Salesperson A, Salesperson B, nor Sales Lead can see unmatched or ambiguous threads
-    for (const staff of [SALES_A, SALES_B, SALES_LEAD]) {
+    expect((await listConvs.execute(SALES_LEAD, { page: 1, pageSize: 20 })).total).toBe(2);
+
+    // Sales people cannot see unmatched or ambiguous threads
+    for (const staff of [SALES_A, SALES_B]) {
       const list = await listConvs.execute(staff, { page: 1, pageSize: 20 });
       expect(list.items).toHaveLength(0);
       for (const item of adminList.items) {

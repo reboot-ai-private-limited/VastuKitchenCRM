@@ -1,0 +1,41 @@
+import { describe, expect, it, vi } from 'vitest';
+import { DEFAULT_MATRIX, SECTIONS, SECTION_GROUPS, STAFF_ROLES, type RoleName } from '@vastu/contracts';
+import { can, staffSection } from './permissions.js';
+
+const run = (role: RoleName, method: string) => {
+  const next = vi.fn();
+  staffSection('projects')({ user: { role }, method } as never, {} as never, next);
+  return next.mock.calls[0]?.[0] as Error | undefined;
+};
+
+describe('staffSection', () => {
+  it('lets a customer through: their own records are checked by the use case', () => {
+    expect(run('CUSTOMER', 'GET')).toBeUndefined();
+    expect(run('CUSTOMER', 'POST')).toBeUndefined();
+  });
+
+  it('follows the matrix for staff', () => {
+    expect(run('SALES', 'POST')).toBeUndefined();
+    expect(run('HR', 'GET')).toBeDefined();
+  });
+});
+
+describe('default matrix', () => {
+  it('lets every team that can be put on a lead open it', () => {
+    for (const role of STAFF_ROLES.filter((r) => r !== 'HR')) expect(can(role, 'leads', 'VIEW')).toBe(true);
+    expect(can('DISPATCH', 'leads', 'EDIT')).toBe(false);
+  });
+
+  it('splits warehouse work by team', () => {
+    const edits = (role: (typeof STAFF_ROLES)[number]) =>
+      (['receipts', 'deliveries', 'moves'] as const).filter((s) => DEFAULT_MATRIX[role][s].level === 'EDIT');
+    expect(edits('OFFICE')).toEqual(['receipts', 'deliveries', 'moves']);
+    expect(edits('FACTORY')).toEqual(['receipts', 'moves']);
+    expect(edits('DISPATCH')).toEqual(['deliveries']);
+    expect(edits('SALES')).toEqual([]);
+  });
+
+  it('shows every section once on the Settings screen', () => {
+    expect([...SECTION_GROUPS.flatMap((g) => g.sections)].sort()).toEqual([...SECTIONS].sort());
+  });
+});

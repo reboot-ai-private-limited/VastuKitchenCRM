@@ -216,8 +216,8 @@ export class HandoverReviewUseCases {
 }
 
 /**
- * The sales person joins their customer's project when it reaches handover: they need its to-do,
- * chat and alerts to hand it over.
+ * The sales person is on their customer's project from the start: they need its to-dos, chat and
+ * alerts, and they hand it over at the end.
  */
 export class SalesOwnerJoins {
   constructor(
@@ -236,13 +236,18 @@ export class SalesOwnerJoins {
     return first;
   }
 
-  /** The lead changed hands: the new owner joins every project of it that is at handover. */
+  /**
+   * The lead changed hands: the new owner joins every open project of it. Returns those at
+   * handover, where there is something for them to do at once.
+   */
   async leadReassigned(leadId: string): Promise<Array<{ projectId: string; ownerId: string }>> {
-    const { items } = await this.projects.list({ leadId, step: 'HANDOVER', page: 1, pageSize: 50 });
+    const all = await this.projects.list({ leadId, page: 1, pageSize: 50 });
+    const due = await this.projects.list({ leadId, step: 'HANDOVER', page: 1, pageSize: 50 });
+    const atHandover = new Set(due.items.map((p) => p.id));
     const joined: Array<{ projectId: string; ownerId: string }> = [];
-    for (const project of items) {
+    for (const project of all.items) {
       const ownerId = await this.join(project.id);
-      if (ownerId) joined.push({ projectId: project.id, ownerId });
+      if (ownerId && atHandover.has(project.id)) joined.push({ projectId: project.id, ownerId });
     }
     return joined;
   }

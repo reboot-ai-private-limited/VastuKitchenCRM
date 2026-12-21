@@ -50,13 +50,13 @@ export interface NavItem {
 }
 
 /** The Warehouse module: goods in, out and between racks. Its own section, or Stocks. */
-const WAREHOUSE_ITEMS: NavItem[] = [
-  { href: '/warehouse/stock', label: 'Stock', icon: Warehouse },
-  { href: '/warehouse/receipts', label: 'Receipts', icon: PackageCheck },
-  { href: '/warehouse/deliveries', label: 'Deliveries', icon: PackageOpen },
-  { href: '/warehouse/moves', label: 'Internal moves', icon: ArrowLeftRight },
-  { href: '/warehouse/racks', label: 'Racks', icon: LayoutGrid },
-].map((i) => ({ ...i, roles: ['ADMIN', 'OFFICE'] as const, group: 'Warehouse' as const }));
+const WAREHOUSE_ITEMS: NavItem[] = ([
+  { href: '/warehouse/stock', label: 'Stock', icon: Warehouse, roles: ['ADMIN', 'OFFICE', 'FACTORY', 'DISPATCH'] },
+  { href: '/warehouse/receipts', label: 'Receipts', icon: PackageCheck, roles: ['ADMIN', 'OFFICE', 'FACTORY'] },
+  { href: '/warehouse/deliveries', label: 'Deliveries', icon: PackageOpen, roles: ['ADMIN', 'OFFICE', 'DISPATCH'] },
+  { href: '/warehouse/moves', label: 'Internal moves', icon: ArrowLeftRight, roles: ['ADMIN', 'OFFICE', 'FACTORY'] },
+  { href: '/warehouse/racks', label: 'Racks', icon: LayoutGrid, roles: ['ADMIN', 'OFFICE', 'FACTORY', 'DISPATCH'] },
+] satisfies Omit<NavItem, 'group'>[]).map((i) => ({ ...i, group: 'Warehouse' as const }));
 
 /** The Inventory module: one sidebar page each, all under the `stocks` section. */
 const INVENTORY_ITEMS: NavItem[] = [
@@ -154,7 +154,7 @@ export const NAV: readonly NavItem[] = [
     href: '/whatsapp',
     label: 'WhatsApp',
     icon: MessageCircle,
-    roles: ['ADMIN', 'SALES', 'OFFICE'],
+    roles: ['ADMIN', 'SALES'],
     group: 'Sales',
   },
   {
@@ -182,7 +182,7 @@ export const NAV: readonly NavItem[] = [
     href: '/gate-passes',
     label: 'Gate pass',
     icon: Ticket,
-    roles: ['ADMIN', 'FACTORY'],
+    roles: ['ADMIN', 'FACTORY', 'DISPATCH'],
     group: 'Operations',
   },
   ...WAREHOUSE_ITEMS,
@@ -217,7 +217,11 @@ const SECTION_OF: Record<string, Section | readonly Section[]> = {
   '/todos': 'todos',
   '/complaints': 'complaints',
   '/gate-passes': 'gatePass',
-  ...Object.fromEntries(WAREHOUSE_ITEMS.map((i) => [i.href, ['warehouse', 'stocks'] as const])),
+  '/warehouse/stock': ['warehouse', 'stocks'],
+  '/warehouse/racks': ['warehouse', 'stocks'],
+  '/warehouse/receipts': ['receipts', 'stocks'],
+  '/warehouse/deliveries': ['deliveries', 'stocks'],
+  '/warehouse/moves': ['moves', 'stocks'],
   '/inventory/analytics': 'stocks',
   '/inventory/products': 'stocks',
   '/inventory/purchase': 'stocks',
@@ -244,6 +248,8 @@ export const navFor = (role: RoleName, perms?: PermissionRow | null, isLead?: bo
     if (hr) return canOpenHrTab(hr, role, perms);
     const section = SECTION_OF[i.href];
     if (!section) return i.roles.includes(role);
+    // View-only on Leads means "the ones I am put on": reached from the alert, not a menu page.
+    if (i.href === '/leads' && perms.leads.level === 'VIEW' && !i.roles.includes(role)) return false;
     return (typeof section === 'string' ? [section] : section).some((x) => (perms[x]?.level ?? 'NONE') !== 'NONE');
   });
 

@@ -29,7 +29,7 @@ export const ROLE_LABELS: Record<RoleName, string> = {
   HR: 'HR',
   SALES: 'Sales',
   DESIGNER: 'Designer',
-  TECHNICIAN: 'Field executive',
+  TECHNICIAN: 'Technician',
   OFFICE: 'Back office / Purchase',
   ESTIMATION: 'Estimation',
   MEASUREMENT: 'Measurement',

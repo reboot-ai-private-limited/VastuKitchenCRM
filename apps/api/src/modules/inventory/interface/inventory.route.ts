@@ -209,15 +209,22 @@ export function buildInventoryRouter(c: InventoryControllers): Router {
   router.use(authenticate);
   const view = requireSection('stocks');
   const edit = requireSection('stocks', 'EDIT');
-  // Warehouse work (no money in it) is open to the Warehouse section as well as to Stocks.
-  const warehouseView = requireAnySection(['stocks', 'warehouse']);
-  const warehouseEdit = requireAnySection(['stocks', 'warehouse'], 'EDIT');
+  // Warehouse work has no money in it, and each job has its own section. Stocks opens them all.
+  const WAREHOUSE = ['stocks', 'warehouse', 'receipts', 'deliveries', 'moves'] as const;
+  const anyWarehouse = requireAnySection(WAREHOUSE);
+  const stockView = requireAnySection(['stocks', 'warehouse']);
+  const receiptsView = requireAnySection(['stocks', 'receipts']);
+  const receiptsEdit = requireAnySection(['stocks', 'receipts'], 'EDIT');
+  const deliveriesView = requireAnySection(['stocks', 'deliveries']);
+  const deliveriesEdit = requireAnySection(['stocks', 'deliveries'], 'EDIT');
+  const movesView = requireAnySection(['stocks', 'moves']);
+  const movesEdit = requireAnySection(['stocks', 'moves'], 'EDIT');
   const WAREHOUSE_KINDS = ['location', 'warehouse', 'category', 'unit'];
   // GST slabs feed every GST dropdown (quotations too), so any signed-in staff may read them.
   const readMasters: RequestHandler = (req, res, next) => {
     const kind = String(req.query['kind']);
     if (kind === 'gst') return next();
-    return WAREHOUSE_KINDS.includes(kind) ? warehouseView(req, res, next) : view(req, res, next);
+    return WAREHOUSE_KINDS.includes(kind) ? anyWarehouse(req, res, next) : view(req, res, next);
   };
   router.get('/masters', readMasters, validate({ query: listMastersQuerySchema }), c.listMasters);
   router.post('/masters', edit, validate({ body: createMasterBodySchema }), c.createMaster);
@@ -229,7 +236,11 @@ export function buildInventoryRouter(c: InventoryControllers): Router {
   );
   const p = validate({ params: productParamsSchema });
   router.use(['/products', '/stock', '/options', '/vendors', '/purchase-orders', '/sales-orders', '/analytics'], view);
-  router.use(['/catalog', '/receipts', '/deliveries', '/report', '/transfers', '/rack-board'], warehouseView);
+  router.use('/catalog', anyWarehouse);
+  router.use(['/report', '/rack-board'], stockView);
+  router.use('/receipts', receiptsView);
+  router.use('/deliveries', deliveriesView);
+  router.use('/transfers', movesView);
   router.get('/products', validate({ query: listProductsQuerySchema }), c.listProducts);
   router.post('/products', edit, validate({ body: createProductBodySchema }), c.createProduct);
   router.post('/products/upload-ticket', edit, c.uploadTicket);
@@ -261,13 +272,13 @@ export function buildInventoryRouter(c: InventoryControllers): Router {
   router.post('/purchase-orders/:poId/cancel', edit, po, c.cancelPo);
   router.get('/receipts', validate({ query: listReceiptsQuerySchema }), c.listReceipts);
   router.get('/receipts/:receiptId', rc, c.getReceipt);
-  router.post('/receipts/:receiptId/validate', warehouseEdit, validate({ params: receiptParamsSchema, body: validateReceiptBodySchema }), c.validateReceipt);
-  router.post('/receipts/:receiptId/cancel', warehouseEdit, rc, c.cancelReceipt);
+  router.post('/receipts/:receiptId/validate', receiptsEdit, validate({ params: receiptParamsSchema, body: validateReceiptBodySchema }), c.validateReceipt);
+  router.post('/receipts/:receiptId/cancel', receiptsEdit, rc, c.cancelReceipt);
   router.get('/report', validate({ query: stockReportQuerySchema }), c.report);
   router.get('/rack-board', c.rackBoard);
   router.get('/analytics', validate({ query: stockAnalyticsQuerySchema }), c.analytics);
   router.get('/transfers', validate({ query: listTransfersQuerySchema }), c.listTransfers);
-  router.post('/transfers', warehouseEdit, validate({ body: createTransferBodySchema }), c.createTransfer);
+  router.post('/transfers', movesEdit, validate({ body: createTransferBodySchema }), c.createTransfer);
   const so = validate({ params: soParamsSchema });
   const dl = validate({ params: deliveryParamsSchema });
   router.get('/sales-orders', validate({ query: listSoQuerySchema }), c.listSo);
@@ -278,7 +289,7 @@ export function buildInventoryRouter(c: InventoryControllers): Router {
   router.post('/sales-orders/:soId/cancel', edit, so, c.cancelSo);
   router.get('/deliveries', validate({ query: listDeliveriesQuerySchema }), c.listDeliveries);
   router.get('/deliveries/:deliveryId', dl, c.getDelivery);
-  router.post('/deliveries/:deliveryId/validate', warehouseEdit, validate({ params: deliveryParamsSchema, body: validateDeliveryBodySchema }), c.validateDelivery);
-  router.post('/deliveries/:deliveryId/cancel', warehouseEdit, dl, c.cancelDelivery);
+  router.post('/deliveries/:deliveryId/validate', deliveriesEdit, validate({ params: deliveryParamsSchema, body: validateDeliveryBodySchema }), c.validateDelivery);
+  router.post('/deliveries/:deliveryId/cancel', deliveriesEdit, dl, c.cancelDelivery);
   return router;
 }

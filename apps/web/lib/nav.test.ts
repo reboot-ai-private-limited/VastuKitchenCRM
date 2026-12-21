@@ -91,7 +91,6 @@ describe('navigation per role (docs/05-design/layout-and-navigation.md)', () => 
     expect(labels('OFFICE')).toEqual([
       'Leads',
       'Customers',
-      'WhatsApp',
       'Projects',
       'To-dos',
       'Complaints',
@@ -130,18 +129,18 @@ describe('navigation per role (docs/05-design/layout-and-navigation.md)', () => 
     ]);
   });
 
-  it('Warehouse opens with its own permission; Stocks opens it too', () => {
-    const grant = (role: RoleName, over: Partial<PermissionRow>) =>
-      navFor(role, { ...DEFAULT_MATRIX.FACTORY, ...over }).map((i) => i.href);
-    const all = ['stock', 'receipts', 'deliveries', 'moves', 'racks'].map((p) => `/warehouse/${p}`);
+  it('each warehouse job opens with its own permission; Stocks opens them all', () => {
+    const grant = (over: Partial<PermissionRow>) =>
+      navFor('PRODUCTION', { ...DEFAULT_MATRIX.PRODUCTION, ...over })
+        .map((i) => i.href)
+        .filter((h) => h.startsWith('/warehouse') || h.startsWith('/inventory'));
     const view = { level: 'VIEW', scope: 'ALL' } as const;
+    const all = ['stock', 'receipts', 'deliveries', 'moves', 'racks'].map((p) => `/warehouse/${p}`);
 
-    const warehouseOnly = grant('FACTORY', { warehouse: view });
-    expect(warehouseOnly).toEqual(expect.arrayContaining(all));
-    expect(warehouseOnly.filter((h) => h.startsWith('/inventory'))).toEqual([]);
-
-    expect(grant('FACTORY', { stocks: view })).toEqual(expect.arrayContaining(all));
-    expect(grant('FACTORY', {}).filter((h) => h.startsWith('/warehouse'))).toEqual([]);
+    expect(grant({ warehouse: view })).toEqual(['/warehouse/stock', '/warehouse/racks']);
+    expect(grant({ deliveries: view })).toEqual(['/warehouse/deliveries']);
+    expect(grant({ stocks: view })).toEqual(expect.arrayContaining(all));
+    expect(grant({})).toEqual([]);
   });
 
   it('in Factory, only the team lead sees Gate pass', () => {
@@ -151,16 +150,20 @@ describe('navigation per role (docs/05-design/layout-and-navigation.md)', () => 
   });
 
   it('operations teams and estimation work from Projects (production is a tab inside each project)', () => {
+    const extra: Partial<Record<RoleName, string[]>> = {
+      FACTORY: ['Gate pass', 'Stock', 'Receipts', 'Internal moves', 'Racks'],
+      DISPATCH: ['Gate pass', 'Stock', 'Deliveries', 'Racks'],
+    };
     for (const role of ['PRODUCTION', 'FACTORY', 'DISPATCH', 'ACCOUNTS', 'INSTALLATION'] as const) {
       expect(labels(role)).toEqual([
         ...(role === 'ACCOUNTS' ? ['Customers'] : []),
         'Projects',
         'To-dos',
         'Complaints',
-        ...(role === 'FACTORY' ? ['Gate pass'] : []),
+        ...(extra[role] ?? []),
         'Attendance',
-      'Leave',
-      'Payslips',
+        'Leave',
+        'Payslips',
       ]);
       expect(landingFor(role)).toBe('/projects');
     }

@@ -24,7 +24,8 @@ describe('roles & permissions matrix', () => {
     expect(can('SALES', 'stocks')).toBe(false);
     expect(can('HR', 'salary', 'EDIT')).toBe(true);
     expect(can('DISPATCH', 'projects')).toBe(true);
-    expect(can('DISPATCH', 'leads')).toBe(false);
+    expect(can('DISPATCH', 'leads')).toBe(true);
+    expect(can('DISPATCH', 'leads', 'EDIT')).toBe(false);
     expect(hidesMoney('DISPATCH')).toBe(true);
     expect(hidesMoney('ACCOUNTS')).toBe(false);
     expect(scopeFor({ role: 'OFFICE' }, 'leads')).toBe('all');

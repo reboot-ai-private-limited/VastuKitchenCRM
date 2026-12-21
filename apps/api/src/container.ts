@@ -28,6 +28,7 @@ import { LeadDesignModel } from '@/modules/leads/infrastructure/leadDesign.schem
 import { LeadVisitModel } from '@/modules/leads/infrastructure/leadVisit.schema.js';
 import { OpsModel } from '@/modules/operations/infrastructure/ops.schema.js';
 import { ProjectCommentModel } from '@/modules/projects/infrastructure/projectComment.schema.js';
+import { ProjectModel } from '@/modules/projects/infrastructure/project.schema.js';
 import { ProjectPostModel } from '@/modules/projects/infrastructure/projectPost.schema.js';
 import { ProductModel } from '@/modules/inventory/infrastructure/product.schema.js';
 import { ProposalModel } from '@/modules/proposals/infrastructure/proposal.schema.js';
@@ -96,6 +97,10 @@ export function buildContainers(): AppContainers {
     projects: {
       names: async (ids) => (await projectLookup?.getProjectNames(ids)) ?? [],
       find: async (id) => (await projectLookup?.getProjectBasics(id)) ?? null,
+      uncleared: async (ids) =>
+        (await ProjectModel.find({ _id: { $in: ids }, paymentClearedAt: null }, { _id: 1 }).lean()).map((p) =>
+          String(p._id),
+        ),
     },
     audit: audit.contract,
     identity: identity.contract,

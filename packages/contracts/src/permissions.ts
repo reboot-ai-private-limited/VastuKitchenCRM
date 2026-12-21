@@ -21,6 +21,9 @@ export const SECTIONS = [
   'complaints',
   'stocks',
   'warehouse',
+  'receipts',
+  'deliveries',
+  'moves',
   'gatePass',
   'attendance',
   'employees',
@@ -33,9 +36,27 @@ export const SECTIONS = [
 export const sectionSchema = z.enum(SECTIONS);
 export type Section = z.infer<typeof sectionSchema>;
 
+/** How the sections are grouped on the Settings screen. Every section appears once. */
+export const SECTION_GROUPS: ReadonlyArray<{ label: string; sections: readonly Section[] }> = [
+  {
+    label: 'Sales',
+    sections: ['leads', 'visits', 'proposals', 'customers', 'whatsapp', 'payments'],
+  },
+  { label: 'Work', sections: ['projects', 'production', 'todos', 'complaints'] },
+  {
+    label: 'Stock',
+    sections: ['stocks', 'warehouse', 'receipts', 'deliveries', 'moves', 'gatePass'],
+  },
+  { label: 'HR', sections: ['attendance', 'employees', 'salary', 'leave', 'hrSettings'] },
+  { label: 'Admin', sections: ['dashboard', 'settings'] },
+];
+
 export const SECTION_META: Record<Section, { label: string; description: string }> = {
   dashboard: { label: 'Dashboard', description: 'Company numbers and today’s overview' },
-  leads: { label: 'Leads', description: 'Enquiries, calls, visits, measurement, estimate' },
+  leads: {
+    label: 'Leads',
+    description: 'Enquiries, calls, visits, measurement, estimate. View = the ones they are put on',
+  },
   visits: { label: 'Visits', description: 'Log site and measurement visits on their leads' },
   proposals: { label: 'Proposals', description: 'Quotes sent to customers' },
   customers: { label: 'Customers', description: 'Customer accounts and their projects' },
@@ -44,11 +65,14 @@ export const SECTION_META: Record<Section, { label: string; description: string 
   production: { label: 'Production', description: 'Production tab: stages, dates, lists' },
   todos: { label: 'To-dos', description: 'Tasks on projects' },
   complaints: { label: 'Complaints', description: 'After-sales complaints' },
-  stocks: { label: 'Stocks', description: 'Inventory: products, purchase, sales, vendors. Includes Warehouse' },
-  warehouse: {
-    label: 'Warehouse',
-    description: 'Stock, receipts, deliveries, internal moves and racks. No prices',
+  stocks: { label: 'Stocks', description: 'Inventory: products, purchase, sales, vendors. Includes all of Warehouse' },
+  warehouse: { label: 'Stock and racks', description: 'What is in stock and where. No prices' },
+  receipts: { label: 'Receipts', description: 'Receive goods from vendors. No prices' },
+  deliveries: {
+    label: 'Deliveries',
+    description: 'Deliver goods to the site or customer. No prices',
   },
+  moves: { label: 'Internal moves', description: 'Move stock between locations. No prices' },
   gatePass: {
     label: 'Gate pass',
     description: 'Passes for goods leaving the factory. In Factory, only the team lead uses it',
@@ -115,7 +139,13 @@ const PROJECT_WORK: Partial<PermissionRow> = {
   leave: own('EDIT'),
 };
 
-/** Exactly how access worked before the matrix existed. Admin is always everything. */
+/**
+ * Anyone can be put on a lead, so they need to open the ones they are on. View only: changing a
+ * lead stays with the teams that have Edit.
+ */
+const ON_A_LEAD: Partial<PermissionRow> = { leads: own('VIEW') };
+
+/** What a team gets until the Admin changes it. Admin is always everything. */
 export const DEFAULT_MATRIX: PermissionMatrix = {
   ADMIN: row(Object.fromEntries(SECTIONS.map((s) => [s, all('EDIT')]))),
   HR: row({
@@ -136,23 +166,39 @@ export const DEFAULT_MATRIX: PermissionMatrix = {
     payments: own('VIEW'),
   }),
   DESIGNER: row({ ...PROJECT_WORK, leads: own('EDIT'), visits: own('EDIT') }),
-  TECHNICIAN: row({ ...PROJECT_WORK, visits: own('EDIT') }),
+  TECHNICIAN: row({ ...PROJECT_WORK, ...ON_A_LEAD, visits: own('EDIT') }),
   OFFICE: row({
     ...PROJECT_WORK,
     leads: all('EDIT'),
     customers: own('EDIT'),
-    whatsapp: own('EDIT'),
     complaints: all('EDIT'),
     stocks: all('EDIT'),
     warehouse: all('EDIT'),
+    receipts: all('EDIT'),
+    deliveries: all('EDIT'),
+    moves: all('EDIT'),
   }),
   ESTIMATION: row({ ...PROJECT_WORK, leads: own('EDIT'), visits: own('EDIT') }),
   MEASUREMENT: row({ ...PROJECT_WORK, leads: own('EDIT'), visits: own('EDIT') }),
-  PRODUCTION: row(PROJECT_WORK),
-  FACTORY: row({ ...PROJECT_WORK, gatePass: all('EDIT') }),
-  ACCOUNTS: row({ ...PROJECT_WORK, customers: all('VIEW'), payments: all('EDIT') }),
-  DISPATCH: row(PROJECT_WORK),
-  INSTALLATION: row(PROJECT_WORK),
+  PRODUCTION: row({ ...PROJECT_WORK, ...ON_A_LEAD }),
+  // Goods land at the factory too, so it can receive them when Back office is not there.
+  FACTORY: row({
+    ...PROJECT_WORK,
+    ...ON_A_LEAD,
+    warehouse: all('VIEW'),
+    receipts: all('EDIT'),
+    moves: all('EDIT'),
+    gatePass: all('EDIT'),
+  }),
+  ACCOUNTS: row({ ...PROJECT_WORK, ...ON_A_LEAD, customers: all('VIEW'), payments: all('EDIT') }),
+  DISPATCH: row({
+    ...PROJECT_WORK,
+    ...ON_A_LEAD,
+    warehouse: all('VIEW'),
+    deliveries: all('EDIT'),
+    gatePass: all('VIEW'),
+  }),
+  INSTALLATION: row({ ...PROJECT_WORK, ...ON_A_LEAD }),
 };
 
 /** What `role` has on `section` in `matrix`. Admin always everything; a customer never (staff UI). */

@@ -35,10 +35,13 @@ const errorText = (e: unknown) =>
 /** Mine / All for a Sales leader, plus whose chats to show. */
 export function InboxOwnerFilters({
   isAdmin,
+  seesUnknown,
   value,
   onChange,
 }: {
   isAdmin: boolean;
+  /** Admin and the Sales team lead also handle numbers that are on no lead. */
+  seesUnknown: boolean;
   value: WhatsappOwnerFilter;
   onChange: (v: WhatsappOwnerFilter) => void;
 }) {
@@ -75,7 +78,7 @@ export function InboxOwnerFilters({
           <SelectContent>
             <SelectItem value={EVERYONE}>Everyone</SelectItem>
             {options?.seesUnassigned && <SelectItem value="unassigned">Unassigned</SelectItem>}
-            {isAdmin && <SelectItem value="unknown">Unknown numbers</SelectItem>}
+            {seesUnknown && <SelectItem value="unknown">Unknown numbers</SelectItem>}
             {options?.salespeople.map((p) => (
               <SelectItem key={p.id} value={p.id}>
                 {p.name}
@@ -204,7 +207,7 @@ function NewLeadForm({
   );
 }
 
-/** Admin: gives an unknown number a lead, new or existing, which decides who sees the chat. */
+/** Admin or Sales team lead: gives an unknown number a lead, new or existing, which decides who sees the chat. */
 export function SaveToLeadDialog({
   phone,
   name,

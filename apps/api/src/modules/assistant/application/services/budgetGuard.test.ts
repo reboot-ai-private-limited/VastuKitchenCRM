@@ -83,8 +83,9 @@ describe('DailyTokenBudgetGuard, Kill-Switch & Role Quick-Prompts', () => {
     expect(adminStatus.quickPrompts.length).toBeGreaterThanOrEqual(5);
 
     const factoryStatus = await statusUc.execute(STOCKS_ACTOR);
-    // FACTORY cannot view dashboard, whatsapp, leads, or stocks — only complaints and attendance
+    // FACTORY cannot view dashboard, whatsapp or stocks; it can open the leads it is on
     expect(factoryStatus.quickPrompts.map((p) => p.section)).toEqual([
+      'leads',
       'complaints',
       'attendance',
     ]);

@@ -1,3 +1,4 @@
+import { staffSection } from '@/shared/access/permissions.js';
 import { Router, type RequestHandler } from 'express';
 import { z } from 'zod';
 import {
@@ -310,7 +311,7 @@ export interface ProjectsControllers {
 
 export function buildProjectsRouter(c: ProjectsControllers): Router {
   const router = Router();
-  router.use(authenticate);
+  router.use(authenticate, staffSection('projects'));
   const id = validate({ params: projectIdParamsSchema });
 
   // Who may do what to WHICH project is decided by the data (member? customer? the lead's owner?)

@@ -1,3 +1,4 @@
+import { staffSection } from '@/shared/access/permissions.js';
 import { Router } from 'express';
 import type { Request } from 'express';
 import {
@@ -38,17 +39,17 @@ export function buildBoqRouter(svc: BoqService): Router {
   const params = { params: boqProjectParamsSchema };
   const h = asyncHandler;
 
-  router.get('/projects/:projectId/boq', authenticate, validate(params), h(async (req, res) => {
+  router.get('/projects/:projectId/boq', authenticate, staffSection('projects'), validate(params), h(async (req, res) => {
     sendSuccess(req, res, await svc.get(actorOf(req), pid(req)), 'BOQ ready.');
   }));
-  router.put('/projects/:projectId/boq', authenticate, validate({ ...params, body: saveBoqBodySchema }), h(async (req, res) => {
+  router.put('/projects/:projectId/boq', authenticate, staffSection('projects'), validate({ ...params, body: saveBoqBodySchema }), h(async (req, res) => {
     sendSuccess(req, res, await svc.save(actorOf(req), pid(req), req.body), 'BOQ saved.');
   }));
-  router.get('/projects/:projectId/boq/products', authenticate, validate({ ...params, query: boqCatalogQuerySchema }), h(async (req, res) => {
+  router.get('/projects/:projectId/boq/products', authenticate, staffSection('projects'), validate({ ...params, query: boqCatalogQuerySchema }), h(async (req, res) => {
     const q = req.query as unknown as { search?: string; limit: number };
     sendSuccess(req, res, await svc.search(actorOf(req), pid(req), q.search, q.limit), 'Products ready.');
   }));
-  router.post('/projects/:projectId/boq/orders', authenticate, validate(params), h(async (req, res) => {
+  router.post('/projects/:projectId/boq/orders', authenticate, staffSection('projects'), validate(params), h(async (req, res) => {
     sendSuccess(req, res, await svc.createOrders(actorOf(req), pid(req)), 'Orders made.');
   }));
   return router;

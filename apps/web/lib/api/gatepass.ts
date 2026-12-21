@@ -12,14 +12,15 @@ import { useAuth } from '@/lib/auth';
 import { useMyPermissions } from './access';
 import { api } from './client';
 
-/** May this person handle gate passes? Cosmetic: the API checks the same. */
-export function useMayUseGatePass(): boolean {
+/** May this person see gate passes, or also make and close them? Cosmetic: the API checks the same. */
+export function useMayUseGatePass(need: 'VIEW' | 'EDIT' = 'VIEW'): boolean {
   const { user } = useAuth();
   const perms = useMyPermissions();
   if (!user || user.role === 'CUSTOMER') return false;
   if (user.role === 'ADMIN') return true;
   if (user.role === 'FACTORY' && !user.isLead) return false;
-  return !!perms.data && perms.data.gatePass.level === 'EDIT';
+  const level = perms.data?.gatePass.level ?? 'NONE';
+  return need === 'EDIT' ? level === 'EDIT' : level !== 'NONE';
 }
 
 export const useGatePasses = (status: GatePassStatus | undefined) =>

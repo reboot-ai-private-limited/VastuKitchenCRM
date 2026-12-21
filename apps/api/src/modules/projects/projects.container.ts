@@ -218,6 +218,7 @@ export function buildProjectsContainer(deps: ProjectsDeps): ProjectsContainer {
     directory,
     alerts,
     projectViews,
+    (projectId) => salesOwner.join(projectId),
   );
   const listProjects = new ListProjectsUseCase(projects, leads, projectViews);
   const getProject = new GetProjectUseCase(access, projectViews);
@@ -248,6 +249,7 @@ export function buildProjectsContainer(deps: ProjectsDeps): ProjectsContainer {
     proposals,
     settings,
     alerts,
+    (projectId) => salesOwner.join(projectId),
   );
 
   return {

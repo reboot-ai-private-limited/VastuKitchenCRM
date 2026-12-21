@@ -2,6 +2,8 @@
 export interface ProjectLookup {
   names(ids: string[]): Promise<Array<{ id: string; name: string }>>;
   find(id: string): Promise<{ customerId: string } | null>;
+  /** Of these projects, the ones whose payment is not cleared yet. */
+  uncleared?(ids: string[]): Promise<string[]>;
 }
 
 export async function namesOf(projects: ProjectLookup | undefined, ids: (string | null)[]): Promise<Map<string, string>> {

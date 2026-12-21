@@ -488,8 +488,12 @@ export class FakeSales implements SalesRepositoryPort {
   async deliveriesOfSo(soId: string) {
     return this.deliveries.filter((d) => d.soId === soId);
   }
-  async listDeliveries() {
-    return { items: [...this.deliveries].reverse(), total: this.deliveries.length };
+  async soProjects() {
+    return this.orders.flatMap((o) => (o.projectId ? [{ id: o.id, projectId: o.projectId }] : []));
+  }
+  async listDeliveries(f: { excludeSoIds?: string[] | undefined } = {}) {
+    const items = this.deliveries.filter((d) => !f.excludeSoIds?.includes(d.soId)).reverse();
+    return { items, total: items.length };
   }
   async readyDeliveriesFor(ids: string[]) {
     return this.deliveries.filter((d) => d.status === 'READY' && d.lines.some((l) => ids.includes(l.variantId)));

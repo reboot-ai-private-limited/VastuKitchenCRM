@@ -58,3 +58,18 @@ export function requireAnySection(sections: readonly Section[], level: AccessLev
     next();
   };
 }
+
+/**
+ * Section gate for routes customers share with staff (projects, complaints, documents). A customer
+ * is let through: they are not in the matrix, and the use case limits them to their own records.
+ * Staff need VIEW to read and EDIT to change, unless `level` says otherwise.
+ */
+export function staffSection(section: Section, level?: AccessLevel): RequestHandler {
+  return (req, _res, next) => {
+    if (!req.user) return next(AppError.unauthenticated());
+    const { role } = req.user;
+    const need = level ?? (req.method === 'GET' || req.method === 'HEAD' ? 'VIEW' : 'EDIT');
+    if (role !== 'CUSTOMER' && !can(role, section, need)) return next(AppError.forbidden());
+    next();
+  };
+}

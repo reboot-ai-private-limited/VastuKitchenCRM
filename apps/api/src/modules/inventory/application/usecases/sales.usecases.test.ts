@@ -46,6 +46,30 @@ const so = (t: T, quantity: number, extra = {}) => ({
 const level = async (t: T) => (await t.engine.levels([t.v])).get(t.v)!;
 
 describe('sales orders and deliveries', () => {
+  it('hides a project delivery from teams that wait for payment, until it is cleared', async () => {
+    const t = await setup();
+    const repo = new FakeSales();
+    let cleared = false;
+    const sales = new SalesService({
+      ...(t.sales as unknown as { d: ConstructorParameters<typeof SalesService>[0] }).d,
+      repo,
+      projects: {
+        names: async () => [],
+        find: async () => ({ customerId: 'c1' }),
+        uncleared: async (ids: string[]) => (cleared ? [] : ids),
+      },
+    });
+    const c = await sales.confirm(actor, (await sales.create(actor, { ...so(t, 2), projectId: 'p1' })).id);
+    const id = c.deliveries[0]!.id;
+    const page = { page: 1, pageSize: 20, sortOrder: 'desc' as const };
+    expect((await sales.listDeliveries(page, true)).total).toBe(0);
+    expect((await sales.listDeliveries(page)).total).toBe(1);
+    await expect(sales.assertCleared(id)).rejects.toThrow(/not found/);
+    cleared = true;
+    expect((await sales.listDeliveries(page, true)).total).toBe(1);
+    await expect(sales.assertCleared(id)).resolves.toBeUndefined();
+  });
+
   it('a quotation promises nothing; totals include discount, free qty and GST', async () => {
     const t = await setup();
     const q = await t.sales.create(actor, so(t, 10, { freeQuantity: 2, discountPercent: 10 }));

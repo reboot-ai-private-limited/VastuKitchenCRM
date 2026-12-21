@@ -539,13 +539,28 @@ export class SalesService {
     const { items, total } = await this.d.repo.listSo({ status: q.status, projectId: q.projectId, search: q.search, source: q.source }, q);
     return { items: await this.soDtos(items), total };
   }
+  /** Orders whose project's payment is not cleared. Unknown counts as not cleared. */
+  private async unclearedSoIds(): Promise<string[]> {
+    const orders = await this.d.repo.soProjects();
+    if (orders.length === 0) return [];
+    const ids = [...new Set(orders.map((o) => o.projectId))];
+    const uncleared = new Set((await this.d.projects?.uncleared?.(ids)) ?? ids);
+    return orders.filter((o) => uncleared.has(o.projectId)).map((o) => o.id);
+  }
+  /** For teams that must not learn of a project before it is paid: the delivery reads as missing. */
+  async assertCleared(deliveryId: string): Promise<void> {
+    const delivery = await this.d.repo.findDelivery(deliveryId);
+    if (!delivery || (await this.unclearedSoIds()).includes(delivery.soId))
+      throw AppError.notFound('Delivery not found.');
+  }
   async getDelivery(id: string): Promise<DeliveryDto> {
     const r = await this.d.repo.findDelivery(id);
     if (!r) throw AppError.notFound('Delivery not found.');
     return (await this.deliveryDtos([r]))[0] as DeliveryDto;
   }
-  async listDeliveries(q: ListDeliveriesQueryDto) {
-    const { items, total } = await this.d.repo.listDeliveries({ status: q.status }, q);
+  async listDeliveries(q: ListDeliveriesQueryDto, clearedOnly = false) {
+    const excludeSoIds = clearedOnly ? await this.unclearedSoIds() : undefined;
+    const { items, total } = await this.d.repo.listDeliveries({ status: q.status, excludeSoIds }, q);
     return { items: await this.deliveryDtos(items), total };
   }
 }

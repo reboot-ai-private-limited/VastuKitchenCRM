@@ -1,3 +1,4 @@
+import { staffSection } from '@/shared/access/permissions.js';
 import { Router, type RequestHandler } from 'express';
 import { z } from 'zod';
 import {
@@ -307,114 +308,114 @@ export function buildTodosRouter(c: TodosControllers): Router {
 
   router.get(
     '/projects/:projectId/todo-lists',
-    authenticate,
+    authenticate, staffSection('todos'),
     validate({ params: todoProjectParamsSchema, query: listTodoListsQuerySchema }),
     c.listLists,
   );
   router.post(
     '/projects/:projectId/todo-lists',
-    authenticate,
+    authenticate, staffSection('todos'),
     validate({ params: todoProjectParamsSchema, body: createTodoListBodySchema }),
     c.createList,
   );
   router.patch(
     '/todo-lists/:listId',
-    authenticate,
+    authenticate, staffSection('todos'),
     validate({ params: todoListParamsSchema, body: updateTodoListBodySchema }),
     c.updateList,
   );
   router.get(
     '/projects/:projectId/todos',
-    authenticate,
+    authenticate, staffSection('todos'),
     validate({ params: todoProjectParamsSchema, query: listTodosQuerySchema }),
     c.listTodos,
   );
   router.post(
     '/todo-lists/:listId/todos',
-    authenticate,
+    authenticate, staffSection('todos'),
     validate({ params: todoListParamsSchema, body: createTodoBodySchema }),
     c.createTodo,
   );
 
   // Fixed path first, so "mine" is never read as a :todoId.
-  router.get('/todos/mine', authenticate, validate({ query: myTodosQuerySchema }), c.mine);
-  router.get('/todos/:todoId', authenticate, validate({ params: todoIdParamsSchema }), c.getTodo);
+  router.get('/todos/mine', authenticate, staffSection('todos'), validate({ query: myTodosQuerySchema }), c.mine);
+  router.get('/todos/:todoId', authenticate, staffSection('todos'), validate({ params: todoIdParamsSchema }), c.getTodo);
   router.get(
     '/todos/:todoId/candidates',
-    authenticate,
+    authenticate, staffSection('todos'),
     validate({ params: todoIdParamsSchema }),
     c.candidates,
   );
   router.patch(
     '/todos/:todoId',
-    authenticate,
+    authenticate, staffSection('todos'),
     validate({ params: todoIdParamsSchema, body: updateTodoBodySchema }),
     c.updateTodo,
   );
   router.post(
     '/todos/:todoId/complete',
-    authenticate,
+    authenticate, staffSection('todos'),
     validate({ params: todoIdParamsSchema }),
     c.complete,
   );
   router.post(
     '/todos/:todoId/reopen',
-    authenticate,
+    authenticate, staffSection('todos'),
     validate({ params: todoIdParamsSchema }),
     c.reopen,
   );
   router.delete(
     '/todos/:todoId',
-    authenticate,
+    authenticate, staffSection('todos'),
     validate({ params: todoIdParamsSchema }),
     c.deleteTodo,
   );
   router.get(
     '/todos/:todoId/history',
-    authenticate,
+    authenticate, staffSection('todos'),
     validate({ params: todoIdParamsSchema }),
     c.history,
   );
   router.get(
     '/todos/:todoId/comments',
-    authenticate,
+    authenticate, staffSection('todos'),
     validate({ params: todoIdParamsSchema }),
     c.listComments,
   );
   router.post(
     '/todos/:todoId/comments',
-    authenticate,
+    authenticate, staffSection('todos'),
     validate({ params: todoIdParamsSchema, body: createTodoCommentBodySchema }),
     c.createComment,
   );
   router.delete(
     '/todos/:todoId/comments/:commentId',
-    authenticate,
+    authenticate, staffSection('todos'),
     validate({ params: todoCommentParamsSchema }),
     c.deleteComment,
   );
 
   router.get(
     '/todos/:todoId/lead-measurements',
-    authenticate,
+    authenticate, staffSection('todos'),
     validate({ params: todoIdParamsSchema }),
     c.leadMeasurements,
   );
   router.post(
     '/todos/:todoId/measurements',
-    authenticate,
+    authenticate, staffSection('todos'),
     validate({ params: todoIdParamsSchema, body: addMeasurementBodySchema }),
     c.addMeasurement,
   );
   router.put(
     '/todos/:todoId/measurements/:measurementId/final',
-    authenticate,
+    authenticate, staffSection('todos'),
     validate({ params: measurementParamsSchema, body: setMeasurementFinalBodySchema }),
     c.setMeasurementFinal,
   );
   router.delete(
     '/todos/:todoId/measurements/:measurementId',
-    authenticate,
+    authenticate, staffSection('todos'),
     validate({ params: measurementParamsSchema }),
     c.removeMeasurement,
   );
@@ -429,12 +430,12 @@ export function buildTodosRouter(c: TodosControllers): Router {
     c.updateType,
   );
   const projectParams = validate({ params: todoProjectParamsSchema });
-  router.post('/projects/:projectId/todos/from-master', authenticate, projectParams, c.addMaster);
-  router.post('/projects/:projectId/todos/adopt', authenticate, projectParams, c.adopt);
-  router.post('/projects/:projectId/todo-files/sign', authenticate, projectParams, c.signFile);
+  router.post('/projects/:projectId/todos/from-master', authenticate, staffSection('todos'), projectParams, c.addMaster);
+  router.post('/projects/:projectId/todos/adopt', authenticate, staffSection('todos'), projectParams, c.adopt);
+  router.post('/projects/:projectId/todo-files/sign', authenticate, staffSection('todos'), projectParams, c.signFile);
   router.post(
     '/todos/:todoId/status',
-    authenticate,
+    authenticate, staffSection('todos'),
     validate({ params: todoIdParamsSchema, body: todoStatusBodySchema }),
     c.status,
   );
@@ -445,7 +446,7 @@ export function buildTodosRouter(c: TodosControllers): Router {
   ] as const) {
     router.post(
       `/todos/:todoId/${path}`,
-      authenticate,
+      authenticate, staffSection('todos'),
       validate({ params: todoIdParamsSchema, body: todoOverrideBodySchema }),
       handler,
     );

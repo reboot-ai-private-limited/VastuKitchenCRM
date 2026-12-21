@@ -57,18 +57,18 @@ describe('WhatsApp chats follow the lead owner', () => {
     }
   });
 
-  it('gives a Sales leader all owned and unassigned chats, never unknown numbers', async () => {
+  it('gives a Sales leader all owned and unassigned chats, and unknown numbers', async () => {
     const { seen } = await setup();
-    expect(await seen(LEADER)).toEqual([OWN, EXTRA, LEADERS, FREE]);
+    expect(await seen(LEADER)).toEqual([OWN, EXTRA, LEADERS, FREE, UNKNOWN]);
     expect(await seen(LEADER, { view: 'mine' })).toEqual([LEADERS]);
     expect(await seen(LEADER, { owner: SALES.id })).toEqual([OWN, EXTRA]);
     expect(await seen(LEADER, { owner: 'unassigned' })).toEqual([FREE]);
-    expect(await seen(LEADER, { owner: 'unknown' })).toEqual([OWN, EXTRA, LEADERS, FREE]);
+    expect(await seen(LEADER, { owner: 'unknown' })).toEqual([UNKNOWN]);
   });
 
   it('hides unassigned chats from a Sales leader when the setting is off, but not from Admin', async () => {
     const { seen } = await setup(false);
-    expect(await seen(LEADER)).toEqual([OWN, EXTRA, LEADERS]);
+    expect(await seen(LEADER)).toEqual([OWN, EXTRA, LEADERS, UNKNOWN]);
     expect(await seen(LEADER, { owner: 'unassigned' })).toEqual([]);
     expect(await seen(ADMIN, { owner: 'unassigned' })).toEqual([FREE]);
   });

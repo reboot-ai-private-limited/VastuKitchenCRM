@@ -42,6 +42,8 @@ export interface ChatFilter {
 }
 
 const isSalesLeader = (actor: WhatsappActor) => actor.role === 'SALES' && actor.isLead === true;
+const seesUnknown = (actor: WhatsappActor) =>
+  actor.role === 'ADMIN' || (isSalesLeader(actor) && scopeFor(actor, 'whatsapp') === 'all');
 const seesTeamChats = (actor: WhatsappActor) =>
   actor.role === 'ADMIN' || scopeFor(actor, 'whatsapp') === 'all';
 
@@ -114,7 +116,8 @@ function matchFromLeads(
 /**
  * The chat follows the lead's owner:
  * - ADMIN sees every conversation, including unmatched and ambiguous numbers.
- * - Non-admin staff never see unmatched or ambiguous numbers.
+ * - A Sales leader sees those too, so a new enquiry does not wait for the Admin.
+ * - Nobody else sees unmatched or ambiguous numbers.
  * - Staff with `scope === 'assigned'` see only chats of leads they own.
  * - A Sales leader sees the team's; unassigned ones only while the leads setting allows.
  * Anything else reads as 404 NOT FOUND.
@@ -171,11 +174,14 @@ export class WhatsappAccess {
     if (filter.owner === 'unassigned') {
       return unassignedToo ? this.only({ ownerId: null }) : { allowedCustomerAddresses: [] };
     }
-    if (filter.owner === 'unknown' && admin) {
+    if (filter.owner === 'unknown' && seesUnknown(actor)) {
       return { excludedCustomerAddresses: await this.matchedAddresses({}) };
     }
     if (filter.owner && filter.owner !== 'unknown') return this.only({ ownerId: filter.owner });
-    return admin ? {} : this.only({ ownedOnly: !unassignedToo });
+    if (admin) return {};
+    if (!seesUnknown(actor)) return this.only({ ownedOnly: !unassignedToo });
+    // Unknown numbers plus every lead's chat, less the unassigned ones while the setting says so.
+    return unassignedToo ? {} : { excludedCustomerAddresses: await this.matchedAddresses({ ownerId: null }) };
   }
 
   private async only(filter: { ownerId?: string | null; ownedOnly?: boolean }) {
@@ -201,7 +207,7 @@ export class WhatsappAccess {
   ): Promise<ConversationMatchInfo | null> {
     const matched = match.contactMatchStatus === 'MATCHED';
     if (actor.role === 'ADMIN') return { ...match, canAssign: matched };
-    if (!matched) return null;
+    if (!matched) return seesUnknown(actor) ? { ...match, canAssign: false } : null;
     const free = match.assignedToId === null;
     const own = match.assignedToId === actor.id;
     if (!own) {

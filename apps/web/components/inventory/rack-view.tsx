@@ -163,7 +163,7 @@ const Picture = ({ item }: { item: RackItemDto }) =>
 /** Every place one item is, with a way to move it. */
 function ItemPanel({ variantId, warehouses, onClose, onMove }: { variantId: string; warehouses: Warehouses; onClose: () => void; onMove: (start: TransferStart) => void }) {
   const perms = useMyPermissions().data;
-  const canMove = perms?.stocks?.level === 'EDIT' || perms?.warehouse?.level === 'EDIT';
+  const canMove = perms?.stocks?.level === 'EDIT' || perms?.moves?.level === 'EDIT';
   const seesStocks = useCanOpen('stocks');
   const places = warehouses.flatMap((w) => w.locations.flatMap((l) => l.items.filter((i) => i.variantId === variantId).map((item) => ({ l, item }))));
   const item = places[0]?.item;

@@ -323,7 +323,7 @@ export function WhatsappView() {
             </div>
           </div>
           {isTeamViewer && (
-            <InboxOwnerFilters isAdmin={isAdmin} value={ownerFilter} onChange={setOwnerFilter} />
+            <InboxOwnerFilters isAdmin={isAdmin} seesUnknown={isTeamViewer} value={ownerFilter} onChange={setOwnerFilter} />
           )}
           <label className="flex h-9 items-center gap-3 rounded-lg bg-[#f0f2f5] px-3 focus-within:ring-2 focus-within:ring-[#00a884]/40">
             <Search className="size-4 text-[#54656f]" />
@@ -415,7 +415,7 @@ export function WhatsappView() {
                     ownerId={active.ownerId}
                   />
                 )}
-                {isAdmin && active.contactMatchStatus === 'UNMATCHED' && active.customerPhone && (
+                {isTeamViewer && active.contactMatchStatus === 'UNMATCHED' && active.customerPhone && (
                   <Button type="button" size="sm" onClick={() => setSaveToLeadOpen(true)}>
                     Save to a lead
                   </Button>

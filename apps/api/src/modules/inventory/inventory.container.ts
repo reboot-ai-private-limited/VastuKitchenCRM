@@ -1,3 +1,4 @@
+import { AFTER_CLEARANCE_ROLES, type RoleName } from '@vastu/contracts';
 import type { Request, RequestHandler, Router } from 'express';
 import type {
   ListMastersQueryDto,
@@ -68,6 +69,9 @@ const actorOf = (req: Request): Actor => {
   if (!req.user) throw AppError.unauthenticated();
   return { id: req.user.sub, role: req.user.role };
 };
+/** Dispatch and Installation see a project's deliveries only once its payment is cleared. */
+const waitsForPayment = (req: Request): boolean => AFTER_CLEARANCE_ROLES.includes(actorOf(req).role as RoleName);
+
 const pageOf = (q: { page: number; pageSize: number }, total: number) => ({
   page: q.page,
   pageSize: q.pageSize,
@@ -310,16 +314,19 @@ export function buildInventoryContainer(deps: InventoryDeps): InventoryContainer
     }),
     listDeliveries: asyncHandler(async (req, res) => {
       const q = req.query as unknown as ListDeliveriesQueryDto;
-      const { items, total } = await sales.listDeliveries(q);
+      const { items, total } = await sales.listDeliveries(q, waitsForPayment(req));
       sendSuccess(req, res, { items, ...pageOf(q, total) });
     }),
     getDelivery: asyncHandler(async (req, res) => {
+      if (waitsForPayment(req)) await sales.assertCleared(deliveryId(req));
       sendSuccess(req, res, await sales.getDelivery(deliveryId(req)));
     }),
     validateDelivery: asyncHandler(async (req, res) => {
+      if (waitsForPayment(req)) await sales.assertCleared(deliveryId(req));
       sendSuccess(req, res, await sales.validateDelivery(actorOf(req), deliveryId(req), req.body), 'Delivery done.');
     }),
     cancelDelivery: asyncHandler(async (req, res) => {
+      if (waitsForPayment(req)) await sales.assertCleared(deliveryId(req));
       sendSuccess(req, res, await sales.cancelDelivery(actorOf(req), deliveryId(req)), 'Delivery cancelled.');
     }),
   };

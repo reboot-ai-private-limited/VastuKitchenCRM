@@ -20,6 +20,7 @@ export function GatePassSection({ projectId }: { projectId: string }) {
 /** What is left to send for one project, the passes made, and a new one. */
 export function GatePassPanel({ projectId }: { projectId: string }) {
   const q = useProjectGatePass(projectId);
+  const mayMake = useMayUseGatePass('EDIT');
   const [making, setMaking] = useState(false);
   if (q.isError) return <ErrorState error={q.error} onRetry={() => q.refetch()} />;
   if (!q.data) return <Skeleton className="h-32 w-full rounded-xl" />;
@@ -29,7 +30,7 @@ export function GatePassPanel({ projectId }: { projectId: string }) {
     <section aria-label="Gate pass" className="space-y-3 rounded-xl border p-3 text-sm">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="font-semibold">Gate pass</h3>
-        {gate.released && !making && (
+        {mayMake && gate.released && !making && (
           <Button size="sm" onClick={() => setMaking(true)}>
             <Plus /> Make gate pass
           </Button>

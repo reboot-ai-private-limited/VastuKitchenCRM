@@ -1,3 +1,4 @@
+import { staffSection } from '@/shared/access/permissions.js';
 import { Router, type RequestHandler } from 'express';
 import { z } from 'zod';
 import {
@@ -172,55 +173,55 @@ export function buildDocsRouter(c: DocsControllers): Router {
   const router = Router();
   const projectParams = validate({ params: docsProjectParamsSchema });
 
-  router.post('/projects/:projectId/files/uploads/sign', authenticate, projectParams, c.sign);
+  router.post('/projects/:projectId/files/uploads/sign', authenticate, staffSection('projects'), projectParams, c.sign);
   router.post(
     '/projects/:projectId/files/from-photos',
-    authenticate,
+    authenticate, staffSection('projects'),
     validate({ params: docsProjectParamsSchema, body: saveFromPhotosBodySchema }),
     c.saveFromPhotos,
   );
   router.get(
     '/projects/:projectId/files',
-    authenticate,
+    authenticate, staffSection('projects'),
     validate({ params: docsProjectParamsSchema, query: listFilesQuerySchema }),
     c.listFiles,
   );
   router.post(
     '/projects/:projectId/files',
-    authenticate,
+    authenticate, staffSection('projects'),
     validate({ params: docsProjectParamsSchema, body: registerFileBodySchema }),
     c.registerFile,
   );
-  router.get('/projects/:projectId/folders', authenticate, projectParams, c.listFolders);
+  router.get('/projects/:projectId/folders', authenticate, staffSection('projects'), projectParams, c.listFolders);
   router.post(
     '/projects/:projectId/folders',
-    authenticate,
+    authenticate, staffSection('projects'),
     validate({ params: docsProjectParamsSchema, body: createFolderBodySchema }),
     c.createFolder,
   );
 
   router.patch(
     '/folders/:folderId',
-    authenticate,
+    authenticate, staffSection('projects'),
     validate({ params: folderIdParamsSchema, body: updateFolderBodySchema }),
     c.updateFolder,
   );
   router.delete(
     '/folders/:folderId',
-    authenticate,
+    authenticate, staffSection('projects'),
     validate({ params: folderIdParamsSchema }),
     c.deleteFolder,
   );
-  router.get('/files/:fileId', authenticate, validate({ params: fileIdParamsSchema }), c.getFile);
+  router.get('/files/:fileId', authenticate, staffSection('projects'), validate({ params: fileIdParamsSchema }), c.getFile);
   router.patch(
     '/files/:fileId',
-    authenticate,
+    authenticate, staffSection('projects'),
     validate({ params: fileIdParamsSchema, body: updateFileBodySchema }),
     c.updateFile,
   );
   router.delete(
     '/files/:fileId',
-    authenticate,
+    authenticate, staffSection('projects'),
     validate({ params: fileIdParamsSchema }),
     c.deleteFile,
   );

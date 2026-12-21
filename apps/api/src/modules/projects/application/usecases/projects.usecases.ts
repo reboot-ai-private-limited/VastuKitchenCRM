@@ -43,6 +43,8 @@ export class CreateProjectUseCase {
     private readonly directory: UserDirectoryPort,
     private readonly alerts: ProjectAlerts,
     private readonly views: ProjectViewBuilder,
+    /** Puts the customer's sales person on the new project. */
+    private readonly joinSales: (projectId: string) => Promise<unknown> = async () => null,
   ) {}
 
   async execute(actor: ActorRef, input: CreateProjectBodyDto): Promise<ProjectView> {
@@ -86,8 +88,9 @@ export class CreateProjectUseCase {
         byUserId: actor.id,
       });
     }
+    await this.joinSales(project.id);
     await this.alerts.projectCreated(project, actor.id);
-    return one(this.views, project);
+    return one(this.views, (await this.projects.findById(project.id)) ?? project);
   }
 }
 
@@ -103,6 +106,7 @@ export class CreateProjectFromWonLeadUseCase {
     private readonly proposals: ProposalsGatewayPort,
     private readonly settings: ProjectSettingsPort,
     private readonly alerts: ProjectAlerts,
+    private readonly joinSales: (projectId: string) => Promise<unknown> = async () => null,
   ) {}
 
   async execute(event: {
@@ -146,6 +150,7 @@ export class CreateProjectFromWonLeadUseCase {
         projectName: project.name,
         byUserId: event.byUserId,
       });
+      await this.joinSales(project.id);
       await this.alerts.projectCreated(project);
       return;
     }
@@ -165,6 +170,7 @@ export class CreateProjectFromWonLeadUseCase {
       closedAt: null,
     });
     if (!created) return;
+    await this.joinSales(project.id);
 
     await this.leads.recordEvent(event.leadId, {
       type: 'PROJECT_CREATED',

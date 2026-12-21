@@ -3,7 +3,7 @@
 import {
   ACCESS_LEVELS,
   DEFAULT_MATRIX,
-  SECTIONS,
+  SECTION_GROUPS,
   SECTION_META,
   STAFF_ROLES,
   type AccessLevel,
@@ -21,6 +21,7 @@ import { ApiError } from '@/lib/api/client';
 import { useAccessMatrix, useResetMatrix, useSaveMatrix } from '@/lib/api/access';
 import { ROLE_LABEL } from '@/lib/hr';
 import { cn } from '@/lib/utils';
+import { RoleGuide } from './role-guide';
 
 /** Sections where "only their own records" vs "everyone's" means something. */
 const SCOPED: readonly Section[] = ['leads', 'proposals', 'projects', 'complaints'];
@@ -136,71 +137,82 @@ export function PermissionsGrid() {
         </nav>
 
         <ul className="divide-y">
-          {SECTIONS.map((s) => (
-            <li key={s} className="flex flex-wrap items-center gap-3 px-4 py-2.5">
-              <div className="min-w-0 flex-1 basis-56">
-                <p className="text-sm font-medium">
-                  {SECTION_META[s].label}
-                  {fromDefault(s) && (
-                    <span className="text-warning ml-2 text-[0.6875rem] font-normal">changed</span>
-                  )}
-                </p>
-                <p className="text-muted-foreground text-xs">{SECTION_META[s].description}</p>
-              </div>
-              <div
-                role="radiogroup"
-                aria-label={`${SECTION_META[s].label} for ${ROLE_LABEL[role]}`}
-                className="bg-secondary inline-flex rounded-lg p-0.5 text-xs"
-              >
-                {ACCESS_LEVELS.map((l) => (
-                  <button
-                    key={l}
-                    type="button"
-                    role="radio"
-                    aria-checked={row[s].level === l}
-                    onClick={() => set(s, { level: l })}
-                    className={cn(
-                      'rounded-md px-2.5 py-1 font-medium',
-                      row[s].level === l
-                        ? l === 'NONE'
-                          ? 'bg-card text-muted-foreground shadow-card'
-                          : 'bg-card text-primary shadow-card'
-                        : 'text-muted-foreground hover:text-foreground',
+          {SECTION_GROUPS.flatMap((g) => [
+            <li
+              key={g.label}
+              className="bg-muted/40 text-muted-foreground px-4 py-1.5 text-xs font-semibold uppercase"
+            >
+              {g.label}
+            </li>,
+            ...g.sections.map((s) => (
+              <li key={s} className="flex flex-wrap items-center gap-3 px-4 py-2.5">
+                <div className="min-w-0 flex-1 basis-56">
+                  <p className="text-sm font-medium">
+                    {SECTION_META[s].label}
+                    {fromDefault(s) && (
+                      <span className="text-warning ml-2 text-[0.6875rem] font-normal">
+                        changed
+                      </span>
                     )}
-                  >
-                    {LEVEL_LABEL[l]}
-                  </button>
-                ))}
-              </div>
-              {SCOPED.includes(s) && row[s].level !== 'NONE' && (
+                  </p>
+                  <p className="text-muted-foreground text-xs">{SECTION_META[s].description}</p>
+                </div>
                 <div
                   role="radiogroup"
-                  aria-label={`Whose ${SECTION_META[s].label.toLowerCase()}`}
+                  aria-label={`${SECTION_META[s].label} for ${ROLE_LABEL[role]}`}
                   className="bg-secondary inline-flex rounded-lg p-0.5 text-xs"
                 >
-                  {(['OWN', 'ALL'] as const).map((sc) => (
+                  {ACCESS_LEVELS.map((l) => (
                     <button
-                      key={sc}
+                      key={l}
                       type="button"
                       role="radio"
-                      aria-checked={row[s].scope === sc}
-                      onClick={() => set(s, { scope: sc })}
+                      aria-checked={row[s].level === l}
+                      onClick={() => set(s, { level: l })}
                       className={cn(
                         'rounded-md px-2.5 py-1 font-medium',
-                        row[s].scope === sc
-                          ? 'bg-card shadow-card'
+                        row[s].level === l
+                          ? l === 'NONE'
+                            ? 'bg-card text-muted-foreground shadow-card'
+                            : 'bg-card text-primary shadow-card'
                           : 'text-muted-foreground hover:text-foreground',
                       )}
                     >
-                      {sc === 'OWN' ? 'Their own' : 'Everyone’s'}
+                      {LEVEL_LABEL[l]}
                     </button>
                   ))}
                 </div>
-              )}
-            </li>
-          ))}
+                {SCOPED.includes(s) && row[s].level !== 'NONE' && (
+                  <div
+                    role="radiogroup"
+                    aria-label={`Whose ${SECTION_META[s].label.toLowerCase()}`}
+                    className="bg-secondary inline-flex rounded-lg p-0.5 text-xs"
+                  >
+                    {(['OWN', 'ALL'] as const).map((sc) => (
+                      <button
+                        key={sc}
+                        type="button"
+                        role="radio"
+                        aria-checked={row[s].scope === sc}
+                        onClick={() => set(s, { scope: sc })}
+                        className={cn(
+                          'rounded-md px-2.5 py-1 font-medium',
+                          row[s].scope === sc
+                            ? 'bg-card shadow-card'
+                            : 'text-muted-foreground hover:text-foreground',
+                        )}
+                      >
+                        {sc === 'OWN' ? 'Their own' : 'Everyone’s'}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </li>
+            )),
+          ])}
         </ul>
       </div>
+      {process.env.NODE_ENV === 'development' && <RoleGuide matrix={matrix} />}
     </section>
   );
 }

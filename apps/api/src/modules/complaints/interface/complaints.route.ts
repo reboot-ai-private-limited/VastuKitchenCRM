@@ -1,3 +1,4 @@
+import { staffSection } from '@/shared/access/permissions.js';
 import { Router, type RequestHandler } from 'express';
 import type { z } from 'zod';
 import {
@@ -173,7 +174,7 @@ export interface ComplaintControllers {
 
 export function buildComplaintsRouter(c: ComplaintControllers): Router {
   const router = Router();
-  router.use(authenticate);
+  router.use(authenticate, staffSection('complaints'));
   const p = validate({ params: complaintIdParamsSchema });
 
   // Fixed paths first, so `/counts` and `/uploads/sign` are never read as a complaint id.

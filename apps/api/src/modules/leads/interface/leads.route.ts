@@ -291,19 +291,23 @@ export interface LeadsControllers {
 
 export function buildLeadsRouter(c: LeadsControllers): Router {
   const router = Router();
-  router.use(authenticate);
+  // The Leads row of the matrix: View opens them, changing one needs Edit.
+  router.use(authenticate, requireSection('leads'));
+  const change = requireSection('leads', 'EDIT');
   const staff = requireRole(...STAFF_ROLES);
 
   // Fixed paths first, so `/import` and `/call-stats` are never read as an `:id`.
   router.get('/', staff, validate({ query: listLeadsQuerySchema }), c.list);
   router.post(
     '/',
+    change,
     requireRole('ADMIN', 'SALES', 'OFFICE'),
     validate({ body: createLeadBodySchema }),
     c.create,
   );
   router.post(
     '/import',
+    change,
     requireRole('ADMIN', 'OFFICE'),
     validate({ body: importLeadsBodySchema }),
     c.importLeads,
@@ -311,6 +315,7 @@ export function buildLeadsRouter(c: LeadsControllers): Router {
   router.get('/assign-options', requireRole('ADMIN', 'SALES'), c.assignOptions);
   router.post(
     '/bulk-assign',
+    change,
     requireRole('ADMIN', 'SALES'),
     validate({ body: bulkAssignLeadsBodySchema }),
     c.poolAssign,
@@ -333,24 +338,28 @@ export function buildLeadsRouter(c: LeadsControllers): Router {
   router.get('/:id/timeline', staff, id, c.timeline);
   router.patch(
     '/:id',
+    change,
     requireRole('ADMIN', 'SALES'),
     validate({ params: leadIdParamsSchema, body: updateLeadBodySchema }),
     c.update,
   );
   router.post(
     '/:id/assign',
+    change,
     requireRole('ADMIN', 'SALES'),
     validate({ params: leadIdParamsSchema, body: assignLeadBodySchema }),
     c.assign,
   );
   router.post(
     '/:id/status',
+    change,
     requireRole('ADMIN', 'SALES', 'DESIGNER', 'ESTIMATION', 'MEASUREMENT'),
     validate({ params: leadIdParamsSchema, body: changeLeadStatusBodySchema }),
     c.changeStatus,
   );
   router.post(
     '/:id/calls',
+    change,
     requireRole('ADMIN', 'SALES'),
     validate({ params: leadIdParamsSchema, body: recordCallBodySchema }),
     c.recordCall,
@@ -388,9 +397,11 @@ export function buildLeadsRouter(c: LeadsControllers): Router {
   // Measurement / design / estimate entries (the design routes below are the DESIGN kind).
   const work = validate({ params: leadWorkParamsSchema });
   router.get('/:id/work/:kind', staff, work, c.listDesigns);
-  router.post('/:id/work/:kind/media-upload/sign', staff, work, c.signDesignMedia);
+  router.post('/:id/work/:kind/media-upload/sign',
+    change, staff, work, c.signDesignMedia);
   router.post(
     '/:id/work/:kind',
+    change,
     staff,
     validate({ params: leadWorkParamsSchema, body: completeLeadDesignBodySchema }),
     c.completeDesign,
@@ -398,18 +409,21 @@ export function buildLeadsRouter(c: LeadsControllers): Router {
   // Who exactly may (Admin, Sales leader, Estimation head) is checked in the use case.
   router.put(
     '/:id/estimators',
+    change,
     requireRole('ADMIN', 'SALES', 'ESTIMATION'),
     validate({ params: leadIdParamsSchema, body: setEstimatorsBodySchema }),
     c.setEstimators,
   );
   router.post(
     '/:id/design/media-upload/sign',
+    change,
     requireRole('ADMIN', 'DESIGNER'),
     id,
     c.signDesignMedia,
   );
   router.post(
     '/:id/design/complete',
+    change,
     requireRole('ADMIN', 'DESIGNER'),
     validate({ params: leadIdParamsSchema, body: completeLeadDesignBodySchema }),
     c.completeDesign,

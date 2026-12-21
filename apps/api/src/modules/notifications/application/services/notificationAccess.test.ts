@@ -3,7 +3,8 @@ import { canReceiveNotification } from './notificationAccess.js';
 
 it.each([
   ['SALES', 'LEAD_ASSIGNED', true],
-  ['TECHNICIAN', 'LEAD_ASSIGNED', false],
+  ['TECHNICIAN', 'LEAD_ASSIGNED', true],
+  ['HR', 'LEAD_ASSIGNED', false],
   ['TECHNICIAN', 'OPS_STAGE_READY', true],
   ['TECHNICIAN', 'OPS_PAYMENT_RECEIVED', false],
   ['ACCOUNTS', 'OPS_PAYMENT_RECEIVED', true],

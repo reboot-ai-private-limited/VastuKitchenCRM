@@ -164,8 +164,18 @@ export class MongoSalesRepository implements SalesRepositoryPort {
   async deliveriesOfSo(soId: string): Promise<Delivery[]> {
     return (await DeliveryModel.find({ soId }).sort({ createdAt: 1 }).lean()).map(toDelivery);
   }
-  async listDeliveries(f: { status?: DeliveryStatus | undefined }, page: { page: number; pageSize: number }) {
-    const filter = f.status ? { status: f.status } : {};
+  async soProjects(): Promise<{ id: string; projectId: string }[]> {
+    const docs = await SalesOrderModel.find({ projectId: { $ne: null } }, { projectId: 1 }).lean();
+    return docs.map((d) => ({ id: String(d._id), projectId: String(d.projectId) }));
+  }
+  async listDeliveries(
+    f: { status?: DeliveryStatus | undefined; excludeSoIds?: string[] | undefined },
+    page: { page: number; pageSize: number },
+  ) {
+    const filter = {
+      ...(f.status ? { status: f.status } : {}),
+      ...(f.excludeSoIds?.length ? { soId: { $nin: f.excludeSoIds } } : {}),
+    };
     const [docs, total] = await Promise.all([
       DeliveryModel.find(filter).sort({ createdAt: -1 }).skip((page.page - 1) * page.pageSize).limit(page.pageSize).lean(),
       DeliveryModel.countDocuments(filter),

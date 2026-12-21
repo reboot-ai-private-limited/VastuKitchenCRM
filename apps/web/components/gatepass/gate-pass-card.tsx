@@ -8,7 +8,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { ApiError, apiBlob } from '@/lib/api/client';
-import { useCancelGatePass, useGoneOut } from '@/lib/api/gatepass';
+import { useCancelGatePass, useGoneOut, useMayUseGatePass } from '@/lib/api/gatepass';
 import { formatDate } from '@/lib/format';
 import { formatQty } from '@/lib/stocks';
 
@@ -37,6 +37,7 @@ function save(file: File) {
 
 /** One pass: what is on it, the slip to hand over, and "Gone out" at the gate. */
 export function GatePassCard({ pass }: { pass: GatePassDto }) {
+  const mayEdit = useMayUseGatePass('EDIT');
   const goneOut = useGoneOut();
   const cancel = useCancelGatePass();
   const [asking, setAsking] = useState<'gone' | 'cancel' | null>(null);
@@ -107,7 +108,7 @@ export function GatePassCard({ pass }: { pass: GatePassDto }) {
           <Button size="sm" variant="outline" disabled={busy} onClick={() => void slip(false)}>
             <Download /> PDF
           </Button>
-          {pass.status === 'ISSUED' && (
+          {mayEdit && pass.status === 'ISSUED' && (
             <>
               <Button
                 size="sm"

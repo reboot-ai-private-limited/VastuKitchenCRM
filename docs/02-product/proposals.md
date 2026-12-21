@@ -3,7 +3,9 @@
 Proposals are generated **inside the software** (not uploaded PDFs). 2D/3D designs remain in AutoCAD/Maya. **No server-side PDF:** a proposal is a public web page with a print stylesheet; "Download PDF" is the browser's Save-as-PDF. Nothing heavy runs on the server.
 
 ## What a proposal holds
-- `number` — `VK-<year>-<0001>`, sequential per year.
+- `number` — a proposal is `VK-PR-<NAME>-<letter>` (`VK-PR-RAHULSHARMA-A`, `-B` … `-Z`, `-ZA` …); a second customer of the same name is `VK-PR-RAHULSHARMA-1-A`. A brochure is `VK-BR-<year>-<0001>`. Numbers issued earlier are unchanged.
+- `productTypes` — one or more product types (Settings → Product types), taken from the lead's interests unless chosen. Editable after sending.
+- `convertedAt` — set on the last proposal sent before the lead was won; removed if an Admin takes Won back. The list filters by it ("Won"), by type and by date (India days).
 - Link to the lead, plus a **snapshot** of the customer (name, phone, city, site address) so later lead edits never alter a proposal the customer already saw.
 - A **flat list of items**: title, optional description, quantity, unit price (whole rupees). Flat discount. No GST line — the default terms say prices exclude taxes.
 - `notes`, `terms` (the default comes from the **`proposals.defaultTerms` setting**, editable per proposal; changing it does not touch existing proposals), optional `validUntil`. The company block (name, tagline, address, phone) also comes from settings.

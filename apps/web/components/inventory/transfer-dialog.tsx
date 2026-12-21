@@ -17,14 +17,19 @@ interface Row { key: string; variantId: string; label: string; quantity: string;
 let seq = 0;
 const blank = (): Row => ({ key: `t${++seq}`, variantId: '', label: '', quantity: '1', max: Infinity });
 
+/** A move already half filled in: this item, out of this location. */
+export interface TransferStart { fromLocationId: string; variantId: string; label: string; free: number }
+
 /** Move stock from one location to another (Rack 1 → Quality area). Only stock that is free can move. */
-export function TransferDialog({ onClose }: { onClose: () => void }) {
+export function TransferDialog({ onClose, start }: { onClose: () => void; start?: TransferStart }) {
   const locations = useMasters('location');
   const create = useCreateTransfer();
-  const [from, setFrom] = useState('');
+  const [from, setFrom] = useState(start?.fromLocationId ?? '');
   const [to, setTo] = useState('');
   const [note, setNote] = useState('');
-  const [rows, setRows] = useState<Row[]>([blank()]);
+  const [rows, setRows] = useState<Row[]>(() => [
+    start ? { ...blank(), variantId: start.variantId, label: start.label, max: start.free } : blank(),
+  ]);
   const [error, setError] = useState<string | null>(null);
   const [requestId] = useState(() => crypto.randomUUID());
   const parsed = rows.map((r) => ({ r, q: parseQty(r.quantity) }));

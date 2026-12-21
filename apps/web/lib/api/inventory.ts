@@ -15,6 +15,9 @@ import type {
   CreatePoBodyDto,
   CreateTransferBodyDto,
   StockReportDto,
+  RackBoardDto,
+  StockAnalyticsDto,
+  StockAnalyticsQueryDto,
   TransferDto,
   CreateSoBodyDto,
   DeliveryDto,
@@ -351,3 +354,16 @@ export const useCreateTransfer = () =>
   useInventoryMutation((body: CreateTransferBodyDto) =>
     api<TransferDto>('/inventory/transfers', { method: 'POST', body }),
   );
+
+export const useRackBoard = () =>
+  useQuery({
+    queryKey: ['inventory', 'rack-board'],
+    queryFn: ({ signal }) => api<RackBoardDto>('/inventory/rack-board', { signal }),
+  });
+
+export const useStockAnalytics = (query: StockAnalyticsQueryDto) =>
+  useQuery({
+    queryKey: ['inventory', 'analytics', query],
+    queryFn: ({ signal }) => api<StockAnalyticsDto>('/inventory/analytics', { query, signal }),
+    placeholderData: keepPreviousData,
+  });

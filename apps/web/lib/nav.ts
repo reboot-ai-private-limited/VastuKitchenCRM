@@ -1,4 +1,5 @@
 import {
+  BarChart3,
   BadgeCheck,
   CalendarCheck,
   Plane,
@@ -48,6 +49,8 @@ export interface NavItem {
 /** The Inventory module: one sidebar page each. Same access as before (the `stocks` section). */
 const INVENTORY_ITEMS: NavItem[] = [
   { href: '/inventory/stock', label: 'Stock', icon: Warehouse },
+  { href: '/inventory/racks', label: 'Racks', icon: LayoutGrid },
+  { href: '/inventory/analytics', label: 'Analytics', icon: BarChart3 },
   { href: '/inventory/products', label: 'Products', icon: Package },
   { href: '/inventory/purchase', label: 'Purchase', icon: ShoppingCart },
   { href: '/inventory/sales', label: 'Sales', icon: Receipt },
@@ -198,6 +201,8 @@ const SECTION_OF: Record<string, Section> = {
   '/complaints': 'complaints',
   '/gate-passes': 'gatePass',
   '/inventory/stock': 'stocks',
+  '/inventory/racks': 'stocks',
+  '/inventory/analytics': 'stocks',
   '/inventory/products': 'stocks',
   '/inventory/purchase': 'stocks',
   '/inventory/sales': 'stocks',

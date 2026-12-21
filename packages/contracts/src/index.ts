@@ -60,3 +60,4 @@ export * from './inventorySales.js';
 export * from './inventoryReport.js';
 export * from './boq.js';
 export * from './gatepass.js';
+export * from './inventoryAnalytics.js';

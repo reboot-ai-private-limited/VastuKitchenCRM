@@ -159,6 +159,15 @@ export interface StockEnginePort {
   quants(variantIds: string[]): Promise<QuantRow[]>;
   /** Every variant with stock in one location. */
   quantsAt(locationId: string): Promise<QuantRow[]>;
+  /** Every location holding anything. */
+  allQuants(): Promise<QuantRow[]>;
+  /** Every movement in `[from, to)`. */
+  movesBetween(from: Date, to: Date): Promise<Move[]>;
+  /**
+   * Per variant: when it was last delivered or removed by hand, and when it first came in. Limited to
+   * these locations when given.
+   */
+  usage(variantIds: string[], locationIds: string[] | null): Promise<Map<string, { lastUsed: Date | null; firstIn: Date | null }>>;
   listMoves(
     productId: string,
     page: { page: number; pageSize: number },

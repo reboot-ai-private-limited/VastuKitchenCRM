@@ -181,6 +181,30 @@ export class FakeEngine implements StockEnginePort {
   async quantsAt(locationId: string) {
     return this.quantRows.filter((r) => r.locationId === locationId && r.qty > 0);
   }
+  async allQuants() {
+    return this.quantRows.filter((r) => r.qty > 0);
+  }
+  async movesBetween(from: Date, to: Date) {
+    return this.moves.filter((m) => m.at >= from && m.at < to);
+  }
+  async usage(ids: string[], locationIds: string[] | null) {
+    const here = (l: string | null) => l !== null && (!locationIds || locationIds.includes(l));
+    return new Map(
+      ids.map((v) => {
+        const mine = this.moves.filter((m) => m.variantId === v);
+        const used = mine.filter((m) => (m.type === 'DELIVERY' || m.type === 'MANUAL_OUT') && here(m.fromLocationId));
+        const arrived = mine.filter((m) => here(m.toLocationId) && (locationIds !== null || m.fromLocationId === null));
+        const times = (rows: Move[]) => rows.map((m) => m.at.getTime());
+        return [
+          v,
+          {
+            lastUsed: used.length ? new Date(Math.max(...times(used))) : null,
+            firstIn: arrived.length ? new Date(Math.min(...times(arrived))) : null,
+          },
+        ] as const;
+      }),
+    );
+  }
   async reserve(variantId: string, quantity: number) {
     const got: { locationId: string; quantity: number }[] = [];
     let left = quantity;

@@ -268,6 +268,37 @@ export class MongoStockEngine implements StockEnginePort {
     return rows.map((r) => ({ variantId: r.variantId, locationId: r.locationId, qty: r.qty, reserved: r.reserved ?? 0 }));
   }
 
+  async allQuants(): Promise<QuantRow[]> {
+    const rows = await QuantModel.find({ qty: { $gt: 0 } }).lean();
+    return rows.map((r) => ({ variantId: r.variantId, locationId: r.locationId, qty: r.qty, reserved: r.reserved ?? 0 }));
+  }
+
+  async movesBetween(from: Date, to: Date): Promise<Move[]> {
+    return (await MoveModel.find({ at: { $gte: from, $lt: to } }).lean()).map(toMove);
+  }
+
+  async usage(variantIds: string[], locationIds: string[] | null) {
+    const out = new Map<string, { lastUsed: Date | null; firstIn: Date | null }>();
+    if (variantIds.length === 0) return out;
+    const at = locationIds ? { $in: locationIds } : { $ne: null };
+    const variant = { variantId: { $in: variantIds } };
+    const [used, arrived] = await Promise.all([
+      MoveModel.aggregate<{ _id: string; at: Date }>([
+        { $match: { ...variant, type: { $in: ['DELIVERY', 'MANUAL_OUT'] }, fromLocationId: at } },
+        { $group: { _id: '$variantId', at: { $max: '$at' } } },
+      ]),
+      MoveModel.aggregate<{ _id: string; at: Date }>([
+        // With no locations picked, a move between two of ours is not an arrival.
+        { $match: { ...variant, toLocationId: at, ...(locationIds ? {} : { fromLocationId: null }) } },
+        { $group: { _id: '$variantId', at: { $min: '$at' } } },
+      ]),
+    ]);
+    for (const v of variantIds) out.set(v, { lastUsed: null, firstIn: null });
+    for (const r of used) out.get(r._id)!.lastUsed = r.at;
+    for (const r of arrived) out.get(r._id)!.firstIn = r.at;
+    return out;
+  }
+
   async reserve(variantId: string, quantity: number): Promise<{ locationId: string; quantity: number }[]> {
     const got: { locationId: string; quantity: number }[] = [];
     let left = quantity;

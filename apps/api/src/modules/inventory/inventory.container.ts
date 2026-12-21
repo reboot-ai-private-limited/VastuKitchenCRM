@@ -7,7 +7,9 @@ import type {
   ListSoQueryDto,
   ListDeliveriesQueryDto,
   StockReportQueryDto,
+  StockAnalyticsQueryDto,
 } from '@vastu/contracts';
+import { hidesMoney } from '@/shared/access/permissions.js';
 import { AppError } from '@/shared/errors/AppError.js';
 import { asyncHandler } from '@/shared/http/asyncHandler.js';
 import { sendSuccess } from '@/shared/http/response.util.js';
@@ -20,6 +22,7 @@ import { LegacyStocks } from './application/legacyStocks.js';
 import { PurchaseService } from './application/usecases/purchase.usecases.js';
 import { ExportService, type ExportFormat } from './application/usecases/export.usecases.js';
 import { renderTablePdf } from '@/shared/pdf/tablePdf.js';
+import { InsightsService } from './application/usecases/insights.usecases.js';
 import { ReportService } from './application/usecases/report.usecases.js';
 import { TransferService } from './application/usecases/transfers.usecases.js';
 import { MongoTransferRepository } from './infrastructure/mongoTransfer.adapter.js';
@@ -96,6 +99,7 @@ export function buildInventoryContainer(deps: InventoryDeps): InventoryContainer
   const salesRepo = new MongoSalesRepository();
   const purchaseRepo = new MongoPurchaseRepository();
   const transfers = new TransferService({ repo: new MongoTransferRepository(), products, engine, users, audit: deps.audit, now });
+  const insights = new InsightsService({ products, repo: productRepo, masters, engine, now });
   const report = new ReportService({ products, engine, purchase: purchaseRepo, sales: salesRepo, now });
   const sales = new SalesService({
     repo: salesRepo,
@@ -252,6 +256,14 @@ export function buildInventoryContainer(deps: InventoryDeps): InventoryContainer
   };
 
   const stockHandlers = {
+    rackBoard: asyncHandler(async (req, res) => {
+      sendSuccess(req, res, await insights.rackBoard());
+    }),
+    analytics: asyncHandler(async (req, res) => {
+      const q = req.query as unknown as StockAnalyticsQueryDto & { days: number };
+      const money = !hidesMoney(actorOf(req).role as Parameters<typeof hidesMoney>[0]);
+      sendSuccess(req, res, await insights.analytics({ ...q, days: q.days, money }));
+    }),
     report: asyncHandler(async (req, res) => {
       sendSuccess(req, res, await report.run(req.query as never));
     }),

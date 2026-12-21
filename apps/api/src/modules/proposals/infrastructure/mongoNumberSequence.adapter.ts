@@ -13,4 +13,21 @@ export class MongoNumberSequence implements NumberSequencePort {
     );
     return doc.seq;
   }
+
+  async nextForCustomer(leadId: string, slug: string): Promise<{ base: string; seq: number }> {
+    const id = `prl-${leadId}`;
+    if (!(await CounterModel.exists({ _id: id }))) {
+      // Which customer of this name this is: the first has no suffix, the next are -1, -2 …
+      const namesake = await CounterModel.findOneAndUpdate(
+        { _id: `prn-${slug}` },
+        { $inc: { seq: 1 } },
+        { upsert: true, new: true },
+      );
+      const base = namesake.seq === 1 ? slug : `${slug}-${namesake.seq - 1}`;
+      // `$setOnInsert`: of two first proposals made at once, one name wins for both.
+      await CounterModel.updateOne({ _id: id }, { $setOnInsert: { base, seq: 0 } }, { upsert: true });
+    }
+    const doc = (await CounterModel.findOneAndUpdate({ _id: id }, { $inc: { seq: 1 } }, { new: true }))!;
+    return { base: doc.base!, seq: doc.seq };
+  }
 }

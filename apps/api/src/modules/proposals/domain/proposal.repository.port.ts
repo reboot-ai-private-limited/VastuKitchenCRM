@@ -25,6 +25,8 @@ export interface ProposalRepositoryPort {
   updateDraft(id: string, patch: ProposalPatch): Promise<Proposal | null>;
   /** Replaces a proposal's files, draft or sent (files can be added or removed after sending). */
   setFiles(id: string, files: Proposal['files']): Promise<Proposal | null>;
+  /** Relabels a proposal, draft or sent. */
+  setTypes(id: string, productTypes: string[]): Promise<Proposal | null>;
   /** Deletes a DRAFT only. False when missing or already sent. */
   /** Removes the proposal in any status; its public link stops working with it. */
   deleteById(id: string): Promise<boolean>;

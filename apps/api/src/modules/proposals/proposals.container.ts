@@ -37,6 +37,7 @@ import {
 import { WaAgentClient } from '@/shared/whatsapp/waAgentClient.js';
 import {
   DeleteProposalUseCase,
+  SetProposalTypesUseCase,
   UpdateProposalUseCase,
 } from './application/usecases/updateProposal.usecase.js';
 import { TemplateResolver } from './application/services/templateResolver.js';
@@ -73,6 +74,7 @@ import {
   makeSendWhatsappController,
   makeWhatsappTemplatesController,
   makeUpdateController,
+  makeSetTypesController,
 } from './interface/proposals.controller.js';
 import { QuotationPdfUseCases } from './application/usecases/quotationPdf.usecase.js';
 import { ReactPdfQuotation } from './infrastructure/reactPdfQuotation.adapter.js';
@@ -101,6 +103,8 @@ export interface ProposalsDeps {
   storage: StoragePort;
   /** Read-only product search (stock items) for the quotation builder. */
   stocks: StocksPublicContract;
+  /** Refuses a product type that is not on the Admin's list. */
+  checkProductTypes?: (keys: string[]) => Promise<void>;
 }
 
 export function buildProposalsContainer({
@@ -110,6 +114,7 @@ export function buildProposalsContainer({
   events,
   storage,
   stocks,
+  checkProductTypes,
 }: ProposalsDeps): ProposalsContainer {
   // 1. Adapters
   const rawProposals = new MongoProposalRepository();
@@ -163,6 +168,7 @@ export function buildProposalsContainer({
       if (updated) emitProposalRag(updated);
       return updated;
     },
+    setTypes: (id, types) => rawProposals.setTypes(id, types),
     deleteById: async (id) => {
       const deleted = await rawProposals.deleteById(id);
       if (deleted) {
@@ -204,6 +210,8 @@ export function buildProposalsContainer({
     tokens,
     proposalSettings,
     templates,
+    undefined,
+    checkProductTypes,
   );
   const update = new UpdateProposalUseCase(access, proposals, templates);
   const remove = new DeleteProposalUseCase(access, proposals);
@@ -324,6 +332,10 @@ export function buildProposalsContainer({
           new ProposalFilesUseCases(access, proposals, storage, views),
         ),
         update: makeUpdateController(update, views),
+        setTypes: makeSetTypesController(
+          new SetProposalTypesUseCase(access, proposals, checkProductTypes),
+          views,
+        ),
         remove: makeDeleteController(remove),
         duplicate: makeDuplicateController(duplicate, views),
         send: makeSendController(send),

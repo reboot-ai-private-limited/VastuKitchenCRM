@@ -15,6 +15,7 @@ import {
   publicProposalSchema,
   sendProposalResponseSchema,
   sendProposalWhatsappBodySchema,
+  setProposalTypesBodySchema,
   sendProposalWhatsappResponseSchema,
   updateProposalBodySchema,
 } from '@vastu/contracts';
@@ -157,6 +158,16 @@ openApiRegistry.registerPath({
   responses: { 200: okResponse('Acknowledged', z.object({})) },
 });
 
+openApiRegistry.registerPath({
+  method: 'put',
+  path: '/api/proposals/{id}/types',
+  tags: ['Proposals'],
+  security: [{ bearerAuth: [] }],
+  summary: 'Set the product types of a proposal (draft or sent)',
+  request: { params: proposalIdParamsSchema, body: { content: { 'application/json': { schema: setProposalTypesBodySchema } } } },
+  responses: { 200: okResponse('Proposal', proposalSchema) },
+});
+
 export interface ProposalsControllers {
   signFileUpload: RequestHandler;
   addFile: RequestHandler;
@@ -168,6 +179,7 @@ export interface ProposalsControllers {
   pdf: RequestHandler;
   catalog: RequestHandler;
   update: RequestHandler;
+  setTypes: RequestHandler;
   remove: RequestHandler;
   duplicate: RequestHandler;
   send: RequestHandler;
@@ -192,6 +204,12 @@ export function buildProposalsRouter(c: ProposalsControllers): Router {
     edit,
     validate({ params: proposalIdParamsSchema, body: updateProposalBodySchema }),
     c.update,
+  );
+  router.put(
+    '/:id/types',
+    edit,
+    validate({ params: proposalIdParamsSchema, body: setProposalTypesBodySchema }),
+    c.setTypes,
   );
   router.delete('/:id', edit, id, c.remove);
   router.post('/:id/duplicate', edit, id, c.duplicate);

@@ -74,6 +74,8 @@ export interface Proposal {
   /** FILES: the quoted amount (₹). Equals `total` when the proposal is a built quotation. */
   quotedAmount: number | null;
   files: ProposalFile[];
+  /** Product type keys, for filtering. */
+  productTypes: string[];
   notes: string | null;
   terms: string;
   /** The template chosen, and a frozen copy of it: editing or deleting the template never changes this proposal. */
@@ -118,6 +120,16 @@ export type ProposalPatch = Partial<
     | 'template'
   >
 >;
+
+/** The name part of a proposal number: letters and digits, uppercase. */
+export function customerSlug(name: string): string {
+  return name.normalize('NFKD').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 20) || 'CUSTOMER';
+}
+
+/** 1 → A … 26 → Z, then ZA … ZZ, ZZA …, so later proposals still sort after earlier ones. */
+export function sequenceLetters(n: number): string {
+  return 'Z'.repeat(Math.floor((n - 1) / 26)) + String.fromCharCode(65 + ((n - 1) % 26));
+}
 
 export function buildItems(inputs: ProposalItemInputDto[]): ProposalItem[] {
   return inputs.map((i) => ({

@@ -151,14 +151,35 @@ describe('GST on a built quotation', () => {
 });
 
 describe('CreateProposalUseCase', () => {
-  it('numbers brochures and proposals separately: VK-BR-… and VK-PR-…', async () => {
+  it('numbers brochures by year, and proposals by customer name and letter', async () => {
     const { create } = setup();
     const b1 = await create.execute(sales1, body());
     const p1 = await create.execute(sales1, body({ kind: 'FILES' as const }));
     const b2 = await create.execute(sales1, body());
     const p2 = await create.execute(sales1, body({ kind: 'FILES' as const }));
     expect([b1.number, b2.number]).toEqual(['VK-BR-2026-0001', 'VK-BR-2026-0002']);
-    expect([p1.number, p2.number]).toEqual(['VK-PR-2026-0001', 'VK-PR-2026-0002']);
+    expect([p1.number, p2.number]).toEqual(['VK-PR-MRSRAODEVI-A', 'VK-PR-MRSRAODEVI-B']);
+  });
+
+  it('gives a second customer of the same name a -1 suffix', async () => {
+    const { w, create } = setup();
+    w.gateway.leads.push({ ...w.gateway.leads[0]!, id: 'lead2', phone: '9876500002' });
+    const files = { kind: 'FILES' as const };
+    const a = await create.execute(sales1, body(files));
+    const b = await create.execute(sales1, body({ ...files, leadId: 'lead2' }));
+    const c = await create.execute(sales1, body({ ...files, leadId: 'lead2' }));
+    expect([a.number, b.number, c.number]).toEqual([
+      'VK-PR-MRSRAODEVI-A',
+      'VK-PR-MRSRAODEVI-1-A',
+      'VK-PR-MRSRAODEVI-1-B',
+    ]);
+  });
+
+  it("takes the product types from the lead's interests unless some are chosen", async () => {
+    const { create } = setup();
+    expect((await create.execute(sales1, body())).productTypes).toEqual(['MODULAR_KITCHEN']);
+    const chosen = await create.execute(sales1, body({ productTypes: ['WARDROBE', 'TV_UNIT'] }));
+    expect(chosen.productTypes).toEqual(['WARDROBE', 'TV_UNIT']);
   });
 
   it('snapshots the customer, numbers sequentially, and starts as a draft with default terms', async () => {

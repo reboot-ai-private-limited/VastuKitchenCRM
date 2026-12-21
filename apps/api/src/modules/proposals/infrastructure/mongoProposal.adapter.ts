@@ -54,6 +54,7 @@ export function toEntity(doc: HydratedDocument<ProposalDoc>): Proposal {
       byId: f.byId,
       at: f.at,
     })),
+    productTypes: [...(doc.productTypes ?? [])],
     notes: doc.notes,
     terms: doc.terms,
     ...templateOrDefault(doc.templateKey, doc.template),
@@ -97,6 +98,16 @@ export class MongoProposalRepository implements ProposalRepositoryPort {
     const doc = await ProposalModel.findOneAndUpdate(
       { _id: id },
       { $set: { files } },
+      { new: true },
+    );
+    return doc ? toEntity(doc) : null;
+  }
+
+  async setTypes(id: string, productTypes: string[]): Promise<Proposal | null> {
+    if (!isValidObjectId(id)) return null;
+    const doc = await ProposalModel.findOneAndUpdate(
+      { _id: id },
+      { $set: { productTypes } },
       { new: true },
     );
     return doc ? toEntity(doc) : null;

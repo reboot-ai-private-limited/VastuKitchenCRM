@@ -100,6 +100,7 @@ export function buildContainers(): AppContainers {
   });
   const stocks = buildStocksContainer({ stocks: inventory.legacyStocks });
   const proposals = buildProposalsContainer({
+    checkProductTypes,
     leads: leads.contract,
     stocks: stocks.contract,
     identity: identity.contract,

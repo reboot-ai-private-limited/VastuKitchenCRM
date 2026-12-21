@@ -4,7 +4,7 @@ import { type Proposal } from '../../domain/proposal.entity.js';
 import type { ProposalRepositoryPort } from '../../domain/proposal.repository.port.js';
 import type { PublicTokenPort } from '../../domain/publicToken.port.js';
 import type { ProposalAccess } from '../services/proposalSupport.js';
-import { formatNumber } from './createProposal.usecase.js';
+import { nextNumber } from '../services/proposalNumber.js';
 
 /**
  * A sent proposal is frozen, so "change the price" means: copy it into a new DRAFT with a new
@@ -24,10 +24,9 @@ export class DuplicateProposalUseCase {
   async execute(actor: ActorRef, id: string): Promise<Proposal> {
     const source = await this.access.load(id, actor);
     const lead = await this.leads.getLead(actor, source.leadId);
-    const year = this.now().getFullYear();
-
     return this.proposals.create({
-      number: formatNumber(year, await this.numbers.next(year, source.kind), source.kind),
+      number: await nextNumber(this.numbers, source.kind, lead, this.now()),
+      productTypes: source.productTypes,
       kind: source.kind,
       leadId: source.leadId,
       status: 'DRAFT',

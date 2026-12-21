@@ -19,6 +19,7 @@ export function toProposalDto({
     leadId: p.leadId,
     customer: p.customer,
     title: p.title,
+    productTypes: p.productTypes,
     items: p.items,
     subtotal: p.subtotal,
     discount: p.discount,

@@ -32,6 +32,7 @@ import type {
 import type {
   DeleteProposalUseCase,
   UpdateProposalUseCase,
+  SetProposalTypesUseCase,
 } from '../application/usecases/updateProposal.usecase.js';
 import type { ProposalViewBuilder } from '../application/services/proposalSupport.js';
 import { toProposalDto, toPublicProposalDto } from './proposal.mapper.js';
@@ -72,6 +73,18 @@ export function makeListController(useCase: ListProposalsUseCase): RequestHandle
 export function makeGetController(useCase: GetProposalUseCase): RequestHandler {
   return asyncHandler(async (req, res) => {
     sendSuccess(req, res, toProposalDto(await useCase.execute(actorOf(req), idOf(req))), 'OK');
+  });
+}
+
+export function makeSetTypesController(
+  useCase: SetProposalTypesUseCase,
+  views: ProposalViewBuilder,
+): RequestHandler {
+  return asyncHandler(async (req, res) => {
+    const { productTypes } = req.body as { productTypes: string[] };
+    const proposal = await useCase.execute(actorOf(req), idOf(req), productTypes);
+    const [view] = await views.build([proposal]);
+    sendSuccess(req, res, toProposalDto(view!), 'Types saved.');
   });
 }
 

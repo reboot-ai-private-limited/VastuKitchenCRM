@@ -81,3 +81,20 @@ export class DeleteProposalUseCase {
     if (!(await this.proposals.deleteById(id))) throw AppError.notFound('Proposal not found.');
   }
 }
+
+/** Changes only the product types, which may be done after sending too. */
+export class SetProposalTypesUseCase {
+  constructor(
+    private readonly access: ProposalAccess,
+    private readonly proposals: ProposalRepositoryPort,
+    private readonly checkProducts: (keys: string[]) => Promise<void> = async () => {},
+  ) {}
+
+  async execute(actor: ActorRef, id: string, productTypes: string[]): Promise<Proposal> {
+    await this.access.load(id, actor);
+    await this.checkProducts(productTypes);
+    const updated = await this.proposals.setTypes(id, productTypes);
+    if (!updated) throw AppError.notFound('Proposal not found.');
+    return updated;
+  }
+}

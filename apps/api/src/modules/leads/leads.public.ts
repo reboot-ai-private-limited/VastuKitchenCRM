@@ -59,6 +59,7 @@ export interface LeadForProposal {
   phone: string;
   city: string | null;
   assignedToId: string | null;
+  productsOfInterest: string[];
 }
 
 export interface LeadContactRecord {

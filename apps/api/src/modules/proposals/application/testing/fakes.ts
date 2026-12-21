@@ -56,6 +56,12 @@ export class FakeProposals implements ProposalRepositoryPort {
     Object.assign(p, patch);
     return p;
   }
+  async setTypes(id: string, productTypes: string[]) {
+    const p = this.rows.find((x) => x.id === id);
+    if (!p) return null;
+    p.productTypes = productTypes;
+    return p;
+  }
   async deleteById(id: string) {
     const i = this.rows.findIndex((x) => x.id === id);
     if (i < 0) return false;
@@ -162,6 +168,19 @@ export class FakeTemplateStore implements ProposalTemplateStorePort {
 }
 
 export class FakeNumbers implements NumberSequencePort {
+  private namesakes = new Map<string, number>();
+  private customers = new Map<string, { base: string; seq: number }>();
+  async nextForCustomer(leadId: string, slug: string) {
+    let c = this.customers.get(leadId);
+    if (!c) {
+      const n = this.namesakes.get(slug) ?? 0;
+      this.namesakes.set(slug, n + 1);
+      c = { base: n === 0 ? slug : `${slug}-${n}`, seq: 0 };
+      this.customers.set(leadId, c);
+    }
+    c.seq += 1;
+    return { ...c };
+  }
   private seqs = new Map<string, number>();
   async next(year: number, kind: 'BROCHURE' | 'FILES') {
     const key = `${kind}-${year}`;
@@ -186,6 +205,7 @@ export class FakeGateway implements LeadsGatewayPort {
       name: 'Mrs Rao Devi',
       phone: '9876500001',
       city: 'Siliguri',
+      productsOfInterest: ['MODULAR_KITCHEN'],
       assignedToId: 'sales1',
     },
   ];
@@ -196,7 +216,7 @@ export class FakeGateway implements LeadsGatewayPort {
     if (!lead || (actor.role !== 'ADMIN' && lead.assignedToId !== actor.id)) {
       throw AppError.notFound('Lead not found.');
     }
-    return { id: lead.id, name: lead.name, phone: lead.phone, city: lead.city };
+    return { id: lead.id, name: lead.name, phone: lead.phone, city: lead.city, productsOfInterest: lead.productsOfInterest };
   }
   async recordSent(actor: ActorRef, leadId: string, number: string, _kind?: 'BROCHURE' | 'FILES') {
     this.sent.push({ leadId, number, by: actor.id });

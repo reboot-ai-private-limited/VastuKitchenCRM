@@ -9,6 +9,7 @@ export interface LeadForProposal {
   phone: string;
   city: string | null;
   assignedToId: string | null;
+  productsOfInterest: string[];
 }
 
 /** The lead a proposal is about, if the actor may access it (else NOT FOUND, as everywhere). */
@@ -23,6 +24,7 @@ export class GetLeadForProposalUseCase {
       phone: lead.phone,
       city: lead.city,
       assignedToId: lead.assignedToId,
+      productsOfInterest: [...lead.productsOfInterest],
     };
   }
 }

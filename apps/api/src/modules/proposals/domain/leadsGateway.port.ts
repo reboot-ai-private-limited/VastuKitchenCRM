@@ -12,6 +12,7 @@ export interface LeadInfo {
   name: string;
   phone: string;
   city: string | null;
+  productsOfInterest: string[];
 }
 
 /** What proposals needs from the leads module (the adapter wraps leads' public contract). */

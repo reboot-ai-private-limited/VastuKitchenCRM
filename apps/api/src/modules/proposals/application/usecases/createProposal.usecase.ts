@@ -1,4 +1,5 @@
-import { type CreateProposalBodyDto, type ProposalKind } from '@vastu/contracts';
+import { type CreateProposalBodyDto } from '@vastu/contracts';
+import { nextNumber } from '../services/proposalNumber.js';
 import {
   assertNotInPast,
   buildItems,
@@ -12,11 +13,6 @@ import type { PublicTokenPort } from '../../domain/publicToken.port.js';
 import type { ProposalSettingsPort } from '../../domain/settings.port.js';
 import type { TemplateResolver } from '../services/templateResolver.js';
 
-/** `VK-BR-2026-0001` for a brochure, `VK-PR-2026-0001` for a proposal. */
-export function formatNumber(year: number, seq: number, kind: ProposalKind): string {
-  return `VK-${kind === 'FILES' ? 'PR' : 'BR'}-${year}-${String(seq).padStart(4, '0')}`;
-}
-
 export class CreateProposalUseCase {
   constructor(
     private readonly proposals: ProposalRepositoryPort,
@@ -26,12 +22,15 @@ export class CreateProposalUseCase {
     private readonly settings: ProposalSettingsPort,
     private readonly templates: TemplateResolver,
     private readonly now: () => Date = () => new Date(),
+    /** Refuses a product type that is not on the list. */
+    private readonly checkProducts: (keys: string[]) => Promise<void> = async () => {},
   ) {}
 
   async execute(actor: ActorRef, input: CreateProposalBodyDto): Promise<Proposal> {
     const lead = await this.leads.getLead(actor, input.leadId);
     const now = this.now();
     assertNotInPast(input.validUntil, now);
+    if (input.productTypes) await this.checkProducts(input.productTypes);
 
     const files = input.kind === 'FILES';
     const chosen = await this.templates.resolve(files ? undefined : input.templateKey);
@@ -43,13 +42,10 @@ export class CreateProposalUseCase {
     const { subtotal, taxAmount, total } = computeTotals(items, discount, gstPercent);
 
     return this.proposals.create({
-      number: formatNumber(
-        now.getFullYear(),
-        await this.numbers.next(now.getFullYear(), input.kind),
-        input.kind,
-      ),
+      number: await nextNumber(this.numbers, input.kind, lead, now),
       kind: input.kind,
       leadId: lead.id,
+      productTypes: input.productTypes ?? lead.productsOfInterest,
       status: 'DRAFT',
       customer: {
         name: lead.name,

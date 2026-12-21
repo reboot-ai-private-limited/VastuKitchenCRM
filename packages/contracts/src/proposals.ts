@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { phoneSchema } from './identity.js';
+import { productTypeKeysSchema } from './productTypes.js';
 import { paginatedSchema } from './pagination.js';
 import { proposalTemplateSchema } from './proposalTemplates.js';
 import { whatsappTemplateSchema } from './whatsapp.js';
@@ -151,6 +152,8 @@ export const createProposalBodySchema = z.object({
   validUntil: proposalFields.validUntil.optional(),
   /** A template key (built-in or custom). Omitted: the default template. */
   templateKey: z.string().min(1).max(60).optional(),
+  /** Product type keys (Settings → Product types). Omitted: the lead's product interests. */
+  productTypes: productTypeKeysSchema.optional(),
 });
 export type CreateProposalBodyDto = z.infer<typeof createProposalBodySchema>;
 
@@ -173,6 +176,10 @@ export const updateProposalBodySchema = z
   .refine((v) => Object.keys(v).length > 0, 'Nothing to update');
 export type UpdateProposalBodyDto = z.infer<typeof updateProposalBodySchema>;
 
+/** The product types are only a label, so they can be changed after sending too. */
+export const setProposalTypesBodySchema = z.object({ productTypes: productTypeKeysSchema });
+export type SetProposalTypesBodyDto = z.infer<typeof setProposalTypesBodySchema>;
+
 export const proposalIdParamsSchema = z.object({ id: z.string().min(1) });
 export const proposalTokenParamsSchema = z.object({ token: z.string().min(16).max(200) });
 
@@ -193,6 +200,7 @@ export const proposalSchema = z.object({
   kind: proposalKindSchema,
   status: proposalStatusSchema,
   leadId: z.string(),
+  productTypes: z.array(z.string()),
   customer: z.object({
     name: z.string(),
     phone: z.string(),

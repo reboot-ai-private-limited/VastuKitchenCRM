@@ -28,6 +28,8 @@ export interface ProposalDoc {
     byId: string;
     at: Date;
   }>;
+  /** Absent on proposals made before product types. */
+  productTypes?: string[];
   subtotal: number;
   discount: number;
   /** Absent on proposals made before GST existed (= 0). */
@@ -109,6 +111,7 @@ const schema = new Schema<ProposalDoc>(
       ],
       default: [],
     },
+    productTypes: { type: [String], default: [] },
     subtotal: { type: Number, required: true },
     discount: { type: Number, required: true },
     gstPercent: { type: Number, default: 0 },

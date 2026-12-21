@@ -32,10 +32,13 @@ export function DateRangePicker({
   value,
   onChange,
   maxDays = 366,
+  placeholder = 'Any date',
 }: {
-  value: DayRange;
+  /** `null`: no dates chosen yet. */
+  value: DayRange | null;
   onChange: (r: DayRange) => void;
   maxDays?: number;
+  placeholder?: string;
 }) {
   const [open, setOpen] = useState(false);
   // After the first click of a pair, the next click closes the range.
@@ -55,7 +58,7 @@ export function DateRangePicker({
 
   function click(day: Date) {
     const ymd = toYmd(day);
-    if (!picking) {
+    if (!picking || !value) {
       onChange({ from: ymd, to: ymd });
       setPicking(true);
       return;
@@ -68,7 +71,7 @@ export function DateRangePicker({
     choose({ from, to });
   }
 
-  const selected: DateRange = { from: toDate(value.from), to: toDate(value.to) };
+  const selected: DateRange | undefined = value ? { from: toDate(value.from), to: toDate(value.to) } : undefined;
   return (
     <Popover
       open={open}
@@ -80,7 +83,7 @@ export function DateRangePicker({
       <PopoverTrigger asChild>
         <Button variant="outline" size="sm" aria-label="Dates" className="min-w-44 justify-start gap-2">
           <CalendarDays className="size-4" aria-hidden />
-          {describeRange(value)}
+          {value ? describeRange(value) : placeholder}
         </Button>
       </PopoverTrigger>
       <PopoverContent align="start" className="w-auto p-3">
@@ -95,7 +98,7 @@ export function DateRangePicker({
           mode="range"
           selected={selected}
           onDayClick={click}
-          defaultMonth={toDate(value.to)}
+          defaultMonth={toDate(value?.to ?? today)}
           disabled={{ after: toDate(today) }}
           weekStartsOn={1}
           style={{ ['--rdp-accent-color' as string]: 'var(--primary)', ['--rdp-accent-background-color' as string]: 'var(--primary-soft)' }}

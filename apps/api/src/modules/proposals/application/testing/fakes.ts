@@ -38,6 +38,7 @@ export class FakeProposals implements ProposalRepositoryPort {
       ...p,
       files: p.files ?? [],
       whatsappSends: p.whatsappSends ?? [],
+      convertedAt: null,
       id: `p${++this.seq}`,
       createdAt: new Date(),
     };
@@ -61,6 +62,18 @@ export class FakeProposals implements ProposalRepositoryPort {
     if (!p) return null;
     p.productTypes = productTypes;
     return p;
+  }
+  async markConverted(leadId: string, at: Date) {
+    const latest = this.rows
+      .filter((p) => p.leadId === leadId && p.kind === 'FILES' && p.sentAt && p.sentAt <= at)
+      .sort((a, b) => b.sentAt!.getTime() - a.sentAt!.getTime())[0];
+    if (latest && !latest.convertedAt) latest.convertedAt = at;
+  }
+  async unmarkConverted(leadId: string) {
+    const last = this.rows
+      .filter((p) => p.leadId === leadId && p.convertedAt)
+      .sort((a, b) => b.convertedAt!.getTime() - a.convertedAt!.getTime())[0];
+    if (last) last.convertedAt = null;
   }
   async deleteById(id: string) {
     const i = this.rows.findIndex((x) => x.id === id);

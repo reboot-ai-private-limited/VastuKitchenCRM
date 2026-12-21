@@ -628,3 +628,24 @@ describe('brochures and file proposals', () => {
     expect(v.files.map((f) => f.name)).toEqual(['Kitchen render']);
   });
 });
+
+describe('which proposal converted the lead', () => {
+  const files = { kind: 'FILES' as const };
+  const sentAt = (day: number) => new Date(Date.UTC(2026, 0, day));
+
+  it('marks the latest sent proposal, never a draft, and can take the mark back', async () => {
+    const { w, create } = setup();
+    const a = await create.execute(sales1, body(files));
+    const b = await create.execute(sales1, body(files));
+    const draft = await create.execute(sales1, body(files));
+    await w.proposals.markSent(a.id, sentAt(1), 'sales1');
+    await w.proposals.markSent(b.id, sentAt(2), 'sales1');
+
+    await w.proposals.markConverted('lead1', sentAt(3));
+    await w.proposals.markConverted('lead1', sentAt(4));
+    expect([a.convertedAt, b.convertedAt, draft.convertedAt]).toEqual([null, sentAt(3), null]);
+
+    await w.proposals.unmarkConverted('lead1');
+    expect(b.convertedAt).toBeNull();
+  });
+});

@@ -10,6 +10,7 @@ export function registerSubscribers({
   events,
   notifications,
   projects,
+  proposals,
   identity,
   leads,
   assistant,
@@ -70,6 +71,12 @@ export function registerSubscribers({
         return first ? { projectTypeId: first.projectTypeId } : {};
       })()),
     });
+  });
+
+  // Remember which proposal turned the lead into a customer (and forget it if an Admin takes Won back).
+  events.on('lead.wonChanged', async (e) => {
+    if (e.won) await proposals.contract.markConverted(e.leadId, e.at);
+    else await proposals.contract.unmarkConverted(e.leadId);
   });
 
   // The customer opened a brochure or proposal → tell the sender and the lead owner (Admins: setting).

@@ -31,6 +31,7 @@ const SAMPLE_PROPOSAL: ProposalDto = {
   quotedAmount: 240000,
   files: [],
   productTypes: [],
+  convertedAt: null,
   notes: 'Includes soft-close hardware',
   terms: 'Standard terms',
   templateKey: 'classic',

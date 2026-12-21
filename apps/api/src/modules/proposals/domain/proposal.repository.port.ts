@@ -15,6 +15,11 @@ export interface ProposalListFilter {
   createdById?: string | undefined;
   kind?: ProposalKind | undefined;
   search?: string | undefined;
+  converted?: boolean | undefined;
+  type?: string | undefined;
+  /** `[dateFrom, dateBefore)`, on `convertedAt` when `converted`, else on `createdAt`. */
+  dateFrom?: Date | undefined;
+  dateBefore?: Date | undefined;
 }
 
 export interface ProposalRepositoryPort {
@@ -27,6 +32,13 @@ export interface ProposalRepositoryPort {
   setFiles(id: string, files: Proposal['files']): Promise<Proposal | null>;
   /** Relabels a proposal, draft or sent. */
   setTypes(id: string, productTypes: string[]): Promise<Proposal | null>;
+  /**
+   * Marks the lead's latest proposal (FILES) sent by `at` as the one that converted it. One already
+   * marked keeps its first date.
+   */
+  markConverted(leadId: string, at: Date): Promise<void>;
+  /** Removes the lead's most recent conversion mark. */
+  unmarkConverted(leadId: string): Promise<void>;
   /** Deletes a DRAFT only. False when missing or already sent. */
   /** Removes the proposal in any status; its public link stops working with it. */
   deleteById(id: string): Promise<boolean>;

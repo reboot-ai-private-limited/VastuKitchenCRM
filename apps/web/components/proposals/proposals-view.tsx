@@ -1,6 +1,6 @@
 'use client';
 
-import type { LeadDto, ProposalDto, ProposalKind, ProposalStatus } from '@vastu/contracts';
+import type { LeadDto, ProposalDto, ProposalKind } from '@vastu/contracts';
 import { FileText, Plus, Search } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -17,6 +17,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
+import { DateRangePicker } from '@/components/ui/date-range-picker';
 import { Input } from '@/components/ui/input';
 import {
   Select,
@@ -36,6 +37,7 @@ import {
 } from '@/components/ui/table';
 import { useDebounced } from '@/hooks/use-debounced';
 import { useLeads } from '@/lib/api/leads';
+import { useProductTypes } from '@/lib/api/product-types';
 import { PROPOSAL_PAGE_SIZE, useProposals } from '@/lib/api/proposals';
 import { useAuth } from '@/lib/auth';
 import { formatINR, relativeAge } from '@/lib/format';
@@ -52,8 +54,12 @@ export const KIND_TEXT = {
   FILES: { one: 'proposal', many: 'proposals', title: 'Proposals', base: '/proposals' },
 } as const;
 
-export function ProposalChipBadge({ p }: { p: Pick<ProposalDto, 'status' | 'firstSeenAt'> }) {
-  const c = proposalChip(p);
+export function ProposalChipBadge({
+  p,
+}: {
+  p: Pick<ProposalDto, 'status' | 'firstSeenAt' | 'convertedAt'>;
+}) {
+  const c = p.convertedAt ? ({ tone: 'success', label: 'Won' } as const) : proposalChip(p);
   return <StatusBadge kind="tone" tone={c.tone} label={c.label} />;
 }
 
@@ -62,7 +68,14 @@ export function ProposalsView({ kind = 'FILES' }: { kind?: ProposalKind }) {
   const { user } = useAuth();
   const router = useRouter();
   const params = useSearchParams();
-  const status = (['DRAFT', 'SENT'] as const).find((s) => s === params.get('status')) ?? null;
+  const status =
+    (['DRAFT', 'SENT', 'WON'] as const).find((s) => s === params.get('status')) ?? null;
+  const type = params.get('type');
+  const from = params.get('from');
+  const to = params.get('to');
+  const range = from && to ? { from, to } : null;
+  const filtered = !!(status || type || range);
+  const productTypes = useProductTypes();
   const page = Math.max(1, Number.parseInt(params.get('page') ?? '1', 10) || 1);
   const [picking, setPicking] = useState(false);
   const [deleting, setDeleting] = useState<ProposalDto | null>(null);
@@ -71,14 +84,26 @@ export function ProposalsView({ kind = 'FILES' }: { kind?: ProposalKind }) {
     user?.role === 'ADMIN' || (p.status === 'DRAFT' && p.createdBy?.id === user?.id);
   const [text, setText] = useState('');
   const search = useDebounced(text.trim(), 300);
-  const q = useProposals({ page, status, kind, search });
+  const q = useProposals({
+    page,
+    status: status === 'WON' ? null : status,
+    won: status === 'WON',
+    type,
+    from,
+    to,
+    kind,
+    search,
+  });
   const data = q.data;
 
-  const go = (next: { status?: ProposalStatus | null; page?: number }) => {
-    const p = new URLSearchParams();
-    const s = next.status === undefined ? status : next.status;
-    if (s) p.set('status', s);
-    if ((next.page ?? 1) > 1) p.set('page', String(next.page));
+  /** Changes some filters in the URL and goes back to the first page unless one is given. */
+  const go = (next: Partial<Record<'status' | 'type' | 'from' | 'to' | 'page', string | null>>) => {
+    const p = new URLSearchParams(params);
+    p.delete('page');
+    for (const [key, value] of Object.entries(next)) {
+      if (value) p.set(key, value);
+      else p.delete(key);
+    }
     router.replace(`${T.base}${p.size ? `?${p}` : ''}`, { scroll: false });
   };
 
@@ -108,13 +133,13 @@ export function ProposalsView({ kind = 'FILES' }: { kind?: ProposalKind }) {
             value={text}
             onChange={(e) => {
               setText(e.target.value);
-              if (page > 1) go({ page: 1 });
+              if (page > 1) go({});
             }}
           />
         </div>
         <Select
           value={status ?? ALL}
-          onValueChange={(v) => go({ status: v === ALL ? null : (v as ProposalStatus), page: 1 })}
+          onValueChange={(v) => go({ status: v === ALL ? null : v })}
         >
           <SelectTrigger aria-label="Status" className="w-36">
             <SelectValue />
@@ -123,8 +148,34 @@ export function ProposalsView({ kind = 'FILES' }: { kind?: ProposalKind }) {
             <SelectItem value={ALL}>All {T.many}</SelectItem>
             <SelectItem value="DRAFT">Drafts</SelectItem>
             <SelectItem value="SENT">Sent</SelectItem>
+            {kind === 'FILES' && <SelectItem value="WON">Won</SelectItem>}
           </SelectContent>
         </Select>
+        {kind === 'FILES' && (
+          <Select value={type ?? ALL} onValueChange={(v) => go({ type: v === ALL ? null : v })}>
+            <SelectTrigger aria-label="Type" className="w-48">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={ALL}>All types</SelectItem>
+              {productTypes.types.map((t) => (
+                <SelectItem key={t.key} value={t.key}>
+                  {t.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        )}
+        <DateRangePicker
+          value={range}
+          placeholder={status === 'WON' ? 'Won on any date' : 'Made on any date'}
+          onChange={(r) => go({ from: r.from, to: r.to })}
+        />
+        {range && (
+          <Button variant="ghost" size="sm" onClick={() => go({ from: null, to: null })}>
+            Clear dates
+          </Button>
+        )}
       </div>
 
       <div className="bg-card shadow-card overflow-hidden rounded-xl border">
@@ -139,7 +190,7 @@ export function ProposalsView({ kind = 'FILES' }: { kind?: ProposalKind }) {
         ) : data && data.items.length === 0 ? (
           <EmptyState
             icon={FileText}
-            title={status || search ? `No ${T.many} here` : `No ${T.many} yet`}
+            title={filtered || search ? `No ${T.many} here` : `No ${T.many} yet`}
             description={
               kind === 'FILES'
                 ? 'Make one from a lead: add the design images, videos and PDFs, then send it on WhatsApp.'
@@ -183,7 +234,7 @@ export function ProposalsView({ kind = 'FILES' }: { kind?: ProposalKind }) {
                         <span className="tabular">{p.number}</span>
                       </Link>
                       <span className="text-muted-foreground block text-xs">
-                        {p.title} · {p.customer.name}
+                        {[p.title, p.customer.name, ...p.productTypes.map(productTypes.label)].join(' · ')}
                       </span>
                     </TableCell>
                     {kind === 'FILES' && (
@@ -233,7 +284,7 @@ export function ProposalsView({ kind = 'FILES' }: { kind?: ProposalKind }) {
                     variant="outline"
                     size="sm"
                     disabled={data.page <= 1}
-                    onClick={() => go({ page: data.page - 1 })}
+                    onClick={() => go({ page: data.page > 2 ? String(data.page - 1) : null })}
                   >
                     Previous
                   </Button>
@@ -241,7 +292,7 @@ export function ProposalsView({ kind = 'FILES' }: { kind?: ProposalKind }) {
                     variant="outline"
                     size="sm"
                     disabled={data.page >= data.totalPages}
-                    onClick={() => go({ page: data.page + 1 })}
+                    onClick={() => go({ page: String(data.page + 1) })}
                   >
                     Next
                   </Button>

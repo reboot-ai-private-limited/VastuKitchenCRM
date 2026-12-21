@@ -51,6 +51,10 @@ export interface ProposalsPublicContract {
   >;
   /** Read-only, for the dashboard: the latest SENT proposal total of each of these leads (rupees). */
   latestSentTotals(leadIds: string[]): Promise<Array<{ leadId: string; total: number }>>;
+  /** The lead was won at `at`: mark the proposal that did it. */
+  markConverted(leadId: string, at: Date): Promise<void>;
+  /** An Admin moved the lead back out of Won. */
+  unmarkConverted(leadId: string): Promise<void>;
   /** Total (whole rupees) of the lead's most recently sent proposal, or null if none was sent. */
   getLatestSentTotal(leadId: string): Promise<number | null>;
 

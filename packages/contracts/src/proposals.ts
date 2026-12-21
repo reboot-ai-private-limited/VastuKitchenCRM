@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { phoneSchema } from './identity.js';
-import { productTypeKeysSchema } from './productTypes.js';
+import { productTypeKeySchema, productTypeKeysSchema } from './productTypes.js';
 import { paginatedSchema } from './pagination.js';
 import { proposalTemplateSchema } from './proposalTemplates.js';
 import { whatsappTemplateSchema } from './whatsapp.js';
@@ -183,6 +183,8 @@ export type SetProposalTypesBodyDto = z.infer<typeof setProposalTypesBodySchema>
 export const proposalIdParamsSchema = z.object({ id: z.string().min(1) });
 export const proposalTokenParamsSchema = z.object({ token: z.string().min(16).max(200) });
 
+const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use YYYY-MM-DD');
+
 export const listProposalsQuerySchema = z.object({
   page: z.coerce.number().int().min(1).default(1),
   pageSize: z.coerce.number().int().min(1).max(100).default(20),
@@ -191,6 +193,16 @@ export const listProposalsQuerySchema = z.object({
   kind: proposalKindSchema.optional(),
   /** Matches the number, title, customer name or phone. */
   search: z.string().trim().min(1).max(100).optional(),
+  /** `true`: only the proposals that converted their lead to Won. */
+  won: z
+    .enum(['true', 'false'])
+    .transform((v) => v === 'true')
+    .optional(),
+  /** A product type key. */
+  type: productTypeKeySchema.optional(),
+  /** Days in India time, both included: of the win when `won`, else of creation. */
+  from: day.optional(),
+  to: day.optional(),
 });
 export type ListProposalsQueryDto = z.infer<typeof listProposalsQuerySchema>;
 
@@ -201,6 +213,8 @@ export const proposalSchema = z.object({
   status: proposalStatusSchema,
   leadId: z.string(),
   productTypes: z.array(z.string()),
+  /** When this proposal converted the lead to Won; null if it did not. */
+  convertedAt: z.string().nullable(),
   customer: z.object({
     name: z.string(),
     phone: z.string(),

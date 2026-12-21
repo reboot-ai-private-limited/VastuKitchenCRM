@@ -76,6 +76,8 @@ export interface Proposal {
   files: ProposalFile[];
   /** Product type keys, for filtering. */
   productTypes: string[];
+  /** Set on the last proposal sent before the lead was won. */
+  convertedAt: Date | null;
   notes: string | null;
   terms: string;
   /** The template chosen, and a frozen copy of it: editing or deleting the template never changes this proposal. */
@@ -95,7 +97,7 @@ export interface Proposal {
   createdAt: Date;
 }
 
-export type NewProposal = Omit<Proposal, 'id' | 'createdAt' | 'whatsappSends' | 'files'> & {
+export type NewProposal = Omit<Proposal, 'id' | 'createdAt' | 'whatsappSends' | 'files' | 'convertedAt'> & {
   whatsappSends?: WhatsappSend[];
   files?: ProposalFile[];
 };

@@ -20,6 +20,7 @@ export function toProposalDto({
     customer: p.customer,
     title: p.title,
     productTypes: p.productTypes,
+    convertedAt: iso(p.convertedAt),
     items: p.items,
     subtotal: p.subtotal,
     discount: p.discount,

@@ -1,6 +1,12 @@
 import { EventEmitter } from 'node:events';
 import { logger } from '@/shared/logging/logger.js';
 
+export interface LeadWonChangedEvent {
+  leadId: string;
+  won: boolean;
+  at: Date;
+}
+
 /**
  * In-process event bus: how a LOWER tier tells a HIGHER one something happened without importing
  * it (e.g. leads → projects). The emitting module only knows this file; subscribers are
@@ -150,6 +156,8 @@ export interface AppEventMap {
   };
   'lead.created': LeadCreatedEvent;
   'lead.won': LeadWonEvent;
+  /** A lead moved into or out of Won (unlike `lead.won`, on every such move). */
+  'lead.wonChanged': LeadWonChangedEvent;
   'lead.assigned': LeadAssignedEvent;
   'lead.measurementDone': LeadMeasurementDoneEvent;
   'lead.designCompleted': LeadDesignCompletedEvent;

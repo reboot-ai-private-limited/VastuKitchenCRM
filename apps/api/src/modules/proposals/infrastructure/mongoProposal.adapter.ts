@@ -55,6 +55,7 @@ export function toEntity(doc: HydratedDocument<ProposalDoc>): Proposal {
       at: f.at,
     })),
     productTypes: [...(doc.productTypes ?? [])],
+    convertedAt: doc.convertedAt ?? null,
     notes: doc.notes,
     terms: doc.terms,
     ...templateOrDefault(doc.templateKey, doc.template),
@@ -111,6 +112,27 @@ export class MongoProposalRepository implements ProposalRepositoryPort {
       { new: true },
     );
     return doc ? toEntity(doc) : null;
+  }
+
+  async markConverted(leadId: string, at: Date): Promise<void> {
+    if (!isValidObjectId(leadId)) return;
+    const latest = await ProposalModel.findOne({
+      leadId,
+      kind: 'FILES',
+      status: 'SENT',
+      sentAt: { $lte: at },
+    }).sort({ sentAt: -1 });
+    if (!latest || latest.convertedAt) return;
+    await ProposalModel.updateOne({ _id: latest._id }, { $set: { convertedAt: at } });
+  }
+
+  async unmarkConverted(leadId: string): Promise<void> {
+    if (!isValidObjectId(leadId)) return;
+    await ProposalModel.findOneAndUpdate(
+      { leadId, convertedAt: { $ne: null } },
+      { $set: { convertedAt: null } },
+      { sort: { convertedAt: -1 } },
+    );
   }
 
   async updateDraft(id: string, patch: ProposalPatch): Promise<Proposal | null> {
@@ -221,6 +243,17 @@ export class MongoProposalRepository implements ProposalRepositoryPort {
     if (filter.createdById) query['createdById'] = filter.createdById;
     if (filter.kind === 'FILES') query['kind'] = 'FILES';
     else if (filter.kind === 'BROCHURE') query['kind'] = { $ne: 'FILES' };
+
+    if (filter.type) query['productTypes'] = filter.type;
+    if (filter.converted) query['convertedAt'] = { $ne: null };
+    if (filter.dateFrom || filter.dateBefore) {
+      const field = filter.converted ? 'convertedAt' : 'createdAt';
+      query[field] = {
+        ...(filter.converted ? { $ne: null } : {}),
+        ...(filter.dateFrom ? { $gte: filter.dateFrom } : {}),
+        ...(filter.dateBefore ? { $lt: filter.dateBefore } : {}),
+      };
+    }
 
     if (filter.search) {
       const re = new RegExp(filter.search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');

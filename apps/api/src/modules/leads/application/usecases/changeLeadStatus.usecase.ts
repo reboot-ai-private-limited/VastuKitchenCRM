@@ -153,6 +153,10 @@ export class ChangeLeadStatusUseCase {
       });
     }
 
+    if (input.status === 'WON' || lead.status === 'WON') {
+      this.events.leadWonChanged?.({ leadId: updated.id, won: input.status === 'WON', at: now });
+    }
+
     if (announce && updated.customerId) {
       this.events.leadWon({
         leadId: updated.id,

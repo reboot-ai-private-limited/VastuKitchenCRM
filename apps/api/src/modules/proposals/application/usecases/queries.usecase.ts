@@ -8,6 +8,9 @@ import type {
   ProposalViewBuilder,
 } from '../services/proposalSupport.js';
 
+/** Days are India days, whatever the server clock says. */
+const startOfDay = (day: string): Date => new Date(`${day}T00:00:00+05:30`);
+
 export class GetProposalUseCase {
   constructor(
     private readonly access: ProposalAccess,
@@ -42,6 +45,10 @@ export class ListProposalsUseCase {
       leadId: query.leadId,
       status: query.status,
       search: query.search,
+      converted: query.won,
+      type: query.type,
+      dateFrom: query.from ? startOfDay(query.from) : undefined,
+      dateBefore: query.to ? new Date(startOfDay(query.to).getTime() + 86_400_000) : undefined,
       // Without a lead filter, someone limited to "assigned" sees only the proposals they made.
       createdById:
         !query.leadId && scopeFor(actor, 'proposals') === 'assigned' ? actor.id : undefined,

@@ -140,10 +140,13 @@ export class FakeTodos implements TodoRepositoryPort {
   async listAll(s: TodoStatusFilter) {
     return this.rows.filter((t) => !t.deleted && status(t, s));
   }
-  async listReady(key: string) {
+  async listReady(key: string, includeLocked = false) {
     return this.rows.filter(
       (t) =>
-        !t.deleted && t.system?.key === key && t.system.openedAt !== null && t.completedAt === null,
+        !t.deleted &&
+        t.system?.key === key &&
+        (includeLocked || t.system.openedAt !== null) &&
+        t.completedAt === null,
     );
   }
   async findOverdue(w: OverdueWindow) {

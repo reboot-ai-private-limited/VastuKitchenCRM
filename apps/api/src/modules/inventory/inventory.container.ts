@@ -346,7 +346,6 @@ export function buildInventoryContainer(deps: InventoryDeps): InventoryContainer
       createSalesQuotation: (actor, body) => sales.create(actor, body, { fromBoq: true }),
       createPurchaseQuotation: (actor, body) => purchase.create(actor, body, { fromBoq: true }),
       getSalesOrder: (id) => sales.get(id),
-      shipReserved: (actor, soId, wanted, ref) => sales.shipReserved(actor, soId, wanted, ref),
       getPurchaseOrder: (id) => purchase.get(id),
     },
     seedDefaults: () => masters.seedDefaults(),

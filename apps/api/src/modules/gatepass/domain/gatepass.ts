@@ -20,7 +20,6 @@ export interface GatePass {
   cancelledById: string | null;
   cancelledAt: Date | null;
   cancelReason: string | null;
-  notDeducted: Array<{ label: string; quantity: number }>;
 }
 export type NewGatePass = Pick<
   GatePass,
@@ -37,12 +36,6 @@ export type NewGatePass = Pick<
   | 'issuedAt'
 >;
 
-/** What is kept per project besides its passes. `version` guards two passes made at once. */
-export interface ProjectGate {
-  notSending: string[];
-  version: number;
-}
-
 export interface GatePassRepositoryPort {
   /** Gives the pass its number (GP-year-0001). */
   create(pass: NewGatePass): Promise<GatePass>;
@@ -53,9 +46,8 @@ export interface GatePassRepositoryPort {
   markGoneOut(id: string, byId: string, at: Date): Promise<GatePass | null>;
   /** Atomic ISSUED → CANCELLED. Null if it was not waiting. */
   cancel(id: string, byId: string, at: Date, reason: string): Promise<GatePass | null>;
-  setNotDeducted(id: string, notDeducted: GatePass['notDeducted']): Promise<void>;
-  project(projectId: string): Promise<ProjectGate>;
+  /** Guards two passes made at once for one project. */
+  version(projectId: string): Promise<number>;
   /** Moves the version on. False when someone else got there first. */
   claim(projectId: string, version: number): Promise<boolean>;
-  setNotSending(projectId: string, variantId: string, notSending: boolean): Promise<void>;
 }

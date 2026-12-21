@@ -28,22 +28,15 @@ export interface GatePassDeps {
   } | null>;
   projectNames(ids: string[]): Promise<Array<{ id: string; name: string }>>;
   names(userIds: string[]): Promise<Map<string, string>>;
-  boq(projectId: string): Promise<{
-    lines: Array<{ variantId: string; label: string; unit: string | null; quantity: number }>;
-    salesOrderId: string | null;
-  }>;
+  boq(
+    projectId: string,
+  ): Promise<Array<{ variantId: string; label: string; unit: string | null; quantity: number }>>;
   dispatch(
     projectId: string,
   ): Promise<{ id: string; title: string; completed: boolean; released: boolean } | null>;
-  dispatchReady(): Promise<string[]>;
-  goodsGoneOut(projectId: string, byId: string): Promise<boolean>;
-  /** Null when the setting is off: the pass only records what left. */
-  ship(
-    actor: GateActor,
-    soId: string,
-    wanted: { variantId: string; quantity: number }[],
-    ref: string,
-  ): Promise<{ deliveries: string[]; short: { variantId: string; quantity: number }[] } | null>;
+  dispatchReady(includeLocked: boolean): Promise<string[]>;
+  /** The setting: must Dispatch be released before goods may leave? */
+  requireRelease(): Promise<boolean>;
   activity(projectId: string, actorId: string, data: Record<string, unknown>): Promise<void>;
   audit: AuditPublicContract;
   now?: () => Date;
@@ -65,7 +58,8 @@ const itemText = (items: GatePassItemDto[]) =>
   items.map((i) => `${i.label} × ${i.quantity}`).join(', ');
 
 /**
- * Gate passes. Making one is the approval: only the Admin, the Factory team lead, or a role the
+ * Gate passes. They only record what leaves: nothing here changes stock or a to-do.
+ * Making one is the approval: only the Admin, the Factory team lead, or a role the
  * Admin gave "Gate pass" to in the matrix may use it (the route checks the section).
  */
 export class GatePassService {
@@ -84,7 +78,7 @@ export class GatePassService {
 
   async ready(actor: GateActor): Promise<GatePassReadyDto[]> {
     this.assertMayUse(actor);
-    const ids = await this.d.dispatchReady();
+    const ids = await this.d.dispatchReady(!(await this.d.requireRelease()));
     return (await this.d.projectNames(ids)).map((p) => ({ projectId: p.id, projectName: p.name }));
   }
 
@@ -96,23 +90,27 @@ export class GatePassService {
   async forProject(actor: GateActor, projectId: string): Promise<ProjectGatePassDto> {
     this.assertMayUse(actor);
     const { project, dispatch, lines, passes } = await this.state(projectId);
-    const blocked = project.closed
-      ? 'This project is closed.'
-      : !dispatch
-        ? 'This project’s to-do list has no Dispatch step.'
-        : !dispatch.released
-          ? 'Dispatch is not released yet.'
-          : null;
+    const blocked = await this.blocked(project, dispatch);
     return {
       projectId,
       projectName: project.name,
       siteAddress: project.siteAddress,
       released: blocked === null,
       blocked,
-      dispatchDone: dispatch?.completed ?? false,
       lines,
       passes: await this.dtos(passes),
     };
+  }
+
+  /** Why no pass can be made or let out now; null when it can. */
+  private async blocked(
+    project: { closed: boolean },
+    dispatch: { released: boolean } | null,
+  ): Promise<string | null> {
+    if (project.closed) return 'This project is closed.';
+    if (!(await this.d.requireRelease())) return null;
+    if (!dispatch) return 'This project’s to-do list has no Dispatch step.';
+    return dispatch.released ? null : 'Dispatch is not released yet.';
   }
 
   async create(
@@ -121,10 +119,10 @@ export class GatePassService {
     body: CreateGatePassBodyDto,
   ): Promise<GatePassDto> {
     this.assertMayUse(actor);
-    const gate = await this.d.repo.project(projectId);
+    const version = await this.d.repo.version(projectId);
     const { project, dispatch, lines } = await this.state(projectId);
-    if (project.closed) throw AppError.conflict('This project is closed.');
-    if (!dispatch?.released) throw AppError.conflict('Dispatch is not released yet.');
+    const why = await this.blocked(project, dispatch);
+    if (why) throw AppError.conflict(why);
 
     const byVariant = new Map(lines.map((l) => [l.variantId, l]));
     const seen = new Set<string>();
@@ -135,7 +133,6 @@ export class GatePassService {
       if (!line) throw AppError.badRequest('One of the products is not on the project’s BOQ.');
       if (seen.has(i.variantId)) throw AppError.badRequest(`${line.label} is listed twice.`);
       seen.add(i.variantId);
-      if (line.notSending) throw AppError.conflict(`${line.label} is marked "Not sending".`);
       if (i.quantity > line.left)
         throw AppError.badRequest(
           `${line.label}: only ${line.left} of ${line.total} left to send.`,
@@ -144,7 +141,7 @@ export class GatePassService {
     });
 
     // Two passes made at once would both see the same quantity left.
-    if (!(await this.d.repo.claim(projectId, gate.version)))
+    if (!(await this.d.repo.claim(projectId, version)))
       throw AppError.conflict(
         'Another gate pass was just made for this project. Check and try again.',
       );
@@ -167,36 +164,22 @@ export class GatePassService {
     return (await this.dtos([pass]))[0]!;
   }
 
-  async goneOut(
-    actor: GateActor,
-    passId: string,
-    everything: boolean | undefined,
-  ): Promise<GatePassDto> {
+  async goneOut(actor: GateActor, passId: string): Promise<GatePassDto> {
     this.assertMayUse(actor);
     const before = await this.require(passId);
-    const { dispatch } = await this.state(before.projectId);
+    const { project, dispatch } = await this.state(before.projectId);
     // Payment can be taken back after the pass was made.
-    if (!dispatch?.released) throw AppError.conflict('Dispatch is not released yet.');
-    let pass = await this.d.repo.markGoneOut(passId, actor.id, this.now());
+    const why = await this.blocked(project, dispatch);
+    if (why) throw AppError.conflict(why);
+    const pass = await this.d.repo.markGoneOut(passId, actor.id, this.now());
     if (!pass) throw AppError.conflict('This gate pass has already gone out or was cancelled.');
-
-    const notDeducted = await this.deduct(actor, pass);
-    if (notDeducted.length > 0) {
-      await this.d.repo.setNotDeducted(pass.id, notDeducted);
-      pass = { ...pass, notDeducted };
-    }
-    const stock = notDeducted.length
-      ? ` (not taken off stock: ${notDeducted.map((n) => `${n.label} × ${n.quantity}`).join(', ')})`
-      : '';
     await this.log(
       actor,
       pass,
       dispatch,
       'gone_out',
       `${itemText(pass.items)}${pass.vehicleNo ? ` · ${pass.vehicleNo}` : ''}`,
-      stock,
     );
-    await this.finishIfAllSent(actor, pass.projectId, everything);
     return (await this.dtos([pass]))[0]!;
   }
 
@@ -211,102 +194,17 @@ export class GatePassService {
     return (await this.dtos([pass]))[0]!;
   }
 
-  async setNotSending(
-    actor: GateActor,
-    projectId: string,
-    variantId: string,
-    notSending: boolean,
-  ): Promise<ProjectGatePassDto> {
-    this.assertMayUse(actor);
-    const { project, dispatch, lines } = await this.state(projectId);
-    if (project.closed) throw AppError.conflict('This project is closed.');
-    const line = lines.find((l) => l.variantId === variantId);
-    if (!line) throw AppError.notFound('That product is not on the project’s BOQ.');
-    if (notSending && line.waiting > 0)
-      throw AppError.conflict(
-        `${line.label} is on a gate pass that has not gone out. Cancel that first.`,
-      );
-    await this.d.repo.setNotSending(projectId, variantId, notSending);
-    const what = notSending ? 'not_sending' : 'sending';
-    await this.d.activity(projectId, actor.id, {
-      ...(dispatch ? { todoId: dispatch.id, todoTitle: dispatch.title } : {}),
-      what,
-      detail: line.label,
-    });
-    await this.d.audit.record({
-      actor,
-      action: `gate_pass.${what}`,
-      entity: 'GatePass',
-      entityId: projectId,
-      entityLabel: `${project.name} · ${line.label}`,
-    });
-    if (notSending) await this.finishIfAllSent(actor, projectId, undefined);
-    return this.forProject(actor, projectId);
-  }
-
-  /** For the to-do guard: has anything left for this project? */
-  async hasGoneOut(projectId: string): Promise<boolean> {
-    return (await this.d.repo.ofProject(projectId)).some((p) => p.status === 'GONE_OUT');
-  }
-
-  /**
-   * Dispatch is done when at least one pass has gone, none is still waiting, and every BOQ line is
-   * sent or marked "Not sending". With no BOQ there is nothing to count, so the person says.
-   */
-  private async finishIfAllSent(
-    actor: GateActor,
-    projectId: string,
-    everything: boolean | undefined,
-  ): Promise<void> {
-    const { lines, passes } = await this.state(projectId);
-    if (!passes.some((p) => p.status === 'GONE_OUT') || passes.some((p) => p.status === 'ISSUED'))
-      return;
-    const all =
-      lines.length > 0
-        ? lines.every((l) => l.notSending || l.sent >= l.total)
-        : everything === true;
-    if (!all || !(await this.d.goodsGoneOut(projectId, actor.id))) return;
-    await this.d.audit.record({
-      actor,
-      action: 'gate_pass.dispatch_done',
-      entity: 'GatePass',
-      entityId: projectId,
-      entityLabel: passes[0]!.projectName,
-    });
-  }
-
-  private async deduct(actor: GateActor, pass: GatePass): Promise<GatePass['notDeducted']> {
-    const wanted = pass.items.flatMap((i) =>
-      i.variantId ? [{ variantId: i.variantId, quantity: i.quantity }] : [],
-    );
-    if (wanted.length === 0) return [];
-    const label = new Map(pass.items.map((i) => [i.variantId, i.label]));
-    const named = (list: typeof wanted) =>
-      list.map((s) => ({ label: label.get(s.variantId) ?? 'Product', quantity: s.quantity }));
-    const { salesOrderId } = await this.d.boq(pass.projectId);
-    try {
-      // With no order there is nothing to deliver; `ship` still says whether the setting is on.
-      const done = await this.d.ship(actor, salesOrderId ?? '', wanted, pass.number);
-      return done ? named(done.short) : [];
-    } catch {
-      // The goods have left either way: never undo that over a stock problem.
-      return named(wanted);
-    }
-  }
-
   private async state(projectId: string) {
     const project = await this.d.project(projectId);
     if (!project) throw AppError.notFound('Project not found.');
-    const [dispatch, boq, passes, gate] = await Promise.all([
+    const [dispatch, boq, passes] = await Promise.all([
       this.d.dispatch(projectId),
       this.d.boq(projectId),
       this.d.repo.ofProject(projectId),
-      this.d.repo.project(projectId),
     ]);
     const sent = sum(passes, 'GONE_OUT');
     const waiting = sum(passes, 'ISSUED');
-    const skip = new Set(gate.notSending);
-    const lines: GateLineDto[] = boq.lines.map((l) => {
+    const lines: GateLineDto[] = boq.map((l) => {
       const s = sent.get(l.variantId) ?? 0;
       const w = waiting.get(l.variantId) ?? 0;
       return {
@@ -317,7 +215,6 @@ export class GatePassService {
         sent: s,
         waiting: w,
         left: Math.max(0, round(l.quantity - s - w)),
-        notSending: skip.has(l.variantId),
       };
     });
     return { project, dispatch, lines, passes };
@@ -336,13 +233,12 @@ export class GatePassService {
     dispatch: { id: string; title: string } | null,
     what: 'made' | 'gone_out' | 'cancelled',
     detail: string,
-    extra = '',
   ): Promise<void> {
     await this.d.activity(pass.projectId, actor.id, {
       ...(dispatch ? { todoId: dispatch.id, todoTitle: dispatch.title } : {}),
       what,
       number: pass.number,
-      detail: `${detail}${extra}`,
+      detail,
     });
     await this.d.audit.record({
       actor,
@@ -355,7 +251,6 @@ export class GatePassService {
         carrier: pass.carrierName,
         vehicle: pass.vehicleNo,
         items: pass.items,
-        notDeducted: pass.notDeducted,
         ...(what === 'cancelled' ? { reason: detail } : {}),
       },
     });
@@ -396,7 +291,6 @@ export class GatePassService {
               reason: p.cancelReason ?? '',
             }
           : null,
-      notDeducted: p.notDeducted,
     }));
   }
 }

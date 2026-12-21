@@ -46,15 +46,12 @@ export class BoqService {
         s,
       ]),
     );
-    return {
-      lines: boq.lines.map((l) => ({
-        variantId: l.variantId,
-        label: stocks.get(l.variantId)?.label ?? 'Product',
-        unit: stocks.get(l.variantId)?.unit ?? null,
-        quantity: l.quantity,
-      })),
-      salesOrderId: boq.orders?.salesOrderId ?? null,
-    };
+    return boq.lines.map((l) => ({
+      variantId: l.variantId,
+      label: stocks.get(l.variantId)?.label ?? 'Product',
+      unit: stocks.get(l.variantId)?.unit ?? null,
+      quantity: l.quantity,
+    }));
   }
 
   /** Every product of the project is ready: its delivery is reserved, or (with no order yet) it is in free stock. */

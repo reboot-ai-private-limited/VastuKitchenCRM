@@ -16,7 +16,7 @@ import type {
   TodoRepositoryPort,
   UserDirectoryPort,
 } from '../../domain/ports.js';
-import { isLocked, mayOverride, DISPATCH_KEY } from '../../domain/plan.rules.js';
+import { isLocked, mayOverride } from '../../domain/plan.rules.js';
 import type { StoredImage, Todo, TodoPatch } from '../../domain/todo.entity.js';
 import type { TodoPlan } from '../services/todoPlan.js';
 import { assertOpen, assertPeople, type TodoAccessService } from '../services/todoAccess.js';
@@ -377,7 +377,6 @@ export class CompleteTodoUseCase {
     private readonly plan?: TodoPlan,
     /** How many products the project's BOQ has: the BOQ to-do needs at least one. */
     private readonly boqLineCount?: (projectId: string) => Promise<number>,
-    private readonly hasGoneOutPass?: (projectId: string) => Promise<boolean>,
   ) {}
 
   async execute(actor: ActorRef, todoId: string): Promise<TodoView> {
@@ -389,12 +388,6 @@ export class CompleteTodoUseCase {
         throw AppError.conflict('Add the products to the BOQ first, then mark it done.');
       if (todo.system?.measurement && !todo.measurements?.some((m) => m.final))
         throw AppError.conflict('Mark one measurement as Final: that completes this to-do.');
-      if (
-        todo.system?.key === DISPATCH_KEY &&
-        this.hasGoneOutPass &&
-        !(await this.hasGoneOutPass(todo.projectId))
-      )
-        throw AppError.conflict('Nothing has left yet: mark a gate pass "Gone out" first.');
       if (todo.system?.needsFile && todo.files.length === 0 && todo.images.length === 0)
         throw AppError.conflict('Attach the file first, then mark it done.');
       await this.plan?.beforeComplete(actor, todo);

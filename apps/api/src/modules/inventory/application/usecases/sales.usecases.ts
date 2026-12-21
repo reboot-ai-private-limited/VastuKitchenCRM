@@ -443,7 +443,7 @@ export class SalesService {
     return this.one(after);
   }
 
-  async validateDelivery(actor: Actor, deliveryId: string, body: ValidateDeliveryBodyDto, ref?: string): Promise<DeliveryDto> {
+  async validateDelivery(actor: Actor, deliveryId: string, body: ValidateDeliveryBodyDto): Promise<DeliveryDto> {
     const delivery = await this.d.repo.findDelivery(deliveryId);
     if (!delivery) throw AppError.notFound('Delivery not found.');
     if (delivery.status !== 'READY') throw AppError.conflict('This delivery was already done or cancelled.');
@@ -475,7 +475,7 @@ export class SalesService {
             fromLocationId: r.locationId,
             toLocationId: null,
             fromReserved: true,
-            note: ref ? `${after.number} · ${ref}` : after.number,
+            note: after.number,
             byId: actor.id,
             at: after.doneAt ?? this.d.now(),
             requestId: body.requestId ? `${body.requestId}:${l.id}:${r.locationId}` : undefined,
@@ -510,37 +510,6 @@ export class SalesService {
       after: { lines: dto?.lines.map((l) => ({ code: l.code, expected: l.expected, delivered: l.delivered })), backorder: short.length > 0 },
     });
     return dto as DeliveryDto;
-  }
-
-  /**
-   * Goods left on a gate pass: delivers as much of them as is set aside on the order. Returns what
-   * could not be taken out of stock (nothing reserved, or the order is not confirmed).
-   */
-  async shipReserved(
-    actor: Actor,
-    soId: string,
-    wanted: { variantId: string; quantity: number }[],
-    ref: string,
-  ): Promise<{ deliveries: string[]; short: { variantId: string; quantity: number }[] }> {
-    const left = new Map<string, number>();
-    for (const w of wanted) left.set(w.variantId, (left.get(w.variantId) ?? 0) + w.quantity);
-    const deliveries: string[] = [];
-    for (const delivery of await this.d.repo.deliveriesOfSo(soId)) {
-      if (delivery.status !== 'READY') continue;
-      const lines = delivery.lines.map((l) => {
-        const quantity = Math.min(left.get(l.variantId) ?? 0, reservedOf(l));
-        left.set(l.variantId, (left.get(l.variantId) ?? 0) - quantity);
-        return { lineId: l.id, quantity };
-      });
-      if (lines.every((l) => l.quantity === 0)) continue;
-      deliveries.push((await this.validateDelivery(actor, delivery.id, { lines }, ref)).number);
-    }
-    return {
-      deliveries,
-      short: [...left].flatMap(([variantId, quantity]) =>
-        quantity > 0 ? [{ variantId, quantity }] : [],
-      ),
-    };
   }
 
   async cancelDelivery(actor: Actor, deliveryId: string): Promise<DeliveryDto> {

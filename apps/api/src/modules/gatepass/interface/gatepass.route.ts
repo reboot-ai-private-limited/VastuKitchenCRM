@@ -7,9 +7,7 @@ import {
   gatePassProjectParamsSchema,
   gatePassReadySchema,
   gatePassSchema,
-  goneOutBodySchema,
   listGatePassesQuerySchema,
-  notSendingBodySchema,
   projectGatePassSchema,
   type GatePassStatus,
 } from '@vastu/contracts';
@@ -24,7 +22,7 @@ import { gatePassPdf } from './gatepass.pdf.js';
 
 const json = (schema: z.ZodTypeAny) => ({ content: { 'application/json': { schema } } });
 const doc = (
-  method: 'get' | 'post' | 'put',
+  method: 'get' | 'post',
   path: string,
   summary: string,
   request: Record<string, unknown> | undefined,
@@ -74,20 +72,7 @@ doc(
   { ...project, body: json(createGatePassBodySchema) },
   gatePassSchema,
 );
-doc(
-  'put',
-  '/api/projects/{projectId}/gate-pass/not-sending',
-  'Mark a BOQ product as used in the factory',
-  { ...project, body: json(notSendingBodySchema) },
-  projectGatePassSchema,
-);
-doc(
-  'post',
-  '/api/gate-passes/{passId}/gone-out',
-  'The goods have left',
-  { ...pass, body: json(goneOutBodySchema) },
-  gatePassSchema,
-);
+doc('post', '/api/gate-passes/{passId}/gone-out', 'The goods have left', pass, gatePassSchema);
 doc(
   'post',
   '/api/gate-passes/{passId}/cancel',
@@ -144,29 +129,11 @@ export function buildGatePassRouter({ service, company, timeZone }: GatePassRout
     validate({ params: gatePassProjectParamsSchema, body: createGatePassBodySchema }),
     handle((req) => service.create(actorOf(req), projectId(req), req.body), 'Gate pass made.'),
   );
-  router.put(
-    '/projects/:projectId/gate-pass/not-sending',
-    ...edit,
-    validate({ params: gatePassProjectParamsSchema, body: notSendingBodySchema }),
-    handle(
-      (req) =>
-        service.setNotSending(
-          actorOf(req),
-          projectId(req),
-          req.body.variantId,
-          req.body.notSending,
-        ),
-      'Saved.',
-    ),
-  );
   router.post(
     '/gate-passes/:passId/gone-out',
     ...edit,
-    validate({ params: gatePassParamsSchema, body: goneOutBodySchema }),
-    handle(
-      (req) => service.goneOut(actorOf(req), passId(req), req.body.everything),
-      'Marked gone out.',
-    ),
+    validate({ params: gatePassParamsSchema }),
+    handle((req) => service.goneOut(actorOf(req), passId(req)), 'Marked gone out.'),
   );
   router.post(
     '/gate-passes/:passId/cancel',

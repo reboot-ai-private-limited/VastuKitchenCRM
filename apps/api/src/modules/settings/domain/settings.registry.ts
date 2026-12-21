@@ -35,11 +35,11 @@ export const SETTINGS: SettingRegistry = {
     type: 'boolean',
     default: true,
   },
-  'inventory.gatePassDeliversStock': {
-    group: 'Inventory',
-    label: 'A gate pass takes the stock out of inventory',
+  'gatePass.requireDispatchRelease': {
+    group: 'Production',
+    label: 'A gate pass only after Dispatch is released',
     description:
-      'On: marking a gate pass "Gone out" also delivers those products on the project’s sales order. Off: the gate pass only records what left, and the delivery is done in Inventory.',
+      'On: no gate pass, and nothing marked "Gone out", until the project’s Dispatch to-do has opened (packing done and payment cleared, or started early by an Admin). Off: the factory lead can make a pass for any open project.',
     type: 'boolean',
     default: true,
   },

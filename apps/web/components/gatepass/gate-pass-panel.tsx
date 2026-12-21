@@ -8,12 +8,7 @@ import { ErrorState } from '@/components/common/error-state';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
-import {
-  useCreateGatePass,
-  useMayUseGatePass,
-  useNotSending,
-  useProjectGatePass,
-} from '@/lib/api/gatepass';
+import { useCreateGatePass, useMayUseGatePass, useProjectGatePass } from '@/lib/api/gatepass';
 import { formatQty } from '@/lib/stocks';
 import { failGate, GatePassCard } from './gate-pass-card';
 
@@ -47,11 +42,7 @@ export function GatePassPanel({ projectId }: { projectId: string }) {
         gate.lines.length > 0 && <Lines gate={gate} />
       )}
       {gate.passes.map((p) => (
-        <GatePassCard
-          key={p.id}
-          pass={p}
-          askEverything={gate.lines.length === 0 && !gate.dispatchDone}
-        />
+        <GatePassCard key={p.id} pass={p} />
       ))}
       {gate.passes.length === 0 && gate.released && !making && (
         <p className="text-muted-foreground">No gate pass yet.</p>
@@ -62,7 +53,6 @@ export function GatePassPanel({ projectId }: { projectId: string }) {
 
 /** The BOQ, with how much of each has left. */
 function Lines({ gate }: { gate: ProjectGatePassDto }) {
-  const notSending = useNotSending(gate.projectId);
   return (
     <div className="overflow-x-auto">
       <table className="w-full">
@@ -72,7 +62,6 @@ function Lines({ gate }: { gate: ProjectGatePassDto }) {
             <th className="px-2 font-medium">Total</th>
             <th className="px-2 font-medium">Sent</th>
             <th className="px-2 font-medium">Left</th>
-            <th className="pl-2 font-medium">Not sending</th>
           </tr>
         </thead>
         <tbody className="divide-y">
@@ -88,23 +77,7 @@ function Lines({ gate }: { gate: ProjectGatePassDto }) {
                   <span className="text-warning block text-xs">{formatQty(l.waiting)} waiting</span>
                 )}
               </td>
-              <td className="px-2 font-medium">{l.notSending ? '—' : formatQty(l.left)}</td>
-              <td className="pl-2">
-                <input
-                  type="checkbox"
-                  aria-label={`Not sending ${l.label}`}
-                  checked={l.notSending}
-                  disabled={
-                    notSending.isPending || (!l.notSending && (l.waiting > 0 || l.left === 0))
-                  }
-                  onChange={(e) =>
-                    notSending.mutate(
-                      { variantId: l.variantId, notSending: e.target.checked },
-                      { onError: (err) => failGate(err, 'Couldn’t save.') },
-                    )
-                  }
-                />
-              </td>
+              <td className="pl-2 font-medium">{formatQty(l.left)}</td>
             </tr>
           ))}
         </tbody>
@@ -115,7 +88,7 @@ function Lines({ gate }: { gate: ProjectGatePassDto }) {
 
 function NewPass({ gate, onClose }: { gate: ProjectGatePassDto; onClose: () => void }) {
   const create = useCreateGatePass(gate.projectId);
-  const open = gate.lines.filter((l) => !l.notSending && l.left > 0);
+  const open = gate.lines.filter((l) => l.left > 0);
   const [now, setNow] = useState<Record<string, string>>({});
   const [others, setOthers] = useState<Array<{ label: string; quantity: string }>>([]);
   const [carrierName, setCarrierName] = useState('');

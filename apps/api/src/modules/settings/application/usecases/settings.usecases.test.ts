@@ -20,7 +20,7 @@ const REGISTRY: SettingRegistry = {
   },
   'inventory.allowStandalonePurchase': { group: 'Inventory', label: 'p', description: 'd', type: 'boolean', default: true },
   'inventory.allowStandaloneSales': { group: 'Inventory', label: 's', description: 'd', type: 'boolean', default: true },
-  'inventory.gatePassDeliversStock': { group: 'Inventory', label: 'g', description: 'd', type: 'boolean', default: true },
+  'gatePass.requireDispatchRelease': { group: 'Production', label: 'g', description: 'd', type: 'boolean', default: true },
   'leads.autoAssignToCreator': {
     group: 'Leads',
     label: 'Auto assign',

@@ -79,7 +79,12 @@ export function activityDetail(a: ProjectActivityDto): string | null {
       return n === 1 ? '1 file' : `${n} files`;
     }
     case 'TODO_MEASUREMENT': {
-      const what = { added: 'added', removed: 'removed', final: 'marked final', unfinal: 'no longer final' };
+      const what = {
+        added: 'added',
+        removed: 'removed',
+        final: 'marked final',
+        unfinal: 'no longer final',
+      };
       const done = what[d['what'] as keyof typeof what];
       const name = str(d['name']);
       return done && name ? `${done} "${name}"` : null;
@@ -89,8 +94,6 @@ export function activityDetail(a: ProjectActivityDto): string | null {
         made: 'made',
         gone_out: 'gone out',
         cancelled: 'cancelled',
-        not_sending: 'not sending',
-        sending: 'sending again',
       };
       const done = what[d['what'] as keyof typeof what];
       if (!done) return null;
@@ -128,23 +131,15 @@ export function describeTodoLine(a: ProjectActivityDto): { who: string; what: st
     a.type === 'TODO_OPENED'
       ? 'It'
       : (a.actor?.name ??
-        (auto === 'GATE_PASS'
-          ? 'Gate pass'
-          : auto === 'DESIGN'
-            ? 'Design approval'
-            : auto === 'PAYMENT'
-              ? 'Payments'
-              : 'Someone'));
+        (auto === 'DESIGN' ? 'Design approval' : auto === 'PAYMENT' ? 'Payments' : 'Someone'));
   const verb =
-    auto === 'GATE_PASS' && a.type === 'TODO_COMPLETED'
-      ? 'marked it done: everything has gone out'
-      : auto === 'DESIGN' && a.type === 'TODO_COMPLETED'
-        ? 'ticked it'
-        : auto === 'PAYMENT' && a.type === 'TODO_COMPLETED'
-          ? 'ticked it: enough was received'
-          : auto === 'PAYMENT' && a.type === 'TODO_REOPENED'
-            ? 'reopened it: a receipt was removed'
-            : (IN_TODO[a.type] ?? (VERB[a.type] || 'changed it'));
+    auto === 'DESIGN' && a.type === 'TODO_COMPLETED'
+      ? 'ticked it'
+      : auto === 'PAYMENT' && a.type === 'TODO_COMPLETED'
+        ? 'ticked it: enough was received'
+        : auto === 'PAYMENT' && a.type === 'TODO_REOPENED'
+          ? 'reopened it: a receipt was removed'
+          : (IN_TODO[a.type] ?? (VERB[a.type] || 'changed it'));
   const detail = activityDetail(a);
   return {
     who,

@@ -63,7 +63,7 @@ export function GatePassesView() {
 
 type Pick = (p: { projectId: string; projectName: string }) => void;
 
-/** Projects whose Dispatch step is open, so nobody has to search for them. */
+/** Projects a pass can be made for, so nobody has to search for them. */
 function Ready({ onPick }: { onPick: Pick }) {
   const q = useGatePassReady();
   if (!q.data?.length) return null;
@@ -90,7 +90,6 @@ function List({ status, onOpen }: { status: GatePassStatus | undefined; onOpen: 
     <div className="grid items-start gap-3 lg:grid-cols-2">
       {q.data.map((p) => (
         <div key={p.id} className="space-y-1">
-          {/* With no BOQ, "is this everything?" is asked in the project view; here Dispatch stays open. */}
           <GatePassCard pass={p} />
           <Button variant="link" size="xs" onClick={() => onOpen(p)}>
             Open project

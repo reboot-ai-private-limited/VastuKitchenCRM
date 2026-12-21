@@ -41,13 +41,13 @@ export const useProjectGatePass = (projectId: string) =>
       api<ProjectGatePassDto>(`/projects/${projectId}/gate-pass`, { signal }),
   });
 
-/** A pass moves quantities, the Dispatch step and stock: refresh all of them. */
+/** A pass changes the passes and adds a line to the project chat: refresh both. */
 function useGateMutation<T>(run: (v: T) => Promise<unknown>) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: run,
     onSuccess: () => {
-      for (const key of [['gate-passes'], ['todos'], ['projects'], ['inventory'], ['boq']])
+      for (const key of [['gate-passes'], ['todos'], ['projects']])
         void qc.invalidateQueries({ queryKey: key });
     },
   });
@@ -59,22 +59,11 @@ export const useCreateGatePass = (projectId: string) =>
   );
 
 export const useGoneOut = () =>
-  useGateMutation((v: { id: string; everything?: boolean }) =>
-    api<GatePassDto>(`/gate-passes/${v.id}/gone-out`, {
-      method: 'POST',
-      body: v.everything === undefined ? {} : { everything: v.everything },
-    }),
+  useGateMutation((id: string) =>
+    api<GatePassDto>(`/gate-passes/${id}/gone-out`, { method: 'POST' }),
   );
 
 export const useCancelGatePass = () =>
   useGateMutation((v: { id: string; reason: string }) =>
     api<GatePassDto>(`/gate-passes/${v.id}/cancel`, { method: 'POST', body: { reason: v.reason } }),
-  );
-
-export const useNotSending = (projectId: string) =>
-  useGateMutation((v: { variantId: string; notSending: boolean }) =>
-    api<ProjectGatePassDto>(`/projects/${projectId}/gate-pass/not-sending`, {
-      method: 'PUT',
-      body: v,
-    }),
   );

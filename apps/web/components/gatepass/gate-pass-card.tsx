@@ -36,13 +36,7 @@ function save(file: File) {
 }
 
 /** One pass: what is on it, the slip to hand over, and "Gone out" at the gate. */
-export function GatePassCard({
-  pass,
-  askEverything = false,
-}: {
-  pass: GatePassDto;
-  askEverything?: boolean;
-}) {
+export function GatePassCard({ pass }: { pass: GatePassDto }) {
   const goneOut = useGoneOut();
   const cancel = useCancelGatePass();
   const [asking, setAsking] = useState<'gone' | 'cancel' | null>(null);
@@ -65,17 +59,14 @@ export function GatePassCard({
     }
   }
 
-  const go = (everything?: boolean) =>
-    goneOut.mutate(
-      { id: pass.id, ...(everything === undefined ? {} : { everything }) },
-      {
-        onSuccess: () => {
-          setAsking(null);
-          toast.success(`${pass.number} marked gone out`);
-        },
-        onError: (e) => failGate(e, 'Couldn’t mark it.'),
+  const go = () =>
+    goneOut.mutate(pass.id, {
+      onSuccess: () => {
+        setAsking(null);
+        toast.success(`${pass.number} marked gone out`);
       },
-    );
+      onError: (e) => failGate(e, 'Couldn’t mark it.'),
+    });
 
   return (
     <article className="bg-card space-y-2 rounded-lg border p-3 text-sm" aria-label={pass.number}>
@@ -108,13 +99,6 @@ export function GatePassCard({
       </p>
       {pass.note && <p className="text-xs">{pass.note}</p>}
       {pass.cancelled && <p className="text-xs">Cancelled: {pass.cancelled.reason}</p>}
-      {pass.notDeducted.length > 0 && (
-        <p className="text-warning text-xs">
-          Not taken off stock:{' '}
-          {pass.notDeducted.map((n) => `${n.label} × ${formatQty(n.quantity)}`).join(', ')}
-        </p>
-      )}
-
       {pass.status !== 'CANCELLED' && asking === null && (
         <div className="flex flex-wrap gap-2">
           <Button size="sm" variant="outline" disabled={busy} onClick={() => void slip(true)}>
@@ -146,33 +130,13 @@ export function GatePassCard({
           aria-label="Confirm gone out"
           className="flex flex-wrap items-center gap-2"
         >
-          <span className="mr-auto">
-            {askEverything
-              ? 'Checked at the gate. Is this everything for the project?'
-              : 'Checked and counted at the gate?'}
-          </span>
+          <span className="mr-auto">Checked and counted at the gate?</span>
           <Button size="sm" variant="ghost" onClick={() => setAsking(null)}>
             Back
           </Button>
-          {askEverything ? (
-            <>
-              <Button
-                size="sm"
-                variant="outline"
-                disabled={goneOut.isPending}
-                onClick={() => go(false)}
-              >
-                More to come
-              </Button>
-              <Button size="sm" disabled={goneOut.isPending} onClick={() => go(true)}>
-                Yes, everything
-              </Button>
-            </>
-          ) : (
-            <Button size="sm" disabled={goneOut.isPending} onClick={() => go()}>
-              Yes, gone out
-            </Button>
-          )}
+          <Button size="sm" disabled={goneOut.isPending} onClick={go}>
+            Yes, gone out
+          </Button>
         </div>
       )}
       {asking === 'cancel' && (

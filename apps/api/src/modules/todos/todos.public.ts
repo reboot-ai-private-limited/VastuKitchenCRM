@@ -40,10 +40,8 @@ export interface TodosPublicContract {
   getDispatchTodo(
     projectId: string,
   ): Promise<{ id: string; title: string; completed: boolean; released: boolean } | null>;
-  /** Projects whose Dispatch step is open. */
-  dispatchReady(): Promise<string[]>;
-  /** Everything has left: finishes the Dispatch step. False when it was not open. */
-  onGoodsGoneOut(projectId: string, byId: string): Promise<boolean>;
+  /** Projects whose Dispatch step is open; `includeLocked` adds those still waiting their turn. */
+  dispatchReady(includeLocked: boolean): Promise<string[]>;
   /** For a project from before the measurement step. False when it was left alone. */
   addMeasurementStep(projectId: string, byId: string): Promise<boolean>;
   /** A project was made: give it the master to-dos, if that is switched on. */

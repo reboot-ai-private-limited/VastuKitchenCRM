@@ -9,7 +9,7 @@ export const SETTING_TYPES = {
   'projects.autoCreateOnWon': 'boolean',
   'inventory.allowStandalonePurchase': 'boolean',
   'inventory.allowStandaloneSales': 'boolean',
-  'inventory.gatePassDeliversStock': 'boolean',
+  'gatePass.requireDispatchRelease': 'boolean',
   'leads.stuckDays': 'number',
   'leads.autoAssignToCreator': 'boolean',
   'leads.leadersHandOutUnassigned': 'boolean',
@@ -45,6 +45,7 @@ export type SettingValue<K extends SettingKey> = TypeMap[(typeof SETTING_TYPES)[
 
 export const SETTING_GROUPS = [
   'Projects',
+  'Production',
   'Inventory',
   'Leads',
   'Reminders',

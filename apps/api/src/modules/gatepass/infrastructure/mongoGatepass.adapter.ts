@@ -1,11 +1,6 @@
 import mongoose, { Schema, isValidObjectId, type HydratedDocument, type Model } from 'mongoose';
 import { GATE_PASS_STATUSES, type GatePassStatus } from '@vastu/contracts';
-import type {
-  GatePass,
-  GatePassRepositoryPort,
-  NewGatePass,
-  ProjectGate,
-} from '../domain/gatepass.js';
+import type { GatePass, GatePassRepositoryPort, NewGatePass } from '../domain/gatepass.js';
 
 type Doc = Omit<GatePass, 'id'>;
 
@@ -18,11 +13,6 @@ const itemSchema = new Schema(
   },
   { _id: false },
 );
-const shortSchema = new Schema(
-  { label: { type: String, required: true }, quantity: { type: Number, required: true } },
-  { _id: false },
-);
-
 const passSchema = new Schema<Doc>(
   {
     number: { type: String, required: true, unique: true },
@@ -43,7 +33,6 @@ const passSchema = new Schema<Doc>(
     cancelledById: { type: String, default: null },
     cancelledAt: { type: Date, default: null },
     cancelReason: { type: String, default: null },
-    notDeducted: { type: [shortSchema], default: [] },
   },
   { collection: 'gate_passes' },
 );
@@ -51,7 +40,6 @@ const passSchema = new Schema<Doc>(
 const projectSchema = new Schema(
   {
     _id: { type: String },
-    notSending: { type: [String], default: [] },
     version: { type: Number, default: 0 },
   },
   { collection: 'gate_pass_projects' },
@@ -65,10 +53,7 @@ const model = <T>(name: string, schema: Schema): Model<T> =>
   (mongoose.models[name] as Model<T>) ?? mongoose.model<T>(name, schema as Schema<T>);
 
 export const GatePassModel = model<Doc>('GatePass', passSchema);
-const ProjectModel = model<{ _id: string; notSending: string[]; version: number }>(
-  'GatePassProject',
-  projectSchema,
-);
+const ProjectModel = model<{ _id: string; version: number }>('GatePassProject', projectSchema);
 const CounterModel = model<{ _id: string; last: number }>('GatePassCounter', counterSchema);
 
 const toPass = (d: HydratedDocument<Doc>): GatePass => ({
@@ -96,7 +81,6 @@ const toPass = (d: HydratedDocument<Doc>): GatePass => ({
   cancelledById: d.cancelledById,
   cancelledAt: d.cancelledAt,
   cancelReason: d.cancelReason,
-  notDeducted: d.notDeducted.map((n) => ({ label: n.label, quantity: n.quantity })),
 });
 
 const LIMIT = 300;
@@ -149,13 +133,8 @@ export class MongoGatePassRepository implements GatePassRepositoryPort {
     return doc ? toPass(doc) : null;
   }
 
-  async setNotDeducted(id: string, notDeducted: GatePass['notDeducted']): Promise<void> {
-    await GatePassModel.updateOne({ _id: id }, { $set: { notDeducted } });
-  }
-
-  async project(projectId: string): Promise<ProjectGate> {
-    const doc = await ProjectModel.findById(projectId).lean();
-    return { notSending: doc?.notSending ?? [], version: doc?.version ?? 0 };
+  async version(projectId: string): Promise<number> {
+    return (await ProjectModel.findById(projectId).lean())?.version ?? 0;
   }
 
   async claim(projectId: string, version: number): Promise<boolean> {
@@ -168,14 +147,6 @@ export class MongoGatePassRepository implements GatePassRepositoryPort {
     return (
       (await ProjectModel.updateOne({ _id: projectId, version }, { $inc: { version: 1 } }))
         .modifiedCount === 1
-    );
-  }
-
-  async setNotSending(projectId: string, variantId: string, notSending: boolean): Promise<void> {
-    await ProjectModel.updateOne(
-      { _id: projectId },
-      notSending ? { $addToSet: { notSending: variantId } } : { $pull: { notSending: variantId } },
-      { upsert: true },
     );
   }
 }

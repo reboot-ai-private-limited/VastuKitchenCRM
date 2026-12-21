@@ -26,7 +26,7 @@ Settings → **Projects** → **Production to-do** holds the to-dos every projec
 - **Extra requirement:** its own section and dialog (what, which team, optional charge). Photos, files and voice notes attach to it. A charge (Accounts/Admin only, after design approval) is added to the order value, so **Due** includes it. Handover waits for all of them.
 - "Handover" also needs the Final Delivery post, closes the project, and cannot be skipped.
 
-**Dispatch** cannot be ticked by hand: something must first have left on a [gate pass](gate-pass.md). It ticks itself when everything has gone. An Admin's **Not needed** still works.
+**Dispatch** is ticked by hand. The [gate passes](gate-pass.md) for the project show inside it.
 
 **Files:** several at once, up to 30 a to-do, each with who added it and when. Files and photos also appear under **Docs → To-dos → <to-do>**, marked Production or Extra; nothing is copied, and they are removed from the to-do, not from Docs. A payment to-do's folder is restricted to people who see money. Voice notes and videos stay on the to-do. The Admin can switch Docs off per master to-do and for other to-dos.
 

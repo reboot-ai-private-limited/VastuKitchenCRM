@@ -10,7 +10,9 @@ const measureLead = { id: 'measure2', role: 'MEASUREMENT' as const, isLead: true
 
 const MASTER: TodoMasterDto = {
   autoCreate: true,
-  items: DEFAULT_TODO_MASTER.items.filter((i) => ['MEASUREMENT', 'DESIGN_APPROVED'].includes(i.key)),
+  items: DEFAULT_TODO_MASTER.items.filter((i) =>
+    ['MEASUREMENT', 'DESIGN_APPROVED'].includes(i.key),
+  ),
 };
 
 async function setup(master: TodoMasterDto = MASTER) {
@@ -96,16 +98,20 @@ describe('measurements', () => {
 
   it('who may add and who may mark final', async () => {
     const s = await setup();
-    await expect(
-      s.uc.add(tech, s.step().id, { title: 'x', note: 'y', files: [] }),
-    ).rejects.toThrow(/Measurement team/);
+    await expect(s.uc.add(tech, s.step().id, { title: 'x', note: 'y', files: [] })).rejects.toThrow(
+      /Measurement team/,
+    );
     await s.add('Wall A');
     const id = s.step().measurements![0]!.id;
     // The project's measurement team is assigned by default; without that, only the lead or Admin.
     expect(s.step().assigneeIds).toEqual(['measure1', 'measure2']);
     await s.todos.update(s.step().id, { assigneeIds: [] });
-    await expect(s.uc.setFinal(measurer, s.step().id, id, true)).rejects.toThrow(/Measurement lead/);
-    await expect(s.uc.setFinal(designer, s.step().id, id, true)).rejects.toThrow(/Measurement lead/);
+    await expect(s.uc.setFinal(measurer, s.step().id, id, true)).rejects.toThrow(
+      /Measurement lead/,
+    );
+    await expect(s.uc.setFinal(designer, s.step().id, id, true)).rejects.toThrow(
+      /Measurement lead/,
+    );
     await s.todos.update(s.step().id, { assigneeIds: ['measure1'] });
     await s.uc.setFinal(measurer, s.step().id, id, true);
     await expect(s.uc.remove(admin, s.step().id, id)).rejects.toThrow(/Switch Final off/);
@@ -148,35 +154,5 @@ describe('measurements', () => {
     expect(await later.addMeasurementStep('proj1', 'admin1')).toBe(true);
     expect(s.design().system).toMatchObject({ waitsFor: ['MEASUREMENT'], openedAt: null });
     expect(await later.addMeasurementStep('proj1', 'admin1')).toBe(false);
-  });
-});
-
-describe('Dispatch and the gate pass', () => {
-  const master: TodoMasterDto = {
-    autoCreate: true,
-    items: DEFAULT_TODO_MASTER.items
-      .filter((i) => i.key === 'DISPATCH')
-      .map((i) => ({ ...i, waitsFor: [] })),
-  };
-
-  it('cannot be ticked by hand until something has gone out, and the pass finishes it', async () => {
-    const s = await setup(master);
-    const dispatch = () => s.todos.rows.find((t) => t.system?.key === 'DISPATCH')!;
-    const guarded = new CompleteTodoUseCase(
-      s.access,
-      s.todos,
-      s.projects,
-      s.directory,
-      s.alerts,
-      s.views,
-      () => NOW,
-      s.plan,
-      undefined,
-      async () => false,
-    );
-    await expect(guarded.execute(admin, dispatch().id)).rejects.toThrow(/Gone out/);
-    expect(await s.plan.goodsGoneOut('proj1', 'admin1')).toBe(true);
-    expect(dispatch().completedAt).not.toBeNull();
-    expect(await s.plan.goodsGoneOut('proj1', 'admin1')).toBe(false);
   });
 });

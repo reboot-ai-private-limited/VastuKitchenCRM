@@ -41,8 +41,6 @@ export const gatePassSchema = z.object({
   issuedAt: z.string(),
   goneOut: z.object({ by: person, at: z.string() }).nullable(),
   cancelled: z.object({ by: person, at: z.string(), reason: z.string() }).nullable(),
-  /** Gone out, but not taken off inventory (nothing was set aside for it). */
-  notDeducted: z.array(z.object({ label: z.string(), quantity: z.number() })),
 });
 export type GatePassDto = z.infer<typeof gatePassSchema>;
 
@@ -56,8 +54,6 @@ export const gateLineSchema = z.object({
   /** On passes issued but not yet gone. */
   waiting: z.number(),
   left: z.number(),
-  /** Used up in the factory: does not hold up Dispatch. */
-  notSending: z.boolean(),
 });
 export type GateLineDto = z.infer<typeof gateLineSchema>;
 
@@ -68,7 +64,6 @@ export const projectGatePassSchema = z.object({
   /** A pass can be made now; otherwise `blocked` says why. */
   released: z.boolean(),
   blocked: z.string().nullable(),
-  dispatchDone: z.boolean(),
   lines: z.array(gateLineSchema),
   passes: z.array(gatePassSchema),
 });
@@ -97,17 +92,8 @@ export const createGatePassBodySchema = z.object({
 });
 export type CreateGatePassBodyDto = z.infer<typeof createGatePassBodySchema>;
 
-export const goneOutBodySchema = z.object({
-  /** Only asked when the project has no BOQ: was that everything? */
-  everything: z.boolean().optional(),
-});
-export type GoneOutBodyDto = z.infer<typeof goneOutBodySchema>;
-
 export const cancelGatePassBodySchema = z.object({ reason: z.string().trim().min(3).max(300) });
 export type CancelGatePassBodyDto = z.infer<typeof cancelGatePassBodySchema>;
-
-export const notSendingBodySchema = z.object({ variantId: id, notSending: z.boolean() });
-export type NotSendingBodyDto = z.infer<typeof notSendingBodySchema>;
 
 export const listGatePassesQuerySchema = z.object({ status: gatePassStatusSchema.optional() });
 export type ListGatePassesQueryDto = z.infer<typeof listGatePassesQuerySchema>;

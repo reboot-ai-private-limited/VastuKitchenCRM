@@ -88,7 +88,6 @@ export function buildContainers(): AppContainers {
   // The BOQ module is built after inventory and to-dos (it needs both), so they reach it lazily.
   let boqLines: ((projectId: string) => Promise<number>) | undefined;
   let boqReady: ((projectId: string) => Promise<boolean | null>) | undefined;
-  let goneOutPass: ((projectId: string) => Promise<boolean>) | undefined;
   let boqMoved: ((variantIds: string[]) => Promise<void>) | undefined;
   const inventory = buildInventoryContainer({
     audit: audit.contract,
@@ -125,7 +124,6 @@ export function buildContainers(): AppContainers {
   const todos = buildTodosContainer({
     boqLineCount: (projectId) => boqLines?.(projectId) ?? Promise.resolve(1),
     boqReady: (projectId) => boqReady?.(projectId) ?? Promise.resolve(null),
-    hasGoneOutPass: (projectId) => goneOutPass?.(projectId) ?? Promise.resolve(true),
     projects: projects.contract,
     identity: identity.contract,
     notifications: notifications.contract,
@@ -169,12 +167,10 @@ export function buildContainers(): AppContainers {
     projects: projects.contract,
     todos: todos.contract,
     boq: boq.contract,
-    inventory: inventory.contract,
     identity: identity.contract,
     settings: settings.contract,
     audit: audit.contract,
   });
-  goneOutPass = (projectId) => gatepass.contract.hasGoneOut(projectId);
   const hr = buildHrContainer({
     identity: identity.contract,
     settings: settings.contract,

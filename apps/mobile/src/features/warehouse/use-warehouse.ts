@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { ValidateDeliveryBodyDto, ValidateReceiptBodyDto } from '@vastu/contracts';
 import {
   listLocations,
+  listProjectDeliveries,
   listReadyDeliveries,
   listReadyReceipts,
   validateDelivery,
@@ -24,6 +25,14 @@ export const useReadyDeliveries = (enabled: boolean) =>
     queryFn: ({ signal }) => listReadyDeliveries(signal),
     enabled,
     refetchInterval: 60_000,
+  });
+
+export const useProjectDeliveries = (projectId: string) =>
+  useQuery({
+    queryKey: [...KEY, 'project', projectId],
+    queryFn: ({ signal }) => listProjectDeliveries(projectId, signal),
+    retry: false,
+    staleTime: 30_000,
   });
 
 export const useLocations = (enabled: boolean) =>

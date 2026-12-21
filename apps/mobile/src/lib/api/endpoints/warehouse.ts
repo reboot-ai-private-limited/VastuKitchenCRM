@@ -21,6 +21,15 @@ export const listReadyDeliveries = (signal?: AbortSignal) =>
     signal,
   });
 
+/** The deliveries of the orders made for one project. */
+export const listProjectDeliveries = (projectId: string, signal?: AbortSignal) =>
+  request<PaginatedDto<DeliveryDto>>(
+    'GET',
+    `/inventory/deliveries?projectId=${encodeURIComponent(projectId)}&page=1&pageSize=50`,
+    undefined,
+    { signal },
+  );
+
 export const validateReceipt = (id: string, body: ValidateReceiptBodyDto) =>
   request<ReceiptDto>('POST', `/inventory/receipts/${id}/validate`, body);
 

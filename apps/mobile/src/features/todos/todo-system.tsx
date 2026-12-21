@@ -47,7 +47,7 @@ export function TodoSystemSection({ todo, closed = false }: { todo: TodoDto; clo
     s?.overrideReason ? `Started early: ${s.overrideReason}` : null,
     s?.clearedReason ? `Cleared with amount due: ${s.clearedReason}` : null,
     payment && !todo.completed
-      ? `Done by itself once ${s?.paymentPercent}% of the order value is received.`
+      ? `Can be marked done once ${s?.paymentPercent}% of the order value is received.`
       : null,
     s?.needsFile && !todo.completed && todo.files.length === 0
       ? 'Needs a file before it can be done.'

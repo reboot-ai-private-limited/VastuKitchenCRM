@@ -306,6 +306,9 @@ export class FakePurchase implements PurchaseRepositoryPort {
     const po: PurchaseOrder = {
       ...input,
       salesOrderId: input.salesOrderId ?? null,
+      source: input.source ?? 'MANUAL',
+      customer: input.customer ?? null,
+      projectId: input.projectId ?? null,
       id: `po${++this.n}`,
       status: 'QUOTATION',
       confirmedAt: null,
@@ -420,6 +423,7 @@ export class FakeSales implements SalesRepositoryPort {
       number: i.number,
       customer: i.customer,
       projectId: i.projectId,
+      source: i.source ?? 'MANUAL',
       status: 'QUOTATION',
       deliveryDate: i.deliveryDate,
       note: i.note,

@@ -1,7 +1,7 @@
 'use client';
 
 import { orderLineTotals, type CatalogVariantDto, type PurchaseOrderDto, type ReceiptDto } from '@vastu/contracts';
-import { ArrowLeft, Plus, Printer, Trash2 } from 'lucide-react';
+import { ArrowLeft, Plus, Printer, Trash2, X } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useState } from 'react';
@@ -22,6 +22,7 @@ import {
   usePurchaseOrder,
   useUpdatePo,
 } from '@/lib/api/inventory';
+import { useCustomer } from '@/lib/api/customers';
 import { formatINR } from '@/lib/format';
 import { formatQty, parseQty } from '@/lib/stocks';
 import { PoStatusBadge } from './po-status-badge';
@@ -31,6 +32,8 @@ import { DownloadMenu } from './download-menu';
 import { GstSelect } from './gst-select';
 import { VariantPicker } from './variant-picker';
 import { HistoryLink } from './history-link';
+import { CustomerPicker } from './customer-picker';
+import { FromProject } from './project-source';
 
 const sel = 'border-input bg-background h-9 w-full rounded-md border px-2 text-sm disabled:opacity-60';
 
@@ -80,6 +83,12 @@ function PoForm({ order, seed = null, vendor = '' }: { order: PurchaseOrderDto |
   const [vendorId, setVendorId] = useState(order?.vendor.id ?? vendor);
   const [expected, setExpected] = useState(order?.expectedDate ?? '');
   const [note, setNote] = useState(order?.note ?? '');
+  const fromBoq = order?.source === 'BOQ';
+  const [buyer, setBuyer] = useState(order?.customer ?? null);
+  const [projectId, setProjectId] = useState(order?.projectId ?? '');
+  const linkable = editable && !fromBoq;
+  const customer = useCustomer(buyer?.id ?? '', linkable && buyer !== null);
+  const projects = customer.data?.projects ?? [];
   const [rows, setRows] = useState<Row[]>(
     order
       ? order.lines.map((l) => ({
@@ -121,6 +130,8 @@ function PoForm({ order, seed = null, vendor = '' }: { order: PurchaseOrderDto |
     vendorId,
     expectedDate: expected || null,
     note: note.trim() || null,
+    customer: buyer,
+    projectId: projectId || null,
     lines: parsed.map((x) => ({
       variantId: x.r.variantId,
       quantity: x.q ?? 0,
@@ -241,7 +252,57 @@ function PoForm({ order, seed = null, vendor = '' }: { order: PurchaseOrderDto |
             <Label htmlFor="po-note">Note</Label>
             <Input id="po-note" disabled={!editable} value={note} maxLength={1000} onChange={(e) => setNote(e.target.value)} />
           </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="po-customer">Customer (optional)</Label>
+            {linkable ? (
+              <div className="flex items-center gap-1">
+                <CustomerPicker
+                  id="po-customer"
+                  value={buyer?.name ?? ''}
+                  onPick={(c) => {
+                    setBuyer({ id: c.id, name: c.name, phone: c.phone });
+                    setProjectId('');
+                  }}
+                />
+                {buyer && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    aria-label="Remove customer"
+                    onClick={() => {
+                      setBuyer(null);
+                      setProjectId('');
+                    }}
+                  >
+                    <X className="size-4" />
+                  </Button>
+                )}
+              </div>
+            ) : (
+              <p className="pt-1.5 text-sm font-medium">{buyer?.name ?? '—'}</p>
+            )}
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="po-project">Project (optional)</Label>
+            {linkable ? (
+              <select id="po-project" className={sel} disabled={buyer === null} value={projectId} onChange={(e) => setProjectId(e.target.value)}>
+                <option value="">{buyer === null ? 'Pick a customer first' : 'No project'}</option>
+                {projects.map((p) => (
+                  <option key={p.id} value={p.id}>{p.name}</option>
+                ))}
+              </select>
+            ) : order?.projectId ? (
+              <Link href={`/projects/${order.projectId}`} className="text-primary block pt-1.5 text-sm font-medium underline-offset-2 hover:underline">
+                {order.projectName ?? 'Open project'}
+              </Link>
+            ) : (
+              <p className="text-muted-foreground pt-1.5 text-sm">—</p>
+            )}
+          </div>
         </section>
+
+        {fromBoq && <FromProject projectId={order.projectId} projectName={order.projectName} customerName={order.customer?.name ?? order.directTo?.customerName ?? null} />}
 
         {order?.directTo && (
           <p className="text-muted-foreground text-sm">

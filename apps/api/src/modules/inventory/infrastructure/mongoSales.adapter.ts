@@ -26,6 +26,7 @@ const toSo = (d: SalesOrderDoc & { _id: unknown }): SalesOrder => ({
   number: d.number,
   customer: { id: d.customer.id ?? null, name: d.customer.name, phone: d.customer.phone ?? null, address: d.customer.address ?? null },
   projectId: d.projectId,
+  source: d.source ?? 'MANUAL',
   status: d.status,
   deliveryDate: d.deliveryDate,
   note: d.note,
@@ -140,6 +141,7 @@ export class MongoSalesRepository implements SalesRepositoryPort {
     const filter: Record<string, unknown> = {};
     if (f.status) filter['status'] = f.status;
     if (f.projectId) filter['projectId'] = f.projectId;
+    if (f.source) filter['source'] = f.source === 'BOQ' ? 'BOQ' : { $ne: 'BOQ' };
     if (f.search) {
       const rx = new RegExp(escapeRegex(f.search), 'i');
       filter['$or'] = [{ number: rx }, { 'customer.name': rx }];

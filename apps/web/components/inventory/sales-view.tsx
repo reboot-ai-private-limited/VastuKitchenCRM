@@ -1,6 +1,6 @@
 'use client';
 
-import { SO_STATUSES, SO_STATUS_LABEL, type SoStatus } from '@vastu/contracts';
+import { SO_STATUSES, SO_STATUS_LABEL, type OrderSource, type SoStatus } from '@vastu/contracts';
 import { Plus, Truck } from 'lucide-react';
 import Link from 'next/link';
 import { useState } from 'react';
@@ -15,15 +15,17 @@ import { useDebounced } from '@/hooks/use-debounced';
 import { useInventoryOptions, useSalesOrders } from '@/lib/api/inventory';
 import { formatINR } from '@/lib/format';
 import { StatusFilter } from './status-filter';
+import { ProjectCell, SOURCE_OPTIONS } from './project-source';
 import { SoStatusBadge } from './po-status-badge';
 
 export function SalesView() {
   const [status, setStatus] = useState<SoStatus | null>(null);
+  const [source, setSource] = useState<OrderSource | null>(null);
   const [typed, setTyped] = useState('');
   const [page, setPage] = useState(1);
   const search = useDebounced(typed.trim(), 250);
   const options = useInventoryOptions();
-  const list = useSalesOrders({ page, status, search });
+  const list = useSalesOrders({ page, status, search, source });
   const rows = list.data?.items ?? [];
 
   return (
@@ -53,6 +55,7 @@ export function SalesView() {
           }}
         />
         <StatusFilter value={status} options={SO_STATUSES.map((v) => ({ value: v, label: SO_STATUS_LABEL[v] }))} onChange={(v) => { setStatus(v); setPage(1); }} />
+        <StatusFilter allLabel="All sources" value={source} options={SOURCE_OPTIONS} onChange={(v) => { setSource(v); setPage(1); }} />
       </div>
       <div className="bg-card overflow-hidden rounded-xl border">
         {list.isPending ? (
@@ -70,6 +73,7 @@ export function SalesView() {
               <TableRow>
                 <TableHead>Number</TableHead>
                 <TableHead>Customer</TableHead>
+                <TableHead>Project</TableHead>
                 <TableHead>Delivery by</TableHead>
                 <TableHead className="text-right">Total</TableHead>
                 <TableHead>Status</TableHead>
@@ -84,6 +88,9 @@ export function SalesView() {
                     </Link>
                   </TableCell>
                   <TableCell>{o.customer.name}</TableCell>
+                  <TableCell>
+                    <ProjectCell source={o.source} projectId={o.projectId} projectName={o.projectName} />
+                  </TableCell>
                   <TableCell>{o.deliveryDate ?? '—'}</TableCell>
                   <TableCell className="text-right tabular-nums">{o.status === 'CLOSED_SHORT' ? (
                       <>

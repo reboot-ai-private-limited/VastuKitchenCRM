@@ -24,6 +24,7 @@ import type {
   DeliveryStatus,
   SalesOrderDto,
   SoStatus,
+  OrderSource,
   UpdateSoBodyDto,
   ValidateDeliveryBodyDto,
   PoStatus,
@@ -205,12 +206,12 @@ export const discardProductUpload = (publicId: string) =>
 
 /* ── purchase orders and receipts ───────────────────────────────────────── */
 
-export const usePurchaseOrders = (f: { page: number; status: PoStatus | null; search: string; vendorId?: string }) =>
+export const usePurchaseOrders = (f: { page: number; status: PoStatus | null; search: string; vendorId?: string; source?: OrderSource | null }) =>
   useQuery({
     queryKey: ['inventory', 'po', 'list', f],
     queryFn: ({ signal }) =>
       api<PaginatedDto<PurchaseOrderDto>>('/inventory/purchase-orders', {
-        query: { page: f.page, pageSize: 20, status: f.status ?? undefined, search: f.search || undefined, vendorId: f.vendorId },
+        query: { page: f.page, pageSize: 20, status: f.status ?? undefined, search: f.search || undefined, vendorId: f.vendorId, source: f.source ?? undefined },
         signal,
       }),
     placeholderData: keepPreviousData,
@@ -262,12 +263,12 @@ export const useCancelReceipt = () =>
 
 /* ── sales orders and deliveries ────────────────────────────────────────── */
 
-export const useSalesOrders = (f: { page: number; status: SoStatus | null; search: string }) =>
+export const useSalesOrders = (f: { page: number; status: SoStatus | null; search: string; source?: OrderSource | null }) =>
   useQuery({
     queryKey: ['inventory', 'so', 'list', f],
     queryFn: ({ signal }) =>
       api<PaginatedDto<SalesOrderDto>>('/inventory/sales-orders', {
-        query: { page: f.page, pageSize: 20, status: f.status ?? undefined, search: f.search || undefined },
+        query: { page: f.page, pageSize: 20, status: f.status ?? undefined, search: f.search || undefined, source: f.source ?? undefined },
         signal,
       }),
     placeholderData: keepPreviousData,

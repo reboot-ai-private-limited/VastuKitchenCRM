@@ -14,7 +14,7 @@ export function StatusFilter<T extends string>({
 }) {
   return (
     <select
-      aria-label="Status"
+      aria-label={allLabel.replace('All ', '')}
       className="border-input bg-card h-9 rounded-md border px-3 text-sm"
       value={value ?? ''}
       onChange={(e) => onChange(e.target.value === '' ? null : (e.target.value as T))}

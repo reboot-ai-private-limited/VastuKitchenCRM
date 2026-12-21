@@ -2,12 +2,13 @@ import { describe, expect, it } from 'vitest';
 import type { StoragePort } from '@/shared/storage/storage.port.js';
 import { FakeAudit, FakeEngine, FakeMasters, FakeProducts, FakePurchase } from '../testing/fakes.js';
 import { ProductService } from './products.usecases.js';
+import type { ProjectLookup } from './projectLookup.js';
 import { PurchaseService } from './purchase.usecases.js';
 
 const actor = { id: 'u1', role: 'ADMIN' };
 const blank = { shortName: null, address: null, percent: null, gstin: null, phone: null, warehouseId: null, locationType: null } as const;
 
-async function setup() {
+async function setup(extra: { projects?: ProjectLookup } = {}) {
   const masters = new FakeMasters();
   const wh = await masters.create({ ...blank, kind: 'warehouse', name: 'Main', shortName: 'MAIN' });
   const vendor = await masters.create({ ...blank, kind: 'vendor', name: 'Hettich' });
@@ -34,6 +35,7 @@ async function setup() {
     variants: [{ code: 'H-1', brandId: null, size: null, color: null, dimension: null, salePrice: null, costPrice: null, image: null, openingQuantity: 0 }],
   });
   const po = new PurchaseService({
+    ...extra,
     repo: new FakePurchase(),
     masters,
     products,
@@ -157,5 +159,37 @@ describe('purchase orders and receipts', () => {
       'purchase_order.confirm',
       'receipt.validate',
     ]);
+  });
+});
+
+describe('where a purchase order came from', () => {
+  const asha = { id: 'cust1', name: 'Asha', phone: '9000000001' };
+  const projects = {
+    names: async (ids: string[]) => ids.map((id) => ({ id, name: 'Asha’s kitchen' })),
+    find: async (id: string) => (id === 'p1' ? { customerId: 'cust1' } : { customerId: 'someone-else' }),
+  };
+
+  it('a BOQ order is marked, a typed one is not', async () => {
+    const t = await setup({ projects });
+    const typed = await t.po.create(actor, body(t));
+    const boq = await t.po.create(actor, { ...body(t), salesOrderId: 'so1', customer: asha, projectId: 'p1' }, { fromBoq: true });
+    expect(typed).toMatchObject({ source: 'MANUAL', customer: null, projectId: null, projectName: null });
+    expect(boq).toMatchObject({ source: 'BOQ', customer: asha, projectId: 'p1', projectName: 'Asha’s kitchen' });
+  });
+
+  it('takes a customer and project by hand, only if the project is that customer’s', async () => {
+    const t = await setup({ projects });
+    const q = await t.po.create(actor, { ...body(t), customer: asha, projectId: 'p1' });
+    expect(q).toMatchObject({ source: 'MANUAL', projectId: 'p1' });
+    await expect(t.po.create(actor, { ...body(t), customer: asha, projectId: 'p2' })).rejects.toMatchObject({ statusCode: 400 });
+    await expect(t.po.create(actor, { ...body(t), projectId: 'p1' })).rejects.toMatchObject({ statusCode: 400 });
+    await expect(t.po.update(actor, q.id, { customer: null })).rejects.toMatchObject({ statusCode: 400 });
+    expect(await t.po.update(actor, q.id, { customer: null, projectId: null })).toMatchObject({ customer: null, projectId: null });
+  });
+
+  it('keeps what the BOQ filled in when its quotation is edited', async () => {
+    const t = await setup({ projects });
+    const q = await t.po.create(actor, { ...body(t), customer: asha, projectId: 'p1' }, { fromBoq: true });
+    expect(await t.po.update(actor, q.id, { customer: null, projectId: null })).toMatchObject({ customer: asha, projectId: 'p1' });
   });
 });

@@ -22,6 +22,7 @@ import {
   type SalesRepositoryPort,
 } from '../../domain/sales.entity.js';
 import type { Actor } from './masters.usecases.js';
+import { namesOf, type ProjectLookup } from './projectLookup.js';
 import type { ProductService, UserNames } from './products.usecases.js';
 
 export interface SalesDeps {
@@ -32,6 +33,8 @@ export interface SalesDeps {
   users: UserNames;
   audit: AuditPublicContract;
   now: () => Date;
+  /** Project names, for orders tied to one. */
+  projects?: ProjectLookup | undefined;
   onStockMoved?: ((variantIds: string[]) => Promise<void>) | undefined;
   /** May a quotation be made by hand (not from a project BOQ)? Asked each time. */
   allowStandalone?: (() => Promise<boolean>) | undefined;
@@ -61,6 +64,7 @@ export class SalesService {
     const names = new Map(
       (await this.d.users.find([...new Set(orders.map((o) => o.createdById).filter((x): x is string => !!x))])).map((u) => [u.id, u.name]),
     );
+    const projects = await namesOf(this.d.projects, orders.map((o) => o.projectId));
     return Promise.all(
       orders.map(async (o) => {
         const lines = o.lines.map((l) => {
@@ -94,6 +98,8 @@ export class SalesService {
           status: o.status,
           customer: o.customer,
           projectId: o.projectId,
+          projectName: o.projectId ? (projects.get(o.projectId) ?? null) : null,
+          source: o.source,
           deliveryDate: o.deliveryDate,
           note: o.note,
           lines: lines.map(({ discount: _d, gross: _g, ...l }) => l),
@@ -375,6 +381,7 @@ export class SalesService {
       number: await this.d.repo.nextNumber('SO', this.d.now().getFullYear()),
       customer: body.customer,
       projectId: body.projectId,
+      source: opts.fromBoq ? 'BOQ' : 'MANUAL',
       deliveryDate: body.deliveryDate,
       note: body.note,
       lines,
@@ -389,7 +396,8 @@ export class SalesService {
     const before = await this.require(id);
     const patch = {
       ...(body.customer ? { customer: body.customer } : {}),
-      ...(body.projectId !== undefined ? { projectId: body.projectId } : {}),
+      // The project a BOQ made it for does not change.
+      ...(body.projectId !== undefined && before.source !== 'BOQ' ? { projectId: body.projectId } : {}),
       ...(body.deliveryDate !== undefined ? { deliveryDate: body.deliveryDate } : {}),
       ...(body.note !== undefined ? { note: body.note } : {}),
       ...(body.lines ? { lines: await this.lines(body.lines) } : {}),
@@ -528,7 +536,7 @@ export class SalesService {
     return this.one(await this.require(id));
   }
   async list(q: ListSoQueryDto) {
-    const { items, total } = await this.d.repo.listSo({ status: q.status, projectId: q.projectId, search: q.search }, q);
+    const { items, total } = await this.d.repo.listSo({ status: q.status, projectId: q.projectId, search: q.search, source: q.source }, q);
     return { items: await this.soDtos(items), total };
   }
   async getDelivery(id: string): Promise<DeliveryDto> {

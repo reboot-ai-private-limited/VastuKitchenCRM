@@ -18,6 +18,7 @@ import type { SettingsPublicContract } from '@/modules/settings/settings.public.
 import type { IdentityPublicContract } from '@/modules/identity/identity.public.js';
 import type { StocksPublicContract } from '@/modules/stocks/stocks.public.js';
 import type { StoragePort } from '@/shared/storage/storage.port.js';
+import type { ProjectLookup } from './application/usecases/projectLookup.js';
 import { LegacyStocks } from './application/legacyStocks.js';
 import { PurchaseService } from './application/usecases/purchase.usecases.js';
 import { ExportService, type ExportFormat } from './application/usecases/export.usecases.js';
@@ -59,6 +60,8 @@ export interface InventoryDeps {
   settings: SettingsPublicContract;
   /** Stock was moved, reserved or freed for these products. Never throws into the caller. */
   onStockMoved?: (variantIds: string[]) => Promise<void>;
+  /** Projects are built after inventory, so this is wired late. */
+  projects?: ProjectLookup;
 }
 
 const actorOf = (req: Request): Actor => {
@@ -110,6 +113,7 @@ export function buildInventoryContainer(deps: InventoryDeps): InventoryContainer
     audit: deps.audit,
     now,
     onStockMoved: deps.onStockMoved,
+    projects: deps.projects,
     allowStandalone: () => deps.settings.get('inventory.allowStandaloneSales'),
   });
   const purchase = new PurchaseService({
@@ -122,6 +126,7 @@ export function buildInventoryContainer(deps: InventoryDeps): InventoryContainer
     allowStandalone: () => deps.settings.get('inventory.allowStandalonePurchase'),
     onStockArrived: (ids) => sales.allocate(ids),
     repo: purchaseRepo,
+    projects: deps.projects,
     masters,
     products,
     engine,

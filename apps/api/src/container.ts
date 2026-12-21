@@ -91,7 +91,12 @@ export function buildContainers(): AppContainers {
   let boqLines: ((projectId: string) => Promise<number>) | undefined;
   let boqReady: ((projectId: string) => Promise<boolean | null>) | undefined;
   let boqMoved: ((variantIds: string[]) => Promise<void>) | undefined;
+  let projectLookup: ReturnType<typeof buildProjectsContainer>['contract'] | undefined;
   const inventory = buildInventoryContainer({
+    projects: {
+      names: async (ids) => (await projectLookup?.getProjectNames(ids)) ?? [],
+      find: async (id) => (await projectLookup?.getProjectBasics(id)) ?? null,
+    },
     audit: audit.contract,
     identity: identity.contract,
     storage,
@@ -117,6 +122,7 @@ export function buildContainers(): AppContainers {
     storage,
     events,
   });
+  projectLookup = projects.contract;
   const operations = buildOperationsContainer({
     events,
     projects: projects.contract,

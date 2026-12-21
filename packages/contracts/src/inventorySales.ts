@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { paginatedSchema, paginationQuerySchema } from './pagination.js';
+import { orderSourceSchema } from './inventoryPurchase.js';
 
 const id = z.string().min(1);
 const qty = z.number().finite().gt(0).max(1_000_000);
@@ -139,6 +140,8 @@ export const salesOrderSchema = z.object({
   status: soStatusSchema,
   customer: z.object({ id: z.string().nullable(), name: z.string(), phone: z.string().nullable(), address: z.string().nullable() }),
   projectId: z.string().nullable(),
+  projectName: z.string().nullable(),
+  source: orderSourceSchema,
   deliveryDate: z.string().nullable(),
   note: z.string().nullable(),
   lines: z.array(soLineSchema),
@@ -161,6 +164,7 @@ export type SalesOrderDto = z.infer<typeof salesOrderSchema>;
 export const listSoQuerySchema = paginationQuerySchema.extend({
   status: soStatusSchema.optional(),
   projectId: z.string().optional(),
+  source: orderSourceSchema.optional(),
 });
 export type ListSoQueryDto = z.infer<typeof listSoQuerySchema>;
 export const soPageSchema = paginatedSchema(salesOrderSchema);

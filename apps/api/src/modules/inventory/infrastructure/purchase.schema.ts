@@ -1,5 +1,5 @@
 import mongoose, { Schema, type Model, type Types } from 'mongoose';
-import { PO_STATUSES } from '@vastu/contracts';
+import { ORDER_SOURCES, PO_STATUSES, type OrderSource, type PoCustomerDto } from '@vastu/contracts';
 
 export interface PoLineDoc {
   _id: Types.ObjectId;
@@ -19,6 +19,9 @@ export interface PurchaseOrderDoc {
   lines: PoLineDoc[];
   createdById: string | null;
   salesOrderId: string | null;
+  source?: OrderSource;
+  customer: PoCustomerDto | null;
+  projectId: string | null;
   confirmedAt: Date | null;
   createdAt: Date;
   updatedAt: Date;
@@ -42,6 +45,9 @@ const poSchema = new Schema<PurchaseOrderDoc>(
     lines: { type: [lineSchema], default: [] },
     createdById: { type: String, default: null },
     salesOrderId: { type: String, default: null },
+    source: { type: String, enum: ORDER_SOURCES, default: 'MANUAL' },
+    customer: { type: { id: String, name: String, phone: String }, default: null, _id: false },
+    projectId: { type: String, default: null },
     confirmedAt: { type: Date, default: null },
   },
   { timestamps: true, collection: 'inventory_purchase_orders' },

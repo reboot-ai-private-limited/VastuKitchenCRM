@@ -1,3 +1,4 @@
+import type { OrderSource } from '@vastu/contracts';
 import type { DeliveryStatus, SoStatus } from '@vastu/contracts';
 
 export interface SoLine {
@@ -22,6 +23,7 @@ export interface SalesOrder {
   number: string;
   customer: SoCustomer;
   projectId: string | null;
+  source: OrderSource;
   status: SoStatus;
   deliveryDate: string | null;
   note: string | null;
@@ -43,6 +45,7 @@ export interface NewSo {
   number: string;
   customer: SoCustomer;
   projectId: string | null;
+  source?: OrderSource;
   deliveryDate: string | null;
   note: string | null;
   lines: NewSoLine[];
@@ -92,7 +95,7 @@ export interface SalesRepositoryPort {
   setSoStatus(id: string, status: SoStatus): Promise<void>;
   addDelivered(soId: string, variantId: string, quantity: number): Promise<void>;
   listSo(
-    f: { status?: SoStatus | undefined; projectId?: string | undefined; search?: string | undefined },
+    f: { status?: SoStatus | undefined; projectId?: string | undefined; search?: string | undefined; source?: OrderSource | undefined },
     page: { page: number; pageSize: number },
   ): Promise<{ items: SalesOrder[]; total: number }>;
 

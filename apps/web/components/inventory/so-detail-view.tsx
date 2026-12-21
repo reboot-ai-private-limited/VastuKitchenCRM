@@ -26,6 +26,7 @@ import { DeliveryDialog } from './delivery-dialog';
 import { SoStatusBadge } from './po-status-badge';
 import { VariantPicker } from './variant-picker';
 import { HistoryLink } from './history-link';
+import { FromProject } from './project-source';
 
 interface Row {
   key: string;
@@ -228,7 +229,7 @@ function SoForm({ order }: { order: SalesOrderDto | null }) {
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="so-project">Project (optional)</Label>
-            {editable ? (
+            {editable && order?.source !== 'BOQ' ? (
               <select
                 id="so-project"
                 className="border-input bg-background h-9 w-full rounded-md border px-2 text-sm disabled:opacity-60"
@@ -242,7 +243,7 @@ function SoForm({ order }: { order: SalesOrderDto | null }) {
                 ))}
               </select>
             ) : order?.projectId ? (
-              <Link href={`/projects/${order.projectId}`} className="text-primary block pt-1.5 text-sm font-medium underline-offset-2 hover:underline">Open project</Link>
+              <Link href={`/projects/${order.projectId}`} className="text-primary block pt-1.5 text-sm font-medium underline-offset-2 hover:underline">{order.projectName ?? 'Open project'}</Link>
             ) : (
               <p className="text-muted-foreground pt-1.5 text-sm">—</p>
             )}
@@ -260,6 +261,8 @@ function SoForm({ order }: { order: SalesOrderDto | null }) {
             <Input id="so-note" disabled={!editable} value={note} maxLength={1000} onChange={(e) => setNote(e.target.value)} />
           </div>
         </section>
+
+        {order?.source === 'BOQ' && <FromProject projectId={order.projectId} projectName={order.projectName} customerName={order.customer.name} />}
 
         {order && !editable && order.status !== 'CANCELLED' && (
           <p className="text-muted-foreground text-sm">

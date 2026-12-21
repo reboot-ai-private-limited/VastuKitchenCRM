@@ -48,8 +48,23 @@ export const poLineInputSchema = z.object({
 });
 export type PoLineInputDto = z.infer<typeof poLineInputSchema>;
 
+/** Where an order came from: a project's BOQ made it, or a person typed it. */
+export const ORDER_SOURCES = ['BOQ', 'MANUAL'] as const;
+export const orderSourceSchema = z.enum(ORDER_SOURCES);
+export type OrderSource = z.infer<typeof orderSourceSchema>;
+
+export const poCustomerSchema = z.object({
+  id,
+  name: z.string().trim().min(1).max(120),
+  phone: z.string().trim().max(20).nullish().transform((v) => v || null),
+});
+export type PoCustomerDto = z.infer<typeof poCustomerSchema>;
+
 const poFields = {
   vendorId: id,
+  /** Who and what the goods are meant for, when known. A label only: it reserves nothing. */
+  customer: poCustomerSchema.nullish(),
+  projectId: z.string().nullish(),
   expectedDate: dateOnly.nullish().transform((v) => v ?? null),
   note: z
     .string()
@@ -139,6 +154,10 @@ export const purchaseOrderSchema = z.object({
   vendor: z.object({ id: z.string(), name: z.string(), gstin: z.string().nullable(), address: z.string().nullable() }),
   expectedDate: z.string().nullable(),
   note: z.string().nullable(),
+  source: orderSourceSchema,
+  customer: z.object({ id: z.string(), name: z.string(), phone: z.string().nullable() }).nullable(),
+  projectId: z.string().nullable(),
+  projectName: z.string().nullable(),
   lines: z.array(poLineSchema),
   subtotal: z.number().int(),
   taxAmount: z.number().int(),
@@ -192,6 +211,7 @@ export const vendorParamsSchema = z.object({ vendorId: z.string().regex(/^[a-f\d
 export const listPoQuerySchema = paginationQuerySchema.extend({
   status: poStatusSchema.optional(),
   vendorId: z.string().optional(),
+  source: orderSourceSchema.optional(),
 });
 export type ListPoQueryDto = z.infer<typeof listPoQuerySchema>;
 export const poPageSchema = paginatedSchema(purchaseOrderSchema);

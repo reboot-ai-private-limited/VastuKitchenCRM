@@ -1,6 +1,6 @@
 'use client';
 
-import { PO_STATUSES, PO_STATUS_LABEL, type PoStatus } from '@vastu/contracts';
+import { PO_STATUSES, PO_STATUS_LABEL, type OrderSource, type PoStatus } from '@vastu/contracts';
 import { Plus, ShoppingCart } from 'lucide-react';
 import Link from 'next/link';
 import { useState } from 'react';
@@ -15,15 +15,17 @@ import { useDebounced } from '@/hooks/use-debounced';
 import { useInventoryOptions, usePurchaseOrders } from '@/lib/api/inventory';
 import { formatINR } from '@/lib/format';
 import { StatusFilter } from './status-filter';
+import { ProjectCell, SOURCE_OPTIONS } from './project-source';
 import { PoStatusBadge } from './po-status-badge';
 
 export function PurchaseView() {
   const [status, setStatus] = useState<PoStatus | null>(null);
+  const [source, setSource] = useState<OrderSource | null>(null);
   const [typed, setTyped] = useState('');
   const [page, setPage] = useState(1);
   const search = useDebounced(typed.trim(), 250);
   const options = useInventoryOptions();
-  const list = usePurchaseOrders({ page, status, search });
+  const list = usePurchaseOrders({ page, status, search, source });
   const rows = list.data?.items ?? [];
 
   return (
@@ -53,6 +55,7 @@ export function PurchaseView() {
           }}
         />
         <StatusFilter value={status} options={PO_STATUSES.map((v) => ({ value: v, label: PO_STATUS_LABEL[v] }))} onChange={(v) => { setStatus(v); setPage(1); }} />
+        <StatusFilter allLabel="All sources" value={source} options={SOURCE_OPTIONS} onChange={(v) => { setSource(v); setPage(1); }} />
       </div>
       <div className="bg-card overflow-hidden rounded-xl border">
         {list.isPending ? (
@@ -70,6 +73,7 @@ export function PurchaseView() {
               <TableRow>
                 <TableHead>Number</TableHead>
                 <TableHead>Vendor</TableHead>
+                <TableHead>Project</TableHead>
                 <TableHead>Expected</TableHead>
                 <TableHead className="text-right">Total</TableHead>
                 <TableHead>Status</TableHead>
@@ -84,6 +88,9 @@ export function PurchaseView() {
                     </Link>
                   </TableCell>
                   <TableCell>{o.vendor.name}</TableCell>
+                  <TableCell>
+                    <ProjectCell source={o.source} projectId={o.projectId} projectName={o.projectName} />
+                  </TableCell>
                   <TableCell>{o.expectedDate ?? '—'}</TableCell>
                   <TableCell className="text-right tabular-nums">{o.status === 'CLOSED_SHORT' ? (
                       <>

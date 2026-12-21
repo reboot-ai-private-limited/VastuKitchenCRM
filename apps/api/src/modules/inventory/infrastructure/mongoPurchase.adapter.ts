@@ -38,6 +38,10 @@ const toPo = (d: PurchaseOrderDoc & { _id: unknown }): PurchaseOrder => ({
   })),
   createdById: d.createdById,
   salesOrderId: d.salesOrderId ?? null,
+  // Orders from before the field: only a BOQ ever linked a sales order.
+  source: d.salesOrderId ? 'BOQ' : (d.source ?? 'MANUAL'),
+  customer: d.customer ? { id: d.customer.id, name: d.customer.name, phone: d.customer.phone ?? null } : null,
+  projectId: d.projectId ?? null,
   createdAt: d.createdAt,
   confirmedAt: d.confirmedAt,
 });
@@ -143,8 +147,14 @@ export class MongoPurchaseRepository implements PurchaseRepositoryPort {
     const filter: Record<string, unknown> = {};
     if (f.status) filter['status'] = f.status;
     if (f.vendorId) filter['vendorId'] = f.vendorId;
+    // A linked sales order means a BOQ made it, stored source or not.
+    if (f.source === 'BOQ') filter['$and'] = [{ $or: [{ source: 'BOQ' }, { salesOrderId: { $ne: null } }] }];
+    if (f.source === 'MANUAL') Object.assign(filter, { salesOrderId: null, source: { $ne: 'BOQ' } });
     const or: Record<string, unknown>[] = [];
-    if (f.search) or.push({ number: new RegExp(escapeRegex(f.search), 'i') });
+    if (f.search) {
+      const rx = new RegExp(escapeRegex(f.search), 'i');
+      or.push({ number: rx }, { 'customer.name': rx });
+    }
     if (f.vendorIds) or.push({ vendorId: { $in: f.vendorIds } });
     if (or.length > 0) filter['$or'] = or;
     const [docs, total] = await Promise.all([

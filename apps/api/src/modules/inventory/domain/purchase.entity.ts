@@ -1,4 +1,4 @@
-import type { PoStatus, ReceiptStatus } from '@vastu/contracts';
+import type { OrderSource, PoCustomerDto, PoStatus, ReceiptStatus } from '@vastu/contracts';
 
 export interface PoLine {
   id: string;
@@ -21,6 +21,9 @@ export interface PurchaseOrder {
   createdById: string | null;
   /** The customer's sales order this was bought for (from a project BOQ), if any. */
   salesOrderId: string | null;
+  source: OrderSource;
+  customer: PoCustomerDto | null;
+  projectId: string | null;
   createdAt: Date;
   confirmedAt: Date | null;
 }
@@ -40,8 +43,11 @@ export interface NewPo {
   lines: NewPoLine[];
   createdById: string | null;
   salesOrderId?: string | null;
+  source?: OrderSource;
+  customer?: PoCustomerDto | null;
+  projectId?: string | null;
 }
-export type PoPatch = Partial<Pick<NewPo, 'vendorId' | 'expectedDate' | 'note' | 'lines'>>;
+export type PoPatch = Partial<Pick<NewPo, 'vendorId' | 'expectedDate' | 'note' | 'lines' | 'customer' | 'projectId'>>;
 
 export interface ReceiptLine {
   id: string;
@@ -81,7 +87,7 @@ export interface PurchaseRepositoryPort {
   setPoStatus(id: string, status: PoStatus): Promise<void>;
   addReceived(poId: string, variantId: string, quantity: number): Promise<void>;
   listPo(
-    f: { status?: PoStatus | undefined; vendorId?: string | undefined; vendorIds?: string[] | undefined; search?: string | undefined },
+    f: { status?: PoStatus | undefined; vendorId?: string | undefined; vendorIds?: string[] | undefined; source?: OrderSource | undefined; search?: string | undefined },
     page: { page: number; pageSize: number },
   ): Promise<{ items: PurchaseOrder[]; total: number }>;
 

@@ -1,3 +1,4 @@
+import { ORDER_SOURCES, type OrderSource } from '@vastu/contracts';
 import mongoose, { Schema, type Model, type Types } from 'mongoose';
 import { SO_STATUSES } from '@vastu/contracts';
 
@@ -16,6 +17,7 @@ export interface SalesOrderDoc {
   number: string;
   customer: { id: string | null; name: string; phone: string | null; address: string | null };
   projectId: string | null;
+  source?: OrderSource;
   status: (typeof SO_STATUSES)[number];
   deliveryDate: string | null;
   note: string | null;
@@ -44,6 +46,7 @@ const soSchema = new Schema<SalesOrderDoc>(
       _id: false,
     },
     projectId: { type: String, default: null },
+    source: { type: String, enum: ORDER_SOURCES, default: 'MANUAL' },
     status: { type: String, enum: SO_STATUSES, default: 'QUOTATION' },
     deliveryDate: { type: String, default: null },
     note: { type: String, default: null },

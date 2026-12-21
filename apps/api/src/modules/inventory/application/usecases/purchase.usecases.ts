@@ -22,6 +22,8 @@ import type {
   Receipt,
 } from '../../domain/purchase.entity.js';
 import type { Actor } from './masters.usecases.js';
+import type { ProjectLookup } from './projectLookup.js';
+import { namesOf } from './projectLookup.js';
 import type { ProductService, UserNames, VariantInfo } from './products.usecases.js';
 
 export interface PurchaseDeps {
@@ -32,6 +34,8 @@ export interface PurchaseDeps {
   users: UserNames;
   audit: AuditPublicContract;
   now: () => Date;
+  /** Project names and owners, for orders tied to one. */
+  projects?: ProjectLookup | undefined;
   /** May a quotation be made by hand (not from a project BOQ)? Asked each time, so the setting applies at once. */
   allowStandalone?: (() => Promise<boolean>) | undefined;
   /** Goods bought for a customer's order may go straight to them (wired to the sales side). */
@@ -68,6 +72,7 @@ export class PurchaseService {
         (u) => [u.id, u.name],
       ),
     );
+    const projects = await namesOf(this.d.projects, orders.map((o) => o.projectId));
     return Promise.all(
       orders.map(async (o) => {
         const target = o.salesOrderId && this.d.direct ? await this.d.direct.describe(o.salesOrderId) : null;
@@ -98,6 +103,10 @@ export class PurchaseService {
           vendor: { id: o.vendorId, name: v?.name ?? 'Unknown vendor', gstin: v?.gstin ?? null, address: v?.address ?? null },
           expectedDate: o.expectedDate,
           note: o.note,
+          source: o.source,
+          customer: o.customer,
+          projectId: o.projectId,
+          projectName: o.projectId ? (projects.get(o.projectId) ?? null) : null,
           lines,
           subtotal: lines.reduce((n, l) => n + l.amount, 0),
           taxAmount: lines.reduce((n, l) => n + l.tax, 0),
@@ -231,6 +240,8 @@ export class PurchaseService {
       throw AppError.forbidden('Purchase quotations are made from a project BOQ. An Admin can allow them to be made by hand in Settings.');
     await this.requireVendor(body.vendorId);
     const lines = await this.lines(body.lines);
+    // A BOQ already knows its own customer and project.
+    if (!opts.fromBoq) await this.requireProjectOfCustomer(body.projectId ?? null, body.customer?.id);
     const now = this.d.now();
     const po = await this.d.repo.createPo({
       number: await this.d.repo.nextNumber('PO', now.getFullYear()),
@@ -239,6 +250,9 @@ export class PurchaseService {
       note: body.note,
       // Only a project BOQ may link the goods to a customer order.
       salesOrderId: opts.fromBoq ? (body.salesOrderId ?? null) : null,
+      source: opts.fromBoq ? 'BOQ' : 'MANUAL',
+      customer: body.customer ?? null,
+      projectId: body.projectId ?? null,
       lines,
       createdById: actor.id,
     });
@@ -247,10 +261,26 @@ export class PurchaseService {
     return dto;
   }
 
+  private async requireProjectOfCustomer(projectId: string | null, customerId: string | undefined) {
+    if (!projectId || !this.d.projects) return;
+    const project = await this.d.projects.find(projectId);
+    if (!project || project.customerId !== customerId)
+      throw AppError.badRequest('Choose a project of the chosen customer.', [{ path: ['projectId'], message: 'Not this customer’s project' }]);
+  }
+
   async update(actor: Actor, id: string, body: UpdatePoBodyDto): Promise<PurchaseOrderDto> {
     const before = await this.require(id);
     if (body.vendorId) await this.requireVendor(body.vendorId);
+    // What a BOQ filled in stays as the BOQ set it.
+    const link = before.source !== 'BOQ';
+    if (link && (body.customer !== undefined || body.projectId !== undefined))
+      await this.requireProjectOfCustomer(
+        body.projectId !== undefined ? body.projectId : before.projectId,
+        body.customer !== undefined ? body.customer?.id : before.customer?.id,
+      );
     const patch = {
+      ...(link && body.customer !== undefined ? { customer: body.customer } : {}),
+      ...(link && body.projectId !== undefined ? { projectId: body.projectId } : {}),
       ...(body.vendorId ? { vendorId: body.vendorId } : {}),
       ...(body.expectedDate !== undefined ? { expectedDate: body.expectedDate } : {}),
       ...(body.note !== undefined ? { note: body.note } : {}),
@@ -413,7 +443,7 @@ export class PurchaseService {
       vendorIds = hit.items.map((v) => v.id);
     }
     const { items, total } = await this.d.repo.listPo(
-      { status: q.status, vendorId: q.vendorId, vendorIds, search: q.search },
+      { status: q.status, source: q.source, vendorId: q.vendorId, vendorIds, search: q.search },
       q,
     );
     return { items: await this.poDtos(items), total };

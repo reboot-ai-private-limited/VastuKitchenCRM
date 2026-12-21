@@ -21,7 +21,7 @@ import { formatDate, formatPhone, formatTime } from '@/lib/format';
 import { softTick } from '@/lib/haptics';
 import { PendingSyncBadge } from '@/offline';
 import { useCallLogger } from './call-logger';
-import { daysInStage, followUpDue, PRODUCT_LABEL, SOURCE_LABEL, STATUS_LABEL, STATUS_ORDER, STATUS_TONE } from './lead-meta';
+import { daysInStage, followUpDue, productLabel, SOURCE_LABEL, STATUS_LABEL, STATUS_ORDER, STATUS_TONE } from './lead-meta';
 import { mayChangeStatus, mayLogVisit, statusesFor } from './lead-helpers';
 import { CallsSection, ProposalsSection, TimelineSection, WorkSection } from './lead-sections';
 import { TeamSection } from './team-section';
@@ -108,7 +108,7 @@ export function LeadDetailScreen() {
       ...(lead.email ? [{ label: 'Email', value: lead.email }] : []),
       ...(lead.city ? [{ label: 'City', value: lead.city }] : []),
       ...(lead.productsOfInterest.length > 0
-        ? [{ label: 'Interest', value: lead.productsOfInterest.map((p) => PRODUCT_LABEL[p]).join(', ') }]
+        ? [{ label: 'Interest', value: lead.productsOfInterest.map((p) => productLabel(p)).join(', ') }]
         : []),
       { label: 'Source', value: SOURCE_LABEL[lead.source] },
       ...(lead.nextFollowUpAt

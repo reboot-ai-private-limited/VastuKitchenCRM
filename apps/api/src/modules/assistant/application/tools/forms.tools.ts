@@ -108,7 +108,7 @@ function normalizeProductsPrefill(raw: unknown): LeadProductOfInterest[] | undef
   if (!Array.isArray(raw)) return undefined;
   const valid = raw.filter(
     (item): item is LeadProductOfInterest =>
-      typeof item === 'string' && LEAD_PRODUCTS_OF_INTEREST.includes(item as LeadProductOfInterest),
+      typeof item === 'string' && (LEAD_PRODUCTS_OF_INTEREST as readonly string[]).includes(item),
   );
   return valid.length ? [...new Set(valid)] : undefined;
 }

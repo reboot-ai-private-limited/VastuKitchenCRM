@@ -15,7 +15,7 @@ import { PressableScale } from '@/components/ui/pressable-scale';
 import { Text } from '@/components/ui/text';
 import { colors, font, radius, space } from '@/constants/theme';
 import { addDays, businessDate, formatDay } from '@/lib/format';
-import { PRODUCT_LABEL } from './lead-meta';
+import { productLabel } from './lead-meta';
 import { useAssignLead, useSalesUsers, useUpdateLead } from './use-leads';
 
 const errMsg = (e: unknown, fallback: string) => (e instanceof Error ? e.message : fallback);
@@ -196,7 +196,7 @@ export function EditLeadSheet({ lead, visible, onClose }: { lead: LeadDto; visib
                     color={active ? colors.primaryPressed : colors.inkMuted}
                     style={active ? { fontFamily: font.semibold } : undefined}
                   >
-                    {PRODUCT_LABEL[p]}
+                    {productLabel(p)}
                   </Text>
                 </PressableScale>
               );

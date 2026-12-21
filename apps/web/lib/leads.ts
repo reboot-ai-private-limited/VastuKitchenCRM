@@ -1,28 +1,15 @@
 import {
-  LEAD_PRODUCTS_OF_INTEREST,
   LEAD_SOURCES,
   LEAD_STATUSES,
   formatDisplayPhone,
   toE164Phone,
   toWaDigits,
-  type LeadProductOfInterest,
   type LeadSource,
   type LeadStatus,
   type LeadWorkKind,
   type RoleName,
   type VisitPurpose,
 } from '@vastu/contracts';
-
-export const PRODUCT_OF_INTEREST_LABEL: Record<LeadProductOfInterest, string> = {
-  MODULAR_KITCHEN: 'Modular Kitchen',
-  WARDROBE: 'Wardrobe',
-  TV_UNIT: 'TV Unit',
-  STORAGE_CROCKERY: 'Storage / Crockery Unit',
-  VANITY_BATHROOM: 'Vanity / Bathroom',
-  FULL_HOME_INTERIOR: 'Full Home Interior',
-  APPLIANCES_HARDWARE: 'Appliances / Hardware',
-  OTHER: 'Other',
-};
 
 export const SOURCE_LABEL: Record<LeadSource, string> = {
   WEBSITE: 'Website',
@@ -128,7 +115,7 @@ export interface LeadFilters {
   search: string;
   status: LeadStatus | null;
   source: LeadSource | null;
-  product: LeadProductOfInterest | null;
+  product: string | null;
   /** `me`, `unassigned`, or a user id. */
   assignedTo: string | null;
   stuck: boolean;
@@ -159,7 +146,7 @@ export function parseFilters(params: { get(name: string): string | null }): Lead
     search: (params.get('q') ?? '').trim(),
     status: oneOf(LEAD_STATUSES, params.get('status')),
     source: oneOf(LEAD_SOURCES, params.get('source')),
-    product: oneOf(LEAD_PRODUCTS_OF_INTEREST, params.get('product')),
+    product: params.get('product') || null,
     assignedTo: params.get('assigned') || null,
     stuck: params.get('stuck') === '1',
     showLost: params.get('lost') === '1',

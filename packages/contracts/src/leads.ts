@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { paginatedSchema } from './pagination.js';
 import { phoneSchema } from './identity.js';
+import { productTypeKeySchema } from './productTypes.js';
 
 /* ── vocabularies ─────────────────────────────────────────────────────────── */
 
@@ -27,8 +28,9 @@ export const LEAD_PRODUCTS_OF_INTEREST = [
   'APPLIANCES_HARDWARE',
   'OTHER',
 ] as const;
-export const leadProductOfInterestSchema = z.enum(LEAD_PRODUCTS_OF_INTEREST);
-export type LeadProductOfInterest = z.infer<typeof leadProductOfInterestSchema>;
+/** A product type key. The live list is editable in Settings, so the API checks keys against it. */
+export const leadProductOfInterestSchema = productTypeKeySchema;
+export type LeadProductOfInterest = string;
 
 export const LEAD_STATUSES = [
   'NEW',

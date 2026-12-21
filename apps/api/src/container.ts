@@ -75,7 +75,9 @@ export function buildContainers(): AppContainers {
   const identity = buildIdentityContainer();
   const notifications = buildNotificationsContainer(identity.contract);
   const storage = createStorage();
+  const checkProductTypes = (keys: string[]) => settings.productTypes.assertKnown(keys);
   const leads = buildLeadsContainer({
+    checkProductTypes,
     identity: identity.contract,
     settings: settings.contract,
     events,

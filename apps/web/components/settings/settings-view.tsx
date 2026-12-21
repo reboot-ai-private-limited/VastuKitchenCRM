@@ -23,9 +23,11 @@ import {
 } from '@/lib/settings';
 import { SettingField } from './setting-field';
 import { TodoMasterEditor } from './todo-master-editor';
+import { ProductTypesEditor } from './product-types-editor';
 import { cn } from '@/lib/utils';
 
 const PERMISSIONS = 'permissions';
+const PRODUCT_TYPES = 'product-types';
 
 /** A copy of `obj` without `key`. */
 function without<T>(obj: Record<string, T>, key: string): Record<string, T> {
@@ -59,7 +61,12 @@ export function SettingsView() {
   const sections = useMemo(() => settingsSections(list), [list]);
   const nav = [
     ...sections.map((x) => ({ id: x.id, label: x.label })),
-    ...(isAdmin ? [{ id: PERMISSIONS, label: 'Roles and permissions' }] : []),
+    ...(isAdmin
+      ? [
+          { id: PRODUCT_TYPES, label: 'Product types' },
+          { id: PERMISSIONS, label: 'Roles and permissions' },
+        ]
+      : []),
   ];
   const asked = search.get('section');
   const current = nav.find((n) => n.id === asked)?.id ?? nav[0]?.id ?? '';
@@ -247,7 +254,9 @@ export function SettingsView() {
                 })}
               </div>
             )}
-            {masterTab ? null : current === PERMISSIONS && isAdmin ? (
+            {masterTab ? null : current === PRODUCT_TYPES && isAdmin ? (
+              <ProductTypesEditor />
+            ) : current === PERMISSIONS && isAdmin ? (
               <PermissionsGrid />
             ) : (
               section && (

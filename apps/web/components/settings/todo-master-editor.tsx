@@ -2,7 +2,6 @@
 
 import {
   DEFAULT_PROJECT_TYPE_ID,
-  LEAD_PRODUCTS_OF_INTEREST,
   STAFF_ROLES,
   type ProjectTypeDto,
   type UpdateProjectTypeBodyDto,
@@ -25,7 +24,7 @@ import { ApiError } from '@/lib/api/client';
 import { useStaffUsers } from '@/lib/api/projects';
 import { useCreateProjectType, useProjectTypes, useUpdateProjectType } from '@/lib/api/project-types';
 import { useSaveTodoMaster, useTodoMaster } from '@/lib/api/todos';
-import { PRODUCT_OF_INTEREST_LABEL } from '@/lib/leads';
+import { useProductTypes } from '@/lib/api/product-types';
 import { ROLE_LABEL } from '@/lib/hr';
 import { addAtEnd, addParallel, insertBetween, removeTodo } from '@/lib/todo-flow';
 import { cn } from '@/lib/utils';
@@ -138,6 +137,7 @@ function ProjectTypeBar({
 /** The type's own name, the lead interests that suggest it, and archiving. */
 function ProjectTypeSettings({ type }: { type: ProjectTypeDto }) {
   const update = useUpdateProjectType();
+  const productTypes = useProductTypes();
   const [name, setName] = useState(type.name);
   const original = type.id === DEFAULT_PROJECT_TYPE_ID;
   const patch = (body: UpdateProjectTypeBodyDto, done?: string) =>
@@ -164,7 +164,7 @@ function ProjectTypeSettings({ type }: { type: ProjectTypeDto }) {
       <div>
         <p className="text-xs font-semibold">Suggest this project when a lead is won and was interested in</p>
         <div className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1.5">
-          {LEAD_PRODUCTS_OF_INTEREST.map((k) => (
+          {productTypes.options(type.interestKeys).map(({ key: k }) => (
             <label key={k} className="flex items-center gap-1.5 text-xs">
               <Checkbox
                 checked={type.interestKeys.includes(k)}
@@ -173,7 +173,7 @@ function ProjectTypeSettings({ type }: { type: ProjectTypeDto }) {
                   patch({ interestKeys: c ? [...type.interestKeys, k] : type.interestKeys.filter((x) => x !== k) })
                 }
               />
-              {PRODUCT_OF_INTEREST_LABEL[k]}
+              {productTypes.label(k)}
             </label>
           ))}
         </div>

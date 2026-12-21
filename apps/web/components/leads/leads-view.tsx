@@ -1,11 +1,9 @@
 'use client';
 
 import {
-  LEAD_PRODUCTS_OF_INTEREST,
   LEAD_SOURCES,
   LEAD_STATUSES,
   type LeadDto,
-  type LeadProductOfInterest,
   type LeadSource,
   type LeadStatus,
 } from '@vastu/contracts';
@@ -64,7 +62,6 @@ import { useAuth } from '@/lib/auth';
 import { relativeAge } from '@/lib/format';
 import {
   DEFAULT_FILTERS,
-  PRODUCT_OF_INTEREST_LABEL,
   SOURCE_LABEL,
   STATUS_LABEL,
   filtersToSearch,
@@ -74,6 +71,7 @@ import {
   parseFilters,
   type LeadFilters,
 } from '@/lib/leads';
+import { useProductTypes } from '@/lib/api/product-types';
 import { cn } from '@/lib/utils';
 import { AddLeadSheet } from './add-lead-sheet';
 import { ImportDialog } from './import-dialog';
@@ -85,6 +83,7 @@ const ALL = '__all__';
 type Dialog = { kind: 'status' | 'assign'; lead: LeadDto } | null;
 
 export function LeadsView() {
+  const productTypes = useProductTypes();
   const router = useRouter();
   const params = useSearchParams();
   const { user } = useAuth();
@@ -242,7 +241,7 @@ export function LeadsView() {
         <Select
           value={filters.product ?? ALL}
           onValueChange={(v) =>
-            setFilters({ product: v === ALL ? null : (v as LeadProductOfInterest) })
+            setFilters({ product: v === ALL ? null : v })
           }
         >
           <SelectTrigger aria-label="Product of interest" className="w-44">
@@ -250,9 +249,9 @@ export function LeadsView() {
           </SelectTrigger>
           <SelectContent>
             <SelectItem value={ALL}>All products</SelectItem>
-            {LEAD_PRODUCTS_OF_INTEREST.map((p) => (
+            {productTypes.options().map(({ key: p }) => (
               <SelectItem key={p} value={p}>
-                {PRODUCT_OF_INTEREST_LABEL[p]}
+                {productTypes.label(p)}
               </SelectItem>
             ))}
           </SelectContent>
@@ -455,6 +454,7 @@ function LeadRow({
   onSelect?: (on: boolean) => void;
   onAction: (kind: 'status' | 'assign') => void;
 }) {
+  const productTypes = useProductTypes();
   const router = useRouter();
   const href = `/leads/${lead.id}`;
   const actions = leadRowActions(can, lead.status);
@@ -485,7 +485,7 @@ function LeadRow({
                 key={p}
                 className="bg-primary/10 text-primary rounded-full px-2 py-0.5 text-[0.6875rem] font-medium"
               >
-                {PRODUCT_OF_INTEREST_LABEL[p]}
+                {productTypes.label(p)}
               </span>
             ))}
             {lead.productsOfInterest.length > 2 && (

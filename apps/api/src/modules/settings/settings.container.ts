@@ -5,6 +5,9 @@ import {
   ResetSettingUseCase,
   UpdateSettingsUseCase,
 } from './application/usecases/settings.usecases.js';
+import { ProductTypeService } from './application/usecases/productTypes.usecases.js';
+import { MongoProductTypeRepository } from './infrastructure/mongoProductType.adapter.js';
+import { buildProductTypesRouter } from './interface/productTypes.route.js';
 import { SETTINGS } from './domain/settings.registry.js';
 import { MongoSettingRepository } from './infrastructure/mongoSetting.adapter.js';
 import {
@@ -19,6 +22,8 @@ import type { SettingsAdminPublicContract } from './settings.public.js';
 export interface SettingsContainer {
   contract: SettingsAdminPublicContract;
   buildRouter: () => Router;
+  productTypes: Pick<ProductTypeService, 'list' | 'assertKnown'>;
+  buildProductTypesRouter: () => Router;
 }
 
 export function buildSettingsContainer(isSuperAdmin: IsSuperAdmin = async () => false): SettingsContainer {
@@ -27,7 +32,11 @@ export function buildSettingsContainer(isSuperAdmin: IsSuperAdmin = async () => 
   const list = new ListSettingsUseCase(reader, SETTINGS);
   const update = new UpdateSettingsUseCase(repo, reader, SETTINGS, list);
 
+  const productTypes = new ProductTypeService(new MongoProductTypeRepository());
+
   return {
+    productTypes,
+    buildProductTypesRouter: () => buildProductTypesRouter(productTypes),
     contract: {
       get: (key) => reader.get(key),
       listAll: () => list.execute(),

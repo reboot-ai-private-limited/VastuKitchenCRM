@@ -64,7 +64,6 @@ import { ProposalChipBadge } from '@/components/proposals/proposals-view';
 import { useAuth } from '@/lib/auth';
 import { formatDate, formatDuration, formatINR, formatTime, relativeAge } from '@/lib/format';
 import {
-  PRODUCT_OF_INTEREST_LABEL,
   SOURCE_LABEL,
   formatPhone,
   canAddWork,
@@ -75,6 +74,7 @@ import {
   telUrl,
   whatsappUrl,
 } from '@/lib/leads';
+import { useProductTypes } from '@/lib/api/product-types';
 import { CompleteDesignDialog } from './complete-design-dialog';
 import { EditLeadDialog } from './edit-lead-dialog';
 import { NewProjectDialog } from '@/components/projects/new-project-dialog';
@@ -88,6 +88,7 @@ const tabCls =
   'h-10 flex-none rounded-none px-3.5 text-sm after:absolute after:inset-x-0 after:-bottom-px after:h-0.5 after:bg-transparent data-active:text-primary data-active:after:bg-primary';
 
 export function LeadDetail({ id }: { id: string }) {
+  const productTypes = useProductTypes();
   const { user } = useAuth();
   const can = leadPermissions(user?.role, user?.isLead);
   const lead = useLead(id);
@@ -385,7 +386,7 @@ export function LeadDetail({ id }: { id: string }) {
                           key={p}
                           className="bg-secondary text-secondary-foreground rounded-full px-2.5 py-0.5 text-xs font-medium"
                         >
-                          {PRODUCT_OF_INTEREST_LABEL[p]}
+                          {productTypes.label(p)}
                         </span>
                       ))}
                     </span>
@@ -434,7 +435,7 @@ export function LeadDetail({ id }: { id: string }) {
                       key={p}
                       className="bg-secondary text-secondary-foreground rounded-full px-2.5 py-0.5 text-xs font-medium"
                     >
-                      {PRODUCT_OF_INTEREST_LABEL[p]}
+                      {productTypes.label(p)}
                     </span>
                   ))}
                 </span>

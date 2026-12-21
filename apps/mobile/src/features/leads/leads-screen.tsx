@@ -34,7 +34,7 @@ import { PendingSyncBadge } from '@/offline';
 import {
   daysInStage,
   followUpDue,
-  PRODUCT_LABEL,
+  productLabel,
   SOURCE_LABEL,
   STAGE_TONE,
   STATUS_LABEL,
@@ -52,7 +52,7 @@ function LeadRow({ lead }: { lead: LeadDto }) {
   const tone = stageTone[STAGE_TONE[lead.status]];
   const contact = [formatPhone(lead.phone), lead.city].filter(Boolean).join(' \u00b7 ');
   const owner = lead.assignedTo?.name ?? 'Unassigned';
-  const products = lead.productsOfInterest.map((p) => PRODUCT_LABEL[p]).join(', ');
+  const products = lead.productsOfInterest.map((p) => productLabel(p)).join(', ');
   // Time in the current stage, not time since the last contact.
   const age = days != null ? (days === 0 ? 'Moved today' : `${days}d in status`) : null;
 
@@ -467,7 +467,7 @@ export function LeadsScreen() {
                       color={active ? crm.primaryDark : crm.body}
                       style={[styles.filterChipText, active && styles.filterChipTextActive]}
                     >
-                      {PRODUCT_LABEL[p]}
+                      {productLabel(p)}
                     </Text>
                   </PressableScale>
                 );

@@ -28,7 +28,7 @@ import { colors, font, radius, space } from '@/constants/theme';
 import { SheetRow } from '@/features/projects/sheet-row';
 import { ApiError, NetworkError } from '@/lib/api/client';
 import { useSession } from '@/lib/auth/session';
-import { PRODUCT_LABEL, SOURCE_LABEL } from './lead-meta';
+import { productLabel, SOURCE_LABEL } from './lead-meta';
 import { useCreateLead } from './use-leads';
 
 const SOURCE_ICON: Record<LeadSource, ComponentProps<typeof Feather>['name']> = {
@@ -68,8 +68,8 @@ export function AddLeadScreen() {
     products.length === 0
       ? 'Select products (optional)'
       : products.length <= 2
-        ? products.map((p) => PRODUCT_LABEL[p]).join(', ')
-        : `${PRODUCT_LABEL[products[0]]}, ${PRODUCT_LABEL[products[1]]} +${products.length - 2} more`;
+        ? products.map((p) => productLabel(p)).join(', ')
+        : `${productLabel(products[0]!)}, ${productLabel(products[1]!)} +${products.length - 2} more`;
 
   const submit = () => {
     const parsed = createLeadBodySchema.safeParse({
@@ -236,7 +236,7 @@ export function AddLeadScreen() {
             accessibilityRole="button"
             accessibilityLabel={
               products.length > 0
-                ? `Product of interest: ${products.map((p) => PRODUCT_LABEL[p]).join(', ')}`
+                ? `Product of interest: ${products.map((p) => productLabel(p)).join(', ')}`
                 : 'Product of interest, none selected'
             }
             style={[styles.input, styles.select]}
@@ -326,7 +326,7 @@ export function AddLeadScreen() {
               <SheetRow
                 key={p}
                 icon="tag"
-                label={PRODUCT_LABEL[p]}
+                label={productLabel(p)}
                 selected={active}
                 onPress={() =>
                   setProducts((cur) => (cur.includes(p) ? cur.filter((x) => x !== p) : [...cur, p]))

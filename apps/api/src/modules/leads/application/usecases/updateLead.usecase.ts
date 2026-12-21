@@ -12,6 +12,7 @@ export class UpdateLeadUseCase {
     private readonly access: LeadAccess,
     private readonly leads: LeadRepositoryPort,
     private readonly views: LeadViewBuilder,
+    private readonly checkProducts: (keys: string[]) => Promise<void> = async () => {},
   ) {}
 
   async execute(actor: Actor, id: string, input: UpdateLeadBodyDto): Promise<LeadView> {
@@ -32,6 +33,8 @@ export class UpdateLeadUseCase {
     };
     const added = addedNumbers(current, next);
     if (added.length > 0) await assertNumbersFree(this.leads, added, id);
+
+    await this.checkProducts(input.productsOfInterest ?? []);
 
     const patch: LeadPatch = {};
     if (input.name !== undefined) patch.name = input.name;

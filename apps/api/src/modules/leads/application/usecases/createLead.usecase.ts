@@ -15,6 +15,8 @@ export class CreateLeadUseCase {
     private readonly events?: LeadEventsPort,
     /** The setting: does a sales person's own lead start as theirs? Off = it goes to the pool. */
     private readonly autoAssign: () => Promise<boolean> = async () => true,
+    /** Refuses a product interest that is not on the list. */
+    private readonly checkProducts: (keys: string[]) => Promise<void> = async () => {},
   ) {}
 
   async execute(actor: Actor, input: CreateLeadBodyDto): Promise<Lead> {
@@ -22,6 +24,8 @@ export class CreateLeadUseCase {
       throw AppError.badRequest('The alternate number is the same as the phone number.');
     }
     await assertNumbersFree(this.leads, [input.phone, ...(input.altPhone ? [input.altPhone] : [])]);
+
+    await this.checkProducts(input.productsOfInterest ?? []);
 
     const now = this.now();
     const lead = await this.leads.create({

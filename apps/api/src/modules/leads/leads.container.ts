@@ -108,6 +108,8 @@ export interface LeadsDeps {
   settings: SettingsPublicContract;
   events: EventBus;
   storage: StoragePort;
+  /** Refuses a product interest that is not on the Admin's list. */
+  checkProductTypes?: (keys: string[]) => Promise<void>;
 }
 
 export function buildLeadsContainer({
@@ -115,6 +117,7 @@ export function buildLeadsContainer({
   settings,
   events,
   storage,
+  checkProductTypes,
 }: LeadsDeps): LeadsContainer {
   // 1. Adapters
   const rawLeads = new MongoLeadRepository();
@@ -208,9 +211,10 @@ export function buildLeadsContainer({
   const getLead = new GetLeadUseCase(access, views);
   const createLead = new CreateLeadUseCase(leads, activities, undefined, leadEvents, () =>
     settings.get('leads.autoAssignToCreator'),
+    checkProductTypes,
   );
   const listLeads = new ListLeadsUseCase(leads, views, stuckDays, clock, undefined, leadersSeeUnassigned);
-  const updateLead = new UpdateLeadUseCase(access, leads, views);
+  const updateLead = new UpdateLeadUseCase(access, leads, views, checkProductTypes);
   const assignLead = new AssignLeadUseCase(leads, activities, directory, leadEvents, views, undefined, leadersSeeUnassigned);
   const bulkAssign = new BulkAssignLeadsUseCase(leads, activities, directory, leadEvents, undefined, leadersSeeUnassigned);
   const setEstimators = new SetEstimatorsUseCase(access, leads, directory, leadEvents, views);

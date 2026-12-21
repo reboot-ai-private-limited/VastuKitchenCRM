@@ -18,7 +18,7 @@ import { Input } from '@/components/ui/input';
 import { PhoneField } from '@/components/ui/phone-field';
 import { Text } from '@/components/ui/text';
 import { colors, radius, space } from '@/constants/theme';
-import { PRODUCT_LABEL, SOURCE_LABEL } from '@/features/leads/lead-meta';
+import { productLabel, SOURCE_LABEL } from '@/features/leads/lead-meta';
 
 export interface MobileAgentFormDraft {
   name: string;
@@ -235,7 +235,7 @@ export function MobileAgentFormFields({
                 return (
                   <Chip
                     key={p}
-                    label={PRODUCT_LABEL[p]}
+                    label={productLabel(p)}
                     active={active}
                     onPress={() =>
                       setField(

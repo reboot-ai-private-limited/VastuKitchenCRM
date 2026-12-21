@@ -1,10 +1,9 @@
 'use client';
 
-import { LEAD_PRODUCTS_OF_INTEREST, type LeadProductOfInterest } from '@vastu/contracts';
 import { Check, ChevronDown, X } from 'lucide-react';
 import { useState } from 'react';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
-import { PRODUCT_OF_INTEREST_LABEL } from '@/lib/leads';
+import { useProductTypes } from '@/lib/api/product-types';
 import { cn } from '@/lib/utils';
 
 export function ProductInterestPicker({
@@ -12,15 +11,18 @@ export function ProductInterestPicker({
   value,
   onChange,
   disabled,
+  placeholder = 'Select products of interest',
 }: {
   id?: string;
-  value: LeadProductOfInterest[];
-  onChange: (next: LeadProductOfInterest[]) => void;
+  value: string[];
+  onChange: (next: string[]) => void;
   disabled?: boolean;
+  placeholder?: string;
 }) {
   const [open, setOpen] = useState(false);
+  const { label, options } = useProductTypes();
 
-  function toggle(item: LeadProductOfInterest) {
+  function toggle(item: string) {
     if (value.includes(item)) onChange(value.filter((v) => v !== item));
     else onChange([...value, item]);
   }
@@ -29,8 +31,8 @@ export function ProductInterestPicker({
     value.length === 0
       ? null
       : value.length <= 2
-        ? value.map((v) => PRODUCT_OF_INTEREST_LABEL[v]).join(', ')
-        : `${PRODUCT_OF_INTEREST_LABEL[value[0]!]} +${value.length - 1} more`;
+        ? value.map((v) => label(v)).join(', ')
+        : `${label(value[0]!)} +${value.length - 1} more`;
 
   return (
     <div className="space-y-2">
@@ -47,13 +49,13 @@ export function ProductInterestPicker({
               !summary && 'text-muted-foreground',
             )}
           >
-            <span className="truncate">{summary ?? 'Select products of interest'}</span>
+            <span className="truncate">{summary ?? placeholder}</span>
             <ChevronDown className="text-muted-foreground size-4 shrink-0" aria-hidden />
           </button>
         </PopoverTrigger>
         <PopoverContent align="start" className="w-(--radix-popover-trigger-width) gap-0 p-1">
           <div role="listbox" aria-multiselectable="true" className="max-h-60 overflow-y-auto">
-            {LEAD_PRODUCTS_OF_INTEREST.map((item) => {
+            {options(value).map(({ key: item }) => {
               const selected = value.includes(item);
               return (
                 <button
@@ -78,7 +80,7 @@ export function ProductInterestPicker({
                   >
                     {selected && <Check className="size-3 stroke-[3]" />}
                   </span>
-                  <span className="truncate">{PRODUCT_OF_INTEREST_LABEL[item]}</span>
+                  <span className="truncate">{label(item)}</span>
                 </button>
               );
             })}
@@ -105,11 +107,11 @@ export function ProductInterestPicker({
               key={item}
               className="bg-secondary text-secondary-foreground inline-flex items-center gap-1 rounded-full py-0.5 pr-1.5 pl-2.5 text-xs font-medium"
             >
-              {PRODUCT_OF_INTEREST_LABEL[item]}
+              {label(item)}
               <button
                 type="button"
                 disabled={disabled}
-                aria-label={`Remove ${PRODUCT_OF_INTEREST_LABEL[item]}`}
+                aria-label={`Remove ${label(item)}`}
                 onClick={() => toggle(item)}
                 className="hover:bg-foreground/10 rounded-full p-0.5 transition-colors"
               >

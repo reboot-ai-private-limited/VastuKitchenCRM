@@ -1,8 +1,9 @@
+import { productTypeLabel } from '@vastu/contracts';
 import type { LeadActivityDto, LeadProductOfInterest, LeadSource, LeadStatus } from '@vastu/contracts';
 import type { StageTone, Tone } from '@/constants/theme';
 import { businessDate, formatDay } from '@/lib/format';
 
-export const PRODUCT_LABEL: Record<LeadProductOfInterest, string> = {
+const PRODUCT_LABEL: Record<LeadProductOfInterest, string> = {
   MODULAR_KITCHEN: 'Modular kitchen',
   WARDROBE: 'Wardrobe',
   TV_UNIT: 'TV unit',
@@ -12,6 +13,9 @@ export const PRODUCT_LABEL: Record<LeadProductOfInterest, string> = {
   APPLIANCES_HARDWARE: 'Appliances / Hardware',
   OTHER: 'Other',
 };
+
+/** A type the Admin added after this build reads as its key in words. */
+export const productLabel = (key: string): string => PRODUCT_LABEL[key] ?? productTypeLabel(key);
 
 export const STATUS_LABEL: Record<LeadStatus, string> = {
   NEW: 'New',

@@ -105,7 +105,7 @@ export function registerLeadsAndCustomersTools(
         source: { type: 'string', enum: [...LEAD_SOURCES] },
         productsOfInterest: {
           type: 'array',
-          items: { type: 'string', enum: [...LEAD_PRODUCTS_OF_INTEREST] },
+          items: { type: 'string', description: `Product type key, e.g. ${LEAD_PRODUCTS_OF_INTEREST.join(', ')}; the Admin can add more.` },
         },
       },
       required: ['name', 'phone', 'source'],
@@ -142,7 +142,7 @@ export function registerLeadsAndCustomersTools(
         source: { type: 'string', enum: [...LEAD_SOURCES] },
         productsOfInterest: {
           type: 'array',
-          items: { type: 'string', enum: [...LEAD_PRODUCTS_OF_INTEREST] },
+          items: { type: 'string', description: `Product type key, e.g. ${LEAD_PRODUCTS_OF_INTEREST.join(', ')}; the Admin can add more.` },
         },
         nextFollowUpAt: { type: ['string', 'null'], description: 'ISO-8601 timestamp or null.' },
         nextAction: { type: ['string', 'null'], description: 'Short follow-up description.' },

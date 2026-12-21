@@ -15,6 +15,7 @@ export * from './phone.js';
 export * from './health.js';
 export * from './app.js';
 export * from './identity.js';
+export * from './productTypes.js';
 export * from './leads.js';
 export * from './customers.js';
 export * from './proposals.js';

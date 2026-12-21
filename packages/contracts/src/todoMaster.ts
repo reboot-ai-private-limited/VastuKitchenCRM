@@ -176,14 +176,14 @@ export const createProjectTypeBodySchema = z.object({
   name: z.string().trim().min(1).max(60),
   /** Start from this type's list (the original when left out). */
   copyFromId: z.string().min(1).max(40).optional(),
-  interestKeys: z.array(z.string().max(40)).max(10).default([]),
+  interestKeys: z.array(z.string().max(40)).max(40).default([]),
 });
 export type CreateProjectTypeBodyDto = z.infer<typeof createProjectTypeBodySchema>;
 
 export const updateProjectTypeBodySchema = z
   .object({
     name: z.string().trim().min(1).max(60),
-    interestKeys: z.array(z.string().max(40)).max(10),
+    interestKeys: z.array(z.string().max(40)).max(40),
     archived: z.boolean(),
   })
   .partial()

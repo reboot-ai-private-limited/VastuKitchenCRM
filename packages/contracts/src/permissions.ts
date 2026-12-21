@@ -20,6 +20,7 @@ export const SECTIONS = [
   'todos',
   'complaints',
   'stocks',
+  'warehouse',
   'gatePass',
   'attendance',
   'employees',
@@ -43,7 +44,11 @@ export const SECTION_META: Record<Section, { label: string; description: string 
   production: { label: 'Production', description: 'Production tab: stages, dates, lists' },
   todos: { label: 'To-dos', description: 'Tasks on projects' },
   complaints: { label: 'Complaints', description: 'After-sales complaints' },
-  stocks: { label: 'Stocks', description: 'Inventory and purchase' },
+  stocks: { label: 'Stocks', description: 'Inventory: products, purchase, sales, vendors. Includes Warehouse' },
+  warehouse: {
+    label: 'Warehouse',
+    description: 'Stock, receipts, deliveries, internal moves and racks. No prices',
+  },
   gatePass: {
     label: 'Gate pass',
     description: 'Passes for goods leaving the factory. In Factory, only the team lead uses it',
@@ -139,6 +144,7 @@ export const DEFAULT_MATRIX: PermissionMatrix = {
     whatsapp: own('EDIT'),
     complaints: all('EDIT'),
     stocks: all('EDIT'),
+    warehouse: all('EDIT'),
   }),
   ESTIMATION: row({ ...PROJECT_WORK, leads: own('EDIT'), visits: own('EDIT') }),
   MEASUREMENT: row({ ...PROJECT_WORK, leads: own('EDIT'), visits: own('EDIT') }),

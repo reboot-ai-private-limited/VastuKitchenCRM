@@ -21,3 +21,11 @@ Every line keeps the balance after it, who recorded it, and an optional note (fo
 
 ## Not in v1
 Vendors, purchase orders, costs and values, tagging stock-out to a project, low-stock notifications.
+
+## Warehouse
+
+Stock, Receipts, Deliveries, Internal moves and Racks are their own sidebar group at `/warehouse/*`, with no prices. They open with the **Warehouse** permission or with **Stocks** (Settings → Roles & permissions; the matrix is per role). Edit: receive, deliver, move stock, cancel a receipt or delivery. Counting, products, orders and vendors stay with Stocks.
+
+## Orders made from a project
+
+A BOQ marks its sales and purchase orders (`source: BOQ`) and fills the purchase order's customer and project. A hand-made purchase order may carry a customer and project as a label; it reserves nothing. Older orders are marked by `apps/api/src/scripts/backfill-order-source.ts` (dry run unless `--apply`).

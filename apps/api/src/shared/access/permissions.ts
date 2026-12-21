@@ -48,3 +48,13 @@ export function requireSection(section: Section, level: AccessLevel = 'VIEW'): R
     next();
   };
 }
+
+/** Like `requireSection`, for pages more than one section opens (Warehouse: its own, or Stocks). */
+export function requireAnySection(sections: readonly Section[], level: AccessLevel = 'VIEW'): RequestHandler {
+  return (req, _res, next) => {
+    const role = req.user?.role;
+    if (!role) return next(AppError.unauthenticated());
+    if (!sections.some((s) => can(role, s, level))) return next(AppError.forbidden());
+    next();
+  };
+}

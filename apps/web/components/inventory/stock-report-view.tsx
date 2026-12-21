@@ -11,6 +11,7 @@ import { DateRangePicker, type DayRange } from '@/components/ui/date-range-picke
 import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useDebounced } from '@/hooks/use-debounced';
+import { useCanOpen } from '@/lib/api/access';
 import { useMasters, useStockReport } from '@/lib/api/inventory';
 import { DownloadMenu } from './download-menu';
 import { ForecastTable } from './forecast-table';
@@ -25,6 +26,7 @@ export function StockReportView() {
   const [page, setPage] = useState(1);
   const [categoryId, setCategoryId] = useState('');
   const categories = useMasters('category');
+  const seesStocks = useCanOpen('stocks');
   const search = useDebounced(typed.trim(), 250);
   const report = useStockReport({ from: range.from, to: range.to, includeDrafts: drafts, search, categoryId: categoryId || undefined, page });
   const rows = report.data?.items ?? [];
@@ -59,9 +61,11 @@ export function StockReportView() {
             title="No products"
             description="Add products to see their stock here."
             action={
-              <Button asChild>
-                <Link href="/inventory/products">Go to Products</Link>
-              </Button>
+              seesStocks ? (
+                <Button asChild>
+                  <Link href="/inventory/products">Go to Products</Link>
+                </Button>
+              ) : undefined
             }
           />
         ) : (

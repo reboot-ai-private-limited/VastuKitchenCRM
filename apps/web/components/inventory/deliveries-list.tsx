@@ -11,6 +11,7 @@ import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { ApiError } from '@/lib/api/client';
+import { useCanOpen } from '@/lib/api/access';
 import { useCancelDelivery, useDeliveries } from '@/lib/api/inventory';
 import { formatQty } from '@/lib/stocks';
 import { StatusFilter } from './status-filter';
@@ -25,6 +26,7 @@ const FILTERS: { v: DeliveryStatus | null; label: string }[] = [
 ];
 
 export function DeliveriesList() {
+  const seesOrders = useCanOpen('stocks');
   const [status, setStatus] = useState<DeliveryStatus | null>(null);
   const [page, setPage] = useState(1);
   const [delivering, setDelivering] = useState<DeliveryDto | null>(null);
@@ -61,7 +63,7 @@ export function DeliveriesList() {
                 <TableRow key={d.id}>
                   <TableCell className="font-medium">{d.number}</TableCell>
                   <TableCell>
-                    <Link href={`/inventory/sales/${d.salesOrderId}`} className="hover:underline">{d.salesOrderNumber}</Link>
+                    {seesOrders ? <Link href={`/inventory/sales/${d.salesOrderId}`} className="hover:underline">{d.salesOrderNumber}</Link> : d.salesOrderNumber}
                   </TableCell>
                   <TableCell>{d.customerName ?? '—'}</TableCell>
                   <TableCell className="text-sm">

@@ -1,10 +1,5 @@
-import { Suspense } from 'react';
-import { StockReportView } from '@/components/inventory/stock-report-view';
+import { redirect } from 'next/navigation';
 
-export default function StockPage() {
-  return (
-    <Suspense>
-      <StockReportView />
-    </Suspense>
-  );
+export default function Moved() {
+  redirect('/warehouse/stock');
 }

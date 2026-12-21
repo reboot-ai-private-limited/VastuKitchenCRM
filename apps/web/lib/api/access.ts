@@ -1,5 +1,6 @@
 'use client';
 
+import type { Section } from '@vastu/contracts';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { AccessMatrixDto, PermissionMatrix, PermissionRow } from '@vastu/contracts';
 import { useAuth } from '@/lib/auth';
@@ -14,6 +15,13 @@ export function useMyPermissions() {
     enabled: !!user && user.role !== 'CUSTOMER',
     staleTime: 5 * 60_000,
   });
+}
+
+/** May the signed-in person open `section`? False while their permissions are still loading. */
+export function useCanOpen(section: Section): boolean {
+  const { user } = useAuth();
+  const perms = useMyPermissions();
+  return user?.role === 'ADMIN' || (perms.data?.[section]?.level ?? 'NONE') !== 'NONE';
 }
 
 export const useAccessMatrix = () =>

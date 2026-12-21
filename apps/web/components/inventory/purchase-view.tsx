@@ -32,7 +32,7 @@ export function PurchaseView() {
     <PageBody>
       <PageHeader
         title="Purchase"
-        description="Quotations to vendors. Confirm one and its receipt appears under Transfers."
+        description="Quotations to vendors. Confirm one and its receipt appears under Warehouse → Receipts."
         actions={
           options.data?.allowStandalonePurchase === false ? undefined : (
             <Button asChild>
@@ -46,7 +46,7 @@ export function PurchaseView() {
       <div className="flex flex-wrap items-center gap-2">
         <Input
           aria-label="Search orders"
-          placeholder="Search number or vendor"
+          placeholder="Search number, vendor or customer"
           className="max-w-xs"
           value={typed}
           onChange={(e) => {

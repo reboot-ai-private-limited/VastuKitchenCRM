@@ -9,7 +9,7 @@ import type {
   StockReportQueryDto,
   StockAnalyticsQueryDto,
 } from '@vastu/contracts';
-import { hidesMoney } from '@/shared/access/permissions.js';
+import { can, hidesMoney } from '@/shared/access/permissions.js';
 import { AppError } from '@/shared/errors/AppError.js';
 import { asyncHandler } from '@/shared/http/asyncHandler.js';
 import { sendSuccess } from '@/shared/http/response.util.js';
@@ -196,7 +196,10 @@ export function buildInventoryContainer(deps: InventoryDeps): InventoryContainer
     }),
     catalog: asyncHandler(async (req, res) => {
       const q = req.query as unknown as { search?: string; limit: number; locationId?: string };
-      sendSuccess(req, res, await products.catalog(q.search, q.limit, q.locationId));
+      const found = await products.catalog(q.search, q.limit, q.locationId);
+      // Warehouse-only people pick products to move; prices are not theirs to see.
+      const stocks = can(actorOf(req).role as Parameters<typeof can>[0], 'stocks');
+      sendSuccess(req, res, stocks ? found : found.map((v) => ({ ...v, salePrice: null, costPrice: null })));
     }),
   };
 

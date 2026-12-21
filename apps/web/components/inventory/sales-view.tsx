@@ -32,7 +32,7 @@ export function SalesView() {
     <PageBody>
       <PageHeader
         title="Sales"
-        description="Quotations to customers. Confirm one and stock is set aside; its delivery appears under Transfers."
+        description="Quotations to customers. Confirm one and stock is set aside; its delivery appears under Warehouse → Deliveries."
         actions={
           options.data?.allowStandaloneSales === false ? undefined : (
             <Button asChild>

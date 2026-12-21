@@ -2,7 +2,6 @@
 
 import { PackageCheck } from 'lucide-react';
 import Link from 'next/link';
-import { useRouter, useSearchParams } from 'next/navigation';
 import { useState } from 'react';
 import { toast } from 'sonner';
 import type { ReceiptDto, ReceiptStatus } from '@vastu/contracts';
@@ -10,10 +9,10 @@ import { EmptyState } from '@/components/common/empty-state';
 import { ErrorState } from '@/components/common/error-state';
 import { PageBody, PageHeader } from '@/components/common/page-header';
 import { Button } from '@/components/ui/button';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { ApiError } from '@/lib/api/client';
+import { useCanOpen } from '@/lib/api/access';
 import { useCancelReceipt, useReceipts } from '@/lib/api/inventory';
 import { RECEIPT_LABEL } from '@/lib/inventory-status';
 import { formatQty } from '@/lib/stocks';
@@ -26,8 +25,9 @@ import { ReceiptDialog } from './receipt-dialog';
 
 const FILTERS: ReceiptStatus[] = ['READY', 'DONE', 'CANCELLED'];
 
-/** Goods coming in. Deliveries and internal moves join this list in the next steps. */
+/** Goods coming in from vendors. */
 function ReceiptsList() {
+  const seesOrders = useCanOpen('stocks');
   const [status, setStatus] = useState<ReceiptStatus | null>(null);
   const [page, setPage] = useState(1);
   const [receiving, setReceiving] = useState<ReceiptDto | null>(null);
@@ -64,9 +64,13 @@ function ReceiptsList() {
                 <TableRow key={r.id}>
                   <TableCell className="font-medium">{r.number}</TableCell>
                   <TableCell>
-                    <Link href={`/inventory/purchase/${r.purchaseOrderId}`} className="hover:underline">
-                      {r.purchaseOrderNumber}
-                    </Link>
+                    {seesOrders ? (
+                      <Link href={`/inventory/purchase/${r.purchaseOrderId}`} className="hover:underline">
+                        {r.purchaseOrderNumber}
+                      </Link>
+                    ) : (
+                      r.purchaseOrderNumber
+                    )}
                   </TableCell>
                   <TableCell>{r.vendorName ?? '—'}</TableCell>
                   <TableCell className="text-sm">
@@ -116,40 +120,34 @@ function ReceiptsList() {
   );
 }
 
-const TABS = [
-  { id: 'deliveries', label: 'Deliveries', about: 'Goods going out to customers. Validate one when the goods leave.' },
-  { id: 'receipts', label: 'Receipts', about: 'Goods coming in from vendors. Validate one when the goods arrive.' },
-  { id: 'internal', label: 'Internal transfers', about: 'Stock moved from one location to another.' },
-] as const;
-type TabId = (typeof TABS)[number]['id'];
+export function ReceiptsView() {
+  return (
+    <PageBody>
+      <PageHeader title="Receipts" description="Goods coming in from vendors. Validate one when the goods arrive." />
+      <ReceiptsList />
+    </PageBody>
+  );
+}
 
-/** Deliveries, receipts and internal transfers: three tabs, the open one kept in the address. */
-export function TransfersView() {
-  const router = useRouter();
-  const asked = useSearchParams().get('tab');
-  const tab: TabId = TABS.find((t) => t.id === asked)?.id ?? 'deliveries';
+export function DeliveriesView() {
+  return (
+    <PageBody>
+      <PageHeader title="Deliveries" description="Goods going out to customers. Validate one when the goods leave." />
+      <DeliveriesList />
+    </PageBody>
+  );
+}
+
+export function MovesView() {
   const [moving, setMoving] = useState(false);
-  const current = TABS.find((t) => t.id === tab)!;
-  const open = (id: string) => router.replace(`/inventory/transfers?tab=${id}`, { scroll: false });
   return (
     <PageBody>
       <PageHeader
-        title="Transfers"
-        description={current.about}
-        actions={tab === 'internal' ? <Button onClick={() => setMoving(true)}>Move stock</Button> : undefined}
+        title="Internal moves"
+        description="Stock moved from one location to another."
+        actions={<Button onClick={() => setMoving(true)}>Move stock</Button>}
       />
-      <Tabs value={tab} onValueChange={open}>
-        <TabsList variant="line" className="h-auto border-b">
-          {TABS.map((t) => (
-            <TabsTrigger key={t.id} value={t.id} className="px-3 py-2">
-              {t.label}
-            </TabsTrigger>
-          ))}
-        </TabsList>
-        <TabsContent value="deliveries" className="space-y-4 pt-3"><DeliveriesList /></TabsContent>
-        <TabsContent value="receipts" className="space-y-4 pt-3"><ReceiptsList /></TabsContent>
-        <TabsContent value="internal" className="space-y-4 pt-3"><MovesList /></TabsContent>
-      </Tabs>
+      <MovesList />
       {moving && <TransferDialog onClose={() => setMoving(false)} />}
     </PageBody>
   );

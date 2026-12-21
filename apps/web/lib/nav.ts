@@ -21,6 +21,8 @@ import {
   Users,
   Warehouse,
   Package,
+  PackageCheck,
+  PackageOpen,
   ShoppingCart,
   Receipt,
   ArrowLeftRight,
@@ -34,7 +36,7 @@ import type { PermissionRow, RoleName, Section } from '@vastu/contracts';
 import { canOpenHrTab, HR_TABS } from './hr-nav';
 
 /** Sidebar sections, in display order. 'Overview' has no heading. */
-export const NAV_GROUPS = ['Overview', 'Sales', 'Operations', 'Inventory', 'HR', 'Admin'] as const;
+export const NAV_GROUPS = ['Overview', 'Sales', 'Operations', 'Warehouse', 'Inventory', 'HR', 'Admin'] as const;
 export type NavGroup = (typeof NAV_GROUPS)[number];
 
 export interface NavItem {
@@ -47,15 +49,21 @@ export interface NavItem {
   selfService?: boolean;
 }
 
-/** The Inventory module: one sidebar page each. Same access as before (the `stocks` section). */
+/** The Warehouse module: goods in, out and between racks. Its own section, or Stocks. */
+const WAREHOUSE_ITEMS: NavItem[] = [
+  { href: '/warehouse/stock', label: 'Stock', icon: Warehouse },
+  { href: '/warehouse/receipts', label: 'Receipts', icon: PackageCheck },
+  { href: '/warehouse/deliveries', label: 'Deliveries', icon: PackageOpen },
+  { href: '/warehouse/moves', label: 'Internal moves', icon: ArrowLeftRight },
+  { href: '/warehouse/racks', label: 'Racks', icon: LayoutGrid },
+].map((i) => ({ ...i, roles: ['ADMIN', 'OFFICE'] as const, group: 'Warehouse' as const }));
+
+/** The Inventory module: one sidebar page each, all under the `stocks` section. */
 const INVENTORY_ITEMS: NavItem[] = [
-  { href: '/inventory/stock', label: 'Stock', icon: Warehouse },
-  { href: '/inventory/racks', label: 'Racks', icon: LayoutGrid },
   { href: '/inventory/analytics', label: 'Analytics', icon: BarChart3 },
   { href: '/inventory/products', label: 'Products', icon: Package },
   { href: '/inventory/purchase', label: 'Purchase', icon: ShoppingCart },
   { href: '/inventory/sales', label: 'Sales', icon: Receipt },
-  { href: '/inventory/transfers', label: 'Transfers', icon: ArrowLeftRight },
   { href: '/inventory/vendors', label: 'Vendors', icon: Truck },
   { href: '/inventory/masters', label: 'Masters', icon: Database },
 ].map((i) => ({ ...i, roles: ['ADMIN', 'OFFICE'] as const, group: 'Inventory' as const }));
@@ -177,6 +185,7 @@ export const NAV: readonly NavItem[] = [
     roles: ['ADMIN', 'FACTORY'],
     group: 'Operations',
   },
+  ...WAREHOUSE_ITEMS,
   ...INVENTORY_ITEMS,
   ...HR_ITEMS,
   {
@@ -197,7 +206,7 @@ export const NAV: readonly NavItem[] = [
 ];
 
 /** Which section of the roles & permissions matrix each page belongs to. */
-const SECTION_OF: Record<string, Section> = {
+const SECTION_OF: Record<string, Section | readonly Section[]> = {
   '/': 'dashboard',
   '/leads': 'leads',
   '/brochures': 'proposals',
@@ -208,13 +217,11 @@ const SECTION_OF: Record<string, Section> = {
   '/todos': 'todos',
   '/complaints': 'complaints',
   '/gate-passes': 'gatePass',
-  '/inventory/stock': 'stocks',
-  '/inventory/racks': 'stocks',
+  ...Object.fromEntries(WAREHOUSE_ITEMS.map((i) => [i.href, ['warehouse', 'stocks'] as const])),
   '/inventory/analytics': 'stocks',
   '/inventory/products': 'stocks',
   '/inventory/purchase': 'stocks',
   '/inventory/sales': 'stocks',
-  '/inventory/transfers': 'stocks',
   '/inventory/vendors': 'stocks',
   '/inventory/masters': 'stocks',
   ...Object.fromEntries(HR_TABS.map((t) => [t.href, t.section])),
@@ -236,7 +243,8 @@ export const navFor = (role: RoleName, perms?: PermissionRow | null, isLead?: bo
     const hr = HR_TABS.find((t) => t.href === i.href);
     if (hr) return canOpenHrTab(hr, role, perms);
     const section = SECTION_OF[i.href];
-    return section ? perms[section].level !== 'NONE' : i.roles.includes(role);
+    if (!section) return i.roles.includes(role);
+    return (typeof section === 'string' ? [section] : section).some((x) => (perms[x]?.level ?? 'NONE') !== 'NONE');
   });
 
 /** Where each role lands after signing in. */

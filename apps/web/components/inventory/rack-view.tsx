@@ -12,6 +12,7 @@ import { Input } from '@/components/ui/input';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useMyPermissions } from '@/lib/api/access';
+import { useCanOpen } from '@/lib/api/access';
 import { useRackBoard } from '@/lib/api/inventory';
 import { holds, isEmpty, matches, rackTree, type RackNode } from '@/lib/racks';
 import { formatQty } from '@/lib/stocks';
@@ -24,6 +25,7 @@ const qty = (i: { quantity: number; unit: string | null }) => `${formatQty(i.qua
 /** What is where: one tab per warehouse, one card per location directly in it. */
 export function RackView() {
   const board = useRackBoard();
+  const seesStocks = useCanOpen('stocks');
   const [typed, setTyped] = useState('');
   const [picked, setPicked] = useState<string | null>(null);
   const [showEmpty, setShowEmpty] = useState(true);
@@ -50,7 +52,7 @@ export function RackView() {
           icon={Warehouse}
           title="No warehouses yet"
           description="Add a warehouse and its locations in Masters."
-          action={<Button asChild><Link href="/inventory/masters">Go to Masters</Link></Button>}
+          action={seesStocks ? <Button asChild><Link href="/inventory/masters">Go to Masters</Link></Button> : undefined}
         />
       ) : (
         <>
@@ -160,7 +162,9 @@ const Picture = ({ item }: { item: RackItemDto }) =>
 
 /** Every place one item is, with a way to move it. */
 function ItemPanel({ variantId, warehouses, onClose, onMove }: { variantId: string; warehouses: Warehouses; onClose: () => void; onMove: (start: TransferStart) => void }) {
-  const canMove = useMyPermissions().data?.stocks?.level === 'EDIT';
+  const perms = useMyPermissions().data;
+  const canMove = perms?.stocks?.level === 'EDIT' || perms?.warehouse?.level === 'EDIT';
+  const seesStocks = useCanOpen('stocks');
   const places = warehouses.flatMap((w) => w.locations.flatMap((l) => l.items.filter((i) => i.variantId === variantId).map((item) => ({ l, item }))));
   const item = places[0]?.item;
   if (!item) return null;
@@ -187,9 +191,11 @@ function ItemPanel({ variantId, warehouses, onClose, onMove }: { variantId: stri
             </li>
           ))}
         </ul>
-        <Button variant="link" asChild className="self-start px-4">
-          <Link href={`/inventory/products/${item.productId}`}>Open product</Link>
-        </Button>
+        {seesStocks && (
+          <Button variant="link" asChild className="self-start px-4">
+            <Link href={`/inventory/products/${item.productId}`}>Open product</Link>
+          </Button>
+        )}
       </SheetContent>
     </Sheet>
   );

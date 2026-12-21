@@ -1,5 +1,5 @@
-import { RackView } from '@/components/inventory/rack-view';
+import { redirect } from 'next/navigation';
 
-export default function RacksPage() {
-  return <RackView />;
+export default function Moved() {
+  redirect('/warehouse/racks');
 }

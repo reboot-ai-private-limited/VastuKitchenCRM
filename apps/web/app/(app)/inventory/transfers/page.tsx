@@ -1,10 +1,8 @@
-import { Suspense } from 'react';
-import { TransfersView } from '@/components/inventory/transfers-view';
+import { redirect } from 'next/navigation';
 
-export default function TransfersPage() {
-  return (
-    <Suspense>
-      <TransfersView />
-    </Suspense>
-  );
+const PAGE: Record<string, string> = { receipts: 'receipts', internal: 'moves' };
+
+export default async function Moved({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
+  const { tab } = await searchParams;
+  redirect(`/warehouse/${PAGE[tab ?? ''] ?? 'deliveries'}`);
 }

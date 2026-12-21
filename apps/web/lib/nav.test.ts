@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { ROLE_NAMES, type RoleName } from '@vastu/contracts';
+import { DEFAULT_MATRIX, ROLE_NAMES, type PermissionRow, type RoleName } from '@vastu/contracts';
 import { NAV, isActive, landingFor, navFor } from './nav';
 import { groupOf, refHref } from './notifications';
 
@@ -32,12 +32,14 @@ describe('navigation per role (docs/05-design/layout-and-navigation.md)', () => 
       'Complaints',
       'Gate pass',
       'Stock',
+      'Receipts',
+      'Deliveries',
+      'Internal moves',
       'Racks',
       'Analytics',
       'Products',
       'Purchase',
       'Sales',
-      'Transfers',
       'Vendors',
       'Masters',
       'Overview',
@@ -94,12 +96,14 @@ describe('navigation per role (docs/05-design/layout-and-navigation.md)', () => 
       'To-dos',
       'Complaints',
       'Stock',
+      'Receipts',
+      'Deliveries',
+      'Internal moves',
       'Racks',
       'Analytics',
       'Products',
       'Purchase',
       'Sales',
-      'Transfers',
       'Vendors',
       'Masters',
       'Attendance',
@@ -124,6 +128,20 @@ describe('navigation per role (docs/05-design/layout-and-navigation.md)', () => 
       'Leave',
       'Payslips',
     ]);
+  });
+
+  it('Warehouse opens with its own permission; Stocks opens it too', () => {
+    const grant = (role: RoleName, over: Partial<PermissionRow>) =>
+      navFor(role, { ...DEFAULT_MATRIX.FACTORY, ...over }).map((i) => i.href);
+    const all = ['stock', 'receipts', 'deliveries', 'moves', 'racks'].map((p) => `/warehouse/${p}`);
+    const view = { level: 'VIEW', scope: 'ALL' } as const;
+
+    const warehouseOnly = grant('FACTORY', { warehouse: view });
+    expect(warehouseOnly).toEqual(expect.arrayContaining(all));
+    expect(warehouseOnly.filter((h) => h.startsWith('/inventory'))).toEqual([]);
+
+    expect(grant('FACTORY', { stocks: view })).toEqual(expect.arrayContaining(all));
+    expect(grant('FACTORY', {}).filter((h) => h.startsWith('/warehouse'))).toEqual([]);
   });
 
   it('in Factory, only the team lead sees Gate pass', () => {

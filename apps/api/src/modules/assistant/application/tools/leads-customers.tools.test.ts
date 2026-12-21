@@ -18,6 +18,7 @@ function makeLeadDto(over: Partial<LeadDto> = {}): LeadDto {
     name: 'Anita Sharma',
     phone: '+919876543210',
     altPhone: null,
+    otherPhones: [],
     email: null,
     city: 'Siliguri',
     notes: 'Interested in L-shape modular kitchen',

@@ -272,7 +272,8 @@ export class StartWhatsappConversationUseCase extends TemplateSenderBase {
       crmName: null,
     };
     // Same rule as reading a thread: staff may only message their own leads; Admin may message anyone.
-    if (!this.access.canAccessMatch(actor, match)) {
+    const allowed = await this.access.authorize(actor, match);
+    if (!allowed) {
       throw AppError.notFound('No lead with that number is assigned to you.');
     }
 
@@ -287,7 +288,7 @@ export class StartWhatsappConversationUseCase extends TemplateSenderBase {
     const fresh = (await this.repo.findConversationById(conversation.id)) ?? conversation;
     this.events?.publish({ type: 'conversation.updated', conversationId: conversation.id });
     return {
-      conversation: { conversation: fresh, unreadCount: 0, match },
+      conversation: { conversation: fresh, unreadCount: 0, match: allowed },
       result,
     };
   }

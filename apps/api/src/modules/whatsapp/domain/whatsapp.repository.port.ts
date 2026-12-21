@@ -46,13 +46,19 @@ export interface CrmContactRecord {
   name: string;
   phone: string;
   altPhone: string | null;
+  otherPhones?: { label: string; phone: string }[] | undefined;
   assignedToId: string | null;
+  assignedToName?: string | null | undefined;
+  teamIds?: string[] | undefined;
   customerId: string | null;
 }
 
 export interface WhatsappCrmContactsPort {
   findContactsByPhones(phones: string[]): Promise<CrmContactRecord[]>;
-  findAssignedContactPhones(userId: string): Promise<string[]>;
+  findContactPhones(filter: {
+    ownerId?: string | null | undefined;
+    ownedOnly?: boolean | undefined;
+  }): Promise<string[]>;
 }
 
 export interface WhatsappMessengerPort {
@@ -108,6 +114,8 @@ export interface WhatsappRepositoryPort {
     search?: string | undefined;
     /** When defined, restricts results to conversations matching one of these customer addresses. */
     allowedCustomerAddresses?: string[] | undefined;
+    /** Leaves these out (the Admin's "unknown numbers"). */
+    excludedCustomerAddresses?: string[] | undefined;
     status?: 'OPEN' | 'RESOLVED' | 'ALL' | undefined;
   }): Promise<{ items: WhatsappConversation[]; total: number }>;
   findConversationByAddress(input: {

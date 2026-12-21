@@ -90,6 +90,10 @@ export class AddCustomerLeadUseCase {
       if (!sees(actor, existing)) {
         throw AppError.forbidden('You do not have access to this lead.');
       }
+      // A customer signs in with their number, so it has to be the lead's main one.
+      if (existing.phone !== input.phone) {
+        throw AppError.conflict(`This number is saved as another number on ${existing.name}'s lead.`);
+      }
       if (existing.customerId && existing.customerId !== input.customerId) {
         throw AppError.conflict('This phone number belongs to another customer.');
       }

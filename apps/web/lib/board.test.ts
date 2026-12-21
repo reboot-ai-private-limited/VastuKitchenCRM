@@ -14,6 +14,7 @@ const lead = (id: string): LeadDto => ({
   name: id,
   phone: '9000000000',
   altPhone: null,
+  otherPhones: [],
   email: null,
   city: null,
   notes: null,

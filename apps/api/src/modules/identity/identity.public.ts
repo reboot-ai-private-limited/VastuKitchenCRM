@@ -39,6 +39,11 @@ export interface IdentityPublicContract {
   discardDraft(userId: string): Promise<boolean>;
   /** Changes a draft's phone. False when they are not a draft. Throws a conflict if the number is taken. */
   setDraftPhone(userId: string, phone: string): Promise<boolean>;
+  /** Primary and login numbers of the customers with one of these ids, or holding one of these numbers. */
+  getCustomerNumbers(query: {
+    ids?: string[] | undefined;
+    phones?: string[] | undefined;
+  }): Promise<Array<{ id: string; phones: string[] }>>;
   /** Customer accounts (with or without a lead), newest first, by name or number. */
   listCustomerAccounts(query: { search?: string; page: number; pageSize: number }): Promise<{ items: CustomerAccount[]; total: number }>;
   findCustomerAccount(id: string): Promise<CustomerAccount | null>;

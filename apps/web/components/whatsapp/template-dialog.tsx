@@ -27,6 +27,7 @@ import {
   useWhatsappTemplates,
 } from '@/lib/api/whatsapp';
 import { slotLabel, templateFormState } from '@/lib/whatsapp-template';
+import { RecipientFields, useRecipient } from './recipient';
 import { TemplatePreview } from './template-preview';
 
 function newRequestId(): string {
@@ -59,8 +60,7 @@ export function TemplateDialog({
   const sendToConversation = useSendWhatsappTemplate();
   const startConversation = useStartWhatsappConversation();
 
-  const [phone, setPhone] = useState(target.kind === 'new' ? (target.phone ?? '') : '');
-  const [name, setName] = useState(target.kind === 'new' ? (target.name ?? '') : '');
+  const recipient = useRecipient(target.kind === 'new' ? target : null);
   const [templateId, setTemplateId] = useState('');
   const [values, setValues] = useState<Record<string, string>>({});
   const [headerLink, setHeaderLink] = useState('');
@@ -73,7 +73,7 @@ export function TemplateDialog({
   const list = templates.data ?? [];
   const template: WhatsappTemplateDto | null = list.find((t) => t.id === templateId) ?? null;
   const form = templateFormState(template, values, headerLink);
-  const phoneOk = target.kind === 'conversation' || phone.replace(/\D/g, '').length >= 7;
+  const phoneOk = target.kind === 'conversation' || recipient.ready;
 
   const submit = async () => {
     if (!template || !form.canSubmit || !phoneOk || inFlight.current) return;
@@ -88,14 +88,12 @@ export function TemplateDialog({
       clientRequestId: requestId.current,
     };
     try {
+      // An Admin's new number becomes a lead first, so the chat has an owner.
+      const to = target.kind === 'new' ? await recipient.resolve() : null;
       const res =
         target.kind === 'conversation'
           ? await sendToConversation.mutateAsync({ ...body, conversationId: target.conversationId })
-          : await startConversation.mutateAsync({
-              ...body,
-              phone: phone.trim(),
-              name: name.trim() || undefined,
-            });
+          : await startConversation.mutateAsync({ ...body, ...to! });
       if (res.outcome === 'failed') {
         // Keep the form; a retry is a deliberate new attempt.
         requestId.current = newRequestId();
@@ -146,25 +144,7 @@ export function TemplateDialog({
             void submit();
           }}
         >
-          {target.kind === 'new' && (
-            <div className="grid gap-3 sm:grid-cols-2">
-              <div className="space-y-1">
-                <Label htmlFor="wa-phone">Phone number</Label>
-                <Input
-                  id="wa-phone"
-                  inputMode="tel"
-                  autoComplete="off"
-                  placeholder="98765 43210"
-                  value={phone}
-                  onChange={(e) => setPhone(e.target.value)}
-                />
-              </div>
-              <div className="space-y-1">
-                <Label htmlFor="wa-name">Name (optional)</Label>
-                <Input id="wa-name" value={name} onChange={(e) => setName(e.target.value)} />
-              </div>
-            </div>
-          )}
+          {target.kind === 'new' && <RecipientFields recipient={recipient} />}
 
           <div className="space-y-1">
             <Label htmlFor="wa-template">Template</Label>

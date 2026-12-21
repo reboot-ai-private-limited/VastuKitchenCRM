@@ -4,6 +4,7 @@ import { env, isProduction } from '@/config/env.js';
 import { AppError } from '@/shared/errors/AppError.js';
 import { logger } from '@/shared/logging/logger.js';
 import { WaAgentClient } from '@/shared/whatsapp/waAgentClient.js';
+import { UserModel } from './infrastructure/user.schema.js';
 import { findPhoneOwner, phoneTakenError } from './application/services/phoneOwner.js';
 import { SessionIssuer } from './application/services/sessionIssuer.js';
 import { ChangePasswordUseCase } from './application/usecases/changePassword.usecase.js';
@@ -195,6 +196,23 @@ export function buildIdentityContainer(): IdentityContainer {
     isSuperAdmin: async (actor) => (await managerOf(users, actor)).isSuper,
     contract: {
       getUserSummaries: async (ids) => (await users.findByIds(ids)).map(summarise),
+      getCustomerNumbers: async ({ ids = [], phones = [] }) => {
+        if (ids.length === 0 && phones.length === 0) return [];
+        const docs = await UserModel.find({
+          role: 'CUSTOMER',
+          $or: [
+            { _id: { $in: ids } },
+            { phone: { $in: phones } },
+            { additionalPhones: { $in: phones } },
+          ],
+        })
+          .select('_id phone additionalPhones')
+          .lean();
+        return docs.map((d) => ({
+          id: String(d._id),
+          phones: [...(d.phone ? [d.phone] : []), ...(d.additionalPhones ?? [])],
+        }));
+      },
       getStaff: async () =>
         (await users.findStaff()).map((u) => ({
           id: u.id,

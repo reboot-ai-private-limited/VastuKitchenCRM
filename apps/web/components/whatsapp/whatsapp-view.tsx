@@ -3,13 +3,12 @@
 import type { WhatsappConversationDto, WhatsappMessageDto } from '@vastu/contracts';
 import {
   ArrowLeft,
-  CheckCheck,
   MessageCircle,
   MessageSquarePlus,
-  RotateCcw,
   Search,
   User,
 } from 'lucide-react';
+import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
@@ -18,15 +17,16 @@ import {
   fetchOlderWhatsappMessages,
   mergeWhatsappMessages,
   useMarkWhatsappRead,
-  useResolveWhatsappConversation,
   useSendWhatsappMessage,
   useWhatsappConversationByPhone,
   useWhatsappConversations,
   useWhatsappMessages,
-  type WhatsappStatusFilter,
+  type WhatsappOwnerFilter,
 } from '@/lib/api/whatsapp';
+import { useAuth } from '@/lib/auth';
 import { useWhatsappStream } from '@/lib/whatsapp-stream';
 import { cn } from '@/lib/utils';
+import { AssignOwner, InboxOwnerFilters, SaveToLeadDialog } from './chat-owner';
 import { Composer } from './composer';
 import { TemplateDialog } from './template-dialog';
 import {
@@ -41,7 +41,10 @@ import {
 } from './message-bubble';
 
 const displayNameOf = (chat: WhatsappConversationDto) =>
-  chat.customerName?.trim() || chat.customerPhone || chat.customerAddress;
+  chat.leadName?.trim() ||
+  chat.customerName?.trim() ||
+  chat.customerPhone ||
+  chat.customerAddress;
 
 const AVATAR_COLORS = ['#6a7175', '#0e8f78', '#8b5cf6', '#d9534f', '#2f80ed', '#c07b1d'];
 
@@ -83,12 +86,17 @@ function ChatRow({
   chat,
   active,
   onSelect,
+  showOwner,
 }: {
   chat: WhatsappConversationDto;
+  showOwner: boolean;
   active: boolean;
   onSelect: () => void;
 }) {
   const name = displayNameOf(chat);
+  const about = [chat.phoneLabel, showOwner && chat.leadId ? (chat.ownerName ?? 'Unassigned') : null]
+    .filter(Boolean)
+    .join(' · ');
   const preview = formatMessagePreview(chat.lastMessageType, chat.lastMessageText);
 
   const unread = chat.unreadCount > 0;
@@ -125,6 +133,7 @@ function ChatRow({
             </span>
           )}
         </span>
+        {about && <span className="block truncate text-xs text-[#667781]">{about}</span>}
         <span className="mt-0.5 flex items-center justify-between gap-2">
           <span className="flex min-w-0 items-center gap-1 text-[0.875rem] text-[#667781]">
             {chat.lastMessageDirection === 'OUTBOUND' && chat.lastMessageStatus && (
@@ -142,12 +151,6 @@ function ChatRow({
     </button>
   );
 }
-
-const STATUS_TABS: Array<{ value: WhatsappStatusFilter; label: string }> = [
-  { value: 'OPEN', label: 'Open' },
-  { value: 'RESOLVED', label: 'Resolved' },
-  { value: 'ALL', label: 'All' },
-];
 
 export function WhatsappView() {
   const router = useRouter();
@@ -169,7 +172,6 @@ export function WhatsappView() {
     deepConversation ?? undefined,
   );
   const [pendingActive, setPendingActive] = useState<WhatsappConversationDto | null>(null);
-  const [statusFilter, setStatusFilter] = useState<WhatsappStatusFilter>('OPEN');
   const [templateOpen, setTemplateOpen] = useState(false);
   const [newChatOpen, setNewChatOpen] = useState(false);
   const [deepDismissed, setDeepDismissed] = useState(false);
@@ -202,14 +204,18 @@ export function WhatsappView() {
   const activeId = pickedId === undefined ? (byPhone.data?.id ?? null) : pickedId;
   const deepNeedsNewChat = Boolean(deepPhone) && !byPhone.isLoading && !byPhone.data;
   const { connected: live } = useWhatsappStream();
-  const conversationsQuery = useWhatsappConversations(search, statusFilter, live);
+  const { user } = useAuth();
+  const isAdmin = user?.role === 'ADMIN';
+  // Admin and Sales leaders work with the whole team's chats; everyone else sees their own.
+  const isTeamViewer = isAdmin || (user?.role === 'SALES' && user.isLead === true);
+  const [ownerFilter, setOwnerFilter] = useState<WhatsappOwnerFilter>({});
+  const [saveToLeadOpen, setSaveToLeadOpen] = useState(false);
+  const conversationsQuery = useWhatsappConversations(search, 'ALL', live, ownerFilter);
   const chats = conversationsQuery.data?.items ?? [];
   const active =
     chats.find((c) => c.id === activeId) ??
     (pendingActive && pendingActive.id === activeId ? pendingActive : null) ??
     (byPhone.data && byPhone.data.id === activeId ? byPhone.data : null);
-
-  const resolve = useResolveWhatsappConversation();
 
   const messagesQuery = useWhatsappMessages(activeId, live);
   const latestItems = messagesQuery.data?.items;
@@ -316,29 +322,9 @@ export function WhatsappView() {
               </Button>
             </div>
           </div>
-          <div
-            role="tablist"
-            aria-label="Conversation status"
-            className="bg-muted flex rounded-lg p-1"
-          >
-            {STATUS_TABS.map((t) => (
-              <button
-                key={t.value}
-                type="button"
-                role="tab"
-                aria-selected={statusFilter === t.value}
-                onClick={() => setStatusFilter(t.value)}
-                className={cn(
-                  'flex-1 rounded-md px-3 py-1.5 text-xs font-medium',
-                  statusFilter === t.value
-                    ? 'bg-background shadow-sm'
-                    : 'text-muted-foreground hover:text-foreground',
-                )}
-              >
-                {t.label}
-              </button>
-            ))}
-          </div>
+          {isTeamViewer && (
+            <InboxOwnerFilters isAdmin={isAdmin} value={ownerFilter} onChange={setOwnerFilter} />
+          )}
           <label className="flex h-9 items-center gap-3 rounded-lg bg-[#f0f2f5] px-3 focus-within:ring-2 focus-within:ring-[#00a884]/40">
             <Search className="size-4 text-[#54656f]" />
             <input
@@ -366,15 +352,14 @@ export function WhatsappView() {
             <p className="text-muted-foreground p-4 text-sm">
               {search.trim()
                 ? 'No conversations match your search.'
-                : statusFilter === 'RESOLVED'
-                  ? 'No resolved conversations.'
-                  : 'No conversations yet. Customer messages sent to your WhatsApp number will appear here, or start one with a template.'}
+                : 'No conversations yet. Customer messages sent to your WhatsApp number will appear here, or start one with a template.'}
             </p>
           ) : (
             chats.map((c) => (
               <ChatRow
                 key={c.id}
                 chat={c}
+                showOwner={isTeamViewer}
                 active={c.id === activeId}
                 onSelect={() => {
                   lastBottomIdRef.current = null;
@@ -408,10 +393,33 @@ export function WhatsappView() {
               <div className="min-w-0">
                 <p className="truncate text-[1rem] text-[#111b21]">{displayNameOf(active)}</p>
                 <p className="text-[0.8125rem] text-[#667781]">
-                  {active.customerPhone ?? active.customerAddress}
+                  {[
+                    active.customerPhone ?? active.customerAddress,
+                    active.phoneLabel,
+                    isTeamViewer && active.leadId ? (active.ownerName ?? 'Unassigned') : null,
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')}
                 </p>
               </div>
-              <div className="ml-auto flex shrink-0 items-center gap-2">
+              <div className="ml-auto flex shrink-0 flex-wrap items-center justify-end gap-2">
+                {active.leadId && (
+                  <Button type="button" size="sm" variant="ghost" asChild>
+                    <Link href={`/leads/${active.leadId}`}>Lead</Link>
+                  </Button>
+                )}
+                {active.canAssign && active.leadId && (
+                  <AssignOwner
+                    key={active.id}
+                    leadId={active.leadId}
+                    ownerId={active.ownerId}
+                  />
+                )}
+                {isAdmin && active.contactMatchStatus === 'UNMATCHED' && active.customerPhone && (
+                  <Button type="button" size="sm" onClick={() => setSaveToLeadOpen(true)}>
+                    Save to a lead
+                  </Button>
+                )}
                 {active.customerPhone && (
                   <Button
                     type="button"
@@ -422,28 +430,6 @@ export function WhatsappView() {
                     Template
                   </Button>
                 )}
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  disabled={resolve.isPending}
-                  onClick={() =>
-                    resolve.mutate({
-                      conversationId: active.id,
-                      resolved: active.status !== 'RESOLVED',
-                    })
-                  }
-                >
-                  {active.status === 'RESOLVED' ? (
-                    <>
-                      <RotateCcw /> Reopen
-                    </>
-                  ) : (
-                    <>
-                      <CheckCheck /> Resolve
-                    </>
-                  )}
-                </Button>
               </div>
             </header>
             <div
@@ -551,6 +537,13 @@ export function WhatsappView() {
           target={{ kind: 'conversation', conversationId: active.id, label: displayNameOf(active) }}
         />
       )}
+      {saveToLeadOpen && active?.customerPhone && (
+        <SaveToLeadDialog
+          phone={active.customerPhone}
+          name={active.customerName}
+          onClose={() => setSaveToLeadOpen(false)}
+        />
+      )}
       <TemplateDialog
         key={`new-${deepPhone ?? ''}-${deepName ?? ''}`}
         open={newChatOpen || (deepNeedsNewChat && !deepDismissed)}
@@ -567,7 +560,6 @@ export function WhatsappView() {
           if (conversation) {
             setPendingActive(conversation);
             setPickedId(conversation.id);
-            setStatusFilter('OPEN');
           }
         }}
       />

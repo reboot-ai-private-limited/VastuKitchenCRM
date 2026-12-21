@@ -1,3 +1,4 @@
+import { isValidObjectId } from 'mongoose';
 import type { Router } from 'express';
 import { env } from '@/config/env.js';
 import type { IdentityPublicContract } from '@/modules/identity/identity.public.js';
@@ -190,6 +191,13 @@ export function buildLeadsContainer({
     listByLead: (leadId) => rawVisits.listByLead(leadId),
   };
 
+  /** Login numbers by customer id, for the leads that have an account. */
+  const loginNumbers = async (docs: Array<{ customerId?: unknown }>) => {
+    const ids = docs.flatMap((d) => (d.customerId ? [String(d.customerId)] : []));
+    const accounts = await identity.getCustomerNumbers({ ids });
+    return new Map(accounts.map((a) => [a.id, a.phones]));
+  };
+
   // 2. Shared services and use cases, depending only on ports
   const clock = createBusinessClock(env.BUSINESS_TIMEZONE);
   const leadersSeeUnassigned = () => settings.get('leads.leadersHandOutUnassigned');
@@ -331,26 +339,64 @@ export function buildLeadsContainer({
       },
       findContactsByPhones: async (phones) => {
         if (phones.length === 0) return [];
+        // A customer's login numbers are theirs too, though they are kept on the account.
+        const accounts = await identity.getCustomerNumbers({ phones });
         const docs = await LeadModel.find({
-          $or: [{ phone: { $in: phones } }, { altPhone: { $in: phones } }],
+          $or: [
+            { customerId: { $in: accounts.map((a) => a.id) } },
+            { phone: { $in: phones } },
+            { altPhone: { $in: phones } },
+            { 'otherPhones.phone': { $in: phones } },
+          ],
         })
-          .select('_id name phone altPhone assignedToId customerId')
+          .select('_id name phone altPhone otherPhones assignedToId estimatorIds members customerId')
           .lean();
-        return docs.map((d) => ({
-          id: d._id.toString(),
-          name: d.name,
-          phone: d.phone,
-          altPhone: d.altPhone ?? null,
-          assignedToId: d.assignedToId ? d.assignedToId.toString() : null,
-          customerId: d.customerId ? d.customerId.toString() : null,
-        }));
+        const ownerIds = [
+          ...new Set(docs.flatMap((d) => (d.assignedToId ? [d.assignedToId.toString()] : []))),
+        ];
+        const names = new Map((await directory.find(ownerIds)).map((u) => [u.id, u.name]));
+        const logins = await loginNumbers(docs);
+        return docs.map((d) => {
+          const owner = d.assignedToId ? d.assignedToId.toString() : null;
+          return {
+            id: d._id.toString(),
+            name: d.name,
+            phone: d.phone,
+            altPhone: d.altPhone ?? null,
+            otherPhones: [
+              ...(d.otherPhones ?? []).map((p) => ({ label: p.label, phone: p.phone })),
+              ...(logins.get(String(d.customerId)) ?? [])
+                .filter((n) => n !== d.phone && n !== d.altPhone)
+                .filter((n) => !(d.otherPhones ?? []).some((p) => p.phone === n))
+                .map((phone) => ({ label: 'Login number', phone })),
+            ],
+            assignedToId: owner,
+            assignedToName: owner ? (names.get(owner) ?? null) : null,
+            teamIds: [
+              ...(owner ? [owner] : []),
+              ...(d.estimatorIds ?? []).map(String),
+              ...(d.members ?? []).map((m) => String(m.userId)),
+            ],
+            customerId: d.customerId ? d.customerId.toString() : null,
+          };
+        });
       },
-      findAssignedContactPhones: async (userId) => {
-        const docs = await LeadModel.find({ assignedToId: userId }).select('phone altPhone').lean();
-        const phones = new Set<string>();
+      findContactPhones: async ({ ownerId, ownedOnly }) => {
+        if (typeof ownerId === 'string' && !isValidObjectId(ownerId)) return [];
+        const query =
+          ownerId !== undefined
+            ? { assignedToId: ownerId }
+            : ownedOnly
+              ? { assignedToId: { $ne: null } }
+              : {};
+        const docs = await LeadModel.find(query)
+          .select('phone altPhone otherPhones customerId')
+          .lean();
+        const phones = new Set<string>([...(await loginNumbers(docs)).values()].flat());
         for (const d of docs) {
           if (d.phone) phones.add(d.phone);
           if (d.altPhone) phones.add(d.altPhone);
+          for (const p of d.otherPhones ?? []) phones.add(p.phone);
         }
         return [...phones];
       },

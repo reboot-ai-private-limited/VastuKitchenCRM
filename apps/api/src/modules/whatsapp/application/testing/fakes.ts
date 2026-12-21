@@ -110,23 +110,27 @@ export class FakeCrmContacts implements WhatsappCrmContactsPort {
 
   async findContactsByPhones(phones: string[]): Promise<CrmContactRecord[]> {
     const wanted = new Set(phones.map(normalizePhoneInput).filter(Boolean));
-    return this.leads.filter((l) => {
-      const p1 = normalizePhoneInput(l.phone);
-      const p2 = l.altPhone ? normalizePhoneInput(l.altPhone) : '';
-      return wanted.has(p1) || (Boolean(p2) && wanted.has(p2));
-    });
+    return this.leads.filter((l) => numbersOf(l).some((n) => wanted.has(normalizePhoneInput(n))));
   }
 
-  async findAssignedContactPhones(userId: string): Promise<string[]> {
-    const out = new Set<string>();
-    for (const l of this.leads) {
-      if (l.assignedToId !== userId) continue;
-      if (l.phone) out.add(l.phone);
-      if (l.altPhone) out.add(l.altPhone);
-    }
-    return [...out];
+  async findContactPhones(filter: {
+    ownerId?: string | null | undefined;
+    ownedOnly?: boolean | undefined;
+  }): Promise<string[]> {
+    const picked = this.leads.filter((l) =>
+      filter.ownerId !== undefined
+        ? l.assignedToId === filter.ownerId
+        : !filter.ownedOnly || l.assignedToId !== null,
+    );
+    return [...new Set(picked.flatMap(numbersOf))];
   }
 }
+
+const numbersOf = (l: CrmContactRecord): string[] => [
+  l.phone,
+  ...(l.altPhone ? [l.altPhone] : []),
+  ...(l.otherPhones ?? []).map((p) => p.phone),
+];
 
 export class FakeWhatsappRepository implements WhatsappRepositoryPort {
   readonly conversations = new Map<string, WhatsappConversation>();
@@ -276,6 +280,7 @@ export class FakeWhatsappRepository implements WhatsappRepositoryPort {
     pageSize: number;
     search?: string | undefined;
     allowedCustomerAddresses?: string[] | undefined;
+    excludedCustomerAddresses?: string[] | undefined;
     status?: 'OPEN' | 'RESOLVED' | 'ALL' | undefined;
   }): Promise<{ items: WhatsappConversation[]; total: number }> {
     const allowedSet =
@@ -286,6 +291,7 @@ export class FakeWhatsappRepository implements WhatsappRepositoryPort {
     const matched = [...this.conversations.values()]
       .filter((c) => {
         if (allowedSet && !allowedSet.has(c.customerAddress)) return false;
+        if (input.excludedCustomerAddresses?.includes(c.customerAddress)) return false;
         if (input.status === 'OPEN' && c.status === 'RESOLVED') return false;
         if (input.status === 'RESOLVED' && c.status !== 'RESOLVED') return false;
         if (!q) return true;

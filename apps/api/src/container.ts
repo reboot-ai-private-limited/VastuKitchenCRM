@@ -247,7 +247,11 @@ export function buildContainers(): AppContainers {
   };
 
     const access = buildAccessContainer({ identity: identity.contract });
-    const whatsapp = buildWhatsappContainer({ leads: leads.contract, events });
+    const whatsapp = buildWhatsappContainer({
+      leads: leads.contract,
+      settings: settings.contract,
+      events,
+    });
     return {
       health: buildHealthContainer(),
       settings,

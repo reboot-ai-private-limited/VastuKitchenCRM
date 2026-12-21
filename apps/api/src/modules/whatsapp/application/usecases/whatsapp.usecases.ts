@@ -217,32 +217,43 @@ export class ListWhatsappConversationsUseCase {
       pageSize: number;
       search?: string | undefined;
       status?: 'OPEN' | 'RESOLVED' | 'ALL' | undefined;
+      view?: 'mine' | 'all' | undefined;
+      owner?: string | undefined;
     },
   ): Promise<{ items: ScopedWhatsappConversation[]; total: number }> {
-    const allowedCustomerAddresses = await this.access.allowedAddressesFor(actor);
-    const { items: rawItems, total: rawTotal } = await this.repo.listConversations({
+    const scope = await this.access.addressScopeFor(actor, {
+      view: input.view,
+      owner: input.owner,
+    });
+    const { items: rawItems, total } = await this.repo.listConversations({
       page: input.page,
       pageSize: input.pageSize,
       search: input.search,
       status: input.status,
-      allowedCustomerAddresses,
+      ...scope,
     });
 
     const matches = await this.access.resolveMatchesForAddresses(
       rawItems.map((c) => c.customerAddress),
     );
 
-    const visible = rawItems
-      .map((conversation) => ({
+    const checked = await Promise.all(
+      rawItems.map(async (conversation) => ({
         conversation,
-        match: matches.get(conversation.customerAddress) ?? {
-          contactMatchStatus: 'UNMATCHED' as const,
-          leadId: null,
-          assignedToId: null,
-          crmName: null,
-        },
-      }))
-      .filter(({ match }) => this.access.canAccessMatch(actor, match));
+        match: await this.access.authorize(
+          actor,
+          matches.get(conversation.customerAddress) ?? {
+            contactMatchStatus: 'UNMATCHED' as const,
+            leadId: null,
+            assignedToId: null,
+            crmName: null,
+          },
+        ),
+      })),
+    );
+    const visible = checked.flatMap(({ conversation, match }) =>
+      match ? [{ conversation, match }] : [],
+    );
 
     const unreadByConv = await this.repo.countUnreadByConversation(
       actor.id,
@@ -258,9 +269,7 @@ export class ListWhatsappConversationsUseCase {
       match,
     }));
 
-    // For non-admin ALL-scope users where unmatched/ambiguous rows were filtered out, adjust total.
-    const filteredOut = rawItems.length - visible.length;
-    return { items, total: Math.max(items.length, rawTotal - filteredOut) };
+    return { items, total };
   }
 }
 

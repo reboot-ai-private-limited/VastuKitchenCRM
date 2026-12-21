@@ -28,6 +28,7 @@ import type { NewVisit, Visit } from '../../domain/visit.entity.js';
 import type { VisitRepositoryPort } from '../../domain/visit.repository.port.js';
 import { LeadAccess, type Actor } from '../services/leadAccess.js';
 import { LeadViewBuilder } from '../services/leadViews.js';
+import { leadNumbers } from '../services/leadNumbers.js';
 
 /** In-memory ports for use-case tests. They honour the same contracts as the Mongo adapters. */
 
@@ -38,10 +39,14 @@ export class FakeLeads implements LeadRepositoryPort {
     return this.rows.find((l) => l.id === id) ?? null;
   }
   async findByPhone(phone: string) {
-    return this.rows.find((l) => l.phone === phone) ?? null;
+    return (
+      this.rows.find((l) => l.phone === phone) ??
+      this.rows.find((l) => leadNumbers(l).includes(phone)) ??
+      null
+    );
   }
   async findByPhones(phones: string[]) {
-    return this.rows.filter((l) => phones.includes(l.phone));
+    return this.rows.filter((l) => leadNumbers(l).some((n) => phones.includes(n)));
   }
   async findByIds(ids: string[]) {
     return this.rows.filter((l) => ids.includes(l.id));
@@ -65,6 +70,7 @@ export class FakeLeads implements LeadRepositoryPort {
       ...lead,
       productsOfInterest: lead.productsOfInterest ?? [],
       newProjectRequested: lead.newProjectRequested ?? false,
+      otherPhones: lead.otherPhones ?? [],
       lastContactedAt: lead.lastContactedAt ?? null,
       nextFollowUpAt: lead.nextFollowUpAt ?? null,
       nextAction: lead.nextAction ?? null,
@@ -250,6 +256,7 @@ export async function addLead(w: ReturnType<typeof world>, over: Partial<NewLead
     name: 'Mrs Rao',
     phone: '9876500001',
     altPhone: null,
+    otherPhones: [],
     email: null,
     city: 'Siliguri',
     notes: null,

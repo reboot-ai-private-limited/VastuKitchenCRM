@@ -76,6 +76,13 @@ export const whatsappConversationSchema = z.object({
   unreadCount: z.number().int().min(0),
   contactMatchStatus: whatsappContactMatchStatusSchema,
   leadId: z.string().nullable(),
+  leadName: z.string().nullable().default(null),
+  /** Whose number on the lead this is; null for the main one. */
+  phoneLabel: z.string().nullable().default(null),
+  ownerId: z.string().nullable().default(null),
+  ownerName: z.string().nullable().default(null),
+  /** The reader may hand this lead to someone. */
+  canAssign: z.boolean().default(false),
   createdAt: z.string(),
   updatedAt: z.string(),
 });
@@ -86,6 +93,10 @@ export const listWhatsappConversationsQuerySchema = z.object({
   pageSize: z.coerce.number().int().min(1).max(100).default(30),
   search: z.string().trim().max(120).optional(),
   status: z.enum(['OPEN', 'RESOLVED', 'ALL']).default('ALL'),
+  /** `mine` = chats of leads the reader owns. Only matters to someone who sees the team's chats. */
+  view: z.enum(['mine', 'all']).default('all'),
+  /** A user id, `unassigned`, or `unknown` (Admin: numbers on no lead, or on two). */
+  owner: z.string().trim().min(1).max(64).optional(),
 });
 export type ListWhatsappConversationsQueryDto = z.infer<
   typeof listWhatsappConversationsQuerySchema

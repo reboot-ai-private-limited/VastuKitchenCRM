@@ -66,8 +66,18 @@ export interface LeadContactRecord {
   name: string;
   phone: string;
   altPhone: string | null;
+  otherPhones?: { label: string; phone: string }[] | undefined;
   assignedToId: string | null;
+  assignedToName?: string | null | undefined;
+  /** Everyone working on the lead: owner, estimators and team. */
+  teamIds?: string[] | undefined;
   customerId: string | null;
+}
+
+/** Whose leads to take numbers from: one person, nobody (`null`), anybody (`ownedOnly`) or all. */
+export interface ContactPhoneFilter {
+  ownerId?: string | null | undefined;
+  ownedOnly?: boolean | undefined;
 }
 
 /**
@@ -167,10 +177,10 @@ export interface LeadsPublicContract {
   estimatorsOf(leadId: string): Promise<{ userIds: string[]; leadId: string | null }>;
   /** Everyone on the lead's team besides the owner: estimators and members. */
   teamOf(leadId: string): Promise<string[]>;
-  /** Matches normalized CRM phone numbers against both `phone` and `altPhone` (for WhatsApp inbox ownership). */
+  /** Leads holding any of these normalized numbers, in any field (for WhatsApp inbox ownership). */
   findContactsByPhones(phones: string[]): Promise<LeadContactRecord[]>;
-  /** Normalized phones (`phone` and `altPhone`) of leads assigned to `userId`. */
-  findAssignedContactPhones(userId: string): Promise<string[]>;
+  /** Every number of the leads matching the filter. */
+  findContactPhones(filter: ContactPhoneFilter): Promise<string[]>;
   /** Ids of up to 500 leads visible to `actor` under live lead scope rules. */
   listAccessibleIds(actor: LeadActor): Promise<string[]>;
 

@@ -34,6 +34,11 @@ export function toWhatsappConversationDto(
     unreadCount,
     contactMatchStatus: match.contactMatchStatus,
     leadId: match.leadId,
+    leadName: match.crmName,
+    phoneLabel: match.phoneLabel ?? null,
+    ownerId: match.assignedToId,
+    ownerName: match.ownerName ?? null,
+    canAssign: match.canAssign ?? false,
     createdAt: entity.createdAt.toISOString(),
     updatedAt: entity.updatedAt.toISOString(),
   };

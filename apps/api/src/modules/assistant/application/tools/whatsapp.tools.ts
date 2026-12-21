@@ -217,6 +217,7 @@ export function registerWhatsappTools(
         page: 1,
         pageSize: args.limit ?? 50,
         status: args.status,
+        view: 'all',
         ...(args.search ? { search: args.search } : {}),
       });
 

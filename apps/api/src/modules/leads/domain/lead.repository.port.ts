@@ -10,8 +10,9 @@ export interface StuckQuery {
 
 export interface LeadRepositoryPort {
   findById(id: string): Promise<Lead | null>;
+  /** The lead holding this number, whether primary, alternate or one of the others. */
   findByPhone(phone: string): Promise<Lead | null>;
-  /** Existing leads among these phone numbers (import duplicate check). */
+  /** Leads holding any of these numbers, in any of the three places (import duplicate check). */
   findByPhones(phones: string[]): Promise<Lead[]>;
   /** Throws `AppError.conflict` if the phone is already used by another lead. */
   create(lead: NewLead): Promise<Lead>;

@@ -124,11 +124,20 @@ const productsOfInterestField = z
   .array(leadProductOfInterestSchema)
   .transform((arr) => [...new Set(arr)]);
 
+/** Extra numbers on a lead besides `phone` and `altPhone`, e.g. a partner or a site engineer. */
+export const MAX_OTHER_PHONES = 20;
+export const leadPhoneSchema = z.object({
+  label: z.string().trim().min(1, 'Say whose number this is').max(40),
+  phone: phoneSchema,
+});
+export type LeadPhoneDto = z.infer<typeof leadPhoneSchema>;
+
 export const leadSchema = z.object({
   id: z.string(),
   name: z.string(),
   phone: z.string(),
   altPhone: z.string().nullable(),
+  otherPhones: z.array(z.object({ label: z.string(), phone: z.string() })).default([]),
   email: z.string().nullable(),
   city: z.string().nullable(),
   notes: z.string().nullable(),
@@ -207,6 +216,7 @@ export const updateLeadBodySchema = z
     name: z.string().trim().min(1).max(120),
     phone: phoneSchema,
     altPhone: phoneSchema.nullable(),
+    otherPhones: z.array(leadPhoneSchema).max(MAX_OTHER_PHONES),
     email: z.string().trim().email().nullable(),
     city: optionalText.nullable(),
     notes: z.string().trim().min(1).max(2000).nullable(),

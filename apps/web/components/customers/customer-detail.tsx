@@ -20,6 +20,7 @@ import { NotFoundView } from '@/components/common/not-found-view';
 import { PageBody } from '@/components/common/page-header';
 import { StatusBadge } from '@/components/common/status-badge';
 import { Timeline } from '@/components/leads/lead-detail';
+import { LeadOtherNumbers } from '@/components/whatsapp/number-with-chat';
 import { OpenWhatsappChatButton } from '@/components/whatsapp/open-chat-button';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
@@ -113,6 +114,13 @@ export function CustomerDetail({ id }: { id: string }) {
               </a>
             </Button>
           </div>
+          {c.leadId && (
+            <LeadOtherNumbers
+              leadId={c.leadId}
+              name={c.name}
+              loginNumbers={phones.data?.additionalPhones}
+            />
+          )}
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {leadId && (

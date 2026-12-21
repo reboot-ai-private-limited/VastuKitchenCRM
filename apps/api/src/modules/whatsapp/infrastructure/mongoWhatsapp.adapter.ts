@@ -208,6 +208,7 @@ export class MongoWhatsappRepository implements WhatsappRepositoryPort {
     pageSize: number;
     search?: string | undefined;
     allowedCustomerAddresses?: string[] | undefined;
+    excludedCustomerAddresses?: string[] | undefined;
     status?: 'OPEN' | 'RESOLVED' | 'ALL' | undefined;
   }): Promise<{ items: WhatsappConversation[]; total: number }> {
     const filter: Record<string, unknown> = {};
@@ -218,6 +219,8 @@ export class MongoWhatsappRepository implements WhatsappRepositoryPort {
         return { items: [], total: 0 };
       }
       filter['customerAddress'] = { $in: input.allowedCustomerAddresses };
+    } else if (input.excludedCustomerAddresses?.length) {
+      filter['customerAddress'] = { $nin: input.excludedCustomerAddresses };
     }
 
     const q = input.search?.trim();

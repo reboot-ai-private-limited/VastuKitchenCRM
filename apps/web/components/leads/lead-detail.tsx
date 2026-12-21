@@ -1,5 +1,6 @@
 'use client';
 
+import { NumberWithChat } from '@/components/whatsapp/number-with-chat';
 import { LEAD_WORK_KINDS, suggestProjectTypes, type LeadWorkKind } from '@vastu/contracts';
 import {
   ArrowLeft,
@@ -363,8 +364,17 @@ export function LeadDetail({ id }: { id: string }) {
           <TabsContent value="details">
             <Panel>
               <dl className="grid gap-x-6 gap-y-5 p-5 sm:grid-cols-2">
-                <Field label="Phone">{formatPhone(l.phone)}</Field>
-                <Field label="Alternate phone">{l.altPhone ? formatPhone(l.altPhone) : null}</Field>
+                <Field label="Phone">
+                  <NumberWithChat phone={l.phone} name={l.name} />
+                </Field>
+                <Field label="Alternate phone">
+                  {l.altPhone ? <NumberWithChat phone={l.altPhone} name={l.name} /> : null}
+                </Field>
+                {(l.otherPhones ?? []).map((p) => (
+                  <Field key={p.phone} label={p.label}>
+                    <NumberWithChat phone={p.phone} name={l.name} />
+                  </Field>
+                ))}
                 <Field label="Email">{l.email}</Field>
                 <Field label="City">{l.city}</Field>
                 <Field label="Product of interest" wide>

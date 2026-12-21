@@ -1,5 +1,6 @@
 import { env } from '@/config/env.js';
 import type { LeadsPublicContract } from '@/modules/leads/leads.public.js';
+import type { SettingsPublicContract } from '@/modules/settings/settings.public.js';
 import type { EventBus } from '@/shared/events/appEvents.js';
 import { logger } from '@/shared/logging/logger.js';
 import { WaAgentClient } from '@/shared/whatsapp/waAgentClient.js';
@@ -60,15 +61,20 @@ import type { WhatsappContract } from './whatsapp.public.js';
 
 export interface WhatsappDeps {
   leads: LeadsPublicContract;
+  settings?: SettingsPublicContract;
   events?: EventBus;
 }
 
-export function buildWhatsappContainer({ leads, events }: WhatsappDeps) {
+export function buildWhatsappContainer({ leads, settings, events }: WhatsappDeps) {
   const repo = new MongoWhatsappRepository();
-  const access = new WhatsappAccess(repo, {
-    findContactsByPhones: (phones) => leads.findContactsByPhones(phones),
-    findAssignedContactPhones: (userId) => leads.findAssignedContactPhones(userId),
-  });
+  const access = new WhatsappAccess(
+    repo,
+    {
+      findContactsByPhones: (phones) => leads.findContactsByPhones(phones),
+      findContactPhones: (filter) => leads.findContactPhones(filter),
+    },
+    async () => (settings ? settings.get('leads.leadersHandOutUnassigned') : true),
+  );
   const messenger =
     env.WA_AGENT_API_KEY && env.WA_AGENT_PHONE_NUMBER_ID
       ? new WaAgentInboxMessenger(
@@ -150,35 +156,14 @@ export function buildWhatsappContainer({ leads, events }: WhatsappDeps) {
       : {}),
     listAccessibleConversationIds: async (actor) => {
       if (actor.role === 'ADMIN') return 'ALL';
-      const allowedCustomerAddresses = await access.allowedAddressesFor(actor);
-      if (allowedCustomerAddresses !== undefined && allowedCustomerAddresses.length === 0) {
-        return [];
-      }
+      // The scope is exact, so every conversation in it is readable.
+      const scope = await access.addressScopeFor(actor);
       const ids: string[] = [];
       const pageSize = 200;
       for (let page = 1; ; page++) {
-        const res = await repo.listConversations({
-          page,
-          pageSize,
-          allowedCustomerAddresses,
-          status: 'ALL',
-        });
-        if (res.items.length === 0) break;
-        const matches = await access.resolveMatchesForAddresses(
-          res.items.map((c) => c.customerAddress),
-        );
-        for (const c of res.items) {
-          const match = matches.get(c.customerAddress) ?? {
-            contactMatchStatus: 'UNMATCHED' as const,
-            leadId: null,
-            assignedToId: null,
-            crmName: null,
-          };
-          if (access.canAccessMatch(actor, match)) {
-            ids.push(c.id);
-          }
-        }
-        if (page * pageSize >= res.total) break;
+        const res = await repo.listConversations({ page, pageSize, status: 'ALL', ...scope });
+        ids.push(...res.items.map((c) => c.id));
+        if (res.items.length === 0 || page * pageSize >= res.total) break;
       }
       return ids;
     },

@@ -20,6 +20,8 @@ export interface Lead {
   /** Normalized phone (10 digits for India, +975/+977 for Bhutan/Nepal), unique across leads. */
   phone: string;
   altPhone: string | null;
+  /** More numbers with whose they are. Every number belongs to one lead only. */
+  otherPhones: { label: string; phone: string }[];
   email: string | null;
   city: string | null;
   notes: string | null;
@@ -57,6 +59,7 @@ export interface Lead {
 /** Fields a new lead may leave out; the repository fills in the empty value. */
 type DefaultedLeadKeys =
   | 'newProjectRequested'
+  | 'otherPhones'
   | 'productsOfInterest'
   | 'lastContactedAt'
   | 'nextFollowUpAt'

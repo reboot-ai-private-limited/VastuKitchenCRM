@@ -24,7 +24,26 @@ export interface ConversationMatchInfo {
   leadId: string | null;
   assignedToId: string | null;
   crmName: string | null;
+  phoneLabel?: string | null;
+  ownerName?: string | null;
+  teamIds?: string[];
+  canAssign?: boolean;
 }
+
+/** Which chats a list should hold: only `allowed` addresses, or everything but `excluded`. */
+export interface AddressScope {
+  allowedCustomerAddresses?: string[] | undefined;
+  excludedCustomerAddresses?: string[] | undefined;
+}
+
+export interface ChatFilter {
+  view?: 'mine' | 'all' | undefined;
+  owner?: string | undefined;
+}
+
+const isSalesLeader = (actor: WhatsappActor) => actor.role === 'SALES' && actor.isLead === true;
+const seesTeamChats = (actor: WhatsappActor) =>
+  actor.role === 'ADMIN' || scopeFor(actor, 'whatsapp') === 'all';
 
 const UNMATCHED: ConversationMatchInfo = {
   contactMatchStatus: 'UNMATCHED',
@@ -55,11 +74,21 @@ function indexContactsByPhone(records: CrmContactRecord[]): Map<string, Map<stri
   for (const r of records) {
     add(r.phone, r);
     add(r.altPhone, r);
+    for (const p of r.otherPhones ?? []) add(p.phone, r);
   }
   return byPhone;
 }
 
-function matchFromLeads(leads: Map<string, CrmContactRecord> | undefined): ConversationMatchInfo {
+function labelOf(lead: CrmContactRecord, phone: string): string | null {
+  if (normalizePhoneInput(lead.phone) === phone) return null;
+  if (lead.altPhone && normalizePhoneInput(lead.altPhone) === phone) return 'Alternate';
+  return lead.otherPhones?.find((p) => normalizePhoneInput(p.phone) === phone)?.label ?? null;
+}
+
+function matchFromLeads(
+  leads: Map<string, CrmContactRecord> | undefined,
+  phone: string,
+): ConversationMatchInfo {
   if (!leads || leads.size === 0) return UNMATCHED;
   if (leads.size > 1) {
     return {
@@ -76,21 +105,31 @@ function matchFromLeads(leads: Map<string, CrmContactRecord> | undefined): Conve
     leadId: only.id,
     assignedToId: only.assignedToId,
     crmName: only.name,
+    phoneLabel: labelOf(only, phone),
+    ownerName: only.assignedToName ?? null,
+    teamIds: only.teamIds ?? [],
   };
 }
 
 /**
- * Enforces WhatsApp CRM ownership rules for listing, searching, reading, and marking read:
+ * The chat follows the lead's owner:
  * - ADMIN sees every conversation, including unmatched and ambiguous numbers.
- * - Non-admin staff never see unmatched or ambiguous numbers (Admin handles those by default).
- * - Staff with `scope === 'assigned'` see only conversations unambiguously matched to a lead
- *   assigned to them. Direct-by-ID access to any other conversation returns 404 NOT FOUND.
+ * - Non-admin staff never see unmatched or ambiguous numbers.
+ * - Staff with `scope === 'assigned'` see only chats of leads they own.
+ * - A Sales leader sees the team's; unassigned ones only while the leads setting allows.
+ * Anything else reads as 404 NOT FOUND.
  */
 export class WhatsappAccess {
   constructor(
     private readonly repo: WhatsappRepositoryPort,
     private readonly contacts: WhatsappCrmContactsPort,
+    /** The `leads.leadersHandOutUnassigned` setting. */
+    private readonly leadersSeeUnassigned: () => Promise<boolean> = async () => true,
   ) {}
+
+  private async seesUnassigned(actor: WhatsappActor): Promise<boolean> {
+    return !isSalesLeader(actor) || (await this.leadersSeeUnassigned());
+  }
 
   async resolveMatchesForAddresses(
     addresses: string[],
@@ -114,45 +153,65 @@ export class WhatsappAccess {
     const byPhone = indexContactsByPhone(records);
 
     for (const [addr, norm] of normByAddress.entries()) {
-      result.set(addr, matchFromLeads(byPhone.get(norm)));
+      result.set(addr, matchFromLeads(byPhone.get(norm), norm));
     }
     return result;
   }
 
   /**
-   * Returns the E.164 customer addresses an assigned-scope actor may access, or `undefined` when
-   * the actor has unrestricted Admin visibility.
+   * The addresses a list must be limited to, worked out before paging so pages and totals are
+   * right. A filter the reader may not use is ignored.
    */
-  async allowedAddressesFor(actor: WhatsappActor): Promise<string[] | undefined> {
-    if (actor.role === 'ADMIN') return undefined;
+  async addressScopeFor(actor: WhatsappActor, filter: ChatFilter = {}): Promise<AddressScope> {
+    if (!seesTeamChats(actor)) return this.only({ ownerId: actor.id });
+    if (filter.view === 'mine') return this.only({ ownerId: actor.id });
 
-    if (scopeFor(actor, 'whatsapp') === 'all') {
-      // Non-admin with ALL scope still excludes unmatched/ambiguous in list filtering below.
-      return undefined;
+    const admin = actor.role === 'ADMIN';
+    const unassignedToo = await this.seesUnassigned(actor);
+    if (filter.owner === 'unassigned') {
+      return unassignedToo ? this.only({ ownerId: null }) : { allowedCustomerAddresses: [] };
     }
-
-    const assignedPhones = await this.contacts.findAssignedContactPhones(actor.id);
-    if (assignedPhones.length === 0) return [];
-
-    const normalizedSet = new Set(assignedPhones.map(normalizePhoneInput).filter(Boolean));
-    const records = await this.contacts.findContactsByPhones([...normalizedSet]);
-    const byPhone = indexContactsByPhone(records);
-
-    const allowed = new Set<string>();
-    for (const norm of normalizedSet) {
-      const match = matchFromLeads(byPhone.get(norm));
-      if (match.contactMatchStatus === 'MATCHED' && match.assignedToId === actor.id) {
-        allowed.add(toE164Phone(norm));
-      }
+    if (filter.owner === 'unknown' && admin) {
+      return { excludedCustomerAddresses: await this.matchedAddresses({}) };
     }
-    return [...allowed];
+    if (filter.owner && filter.owner !== 'unknown') return this.only({ ownerId: filter.owner });
+    return admin ? {} : this.only({ ownedOnly: !unassignedToo });
   }
 
-  canAccessMatch(actor: WhatsappActor, match: ConversationMatchInfo): boolean {
-    if (actor.role === 'ADMIN') return true;
-    if (match.contactMatchStatus !== 'MATCHED') return false;
-    if (scopeFor(actor, 'whatsapp') === 'all') return true;
-    return match.assignedToId === actor.id;
+  private async only(filter: { ownerId?: string | null; ownedOnly?: boolean }) {
+    return { allowedCustomerAddresses: await this.matchedAddresses(filter) };
+  }
+
+  /** E.164 addresses that match exactly one lead among those the filter picks. */
+  private async matchedAddresses(filter: {
+    ownerId?: string | null;
+    ownedOnly?: boolean;
+  }): Promise<string[]> {
+    const phones = await this.contacts.findContactPhones(filter);
+    const wanted = new Set(phones.map(normalizePhoneInput).filter(Boolean));
+    if (wanted.size === 0) return [];
+    const byPhone = indexContactsByPhone(await this.contacts.findContactsByPhones([...wanted]));
+    return [...wanted].filter((n) => byPhone.get(n)?.size === 1).map(toE164Phone);
+  }
+
+  /** The match with `canAssign` filled in, or `null` when the reader may not see the chat. */
+  async authorize(
+    actor: WhatsappActor,
+    match: ConversationMatchInfo,
+  ): Promise<ConversationMatchInfo | null> {
+    const matched = match.contactMatchStatus === 'MATCHED';
+    if (actor.role === 'ADMIN') return { ...match, canAssign: matched };
+    if (!matched) return null;
+    const free = match.assignedToId === null;
+    const own = match.assignedToId === actor.id;
+    if (!own) {
+      if (scopeFor(actor, 'whatsapp') !== 'all') return null;
+      if (free && !(await this.seesUnassigned(actor))) return null;
+    }
+    // Same rule as handing out a lead: the unassigned ones, or one the leader is working on.
+    const canAssign =
+      isSalesLeader(actor) && (free || (match.teamIds ?? []).includes(actor.id));
+    return { ...match, canAssign };
   }
 
   async loadAuthorizedConversation(
@@ -166,10 +225,11 @@ export class WhatsappAccess {
 
     const matches = await this.resolveMatchesForAddresses([conversation.customerAddress]);
     const match = matches.get(conversation.customerAddress) ?? UNMATCHED;
-    if (!this.canAccessMatch(actor, match)) {
+    const allowed = await this.authorize(actor, match);
+    if (!allowed) {
       throw AppError.notFound('Conversation not found.');
     }
 
-    return { conversation, match };
+    return { conversation, match: allowed };
   }
 }

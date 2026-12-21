@@ -7,6 +7,7 @@ import {
 import type { LeadActivityRepositoryPort } from '../../domain/leadActivity.repository.port.js';
 import type { LeadRepositoryPort } from '../../domain/lead.repository.port.js';
 import type { Actor } from '../services/leadAccess.js';
+import { leadNumbers } from '../services/leadNumbers.js';
 
 /**
  * Bulk add from rows the web app parsed out of a CSV. Each row is validated on its own with the
@@ -53,24 +54,30 @@ export class ImportLeadsUseCase {
       }
     });
 
-    // 2. Drop phones that already exist as leads, and repeats within the file (first one wins).
-    const existing = new Map(
-      (await this.leads.findByPhones(valid.map((v) => v.data.phone))).map((l) => [l.phone, l.id]),
-    );
+    // 2. Drop rows with a number that another lead already has, and repeats within the file (first
+    // one wins). Primary and alternate numbers both count.
+    const numbersOf = (d: (typeof valid)[number]['data']) =>
+      d.altPhone && d.altPhone !== d.phone ? [d.phone, d.altPhone] : [d.phone];
+    const existing = new Map<string, string>();
+    for (const lead of await this.leads.findByPhones(valid.flatMap((v) => numbersOf(v.data)))) {
+      for (const n of leadNumbers(lead)) existing.set(n, lead.id);
+    }
     const seen = new Set<string>();
     const toCreate: typeof valid = [];
     for (const item of valid) {
-      const { phone } = item.data;
-      if (existing.has(phone)) {
+      const numbers = numbersOf(item.data);
+      const taken = numbers.find((n) => existing.has(n));
+      const repeated = numbers.find((n) => seen.has(n));
+      if (taken) {
         result.duplicates.push({
           row: item.row,
-          phone,
-          existingLeadId: existing.get(phone) ?? null,
+          phone: taken,
+          existingLeadId: existing.get(taken) ?? null,
         });
-      } else if (seen.has(phone)) {
-        result.duplicates.push({ row: item.row, phone, existingLeadId: null });
+      } else if (repeated) {
+        result.duplicates.push({ row: item.row, phone: repeated, existingLeadId: null });
       } else {
-        seen.add(phone);
+        for (const n of numbers) seen.add(n);
         toCreate.push(item);
       }
     }

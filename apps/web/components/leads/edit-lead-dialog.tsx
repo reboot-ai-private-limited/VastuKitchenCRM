@@ -2,12 +2,14 @@
 
 import {
   LEAD_SOURCES,
+  MAX_OTHER_PHONES,
   updateLeadBodySchema,
   type LeadDto,
   type LeadProductOfInterest,
   type LeadSource,
   type UpdateLeadBodyDto,
 } from '@vastu/contracts';
+import { Plus, X } from 'lucide-react';
 import { useState } from 'react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
@@ -39,6 +41,7 @@ interface Form {
   name: string;
   phone: string;
   altPhone: string;
+  otherPhones: { label: string; phone: string }[];
   email: string;
   city: string;
   notes: string;
@@ -50,6 +53,7 @@ const toForm = (l: LeadDto): Form => ({
   name: l.name,
   phone: l.phone,
   altPhone: l.altPhone ?? '',
+  otherPhones: (l.otherPhones ?? []).map((p) => ({ ...p })),
   email: l.email ?? '',
   city: l.city ?? '',
   notes: l.notes ?? '',
@@ -65,6 +69,11 @@ export function diffLead(before: LeadDto, form: Form): UpdateLeadBodyDto {
     if (form[k].trim() !== was[k]) out[k] = form[k].trim();
   for (const k of ['altPhone', 'email', 'city', 'notes'] as const)
     if (form[k].trim() !== was[k]) out[k] = form[k].trim() === '' ? null : form[k].trim();
+  // A row left completely empty is not a number.
+  const others = form.otherPhones
+    .map((p) => ({ label: p.label.trim(), phone: p.phone.trim() }))
+    .filter((p) => p.label || p.phone);
+  if (JSON.stringify(others) !== JSON.stringify(was.otherPhones)) out['otherPhones'] = others;
   const prevProducts = [...was.productsOfInterest].sort().join(',');
   const nextProducts = [...form.productsOfInterest].sort().join(',');
   if (prevProducts !== nextProducts) out['productsOfInterest'] = form.productsOfInterest;
@@ -76,6 +85,7 @@ const FRIENDLY: Record<string, string> = {
   phone: 'Enter a valid mobile number (India +91, Bhutan +975, or Nepal +977).',
   altPhone: 'Enter a valid mobile number (India +91, Bhutan +975, or Nepal +977).',
   email: 'Enter a valid email address.',
+  otherPhones: 'Give every other number a name and a valid mobile number.',
 };
 
 export function EditLeadDialog({ lead, onClose }: { lead: LeadDto; onClose: () => void }) {
@@ -105,7 +115,7 @@ export function EditLeadDialog({ lead, onClose }: { lead: LeadDto; onClose: () =
       },
       onError: (e) => {
         if (e instanceof ApiError && e.status === 409)
-          setErrors({ phone: 'Another lead already uses this phone number.' });
+          setBanner('Another lead already uses one of these numbers.');
         else if (e instanceof ApiError && Object.keys(e.fieldErrors).length > 0)
           setErrors(e.fieldErrors);
         else
@@ -114,8 +124,14 @@ export function EditLeadDialog({ lead, onClose }: { lead: LeadDto; onClose: () =
     });
   }
 
+  const setOther = (i: number, patch: Partial<Form['otherPhones'][number]>) =>
+    set(
+      'otherPhones',
+      form.otherPhones.map((p, at) => (at === i ? { ...p, ...patch } : p)),
+    );
+
   const field = (
-    id: Exclude<keyof Form, 'source' | 'notes' | 'productsOfInterest'>,
+    id: Exclude<keyof Form, 'source' | 'notes' | 'productsOfInterest' | 'otherPhones'>,
     label: string,
     props: React.ComponentProps<typeof Input> = {},
   ) => (
@@ -190,6 +206,55 @@ export function EditLeadDialog({ lead, onClose }: { lead: LeadDto; onClose: () =
               onChange={(v) => set('altPhone', v)}
             />
             {errors['altPhone'] && <p className="text-danger text-xs">{errors['altPhone']}</p>}
+          </div>
+          <div className="space-y-2">
+            <Label>Other numbers</Label>
+            {form.otherPhones.map((p, i) => (
+              <div key={i} className="flex flex-wrap items-center gap-2">
+                <Input
+                  aria-label={`Whose number ${i + 1}`}
+                  placeholder="Whose? e.g. Wife"
+                  className="w-36"
+                  maxLength={40}
+                  value={p.label}
+                  onChange={(e) => setOther(i, { label: e.target.value })}
+                />
+                <div className="min-w-52 flex-1">
+                  <PhoneInput
+                    id={`el-other-${i}`}
+                    value={p.phone}
+                    onChange={(v) => setOther(i, { phone: v })}
+                  />
+                </div>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  aria-label={`Remove number ${i + 1}`}
+                  onClick={() =>
+                    set(
+                      'otherPhones',
+                      form.otherPhones.filter((_, at) => at !== i),
+                    )
+                  }
+                >
+                  <X />
+                </Button>
+              </div>
+            ))}
+            {errors['otherPhones'] && (
+              <p className="text-danger text-xs">{errors['otherPhones']}</p>
+            )}
+            {form.otherPhones.length < MAX_OTHER_PHONES && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => set('otherPhones', [...form.otherPhones, { label: '', phone: '' }])}
+              >
+                <Plus /> Add number
+              </Button>
+            )}
           </div>
           {field('email', 'Email', { type: 'email' })}
           {field('city', 'City', { maxLength: 500 })}

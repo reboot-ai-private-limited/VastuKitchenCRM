@@ -5,6 +5,7 @@ import type { LeadActivityRepositoryPort } from '../../domain/leadActivity.repos
 import type { LeadEventsPort } from '../../domain/leadEvents.port.js';
 import type { LeadRepositoryPort } from '../../domain/lead.repository.port.js';
 import type { Actor } from '../services/leadAccess.js';
+import { assertNumbersFree } from '../services/leadNumbers.js';
 
 export class CreateLeadUseCase {
   constructor(
@@ -17,12 +18,10 @@ export class CreateLeadUseCase {
   ) {}
 
   async execute(actor: Actor, input: CreateLeadBodyDto): Promise<Lead> {
-    const existing = await this.leads.findByPhone(input.phone);
-    if (existing) {
-      throw AppError.conflict('A lead with this phone number already exists.', {
-        existingLeadId: existing.id,
-      });
+    if (input.altPhone === input.phone) {
+      throw AppError.badRequest('The alternate number is the same as the phone number.');
     }
+    await assertNumbersFree(this.leads, [input.phone, ...(input.altPhone ? [input.altPhone] : [])]);
 
     const now = this.now();
     const lead = await this.leads.create({

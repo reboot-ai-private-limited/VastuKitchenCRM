@@ -23,6 +23,12 @@ export const WHATSAPP_LIVE_SAFETY_POLL_MS = 60_000;
 
 export type WhatsappStatusFilter = 'OPEN' | 'RESOLVED' | 'ALL';
 
+export interface WhatsappOwnerFilter {
+  view?: 'mine' | 'all' | undefined;
+  /** A user id, `unassigned` or `unknown`. */
+  owner?: string | undefined;
+}
+
 export const pollInterval = (live: boolean, normalMs: number): number =>
   live ? WHATSAPP_LIVE_SAFETY_POLL_MS : normalMs;
 
@@ -57,10 +63,11 @@ export const useWhatsappConversations = (
   search: string,
   status: WhatsappStatusFilter = 'OPEN',
   live = false,
+  filter: WhatsappOwnerFilter = {},
   page = 1,
 ) =>
   useQuery({
-    queryKey: ['whatsapp', 'conversations', search.trim(), status, page],
+    queryKey: ['whatsapp', 'conversations', search.trim(), status, filter, page],
     refetchInterval: pollInterval(live, WHATSAPP_CONVERSATIONS_POLL_MS),
     refetchIntervalInBackground: false,
     queryFn: ({ signal }) =>
@@ -70,6 +77,8 @@ export const useWhatsappConversations = (
           pageSize: WHATSAPP_CONVERSATIONS_PAGE_SIZE,
           search: search.trim() || undefined,
           status,
+          view: filter.view,
+          owner: filter.owner,
         },
         signal,
       }),
@@ -222,20 +231,6 @@ export const useStartWhatsappConversation = () => {
       }),
     onSettled: () => {
       void queryClient.invalidateQueries({ queryKey: ['whatsapp'] });
-    },
-  });
-};
-
-export const useResolveWhatsappConversation = () => {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: ({ conversationId, resolved }: { conversationId: string; resolved: boolean }) =>
-      api<{ status: 'OPEN' | 'RESOLVED' }>(
-        `/whatsapp/conversations/${encodeURIComponent(conversationId)}/resolve`,
-        { method: 'POST', body: { resolved } },
-      ),
-    onSettled: () => {
-      void queryClient.invalidateQueries({ queryKey: ['whatsapp', 'conversations'] });
     },
   });
 };

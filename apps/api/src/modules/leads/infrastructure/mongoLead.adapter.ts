@@ -20,6 +20,7 @@ function toEntity(doc: HydratedDocument<LeadDoc>): Lead {
     name: doc.name,
     phone: doc.phone,
     altPhone: doc.altPhone,
+    otherPhones: (doc.otherPhones ?? []).map((p) => ({ label: p.label, phone: p.phone })),
     email: doc.email,
     city: doc.city,
     notes: doc.notes,
@@ -60,12 +61,23 @@ export class MongoLeadRepository implements LeadRepositoryPort {
   }
 
   async findByPhone(phone: string): Promise<Lead | null> {
-    const doc = await LeadModel.findOne({ phone });
+    // The primary owner of a number wins over a lead that only lists it as an extra.
+    const doc =
+      (await LeadModel.findOne({ phone })) ??
+      (await LeadModel.findOne({ $or: [{ altPhone: phone }, { 'otherPhones.phone': phone }] }));
     return doc ? toEntity(doc) : null;
   }
 
   async findByPhones(phones: string[]): Promise<Lead[]> {
-    return (await LeadModel.find({ phone: { $in: phones } })).map(toEntity);
+    return (
+      await LeadModel.find({
+        $or: [
+          { phone: { $in: phones } },
+          { altPhone: { $in: phones } },
+          { 'otherPhones.phone': { $in: phones } },
+        ],
+      })
+    ).map(toEntity);
   }
 
   async findByIds(ids: string[]): Promise<Lead[]> {
@@ -168,7 +180,13 @@ export class MongoLeadRepository implements LeadRepositoryPort {
 
     if (filter.search) {
       const rx = new RegExp(escapeRegex(filter.search), 'i');
-      query['$or'] = [{ name: rx }, { phone: rx }, { city: rx }];
+      query['$or'] = [
+        { name: rx },
+        { phone: rx },
+        { altPhone: rx },
+        { 'otherPhones.phone': rx },
+        { city: rx },
+      ];
     }
 
     const [docs, total] = await Promise.all([

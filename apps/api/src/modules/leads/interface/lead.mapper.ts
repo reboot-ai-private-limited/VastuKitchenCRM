@@ -24,6 +24,7 @@ export const toLeadDto = ({
   name: lead.name,
   phone: lead.phone,
   altPhone: lead.altPhone,
+  otherPhones: lead.otherPhones ?? [],
   email: lead.email,
   city: lead.city,
   notes: lead.notes,

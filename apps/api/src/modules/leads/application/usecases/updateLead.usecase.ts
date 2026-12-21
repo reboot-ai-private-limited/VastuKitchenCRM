@@ -3,6 +3,7 @@ import { AppError } from '@/shared/errors/AppError.js';
 import type { LeadPatch } from '../../domain/lead.entity.js';
 import type { LeadRepositoryPort } from '../../domain/lead.repository.port.js';
 import type { Actor, LeadAccess } from '../services/leadAccess.js';
+import { addedNumbers, assertNumbersFree } from '../services/leadNumbers.js';
 import type { LeadView, LeadViewBuilder } from '../services/leadViews.js';
 
 /** Edits contact details. Status and assignment have their own use cases (they leave a trail). */
@@ -23,19 +24,20 @@ export class UpdateLeadUseCase {
       );
     }
 
-    if (input.phone !== undefined && input.phone !== current.phone) {
-      const clash = await this.leads.findByPhone(input.phone);
-      if (clash && clash.id !== id) {
-        throw AppError.conflict('A lead with this phone number already exists.', {
-          existingLeadId: clash.id,
-        });
-      }
-    }
+    // Only numbers being added are checked, so an old duplicate never blocks an unrelated edit.
+    const next = {
+      phone: input.phone ?? current.phone,
+      altPhone: input.altPhone === undefined ? current.altPhone : input.altPhone,
+      otherPhones: input.otherPhones ?? current.otherPhones,
+    };
+    const added = addedNumbers(current, next);
+    if (added.length > 0) await assertNumbersFree(this.leads, added, id);
 
     const patch: LeadPatch = {};
     if (input.name !== undefined) patch.name = input.name;
     if (input.phone !== undefined) patch.phone = input.phone;
     if (input.altPhone !== undefined) patch.altPhone = input.altPhone;
+    if (input.otherPhones !== undefined) patch.otherPhones = input.otherPhones;
     if (input.email !== undefined) patch.email = input.email;
     if (input.city !== undefined) patch.city = input.city;
     if (input.notes !== undefined) patch.notes = input.notes;

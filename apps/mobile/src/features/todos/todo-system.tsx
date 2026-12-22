@@ -104,7 +104,7 @@ export function TodoSystemSection({ todo, closed = false }: { todo: TodoDto; clo
 
       {payment ? <PaymentCard projectId={todo.projectId} /> : null}
 
-      <FilesCard todo={todo} closed={closed} />
+      {s?.measurement ? null : <FilesCard todo={todo} closed={closed} />}
 
       {canStart || canSkip || canClear ? (
         <View style={{ gap: space[2] }}>

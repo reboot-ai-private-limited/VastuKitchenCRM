@@ -1,4 +1,5 @@
 import type {
+  AddMeasurementBodyDto,
   CreateTodoBodyDto,
   CreateTodoCommentBodyDto,
   MyTodoDto,
@@ -81,3 +82,20 @@ export const deleteTodoComment = (todoId: string, commentId: string) =>
 
 export const setTodoStatus = (todoId: string, status: string) =>
   request<TodoDto>('POST', `/todos/${encodeURIComponent(todoId)}/status`, { status });
+
+/** The Measurement to-do's measurements. Marking one Final does not finish the to-do. */
+export const addMeasurement = (todoId: string, body: AddMeasurementBodyDto) =>
+  request<TodoDto>('POST', `/todos/${encodeURIComponent(todoId)}/measurements`, body);
+
+export const removeMeasurement = (todoId: string, measurementId: string) =>
+  request<TodoDto>(
+    'DELETE',
+    `/todos/${encodeURIComponent(todoId)}/measurements/${encodeURIComponent(measurementId)}`,
+  );
+
+export const setMeasurementFinal = (todoId: string, measurementId: string, final: boolean) =>
+  request<TodoDto>(
+    'PUT',
+    `/todos/${encodeURIComponent(todoId)}/measurements/${encodeURIComponent(measurementId)}/final`,
+    { final },
+  );

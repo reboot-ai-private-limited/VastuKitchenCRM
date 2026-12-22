@@ -39,7 +39,8 @@ export class ListLeadsUseCase {
       page: query.page,
       pageSize: query.pageSize,
       search: query.search,
-      status: query.status,
+      status: query.status?.length === 1 ? query.status[0] : undefined,
+      statuses: query.status && query.status.length > 1 ? query.status : undefined,
       source: query.source,
       product: query.product,
       assignedToId,
@@ -52,7 +53,7 @@ export class ListLeadsUseCase {
         query.stuck === true
           ? new Date(this.now().getTime() - (await this.stuckDays()) * 86_400_000)
           : undefined,
-      excludeLost: query.excludeLost === true && !query.status ? true : undefined,
+      excludeLost: query.excludeLost === true && !query.status?.length ? true : undefined,
       // Due means any time up to the end of today where the business is.
       followUpBefore:
         query.followUpDue === true

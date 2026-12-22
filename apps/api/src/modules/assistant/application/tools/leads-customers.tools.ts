@@ -50,7 +50,7 @@ export function registerLeadsAndCustomersTools(
         page: 1,
         pageSize: args.limit ?? 20,
         ...(args.search ? { search: args.search } : {}),
-        ...(args.status ? { status: args.status } : {}),
+        ...(args.status ? { status: [args.status] } : {}),
         ...(args.followUpDue !== undefined ? { followUpDue: args.followUpDue } : {}),
       });
       return {

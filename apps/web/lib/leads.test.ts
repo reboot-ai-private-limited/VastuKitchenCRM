@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import type { LeadSource, LeadStatus } from '@vastu/contracts';
 import {
   DEFAULT_FILTERS,
   filtersToSearch,
@@ -17,15 +18,19 @@ describe('lead filters in the URL', () => {
     const f = {
       ...DEFAULT_FILTERS,
       search: 'sharma',
-      status: 'VISIT' as const,
-      source: 'JUSTDIAL' as const,
-      product: 'MODULAR_KITCHEN' as const,
+      status: ['VISIT', 'CONTACTED'] as LeadStatus[],
+      source: ['JUSTDIAL', 'WEBSITE'] as LeadSource[],
+      product: ['MODULAR_KITCHEN', 'WARDROBE'],
       assignedTo: 'me',
       stuck: true,
       page: 3,
       view: 'board' as const,
     };
     expect(parseFilters(params(filtersToSearch(f)))).toEqual(f);
+  });
+  it('keeps only known statuses and sources', () => {
+    expect(parseFilters(params('status=VISIT,NOPE&source=JUSTDIAL,x')).status).toEqual(['VISIT']);
+    expect(parseFilters(params('source=JUSTDIAL,x')).source).toEqual(['JUSTDIAL']);
   });
   it('omits defaults', () => {
     expect(filtersToSearch(DEFAULT_FILTERS)).toBe('');

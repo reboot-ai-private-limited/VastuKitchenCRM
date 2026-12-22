@@ -4,8 +4,6 @@ import {
   LEAD_SOURCES,
   LEAD_STATUSES,
   type LeadDto,
-  type LeadSource,
-  type LeadStatus,
 } from '@vastu/contracts';
 import {
   Archive,
@@ -28,6 +26,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { EmptyState } from '@/components/common/empty-state';
 import { ErrorState } from '@/components/common/error-state';
 import { PageBody, PageHeader } from '@/components/common/page-header';
+import { MultiSelectFilter } from '@/components/common/multi-select-filter';
 import { StatusBadge } from '@/components/common/status-badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -205,57 +204,31 @@ export function LeadsView() {
           />
         </div>
         {!board && (
-          <Select
-            value={filters.status ?? ALL}
-            onValueChange={(v) => setFilters({ status: v === ALL ? null : (v as LeadStatus) })}
-          >
-            <SelectTrigger aria-label="Status" className="w-36">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value={ALL}>All statuses</SelectItem>
-              {LEAD_STATUSES.map((s) => (
-                <SelectItem key={s} value={s}>
-                  {STATUS_LABEL[s]}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+          <MultiSelectFilter
+            label="Status"
+            allLabel="All statuses"
+            className="w-40"
+            options={LEAD_STATUSES.map((v) => ({ value: v, label: STATUS_LABEL[v] }))}
+            value={filters.status}
+            onChange={(status) => setFilters({ status })}
+          />
         )}
-        <Select
-          value={filters.source ?? ALL}
-          onValueChange={(v) => setFilters({ source: v === ALL ? null : (v as LeadSource) })}
-        >
-          <SelectTrigger aria-label="Source" className="w-36">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value={ALL}>All sources</SelectItem>
-            {LEAD_SOURCES.map((s) => (
-              <SelectItem key={s} value={s}>
-                {SOURCE_LABEL[s]}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-        <Select
-          value={filters.product ?? ALL}
-          onValueChange={(v) =>
-            setFilters({ product: v === ALL ? null : v })
-          }
-        >
-          <SelectTrigger aria-label="Product of interest" className="w-44">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value={ALL}>All products</SelectItem>
-            {productTypes.options().map(({ key: p }) => (
-              <SelectItem key={p} value={p}>
-                {productTypes.label(p)}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+        <MultiSelectFilter
+          label="Source"
+          allLabel="All sources"
+          className="w-40"
+          options={LEAD_SOURCES.map((v) => ({ value: v, label: SOURCE_LABEL[v] }))}
+          value={filters.source}
+          onChange={(source) => setFilters({ source })}
+        />
+        <MultiSelectFilter
+          label="Product of interest"
+          allLabel="All products"
+          className="w-48"
+          options={productTypes.options().map(({ key }) => ({ value: key, label: productTypes.label(key) }))}
+          value={filters.product}
+          onChange={(product) => setFilters({ product })}
+        />
         {seesUnassigned && (
           <Button
             variant={onlyUnassigned ? 'secondary' : 'outline'}
@@ -291,7 +264,7 @@ export function LeadsView() {
             </SelectContent>
           </Select>
         )}
-        {!board && filters.status !== 'LOST' && (
+        {!board && !filters.status.includes('LOST') && (
           <Button
             variant={filters.showLost ? 'secondary' : 'outline'}
             aria-pressed={filters.showLost}

@@ -113,9 +113,10 @@ export const canSetEstimators = (role: RoleName | undefined, isLead: boolean | u
 
 export interface LeadFilters {
   search: string;
-  status: LeadStatus | null;
-  source: LeadSource | null;
-  product: string | null;
+  /** Empty means all. Several can be picked at once. */
+  status: LeadStatus[];
+  source: LeadSource[];
+  product: string[];
   /** `me`, `unassigned`, or a user id. */
   assignedTo: string | null;
   stuck: boolean;
@@ -126,9 +127,9 @@ export interface LeadFilters {
 
 export const DEFAULT_FILTERS: LeadFilters = {
   search: '',
-  status: null,
-  source: null,
-  product: null,
+  status: [],
+  source: [],
+  product: [],
   assignedTo: null,
   stuck: false,
   showLost: false,
@@ -136,17 +137,21 @@ export const DEFAULT_FILTERS: LeadFilters = {
   view: 'table',
 };
 
-const oneOf = <T extends string>(list: readonly T[], v: string | null): T | null =>
-  v && (list as readonly string[]).includes(v) ? (v as T) : null;
+/** `a,b` in the URL → the known values only. */
+const manyOf = <T extends string>(list: readonly T[] | null, v: string | null): T[] =>
+  (v ?? '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter((s): s is T => s !== '' && (list === null || (list as readonly string[]).includes(s)));
 
 /** URL → filters. Anything unrecognised falls back to the default, so a hand-edited URL never breaks the page. */
 export function parseFilters(params: { get(name: string): string | null }): LeadFilters {
   const page = Number.parseInt(params.get('page') ?? '', 10);
   return {
     search: (params.get('q') ?? '').trim(),
-    status: oneOf(LEAD_STATUSES, params.get('status')),
-    source: oneOf(LEAD_SOURCES, params.get('source')),
-    product: params.get('product') || null,
+    status: manyOf(LEAD_STATUSES, params.get('status')),
+    source: manyOf(LEAD_SOURCES, params.get('source')),
+    product: manyOf<string>(null, params.get('product')),
     assignedTo: params.get('assigned') || null,
     stuck: params.get('stuck') === '1',
     showLost: params.get('lost') === '1',
@@ -159,9 +164,9 @@ export function parseFilters(params: { get(name: string): string | null }): Lead
 export function filtersToSearch(f: LeadFilters): string {
   const p = new URLSearchParams();
   if (f.search) p.set('q', f.search);
-  if (f.status) p.set('status', f.status);
-  if (f.source) p.set('source', f.source);
-  if (f.product) p.set('product', f.product);
+  if (f.status.length > 0) p.set('status', f.status.join(','));
+  if (f.source.length > 0) p.set('source', f.source.join(','));
+  if (f.product.length > 0) p.set('product', f.product.join(','));
   if (f.assignedTo) p.set('assigned', f.assignedTo);
   if (f.stuck) p.set('stuck', '1');
   if (f.showLost) p.set('lost', '1');

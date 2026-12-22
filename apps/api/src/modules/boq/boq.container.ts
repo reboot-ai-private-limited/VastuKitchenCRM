@@ -3,6 +3,7 @@ import type { AuditPublicContract } from '@/modules/audit/audit.public.js';
 import type { CustomersPublicContract } from '@/modules/customers/customers.public.js';
 import type { InventoryPublicContract } from '@/modules/inventory/inventory.public.js';
 import type { ProjectsPublicContract } from '@/modules/projects/projects.public.js';
+import type { SettingsPublicContract } from '@/modules/settings/settings.public.js';
 import type { TodosPublicContract } from '@/modules/todos/todos.public.js';
 import type { BoqPublicContract } from './boq.public.js';
 import { BoqService } from './application/usecases/boq.usecases.js';
@@ -22,6 +23,7 @@ export interface BoqDeps {
   customers: CustomersPublicContract;
   inventory: InventoryPublicContract;
   audit: AuditPublicContract;
+  settings: SettingsPublicContract;
 }
 
 export function buildBoqContainer(deps: BoqDeps): BoqContainer {
@@ -52,5 +54,5 @@ export function buildBoqContainer(deps: BoqDeps): BoqContainer {
       purchaseOrder: (id) => deps.inventory.getPurchaseOrder(id).catch(() => null),
     },
   });
-  return { contract: { lineCount: (id) => svc.lineCount(id), materialReady: (id) => svc.materialReady(id), onStockMoved: (ids) => svc.onStockMoved(ids), lines: (id) => svc.gateLines(id) }, buildRouter: () => buildBoqRouter(svc) };
+  return { contract: { lineCount: (id) => svc.lineCount(id), materialReady: (id) => svc.materialReady(id), onStockMoved: (ids) => svc.onStockMoved(ids), lines: (id) => svc.gateLines(id) }, buildRouter: () => buildBoqRouter(svc, () => deps.settings.get('company.name')) };
 }

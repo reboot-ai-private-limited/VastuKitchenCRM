@@ -73,6 +73,10 @@ export class BoqService {
     for (const projectId of await this.d.repo.projectsWith(variantIds)) await this.d.onChanged?.(projectId);
   }
 
+  async projectName(actor: BoqActor, projectId: string): Promise<string> {
+    return (await this.d.projects.access(actor, projectId)).name;
+  }
+
   async get(actor: BoqActor, projectId: string): Promise<BoqDto> {
     const access = await this.d.projects.access(actor, projectId);
     const boq = await this.d.repo.get(projectId);

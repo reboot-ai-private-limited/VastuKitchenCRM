@@ -8,7 +8,7 @@ import {
   type BoqLineDto,
   type CatalogVariantDto,
 } from '@vastu/contracts';
-import { Plus, Trash2 } from 'lucide-react';
+import { FileDown, Plus, Trash2 } from 'lucide-react';
 import Link from 'next/link';
 import { useState } from 'react';
 import { toast } from 'sonner';
@@ -20,7 +20,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { ErrorState } from '@/components/common/error-state';
 import { useDebounced } from '@/hooks/use-debounced';
 import { ApiError } from '@/lib/api/client';
-import { useBoq, useBoqProducts, useCreateBoqOrders, useSaveBoq } from '@/lib/api/boq';
+import { openBoqPdf, useBoq, useBoqProducts, useCreateBoqOrders, useSaveBoq } from '@/lib/api/boq';
 import { formatQty } from '@/lib/stocks';
 
 /** The fields of a line the user edits; the rest (stock, vendor …) is read from the server. */
@@ -137,6 +137,11 @@ function Editor({ projectId, boq }: { projectId: string; boq: BoqDto }) {
           </Button>
           {dirty && <span className="text-muted-foreground text-xs">Unsaved changes</span>}
         </div>
+      )}
+      {rows.length > 0 && !dirty && (
+        <Button size="sm" variant="outline" onClick={() => openBoqPdf(projectId).catch((e) => fail(e, 'Couldn’t make the PDF.'))}>
+          <FileDown /> Download PDF
+        </Button>
       )}
 
       {boq.withoutVendor.length > 0 && !boq.orders && (

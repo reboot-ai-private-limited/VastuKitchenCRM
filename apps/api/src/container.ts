@@ -173,6 +173,7 @@ export function buildContainers(): AppContainers {
     customers: customers.contract,
     inventory: inventory.contract,
     audit: audit.contract,
+    settings: settings.contract,
   });
   boqLines = (projectId) => boq.contract.lineCount(projectId);
   boqReady = (projectId) => boq.contract.materialReady(projectId);

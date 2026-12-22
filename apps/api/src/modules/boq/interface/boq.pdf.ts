@@ -1,0 +1,36 @@
+import { BOQ_GROUP_LABEL, type BoqDto } from '@vastu/contracts';
+import { renderTablePdf } from '@/shared/pdf/tablePdf.js';
+
+const STOCK = { AVAILABLE: 'In stock', PARTIAL: 'Part in stock', NONE: 'Not in stock' } as const;
+
+/**
+ * The BOQ as a plain list for Back office: product, quantity, stock and what is still to buy.
+ * No prices or discounts: it is not for the customer.
+ */
+export const boqPdf = (boq: BoqDto, projectName: string, company: string): Promise<Buffer> =>
+  renderTablePdf({
+    title: `${company} · BOQ`,
+    info: [`Project: ${projectName}`, `Products: ${boq.lines.length}`],
+    columns: [
+      { header: '#', align: 'right' },
+      { header: 'Code' },
+      { header: 'Product' },
+      { header: 'Group' },
+      { header: 'Unit' },
+      { header: 'Qty', align: 'right' },
+      { header: 'Stock' },
+      { header: 'To buy', align: 'right' },
+    ],
+    rows: boq.lines.map((l, n) => [
+      n + 1,
+      l.code,
+      l.note ? `${l.label} (${l.note})` : l.label,
+      BOQ_GROUP_LABEL[l.group],
+      l.unit ?? '',
+      l.quantity,
+      STOCK[l.status],
+      l.shortfall,
+    ]),
+    totals: [['Lines', boq.lines.length]],
+    filename: `BOQ ${projectName}`,
+  });

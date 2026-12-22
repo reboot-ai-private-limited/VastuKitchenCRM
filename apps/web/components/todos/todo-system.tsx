@@ -82,7 +82,7 @@ export function TodoSystem({ todo }: { todo: TodoDto }) {
       {s?.overrideReason && <p>Started early: {s.overrideReason}</p>}
       {s?.clearedReason && <p>Cleared with amount due: {s.clearedReason}</p>}
       {payment && !todo.completed && (
-        <p>Done by itself once {s.paymentPercent}% of the order value is received.</p>
+        <p>Can be marked done once {s.paymentPercent}% of the order value is received.</p>
       )}
       {payment &&
         (job.data?.money ? (
@@ -127,6 +127,7 @@ export function TodoSystem({ todo }: { todo: TodoDto }) {
           ))}
         </ul>
       )}
+      {!s?.measurement && (
       <div className="flex flex-wrap items-center gap-2">
         <label className="text-primary inline-flex cursor-pointer items-center gap-1 font-medium">
           <Paperclip className="size-4" aria-hidden />
@@ -147,6 +148,7 @@ export function TodoSystem({ todo }: { todo: TodoDto }) {
           <VoiceRecorder disabled={uploading} onRecorded={(file) => void attach([file])} />
         )}
       </div>
+      )}
 
       {(s?.canOverride || canClear) &&
         (action ? (

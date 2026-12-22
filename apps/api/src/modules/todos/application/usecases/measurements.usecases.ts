@@ -123,23 +123,14 @@ export class MeasurementsUseCase {
       throw AppError.forbidden('Only the Measurement lead, whoever this is assigned to, or an Admin marks it final.');
     const target = this.find(todo, measurementId);
     if (target.final === final) return this.view(actor, todo, isAdmin);
-    const changed = todo.completedAt !== null && final;
+    // Nothing here finishes the to-do: someone taps Mark done. A finished one is reopened first.
+    if (todo.completedAt)
+      throw AppError.conflict('Reopen this to-do first, then change the final measurement.');
     const updated = await this.save(
       todo,
       todo.measurements!.map((m) => ({ ...m, final: final && m.id === measurementId })),
     );
     await this.log(actor, updated, membership, final ? 'final' : 'unfinal', target.title);
-
-    if (!final) {
-      if (updated.completedAt) return this.d.reopen.execute(actor, todoId);
-    } else if (!updated.completedAt) {
-      return this.d.complete.execute(actor, todoId);
-    } else if (changed) {
-      const design = (await this.d.todos.list({ projectId: todo.projectId, status: 'all' })).filter(
-        (t) => t.system?.waitsFor.includes(todo.system!.key),
-      );
-      await this.d.alerts.finalChanged(updated, design.flatMap((t) => t.assigneeIds), actor.id, membership.name);
-    }
     return this.view(actor, updated, isAdmin);
   }
 

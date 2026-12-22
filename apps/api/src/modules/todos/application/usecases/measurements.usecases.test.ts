@@ -71,29 +71,28 @@ describe('measurements', () => {
     await expect(s.complete.execute(admin, s.step().id)).rejects.toThrow(/Final/);
   });
 
-  it('the final one completes the step; there is only ever one', async () => {
+  it('marking one Final does not finish the step; a tap does, and then Final is locked until reopened', async () => {
     const s = await setup();
     await s.add('Wall A');
     await s.add('Wall B');
     const [a, b] = s.step().measurements!;
     await s.uc.setFinal(measureLead, s.step().id, a!.id, true);
-    expect(s.step().completedAt).not.toBeNull();
-    expect(s.design().system?.openedAt).toEqual(NOW);
-
-    await s.uc.setFinal(measureLead, s.step().id, b!.id, true);
-    expect(s.step().measurements!.map((m) => m.final)).toEqual([false, true]);
-    expect(s.step().completedAt).not.toBeNull();
-
-    await s.uc.setFinal(measureLead, s.step().id, b!.id, false);
     expect(s.step().completedAt).toBeNull();
     expect(s.design().system?.openedAt).toBeNull();
-    expect(s.audit).toEqual([
-      'measurement.added',
-      'measurement.added',
-      'measurement.final',
-      'measurement.final',
-      'measurement.unfinal',
-    ]);
+
+    // Only one is ever Final.
+    await s.uc.setFinal(measureLead, s.step().id, b!.id, true);
+    expect(s.step().measurements!.map((m) => m.final)).toEqual([false, true]);
+
+    await s.complete.execute(measureLead, s.step().id);
+    expect(s.design().system?.openedAt).toEqual(NOW);
+    await expect(s.uc.setFinal(measureLead, s.step().id, b!.id, false)).rejects.toThrow(/Reopen/);
+    await expect(s.uc.setFinal(measureLead, s.step().id, a!.id, true)).rejects.toThrow(/Reopen/);
+
+    await s.reopen.execute(measureLead, s.step().id);
+    expect(s.design().system?.openedAt).toBeNull();
+    await s.uc.setFinal(measureLead, s.step().id, b!.id, false);
+    expect(s.step().measurements!.map((m) => m.final)).toEqual([false, false]);
   });
 
   it('who may add and who may mark final', async () => {
@@ -126,12 +125,14 @@ describe('measurements', () => {
     await expect(s.uc.add(measurer, s.step().id, body)).rejects.toThrow(/already/);
   });
 
-  it('reopening by hand takes the final mark off', async () => {
+  it('reopening keeps the Final one, so it can be changed while the step is open', async () => {
     const s = await setup();
     await s.add('Wall A');
     await s.uc.setFinal(admin, s.step().id, s.step().measurements![0]!.id, true);
+    await s.complete.execute(admin, s.step().id);
     await s.reopen.execute(admin, s.step().id);
-    expect(s.step().measurements![0]!.final).toBe(false);
+    expect(s.step().measurements![0]!.final).toBe(true);
+    expect(s.step().completedAt).toBeNull();
   });
 
   it('adds the step to an older project, locking a design nobody has started', async () => {

@@ -37,7 +37,7 @@ const Files = ({ files }: { files: Array<{ fileName: string; url: string }> }) =
     </ul>
   );
 
-/** The Measurement to-do: several measurements, and the one marked Final completes it. */
+/** The Measurement to-do: several measurements; one is Final, then someone marks the to-do done. */
 export function MeasurementPanel({ todo }: { todo: TodoDto }) {
   const lead = useLeadMeasurements(todo.id);
   const setFinal = useSetMeasurementFinal(todo.id);
@@ -54,9 +54,6 @@ export function MeasurementPanel({ todo }: { todo: TodoDto }) {
     setFinal.mutate(
       { id: m.id, final },
       {
-        onSuccess: (t) => {
-          if (final && t.completed) toast.success('Final measurement saved. To-do is done.');
-        },
         onError: (e) => fail(e, 'Couldn’t save.'),
       },
     );
@@ -71,7 +68,11 @@ export function MeasurementPanel({ todo }: { todo: TodoDto }) {
           </Button>
         )}
       </div>
-      {!todo.completed && <p className="text-muted-foreground text-xs">Mark one measurement Final to finish this to-do.</p>}
+      <p className="text-muted-foreground text-xs">
+        {todo.completed
+          ? 'Reopen this to-do to change the final measurement.'
+          : 'Mark one measurement Final, then mark the to-do done.'}
+      </p>
       {adding && <AddForm todo={todo} onClose={() => setAdding(false)} />}
 
       {list.length === 0 && !adding && <p className="text-muted-foreground">No measurements yet.</p>}
@@ -88,13 +89,13 @@ export function MeasurementPanel({ todo }: { todo: TodoDto }) {
               <label className="ml-auto inline-flex items-center gap-1.5 text-xs">
                 <Switch
                   checked={m.final}
-                  disabled={!canFinal || setFinal.isPending}
+                  disabled={!canFinal || setFinal.isPending || !!todo.completed}
                   onCheckedChange={(on) => toggle(m, on)}
                   aria-label={`Final: ${m.title}`}
                 />
                 Final
               </label>
-              {!m.final && canAdd && (
+              {!m.final && canAdd && !todo.completed && (
                 <Button
                   size="icon-sm"
                   variant="ghost"
@@ -168,18 +169,30 @@ function AddForm({ todo, onClose }: { todo: TodoDto; onClose: () => void }) {
   const [note, setNote] = useState('');
   const [files, setFiles] = useState<NewFile[]>([]);
   const [uploading, setUploading] = useState(false);
+  const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
 
+  /** Up to 20 photos at once, four uploading at a time; one that fails does not stop the rest. */
   async function attach(chosen: File[]) {
+    const picked = chosen.slice(0, 20 - files.length);
+    if (chosen.length > picked.length) toast.info('At most 20 files in one measurement.');
     setUploading(true);
-    for (const file of chosen.slice(0, 20 - files.length)) {
-      try {
-        const up = await uploadTodoFile(todo.projectId, file);
-        setFiles((list) => [...list, up]);
-      } catch (e) {
-        fail(e, `Couldn’t upload ${file.name}.`);
+    setProgress({ done: 0, total: picked.length });
+    let next = 0;
+    const worker = async () => {
+      while (next < picked.length) {
+        const file = picked[next++]!;
+        try {
+          const up = await uploadTodoFile(todo.projectId, file);
+          setFiles((list) => [...list, up]);
+        } catch (e) {
+          fail(e, `Couldn’t upload ${file.name}.`);
+        }
+        setProgress((p) => (p ? { ...p, done: p.done + 1 } : p));
       }
-    }
+    };
+    await Promise.all(Array.from({ length: Math.min(4, picked.length) }, worker));
     setUploading(false);
+    setProgress(null);
   }
 
   return (
@@ -197,7 +210,7 @@ function AddForm({ todo, onClose }: { todo: TodoDto; onClose: () => void }) {
       <div className="flex flex-wrap items-center gap-2">
         <label className="text-primary mr-auto inline-flex cursor-pointer items-center gap-1 font-medium">
           <Paperclip className="size-4" aria-hidden />
-          {uploading ? 'Uploading…' : 'Photos or files'}
+          {uploading ? `Uploading ${progress?.done ?? 0} of ${progress?.total ?? 0}…` : files.length > 0 ? `Photos or files (${files.length})` : 'Photos or files'}
           <input
             type="file"
             multiple

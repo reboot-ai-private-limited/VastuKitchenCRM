@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { AppState } from 'react-native';
+import { AppState, Platform } from 'react-native';
 import { useQueryClient } from '@tanstack/react-query';
 import { router } from 'expo-router';
 import { isRunningInExpoGo } from 'expo';
@@ -35,7 +35,8 @@ const useNoopNotificationResponse = (): NotificationsModule.NotificationResponse
 
 const inExpoGo = isRunningInExpoGo() || Constants.executionEnvironment === 'storeClient';
 /** Remote push does not exist in Expo Go (removed in SDK 53) or builds missing ExpoApplication. */
-export const pushSupported = !inExpoGo && getNotifications() !== null;
+// No push in the browser (used only for testing there).
+export const pushSupported = Platform.OS !== 'web' && !inExpoGo && getNotifications() !== null;
 
 if (pushSupported) configurePushHandling();
 

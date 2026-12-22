@@ -56,7 +56,7 @@ test('passes the rotated token from the listener to registration', () => {
   const modules: Record<string, unknown> = {
     react: { useEffect: (effect: () => unknown) => effect(), useRef: () => ({ current: null }) },
     'react/jsx-runtime': {},
-    'react-native': { AppState: { addEventListener: () => ({ remove() {} }) } },
+    'react-native': { Platform: { OS: 'android' }, AppState: { addEventListener: () => ({ remove() {} }) } },
     '@tanstack/react-query': { useQueryClient: () => ({}) },
     'expo-router': { router: {} },
     expo: { isRunningInExpoGo: () => true },
@@ -127,7 +127,7 @@ test('does not crash when ExpoApplication is missing from expo-notifications', a
     const usePushModules: Record<string, unknown> = {
       react: { useEffect: () => undefined, useRef: () => ({ current: null }) },
       'react/jsx-runtime': {},
-      'react-native': { AppState: { addEventListener: () => ({ remove() {} }) } },
+      'react-native': { Platform: { OS: 'android' }, AppState: { addEventListener: () => ({ remove() {} }) } },
       '@tanstack/react-query': { useQueryClient: () => ({}) },
       'expo-router': { router: {} },
       expo: { isRunningInExpoGo: () => runningInExpoGo },

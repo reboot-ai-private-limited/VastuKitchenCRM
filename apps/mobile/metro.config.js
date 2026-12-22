@@ -6,6 +6,10 @@ const contractsSrc = path.resolve(__dirname, '../../packages/contracts/src');
 
 // @vastu/contracts is NodeNext source: './http.js' means './http.ts'. Metro does not know that.
 config.resolver.resolveRequest = (context, moduleName, platform) => {
+  // In the browser (testing only) there is no secure storage: use the stand-in.
+  if (platform === 'web' && moduleName === 'expo-secure-store') {
+    return { type: 'sourceFile', filePath: path.resolve(__dirname, 'web-shims/expo-secure-store.js') };
+  }
   if (
     moduleName.startsWith('.') &&
     moduleName.endsWith('.js') &&

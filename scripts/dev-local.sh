@@ -14,7 +14,8 @@ export MONGO_URI=$DB PORT=4000 NODE_ENV=development API_ORIGIN=http://localhost:
   ENABLE_CRON=false PUSH_ENABLED=false WHATSAPP_OUTBOUND_ENABLED=false OPENAI_API_KEY= \
   OTP_DEV_MODE=true SALARYBOX_API_KEY= CLOUDINARY_URL= CLOUDINARY_API_KEY= \
   CLOUDINARY_API_SECRET= CLOUDINARY_CLOUD_NAME= \
-  S3_BUCKET= S3_REGION= AWS_ACCESS_KEY_ID= AWS_SECRET_ACCESS_KEY=
+  S3_BUCKET= S3_REGION= AWS_ACCESS_KEY_ID= AWS_SECRET_ACCESS_KEY= \
+  CORS_ORIGINS=http://localhost:3001,http://localhost:8081
 
 mongo_up() {
   if docker ps -a --format '{{.Names}}' | grep -qx "$NAME"; then docker start "$NAME" >/dev/null

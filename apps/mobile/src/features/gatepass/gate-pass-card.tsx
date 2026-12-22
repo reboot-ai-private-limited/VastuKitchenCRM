@@ -10,6 +10,7 @@ import { colors, radius, space, type Tone } from '@/constants/theme';
 import { formatQty } from '@/features/stock/stock-helpers';
 import { ApiError } from '@/lib/api/client';
 import { formatDate } from '@/lib/format';
+import { shareApiPdf } from '@/lib/share-pdf';
 import { useCancelGatePass, useGoneOut } from './use-gatepass';
 
 const TONE: Record<GatePassStatus, Tone> = { ISSUED: 'warning', GONE_OUT: 'success', CANCELLED: 'neutral' };
@@ -21,6 +22,7 @@ const fail = (title: string, e: unknown) =>
 export function GatePassCard({ pass, canEdit }: { pass: GatePassDto; canEdit: boolean }) {
   const goneOut = useGoneOut();
   const cancel = useCancelGatePass();
+  const [sharing, setSharing] = useState(false);
   const [cancelling, setCancelling] = useState(false);
   const [reason, setReason] = useState('');
 
@@ -32,6 +34,17 @@ export function GatePassCard({ pass, canEdit }: { pass: GatePassDto; canEdit: bo
         onPress: () => goneOut.mutate(pass.id, { onError: (e) => fail('Could not mark it', e) }),
       },
     ]);
+
+  const shareSlip = async () => {
+    setSharing(true);
+    try {
+      await shareApiPdf(`/gate-passes/${pass.id}/pdf`, `${pass.number}.pdf`);
+    } catch (e) {
+      fail('Could not share the slip', e);
+    } finally {
+      setSharing(false);
+    }
+  };
 
   const doCancel = () =>
     cancel.mutate(
@@ -80,6 +93,10 @@ export function GatePassCard({ pass, canEdit }: { pass: GatePassDto; canEdit: bo
         <Text variant="caption" color={colors.inkMuted}>
           Cancelled: {pass.cancelled.reason}
         </Text>
+      ) : null}
+
+      {pass.status !== 'CANCELLED' ? (
+        <Button title="Share slip (PDF)" variant="outline" loading={sharing} onPress={() => void shareSlip()} fullWidth />
       ) : null}
 
       {canEdit && pass.status === 'ISSUED' ? (

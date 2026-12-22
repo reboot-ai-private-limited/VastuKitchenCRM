@@ -369,7 +369,7 @@ export const VISIT_MEDIA_KINDS = ['IMAGE', 'VIDEO'] as const;
 export const visitMediaKindSchema = z.enum(VISIT_MEDIA_KINDS);
 export type VisitMediaKind = z.infer<typeof visitMediaKindSchema>;
 
-export const MAX_MEDIA_PER_VISIT = 10;
+export const MAX_MEDIA_PER_VISIT = 20;
 
 export const visitMediaInputSchema = z.object({
   kind: visitMediaKindSchema,

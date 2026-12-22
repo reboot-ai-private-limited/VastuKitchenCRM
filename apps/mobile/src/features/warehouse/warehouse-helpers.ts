@@ -16,6 +16,33 @@ export function warehouseAccess(perms: PermissionRow): WarehouseAccess {
   return { receipts, deliveries, any: receipts || deliveries };
 }
 
+/** May move stock between locations (the Moves section, or Stocks, which opens everything). */
+export const movesAccess = (perms: PermissionRow): boolean =>
+  perms.moves.level === 'EDIT' || perms.stocks.level === 'EDIT';
+
+export interface MoveLine {
+  variantId: string;
+  label: string;
+  unit: string | null;
+  /** Free stock at the From location when it was picked. */
+  available: number;
+  quantity: string;
+}
+
+/** What is wrong with a move, in plain words; null when it can be sent. */
+export function moveProblem(from: string | null, to: string | null, lines: MoveLine[]): string | null {
+  if (!from) return 'Pick where the stock comes from.';
+  if (!to) return 'Pick where it goes.';
+  if (from === to) return 'Pick two different locations.';
+  if (lines.length === 0) return 'Add at least one product.';
+  for (const l of lines) {
+    const q = Number(l.quantity);
+    if (!l.quantity.trim() || !Number.isFinite(q) || q <= 0) return `Enter how many of ${l.label}.`;
+    if (q > l.available) return `Only ${l.available} of ${l.label} are free there.`;
+  }
+  return null;
+}
+
 export type DeliveryTone = 'success' | 'warning' | 'neutral';
 
 /** Where a delivery stands, in the words the Dispatch team uses. */

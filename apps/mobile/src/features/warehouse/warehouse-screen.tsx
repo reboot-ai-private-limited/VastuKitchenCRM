@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
-import { Stack, useRouter } from 'expo-router';
+import { Stack, useRouter, type Href } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { DEFAULT_MATRIX, type DeliveryDto, type ReceiptDto } from '@vastu/contracts';
 import { Badge } from '@/components/ui/badge';
@@ -17,7 +17,7 @@ import { useMyPermissions } from '@/features/hr/use-hr';
 import { formatQty } from '@/features/stock/stock-helpers';
 import { useSession } from '@/lib/auth/session';
 import { DeliverSheet, ReceiveSheet } from './warehouse-sheets';
-import { warehouseAccess } from './warehouse-helpers';
+import { movesAccess, warehouseAccess } from './warehouse-helpers';
 import { useReadyDeliveries, useReadyReceipts } from './use-warehouse';
 
 type Tab = 'receipts' | 'deliveries';
@@ -67,6 +67,15 @@ export function WarehouseScreen() {
           subtitle="Goods to receive and goods to send"
           onBack={router.canGoBack() ? () => router.back() : undefined}
         />
+
+        {row && movesAccess(row) ? (
+          <Button
+            title="Move stock between locations"
+            variant="outline"
+            onPress={() => router.push('/warehouse/move' as Href)}
+            fullWidth
+          />
+        ) : null}
 
         {access.receipts && access.deliveries ? (
           <View style={styles.chips}>

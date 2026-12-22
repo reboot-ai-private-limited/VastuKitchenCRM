@@ -1,7 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { ValidateDeliveryBodyDto, ValidateReceiptBodyDto } from '@vastu/contracts';
 import {
+  createTransfer,
   listLocations,
+  searchWarehouseCatalog,
   listProjectDeliveries,
   listReadyDeliveries,
   listReadyReceipts,
@@ -66,5 +68,23 @@ export function useValidateDelivery(id: string) {
   return useMutation({
     mutationFn: (body: ValidateDeliveryBodyDto) => validateDelivery(id, body),
     onSuccess: refresh,
+  });
+}
+
+export const useWarehouseCatalog = (search: string, locationId: string | undefined, enabled: boolean) =>
+  useQuery({
+    queryKey: [...KEY, 'catalog', search, locationId],
+    queryFn: ({ signal }) => searchWarehouseCatalog(search, locationId, signal),
+    enabled,
+  });
+
+export function useCreateTransfer() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: createTransfer,
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: KEY });
+      void qc.invalidateQueries({ queryKey: ['stock'] });
+    },
   });
 }

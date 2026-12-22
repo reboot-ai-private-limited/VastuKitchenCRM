@@ -1,8 +1,11 @@
 import type {
+  CatalogVariantDto,
+  CreateTransferBodyDto,
   DeliveryDto,
   MasterDto,
   PaginatedDto,
   ReceiptDto,
+  TransferDto,
   ValidateDeliveryBodyDto,
   ValidateReceiptBodyDto,
 } from '@vastu/contracts';
@@ -41,3 +44,18 @@ export const listLocations = (signal?: AbortSignal) =>
   request<PaginatedDto<MasterDto>>('GET', '/inventory/masters?kind=location&page=1&pageSize=100', undefined, {
     signal,
   });
+
+/** Products to pick from, without prices. With `locationId`, only those with free stock there. */
+export const searchWarehouseCatalog = (search: string, locationId?: string, signal?: AbortSignal) => {
+  const parts = ['limit=20'];
+  if (search.trim()) parts.push(`search=${encodeURIComponent(search.trim())}`);
+  if (locationId) parts.push(`locationId=${encodeURIComponent(locationId)}`);
+  return request<CatalogVariantDto[]>('GET', `/inventory/catalog?${parts.join('&')}`, undefined, { signal });
+};
+
+/** Moves stock from one location to another. 409 when there is not enough free stock. */
+export const createTransfer = (body: CreateTransferBodyDto) =>
+  request<TransferDto>('POST', '/inventory/transfers', body);
+
+export const listTransfers = (signal?: AbortSignal) =>
+  request<PaginatedDto<TransferDto>>('GET', '/inventory/transfers?page=1&pageSize=10', undefined, { signal });

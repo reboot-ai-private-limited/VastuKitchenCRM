@@ -172,6 +172,14 @@ export const ITEM_CATALOG = {
     tone: 'neutral',
     href: '/gate-pass' as Href,
   },
+  whatsapp: {
+    key: 'whatsapp',
+    title: 'WhatsApp',
+    subtitle: 'Customer chats',
+    icon: 'message-circle',
+    tone: 'neutral',
+    href: '/whatsapp' as Href,
+  },
   stock: {
     key: 'stock',
     title: 'Stock',

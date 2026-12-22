@@ -117,7 +117,6 @@ async function main() {
         await call('POST', `/todos/${t.id}/measurements/${id}/final`, token, { final: true }).catch(async () =>
           call('PUT', `/todos/${t.id}/measurements/${id}/final`, token, { final: true }),
         );
-        return;
       }
       if (step.boq) {
         const found: any[] = await call('GET', `/projects/${pid}/boq/products?pageSize=6`, token);

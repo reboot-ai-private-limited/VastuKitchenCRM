@@ -1,7 +1,7 @@
 import type { WhatsappTemplateDto } from '@vastu/contracts';
 import { AppError } from '@/shared/errors/AppError.js';
 import type { EventBus } from '@/shared/events/appEvents.js';
-import { formatRecipientE164, type WaAgentMedia, type WaAgentTemplate } from '@/shared/whatsapp/waAgentClient.js';
+import { type WaAgentMedia, type WaAgentTemplate } from '@/shared/whatsapp/waAgentClient.js';
 import type {
   WhatsappMessengerPort,
   WhatsappRepositoryPort,
@@ -11,8 +11,8 @@ import type { WhatsappAccess, WhatsappActor } from '../services/whatsappAccess.j
 import type { WhatsappConversation } from '../../domain/conversation.entity.js';
 import { runOutbound, type SendWhatsappMessageOutcome } from './outbound.flow.js';
 import type { ScopedWhatsappConversation } from './whatsapp.usecases.js';
+import { recipientPhone } from '../services/recipientPhone.js';
 
-const E164_RE = /^\+[1-9]\d{6,14}$/;
 
 /** A template the inbox may send: approved, and never an AUTHENTICATION (one-time-code) template. */
 function isInboxSendable(t: WaAgentTemplate): boolean {
@@ -251,18 +251,7 @@ export class StartWhatsappConversationUseCase extends TemplateSenderBase {
   ): Promise<{ conversation: ScopedWhatsappConversation; result: SendWhatsappMessageOutcome }> {
     this.guard();
 
-    let phone: string;
-    try {
-      phone = formatRecipientE164(input.phone);
-    } catch {
-      phone = '';
-    }
-    if (!E164_RE.test(phone)) {
-      throw AppError.badRequest(
-        'Enter a valid phone number, including the country code for numbers outside India, Bhutan and Nepal.',
-        { code: 'INVALID_PHONE' },
-      );
-    }
+    const phone = recipientPhone(input.phone);
 
     const matches = await this.access.resolveMatchesForAddresses([phone]);
     const match = matches.get(phone) ?? {

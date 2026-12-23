@@ -211,7 +211,8 @@ export class MongoWhatsappRepository implements WhatsappRepositoryPort {
     excludedCustomerAddresses?: string[] | undefined;
     status?: 'OPEN' | 'RESOLVED' | 'ALL' | undefined;
   }): Promise<{ items: WhatsappConversation[]; total: number }> {
-    const filter: Record<string, unknown> = {};
+    // A chat room opened but never written to is not an inbox entry yet.
+    const filter: Record<string, unknown> = { lastMessageAt: { $ne: null } };
     if (input.status === 'OPEN') filter['status'] = { $ne: 'RESOLVED' };
     if (input.status === 'RESOLVED') filter['status'] = 'RESOLVED';
     if (input.allowedCustomerAddresses !== undefined) {

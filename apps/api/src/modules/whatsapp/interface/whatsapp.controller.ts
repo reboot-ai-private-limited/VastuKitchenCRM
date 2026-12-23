@@ -4,6 +4,7 @@ import type {
   ListWhatsappConversationsQueryDto,
   ListWhatsappMessagesQueryDto,
   MarkWhatsappReadBodyDto,
+  OpenWhatsappConversationBodyDto,
   PaginatedDto,
   ResolveWhatsappConversationBodyDto,
   SendWhatsappMessageBodyDto,
@@ -24,6 +25,8 @@ import type { WhatsappActor } from '../application/services/whatsappAccess.js';
 import type { GetWhatsappMediaUseCase } from '../application/usecases/whatsapp.media.usecase.js';
 import type {
   FindWhatsappConversationByPhoneUseCase,
+  GetWhatsappConversationUseCase,
+  OpenWhatsappConversationUseCase,
   ResolveWhatsappConversationUseCase,
 } from '../application/usecases/whatsapp.ops.usecases.js';
 import type {
@@ -285,6 +288,25 @@ export function makeFindByPhoneController(
   return asyncHandler(async (req, res) => {
     const found = await useCase.execute(actorOf(req), { phone: String(req.query['phone'] ?? '') });
     sendSuccess(req, res, found ? toWhatsappConversationDto(found) : null, 'OK');
+  });
+}
+
+export function makeOpenConversationController(
+  useCase: OpenWhatsappConversationUseCase,
+): RequestHandler {
+  return asyncHandler(async (req, res) => {
+    const body = req.body as OpenWhatsappConversationBodyDto;
+    const opened = await useCase.execute(actorOf(req), { phone: body.phone, name: body.name });
+    sendSuccess(req, res, toWhatsappConversationDto(opened), 'OK');
+  });
+}
+
+export function makeGetConversationController(
+  useCase: GetWhatsappConversationUseCase,
+): RequestHandler {
+  return asyncHandler(async (req, res) => {
+    const found = await useCase.execute(actorOf(req), { conversationId: String(req.params['id']) });
+    sendSuccess(req, res, toWhatsappConversationDto(found), 'OK');
   });
 }
 

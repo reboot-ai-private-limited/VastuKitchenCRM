@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { WhatsappAccess, type ChatFilter, type WhatsappActor } from '../services/whatsappAccess.js';
 import { FakeCrmContacts, FakeWhatsappRepository } from '../testing/fakes.js';
+import { OpenWhatsappConversationUseCase } from './whatsapp.ops.usecases.js';
 import { ListWhatsappConversationsUseCase } from './whatsapp.usecases.js';
 
 const ADMIN: WhatsappActor = { id: 'admin', role: 'ADMIN' };
@@ -32,11 +33,18 @@ async function setup(leadersSeeUnassigned = true, leadersSeeAll = true) {
     lead('l3', FREE, null),
   );
   for (const address of [OWN, EXTRA, LEADERS, FREE, UNKNOWN]) {
-    await repo.findOrCreateConversation({
+    const room = await repo.findOrCreateConversation({
       businessPhoneNumberId: 'biz',
       customerAddress: address,
       customerPhone: address,
       customerName: null,
+    });
+    await repo.updateConversationOnInbound({
+      conversationId: room.id,
+      customerName: null,
+      messageText: 'Hello',
+      messageType: 'text',
+      messageAt: new Date(),
     });
   }
   const access = new WhatsappAccess(repo, contacts, async () => leadersSeeUnassigned, async () => leadersSeeAll);
@@ -46,7 +54,8 @@ async function setup(leadersSeeUnassigned = true, leadersSeeAll = true) {
     expect(res.total).toBe(res.items.length);
     return res.items.map((i) => i.conversation.customerAddress).sort();
   };
-  return { list, seen, contacts };
+  const open = new OpenWhatsappConversationUseCase(repo, access, 'biz');
+  return { list, seen, contacts, open };
 }
 
 describe('WhatsApp chats follow the lead owner', () => {
@@ -115,5 +124,25 @@ describe('WhatsApp chats follow the lead owner', () => {
     expect(await can(LEADER)).toEqual([LEADERS, FREE]);
     expect(await can(SALES)).toEqual([]);
     expect(await can(ADMIN)).toEqual([OWN, EXTRA, LEADERS, FREE]);
+  });
+});
+
+describe('opening the chat room for a number', () => {
+  const NEW = '9830000009';
+
+  it('makes the room once, sends nothing and keeps it out of the list', async () => {
+    const { open, seen } = await setup();
+    const first = await open.execute(ADMIN, { phone: NEW, name: 'Asha' });
+    const again = await open.execute(ADMIN, { phone: `+91${NEW}` });
+    expect(again.conversation.id).toBe(first.conversation.id);
+    expect(first.conversation).toMatchObject({ customerName: 'Asha', lastMessageAt: null });
+    expect(await seen(ADMIN)).not.toContain(`+91${NEW}`);
+  });
+
+  it('refuses a number on someone else\u2019s lead, and one a sales person has no lead for', async () => {
+    const { open } = await setup();
+    await expect(open.execute(SALES, { phone: LEADERS })).rejects.toMatchObject({ statusCode: 404 });
+    await expect(open.execute(SALES, { phone: NEW })).rejects.toMatchObject({ statusCode: 404 });
+    expect((await open.execute(SALES, { phone: OWN })).match.leadId).toBe('l1');
   });
 });

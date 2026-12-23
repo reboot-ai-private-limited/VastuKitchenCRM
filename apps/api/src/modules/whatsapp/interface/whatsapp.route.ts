@@ -3,6 +3,8 @@ import {
   listWhatsappConversationsQuerySchema,
   listWhatsappMessagesQuerySchema,
   markWhatsappReadBodySchema,
+  openWhatsappConversationBodySchema,
+  whatsappConversationSchema,
   findWhatsappConversationByPhoneQuerySchema,
   markWhatsappReadResultSchema,
   resolveWhatsappConversationBodySchema,
@@ -36,6 +38,32 @@ openApiRegistry.registerPath({
   responses: {
     200: okResponse('A page of conversations', whatsappConversationPageSchema),
     403: errorResponse('Forbidden'),
+  },
+});
+
+openApiRegistry.registerPath({
+  method: 'post',
+  path: '/api/whatsapp/conversations/open',
+  tags: TAG,
+  security,
+  summary: 'The chat room for a number, made if there is none. Sends nothing',
+  request: { body: { content: { 'application/json': { schema: openWhatsappConversationBodySchema } } } },
+  responses: {
+    200: okResponse('The conversation', whatsappConversationSchema),
+    404: errorResponse('The number belongs to someone else'),
+  },
+});
+
+openApiRegistry.registerPath({
+  method: 'get',
+  path: '/api/whatsapp/conversations/{id}',
+  tags: TAG,
+  security,
+  summary: 'One authorised conversation',
+  request: { params: whatsappConversationIdParamsSchema },
+  responses: {
+    200: okResponse('The conversation', whatsappConversationSchema),
+    404: errorResponse('Conversation not found'),
   },
 });
 
@@ -173,6 +201,8 @@ export interface WhatsappControllers {
   startConversation: RequestHandler;
   resolve: RequestHandler;
   findByPhone: RequestHandler;
+  openConversation: RequestHandler;
+  getConversation: RequestHandler;
   media: RequestHandler;
   streamTicket: RequestHandler;
   stream: RequestHandler;
@@ -207,6 +237,16 @@ export function buildWhatsappRouter(c: WhatsappControllers): Router {
     '/conversations/by-phone',
     validate({ query: findWhatsappConversationByPhoneQuerySchema }),
     c.findByPhone,
+  );
+  router.post(
+    '/conversations/open',
+    validate({ body: openWhatsappConversationBodySchema }),
+    c.openConversation,
+  );
+  router.get(
+    '/conversations/:id',
+    validate({ params: whatsappConversationIdParamsSchema }),
+    c.getConversation,
   );
   router.get('/messages/:id/media', validate({ params: whatsappConversationIdParamsSchema }), c.media);
   router.post(

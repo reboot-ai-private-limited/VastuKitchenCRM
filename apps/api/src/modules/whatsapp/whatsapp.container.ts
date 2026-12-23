@@ -9,6 +9,8 @@ import { StreamTicketStore } from './application/services/streamTickets.js';
 import { GetWhatsappMediaUseCase } from './application/usecases/whatsapp.media.usecase.js';
 import {
   FindWhatsappConversationByPhoneUseCase,
+  GetWhatsappConversationUseCase,
+  OpenWhatsappConversationUseCase,
   ResolveWhatsappConversationUseCase,
 } from './application/usecases/whatsapp.ops.usecases.js';
 import {
@@ -19,6 +21,8 @@ import {
 } from './application/usecases/whatsapp.templates.usecases.js';
 import {
   makeFindByPhoneController,
+  makeGetConversationController,
+  makeOpenConversationController,
   makeListTemplatesController,
   makeMediaController,
   makeTemplateHeaderController,
@@ -127,6 +131,8 @@ export function buildWhatsappContainer({ leads, settings, events }: WhatsappDeps
   );
   const resolve = new ResolveWhatsappConversationUseCase(repo, access, bus);
   const findByPhone = new FindWhatsappConversationByPhoneUseCase(repo, access, businessNumber);
+  const openConversation = new OpenWhatsappConversationUseCase(repo, access, businessNumber);
+  const getConversation = new GetWhatsappConversationUseCase(repo, access);
   const media = new GetWhatsappMediaUseCase(repo, access, messenger);
 
   const contract: WhatsappContract = {
@@ -244,6 +250,8 @@ export function buildWhatsappContainer({ leads, settings, events }: WhatsappDeps
         startConversation: makeStartConversationController(startConversation),
         resolve: makeResolveController(resolve),
         findByPhone: makeFindByPhoneController(findByPhone),
+        openConversation: makeOpenConversationController(openConversation),
+        getConversation: makeGetConversationController(getConversation),
         media: makeMediaController(media),
         streamTicket: makeStreamTicketController(tickets, () => env.WHATSAPP_STREAM_ENABLED),
         stream: makeStreamController({

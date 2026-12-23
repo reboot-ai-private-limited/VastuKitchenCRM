@@ -210,6 +210,13 @@ export const startWhatsappConversationBodySchema = sendWhatsappTemplateBodySchem
 });
 export type StartWhatsappConversationBodyDto = z.infer<typeof startWhatsappConversationBodySchema>;
 
+/** Open (or make) the chat room for a number without sending anything. */
+export const openWhatsappConversationBodySchema = startWhatsappConversationBodySchema.pick({
+  phone: true,
+  name: true,
+});
+export type OpenWhatsappConversationBodyDto = z.infer<typeof openWhatsappConversationBodySchema>;
+
 export const startWhatsappConversationResultSchema = sendWhatsappMessageResultSchema.extend({
   conversation: whatsappConversationSchema,
 });

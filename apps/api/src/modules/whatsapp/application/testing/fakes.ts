@@ -290,6 +290,7 @@ export class FakeWhatsappRepository implements WhatsappRepositoryPort {
     const q = input.search?.trim().toLowerCase() ?? '';
     const matched = [...this.conversations.values()]
       .filter((c) => {
+        if (!c.lastMessageAt) return false;
         if (allowedSet && !allowedSet.has(c.customerAddress)) return false;
         if (input.excludedCustomerAddresses?.includes(c.customerAddress)) return false;
         if (input.status === 'OPEN' && c.status === 'RESOLVED') return false;

@@ -18,6 +18,8 @@ import { WhatsappEventBus } from '../application/services/whatsappEvents.js';
 import { GetWhatsappMediaUseCase } from '../application/usecases/whatsapp.media.usecase.js';
 import {
   FindWhatsappConversationByPhoneUseCase,
+  GetWhatsappConversationUseCase,
+  OpenWhatsappConversationUseCase,
   ResolveWhatsappConversationUseCase,
 } from '../application/usecases/whatsapp.ops.usecases.js';
 import {
@@ -34,6 +36,8 @@ import {
 } from '../application/usecases/whatsapp.usecases.js';
 import {
   makeFindByPhoneController,
+  makeGetConversationController,
+  makeOpenConversationController,
   makeListTemplatesController,
   makeMediaController,
   makeResolveController,
@@ -149,6 +153,10 @@ beforeAll(async () => {
         ),
       ),
       resolve: makeResolveController(new ResolveWhatsappConversationUseCase(repo, access, bus)),
+      openConversation: makeOpenConversationController(
+        new OpenWhatsappConversationUseCase(repo, access, '1381511211718233'),
+      ),
+      getConversation: makeGetConversationController(new GetWhatsappConversationUseCase(repo, access)),
       findByPhone: makeFindByPhoneController(
         new FindWhatsappConversationByPhoneUseCase(repo, access, '1381511211718233'),
       ),

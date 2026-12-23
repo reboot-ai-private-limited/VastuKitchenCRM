@@ -7,6 +7,8 @@ import { Alert, ScrollView, StyleSheet, View, type ScrollViewInstance } from 're
 import { Feather } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { Stack, useLocalSearchParams, useRouter, type Href } from 'expo-router';
+import { useQueryClient } from '@tanstack/react-query';
+import { PullRefresh } from '@/components/ui/pull-refresh';
 import {
   MAX_IMAGES_PER_COMMENT,
   MAX_TODO_IMAGES,
@@ -115,6 +117,15 @@ export function TodoDetailScreen() {
   const projectQ = useProjectDetail(todo?.projectId ?? '');
   const comments = useTodoComments(id);
   const history = useTodoHistory(id);
+  const qc = useQueryClient();
+  // Also the order box: a delivery may have been made on another device.
+  const refreshAll = () =>
+    Promise.all([
+      q.refetch(),
+      comments.refetch(),
+      history.refetch(),
+      qc.refetchQueries({ queryKey: ['warehouse', 'order-status'], type: 'active' }),
+    ]);
   const toggle = useTickTodo();
   const addComment = useAddTodoComment(id);
   const delComment = useDeleteTodoComment(id);
@@ -431,6 +442,7 @@ export function TodoDetailScreen() {
         style={{ flex: 1 }}
         contentContainerStyle={{ padding: space[4], paddingBottom: space[6], gap: space[3] }}
         keyboardShouldPersistTaps="handled"
+        refreshControl={<PullRefresh onRefresh={refreshAll} />}
       >
         <QueryRefreshNotice query={q} />
 

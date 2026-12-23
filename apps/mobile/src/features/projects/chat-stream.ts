@@ -85,6 +85,10 @@ export function activityText(a: ProjectActivityDto): string {
       const reason = first(a.data['reason']);
       return `${who} allowed handover without a review${reason ? `: ${reason}` : ''}`;
     }
+    case 'EARLY_DELIVERY': {
+      const what = [first(a.data['number']), first(a.data['reason'])].filter(Boolean).join(': ');
+      return `${who} delivered before Dispatch${what ? ` · ${what}` : ''}`;
+    }
     case 'HANDED_OVER':
       return `${who} handed the project over`;
     default:

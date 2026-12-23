@@ -89,3 +89,12 @@ describe('mergeTodoStream', () => {
     assert.deepEqual(mergeTodoStream([], [], NOW), []);
   });
 });
+
+it('an early delivery reads as one, with its number and reason', () => {
+  const line = describeTodoLine({
+    type: 'EARLY_DELIVERY',
+    actor: { id: 'u', name: 'Asha' },
+    data: { number: 'DLV/2026/0001', reason: 'Site asked' },
+  } as unknown as Parameters<typeof describeTodoLine>[0]);
+  assert.deepEqual(line, { who: 'Asha', what: 'delivered before Dispatch: DLV/2026/0001 (Site asked)' });
+});

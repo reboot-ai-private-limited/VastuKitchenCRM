@@ -48,6 +48,8 @@ export function activityDetail(a: ProjectActivityDto): string | null {
       const n = typeof d['count'] === 'number' ? d['count'] : (a.files?.length ?? 0);
       return n === 1 ? '1 file' : `${n} files`;
     }
+    case 'EARLY_DELIVERY':
+      return str(d['number']);
     default:
       return null;
   }
@@ -66,6 +68,7 @@ const IN_TODO: Partial<Record<ProjectActivityType, string>> = {
   TODO_STATUS: 'changed the status',
   TODO_FILES_ADDED: 'added',
   TODO_CLEARED: 'cleared it with money due',
+  EARLY_DELIVERY: 'delivered before Dispatch',
 };
 
 /** "Asha changed the due date: 14 Dec → 18 Dec (material late)". */

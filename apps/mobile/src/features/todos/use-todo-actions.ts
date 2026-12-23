@@ -1,5 +1,5 @@
 /** Online-only changes to a to-do: files, the Admin's ways past a lock, and extra requirements. */
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { Alert } from 'react-native';
 import * as DocumentPicker from 'expo-document-picker';
 import * as ImagePicker from 'expo-image-picker';
@@ -76,7 +76,11 @@ export function useTickTodo() {
         e instanceof ApiError ? e.message : 'Could not reach the server. Try again.',
       ),
   });
+  // Asking the server about the delivery takes a moment: a second tap must not ask twice.
+  const busy = useRef(false);
+  const [checking, setChecking] = useState(false);
   const tick = (todo: TodoDto, isDone: boolean) => {
+    if (busy.current) return;
     if (!isDone && todo.system?.approvesDesign) {
       Alert.alert(
         'Approve the design?',
@@ -91,18 +95,29 @@ export function useTickTodo() {
     const go = () => toggle.mutate({ id: todo.id, done: !isDone });
     if (isDone || !todo.system?.gatePass) return go();
     // Only a warning: with no answer from the server the tick goes through as usual.
+    busy.current = true;
+    setChecking(true);
+    const settle = () => {
+      busy.current = false;
+      setChecking(false);
+    };
     void getProjectOrderStatus(todo.projectId).then(
-      (status) =>
-        status.outstanding
+      (status) => {
+        settle();
+        return status.outstanding
           ? Alert.alert('Not fully delivered', 'Some ordered items have not reached the customer yet.', [
               { text: 'Cancel', style: 'cancel' },
               { text: 'Mark done anyway', onPress: go },
             ])
-          : go(),
-      go,
+          : go();
+      },
+      () => {
+        settle();
+        go();
+      },
     );
   };
-  return { tick, isPending: toggle.isPending || approve.isPending };
+  return { tick, isPending: toggle.isPending || approve.isPending || checking };
 }
 
 /** An extra requirement goes on an ordinary list, never on the master "Project plan". */

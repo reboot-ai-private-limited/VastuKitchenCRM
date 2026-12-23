@@ -1,7 +1,9 @@
 import type {
+  AddFromLeadBodyDto,
   CreateFolderBodyDto,
   DocFileDto,
   FolderDto,
+  LeadFileDto,
   RegisterFileBodyDto,
   SaveFromPhotosBodyDto,
   SaveResultDto,
@@ -24,22 +26,35 @@ function qs(params: Record<string, string | boolean | undefined>) {
   return parts.length ? `?${parts.join('&')}` : '';
 }
 
-export const listProjectFolders = (projectId: string, signal?: AbortSignal) =>
-  request<FolderDto[]>('GET', `/projects/${encodeURIComponent(projectId)}/folders`, undefined, { signal });
+/** `projects` or `leads`: the same calls serve a lead's own documents, where the id is the lead's. */
+type Scope = 'projects' | 'leads';
+const owner = (scope: Scope, id: string) => `/${scope}/${encodeURIComponent(id)}`;
+const folderPath = (scope: Scope, id: string) =>
+  `/${scope === 'leads' ? 'lead-folders' : 'folders'}/${encodeURIComponent(id)}`;
+const filePath = (scope: Scope, id: string) =>
+  `/${scope === 'leads' ? 'lead-files' : 'files'}/${encodeURIComponent(id)}`;
 
-export const createProjectFolder = (projectId: string, body: CreateFolderBodyDto) =>
-  request<FolderDto>('POST', `/projects/${encodeURIComponent(projectId)}/folders`, body);
+export const listProjectFolders = (projectId: string, signal?: AbortSignal, scope: Scope = 'projects') =>
+  request<FolderDto[]>('GET', `${owner(scope, projectId)}/folders`, undefined, { signal });
 
-export const updateFolder = (folderId: string, body: UpdateFolderBodyDto) =>
-  request<FolderDto>('PATCH', `/folders/${encodeURIComponent(folderId)}`, body);
+export const createProjectFolder = (projectId: string, body: CreateFolderBodyDto, scope: Scope = 'projects') =>
+  request<FolderDto>('POST', `${owner(scope, projectId)}/folders`, body);
 
-export const deleteFolder = (folderId: string) =>
-  request<unknown>('DELETE', `/folders/${encodeURIComponent(folderId)}`);
+export const updateFolder = (folderId: string, body: UpdateFolderBodyDto, scope: Scope = 'projects') =>
+  request<FolderDto>('PATCH', folderPath(scope, folderId), body);
 
-export const listProjectFiles = (projectId: string, q: ProjectFilesQuery = {}, signal?: AbortSignal) =>
+export const deleteFolder = (folderId: string, scope: Scope = 'projects') =>
+  request<unknown>('DELETE', folderPath(scope, folderId));
+
+export const listProjectFiles = (
+  projectId: string,
+  q: ProjectFilesQuery = {},
+  signal?: AbortSignal,
+  scope: Scope = 'projects',
+) =>
   request<DocFileDto[]>(
     'GET',
-    `/projects/${encodeURIComponent(projectId)}/files${qs({
+    `${owner(scope, projectId)}/files${qs({
       shared: q.shared === undefined ? undefined : String(q.shared),
       folderId: q.folderId,
       search: q.search,
@@ -48,19 +63,26 @@ export const listProjectFiles = (projectId: string, q: ProjectFilesQuery = {}, s
     { signal },
   );
 
-export const updateFile = (fileId: string, body: UpdateFileBodyDto) =>
-  request<DocFileDto>('PATCH', `/files/${encodeURIComponent(fileId)}`, body);
+export const updateFile = (fileId: string, body: UpdateFileBodyDto, scope: Scope = 'projects') =>
+  request<DocFileDto>('PATCH', filePath(scope, fileId), body);
 
-export const deleteFile = (fileId: string) =>
-  request<unknown>('DELETE', `/files/${encodeURIComponent(fileId)}`);
+export const deleteFile = (fileId: string, scope: Scope = 'projects') =>
+  request<unknown>('DELETE', filePath(scope, fileId));
 
-/** A one-time signed ticket for uploading a document (any allowed file type) to a project. */
-export const signFileUpload = (projectId: string) =>
-  request<UploadTicketDto>('POST', `/projects/${encodeURIComponent(projectId)}/files/uploads/sign`, {});
+/** A one-time signed ticket for uploading a document (any allowed file type). */
+export const signFileUpload = (projectId: string, scope: Scope = 'projects') =>
+  request<UploadTicketDto>('POST', `${owner(scope, projectId)}/files/uploads/sign`, {});
 
 /** Registers a file the phone has just uploaded, so it shows up in Docs. */
-export const registerProjectFile = (projectId: string, body: RegisterFileBodyDto) =>
-  request<DocFileDto>('POST', `/projects/${encodeURIComponent(projectId)}/files`, body);
+export const registerProjectFile = (projectId: string, body: RegisterFileBodyDto, scope: Scope = 'projects') =>
+  request<DocFileDto>('POST', `${owner(scope, projectId)}/files`, body);
+
+/** Files on the project's lead that can be linked into its Docs. Refused for someone who may not open the lead. */
+export const listLeadFilesForProject = (projectId: string, signal?: AbortSignal) =>
+  request<LeadFileDto[]>('GET', `/projects/${encodeURIComponent(projectId)}/lead-files`, undefined, { signal });
+
+export const addFilesFromLead = (projectId: string, body: AddFromLeadBodyDto) =>
+  request<{ added: number }>('POST', `/projects/${encodeURIComponent(projectId)}/files/from-lead`, body);
 
 /** "Save to Docs": photos already in a post. Nothing is uploaded again; saving twice returns the same file. */
 export const saveFromPhotos = (

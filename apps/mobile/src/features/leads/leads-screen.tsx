@@ -73,7 +73,7 @@ function LeadRow({ lead, onLongPress }: { lead: LeadDto; onLongPress?: () => voi
     <Pressable
       onPress={() => router.push({ pathname: '/leads/[id]', params: { id: lead.id } } as Href)}
       onLongPress={onLongPress}
-      accessibilityHint={onLongPress ? 'Long press to change priority' : undefined}
+      accessibilityHint={onLongPress ? 'Long press for priority and documents' : undefined}
       accessibilityRole="button"
       accessibilityLabel={[
         lead.name,

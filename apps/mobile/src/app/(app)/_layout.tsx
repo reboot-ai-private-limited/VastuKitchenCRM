@@ -29,6 +29,7 @@ export default function AppLayout() {
           <Stack.Screen name="customers/[id]" />
           <Stack.Screen name="leads/new" />
           <Stack.Screen name="leads/[id]" />
+          <Stack.Screen name="leads/documents/[id]" />
           <Stack.Screen name="attendance/index" />
           <Stack.Screen name="attendance/board" />
           <Stack.Screen name="attendance/[userId]" />

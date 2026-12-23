@@ -32,13 +32,16 @@ import { softTick } from '@/lib/haptics';
 import { BottomBar } from './bottom-bar';
 import { dayLabel } from './chat-stream';
 import { ComplaintCard } from './complaint-card';
+import { AddFromLeadSheet } from './add-from-lead-sheet';
 import { DocUploadBar } from './doc-upload-bar';
+import { useDocScope } from './docs-scope';
 import type { ViewerPhoto } from './photo-viewer';
 import { DaySeparator, TimelineEntryRow } from './timeline-item';
 import {
   useCreateFolder,
   useDeleteFile,
   useDeleteFolder,
+  useLeadFilesForProject,
   useProjectComplaints,
   useProjectFiles,
   useProjectFolders,
@@ -168,8 +171,11 @@ export function DocsSegment({
   project,
   targetFileId,
   onOpenPhotos,
+  canEdit = true,
 }: {
-  project: ProjectDto;
+  project: Pick<ProjectDto, 'id' | 'stage'>;
+  /** False for someone who may only read a lead's documents. */
+  canEdit?: boolean;
   /** `?file=` deep link: open this file once the list is loaded. */
   targetFileId?: string;
   onOpenPhotos: (photos: ViewerPhoto[], index: number) => void;
@@ -177,6 +183,8 @@ export function DocsSegment({
   const { user } = useSession();
   const isStaff = !!user && user.role !== 'CUSTOMER';
   const closed = project.stage === 'CLOSED';
+  const ofLead = useDocScope() === 'leads';
+  const writable = !closed && canEdit;
 
   const [activeFolderId, setActiveFolderId] = useState<string | null>(null);
   const [search, setSearch] = useState('');
@@ -197,6 +205,8 @@ export function DocsSegment({
   const updateFileMut = useUpdateFile(project.id);
   const deleteFileMut = useDeleteFile(project.id);
 
+  const leadFilesQ = useLeadFilesForProject(project.id, isStaff && !ofLead && !closed);
+  const [fromLead, setFromLead] = useState(false);
   const [modal, setModal] = useState<DocModalState>(null);
   const [nameInput, setNameInput] = useState('');
   const [highlight, setHighlight] = useState<string | null>(null);
@@ -374,7 +384,7 @@ export function DocsSegment({
               </PressableScale>
             ) : null}
           </View>
-          {isStaff ? (
+          {isStaff && !ofLead ? (
             <PressableScale
               onPress={() => {
                 softTick();
@@ -396,7 +406,7 @@ export function DocsSegment({
               </Text>
             </PressableScale>
           ) : null}
-          {isStaff && !closed ? (
+          {isStaff && writable ? (
             <PressableScale
               onPress={() => {
                 setNameInput('');
@@ -513,7 +523,7 @@ export function DocsSegment({
                     </Text>
                   </View>
                 </PressableScale>
-                {!closed ? (
+                {writable ? (
                   <PressableScale
                     onPress={() => setModal({ kind: 'folder-actions', folder: f })}
                     accessibilityLabel="Folder actions"
@@ -554,7 +564,7 @@ export function DocsSegment({
                     {f.name}
                   </Text>
                   <View style={styles.tagRow}>
-                    {isStaff ? (
+                    {isStaff && !ofLead ? (
                       <Badge
                         label={f.visibility === 'CLIENT' ? 'Client' : 'Team'}
                         t={f.visibility === 'CLIENT' ? 'success' : 'neutral'}
@@ -566,7 +576,7 @@ export function DocsSegment({
                   </View>
                 </View>
               </PressableScale>
-              {isStaff && !closed ? (
+              {isStaff && writable ? (
                 <PressableScale
                   onPress={() => setModal({ kind: 'file-actions', file: f })}
                   accessibilityLabel="File actions"
@@ -580,13 +590,29 @@ export function DocsSegment({
         }}
       />
 
-      <BottomBar>
-        {closed ? (
-          <ClosedNotice text="This project is closed. It takes no new documents." />
-        ) : (
-          <DocUploadBar projectId={project.id} isCustomer={!isStaff} folderId={activeFolderId} />
-        )}
-      </BottomBar>
+      {canEdit ? (
+        <BottomBar>
+          {closed ? (
+            <ClosedNotice text="This project is closed. It takes no new documents." />
+          ) : (
+            <View style={{ gap: space[2] }}>
+              {leadFilesQ.data?.length ? (
+                <Button title="Add from lead" variant="outline" onPress={() => setFromLead(true)} fullWidth />
+              ) : null}
+              <DocUploadBar projectId={project.id} isCustomer={!isStaff} folderId={activeFolderId} />
+            </View>
+          )}
+        </BottomBar>
+      ) : null}
+
+      {fromLead && leadFilesQ.data ? (
+        <AddFromLeadSheet
+          projectId={project.id}
+          files={leadFilesQ.data}
+          folderId={activeFolderId}
+          onClose={() => setFromLead(false)}
+        />
+      ) : null}
 
       <BottomSheet
         visible={!!modal}
@@ -658,6 +684,7 @@ export function DocsSegment({
           </View>
         ) : modal?.kind === 'file-actions' ? (
           <View style={{ gap: space[1] }}>
+            {ofLead ? null : (
             <PressableScale
               onPress={() => toggleFileVisibility(modal.file)}
               style={styles.sheetActionRow}
@@ -671,6 +698,7 @@ export function DocsSegment({
                 {modal.file.visibility === 'CLIENT' ? 'Make team-only' : 'Share with client'}
               </Text>
             </PressableScale>
+            )}
             <PressableScale
               onPress={() => {
                 setNameInput(modal.file.name);

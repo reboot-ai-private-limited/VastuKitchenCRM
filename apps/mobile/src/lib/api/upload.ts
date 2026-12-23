@@ -49,6 +49,7 @@ export function postToTicket(
   ticket: UploadTicketDto,
   img: PickedImage,
   onProgress: (fraction: number) => void,
+  timeoutMs = 120_000,
 ): Promise<TicketResponse> {
   return new Promise((resolve, reject) => {
     const form = new FormData();
@@ -57,7 +58,7 @@ export function postToTicket(
     form.append('Content-Type', img.type || 'application/octet-stream');
     form.append(ticket.fileField, { uri: img.uri, name: img.name, type: img.type } as unknown as Blob);
     const xhr = new XMLHttpRequest();
-    xhr.timeout = 120_000;
+    xhr.timeout = timeoutMs;
     xhr.upload.onprogress = (e) => e.lengthComputable && onProgress(e.loaded / e.total);
     xhr.onerror = () => reject(new Error('Upload failed. Check your connection and try again.'));
     xhr.ontimeout = () => reject(new Error('Upload took too long. Try again on a better connection.'));

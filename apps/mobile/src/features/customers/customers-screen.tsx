@@ -36,7 +36,7 @@ import { formatPhone, timeAgo } from '@/lib/format';
 import { openLink, telUrl, whatsappUrlFor } from '@/lib/phone';
 import { useAddCustomer, useCustomersList, useImportCustomers } from './use-customers';
 
-type CsvRow = { name: string; phone: string; city?: string };
+type CsvRow = { name: string; phone: string; city?: string; country?: string; address?: string };
 
 function parseCsvLine(line: string): string[] {
   const out: string[] = [];
@@ -73,8 +73,10 @@ function parseCustomersCsv(text: string): { rows: CsvRow[]; error?: string } {
   const nameIdx = headers.findIndex((h) => h === 'name' || h === 'full name' || h === 'customer');
   const phoneIdx = headers.findIndex((h) => h === 'phone' || h === 'mobile' || h === 'phone number');
   const cityIdx = headers.findIndex((h) => h === 'city' || h === 'location');
+  const countryIdx = headers.findIndex((h) => h === 'country');
+  const addressIdx = headers.findIndex((h) => h === 'address');
   if (nameIdx < 0 || phoneIdx < 0) {
-    return { rows: [], error: 'CSV must include "name" and "phone" columns (optional: "city").' };
+    return { rows: [], error: 'CSV must include "name" and "phone" columns (optional: "city", "country", "address").' };
   }
   const rows: CsvRow[] = [];
   for (let i = 1; i < lines.length; i++) {
@@ -82,7 +84,17 @@ function parseCustomersCsv(text: string): { rows: CsvRow[]; error?: string } {
     const name = cols[nameIdx] ?? '';
     const phone = cols[phoneIdx] ?? '';
     const city = cityIdx >= 0 ? cols[cityIdx] || undefined : undefined;
-    if (name || phone) rows.push({ name, phone, ...(city ? { city } : {}) });
+    const country = countryIdx >= 0 ? cols[countryIdx] || undefined : undefined;
+    const address = addressIdx >= 0 ? cols[addressIdx] || undefined : undefined;
+    if (name || phone) {
+      rows.push({
+        name,
+        phone,
+        ...(city ? { city } : {}),
+        ...(country ? { country } : {}),
+        ...(address ? { address } : {}),
+      });
+    }
   }
   if (rows.length === 0) return { rows: [], error: 'No customer rows found in the CSV.' };
   return { rows };
@@ -468,7 +480,7 @@ function CustomersList() {
         visible={importOpen}
         onClose={closeImport}
         title="Import customers"
-        subtitle="Upload a CSV with name, phone, and optional city columns."
+        subtitle="Upload a CSV with name and phone, plus optional city, country and address columns."
         footer={
           importResult ? (
             <Button title="Done" onPress={closeImport} fullWidth />

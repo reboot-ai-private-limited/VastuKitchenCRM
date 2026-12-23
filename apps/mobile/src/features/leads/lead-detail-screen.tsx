@@ -379,6 +379,13 @@ export function LeadDetailScreen() {
           </>
         ) : null}
 
+        <Button
+          title="Documents"
+          variant="outline"
+          onPress={() => router.push({ pathname: '/leads/documents/[id]', params: { id } })}
+          fullWidth
+        />
+
         <TeamSection lead={lead} />
 
         <VisitLog leadId={id} canAdd={canLogVisit} />

@@ -5,6 +5,7 @@ import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tansta
 import type {
   ComplaintDto,
   CreateCommentBodyDto,
+  AddFromLeadBodyDto,
   CreateFolderBodyDto,
   CreatePostBodyDto,
   CreateProjectBodyDto,
@@ -32,6 +33,8 @@ import {
   createProjectFolder,
   deleteFile,
   deleteFolder,
+  addFilesFromLead,
+  listLeadFilesForProject,
   listProjectFiles,
   listProjectFolders,
   saveFromPhotos,
@@ -39,6 +42,7 @@ import {
   updateFolder,
   type ProjectFilesQuery,
 } from '@/lib/api/endpoints/docs';
+import { useDocScope } from './docs-scope';
 import {
   approvePost,
   changeDesignStage,
@@ -260,18 +264,22 @@ export function useCreateTodo(projectId: string) {
 
 /* ── Project Docs ───────────────────────────────────────────────────────────── */
 
-export const useProjectFolders = (id: string, enabled = true) =>
-  useQuery({
+export function useProjectFolders(id: string, enabled = true) {
+  const scope = useDocScope();
+  return useQuery({
     queryKey: ['projects', 'folders', id],
-    queryFn: ({ signal }) => listProjectFolders(id, signal),
+    queryFn: ({ signal }) => listProjectFolders(id, signal, scope),
     enabled,
   });
+}
 
-export const useProjectFiles = (id: string, q: ProjectFilesQuery = {}) =>
-  useQuery({
+export function useProjectFiles(id: string, q: ProjectFilesQuery = {}) {
+  const scope = useDocScope();
+  return useQuery({
     queryKey: ['projects', 'files', id, q.folderId ?? null, q.search ?? '', q.shared ?? false],
-    queryFn: ({ signal }) => listProjectFiles(id, q, signal),
+    queryFn: ({ signal }) => listProjectFiles(id, q, signal, scope),
   });
+}
 
 function useInvalidateDocs(projectId: string) {
   const qc = useQueryClient();
@@ -284,36 +292,61 @@ function useInvalidateDocs(projectId: string) {
 
 export function useCreateFolder(projectId: string) {
   const inv = useInvalidateDocs(projectId);
+  const scope = useDocScope();
   return useMutation({
-    mutationFn: (body: CreateFolderBodyDto) => createProjectFolder(projectId, body),
+    mutationFn: (body: CreateFolderBodyDto) => createProjectFolder(projectId, body, scope),
     onSuccess: inv,
   });
 }
 
 export function useUpdateFolder(projectId: string) {
   const inv = useInvalidateDocs(projectId);
+  const scope = useDocScope();
   return useMutation({
-    mutationFn: ({ id, ...body }: UpdateFolderBodyDto & { id: string }) => updateFolder(id, body),
+    mutationFn: ({ id, ...body }: UpdateFolderBodyDto & { id: string }) => updateFolder(id, body, scope),
     onSuccess: inv,
   });
 }
 
 export function useDeleteFolder(projectId: string) {
   const inv = useInvalidateDocs(projectId);
-  return useMutation({ mutationFn: (folderId: string) => deleteFolder(folderId), onSuccess: inv });
+  const scope = useDocScope();
+  return useMutation({ mutationFn: (folderId: string) => deleteFolder(folderId, scope), onSuccess: inv });
 }
 
 export function useUpdateFile(projectId: string) {
   const inv = useInvalidateDocs(projectId);
+  const scope = useDocScope();
   return useMutation({
-    mutationFn: ({ id, ...body }: UpdateFileBodyDto & { id: string }) => updateFile(id, body),
+    mutationFn: ({ id, ...body }: UpdateFileBodyDto & { id: string }) => updateFile(id, body, scope),
     onSuccess: inv,
   });
 }
 
 export function useDeleteFile(projectId: string) {
   const inv = useInvalidateDocs(projectId);
-  return useMutation({ mutationFn: (fileId: string) => deleteFile(fileId), onSuccess: inv });
+  const scope = useDocScope();
+  return useMutation({ mutationFn: (fileId: string) => deleteFile(fileId, scope), onSuccess: inv });
+}
+
+export const useLeadFilesForProject = (projectId: string, enabled: boolean) =>
+  useQuery({
+    queryKey: ['projects', 'lead-files', projectId],
+    queryFn: ({ signal }) => listLeadFilesForProject(projectId, signal),
+    enabled,
+    retry: false,
+  });
+
+export function useAddFromLead(projectId: string) {
+  const inv = useInvalidateDocs(projectId);
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: AddFromLeadBodyDto) => addFilesFromLead(projectId, body),
+    onSuccess: () => {
+      inv();
+      void qc.invalidateQueries({ queryKey: ['projects', 'lead-files', projectId] });
+    },
+  });
 }
 
 export function useSaveToDocs(projectId: string) {

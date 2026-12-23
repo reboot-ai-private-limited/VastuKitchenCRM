@@ -1,6 +1,7 @@
 import {
   LEAD_SOURCES,
   LEAD_PRIORITIES,
+  CLOSED_LEAD_STATUSES,
   LEAD_STATUSES,
   type LeadPriority,
   formatDisplayPhone,
@@ -124,6 +125,27 @@ export function leadPermissions(role: RoleName | undefined, isLead = false) {
 export const canSetEstimators = (role: RoleName | undefined, isLead: boolean | undefined) =>
   role === 'ADMIN' || (!!isLead && (role === 'SALES' || role === 'ESTIMATION'));
 
+export const FOLLOW_UP_FILTERS = ['OVERDUE', 'TODAY', 'WEEK'] as const;
+export type FollowUpFilter = (typeof FOLLOW_UP_FILTERS)[number];
+export const FOLLOW_UP_FILTER_LABEL: Record<FollowUpFilter, string> = {
+  OVERDUE: 'Overdue',
+  TODAY: 'Due today',
+  WEEK: 'Next 7 days',
+};
+
+/** The local day (YYYY-MM-DD) of an instant. */
+export const localDay = (d: Date | string) => new Date(d).toLocaleDateString('en-CA');
+
+/** A finished lead has nothing left to follow up. */
+export const followUpOf = (lead: { status: LeadStatus; nextFollowUpAt: string | null }) =>
+  CLOSED_LEAD_STATUSES.includes(lead.status) ? null : lead.nextFollowUpAt;
+
+export function followUpDue(iso: string, now = new Date()): 'overdue' | 'today' | 'later' {
+  const day = localDay(iso);
+  const today = localDay(now);
+  return day < today ? 'overdue' : day === today ? 'today' : 'later';
+}
+
 export interface LeadFilters {
   search: string;
   /** Empty means all. Several can be picked at once. */
@@ -134,6 +156,7 @@ export interface LeadFilters {
   /** `me`, `unassigned`, or a user id. */
   assignedTo: string | null;
   stuck: boolean;
+  followUp: FollowUpFilter | null;
   showLost: boolean;
   page: number;
   view: 'table' | 'board';
@@ -147,6 +170,7 @@ export const DEFAULT_FILTERS: LeadFilters = {
   priority: [],
   assignedTo: null,
   stuck: false,
+  followUp: null,
   showLost: false,
   page: 1,
   view: 'table',
@@ -170,6 +194,7 @@ export function parseFilters(params: { get(name: string): string | null }): Lead
     priority: manyOf(LEAD_PRIORITIES, params.get('priority')),
     assignedTo: params.get('assigned') || null,
     stuck: params.get('stuck') === '1',
+    followUp: FOLLOW_UP_FILTERS.find((x) => x === params.get('follow')) ?? null,
     showLost: params.get('lost') === '1',
     page: Number.isFinite(page) && page >= 1 ? page : 1,
     view: params.get('view') === 'board' ? 'board' : 'table',
@@ -186,6 +211,7 @@ export function filtersToSearch(f: LeadFilters): string {
   if (f.priority.length > 0) p.set('priority', f.priority.join(','));
   if (f.assignedTo) p.set('assigned', f.assignedTo);
   if (f.stuck) p.set('stuck', '1');
+  if (f.followUp) p.set('follow', f.followUp);
   if (f.showLost) p.set('lost', '1');
   if (f.page > 1) p.set('page', String(f.page));
   if (f.view === 'board') p.set('view', 'board');

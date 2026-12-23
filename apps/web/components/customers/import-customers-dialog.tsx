@@ -34,8 +34,8 @@ const MAX_BYTES = 2 * 1024 * 1024;
 const MAX_ROWS = 5000;
 const PREVIEW_ROWS = 8;
 const TEMPLATE = toCsv([
-  ['name', 'phone', 'city'],
-  ['Rahul Sharma', '9876543210', 'Siliguri'],
+  ['name', 'phone', 'city', 'country', 'address'],
+  ['Rahul Sharma', '9876543210', 'Siliguri', 'IN', '3rd Mile, Sevoke Road'],
 ]);
 
 interface Outcome {
@@ -113,7 +113,13 @@ export function ImportCustomersDialog({
         setProgress({ done: start, total: rows.length });
         const slice = rows
           .slice(start, start + CUSTOMER_IMPORT_BATCH)
-          .map((r) => ({ name: r.name, phone: r.phone, ...(r.city ? { city: r.city } : {}) }));
+          .map((r) => ({
+            name: r.name,
+            phone: r.phone,
+            ...(r.city ? { city: r.city } : {}),
+            ...(r.country ? { country: r.country } : {}),
+            ...(r.address ? { address: r.address } : {}),
+          }));
         const res: ImportCustomersResultDto = await batch.mutateAsync({ rows: slice });
         // The API numbers rows within the batch; translate back to lines in the person's file.
         const at = (r: number) => start + r - 1;
@@ -171,7 +177,7 @@ export function ImportCustomersDialog({
         <DialogHeader>
           <DialogTitle>Import customers from CSV</DialogTitle>
           <DialogDescription>
-            Columns: name and phone are required; city is optional. People who are already customers
+            Columns: name and phone are required; city, country (IN, BT, NP) and address are optional. People who are already customers
             are skipped; people who are already leads are linked to their account, never duplicated.
           </DialogDescription>
         </DialogHeader>

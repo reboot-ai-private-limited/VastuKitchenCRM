@@ -1,3 +1,5 @@
+import { DEFAULT_COUNTRY } from '@vastu/contracts';
+import { assertKnownCountry } from '../services/leadCountry.js';
 import type { LeadSource, LeadStatus } from '@vastu/contracts';
 import { scopeFor } from '@/shared/access/scope.js';
 import { AppError } from '@/shared/errors/AppError.js';
@@ -12,6 +14,8 @@ export interface CustomerLead {
   name: string;
   phone: string;
   city: string | null;
+  country: string;
+  address: string | null;
   customerId: string;
   status: LeadStatus;
   source: LeadSource;
@@ -26,6 +30,8 @@ export const toCustomerLead = (l: Lead): CustomerLead => ({
   name: l.name,
   phone: l.phone,
   city: l.city,
+  country: l.country,
+  address: l.address,
   customerId: l.customerId!,
   status: l.status,
   source: l.source,
@@ -86,8 +92,16 @@ export class AddCustomerLeadUseCase {
 
   async execute(
     actor: Actor,
-    input: { name: string; phone: string; city: string | null; customerId: string },
+    input: {
+      name: string;
+      phone: string;
+      city: string | null;
+      country?: string | undefined;
+      address?: string | null | undefined;
+      customerId: string;
+    },
   ): Promise<{ lead: CustomerLead; outcome: 'created' | 'linked' | 'existing' }> {
+    assertKnownCountry(input.country);
     const existing = await this.leads.findByPhone(input.phone);
     if (existing) {
       if (!sees(actor, existing)) {
@@ -106,6 +120,11 @@ export class AddCustomerLeadUseCase {
         ...(existing.assignedToId === null && canOwnLead(actor.role)
           ? { assignedToId: actor.id }
           : {}),
+        // Only what the lead does not have yet.
+        ...(!existing.city && input.city ? { city: input.city } : {}),
+        ...(!existing.address && input.address
+          ? { address: input.address, ...(input.country ? { country: input.country } : {}) }
+          : {}),
         customerId: input.customerId,
         newProjectRequested: existing.status !== 'WON',
       });
@@ -119,6 +138,10 @@ export class AddCustomerLeadUseCase {
       altPhone: null,
       email: null,
       city: input.city,
+      country: input.country ?? DEFAULT_COUNTRY,
+      address: input.address ?? null,
+      priority: null,
+      contactName: null,
       notes: null,
       source: 'EXISTING_CUSTOMER',
       status: 'WON',
@@ -136,6 +159,28 @@ export class AddCustomerLeadUseCase {
       data: { source: lead.source },
     });
     return { lead: toCustomerLead(lead), outcome: 'created' };
+  }
+}
+
+/** Where the customer is, kept on their lead (their record). Not the billing address. */
+export class UpdateCustomerContactUseCase {
+  constructor(private readonly leads: LeadRepositoryPort) {}
+
+  async execute(
+    actor: Actor,
+    customerId: string,
+    contact: { city: string | null; country: string; address: string | null },
+  ): Promise<CustomerLead> {
+    const lead = await this.leads.findByCustomerId(customerId);
+    if (!lead || !sees(actor, lead)) throw AppError.notFound('Customer not found.');
+    assertKnownCountry(contact.country);
+    const updated = await this.leads.update(lead.id, {
+      city: contact.city || null,
+      country: contact.country,
+      address: contact.address || null,
+    });
+    if (!updated) throw AppError.notFound('Customer not found.');
+    return toCustomerLead(updated);
   }
 }
 

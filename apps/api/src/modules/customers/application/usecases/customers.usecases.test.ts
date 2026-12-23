@@ -159,3 +159,20 @@ describe('tags and billing', () => {
     expect(customerBillingBodySchema.parse({ gstin: '' })).toMatchObject({ gstin: null, address: null });
   });
 });
+
+describe('where the customer is', () => {
+  it('is saved when added and can be edited, within what the person can see', async () => {
+    const w = world();
+    const c = await w.add.execute(sales1, {
+      name: 'Mr Das',
+      phone: '9811100077',
+      city: 'Siliguri',
+      country: 'IN',
+      address: '3rd Mile',
+    });
+    expect(c.address).toBe('3rd Mile');
+    const next = { city: 'Thimphu', country: 'BT', address: null };
+    await expect(w.details.execute(sales2, c.id, next)).rejects.toMatchObject({ statusCode: 404 });
+    expect(await w.details.execute(admin, c.id, next)).toMatchObject(next);
+  });
+});

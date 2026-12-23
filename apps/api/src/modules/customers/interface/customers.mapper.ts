@@ -10,6 +10,8 @@ export const toCustomerDto = (v: CustomerView): CustomerDto => {
     name: v.name,
     phone: v.phone,
     city: v.city,
+    country: v.country,
+    address: v.address,
     productTypes: v.lead?.productsOfInterest ?? [],
     leadId: v.lead?.id ?? null,
     leadStatus: v.lead?.status ?? null,

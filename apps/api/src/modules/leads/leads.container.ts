@@ -25,6 +25,7 @@ import {
 import { CreateLeadUseCase } from './application/usecases/createLead.usecase.js';
 import {
   AddCustomerLeadUseCase,
+  UpdateCustomerContactUseCase,
   FindCustomerLeadUseCase,
   ListCustomerLeadsUseCase,
   StartNewProjectUseCase,
@@ -300,6 +301,7 @@ export function buildLeadsContainer({
   const listCustomerLeads = new ListCustomerLeadsUseCase(leads);
   const findCustomerLead = new FindCustomerLeadUseCase(leads);
   const addCustomerLead = new AddCustomerLeadUseCase(leads, activities);
+  const updateCustomerContact = new UpdateCustomerContactUseCase(leads);
   const startNewProject = new StartNewProjectUseCase(leads, activities);
 
   return {
@@ -363,6 +365,8 @@ export function buildLeadsContainer({
         (await LeadModel.distinct('customerId', { customerId: { $in: customerIds } })).map(String),
       findCustomerLead: (actor, customerId) => findCustomerLead.execute(actor, customerId),
       addCustomerLead: (actor, input) => addCustomerLead.execute(actor, input),
+      updateCustomerContact: (actor, customerId, contact) =>
+        updateCustomerContact.execute(actor, customerId, contact),
       startNewProject: (actor, customerId) => startNewProject.execute(actor, customerId),
       estimatorsOf: async (leadId) => {
         const lead = await leads.findById(leadId);

@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { phoneSchema } from './identity.js';
-import { leadStatusSchema } from './leads.js';
+import { countryCodeSchema, leadStatusSchema } from './leads.js';
 import { productTypeKeySchema } from './productTypes.js';
 import { STATE_CODES } from './states.js';
 import { paginatedSchema } from './pagination.js';
@@ -19,6 +19,9 @@ export const customerSchema = z.object({
   name: z.string(),
   phone: z.string(),
   city: z.string().nullable(),
+  /** Country code and street address, from their lead. Not the billing address. */
+  country: z.string().nullable().default(null),
+  address: z.string().nullable().default(null),
   /** Their lead's product interests (type keys): the customer's tags. Empty with no lead. */
   productTypes: z.array(z.string()),
   /** The lead behind this customer (its timeline is theirs); null for an account that has none. */
@@ -65,8 +68,18 @@ export const addCustomerBodySchema = z.object({
   name: z.string().trim().min(1, 'Enter a name').max(120),
   phone: phoneSchema,
   city: z.string().trim().max(120).optional(),
+  country: countryCodeSchema.optional(),
+  address: z.string().trim().max(500).optional(),
 });
 export type AddCustomerBodyDto = z.infer<typeof addCustomerBodySchema>;
+
+/** Where the customer is. Send `null` to clear a field. */
+export const updateCustomerDetailsBodySchema = z.object({
+  city: z.string().trim().max(120).nullable(),
+  country: countryCodeSchema,
+  address: z.string().trim().max(500).nullable(),
+});
+export type UpdateCustomerDetailsBodyDto = z.infer<typeof updateCustomerDetailsBodySchema>;
 
 /** Rows come from a CSV the web app parsed; each is validated on its own, so one bad row never fails the file. */
 export const importCustomersBodySchema = z.object({
@@ -76,6 +89,8 @@ export const importCustomersBodySchema = z.object({
         name: z.string(),
         phone: z.string(),
         city: z.string().optional(),
+        country: z.string().optional(),
+        address: z.string().optional(),
       }),
     )
     .min(1)

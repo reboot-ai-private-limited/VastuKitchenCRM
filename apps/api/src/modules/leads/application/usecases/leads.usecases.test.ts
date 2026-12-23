@@ -310,6 +310,32 @@ describe('follow-ups', () => {
     expect(w.leads.lastFilter?.followUpBefore).toBeUndefined();
   });
 
+  it('filters by overdue, today and the next 7 days', async () => {
+    const w = world();
+    const list = new ListLeadsUseCase(
+      w.leads,
+      w.views,
+      async () => 2,
+      createBusinessClock('Asia/Kolkata'),
+      () => new Date('2026-11-14T20:00:00Z'), // the 15th in India
+    );
+    const window = async (followUp: 'OVERDUE' | 'TODAY' | 'WEEK') => {
+      await list.execute(admin, { page: 1, pageSize: 20, followUp });
+      return [w.leads.lastFilter?.followUpFrom, w.leads.lastFilter?.followUpBefore].map((d) =>
+        d?.toISOString(),
+      );
+    };
+    expect(await window('OVERDUE')).toEqual([undefined, '2026-11-14T18:30:00.000Z']);
+    expect(await window('TODAY')).toEqual([
+      '2026-11-14T18:30:00.000Z',
+      '2026-11-15T18:30:00.000Z',
+    ]);
+    expect(await window('WEEK')).toEqual([
+      '2026-11-14T18:30:00.000Z',
+      '2026-11-21T18:30:00.000Z',
+    ]);
+  });
+
   it('records the latest answered call as the last contact', async () => {
     const w = world();
     const lead = await addLead(w);

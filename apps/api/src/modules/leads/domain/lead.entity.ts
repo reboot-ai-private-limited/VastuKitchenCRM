@@ -123,4 +123,6 @@ export interface LeadListFilter {
   excludeLost?: boolean | undefined;
   /** Only open leads with a follow-up before this moment, soonest first. */
   followUpBefore?: Date | undefined;
+  /** With `followUpBefore`: not earlier than this. */
+  followUpFrom?: Date | undefined;
 }

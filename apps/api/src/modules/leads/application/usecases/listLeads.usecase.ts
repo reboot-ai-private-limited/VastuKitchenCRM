@@ -35,6 +35,15 @@ export class ListLeadsUseCase {
     else if (query.assignedTo === 'unassigned') assignedToId = null;
     else assignedToId = query.assignedTo;
 
+    // Day boundaries where the business is: 0 = the start of today.
+    const day = (offset: number) =>
+      this.clock.at(addDays(this.clock.dateOf(this.now()), offset), '00:00');
+    const window = {
+      OVERDUE: { followUpBefore: day(0) },
+      TODAY: { followUpFrom: day(0), followUpBefore: day(1) },
+      WEEK: { followUpFrom: day(0), followUpBefore: day(7) },
+    };
+
     const { items, total } = await this.leads.list({
       page: query.page,
       pageSize: query.pageSize,
@@ -56,10 +65,9 @@ export class ListLeadsUseCase {
           : undefined,
       excludeLost: query.excludeLost === true && !query.status?.length ? true : undefined,
       // Due means any time up to the end of today where the business is.
-      followUpBefore:
-        query.followUpDue === true
-          ? this.clock.at(addDays(this.clock.dateOf(this.now()), 1), '00:00')
-          : undefined,
+      ...(query.followUp
+        ? window[query.followUp]
+        : { followUpBefore: query.followUpDue === true ? day(1) : undefined }),
     });
     return { items: await this.views.build(items), total };
   }

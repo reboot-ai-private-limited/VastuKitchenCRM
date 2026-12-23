@@ -12,12 +12,29 @@ export interface CustomerLead {
   name: string;
   phone: string;
   city: string | null;
+  country: string;
+  address: string | null;
   customerId: string;
   status: LeadStatus;
   statusChangedAt: Date;
   assignedToId: string | null;
   createdAt: Date;
   productsOfInterest: string[];
+}
+
+export interface CustomerContact {
+  city: string | null;
+  country: string;
+  address: string | null;
+}
+
+export interface NewCustomerLead {
+  name: string;
+  phone: string;
+  city: string | null;
+  country?: string | undefined;
+  address?: string | null | undefined;
+  customerId: string;
 }
 
 /** What customers needs from leads (the adapter wraps leads' public contract). */
@@ -29,9 +46,10 @@ export interface LeadsGatewayPort {
   find(actor: Actor, customerId: string): Promise<CustomerLead>;
   add(
     actor: Actor,
-    input: { name: string; phone: string; city: string | null; customerId: string },
+    input: NewCustomerLead,
   ): Promise<{ lead: CustomerLead; outcome: 'created' | 'linked' | 'existing' }>;
   startNewProject(actor: Actor, customerId: string): Promise<CustomerLead>;
+  updateContact(actor: Actor, customerId: string, contact: CustomerContact): Promise<CustomerLead>;
   /** The customer accounts tagged with this product type. */
   idsByProduct(type: string): Promise<string[]>;
   /** The leads behind these customer accounts, whoever may see them. */

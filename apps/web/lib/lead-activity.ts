@@ -48,15 +48,23 @@ export function describeActivity(a: LeadActivityDto): { title: string; detail?: 
     case 'STATUS_CHANGED': {
       const note = str(d['note']);
       const lost = str(d['lostReason']);
+      // The same status again: a date moved, or an update logged.
+      const again = d['from'] === d['to'];
+      const date = str(d['followUpAt']) ?? str(d['scheduledAt']);
+      const moved = again && d['rescheduled'] === true && !!date;
       return {
-        title: `${status(d['from'])} → ${status(d['to'])}`,
+        title: moved
+          ? `${d['to'] === 'FOLLOW_UP' ? 'Follow-up' : status(d['to']).replace(/ scheduled$/i, '')} rescheduled to ${day(date)}`
+          : again
+            ? `${status(d['to'])}: update`
+            : `${status(d['from'])} → ${status(d['to'])}`,
         detail:
           [
             d['automatic'] === true ? 'Automatic' : null,
             who && `By ${who}`,
             lost && `Reason: ${lost}`,
-            str(d['followUpAt']) && `Follow up ${day(str(d['followUpAt'])!)}`,
-            str(d['scheduledAt']) && `On ${day(str(d['scheduledAt'])!)}`,
+            !moved && str(d['followUpAt']) && `Follow up ${day(str(d['followUpAt'])!)}`,
+            !moved && str(d['scheduledAt']) && `On ${day(str(d['scheduledAt'])!)}`,
             str(d['measurer']) && `Measures: ${str(d['measurer'])}`,
             note,
           ]

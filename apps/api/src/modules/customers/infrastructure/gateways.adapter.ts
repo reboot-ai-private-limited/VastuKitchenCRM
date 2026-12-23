@@ -3,6 +3,8 @@ import type { LeadsPublicContract } from '@/modules/leads/leads.public.js';
 import type { ProjectsPublicContract } from '@/modules/projects/projects.public.js';
 import type {
   Actor,
+  CustomerContact,
+  NewCustomerLead,
   IdentityGatewayPort,
   LeadsGatewayPort,
   ProjectsGatewayPort,
@@ -14,10 +16,9 @@ export class LeadsGateway implements LeadsGatewayPort {
   list = (actor: Actor, q: { search?: string; type?: string; page: number; pageSize: number }) =>
     this.leads.listCustomerLeads(actor, q);
   find = (actor: Actor, customerId: string) => this.leads.findCustomerLead(actor, customerId);
-  add = (
-    actor: Actor,
-    input: { name: string; phone: string; city: string | null; customerId: string },
-  ) => this.leads.addCustomerLead(actor, input);
+  add = (actor: Actor, input: NewCustomerLead) => this.leads.addCustomerLead(actor, input);
+  updateContact = (actor: Actor, customerId: string, contact: CustomerContact) =>
+    this.leads.updateCustomerContact(actor, customerId, contact);
   startNewProject = (actor: Actor, customerId: string) =>
     this.leads.startNewProject(actor, customerId);
   forCustomers = (customerIds: string[]) => this.leads.findCustomerLeads(customerIds);

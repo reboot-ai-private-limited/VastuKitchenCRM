@@ -4,6 +4,7 @@ import {
   type ImportCustomersBodyDto,
   type ImportCustomersResultDto,
   type ListCustomersQueryDto,
+  type UpdateCustomerDetailsBodyDto,
 } from '@vastu/contracts';
 import { permission } from '@/shared/access/permissions.js';
 import { scopeFor } from '@/shared/access/scope.js';
@@ -114,6 +115,8 @@ export class AddCustomerUseCase {
       name: input.name,
       phone: input.phone,
       city: input.city ?? null,
+      country: input.country,
+      address: input.address || null,
       customerId: account.id,
     });
     if (outcome === 'existing') {
@@ -146,6 +149,8 @@ export class ImportCustomersUseCase {
         name: raw.name,
         phone: raw.phone,
         ...(raw.city?.trim() ? { city: raw.city } : {}),
+        ...(raw.country?.trim() ? { country: raw.country.trim().toUpperCase() } : {}),
+        ...(raw.address?.trim() ? { address: raw.address } : {}),
       });
       if (!parsed.success) {
         result.invalid.push({
@@ -166,6 +171,8 @@ export class ImportCustomersUseCase {
           name: data.name,
           phone: data.phone,
           city: data.city ?? null,
+          country: data.country,
+          address: data.address || null,
           customerId: account.id,
         });
         seen.set(data.phone, account.id);
@@ -184,6 +191,23 @@ export class ImportCustomersUseCase {
       }
     }
     return result;
+  }
+}
+
+/** The customer's city, country and address (their billing address is separate). */
+export class UpdateCustomerDetailsUseCase {
+  constructor(
+    private readonly leads: LeadsGatewayPort,
+    private readonly views: CustomerViewBuilder,
+  ) {}
+
+  async execute(
+    actor: Actor,
+    customerId: string,
+    input: UpdateCustomerDetailsBodyDto,
+  ): Promise<LeadCustomerView> {
+    const lead = await this.leads.updateContact(actor, customerId, input);
+    return (await this.views.build([lead]))[0]!;
   }
 }
 

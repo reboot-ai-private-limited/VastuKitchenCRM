@@ -172,7 +172,11 @@ export class MongoLeadRepository implements LeadRepositoryPort {
 
     if (filter.stuckBefore) query['statusChangedAt'] = { $lt: filter.stuckBefore };
     // `$lt` on a date never matches null, so leads with no follow-up drop out.
-    if (filter.followUpBefore) query['nextFollowUpAt'] = { $lt: filter.followUpBefore };
+    if (filter.followUpBefore)
+      query['nextFollowUpAt'] = {
+        $lt: filter.followUpBefore,
+        ...(filter.followUpFrom ? { $gte: filter.followUpFrom } : {}),
+      };
 
     // Stuck and follow-up due never apply to finished leads, whatever status filter was also given.
     if (filter.stuckBefore || filter.followUpBefore) {

@@ -1,7 +1,9 @@
 import { AppError } from '@/shared/errors/AppError.js';
 import type {
   Actor,
+  CustomerContact,
   CustomerLead,
+  NewCustomerLead,
   IdentityGatewayPort,
   LeadsGatewayPort,
   ProjectSummary,
@@ -10,6 +12,7 @@ import type {
 import { CustomerViewBuilder } from '../services/customerViews.js';
 import {
   AddCustomerUseCase,
+  UpdateCustomerDetailsUseCase,
   GetCustomerUseCase,
   ImportCustomersUseCase,
   ListCustomersUseCase,
@@ -48,10 +51,12 @@ export class FakeLeadsGateway implements LeadsGatewayPort {
     if (!l || !this.sees(actor, l)) throw AppError.notFound('Customer not found.');
     return l;
   }
-  async add(
-    actor: Actor,
-    input: { name: string; phone: string; city: string | null; customerId: string },
-  ) {
+  async updateContact(actor: Actor, customerId: string, contact: CustomerContact) {
+    const l = await this.find(actor, customerId);
+    Object.assign(l, contact);
+    return l;
+  }
+  async add(actor: Actor, input: NewCustomerLead) {
     const existing = this.rows.find((l) => l.phone === input.phone);
     if (existing) return { lead: existing, outcome: 'existing' as const };
     const lead: CustomerLead = {
@@ -59,6 +64,8 @@ export class FakeLeadsGateway implements LeadsGatewayPort {
       name: input.name,
       phone: input.phone,
       city: input.city,
+      country: input.country ?? 'IN',
+      address: input.address ?? null,
       customerId: input.customerId,
       productsOfInterest: [],
       status: 'WON',
@@ -142,6 +149,7 @@ export function world() {
     get: new GetCustomerUseCase(leads, identity, views),
     add: new AddCustomerUseCase(leads, identity, views),
     importer: new ImportCustomersUseCase(leads, identity),
+    details: new UpdateCustomerDetailsUseCase(leads, views),
     remove: new RemoveCustomerUseCase(leads, identity, projects),
     start: new StartNewProjectForCustomerUseCase(leads, views),
   };

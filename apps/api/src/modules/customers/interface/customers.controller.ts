@@ -10,6 +10,7 @@ import type {
   ListCustomersUseCase,
   RemoveCustomerUseCase,
   StartNewProjectForCustomerUseCase,
+  UpdateCustomerDetailsUseCase,
 } from '../application/usecases/customers.usecases.js';
 import type { CustomerBillingUseCases } from '../application/usecases/billing.usecases.js';
 import { toCustomerDto } from './customers.mapper.js';
@@ -83,4 +84,14 @@ export const makeGetBilling = (uc: CustomerBillingUseCases): RequestHandler =>
 export const makeSaveBilling = (uc: CustomerBillingUseCases): RequestHandler =>
   asyncHandler(async (req, res) => {
     sendSuccess(req, res, await uc.save(actorOf(req), customerId(req), req.body), 'Billing details saved.');
+  });
+
+export const makeUpdateDetails = (uc: UpdateCustomerDetailsUseCase): RequestHandler =>
+  asyncHandler(async (req, res) => {
+    sendSuccess(
+      req,
+      res,
+      toCustomerDto(await uc.execute(actorOf(req), customerId(req), req.body)),
+      'Saved.',
+    );
   });

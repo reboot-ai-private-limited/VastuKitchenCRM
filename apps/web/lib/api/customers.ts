@@ -10,6 +10,7 @@ import type {
   ImportCustomersBodyDto,
   ImportCustomersResultDto,
   PaginatedDto,
+  UpdateCustomerDetailsBodyDto,
 } from '@vastu/contracts';
 import { api } from './client';
 
@@ -53,6 +54,15 @@ function useRefresh() {
       qc.invalidateQueries({ queryKey: ['leads'] }),
       qc.invalidateQueries({ queryKey: ['dashboard'] }),
     ]);
+}
+
+export function useUpdateCustomerDetails(id: string) {
+  const refresh = useRefresh();
+  return useMutation({
+    mutationFn: (body: UpdateCustomerDetailsBodyDto) =>
+      api<CustomerDto>(`/customers/${id}/details`, { method: 'PATCH', body }),
+    onSuccess: refresh,
+  });
 }
 
 export function useAddCustomer() {

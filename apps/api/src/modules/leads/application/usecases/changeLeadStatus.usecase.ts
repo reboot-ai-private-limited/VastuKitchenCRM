@@ -31,6 +31,9 @@ const OWN_STATUSES: Partial<Record<Actor['role'], readonly LeadStatus[]>> = {
   MEASUREMENT: ['MEASUREMENT_SCHEDULED', 'MEASUREMENT_DONE'],
 };
 
+const differs = (next: Date | undefined, current: Date | null): boolean =>
+  next !== undefined && next.getTime() !== current?.getTime();
+
 export class ChangeLeadStatusUseCase {
   constructor(
     private readonly access: LeadAccess,
@@ -65,8 +68,25 @@ export class ChangeLeadStatusUseCase {
     if (lead.status === 'WON' && actor.role !== 'ADMIN') {
       throw AppError.forbidden('This lead is won. Ask an admin if its status needs to change.');
     }
-    if (lead.status === input.status) {
-      throw AppError.badRequest(`This lead is already ${input.status}.`);
+    // The same status again is how a date is moved or an update logged. Never for Won: that could
+    // make a second project.
+    const same = lead.status === input.status;
+    const moved =
+      (input.status === 'FOLLOW_UP' && differs(input.followUpAt, lead.nextFollowUpAt)) ||
+      (input.status === 'MEASUREMENT_SCHEDULED' && differs(input.scheduledAt, lead.measurementAt)) ||
+      (input.status === 'DESIGN_ESTIMATE_SCHEDULED' && differs(input.scheduledAt, lead.estimateAt));
+    const somethingNew =
+      moved ||
+      !!input.note ||
+      !!input.measurerId ||
+      (input.status === 'LOST' && input.lostReason !== lead.lostReason) ||
+      (input.status === 'FOLLOW_UP' && !!input.nextAction && input.nextAction !== lead.nextAction);
+    if (same && (input.status === 'WON' || !somethingNew)) {
+      throw AppError.badRequest(
+        input.status === 'WON'
+          ? 'This lead is already won.'
+          : `This lead is already ${input.status}. Add a note or a new date.`,
+      );
     }
 
     const now = this.now();
@@ -78,6 +98,11 @@ export class ChangeLeadStatusUseCase {
     if (input.status === 'FOLLOW_UP' && input.followUpAt) {
       patch.nextFollowUpAt = input.followUpAt;
       if (input.nextAction) patch.nextAction = input.nextAction;
+    }
+    // A follow-up is over once the lead moves on, so it stops showing as overdue and reminding.
+    if (input.status !== 'FOLLOW_UP' && !same && lead.nextFollowUpAt) {
+      patch.nextFollowUpAt = null;
+      patch.nextAction = null;
     }
     if (input.status === 'MEASUREMENT_SCHEDULED') patch.measurementAt = input.scheduledAt ?? null;
     if (input.status === 'DESIGN_ESTIMATE_SCHEDULED') patch.estimateAt = input.scheduledAt ?? null;
@@ -128,6 +153,7 @@ export class ChangeLeadStatusUseCase {
           ? { scheduledAt: input.scheduledAt.toISOString() }
           : {}),
         ...(measurer ? { measurer: measurer.name } : {}),
+        ...(same && moved ? { rescheduled: true } : {}),
       },
     });
 
@@ -143,13 +169,13 @@ export class ChangeLeadStatusUseCase {
       ).lead;
     }
 
-    if (input.status === 'MEASUREMENT_DONE') {
+    if (input.status === 'MEASUREMENT_DONE' && !same) {
       this.events.leadMeasurementDone?.({
         leadId: updated.id,
         leadName: updated.name,
         byUserId: actor.id,
       });
-    } else if (input.status === 'DESIGN_ESTIMATE_DONE') {
+    } else if (input.status === 'DESIGN_ESTIMATE_DONE' && !same) {
       this.events.leadEstimateDone?.({
         leadId: updated.id,
         leadName: updated.name,

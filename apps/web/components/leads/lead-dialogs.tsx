@@ -31,7 +31,7 @@ import {
   useSalespeople,
 } from '@/lib/api/leads';
 import { ROLE_LABEL } from '@/lib/hr';
-import { STATUS_LABEL, statusesFor } from '@/lib/leads';
+import { STATUS_LABEL, statusesFor , localDay } from '@/lib/leads';
 
 /** These statuses ask for a date (and measurement for who measures). */
 export const STATUSES_NEEDING_INPUT: ReadonlySet<LeadStatus> = new Set([
@@ -42,7 +42,7 @@ export const STATUSES_NEEDING_INPUT: ReadonlySet<LeadStatus> = new Set([
   'DESIGN_ESTIMATE_SCHEDULED',
 ]);
 
-const todayIso = () => new Date().toLocaleDateString('en-CA');
+const todayIso = () => localDay(new Date());
 
 const message = (e: unknown) =>
   e instanceof ApiError ? e.message : 'Something went wrong. Please try again.';
@@ -60,10 +60,10 @@ export function StatusDialog({
 }) {
   const [status, setStatus] = useState<LeadStatus>(initial ?? lead.status);
   const [note, setNote] = useState('');
-  const [reason, setReason] = useState('');
-  const [date, setDate] = useState('');
-  const [time, setTime] = useState('11:00');
-  const [nextAction, setNextAction] = useState('');
+  const [reasonEdit, setReason] = useState<string | null>(null);
+  const [dateEdit, setDate] = useState<string | null>(null);
+  const [timeEdit, setTime] = useState<string | null>(null);
+  const [actionEdit, setNextAction] = useState<string | null>(null);
   const [measurerId, setMeasurerId] = useState<string>('');
   const [error, setError] = useState<string | null>(null);
   const change = useChangeLeadStatus();
@@ -80,10 +80,37 @@ export function StatusDialog({
     (a, b) => Number(b.role === 'MEASUREMENT') - Number(a.role === 'MEASUREMENT'),
   );
   const unchanged = status === lead.status;
+  // What the lead already holds for this status fills the form until something else is typed.
+  const current = followUp
+    ? lead.nextFollowUpAt
+    : measurement
+      ? lead.measurementAt
+      : estimate
+        ? lead.estimateAt
+        : null;
+  const date = dateEdit ?? (current ? localDay(current) : '');
+  const time =
+    timeEdit ??
+    (measurement && current ? new Date(current).toTimeString().slice(0, 5) : '11:00');
+  const reason = reasonEdit ?? (lost ? (lead.lostReason ?? '') : '');
+  const nextAction = actionEdit ?? (followUp ? (lead.nextAction ?? '') : '');
+  const dateMoved = dateEdit !== null || timeEdit !== null;
+  // The same status again needs something new to record.
+  const somethingNew =
+    dateMoved ||
+    note.trim() !== '' ||
+    measurerId !== '' ||
+    (lost && reason.trim() !== (lead.lostReason ?? '')) ||
+    (followUp && nextAction.trim() !== '' && nextAction.trim() !== (lead.nextAction ?? ''));
+  const nothingToSave = unchanged && (status === 'WON' || !somethingNew);
   const missingReason = lost && reason.trim() === '';
   const missingDate = needsDate && date === '';
   // Follow-up and estimate are a day; measurement is a visit at a time.
-  const when = () => new Date(`${date}T${measurement ? time : '09:00'}`);
+  // An untouched date keeps its exact time, so it does not count as moved.
+  const when = () =>
+    !dateMoved && current
+      ? new Date(current)
+      : new Date(`${date}T${measurement ? time : '09:00'}`);
 
   function submit() {
     setError(null);
@@ -100,7 +127,9 @@ export function StatusDialog({
       },
       {
         onSuccess: () => {
-          toast.success(`${lead.name} moved to ${STATUS_LABEL[status]}`);
+          toast.success(
+            unchanged ? `${lead.name} updated` : `${lead.name} moved to ${STATUS_LABEL[status]}`,
+          );
           onClose();
         },
         onError: (e) => setError(message(e)),
@@ -242,7 +271,7 @@ export function StatusDialog({
           </Button>
           <Button
             onClick={submit}
-            disabled={unchanged || missingReason || missingDate || change.isPending}
+            disabled={nothingToSave || missingReason || missingDate || change.isPending}
           >
             {change.isPending ? 'Saving…' : status === 'WON' ? 'Mark as won' : 'Save'}
           </Button>

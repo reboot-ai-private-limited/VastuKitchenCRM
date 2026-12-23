@@ -152,3 +152,22 @@ describe('who owns a customer added by hand', () => {
     expect((await add.execute(admin, second)).lead.assignedToId).toBe(admin.id);
   });
 });
+
+describe('where a customer added by hand is', () => {
+  const input = {
+    name: 'Mr Das',
+    phone: '9876512399',
+    city: 'Siliguri',
+    address: '3rd Mile',
+    customerId: 'c20',
+  };
+
+  it('is kept on a new lead, and only fills what a linked lead lacks', async () => {
+    const { w, add } = setup();
+    await add.execute(admin, input);
+    expect(w.leads.rows.at(-1)).toMatchObject({ city: 'Siliguri', address: '3rd Mile' });
+    await addLead(w, { phone: '9876512398', city: 'Kalimpong' });
+    await add.execute(admin, { ...input, phone: '9876512398', customerId: 'c21' });
+    expect(w.leads.rows.at(-1)).toMatchObject({ city: 'Kalimpong', address: '3rd Mile' });
+  });
+});

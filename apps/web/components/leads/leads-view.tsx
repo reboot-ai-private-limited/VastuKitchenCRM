@@ -72,11 +72,17 @@ import {
   leadRowActions,
   parseFilters,
   type LeadFilters,
+  FOLLOW_UP_FILTERS,
+  FOLLOW_UP_FILTER_LABEL,
+  statusesFor,
+  type FollowUpFilter,
+  followUpOf,
 } from '@/lib/leads';
 import { PriorityBadge } from './priority';
 import { useProductTypes } from '@/lib/api/product-types';
 import { cn } from '@/lib/utils';
 import { AddLeadDialog } from './add-lead-dialog';
+import { FollowUpCell } from './follow-up';
 import { ImportDialog } from './import-dialog';
 import { LeadQuickActions } from './quick-actions';
 import { UploadDocumentsDialog } from './upload-documents-dialog';
@@ -85,7 +91,7 @@ import { LeadsBoard } from './leads-board';
 
 const ALL = '__all__';
 
-type Dialog = { kind: 'status' | 'assign' | 'upload'; lead: LeadDto } | null;
+type Dialog = { kind: 'status' | 'assign' | 'upload' | 'followup'; lead: LeadDto } | null;
 
 export function LeadsView() {
   const productTypes = useProductTypes();
@@ -318,6 +324,22 @@ export function LeadsView() {
             </SelectContent>
           </Select>
         )}
+        <Select
+          value={filters.followUp ?? ALL}
+          onValueChange={(v) => setFilters({ followUp: v === ALL ? null : (v as FollowUpFilter) })}
+        >
+          <SelectTrigger aria-label="Follow-up" className="w-40">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value={ALL}>Any follow-up</SelectItem>
+            {FOLLOW_UP_FILTERS.map((f) => (
+              <SelectItem key={f} value={f}>
+                {FOLLOW_UP_FILTER_LABEL[f]}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
         {!board && filters.status.length === 0 && !filters.search && (
           <Button
             variant={filters.showLost ? 'secondary' : 'outline'}
@@ -417,6 +439,7 @@ export function LeadsView() {
                     )}
                     <TableHead>Lead</TableHead>
                     <TableHead>Status</TableHead>
+                    <TableHead className="hidden md:table-cell">Follow-up</TableHead>
                     <TableHead className="hidden md:table-cell">Source</TableHead>
                     <TableHead className="hidden lg:table-cell">Assigned to</TableHead>
                     <TableHead className="hidden sm:table-cell">Status changed</TableHead>
@@ -462,6 +485,9 @@ export function LeadsView() {
       {dialog?.kind === 'status' && (
         <StatusDialog lead={dialog.lead} onClose={() => setDialog(null)} />
       )}
+      {dialog?.kind === 'followup' && (
+        <StatusDialog lead={dialog.lead} initial="FOLLOW_UP" onClose={() => setDialog(null)} />
+      )}
       {dialog?.kind === 'upload' && (
         <UploadDocumentsDialog
           leadId={dialog.lead.id}
@@ -488,10 +514,11 @@ function LeadRow({
   /** Undefined when the person cannot assign: no tick box. */
   selected?: boolean | undefined;
   onSelect?: (on: boolean) => void;
-  onAction: (kind: 'status' | 'assign' | 'upload') => void;
+  onAction: (kind: 'status' | 'assign' | 'upload' | 'followup') => void;
 }) {
   const productTypes = useProductTypes();
   const router = useRouter();
+  const role = useAuth().user?.role;
   const href = `/leads/${lead.id}`;
   const actions = leadRowActions(can, lead.status);
   // The whole row opens the lead; the name stays a real link (keyboard, middle-click) and the
@@ -545,6 +572,24 @@ function LeadRow({
           <StatusBadge kind="lead" value={lead.status} />
           <PriorityBadge value={lead.priority} />
         </span>
+        {followUpOf(lead) && (
+          <span className="mt-1 block text-xs md:hidden">
+            <FollowUpCell lead={lead} />
+          </span>
+        )}
+      </TableCell>
+      <TableCell
+        onClick={(e) => e.stopPropagation()}
+        className="hidden whitespace-nowrap md:table-cell"
+      >
+        <FollowUpCell
+          lead={lead}
+          onEdit={
+            actions.includes('status') && statusesFor(role).includes('FOLLOW_UP')
+              ? () => onAction('followup')
+              : undefined
+          }
+        />
       </TableCell>
       <TableCell className="hidden md:table-cell">
         <span className="bg-secondary text-secondary-foreground rounded-full px-2 py-0.5 text-xs">

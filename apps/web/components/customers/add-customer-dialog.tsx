@@ -1,9 +1,10 @@
 'use client';
 
-import { addCustomerBodySchema } from '@vastu/contracts';
+import { DEFAULT_COUNTRY, addCustomerBodySchema } from '@vastu/contracts';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { toast } from 'sonner';
+import { CountrySelect, dialFor } from '@/components/leads/country-select';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -32,6 +33,8 @@ export function AddCustomerDialog({
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
   const [city, setCity] = useState('');
+  const [country, setCountry] = useState(DEFAULT_COUNTRY);
+  const [address, setAddress] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [existingId, setExistingId] = useState<string | null>(null);
 
@@ -41,6 +44,8 @@ export function AddCustomerDialog({
       setName('');
       setPhone('');
       setCity('');
+      setCountry(DEFAULT_COUNTRY);
+      setAddress('');
       setError(null);
       setExistingId(null);
     }
@@ -55,6 +60,8 @@ export function AddCustomerDialog({
       name,
       phone,
       ...(city.trim() ? { city } : {}),
+      country,
+      ...(address.trim() ? { address } : {}),
     });
     if (!parsed.success) return setError(parsed.error.issues[0]?.message ?? 'Check the details.');
     add.mutate(parsed.data, {
@@ -97,8 +104,18 @@ export function AddCustomerDialog({
           </div>
           <div className="space-y-4">
             <div className="space-y-1.5">
+              <Label htmlFor="cu-country">Country</Label>
+              <CountrySelect id="cu-country" value={country} onChange={setCountry} />
+            </div>
+            <div className="space-y-1.5">
               <Label htmlFor="cu-phone">Phone *</Label>
-              <PhoneInput id="cu-phone" value={phone} onChange={setPhone} />
+              <PhoneInput
+                key={country}
+                defaultDial={dialFor(country)}
+                id="cu-phone"
+                value={phone}
+                onChange={setPhone}
+              />
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="cu-city">City</Label>
@@ -107,6 +124,15 @@ export function AddCustomerDialog({
                 value={city}
                 maxLength={120}
                 onChange={(e) => setCity(e.target.value)}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="cu-address">Address</Label>
+              <Input
+                id="cu-address"
+                value={address}
+                maxLength={500}
+                onChange={(e) => setAddress(e.target.value)}
               />
             </div>
           </div>

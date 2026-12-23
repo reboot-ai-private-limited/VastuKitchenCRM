@@ -4,6 +4,7 @@ import {
   addCustomerBodySchema,
   customerBillingBodySchema,
   customerBillingSchema,
+  updateCustomerDetailsBodySchema,
   customerIdParamsSchema,
   customerPageSchema,
   customerSchema,
@@ -23,7 +24,7 @@ const json = (schema: z.ZodTypeAny) => ({ content: { 'application/json': { schem
 const params = { params: customerIdParamsSchema };
 
 const doc = (
-  method: 'get' | 'post' | 'put' | 'delete',
+  method: 'get' | 'post' | 'put' | 'patch' | 'delete',
   path: string,
   summary: string,
   request: Record<string, unknown> | undefined,
@@ -101,6 +102,14 @@ doc(
   { 200: okResponse('Saved', customerBillingSchema), 404: notFound },
 );
 
+doc(
+  'patch',
+  '/api/customers/{customerId}/details',
+  'City, country and address (Admin, Sales, Back office)',
+  { ...params, body: json(updateCustomerDetailsBodySchema) },
+  { 200: okResponse('Saved', customerSchema), 404: notFound },
+);
+
 doc('delete', '/api/customers/{customerId}', 'Remove a customer account that has no lead and no project (Admin)', params, { 200: okResponse('Removed', z.object({})), 409: errorResponse('It has a lead or a project') },
   'Only an empty shell goes. A customer with a lead or a project is never removed here.');
 
@@ -113,6 +122,7 @@ export interface CustomersControllers {
   add: RequestHandler;
   importCustomers: RequestHandler;
   startNewProject: RequestHandler;
+  updateDetails: RequestHandler;
 }
 
 export function buildCustomersRouter(c: CustomersControllers): Router {
@@ -132,6 +142,13 @@ export function buildCustomersRouter(c: CustomersControllers): Router {
     requireRole('ADMIN', 'ACCOUNTS'),
     validate({ params: customerIdParamsSchema, body: customerBillingBodySchema }),
     c.saveBilling,
+  );
+  router.patch(
+    '/:customerId/details',
+    edit,
+    requireRole('ADMIN', 'SALES', 'OFFICE'),
+    validate({ params: customerIdParamsSchema, body: updateCustomerDetailsBodySchema }),
+    c.updateDetails,
   );
   router.delete('/:customerId', requireRole('ADMIN'), edit, p, c.remove);
   router.post('/:customerId/new-project', edit, p, c.startNewProject);

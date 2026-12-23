@@ -6,6 +6,8 @@ export interface CustomerView {
   name: string;
   phone: string;
   city: string | null;
+  country: string | null;
+  address: string | null;
   createdAt: Date;
   /** The lead behind them; null for an account none points at. */
   lead: CustomerLead | null;
@@ -63,6 +65,8 @@ export class CustomerViewBuilder {
         name: lead?.name ?? a.name,
         phone: lead?.phone ?? a.phone,
         city: lead?.city ?? null,
+        country: lead?.country ?? null,
+        address: lead?.address ?? null,
         createdAt: lead?.createdAt ?? a.createdAt,
         lead,
         owner: lead?.assignedToId ? (ownerById.get(lead.assignedToId) ?? null) : null,

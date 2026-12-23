@@ -186,8 +186,21 @@ export interface LeadsPublicContract {
   /** A customer added by hand or imported: creates or links their lead (see AddCustomerLeadUseCase). */
   addCustomerLead(
     actor: LeadActor,
-    input: { name: string; phone: string; city: string | null; customerId: string },
+    input: {
+      name: string;
+      phone: string;
+      city: string | null;
+      country?: string | undefined;
+      address?: string | null | undefined;
+      customerId: string;
+    },
   ): Promise<{ lead: CustomerLead; outcome: 'created' | 'linked' | 'existing' }>;
+  /** Where the customer is, kept on their lead. NOT FOUND when `actor` may not see them. */
+  updateCustomerContact(
+    actor: LeadActor,
+    customerId: string,
+    contact: { city: string | null; country: string; address: string | null },
+  ): Promise<CustomerLead>;
   /** Puts an existing customer's lead back into the pipeline for a new project. */
   startNewProject(actor: LeadActor, customerId: string): Promise<CustomerLead>;
   /** Open leads with a follow-up in `(after, before)`, for the 9 am reminder. */

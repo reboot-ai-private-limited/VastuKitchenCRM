@@ -36,12 +36,33 @@ describe('ChangeLeadStatusUseCase', () => {
     expect(w.leads.rows[0]?.statusChangedAt).toEqual(t);
   });
 
-  it('refuses the status it is already in', async () => {
+  it('refuses the status it is already in when there is nothing new, and always for Won', async () => {
     const { w, change } = setup();
     const lead = await addLead(w);
     await expect(change.execute(sales1, lead.id, { status: 'NEW' })).rejects.toMatchObject({
       statusCode: 400,
     });
+    await change.execute(sales1, lead.id, { status: 'NEW', note: 'Sent the catalogue' });
+    expect(w.activities.types(lead.id)).toContain('STATUS_CHANGED');
+    const won = await addLead(w, { phone: '9876500077', status: 'WON' });
+    await expect(
+      change.execute(admin, won.id, { status: 'WON', note: 'again' }),
+    ).rejects.toMatchObject({ statusCode: 400 });
+  });
+
+  it('moves a follow-up date by picking Follow-up again, and drops it on moving on', async () => {
+    const { w, change } = setup();
+    const lead = await addLead(w);
+    const first = new Date('2026-12-23T03:30:00Z');
+    const second = new Date('2026-12-24T03:30:00Z');
+    await change.execute(sales1, lead.id, { status: 'FOLLOW_UP', followUpAt: first });
+    await change.execute(sales1, lead.id, { status: 'FOLLOW_UP', followUpAt: second });
+    expect(w.leads.rows[0]?.nextFollowUpAt).toEqual(second);
+    await expect(
+      change.execute(sales1, lead.id, { status: 'FOLLOW_UP', followUpAt: second }),
+    ).rejects.toMatchObject({ statusCode: 400 });
+    await change.execute(sales1, lead.id, { status: 'CONTACTED' });
+    expect(w.leads.rows[0]?.nextFollowUpAt).toBeNull();
   });
 
   it('records the reason when lost, and clears it when reopened', async () => {

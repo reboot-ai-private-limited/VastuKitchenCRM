@@ -340,6 +340,8 @@ export const listLeadsQuerySchema = z.object({
     .enum(['true', 'false'])
     .transform((v) => v === 'true')
     .optional(),
+  /** Open leads by follow-up date (business timezone): before today, today, or the next 7 days. */
+  followUp: z.enum(['OVERDUE', 'TODAY', 'WEEK']).optional(),
   /** Open leads whose follow-up is due today (business timezone) or overdue, oldest first. */
   followUpDue: z
     .enum(['true', 'false'])

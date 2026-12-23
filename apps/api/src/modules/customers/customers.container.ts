@@ -11,6 +11,7 @@ import {
   ListCustomersUseCase,
   RemoveCustomerUseCase,
   StartNewProjectForCustomerUseCase,
+  UpdateCustomerDetailsUseCase,
 } from './application/usecases/customers.usecases.js';
 import {
   IdentityGateway,
@@ -80,6 +81,7 @@ export function buildCustomersContainer(deps: CustomersDeps): CustomersContainer
         add: c.makeAdd(addUc),
         importCustomers: c.makeImport(new ImportCustomersUseCase(leads, identity)),
         startNewProject: c.makeStartNewProject(startAgainUc),
+        updateDetails: c.makeUpdateDetails(new UpdateCustomerDetailsUseCase(leads, views)),
       }),
   };
 }

@@ -26,8 +26,10 @@ import {
   formatPhone,
   type LeadFilters,
   type leadPermissions,
+  followUpOf,
 } from '@/lib/leads';
 import { cn } from '@/lib/utils';
+import { FollowUpCell } from './follow-up';
 import { PriorityBadge } from './priority';
 import { STATUSES_NEEDING_INPUT, StatusDialog } from './lead-dialogs';
 
@@ -300,6 +302,11 @@ function LeadCard({
         <PriorityBadge value={lead.priority} />
         <span className="ml-auto">{relativeAge(lead.statusChangedAt)}</span>
       </div>
+      {followUpOf(lead) && (
+        <p className="mt-1.5 text-xs">
+          <FollowUpCell lead={lead} />
+        </p>
+      )}
       {lead.assignedTo && (
         <p className="text-muted-foreground mt-1.5 truncate text-xs">{lead.assignedTo.name}</p>
       )}

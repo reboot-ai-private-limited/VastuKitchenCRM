@@ -34,6 +34,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
+import { CustomerAddress } from './customer-address';
 import { RemoveCustomerButton } from './remove-customer-button';
 import { CustomerBilling } from './customer-billing';
 import { CustomerTags } from './customer-tags';
@@ -100,8 +101,8 @@ export function CustomerDetail({ id }: { id: string }) {
           <h1 className="text-xl font-semibold tracking-tight">{c.name}</h1>
           <p className="text-muted-foreground tabular text-sm">
             {formatPhone(c.phone)}
-            {c.city ? ` · ${c.city}` : ''}
           </p>
+          {c.leadId && <CustomerAddress customer={c} />}
           <p className="text-muted-foreground flex items-center gap-1.5 text-xs">
             <UserRound className="size-3.5" aria-hidden />
             {c.owner ? `Owner: ${c.owner.name}` : 'No owner'} · active{' '}

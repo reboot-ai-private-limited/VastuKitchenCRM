@@ -2,23 +2,24 @@ import { useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { Stack, useRouter, type Href } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { DEFAULT_MATRIX, type DeliveryDto, type ReceiptDto } from '@vastu/contracts';
-import { Badge } from '@/components/ui/badge';
+import { useQueryClient } from '@tanstack/react-query';
+import { DEFAULT_MATRIX, type DeliveryDto, type ReceiptDto, type ReturnKind } from '@vastu/contracts';
 import { Button } from '@/components/ui/button';
 import { Chip } from '@/components/ui/chip';
 import { EmptyState } from '@/components/ui/empty-state';
+import { Input } from '@/components/ui/input';
 import { PageHeader } from '@/components/ui/page-header';
 import { PullRefresh } from '@/components/ui/pull-refresh';
-import { QueryLoading, hasReadError } from '@/components/ui/query-feedback';
-import { Skeleton } from '@/components/ui/skeleton';
-import { Text } from '@/components/ui/text';
-import { colors, font, radius, space } from '@/constants/theme';
+import { colors, space } from '@/constants/theme';
 import { useMyPermissions } from '@/features/hr/use-hr';
-import { formatQty } from '@/features/stock/stock-helpers';
+import { useDebouncedValue } from '@/hooks/use-debounced-value';
 import { useSession } from '@/lib/auth/session';
+import { FilterSheet } from './filter-sheet';
+import { ReturnSheet } from './return-sheet';
+import { useFilterChoices, useReadyDeliveries, useReadyReceipts } from './use-warehouse';
 import { DeliverSheet, ReceiveSheet } from './warehouse-sheets';
-import { movesAccess, warehouseAccess } from './warehouse-helpers';
-import { useReadyDeliveries, useReadyReceipts } from './use-warehouse';
+import { filterCount, movesAccess, queryOf, warehouseAccess, type ListFilters } from './warehouse-helpers';
+import { DeliveryList, ReceiptList, ReturnList } from './warehouse-lists';
 
 type Tab = 'receipts' | 'deliveries';
 
@@ -27,15 +28,49 @@ export function WarehouseScreen() {
   const perms = useMyPermissions();
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const qc = useQueryClient();
   const row = user && user.role !== 'CUSTOMER' ? (perms.data ?? DEFAULT_MATRIX[user.role]) : null;
   const access = row ? warehouseAccess(row) : null;
   const [picked, setPicked] = useState<Tab | null>(null);
   const tab: Tab = picked ?? (access?.receipts ? 'receipts' : 'deliveries');
 
+  // The waiting counts on the two tabs, whatever is being filtered.
   const receipts = useReadyReceipts(!!access?.receipts);
   const deliveries = useReadyDeliveries(!!access?.deliveries);
   const [receiving, setReceiving] = useState<ReceiptDto | null>(null);
   const [delivering, setDelivering] = useState<DeliveryDto | null>(null);
+
+  const [returns, setReturns] = useState(false);
+  const [status, setStatus] = useState('READY');
+  const [picks, setPicks] = useState<ListFilters>({});
+  const [search, setSearch] = useState('');
+  const typed = useDebouncedValue(search.trim()) || undefined;
+  const [filtering, setFiltering] = useState(false);
+  const [returning, setReturning] = useState<{ kind: ReturnKind; orderId: string | null } | null>(null);
+  // Receive takes goods back from customers; Deliver sends them back to vendors.
+  const kind: ReturnKind = tab === 'receipts' ? 'CUSTOMER' : 'VENDOR';
+  const choices = useFilterChoices(returns ? kind : tab, filtering);
+  const filters: ListFilters = { ...picks, search: typed };
+  const count = filterCount(picks) + (!returns && status !== 'READY' ? 1 : 0);
+  const narrowed = count > 0 || !!typed;
+  // Another tab or type has its own customers, vendors and statuses.
+  const reset = () => {
+    setPicks({});
+    setStatus('READY');
+    setSearch('');
+  };
+  const query = queryOf(
+    returns
+      ? { kind, ...filters }
+      : { status: status || undefined, sortOrder: status === 'READY' ? 'asc' : 'desc', ...filters },
+  );
+  const party = (tab === 'receipts') === returns ? 'Customer' : 'Vendor';
+  const order = (tab === 'receipts') === returns ? 'SO' : 'PO';
+  const empty = narrowed
+    ? 'Nothing matches these filters.'
+    : tab === 'receipts'
+      ? 'Nothing waiting to be received.'
+      : 'Nothing waiting to be sent.';
 
   if (!access?.any) {
     return (
@@ -47,9 +82,6 @@ export function WarehouseScreen() {
     );
   }
 
-  const q = tab === 'receipts' ? receipts : deliveries;
-  const items = tab === 'receipts' ? (receipts.data?.items ?? []) : (deliveries.data?.items ?? []);
-
   return (
     <View style={styles.root}>
       <Stack.Screen options={{ headerShown: false }} />
@@ -60,7 +92,8 @@ export function WarehouseScreen() {
           paddingHorizontal: space[4],
           gap: space[3],
         }}
-        refreshControl={<PullRefresh onRefresh={() => q.refetch()} />}
+        keyboardShouldPersistTaps="handled"
+        refreshControl={<PullRefresh onRefresh={() => qc.refetchQueries({ queryKey: ['warehouse'], type: 'active' })} />}
       >
         <PageHeader
           title="Warehouse"
@@ -82,125 +115,100 @@ export function WarehouseScreen() {
             <Chip
               label={`Receive${receipts.data ? ` (${receipts.data.total})` : ''}`}
               active={tab === 'receipts'}
-              onPress={() => setPicked('receipts')}
+              onPress={() => {
+                setPicked('receipts');
+                reset();
+              }}
             />
             <Chip
               label={`Deliver${deliveries.data ? ` (${deliveries.data.total})` : ''}`}
               active={tab === 'deliveries'}
-              onPress={() => setPicked('deliveries')}
+              onPress={() => {
+                setPicked('deliveries');
+                reset();
+              }}
             />
           </View>
         ) : null}
 
-        {q.isPending ? (
-          <QueryLoading query={q}>
-            {[0, 1, 2].map((i) => (
-              <Skeleton key={i} height={120} />
-            ))}
-          </QueryLoading>
-        ) : hasReadError(q) ? (
-          <View style={{ alignItems: 'center', gap: space[3] }}>
-            <Text muted style={{ textAlign: 'center' }}>
-              {q.error?.message}
-            </Text>
-            <Button title="Retry" variant="outline" onPress={() => void q.refetch()} />
-          </View>
-        ) : items.length === 0 ? (
-          <EmptyState
-            icon="check-circle"
-            message={tab === 'receipts' ? 'Nothing waiting to be received.' : 'Nothing waiting to be sent.'}
+        <View style={styles.chips}>
+          <Chip
+            label={tab === 'receipts' ? 'From vendor' : 'To customer'}
+            active={!returns}
+            onPress={() => {
+              setReturns(false);
+              reset();
+            }}
           />
+          <Chip
+            label={tab === 'receipts' ? 'Customer returns' : 'Vendor returns'}
+            active={returns}
+            onPress={() => {
+              setReturns(true);
+              reset();
+            }}
+          />
+        </View>
+
+        <View style={styles.searchRow}>
+          <View style={{ flex: 1 }}>
+            <Input placeholder={`Search ${order}, name, product`} value={search} onChangeText={setSearch} autoCorrect={false} />
+          </View>
+          <Button title={count ? `Filters (${count})` : 'Filters'} variant="outline" onPress={() => setFiltering(true)} />
+        </View>
+
+        {returns ? <Button title="New return" onPress={() => setReturning({ kind, orderId: null })} fullWidth /> : null}
+
+        {returns ? (
+          <ReturnList query={query} kind={kind} />
         ) : tab === 'receipts' ? (
-          receipts.data!.items.map((r) => (
-            <Card
-              key={r.id}
-              title={r.vendorName ?? r.purchaseOrderNumber}
-              tag={r.directTo ? 'For a customer' : null}
-              meta={`${r.number} · ${r.purchaseOrderNumber}${r.directTo ? ` · ${r.directTo.customerName}` : ''}`}
-              lines={r.lines.map((l) => `${l.label} · ${formatQty(l.expected)} ${l.unit ?? ''}`)}
-              action="Receive"
-              onPress={() => setReceiving(r)}
-            />
-          ))
+          <ReceiptList
+            query={query}
+            empty={empty}
+            onReceive={setReceiving}
+            onReturn={(orderId) => setReturning({ kind: 'VENDOR', orderId })}
+          />
         ) : (
-          deliveries.data!.items.map((d) => (
-            <Card
-              key={d.id}
-              title={d.customerName ?? d.salesOrderNumber}
-              tag={d.availability === 'READY' ? null : d.availability === 'PARTIAL' ? 'Part ready' : 'Waiting for stock'}
-              meta={`${d.number} · ${d.salesOrderNumber}`}
-              lines={d.lines.map((l) => `${l.label} · ${formatQty(l.reserved)} of ${formatQty(l.expected)} ${l.unit ?? ''}`)}
-              action="Send"
-              disabled={d.availability === 'WAITING'}
-              onPress={() => setDelivering(d)}
-            />
-          ))
+          <DeliveryList
+            query={query}
+            empty={empty}
+            onSend={setDelivering}
+            onReturn={(orderId) => setReturning({ kind: 'CUSTOMER', orderId })}
+          />
         )}
       </ScrollView>
 
       {receiving ? <ReceiveSheet receipt={receiving} onClose={() => setReceiving(null)} /> : null}
       {delivering ? <DeliverSheet delivery={delivering} onClose={() => setDelivering(null)} /> : null}
-    </View>
-  );
-}
-
-function Card({
-  title,
-  tag,
-  meta,
-  lines,
-  action,
-  disabled,
-  onPress,
-}: {
-  title: string;
-  tag: string | null;
-  meta: string;
-  lines: string[];
-  action: string;
-  disabled?: boolean;
-  onPress: () => void;
-}) {
-  const shown = lines.slice(0, 4);
-  return (
-    <View style={styles.card}>
-      <View style={styles.top}>
-        <Text color={colors.inkDeep} numberOfLines={2} style={styles.title}>
-          {title}
-        </Text>
-        {tag ? <Badge label={tag} t="warning" /> : null}
-      </View>
-      <Text variant="caption" color={colors.inkMuted} numberOfLines={1}>
-        {meta}
-      </Text>
-      <View style={{ gap: 2 }}>
-        {shown.map((l, i) => (
-          <Text key={i} variant="caption" color={colors.inkDeep} numberOfLines={1}>
-            {l}
-          </Text>
-        ))}
-        {lines.length > shown.length ? (
-          <Text variant="caption" color={colors.inkMuted}>
-            + {lines.length - shown.length} more
-          </Text>
-        ) : null}
-      </View>
-      <Button title={action} onPress={onPress} disabled={disabled} fullWidth />
+      {returning ? <ReturnSheet kind={returning.kind} orderId={returning.orderId} onClose={() => setReturning(null)} /> : null}
+      {filtering ? (
+        <FilterSheet
+          filters={filters}
+          choices={choices.data}
+          party={party}
+          statuses={
+            returns
+              ? null
+              : [
+                  { value: 'READY', label: 'Waiting' },
+                  { value: 'DONE', label: tab === 'receipts' ? 'Received' : 'Delivered' },
+                  { value: 'CANCELLED', label: 'Cancelled' },
+                  { value: '', label: 'All' },
+                ]
+          }
+          status={status}
+          onStatus={setStatus}
+          onChange={(patch) => setPicks((p) => ({ ...p, ...patch }))}
+          onClear={reset}
+          onClose={() => setFiltering(false)}
+        />
+      ) : null}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.background },
-  chips: { flexDirection: 'row', gap: space[2] },
-  card: {
-    gap: space[2],
-    padding: space[3],
-    borderRadius: radius.lg,
-    borderWidth: 1,
-    borderColor: colors.cardBorder,
-    backgroundColor: colors.card,
-  },
-  top: { flexDirection: 'row', alignItems: 'center', gap: space[2] },
-  title: { flex: 1, fontFamily: font.semibold, fontSize: 16, lineHeight: 22 },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: space[2] },
+  searchRow: { flexDirection: 'row', alignItems: 'center', gap: space[2] },
 });

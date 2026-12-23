@@ -88,3 +88,77 @@ export function parseQuantities(lines: readonly QtyLine[], typed: Record<string,
   if (!out.some((l) => l.quantity > 0)) return { ok: false, problem: 'Nothing to confirm yet.' };
   return { ok: true, lines: out, short };
 }
+
+/** What the list is narrowed by; the same set for orders and returns. */
+export interface ListFilters {
+  search?: string | undefined;
+  partyId?: string | undefined;
+  projectId?: string | undefined;
+  variantId?: string | undefined;
+  from?: string | undefined;
+  to?: string | undefined;
+}
+
+/** `a=1&b=2` of whatever has a value. */
+export const queryOf = (values: Record<string, string | number | undefined>): string =>
+  Object.entries(values)
+    .filter((e): e is [string, string | number] => e[1] !== undefined && e[1] !== '')
+    .map(([k, v]) => `${k}=${encodeURIComponent(v)}`)
+    .join('&');
+
+/** How many picks are on, for the Filters button. A date range counts once; search is on screen. */
+export const filterCount = (f: ListFilters): number =>
+  [f.partyId, f.projectId, f.variantId, f.from ?? f.to].filter(Boolean).length;
+
+export interface ReturnLine {
+  variantId: string;
+  label: string;
+  returnable: number;
+  /** Vendor returns only: free stock per location. */
+  racks: readonly { locationId: string; free: number }[];
+}
+
+export interface ReturnEntry {
+  quantity: string;
+  damaged: string;
+  locationId: string | null;
+}
+
+export type ReturnParsed =
+  | { ok: true; lines: { variantId: string; quantity: number; damaged: number; locationId: string | null }[] }
+  | { ok: false; problem: string };
+
+/** The typed return as the server wants it, or what is wrong. Empty quantity: that product stays. */
+export function parseReturn(
+  kind: 'CUSTOMER' | 'VENDOR',
+  lines: readonly ReturnLine[],
+  typed: Record<string, ReturnEntry>,
+): ReturnParsed {
+  const out: Extract<ReturnParsed, { ok: true }>['lines'] = [];
+  const amount = (s: string) => (s.trim() === '' ? 0 : Number(s.trim().replace(',', '.')));
+  for (const l of lines) {
+    const e = typed[l.variantId];
+    if (!e) continue;
+    const quantity = amount(e.quantity);
+    const damaged = kind === 'CUSTOMER' ? amount(e.damaged) : 0;
+    if (!Number.isFinite(quantity) || quantity < 0 || !Number.isFinite(damaged) || damaged < 0) {
+      return { ok: false, problem: `Check the numbers for ${l.label}.` };
+    }
+    if (quantity === 0) {
+      if (damaged > 0) return { ok: false, problem: `Enter how many of ${l.label} came back.` };
+      continue;
+    }
+    if (quantity > l.returnable) return { ok: false, problem: `Only ${tidy(l.returnable)} of ${l.label} can be returned.` };
+    if (damaged > quantity) return { ok: false, problem: `Damaged ${l.label} cannot be more than what came back.` };
+    const needsPlace = quantity > damaged;
+    if (needsPlace && !e.locationId) {
+      return { ok: false, problem: `Pick where ${l.label} ${kind === 'CUSTOMER' ? 'goes' : 'is taken from'}.` };
+    }
+    if (kind === 'VENDOR') {
+      const free = l.racks.find((r) => r.locationId === e.locationId)?.free ?? 0;
+      if (quantity > free) return { ok: false, problem: `Only ${tidy(free)} of ${l.label} are free there.` };
+    }
+    out.push({ variantId: l.variantId, quantity, damaged, locationId: needsPlace ? e.locationId : null });
+  }
+  return out.length ? { ok: true, lines: out } : { ok: false, problem: 'Enter what is being returned.' };
+}

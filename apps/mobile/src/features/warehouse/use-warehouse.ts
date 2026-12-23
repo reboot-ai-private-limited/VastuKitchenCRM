@@ -1,7 +1,19 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { ValidateDeliveryBodyDto, ValidateReceiptBodyDto } from '@vastu/contracts';
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import type {
+  CreateReturnBodyDto,
+  PaginatedDto,
+  ReturnKind,
+  ValidateDeliveryBodyDto,
+  ValidateReceiptBodyDto,
+} from '@vastu/contracts';
 import {
+  cancelReturn,
+  createReturn,
   createTransfer,
+  movementFilters,
+  returnable,
+  returnFilters,
+  returnOrders,
   listLocations,
   searchWarehouseCatalog,
   listProjectDeliveries,
@@ -87,4 +99,55 @@ export function useCreateTransfer() {
       void qc.invalidateQueries({ queryKey: ['stock'] });
     },
   });
+}
+
+const PAGE_SIZE = 20;
+
+/** A filtered list, a page at a time. `query` is everything but the page. */
+export function usePagedList<T>(
+  name: 'receipts' | 'deliveries' | 'returns',
+  query: string,
+  fetch: (query: string, signal?: AbortSignal) => Promise<PaginatedDto<T>>,
+  enabled: boolean,
+) {
+  return useInfiniteQuery({
+    queryKey: [...KEY, 'list', name, query],
+    enabled,
+    initialPageParam: 1,
+    queryFn: ({ pageParam, signal }) => fetch(`${query}&page=${pageParam}&pageSize=${PAGE_SIZE}`, signal),
+    getNextPageParam: (last) => (last.page * last.pageSize < last.total ? last.page + 1 : undefined),
+  });
+}
+
+export const useFilterChoices = (from: 'receipts' | 'deliveries' | ReturnKind, enabled: boolean) =>
+  useQuery({
+    queryKey: [...KEY, 'choices', from],
+    enabled,
+    queryFn: ({ signal }) =>
+      from === 'receipts' || from === 'deliveries' ? movementFilters(from, signal) : returnFilters(from, signal),
+  });
+
+export const useReturnOrders = (kind: ReturnKind, search: string, enabled: boolean) =>
+  useQuery({
+    queryKey: [...KEY, 'return-orders', kind, search],
+    enabled,
+    queryFn: ({ signal }) => returnOrders(kind, search, signal),
+  });
+
+export const useReturnable = (kind: ReturnKind, orderId: string | null) =>
+  useQuery({
+    queryKey: [...KEY, 'returnable', kind, orderId],
+    enabled: !!orderId,
+    queryFn: ({ signal }) => returnable(kind, orderId!, signal),
+    staleTime: 0,
+  });
+
+export function useCreateReturn() {
+  const refresh = useRefreshed();
+  return useMutation({ mutationFn: (body: CreateReturnBodyDto) => createReturn(body), onSuccess: refresh });
+}
+
+export function useCancelReturn() {
+  const refresh = useRefreshed();
+  return useMutation({ mutationFn: cancelReturn, onSuccess: refresh });
 }

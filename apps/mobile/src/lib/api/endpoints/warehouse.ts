@@ -1,10 +1,16 @@
 import type {
   CatalogVariantDto,
+  CreateReturnBodyDto,
   CreateTransferBodyDto,
   DeliveryDto,
   MasterDto,
   PaginatedDto,
   ReceiptDto,
+  ReturnableDto,
+  ReturnFiltersDto,
+  ReturnKind,
+  ReturnOrderDto,
+  StockReturnDto,
   TransferDto,
   ValidateDeliveryBodyDto,
   ValidateReceiptBodyDto,
@@ -59,3 +65,30 @@ export const createTransfer = (body: CreateTransferBodyDto) =>
 
 export const listTransfers = (signal?: AbortSignal) =>
   request<PaginatedDto<TransferDto>>('GET', '/inventory/transfers?page=1&pageSize=10', undefined, { signal });
+
+const get = <T>(path: string, signal?: AbortSignal) => request<T>('GET', path, undefined, { signal });
+
+/** `query` comes from `queryOf`. */
+export const listReceipts = (query: string, signal?: AbortSignal) =>
+  get<PaginatedDto<ReceiptDto>>(`/inventory/receipts?${query}`, signal);
+export const listDeliveries = (query: string, signal?: AbortSignal) =>
+  get<PaginatedDto<DeliveryDto>>(`/inventory/deliveries?${query}`, signal);
+export const listReturns = (query: string, signal?: AbortSignal) =>
+  get<PaginatedDto<StockReturnDto>>(`/inventory/returns?${query}`, signal);
+
+export const movementFilters = (what: 'receipts' | 'deliveries', signal?: AbortSignal) =>
+  get<ReturnFiltersDto>(`/inventory/${what}/filters`, signal);
+export const returnFilters = (kind: ReturnKind, signal?: AbortSignal) =>
+  get<ReturnFiltersDto>(`/inventory/returns/filters?kind=${kind}`, signal);
+
+export const returnOrders = (kind: ReturnKind, search: string, signal?: AbortSignal) =>
+  get<ReturnOrderDto[]>(
+    `/inventory/returns/orders?kind=${kind}${search ? `&search=${encodeURIComponent(search)}` : ''}`,
+    signal,
+  );
+export const returnable = (kind: ReturnKind, orderId: string, signal?: AbortSignal) =>
+  get<ReturnableDto>(`/inventory/returns/returnable?kind=${kind}&orderId=${encodeURIComponent(orderId)}`, signal);
+
+export const createReturn = (body: CreateReturnBodyDto) =>
+  request<StockReturnDto>('POST', '/inventory/returns', body);
+export const cancelReturn = (id: string) => request<StockReturnDto>('POST', `/inventory/returns/${id}/cancel`);

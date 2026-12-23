@@ -1,14 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { DEFAULT_MATRIX } from '@vastu/contracts';
-import {
-  deliveryState,
-  fullQuantities,
-  moveProblem,
-  movesAccess,
-  parseQuantities,
-  warehouseAccess,
-} from './warehouse-helpers';
+import { deliveryState, fullQuantities, moveProblem, movesAccess, parseQuantities, warehouseAccess, filterCount, parseReturn, queryOf } from './warehouse-helpers';
 
 const lines = [
   { id: 'a', max: 10 },
@@ -73,4 +66,27 @@ test('moveProblem says what is wrong, in order', () => {
   assert.equal(moveProblem('a', 'b', [{ ...line, quantity: '0' }]), 'Enter how many of Hinge.');
   assert.equal(moveProblem('a', 'b', [{ ...line, quantity: '11' }]), 'Only 10 of Hinge are free there.');
   assert.equal(moveProblem('a', 'b', [line]), null);
+});
+
+test('query leaves out what is not set and encodes the rest', () => {
+  assert.equal(queryOf({ search: 'PO/2026/0001', partyId: undefined, page: 2, from: '' }), 'search=PO%2F2026%2F0001&page=2');
+  assert.equal(filterCount({ from: '2026-12-01', to: '2026-12-02', partyId: 'a', search: 'x' }), 2);
+});
+
+test('a return is checked against what can come back', () => {
+  const lines = [{ variantId: 'v', label: 'Hinge', returnable: 5, racks: [{ locationId: 'r', free: 3 }] }];
+  const entry = (quantity: string, damaged = '', locationId: string | null = 'r') => ({ v: { quantity, damaged, locationId } });
+  assert.equal(parseReturn('CUSTOMER', lines, {}).ok, false);
+  assert.equal(parseReturn('CUSTOMER', lines, entry('6')).ok, false);
+  assert.equal(parseReturn('CUSTOMER', lines, entry('2', '3')).ok, false);
+  assert.equal(parseReturn('CUSTOMER', lines, entry('2', '', null)).ok, false);
+  assert.deepEqual(parseReturn('CUSTOMER', lines, entry('2', '2', null)), {
+    ok: true,
+    lines: [{ variantId: 'v', quantity: 2, damaged: 2, locationId: null }],
+  });
+  assert.equal(parseReturn('VENDOR', lines, entry('4')).ok, false);
+  assert.deepEqual(parseReturn('VENDOR', lines, entry('3', '9')), {
+    ok: true,
+    lines: [{ variantId: 'v', quantity: 3, damaged: 0, locationId: 'r' }],
+  });
 });

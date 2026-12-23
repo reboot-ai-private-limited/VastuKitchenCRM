@@ -46,6 +46,7 @@ export class CreateProposalUseCase {
       kind: input.kind,
       leadId: lead.id,
       productTypes: input.productTypes ?? lead.productsOfInterest,
+      cubicle: input.cubicle ?? null,
       status: 'DRAFT',
       customer: {
         name: lead.name,

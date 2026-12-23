@@ -13,6 +13,7 @@ import { Button } from '@/components/ui/button';
 import { ProductPicker } from './product-picker';
 import { useMasters } from '@/lib/api/inventory';
 import { Input } from '@/components/ui/input';
+import { Textarea } from '@/components/ui/textarea';
 import { Label } from '@/components/ui/label';
 import { formatINR } from '@/lib/format';
 
@@ -22,6 +23,8 @@ export interface QuoteRow {
   quantity: string;
   unit: QuoteUnit;
   rate: string;
+  /** Printed under the line (cubicle specifications). */
+  description?: string;
 }
 export interface QuoteForm {
   rows: QuoteRow[];
@@ -47,6 +50,7 @@ export const quoteFromProposal = (p: ProposalDto): QuoteForm => ({
           quantity: String(i.quantity),
           unit: i.unit,
           rate: String(i.unitPrice),
+          ...(i.description ? { description: i.description } : {}),
         }),
       )
     : [newRow()],
@@ -93,6 +97,7 @@ export function quoteToBody(f: QuoteForm):
     ok: true,
     items: rows.map((r) => ({
       title: r.title.trim(),
+      ...(r.description?.trim() ? { description: r.description.trim() } : {}),
       quantity: n(r.quantity),
       unit: r.unit,
       unitPrice: Math.round(n(r.rate)),
@@ -144,8 +149,8 @@ export function QuotationEditor({
       </div>
       <div className="space-y-2">
         {value.rows.map((r, i) => (
+          <div key={r.key} className="space-y-1">
           <div
-            key={r.key}
             className="grid grid-cols-[minmax(0,1fr)_72px_84px_96px_auto] items-center gap-2 max-sm:grid-cols-2"
           >
             <div className="max-sm:col-span-2">
@@ -208,6 +213,18 @@ export function QuotationEditor({
                 <Trash2 />
               </Button>
             </div>
+          </div>
+          {r.description !== undefined && r.description !== '' && (
+            <Textarea
+              aria-label={`Item ${i + 1} details`}
+              className="text-muted-foreground text-xs"
+              rows={2}
+              maxLength={1000}
+              value={r.description}
+              disabled={disabled}
+              onChange={(e) => set(r.key, { description: e.target.value })}
+            />
+          )}
           </div>
         ))}
       </div>

@@ -34,6 +34,25 @@ export const GST_RATES = [0, 5, 12, 18, 28] as const;
 /** Any whole percent: the slabs on offer come from the GST master, which can gain or lose entries. */
 export const gstRateSchema = z.number().int().min(0).max(100);
 
+const chosenColourSchema = z.object({
+  code: z.string().trim().min(1).max(40),
+  name: z.string().trim().max(60),
+  publicId: z.string().max(300).nullable(),
+});
+/**
+ * What makes a quotation a CUBICLE quotation (it then prints as Vaastu Cubicles): the market it was
+ * priced for and the colours chosen. The prices themselves are its ordinary line items.
+ */
+export const cubicleQuoteSchema = z.object({
+  /** The country's name as printed; may be one that has no price list. */
+  country: z.string().trim().min(1).max(60),
+  segment: z.string().trim().min(1).max(30).nullable(),
+  /** Null: not selected. */
+  boardColour: chosenColourSchema.nullable(),
+  hardwareColour: chosenColourSchema.nullable(),
+});
+export type CubicleQuoteDto = z.infer<typeof cubicleQuoteSchema>;
+
 /**
  * One place for the quotation maths so the web preview and the API agree to the rupee:
  * lines = round(qty × rate); taxable = subtotal − discount; tax = round(taxable × gst%); total = taxable + tax.
@@ -147,6 +166,7 @@ export const createProposalBodySchema = z.object({
   discount: proposalFields.discount.default(0),
   /** GST % added after the discount (quotation builder). */
   gstPercent: gstRateSchema.default(0),
+  cubicle: cubicleQuoteSchema.optional(),
   notes: proposalFields.notes.optional(),
   terms: proposalFields.terms.optional(),
   validUntil: proposalFields.validUntil.optional(),
@@ -233,6 +253,8 @@ export const proposalSchema = z.object({
   quotedAmount: z.number().int().nullable(),
   /** FILES: the files, in order. */
   files: z.array(proposalFileSchema),
+  /** Set on a cubicle quotation. */
+  cubicle: cubicleQuoteSchema.nullable().optional(),
   notes: z.string().nullable(),
   terms: z.string(),
   /** The template this proposal was made with, and a snapshot of it: later edits to the template never change a sent proposal. */
@@ -336,6 +358,7 @@ export const publicProposalSchema = z.object({
   total: z.number().int(),
   quotedAmount: z.number().int().nullable(),
   files: z.array(proposalFileSchema),
+  cubicle: cubicleQuoteSchema.nullable().optional(),
   notes: z.string().nullable(),
   terms: z.string(),
   template: proposalTemplateSchema,

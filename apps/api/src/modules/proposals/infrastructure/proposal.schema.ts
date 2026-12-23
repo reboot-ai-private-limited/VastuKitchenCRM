@@ -1,5 +1,5 @@
 import mongoose, { Schema, type Model, type Types } from 'mongoose';
-import { PROPOSAL_STATUSES, type ProposalTemplate } from '@vastu/contracts';
+import { PROPOSAL_STATUSES, type CubicleQuoteDto, type ProposalTemplate } from '@vastu/contracts';
 
 export interface ProposalDoc {
   number: string;
@@ -28,6 +28,7 @@ export interface ProposalDoc {
     byId: string;
     at: Date;
   }>;
+  cubicle?: CubicleQuoteDto | null;
   /** Absent on proposals made before product types. */
   productTypes?: string[];
   convertedAt?: Date | null;
@@ -112,6 +113,7 @@ const schema = new Schema<ProposalDoc>(
       ],
       default: [],
     },
+    cubicle: { type: Schema.Types.Mixed, default: null },
     productTypes: { type: [String], default: [] },
     convertedAt: { type: Date, default: null },
     subtotal: { type: Number, required: true },

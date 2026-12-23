@@ -1,10 +1,12 @@
-import { Document, Page, renderToBuffer, StyleSheet, Text, View } from '@react-pdf/renderer';
+import { Document, Image, Page, renderToBuffer, StyleSheet, Text, View } from '@react-pdf/renderer';
 import type { Style } from '@react-pdf/types';
 import { createElement as h, type ReactElement } from 'react';
 import type { DocumentProps } from '@react-pdf/renderer';
 import type { Proposal } from '../domain/proposal.entity.js';
 import type { QuotationPdfPort } from '../domain/quotationPdf.port.js';
 import type { CompanyProfile } from '../domain/settings.port.js';
+import { CUBICLE_COMPANY } from '@/config/company.js';
+import { CUBICLE_FOOTER, CUBICLE_HEADER } from './cubicleLetterhead.js';
 
 const GREEN = '#0f766e';
 const MUTED = '#6b7280';
@@ -50,6 +52,10 @@ const s = StyleSheet.create({
     fontFamily: 'Helvetica-Bold',
     color: GREEN,
   },
+  lettered: { paddingTop: 18, paddingBottom: 80 },
+  letterTop: { marginBottom: 8 },
+  letterBottom: { position: 'absolute', bottom: 14, left: 36, right: 36 },
+  swatch: { width: 48, height: 48, marginTop: 4, objectFit: 'cover' },
   terms: { marginTop: 22, paddingTop: 8, borderTop: '0.5pt solid #d1d5db' },
   foot: {
     position: 'absolute',
@@ -70,9 +76,23 @@ const t = (style: Style | Style[], text: string): ReactElement => h(Text, { styl
 
 export function buildQuotationDocument(
   p: Proposal,
-  company: CompanyProfile,
+  profile: CompanyProfile,
   issuedAt: Date,
+  /** Colour pictures, already fetched: by public id. */
+  swatches: ReadonlyMap<string, Buffer> = new Map(),
 ): ReactElement<DocumentProps> {
+  const cubicle = p.cubicle ?? null;
+  const company = cubicle ? CUBICLE_COMPANY : profile;
+  const colour = (label: string, c: NonNullable<Proposal['cubicle']>['boardColour']) => {
+    const picture = c?.publicId ? swatches.get(c.publicId) : undefined;
+    return h(
+      View,
+      { style: s.col },
+      t(s.label, label),
+      t(s.bold, c ? [c.code, c.name].filter(Boolean).join(' · ') : 'Not selected'),
+      ...(picture ? [h(Image, { style: s.swatch, src: picture })] : []),
+    );
+  };
   const rows = p.items.map((i, idx) =>
     h(
       View,
@@ -96,21 +116,21 @@ export function buildQuotationDocument(
     { title: `Quotation ${p.number}`, author: company.name },
     h(
       Page,
-      { size: 'A4', style: s.page },
+      { size: 'A4', style: cubicle ? [s.page, s.lettered] : s.page },
+      ...(cubicle ? [h(Image, { style: s.letterTop, src: CUBICLE_HEADER, fixed: true })] : []),
       h(
         View,
         { style: s.head },
         h(
           View,
           {},
-          t(s.brand, company.name),
-          t(s.muted, company.tagline),
+          ...(cubicle ? [] : [t(s.brand, company.name), t(s.muted, company.tagline)]),
           t(s.muted, company.address),
         ),
         h(
           View,
           { style: s.right },
-          t(s.title, 'QUOTATION'),
+          t(s.title, cubicle ? 'ESTIMATE: TOILET CUBICLES' : 'QUOTATION'),
           t(s.muted, p.number),
           t(s.muted, date(issuedAt)),
         ),
@@ -152,6 +172,16 @@ export function buildQuotationDocument(
         ...(p.gstPercent > 0 ? [row(`GST (${p.gstPercent}%)`, inr(p.taxAmount))] : []),
         h(View, { style: s.grand }, t({}, 'Total'), t({}, inr(p.total))),
       ),
+      ...(cubicle
+        ? [
+            h(
+              View,
+              { style: s.two, wrap: false },
+              colour('Board colour', cubicle.boardColour),
+              colour('Hardware colour', cubicle.hardwareColour),
+            ),
+          ]
+        : []),
       ...(p.terms.trim()
         ? [
             h(
@@ -163,20 +193,47 @@ export function buildQuotationDocument(
           ]
         : []),
       ...(p.notes ? [h(View, { style: { marginTop: 10 } }, t(s.muted, p.notes))] : []),
-      t(
-        s.foot,
-        `Thank you for choosing ${company.name}.${company.phone ? ` ${company.phone}` : ''}`,
-      ),
+      cubicle
+        ? h(Image, { style: s.letterBottom, src: CUBICLE_FOOTER, fixed: true })
+        : t(
+            s.foot,
+            `Thank you for choosing ${company.name}.${company.phone ? ` ${company.phone}` : ''}`,
+          ),
     ),
   );
 }
 
+/** A colour picture the PDF can draw (JPEG or PNG), or nothing: a missing one never stops the PDF. */
+async function fetchPicture(url: string): Promise<Buffer | null> {
+  try {
+    const res = await fetch(url, { signal: AbortSignal.timeout(5000) });
+    if (!res.ok) return null;
+    const data = Buffer.from(await res.arrayBuffer());
+    const jpeg = data[0] === 0xff && data[1] === 0xd8;
+    const png = data.subarray(1, 4).toString('ascii') === 'PNG';
+    return jpeg || png ? data : null;
+  } catch {
+    return null;
+  }
+}
+
 export class ReactPdfQuotation implements QuotationPdfPort {
+  constructor(private readonly pictureUrl: (publicId: string) => string | null = () => null) {}
+
   async render(input: {
     proposal: Proposal;
     company: CompanyProfile;
     issuedAt: Date;
   }): Promise<Buffer> {
-    return renderToBuffer(buildQuotationDocument(input.proposal, input.company, input.issuedAt));
+    const swatches = new Map<string, Buffer>();
+    const chosen = input.proposal.cubicle;
+    for (const colour of [chosen?.boardColour, chosen?.hardwareColour]) {
+      const url = colour?.publicId ? this.pictureUrl(colour.publicId) : null;
+      const picture = url ? await fetchPicture(url) : null;
+      if (colour?.publicId && picture) swatches.set(colour.publicId, picture);
+    }
+    return renderToBuffer(
+      buildQuotationDocument(input.proposal, input.company, input.issuedAt, swatches),
+    );
   }
 }

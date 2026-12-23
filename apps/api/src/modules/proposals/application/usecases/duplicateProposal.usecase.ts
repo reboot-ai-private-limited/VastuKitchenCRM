@@ -27,6 +27,7 @@ export class DuplicateProposalUseCase {
     return this.proposals.create({
       number: await nextNumber(this.numbers, source.kind, lead, this.now()),
       productTypes: source.productTypes,
+      cubicle: source.cubicle ?? null,
       kind: source.kind,
       leadId: source.leadId,
       status: 'DRAFT',

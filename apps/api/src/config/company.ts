@@ -20,3 +20,12 @@ export const DEFAULT_PROPOSAL_TERMS = [
   '3. Changes to the approved design or materials may change the price and delivery time.',
   '4. Delivery and installation timelines are confirmed when the order is placed.',
 ].join('\n');
+
+/** Printed on cubicle quotations (from the company's own cubicle estimate sheet). */
+export const CUBICLE_COMPANY = {
+  name: 'Vaastu Cubicles',
+  tagline: 'Modular Restroom',
+  address: '2nd Floor, Kusum Vatika, Sevoke Road, Salugara, Siliguri - 734001 (W.B)',
+  phone: '+91 98004 88882, 96414 98879',
+  website: 'www.vaastucubicles.com',
+} as const;

@@ -4,6 +4,7 @@ import {
   type ProposalFileKind,
   type QuoteUnit,
   computeQuotationTotals,
+  type CubicleQuoteDto,
   type ProposalItemInputDto,
   type ProposalKind,
   type ProposalStatus,
@@ -74,6 +75,8 @@ export interface Proposal {
   /** FILES: the quoted amount (₹). Equals `total` when the proposal is a built quotation. */
   quotedAmount: number | null;
   files: ProposalFile[];
+  /** Set on a cubicle quotation. */
+  cubicle?: CubicleQuoteDto | null;
   /** Product type keys, for filtering. */
   productTypes: string[];
   /** Set on the last proposal sent before the lead was won. */

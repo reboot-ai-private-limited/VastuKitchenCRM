@@ -2,6 +2,7 @@ import type { ProposalFileDto } from '@vastu/contracts';
 import type { StoragePort } from '@/shared/storage/storage.port.js';
 import { proposalFileDto } from '../services/proposalSupport.js';
 import type { RoleName } from '@vastu/contracts';
+import { CUBICLE_COMPANY } from '@/config/company.js';
 import { AppError } from '@/shared/errors/AppError.js';
 import { isExpired, type Proposal } from '../../domain/proposal.entity.js';
 import type { LeadsGatewayPort } from '../../domain/leadsGateway.port.js';
@@ -41,7 +42,7 @@ export class GetPublicProposalUseCase {
       files: proposal.files.map((f) => proposalFileDto(this.storage, f)),
       isExpired: isExpired(proposal.validUntil, this.now()),
       sentByName: sender?.name ?? null,
-      company: await this.settings.company(),
+      company: proposal.cubicle ? CUBICLE_COMPANY : await this.settings.company(),
     };
   }
 }

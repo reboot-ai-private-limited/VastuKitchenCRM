@@ -266,7 +266,7 @@ export function buildProposalsContainer({
   const quotationPdf = new QuotationPdfUseCases(
     proposals,
     access,
-    new ReactPdfQuotation(),
+    new ReactPdfQuotation((publicId) => storage.imageUrls(publicId).url),
     proposalSettings,
   );
   const reminderQueries = new ProposalReminderQueriesUseCase(proposals);

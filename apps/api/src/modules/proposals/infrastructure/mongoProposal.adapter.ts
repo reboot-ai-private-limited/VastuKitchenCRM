@@ -54,6 +54,7 @@ export function toEntity(doc: HydratedDocument<ProposalDoc>): Proposal {
       byId: f.byId,
       at: f.at,
     })),
+    cubicle: doc.cubicle ?? null,
     productTypes: [...(doc.productTypes ?? [])],
     convertedAt: doc.convertedAt ?? null,
     notes: doc.notes,

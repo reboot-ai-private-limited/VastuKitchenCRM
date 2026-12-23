@@ -8,7 +8,7 @@ import {
   type SendProposalWhatsappResponseDto,
 } from '@vastu/contracts';
 import { useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, Check, Copy, FileText, Hammer, Send, Upload, X } from 'lucide-react';
+import { ArrowLeft, Check, Copy, DoorClosed, FileText, Hammer, Send, Upload, X } from 'lucide-react';
 import Link from 'next/link';
 import { useRef, useState } from 'react';
 import { toast } from 'sonner';
@@ -24,6 +24,7 @@ import { formatINR } from '@/lib/format';
 import { parseRupees } from '@/lib/hr';
 import { uploadFileToTicket } from '@/lib/upload-file';
 import { useProposalWhatsappTemplates } from '@/lib/api/proposals';
+import { useProductTypes } from '@/lib/api/product-types';
 import { fileKindOf } from './files-proposal';
 import { copyLink } from './send-flow';
 import {
@@ -33,6 +34,12 @@ import {
   quoteTotals,
   type QuoteForm,
 } from './quotation-editor';
+import {
+  CubicleDetails,
+  CubicleMarket,
+  newCubicleState,
+  useCubicleBody,
+} from './cubicle-builder';
 
 const newRequestId = () =>
   typeof crypto !== 'undefined' && 'randomUUID' in crypto
@@ -52,7 +59,7 @@ const niceName = (file: File) =>
 const VALID_DAYS = 30;
 const validUntil = () => new Date(Date.now() + VALID_DAYS * 86_400_000).toISOString().slice(0, 10);
 
-type Mode = 'upload' | 'build';
+type Mode = 'upload' | 'build' | 'cubicle';
 
 /**
  * New proposal, in one place: a fixed-width centred card with a full-width Quotation builder /
@@ -62,8 +69,16 @@ type Mode = 'upload' | 'build';
 export function NewProposal({ lead }: { lead: LeadDto }) {
   const qc = useQueryClient();
   const create = useCreateProposal();
-  const [mode, setMode] = useState<Mode>('build');
-  const [quote, setQuote] = useState<QuoteForm>(emptyQuote);
+  // A lead interested in cubicles starts on the cubicle quotation.
+  const wantsCubicle = lead.productsOfInterest.some((k) => k.includes('CUBICLE'));
+  const [mode, setMode] = useState<Mode>(wantsCubicle ? 'cubicle' : 'build');
+  const [standardQuote, setStandardQuote] = useState<QuoteForm>(emptyQuote);
+  const [cubicleQuote, setCubicleQuote] = useState<QuoteForm>(emptyQuote);
+  const [market, setMarket] = useState(() => newCubicleState(lead.country));
+  const cubicleBody = useCubicleBody(market);
+  const { types: productList } = useProductTypes();
+  const quote = mode === 'cubicle' ? cubicleQuote : standardQuote;
+  const built = mode !== 'upload';
   const [productTypes, setProductTypes] = useState<string[]>(lead.productsOfInterest);
   const [amount, setAmount] = useState('');
   const [files, setFiles] = useState<File[]>([]);
@@ -77,10 +92,10 @@ export function NewProposal({ lead }: { lead: LeadDto }) {
   const [result, setResult] = useState<SendProposalWhatsappResponseDto | null>(null);
   const requestId = useRef(newRequestId());
   // The PDF goes out with the template the server is set up with (nothing to choose here).
-  const templates = useProposalWhatsappTemplates(mode === 'build');
+  const templates = useProposalWhatsappTemplates(built);
   const hasPdfTemplate = !!templates.data?.pdf;
   const parsedPhone = phoneSchema.safeParse(phone);
-  const usePdf = mode === 'build' && attachPdf && hasPdfTemplate;
+  const usePdf = built && attachPdf && hasPdfTemplate;
   const picker = useRef<HTMLInputElement>(null);
   const totals = quoteTotals(quote);
   const parsedAmount = amount.trim() ? parseRupees(amount) : null;
@@ -116,10 +131,15 @@ export function NewProposal({ lead }: { lead: LeadDto }) {
       return setError('Enter a valid mobile number for the chosen country code.');
     let body;
     if (!created) {
-      if (mode === 'build') {
+      if (built) {
         const q = quoteToBody(quote);
         if (!q.ok) return setError(q.error);
         body = { items: q.items, discount: q.discount, gstPercent: q.gstPercent };
+        if (mode === 'cubicle') {
+          const c = cubicleBody();
+          if (!c.ok) return setError(c.error);
+          body = { ...body, cubicle: c.cubicle, ...(c.terms ? { terms: c.terms } : {}) };
+        }
       } else {
         if (parsedAmount && !parsedAmount.ok) return setError(parsedAmount.error);
         if (files.length === 0 && !parsedAmount?.ok)
@@ -140,7 +160,11 @@ export function NewProposal({ lead }: { lead: LeadDto }) {
           leadId: lead.id,
           kind: 'FILES',
           title: 'Quotation',
-          productTypes,
+          // A cubicle quotation is typed as one, so it goes to the Cubicle project when won.
+          productTypes:
+            mode === 'cubicle'
+              ? productList.filter((t) => t.key.includes('CUBICLE') && !t.archived).map((t) => t.key)
+              : productTypes,
           validUntil: new Date(validUntil()),
           ...body!,
         });
@@ -171,7 +195,7 @@ export function NewProposal({ lead }: { lead: LeadDto }) {
     }
   }
 
-  const total = mode === 'build' ? totals.total : uploadTotal;
+  const total = built ? totals.total : uploadTotal;
 
   if (result && created) {
     const sent = result.delivery !== 'not_configured';
@@ -230,13 +254,14 @@ export function NewProposal({ lead }: { lead: LeadDto }) {
             Send {lead.name} a quotation: upload one you already have, or build it here.
           </p>
           <div
-            className="bg-secondary mt-4 grid w-full grid-cols-2 gap-1 rounded-xl p-1"
+            className="bg-secondary mt-4 grid w-full grid-cols-1 gap-1 rounded-xl p-1 sm:grid-cols-3"
             role="radiogroup"
             aria-label="How to create the proposal"
           >
             {(
               [
                 ['build', Hammer, 'Quotation builder', 'Items, rates, GST, PDF'],
+                ['cubicle', DoorClosed, 'Cubicle quotation', 'Priced by country'],
                 ['upload', Upload, 'Upload quotation', 'Amount and files'],
               ] as const
             ).map(([m, Icon, label, hint]) => (
@@ -261,7 +286,7 @@ export function NewProposal({ lead }: { lead: LeadDto }) {
               </button>
             ))}
           </div>
-          <div className="mt-4 space-y-1.5">
+          <div className="mt-4 space-y-1.5" hidden={mode === 'cubicle'}>
             <Label htmlFor="np-types">Type (one or more)</Label>
             <ProductInterestPicker
               id="np-types"
@@ -275,8 +300,20 @@ export function NewProposal({ lead }: { lead: LeadDto }) {
 
         <div>
           <div className="min-w-0 space-y-5 p-5 sm:p-6">
-            {mode === 'build' ? (
-              <QuotationEditor value={quote} onChange={setQuote} disabled={busy} />
+            {mode === 'cubicle' ? (
+              <>
+                <CubicleMarket
+                  value={market}
+                  onChange={setMarket}
+                  quote={cubicleQuote}
+                  onQuote={setCubicleQuote}
+                  disabled={busy}
+                />
+                <QuotationEditor value={cubicleQuote} onChange={setCubicleQuote} disabled={busy} />
+                <CubicleDetails value={market} onChange={setMarket} disabled={busy} />
+              </>
+            ) : mode === 'build' ? (
+              <QuotationEditor value={standardQuote} onChange={setStandardQuote} disabled={busy} />
             ) : (
               <>
                 <div className="space-y-1.5">
@@ -367,7 +404,7 @@ export function NewProposal({ lead }: { lead: LeadDto }) {
               {lead.name}’s number. Changing it only affects this message.
             </p>
           </div>
-          {mode === 'build' && hasPdfTemplate && (
+          {built && hasPdfTemplate && (
             <label className="flex items-center gap-2 text-sm">
               <input
                 type="checkbox"
@@ -382,7 +419,7 @@ export function NewProposal({ lead }: { lead: LeadDto }) {
         <div className="bg-card flex flex-wrap items-center justify-between gap-3 border-t px-5 py-3.5 sm:px-6">
           <div>
             <p className="text-muted-foreground text-xs">
-              {mode === 'build' ? 'Grand total' : 'Quoted amount'}
+              {built ? 'Grand total' : 'Quoted amount'}
             </p>
             <p className="tabular text-lg font-semibold">
               {total !== null ? formatINR(total) : '—'}

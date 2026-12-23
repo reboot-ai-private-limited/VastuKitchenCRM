@@ -18,7 +18,8 @@ export class SmtpMailSender implements MailSender {
       port: config.port,
       // 465 is TLS from the first byte; other ports must upgrade with STARTTLS.
       secure: config.port === 465,
-      requireTLS: config.port !== 465,
+      // Only a relay on this machine may be spoken to in the clear.
+      requireTLS: config.port !== 465 && !['localhost', '127.0.0.1'].includes(config.host),
       auth: { user: config.user, pass: config.pass },
       connectionTimeout: 15_000,
       greetingTimeout: 15_000,

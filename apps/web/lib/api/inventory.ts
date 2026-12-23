@@ -44,6 +44,16 @@ import type {
 } from '@vastu/contracts';
 import { api } from './client';
 
+/** What the shared filter bar picks, for receipts, deliveries and returns alike. */
+export interface StockListFilters {
+  search?: string | undefined;
+  partyId?: string | undefined;
+  projectId?: string | undefined;
+  variantId?: string | undefined;
+  from?: string | undefined;
+  to?: string | undefined;
+}
+
 /** One kind of master (warehouses, GST …). Small lists, so the first 100 are fetched at once. */
 export const useMasters = (
   kind: MasterKind,
@@ -243,12 +253,12 @@ export const usePoAction = () =>
     api<PurchaseOrderDto>(`/inventory/purchase-orders/${v.id}/${v.action}`, { method: 'POST' }),
   );
 
-export const useReceipts = (f: { page: number; status: ReceiptStatus | null }) =>
+export const useReceipts = (f: { page: number; status: ReceiptStatus | null } & StockListFilters) =>
   useQuery({
     queryKey: ['inventory', 'receipts', f],
     queryFn: ({ signal }) =>
       api<PaginatedDto<ReceiptDto>>('/inventory/receipts', {
-        query: { page: f.page, pageSize: 20, status: f.status ?? undefined },
+        query: { ...f, pageSize: 20, status: f.status ?? undefined },
         signal,
       }),
     placeholderData: keepPreviousData,
@@ -294,12 +304,12 @@ export const useSoAction = () =>
     api<SalesOrderDto>(`/inventory/sales-orders/${v.id}/${v.action}`, { method: 'POST' }),
   );
 
-export const useDeliveries = (f: { page: number; status: DeliveryStatus | null }) =>
+export const useDeliveries = (f: { page: number; status: DeliveryStatus | null } & StockListFilters) =>
   useQuery({
     queryKey: ['inventory', 'deliveries', f],
     queryFn: ({ signal }) =>
       api<PaginatedDto<DeliveryDto>>('/inventory/deliveries', {
-        query: { page: f.page, pageSize: 20, status: f.status ?? undefined },
+        query: { ...f, pageSize: 20, status: f.status ?? undefined },
         signal,
       }),
     placeholderData: keepPreviousData,

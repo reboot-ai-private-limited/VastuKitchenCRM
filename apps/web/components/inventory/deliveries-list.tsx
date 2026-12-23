@@ -12,33 +12,31 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { ApiError } from '@/lib/api/client';
 import { useCanOpen } from '@/lib/api/access';
-import { useCancelDelivery, useDeliveries } from '@/lib/api/inventory';
+import { useCancelDelivery, useDeliveries, type StockListFilters } from '@/lib/api/inventory';
 import { formatQty } from '@/lib/stocks';
-import { StatusFilter } from './status-filter';
 import { DeliveryDialog } from './delivery-dialog';
+import { ReturnDialog } from './return-dialog';
+import { useMayReturn } from '@/lib/api/returns';
 import { DeliveryStatusBadge } from './po-status-badge';
 
-const FILTERS: { v: DeliveryStatus | null; label: string }[] = [
-  { v: 'READY', label: 'Open' },
-  { v: 'DONE', label: 'Delivered' },
-  { v: 'CANCELLED', label: 'Cancelled' },
-  { v: null, label: 'All' },
+export const DELIVERY_FILTERS: { value: DeliveryStatus; label: string }[] = [
+  { value: 'READY', label: 'Open' },
+  { value: 'DONE', label: 'Delivered' },
+  { value: 'CANCELLED', label: 'Cancelled' },
 ];
 
-export function DeliveriesList() {
+export function DeliveriesList({ filters, status }: { filters: StockListFilters; status: DeliveryStatus | null }) {
   const seesOrders = useCanOpen('stocks');
-  const [status, setStatus] = useState<DeliveryStatus | null>(null);
   const [page, setPage] = useState(1);
   const [delivering, setDelivering] = useState<DeliveryDto | null>(null);
-  const list = useDeliveries({ page, status });
+  const [returning, setReturning] = useState<string | null>(null);
+  const may = useMayReturn();
+  const list = useDeliveries({ ...filters, page, status });
   const cancel = useCancelDelivery();
   const rows = list.data?.items ?? [];
 
   return (
     <>
-      <div className="flex flex-wrap items-center gap-2">
-        <StatusFilter value={status} options={FILTERS.filter((f) => f.v !== null).map((f) => ({ value: f.v as DeliveryStatus, label: f.label }))} onChange={(v) => { setStatus(v); setPage(1); }} />
-      </div>
       <div className="bg-card overflow-hidden rounded-xl border">
         {list.isPending ? (
           <div className="space-y-2 p-4"><Skeleton className="h-9 w-full" /><Skeleton className="h-9 w-full" /></div>
@@ -75,6 +73,9 @@ export function DeliveriesList() {
                   </TableCell>
                   <TableCell><DeliveryStatusBadge status={d.status} availability={d.availability} /></TableCell>
                   <TableCell className="text-right whitespace-nowrap">
+                    {d.status === 'DONE' && may.CUSTOMER && (
+                      <Button size="sm" variant="ghost" onClick={() => setReturning(d.salesOrderId)}>Return</Button>
+                    )}
                     {d.status === 'READY' && (
                       <>
                         <Button size="sm" disabled={d.availability === 'WAITING'} onClick={() => setDelivering(d)}>Deliver</Button>{' '}
@@ -108,6 +109,7 @@ export function DeliveriesList() {
         </div>
       )}
       {delivering && <DeliveryDialog delivery={delivering} onClose={() => setDelivering(null)} />}
+      {returning && <ReturnDialog kind="CUSTOMER" orderId={returning} onClose={() => setReturning(null)} />}
     </>
   );
 }

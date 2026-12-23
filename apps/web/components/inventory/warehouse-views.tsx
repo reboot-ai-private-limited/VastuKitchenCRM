@@ -2,9 +2,10 @@
 
 import { PackageCheck } from 'lucide-react';
 import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
 import { useState } from 'react';
 import { toast } from 'sonner';
-import type { ReceiptDto, ReceiptStatus } from '@vastu/contracts';
+import type { DeliveryStatus, ReceiptDto, ReceiptStatus } from '@vastu/contracts';
 import { EmptyState } from '@/components/common/empty-state';
 import { ErrorState } from '@/components/common/error-state';
 import { PageBody, PageHeader } from '@/components/common/page-header';
@@ -12,34 +13,57 @@ import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { ApiError } from '@/lib/api/client';
-import { useCanOpen } from '@/lib/api/access';
-import { useCancelReceipt, useReceipts } from '@/lib/api/inventory';
+import { useCanEdit, useCanOpen } from '@/lib/api/access';
+import { useCancelReceipt, useReceipts, type StockListFilters } from '@/lib/api/inventory';
 import { RECEIPT_LABEL } from '@/lib/inventory-status';
 import { formatQty } from '@/lib/stocks';
 import { StatusFilter } from './status-filter';
 import { ReceiptStatusBadge } from './po-status-badge';
-import { DeliveriesList } from './deliveries-list';
+import { DELIVERY_FILTERS, DeliveriesList } from './deliveries-list';
+import { StockFilterBar, useStockFilters } from './stock-filters';
 import { MovesList } from './moves-list';
 import { TransferDialog } from './transfer-dialog';
 import { ReceiptDialog } from './receipt-dialog';
+import { ReturnDialog } from './return-dialog';
+import { ReturnsList } from './returns-list';
+import { NewEntryDialog } from './new-entry-dialog';
+import { useMayReturn, useMovementFilters, useReturnFilters } from '@/lib/api/returns';
 
 const FILTERS: ReceiptStatus[] = ['READY', 'DONE', 'CANCELLED'];
 
+/** The page's Type filter. `?type=return` opens straight on the returns (links from an order). */
+function useType(returnLabel: string, orderLabel: string, onChange: () => void) {
+  const [returns, setReturns] = useState(useSearchParams().get('type') === 'return');
+  const select = (
+    <select
+      aria-label="Type"
+      className="border-input bg-card h-9 shrink-0 rounded-md border px-2 text-sm lg:!w-auto lg:!flex-none"
+      value={returns ? 'return' : 'order'}
+      onChange={(e) => {
+        onChange();
+        setReturns(e.target.value === 'return');
+      }}
+    >
+      <option value="order">{orderLabel}</option>
+      <option value="return">{returnLabel}</option>
+    </select>
+  );
+  return { returns, select };
+}
+
 /** Goods coming in from vendors. */
-function ReceiptsList() {
+function ReceiptsList({ filters, status }: { filters: StockListFilters; status: ReceiptStatus | null }) {
   const seesOrders = useCanOpen('stocks');
-  const [status, setStatus] = useState<ReceiptStatus | null>(null);
   const [page, setPage] = useState(1);
   const [receiving, setReceiving] = useState<ReceiptDto | null>(null);
-  const list = useReceipts({ page, status });
+  const [returning, setReturning] = useState<string | null>(null);
+  const may = useMayReturn();
+  const list = useReceipts({ ...filters, page, status });
   const cancel = useCancelReceipt();
   const rows = list.data?.items ?? [];
 
   return (
     <>
-      <div className="flex flex-wrap items-center gap-2">
-        <StatusFilter value={status} options={FILTERS.map((v) => ({ value: v, label: RECEIPT_LABEL[v] }))} onChange={(v) => { setStatus(v); setPage(1); }} />
-      </div>
       <div className="bg-card overflow-hidden rounded-xl border">
         {list.isPending ? (
           <div className="space-y-2 p-4"><Skeleton className="h-9 w-full" /><Skeleton className="h-9 w-full" /></div>
@@ -83,6 +107,9 @@ function ReceiptsList() {
                   </TableCell>
                   <TableCell><ReceiptStatusBadge status={r.status} /></TableCell>
                   <TableCell className="text-right whitespace-nowrap">
+                    {r.status === 'DONE' && may.VENDOR && (
+                      <Button size="sm" variant="ghost" onClick={() => setReturning(r.purchaseOrderId)}>Return</Button>
+                    )}
                     {r.status === 'READY' && (
                       <>
                         <Button size="sm" onClick={() => setReceiving(r)}>Receive</Button>{' '}
@@ -116,24 +143,69 @@ function ReceiptsList() {
         </div>
       )}
       {receiving && <ReceiptDialog receipt={receiving} onClose={() => setReceiving(null)} />}
+      {returning && <ReturnDialog kind="VENDOR" orderId={returning} onClose={() => setReturning(null)} />}
     </>
   );
 }
 
 export function ReceiptsView() {
+  const [adding, setAdding] = useState(false);
+  const bar = useStockFilters();
+  const [status, setStatus] = useState<ReceiptStatus | null>(null);
+  // The other type has its own customers or vendors, so picks do not carry over.
+  const type = useType('Customer returns', 'From vendor', bar.clear);
+  const vendorOptions = useMovementFilters('receipts', !type.returns);
+  const returnOptions = useReturnFilters('CUSTOMER', type.returns);
+  const stocks = useCanEdit('stocks');
+  const receipts = useCanEdit('receipts');
   return (
     <PageBody>
-      <PageHeader title="Receipts" description="Goods coming in from vendors. Validate one when the goods arrive." />
-      <ReceiptsList />
+      <PageHeader
+        title="Receipts"
+        description="Goods coming in from vendors, and returns from customers."
+        actions={stocks || receipts ? <Button onClick={() => setAdding(true)}>New receipt</Button> : undefined}
+      />
+      <StockFilterBar state={bar} options={(type.returns ? returnOptions : vendorOptions).data} partyLabel={type.returns ? 'customers' : 'vendors'} order={type.returns ? 'SO' : 'PO'}>
+        {type.select}
+        {!type.returns && <StatusFilter value={status} options={FILTERS.map((v) => ({ value: v, label: RECEIPT_LABEL[v] }))} onChange={setStatus} />}
+      </StockFilterBar>
+      {type.returns ? (
+        <ReturnsList key={JSON.stringify(bar.filters)} kind="CUSTOMER" filters={bar.filters} />
+      ) : (
+        // A new set of filters starts again from the first page.
+        <ReceiptsList key={JSON.stringify([bar.filters, status])} filters={bar.filters} status={status} />
+      )}
+      {adding && <NewEntryDialog what="receipts" onClose={() => setAdding(false)} />}
     </PageBody>
   );
 }
 
 export function DeliveriesView() {
+  const [adding, setAdding] = useState(false);
+  const bar = useStockFilters();
+  const [status, setStatus] = useState<DeliveryStatus | null>(null);
+  const type = useType('Vendor returns', 'To customer', bar.clear);
+  const customerOptions = useMovementFilters('deliveries', !type.returns);
+  const returnOptions = useReturnFilters('VENDOR', type.returns);
+  const stocks = useCanEdit('stocks');
+  const deliveries = useCanEdit('deliveries');
   return (
     <PageBody>
-      <PageHeader title="Deliveries" description="Goods going out to customers. Validate one when the goods leave." />
-      <DeliveriesList />
+      <PageHeader
+        title="Deliveries"
+        description="Goods going out to customers, and returns to vendors."
+        actions={stocks || deliveries ? <Button onClick={() => setAdding(true)}>New delivery</Button> : undefined}
+      />
+      <StockFilterBar state={bar} options={(type.returns ? returnOptions : customerOptions).data} partyLabel={type.returns ? 'vendors' : 'customers'} order={type.returns ? 'PO' : 'SO'}>
+        {type.select}
+        {!type.returns && <StatusFilter value={status} options={DELIVERY_FILTERS} onChange={setStatus} />}
+      </StockFilterBar>
+      {type.returns ? (
+        <ReturnsList key={JSON.stringify(bar.filters)} kind="VENDOR" filters={bar.filters} />
+      ) : (
+        <DeliveriesList key={JSON.stringify([bar.filters, status])} filters={bar.filters} status={status} />
+      )}
+      {adding && <NewEntryDialog what="deliveries" onClose={() => setAdding(false)} />}
     </PageBody>
   );
 }

@@ -27,6 +27,7 @@ import { DeliveryDialog } from './delivery-dialog';
 import { SoStatusBadge } from './po-status-badge';
 import { VariantPicker } from './variant-picker';
 import { HistoryLink } from './history-link';
+import { OrderReturns } from './order-returns';
 import { FromProject } from './project-source';
 
 interface Row {
@@ -415,6 +416,7 @@ function SoForm({ order }: { order: SalesOrderDto | null }) {
             </ul>
           </div>
         )}
+        {order && <OrderReturns kind="CUSTOMER" orderId={order.id} />}
         {error && <p role="alert" className="text-destructive text-sm">{error}</p>}
       </div>
 

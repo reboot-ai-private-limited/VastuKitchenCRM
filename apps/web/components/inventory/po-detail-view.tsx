@@ -32,6 +32,7 @@ import { DownloadMenu } from './download-menu';
 import { GstSelect } from './gst-select';
 import { VariantPicker } from './variant-picker';
 import { HistoryLink } from './history-link';
+import { OrderReturns } from './order-returns';
 import { ChargesEditor, chargeBody, chargesOk, liveCharges, toChargeRows } from './charges';
 import { CustomerPicker } from './customer-picker';
 import { FromProject } from './project-source';
@@ -443,6 +444,7 @@ function PoForm({ order, seed = null, vendor = '' }: { order: PurchaseOrderDto |
             </ul>
           </div>
         )}
+        {order && <OrderReturns kind="VENDOR" orderId={order.id} />}
         {error && (
           <p role="alert" className="text-destructive text-sm">
             {error}

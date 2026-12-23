@@ -1,4 +1,4 @@
-import { DEFAULT_PRICE_LISTS, priceWith, savePriceListBodySchema } from '@vastu/contracts';
+import { type DEFAULT_PRICE_LISTS, priceWith, savePriceListBodySchema } from '@vastu/contracts';
 import { describe, expect, it } from 'vitest';
 import type { PriceListStorePort } from '../../domain/priceList.store.port.js';
 import { PriceListUseCases } from './priceLists.usecase.js';
@@ -20,6 +20,7 @@ describe('cubicle price lists', () => {
     const all = await setup().list();
     expect(all.map((l) => l.name)).toEqual(['India', 'Bhutan B2B', 'Bhutan B2C']);
     for (const { id: _id, ...body } of all) savePriceListBodySchema.parse(body);
+    expect(all[0]!.adjustments.filter((a) => a.mm === 18)).toHaveLength(2);
   });
 
   it('allows one live list per country and type', async () => {

@@ -39,6 +39,8 @@ export const priceAdjustmentSchema = z.object({
   amount: z.number().int().min(-10_000_000).max(10_000_000),
   /** The items it can be applied to. */
   itemIds: z.array(id).max(80),
+  /** Set when this is the extra price of a board thickness (in mm), not a tick-box extra. */
+  mm: z.number().int().min(1).max(100).nullable().default(null),
 });
 export type PriceAdjustmentDto = z.infer<typeof priceAdjustmentSchema>;
 
@@ -49,7 +51,8 @@ export const savePriceListBodySchema = z
     country: z.string().trim().length(2),
     segment: z.string().trim().min(1).max(30).nullable(),
     gstPercent: gstRateSchema,
-    terms: z.string().trim().max(5000),
+    /** This market's own line: tax and delivery. The common terms are in Settings. */
+  terms: z.string().trim().max(1000),
     items: z.array(priceItemSchema).max(80),
     adjustments: z.array(priceAdjustmentSchema).max(30),
     archived: z.boolean().default(false),
@@ -61,6 +64,10 @@ export const savePriceListBodySchema = z
 export type SavePriceListBodyDto = z.infer<typeof savePriceListBodySchema>;
 export type PriceListDto = SavePriceListBodyDto & { id: string };
 export const priceListParamsSchema = z.object({ id: z.string().min(1).max(60) });
+
+/** The panel every base price is for, and the other thicknesses usually asked for. */
+export const STANDARD_MM = 12;
+export const COMMON_MM = [12, 16, 18, 24] as const;
 
 /** The rate of one line: the item's price with the chosen options. Never below zero. */
 export const priceWith = (
@@ -136,14 +143,14 @@ const HARDWARE: Array<[string, string, number, QuoteUnit]> = [
 ];
 
 const adjustments = (): PriceAdjustmentDto[] => [
-  { id: 'board-18-cubicle', label: '18 mm board', amount: 4000, itemIds: ['ss', 'nylon'] },
-  { id: 'board-18-urinal', label: '18 mm board', amount: 1000, itemIds: ['urinal'] },
-  { id: 'side-more', label: 'Three side partition', amount: 3000, itemIds: ['ss', 'nylon'] },
-  { id: 'side-less', label: 'One side less', amount: -2000, itemIds: ['ss', 'nylon'] },
-  { id: 'door-only', label: 'Only door', amount: -6000, itemIds: ['ss', 'nylon'] },
+  { id: 'board-18-cubicle', label: '18 mm board', amount: 4000, itemIds: ['ss', 'nylon'], mm: 18 },
+  { id: 'board-18-urinal', label: '18 mm board', amount: 1000, itemIds: ['urinal'], mm: 18 },
+  { id: 'side-more', label: 'Three side partition', amount: 3000, itemIds: ['ss', 'nylon'], mm: null },
+  { id: 'side-less', label: 'One side less', amount: -2000, itemIds: ['ss', 'nylon'], mm: null },
+  { id: 'door-only', label: 'Only door', amount: -6000, itemIds: ['ss', 'nylon'], mm: null },
 ];
 
-const commonTerms = [
+const COMMON_TERMS = [
   'Price is based on the quantities given by the client and may change if the final site requirement differs.',
   'The client provides safe, lockable storage for the material and free electric power at site.',
   'Installation is done only after tiling, acid wash, false ceiling, electrical and other civil work.',
@@ -153,8 +160,8 @@ const commonTerms = [
   'Changes in drawing or design may change the rate.',
   '100% advance with the order confirmation. Standard delivery: 10 working days after payment.',
 ];
-const terms = (...first: string[]) =>
-  [...first, ...commonTerms].map((line, i) => `${i + 1}. ${line}`).join('\n');
+/** The terms every cubicle quotation carries (Settings → Proposals), after its market's own line. */
+export const DEFAULT_CUBICLE_TERMS = COMMON_TERMS.join('\n');
 
 function list(
   id: string,
@@ -206,7 +213,7 @@ export const DEFAULT_PRICE_LISTS: readonly PriceListDto[] = [
     {
       gstPercent: 18,
       installPreset: true,
-      terms: terms('GST extra as shown. Transportation is ex-factory, Siliguri.'),
+      terms: 'GST extra. Transportation ex-factory, Siliguri.',
     },
   ),
   list(
@@ -218,9 +225,7 @@ export const DEFAULT_PRICE_LISTS: readonly PriceListDto[] = [
     {
       gstPercent: 0,
       installPreset: false,
-      terms: terms(
-        'Taxes are not included and are paid by the buyer. Delivery ex-Phuentsholing or Thimphu. Installation is not included.',
-      ),
+      terms: 'Taxes paid by the buyer. Delivery ex-Phuentsholing or Thimphu. Installation not included.',
     },
   ),
   list(
@@ -232,9 +237,7 @@ export const DEFAULT_PRICE_LISTS: readonly PriceListDto[] = [
     {
       gstPercent: 0,
       installPreset: false,
-      terms: terms(
-        'Taxes and installation are included. Transportation is included up to Thimphu and Paro.',
-      ),
+      terms: 'Taxes and installation included. Transportation included up to Thimphu and Paro.',
     },
   ),
 ];

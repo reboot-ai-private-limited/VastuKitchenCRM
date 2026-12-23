@@ -3,14 +3,11 @@
 import {
   COLOUR_PARTS,
   GST_RATES,
-  PRICE_GROUPS,
-  PRICE_GROUP_LABEL,
-  QUOTE_UNITS,
+  STANDARD_MM,
   type ColourPart,
   type PriceGroup,
   type PriceListDto,
   type QuoteColourDto,
-  type QuoteUnit,
   type SavePriceListBodyDto,
 } from '@vastu/contracts';
 import { Plus, Trash2 } from 'lucide-react';
@@ -37,6 +34,11 @@ const failed = (e: unknown) => toast.error(e instanceof ApiError ? e.message : '
 const newId = () => Math.random().toString(36).slice(2, 10);
 const select =
   'border-input bg-background h-9 rounded-md border px-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring';
+/** "Toilet cubicle with SS hardware and profile" → "SS cubicle", for the tick boxes. */
+const shortName = (title: string) =>
+  title
+    .replace(/^Toilet cubicle with (\w+) .*$/i, '$1 cubicle')
+    .replace(/ with .*$/i, '');
 const whole = (s: string) => {
   const v = Math.round(Number(s.replace(/,/g, '')));
   return Number.isFinite(v) ? v : 0;
@@ -156,6 +158,118 @@ function ListForm({
       ],
     });
   const cubicles = v.items.filter((i) => i.group === 'CUBICLE');
+  const addAdjustment = (mm: number | null) =>
+    set({
+      adjustments: [
+        ...v.adjustments,
+        { id: newId(), label: mm ? `${mm} mm board` : '', amount: 0, itemIds: [], mm },
+      ],
+    });
+  const itemRow = (i: PriceListDto['items'][number]) => (
+    <div key={i.id} className="space-y-1">
+      <div className="grid grid-cols-[minmax(0,1fr)_110px_auto] items-center gap-2">
+        <Input
+          aria-label="Item name"
+          required
+          maxLength={200}
+          value={i.title}
+          onChange={(e) => setItem(i.id, { title: e.target.value })}
+        />
+        <Input
+          aria-label={`${i.title} price`}
+          inputMode="numeric"
+          className="text-right"
+          value={String(i.rate)}
+          onChange={(e) => setItem(i.id, { rate: Math.max(0, whole(e.target.value)) })}
+        />
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          aria-label={`Remove ${i.title}`}
+          onClick={() =>
+            set({
+              items: v.items.filter((x) => x.id !== i.id),
+              adjustments: v.adjustments.map((a) => ({
+                ...a,
+                itemIds: a.itemIds.filter((x) => x !== i.id),
+              })),
+            })
+          }
+        >
+          <Trash2 />
+        </Button>
+      </div>
+      {i.group === 'CUBICLE' && (
+        <details>
+          <summary className="text-muted-foreground cursor-pointer text-xs">Specification</summary>
+          <Textarea
+            aria-label={`${i.title} specification`}
+            className="mt-1 text-xs"
+            rows={3}
+            maxLength={1000}
+            value={i.description ?? ''}
+            onChange={(e) => setItem(i.id, { description: e.target.value || null })}
+          />
+        </details>
+      )}
+    </div>
+  );
+  const adjustmentRow = (a: PriceListDto['adjustments'][number]) => (
+    <div key={a.id} className="flex flex-wrap items-center gap-2">
+      {a.mm === null ? (
+        <Input
+          aria-label="Extra name"
+          className="max-w-56"
+          required
+          maxLength={80}
+          value={a.label}
+          onChange={(e) => setAdj(a.id, { label: e.target.value })}
+        />
+      ) : (
+        <span className="flex items-center gap-1.5 text-sm">
+          <Input
+            aria-label="Thickness in mm"
+            inputMode="numeric"
+            className="w-20"
+            value={String(a.mm)}
+            onChange={(e) => {
+              const mm = Math.min(100, Math.max(1, whole(e.target.value)));
+              setAdj(a.id, { mm, label: `${mm} mm board` });
+            }}
+          />
+          mm
+        </span>
+      )}
+      <AmountInput
+        label={`${a.label} amount`}
+        value={a.amount}
+        onChange={(amount) => setAdj(a.id, { amount })}
+      />
+      {cubicles.map((i) => (
+        <label key={i.id} className="flex items-center gap-1.5 text-xs">
+          <Checkbox
+            checked={a.itemIds.includes(i.id)}
+            onCheckedChange={(c) =>
+              setAdj(a.id, {
+                itemIds: c === true ? [...a.itemIds, i.id] : a.itemIds.filter((x) => x !== i.id),
+              })
+            }
+          />
+          {shortName(i.title)}
+        </label>
+      ))}
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon"
+        aria-label={`Remove ${a.label}`}
+        onClick={() => set({ adjustments: v.adjustments.filter((x) => x.id !== a.id) })}
+      >
+        <Trash2 />
+      </Button>
+    </div>
+  );
 
   return (
     <form
@@ -203,14 +317,20 @@ function ListForm({
           </select>
         </div>
         <div className="space-y-1.5">
-          <Label htmlFor="pl-segment">Type (B2B, B2C …)</Label>
-          <Input
+          <Label htmlFor="pl-segment">Type</Label>
+          <select
             id="pl-segment"
-            maxLength={30}
-            placeholder="None"
+            className={`${select} w-full`}
             value={v.segment ?? ''}
             onChange={(e) => set({ segment: e.target.value || null })}
-          />
+          >
+            <option value="">All</option>
+            {[...new Set(['B2B', 'B2C', ...(v.segment ? [v.segment] : [])])].map((t) => (
+              <option key={t} value={t}>
+                {t}
+              </option>
+            ))}
+          </select>
         </div>
         <div className="space-y-1.5">
           <Label htmlFor="pl-gst">GST</Label>
@@ -229,154 +349,63 @@ function ListForm({
         </div>
       </div>
 
-      {PRICE_GROUPS.map((group) => (
-        <fieldset key={group} className="space-y-2">
-          <legend className="text-sm font-semibold">{PRICE_GROUP_LABEL[group]}</legend>
-          <p className="text-muted-foreground text-xs">
-            Name, unit, rate in ₹, and whether it is already on a new quotation.
-          </p>
-          {v.items
-            .filter((i) => i.group === group)
-            .map((i) => (
-              <div key={i.id} className="space-y-1">
-                <div className="grid grid-cols-[minmax(0,1fr)_88px_100px_auto_auto] items-center gap-2 max-sm:grid-cols-2">
-                  <Input
-                    aria-label="Item name"
-                    className="max-sm:col-span-2"
-                    required
-                    maxLength={200}
-                    value={i.title}
-                    onChange={(e) => setItem(i.id, { title: e.target.value })}
-                  />
-                  <select
-                    aria-label={`${i.title} unit`}
-                    className={select}
-                    value={i.unit}
-                    onChange={(e) => setItem(i.id, { unit: e.target.value as QuoteUnit })}
-                  >
-                    {QUOTE_UNITS.map((u) => (
-                      <option key={u} value={u}>
-                        {u}
-                      </option>
-                    ))}
-                  </select>
-                  <Input
-                    aria-label={`${i.title} rate`}
-                    inputMode="numeric"
-                    value={String(i.rate)}
-                    onChange={(e) => setItem(i.id, { rate: Math.max(0, whole(e.target.value)) })}
-                  />
-                  <label className="flex items-center gap-1.5 text-xs">
-                    <Checkbox
-                      checked={i.preset}
-                      onCheckedChange={(c) => setItem(i.id, { preset: c === true })}
-                    />
-                    Start with
-                  </label>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon"
-                    aria-label={`Remove ${i.title}`}
-                    onClick={() =>
-                      set({
-                        items: v.items.filter((x) => x.id !== i.id),
-                        adjustments: v.adjustments.map((a) => ({
-                          ...a,
-                          itemIds: a.itemIds.filter((x) => x !== i.id),
-                        })),
-                      })
-                    }
-                  >
-                    <Trash2 />
-                  </Button>
-                </div>
-                {group === 'CUBICLE' && (
-                  <Textarea
-                    aria-label={`${i.title} specifications`}
-                    className="text-xs"
-                    rows={2}
-                    maxLength={1000}
-                    placeholder="Specifications printed under the line"
-                    value={i.description ?? ''}
-                    onChange={(e) => setItem(i.id, { description: e.target.value || null })}
-                  />
-                )}
-              </div>
-            ))}
-          <Button type="button" variant="outline" size="sm" onClick={() => addItem(group)}>
-            <Plus /> Add item
+      <fieldset className="space-y-2">
+        <legend className="text-sm font-semibold">Prices (₹)</legend>
+        {v.items.filter((i) => i.group !== 'HARDWARE').map(itemRow)}
+        <div className="flex gap-2">
+          <Button type="button" variant="outline" size="sm" onClick={() => addItem('CUBICLE')}>
+            <Plus /> Add product
           </Button>
-        </fieldset>
-      ))}
+          <Button type="button" variant="outline" size="sm" onClick={() => addItem('CHARGE')}>
+            <Plus /> Add charge
+          </Button>
+        </div>
+      </fieldset>
 
       <fieldset className="space-y-2">
-        <legend className="text-sm font-semibold">Add or less options</legend>
-        <p className="text-muted-foreground text-xs">Use a minus sign to take off.</p>
-        {v.adjustments.map((a) => (
-          <div key={a.id} className="flex flex-wrap items-center gap-2">
-            <Input
-              aria-label="Option name"
-              className="max-w-56"
-              required
-              maxLength={80}
-              value={a.label}
-              onChange={(e) => setAdj(a.id, { label: e.target.value })}
-            />
-            <AmountInput
-              label={`${a.label} amount`}
-              value={a.amount}
-              onChange={(amount) => setAdj(a.id, { amount })}
-            />
-            {cubicles.map((i) => (
-              <label key={i.id} className="flex items-center gap-1.5 text-xs">
-                <Checkbox
-                  checked={a.itemIds.includes(i.id)}
-                  onCheckedChange={(c) =>
-                    setAdj(a.id, {
-                      itemIds:
-                        c === true ? [...a.itemIds, i.id] : a.itemIds.filter((x) => x !== i.id),
-                    })
-                  }
-                />
-                {i.title.replace(/ with .*/, '')}
-              </label>
-            ))}
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon"
-              aria-label={`Remove ${a.label}`}
-              onClick={() => set({ adjustments: v.adjustments.filter((x) => x.id !== a.id) })}
-            >
-              <Trash2 />
-            </Button>
-          </div>
-        ))}
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          onClick={() =>
-            set({
-              adjustments: [...v.adjustments, { id: newId(), label: '', amount: 0, itemIds: [] }],
-            })
-          }
-        >
-          <Plus /> Add option
+        <legend className="text-sm font-semibold">Board thickness</legend>
+        <p className="text-muted-foreground text-xs">
+          Prices above are for {STANDARD_MM} mm. Add what another thickness costs extra.
+        </p>
+        {v.adjustments.filter((a) => a.mm !== null).map(adjustmentRow)}
+        <Button type="button" variant="outline" size="sm" onClick={() => addAdjustment(18)}>
+          <Plus /> Add thickness
+        </Button>
+      </fieldset>
+
+      <fieldset className="space-y-2">
+        <legend className="text-sm font-semibold">Extras</legend>
+        <p className="text-muted-foreground text-xs">
+          Tick boxes on a quotation line. Use a minus sign to reduce the price.
+        </p>
+        {v.adjustments.filter((a) => a.mm === null).map(adjustmentRow)}
+        <Button type="button" variant="outline" size="sm" onClick={() => addAdjustment(null)}>
+          <Plus /> Add extra
         </Button>
       </fieldset>
 
       <div className="space-y-1.5">
-        <Label htmlFor="pl-terms">Terms printed on the quotation</Label>
-        <Textarea
+        <Label htmlFor="pl-terms">Tax and delivery</Label>
+        <Input
           id="pl-terms"
-          rows={8}
-          maxLength={5000}
+          maxLength={1000}
           value={v.terms}
           onChange={(e) => set({ terms: e.target.value })}
         />
+        <p className="text-muted-foreground text-xs">
+          The other terms are common to all: Settings → Proposals.
+        </p>
       </div>
+
+      <details>
+        <summary className="cursor-pointer text-sm font-semibold">Spare parts</summary>
+        <div className="mt-2 space-y-2">
+          {v.items.filter((i) => i.group === 'HARDWARE').map(itemRow)}
+          <Button type="button" variant="outline" size="sm" onClick={() => addItem('HARDWARE')}>
+            <Plus /> Add part
+          </Button>
+        </div>
+      </details>
 
       <label className="flex items-center gap-2 text-sm">
         <Checkbox checked={v.archived} onCheckedChange={(c) => set({ archived: c === true })} />
@@ -441,9 +470,9 @@ function Colours({ saved }: { saved: QuoteColourDto[] }) {
   return (
     <section className="bg-card shadow-card overflow-hidden rounded-xl border">
       <div className="bg-muted/70 border-b px-4 py-2.5">
-        <h2 className="text-sm font-semibold">Board and hardware colours</h2>
+        <h2 className="text-sm font-semibold">Saved colours (optional)</h2>
         <p className="text-muted-foreground text-xs">
-          Code, name and picture, offered on cubicle quotations.
+          Codes suggested on a quotation line. Any other code can also be typed there.
         </p>
       </div>
       <div className="space-y-2 p-3">

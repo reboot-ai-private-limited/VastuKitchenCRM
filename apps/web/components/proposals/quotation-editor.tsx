@@ -5,11 +5,17 @@ import {
   QUOTE_UNITS,
   computeQuotationTotals,
   type CreateProposalBodyDto,
+  type PriceListDto,
+  type QuoteColourDto,
+  COMMON_MM,
+  STANDARD_MM,
+  unitLabel,
   type ProposalDto,
   type QuoteUnit,
 } from '@vastu/contracts';
 import { Plus, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import { ProductPicker } from './product-picker';
 import { useMasters } from '@/lib/api/inventory';
 import { Input } from '@/components/ui/input';
@@ -25,6 +31,21 @@ export interface QuoteRow {
   rate: string;
   /** Printed under the line (cubicle specifications). */
   description?: string;
+  /* Cubicle lines only. Each line has its own thickness, extras and colours. */
+  /** The price list item it was picked from. */
+  itemId?: string;
+  /** Board thickness in mm, as typed. */
+  mm?: string;
+  extras?: string[];
+  board?: string;
+  hardware?: string;
+  /** Whether thickness and colours belong to this line (not to a spare part or a charge). */
+  panel?: boolean;
+}
+/** What the cubicle builder adds to the editor. */
+export interface CubicleOptions {
+  list: PriceListDto | null;
+  colours: QuoteColourDto[];
 }
 export interface QuoteForm {
   rows: QuoteRow[];
@@ -33,13 +54,26 @@ export interface QuoteForm {
 }
 
 let seq = 0;
-export const newRow = (over: Partial<QuoteRow> = {}): QuoteRow => ({
-  key: `q${++seq}`,
+export const newRow = (
+  { key, ...over }: Partial<Omit<QuoteRow, 'key'>> & { key?: string | undefined } = {},
+): QuoteRow => ({
   title: '',
   quantity: '1',
   unit: 'nos',
   rate: '',
   ...over,
+  key: key ?? `q${++seq}`,
+});
+/** What picking a price list item puts on a line. */
+export const rowFromItem = (item: PriceListDto['items'][number]): Partial<QuoteRow> => ({
+  title: item.title,
+  itemId: item.id,
+  unit: item.unit,
+  rate: String(item.rate),
+  description: item.description ?? '',
+  panel: item.group === 'CUBICLE',
+  extras: [],
+  mm: '',
 });
 export const emptyQuote = (): QuoteForm => ({ rows: [newRow()], discount: '', gst: 0 });
 export const quoteFromProposal = (p: ProposalDto): QuoteForm => ({
@@ -72,8 +106,26 @@ export function quoteTotals(f: QuoteForm) {
   );
 }
 
+/** The line as it is saved and printed: its choices become part of its name and description. */
+export function composeLine(r: QuoteRow, options?: CubicleOptions | null) {
+  const extras = (options?.list?.adjustments ?? []).filter((a) => r.extras?.includes(a.id));
+  const mm = r.panel && r.mm && Number(r.mm) !== STANDARD_MM ? `${r.mm} mm board` : null;
+  const title = [r.title.trim(), mm, ...extras.map((a) => a.label)].filter(Boolean).join(', ');
+  let description = r.description?.trim() ?? '';
+  if (r.panel) {
+    if (mm) description = description.replace(`${STANDARD_MM} mm panel`, `${r.mm} mm panel`);
+    description = [
+      description,
+      `Board colour: ${r.board?.trim() || 'Not selected'}. Hardware colour: ${r.hardware?.trim() || 'Not selected'}.`,
+    ]
+      .filter(Boolean)
+      .join('\n');
+  }
+  return { title: title.slice(0, 200), description: description.slice(0, 1000) };
+}
+
 /** Form → API fields, or an error message to show. */
-export function quoteToBody(f: QuoteForm):
+export function quoteToBody(f: QuoteForm, options?: CubicleOptions | null):
   | {
       ok: true;
       items: CreateProposalBodyDto['items'];
@@ -96,8 +148,10 @@ export function quoteToBody(f: QuoteForm):
   return {
     ok: true,
     items: rows.map((r) => ({
-      title: r.title.trim(),
-      ...(r.description?.trim() ? { description: r.description.trim() } : {}),
+      title: composeLine(r, options).title,
+      ...(composeLine(r, options).description
+        ? { description: composeLine(r, options).description }
+        : {}),
       quantity: n(r.quantity),
       unit: r.unit,
       unitPrice: Math.round(n(r.rate)),
@@ -115,10 +169,13 @@ export function QuotationEditor({
   value,
   onChange,
   disabled,
+  cubicle,
 }: {
   value: QuoteForm;
   onChange: (f: QuoteForm) => void;
   disabled?: boolean;
+  /** Set for a cubicle quotation: suggestions from the price list, and choices on each line. */
+  cubicle?: CubicleOptions | null;
 }) {
   const t = quoteTotals(value);
   const gstMaster = useMasters('gst');
@@ -142,18 +199,50 @@ export function QuotationEditor({
           variant="outline"
           size="sm"
           disabled={disabled}
-          onClick={() => onChange({ ...value, rows: [...value.rows, newRow()] })}
+          onClick={() => {
+            // A new cubicle line starts in the same colours as the one above.
+            const above = value.rows.at(-1);
+            const colours = cubicle
+              ? { board: above?.board ?? '', hardware: above?.hardware ?? '', panel: true }
+              : {};
+            onChange({ ...value, rows: [...value.rows, newRow(colours)] });
+          }}
         >
           <Plus /> Add item
         </Button>
       </div>
       <div className="space-y-2">
+        {cubicle?.list && (
+          // Names only: the price fills in once one is picked.
+          <datalist id="cq-items">
+            {cubicle.list.items.map((it) => (
+              <option key={it.id} value={it.title} />
+            ))}
+          </datalist>
+        )}
         {value.rows.map((r, i) => (
           <div key={r.key} className="space-y-1">
           <div
             className="grid grid-cols-[minmax(0,1fr)_72px_84px_96px_auto] items-center gap-2 max-sm:grid-cols-2"
           >
             <div className="max-sm:col-span-2">
+              {cubicle ? (
+                <Input
+                  aria-label={`Item ${i + 1} name`}
+                  list="cq-items"
+                  placeholder="Type or pick an item"
+                  maxLength={200}
+                  value={r.title}
+                  disabled={disabled}
+                  onChange={(e) => {
+                    const title = e.target.value;
+                    const item = cubicle.list?.items.find((it) => it.title === title);
+                    if (item) set(r.key, rowFromItem(item));
+                    else if (!title) set(r.key, { title, itemId: undefined, extras: [], mm: '' });
+                    else set(r.key, { title });
+                  }}
+                />
+              ) : (
               <ProductPicker
                 label={`Item ${i + 1} product`}
                 value={r.title}
@@ -167,6 +256,7 @@ export function QuotationEditor({
                 }
                 onCustom={(text) => set(r.key, { title: text.slice(0, 200) })}
               />
+              )}
             </div>
             <Input
               aria-label={`Item ${i + 1} quantity`}
@@ -184,7 +274,7 @@ export function QuotationEditor({
             >
               {QUOTE_UNITS.map((u) => (
                 <option key={u} value={u}>
-                  {u}
+                  {unitLabel(u)}
                 </option>
               ))}
             </select>
@@ -214,7 +304,26 @@ export function QuotationEditor({
               </Button>
             </div>
           </div>
-          {r.description !== undefined && r.description !== '' && (
+          {cubicle && r.title.trim() && (
+            <LineChoices
+              row={r}
+              number={i + 1}
+              options={cubicle}
+              disabled={disabled}
+              onChange={(patch) => set(r.key, patch)}
+              onCopy={() =>
+                onChange({
+                  ...value,
+                  rows: [
+                    ...value.rows.slice(0, i + 1),
+                    newRow({ ...r, key: undefined }),
+                    ...value.rows.slice(i + 1),
+                  ],
+                })
+              }
+            />
+          )}
+          {!cubicle && r.description !== undefined && r.description !== '' && (
             <Textarea
               aria-label={`Item ${i + 1} details`}
               className="text-muted-foreground text-xs"
@@ -274,6 +383,116 @@ export function QuotationEditor({
           <dd className="tabular text-primary">{formatINR(t.total)}</dd>
         </div>
       </dl>
+    </div>
+  );
+}
+
+/** Thickness, extras and colours of one cubicle line. Ticking moves the price; it stays editable. */
+function LineChoices({
+  row,
+  number,
+  options,
+  onChange,
+  onCopy,
+  disabled,
+}: {
+  row: QuoteRow;
+  number: number;
+  options: CubicleOptions;
+  onChange: (patch: Partial<QuoteRow>) => void;
+  onCopy: () => void;
+  disabled?: boolean | undefined;
+}) {
+  const mine = (options.list?.adjustments ?? []).filter(
+    (a) => !!row.itemId && a.itemIds.includes(row.itemId),
+  );
+  const forThickness = (mm: string) =>
+    mine.find((a) => a.mm === Number(mm || STANDARD_MM))?.amount ?? 0;
+  const priced = (by: number) =>
+    row.rate.trim() === '' && by === 0 ? row.rate : String(Math.max(0, n(row.rate) + by));
+  const sizes = [...new Set([...COMMON_MM, ...mine.flatMap((a) => (a.mm ? [a.mm] : []))])].sort(
+    (a, b) => a - b,
+  );
+  const colour = (part: QuoteColourDto['part'], key: 'board' | 'hardware', label: string) => (
+    <label className="flex items-center gap-1.5">
+      {label}
+      <Input
+        aria-label={`Item ${number} ${label.toLowerCase()} colour`}
+        list={`cq-${key}`}
+        className="h-8 w-28"
+        placeholder="Code"
+        maxLength={60}
+        value={row[key] ?? ''}
+        disabled={disabled}
+        onChange={(e) => onChange({ [key]: e.target.value })}
+      />
+      <datalist id={`cq-${key}`}>
+        {options.colours
+          .filter((c) => c.part === part)
+          .map((c) => (
+            <option key={c.id} value={c.code}>
+              {c.name}
+            </option>
+          ))}
+      </datalist>
+    </label>
+  );
+  return (
+    <div className="text-muted-foreground flex flex-wrap items-center gap-x-4 gap-y-1.5 pl-1 text-xs">
+      {row.panel && (
+        <label className="flex items-center gap-1.5">
+          Thickness
+          <Input
+            aria-label={`Item ${number} thickness in mm`}
+            list="cq-mm"
+            inputMode="numeric"
+            className="h-8 w-20"
+            placeholder={`${STANDARD_MM}`}
+            value={row.mm ?? ''}
+            disabled={disabled}
+            onChange={(e) => {
+              const mm = e.target.value.replace(/\D/g, '').slice(0, 3);
+              onChange({ mm, rate: priced(forThickness(mm) - forThickness(row.mm ?? '')) });
+            }}
+          />
+          mm
+          <datalist id="cq-mm">
+            {sizes.map((s) => (
+              <option key={s} value={s} />
+            ))}
+          </datalist>
+        </label>
+      )}
+      {mine
+        .filter((a) => a.mm === null)
+        .map((a) => (
+          <label key={a.id} className="flex items-center gap-1.5">
+            <Checkbox
+              checked={row.extras?.includes(a.id) ?? false}
+              disabled={disabled}
+              onCheckedChange={(c) =>
+                onChange({
+                  extras:
+                    c === true
+                      ? [...(row.extras ?? []), a.id]
+                      : (row.extras ?? []).filter((x) => x !== a.id),
+                  rate: priced(c === true ? a.amount : -a.amount),
+                })
+              }
+            />
+            {a.label} ({a.amount > 0 ? '+' : '−'}
+            {Math.abs(a.amount).toLocaleString('en-IN')})
+          </label>
+        ))}
+      {row.panel && (
+        <>
+          {colour('BOARD', 'board', 'Board')}
+          {colour('HARDWARE', 'hardware', 'Hardware')}
+        </>
+      )}
+      <button type="button" className="text-primary hover:underline" disabled={disabled} onClick={onCopy}>
+        Copy line
+      </button>
     </div>
   );
 }

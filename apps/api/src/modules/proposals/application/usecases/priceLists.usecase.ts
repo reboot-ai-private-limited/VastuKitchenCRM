@@ -17,7 +17,13 @@ export class PriceListUseCases {
     private readonly store: PriceListStorePort,
     private readonly storage: StoragePort,
     private readonly newId: () => string,
+    /** The common cubicle terms, as the Admin has them now. */
+    private readonly commonTerms: () => Promise<string> = async () => '',
   ) {}
+
+  terms(): Promise<string> {
+    return this.commonTerms();
+  }
 
   async list(): Promise<PriceListDto[]> {
     const saved = await this.store.findAll();

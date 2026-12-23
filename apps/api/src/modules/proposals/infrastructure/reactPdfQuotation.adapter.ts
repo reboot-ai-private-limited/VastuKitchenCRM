@@ -2,6 +2,7 @@ import { Document, Image, Page, renderToBuffer, StyleSheet, Text, View } from '@
 import type { Style } from '@react-pdf/types';
 import { createElement as h, type ReactElement } from 'react';
 import type { DocumentProps } from '@react-pdf/renderer';
+import { unitLabel } from '@vastu/contracts';
 import type { Proposal } from '../domain/proposal.entity.js';
 import type { QuotationPdfPort } from '../domain/quotationPdf.port.js';
 import type { CompanyProfile } from '../domain/settings.port.js';
@@ -83,16 +84,11 @@ export function buildQuotationDocument(
 ): ReactElement<DocumentProps> {
   const cubicle = p.cubicle ?? null;
   const company = cubicle ? CUBICLE_COMPANY : profile;
-  const colour = (label: string, c: NonNullable<Proposal['cubicle']>['boardColour']) => {
-    const picture = c?.publicId ? swatches.get(c.publicId) : undefined;
-    return h(
-      View,
-      { style: s.col },
-      t(s.label, label),
-      t(s.bold, c ? [c.code, c.name].filter(Boolean).join(' · ') : 'Not selected'),
-      ...(picture ? [h(Image, { style: s.swatch, src: picture })] : []),
-    );
-  };
+  // Colours with a picture: shown once each, whichever lines use them.
+  const pictured = (cubicle?.colours ?? []).flatMap((c) => {
+    const picture = c.publicId ? swatches.get(c.publicId) : undefined;
+    return picture ? [{ ...c, picture }] : [];
+  });
   const rows = p.items.map((i, idx) =>
     h(
       View,
@@ -103,7 +99,7 @@ export function buildQuotationDocument(
         t(s.bold, i.title),
         ...(i.description ? [t(s.muted, i.description)] : []),
       ),
-      t(s.cQty, `${i.quantity} ${i.unit}`),
+      t(s.cQty, `${i.quantity} ${unitLabel(i.unit)}`),
       t(s.cRate, inr(i.unitPrice)),
       t(s.cAmt, inr(i.lineTotal)),
     ),
@@ -172,13 +168,20 @@ export function buildQuotationDocument(
         ...(p.gstPercent > 0 ? [row(`GST (${p.gstPercent}%)`, inr(p.taxAmount))] : []),
         h(View, { style: s.grand }, t({}, 'Total'), t({}, inr(p.total))),
       ),
-      ...(cubicle
+      ...(pictured.length > 0
         ? [
             h(
               View,
               { style: s.two, wrap: false },
-              colour('Board colour', cubicle.boardColour),
-              colour('Hardware colour', cubicle.hardwareColour),
+              ...pictured.map((c) =>
+                h(
+                  View,
+                  { key: `${c.part}-${c.code}` },
+                  t(s.label, c.part === 'BOARD' ? 'Board' : 'Hardware'),
+                  t(s.bold, [c.code, c.name].filter(Boolean).join(' · ')),
+                  h(Image, { style: s.swatch, src: c.picture }),
+                ),
+              ),
             ),
           ]
         : []),
@@ -227,10 +230,10 @@ export class ReactPdfQuotation implements QuotationPdfPort {
   }): Promise<Buffer> {
     const swatches = new Map<string, Buffer>();
     const chosen = input.proposal.cubicle;
-    for (const colour of [chosen?.boardColour, chosen?.hardwareColour]) {
-      const url = colour?.publicId ? this.pictureUrl(colour.publicId) : null;
+    for (const colour of chosen?.colours ?? []) {
+      const url = colour.publicId ? this.pictureUrl(colour.publicId) : null;
       const picture = url ? await fetchPicture(url) : null;
-      if (colour?.publicId && picture) swatches.set(colour.publicId, picture);
+      if (colour.publicId && picture) swatches.set(colour.publicId, picture);
     }
     return renderToBuffer(
       buildQuotationDocument(input.proposal, input.company, input.issuedAt, swatches),

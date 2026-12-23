@@ -283,7 +283,9 @@ export function buildProposalsContainer({
   });
 
   const insights = new MongoProposalInsights();
-  const priceLists = new PriceListUseCases(new MongoPriceListStore(), storage, randomUUID);
+  const priceLists = new PriceListUseCases(new MongoPriceListStore(), storage, randomUUID, () =>
+    settings.get('proposals.cubicleTerms'),
+  );
 
   return {
     contract: {

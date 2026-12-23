@@ -27,6 +27,8 @@ export const QUOTE_UNITS = [
   'litre',
 ] as const;
 export const quoteUnitSchema = z.enum(QUOTE_UNITS);
+/** How a unit reads: `nos` (numbers) is shown as pieces. */
+export const unitLabel = (unit: string): string => (unit === 'nos' ? 'pcs' : unit);
 export type QuoteUnit = z.infer<typeof quoteUnitSchema>;
 
 /** The default GST slabs (0 = not applicable). The live list is the GST master (Inventory → Masters). */
@@ -35,6 +37,7 @@ export const GST_RATES = [0, 5, 12, 18, 28] as const;
 export const gstRateSchema = z.number().int().min(0).max(100);
 
 const chosenColourSchema = z.object({
+  part: z.enum(['BOARD', 'HARDWARE']),
   code: z.string().trim().min(1).max(40),
   name: z.string().trim().max(60),
   publicId: z.string().max(300).nullable(),
@@ -47,9 +50,8 @@ export const cubicleQuoteSchema = z.object({
   /** The country's name as printed; may be one that has no price list. */
   country: z.string().trim().min(1).max(60),
   segment: z.string().trim().min(1).max(30).nullable(),
-  /** Null: not selected. */
-  boardColour: chosenColourSchema.nullable(),
-  hardwareColour: chosenColourSchema.nullable(),
+  /** The saved colours used on its lines, for their pictures. Each line names its own. */
+  colours: z.array(chosenColourSchema).max(40).default([]),
 });
 export type CubicleQuoteDto = z.infer<typeof cubicleQuoteSchema>;
 

@@ -40,8 +40,9 @@ GST/tax lines, customer Accept button (the sales person moves the status), e-sig
 
 ## Cubicle quotations
 
-- **Price lists** (Settings → Cubicle price lists, Admin): one per country and segment (B2B/B2C). Cubicle, hardware and charge items, add/less options, GST and terms, plus a board and hardware colour library. Seeded with India, Bhutan B2B and Bhutan B2C from the company's estimate sheet.
-- **Builder:** a third mode on New proposal. The lead's country picks the list; every filled line, GST and the terms stay editable. A country without a list starts from another list or blank.
+- **Price lists** (Settings → Cubicle price lists, Admin): one per country and type (All/B2B/B2C): prices, board thickness add-ons (prices are for 12 mm), extras, a tax and delivery line, spare parts and optional saved colours. Seeded with India, Bhutan B2B and Bhutan B2C from the company's estimate sheet.
+- **Terms:** the list's tax and delivery line, then Settings → Proposals → "Terms on a cubicle quotation".
+- **Builder:** New proposal → Quotation builder → for Normal or Cubicle. The country picks the list. Item names are suggested without prices; the price fills in on pick. Each line has its own thickness, extras and colour codes (any can be typed), and is saved as part of the line's name and details.
 - A quotation with `cubicle` set prints and shows as **Vaastu Cubicles**. It keeps its own prices.
 - **Existing customers:** "New proposal" on the customer page restarts their lead if needed.
 - Setup once per environment: `pnpm --filter @vastu/api setup:cubicle` (report), then `--yes`.

@@ -1,5 +1,6 @@
 'use client';
 
+import { unitLabel } from '@vastu/contracts';
 import type { ProposalDto, ProposalFileDto, ProposalFileKind } from '@vastu/contracts';
 import {
   ArrowLeft,
@@ -535,7 +536,7 @@ function QuotationCard({ p, draft }: { p: ProposalDto; draft: boolean }) {
                 <tr key={idx} className="border-t">
                   <td className="py-1.5">{i.title}</td>
                   <td className="tabular py-1.5">
-                    {i.quantity} {i.unit}
+                    {i.quantity} {unitLabel(i.unit)}
                   </td>
                   <td className="tabular py-1.5 text-right">{formatINR(i.unitPrice)}</td>
                   <td className="tabular py-1.5 text-right">{formatINR(i.lineTotal)}</td>

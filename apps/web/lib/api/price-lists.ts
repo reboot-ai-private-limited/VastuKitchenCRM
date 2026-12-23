@@ -17,7 +17,7 @@ export const usePriceLists = (enabled = true) =>
   useQuery({
     queryKey: KEY,
     queryFn: ({ signal }) =>
-      api<{ lists: PriceListDto[]; colours: QuoteColourDto[] }>('/price-lists', { signal }),
+      api<{ lists: PriceListDto[]; colours: QuoteColourDto[]; terms: string }>('/price-lists', { signal }),
     enabled,
     staleTime: 60_000,
   });

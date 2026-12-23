@@ -1,5 +1,6 @@
 'use client';
 
+import { unitLabel } from '@vastu/contracts';
 import type { PublicProposalDto } from '@vastu/contracts';
 import { Download, FileSpreadsheet, FileText, Phone, Play } from 'lucide-react';
 import { useState } from 'react';
@@ -70,7 +71,7 @@ export function PublicFilesProposal({ p, pdfUrl }: { p: PublicProposalDto; pdfUr
                   <tr key={idx} className="border-t">
                     <td className="py-1.5">{i.title}</td>
                     <td className="tabular py-1.5">
-                      {i.quantity} {i.unit}
+                      {i.quantity} {unitLabel(i.unit)}
                     </td>
                     <td className="tabular py-1.5 text-right">{formatINR(i.unitPrice)}</td>
                     <td className="tabular py-1.5 text-right">{formatINR(i.lineTotal)}</td>

@@ -47,7 +47,11 @@ export function buildPriceListsRouter(uc: PriceListUseCases): Router {
   router.get(
     '/',
     staff,
-    reply(async () => ({ lists: await uc.list(), colours: await uc.colours() })),
+    reply(async () => ({
+      lists: await uc.list(),
+      colours: await uc.colours(),
+      terms: await uc.terms(),
+    })),
   );
   router.post(
     '/',

@@ -8,7 +8,7 @@ import {
   type SendProposalWhatsappResponseDto,
 } from '@vastu/contracts';
 import { useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, Check, Copy, DoorClosed, FileText, Hammer, Send, Upload, X } from 'lucide-react';
+import { ArrowLeft, Check, Copy, FileText, Hammer, Send, Upload, X } from 'lucide-react';
 import Link from 'next/link';
 import { useRef, useState } from 'react';
 import { toast } from 'sonner';
@@ -35,10 +35,11 @@ import {
   type QuoteForm,
 } from './quotation-editor';
 import {
-  CubicleDetails,
   CubicleMarket,
+  CubicleTerms,
   newCubicleState,
   useCubicleBody,
+  useCubicleOptions,
 } from './cubicle-builder';
 
 const newRequestId = () =>
@@ -59,7 +60,7 @@ const niceName = (file: File) =>
 const VALID_DAYS = 30;
 const validUntil = () => new Date(Date.now() + VALID_DAYS * 86_400_000).toISOString().slice(0, 10);
 
-type Mode = 'upload' | 'build' | 'cubicle';
+type Mode = 'upload' | 'build';
 
 /**
  * New proposal, in one place: a fixed-width centred card with a full-width Quotation builder /
@@ -71,13 +72,16 @@ export function NewProposal({ lead }: { lead: LeadDto }) {
   const create = useCreateProposal();
   // A lead interested in cubicles starts on the cubicle quotation.
   const wantsCubicle = lead.productsOfInterest.some((k) => k.includes('CUBICLE'));
-  const [mode, setMode] = useState<Mode>(wantsCubicle ? 'cubicle' : 'build');
+  const [mode, setMode] = useState<Mode>('build');
+  const [isCubicle, setIsCubicle] = useState(wantsCubicle);
+  const forCubicle = mode === 'build' && isCubicle;
   const [standardQuote, setStandardQuote] = useState<QuoteForm>(emptyQuote);
   const [cubicleQuote, setCubicleQuote] = useState<QuoteForm>(emptyQuote);
   const [market, setMarket] = useState(() => newCubicleState(lead.country));
   const cubicleBody = useCubicleBody(market);
+  const cubicleOptions = useCubicleOptions(market);
   const { types: productList } = useProductTypes();
-  const quote = mode === 'cubicle' ? cubicleQuote : standardQuote;
+  const quote = forCubicle ? cubicleQuote : standardQuote;
   const built = mode !== 'upload';
   const [productTypes, setProductTypes] = useState<string[]>(lead.productsOfInterest);
   const [amount, setAmount] = useState('');
@@ -132,11 +136,11 @@ export function NewProposal({ lead }: { lead: LeadDto }) {
     let body;
     if (!created) {
       if (built) {
-        const q = quoteToBody(quote);
+        const q = quoteToBody(quote, forCubicle ? cubicleOptions : null);
         if (!q.ok) return setError(q.error);
         body = { items: q.items, discount: q.discount, gstPercent: q.gstPercent };
-        if (mode === 'cubicle') {
-          const c = cubicleBody();
+        if (forCubicle) {
+          const c = cubicleBody(quote.rows);
           if (!c.ok) return setError(c.error);
           body = { ...body, cubicle: c.cubicle, ...(c.terms ? { terms: c.terms } : {}) };
         }
@@ -162,7 +166,7 @@ export function NewProposal({ lead }: { lead: LeadDto }) {
           title: 'Quotation',
           // A cubicle quotation is typed as one, so it goes to the Cubicle project when won.
           productTypes:
-            mode === 'cubicle'
+            forCubicle
               ? productList.filter((t) => t.key.includes('CUBICLE') && !t.archived).map((t) => t.key)
               : productTypes,
           validUntil: new Date(validUntil()),
@@ -254,14 +258,13 @@ export function NewProposal({ lead }: { lead: LeadDto }) {
             Send {lead.name} a quotation: upload one you already have, or build it here.
           </p>
           <div
-            className="bg-secondary mt-4 grid w-full grid-cols-1 gap-1 rounded-xl p-1 sm:grid-cols-3"
+            className="bg-secondary mt-4 grid w-full grid-cols-2 gap-1 rounded-xl p-1"
             role="radiogroup"
             aria-label="How to create the proposal"
           >
             {(
               [
                 ['build', Hammer, 'Quotation builder', 'Items, rates, GST, PDF'],
-                ['cubicle', DoorClosed, 'Cubicle quotation', 'Priced by country'],
                 ['upload', Upload, 'Upload quotation', 'Amount and files'],
               ] as const
             ).map(([m, Icon, label, hint]) => (
@@ -286,7 +289,25 @@ export function NewProposal({ lead }: { lead: LeadDto }) {
               </button>
             ))}
           </div>
-          <div className="mt-4 space-y-1.5" hidden={mode === 'cubicle'}>
+          {mode === 'build' && (
+            <fieldset className="mt-4 flex items-center gap-4 text-sm">
+              <legend className="sr-only">Quotation for</legend>
+              <span className="font-medium">Quotation for</span>
+              {(['Normal', 'Cubicle'] as const).map((label) => (
+                <label key={label} className="flex items-center gap-1.5">
+                  <input
+                    type="radio"
+                    name="quote-for"
+                    checked={isCubicle === (label === 'Cubicle')}
+                    disabled={!!created}
+                    onChange={() => setIsCubicle(label === 'Cubicle')}
+                  />
+                  {label}
+                </label>
+              ))}
+            </fieldset>
+          )}
+          <div className="mt-4 space-y-1.5" hidden={forCubicle}>
             <Label htmlFor="np-types">Type (one or more)</Label>
             <ProductInterestPicker
               id="np-types"
@@ -300,7 +321,7 @@ export function NewProposal({ lead }: { lead: LeadDto }) {
 
         <div>
           <div className="min-w-0 space-y-5 p-5 sm:p-6">
-            {mode === 'cubicle' ? (
+            {forCubicle ? (
               <>
                 <CubicleMarket
                   value={market}
@@ -309,8 +330,13 @@ export function NewProposal({ lead }: { lead: LeadDto }) {
                   onQuote={setCubicleQuote}
                   disabled={busy}
                 />
-                <QuotationEditor value={cubicleQuote} onChange={setCubicleQuote} disabled={busy} />
-                <CubicleDetails value={market} onChange={setMarket} disabled={busy} />
+                <QuotationEditor
+                  value={cubicleQuote}
+                  onChange={setCubicleQuote}
+                  disabled={busy}
+                  cubicle={cubicleOptions}
+                />
+                <CubicleTerms value={market} onChange={setMarket} disabled={busy} />
               </>
             ) : mode === 'build' ? (
               <QuotationEditor value={standardQuote} onChange={setStandardQuote} disabled={busy} />

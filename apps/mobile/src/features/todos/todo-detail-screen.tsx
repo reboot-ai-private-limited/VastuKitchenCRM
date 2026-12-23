@@ -45,7 +45,7 @@ import { businessDate, formatDay, formatTime } from '@/lib/format';
 import { ReviewPanel } from './review-panel';
 import { BoqPanel } from './boq-panel';
 import { MeasurementPanel } from './measurement-panel';
-import { ProjectDeliveries } from '@/features/warehouse/project-deliveries';
+import { OrderStatus } from '@/features/warehouse/order-status';
 import { ProjectGatePassCard } from '@/features/gatepass/project-gate-pass-card';
 import { describeTodoLine, historyDayLabel, mergeTodoStream } from './todo-history';
 import { PendingSyncBadge } from '@/offline';
@@ -282,7 +282,7 @@ export function TodoDetailScreen() {
         <TodoSystemSection todo={todo} closed={closed} />
         {todo.system?.measurement ? <MeasurementPanel todo={todo} /> : null}
         {todo.system?.boq ? <BoqPanel projectId={todo.projectId} projectName={projectQ.data?.name ?? 'Project'} /> : null}
-        {todo.system?.gatePass ? <ProjectDeliveries projectId={todo.projectId} /> : null}
+        {todo.system?.orderStatus ? <OrderStatus projectId={todo.projectId} /> : null}
         {todo.system?.gatePass ? <ProjectGatePassCard projectId={todo.projectId} /> : null}
         {todo.system?.handover ? <ReviewPanel projectId={todo.projectId} /> : null}
 

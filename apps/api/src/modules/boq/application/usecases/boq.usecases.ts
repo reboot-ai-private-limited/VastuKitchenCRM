@@ -48,6 +48,7 @@ export class BoqService {
     );
     return boq.lines.map((l) => ({
       variantId: l.variantId,
+      cutLength: l.cutLength ?? null,
       label: `${stocks.get(l.variantId)?.label ?? 'Product'}${l.cutLength ? ` · cut ${l.cutLength} ft` : ''}`,
       unit: l.cutLength ? 'pieces' : (stocks.get(l.variantId)?.unit ?? null),
       quantity: l.quantity,

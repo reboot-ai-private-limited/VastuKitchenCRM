@@ -1,4 +1,5 @@
 /** Pure rules for gate passes on the phone. No React Native imports, so they can be tested. */
+import { gateKey } from '@vastu/contracts';
 import type { CreateGatePassBodyDto, GateLineDto, PermissionRow } from '@vastu/contracts';
 
 export interface GateAccess {
@@ -50,10 +51,10 @@ const num = (t: string | undefined) => {
 export function parsePass(lines: readonly GateLineDto[], f: PassForm): PassParsed {
   const items: CreateGatePassBodyDto['items'] = [];
   for (const l of lines.filter((x) => x.left > 0)) {
-    const quantity = num(f.now[l.variantId]);
+    const quantity = num(f.now[gateKey(l)]);
     if (quantity <= 0) continue;
     if (quantity > l.left) return { ok: false, problem: `Only ${l.left} of ${l.label} left.` };
-    items.push({ variantId: l.variantId, quantity });
+    items.push({ variantId: l.variantId, ...(l.cutLength ? { cutLength: l.cutLength } : {}), quantity });
   }
   for (const o of f.others) {
     const quantity = num(o.quantity);
@@ -78,4 +79,4 @@ export function parsePass(lines: readonly GateLineDto[], f: PassForm): PassParse
 
 /** "All that is left" for every product with something left. */
 export const allLeft = (lines: readonly GateLineDto[]): Record<string, string> =>
-  Object.fromEntries(lines.filter((l) => l.left > 0).map((l) => [l.variantId, String(l.left)]));
+  Object.fromEntries(lines.filter((l) => l.left > 0).map((l) => [gateKey(l), String(l.left)]));

@@ -72,6 +72,45 @@ describe('sales orders and deliveries', () => {
     await expect(sales.assertCleared(id)).resolves.toBeUndefined();
   });
 
+  it('before Dispatch, a delivery needs a reason, is flagged and reported', async () => {
+    const t = await setup();
+    let pending = true;
+    const told: string[] = [];
+    const sales = new SalesService({
+      ...(t.sales as unknown as { d: ConstructorParameters<typeof SalesService>[0] }).d,
+      projects: {
+        names: async () => [{ id: 'p1', name: 'Mehta kitchen' }],
+        find: async () => ({ customerId: 'c1' }),
+        dispatchPending: async () => (pending ? { todoId: 't1', title: 'Dispatch' } : null),
+        canSee: async (a) => a.id === actor.id,
+        wentEarly: async (_a, projectId, what) => void told.push(`${projectId} ${what.reason}`),
+      },
+    });
+    const c = await sales.confirm(actor, (await sales.create(actor, { ...so(t, 4), projectId: 'p1' })).id);
+    const d = await sales.getDelivery(c.deliveries[0]!.id);
+    expect(d.beforeDispatch).toBe(true);
+    const send = (quantity: number, earlyReason?: string) =>
+      sales.validateDelivery(actor, d.id, { lines: [{ lineId: d.lines[0]!.id, quantity }], ...(earlyReason ? { earlyReason } : {}) });
+    await expect(send(1)).rejects.toThrow(/Mehta kitchen is not at Dispatch/);
+    expect(await level(t)).toEqual({ onHand: 10, reserved: 4 });
+    expect((await send(1, 'Site asked')).early).toMatchObject({ reason: 'Site asked', by: 'Asha' });
+    expect(told).toEqual(['p1 Site asked']);
+
+    const status = await sales.projectStatus(actor, 'p1');
+    expect(status.outstanding).toBe(true);
+    expect(status.orders[0]!.lines[0]).toMatchObject({ ordered: 4, delivered: 1, ready: 3 });
+    expect(status.orders[0]!.early).toHaveLength(1);
+    await expect(sales.projectStatus({ id: 'x', role: 'FACTORY' }, 'p1')).rejects.toThrow(/not found/);
+
+    // Once the step is released nothing more is asked or flagged.
+    pending = false;
+    const rest = (await sales.listDeliveries({ page: 1, pageSize: 20, sortOrder: 'desc' })).items.find((x) => x.status === 'READY')!;
+    expect(rest.beforeDispatch).toBe(false);
+    const done = await sales.validateDelivery(actor, rest.id, { lines: [{ lineId: rest.lines[0]!.id, quantity: 3 }] });
+    expect(done.early).toBeNull();
+    expect((await sales.projectStatus(actor, 'p1')).outstanding).toBe(false);
+  });
+
   it('a quotation promises nothing; totals include discount, free qty and GST', async () => {
     const t = await setup();
     const q = await t.sales.create(actor, so(t, 10, { freeQuantity: 2, discountPercent: 10 }));

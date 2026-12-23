@@ -50,3 +50,38 @@ export function useDesignApproval() {
   );
   return { guard, dialog };
 }
+
+/** Ticking Dispatch done while something ordered has not reached the customer asks first. Only a warning. */
+export function useUndeliveredCheck(outstanding: boolean) {
+  const [pending, setPending] = useState<(() => void) | null>(null);
+  const check = (todo: Pick<TodoDto, 'system' | 'completed'>, done: boolean, go: () => void) => {
+    if (done && todo.system?.gatePass && !todo.completed && outstanding) setPending(() => go);
+    else go();
+  };
+  const dialog = (
+    <Dialog open={pending !== null} onOpenChange={(o) => !o && setPending(null)}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Not fully delivered</DialogTitle>
+          <DialogDescription>
+            Some ordered items have not reached the customer yet. Mark Dispatch done anyway?
+          </DialogDescription>
+        </DialogHeader>
+        <DialogFooter>
+          <Button variant="outline" onClick={() => setPending(null)}>
+            Cancel
+          </Button>
+          <Button
+            onClick={() => {
+              pending?.();
+              setPending(null);
+            }}
+          >
+            Mark done anyway
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+  return { check, dialog };
+}

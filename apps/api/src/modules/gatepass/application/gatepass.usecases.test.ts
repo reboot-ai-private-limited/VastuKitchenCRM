@@ -49,7 +49,7 @@ function memoryRepo(): GatePassRepositoryPort {
 }
 
 function setup() {
-  const world = { released: true, lock: true, audit: [] as string[], asked: [] as boolean[] };
+  const world = { boq: [{ variantId: 'v1', label: 'P1', unit: 'pcs', quantity: 5 }] as { variantId: string; cutLength?: number; label: string; unit: string; quantity: number }[], released: true, lock: true, audit: [] as string[], asked: [] as boolean[] };
   const service = new GatePassService({
     repo: memoryRepo(),
     project: async () => ({
@@ -60,7 +60,7 @@ function setup() {
     }),
     projectNames: async () => [],
     names: async (ids) => new Map(ids.map((i) => [i, i])),
-    boq: async () => [{ variantId: 'v1', label: 'P1', unit: 'pcs', quantity: 5 }],
+    boq: async () => world.boq,
     dispatch: async () => ({
       id: 't1',
       title: 'Dispatch',
@@ -105,6 +105,18 @@ describe('gate pass', () => {
     await expect(s.service.goneOut(gm, pass.id)).resolves.toMatchObject({ status: 'GONE_OUT' });
     await s.service.ready(gm);
     expect(s.world.asked).toEqual([true]);
+  });
+
+  it('keeps two cut lengths of one product apart', async () => {
+    const s = setup();
+    s.world.boq = [8, 12].map((cutLength) => ({ variantId: 'v1', cutLength, label: `cut ${cutLength}`, unit: 'pieces', quantity: cutLength === 8 ? 2 : 3 }));
+    const body = (items: { variantId: string; cutLength?: number; quantity: number }[]) =>
+      s.service.create(gm, 'proj1', { items, carrierName: 'Raju' });
+    await body([{ variantId: 'v1', cutLength: 8, quantity: 2 }, { variantId: 'v1', cutLength: 12, quantity: 1 }]);
+    const view = await s.service.forProject(gm, 'proj1');
+    expect(view.lines.map((l) => l.left)).toEqual([0, 2]);
+    // Without a length there is no telling which is meant.
+    await expect(body([{ variantId: 'v1', quantity: 1 }])).rejects.toThrow(/not on/);
   });
 
   it('part loads add up and never exceed the BOQ; a pass goes out once', async () => {

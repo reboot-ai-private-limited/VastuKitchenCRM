@@ -7,6 +7,7 @@ type Doc = Omit<GatePass, 'id'>;
 const itemSchema = new Schema(
   {
     variantId: { type: String, default: null },
+    cutLength: { type: Number, default: null },
     label: { type: String, required: true },
     unit: { type: String, default: null },
     quantity: { type: Number, required: true },
@@ -66,6 +67,7 @@ const toPass = (d: HydratedDocument<Doc>): GatePass => ({
   status: d.status,
   items: d.items.map((i) => ({
     variantId: i.variantId,
+    ...(i.cutLength ? { cutLength: i.cutLength } : {}),
     label: i.label,
     unit: i.unit,
     quantity: i.quantity,

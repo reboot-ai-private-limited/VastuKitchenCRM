@@ -174,7 +174,7 @@ export const receiptSchema = z.object({
   purchaseOrderNumber: z.string(),
   vendorName: z.string().nullable(),
   /** The customer order these goods were bought for: they may go straight there (and the order is still open). */
-  directTo: z.object({ salesOrderNumber: z.string(), customerName: z.string() }).nullable(),
+  directTo: z.object({ salesOrderNumber: z.string(), customerName: z.string(), beforeDispatch: z.boolean().optional() }).nullable(),
   lines: z.array(receiptLineSchema),
   /** Where it was put away (DONE). */
   location: z.string().nullable(),
@@ -276,6 +276,7 @@ export const validateReceiptBodySchema = z
     locationId: id.optional(),
     /** Goods go straight to the customer or site of the order they were bought for, and never sit on a shelf. */
     direct: z.boolean().optional(),
+    earlyReason: z.string().trim().min(3).max(300).optional(),
     lines: z.array(z.object({ lineId: id, quantity: z.number().finite().min(0).max(1_000_000) })).min(1),
     requestId: z.string().min(8).max(64).optional(),
   })

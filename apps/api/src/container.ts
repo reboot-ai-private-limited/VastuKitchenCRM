@@ -1,3 +1,4 @@
+import type { RoleName } from '@vastu/contracts';
 import { buildHealthContainer } from '@/modules/health/health.container.js';
 import { buildIdentityContainer } from '@/modules/identity/identity.container.js';
 import { buildLeadsContainer } from '@/modules/leads/leads.container.js';
@@ -93,8 +94,32 @@ export function buildContainers(): AppContainers {
   let boqReady: ((projectId: string) => Promise<boolean | null>) | undefined;
   let boqMoved: ((variantIds: string[]) => Promise<void>) | undefined;
   let projectLookup: ReturnType<typeof buildProjectsContainer>['contract'] | undefined;
+  let todoLookup: ReturnType<typeof buildTodosContainer>['contract'] | undefined;
   const inventory = buildInventoryContainer({
     projects: {
+      dispatchPending: async (id) => (await todoLookup?.dispatchPending(id)) ?? null,
+      canSee: async (actor, id) =>
+        ((await projectLookup?.filterAccessible({ id: actor.id, role: actor.role as RoleName }, [id])) ?? []).length > 0,
+      wentEarly: async (actor, projectId, what) => {
+        const dispatch = await todoLookup?.dispatchPending(projectId);
+        await projectLookup?.recordActivity(projectId, {
+          type: 'EARLY_DELIVERY',
+          actorId: actor.id,
+          data: { ...(dispatch ? { todoId: dispatch.todoId, todoTitle: dispatch.title } : {}), number: what.number, reason: what.reason },
+        });
+        const [project] = (await projectLookup?.getProjectNames([projectId])) ?? [];
+        for (const userId of await identity.contract.getActiveAdminIds()) {
+          if (userId === actor.id) continue;
+          await notifications.contract.notify({
+            userId,
+            type: 'DELIVERY_EARLY',
+            title: 'Delivered before Dispatch',
+            body: `${what.number} for ${project?.name ?? 'a project'}: ${what.reason}`,
+            ...(dispatch ? { ref: { kind: 'TODO' as const, id: dispatch.todoId, projectId } } : { ref: { kind: 'PROJECT' as const, id: projectId } }),
+            dedupeKey: `delivery-early:${what.number}`,
+          });
+        }
+      },
       names: async (ids) => (await projectLookup?.getProjectNames(ids)) ?? [],
       find: async (id) => (await projectLookup?.getProjectBasics(id)) ?? null,
       uncleared: async (ids) =>
@@ -147,6 +172,7 @@ export function buildContainers(): AppContainers {
     leadMeasurements: leads.contract.measurementsOfLead,
     audit: audit.contract,
   });
+  todoLookup = todos.contract;
   const docs = buildDocsContainer({
     leads: leads.contract,
     projects: projects.contract,

@@ -42,8 +42,8 @@ export interface PurchaseDeps {
   allowStandalone?: (() => Promise<boolean>) | undefined;
   /** Goods bought for a customer's order may go straight to them (wired to the sales side). */
   direct?: {
-    describe(soId: string): Promise<{ number: string; customerName: string; projectId: string | null; open: boolean } | null>;
-    check(soId: string, lines: { variantId: string; quantity: number }[]): Promise<void>;
+    describe(soId: string): Promise<{ number: string; customerName: string; projectId: string | null; open: boolean; beforeDispatch?: boolean } | null>;
+    check(soId: string, lines: { variantId: string; quantity: number }[], earlyReason?: string): Promise<void>;
     locationId(): Promise<string>;
     deliver(
       actor: Actor,
@@ -51,6 +51,7 @@ export interface PurchaseDeps {
       lines: { productId: string; variantId: string; quantity: number }[],
       note: string,
       fromLocationId: string,
+      earlyReason?: string,
     ): Promise<void>;
   } | undefined;
   /** New stock arrived for these variants: waiting deliveries may now be filled. */
@@ -167,7 +168,7 @@ export class PurchaseService {
           purchaseOrderId: r.poId,
           purchaseOrderNumber: po?.number ?? '?',
           vendorName: vendor?.name ?? null,
-          directTo: target?.open && r.status === 'READY' ? { salesOrderNumber: target.number, customerName: target.customerName } : null,
+          directTo: target?.open && r.status === 'READY' ? { salesOrderNumber: target.number, customerName: target.customerName, beforeDispatch: !!target.beforeDispatch } : null,
           lines: r.lines.map((l) => {
             const i: VariantInfo | undefined = info.get(l.variantId);
             return {
@@ -391,6 +392,7 @@ export class PurchaseService {
       await this.d.direct!.check(
         po!.salesOrderId!,
         receipt.lines.map((l) => ({ variantId: l.variantId, quantity: byLine.get(l.id) ?? 0 })).filter((l) => l.quantity > 0),
+        body.earlyReason,
       );
       locationId = await this.d.direct!.locationId();
     }
@@ -436,6 +438,7 @@ export class PurchaseService {
         done.lines.filter((l) => l.received > 0).map((l) => ({ productId: l.productId, variantId: l.variantId, quantity: l.received })),
         done.number,
         locationId,
+        body.earlyReason,
       );
     } else {
       await this.d.onStockArrived?.(done.lines.filter((l) => l.received > 0).map((l) => l.variantId));

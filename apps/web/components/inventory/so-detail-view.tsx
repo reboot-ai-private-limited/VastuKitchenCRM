@@ -24,6 +24,7 @@ import { DeliveryDetails } from './delivery-details';
 import { DownloadMenu } from './download-menu';
 import { GstSelect } from './gst-select';
 import { DeliveryDialog } from './delivery-dialog';
+import { SentEarly } from './early-delivery';
 import { SoStatusBadge } from './po-status-badge';
 import { VariantPicker } from './variant-picker';
 import { HistoryLink } from './history-link';
@@ -167,6 +168,7 @@ function SoForm({ order }: { order: SalesOrderDto | null }) {
     }
   }
 
+  const sentEarly = order?.deliveries.filter((d) => d.early) ?? [];
   const waiting = order?.deliveries.filter((d) => d.status === 'READY') ?? [];
   const canCancel = !!order && order.status !== 'DELIVERED' && order.status !== 'CLOSED_SHORT' && order.status !== 'CANCELLED';
 
@@ -286,6 +288,14 @@ function SoForm({ order }: { order: SalesOrderDto | null }) {
             {formatQty(order.lines.reduce((n, l) => n + Math.max(0, l.quantity - l.deliveredQuantity), 0))} {order.status === 'CLOSED_SHORT' ? 'not delivered (closed)' : 'still to go'}
           </p>
         )}
+        {sentEarly.map((d) => (
+          <p key={d.id} className="flex flex-wrap items-center gap-2 text-sm">
+            <SentEarly early={d.early} />
+            <span>
+              {d.number} · {d.early!.by}: {d.early!.reason}
+            </span>
+          </p>
+        ))}
         <div className="bg-card overflow-x-auto rounded-xl border">
           <Table>
             <TableHeader>

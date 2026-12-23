@@ -1,4 +1,4 @@
-import {
+import { type ProjectOrderStatusDto,
   chargeTotals,
   salesLineTotals,
   type CreateSoBodyDto,
@@ -157,6 +157,9 @@ export class SalesService {
               number: r.number,
               status: r.status,
               availability: await this.availability(r),
+              early: r.early
+                ? { by: (await this.d.users.find([r.early.byId]))[0]?.name ?? 'Someone', at: r.early.at.toISOString(), reason: r.early.reason }
+                : null,
             })),
           ),
           createdBy: o.createdById ? { id: o.createdById, name: names.get(o.createdById) ?? 'Staff' } : null,
@@ -173,14 +176,17 @@ export class SalesService {
     );
     const info = await this.d.products.variantInfo(deliveries.flatMap((r) => r.lines.map((l) => l.variantId)));
     const names = new Map(
-      (await this.d.users.find([...new Set(deliveries.map((r) => r.doneById).filter((x): x is string => !!x))])).map((u) => [u.id, u.name]),
+      (await this.d.users.find([...new Set(deliveries.flatMap((r) => [r.doneById, r.early?.byId]).filter((x): x is string => !!x))])).map((u) => [u.id, u.name]),
     );
     return Promise.all(
       deliveries.map(async (r) => {
         const so = orders.get(r.soId);
         const covered = r.status === 'READY' ? await this.covered(r.lines) : new Map<string, number>();
         const held = r.status === 'READY' ? ((await this.d.cutPieces?.heldBy(r.lines.map((l) => l.id))) ?? []) : [];
+        const early = r.early ? { by: names.get(r.early.byId) ?? 'Someone', at: r.early.at.toISOString(), reason: r.early.reason } : null;
         return {
+          early,
+          beforeDispatch: r.status === 'READY' && !!so?.projectId && !!(await this.d.projects?.dispatchPending?.(so.projectId)),
           id: r.id,
           number: r.number,
           status: r.status,
@@ -301,14 +307,16 @@ export class SalesService {
   }
 
   /** What the receiving screen shows about the order the goods are for. */
-  async directTarget(soId: string): Promise<{ number: string; customerName: string; projectId: string | null; open: boolean } | null> {
+  async directTarget(soId: string): Promise<{ number: string; customerName: string; projectId: string | null; open: boolean; beforeDispatch: boolean } | null> {
     const so = await this.d.repo.findSo(soId);
-    return so ? { number: so.number, customerName: so.customer.name, projectId: so.projectId, open: so.status === 'CONFIRMED' || so.status === 'PARTLY_DELIVERED' } : null;
+    const pending = so?.projectId ? await this.d.projects?.dispatchPending?.(so.projectId) : null;
+    return so ? { beforeDispatch: !!pending, number: so.number, customerName: so.customer.name, projectId: so.projectId, open: so.status === 'CONFIRMED' || so.status === 'PARTLY_DELIVERED' } : null;
   }
 
   /** Can the order take these straight from the vendor? It must be open, and never more than it still lacks. */
-  async checkDirect(soId: string, lines: { variantId: string; quantity: number }[]): Promise<void> {
+  async checkDirect(soId: string, lines: { variantId: string; quantity: number }[], earlyReason?: string): Promise<void> {
     const so = await this.require(soId);
+    await this.earlyFor(soId, earlyReason);
     if (so.status !== 'CONFIRMED' && so.status !== 'PARTLY_DELIVERED') {
       throw AppError.conflict('The customer order is not open. Put the goods away in a location instead.');
     }
@@ -330,8 +338,10 @@ export class SalesService {
     lines: { productId: string; variantId: string; quantity: number }[],
     note: string,
     fromLocationId: string,
+    earlyReason?: string,
   ): Promise<void> {
     const at = this.d.now();
+    const early = await this.earlyFor(soId, earlyReason, actor);
     const open = (await this.d.repo.deliveriesOfSo(soId)).filter((r) => r.status === 'READY');
     for (const l of lines) {
       let left = l.quantity;
@@ -358,6 +368,7 @@ export class SalesService {
       doneById: actor.id,
       at,
       delivered: done.lines.map((x) => ({ lineId: x.id, quantity: x.expected })),
+      early: early?.record ?? null,
     });
     for (const l of lines) {
       await this.d.engine.applyMove({
@@ -383,6 +394,7 @@ export class SalesService {
       after: { from: note, lines: lines.map((l) => ({ variantId: l.variantId, quantity: l.quantity })) },
     });
     await this.moved(lines.map((l) => l.variantId));
+    if (early) await this.d.projects?.wentEarly?.(actor, early.projectId, { number: claimed?.after.number ?? done.number, reason: early.record.reason });
   }
 
   /* ── reservation ─────────────────────────────────────────────────────── */
@@ -633,6 +645,17 @@ export class SalesService {
     return this.one(after);
   }
 
+  /** Before the project reaches Dispatch, goods only leave with a reason. */
+  private async earlyFor(soId: string, reason: string | undefined, actor?: Actor) {
+    const so = await this.d.repo.findSo(soId);
+    if (!so?.projectId || !(await this.d.projects?.dispatchPending?.(so.projectId))) return null;
+    if (!reason) {
+      const [p] = await this.d.projects!.names([so.projectId]);
+      throw AppError.conflict(`${p?.name ?? 'This project'} is not at Dispatch yet. Give a reason to deliver anyway.`);
+    }
+    return { projectId: so.projectId, record: { reason, byId: actor?.id ?? '', at: this.d.now() } };
+  }
+
   async validateDelivery(actor: Actor, deliveryId: string, body: ValidateDeliveryBodyDto): Promise<DeliveryDto> {
     const delivery = await this.d.repo.findDelivery(deliveryId);
     if (!delivery) throw AppError.notFound('Delivery not found.');
@@ -649,7 +672,8 @@ export class SalesService {
     const delivered = delivery.lines.map((l) => ({ lineId: l.id, quantity: byLine.get(l.id) ?? 0 }));
     if (delivered.every((x) => x.quantity === 0)) throw AppError.badRequest('Enter what is going out.');
 
-    const claimed = await this.d.repo.claimDelivery(deliveryId, { doneById: actor.id, at: this.d.now(), delivered });
+    const early = await this.earlyFor(delivery.soId, body.earlyReason, actor);
+    const claimed = await this.d.repo.claimDelivery(deliveryId, { doneById: actor.id, at: this.d.now(), delivered, early: early?.record ?? null });
     if (!claimed) throw AppError.conflict('This delivery was just validated by someone else.');
     const { before, after } = claimed;
 
@@ -713,8 +737,9 @@ export class SalesService {
       entity: 'delivery',
       entityId: after.id,
       entityLabel: after.number,
-      after: { lines: dto?.lines.map((l) => ({ code: l.code, expected: l.expected, delivered: l.delivered })), backorder: short.length > 0 },
+      after: { lines: dto?.lines.map((l) => ({ code: l.code, expected: l.expected, delivered: l.delivered })), backorder: short.length > 0, ...(early ? { earlyReason: early.record.reason } : {}) },
     });
+    if (early) await this.d.projects?.wentEarly?.(actor, early.projectId, { number: after.number, reason: early.record.reason });
     return dto as DeliveryDto;
   }
 
@@ -756,6 +781,47 @@ export class SalesService {
     if (!r) throw AppError.notFound('Delivery not found.');
     return (await this.deliveryDtos([r]))[0] as DeliveryDto;
   }
+  async projectStatus(actor: { id: string; role: string }, projectId: string): Promise<ProjectOrderStatusDto> {
+    if (!(await this.d.projects?.canSee?.(actor, projectId))) throw AppError.notFound('Project not found.');
+    const ids = (await this.d.repo.soProjects()).filter((o) => o.projectId === projectId).map((o) => o.id);
+    const orders = [];
+    for (const id of ids) {
+      const so = await this.d.repo.findSo(id);
+      if (!so || so.status === 'CANCELLED') continue;
+      const deliveries = await this.d.repo.deliveriesOfSo(id);
+      const ready = new Map<string, number>();
+      const key = (l: { variantId: string; cutLength?: number | null }) => `${l.variantId}:${l.cutLength ?? ''}`;
+      for (const del of deliveries.filter((x) => x.status === 'READY')) {
+        const covered = await this.covered(del.lines);
+        for (const l of del.lines) ready.set(key(l), (ready.get(key(l)) ?? 0) + (covered.get(l.id) ?? 0));
+      }
+      const info = await this.d.products.variantInfo(so.lines.map((l) => l.variantId));
+      const names = new Map((await this.d.users.find(deliveries.map((x) => x.early?.byId).filter((x): x is string => !!x))).map((u) => [u.id, u.name]));
+      orders.push({
+        id: so.id,
+        number: so.number,
+        status: so.status,
+        lines: so.lines.map((l) => {
+          const i = info.get(l.variantId);
+          return {
+            label: `${i?.label ?? 'Unknown product'}${cutNote(l)}`,
+            unit: l.cutLength ? 'pieces' : (i?.unit ?? null),
+            ordered: l.quantity,
+            delivered: l.deliveredQuantity,
+            ready: ready.get(key(l)) ?? 0,
+          };
+        }),
+        early: deliveries.flatMap((x) =>
+          x.early && x.status === 'DONE'
+            ? [{ deliveryNumber: x.number, by: names.get(x.early.byId) ?? 'Someone', at: x.early.at.toISOString(), reason: x.early.reason }]
+            : [],
+        ),
+      });
+    }
+    // A quotation promises nothing yet, so it cannot be short.
+    return { orders, outstanding: orders.some((o) => o.status !== 'QUOTATION' && o.lines.some((l) => l.delivered < l.ordered)) };
+  }
+
   async deliveryFilters(clearedOnly = false) {
     const hidden = new Set(clearedOnly ? await this.unclearedSoIds() : []);
     const orders = new Map((await this.d.repo.orderRefs()).map((r) => [r.id, r]));

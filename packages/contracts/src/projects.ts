@@ -323,6 +323,8 @@ export const PROJECT_ACTIVITY_TYPES = [
   'TODO_FILES_ADDED',
   'TODO_MEASUREMENT',
   'GATE_PASS',
+  /** Goods went to the site before the project reached Dispatch (`data.number`, `data.reason`). */
+  'EARLY_DELIVERY',
   /** Accounts let a payment to-do through with money still due (`data.reason`). */
   'TODO_CLEARED',
   'FILE_ADDED',

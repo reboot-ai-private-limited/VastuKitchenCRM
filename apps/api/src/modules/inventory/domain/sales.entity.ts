@@ -86,6 +86,7 @@ export interface Delivery {
   doneAt: Date | null;
   doneById: string | null;
   createdAt: Date;
+  early?: { reason: string; byId: string; at: Date } | null;
 }
 export interface NewDelivery {
   number: string;
@@ -134,7 +135,7 @@ export interface SalesRepositoryPort {
   /** Atomic READY → DONE. Returns the delivery as it was just before (with its reservations); null if not READY. */
   claimDelivery(
     id: string,
-    done: { doneById: string; at: Date; delivered: { lineId: string; quantity: number }[] },
+    done: { doneById: string; at: Date; delivered: { lineId: string; quantity: number }[]; early?: Delivery['early'] },
   ): Promise<{ before: Delivery; after: Delivery } | null>;
   /**
    * Takes `by` off what a waiting delivery line still expects (goods went straight to the customer

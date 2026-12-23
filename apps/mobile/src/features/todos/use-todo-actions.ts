@@ -19,6 +19,7 @@ import {
 import { postToTicket, type PickedImage } from '@/lib/api/upload';
 import { useSession } from '@/lib/auth/session';
 import { mayRecordPayments } from './todo-helpers';
+import { getProjectOrderStatus } from '@/lib/api/endpoints/warehouse';
 import { useToggleTodo } from './use-todos';
 
 export const MAX_TODO_FILES = 30;
@@ -87,7 +88,19 @@ export function useTickTodo() {
       );
       return;
     }
-    toggle.mutate({ id: todo.id, done: !isDone });
+    const go = () => toggle.mutate({ id: todo.id, done: !isDone });
+    if (isDone || !todo.system?.gatePass) return go();
+    // Only a warning: with no answer from the server the tick goes through as usual.
+    void getProjectOrderStatus(todo.projectId).then(
+      (status) =>
+        status.outstanding
+          ? Alert.alert('Not fully delivered', 'Some ordered items have not reached the customer yet.', [
+              { text: 'Cancel', style: 'cancel' },
+              { text: 'Mark done anyway', onPress: go },
+            ])
+          : go(),
+      go,
+    );
   };
   return { tick, isPending: toggle.isPending || approve.isPending };
 }

@@ -14,6 +14,7 @@ const VERB: Record<ProjectActivityType, string> = {
   TODO_FILES_ADDED: 'added files to a to-do',
   TODO_MEASUREMENT: 'updated a measurement',
   GATE_PASS: 'updated a gate pass',
+  EARLY_DELIVERY: 'delivered before Dispatch',
   TODO_CLEARED: 'cleared a payment with money due',
   FILE_ADDED: 'added a file',
   FILE_SHARED: 'shared a file with the client',
@@ -84,6 +85,8 @@ export function activityDetail(a: ProjectActivityDto): string | null {
       if (!to) return from ? `removed the date (was ${from})` : 'removed the date';
       return from ? `${from} → ${to}` : `set to ${to}`;
     }
+    case 'EARLY_DELIVERY':
+      return [str(d['number']), str(d['reason'])].filter(Boolean).join(': ') || null;
     case 'TODO_STATUS':
       return typeof d['status'] === 'string' ? d['status'] : null;
     case 'TODO_FILES_ADDED': {
@@ -135,6 +138,7 @@ const IN_TODO: Partial<Record<ProjectActivityType, string>> = {
   TODO_CLEARED: 'cleared it with money due',
   TODO_MEASUREMENT: 'updated a measurement',
   GATE_PASS: 'gate pass',
+  EARLY_DELIVERY: 'delivered before Dispatch',
 };
 
 export function describeTodoLine(a: ProjectActivityDto): { who: string; what: string } {

@@ -91,6 +91,7 @@ export interface DeliveryDoc {
   lines: DeliveryLineDoc[];
   doneAt: Date | null;
   doneById: string | null;
+  early?: { reason: string; byId: string; at: Date } | null;
   createdAt: Date;
 }
 const deliveryLine = new Schema<DeliveryLineDoc>({
@@ -113,6 +114,7 @@ const deliverySchema = new Schema<DeliveryDoc>(
     lines: { type: [deliveryLine], default: [] },
     doneAt: { type: Date, default: null },
     doneById: { type: String, default: null },
+    early: { type: new Schema({ reason: String, byId: String, at: Date }, { _id: false }), default: null },
   },
   { timestamps: { createdAt: true, updatedAt: false }, collection: 'inventory_deliveries' },
 );

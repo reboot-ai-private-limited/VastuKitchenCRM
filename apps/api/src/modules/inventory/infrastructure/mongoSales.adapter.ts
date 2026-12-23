@@ -64,6 +64,7 @@ const toDelivery = (d: DeliveryDoc & { _id: unknown }): Delivery => ({
   number: d.number,
   soId: d.soId,
   status: d.status,
+  early: d.early ? { reason: d.early.reason, byId: d.early.byId, at: d.early.at } : null,
   lines: d.lines.map((l) => ({
     id: String(l._id),
     productId: l.productId,
@@ -249,7 +250,7 @@ export class MongoSalesRepository implements SalesRepositoryPort {
     const before = toDelivery(current.toObject());
     const after = await DeliveryModel.findOneAndUpdate(
       { _id: oid(id), status: 'READY' },
-      { $set: { status: 'DONE', doneById: done.doneById, doneAt: done.at, lines } },
+      { $set: { status: 'DONE', doneById: done.doneById, doneAt: done.at, lines, early: done.early ?? null } },
       { new: true },
     ).lean();
     return after ? { before, after: toDelivery(after) } : null;

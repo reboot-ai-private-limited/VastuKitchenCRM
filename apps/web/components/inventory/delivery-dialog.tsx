@@ -16,6 +16,7 @@ import { Input } from '@/components/ui/input';
 import { ApiError } from '@/lib/api/client';
 import { useValidateDelivery } from '@/lib/api/inventory';
 import { formatQty, parseQty } from '@/lib/stocks';
+import { EarlyWarning, earlyOk } from './early-delivery';
 
 /** Say what is going out. It starts at what is set aside; less leaves a backorder delivery for the rest. */
 export function DeliveryDialog({
@@ -31,8 +32,11 @@ export function DeliveryDialog({
   const [error, setError] = useState<string | null>(null);
   const [requestId] = useState(() => crypto.randomUUID());
   const validate = useValidateDelivery();
+  const [reason, setReason] = useState('');
+  const early = !!delivery.beforeDispatch;
   const parsed = delivery.lines.map((l) => ({ l, q: parseQty(qty[l.id] ?? '') }));
   const ready =
+    (!early || earlyOk(reason)) &&
     parsed.every((p) => p.q !== null && p.q <= p.l.reserved) && parsed.some((p) => (p.q ?? 0) > 0);
   const short = parsed.some((p) => (p.q ?? 0) < p.l.expected);
 
@@ -41,7 +45,7 @@ export function DeliveryDialog({
     validate.mutate(
       {
         id: delivery.id,
-        body: { requestId, lines: parsed.map((p) => ({ lineId: p.l.id, quantity: p.q ?? 0 })) },
+        body: { requestId, ...(early ? { earlyReason: reason.trim() } : {}), lines: parsed.map((p) => ({ lineId: p.l.id, quantity: p.q ?? 0 })) },
       },
       {
         onSuccess: () => {
@@ -106,6 +110,7 @@ export function DeliveryDialog({
               </div>
             ))}
           </div>
+          {early && <EarlyWarning reason={reason} onChange={setReason} />}
           {short && ready && (
             <p className="text-muted-foreground text-sm">
               Less than ordered: the rest stays open as a new delivery and fills itself when stock
@@ -122,7 +127,7 @@ export function DeliveryDialog({
               Cancel
             </Button>
             <Button type="submit" disabled={!ready || validate.isPending}>
-              {validate.isPending ? 'Saving…' : 'Validate delivery'}
+              {validate.isPending ? 'Saving…' : early ? 'Deliver anyway' : 'Validate delivery'}
             </Button>
           </DialogFooter>
         </form>

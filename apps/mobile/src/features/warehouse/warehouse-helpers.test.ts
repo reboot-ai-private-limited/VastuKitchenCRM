@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { DEFAULT_MATRIX } from '@vastu/contracts';
-import { deliveryState, fullQuantities, moveProblem, movesAccess, parseQuantities, warehouseAccess, filterCount, parseReturn, queryOf } from './warehouse-helpers';
+import { fullQuantities, moveProblem, movesAccess, parseQuantities, warehouseAccess, filterCount, parseReturn, queryOf } from './warehouse-helpers';
 
 const lines = [
   { id: 'a', max: 10 },
@@ -39,14 +39,6 @@ test('each job opens with its own permission; Stocks opens both', () => {
   assert.deepEqual(warehouseAccess(DEFAULT_MATRIX.DISPATCH), { receipts: false, deliveries: true, any: true });
   assert.deepEqual(warehouseAccess(DEFAULT_MATRIX.OFFICE), { receipts: true, deliveries: true, any: true });
   assert.equal(warehouseAccess(DEFAULT_MATRIX.SALES).any, false);
-});
-
-test('a delivery says where it stands', () => {
-  assert.equal(deliveryState({ status: 'DONE', availability: 'READY' }).label, 'Delivered');
-  assert.equal(deliveryState({ status: 'CANCELLED', availability: 'WAITING' }).label, 'Cancelled');
-  assert.equal(deliveryState({ status: 'READY', availability: 'READY' }).label, 'Ready to send');
-  assert.equal(deliveryState({ status: 'READY', availability: 'PARTIAL' }).label, 'Part ready');
-  assert.equal(deliveryState({ status: 'READY', availability: 'WAITING' }).tone, 'warning');
 });
 
 test('who may move stock: Back office and the Factory, not Dispatch or Sales', () => {

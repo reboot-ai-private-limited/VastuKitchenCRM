@@ -4,6 +4,12 @@ export interface ProjectLookup {
   find(id: string): Promise<{ customerId: string } | null>;
   /** Of these projects, the ones whose payment is not cleared yet. */
   uncleared?(ids: string[]): Promise<string[]>;
+  /** The Dispatch step, while goods are not yet due to leave; null otherwise. */
+  dispatchPending?(projectId: string): Promise<{ todoId: string; title: string } | null>;
+  /** May this person open the project? */
+  canSee?(actor: { id: string; role: string }, projectId: string): Promise<boolean>;
+  /** Something went out early: the Dispatch history and the Admins hear of it. */
+  wentEarly?(actor: { id: string; role: string }, projectId: string, what: { number: string; reason: string }): Promise<void>;
 }
 
 export async function namesOf(projects: ProjectLookup | undefined, ids: (string | null)[]): Promise<Map<string, string>> {

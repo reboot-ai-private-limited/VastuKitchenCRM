@@ -147,6 +147,10 @@ export const deliverySchema = z.object({
   doneAt: z.string().nullable(),
   doneBy: z.object({ id: z.string(), name: z.string() }).nullable(),
   createdAt: z.string(),
+  /** Still to send, and the project has not reached Dispatch: sending needs a reason. */
+  beforeDispatch: z.boolean().optional(),
+  /** It went out before the project reached Dispatch. */
+  early: z.object({ by: z.string(), at: z.string(), reason: z.string() }).nullable().optional(),
 });
 export type DeliveryDto = z.infer<typeof deliverySchema>;
 
@@ -177,7 +181,15 @@ export const salesOrderSchema = z.object({
   deliveredChargesAmount: z.number().int(),
   deliveredTaxAmount: z.number().int(),
   deliveredTotal: z.number().int(),
-  deliveries: z.array(z.object({ id: z.string(), number: z.string(), status: deliveryStatusSchema, availability: deliveryAvailabilitySchema })),
+  deliveries: z.array(
+    z.object({
+      id: z.string(),
+      number: z.string(),
+      status: deliveryStatusSchema,
+      availability: deliveryAvailabilitySchema,
+      early: z.object({ by: z.string(), at: z.string(), reason: z.string() }).nullable().optional(),
+    }),
+  ),
   createdBy: z.object({ id: z.string(), name: z.string() }).nullable(),
   createdAt: z.string(),
   confirmedAt: z.string().nullable(),
@@ -206,5 +218,32 @@ export const deliveryParamsSchema = z.object({ deliveryId: z.string().regex(/^[a
 export const validateDeliveryBodySchema = z.object({
   lines: z.array(z.object({ lineId: id, quantity: z.number().finite().min(0).max(1_000_000) })).min(1),
   requestId: z.string().min(8).max(64).optional(),
+  /** Why it goes before the project reaches Dispatch. */
+  earlyReason: z.string().trim().min(3).max(300).optional(),
 });
 export type ValidateDeliveryBodyDto = z.infer<typeof validateDeliveryBodySchema>;
+
+/** A project's orders and how much of each has reached the customer. No prices: any to-do may show it. */
+export const projectOrderStatusSchema = z.object({
+  orders: z.array(
+    z.object({
+      id: z.string(),
+      number: z.string(),
+      status: soStatusSchema,
+      lines: z.array(
+        z.object({
+          label: z.string(),
+          unit: z.string().nullable(),
+          ordered: z.number(),
+          delivered: z.number(),
+          /** Set aside and waiting to go. */
+          ready: z.number(),
+        }),
+      ),
+      early: z.array(z.object({ deliveryNumber: z.string(), by: z.string(), at: z.string(), reason: z.string() })),
+    }),
+  ),
+  /** Something ordered has not reached the customer yet. */
+  outstanding: z.boolean(),
+});
+export type ProjectOrderStatusDto = z.infer<typeof projectOrderStatusSchema>;

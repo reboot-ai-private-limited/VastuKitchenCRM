@@ -1,3 +1,4 @@
+import { gateKey } from '@vastu/contracts';
 import { useState } from 'react';
 import { StyleSheet, TextInput, View } from 'react-native';
 import { useNetInfo } from '@react-native-community/netinfo';
@@ -71,13 +72,13 @@ export function NewPassSheet({ gate, onClose }: { gate: ProjectGatePassDto; onCl
             <Button title="All that is left" variant="ghost" size="sm" onPress={() => set({ now: allLeft(gate.lines) })} />
           </View>
           {open.map((l) => (
-            <View key={l.variantId} style={styles.row}>
+            <View key={gateKey(l)} style={styles.row}>
               <Text numberOfLines={2} style={{ flex: 1 }} color={colors.inkDeep}>
                 {l.label}
               </Text>
               <TextInput
-                value={form.now[l.variantId] ?? ''}
-                onChangeText={(t) => set({ now: { ...form.now, [l.variantId]: t } })}
+                value={form.now[gateKey(l)] ?? ''}
+                onChangeText={(t) => set({ now: { ...form.now, [gateKey(l)]: t } })}
                 keyboardType="decimal-pad"
                 maxLength={10}
                 placeholder="0"

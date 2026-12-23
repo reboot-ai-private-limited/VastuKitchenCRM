@@ -284,6 +284,11 @@ export function buildTodosContainer(deps: TodosDeps): TodosContainer {
             }
           : null;
       },
+      dispatchPending: async (projectId) => {
+        const all = await rawTodos.list({ projectId, status: 'all' });
+        const t = all.find((x) => isDispatchStep(x, all));
+        return t && t.completedAt === null && isLocked(t) && !t.system!.skippedReason ? { todoId: t.id, title: t.title } : null;
+      },
       dispatchReady: async (includeLocked) =>
         [...new Set((await rawTodos.listReadyDispatch(includeLocked)).map((t) => t.projectId))],
       onDesignApproved: (projectId) => plan.sync(projectId),

@@ -45,6 +45,8 @@ export interface TodosPublicContract {
     projectId: string,
   ): Promise<{ id: string; title: string; completed: boolean; released: boolean } | null>;
   /** Projects whose Dispatch step is open; `includeLocked` adds those still waiting their turn. */
+  /** The Dispatch step that goods are not yet due for; null when due, done, not needed or absent. */
+  dispatchPending(projectId: string): Promise<{ todoId: string; title: string } | null>;
   dispatchReady(includeLocked: boolean): Promise<string[]>;
   /** For a project from before the measurement step. False when it was left alone. */
   addMeasurementStep(projectId: string, byId: string): Promise<boolean>;

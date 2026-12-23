@@ -1,6 +1,7 @@
 import type {
   CatalogVariantDto,
   CreateCutPiecesBodyDto,
+  ProjectOrderStatusDto,
   CutPieceDto,
   CuttableSizeDto,
   CreateReturnBodyDto,
@@ -33,14 +34,6 @@ export const listReadyDeliveries = (signal?: AbortSignal) =>
     signal,
   });
 
-/** The deliveries of the orders made for one project. */
-export const listProjectDeliveries = (projectId: string, signal?: AbortSignal) =>
-  request<PaginatedDto<DeliveryDto>>(
-    'GET',
-    `/inventory/deliveries?projectId=${encodeURIComponent(projectId)}&page=1&pageSize=50`,
-    undefined,
-    { signal },
-  );
 
 export const validateReceipt = (id: string, body: ValidateReceiptBodyDto) =>
   request<ReceiptDto>('POST', `/inventory/receipts/${id}/validate`, body);
@@ -104,3 +97,6 @@ export const createCutPieces = (body: CreateCutPiecesBodyDto) =>
   request<CutPieceDto[]>('POST', '/inventory/cut-pieces', body);
 export const actOnCutPiece = (id: string, action: 'cut' | 'correct' | 'move' | 'remove', body: unknown) =>
   request<CutPieceDto>('POST', `/inventory/cut-pieces/${id}/${action}`, body);
+
+export const getProjectOrderStatus = (projectId: string, signal?: AbortSignal) =>
+  request<ProjectOrderStatusDto>('GET', `/inventory/project-orders/${projectId}`, undefined, { signal });

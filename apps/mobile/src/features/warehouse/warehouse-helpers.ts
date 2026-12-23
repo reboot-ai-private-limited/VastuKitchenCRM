@@ -45,17 +45,6 @@ export function moveProblem(from: string | null, to: string | null, lines: MoveL
 
 export type DeliveryTone = 'success' | 'warning' | 'neutral';
 
-/** Where a delivery stands, in the words the Dispatch team uses. */
-export function deliveryState(d: {
-  status: 'READY' | 'DONE' | 'CANCELLED';
-  availability: 'READY' | 'PARTIAL' | 'WAITING';
-}): { label: string; tone: DeliveryTone } {
-  if (d.status === 'DONE') return { label: 'Delivered', tone: 'success' };
-  if (d.status === 'CANCELLED') return { label: 'Cancelled', tone: 'neutral' };
-  if (d.availability === 'READY') return { label: 'Ready to send', tone: 'success' };
-  if (d.availability === 'PARTIAL') return { label: 'Part ready', tone: 'warning' };
-  return { label: 'Waiting for stock', tone: 'warning' };
-}
 
 export interface QtyLine {
   id: string;

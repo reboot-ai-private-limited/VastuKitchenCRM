@@ -16,6 +16,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { ApiError } from '@/lib/api/client';
 import { useMasters, useValidateReceipt } from '@/lib/api/inventory';
+import { EarlyWarning, earlyOk } from './early-delivery';
 import { formatQty, parseQty } from '@/lib/stocks';
 
 const sel = 'border-input bg-background h-9 w-full rounded-md border px-2 text-sm';
@@ -28,12 +29,15 @@ export function ReceiptDialog({ receipt, onClose }: { receipt: ReceiptDto; onClo
   const [locationId, setLocationId] = useState('');
   // Goods bought for a customer's order may skip the shelf.
   const [direct, setDirect] = useState(false);
+  const [reason, setReason] = useState('');
+  const early = direct && !!receipt.directTo?.beforeDispatch;
   const [error, setError] = useState<string | null>(null);
   const [requestId] = useState(() => crypto.randomUUID());
   const locations = useMasters('location');
   const validate = useValidateReceipt();
   const parsed = receipt.lines.map((l) => ({ l, q: parseQty(qty[l.id] ?? '') }));
   const ready =
+    (!early || earlyOk(reason)) &&
     (direct || locationId !== '') &&
     parsed.every((p) => p.q !== null && p.q <= p.l.expected) &&
     parsed.some((p) => (p.q ?? 0) > 0);
@@ -46,6 +50,7 @@ export function ReceiptDialog({ receipt, onClose }: { receipt: ReceiptDto; onClo
         id: receipt.id,
         body: {
           ...(direct ? { direct: true } : { locationId }),
+          ...(early ? { earlyReason: reason.trim() } : {}),
           requestId,
           lines: parsed.map((p) => ({ lineId: p.l.id, quantity: p.q ?? 0 })),
         },
@@ -139,6 +144,7 @@ export function ReceiptDialog({ receipt, onClose }: { receipt: ReceiptDto; onClo
               </label>
             </fieldset>
           )}
+          {early && <EarlyWarning reason={reason} onChange={setReason} />}
           {!direct && (
             <div className="space-y-1.5">
               <Label htmlFor="r-loc">Put away in</Label>

@@ -21,6 +21,7 @@ import type {
   TransferDto,
   CreateSoBodyDto,
   DeliveryDto,
+  ProjectOrderStatusDto,
   DeliveryStatus,
   SalesOrderDto,
   SoStatus,
@@ -315,11 +316,12 @@ export const useDeliveries = (f: { page: number; status: DeliveryStatus | null }
     placeholderData: keepPreviousData,
   });
 /** The deliveries of the orders made for one project. A person without access just gets nothing. */
-export const useProjectDeliveries = (projectId: string) =>
+/** A project's orders and how much of each has been delivered, for its to-dos. */
+export const useProjectOrderStatus = (projectId: string, enabled = true) =>
   useQuery({
-    queryKey: ['inventory', 'deliveries', 'project', projectId],
-    queryFn: ({ signal }) =>
-      api<PaginatedDto<DeliveryDto>>('/inventory/deliveries', { query: { projectId, pageSize: 50 }, signal }),
+    queryKey: ['inventory', 'deliveries', 'order-status', projectId],
+    queryFn: ({ signal }) => api<ProjectOrderStatusDto>(`/inventory/project-orders/${projectId}`, { signal }),
+    enabled,
     retry: false,
     staleTime: 30_000,
   });

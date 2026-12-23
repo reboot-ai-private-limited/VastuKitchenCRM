@@ -251,6 +251,7 @@ export interface InventoryControllers {
   confirmSo: RequestHandler;
   cancelSo: RequestHandler;
   listDeliveries: RequestHandler;
+  projectStatus: RequestHandler;
   getDelivery: RequestHandler;
   validateDelivery: RequestHandler;
   cancelDelivery: RequestHandler;
@@ -263,6 +264,8 @@ export function buildInventoryRouter(c: InventoryControllers): Router {
   router.use(authenticate);
   const view = requireSection('stocks');
   const edit = requireSection('stocks', 'EDIT');
+  // Anyone working the project's to-dos; membership is checked in the service.
+  router.get('/project-orders/:projectId', requireSection('todos'), c.projectStatus);
   // Warehouse work has no money in it, and each job has its own section. Stocks opens them all.
   const WAREHOUSE = ['stocks', 'warehouse', 'receipts', 'deliveries', 'moves'] as const;
   const anyWarehouse = requireAnySection(WAREHOUSE);

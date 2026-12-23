@@ -20,6 +20,7 @@ import { LeftoverDialog } from './cut-piece-dialogs';
 import { DeliveryDialog } from './delivery-dialog';
 import { ReturnDialog } from './return-dialog';
 import { useMayReturn } from '@/lib/api/returns';
+import { SentEarly } from './early-delivery';
 import { DeliveryStatusBadge } from './po-status-badge';
 
 export const DELIVERY_FILTERS: { value: DeliveryStatus; label: string }[] = [
@@ -80,7 +81,7 @@ export function DeliveriesList({ filters, status }: { filters: StockListFilters;
                       </span>
                     ))}
                   </TableCell>
-                  <TableCell><DeliveryStatusBadge status={d.status} availability={d.availability} /></TableCell>
+                  <TableCell><div className="flex flex-wrap gap-1"><DeliveryStatusBadge status={d.status} availability={d.availability} /><SentEarly early={d.early} /></div></TableCell>
                   <TableCell className="text-right whitespace-nowrap">
                     {d.status === 'DONE' && (mayPieces || mayDeliver) && d.lines.some((l) => l.barLength && l.delivered > 0) && (
                       <Button size="sm" variant="ghost" onClick={() => setLeftover(d)}>Save leftover</Button>

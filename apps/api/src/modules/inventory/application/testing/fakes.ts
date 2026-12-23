@@ -542,13 +542,14 @@ export class FakeSales implements SalesRepositoryPort {
     d.lines.find((l) => l.id === lineId)?.reservations.push(...rs);
     return true;
   }
-  async claimDelivery(id: string, done: { doneById: string; at: Date; delivered: { lineId: string; quantity: number }[] }) {
+  async claimDelivery(id: string, done: { doneById: string; at: Date; delivered: { lineId: string; quantity: number }[]; early?: Delivery['early'] }) {
     const d = await this.findDelivery(id);
     if (!d || d.status !== 'READY') return null;
     const before: Delivery = structuredClone(d);
     d.status = 'DONE';
     d.doneAt = done.at;
     d.doneById = done.doneById;
+    d.early = done.early ?? null;
     for (const l of d.lines) l.delivered = done.delivered.find((x) => x.lineId === l.id)?.quantity ?? 0;
     return { before, after: d };
   }

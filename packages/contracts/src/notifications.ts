@@ -40,6 +40,7 @@ export const NOTIFICATION_TYPES = [
   'OPS_PAYMENT_CLEARED',
   'OPS_PAYMENT_RECEIVED',
   'OPS_REQUIREMENT',
+  'DELIVERY_EARLY',
   'ACCOUNT_DELETION_REQUESTED',
 ] as const;
 export const notificationTypeSchema = z.enum(NOTIFICATION_TYPES);

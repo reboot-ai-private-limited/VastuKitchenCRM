@@ -125,6 +125,7 @@ export function DeliveryList({
             outline={done}
             disabled={d.status === 'READY' && d.availability === 'WAITING'}
             onPress={() => (done ? onReturn(d.salesOrderId) : onSend(d))}
+            alert={d.early ? `Sent early by ${d.early.by}: ${d.early.reason}` : null}
             extra={
               onLeftover && leftoverLines(d).length ? { title: 'Save leftover', onPress: () => onLeftover(d) } : null
             }
@@ -189,6 +190,7 @@ function Card({
   disabled,
   onPress,
   extra,
+  alert,
 }: {
   title: string;
   tag: string | null;
@@ -200,6 +202,7 @@ function Card({
   disabled?: boolean;
   onPress: () => void;
   extra?: { title: string; onPress: () => void } | null;
+  alert?: string | null;
 }) {
   const shown = lines.slice(0, 4);
   return (
@@ -230,6 +233,11 @@ function Card({
           </Text>
         ) : null}
       </View>
+      {alert ? (
+        <Text variant="caption" color={colors.destructive}>
+          {alert}
+        </Text>
+      ) : null}
       {action ? (
         <Button title={action} variant={outline ? 'outline' : undefined} onPress={onPress} disabled={disabled} fullWidth />
       ) : null}

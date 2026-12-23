@@ -66,6 +66,7 @@ function systemView(todo: Todo, siblings: Todo[], who: TodoViewer): TodoDto['sys
     stage: s.stage ?? null,
     ...(s.boq ? { boq: true } : {}),
     ...(isDispatchStep(todo, siblings) ? { gatePass: true } : {}),
+    ...(s.stage === 'Production' || isDispatchStep(todo, siblings) ? { orderStatus: true } : {}),
     ...(s.key === 'HANDOVER' ? { handover: true } : {}),
     ...(s.measurement
       ? {

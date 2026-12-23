@@ -136,9 +136,9 @@ export function buildInventoryContainer(deps: InventoryDeps): InventoryContainer
   const purchase = new PurchaseService({
     direct: {
       describe: (soId) => sales.directTarget(soId),
-      check: (soId, lines) => sales.checkDirect(soId, lines),
+      check: (soId, lines, reason) => sales.checkDirect(soId, lines, reason),
       locationId: () => sales.directLocationId(),
-      deliver: (actor, soId, lines, note, from) => sales.deliverDirect(actor, soId, lines, note, from),
+      deliver: (actor, soId, lines, note, from, reason) => sales.deliverDirect(actor, soId, lines, note, from, reason),
     },
     allowStandalone: () => deps.settings.get('inventory.allowStandalonePurchase'),
     onStockArrived: (ids) => sales.allocate(ids),
@@ -356,6 +356,9 @@ export function buildInventoryContainer(deps: InventoryDeps): InventoryContainer
     }),
     cancelSo: asyncHandler(async (req, res) => {
       sendSuccess(req, res, await sales.cancel(actorOf(req), soId(req)), 'Order cancelled.');
+    }),
+    projectStatus: asyncHandler(async (req, res) => {
+      sendSuccess(req, res, await sales.projectStatus(actorOf(req), String(req.params['projectId'])));
     }),
     listDeliveries: asyncHandler(async (req, res) => {
       const q = req.query as unknown as ListDeliveriesQueryDto;

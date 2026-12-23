@@ -10,6 +10,7 @@ import {
   actOnCutPiece,
   cancelReturn,
   createCutPieces,
+  getProjectOrderStatus,
   listCuttableSizes,
   createReturn,
   createTransfer,
@@ -19,7 +20,6 @@ import {
   returnOrders,
   listLocations,
   searchWarehouseCatalog,
-  listProjectDeliveries,
   listReadyDeliveries,
   listReadyReceipts,
   validateDelivery,
@@ -44,13 +44,6 @@ export const useReadyDeliveries = (enabled: boolean) =>
     refetchInterval: 60_000,
   });
 
-export const useProjectDeliveries = (projectId: string) =>
-  useQuery({
-    queryKey: [...KEY, 'project', projectId],
-    queryFn: ({ signal }) => listProjectDeliveries(projectId, signal),
-    retry: false,
-    staleTime: 30_000,
-  });
 
 export const useLocations = (enabled: boolean) =>
   useQuery({
@@ -171,3 +164,10 @@ export function useCutPieceAction() {
     onSuccess: refresh,
   });
 }
+
+export const useProjectOrderStatus = (projectId: string) =>
+  useQuery({
+    queryKey: [...KEY, 'order-status', projectId],
+    queryFn: ({ signal }) => getProjectOrderStatus(projectId, signal),
+    retry: false,
+  });

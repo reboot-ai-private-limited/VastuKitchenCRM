@@ -41,13 +41,14 @@ import { RowTime } from '@/components/projects/feed-rows';
 import { cn } from '@/lib/utils';
 import { MAX_IMAGES_PER_COMMENT } from '@/lib/upload';
 import { DueBadge } from './todo-bits';
-import { useDesignApproval } from './design-approval';
+import { useDesignApproval, useUndeliveredCheck } from './design-approval';
 import { DayMarker, TodoHistoryLine, useTodoStream } from './todo-history';
 import { BoqPanel } from './boq-panel';
 import { ReviewPanel } from '@/components/projects/review-panel';
 import { MeasurementPanel } from './measurement-panel';
 import { GatePassSection } from '@/components/gatepass/gate-pass-panel';
-import { ProjectDeliveriesSection } from '@/components/inventory/project-deliveries';
+import { OrderStatusSection } from '@/components/inventory/order-status';
+import { useProjectOrderStatus } from '@/lib/api/inventory';
 import { TodoSystem } from './todo-system';
 
 type Member = ProjectDto['members'][number];
@@ -107,6 +108,8 @@ function Body({
   const update = useUpdateTodo(todo.id);
   const toggle = useToggleTodo();
   const approval = useDesignApproval();
+  const orders = useProjectOrderStatus(todo.projectId, !!todo.system?.gatePass);
+  const undelivered = useUndeliveredCheck(!!orders.data?.outstanding);
   const remove = useDeleteTodo();
   const [title, setTitle] = useState(todo.title);
   const [notes, setNotes] = useState(todo.notes ?? '');
@@ -176,6 +179,7 @@ function Body({
   return (
     <div className="flex min-h-full flex-col gap-5 p-4 pb-0">
       {approval.dialog}
+      {undelivered.dialog}
       <div className="bg-popover sticky top-0 z-10 -mx-4 -mt-4 flex items-start gap-2 border-b px-4 py-3">
         <div className="min-w-0 flex-1">
           <Input
@@ -230,7 +234,7 @@ function Body({
         <TodoSystem todo={todo} />
         {todo.system?.boq && <BoqPanel projectId={todo.projectId} />}
         {todo.system?.measurement && <MeasurementPanel todo={todo} />}
-        {todo.system?.gatePass && <ProjectDeliveriesSection projectId={todo.projectId} />}
+        {todo.system?.orderStatus && <OrderStatusSection projectId={todo.projectId} />}
         {todo.system?.gatePass && <GatePassSection projectId={todo.projectId} />}
         {todo.system?.handover && <ReviewPanel projectId={todo.projectId} />}
 
@@ -353,10 +357,12 @@ function Body({
               disabled={toggle.isPending || !user}
               onClick={() =>
                 user &&
-                approval.guard(todo, !todo.completed, () =>
-                  toggle.mutate(
-                    { todo, done: !todo.completed, by: { id: user.id, name: user.name } },
-                    { onError: (e) => fail(e, 'Couldn’t update the to-do.') },
+                undelivered.check(todo, !todo.completed, () =>
+                  approval.guard(todo, !todo.completed, () =>
+                    toggle.mutate(
+                      { todo, done: !todo.completed, by: { id: user.id, name: user.name } },
+                      { onError: (e) => fail(e, 'Couldn’t update the to-do.') },
+                    ),
                   ),
                 )
               }

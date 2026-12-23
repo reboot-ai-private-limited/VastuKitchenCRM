@@ -311,7 +311,7 @@ export function LeadDetail({ id }: { id: string }) {
         <Tabs value={tab} onValueChange={setTab} className="min-w-0">
           <TabsList
             variant="line"
-            className="h-auto w-full justify-start gap-1 overflow-x-auto border-b pb-0"
+            className="h-auto w-full justify-start gap-1 overflow-x-auto overflow-y-hidden border-b pb-0"
           >
             <TabsTrigger value="timeline" className={tabCls}>
               Timeline

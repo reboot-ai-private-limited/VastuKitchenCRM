@@ -76,7 +76,7 @@ export function activityText(a: ProjectActivityDto): string {
     case 'FILE_SHARED':
       return `${who} shared a file${tail}`;
     case 'FILES_SAVED':
-      return `${who} saved photos to Docs`;
+      return `${who} saved files to Docs`;
     case 'REVIEW_LINK_SHARED':
       return `${who} sent the Google review link`;
     case 'REVIEW_DONE':

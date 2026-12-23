@@ -17,7 +17,7 @@ const VERB: Record<ProjectActivityType, string> = {
   TODO_CLEARED: 'cleared a payment with money due',
   FILE_ADDED: 'added a file',
   FILE_SHARED: 'shared a file with the client',
-  FILES_SAVED: 'saved photos to Docs',
+  FILES_SAVED: 'saved files to Docs',
   COMPLAINT_RAISED: 'raised a complaint',
   COMPLAINT_ASSIGNED: 'assigned a complaint',
   COMPLAINT_RESOLVED: 'resolved a complaint',

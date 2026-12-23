@@ -24,6 +24,7 @@ import {
 import { SettingField } from './setting-field';
 import { TodoMasterEditor } from './todo-master-editor';
 import { CountriesEditor } from './countries-editor';
+import { DailyReportPanel } from './daily-report-panel';
 import { ProductTypesEditor } from './product-types-editor';
 import { ProjectTypesEditor } from './project-types-editor';
 import { PriceListsEditor } from './price-lists-editor';
@@ -302,6 +303,8 @@ export function SettingsView() {
                 </section>
               )
             )}
+            {/* Locked means the reader is not a Super admin, who alone may see the message. */}
+            {current === 'reports' && section && !section.items[0]?.locked && <DailyReportPanel />}
             {/* Stays mounted so switching sections does not drop unsaved edits. */}
             {isAdmin && (
               <div hidden={!masterTab}>

@@ -296,6 +296,15 @@ export function buildIdentityContainer(): IdentityContainer {
         if (!active) await sessions.revokeAllForUser(userId);
       },
       getActiveAdminIds: () => users.findActiveIdsByRole('ADMIN'),
+      getSuperAdmins: async () => {
+        const admins = (await users.findStaff()).filter((u) => u.role === 'ADMIN' && u.active);
+        const supers = admins.filter((u) => u.isLead);
+        return (supers.length > 0 ? supers : admins).map((u) => ({
+          id: u.id,
+          name: u.name,
+          phone: u.phone,
+        }));
+      },
       findActiveAdminByPhone: async (phone) => {
         const normalized = normalizePhoneInput(phone);
         if (!normalized) return null;

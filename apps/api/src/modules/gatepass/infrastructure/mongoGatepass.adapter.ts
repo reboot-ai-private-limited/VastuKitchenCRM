@@ -85,6 +85,17 @@ const toPass = (d: HydratedDocument<Doc>): GatePass => ({
   cancelReason: d.cancelReason,
 });
 
+export async function countGatePassesByIssuer(
+  from: Date,
+  to: Date,
+): Promise<Array<{ userId: string; passes: number }>> {
+  const rows = await GatePassModel.aggregate<{ _id: string; passes: number }>([
+    { $match: { issuedAt: { $gte: from, $lt: to }, status: { $ne: 'CANCELLED' } } },
+    { $group: { _id: '$issuedById', passes: { $sum: 1 } } },
+  ]);
+  return rows.map((r) => ({ userId: r._id, passes: r.passes }));
+}
+
 const LIMIT = 300;
 
 export class MongoGatePassRepository implements GatePassRepositoryPort {

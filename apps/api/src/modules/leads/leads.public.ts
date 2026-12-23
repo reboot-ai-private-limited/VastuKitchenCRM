@@ -1,3 +1,4 @@
+import type { UserLeadWork } from './domain/insights.port.js';
 import type {
   AssignLeadBodyDto,
   CallDto,
@@ -38,6 +39,8 @@ export interface LeadDashboardCounts {
   byStatus: Record<LeadStatus, number>;
   createdInRange: number;
 }
+
+export type { UserLeadWork } from './domain/insights.port.js';
 
 export interface LeadUserActivity {
   userId: string;
@@ -91,6 +94,9 @@ export interface LeadsPublicContract {
     from: Date,
     to: Date,
   ): Promise<Array<{ userId: string; calls: number; answered: number; talkSeconds: number }>>;
+
+  /** What each person sent, visited and uploaded in `[from, to)`, for the daily report. */
+  dailyWork(from: Date, to: Date): Promise<UserLeadWork[]>;
 
   /** Read-only, for the dashboard: leads per status and how many were created in `[from, to)`. */
   dashboardCounts(from: Date, to: Date): Promise<LeadDashboardCounts>;

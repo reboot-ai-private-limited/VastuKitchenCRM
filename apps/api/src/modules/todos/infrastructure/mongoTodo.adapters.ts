@@ -407,6 +407,23 @@ function applyStatus(filter: Record<string, unknown>, status: TodoStatusFilter):
   else if (status === 'done') filter['completedAt'] = { $ne: null };
 }
 
+export async function countCompletedByUser(
+  from: Date,
+  to: Date,
+): Promise<Array<{ userId: string; done: number }>> {
+  const rows = await TodoModel.aggregate<{ _id: unknown; done: number }>([
+    {
+      $match: {
+        deletedAt: null,
+        completedAt: { $gte: from, $lt: to },
+        completedById: { $ne: null },
+      },
+    },
+    { $group: { _id: '$completedById', done: { $sum: 1 } } },
+  ]);
+  return rows.map((r) => ({ userId: String(r._id), done: r.done }));
+}
+
 export class MongoTodoCommentRepository implements TodoCommentRepositoryPort {
   async create(comment: NewTodoComment): Promise<TodoComment> {
     return toComment(await TodoCommentModel.create(comment));

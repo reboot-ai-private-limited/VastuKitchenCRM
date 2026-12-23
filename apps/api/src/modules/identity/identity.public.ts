@@ -55,6 +55,8 @@ export interface IdentityPublicContract {
   findActiveAdminByPhone(
     phone: string,
   ): Promise<{ id: string; name: string; isLead: boolean } | null>;
+  /** Active Super admins; while there is none, every active Admin (as `managerOf` treats them). */
+  getSuperAdmins(): Promise<Array<{ id: string; name: string; phone: string }>>;
   /** Find-or-create the CUSTOMER account for a phone (used when a lead is won). */
   createCustomer(input: { name: string; phone: string }): Promise<UserSummary>;
   createCustomerInvite(customerId: string): Promise<CreatedCustomerInvite>;

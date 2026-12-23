@@ -28,6 +28,8 @@ class FakeSettings implements SettingsPublicContract {
     'whatsapp.leadersSeeAll': true,
     'leads.measurementLeadAssigns': true,
     'leads.estimationLeadAssigns': true,
+    'reports.dailyEnabled': false,
+    'reports.dailyTime': '18:00',
     'reminders.unseenDays': 2,
     'reminders.noActionDays': 2,
     'reminders.stagnantMax': 3,

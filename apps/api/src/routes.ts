@@ -56,6 +56,7 @@ export function buildApiRouter(containers: AppContainers): Router {
   router.use('/audit', containers.audit.buildRouter());
   router.use('/inventory', containers.inventory.buildRouter());
   router.use('/dashboard', containers.dashboard.buildRouter());
+  router.use('/daily-report', containers.dailyReport.buildRouter());
   router.use('/operations', containers.operations.buildRouter());
   router.use('/access', containers.access.buildRouter());
   router.use('/reminders', containers.reminders.buildRouter());

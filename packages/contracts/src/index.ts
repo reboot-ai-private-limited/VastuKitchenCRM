@@ -68,3 +68,4 @@ export * from './boq.js';
 export * from './gatepass.js';
 export * from './inventoryAnalytics.js';
 export * from './signIns.js';
+export * from './dailyReport.js';

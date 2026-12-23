@@ -1,6 +1,8 @@
 import { CLOSED_LEAD_STATUSES, LEAD_STATUSES, type LeadStatus } from '@vastu/contracts';
-import type { LeadInsightsPort, UserLeadActivity } from '../domain/insights.port.js';
+import type { LeadInsightsPort, UserLeadActivity, UserLeadWork } from '../domain/insights.port.js';
 import { LeadActivityModel } from './leadActivity.schema.js';
+import { LeadDesignModel } from './leadDesign.schema.js';
+import { LeadVisitModel } from './leadVisit.schema.js';
 import { LeadModel } from './lead.schema.js';
 
 export class MongoLeadInsights implements LeadInsightsPort {
@@ -43,6 +45,49 @@ export class MongoLeadInsights implements LeadInsightsPort {
       firstAt: r.firstAt,
       lastAt: r.lastAt,
     }));
+  }
+
+  async workByUser(from: Date, to: Date): Promise<UserLeadWork[]> {
+    type Row = { _id: { userId: unknown; kind?: string | null }; n: number };
+    const at = { $gte: from, $lt: to };
+    const [sent, visits, uploads] = await Promise.all([
+      LeadActivityModel.aggregate<Row>([
+        { $match: { type: 'PROPOSAL_SENT', at, byUserId: { $ne: null } } },
+        { $group: { _id: { userId: '$byUserId', kind: '$data.kind' }, n: { $sum: 1 } } },
+      ]),
+      LeadVisitModel.aggregate<Row>([
+        { $match: { at } },
+        { $group: { _id: { userId: '$userId' }, n: { $sum: 1 } } },
+      ]),
+      LeadDesignModel.aggregate<Row>([
+        { $match: { at } },
+        { $group: { _id: { userId: '$userId', kind: '$kind' }, n: { $sum: 1 } } },
+      ]),
+    ]);
+    const by = new Map<string, UserLeadWork>();
+    const row = (id: unknown) => {
+      const userId = String(id);
+      const found = by.get(userId) ?? {
+        userId,
+        brochuresSent: 0,
+        proposalsSent: 0,
+        visits: 0,
+        designs: 0,
+        estimates: 0,
+      };
+      by.set(userId, found);
+      return found;
+    };
+    // An entry from before brochures existed has no kind: it was a proposal.
+    for (const r of sent)
+      row(r._id.userId)[r._id.kind === 'BROCHURE' ? 'brochuresSent' : 'proposalsSent'] += r.n;
+    for (const r of visits) row(r._id.userId).visits += r.n;
+    for (const r of uploads) {
+      // Uploads from before kinds existed are designs.
+      if (r._id.kind === 'ESTIMATE') row(r._id.userId).estimates += r.n;
+      else if (r._id.kind !== 'MEASUREMENT') row(r._id.userId).designs += r.n;
+    }
+    return [...by.values()];
   }
 
   async openLeadIds(limit: number) {

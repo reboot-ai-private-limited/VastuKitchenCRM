@@ -7,10 +7,15 @@ import type { ProjectsPublicContract } from '@/modules/projects/projects.public.
 import type { SettingsPublicContract } from '@/modules/settings/settings.public.js';
 import type { TodosPublicContract } from '@/modules/todos/todos.public.js';
 import { GatePassService } from './application/gatepass.usecases.js';
-import { MongoGatePassRepository } from './infrastructure/mongoGatepass.adapter.js';
+import {
+  countGatePassesByIssuer,
+  MongoGatePassRepository,
+} from './infrastructure/mongoGatepass.adapter.js';
+import type { GatePassPublicContract } from './gatepass.public.js';
 import { buildGatePassRouter } from './interface/gatepass.route.js';
 
 export interface GatePassContainer {
+  contract: GatePassPublicContract;
   /** Mounted at `/api`. */
   buildRouter: () => Router;
 }
@@ -50,6 +55,7 @@ export function buildGatePassContainer(deps: GatePassDeps): GatePassContainer {
     audit: deps.audit,
   });
   return {
+    contract: { madeCounts: countGatePassesByIssuer },
     buildRouter: () =>
       buildGatePassRouter({
         service,

@@ -314,6 +314,7 @@ export function buildLeadsContainer({
         createdInRange: await insights.createdBetween(from, to),
       }),
       activitySummary: (from, to) => insights.activityByUser(from, to),
+      dailyWork: (from, to) => insights.workByUser(from, to),
       openLeadIds: (limit) => insights.openLeadIds(limit),
       wonLeadIds: (from, to, limit) => insights.wonLeadIds(from, to, limit),
       wonLeads: (from, to, limit) => insights.wonLeads(from, to, limit),

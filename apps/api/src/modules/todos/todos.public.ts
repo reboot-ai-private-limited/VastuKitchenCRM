@@ -57,6 +57,8 @@ export interface TodosPublicContract {
    * it, oldest first, at most `limit`.
    */
   findOverdue(window: { lookbackDays: number; limit: number }): Promise<OverdueTodoState[]>;
+  /** To-dos ticked off in `[from, to)`, per the person who ticked them. */
+  completedCounts(from: Date, to: Date): Promise<Array<{ userId: string; done: number }>>;
   listMyTodos(
     actor: { id: string; role: RoleName; isLead?: boolean },
     query: MyTodosQueryDto,

@@ -155,6 +155,26 @@ export const SETTINGS: SettingRegistry = {
     min: 0.0001,
     max: 365,
   },
+  'reports.dailyEnabled': {
+    group: 'Reports',
+    superAdminOnly: true,
+    label: 'Send the daily team report on WhatsApp',
+    description:
+      'On: every day, weekly offs and holidays included, each Super admin gets a short summary of what every team did.',
+    type: 'boolean',
+    default: false,
+  },
+  'reports.dailyTime': {
+    group: 'Reports',
+    superAdminOnly: true,
+    label: 'Time to send it',
+    description: '24-hour time, such as 18:00. It goes out within five minutes of this.',
+    type: 'text',
+    default: '18:00',
+    maxLength: 5,
+    check: (text) =>
+      /^([01]\d|2[0-3]):[0-5]\d$/.test(text) ? null : 'Use a 24-hour time such as 18:00',
+  },
   'hr.salaryboxWriteBack': {
     group: 'HR',
     superAdminOnly: true,

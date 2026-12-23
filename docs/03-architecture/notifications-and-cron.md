@@ -56,3 +56,8 @@ All thresholds are **system settings** ([settings](settings.md)) in **days** (de
 A plain interval job (`REMINDER_INTERVAL_MINUTES`, default 60) with an overlap guard, run once at startup to catch up. Chosen over `node-cron` because the rules are idempotent: exact schedules do not matter. It runs only when `ENABLE_CRON=true`, on **one** instance (see [deployment](deployment.md)).
 
 `POST /api/reminders/run` (Admin) triggers a run on demand and returns how many alerts it created — for demos and testing.
+
+## Daily team report (WhatsApp)
+The `daily-report` module (tier 7) sends each Super admin one summary a day through the WA AGENT template `daily_team_report` (10 body values; the wording is mirrored in `daily-report/domain/report.ts`, so change both together).
+
+It needs `WA_AGENT_DAILY_REPORT_TEMPLATE_ID`, `ENABLE_CRON=true`, and **Send the daily team report** switched on in Settings (off by default; the time is set there too, default 18:00). The job looks every five minutes. `daily_report_sends` allows one message per person per day; a failed send is retried the same day, up to five tries, and a missed day is not sent later.

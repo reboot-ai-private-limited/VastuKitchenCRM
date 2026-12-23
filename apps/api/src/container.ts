@@ -9,6 +9,7 @@ import { buildSettingsContainer } from '@/modules/settings/settings.container.js
 import { buildCustomersContainer } from '@/modules/customers/customers.container.js';
 import { buildComplaintsContainer } from '@/modules/complaints/complaints.container.js';
 import { buildDashboardContainer } from '@/modules/dashboard/dashboard.container.js';
+import { buildDailyReportContainer } from '@/modules/daily-report/dailyReport.container.js';
 import { buildStocksContainer } from '@/modules/stocks/stocks.container.js';
 import { buildAuditContainer } from '@/modules/audit/audit.container.js';
 import { buildInventoryContainer } from '@/modules/inventory/inventory.container.js';
@@ -59,6 +60,7 @@ export interface AppContainers {
   audit: ReturnType<typeof buildAuditContainer>;
   inventory: ReturnType<typeof buildInventoryContainer>;
   dashboard: ReturnType<typeof buildDashboardContainer>;
+  dailyReport: ReturnType<typeof buildDailyReportContainer>;
   operations: ReturnType<typeof buildOperationsContainer>;
   access: ReturnType<typeof buildAccessContainer>;
   reminders: ReturnType<typeof buildRemindersContainer>;
@@ -240,6 +242,18 @@ export function buildContainers(): AppContainers {
     settings: settings.contract,
   });
 
+  const dailyReport = buildDailyReportContainer({
+    leads: leads.contract,
+    todos: todos.contract,
+    gatepass: gatepass.contract,
+    complaints: complaints.contract,
+    hr: hr.contract,
+    identity: identity.contract,
+    settings: settings.contract,
+    isSuperAdmin: (actor) => identity.isSuperAdmin(actor),
+    refreshAttendance: () => hr.syncPunches(),
+  });
+
   const uploadRelay: UploadRelayDeps = {
     async isInUse(publicId) {
       const inImages = { 'images.publicId': publicId };
@@ -327,6 +341,7 @@ export function buildContainers(): AppContainers {
       audit,
       inventory,
       dashboard,
+      dailyReport,
       operations,
       access,
       reminders,

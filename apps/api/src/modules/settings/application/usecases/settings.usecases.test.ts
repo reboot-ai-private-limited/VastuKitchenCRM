@@ -67,6 +67,20 @@ const REGISTRY: SettingRegistry = {
     min: 0.5,
     max: 30,
   },
+  'reports.dailyEnabled': {
+    group: 'Reports',
+    label: 'Daily',
+    description: 'd',
+    type: 'boolean',
+    default: false,
+  },
+  'reports.dailyTime': {
+    group: 'Reports',
+    label: 'Time',
+    description: 'd',
+    type: 'text',
+    default: '18:00',
+  },
   'reminders.unseenDays': {
     group: 'Reminders',
     label: 'U',
@@ -299,7 +313,7 @@ describe('listing', () => {
     const { list, update } = setup();
     await update.execute('admin1', { 'leads.stuckDays': 5, 'company.name': 'Vaastu' });
     const all = await list.execute();
-    expect(all).toHaveLength(31);
+    expect(all).toHaveLength(33);
     const byKey = Object.fromEntries(all.map((s) => [s.key, s]));
     expect(byKey['leads.stuckDays']).toMatchObject({
       value: 5,

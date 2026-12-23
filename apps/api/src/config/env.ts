@@ -78,6 +78,8 @@ const schema = z.object({
    * body.2 number, body.3 company). Optional: without it the "attach PDF" choice is not offered.
    */
   WA_AGENT_PROPOSAL_PDF_TEMPLATE_ID: blankAsUnset(z.string().min(1).optional()),
+  /** The `daily_team_report` template's id. Without it the daily report is not sent. */
+  WA_AGENT_DAILY_REPORT_TEMPLATE_ID: blankAsUnset(z.string().min(1).optional()),
   WA_AGENT_BASE_URL: z.string().url().default('https://api.waagent.in/v1'),
   /** Signing secret from WA AGENT portal (API & Webhooks -> Webhooks) to verify webhook signatures. */
   WA_AGENT_WEBHOOK_SECRET: blankAsUnset(z.string().min(1).optional()),

@@ -59,6 +59,7 @@ import {
   MongoTodoListRepository,
   MongoTodoMasterRepository,
   MongoTodoRepository,
+  countCompletedByUser,
 } from './infrastructure/mongoTodo.adapters.js';
 import * as c from './interface/todos.controller.js';
 import { toMyTodoDto, toTodoDto, toTodoListDto } from './interface/todos.mapper.js';
@@ -303,6 +304,7 @@ export function buildTodosContainer(deps: TodosDeps): TodosContainer {
       suggestProjectTypes: async (interests) => suggestProjectTypes(interests, await master.listTypes()),
       liveProjectTypes: async () => (await master.listTypes()).filter((t) => !t.archived),
       findOverdue: (window) => overdue.execute(window),
+      completedCounts: (from, to) => countCompletedByUser(from, to),
       listMyTodos: async (actor, query) => (await mine.execute(actor, query)).map(toMyTodoDto),
       listLists: async (actor, projectId, archived = false) =>
         (await listLists.execute(actor, projectId, archived)).map(toTodoListDto),

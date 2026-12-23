@@ -20,7 +20,7 @@ async function start() {
   let ready: Promise<void> = Promise.resolve();
   let countries: Promise<unknown> = Promise.resolve();
   const app = createApp({
-    onContainers: ({ reminders, access, operations, hr, inventory, settings }) => {
+    onContainers: ({ reminders, access, operations, hr, inventory, settings, dailyReport }) => {
       // The Admin's roles & permissions matrix, before the first request is served.
       ready = access.load();
       // Added countries must be known before the first phone number is checked.
@@ -44,6 +44,8 @@ async function start() {
         );
         // Biometric punches into attendance, every few minutes (idempotent; skips corrected days).
         jobs.push(startIntervalJob('biometric-punches', env.BIOMETRIC_SYNC_MINUTES * 60_000, () => hr.syncPunches()));
+        // The Super admin's daily WhatsApp summary; it waits for the time set in Settings.
+        jobs.push(startIntervalJob('daily-report', 5 * 60_000, () => dailyReport.contract.runDue()));
         // Payslip emails left waiting by a restart or a failed try.
         jobs.push(startIntervalJob('payslip-mail', 60_000, () => hr.sendQueuedMail()));
       } else {

@@ -44,6 +44,8 @@ async function start() {
         );
         // Biometric punches into attendance, every few minutes (idempotent; skips corrected days).
         jobs.push(startIntervalJob('biometric-punches', env.BIOMETRIC_SYNC_MINUTES * 60_000, () => hr.syncPunches()));
+        // Payslip emails left waiting by a restart or a failed try.
+        jobs.push(startIntervalJob('payslip-mail', 60_000, () => hr.sendQueuedMail()));
       } else {
         logger.info('scheduled jobs are off (ENABLE_CRON=false)');
       }

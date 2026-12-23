@@ -14,6 +14,7 @@ import type {
   PayrollRunDetailDto,
   PayrollRunDto,
   PayslipDto,
+  PayslipEmailsDto,
   SetOvertimePlanBodyDto,
   SetPayslipDaysBodyDto,
 } from '@vastu/contracts';
@@ -42,8 +43,25 @@ function useRunAction<V>(fn: (v: V) => Promise<PayrollRunDetailDto>) {
     onSuccess: (run) => {
       qc.setQueryData([...RUNS, 'run', run.id], run);
       void qc.invalidateQueries({ queryKey: [...RUNS, 'runs'] });
+      void qc.invalidateQueries({ queryKey: [...RUNS, 'emails', run.id] });
       void qc.invalidateQueries({ queryKey: ['hr', 'payslips'] });
     },
+  });
+}
+
+/** Asks again every few seconds while any mail is still on its way. */
+export const usePayslipEmails = (id: string) =>
+  useQuery({
+    queryKey: [...RUNS, 'emails', id],
+    queryFn: ({ signal }) => api<PayslipEmailsDto>(`/hr/payroll/runs/${id}/emails`, { signal }),
+    refetchInterval: (q) => (q.state.data?.rows.some((r) => r.status === 'QUEUED' || r.status === 'SENDING') ? 3000 : false),
+  });
+export function useSendPayslipEmails(id: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (userIds?: string[]) =>
+      api<PayslipEmailsDto>(`/hr/payroll/runs/${id}/emails`, { method: 'POST', body: userIds ? { userIds } : {} }),
+    onSuccess: (data) => qc.setQueryData([...RUNS, 'emails', id], data),
   });
 }
 

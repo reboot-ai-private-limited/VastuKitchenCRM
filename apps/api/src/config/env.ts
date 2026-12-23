@@ -168,6 +168,15 @@ const schema = z.object({
     .default('true')
     .transform((value) => value === 'true'),
 
+  /**
+   * Outgoing email (payslips). Optional: without SMTP_USER and SMTP_PASS nothing is sent. With
+   * Gmail the password is an APP PASSWORD (needs 2-step verification), not the account password.
+   */
+  SMTP_HOST: z.string().min(1).default('smtp.gmail.com'),
+  SMTP_PORT: z.coerce.number().int().positive().default(465),
+  SMTP_USER: blankAsUnset(z.string().email().optional()),
+  SMTP_PASS: blankAsUnset(z.string().min(1).optional()),
+
   /** Mobile app config defaults returned by `GET /api/app/config`. */
   /** Biometric machines are read through SalaryBox (https://docs.salarybox.in). Optional: HR works without. */
   SALARYBOX_API_KEY: blankAsUnset(z.string().min(1).optional()),

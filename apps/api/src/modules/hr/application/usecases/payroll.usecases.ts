@@ -50,6 +50,7 @@ import type {
   PayslipAdjustment,
   PayslipDayOverride,
   PayslipDayRow,
+  PayslipMailHooks,
   PayslipOvertime,
   PeopleNamesPort,
   SalaryRevision,
@@ -127,6 +128,7 @@ export class PayrollUseCases implements PayrollLockPort {
     private readonly loans: LoanRepositoryPort | null = null,
     /** HR's overtime choices per person and month; without it only the draft payslip holds a choice. */
     private readonly decisions: OvertimeDecisionRepositoryPort | null = null,
+    private readonly mail: PayslipMailHooks | null = null,
   ) {}
 
   private today() {
@@ -991,6 +993,7 @@ export class PayrollUseCases implements PayrollLockPort {
       : { history: [...run.history, { at, byId: actorId, action: 'Finalized some', note }] };
     const ok = await this.repo.updateRun(id, ['DRAFT'], patch);
     if (!ok) throw AppError.conflict('This run was already finalized.');
+    await this.mail?.finalized(ready.map((p) => ({ runId: id, userId: p.userId, payslipId: p.id })));
     await this.audit.record({ at, actorId, entity: 'payrollRun', entityId: id, action: 'FINALIZE', before: null, after: { month: run.month, people: ready.map((p) => p.userId), net: ready.reduce((n, p) => n + p.totals.net, 0) }, note });
     if (run.kind === 'SETTLEMENT' && this.settlement && everyone) {
       const [slip] = await this.repo.payslips(id);
@@ -1026,6 +1029,7 @@ export class PayrollUseCases implements PayrollLockPort {
       else if (p.status === undefined) await this.repo.savePayslip({ ...p, status: slipStatus(p, run) });
     }
     await this.repo.updateRun(id, ['DRAFT', 'FINALIZED'], { status: 'DRAFT', revision: run.revision + 1, finalizedById: null, finalizedAt: null, history: [...run.history, { at, byId: actor.id, action: `Reopened ${slip.name}`, note: reason }] });
+    await this.mail?.reopened(id, [userId]);
     await this.audit.record({ at, actorId: actor.id, entity: 'payslip', entityId: slip.id, action: 'REOPEN', before: { status: 'FINALIZED' }, after: { status: 'DRAFT' }, note: reason });
     return this.detail(id);
   }
@@ -1043,6 +1047,7 @@ export class PayrollUseCases implements PayrollLockPort {
     const at = this.clock.now();
     for (const p of await this.repo.payslips(id)) if (p.status !== undefined) await this.repo.savePayslip({ ...p, status: 'DRAFT', finalizedAt: null, finalizedById: null });
     await this.repo.updateRun(id, ['FINALIZED'], { status: 'DRAFT', revision: run.revision + 1, finalizedById: null, finalizedAt: null, history: [...run.history, { at, byId: actor.id, action: 'Reopened', note: reason }] });
+    await this.mail?.reopened(id, (await this.repo.payslips(id)).map((p) => p.userId));
     await this.audit.record({ at, actorId: actor.id, entity: 'payrollRun', entityId: id, action: 'REOPEN', before: { status: 'FINALIZED' }, after: { status: 'DRAFT' }, note: reason });
     return this.detail(id);
   }

@@ -84,6 +84,7 @@ import { PayslipDocument } from './payslip-document';
 import { LoansOverview, LoansSheet } from './loans';
 import { DayTableSection } from './day-table';
 import { OvertimePanel } from './overtime-panel';
+import { PayslipEmails } from './payslip-emails';
 
 const message = (e: unknown) =>
   e instanceof ApiError ? e.message : 'Something went wrong. Please try again.';
@@ -371,6 +372,8 @@ function RunDetail({ id, canEdit, isAdmin }: { id: string; canEdit: boolean; isA
           onBack={() => goStep('run')}
         />
       )}
+
+      {r.payslips.some(isFinal) && <PayslipEmails runId={r.id} canEdit={canEdit} />}
 
       {slip && (
         <PayslipSheet run={r} p={slip} canEdit={canEdit && !isFinal(slip)} onClose={() => setOpen(null)} />

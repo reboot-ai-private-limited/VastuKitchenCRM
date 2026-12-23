@@ -354,3 +354,24 @@ export const overtimeHistorySchema = z.object({
   events: z.array(overtimeHistoryEventSchema),
 });
 export type OvertimeHistoryDto = z.infer<typeof overtimeHistorySchema>;
+
+/** Where the email of one finalized payslip stands. NOT_SENT: never asked for. */
+export const PAYSLIP_EMAIL_STATUSES = ['NOT_SENT', 'QUEUED', 'SENDING', 'SENT', 'FAILED', 'NO_EMAIL', 'CANCELLED'] as const;
+export type PayslipEmailStatus = (typeof PAYSLIP_EMAIL_STATUSES)[number];
+export const payslipEmailsSchema = z.object({
+  /** False: the server has no mail account, so nothing can be sent. */
+  configured: z.boolean(),
+  rows: z.array(
+    z.object({
+      userId: z.string(),
+      name: z.string(),
+      status: z.enum(PAYSLIP_EMAIL_STATUSES),
+      to: z.string().nullable(),
+      error: z.string().nullable(),
+      sentAt: z.string().nullable(),
+    }),
+  ),
+});
+export type PayslipEmailsDto = z.infer<typeof payslipEmailsSchema>;
+/** Send (again) to these people; left out: everyone finalized whose payslip has not gone. */
+export const sendPayslipEmailsBodySchema = z.object({ userIds: z.array(objectId).min(1).optional() });

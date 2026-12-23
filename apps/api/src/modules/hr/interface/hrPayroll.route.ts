@@ -24,6 +24,8 @@ import {
   overtimeDecisionBulkBodySchema,
   overtimeDecisionResultSchema,
   overtimeHistorySchema,
+  payslipEmailsSchema,
+  sendPayslipEmailsBodySchema,
 } from '@vastu/contracts';
 import { AppError } from '@/shared/errors/AppError.js';
 import { can, permission, requireSection } from '@/shared/access/permissions.js';
@@ -32,6 +34,7 @@ import { sendSuccess } from '@/shared/http/response.util.js';
 import { errorResponse, okResponse, openApiRegistry } from '@/shared/http/swagger.util.js';
 import { validate } from '@/shared/http/validate.middleware.js';
 import type { PayrollUseCases } from '../application/usecases/payroll.usecases.js';
+import type { PayslipMailUseCases } from '../application/usecases/payslipMail.usecases.js';
 
 const security = [{ bearerAuth: [] }];
 const json = (schema: z.ZodTypeAny) => ({ content: { 'application/json': { schema } } });
@@ -63,11 +66,14 @@ doc('post', '/api/hr/payroll/runs/{id}/paid', 'Mark finalized payslips paid (som
 doc('get', '/api/hr/payroll/runs/{id}/export/{kind}', 'Download: salary register, bank transfer, EPF ECR, ESI or professional tax', { params: payrollExportParamsSchema }, {
   200: { description: 'A file', content: { 'text/csv': { schema: zod.string() }, 'text/plain': { schema: zod.string() } } },
 });
+doc('get', '/api/hr/payroll/runs/{id}/emails', 'Where each finalized payslip’s email stands (Salary: view)', { params: payrollRunParamsSchema }, { 200: okResponse('One row per finalized payslip', payslipEmailsSchema) });
+doc('post', '/api/hr/payroll/runs/{id}/emails', 'Send payslip emails: the people named, or everyone not yet reached (Salary: edit)', { params: payrollRunParamsSchema, body: json(sendPayslipEmailsBodySchema) }, { 200: okResponse('Queued', payslipEmailsSchema), 400: errorResponse('Email not set up, or nothing to send') },
+  'Finalizing queues these by itself. Sending happens after the answer; ask again with GET to see the outcome.');
 doc('get', '/api/hr/payslips/me', 'My payslips (finalized months)', undefined, { 200: okResponse('Newest first', myPayslipsSchema) });
 doc('get', '/api/hr/payroll/people/{userId}/payslips', 'One person\'s finalized payslips, newest first (Salary: view)', undefined, { 200: okResponse('Newest first', myPayslipsSchema) });
 doc('get', '/api/hr/payslips/{id}', 'One payslip: my own once finalized, or anyone’s with Salary: view all', { params: myPayslipParamsSchema }, { 200: okResponse('The payslip', payslipSchema), 404: errorResponse('Not found') });
 
-export function addHrPayrollRoutes(router: Router, uc: PayrollUseCases): void {
+export function addHrPayrollRoutes(router: Router, uc: PayrollUseCases, mail: PayslipMailUseCases): void {
   const actor = (req: Request) => {
     if (!req.user) throw AppError.unauthenticated();
     return req.user;
@@ -138,6 +144,8 @@ export function addHrPayrollRoutes(router: Router, uc: PayrollUseCases): void {
     }),
   );
 
+  router.get('/payroll/runs/:id/emails', view, runParams, h((req) => mail.status(id(req))));
+  router.post('/payroll/runs/:id/emails', edit, runParams, validate({ body: sendPayslipEmailsBodySchema }), h((req) => mail.send(id(req), req.body.userIds), 'Sending.'));
   router.get('/payslips/me', h((req) => uc.myPayslips(actor(req).sub)));
   router.get('/payroll/people/:userId/payslips', view, h((req) => uc.myPayslips(String(req.params['userId']))));
   router.get(

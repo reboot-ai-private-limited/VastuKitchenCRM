@@ -130,11 +130,17 @@ import {
   buildTargetsRouter,
 } from './interface/hr.route.js';
 import type { HrPublicContract, HrUserAttendance } from './hr.public.js';
+import { NO_MAIL, SmtpMailSender } from '@/shared/mail/smtpMail.adapter.js';
+import { PayslipMailUseCases } from './application/usecases/payslipMail.usecases.js';
+import { MongoPayslipMailRepository } from './infrastructure/payslipMail.schema.js';
+import { renderPayslipPdf } from './infrastructure/payslipPdf.js';
 
 export interface HrContainer {
   contract: HrPublicContract;
   /** The scheduled punch import (a no-op until a biometric service is connected). */
   syncPunches: () => Promise<unknown>;
+  /** Sends payslip emails that are waiting (queued, or due for another try). */
+  sendQueuedMail: () => Promise<unknown>;
   /** Mounted at `/api/attendance`. */
   buildAttendanceRouter: () => Router;
   /** Mounted at `/api/salary`. */
@@ -215,7 +221,27 @@ export function buildHrContainer(deps: HrDeps): HrContainer {
   const setDay = new SetDayUseCase(staff, attendance, settings, clock, lock, changed, removedDays);
   const dayAdjustments = new MongoDayAdjustmentRepository();
   const dayLedger = new DayLedgerUseCases(staff, attendance, settings, policyReader, clock, leave, profiles, dayAdjustments);
-  const payroll = new PayrollUseCases(
+  const mailSender =
+    env.SMTP_USER && env.SMTP_PASS
+      ? new SmtpMailSender({
+          host: env.SMTP_HOST,
+          port: env.SMTP_PORT,
+          user: env.SMTP_USER,
+          // Google shows an app password in groups of four; the spaces are not part of it.
+          pass: env.SMTP_PASS.replace(/\s+/g, ''),
+          fromName: async () => (await deps.settings.get('company.name')) || 'HR',
+        })
+      : NO_MAIL;
+  const payslipMail: PayslipMailUseCases = new PayslipMailUseCases(
+    new MongoPayslipMailRepository(),
+    payrollRepo,
+    profiles,
+    mailSender,
+    (id) => payroll.payslip({ id: '', canViewAll: true }, id),
+    renderPayslipPdf,
+    clock,
+  );
+  const payroll: PayrollUseCases = new PayrollUseCases(
     payrollRepo,
     staff,
     profiles,
@@ -241,6 +267,7 @@ export function buildHrContainer(deps: HrDeps): HrContainer {
     },
     loanRepo,
     new MongoOvertimeDecisionRepository(),
+    payslipMail,
   );
   const loans = new LoanUseCases(loanRepo, payrollRepo, staff, people, audit, clock);
   const lifecycle = new LifecycleUseCases(profiles, lifecycleEvents, staff, policyReader, people, audit, clock, payroll);
@@ -276,6 +303,7 @@ export function buildHrContainer(deps: HrDeps): HrContainer {
   });
 
   return {
+    sendQueuedMail: () => payslipMail.drain(),
     syncPunches: () => (provider.configured() ? punchSync.sync(null) : Promise.resolve(null)),
     contract: {
       async dayCounts(date) {
@@ -380,7 +408,7 @@ export function buildHrContainer(deps: HrDeps): HrContainer {
         ),
       });
       addHrLeaveRoutes(router, leave);
-      addHrPayrollRoutes(router, payroll);
+      addHrPayrollRoutes(router, payroll, payslipMail);
       addHrLifecycleRoutes(router, lifecycle, payroll);
       addHrLoanRoutes(router, loans);
       addHrReportRoutes(router, new HrReportUseCases(staff, profiles, departmentRepo));

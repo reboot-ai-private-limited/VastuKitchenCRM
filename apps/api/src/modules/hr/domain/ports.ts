@@ -1,3 +1,4 @@
+import type { PayslipEmailStatus } from '@vastu/contracts';
 import type {
   AddressPartsDto,
   PreviousJobDto,
@@ -958,4 +959,38 @@ export interface GeneratedLetterRepositoryPort {
   create(l: Omit<GeneratedLetter, 'id'>): Promise<GeneratedLetter>;
   update(id: string, patch: Partial<Omit<GeneratedLetter, 'id'>>): Promise<GeneratedLetter | null>;
   remove(id: string): Promise<void>;
+}
+
+/** One payslip email: one row per person per run, the queue the sender works through. */
+export interface PayslipMail {
+  id: string;
+  runId: string;
+  userId: string;
+  payslipId: string;
+  status: Exclude<PayslipEmailStatus, 'NOT_SENT'>;
+  to: string | null;
+  attempts: number;
+  error: string | null;
+  nextAttemptAt: Date;
+  /** Kept when queued again, so the next mail says it is a revised payslip. */
+  sentAt: Date | null;
+}
+
+export interface PayslipMailRepositoryPort {
+  forRun(runId: string): Promise<PayslipMail[]>;
+  /** Queues (again) the mail of each payslip. One already being sent is left alone. */
+  queue(items: Array<{ runId: string; userId: string; payslipId: string }>, at: Date): Promise<void>;
+  /** Takes the oldest mail that is due, marking it SENDING so no one else takes it. */
+  claim(at: Date): Promise<PayslipMail | null>;
+  save(mail: PayslipMail): Promise<void>;
+  /** Drops what has not gone yet for these people (their payslip was reopened). */
+  cancel(runId: string, userIds: string[]): Promise<void>;
+  /** Mail left SENDING since before `before` (the server stopped mid-send) is queued again. */
+  requeueStale(before: Date): Promise<void>;
+}
+
+/** What payroll tells the mail side. Neither call may fail or slow down payroll. */
+export interface PayslipMailHooks {
+  finalized(slips: Array<{ runId: string; userId: string; payslipId: string }>): Promise<void>;
+  reopened(runId: string, userIds: string[]): Promise<void>;
 }

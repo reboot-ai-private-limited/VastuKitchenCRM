@@ -9,8 +9,8 @@ function setup() {
     findAll: async () => [...lists.values()],
     insertMissing: async (all) => all.forEach((l) => lists.set(l.id, lists.get(l.id) ?? l)),
     save: async (l) => void lists.set(l.id, l),
-    colours: async () => [],
-    saveColours: async () => {},
+    choices: async () => null,
+    saveChoices: async () => {},
   };
   return new PriceListUseCases(store, { rootFolder: 'root' } as never, () => 'new-id');
 }

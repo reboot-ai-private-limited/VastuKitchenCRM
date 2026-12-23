@@ -37,7 +37,8 @@ export const GST_RATES = [0, 5, 12, 18, 28] as const;
 export const gstRateSchema = z.number().int().min(0).max(100);
 
 const chosenColourSchema = z.object({
-  part: z.enum(['BOARD', 'HARDWARE']),
+  /** The choice it belongs to, as printed: "Board colour". */
+  label: z.string().trim().min(1).max(40),
   code: z.string().trim().min(1).max(40),
   name: z.string().trim().max(60),
   publicId: z.string().max(300).nullable(),
@@ -50,7 +51,7 @@ export const cubicleQuoteSchema = z.object({
   /** The country's name as printed; may be one that has no price list. */
   country: z.string().trim().min(1).max(60),
   segment: z.string().trim().min(1).max(30).nullable(),
-  /** The saved colours used on its lines, for their pictures. Each line names its own. */
+  /** The pictured options used on its lines. Each line names its own choices. */
   colours: z.array(chosenColourSchema).max(40).default([]),
 });
 export type CubicleQuoteDto = z.infer<typeof cubicleQuoteSchema>;
@@ -170,7 +171,8 @@ export const createProposalBodySchema = z.object({
   gstPercent: gstRateSchema.default(0),
   cubicle: cubicleQuoteSchema.optional(),
   notes: proposalFields.notes.optional(),
-  terms: proposalFields.terms.optional(),
+  /** Empty: every term was removed. Left out: the default terms. */
+  terms: z.string().trim().max(5000).optional(),
   validUntil: proposalFields.validUntil.optional(),
   /** A template key (built-in or custom). Omitted: the default template. */
   templateKey: z.string().min(1).max(60).optional(),

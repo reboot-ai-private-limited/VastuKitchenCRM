@@ -142,7 +142,7 @@ export function NewProposal({ lead }: { lead: LeadDto }) {
         if (forCubicle) {
           const c = cubicleBody(quote.rows);
           if (!c.ok) return setError(c.error);
-          body = { ...body, cubicle: c.cubicle, ...(c.terms ? { terms: c.terms } : {}) };
+          body = { ...body, cubicle: c.cubicle, terms: c.terms };
         }
       } else {
         if (parsedAmount && !parsedAmount.ok) return setError(parsedAmount.error);

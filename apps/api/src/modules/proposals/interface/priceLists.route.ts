@@ -2,7 +2,7 @@ import { Router, type Request, type Response } from 'express';
 import {
   priceListParamsSchema,
   savePriceListBodySchema,
-  saveQuoteColoursBodySchema,
+  saveQuoteChoicesBodySchema,
 } from '@vastu/contracts';
 import { z } from 'zod';
 import { authenticate } from '@/shared/http/authenticate.middleware.js';
@@ -18,11 +18,11 @@ const TAG = ['Cubicle price lists'];
 const security = [{ bearerAuth: [] }];
 const any = z.object({}).passthrough();
 for (const [method, path, summary] of [
-  ['get', '/api/price-lists', 'Every price list and colour (Admin, Sales)'],
+  ['get', '/api/price-lists', 'Every price list and line choice (Admin, Sales)'],
   ['post', '/api/price-lists', 'Add a price list (Admin)'],
   ['put', '/api/price-lists/{id}', 'Replace a price list (Admin)'],
-  ['put', '/api/price-lists/colours', 'Replace the colour library (Admin)'],
-  ['post', '/api/price-lists/colours/upload/sign', 'Ticket to upload a colour picture (Admin)'],
+  ['put', '/api/price-lists/choices', 'Replace the line choices (Admin)'],
+  ['post', '/api/price-lists/choices/upload/sign', 'Ticket to upload an option picture (Admin)'],
 ] as const)
   openApiRegistry.registerPath({
     method,
@@ -47,11 +47,7 @@ export function buildPriceListsRouter(uc: PriceListUseCases): Router {
   router.get(
     '/',
     staff,
-    reply(async () => ({
-      lists: await uc.list(),
-      colours: await uc.colours(),
-      terms: await uc.terms(),
-    })),
+    reply(async () => ({ lists: await uc.list(), choices: await uc.choices() })),
   );
   router.post(
     '/',
@@ -60,15 +56,15 @@ export function buildPriceListsRouter(uc: PriceListUseCases): Router {
     reply((req) => uc.create(req.body), 'Price list added.', 201),
   );
   router.put(
-    '/colours',
+    '/choices',
     admin,
-    validate({ body: saveQuoteColoursBodySchema }),
-    reply(async (req) => ({ colours: await uc.saveColours(req.body.colours) }), 'Colours saved.'),
+    validate({ body: saveQuoteChoicesBodySchema }),
+    reply(async (req) => ({ choices: await uc.saveChoices(req.body.choices) }), 'Choices saved.'),
   );
   router.post(
-    '/colours/upload/sign',
+    '/choices/upload/sign',
     admin,
-    reply(async () => uc.signColourUpload()),
+    reply(async () => uc.signPictureUpload()),
   );
   router.put(
     '/:id',

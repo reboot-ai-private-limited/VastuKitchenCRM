@@ -36,7 +36,6 @@ class FakeSettings implements SettingsPublicContract {
     'docs.maxFileMb': 10,
     'hr.weeklyOff': 'SUN',
     'proposals.defaultTerms': 'Terms',
-    'proposals.cubicleTerms': 'Terms',
     'proposals.alertAdminsSeen': false,
     'proposals.alertAdminsSent': false,
     'company.name': 'Vaastu',

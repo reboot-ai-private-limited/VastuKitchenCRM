@@ -3,8 +3,8 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type {
   PriceListDto,
-  QuoteColourDto,
-  QuoteColourInput,
+  QuoteChoiceDto,
+  QuoteChoiceInput,
   SavePriceListBodyDto,
   UploadTicketDto,
 } from '@vastu/contracts';
@@ -12,12 +12,12 @@ import { api } from './client';
 
 const KEY = ['price-lists'];
 
-/** Cubicle price lists and colours. */
+/** Cubicle price lists and line choices. */
 export const usePriceLists = (enabled = true) =>
   useQuery({
     queryKey: KEY,
     queryFn: ({ signal }) =>
-      api<{ lists: PriceListDto[]; colours: QuoteColourDto[]; terms: string }>('/price-lists', { signal }),
+      api<{ lists: PriceListDto[]; choices: QuoteChoiceDto[] }>('/price-lists', { signal }),
     enabled,
     staleTime: 60_000,
   });
@@ -33,17 +33,17 @@ export function useSavePriceList() {
   });
 }
 
-export function useSaveColours() {
+export function useSaveChoices() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (colours: QuoteColourInput[]) =>
-      api<{ colours: QuoteColourDto[] }>('/price-lists/colours', {
+    mutationFn: (choices: QuoteChoiceInput[]) =>
+      api<{ choices: QuoteChoiceDto[] }>('/price-lists/choices', {
         method: 'PUT',
-        body: { colours },
+        body: { choices },
       }),
     onSuccess: () => qc.invalidateQueries({ queryKey: KEY }),
   });
 }
 
-export const signColourUpload = () =>
-  api<UploadTicketDto>('/price-lists/colours/upload/sign', { method: 'POST' });
+export const signPictureUpload = () =>
+  api<UploadTicketDto>('/price-lists/choices/upload/sign', { method: 'POST' });

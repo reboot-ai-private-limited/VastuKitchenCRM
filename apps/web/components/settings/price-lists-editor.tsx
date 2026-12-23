@@ -1,18 +1,18 @@
 'use client';
 
 import {
-  COLOUR_PARTS,
   GST_RATES,
   STANDARD_MM,
-  type ColourPart,
   type PriceGroup,
   type PriceListDto,
-  type QuoteColourDto,
+  type QuoteChoiceDto,
+  type QuoteOptionDto,
   type SavePriceListBodyDto,
 } from '@vastu/contracts';
 import { Plus, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { toast } from 'sonner';
+import { cleanTerms, TermsList } from '@/components/common/terms-list';
 import { ErrorState } from '@/components/common/error-state';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -23,9 +23,9 @@ import { Textarea } from '@/components/ui/textarea';
 import { ApiError } from '@/lib/api/client';
 import { useCountries } from '@/lib/api/countries';
 import {
-  signColourUpload,
+  signPictureUpload,
   usePriceLists,
-  useSaveColours,
+  useSaveChoices,
   useSavePriceList,
 } from '@/lib/api/price-lists';
 import { uploadFileToTicket } from '@/lib/upload-file';
@@ -120,7 +120,7 @@ export function PriceListsEditor() {
         />
       )}
 
-      <Colours saved={q.data.colours} />
+      <Choices saved={q.data.choices} />
     </div>
   );
 }
@@ -277,7 +277,7 @@ function ListForm({
       onSubmit={(e) => {
         e.preventDefault();
         save.mutate(
-          { id, body: v },
+          { id, body: { ...v, terms: cleanTerms(v.terms) } },
           {
             onSuccess: () => {
               toast.success('Price list saved');
@@ -384,18 +384,13 @@ function ListForm({
         </Button>
       </fieldset>
 
-      <div className="space-y-1.5">
-        <Label htmlFor="pl-terms">Tax and delivery</Label>
-        <Input
-          id="pl-terms"
-          maxLength={1000}
-          value={v.terms}
-          onChange={(e) => set({ terms: e.target.value })}
-        />
+      <fieldset className="space-y-2">
+        <legend className="text-sm font-semibold">Terms</legend>
         <p className="text-muted-foreground text-xs">
-          The other terms are common to all: Settings → Proposals.
+          Tax, delivery, payment and anything else. They come filled in on a quotation.
         </p>
-      </div>
+        <TermsList value={v.terms} onChange={(terms) => set({ terms })} />
+      </fieldset>
 
       <details>
         <summary className="cursor-pointer text-sm font-semibold">Spare parts</summary>
@@ -448,88 +443,133 @@ function AmountInput({
   );
 }
 
-function Colours({ saved }: { saved: QuoteColourDto[] }) {
+function Choices({ saved }: { saved: QuoteChoiceDto[] }) {
   const [rows, setRows] = useState(saved);
   const [uploading, setUploading] = useState<string | null>(null);
-  const save = useSaveColours();
-  const set = (id: string, patch: Partial<QuoteColourDto>) =>
+  const save = useSaveChoices();
+  const set = (id: string, patch: Partial<QuoteChoiceDto>) =>
     setRows((r) => r.map((x) => (x.id === id ? { ...x, ...patch } : x)));
+  const setOption = (id: string, optionId: string, patch: Partial<QuoteOptionDto>) =>
+    setRows((r) =>
+      r.map((x) =>
+        x.id === id
+          ? { ...x, options: x.options.map((o) => (o.id === optionId ? { ...o, ...patch } : o)) }
+          : x,
+      ),
+    );
 
-  async function upload(id: string, file: File) {
-    setUploading(id);
+  async function upload(id: string, optionId: string, file: File) {
+    setUploading(optionId);
     try {
-      const up = await uploadFileToTicket(await signColourUpload(), file, () => {});
-      set(id, { publicId: up.publicId, imageUrl: URL.createObjectURL(file) });
+      const up = await uploadFileToTicket(await signPictureUpload(), file, () => {});
+      setOption(id, optionId, { publicId: up.publicId, imageUrl: URL.createObjectURL(file) });
     } catch (e) {
       failed(e);
     } finally {
       setUploading(null);
     }
   }
+  const unnamed = rows.some((c) => !c.name.trim() || c.options.some((o) => !o.code.trim()));
 
   return (
     <section className="bg-card shadow-card overflow-hidden rounded-xl border">
       <div className="bg-muted/70 border-b px-4 py-2.5">
-        <h2 className="text-sm font-semibold">Saved colours (optional)</h2>
+        <h2 className="text-sm font-semibold">Choices on a quotation line</h2>
         <p className="text-muted-foreground text-xs">
-          Codes suggested on a quotation line. Any other code can also be typed there.
+          Colour, lock type or anything else, with suggestions. Another value can always be typed.
         </p>
       </div>
-      <div className="space-y-2 p-3">
+      <div className="space-y-4 p-3">
         {rows.map((c) => (
-          <div key={c.id} className="flex flex-wrap items-center gap-2">
-            <select
-              aria-label="Colour for"
-              className={select}
-              value={c.part}
-              onChange={(e) => set(c.id, { part: e.target.value as ColourPart })}
-            >
-              {COLOUR_PARTS.map((p) => (
-                <option key={p} value={p}>
-                  {p === 'BOARD' ? 'Board' : 'Hardware'}
-                </option>
-              ))}
-            </select>
-            <Input
-              aria-label="Colour code"
-              placeholder="Code"
-              className="w-32"
-              maxLength={40}
-              value={c.code}
-              onChange={(e) => set(c.id, { code: e.target.value })}
-            />
-            <Input
-              aria-label="Colour name"
-              placeholder="Name"
-              className="w-44"
-              maxLength={60}
-              value={c.name}
-              onChange={(e) => set(c.id, { name: e.target.value })}
-            />
-            {c.imageUrl && (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img src={c.imageUrl} alt={c.code} className="size-9 rounded border object-cover" />
-            )}
-            <label className="text-primary cursor-pointer text-xs hover:underline">
-              {uploading === c.id ? 'Uploading…' : c.publicId ? 'Change picture' : 'Add picture'}
-              <input
-                type="file"
-                accept="image/*"
-                hidden
-                onChange={(e) => {
-                  const file = e.target.files?.[0];
-                  e.target.value = '';
-                  if (file) void upload(c.id, file);
-                }}
+          <div key={c.id} className="space-y-2 rounded-lg border p-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <Input
+                aria-label="Choice name"
+                placeholder="e.g. Lock type"
+                className="max-w-56 font-medium"
+                maxLength={40}
+                value={c.name}
+                onChange={(e) => set(c.id, { name: e.target.value })}
               />
-            </label>
+              <label className="flex items-center gap-1.5 text-xs">
+                <Checkbox
+                  checked={c.always}
+                  onCheckedChange={(v) => set(c.id, { always: v === true })}
+                />
+                Print “Not selected” when blank
+              </label>
+              <Button
+                variant="ghost"
+                size="icon"
+                className="ml-auto"
+                aria-label={`Remove ${c.name}`}
+                onClick={() => setRows((r) => r.filter((x) => x.id !== c.id))}
+              >
+                <Trash2 />
+              </Button>
+            </div>
+            {c.options.map((o) => (
+              <div key={o.id} className="flex flex-wrap items-center gap-2 pl-3">
+                <Input
+                  aria-label={`${c.name} option`}
+                  placeholder="Option or code"
+                  className="w-36"
+                  maxLength={40}
+                  value={o.code}
+                  onChange={(e) => setOption(c.id, o.id, { code: e.target.value })}
+                />
+                <Input
+                  aria-label={`${c.name} option name`}
+                  placeholder="Name (optional)"
+                  className="w-44"
+                  maxLength={60}
+                  value={o.name}
+                  onChange={(e) => setOption(c.id, o.id, { name: e.target.value })}
+                />
+                {o.imageUrl && (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={o.imageUrl} alt="" className="size-9 rounded border object-cover" />
+                )}
+                <label className="text-primary cursor-pointer text-xs hover:underline">
+                  {uploading === o.id
+                    ? 'Uploading…'
+                    : o.publicId
+                      ? 'Change picture'
+                      : 'Add picture'}
+                  <input
+                    type="file"
+                    accept="image/*"
+                    hidden
+                    onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      e.target.value = '';
+                      if (file) void upload(c.id, o.id, file);
+                    }}
+                  />
+                </label>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  aria-label={`Remove ${o.code}`}
+                  onClick={() => set(c.id, { options: c.options.filter((x) => x.id !== o.id) })}
+                >
+                  <Trash2 />
+                </Button>
+              </div>
+            ))}
             <Button
               variant="ghost"
-              size="icon"
-              aria-label={`Remove ${c.code}`}
-              onClick={() => setRows((r) => r.filter((x) => x.id !== c.id))}
+              size="sm"
+              onClick={() =>
+                set(c.id, {
+                  options: [
+                    ...c.options,
+                    { id: newId(), code: '', name: '', publicId: null, imageUrl: null },
+                  ],
+                })
+              }
             >
-              <Trash2 />
+              <Plus /> Add option
             </Button>
           </div>
         ))}
@@ -538,25 +578,25 @@ function Colours({ saved }: { saved: QuoteColourDto[] }) {
             variant="outline"
             size="sm"
             onClick={() =>
-              setRows((r) => [
-                ...r,
-                { id: newId(), part: 'BOARD', code: '', name: '', publicId: null, imageUrl: null },
-              ])
+              setRows((r) => [...r, { id: newId(), name: '', always: false, options: [] }])
             }
           >
-            <Plus /> Add colour
+            <Plus /> Add choice
           </Button>
           <Button
             size="sm"
-            disabled={save.isPending || uploading !== null || rows.some((r) => !r.code.trim())}
+            disabled={save.isPending || uploading !== null || unnamed}
             onClick={() =>
               save.mutate(
-                rows.map(({ imageUrl: _url, ...c }) => c),
-                { onSuccess: () => toast.success('Colours saved'), onError: failed },
+                rows.map((c) => ({
+                  ...c,
+                  options: c.options.map(({ imageUrl: _url, ...o }) => o),
+                })),
+                { onSuccess: () => toast.success('Choices saved'), onError: failed },
               )
             }
           >
-            Save colours
+            Save choices
           </Button>
         </div>
       </div>

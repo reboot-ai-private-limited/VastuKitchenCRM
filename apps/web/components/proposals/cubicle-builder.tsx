@@ -2,9 +2,9 @@
 
 import { type CubicleQuoteDto, type PriceListDto } from '@vastu/contracts';
 import { useEffect } from 'react';
+import { cleanTerms, TermsList } from '@/components/common/terms-list';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Textarea } from '@/components/ui/textarea';
 import { useCountries } from '@/lib/api/countries';
 import { usePriceLists } from '@/lib/api/price-lists';
 import {
@@ -48,10 +48,6 @@ export const quoteFromList = (list: PriceListDto): QuoteForm => {
   };
 };
 const blankQuote = (): QuoteForm => ({ ...emptyQuote(), rows: [newRow({ panel: true })] });
-/** The market's own line, then the terms every cubicle quotation carries. */
-const termsFor = (list: PriceListDto | null, common: string) =>
-  [list?.terms, common].filter(Boolean).join('\n');
-
 /**
  * Where the cubicle quotation is for. The country's price list fills the lines in (with B2B/B2C
  * asked when it has both); a country without one can start from any other list or from blank.
@@ -85,7 +81,7 @@ export function CubicleMarket({
     onChange({
       ...next,
       listId: list?.id ?? null,
-      terms: termsFor(list, prices.data?.terms ?? ''),
+      terms: list?.terms ?? '',
       pristine: snapshot(filled),
     });
   }
@@ -187,12 +183,12 @@ export function CubicleMarket({
   );
 }
 
-/** The saved colours and price list the lines are edited against. */
+/** The choices and price list the lines are edited against. */
 export function useCubicleOptions(state: CubicleState): CubicleOptions {
   const prices = usePriceLists().data;
   return {
     list: prices?.lists.find((l) => l.id === state.listId) ?? null,
-    colours: prices?.colours ?? [],
+    choices: prices?.choices ?? [],
   };
 }
 
@@ -209,15 +205,13 @@ export function CubicleTerms({
   return (
     <details>
       <summary className="cursor-pointer text-sm font-medium">Terms</summary>
-      <Textarea
-        aria-label="Terms"
-        className="mt-2"
-        rows={8}
-        maxLength={5000}
-        value={value.terms}
-        disabled={disabled}
-        onChange={(e) => onChange({ ...value, terms: e.target.value })}
-      />
+      <div className="mt-2">
+        <TermsList
+          value={value.terms}
+          onChange={(terms) => onChange({ ...value, terms })}
+          disabled={disabled}
+        />
+      </div>
     </details>
   );
 }
@@ -229,7 +223,7 @@ export function useCubicleBody(state: CubicleState) {
   return (
     lines: QuoteForm['rows'],
   ):
-    | { ok: true; cubicle: CubicleQuoteDto; terms: string | undefined }
+    | { ok: true; cubicle: CubicleQuoteDto; terms: string }
     | { ok: false; error: string } => {
     const country =
       state.country === OTHER
@@ -241,10 +235,17 @@ export function useCubicleBody(state: CubicleState) {
     const own = prices?.lists.filter((l) => !l.archived && l.country === state.country) ?? [];
     if (own.length > 0 && list?.country !== state.country)
       return { ok: false, error: 'Choose which price this is for (B2B or B2C).' };
-    const used = (prices?.colours ?? []).filter((c) =>
-      lines.some(
-        (l) => l.panel && (c.part === 'BOARD' ? l.board : l.hardware)?.trim() === c.code,
-      ),
+    // The pictured options the lines name, for the PDF.
+    const used = (prices?.choices ?? []).flatMap((c) =>
+      c.options
+        .filter(
+          (o) =>
+            o.publicId &&
+            lines.some(
+              (l) => l.panel && !l.hidden?.includes(c.id) && l.choices?.[c.id]?.trim() === o.code,
+            ),
+        )
+        .map((o) => ({ label: c.name, code: o.code, name: o.name, publicId: o.publicId })),
     );
     return {
       ok: true,
@@ -252,11 +253,9 @@ export function useCubicleBody(state: CubicleState) {
         country,
         // Another country's list was only a starting point: its B2B/B2C says nothing about this one.
         segment: list && list.country === state.country ? list.segment : null,
-        colours: used
-          .slice(0, 40)
-          .map(({ part, code, name, publicId }) => ({ part, code, name, publicId })),
+        colours: used.slice(0, 40),
       },
-      terms: state.terms.trim() || undefined,
+      terms: cleanTerms(state.terms),
     };
   };
 }

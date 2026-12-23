@@ -1,8 +1,9 @@
 import {
   DEFAULT_PRICE_LISTS,
+  DEFAULT_QUOTE_CHOICES,
   type PriceListDto,
-  type QuoteColourDto,
-  type QuoteColourInput,
+  type QuoteChoiceDto,
+  type QuoteChoiceInput,
   type SavePriceListBodyDto,
   type UploadTicketDto,
 } from '@vastu/contracts';
@@ -11,19 +12,13 @@ import { isInFolder, quoteColoursFolder } from '@/shared/storage/folders.js';
 import type { StoragePort } from '@/shared/storage/storage.port.js';
 import type { PriceListStorePort } from '../../domain/priceList.store.port.js';
 
-/** The cubicle price lists and colour library. Who may call what is decided by the routes. */
+/** The cubicle price lists and line choices. Who may call what is decided by the routes. */
 export class PriceListUseCases {
   constructor(
     private readonly store: PriceListStorePort,
     private readonly storage: StoragePort,
     private readonly newId: () => string,
-    /** The common cubicle terms, as the Admin has them now. */
-    private readonly commonTerms: () => Promise<string> = async () => '',
   ) {}
-
-  terms(): Promise<string> {
-    return this.commonTerms();
-  }
 
   async list(): Promise<PriceListDto[]> {
     const saved = await this.store.findAll();
@@ -49,24 +44,33 @@ export class PriceListUseCases {
     return saved;
   }
 
-  async colours(): Promise<QuoteColourDto[]> {
-    return (await this.store.colours()).map((c) => this.withUrl(c));
+  async choices(): Promise<QuoteChoiceDto[]> {
+    const saved = await this.store.choices();
+    return (saved ?? DEFAULT_QUOTE_CHOICES).map((c) => this.withUrls(c));
   }
 
-  async saveColours(colours: QuoteColourInput[]): Promise<QuoteColourDto[]> {
+  async saveChoices(choices: QuoteChoiceInput[]): Promise<QuoteChoiceDto[]> {
     const folder = quoteColoursFolder(this.storage.rootFolder);
-    if (colours.some((c) => c.publicId !== null && !isInFolder(c.publicId, folder)))
-      throw AppError.badRequest('Upload the colour picture again.');
-    await this.store.saveColours(colours);
-    return colours.map((c) => this.withUrl(c));
+    const foreign = choices.some((c) =>
+      c.options.some((o) => o.publicId !== null && !isInFolder(o.publicId, folder)),
+    );
+    if (foreign) throw AppError.badRequest('Upload the picture again.');
+    await this.store.saveChoices(choices);
+    return choices.map((c) => this.withUrls(c));
   }
 
-  signColourUpload(): UploadTicketDto {
+  signPictureUpload(): UploadTicketDto {
     return this.storage.signImageUpload(quoteColoursFolder(this.storage.rootFolder));
   }
 
-  private withUrl(c: QuoteColourInput): QuoteColourDto {
-    return { ...c, imageUrl: c.publicId ? this.storage.imageUrls(c.publicId).thumbUrl : null };
+  private withUrls(c: QuoteChoiceInput): QuoteChoiceDto {
+    return {
+      ...c,
+      options: c.options.map((o) => ({
+        ...o,
+        imageUrl: o.publicId ? this.storage.imageUrls(o.publicId).thumbUrl : null,
+      })),
+    };
   }
 
   /** Two lists for one country and segment would leave the quotation guessing. */

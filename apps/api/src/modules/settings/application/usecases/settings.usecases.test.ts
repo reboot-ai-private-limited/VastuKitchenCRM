@@ -152,13 +152,6 @@ const REGISTRY: SettingRegistry = {
     type: 'longText',
     default: 'DEFAULT TERMS',
   },
-  'proposals.cubicleTerms': {
-    group: 'Proposals',
-    label: 'C',
-    description: 'd',
-    type: 'longText',
-    default: 'CUBICLE TERMS',
-  },
   'company.name': {
     group: 'Company',
     label: 'Name',
@@ -303,7 +296,7 @@ describe('listing', () => {
     const { list, update } = setup();
     await update.execute('admin1', { 'leads.stuckDays': 5, 'company.name': 'Vaastu' });
     const all = await list.execute();
-    expect(all).toHaveLength(29);
+    expect(all).toHaveLength(28);
     const byKey = Object.fromEntries(all.map((s) => [s.key, s]));
     expect(byKey['leads.stuckDays']).toMatchObject({
       value: 5,

@@ -26,7 +26,6 @@ export const SETTING_TYPES = {
   'hr.weeklyOff': 'text',
   'hr.salaryboxWriteBack': 'boolean',
   'proposals.defaultTerms': 'longText',
-  'proposals.cubicleTerms': 'longText',
   'proposals.alertAdminsSeen': 'boolean',
   'proposals.alertAdminsSent': 'boolean',
   'company.name': 'text',

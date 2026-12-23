@@ -6,7 +6,7 @@ import {
   computeQuotationTotals,
   type CreateProposalBodyDto,
   type PriceListDto,
-  type QuoteColourDto,
+  type QuoteChoiceDto,
   COMMON_MM,
   STANDARD_MM,
   unitLabel,
@@ -37,15 +37,19 @@ export interface QuoteRow {
   /** Board thickness in mm, as typed. */
   mm?: string;
   extras?: string[];
-  board?: string;
-  hardware?: string;
-  /** Whether thickness and colours belong to this line (not to a spare part or a charge). */
+  /** Value typed for each of the Admin's choices, by choice id. */
+  choices?: Record<string, string>;
+  /** Choices taken off this line. */
+  hidden?: string[];
+  /** Fields added to this line only. */
+  fields?: Array<{ id: string; name: string; value: string }>;
+  /** Whether thickness and choices belong to this line (not to a spare part or a charge). */
   panel?: boolean;
 }
 /** What the cubicle builder adds to the editor. */
 export interface CubicleOptions {
   list: PriceListDto | null;
-  colours: QuoteColourDto[];
+  choices: QuoteChoiceDto[];
 }
 export interface QuoteForm {
   rows: QuoteRow[];
@@ -114,13 +118,18 @@ export function composeLine(r: QuoteRow, options?: CubicleOptions | null) {
   let description = r.description?.trim() ?? '';
   if (r.panel) {
     if (mm) description = description.replace(`${STANDARD_MM} mm panel`, `${r.mm} mm panel`);
-    description = [
-      description,
-      `Board colour: ${r.board?.trim() || 'Not selected'}. Hardware colour: ${r.hardware?.trim() || 'Not selected'}.`,
-    ]
-      .filter(Boolean)
-      .join('\n');
   }
+  const chosen = (r.panel ? (options?.choices ?? []) : [])
+    .filter((c) => !r.hidden?.includes(c.id))
+    .map((c) => {
+      const value = r.choices?.[c.id]?.trim() || (c.always ? 'Not selected' : '');
+      return value && `${c.name}: ${value}.`;
+    });
+  const added = (r.fields ?? [])
+    .filter((f) => f.name.trim() && f.value.trim())
+    .map((f) => `${f.name.trim()}: ${f.value.trim()}.`);
+  const details = [...chosen, ...added].filter(Boolean).join(' ');
+  description = [description, details].filter(Boolean).join('\n');
   return { title: title.slice(0, 200), description: description.slice(0, 1000) };
 }
 
@@ -200,12 +209,12 @@ export function QuotationEditor({
           size="sm"
           disabled={disabled}
           onClick={() => {
-            // A new cubicle line starts in the same colours as the one above.
+            // A new cubicle line starts with the same choices as the one above.
             const above = value.rows.at(-1);
-            const colours = cubicle
-              ? { board: above?.board ?? '', hardware: above?.hardware ?? '', panel: true }
+            const same = cubicle
+              ? { choices: above?.choices ?? {}, hidden: above?.hidden ?? [], panel: true }
               : {};
-            onChange({ ...value, rows: [...value.rows, newRow(colours)] });
+            onChange({ ...value, rows: [...value.rows, newRow(same)] });
           }}
         >
           <Plus /> Add item
@@ -295,10 +304,15 @@ export function QuotationEditor({
                 variant="ghost"
                 size="icon"
                 aria-label={`Remove item ${i + 1}`}
-                disabled={disabled || value.rows.length === 1}
-                onClick={() =>
-                  onChange({ ...value, rows: value.rows.filter((x) => x.key !== r.key) })
-                }
+                disabled={disabled}
+                onClick={() => {
+                  const rows = value.rows.filter((x) => x.key !== r.key);
+                  // Removing the last line leaves a fresh empty one to type into.
+                  onChange({
+                    ...value,
+                    rows: rows.length > 0 ? rows : [newRow(cubicle ? { panel: true } : {})],
+                  });
+                }}
               >
                 <Trash2 />
               </Button>
@@ -322,6 +336,22 @@ export function QuotationEditor({
                 })
               }
             />
+          )}
+          {cubicle && r.description !== undefined && r.description !== '' && (
+            <details className="pl-1">
+              <summary className="text-muted-foreground cursor-pointer text-xs">
+                Specification
+              </summary>
+              <Textarea
+                aria-label={`Item ${i + 1} specification`}
+                className="mt-1 text-xs"
+                rows={3}
+                maxLength={1000}
+                value={r.description}
+                disabled={disabled}
+                onChange={(e) => set(r.key, { description: e.target.value })}
+              />
+            </details>
           )}
           {!cubicle && r.description !== undefined && r.description !== '' && (
             <Textarea
@@ -387,7 +417,7 @@ export function QuotationEditor({
   );
 }
 
-/** Thickness, extras and colours of one cubicle line. Ticking moves the price; it stays editable. */
+/** Thickness, extras and choices of one cubicle line. Ticking moves the price; it stays editable. */
 function LineChoices({
   row,
   number,
@@ -413,29 +443,21 @@ function LineChoices({
   const sizes = [...new Set([...COMMON_MM, ...mine.flatMap((a) => (a.mm ? [a.mm] : []))])].sort(
     (a, b) => a - b,
   );
-  const colour = (part: QuoteColourDto['part'], key: 'board' | 'hardware', label: string) => (
-    <label className="flex items-center gap-1.5">
-      {label}
-      <Input
-        aria-label={`Item ${number} ${label.toLowerCase()} colour`}
-        list={`cq-${key}`}
-        className="h-8 w-28"
-        placeholder="Code"
-        maxLength={60}
-        value={row[key] ?? ''}
-        disabled={disabled}
-        onChange={(e) => onChange({ [key]: e.target.value })}
-      />
-      <datalist id={`cq-${key}`}>
-        {options.colours
-          .filter((c) => c.part === part)
-          .map((c) => (
-            <option key={c.id} value={c.code}>
-              {c.name}
-            </option>
-          ))}
-      </datalist>
-    </label>
+  const shown = row.panel ? options.choices.filter((c) => !row.hidden?.includes(c.id)) : [];
+  const removed = row.panel ? options.choices.filter((c) => row.hidden?.includes(c.id)) : [];
+  const fields = row.fields ?? [];
+  const setField = (id: string, patch: Partial<(typeof fields)[number]>) =>
+    onChange({ fields: fields.map((f) => (f.id === id ? { ...f, ...patch } : f)) });
+  const off = (label: string, onClick: () => void) => (
+    <button
+      type="button"
+      aria-label={label}
+      className="hover:text-danger px-1"
+      disabled={disabled}
+      onClick={onClick}
+    >
+      ✕
+    </button>
   );
   return (
     <div className="text-muted-foreground flex flex-wrap items-center gap-x-4 gap-y-1.5 pl-1 text-xs">
@@ -484,12 +506,78 @@ function LineChoices({
             {Math.abs(a.amount).toLocaleString('en-IN')})
           </label>
         ))}
-      {row.panel && (
-        <>
-          {colour('BOARD', 'board', 'Board')}
-          {colour('HARDWARE', 'hardware', 'Hardware')}
-        </>
-      )}
+      {shown.map((c) => (
+        <span key={c.id} className="flex items-center gap-1.5">
+          {c.name}
+          <Input
+            aria-label={`Item ${number} ${c.name}`}
+            list={`cq-${c.id}`}
+            className="h-8 w-28"
+            maxLength={60}
+            value={row.choices?.[c.id] ?? ''}
+            disabled={disabled}
+            onChange={(e) => onChange({ choices: { ...row.choices, [c.id]: e.target.value } })}
+          />
+          <datalist id={`cq-${c.id}`}>
+            {c.options.map((o) => (
+              <option key={o.id} value={o.code}>
+                {o.name}
+              </option>
+            ))}
+          </datalist>
+          {off(`Remove ${c.name} from item ${number}`, () =>
+            onChange({ hidden: [...(row.hidden ?? []), c.id] }),
+          )}
+        </span>
+      ))}
+      {fields.map((f) => (
+        <span key={f.id} className="flex items-center gap-1.5">
+          <Input
+            aria-label={`Item ${number} field name`}
+            placeholder="Name, e.g. Door size"
+            className="h-8 w-36"
+            maxLength={40}
+            value={f.name}
+            disabled={disabled}
+            onChange={(e) => setField(f.id, { name: e.target.value })}
+          />
+          <Input
+            aria-label={`Item ${number} ${f.name || 'field'} value`}
+            placeholder="Value"
+            className="h-8 w-28"
+            maxLength={60}
+            value={f.value}
+            disabled={disabled}
+            onChange={(e) => setField(f.id, { value: e.target.value })}
+          />
+          {off(`Remove ${f.name || 'field'} from item ${number}`, () =>
+            onChange({ fields: fields.filter((x) => x.id !== f.id) }),
+          )}
+        </span>
+      ))}
+      {removed.map((c) => (
+        <button
+          key={c.id}
+          type="button"
+          className="hover:underline"
+          disabled={disabled}
+          onClick={() => onChange({ hidden: (row.hidden ?? []).filter((x) => x !== c.id) })}
+        >
+          + {c.name}
+        </button>
+      ))}
+      <button
+        type="button"
+        className="text-primary hover:underline"
+        disabled={disabled}
+        onClick={() =>
+          onChange({
+            fields: [...fields, { id: Math.random().toString(36).slice(2), name: '', value: '' }],
+          })
+        }
+      >
+        + Add field
+      </button>
       <button type="button" className="text-primary hover:underline" disabled={disabled} onClick={onCopy}>
         Copy line
       </button>

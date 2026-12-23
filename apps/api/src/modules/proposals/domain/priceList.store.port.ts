@@ -1,4 +1,4 @@
-import type { PriceListDto, QuoteColourInput } from '@vastu/contracts';
+import type { PriceListDto, QuoteChoiceInput } from '@vastu/contracts';
 
 export interface PriceListStorePort {
   /** In the order they were made. */
@@ -6,6 +6,7 @@ export interface PriceListStorePort {
   /** Adds the ones whose id is not there yet. */
   insertMissing(lists: readonly PriceListDto[]): Promise<void>;
   save(list: PriceListDto): Promise<void>;
-  colours(): Promise<QuoteColourInput[]>;
-  saveColours(colours: QuoteColourInput[]): Promise<void>;
+  /** Null until the Admin first saves them. */
+  choices(): Promise<QuoteChoiceInput[] | null>;
+  saveChoices(choices: QuoteChoiceInput[]): Promise<void>;
 }

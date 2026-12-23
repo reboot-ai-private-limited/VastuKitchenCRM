@@ -1,12 +1,12 @@
 import mongoose, { Schema, type Model } from 'mongoose';
-import type { PriceListDto, QuoteColourInput } from '@vastu/contracts';
+import type { PriceListDto, QuoteChoiceInput } from '@vastu/contracts';
 import type { PriceListStorePort } from '../domain/priceList.store.port.js';
 
-/** One document per price list, plus one (`colours`) holding the colour library. */
+/** One document per price list, plus one (`choices`) holding the line choices. */
 interface PriceDoc {
   _id: string;
   list?: PriceListDto;
-  colours?: QuoteColourInput[];
+  choices?: QuoteChoiceInput[];
   createdAt: Date;
 }
 
@@ -14,7 +14,7 @@ const schema = new Schema<PriceDoc>(
   {
     _id: { type: String },
     list: { type: Schema.Types.Mixed },
-    colours: { type: [Schema.Types.Mixed], default: undefined },
+    choices: { type: [Schema.Types.Mixed], default: undefined },
   },
   { timestamps: true, collection: 'price_lists' },
 );
@@ -23,11 +23,11 @@ const PriceModel: Model<PriceDoc> =
   (mongoose.models['PriceList'] as Model<PriceDoc>) ??
   mongoose.model<PriceDoc>('PriceList', schema);
 
-const COLOURS = 'colours';
+const CHOICES = 'choices';
 
 export class MongoPriceListStore implements PriceListStorePort {
   async findAll(): Promise<PriceListDto[]> {
-    const docs = await PriceModel.find({ _id: { $ne: COLOURS } })
+    const docs = await PriceModel.find({ _id: { $ne: CHOICES } })
       .sort({ createdAt: 1, _id: 1 })
       .lean();
     return docs.flatMap((d) => (d.list ? [d.list] : []));
@@ -50,11 +50,11 @@ export class MongoPriceListStore implements PriceListStorePort {
     await PriceModel.updateOne({ _id: list.id }, { $set: { list } }, { upsert: true });
   }
 
-  async colours(): Promise<QuoteColourInput[]> {
-    return (await PriceModel.findById(COLOURS).lean())?.colours ?? [];
+  async choices(): Promise<QuoteChoiceInput[] | null> {
+    return (await PriceModel.findById(CHOICES).lean())?.choices ?? null;
   }
 
-  async saveColours(colours: QuoteColourInput[]): Promise<void> {
-    await PriceModel.updateOne({ _id: COLOURS }, { $set: { colours } }, { upsert: true });
+  async saveChoices(choices: QuoteChoiceInput[]): Promise<void> {
+    await PriceModel.updateOne({ _id: CHOICES }, { $set: { choices } }, { upsert: true });
   }
 }

@@ -51,8 +51,8 @@ export const savePriceListBodySchema = z
     country: z.string().trim().length(2),
     segment: z.string().trim().min(1).max(30).nullable(),
     gstPercent: gstRateSchema,
-    /** This market's own line: tax and delivery. The common terms are in Settings. */
-  terms: z.string().trim().max(1000),
+    /** The terms of this market's quotations, one per line. */
+    terms: z.string().trim().max(5000),
     items: z.array(priceItemSchema).max(80),
     adjustments: z.array(priceAdjustmentSchema).max(30),
     archived: z.boolean().default(false),
@@ -79,25 +79,38 @@ export const priceWith = (
     options.reduce((sum, o) => sum + o.amount, item.rate),
   );
 
-/* ── board and hardware colours ─────────────────────────────────────────── */
+/* ── choices on a quotation line ──────────────────────────────────────────
+   Board colour, hardware colour and whatever else the Admin adds. Each has suggestions; on a
+   quotation any other value can be typed. */
 
-export const COLOUR_PARTS = ['BOARD', 'HARDWARE'] as const;
-export type ColourPart = (typeof COLOUR_PARTS)[number];
-
-export const quoteColourSchema = z.object({
+export const quoteOptionSchema = z.object({
   id,
-  part: z.enum(COLOUR_PARTS),
-  code: z.string().trim().min(1, 'Enter the colour code').max(40),
+  code: z.string().trim().min(1, 'Enter the option').max(40),
   name: z.string().trim().max(60),
   /** The uploaded picture, if any. */
   publicId: z.string().max(300).nullable(),
 });
-export type QuoteColourInput = z.infer<typeof quoteColourSchema>;
-export type QuoteColourDto = QuoteColourInput & { imageUrl: string | null };
-export const saveQuoteColoursBodySchema = z.object({
-  colours: z.array(quoteColourSchema).max(200),
+export type QuoteOptionInput = z.infer<typeof quoteOptionSchema>;
+export type QuoteOptionDto = QuoteOptionInput & { imageUrl: string | null };
+
+export const quoteChoiceSchema = z.object({
+  id,
+  name: z.string().trim().min(1, 'Name the choice').max(40),
+  /** Printed as "Not selected" when a line leaves it blank. */
+  always: z.boolean(),
+  options: z.array(quoteOptionSchema).max(100),
 });
-export type SaveQuoteColoursBodyDto = z.infer<typeof saveQuoteColoursBodySchema>;
+export type QuoteChoiceInput = z.infer<typeof quoteChoiceSchema>;
+export type QuoteChoiceDto = Omit<QuoteChoiceInput, 'options'> & { options: QuoteOptionDto[] };
+export const saveQuoteChoicesBodySchema = z.object({
+  choices: z.array(quoteChoiceSchema).max(20),
+});
+export type SaveQuoteChoicesBodyDto = z.infer<typeof saveQuoteChoicesBodySchema>;
+
+export const DEFAULT_QUOTE_CHOICES: readonly QuoteChoiceInput[] = [
+  { id: 'board', name: 'Board colour', always: true, options: [] },
+  { id: 'hardware', name: 'Hardware colour', always: true, options: [] },
+];
 
 /* ── starting values (from the company's estimate sheet; the Admin edits them) ── */
 
@@ -160,8 +173,7 @@ const COMMON_TERMS = [
   'Changes in drawing or design may change the rate.',
   '100% advance with the order confirmation. Standard delivery: 10 working days after payment.',
 ];
-/** The terms every cubicle quotation carries (Settings → Proposals), after its market's own line. */
-export const DEFAULT_CUBICLE_TERMS = COMMON_TERMS.join('\n');
+const termsOf = (market: string) => [market, ...COMMON_TERMS].join('\n');
 
 function list(
   id: string,
@@ -177,7 +189,7 @@ function list(
     country,
     segment,
     gstPercent: extra.gstPercent,
-    terms: extra.terms,
+    terms: termsOf(extra.terms),
     archived: false,
     adjustments: adjustments(),
     items: [

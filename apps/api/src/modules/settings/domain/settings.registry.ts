@@ -1,4 +1,3 @@
-import { DEFAULT_CUBICLE_TERMS } from '@vastu/contracts';
 import { COMPANY_PROFILE, DEFAULT_PROPOSAL_TERMS } from '@/config/company.js';
 import { env } from '@/config/env.js';
 import { parseWeeklyOff } from '@/shared/time/weeklyOff.js';
@@ -198,15 +197,6 @@ export const SETTINGS: SettingRegistry = {
       'Printed on every new proposal (editable per proposal). Existing proposals are not changed.',
     type: 'longText',
     default: DEFAULT_PROPOSAL_TERMS,
-  },
-  'proposals.cubicleTerms': {
-    group: 'Proposals',
-    label: 'Terms on a cubicle quotation',
-    description:
-      'Printed after the tax and delivery line of the price list (editable per quotation).',
-    type: 'longText',
-    default: DEFAULT_CUBICLE_TERMS,
-    maxLength: 4000,
   },
   'proposals.alertAdminsSeen': {
     group: 'Proposals',

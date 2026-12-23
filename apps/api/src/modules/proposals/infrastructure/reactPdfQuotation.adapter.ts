@@ -176,8 +176,8 @@ export function buildQuotationDocument(
               ...pictured.map((c) =>
                 h(
                   View,
-                  { key: `${c.part}-${c.code}` },
-                  t(s.label, c.part === 'BOARD' ? 'Board' : 'Hardware'),
+                  { key: `${c.label}-${c.code}` },
+                  t(s.label, c.label),
                   t(s.bold, [c.code, c.name].filter(Boolean).join(' · ')),
                   h(Image, { style: s.swatch, src: c.picture }),
                 ),

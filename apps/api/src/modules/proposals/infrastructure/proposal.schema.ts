@@ -122,7 +122,7 @@ const schema = new Schema<ProposalDoc>(
     taxAmount: { type: Number, default: 0 },
     total: { type: Number, required: true },
     notes: { type: String, default: null },
-    terms: { type: String, required: true },
+    terms: { type: String, default: '' },
     templateKey: { type: String, default: null },
     template: { type: Schema.Types.Mixed, default: null },
     validUntil: { type: Date, default: null },

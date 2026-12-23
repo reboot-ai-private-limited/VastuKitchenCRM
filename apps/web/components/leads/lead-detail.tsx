@@ -191,7 +191,9 @@ export function LeadDetail({ id }: { id: string }) {
           </div>
           <div className="flex flex-wrap items-center gap-2">
             {!locked &&
-              LEAD_WORK_KINDS.filter((k) => user?.role !== 'ADMIN' && canAddWork(user?.role, k))
+              LEAD_WORK_KINDS.filter(
+                (k) => user?.role !== 'ADMIN' && user?.role !== 'SALES' && canAddWork(user?.role, k),
+              )
                 .slice(0, 1)
                 .map((k) => (
                   <Button key={k} onClick={() => setTab(k.toLowerCase())}>
@@ -387,7 +389,7 @@ export function LeadDetail({ id }: { id: string }) {
                   kind={k}
                   active={tab === k.toLowerCase()}
                   canAdd={canAddWork(user?.role, k) && !locked}
-                  canFinal={canFinalWork(user?.role, user?.isLead, k)}
+                  canFinal={canFinalWork(user?.role, user?.isLead, k, l.assignedTo?.id === user?.id)}
                 />
               </Panel>
             </TabsContent>

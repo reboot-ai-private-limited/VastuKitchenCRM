@@ -222,7 +222,7 @@ describe('automatic status from work', () => {
       estimatorIds: ['est9'],
       estimatorLeadId: 'est9',
     });
-    await expect(add.execute(owner, lead.id, { note: 'x' }, 'ESTIMATE')).rejects.toMatchObject({
+    await expect(add.execute(designLead, lead.id, { note: 'x' }, 'ESTIMATE')).rejects.toMatchObject({
       statusCode: 403,
     });
     await add.execute(
@@ -232,6 +232,27 @@ describe('automatic status from work', () => {
       'ESTIMATE',
     );
     expect(statusOf(w)).toBe('DESIGN_ESTIMATE_DONE');
+  });
+
+  it('the lead sales person adds and finalises any kind; another sales person on the team only adds', async () => {
+    const { w, add } = setup();
+    const helper = {
+      userId: 'sales2',
+      part: 'OTHER' as const,
+      addedById: 'admin1',
+      addedAt: new Date(),
+    };
+    const lead = await addLead(w, {
+      status: 'MEASUREMENT_SCHEDULED',
+      assignedToId: 'sales1',
+      members: [helper],
+    });
+    await add.execute(otherSales, lead.id, { note: 'Sizes from the client' }, 'MEASUREMENT');
+    await expect(
+      add.execute(otherSales, lead.id, { note: 'Done', final: true }, 'MEASUREMENT'),
+    ).rejects.toMatchObject({ statusCode: 403 });
+    await add.execute(owner, lead.id, { note: 'Done', final: true }, 'MEASUREMENT');
+    expect(statusOf(w)).toBe('MEASUREMENT_DONE');
   });
 
   it('never touches a lost lead', async () => {

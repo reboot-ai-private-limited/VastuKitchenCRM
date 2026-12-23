@@ -77,19 +77,24 @@ export function statusesFor(role: RoleName | undefined): readonly LeadStatus[] {
   }
 }
 
-/** Who adds measurement / design / estimate entries, and who marks one final. */
+/** The department of each kind of entry; Sales and Admin may add and finalise them too. */
 export const WORK_ROLE: Record<LeadWorkKind, RoleName> = {
   MEASUREMENT: 'MEASUREMENT',
   DESIGN: 'DESIGNER',
   ESTIMATE: 'ESTIMATION',
 };
 export const canAddWork = (role: RoleName | undefined, kind: LeadWorkKind) =>
-  role === 'ADMIN' || role === WORK_ROLE[kind];
+  role === 'ADMIN' || role === 'SALES' || role === WORK_ROLE[kind];
 export const canFinalWork = (
   role: RoleName | undefined,
   isLead: boolean | undefined,
   kind: LeadWorkKind,
-) => role === 'ADMIN' || (role === WORK_ROLE[kind] && !!isLead);
+  /** Is this the lead's sales person? */
+  isOwner = false,
+) =>
+  role === 'ADMIN' ||
+  (role === 'SALES' && (!!isLead || isOwner)) ||
+  (role === WORK_ROLE[kind] && !!isLead);
 
 export function leadPermissions(role: RoleName | undefined, isLead = false) {
   return {

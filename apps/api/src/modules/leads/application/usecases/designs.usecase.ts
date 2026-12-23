@@ -60,10 +60,16 @@ export class SignLeadDesignUploadUseCase {
   }
 }
 
-/** Anyone of the department (who can open the lead) adds an entry; Admin too. */
+/** Anyone of the department (who can open the lead) adds an entry; Sales and Admin too. */
 function assertMayAdd(actor: Actor, kind: LeadWorkKind): void {
-  if (actor.role !== 'ADMIN' && actor.role !== PART_ROLE[kind])
-    throw AppError.forbidden(`Only the ${WORK_LABEL[kind]} team can add this.`);
+  if (actor.role !== 'ADMIN' && actor.role !== 'SALES' && actor.role !== PART_ROLE[kind])
+    throw AppError.forbidden(`Only the ${WORK_LABEL[kind]} team or Sales can add this.`);
+}
+
+/** Final: Admin, the department lead, the lead's sales owner or the Sales leader. */
+function mayMarkFinal(actor: Actor, lead: { assignedToId: string | null }): boolean {
+  if (actor.role === 'ADMIN' || actor.isLead === true) return true;
+  return actor.role === 'SALES' && lead.assignedToId === actor.id;
 }
 
 /**
@@ -96,8 +102,10 @@ export class CompleteLeadDesignUseCase {
     assertMayAdd(actor, kind);
     // The old design route has no "final" switch: every upload there was the finished design.
     const final = input.final ?? kind === 'DESIGN';
-    if (final && !(actor.role === 'ADMIN' || actor.isLead === true))
-      throw AppError.forbidden(`Only the ${WORK_LABEL[kind]} team lead marks it final.`);
+    if (final && !mayMarkFinal(actor, lead))
+      throw AppError.forbidden(
+        `Only the ${WORK_LABEL[kind]} team lead or the lead's sales person marks it final.`,
+      );
     if ((input.media?.length ?? 0) > this.maxMedia) {
       throw AppError.badRequest(`At most ${this.maxMedia} files can be attached at once.`);
     }

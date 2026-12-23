@@ -76,7 +76,7 @@ export function AddCustomerDialog({
 
   return (
     <Dialog open={open} onOpenChange={close}>
-      <DialogContent>
+      <DialogContent className="max-h-[90dvh] grid-cols-[minmax(0,1fr)] overflow-y-auto sm:max-w-lg">
         <form onSubmit={submit} noValidate className="space-y-4">
           <DialogHeader>
             <DialogTitle>Add a customer</DialogTitle>
@@ -95,7 +95,7 @@ export function AddCustomerDialog({
               onChange={(e) => setName(e.target.value)}
             />
           </div>
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="space-y-4">
             <div className="space-y-1.5">
               <Label htmlFor="cu-phone">Phone *</Label>
               <PhoneInput id="cu-phone" value={phone} onChange={setPhone} />

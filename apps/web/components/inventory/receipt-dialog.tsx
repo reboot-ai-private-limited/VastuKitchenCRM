@@ -55,14 +55,15 @@ export function ReceiptDialog({ receipt, onClose }: { receipt: ReceiptDto; onClo
           toast.success('Stock received');
           onClose();
         },
-        onError: (e) => setError(e instanceof ApiError ? e.message : 'Something went wrong. Please try again.'),
+        onError: (e) =>
+          setError(e instanceof ApiError ? e.message : 'Something went wrong. Please try again.'),
       },
     );
   }
 
   return (
     <Dialog open onOpenChange={(o) => !validate.isPending && !o && onClose()}>
-      <DialogContent className="max-h-[90dvh] overflow-y-auto">
+      <DialogContent className="max-h-[90dvh] grid-cols-[minmax(0,1fr)] overflow-x-hidden overflow-y-auto sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle>Receive {receipt.number}</DialogTitle>
           <DialogDescription>
@@ -79,15 +80,16 @@ export function ReceiptDialog({ receipt, onClose }: { receipt: ReceiptDto; onClo
         >
           <div className="space-y-2">
             {receipt.lines.map((l) => (
-              <div key={l.id} className="flex items-center gap-3">
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-medium">{l.label}</p>
+              <div key={l.id} className="flex flex-wrap items-center gap-x-3 gap-y-2">
+                <div className="min-w-48 flex-1">
+                  <p className="text-sm font-medium break-words">{l.label}</p>
                   <p className="text-muted-foreground text-xs">
                     {l.code} · ordered {formatQty(l.orderedTotal)} {l.unit}
-                    {l.receivedSoFar > 0 && ` · already received ${formatQty(l.receivedSoFar)}`} · arriving now {formatQty(l.expected)}
+                    {l.receivedSoFar > 0 && ` · already received ${formatQty(l.receivedSoFar)}`} ·
+                    arriving now {formatQty(l.expected)}
                   </p>
                 </div>
-                <div className="flex shrink-0 items-center gap-1.5">
+                <div className="ml-auto flex shrink-0 items-center gap-1.5">
                   <Input
                     aria-label={`Received ${l.code}`}
                     aria-invalid={(parsed.find((p) => p.l.id === l.id)?.q ?? 0) > l.expected}
@@ -112,14 +114,26 @@ export function ReceiptDialog({ receipt, onClose }: { receipt: ReceiptDto; onClo
             <fieldset className="space-y-1.5 rounded-lg border p-3">
               <legend className="px-1 text-xs">Where do these go?</legend>
               <label className="flex items-center gap-2 text-sm">
-                <input type="radio" name="r-dest" checked={!direct} onChange={() => setDirect(false)} /> Put away in a location
+                <input
+                  type="radio"
+                  name="r-dest"
+                  checked={!direct}
+                  onChange={() => setDirect(false)}
+                />{' '}
+                Put away in a location
               </label>
               <label className="flex items-center gap-2 text-sm">
-                <input type="radio" name="r-dest" checked={direct} onChange={() => setDirect(true)} />
+                <input
+                  type="radio"
+                  name="r-dest"
+                  checked={direct}
+                  onChange={() => setDirect(true)}
+                />
                 <span>
                   Send straight to the customer / site
                   <span className="text-muted-foreground block text-xs">
-                    For {receipt.directTo.customerName} · {receipt.directTo.salesOrderNumber}. It is counted in and straight out, so nothing stays on the shelf.
+                    For {receipt.directTo.customerName} · {receipt.directTo.salesOrderNumber}. It is
+                    counted in and straight out, so nothing stays on the shelf.
                   </span>
                 </span>
               </label>
@@ -128,7 +142,12 @@ export function ReceiptDialog({ receipt, onClose }: { receipt: ReceiptDto; onClo
           {!direct && (
             <div className="space-y-1.5">
               <Label htmlFor="r-loc">Put away in</Label>
-              <select id="r-loc" className={sel} value={locationId} onChange={(e) => setLocationId(e.target.value)}>
+              <select
+                id="r-loc"
+                className={sel}
+                value={locationId}
+                onChange={(e) => setLocationId(e.target.value)}
+              >
                 <option value="">Pick a location</option>
                 {(locations.data?.items ?? []).map((l) => (
                   <option key={l.id} value={l.id}>
@@ -140,7 +159,8 @@ export function ReceiptDialog({ receipt, onClose }: { receipt: ReceiptDto; onClo
           )}
           {short && ready && (
             <p className="text-muted-foreground text-sm">
-              Less than ordered: the rest stays open as a new receipt until it arrives or you cancel it.
+              Less than ordered: the rest stays open as a new receipt until it arrives or you cancel
+              it.
             </p>
           )}
           {error && (

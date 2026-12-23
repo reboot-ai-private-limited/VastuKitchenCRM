@@ -68,7 +68,7 @@ export function PhoneInput({
   }
 
   return (
-    <div className={cn('flex gap-1.5', className)}>
+    <div className={cn('flex flex-wrap gap-1.5', className)}>
       <Select
         value={dial}
         onValueChange={(v) => handleDialChange(v as PhoneDialCode)}
@@ -97,7 +97,7 @@ export function PhoneInput({
         onChange={(e) => handleLocalChange(e.target.value)}
         aria-invalid={ariaInvalid}
         aria-describedby={ariaDescribedBy}
-        className="tabular min-w-0 flex-1"
+        className="tabular min-w-36 flex-1"
       />
     </div>
   );

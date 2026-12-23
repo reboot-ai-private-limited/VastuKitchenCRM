@@ -66,9 +66,9 @@ export const SETTINGS: SettingRegistry = {
   },
   'leads.autoAssignToCreator': {
     group: 'Leads',
-    label: 'A lead added by a sales person is assigned to them',
+    label: 'A lead added by a sales person or Admin is assigned to them',
     description:
-      'On: a lead a sales person adds is theirs from the start. Off: it stays unassigned until a Sales leader or Admin assigns it. Leads added by others always start unassigned.',
+      'On: a lead a sales person or Admin adds is theirs from the start. Off: it stays unassigned until a Sales leader or Admin assigns it. Leads added by others, such as Back office, always start unassigned.',
     type: 'boolean',
     default: true,
   },

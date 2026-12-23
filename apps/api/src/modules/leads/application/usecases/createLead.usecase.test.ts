@@ -19,10 +19,10 @@ describe('CreateLeadUseCase', () => {
     expect(lead.assignedToId).toBeNull();
   });
 
-  it('leaves Admin and Office leads unassigned', async () => {
+  it('gives an Admin’s lead to them and leaves Back office’s unassigned', async () => {
     const w = world();
     const create = new CreateLeadUseCase(w.leads, w.activities);
-    expect((await create.execute(admin, input)).assignedToId).toBeNull();
+    expect((await create.execute(admin, input)).assignedToId).toBe(admin.id);
     expect(
       (await create.execute(office, { ...input, phone: '9876500002' })).assignedToId,
     ).toBeNull();

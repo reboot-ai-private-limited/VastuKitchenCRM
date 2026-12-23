@@ -4,7 +4,7 @@ import type { Lead } from '../../domain/lead.entity.js';
 import type { LeadActivityRepositoryPort } from '../../domain/leadActivity.repository.port.js';
 import type { LeadEventsPort } from '../../domain/leadEvents.port.js';
 import type { LeadRepositoryPort } from '../../domain/lead.repository.port.js';
-import type { Actor } from '../services/leadAccess.js';
+import { canOwnLead, type Actor } from '../services/leadAccess.js';
 import { assertKnownCountry } from '../services/leadCountry.js';
 import { assertNumbersFree } from '../services/leadNumbers.js';
 
@@ -45,8 +45,8 @@ export class CreateLeadUseCase {
       source: input.source,
       status: 'NEW',
       statusChangedAt: now,
-      // A sales person who adds a lead owns it (when the setting is on); the rest wait in the pool.
-      assignedToId: actor.role === 'SALES' && (await this.autoAssign()) ? actor.id : null,
+      // Sales or an Admin who adds a lead owns it (when the setting is on); the rest wait in the pool.
+      assignedToId: canOwnLead(actor.role) && (await this.autoAssign()) ? actor.id : null,
       lostReason: null,
       customerId: null,
       createdById: actor.id,

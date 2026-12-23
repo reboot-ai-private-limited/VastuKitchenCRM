@@ -6,7 +6,7 @@ import {
   StartNewProjectUseCase,
 } from './customerLeads.usecase.js';
 import { ChangeLeadStatusUseCase } from './changeLeadStatus.usecase.js';
-import { addLead, admin, sales1, sales2, world } from '../testing/fakes.js';
+import { addLead, admin, office, sales1, sales2, world } from '../testing/fakes.js';
 
 function setup() {
   const w = world();
@@ -130,5 +130,25 @@ describe('starting a new project for an existing customer', () => {
     expect(twice.status).toBe('NEW');
     expect(w.activities.types(w.leads.rows[0]!.id)).toHaveLength(2);
     await expect(start.execute(sales2, 'cust-sen')).rejects.toMatchObject({ statusCode: 404 });
+  });
+});
+
+describe('who owns a customer added by hand', () => {
+  const input = { name: 'Mr Das', phone: '9876512345', city: null, customerId: 'c9' };
+
+  it('is the Admin or sales person who added them; Back office leaves it open', async () => {
+    const { add } = setup();
+    expect((await add.execute(admin, input)).lead.assignedToId).toBe(admin.id);
+    const other = { ...input, phone: '9876512346', customerId: 'c10' };
+    expect((await add.execute(office, other)).lead.assignedToId).toBeNull();
+  });
+
+  it('keeps the owner of a lead that is linked, and fills an empty one', async () => {
+    const { w, add } = setup();
+    await addLead(w, { phone: input.phone, assignedToId: sales1.id });
+    expect((await add.execute(admin, input)).lead.assignedToId).toBe(sales1.id);
+    await addLead(w, { phone: '9876512347', assignedToId: null });
+    const second = { ...input, phone: '9876512347', customerId: 'c11' };
+    expect((await add.execute(admin, second)).lead.assignedToId).toBe(admin.id);
   });
 });

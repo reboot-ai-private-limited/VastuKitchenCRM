@@ -38,6 +38,7 @@ import { useUpdateLead } from '@/lib/api/leads';
 import { SOURCE_LABEL } from '@/lib/leads';
 import { CountrySelect, dialFor } from './country-select';
 import { PrioritySelect } from './priority';
+import { FormSection, LEAD_DIALOG, LEAD_DIALOG_BODY, LEAD_DIALOG_FOOTER } from './form-layout';
 import { ProductInterestPicker } from './product-interest-picker';
 
 interface Form {
@@ -166,151 +167,173 @@ export function EditLeadDialog({ lead, onClose }: { lead: LeadDto; onClose: () =
 
   return (
     <Dialog open onOpenChange={(o) => !o && !update.isPending && onClose()}>
-      <DialogContent className="max-h-[90dvh] overflow-y-auto">
-        <DialogHeader>
-          <DialogTitle>Edit lead</DialogTitle>
-          <DialogDescription>
-            Changes here don’t alter proposals that were already created.
-          </DialogDescription>
-        </DialogHeader>
-        <div className="space-y-3">
-          {banner && (
-            <p role="alert" className="bg-danger-soft text-danger rounded-md p-3 text-sm">
-              {banner}
-            </p>
-          )}
-          {field('name', 'Name', { maxLength: 120 })}
-          {field('contactName', 'Point of contact name', { maxLength: 120 })}
-          <div className="space-y-1.5">
-            <Label htmlFor="el-country">Country</Label>
-            <CountrySelect id="el-country" value={form.country} onChange={(v) => set('country', v)} />
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="el-phone">Phone</Label>
-            <PhoneInput
-              key={form.country}
-              defaultDial={dialFor(form.country)}
-              id="el-phone"
-              value={form.phone}
-              aria-invalid={!!errors['phone']}
-              onChange={(v) => set('phone', v)}
-            />
-            {errors['phone'] && <p className="text-danger text-xs">{errors['phone']}</p>}
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="el-source">Source</Label>
-            <Select value={form.source} onValueChange={(v) => set('source', v as LeadSource)}>
-              <SelectTrigger id="el-source" className="w-full">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {LEAD_SOURCES.map((s) => (
-                  <SelectItem key={s} value={s}>
-                    {SOURCE_LABEL[s]}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="el-priority">Priority</Label>
-            <PrioritySelect
-              id="el-priority"
-              value={form.priority}
-              onChange={(v) => set('priority', v)}
-            />
-          </div>
-          <div className="space-y-1.5">
-            <Label>Product of interest</Label>
-            <ProductInterestPicker
-              value={form.productsOfInterest}
-              onChange={(v) => set('productsOfInterest', v)}
-              disabled={update.isPending}
-            />
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="el-altPhone">Alternate phone</Label>
-            <PhoneInput
-              key={form.country}
-              defaultDial={dialFor(form.country)}
-              id="el-altPhone"
-              value={form.altPhone}
-              aria-invalid={!!errors['altPhone']}
-              onChange={(v) => set('altPhone', v)}
-            />
-            {errors['altPhone'] && <p className="text-danger text-xs">{errors['altPhone']}</p>}
-          </div>
-          <div className="space-y-2">
-            <Label>Other numbers</Label>
-            {form.otherPhones.map((p, i) => (
-              <div key={i} className="flex flex-wrap items-center gap-2">
-                <Input
-                  aria-label={`Whose number ${i + 1}`}
-                  placeholder="Whose? e.g. Wife"
-                  className="w-36"
-                  maxLength={40}
-                  value={p.label}
-                  onChange={(e) => setOther(i, { label: e.target.value })}
+      <DialogContent className={LEAD_DIALOG}>
+        <div className="flex min-h-0 flex-col">
+          <DialogHeader className="border-b p-4">
+            <DialogTitle>Edit lead</DialogTitle>
+            <DialogDescription>
+              Changes here don’t alter proposals that were already created.
+            </DialogDescription>
+          </DialogHeader>
+          <div className={LEAD_DIALOG_BODY}>
+            {banner && (
+              <p role="alert" className="bg-danger-soft text-danger rounded-md p-3 text-sm">
+                {banner}
+              </p>
+            )}
+            <FormSection title="Contact">
+              {field('name', 'Name', { maxLength: 120 })}
+              {field('contactName', 'Point of contact name', { maxLength: 120 })}
+              <div className="space-y-1.5">
+                <Label htmlFor="el-phone">Phone</Label>
+                <PhoneInput
+                  key={form.country}
+                  defaultDial={dialFor(form.country)}
+                  id="el-phone"
+                  value={form.phone}
+                  aria-invalid={!!errors['phone']}
+                  onChange={(v) => set('phone', v)}
                 />
-                <div className="min-w-52 flex-1">
-                  <PhoneInput
-                    id={`el-other-${i}`}
-                    value={p.phone}
-                    onChange={(v) => setOther(i, { phone: v })}
+                {errors['phone'] && <p className="text-danger text-xs">{errors['phone']}</p>}
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="el-altPhone">Alternate phone</Label>
+                <PhoneInput
+                  key={form.country}
+                  defaultDial={dialFor(form.country)}
+                  id="el-altPhone"
+                  value={form.altPhone}
+                  aria-invalid={!!errors['altPhone']}
+                  onChange={(v) => set('altPhone', v)}
+                />
+                {errors['altPhone'] && <p className="text-danger text-xs">{errors['altPhone']}</p>}
+              </div>
+              <div className="sm:col-span-2">
+                <div className="space-y-2">
+                  <Label>Other numbers</Label>
+                  {form.otherPhones.map((p, i) => (
+                    <div key={i} className="flex flex-wrap items-center gap-2">
+                      <Input
+                        aria-label={`Whose number ${i + 1}`}
+                        placeholder="Whose? e.g. Wife"
+                        className="w-36"
+                        maxLength={40}
+                        value={p.label}
+                        onChange={(e) => setOther(i, { label: e.target.value })}
+                      />
+                      <div className="min-w-52 flex-1">
+                        <PhoneInput
+                          id={`el-other-${i}`}
+                          value={p.phone}
+                          onChange={(v) => setOther(i, { phone: v })}
+                        />
+                      </div>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        aria-label={`Remove number ${i + 1}`}
+                        onClick={() =>
+                          set(
+                            'otherPhones',
+                            form.otherPhones.filter((_, at) => at !== i),
+                          )
+                        }
+                      >
+                        <X />
+                      </Button>
+                    </div>
+                  ))}
+                  {errors['otherPhones'] && (
+                    <p className="text-danger text-xs">{errors['otherPhones']}</p>
+                  )}
+                  {form.otherPhones.length < MAX_OTHER_PHONES && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() =>
+                        set('otherPhones', [...form.otherPhones, { label: '', phone: '' }])
+                      }
+                    >
+                      <Plus /> Add number
+                    </Button>
+                  )}
+                </div>
+              </div>
+              {field('email', 'Email', { type: 'email' })}
+            </FormSection>
+            <FormSection title="Location">
+              <div className="space-y-1.5">
+                <Label htmlFor="el-country">Country</Label>
+                <CountrySelect
+                  id="el-country"
+                  value={form.country}
+                  onChange={(v) => set('country', v)}
+                />
+              </div>
+              {field('city', 'City', { maxLength: 500 })}
+              <div className="sm:col-span-2">{field('address', 'Address', { maxLength: 500 })}</div>
+            </FormSection>
+            <FormSection title="Lead details">
+              <div className="space-y-1.5">
+                <Label htmlFor="el-source">Source</Label>
+                <Select value={form.source} onValueChange={(v) => set('source', v as LeadSource)}>
+                  <SelectTrigger id="el-source" className="w-full">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {LEAD_SOURCES.map((s) => (
+                      <SelectItem key={s} value={s}>
+                        {SOURCE_LABEL[s]}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="el-priority">Priority</Label>
+                <PrioritySelect
+                  id="el-priority"
+                  value={form.priority}
+                  onChange={(v) => set('priority', v)}
+                />
+              </div>
+              <div className="sm:col-span-2">
+                <div className="space-y-1.5">
+                  <Label>Product of interest</Label>
+                  <ProductInterestPicker
+                    value={form.productsOfInterest}
+                    onChange={(v) => set('productsOfInterest', v)}
+                    disabled={update.isPending}
                   />
                 </div>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon"
-                  aria-label={`Remove number ${i + 1}`}
-                  onClick={() =>
-                    set(
-                      'otherPhones',
-                      form.otherPhones.filter((_, at) => at !== i),
-                    )
-                  }
-                >
-                  <X />
-                </Button>
               </div>
-            ))}
-            {errors['otherPhones'] && (
-              <p className="text-danger text-xs">{errors['otherPhones']}</p>
-            )}
-            {form.otherPhones.length < MAX_OTHER_PHONES && (
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() => set('otherPhones', [...form.otherPhones, { label: '', phone: '' }])}
-              >
-                <Plus /> Add number
-              </Button>
-            )}
+            </FormSection>
+            <FormSection title="Notes">
+              <div className="sm:col-span-2">
+                <div className="space-y-1.5">
+                  <Label htmlFor="el-notes">Notes</Label>
+                  <Textarea
+                    id="el-notes"
+                    value={form.notes}
+                    maxLength={2000}
+                    onChange={(e) => set('notes', e.target.value)}
+                  />
+                  {errors['notes'] && <p className="text-danger text-xs">{errors['notes']}</p>}
+                </div>
+              </div>
+            </FormSection>
           </div>
-          {field('email', 'Email', { type: 'email' })}
-          {field('city', 'City', { maxLength: 500 })}
-          {field('address', 'Address', { maxLength: 500 })}
-          <div className="space-y-1.5">
-            <Label htmlFor="el-notes">Notes</Label>
-            <Textarea
-              id="el-notes"
-              value={form.notes}
-              maxLength={2000}
-              onChange={(e) => set('notes', e.target.value)}
-            />
-            {errors['notes'] && <p className="text-danger text-xs">{errors['notes']}</p>}
-          </div>
+          <DialogFooter className={LEAD_DIALOG_FOOTER}>
+            <Button variant="outline" onClick={onClose} disabled={update.isPending}>
+              Cancel
+            </Button>
+            <Button onClick={save} disabled={!changed || update.isPending}>
+              {update.isPending ? 'Saving…' : 'Save'}
+            </Button>
+          </DialogFooter>
         </div>
-        <DialogFooter>
-          <Button variant="outline" onClick={onClose} disabled={update.isPending}>
-            Cancel
-          </Button>
-          <Button onClick={save} disabled={!changed || update.isPending}>
-            {update.isPending ? 'Saving…' : 'Save'}
-          </Button>
-        </DialogFooter>
       </DialogContent>
     </Dialog>
   );

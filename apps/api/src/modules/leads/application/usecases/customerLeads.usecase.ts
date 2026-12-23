@@ -4,7 +4,7 @@ import { AppError } from '@/shared/errors/AppError.js';
 import type { Lead } from '../../domain/lead.entity.js';
 import type { LeadActivityRepositoryPort } from '../../domain/leadActivity.repository.port.js';
 import type { LeadRepositoryPort } from '../../domain/lead.repository.port.js';
-import type { Actor } from '../services/leadAccess.js';
+import { canOwnLead, type Actor } from '../services/leadAccess.js';
 
 /** A lead that has a customer account: the person's record, and the home of their timeline. */
 export interface CustomerLead {
@@ -102,6 +102,10 @@ export class AddCustomerLeadUseCase {
       }
       if (existing.customerId) return { lead: toCustomerLead(existing), outcome: 'existing' };
       const linked = await this.leads.update(existing.id, {
+        // Nobody's lead becomes the adder's; an owner is never replaced.
+        ...(existing.assignedToId === null && canOwnLead(actor.role)
+          ? { assignedToId: actor.id }
+          : {}),
         customerId: input.customerId,
         newProjectRequested: existing.status !== 'WON',
       });
@@ -119,7 +123,7 @@ export class AddCustomerLeadUseCase {
       source: 'EXISTING_CUSTOMER',
       status: 'WON',
       statusChangedAt: now,
-      assignedToId: actor.role === 'SALES' ? actor.id : null,
+      assignedToId: canOwnLead(actor.role) ? actor.id : null,
       lostReason: null,
       customerId: input.customerId,
       createdById: actor.id,

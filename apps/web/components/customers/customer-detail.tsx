@@ -12,6 +12,7 @@ import {
   X,
 } from 'lucide-react';
 import Link from 'next/link';
+import { useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { toast } from 'sonner';
@@ -20,6 +21,7 @@ import { NotFoundView } from '@/components/common/not-found-view';
 import { PageBody } from '@/components/common/page-header';
 import { StatusBadge } from '@/components/common/status-badge';
 import { Timeline } from '@/components/leads/lead-detail';
+import { AssignDialog } from '@/components/leads/lead-dialogs';
 import { LeadOtherNumbers } from '@/components/whatsapp/number-with-chat';
 import { OpenWhatsappChatButton } from '@/components/whatsapp/open-chat-button';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
@@ -47,9 +49,10 @@ import {
   useStartNewProject,
 } from '@/lib/api/customers';
 import { AccessCard } from '@/components/sign-ins/access-card';
+import { useLead } from '@/lib/api/leads';
 import { useAuth } from '@/lib/auth';
 import { initials, relativeAge } from '@/lib/format';
-import { formatPhone, telUrl, whatsappUrl } from '@/lib/leads';
+import { formatPhone, leadPermissions, telUrl, whatsappUrl } from '@/lib/leads';
 
 export function CustomerDetail({ id }: { id: string }) {
   const { user } = useAuth();
@@ -103,6 +106,7 @@ export function CustomerDetail({ id }: { id: string }) {
             <UserRound className="size-3.5" aria-hidden />
             {c.owner ? `Owner: ${c.owner.name}` : 'No owner'} · active{' '}
             {relativeAge(c.lastActivityAt)}
+            {c.leadId && <ChangeOwner leadId={c.leadId} hasOwner={!!c.owner} />}
           </p>
           <div className="flex flex-wrap items-center gap-2 pt-1">
             <Button variant="outline" size="sm" asChild>
@@ -360,5 +364,31 @@ export function CustomerDetail({ id }: { id: string }) {
         </DialogContent>
       </Dialog>
     </PageBody>
+  );
+}
+
+/** Admin and the Sales leader hand a customer to someone: the owner is the lead's owner. */
+function ChangeOwner({ leadId, hasOwner }: { leadId: string; hasOwner: boolean }) {
+  const { user } = useAuth();
+  const can = leadPermissions(user?.role, user?.isLead);
+  const lead = useLead(leadId);
+  const qc = useQueryClient();
+  const [open, setOpen] = useState(false);
+  if (!can.assign || !lead.data) return null;
+  return (
+    <>
+      <Button variant="link" size="sm" className="h-auto px-1 py-0 text-xs" onClick={() => setOpen(true)}>
+        {hasOwner ? 'Change' : 'Assign'}
+      </Button>
+      {open && (
+        <AssignDialog
+          lead={lead.data}
+          onClose={() => {
+            setOpen(false);
+            void qc.invalidateQueries({ queryKey: ['customers'] });
+          }}
+        />
+      )}
+    </>
   );
 }

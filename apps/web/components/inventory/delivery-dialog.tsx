@@ -4,14 +4,27 @@ import type { DeliveryDto } from '@vastu/contracts';
 import { useState } from 'react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { ApiError } from '@/lib/api/client';
 import { useValidateDelivery } from '@/lib/api/inventory';
 import { formatQty, parseQty } from '@/lib/stocks';
 
 /** Say what is going out. It starts at what is set aside; less leaves a backorder delivery for the rest. */
-export function DeliveryDialog({ delivery, onClose }: { delivery: DeliveryDto; onClose: () => void }) {
+export function DeliveryDialog({
+  delivery,
+  onClose,
+}: {
+  delivery: DeliveryDto;
+  onClose: () => void;
+}) {
   const [qty, setQty] = useState<Record<string, string>>(
     Object.fromEntries(delivery.lines.map((l) => [l.id, String(l.reserved)])),
   );
@@ -19,31 +32,37 @@ export function DeliveryDialog({ delivery, onClose }: { delivery: DeliveryDto; o
   const [requestId] = useState(() => crypto.randomUUID());
   const validate = useValidateDelivery();
   const parsed = delivery.lines.map((l) => ({ l, q: parseQty(qty[l.id] ?? '') }));
-  const ready = parsed.every((p) => p.q !== null && p.q <= p.l.reserved) && parsed.some((p) => (p.q ?? 0) > 0);
+  const ready =
+    parsed.every((p) => p.q !== null && p.q <= p.l.reserved) && parsed.some((p) => (p.q ?? 0) > 0);
   const short = parsed.some((p) => (p.q ?? 0) < p.l.expected);
 
   function submit() {
     setError(null);
     validate.mutate(
-      { id: delivery.id, body: { requestId, lines: parsed.map((p) => ({ lineId: p.l.id, quantity: p.q ?? 0 })) } },
+      {
+        id: delivery.id,
+        body: { requestId, lines: parsed.map((p) => ({ lineId: p.l.id, quantity: p.q ?? 0 })) },
+      },
       {
         onSuccess: () => {
           toast.success('Delivery done');
           onClose();
         },
-        onError: (e) => setError(e instanceof ApiError ? e.message : 'Something went wrong. Please try again.'),
+        onError: (e) =>
+          setError(e instanceof ApiError ? e.message : 'Something went wrong. Please try again.'),
       },
     );
   }
 
   return (
     <Dialog open onOpenChange={(o) => !validate.isPending && !o && onClose()}>
-      <DialogContent className="max-h-[90dvh] overflow-y-auto">
+      <DialogContent className="max-h-[90dvh] grid-cols-[minmax(0,1fr)] overflow-x-hidden overflow-y-auto sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle>Deliver {delivery.number}</DialogTitle>
           <DialogDescription>
             {delivery.salesOrderNumber}
-            {delivery.customerName ? ` · ${delivery.customerName}` : ''}. Only stock that is set aside can go out.
+            {delivery.customerName ? ` · ${delivery.customerName}` : ''}. Only stock that is set
+            aside can go out.
           </DialogDescription>
         </DialogHeader>
         <form
@@ -55,16 +74,18 @@ export function DeliveryDialog({ delivery, onClose }: { delivery: DeliveryDto; o
         >
           <div className="space-y-2">
             {delivery.lines.map((l) => (
-              <div key={l.id} className="flex items-center gap-3">
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-medium">{l.label}</p>
+              <div key={l.id} className="flex flex-wrap items-center gap-x-3 gap-y-2">
+                <div className="min-w-48 flex-1">
+                  <p className="text-sm font-medium break-words">{l.label}</p>
                   <p className="text-muted-foreground text-xs">
                     {l.code} · ordered {formatQty(l.orderedTotal)} {l.unit}
-                    {l.deliveredSoFar > 0 && ` · delivered ${formatQty(l.deliveredSoFar)}`} · going out now {formatQty(l.expected)} · set aside {formatQty(l.reserved)}
-                    {l.from.length > 0 && ` (${l.from.map((f) => `${f.location} ${formatQty(f.quantity)}`).join(', ')})`}
+                    {l.deliveredSoFar > 0 && ` · delivered ${formatQty(l.deliveredSoFar)}`} · going
+                    out now {formatQty(l.expected)} · set aside {formatQty(l.reserved)}
+                    {l.from.length > 0 &&
+                      ` (${l.from.map((f) => `${f.location} ${formatQty(f.quantity)}`).join(', ')})`}
                   </p>
                 </div>
-                <div className="flex shrink-0 items-center gap-1.5">
+                <div className="ml-auto flex shrink-0 items-center gap-1.5">
                   <Input
                     aria-label={`Delivered ${l.code}`}
                     aria-invalid={(parsed.find((p) => p.l.id === l.id)?.q ?? 0) > l.reserved}
@@ -87,7 +108,8 @@ export function DeliveryDialog({ delivery, onClose }: { delivery: DeliveryDto; o
           </div>
           {short && ready && (
             <p className="text-muted-foreground text-sm">
-              Less than ordered: the rest stays open as a new delivery and fills itself when stock arrives.
+              Less than ordered: the rest stays open as a new delivery and fills itself when stock
+              arrives.
             </p>
           )}
           {error && (

@@ -81,6 +81,8 @@ import { EditLeadDialog } from './edit-lead-dialog';
 import { NewProjectDialog } from '@/components/projects/new-project-dialog';
 import { EstimatorsDialog } from './estimators-card';
 import { LeadDocuments } from './lead-documents';
+import { LeadQuickActions } from './quick-actions';
+import { UploadDocumentsDialog } from './upload-documents-dialog';
 import { countryName } from './country-select';
 import { PriorityBadge, PrioritySelect } from './priority';
 import { TeamCard } from './team-card';
@@ -100,7 +102,9 @@ export function LeadDetail({ id }: { id: string }) {
   const updateLead = useUpdateLead(id);
   const projects = useLeadProjects(id, lead.data?.status === 'WON');
   const searchParams = useSearchParams();
-  const [dialog, setDialog] = useState<'status' | 'assign' | 'edit' | 'estimators' | null>(null);
+  const [dialog, setDialog] = useState<
+    'status' | 'assign' | 'edit' | 'estimators' | 'upload' | null
+  >(null);
   const [tab, setTab] = useState(() => searchParams.get('tab') ?? 'timeline');
   // false: closed; true: open; a type id: open with that kind of project preselected.
   const [creatingProject, setCreatingProject] = useState<boolean | string>(false);
@@ -193,7 +197,8 @@ export function LeadDetail({ id }: { id: string }) {
           <div className="flex flex-wrap items-center gap-2">
             {!locked &&
               LEAD_WORK_KINDS.filter(
-                (k) => user?.role !== 'ADMIN' && user?.role !== 'SALES' && canAddWork(user?.role, k),
+                (k) =>
+                  user?.role !== 'ADMIN' && user?.role !== 'SALES' && canAddWork(user?.role, k),
               )
                 .slice(0, 1)
                 .map((k) => (
@@ -238,6 +243,7 @@ export function LeadDetail({ id }: { id: string }) {
                     <Pencil /> Edit lead
                   </DropdownMenuItem>
                 )}
+                {can.edit && <LeadQuickActions lead={l} onUpload={() => setDialog('upload')} />}
                 {can.changeStatus && (
                   <DropdownMenuItem disabled={locked} onSelect={() => setDialog('status')}>
                     <RefreshCw /> Change status
@@ -393,7 +399,12 @@ export function LeadDetail({ id }: { id: string }) {
                   kind={k}
                   active={tab === k.toLowerCase()}
                   canAdd={canAddWork(user?.role, k) && !locked}
-                  canFinal={canFinalWork(user?.role, user?.isLead, k, l.assignedTo?.id === user?.id)}
+                  canFinal={canFinalWork(
+                    user?.role,
+                    user?.isLead,
+                    k,
+                    l.assignedTo?.id === user?.id,
+                  )}
                 />
               </Panel>
             </TabsContent>
@@ -532,7 +543,12 @@ export function LeadDetail({ id }: { id: string }) {
               <p className="text-muted-foreground text-xs font-medium">Open a project for</p>
               <div className="flex flex-wrap gap-1.5">
                 {openable.map((s) => (
-                  <Button key={s.projectTypeId} size="sm" variant="outline" onClick={() => setCreatingProject(s.projectTypeId)}>
+                  <Button
+                    key={s.projectTypeId}
+                    size="sm"
+                    variant="outline"
+                    onClick={() => setCreatingProject(s.projectTypeId)}
+                  >
                     {s.name}
                   </Button>
                 ))}
@@ -562,6 +578,9 @@ export function LeadDetail({ id }: { id: string }) {
       {brochureOpen && <SendBrochureDialog lead={l} open onOpenChange={setBrochureOpen} />}
       {dialog === 'estimators' && <EstimatorsDialog lead={l} onClose={() => setDialog(null)} />}
       {dialog === 'edit' && <EditLeadDialog lead={l} onClose={() => setDialog(null)} />}
+      {dialog === 'upload' && (
+        <UploadDocumentsDialog leadId={l.id} leadName={l.name} onClose={() => setDialog(null)} />
+      )}
       {dialog === 'assign' && <AssignDialog lead={l} onClose={() => setDialog(null)} />}
     </PageBody>
   );

@@ -1,11 +1,6 @@
 'use client';
 
-import {
-  LEAD_PRIORITIES,
-  LEAD_SOURCES,
-  LEAD_STATUSES,
-  type LeadDto,
-} from '@vastu/contracts';
+import { LEAD_PRIORITIES, LEAD_SOURCES, LEAD_STATUSES, type LeadDto } from '@vastu/contracts';
 import {
   Archive,
   Clock,
@@ -57,7 +52,13 @@ import {
 import { toast } from 'sonner';
 import { Checkbox } from '@/components/ui/checkbox';
 import { ApiError } from '@/lib/api/client';
-import { PAGE_SIZE, useAssignOptions, useBulkAssignLeads, useLeads, useUnassignedCount } from '@/lib/api/leads';
+import {
+  PAGE_SIZE,
+  useAssignOptions,
+  useBulkAssignLeads,
+  useLeads,
+  useUnassignedCount,
+} from '@/lib/api/leads';
 import { useAuth } from '@/lib/auth';
 import { relativeAge } from '@/lib/format';
 import {
@@ -75,14 +76,16 @@ import {
 import { PriorityBadge } from './priority';
 import { useProductTypes } from '@/lib/api/product-types';
 import { cn } from '@/lib/utils';
-import { AddLeadSheet } from './add-lead-sheet';
+import { AddLeadDialog } from './add-lead-dialog';
 import { ImportDialog } from './import-dialog';
+import { LeadQuickActions } from './quick-actions';
+import { UploadDocumentsDialog } from './upload-documents-dialog';
 import { AssignDialog, StatusDialog } from './lead-dialogs';
 import { LeadsBoard } from './leads-board';
 
 const ALL = '__all__';
 
-type Dialog = { kind: 'status' | 'assign'; lead: LeadDto } | null;
+type Dialog = { kind: 'status' | 'assign' | 'upload'; lead: LeadDto } | null;
 
 export function LeadsView() {
   const productTypes = useProductTypes();
@@ -137,10 +140,15 @@ export function LeadsView() {
       { leadIds: [...picked], userId: bulkTo },
       {
         onSuccess: (r) => {
-          toast.success(`${r.assigned} ${r.assigned === 1 ? 'lead' : 'leads'} assigned to ${who}${r.skipped ? ` · ${r.skipped} skipped` : ''}`);
+          toast.success(
+            `${r.assigned} ${r.assigned === 1 ? 'lead' : 'leads'} assigned to ${who}${r.skipped ? ` · ${r.skipped} skipped` : ''}`,
+          );
           setPicked(new Set());
         },
-        onError: (e) => toast.error(e instanceof ApiError ? e.message : 'Something went wrong. Please try again.'),
+        onError: (e) =>
+          toast.error(
+            e instanceof ApiError ? e.message : 'Something went wrong. Please try again.',
+          ),
       },
     );
   }
@@ -192,9 +200,19 @@ export function LeadsView() {
 
       {/* People who hand leads out see everyone's, so they can narrow to their own. */}
       {can.assign && (
-        <div role="group" aria-label="Whose leads" className="bg-card shadow-card inline-flex w-fit rounded-lg border p-0.5">
-          {([['me', 'My leads'], [null, 'All leads']] as const).map(([value, label]) => {
-            const active = value === 'me' ? filters.assignedTo === 'me' : filters.assignedTo !== 'me';
+        <div
+          role="group"
+          aria-label="Whose leads"
+          className="bg-card shadow-card inline-flex w-fit rounded-lg border p-0.5"
+        >
+          {(
+            [
+              ['me', 'My leads'],
+              [null, 'All leads'],
+            ] as const
+          ).map(([value, label]) => {
+            const active =
+              value === 'me' ? filters.assignedTo === 'me' : filters.assignedTo !== 'me';
             return (
               <Button
                 key={label}
@@ -247,7 +265,9 @@ export function LeadsView() {
           label="Product of interest"
           allLabel="All products"
           className="w-48"
-          options={productTypes.options().map(({ key }) => ({ value: key, label: productTypes.label(key) }))}
+          options={productTypes
+            .options()
+            .map(({ key }) => ({ value: key, label: productTypes.label(key) }))}
           value={filters.product}
           onChange={(product) => setFilters({ product })}
         />
@@ -268,7 +288,11 @@ export function LeadsView() {
           >
             Unassigned
             {!!unassigned.data && (
-              <span className="relative -mt-2 flex size-2" role="status" aria-label={`${unassigned.data} unassigned leads`}>
+              <span
+                className="relative -mt-2 flex size-2"
+                role="status"
+                aria-label={`${unassigned.data} unassigned leads`}
+              >
                 <span className="absolute inline-flex size-2 rounded-full bg-red-500" />
               </span>
             )}
@@ -375,7 +399,9 @@ export function LeadsView() {
                       <TableHead className="w-10">
                         <Checkbox
                           aria-label="Select all on this page"
-                          checked={data.items.length > 0 && data.items.every((l) => picked.has(l.id))}
+                          checked={
+                            data.items.length > 0 && data.items.every((l) => picked.has(l.id))
+                          }
                           onCheckedChange={(c) =>
                             setPicked((p) => {
                               const n = new Set(p);
@@ -431,10 +457,17 @@ export function LeadsView() {
         </div>
       )}
 
-      <AddLeadSheet open={adding} onOpenChange={setAdding} />
+      <AddLeadDialog open={adding} onOpenChange={setAdding} />
       {can.importCsv && <ImportDialog open={importing} onOpenChange={setImporting} />}
       {dialog?.kind === 'status' && (
         <StatusDialog lead={dialog.lead} onClose={() => setDialog(null)} />
+      )}
+      {dialog?.kind === 'upload' && (
+        <UploadDocumentsDialog
+          leadId={dialog.lead.id}
+          leadName={dialog.lead.name}
+          onClose={() => setDialog(null)}
+        />
       )}
       {dialog?.kind === 'assign' && (
         <AssignDialog lead={dialog.lead} onClose={() => setDialog(null)} />
@@ -455,7 +488,7 @@ function LeadRow({
   /** Undefined when the person cannot assign: no tick box. */
   selected?: boolean | undefined;
   onSelect?: (on: boolean) => void;
-  onAction: (kind: 'status' | 'assign') => void;
+  onAction: (kind: 'status' | 'assign' | 'upload') => void;
 }) {
   const productTypes = useProductTypes();
   const router = useRouter();
@@ -464,10 +497,18 @@ function LeadRow({
   // The whole row opens the lead; the name stays a real link (keyboard, middle-click) and the
   // action links stop the click so they do not also navigate.
   return (
-    <TableRow className="cursor-pointer" data-state={selected ? 'selected' : undefined} onClick={() => router.push(href)}>
+    <TableRow
+      className="cursor-pointer"
+      data-state={selected ? 'selected' : undefined}
+      onClick={() => router.push(href)}
+    >
       {selected !== undefined && (
         <TableCell onClick={(e) => e.stopPropagation()}>
-          <Checkbox aria-label={`Select ${lead.name}`} checked={selected} onCheckedChange={(c) => onSelect?.(c === true)} />
+          <Checkbox
+            aria-label={`Select ${lead.name}`}
+            checked={selected}
+            onCheckedChange={(c) => onSelect?.(c === true)}
+          />
         </TableCell>
       )}
       <TableCell>
@@ -559,6 +600,7 @@ function LeadRow({
                   <UserPlus /> Assign
                 </DropdownMenuItem>
               )}
+              {can.edit && <LeadQuickActions lead={lead} onUpload={() => onAction('upload')} />}
               {actions.includes('proposal') && (
                 <>
                   <DropdownMenuSeparator className="xl:hidden" />

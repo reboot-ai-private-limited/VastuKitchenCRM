@@ -1,5 +1,8 @@
 import type {
   CatalogVariantDto,
+  CreateCutPiecesBodyDto,
+  CutPieceDto,
+  CuttableSizeDto,
   CreateReturnBodyDto,
   CreateTransferBodyDto,
   DeliveryDto,
@@ -92,3 +95,12 @@ export const returnable = (kind: ReturnKind, orderId: string, signal?: AbortSign
 export const createReturn = (body: CreateReturnBodyDto) =>
   request<StockReturnDto>('POST', '/inventory/returns', body);
 export const cancelReturn = (id: string) => request<StockReturnDto>('POST', `/inventory/returns/${id}/cancel`);
+
+export const listCutPieces = (query: string, signal?: AbortSignal) =>
+  request<PaginatedDto<CutPieceDto>>('GET', `/inventory/cut-pieces?${query}`, undefined, { signal });
+export const listCuttableSizes = (signal?: AbortSignal) =>
+  request<CuttableSizeDto[]>('GET', '/inventory/cut-pieces/sizes', undefined, { signal });
+export const createCutPieces = (body: CreateCutPiecesBodyDto) =>
+  request<CutPieceDto[]>('POST', '/inventory/cut-pieces', body);
+export const actOnCutPiece = (id: string, action: 'cut' | 'correct' | 'move' | 'remove', body: unknown) =>
+  request<CutPieceDto>('POST', `/inventory/cut-pieces/${id}/${action}`, body);

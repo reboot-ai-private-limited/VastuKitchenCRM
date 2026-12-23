@@ -19,6 +19,8 @@ export interface SheetLine {
   max: number;
   /** Small print under the name: the order so far, where it sits. */
   note: string | null;
+  /** Only whole numbers. */
+  whole?: boolean;
 }
 
 /**
@@ -53,7 +55,7 @@ export function QuantitySheet({
   const requestId = useRef<string | null>(null);
 
   const parsed = parseQuantities(
-    lines.map((l) => ({ id: l.id, max: l.max })),
+    lines.map((l) => ({ id: l.id, max: l.max, ...(l.whole ? { whole: true } : {}) })),
     typed,
   );
   const ready = parsed.ok && !blocked && !offline;

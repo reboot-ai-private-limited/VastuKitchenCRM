@@ -7,7 +7,10 @@ import type {
   ValidateReceiptBodyDto,
 } from '@vastu/contracts';
 import {
+  actOnCutPiece,
   cancelReturn,
+  createCutPieces,
+  listCuttableSizes,
   createReturn,
   createTransfer,
   movementFilters,
@@ -105,7 +108,7 @@ const PAGE_SIZE = 20;
 
 /** A filtered list, a page at a time. `query` is everything but the page. */
 export function usePagedList<T>(
-  name: 'receipts' | 'deliveries' | 'returns',
+  name: 'receipts' | 'deliveries' | 'returns' | 'cut-pieces',
   query: string,
   fetch: (query: string, signal?: AbortSignal) => Promise<PaginatedDto<T>>,
   enabled: boolean,
@@ -150,4 +153,21 @@ export function useCreateReturn() {
 export function useCancelReturn() {
   const refresh = useRefreshed();
   return useMutation({ mutationFn: cancelReturn, onSuccess: refresh });
+}
+
+export const useCuttableSizes = () =>
+  useQuery({ queryKey: [...KEY, 'cut-sizes'], queryFn: ({ signal }) => listCuttableSizes(signal) });
+
+export function useCreateCutPieces() {
+  const refresh = useRefreshed();
+  return useMutation({ mutationFn: createCutPieces, onSuccess: refresh });
+}
+
+export function useCutPieceAction() {
+  const refresh = useRefreshed();
+  return useMutation({
+    mutationFn: (v: { id: string; action: 'cut' | 'correct' | 'move' | 'remove'; body: unknown }) =>
+      actOnCutPiece(v.id, v.action, v.body),
+    onSuccess: refresh,
+  });
 }

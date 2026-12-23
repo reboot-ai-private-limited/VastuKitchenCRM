@@ -14,6 +14,7 @@ import { ApiError } from '@/lib/api/client';
 import { listDeliveries, listReceipts, listReturns } from '@/lib/api/endpoints/warehouse';
 import { formatDay } from '@/lib/format';
 import { softTick } from '@/lib/haptics';
+import { leftoverLines, pickNote } from './cut-helpers';
 import { useCancelReturn, usePagedList } from './use-warehouse';
 
 type Paged = ReturnType<typeof usePagedList<unknown>>;
@@ -85,11 +86,14 @@ export function DeliveryList({
   empty,
   onSend,
   onReturn,
+  onLeftover,
 }: {
   query: string;
   empty: string;
   onSend: (d: DeliveryDto) => void;
   onReturn: (orderId: string) => void;
+  /** Left out: this person may not save leftovers. */
+  onLeftover?: ((d: DeliveryDto) => void) | undefined;
 }) {
   const q = usePagedList('deliveries', query, listDeliveries, true);
   return (
@@ -115,12 +119,15 @@ export function DeliveryList({
             lines={d.lines.map((l) =>
               done
                 ? `${l.label} · ${formatQty(l.delivered)} ${l.unit ?? ''}`
-                : `${l.label} · ${formatQty(l.reserved)} of ${formatQty(l.expected)} ${l.unit ?? ''}`,
+                : `${l.label} · ${formatQty(l.reserved)} of ${formatQty(l.expected)} ${l.unit ?? ''}${pickNote(l) ? `\n${pickNote(l)}` : ''}`,
             )}
             action={d.status === 'READY' ? 'Send' : done ? 'Return' : null}
             outline={done}
             disabled={d.status === 'READY' && d.availability === 'WAITING'}
             onPress={() => (done ? onReturn(d.salesOrderId) : onSend(d))}
+            extra={
+              onLeftover && leftoverLines(d).length ? { title: 'Save leftover', onPress: () => onLeftover(d) } : null
+            }
           />
         );
       })}
@@ -181,6 +188,7 @@ function Card({
   outline,
   disabled,
   onPress,
+  extra,
 }: {
   title: string;
   tag: string | null;
@@ -191,6 +199,7 @@ function Card({
   outline?: boolean;
   disabled?: boolean;
   onPress: () => void;
+  extra?: { title: string; onPress: () => void } | null;
 }) {
   const shown = lines.slice(0, 4);
   return (
@@ -206,7 +215,7 @@ function Card({
       </Text>
       <View style={{ gap: 2 }}>
         {shown.map((l, i) => (
-          <Text key={i} variant="caption" color={colors.inkDeep} numberOfLines={2}>
+          <Text key={i} variant="caption" color={colors.inkDeep} numberOfLines={4}>
             {l}
           </Text>
         ))}
@@ -224,6 +233,7 @@ function Card({
       {action ? (
         <Button title={action} variant={outline ? 'outline' : undefined} onPress={onPress} disabled={disabled} fullWidth />
       ) : null}
+      {extra ? <Button title={extra.title} variant="ghost" onPress={extra.onPress} fullWidth /> : null}
     </View>
   );
 }

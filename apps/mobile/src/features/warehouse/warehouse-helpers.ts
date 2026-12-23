@@ -61,6 +61,8 @@ export interface QtyLine {
   id: string;
   /** The most that can be confirmed: what is expected (receipt) or set aside (delivery). */
   max: number;
+  /** Cut lengths are sent as whole pieces. */
+  whole?: boolean;
 }
 
 const tidy = (n: number) => Math.round(n * 1000) / 1000;
@@ -81,6 +83,7 @@ export function parseQuantities(lines: readonly QtyLine[], typed: Record<string,
     const text = (typed[l.id] ?? '').trim();
     if (!/^(\d+(\.\d*)?|\.\d+)$/.test(text)) return { ok: false, problem: 'Enter a number on every line.' };
     const quantity = tidy(Number(text));
+    if (l.whole && !Number.isInteger(quantity)) return { ok: false, problem: 'Pieces must be whole numbers.' };
     if (quantity > l.max) return { ok: false, problem: `Not more than ${tidy(l.max)}.` };
     if (quantity < l.max) short = true;
     out.push({ lineId: l.id, quantity });

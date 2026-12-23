@@ -14,6 +14,8 @@ import { colors, space } from '@/constants/theme';
 import { useMyPermissions } from '@/features/hr/use-hr';
 import { useDebouncedValue } from '@/hooks/use-debounced-value';
 import { useSession } from '@/lib/auth/session';
+import { cutAccess } from './cut-helpers';
+import { AddPieceSheet } from './cut-piece-sheets';
 import { FilterSheet } from './filter-sheet';
 import { ReturnSheet } from './return-sheet';
 import { useFilterChoices, useReadyDeliveries, useReadyReceipts } from './use-warehouse';
@@ -31,6 +33,8 @@ export function WarehouseScreen() {
   const qc = useQueryClient();
   const row = user && user.role !== 'CUSTOMER' ? (perms.data ?? DEFAULT_MATRIX[user.role]) : null;
   const access = row ? warehouseAccess(row) : null;
+  const cuts = row ? cutAccess(row) : null;
+  const [leftover, setLeftover] = useState<DeliveryDto | null>(null);
   const [picked, setPicked] = useState<Tab | null>(null);
   const tab: Tab = picked ?? (access?.receipts ? 'receipts' : 'deliveries');
 
@@ -72,7 +76,7 @@ export function WarehouseScreen() {
       ? 'Nothing waiting to be received.'
       : 'Nothing waiting to be sent.';
 
-  if (!access?.any) {
+  if (!access?.any && !cuts?.view) {
     return (
       <View style={[styles.root, { paddingTop: insets.top + space[4], paddingHorizontal: space[4] }]}>
         <Stack.Screen options={{ headerShown: false }} />
@@ -110,7 +114,11 @@ export function WarehouseScreen() {
           />
         ) : null}
 
-        {access.receipts && access.deliveries ? (
+        {cuts?.view ? (
+          <Button title="Cut pieces" variant="outline" onPress={() => router.push('/warehouse/cut-pieces' as Href)} fullWidth />
+        ) : null}
+
+        {access?.receipts && access.deliveries ? (
           <View style={styles.chips}>
             <Chip
               label={`Receive${receipts.data ? ` (${receipts.data.total})` : ''}`}
@@ -131,54 +139,60 @@ export function WarehouseScreen() {
           </View>
         ) : null}
 
-        <View style={styles.chips}>
-          <Chip
-            label={tab === 'receipts' ? 'From vendor' : 'To customer'}
-            active={!returns}
-            onPress={() => {
-              setReturns(false);
-              reset();
-            }}
-          />
-          <Chip
-            label={tab === 'receipts' ? 'Customer returns' : 'Vendor returns'}
-            active={returns}
-            onPress={() => {
-              setReturns(true);
-              reset();
-            }}
-          />
-        </View>
+        {access?.any ? (
+          <>
+            <View style={styles.chips}>
+              <Chip
+                label={tab === 'receipts' ? 'From vendor' : 'To customer'}
+                active={!returns}
+                onPress={() => {
+                  setReturns(false);
+                  reset();
+                }}
+              />
+              <Chip
+                label={tab === 'receipts' ? 'Customer returns' : 'Vendor returns'}
+                active={returns}
+                onPress={() => {
+                  setReturns(true);
+                  reset();
+                }}
+              />
+            </View>
 
-        <View style={styles.searchRow}>
-          <View style={{ flex: 1 }}>
-            <Input placeholder={`Search ${order}, name, product`} value={search} onChangeText={setSearch} autoCorrect={false} />
-          </View>
-          <Button title={count ? `Filters (${count})` : 'Filters'} variant="outline" onPress={() => setFiltering(true)} />
-        </View>
+            <View style={styles.searchRow}>
+              <View style={{ flex: 1 }}>
+                <Input placeholder={`Search ${order}, name, product`} value={search} onChangeText={setSearch} autoCorrect={false} />
+              </View>
+              <Button title={count ? `Filters (${count})` : 'Filters'} variant="outline" onPress={() => setFiltering(true)} />
+            </View>
 
-        {returns ? <Button title="New return" onPress={() => setReturning({ kind, orderId: null })} fullWidth /> : null}
+            {returns ? <Button title="New return" onPress={() => setReturning({ kind, orderId: null })} fullWidth /> : null}
 
-        {returns ? (
-          <ReturnList query={query} kind={kind} />
-        ) : tab === 'receipts' ? (
-          <ReceiptList
-            query={query}
-            empty={empty}
-            onReceive={setReceiving}
-            onReturn={(orderId) => setReturning({ kind: 'VENDOR', orderId })}
-          />
-        ) : (
-          <DeliveryList
-            query={query}
-            empty={empty}
-            onSend={setDelivering}
-            onReturn={(orderId) => setReturning({ kind: 'CUSTOMER', orderId })}
-          />
-        )}
+            {returns ? (
+              <ReturnList query={query} kind={kind} />
+            ) : tab === 'receipts' ? (
+              <ReceiptList
+                query={query}
+                empty={empty}
+                onReceive={setReceiving}
+                onReturn={(orderId) => setReturning({ kind: 'VENDOR', orderId })}
+              />
+            ) : (
+              <DeliveryList
+                query={query}
+                empty={empty}
+                onSend={setDelivering}
+                onReturn={(orderId) => setReturning({ kind: 'CUSTOMER', orderId })}
+            onLeftover={cuts?.leftover ? setLeftover : undefined}
+              />
+            )}
+          </>
+        ) : null}
       </ScrollView>
 
       {receiving ? <ReceiveSheet receipt={receiving} onClose={() => setReceiving(null)} /> : null}
+      {leftover ? <AddPieceSheet source="DELIVERY" delivery={leftover} onClose={() => setLeftover(null)} /> : null}
       {delivering ? <DeliverSheet delivery={delivering} onClose={() => setDelivering(null)} /> : null}
       {returning ? <ReturnSheet kind={returning.kind} orderId={returning.orderId} onClose={() => setReturning(null)} /> : null}
       {filtering ? (

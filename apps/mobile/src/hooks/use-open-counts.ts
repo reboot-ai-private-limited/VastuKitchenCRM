@@ -9,6 +9,7 @@ import { useExpensesInMenu } from '@/features/hr/use-expenses';
 import { useHrAccess, useMyPermissions } from '@/features/hr/use-hr';
 import { useStockAccess } from '@/features/stock/use-stock';
 import { gateAccess } from '@/features/gatepass/gatepass-helpers';
+import { cutAccess } from '@/features/warehouse/cut-helpers';
 import { warehouseAccess } from '@/features/warehouse/warehouse-helpers';
 import { useSession } from '@/lib/auth/session';
 
@@ -61,7 +62,7 @@ export function useStaffTabs() {
     openLeads: counts.leads ?? 0,
     hr,
     stock: stock.view,
-    warehouse: warehouseAccess(perms).any,
+    warehouse: warehouseAccess(perms).any || cutAccess(perms).view,
     gatePass: gateAccess(user, perms).view,
     expenses,
   });

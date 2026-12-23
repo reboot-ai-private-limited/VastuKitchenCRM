@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import type { BoqLineDto } from '@vastu/contracts';
-import { boqText, isDirty, nextGroup, parseQty, type BoqRow } from './boq-helpers';
+import { badRow, boqText, cutPlanText, isDirty, keyed, nextGroup, parseQty, type BoqRow } from './boq-helpers';
 
 const row = (over: Partial<BoqRow> = {}): BoqRow => ({
   variantId: 'v1',
@@ -49,5 +49,17 @@ describe('boq helpers', () => {
     const t = boqText('Rao kitchen', [line]);
     assert.match(t, /1\. Hinge \(A1\) · Hardware · 2 pcs · Not in stock · to buy 2/);
     assert.doesNotMatch(t, /500|300/);
+  });
+});
+
+describe('boq cut lengths', () => {
+  it('counts a changed length as a change, and wants whole pieces', () => {
+    assert.equal(isDirty([row({ cutLength: 12 })], [row({ cutLength: 8 })]), true);
+    assert.equal(badRow(row({ cutLength: 12, quantity: 1.5 })), true);
+    assert.equal(badRow(row({ quantity: 1.5 })), false);
+  });
+  it('says where the pieces come from, and keeps two lengths apart', () => {
+    assert.equal(cutPlanText(row({ cutLength: 12, bars: 3, fromPieces: 1, barLength: 20 })), '1 from cut pieces, 3 full bars (20 ft)');
+    assert.notEqual(keyed(row({ cutLength: 12 })).key, keyed(row({ cutLength: 8 })).key);
   });
 });

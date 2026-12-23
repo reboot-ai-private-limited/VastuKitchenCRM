@@ -15,7 +15,7 @@ import { colors, font, radius, space } from '@/constants/theme';
 import { formatQty } from '@/features/stock/stock-helpers';
 import { ApiError } from '@/lib/api/client';
 import { getBoq, saveBoq, searchBoqProducts } from '@/lib/api/endpoints/boq';
-import { boqText, isDirty, nextGroup, parseQty, type BoqRow } from './boq-helpers';
+import { badRow, boqText, cutPlanText, isDirty, keyed, nextGroup, parseQty, type BoqRow } from './boq-helpers';
 import { refreshTodos } from './use-todo-actions';
 
 const STOCK = {
@@ -41,17 +41,19 @@ export function BoqPanel({ projectId, projectName }: { projectId: string; projec
 
 function Editor({ projectId, projectName, boq }: { projectId: string; projectName: string; boq: BoqDto }) {
   const qc = useQueryClient();
-  const [rows, setRows] = useState<BoqRow[]>(boq.lines);
+  const [rows, setRows] = useState<BoqRow[]>(() => boq.lines.map(keyed));
   const [qtyText, setQtyText] = useState<Record<string, string>>({});
   const [adding, setAdding] = useState(false);
   const dirty = isDirty(rows, boq.lines);
-  const bad = rows.some((r) => !(r.quantity > 0));
+  const bad = rows.some(badRow);
+  const [cutText, setCutText] = useState<Record<string, string>>({});
 
   const save = useMutation({
     mutationFn: () =>
       saveBoq(projectId, {
         lines: rows.map((r) => ({
           variantId: r.variantId,
+          cutLength: r.cutLength || null,
           group: r.group,
           quantity: r.quantity,
           discountPercent: r.discountPercent,
@@ -67,16 +69,20 @@ function Editor({ projectId, projectName, boq }: { projectId: string; projectNam
     onError: (e) => Alert.alert('Could not save the BOQ', say(e, 'Could not reach the server.')),
   });
 
-  const change = (id: string, patch: Partial<BoqRow>) =>
-    setRows((rs) => rs.map((r) => (r.variantId === id ? { ...r, ...patch } : r)));
+  const change = (key: string, patch: Partial<BoqRow>) =>
+    setRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...patch } : r)));
 
   const add = (v: CatalogVariantDto) => {
     setRows((rs) =>
-      rs.some((r) => r.variantId === v.variantId)
+      // A product that can be cut may be listed once per length.
+      !v.barLength && rs.some((r) => r.variantId === v.variantId)
         ? rs
         : [
             ...rs,
             {
+              key: `new-${Date.now()}-${rs.length}`,
+              cutLength: null,
+              barLength: v.barLength ?? null,
               variantId: v.variantId,
               code: v.code,
               label: v.label,
@@ -107,7 +113,7 @@ function Editor({ projectId, projectName, boq }: { projectId: string; projectNam
       ) : null}
       {rows.length === 0 ? <Text muted>No products yet.</Text> : null}
       {rows.map((r) => (
-        <View key={r.variantId} style={styles.item}>
+        <View key={r.key} style={styles.item}>
           <View style={styles.head}>
             <View style={{ flex: 1 }}>
               <Text color={colors.inkDeep} style={{ fontFamily: font.medium }}>
@@ -120,37 +126,58 @@ function Editor({ projectId, projectName, boq }: { projectId: string; projectNam
             </View>
             {r.status && !dirty ? <Badge label={STOCK[r.status].label} t={STOCK[r.status].t} /> : null}
           </View>
+          {!dirty && !boq.orders && cutPlanText(r) ? (
+            <Text variant="caption" color={colors.inkDeep}>
+              {cutPlanText(r)}
+            </Text>
+          ) : null}
           <View style={styles.head}>
             {boq.canEdit ? (
               <>
+                {r.barLength ? (
+                  <>
+                    <View style={{ width: 90 }}>
+                      <Input
+                        value={cutText[r.key!] ?? (r.cutLength ? String(r.cutLength) : '')}
+                        placeholder="Full"
+                        keyboardType="decimal-pad"
+                        accessibilityLabel={`Cut length of ${r.label}, in feet`}
+                        onChangeText={(t) => {
+                          setCutText((m) => ({ ...m, [r.key!]: t }));
+                          change(r.key!, { cutLength: parseQty(t) });
+                        }}
+                      />
+                    </View>
+                    <Text muted>ft ×</Text>
+                  </>
+                ) : null}
                 <View style={{ width: 90 }}>
                   <Input
-                    value={qtyText[r.variantId] ?? String(r.quantity)}
+                    value={qtyText[r.key!] ?? String(r.quantity)}
                     keyboardType="decimal-pad"
                     accessibilityLabel={`Quantity of ${r.label}`}
                     onChangeText={(t) => {
-                      setQtyText((m) => ({ ...m, [r.variantId]: t }));
-                      change(r.variantId, { quantity: parseQty(t) ?? 0 });
+                      setQtyText((m) => ({ ...m, [r.key!]: t }));
+                      change(r.key!, { quantity: parseQty(t) ?? 0 });
                     }}
                   />
                 </View>
-                {r.unit ? <Text muted>{r.unit}</Text> : null}
+                {r.cutLength ? <Text muted>pieces</Text> : r.unit ? <Text muted>{r.unit}</Text> : null}
                 <Chip
                   label={BOQ_GROUP_LABEL[r.group]}
                   active={false}
-                  onPress={() => change(r.variantId, { group: nextGroup(r.group) })}
+                  onPress={() => change(r.key!, { group: nextGroup(r.group) })}
                 />
                 <Button
                   title="Remove"
                   size="sm"
                   variant="ghost"
-                  onPress={() => setRows((rs) => rs.filter((x) => x.variantId !== r.variantId))}
+                  onPress={() => setRows((rs) => rs.filter((x) => x.key !== r.key))}
                 />
               </>
             ) : (
               <Text>
-                {formatQty(r.quantity)}
-                {r.unit ? ` ${r.unit}` : ''} · {BOQ_GROUP_LABEL[r.group]}
+                {r.cutLength ? `${formatQty(r.quantity)} × ${formatQty(r.cutLength)} ft` : `${formatQty(r.quantity)}${r.unit ? ` ${r.unit}` : ''}`} · {BOQ_GROUP_LABEL[r.group]}
               </Text>
             )}
           </View>

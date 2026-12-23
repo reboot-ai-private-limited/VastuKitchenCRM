@@ -5,6 +5,7 @@ import { Chip } from '@/components/ui/chip';
 import { Text } from '@/components/ui/text';
 import { colors, space } from '@/constants/theme';
 import { formatQty } from '@/features/stock/stock-helpers';
+import { pickNote } from './cut-helpers';
 import { QuantitySheet } from './quantity-sheet';
 import { useLocations, useValidateDelivery, useValidateReceipt } from './use-warehouse';
 
@@ -95,7 +96,9 @@ export function DeliverSheet({ delivery, onClose }: { delivery: DeliveryDto; onC
           label: l.label,
           unit: l.unit,
           max: l.reserved,
+          whole: !!l.cutLength,
           note:
+            (pickNote(l) ? `${pickNote(l)} · ` : '') +
             `Ordered ${formatQty(l.orderedTotal)}${l.deliveredSoFar > 0 ? ` · already sent ${formatQty(l.deliveredSoFar)}` : ''}` +
             (l.from.length ? ` · from ${l.from.map((f) => f.location).join(', ')}` : ''),
         }))}

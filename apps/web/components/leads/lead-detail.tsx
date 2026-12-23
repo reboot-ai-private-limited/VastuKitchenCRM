@@ -18,7 +18,6 @@ import {
   Calculator,
   Plus,
   CalendarClock,
-  MessagesSquare,
   MoreHorizontal,
   RefreshCw,
   UserPlus,
@@ -28,8 +27,7 @@ import { useSearchParams } from 'next/navigation';
 import { useState, type ReactNode } from 'react';
 import { EmptyState } from '@/components/common/empty-state';
 import { SendBrochureDialog } from '@/components/leads/send-brochure-dialog';
-import { openChatHref } from '@/components/whatsapp/open-chat-button';
-import { useWhatsappConversationByPhone } from '@/lib/api/whatsapp';
+import { useWhatsappLink } from '@/components/whatsapp/open-chat-button';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -73,7 +71,6 @@ import {
   VISIT_PURPOSE_LABEL,
   leadPermissions,
   telUrl,
-  whatsappUrl,
 } from '@/lib/leads';
 import { useProductTypes } from '@/lib/api/product-types';
 import { CompleteDesignDialog } from './complete-design-dialog';
@@ -110,7 +107,7 @@ export function LeadDetail({ id }: { id: string }) {
   const [creatingProject, setCreatingProject] = useState<boolean | string>(false);
   const projectTypes = useProjectTypes(lead.data?.status === 'WON');
   const [brochureOpen, setBrochureOpen] = useState(() => searchParams.get('brochure') === '1');
-  const chat = useWhatsappConversationByPhone(lead.data?.phone);
+  const whatsapp = useWhatsappLink(lead.data?.phone, lead.data?.name);
   // Office has no call or visit log access; those tabs are for Admin and Sales.
   const seesLogs = user?.role === 'ADMIN' || user?.role === 'SALES';
   const proposals = seesLogs;
@@ -260,18 +257,19 @@ export function LeadDetail({ id }: { id: string }) {
                     <Phone /> Call
                   </a>
                 </DropdownMenuItem>
-                {chat.data !== undefined && !chat.isError && (
+                {whatsapp && (
                   <DropdownMenuItem asChild>
-                    <Link href={openChatHref(l.phone, chat.data?.id, l.name)}>
-                      <MessagesSquare /> {chat.data ? 'Open chat' : 'Start chat'}
-                    </Link>
+                    {whatsapp.external ? (
+                      <a href={whatsapp.href} target="_blank" rel="noopener noreferrer">
+                        <MessageCircle /> WhatsApp
+                      </a>
+                    ) : (
+                      <Link href={whatsapp.href}>
+                        <MessageCircle /> WhatsApp
+                      </Link>
+                    )}
                   </DropdownMenuItem>
                 )}
-                <DropdownMenuItem asChild>
-                  <a href={whatsappUrl(l.phone)} target="_blank" rel="noopener noreferrer">
-                    <MessageCircle /> WhatsApp
-                  </a>
-                </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
           </div>

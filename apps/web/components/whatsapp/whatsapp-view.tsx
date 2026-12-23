@@ -1,6 +1,7 @@
 'use client';
 
 import type { WhatsappConversationDto, WhatsappMessageDto } from '@vastu/contracts';
+import { toast } from 'sonner';
 import {
   ArrowLeft,
   MessageCircle,
@@ -18,7 +19,7 @@ import {
   mergeWhatsappMessages,
   useMarkWhatsappRead,
   useSendWhatsappMessage,
-  useWhatsappConversationByPhone,
+  useOpenWhatsappChat,
   useWhatsappConversations,
   useWhatsappMessages,
   type WhatsappOwnerFilter,
@@ -174,7 +175,6 @@ export function WhatsappView() {
   const [pendingActive, setPendingActive] = useState<WhatsappConversationDto | null>(null);
   const [templateOpen, setTemplateOpen] = useState(false);
   const [newChatOpen, setNewChatOpen] = useState(false);
-  const [deepDismissed, setDeepDismissed] = useState(false);
 
   // A new link while this page is already open (e.g. Start chat on another lead).
   if (paramsKey !== seenKey) {
@@ -185,7 +185,6 @@ export function WhatsappView() {
         phone: params.get('phone'),
         name: params.get('name'),
       });
-      setDeepDismissed(false);
       setPickedId(params.get('conversation') ?? undefined);
     }
   }
@@ -199,10 +198,26 @@ export function WhatsappView() {
   const thread = useRef<HTMLDivElement>(null);
   const lastBottomIdRef = useRef<string | null>(null);
 
-  // /whatsapp?phone=... opens that customer's chat if one exists, else the new-chat dialog.
-  const byPhone = useWhatsappConversationByPhone(deepPhone);
-  const activeId = pickedId === undefined ? (byPhone.data?.id ?? null) : pickedId;
-  const deepNeedsNewChat = Boolean(deepPhone) && !byPhone.isLoading && !byPhone.data;
+  // /whatsapp?phone=... goes straight to that number's chat room.
+  const { mutateAsync: openChat } = useOpenWhatsappChat();
+  useEffect(() => {
+    if (!deepPhone) return;
+    let stale = false;
+    openChat({ phone: deepPhone, ...(deepName ? { name: deepName } : {}) }).then(
+      (conversation) => {
+        if (stale) return;
+        setPendingActive(conversation);
+        setPickedId(conversation.id);
+      },
+      (err: unknown) => {
+        if (!stale) toast.error(err instanceof ApiError ? err.message : 'Could not open the chat.');
+      },
+    );
+    return () => {
+      stale = true;
+    };
+  }, [deepPhone, deepName, openChat]);
+  const activeId = pickedId ?? null;
   const { connected: live } = useWhatsappStream();
   const { user } = useAuth();
   const isAdmin = user?.role === 'ADMIN';
@@ -214,8 +229,7 @@ export function WhatsappView() {
   const chats = conversationsQuery.data?.items ?? [];
   const active =
     chats.find((c) => c.id === activeId) ??
-    (pendingActive && pendingActive.id === activeId ? pendingActive : null) ??
-    (byPhone.data && byPhone.data.id === activeId ? byPhone.data : null);
+    (pendingActive && pendingActive.id === activeId ? pendingActive : null);
 
   const messagesQuery = useWhatsappMessages(activeId, live);
   const latestItems = messagesQuery.data?.items;
@@ -545,17 +559,10 @@ export function WhatsappView() {
         />
       )}
       <TemplateDialog
-        key={`new-${deepPhone ?? ''}-${deepName ?? ''}`}
-        open={newChatOpen || (deepNeedsNewChat && !deepDismissed)}
-        onOpenChange={(v) => {
-          setNewChatOpen(v);
-          if (!v) setDeepDismissed(true);
-        }}
-        target={{
-          kind: 'new',
-          ...(deepPhone ? { phone: deepPhone } : {}),
-          ...(deepName ? { name: deepName } : {}),
-        }}
+        key="new"
+        open={newChatOpen}
+        onOpenChange={setNewChatOpen}
+        target={{ kind: 'new' }}
         onSent={(conversation) => {
           if (conversation) {
             setPendingActive(conversation);

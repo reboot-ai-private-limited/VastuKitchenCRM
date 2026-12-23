@@ -2,14 +2,14 @@
 
 import { useLead } from '@/lib/api/leads';
 import { formatPhone } from '@/lib/leads';
-import { OpenWhatsappChatButton } from './open-chat-button';
+import { WhatsappButton } from './open-chat-button';
 
 /** A number with the button that opens its own chat. */
 export function NumberWithChat({ phone, name }: { phone: string; name: string }) {
   return (
     <span className="flex flex-wrap items-center gap-2">
       {formatPhone(phone)}
-      <OpenWhatsappChatButton phone={phone} name={name} size="sm" />
+      <WhatsappButton phone={phone} name={name} size="sm" />
     </span>
   );
 }

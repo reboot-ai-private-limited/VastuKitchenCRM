@@ -4,7 +4,6 @@ import { MAX_CUSTOMER_ADDITIONAL_PHONES, phoneSchema } from '@vastu/contracts';
 import {
   ArrowLeft,
   FolderKanban,
-  MessageCircle,
   Phone,
   Plus,
   Rocket,
@@ -23,7 +22,7 @@ import { StatusBadge } from '@/components/common/status-badge';
 import { Timeline } from '@/components/leads/lead-detail';
 import { AssignDialog } from '@/components/leads/lead-dialogs';
 import { LeadOtherNumbers } from '@/components/whatsapp/number-with-chat';
-import { OpenWhatsappChatButton } from '@/components/whatsapp/open-chat-button';
+import { WhatsappButton } from '@/components/whatsapp/open-chat-button';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import {
@@ -53,7 +52,7 @@ import { AccessCard } from '@/components/sign-ins/access-card';
 import { useLead } from '@/lib/api/leads';
 import { useAuth } from '@/lib/auth';
 import { initials, relativeAge } from '@/lib/format';
-import { formatPhone, leadPermissions, telUrl, whatsappUrl } from '@/lib/leads';
+import { formatPhone, leadPermissions, telUrl } from '@/lib/leads';
 
 export function CustomerDetail({ id }: { id: string }) {
   const { user } = useAuth();
@@ -115,12 +114,7 @@ export function CustomerDetail({ id }: { id: string }) {
                 <Phone /> Call
               </a>
             </Button>
-            <OpenWhatsappChatButton phone={c.phone} name={c.name} size="sm" />
-            <Button variant="outline" size="sm" asChild>
-              <a href={whatsappUrl(c.phone)} target="_blank" rel="noopener noreferrer">
-                <MessageCircle /> WhatsApp
-              </a>
-            </Button>
+            <WhatsappButton phone={c.phone} name={c.name} size="sm" />
           </div>
           {c.leadId && (
             <LeadOtherNumbers

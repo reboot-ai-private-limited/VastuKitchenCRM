@@ -235,6 +235,13 @@ export const useStartWhatsappConversation = () => {
   });
 };
 
+/** The chat room for a number, made if there is none yet. Sends nothing. */
+export const useOpenWhatsappChat = () =>
+  useMutation({
+    mutationFn: (body: { phone: string; name?: string }) =>
+      api<WhatsappConversationDto>('/whatsapp/conversations/open', { method: 'POST', body }),
+  });
+
 /** The conversation for a phone number, or `null`. Used by lead and customer pages. */
 export const useWhatsappConversationByPhone = (phone: string | null | undefined) =>
   useQuery({

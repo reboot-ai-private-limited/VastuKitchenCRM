@@ -33,6 +33,7 @@ import { FromProject } from './project-source';
 interface Row {
   key: string;
   variantId: string;
+  cutLength: number | null;
   label: string;
   unit: string | null;
   quantity: string;
@@ -43,7 +44,7 @@ interface Row {
   inStock: number | null;
 }
 let seq = 0;
-const blank = (): Row => ({ key: `n${++seq}`, variantId: '', label: '', unit: null, quantity: '1', free: '', unitPrice: '', discount: '', gstPercent: null, inStock: null });
+const blank = (): Row => ({ key: `n${++seq}`, variantId: '', cutLength: null, label: '', unit: null, quantity: '1', free: '', unitPrice: '', discount: '', gstPercent: null, inStock: null });
 
 /** `soId` null = a new quotation. A quotation is editable; once confirmed the page is read-only. */
 export function SoDetailView({ soId }: { soId: string | null }) {
@@ -75,6 +76,7 @@ function SoForm({ order }: { order: SalesOrderDto | null }) {
       ? order.lines.map((l) => ({
           key: l.id,
           variantId: l.variantId,
+          cutLength: l.cutLength,
           label: l.label,
           unit: l.unit,
           quantity: String(l.quantity),
@@ -126,6 +128,7 @@ function SoForm({ order }: { order: SalesOrderDto | null }) {
     charges: chargeBody(chargeRows),
     lines: parsed.map((x) => ({
       variantId: x.r.variantId,
+      cutLength: x.r.cutLength,
       quantity: x.q ?? 0,
       freeQuantity: x.f ?? 0, // lines saved earlier may still carry one; new free items are their own line at price 0
       unitPrice: x.p ?? 0,
@@ -308,6 +311,7 @@ function SoForm({ order }: { order: SalesOrderDto | null }) {
                           onPick={(v) =>
                             patch(r.key, {
                               variantId: v.variantId,
+                                cutLength: null,
                               label: v.label,
                               unit: v.unit,
                               gstPercent: v.gstPercent,

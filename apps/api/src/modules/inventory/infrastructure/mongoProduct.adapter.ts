@@ -38,6 +38,7 @@ const toVariant = (v: VariantDoc): Variant => ({
   size: v.size,
   color: v.color,
   dimension: v.dimension,
+  length: v.length ?? null,
   salePrice: v.salePrice,
   costPrice: v.costPrice,
   image: imageOf(v.image),
@@ -56,6 +57,7 @@ const toProduct = (d: ProductDoc & { _id: unknown }): Product => ({
   costPrice: d.costPrice,
   image: imageOf(d.image),
   archived: d.archived,
+  canBeCut: d.canBeCut ?? false,
   variants: d.variants.map(toVariant),
   updatedAt: d.updatedAt,
 });
@@ -67,6 +69,7 @@ const variantDoc = (v: NewVariant) => ({
   size: v.size,
   color: v.color,
   dimension: v.dimension,
+  ...(v.length !== undefined ? { length: v.length } : {}),
   salePrice: v.salePrice,
   costPrice: v.costPrice,
   ...(v.image !== undefined ? { image: v.image } : {}),
@@ -284,7 +287,7 @@ export class MongoStockEngine implements StockEnginePort {
     const variant = { variantId: { $in: variantIds } };
     const [used, arrived] = await Promise.all([
       MoveModel.aggregate<{ _id: string; at: Date }>([
-        { $match: { ...variant, type: { $in: ['DELIVERY', 'MANUAL_OUT'] }, fromLocationId: at } },
+        { $match: { ...variant, type: { $in: ['DELIVERY', 'MANUAL_OUT', 'CUT'] }, fromLocationId: at } },
         { $group: { _id: '$variantId', at: { $max: '$at' } } },
       ]),
       MoveModel.aggregate<{ _id: string; at: Date }>([

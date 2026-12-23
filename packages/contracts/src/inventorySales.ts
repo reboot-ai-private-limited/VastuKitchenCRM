@@ -48,7 +48,10 @@ export const soLineInputSchema = z
     unitPrice: money,
     discountPercent: z.number().int().min(0).max(100).default(0),
     gstPercent: z.number().int().min(0).max(100).nullish(),
+    /** Sold in cut lengths: `quantity` pieces of this many feet, priced by the bar. Left out keeps what the line had. */
+    cutLength: z.number().finite().positive().max(1000).nullable().optional(),
   })
+  .refine((l) => !l.cutLength || Number.isInteger(l.quantity), { message: 'Enter a whole number of pieces.', path: ['quantity'] })
   .refine((l) => l.freeQuantity <= l.quantity, { message: 'Free quantity is more than the quantity.', path: ['freeQuantity'] });
 export type SoLineInputDto = z.infer<typeof soLineInputSchema>;
 
@@ -89,6 +92,8 @@ export const soLineSchema = z.object({
   unitPrice: z.number().int(),
   discountPercent: z.number().int(),
   gstPercent: z.number().int(),
+  /** Feet per piece when sold in cut lengths; `quantity` then counts pieces. */
+  cutLength: z.number().nullable(),
   amount: z.number().int(),
   tax: z.number().int(),
   total: z.number().int(),
@@ -114,6 +119,12 @@ export const deliveryLineSchema = z.object({
   /** Set aside for this delivery and the most it can ship now. */
   reserved: z.number(),
   delivered: z.number(),
+  /** Feet per piece, when the order sells cut lengths. */
+  cutLength: z.number().nullable(),
+  /** Feet of the whole bar, when a leftover may be saved by hand from this line. */
+  barLength: z.number().nullable(),
+  /** Cut pieces set aside for this line. */
+  pieces: z.array(z.object({ code: z.string(), length: z.number(), location: z.string(), cuts: z.number() })),
   /** On the whole order: how many of this product were ordered, and how many have gone out so far. */
   orderedTotal: z.number(),
   deliveredSoFar: z.number(),

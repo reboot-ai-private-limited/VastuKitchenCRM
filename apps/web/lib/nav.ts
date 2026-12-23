@@ -31,6 +31,7 @@ import {
   Ticket,
   Smartphone,
   type LucideIcon,
+  Ruler,
 } from 'lucide-react';
 import type { PermissionRow, RoleName, Section } from '@vastu/contracts';
 import { canOpenHrTab, HR_TABS } from './hr-nav';
@@ -52,6 +53,7 @@ export interface NavItem {
 /** The Warehouse module: goods in, out and between racks. Its own section, or Stocks. */
 const WAREHOUSE_ITEMS: NavItem[] = ([
   { href: '/warehouse/stock', label: 'Stock', icon: Warehouse, roles: ['ADMIN', 'OFFICE', 'FACTORY', 'DISPATCH'] },
+  { href: '/warehouse/cut-pieces', label: 'Cut pieces', icon: Ruler, roles: ['ADMIN', 'OFFICE', 'FACTORY'] },
   { href: '/warehouse/receipts', label: 'Receipts', icon: PackageCheck, roles: ['ADMIN', 'OFFICE', 'FACTORY'] },
   { href: '/warehouse/deliveries', label: 'Deliveries', icon: PackageOpen, roles: ['ADMIN', 'OFFICE', 'DISPATCH'] },
   { href: '/warehouse/moves', label: 'Internal moves', icon: ArrowLeftRight, roles: ['ADMIN', 'OFFICE', 'FACTORY'] },
@@ -62,6 +64,7 @@ const WAREHOUSE_ITEMS: NavItem[] = ([
 const INVENTORY_ITEMS: NavItem[] = [
   { href: '/inventory/analytics', label: 'Analytics', icon: BarChart3 },
   { href: '/inventory/products', label: 'Products', icon: Package },
+  { href: '/inventory/cut-pieces', label: 'Cut pieces', icon: Ruler },
   { href: '/inventory/purchase', label: 'Purchase', icon: ShoppingCart },
   { href: '/inventory/sales', label: 'Sales', icon: Receipt },
   { href: '/inventory/vendors', label: 'Vendors', icon: Truck },
@@ -220,11 +223,13 @@ const SECTION_OF: Record<string, Section | readonly Section[]> = {
   '/gate-passes': 'gatePass',
   '/warehouse/stock': ['warehouse', 'stocks'],
   '/warehouse/racks': ['warehouse', 'stocks'],
+  '/warehouse/cut-pieces': ['warehouse', 'stocks'],
   '/warehouse/receipts': ['receipts', 'stocks'],
   '/warehouse/deliveries': ['deliveries', 'stocks'],
   '/warehouse/moves': ['moves', 'stocks'],
   '/inventory/analytics': 'stocks',
   '/inventory/products': 'stocks',
+  '/inventory/cut-pieces': 'stocks',
   '/inventory/purchase': 'stocks',
   '/inventory/sales': 'stocks',
   '/inventory/vendors': 'stocks',

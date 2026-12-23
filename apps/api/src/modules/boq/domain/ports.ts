@@ -35,6 +35,8 @@ export interface BoqCustomersPort {
 export interface BoqInventoryPort {
   stocks(variantIds: string[]): Promise<InventoryVariantStock[]>;
   search(search: string | undefined, limit: number): Promise<CatalogVariantDto[]>;
+  nearestSize?(variantId: string, length: number): Promise<{ variantId: string; barLength: number } | null>;
+  planCutLengths?(lines: { variantId: string; length: number; count: number }[]): Promise<{ bars: number; fromPieces: number }[]>;
   createSalesQuotation(actor: BoqActor, body: CreateSoBodyDto): Promise<SalesOrderDto>;
   createPurchaseQuotation(actor: BoqActor, body: CreatePoBodyDto): Promise<PurchaseOrderDto>;
   salesOrder(id: string): Promise<SalesOrderDto | null>;

@@ -489,9 +489,9 @@ export class FakeSales implements SalesRepositoryPort {
     const o = await this.findSo(id);
     if (o) o.status = status;
   }
-  async addDelivered(soId: string, variantId: string, quantity: number) {
+  async addDelivered(soId: string, variantId: string, quantity: number, cutLength: number | null = null) {
     let left = quantity;
-    for (const l of (await this.findSo(soId))?.lines.filter((x) => x.variantId === variantId) ?? []) {
+    for (const l of (await this.findSo(soId))?.lines.filter((x) => x.variantId === variantId && (x.cutLength ?? null) === cutLength) ?? []) {
       const put = Math.min(Math.max(0, l.quantity - l.deliveredQuantity), left);
       l.deliveredQuantity += put;
       left -= put;
@@ -642,5 +642,67 @@ export class FakeReturns implements ReturnRepositoryPort {
   }
   async all(kind: StockReturn['kind']) {
     return this.rows.filter((r) => r.kind === kind);
+  }
+}
+
+import type { CutPiece, CutPieceFilter, CutPieceRepositoryPort, NewCutPiece } from '../../domain/cutPiece.entity.js';
+
+export class FakeCutPieces implements CutPieceRepositoryPort {
+  rows: CutPiece[] = [];
+  private locks = new Set<string>();
+  async lock(key: string) {
+    if (this.locks.has(key)) return false;
+    this.locks.add(key);
+    return true;
+  }
+  async unlock(key: string) {
+    this.locks.delete(key);
+  }
+  async createMany(pieces: NewCutPiece[]) {
+    return pieces.map((p) => {
+      const n = this.rows.length + 1;
+      const row: CutPiece = { ...p, id: `cp${n}`, code: `CP-${String(n).padStart(4, '0')}`, length: p.originalLength, status: 'AVAILABLE' };
+      this.rows.push(row);
+      return { ...row };
+    });
+  }
+  async find(id: string) {
+    const r = this.rows.find((x) => x.id === id);
+    return r ? { ...r } : null;
+  }
+  async list(f: CutPieceFilter) {
+    const items = this.rows.filter(
+      (r) => (!f.status || r.status === f.status) && (!f.variantId || r.variantId === f.variantId) && (!f.minLength || r.length >= f.minLength),
+    );
+    return { items, total: items.length };
+  }
+  async ofOrder(orderId: string) {
+    return this.rows.filter((r) => r.orderId === orderId).map((r) => ({ ...r }));
+  }
+  async ofBatches(ids: string[]) {
+    return this.rows.filter((r) => ids.includes(r.batchId)).map((r) => ({ ...r }));
+  }
+  async availableFor(variantId: string, min: number) {
+    return this.rows.filter((r) => r.variantId === variantId && r.status === 'AVAILABLE' && r.length >= min).map((r) => ({ ...r }));
+  }
+  async hold(id: string, expectedLength: number, lineId: string, cuts: number) {
+    const r = this.rows.find((x) => x.id === id);
+    if (!r || r.status !== 'AVAILABLE' || r.length !== expectedLength) return false;
+    Object.assign(r, { status: 'RESERVED', holdLineId: lineId, holdCuts: cuts });
+    return true;
+  }
+  async heldBy(lineIds: string[]) {
+    return this.rows.filter((r) => r.status === 'RESERVED' && lineIds.includes(r.holdLineId ?? '')).map((r) => ({ ...r }));
+  }
+  async settle(id: string, patch: Parameters<CutPieceRepositoryPort['settle']>[1]) {
+    const r = this.rows.find((x) => x.id === id && x.status === 'RESERVED');
+    if (r) Object.assign(r, patch, { holdLineId: null, holdCuts: 0 });
+  }
+
+  async change(id: string, expectedLength: number, patch: Parameters<CutPieceRepositoryPort['change']>[2]) {
+    const r = this.rows.find((x) => x.id === id);
+    if (!r || r.status !== 'AVAILABLE' || r.length !== expectedLength) return null;
+    Object.assign(r, patch);
+    return { ...r };
   }
 }

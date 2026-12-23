@@ -7,6 +7,7 @@ import type {
   ReturnOrderDto,
   StockReturnDto,
 } from '@vastu/contracts';
+import type { CutPieceRepositoryPort } from '../../domain/cutPiece.entity.js';
 import { AppError } from '@/shared/errors/AppError.js';
 import type { AuditPublicContract } from '@/modules/audit/audit.public.js';
 import type { MasterRepositoryPort } from '../../domain/master.entity.js';
@@ -25,6 +26,8 @@ interface Replacements {
 }
 
 export interface ReturnDeps {
+  /** Leftovers already saved against an order. */
+  cutPieces?: Pick<CutPieceRepositoryPort, 'ofOrder'> | undefined;
   repo: ReturnRepositoryPort;
   salesRepo: SalesRepositoryPort;
   purchaseRepo: PurchaseRepositoryPort;
@@ -83,7 +86,8 @@ export class ReturnService {
   private async shipped(kind: ReturnKind, orderId: string): Promise<Map<string, number>> {
     if (kind === 'CUSTOMER') {
       const done = (await this.d.salesRepo.deliveriesOfSo(orderId)).filter((x) => x.status === 'DONE');
-      return sum(done.flatMap((x) => x.lines.map((l): [string, number] => [l.variantId, l.delivered])));
+      // Cut lengths cannot come back as whole bars; their leftovers are cut pieces.
+      return sum(done.flatMap((x) => x.lines.filter((l) => !l.cutLength).map((l): [string, number] => [l.variantId, l.delivered])));
     }
     const done = (await this.d.purchaseRepo.receiptsOfPo(orderId)).filter((x) => x.status === 'DONE');
     return sum(done.flatMap((x) => x.lines.map((l): [string, number] => [l.variantId, l.received])));
@@ -92,6 +96,15 @@ export class ReturnService {
   private async returned(kind: ReturnKind, orderId: string): Promise<Map<string, number>> {
     const rows = await this.d.repo.ofOrder(kind, orderId);
     return sum(rows.flatMap((r) => r.lines.map((l): [string, number] => [l.variantId, l.quantity])));
+  }
+
+  /** Bars of a customer order whose leftover is already back as cut pieces: they cannot also return whole. */
+  private async cutBars(kind: ReturnKind, orderId: string): Promise<Map<string, number>> {
+    if (kind !== 'CUSTOMER' || !this.d.cutPieces) return new Map();
+    const saved = (await this.d.cutPieces.ofOrder(orderId)).filter((p) => p.status !== 'UNDONE' && p.source !== 'ORDER');
+    const info = await this.d.products.variantInfo(saved.map((p) => p.variantId));
+    const feet = sum(saved.map((p): [string, number] => [p.variantId, p.originalLength]));
+    return new Map([...feet].map(([id, total]) => [id, Math.ceil(total / (info.get(id)?.cutLength || total))]));
   }
 
   /** Projects whose payment is not cleared: hidden from teams that must not learn of them yet. */
@@ -127,7 +140,7 @@ export class ReturnService {
   async returnable(kind: ReturnKind, orderId: string, clearedOnly = false): Promise<ReturnableDto> {
     const order = await this.order(kind, orderId);
     if (order.projectId && (await this.hidden([order.projectId], clearedOnly)).has(order.projectId)) throw AppError.notFound('Order not found.');
-    const [shipped, returned] = await Promise.all([this.shipped(kind, orderId), this.returned(kind, orderId)]);
+    const [shipped, returned, cut] = await Promise.all([this.shipped(kind, orderId), this.returned(kind, orderId), this.cutBars(kind, orderId)]);
     const variantIds = [...shipped.keys()].filter((id) => (shipped.get(id) ?? 0) > 0);
     const info = await this.d.products.variantInfo(variantIds);
     const quants = kind === 'VENDOR' ? await this.d.engine.quants(variantIds) : [];
@@ -152,7 +165,7 @@ export class ReturnService {
           unit: i?.unit ?? null,
           shipped: out,
           returned: back,
-          returnable: Math.max(0, round(out - back)),
+          returnable: Math.max(0, round(out - back - (cut.get(variantId) ?? 0))),
           racks: quants
             .filter((q) => q.variantId === variantId && q.qty - q.reserved > 0)
             .map((q) => ({ locationId: q.locationId, name: names.get(q.locationId) ?? '?', free: round(q.qty - q.reserved) })),
@@ -212,7 +225,7 @@ export class ReturnService {
       const order = await this.order(body.kind, body.orderId);
       if (order.projectId && (await this.hidden([order.projectId], clearedOnly)).has(order.projectId)) throw AppError.notFound('Order not found.');
       if (body.expectReplacement && order.cancelled) throw AppError.conflict('This order is cancelled, so no replacement can be expected on it.');
-      const [shipped, returned] = await Promise.all([this.shipped(body.kind, order.id), this.returned(body.kind, order.id)]);
+      const [shipped, returned, cut] = await Promise.all([this.shipped(body.kind, order.id), this.returned(body.kind, order.id), this.cutBars(body.kind, order.id)]);
       const info = await this.d.products.variantInfo(body.lines.map((l) => l.variantId));
 
       const seen = new Set<string>();
@@ -233,7 +246,7 @@ export class ReturnService {
         lines.push({ productId, variantId: l.variantId, quantity: l.quantity, damaged, locationId: l.quantity > damaged ? l.locationId : null });
       }
       for (const [variantId, q] of sum(lines.map((l): [string, number] => [l.variantId, l.quantity]))) {
-        const left = round((shipped.get(variantId) ?? 0) - (returned.get(variantId) ?? 0));
+        const left = round((shipped.get(variantId) ?? 0) - (returned.get(variantId) ?? 0) - (cut.get(variantId) ?? 0));
         if (q > left) {
           throw AppError.badRequest(`Only ${Math.max(0, left)} of ${info.get(variantId)?.code ?? 'this product'} can still be returned on ${order.number}.`);
         }

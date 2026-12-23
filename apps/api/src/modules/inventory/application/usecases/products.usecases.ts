@@ -3,6 +3,7 @@ import {
   type CatalogVariantDto,
   type CountStockBodyDto,
   type CreateProductBodyDto,
+  type CuttableSizeDto,
   type ImageDto,
   type ImageInputDto,
   type ListProductsQueryDto,
@@ -43,6 +44,8 @@ export interface VariantInfo {
   gstPercent: number | null;
   costPrice: number | null;
   salePrice: number | null;
+  /** Feet, only when the product can be cut. */
+  cutLength: number | null;
 }
 
 export interface ProductDeps {
@@ -96,6 +99,7 @@ export class ProductService {
         size: v.size,
         color: v.color,
         dimension: v.dimension,
+        length: v.length ?? null,
         salePrice: v.salePrice,
         costPrice: v.costPrice,
         effectiveSalePrice: v.salePrice ?? p.salePrice,
@@ -123,6 +127,7 @@ export class ProductService {
         costPrice: p.costPrice,
         image: this.imageDto(p.image),
         archived: p.archived,
+        canBeCut: p.canBeCut ?? false,
         variants,
         onHand: total,
         level: inventoryLevelOf(total, p.minLevel),
@@ -165,11 +170,19 @@ export class ProductService {
       size: v.size,
       color: v.color,
       dimension: v.dimension,
+      ...(v.length !== undefined ? { length: v.length } : {}),
       salePrice: v.salePrice,
       costPrice: v.costPrice,
       ...(v.image !== undefined ? { image: this.image(v.image) } : {}),
       ...(v.archived !== undefined ? { archived: v.archived } : {}),
     };
+  }
+
+  /** A product that can be cut needs the length of every size that is still sold. */
+  private assertLengths(canBeCut: boolean, sizes: { length?: number | null | undefined; archived?: boolean | undefined }[]): void {
+    if (canBeCut && sizes.some((v) => !v.archived && !v.length)) {
+      throw AppError.badRequest('Enter the length (in feet) of every size of a product that can be cut.');
+    }
   }
 
   private unwrap(w: ProductWrite): Product {
@@ -203,6 +216,7 @@ export class ProductService {
       this.assertMaster('gst', body.gstId),
       this.assertMaster('vendor', body.vendorId),
     ]);
+    this.assertLengths(body.canBeCut ?? false, body.variants);
     const opening = body.variants.some((v) => v.openingQuantity > 0);
     if (opening && body.openingLocationId) await this.requireLocation(body.openingLocationId);
     // A product with no kinds has no code to type: make one from its name, and try the next number if it is taken.
@@ -227,6 +241,7 @@ export class ProductService {
         salePrice: body.salePrice,
         costPrice: body.costPrice,
         image: this.image(body.image),
+        canBeCut: body.canBeCut ?? false,
         variants,
       });
       if (write.ok || body.variants.every((v) => v.code)) break;
@@ -279,6 +294,16 @@ export class ProductService {
       const codes = body.variants.map((v) => v.code);
       if (new Set(codes).size !== codes.length) throw AppError.badRequest('Two variants share a code.');
     }
+    // What the product will look like: sizes and lengths that are not sent stay as they are.
+    const sizes = new Map(before.variants.map((v) => [v.id, { length: v.length, archived: v.archived }]));
+    for (const [i, v] of (body.variants ?? []).entries()) {
+      const old = v.id ? sizes.get(v.id) : undefined;
+      sizes.set(v.id ?? `new-${i}`, {
+        length: v.length !== undefined ? v.length : old?.length,
+        archived: v.archived ?? old?.archived ?? false,
+      });
+    }
+    this.assertLengths(body.canBeCut ?? before.canBeCut ?? false, [...sizes.values()]);
     const { variants, image, ...rest } = body;
     const hadImages = [before.image?.publicId, ...before.variants.map((v) => v.image?.publicId)];
     const product = this.unwrap(
@@ -403,6 +428,7 @@ export class ProductService {
           onHand: v.onHand,
           free: v.free,
           costPrice: v.costPrice ?? p.costPrice,
+          barLength: p.canBeCut ? v.length : null,
           image: v.image ?? p.image,
           atLocation: here ? (here.get(v.id) ?? 0) : null,
         });
@@ -428,10 +454,53 @@ export class ProductService {
           gstPercent: p.gstPercent,
           costPrice: v.costPrice ?? p.costPrice,
           salePrice: v.effectiveSalePrice,
+          cutLength: p.canBeCut ? v.length : null,
         });
       }
     }
     return out;
+  }
+
+  /**
+   * The size to cut `length` feet from: the shortest one that is long enough, among those that differ
+   * from the chosen variant only in length. Null when the product cannot be cut or none is long enough.
+   */
+  async nearestSize(variantId: string, length: number): Promise<{ variantId: string; barLength: number } | null> {
+    const p = await this.d.products.findByVariantId(variantId);
+    const chosen = p?.variants.find((v) => v.id === variantId);
+    if (!p?.canBeCut || !chosen) return null;
+    const same = (v: (typeof p.variants)[number]) =>
+      v.brandId === chosen.brandId && v.color === chosen.color && v.dimension === chosen.dimension;
+    const fits = p.variants
+      .filter((v) => !v.archived && same(v) && (v.length ?? 0) >= length)
+      .sort((a, b) => (a.length ?? 0) - (b.length ?? 0) || (a.id === variantId ? -1 : b.id === variantId ? 1 : 0))[0];
+    return fits ? { variantId: fits.id, barLength: fits.length as number } : null;
+  }
+
+  /** Every live size that can be cut, with the locations that have a full one free. */
+  async cuttableSizes(): Promise<CuttableSizeDto[]> {
+    const products = await this.toDtos((await this.d.products.listLive()).filter((p) => p.canBeCut));
+    const ids = products.flatMap((p) => p.variants.map((v) => v.id));
+    const quants = ids.length > 0 ? await this.d.engine.quants(ids) : [];
+    const names = new Map(
+      await Promise.all([...new Set(quants.map((q) => q.locationId))].map(async (id) => [id, await this.locationName(id)] as const)),
+    );
+    return products.flatMap((p) =>
+      p.variants
+        .filter((v) => !v.archived && v.length)
+        .map((v) => {
+          const bits = [v.brandName, v.size, v.color, v.dimension].filter(Boolean);
+          return {
+            variantId: v.id,
+            code: v.code,
+            label: bits.length > 0 ? `${p.name} · ${bits.join(' · ')}` : p.name,
+            length: v.length as number,
+            racks: quants
+              .filter((q) => q.variantId === v.id && q.qty - q.reserved >= 1)
+              .map((q) => ({ locationId: q.locationId, name: names.get(q.locationId) ?? '?', free: q.qty - q.reserved })),
+          };
+        }),
+    );
   }
 
   async stockAt(productId: string): Promise<StockAtLocationDto[]> {

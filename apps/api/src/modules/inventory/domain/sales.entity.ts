@@ -13,6 +13,8 @@ export interface SoLine {
   unitPrice: number;
   discountPercent: number;
   gstPercent: number;
+  cutLength?: number | null;
+  barLength?: number | null;
 }
 export interface SoCustomer {
   id: string | null;
@@ -43,6 +45,8 @@ export interface NewSoLine {
   unitPrice: number;
   discountPercent: number;
   gstPercent: number;
+  cutLength?: number | null;
+  barLength?: number | null;
 }
 export interface NewSo {
   number: string;
@@ -69,6 +73,9 @@ export interface DeliveryLine {
   expected: number;
   reservations: Reservation[];
   delivered: number;
+  /** Cut lines: `expected` counts pieces of `cutLength`, and `reservations` hold full bars of `barLength`. */
+  cutLength?: number | null;
+  barLength?: number | null;
 }
 export interface Delivery {
   id: string;
@@ -83,7 +90,7 @@ export interface Delivery {
 export interface NewDelivery {
   number: string;
   soId: string;
-  lines: { productId: string; variantId: string; expected: number }[];
+  lines: { productId: string; variantId: string; expected: number; cutLength?: number | null; barLength?: number | null }[];
 }
 
 export const reservedOf = (l: DeliveryLine): number => l.reservations.reduce((n, r) => n + r.quantity, 0);
@@ -97,7 +104,8 @@ export interface SalesRepositoryPort {
   updateQuotation(id: string, patch: SoPatch): Promise<SalesOrder | null>;
   confirmQuotation(id: string, at: Date): Promise<SalesOrder | null>;
   setSoStatus(id: string, status: SoStatus): Promise<void>;
-  addDelivered(soId: string, variantId: string, quantity: number): Promise<void>;
+  /** Fills the lines of this product sold the same way (whole, or in this cut length). */
+  addDelivered(soId: string, variantId: string, quantity: number, cutLength?: number | null): Promise<void>;
   /** Takes goods back off what the order counts as delivered, because a replacement is now expected. */
   takeBackDelivered(soId: string, variantId: string, quantity: number): Promise<void>;
   /** The latest orders with anything delivered, newest first (the pick list for customer returns). */

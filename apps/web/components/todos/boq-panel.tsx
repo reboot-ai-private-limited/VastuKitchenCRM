@@ -24,8 +24,11 @@ import { openBoqPdf, useBoq, useBoqProducts, useCreateBoqOrders, useSaveBoq } fr
 import { formatQty } from '@/lib/stocks';
 
 /** The fields of a line the user edits; the rest (stock, vendor …) is read from the server. */
-type Row = Pick<BoqLineDto, 'variantId' | 'code' | 'label' | 'unit' | 'group' | 'quantity' | 'discountPercent' | 'freeQuantity' | 'note'> &
-  Partial<Pick<BoqLineDto, 'free' | 'incoming' | 'status' | 'shortfall'>>;
+type Row = Pick<BoqLineDto, 'variantId' | 'code' | 'label' | 'unit' | 'group' | 'quantity' | 'discountPercent' | 'freeQuantity' | 'note' | 'cutLength' | 'barLength'> &
+  Partial<Pick<BoqLineDto, 'free' | 'incoming' | 'status' | 'shortfall' | 'bars' | 'fromPieces' | 'salePrice'>> & { key: string };
+
+let seq = 0;
+const withKey = (l: BoqLineDto): Row => ({ ...l, key: `${l.variantId}:${l.cutLength ?? ''}` });
 
 const CHIP = {
   AVAILABLE: { label: 'Available', cls: 'bg-success-soft text-success' },
@@ -47,17 +50,18 @@ export function BoqPanel({ projectId }: { projectId: string }) {
 function Editor({ projectId, boq }: { projectId: string; boq: BoqDto }) {
   const save = useSaveBoq(projectId);
   const orders = useCreateBoqOrders(projectId);
-  const [rows, setRows] = useState<Row[]>(boq.lines);
+  const [rows, setRows] = useState<Row[]>(() => boq.lines.map(withKey));
   const editable = boq.canEdit;
-  const dirty = JSON.stringify(rows.map(strip)) !== JSON.stringify(boq.lines.map(strip));
+  const dirty = JSON.stringify(rows.map(strip)) !== JSON.stringify(boq.lines.map((l) => strip(withKey(l))));
 
-  const change = (variantId: string, patch: Partial<Row>) =>
-    setRows((rs) => rs.map((r) => (r.variantId === variantId ? { ...r, ...patch } : r)));
+  const change = (key: string, patch: Partial<Row>) =>
+    setRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...patch } : r)));
   const add = (v: CatalogVariantDto) =>
     setRows((rs) =>
-      rs.some((r) => r.variantId === v.variantId)
+      // A product that can be cut may be listed once per length.
+      !v.barLength && rs.some((r) => r.variantId === v.variantId)
         ? rs
-        : [...rs, { variantId: v.variantId, code: v.code, label: v.label, unit: v.unit, group: 'MATERIAL', quantity: 1, discountPercent: 0, freeQuantity: 0, note: null }],
+        : [...rs, { key: `new-${++seq}`, variantId: v.variantId, code: v.code, label: v.label, unit: v.unit, group: 'MATERIAL', quantity: 1, discountPercent: 0, freeQuantity: 0, note: null, cutLength: null, barLength: v.barLength ?? null }],
     );
 
   function persist() {
@@ -65,6 +69,7 @@ function Editor({ projectId, boq }: { projectId: string; boq: BoqDto }) {
       {
         lines: rows.map((r) => ({
           variantId: r.variantId,
+          cutLength: r.cutLength || null,
           group: r.group,
           quantity: r.quantity,
           discountPercent: r.discountPercent,
@@ -89,7 +94,7 @@ function Editor({ projectId, boq }: { projectId: string; boq: BoqDto }) {
       ) : (
         <ul className="divide-y">
           {rows.map((r) => (
-            <li key={r.variantId} className="grid gap-2 py-2 text-sm sm:grid-cols-[1fr_auto]">
+            <li key={r.key} className={r.barLength ? 'grid gap-2 py-2 text-sm' : 'grid gap-2 py-2 text-sm sm:grid-cols-[1fr_auto]'}>
               <div className="min-w-0">
                 <p className="truncate font-medium">{r.label}</p>
                 <p className="text-muted-foreground text-xs">
@@ -102,6 +107,13 @@ function Editor({ projectId, boq }: { projectId: string; boq: BoqDto }) {
                     </>
                   )}
                 </p>
+                {!!r.cutLength && !dirty && !boq.orders && r.bars != null && (
+                  <p className="text-xs">
+                    {r.fromPieces ? `${r.fromPieces} from cut pieces` : 'No cut piece fits'}
+                    {r.bars ? `, ${r.bars} full bar${r.bars > 1 ? 's' : ''} (${formatQty(r.barLength ?? 0)} ft)` : ', no full bar needed'}
+                    {r.salePrice != null && ` · ₹${r.salePrice.toLocaleString('en-IN')} per piece`}
+                  </p>
+                )}
               </div>
               <div className="flex flex-wrap items-center gap-1.5">
                 {r.status && !dirty && (
@@ -110,17 +122,23 @@ function Editor({ projectId, boq }: { projectId: string; boq: BoqDto }) {
                     {r.status === 'PARTIAL' ? `, ${formatQty(r.shortfall ?? 0)} short` : ''}
                   </span>
                 )}
-                <select aria-label="Group" className={SELECT} disabled={!editable} value={r.group} onChange={(e) => change(r.variantId, { group: e.target.value as BoqGroup })}>
+                <select aria-label="Group" className={SELECT} disabled={!editable} value={r.group} onChange={(e) => change(r.key, { group: e.target.value as BoqGroup })}>
                   {BOQ_GROUPS.map((g) => (
                     <option key={g} value={g}>{BOQ_GROUP_LABEL[g]}</option>
                   ))}
                 </select>
-                <Input aria-label="Quantity" type="number" min={0.001} step="any" className="h-8 w-20" disabled={!editable} value={r.quantity} onChange={(e) => change(r.variantId, { quantity: Number(e.target.value) })} />
-                <span className="text-muted-foreground text-xs">{r.unit ?? ''}</span>
-                <Input aria-label="Discount %" type="number" min={0} max={100} className="h-8 w-16" disabled={!editable} value={r.discountPercent} onChange={(e) => change(r.variantId, { discountPercent: Math.round(Number(e.target.value)) })} />
+                {!!r.barLength && (
+                  <>
+                    <Input aria-label="Cut length in feet" type="number" min={0} max={1000} step="any" placeholder="Full" className="h-8 w-20" disabled={!editable} value={r.cutLength ?? ''} onChange={(e) => change(r.key, { cutLength: e.target.value ? Number(e.target.value) : null })} />
+                    <span className="text-muted-foreground text-xs">ft ×</span>
+                  </>
+                )}
+                <Input aria-label="Quantity" type="number" min={0.001} step="any" className="h-8 w-20" disabled={!editable} value={r.quantity} onChange={(e) => change(r.key, { quantity: Number(e.target.value) })} />
+                <span className="text-muted-foreground text-xs">{r.cutLength ? 'pieces' : (r.unit ?? '')}</span>
+                <Input aria-label="Discount %" type="number" min={0} max={100} className="h-8 w-16" disabled={!editable} value={r.discountPercent} onChange={(e) => change(r.key, { discountPercent: Math.round(Number(e.target.value)) })} />
                 <span className="text-muted-foreground text-xs">% off</span>
                 {editable && (
-                  <Button size="icon" variant="ghost" aria-label={`Remove ${r.label}`} onClick={() => setRows((rs) => rs.filter((x) => x.variantId !== r.variantId))}>
+                  <Button size="icon" variant="ghost" aria-label={`Remove ${r.label}`} onClick={() => setRows((rs) => rs.filter((x) => x.key !== r.key))}>
                     <Trash2 />
                   </Button>
                 )}
@@ -132,7 +150,7 @@ function Editor({ projectId, boq }: { projectId: string; boq: BoqDto }) {
 
       {editable && (
         <div className="flex items-center gap-2">
-          <Button size="sm" disabled={!dirty || save.isPending || rows.some((r) => !(r.quantity > 0))} onClick={persist}>
+          <Button size="sm" disabled={!dirty || save.isPending || rows.some((r) => !(r.quantity > 0) || (!!r.cutLength && !Number.isInteger(r.quantity)))} onClick={persist}>
             Save BOQ
           </Button>
           {dirty && <span className="text-muted-foreground text-xs">Unsaved changes</span>}
@@ -179,7 +197,7 @@ function Editor({ projectId, boq }: { projectId: string; boq: BoqDto }) {
   );
 }
 
-const strip = (r: Row) => ({ v: r.variantId, g: r.group, q: r.quantity, d: r.discountPercent, f: r.freeQuantity, n: r.note });
+const strip = (r: Row) => ({ v: r.variantId, c: r.cutLength ?? null, g: r.group, q: r.quantity, d: r.discountPercent, f: r.freeQuantity, n: r.note });
 
 function ProductAdder({ projectId, onPick }: { projectId: string; onPick: (v: CatalogVariantDto) => void }) {
   const [open, setOpen] = useState(false);

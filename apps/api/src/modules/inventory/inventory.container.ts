@@ -13,6 +13,7 @@ import type {
   ReturnKind,
   ReturnOrdersQueryDto,
   ReturnableQueryDto,
+  ListCutPiecesQueryDto,
 } from '@vastu/contracts';
 import { can, hidesMoney } from '@/shared/access/permissions.js';
 import { AppError } from '@/shared/errors/AppError.js';
@@ -27,6 +28,9 @@ import type { ProjectLookup } from './application/usecases/projectLookup.js';
 import { LegacyStocks } from './application/legacyStocks.js';
 import { ReturnService } from './application/usecases/returns.usecases.js';
 import { MongoReturnRepository } from './infrastructure/mongoReturn.adapter.js';
+import { planCuts } from './domain/cutPlan.js';
+import { CutPieceService } from './application/usecases/cutPieces.usecases.js';
+import { MongoCutPieceRepository } from './infrastructure/mongoCutPiece.adapter.js';
 import { PurchaseService } from './application/usecases/purchase.usecases.js';
 import { ExportService, type ExportFormat } from './application/usecases/export.usecases.js';
 import { renderTablePdf } from '@/shared/pdf/tablePdf.js';
@@ -114,7 +118,9 @@ export function buildInventoryContainer(deps: InventoryDeps): InventoryContainer
   const transfers = new TransferService({ repo: new MongoTransferRepository(), products, engine, users, audit: deps.audit, now });
   const insights = new InsightsService({ products, repo: productRepo, masters, engine, now });
   const report = new ReportService({ products, engine, purchase: purchaseRepo, sales: salesRepo, now });
+  const cutRepo = new MongoCutPieceRepository();
   const sales = new SalesService({
+    cutPieces: cutRepo,
     repo: salesRepo,
     masters,
     products,
@@ -144,8 +150,23 @@ export function buildInventoryContainer(deps: InventoryDeps): InventoryContainer
     audit: deps.audit,
     now,
   });
+  const returnRepo = new MongoReturnRepository();
+  const cutPieces = new CutPieceService({
+    repo: cutRepo,
+    salesRepo,
+    returnRepo,
+    masters,
+    products,
+    engine,
+    users,
+    audit: deps.audit,
+    now,
+    projects: deps.projects,
+    onStockMoved: (ids) => sales.allocate(ids),
+  });
   const returns = new ReturnService({
-    repo: new MongoReturnRepository(),
+    cutPieces: cutRepo,
+    repo: returnRepo,
     salesRepo,
     purchaseRepo,
     sales,
@@ -391,6 +412,37 @@ export function buildInventoryContainer(deps: InventoryDeps): InventoryContainer
     }),
   };
 
+  const pieceId = (req: Request) => String(req.params['pieceId']);
+  const cutHandlers = {
+    listCutPieces: asyncHandler(async (req, res) => {
+      const q = req.query as unknown as ListCutPiecesQueryDto;
+      const { items, total } = await cutPieces.list(q);
+      sendSuccess(req, res, { items, ...pageOf(q, total) });
+    }),
+    cuttableSizes: asyncHandler(async (req, res) => {
+      sendSuccess(req, res, await products.cuttableSizes());
+    }),
+    createCutPieces: asyncHandler(async (req, res) => {
+      const role = actorOf(req).role as Parameters<typeof can>[0];
+      // Delivery staff may only save what is left from a delivery.
+      if (req.body.source !== 'DELIVERY' && !can(role, 'stocks', 'EDIT') && !can(role, 'warehouse', 'EDIT')) throw AppError.forbidden();
+      if (req.body.source === 'DELIVERY' && waitsForPayment(req)) await sales.assertCleared(req.body.deliveryId);
+      sendSuccess(req, res, await cutPieces.create(actorOf(req), req.body), 'Saved.', 201);
+    }),
+    useCutPiece: asyncHandler(async (req, res) => {
+      sendSuccess(req, res, await cutPieces.use(actorOf(req), pieceId(req), req.body), 'Saved.');
+    }),
+    removeCutPiece: asyncHandler(async (req, res) => {
+      sendSuccess(req, res, await cutPieces.remove(actorOf(req), pieceId(req), req.body), 'Removed.');
+    }),
+    moveCutPiece: asyncHandler(async (req, res) => {
+      sendSuccess(req, res, await cutPieces.move(actorOf(req), pieceId(req), req.body), 'Moved.');
+    }),
+    undoCut: asyncHandler(async (req, res) => {
+      sendSuccess(req, res, await cutPieces.undo(actorOf(req), pieceId(req)), 'Cut undone.');
+    }),
+  };
+
   return {
     legacyStocks: legacy,
     contract: {
@@ -411,6 +463,7 @@ export function buildInventoryContainer(deps: InventoryDeps): InventoryContainer
           const vendor = vendorOf.get(i.productId);
           return [
             {
+              barLength: i.cutLength,
               variantId,
               productId: i.productId,
               code: i.code,
@@ -430,6 +483,21 @@ export function buildInventoryContainer(deps: InventoryDeps): InventoryContainer
         });
       },
       searchVariants: (search, limit) => products.catalog(search, limit),
+      nearestSize: (variantId, length) => products.nearestSize(variantId, length),
+      planCutLengths: async (lines) => {
+        const info = await products.variantInfo(lines.map((l) => l.variantId));
+        const taken = new Map<string, number>();
+        const out: { bars: number; fromPieces: number }[] = [];
+        for (const l of lines) {
+          const free = (await cutRepo.availableFor(l.variantId, l.length))
+            .map((p) => ({ id: p.id, length: p.length - (taken.get(p.id) ?? 0) }))
+            .filter((p) => p.length >= l.length);
+          const plan = planCuts(free, l.count, l.length, info.get(l.variantId)?.cutLength ?? 0);
+          for (const h of plan.holds) taken.set(h.pieceId, (taken.get(h.pieceId) ?? 0) + h.cuts * l.length);
+          out.push({ bars: plan.bars, fromPieces: plan.fromPieces });
+        }
+        return out;
+      },
       createSalesQuotation: (actor, body) => sales.create(actor, body, { fromBoq: true }),
       createPurchaseQuotation: (actor, body) => purchase.create(actor, body, { fromBoq: true }),
       getSalesOrder: (id) => sales.get(id),
@@ -447,6 +515,7 @@ export function buildInventoryContainer(deps: InventoryDeps): InventoryContainer
         ...stockHandlers,
         ...downloadHandlers,
         ...returnHandlers,
+        ...cutHandlers,
       }),
   };
 }

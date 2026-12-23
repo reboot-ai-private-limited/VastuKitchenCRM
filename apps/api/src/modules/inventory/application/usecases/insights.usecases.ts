@@ -282,7 +282,7 @@ export class InsightsService {
   private topMoving(moves: Move[], items: Map<string, Item>, inScope: Set<string>): StockAnalyticsDto['topMoving'] {
     const times = new Map<string, number>();
     for (const m of moves) {
-      if (m.type !== 'DELIVERY' && m.type !== 'MANUAL_OUT') continue;
+      if (m.type !== 'DELIVERY' && m.type !== 'MANUAL_OUT' && !(m.type === 'CUT' && m.fromLocationId)) continue;
       if (!items.has(m.variantId) || !m.fromLocationId || !inScope.has(m.fromLocationId)) continue;
       times.set(m.variantId, (times.get(m.variantId) ?? 0) + 1);
     }

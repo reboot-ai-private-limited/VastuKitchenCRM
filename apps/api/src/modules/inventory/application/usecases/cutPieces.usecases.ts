@@ -1,0 +1,281 @@
+import { randomUUID } from 'node:crypto';
+import type {
+  CreateCutPiecesBodyDto,
+  CutPieceDto,
+  ListCutPiecesQueryDto,
+  MoveCutPieceBodyDto,
+  RemoveCutPieceBodyDto,
+  UseCutPieceBodyDto,
+} from '@vastu/contracts';
+import { AppError } from '@/shared/errors/AppError.js';
+import type { AuditPublicContract } from '@/modules/audit/audit.public.js';
+import type { CutPiece, CutPieceRepositoryPort, NewCutPiece } from '../../domain/cutPiece.entity.js';
+import type { MasterRepositoryPort } from '../../domain/master.entity.js';
+import type { StockEnginePort } from '../../domain/product.entity.js';
+import type { ReturnRepositoryPort } from '../../domain/return.entity.js';
+import type { SalesRepositoryPort } from '../../domain/sales.entity.js';
+import type { Actor } from './masters.usecases.js';
+import type { ProductService, UserNames, VariantInfo } from './products.usecases.js';
+import { namesOf, type ProjectLookup } from './projectLookup.js';
+
+export interface CutPieceDeps {
+  repo: CutPieceRepositoryPort;
+  salesRepo: SalesRepositoryPort;
+  returnRepo: ReturnRepositoryPort;
+  masters: MasterRepositoryPort;
+  products: ProductService;
+  engine: StockEnginePort;
+  users: UserNames;
+  audit: AuditPublicContract;
+  now: () => Date;
+  projects?: ProjectLookup | undefined;
+  /** A full bar left the shelf or came back. */
+  onStockMoved?: ((variantIds: string[]) => Promise<void>) | undefined;
+}
+
+const round = (n: number) => Math.round(n * 100) / 100;
+type Origin = Pick<NewCutPiece, 'deliveryId' | 'deliveryNumber' | 'orderId' | 'orderNumber' | 'customerName' | 'projectId'>;
+const NO_ORIGIN: Origin = { deliveryId: null, deliveryNumber: null, orderId: null, orderNumber: null, customerName: null, projectId: null };
+
+/** Leftover lengths: saving them, using them up and removing them. */
+export class CutPieceService {
+  constructor(private readonly d: CutPieceDeps) {}
+
+  private async dtos(items: CutPiece[]): Promise<CutPieceDto[]> {
+    const info = await this.d.products.variantInfo(items.map((p) => p.variantId));
+    const projects = await namesOf(this.d.projects, items.map((p) => p.projectId));
+    const users = new Map((await this.d.users.find([...new Set(items.map((p) => p.byId))])).map((u) => [u.id, u.name]));
+    const places = new Map(
+      await Promise.all([...new Set(items.map((p) => p.locationId))].map(async (id) => [id, await this.d.products.locationName(id)] as const)),
+    );
+    const cuts = items.filter((p) => p.source === 'CUT').map((p) => p.batchId);
+    const touched = new Set(
+      (cuts.length > 0 ? await this.d.repo.ofBatches(cuts) : [])
+        .filter((p) => p.status !== 'AVAILABLE' || p.length !== p.originalLength)
+        .map((p) => p.batchId),
+    );
+    return items.map((p) => ({
+      id: p.id,
+      code: p.code,
+      productId: p.productId,
+      variantId: p.variantId,
+      variantCode: info.get(p.variantId)?.code ?? '?',
+      label: info.get(p.variantId)?.label ?? 'Unknown product',
+      length: p.length,
+      originalLength: p.originalLength,
+      status: p.status,
+      source: p.source,
+      locationId: p.locationId,
+      location: places.get(p.locationId) ?? '?',
+      deliveryNumber: p.deliveryNumber,
+      orderNumber: p.orderNumber,
+      customerName: p.customerName,
+      projectName: p.projectId ? (projects.get(p.projectId) ?? null) : null,
+      note: p.note,
+      canUndo: p.source === 'CUT' && !touched.has(p.batchId),
+      by: { id: p.byId, name: users.get(p.byId) ?? 'Staff' },
+      at: p.at.toISOString(),
+    }));
+  }
+
+  private async one(p: CutPiece) {
+    return (await this.dtos([p]))[0] as CutPieceDto;
+  }
+
+  private async requireLocation(id: string) {
+    const loc = await this.d.masters.find(id);
+    if (!loc || loc.kind !== 'location' || loc.archived) throw AppError.badRequest('Pick an active location.');
+  }
+
+  private async requireAvailable(id: string) {
+    const p = await this.d.repo.find(id);
+    if (!p) throw AppError.notFound('Cut piece not found.');
+    if (p.status !== 'AVAILABLE') throw AppError.conflict(`${p.code} is not available any more.`);
+    return p;
+  }
+
+  private async locked<T>(key: string, run: () => Promise<T>): Promise<T> {
+    if (!(await this.d.repo.lock(key))) throw AppError.conflict('Someone else is saving this right now. Try again.');
+    try {
+      return await run();
+    } finally {
+      await this.d.repo.unlock(key);
+    }
+  }
+
+  private async log(actor: Actor, action: string, piece: CutPiece, after: unknown) {
+    await this.d.audit.record({ actor, action, entity: 'cut_piece', entityId: piece.id, entityLabel: piece.code, after });
+  }
+
+  private async stockMoved(variantId: string) {
+    try {
+      await this.d.onStockMoved?.([variantId]);
+    } catch {
+      /* the next stock change looks again */
+    }
+  }
+
+  /**
+   * Where a delivery leftover comes from, after checking there is that much to be left over: all the
+   * bars of this size delivered on the order, less those returned whole and leftovers already saved.
+   */
+  private async fromDelivery(deliveryId: string, variantId: string, info: VariantInfo, lengths: number[]): Promise<Origin> {
+    const delivery = await this.d.salesRepo.findDelivery(deliveryId);
+    if (!delivery || delivery.status !== 'DONE') throw AppError.badRequest('Only a finished delivery has leftovers.');
+    if (!delivery.lines.some((l) => l.variantId === variantId && !l.cutLength && l.delivered > 0))
+      throw AppError.badRequest('That product did not go out on this delivery.');
+    const so = await this.d.salesRepo.findSo(delivery.soId);
+    if (!so) throw AppError.notFound('Sales order not found.');
+    const bars = (await this.d.salesRepo.deliveriesOfSo(so.id))
+      .filter((x) => x.status === 'DONE')
+      .flatMap((x) => x.lines)
+      .filter((l) => l.variantId === variantId && !l.cutLength)
+      .reduce((n, l) => n + l.delivered, 0);
+    const returned = (await this.d.returnRepo.ofOrder('CUSTOMER', so.id))
+      .flatMap((r) => r.lines)
+      .filter((l) => l.variantId === variantId)
+      .reduce((n, l) => n + l.quantity, 0);
+    const saved = (await this.d.repo.ofOrder(so.id))
+      .filter((p) => p.variantId === variantId && p.status !== 'UNDONE' && p.source !== 'ORDER')
+      .reduce((n, p) => n + p.originalLength, 0);
+    const left = round(Math.max(0, bars - returned) * (info.cutLength as number) - saved);
+    const asked = round(lengths.reduce((n, l) => n + l, 0));
+    if (asked > left)
+      throw AppError.badRequest(`Only ${Math.max(0, left)} ft of ${info.code} can still be left over from ${so.number}.`);
+    return {
+      deliveryId: delivery.id,
+      deliveryNumber: delivery.number,
+      orderId: so.id,
+      orderNumber: so.number,
+      customerName: so.customer.name,
+      projectId: so.projectId,
+    };
+  }
+
+  async create(actor: Actor, body: CreateCutPiecesBodyDto): Promise<CutPieceDto[]> {
+    const info = (await this.d.products.variantInfo([body.variantId])).get(body.variantId);
+    if (!info || !info.cutLength) throw AppError.badRequest('Pick a product that can be cut, with its length set.');
+    const bar = info.cutLength;
+    if (body.lengths.some((l) => l > bar)) throw AppError.badRequest(`A piece cannot be longer than the ${bar} ft bar.`);
+    if (body.source === 'CUT' && round(body.lengths.reduce((n, l) => n + l, 0)) > bar)
+      throw AppError.badRequest(`The pieces add up to more than the ${bar} ft bar.`);
+    await this.requireLocation(body.locationId);
+    const at = this.d.now();
+    const save = async (origin: Origin) => {
+      const batchId = randomUUID();
+      return this.d.repo.createMany(
+        body.lengths.map((length) => ({
+          ...origin,
+          batchId,
+          productId: info.productId,
+          variantId: body.variantId,
+          originalLength: length,
+          source: body.source,
+          locationId: body.locationId,
+          barLocationId: body.source === 'CUT' ? body.barLocationId : null,
+          note: body.note,
+          byId: actor.id,
+          at,
+        })),
+      );
+    };
+
+    let made: CutPiece[];
+    if (body.source === 'DELIVERY') {
+      made = await this.locked(`cut:${body.deliveryId}`, async () =>
+        save(await this.fromDelivery(body.deliveryId as string, body.variantId, info, body.lengths)),
+      );
+    } else if (body.source === 'CUT') {
+      const barMove = {
+        productId: info.productId,
+        variantId: body.variantId,
+        type: 'CUT' as const,
+        qty: 1,
+        byId: actor.id,
+      };
+      const out = await this.d.engine.applyMove({ ...barMove, fromLocationId: body.barLocationId, toLocationId: null, note: 'Cut into pieces', at });
+      if (!out.ok) throw AppError.conflict(`There is no free bar of ${info.code} in that location.`);
+      try {
+        made = await save(NO_ORIGIN);
+      } catch (err) {
+        await this.d.engine.applyMove({ ...barMove, fromLocationId: null, toLocationId: body.barLocationId, note: 'Undone: the cut could not be saved', at });
+        throw err;
+      }
+    } else {
+      made = await save(NO_ORIGIN);
+    }
+    // A delivery waiting for this size may be able to use the new pieces.
+    await this.stockMoved(body.variantId);
+    const dtos = await this.dtos(made);
+    for (const p of made) await this.log(actor, 'cut_piece.create', p, { source: p.source, length: p.originalLength, product: info.code });
+    return dtos;
+  }
+
+  /** Part (or all) of a piece was used: what remains keeps the same code. */
+  async use(actor: Actor, id: string, body: UseCutPieceBodyDto): Promise<CutPieceDto> {
+    const p = await this.requireAvailable(id);
+    if (body.length > p.length) throw AppError.badRequest(`${p.code} is only ${p.length} ft long.`);
+    const left = round(p.length - body.length);
+    const next = await this.d.repo.change(id, p.length, left > 0 ? { length: left } : { length: 0, status: 'USED' });
+    if (!next) throw AppError.conflict('Someone else just changed this piece.');
+    await this.log(actor, 'cut_piece.use', p, { used: body.length, left, note: body.note });
+    return this.one(next);
+  }
+
+  async remove(actor: Actor, id: string, body: RemoveCutPieceBodyDto): Promise<CutPieceDto> {
+    const p = await this.requireAvailable(id);
+    const next = await this.d.repo.change(id, p.length, { status: 'SCRAPPED', note: body.reason });
+    if (!next) throw AppError.conflict('Someone else just changed this piece.');
+    await this.log(actor, 'cut_piece.remove', p, { length: p.length, reason: body.reason });
+    return this.one(next);
+  }
+
+  async move(actor: Actor, id: string, body: MoveCutPieceBodyDto): Promise<CutPieceDto> {
+    const p = await this.requireAvailable(id);
+    await this.requireLocation(body.locationId);
+    const next = await this.d.repo.change(id, p.length, { locationId: body.locationId });
+    if (!next) throw AppError.conflict('Someone else just changed this piece.');
+    await this.log(actor, 'cut_piece.move', p, { to: await this.d.products.locationName(body.locationId) });
+    return this.one(next);
+  }
+
+  /** A cut entered by mistake: all its pieces go, and the bar returns to where it was taken from. */
+  async undo(actor: Actor, id: string): Promise<CutPieceDto> {
+    const p = await this.requireAvailable(id);
+    if (p.source !== 'CUT') throw AppError.conflict('Only a cut from stock can be undone. Remove the piece instead.');
+    return this.locked(`cut:${p.batchId}`, async () => {
+      const batch = await this.d.repo.ofBatches([p.batchId]);
+      if (batch.some((x) => x.status !== 'AVAILABLE' || x.length !== x.originalLength))
+        throw AppError.conflict('A piece of this cut was already used or removed.');
+      const done: CutPiece[] = [];
+      for (const x of batch) {
+        if (!(await this.d.repo.change(x.id, x.length, { status: 'UNDONE' })))
+          throw AppError.conflict('Someone else just changed one of these pieces.');
+        done.push(x);
+      }
+      await this.d.engine.applyMove({
+        productId: p.productId,
+        variantId: p.variantId,
+        type: 'CUT',
+        qty: 1,
+        fromLocationId: null,
+        toLocationId: p.barLocationId,
+        note: 'Cut undone',
+        byId: actor.id,
+        at: this.d.now(),
+      });
+      await this.stockMoved(p.variantId);
+      await this.log(actor, 'cut_piece.undo', p, { pieces: done.map((x) => x.code) });
+      return this.one({ ...p, status: 'UNDONE' });
+    });
+  }
+
+  async list(q: ListCutPiecesQueryDto) {
+    const text = q.search?.trim();
+    const match = text
+      ? { text, variantIds: (await this.d.products.catalog(text, 50)).map((v) => v.variantId) }
+      : undefined;
+    const { items, total } = await this.d.repo.list({ status: q.status, variantId: q.variantId, minLength: q.minLength, match }, q);
+    return { items: await this.dtos(items), total };
+  }
+}

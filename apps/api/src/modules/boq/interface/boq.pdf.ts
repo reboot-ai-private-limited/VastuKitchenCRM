@@ -24,9 +24,9 @@ export const boqPdf = (boq: BoqDto, projectName: string, company: string): Promi
     rows: boq.lines.map((l, n) => [
       n + 1,
       l.code,
-      l.note ? `${l.label} (${l.note})` : l.label,
+      `${l.label}${l.cutLength ? ` · cut ${l.cutLength} ft` : ''}${l.note ? ` (${l.note})` : ''}`,
       BOQ_GROUP_LABEL[l.group],
-      l.unit ?? '',
+      l.cutLength ? 'pieces' : (l.unit ?? ''),
       l.quantity,
       STOCK[l.status],
       l.shortfall,

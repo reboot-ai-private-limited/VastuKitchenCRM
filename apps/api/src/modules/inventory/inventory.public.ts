@@ -28,10 +28,16 @@ export interface InventoryVariantStock {
   vendorName: string | null;
   salePrice: number | null;
   costPrice: number | null;
+  /** Feet of one bar, when the product can be cut. */
+  barLength?: number | null;
 }
 
 /** The only thing another module may import from `inventory/`. */
 export interface InventoryPublicContract {
+  /** The shortest size of this product that `length` feet can be cut from. */
+  nearestSize(variantId: string, length: number): Promise<{ variantId: string; barLength: number } | null>;
+  /** For each request in turn: what leftovers cover and how many full bars are needed. Leftovers are not shared twice. */
+  planCutLengths(lines: { variantId: string; length: number; count: number }[]): Promise<{ bars: number; fromPieces: number }[]>;
   /** GST slabs, for every GST dropdown (quotation builder, purchase, sales). */
   listMasters(query: ListMastersQueryDto): Promise<PaginatedDto<MasterDto>>;
   /** Stock and prices of these variants, in the order asked (missing ones are left out). */

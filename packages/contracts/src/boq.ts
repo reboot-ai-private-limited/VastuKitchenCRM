@@ -19,6 +19,8 @@ export const BOQ_GROUP_LABEL: Record<BoqGroup, string> = {
 export const boqLineInputSchema = z
   .object({
     variantId: z.string().min(1),
+    /** Feet per piece, for a product that can be cut. Left out keeps what the line had. */
+    cutLength: z.number().finite().positive().max(1000).nullable().optional(),
     group: boqGroupSchema.default('MATERIAL'),
     quantity: z.number().finite().gt(0).max(1_000_000),
     /** Discount on the sale price, for the customer. */
@@ -26,6 +28,10 @@ export const boqLineInputSchema = z
     /** Part of the quantity given free. */
     freeQuantity: z.number().finite().min(0).max(1_000_000).default(0),
     note: z.string().trim().max(300).nullish().transform((v) => v || null),
+  })
+  .refine((l) => !l.cutLength || (Number.isInteger(l.quantity) && Number.isInteger(l.freeQuantity)), {
+    message: 'Enter a whole number of pieces.',
+    path: ['quantity'],
   })
   .refine((l) => l.freeQuantity <= l.quantity, {
     message: 'Free quantity is more than the quantity.',
@@ -36,7 +42,8 @@ export type BoqLineInputDto = z.infer<typeof boqLineInputSchema>;
 export const saveBoqBodySchema = z
   .object({ lines: z.array(boqLineInputSchema).max(300) })
   .superRefine((v, ctx) => {
-    const ids = v.lines.map((l) => l.variantId);
+    // Lines that do not say their length are matched to the saved ones later, and checked there.
+    const ids = v.lines.filter((l) => l.cutLength !== undefined).map((l) => `${l.variantId}:${l.cutLength ?? ''}`);
     if (new Set(ids).size !== ids.length) {
       ctx.addIssue({ code: 'custom', path: ['lines'], message: 'A product appears twice. Combine its quantity.' });
     }
@@ -57,6 +64,13 @@ export const boqLineSchema = z.object({
   unit: z.string().nullable(),
   group: boqGroupSchema,
   quantity: z.number(),
+  /** Feet per piece; null for whole units. */
+  cutLength: z.number().nullable(),
+  /** Feet of one bar when the product can be cut; null when it cannot. */
+  barLength: z.number().nullable(),
+  /** Cut lengths only: full bars this line takes from stock, and pieces it gets from leftovers. */
+  bars: z.number().nullable(),
+  fromPieces: z.number().nullable(),
   discountPercent: z.number().int(),
   freeQuantity: z.number(),
   note: z.string().nullable(),

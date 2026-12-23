@@ -13,6 +13,8 @@ export interface SoLineDoc {
   unitPrice: number;
   discountPercent: number;
   gstPercent: number;
+  cutLength?: number | null;
+  barLength?: number | null;
 }
 export interface SalesOrderDoc {
   number: string;
@@ -41,6 +43,8 @@ const lineSchema = new Schema<SoLineDoc>({
   unitPrice: { type: Number, required: true },
   discountPercent: { type: Number, default: 0 },
   gstPercent: { type: Number, required: true },
+  cutLength: { type: Number, default: null },
+  barLength: { type: Number, default: null },
 });
 const soSchema = new Schema<SalesOrderDoc>(
   {
@@ -77,6 +81,8 @@ export interface DeliveryLineDoc {
   expected: number;
   reservations: { locationId: string; quantity: number }[];
   delivered: number;
+  cutLength?: number | null;
+  barLength?: number | null;
 }
 export interface DeliveryDoc {
   number: string;
@@ -96,6 +102,8 @@ const deliveryLine = new Schema<DeliveryLineDoc>({
     default: [],
   },
   delivered: { type: Number, default: 0 },
+  cutLength: { type: Number, default: null },
+  barLength: { type: Number, default: null },
 });
 const deliverySchema = new Schema<DeliveryDoc>(
   {

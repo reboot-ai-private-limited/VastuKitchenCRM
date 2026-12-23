@@ -20,6 +20,14 @@ import {
   type SalesOrderDoc,
 } from './sales.schema.js';
 
+/** Stock units a line stands for: its quantity, or for cut lengths the bars they are cut from. */
+const units = (field: string) => ({
+  $cond: [
+    { $gt: ['$lines.cutLength', 0] },
+    { $ceil: { $divide: [field, { $max: [1, { $floor: { $divide: ['$lines.barLength', '$lines.cutLength'] } }] }] } },
+    field,
+  ],
+});
 const oid = (id: string) => new Types.ObjectId(id);
 const valid = (id: string) => Types.ObjectId.isValid(id);
 
@@ -42,6 +50,8 @@ const toSo = (d: SalesOrderDoc & { _id: unknown }): SalesOrder => ({
     unitPrice: l.unitPrice,
     discountPercent: l.discountPercent,
     gstPercent: l.gstPercent,
+    cutLength: l.cutLength ?? null,
+    barLength: l.barLength ?? null,
   })),
   createdById: d.createdById,
   charges: (d.charges ?? []).map((c) => ({ label: c.label, amount: c.amount, gstPercent: c.gstPercent })),
@@ -61,6 +71,8 @@ const toDelivery = (d: DeliveryDoc & { _id: unknown }): Delivery => ({
     expected: l.expected,
     reservations: l.reservations.map((r) => ({ locationId: r.locationId, quantity: r.quantity })),
     delivered: l.delivered,
+    cutLength: l.cutLength ?? null,
+    barLength: l.barLength ?? null,
   })),
   doneAt: d.doneAt,
   doneById: d.doneById,
@@ -79,7 +91,7 @@ export class MongoSalesRepository implements SalesRepositoryPort {
         { $match: { status: 'READY', 'lines.variantId': { $in: variantIds } } },
         { $unwind: '$lines' },
         { $match: { 'lines.variantId': { $in: variantIds } } },
-        { $group: { _id: '$lines.variantId', n: { $sum: '$lines.expected' } } },
+        { $group: { _id: '$lines.variantId', n: { $sum: units('$lines.expected') } } },
       ]),
     );
     if (includeDrafts) {
@@ -88,7 +100,7 @@ export class MongoSalesRepository implements SalesRepositoryPort {
           { $match: { status: 'QUOTATION', 'lines.variantId': { $in: variantIds } } },
           { $unwind: '$lines' },
           { $match: { 'lines.variantId': { $in: variantIds } } },
-          { $group: { _id: '$lines.variantId', n: { $sum: '$lines.quantity' } } },
+          { $group: { _id: '$lines.variantId', n: { $sum: units('$lines.quantity') } } },
         ]),
       );
     }
@@ -129,11 +141,11 @@ export class MongoSalesRepository implements SalesRepositoryPort {
   async setSoStatus(id: string, status: SoStatus): Promise<void> {
     await SalesOrderModel.updateOne({ _id: oid(id) }, { $set: { status } });
   }
-  async addDelivered(soId: string, variantId: string, quantity: number): Promise<void> {
+  async addDelivered(soId: string, variantId: string, quantity: number, cutLength: number | null = null): Promise<void> {
     // A product can be on several lines: fill them in order, never past what each line asked for.
     const so = await SalesOrderModel.findById(oid(soId)).lean();
     let left = quantity;
-    for (const l of (so?.lines ?? []).filter((x) => x.variantId === variantId)) {
+    for (const l of (so?.lines ?? []).filter((x) => x.variantId === variantId && (x.cutLength ?? null) === cutLength)) {
       const put = Math.min(Math.max(0, l.quantity - l.deliveredQuantity), left);
       if (put <= 0) continue;
       await SalesOrderModel.updateOne({ _id: oid(soId), 'lines._id': l._id }, { $inc: { 'lines.$.deliveredQuantity': put } });
@@ -143,7 +155,8 @@ export class MongoSalesRepository implements SalesRepositoryPort {
   async takeBackDelivered(soId: string, variantId: string, quantity: number): Promise<void> {
     const so = await SalesOrderModel.findById(oid(soId)).lean();
     let left = quantity;
-    for (const l of (so?.lines ?? []).filter((x) => x.variantId === variantId)) {
+    // Cut lengths are never returned whole.
+    for (const l of (so?.lines ?? []).filter((x) => x.variantId === variantId && !x.cutLength)) {
       const take = Math.min(l.deliveredQuantity, left);
       if (take <= 0) continue;
       await SalesOrderModel.updateOne({ _id: oid(soId), 'lines._id': l._id }, { $inc: { 'lines.$.deliveredQuantity': -take } });
@@ -230,6 +243,8 @@ export class MongoSalesRepository implements SalesRepositoryPort {
       expected: l.expected,
       reservations: l.reservations,
       delivered: got.get(String(l._id)) ?? 0,
+      cutLength: l.cutLength ?? null,
+      barLength: l.barLength ?? null,
     }));
     const before = toDelivery(current.toObject());
     const after = await DeliveryModel.findOneAndUpdate(

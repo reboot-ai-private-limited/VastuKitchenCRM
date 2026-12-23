@@ -48,6 +48,8 @@ export function buildBoqContainer(deps: BoqDeps): BoqContainer {
     inventory: {
       stocks: (ids) => (ids.length === 0 ? Promise.resolve([]) : deps.inventory.variantStocks(ids)),
       search: (s, limit) => deps.inventory.searchVariants(s, limit),
+      nearestSize: (id, length) => deps.inventory.nearestSize(id, length),
+      planCutLengths: (lines) => deps.inventory.planCutLengths(lines),
       createSalesQuotation: (a, b) => deps.inventory.createSalesQuotation(a, b),
       createPurchaseQuotation: (a, b) => deps.inventory.createPurchaseQuotation(a, b),
       salesOrder: (id) => deps.inventory.getSalesOrder(id).catch(() => null),

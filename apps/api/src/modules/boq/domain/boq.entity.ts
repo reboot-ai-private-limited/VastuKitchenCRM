@@ -2,6 +2,7 @@ import type { BoqGroup } from '@vastu/contracts';
 
 export interface BoqLineRecord {
   variantId: string;
+  cutLength?: number | null;
   group: BoqGroup;
   quantity: number;
   discountPercent: number;

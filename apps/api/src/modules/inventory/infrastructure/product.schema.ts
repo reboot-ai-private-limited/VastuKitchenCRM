@@ -20,6 +20,7 @@ export interface VariantDoc {
   size: string | null;
   color: string | null;
   dimension: string | null;
+  length: number | null;
   salePrice: number | null;
   costPrice: number | null;
   image: ImageRefDoc | null;
@@ -37,6 +38,7 @@ export interface ProductDoc {
   costPrice: number | null;
   image: ImageRefDoc | null;
   archived: boolean;
+  canBeCut: boolean;
   variants: VariantDoc[];
   /** The old Stocks item this product came from (one-off migration); never read by the app. */
   legacyItemId?: string;
@@ -50,6 +52,7 @@ const variantSchema = new Schema<VariantDoc>({
   size: { type: String, default: null },
   color: { type: String, default: null },
   dimension: { type: String, default: null },
+  length: { type: Number, default: null },
   salePrice: { type: Number, default: null },
   costPrice: { type: Number, default: null },
   image: imageRef,
@@ -68,6 +71,7 @@ const productSchema = new Schema<ProductDoc>(
     costPrice: { type: Number, default: null },
     image: imageRef,
     archived: { type: Boolean, default: false },
+    canBeCut: { type: Boolean, default: false },
     variants: { type: [variantSchema], default: [] },
     legacyItemId: { type: String },
   },

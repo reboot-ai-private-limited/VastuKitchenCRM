@@ -14,6 +14,7 @@ export interface Variant {
   size: string | null;
   color: string | null;
   dimension: string | null;
+  length?: number | null | undefined;
   salePrice: number | null;
   costPrice: number | null;
   image: ImageRef | null;
@@ -32,6 +33,7 @@ export interface Product {
   costPrice: number | null;
   image: ImageRef | null;
   archived: boolean;
+  canBeCut?: boolean | undefined;
   variants: Variant[];
   updatedAt: Date;
 }
@@ -52,6 +54,7 @@ export interface NewProduct {
   salePrice: number | null;
   costPrice: number | null;
   image: ImageRef | null;
+  canBeCut?: boolean | undefined;
   variants: NewVariant[];
 }
 export interface ProductPatch extends Partial<Omit<NewProduct, 'variants'>> {

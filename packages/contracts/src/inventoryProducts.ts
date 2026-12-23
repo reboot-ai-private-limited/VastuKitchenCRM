@@ -35,6 +35,8 @@ export const variantSchema = z.object({
   size: z.string().nullable(),
   color: z.string().nullable(),
   dimension: z.string().nullable(),
+  /** Length in feet, for a product that can be cut. */
+  length: z.number().nullable(),
   /** The variant's own price; null means it uses the product's. */
   salePrice: z.number().int().nullable(),
   costPrice: z.number().int().nullable(),
@@ -67,6 +69,8 @@ export const productSchema = z.object({
   costPrice: z.number().int().nullable(),
   image: imageSchema.nullable(),
   archived: z.boolean(),
+  /** Sold in cut lengths: leftovers are kept as cut pieces. */
+  canBeCut: z.boolean(),
   variants: z.array(variantSchema),
   onHand: z.number(),
   level: z.enum(STOCK_LEVELS),
@@ -85,6 +89,8 @@ export const variantInputSchema = z.object({
   size: optText(60),
   color: optText(60),
   dimension: optText(60),
+  /** Feet. Left out keeps the saved length (older apps do not send it). */
+  length: z.number().finite().positive().max(1000).nullable().optional(),
   salePrice: money.nullish().transform((v) => v ?? null),
   costPrice: money.nullish().transform((v) => v ?? null),
   image: imageInputSchema.nullish().transform((v) => v ?? null),
@@ -104,6 +110,7 @@ const productFields = {
   salePrice: money.nullish().transform((v) => v ?? null),
   costPrice: money.nullish().transform((v) => v ?? null),
   image: imageInputSchema.nullish().transform((v) => v ?? null),
+  canBeCut: z.boolean().optional(),
 };
 
 export const createProductBodySchema = z
@@ -167,7 +174,7 @@ export const productUploadTicketQuerySchema = z.object({});
 
 /* ── stock: where it is, what happened ───────────────────────────────────── */
 
-export const MOVE_TYPES = ['OPENING', 'COUNT', 'MANUAL_IN', 'MANUAL_OUT', 'RECEIPT', 'DELIVERY', 'TRANSFER', 'CUSTOMER_RETURN', 'VENDOR_RETURN'] as const;
+export const MOVE_TYPES = ['OPENING', 'COUNT', 'MANUAL_IN', 'MANUAL_OUT', 'RECEIPT', 'DELIVERY', 'TRANSFER', 'CUT', 'CUSTOMER_RETURN', 'VENDOR_RETURN'] as const;
 export const moveTypeSchema = z.enum(MOVE_TYPES);
 export type MoveType = z.infer<typeof moveTypeSchema>;
 
@@ -179,6 +186,7 @@ export const MOVE_LABEL: Record<MoveType, string> = {
   RECEIPT: 'Received from vendor',
   DELIVERY: 'Delivered to customer',
   TRANSFER: 'Moved between locations',
+  CUT: 'Bar cut into pieces',
   CUSTOMER_RETURN: 'Returned by customer',
   VENDOR_RETURN: 'Returned to vendor',
 };
@@ -231,6 +239,8 @@ export const catalogVariantSchema = z.object({
   unit: z.string().nullable(),
   gstPercent: z.number().nullable(),
   salePrice: z.number().int().nullable(),
+  /** Feet of one bar, when the product can be cut. */
+  barLength: z.number().nullable().optional(),
   onHand: z.number(),
   free: z.number(),
   costPrice: z.number().int().nullable(),

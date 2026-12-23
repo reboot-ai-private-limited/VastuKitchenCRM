@@ -34,6 +34,7 @@ interface Row {
   size: string;
   color: string;
   dimension: string;
+  length: string;
   salePrice: string;
   opening: string;
   archived: boolean;
@@ -50,6 +51,7 @@ const blankRow = (): Row => ({
   size: '',
   color: '',
   dimension: '',
+  length: '',
   salePrice: '',
   opening: '0',
   archived: false,
@@ -79,6 +81,7 @@ export function ProductDialog({
   const [minLevel, setMinLevel] = useState(String(product?.minLevel ?? 0));
   const [salePrice, setSalePrice] = useState(product?.salePrice != null ? String(product.salePrice) : '');
   const [costPrice, setCostPrice] = useState(product?.costPrice != null ? String(product.costPrice) : '');
+  const [canBeCut, setCanBeCut] = useState(product?.canBeCut ?? false);
   const [image, setImage] = useState<ImageInputDto | null | undefined>(undefined);
   const [locationId, setLocationId] = useState('');
   const [rows, setRows] = useState<Row[]>(
@@ -91,6 +94,7 @@ export function ProductDialog({
           size: v.size ?? '',
           color: v.color ?? '',
           dimension: v.dimension ?? '',
+          length: v.length != null ? String(v.length) : '',
           salePrice: v.salePrice != null ? String(v.salePrice) : '',
           opening: '0',
           archived: v.archived,
@@ -135,6 +139,7 @@ export function ProductDialog({
   rows.forEach((r, i) => {
     if (r.code.trim() === '' && (kinds || !!r.id)) errors[`v-code-${r.key}`] = `Enter a code for variant ${i + 1}.`;
     if (money(r.salePrice) === 'bad') errors[`v-price-${r.key}`] = 'Whole rupees.';
+    if (canBeCut && !r.archived && !((parseQty(r.length) ?? 0) > 0)) errors[`v-len-${r.key}`] = 'Length in feet.';
     if (parseQty(r.opening) === null) errors[`v-open-${r.key}`] = 'Enter a number.';
   });
   if (needsLocation && locationId === '') errors['p-loc'] = 'Pick where the opening stock is kept.';
@@ -180,6 +185,8 @@ export function ProductDialog({
       size: r.size.trim() || null,
       color: r.color.trim() || null,
       dimension: r.dimension.trim() || null,
+      // Sent only for a product that can be cut, so turning it off keeps what was typed before.
+      ...(canBeCut ? { length: parseQty(r.length) || null } : {}),
       salePrice: money(r.salePrice) as number | null,
       costPrice: null,
     });
@@ -192,6 +199,7 @@ export function ProductDialog({
       minLevel: min,
       salePrice: sale,
       costPrice: cost,
+      canBeCut,
     };
     if (product) {
       const body: UpdateProductBodyDto = {
@@ -307,6 +315,10 @@ export function ProductDialog({
 
           <div className="space-y-2">
             <label className="flex items-center gap-2 text-sm">
+              <input type="checkbox" checked={canBeCut} onChange={(e) => setCanBeCut(e.target.checked)} />
+              Can be cut (leftovers are kept as cut pieces)
+            </label>
+            <label className="flex items-center gap-2 text-sm">
               <input
                 type="checkbox"
                 checked={kinds}
@@ -340,6 +352,13 @@ export function ProductDialog({
                   />
                   {err(`v-code-${rows[0].key}`)}
                 </div>
+                {canBeCut && (
+                  <div>
+                    <Label className="text-xs" htmlFor={`v-len-${rows[0].key}`}>Length of one (ft)</Label>
+                    <Input id={`v-len-${rows[0].key}`} aria-invalid={bad(`v-len-${rows[0].key}`)} inputMode="decimal" value={rows[0].length} onChange={(e) => patch(rows[0]!.key, { length: e.target.value })} />
+                    {err(`v-len-${rows[0].key}`)}
+                  </div>
+                )}
                 {!product && (
                   <div>
                     <Label className="text-xs" htmlFor={`v-open-${rows[0].key}`}>Opening stock</Label>
@@ -382,6 +401,13 @@ export function ProductDialog({
                     <Label className="text-xs" htmlFor={`v-color-${r.key}`}>Colour</Label>
                     <Input id={`v-color-${r.key}`} value={r.color} maxLength={60} onChange={(e) => patch(r.key, { color: e.target.value })} />
                   </div>
+                  {canBeCut && (
+                    <div>
+                      <Label className="text-xs" htmlFor={`v-len-${r.key}`}>Length (ft)</Label>
+                      <Input id={`v-len-${r.key}`} aria-invalid={bad(`v-len-${r.key}`)} inputMode="decimal" value={r.length} onChange={(e) => patch(r.key, { length: e.target.value })} />
+                      {err(`v-len-${r.key}`)}
+                    </div>
+                  )}
                   <div className="sm:col-span-2">
                     <Label className="text-xs" htmlFor={`v-dim-${r.key}`}>Dimension</Label>
                     <Input id={`v-dim-${r.key}`} value={r.dimension} maxLength={60} placeholder="e.g. 2440 × 1220 × 18 mm" onChange={(e) => patch(r.key, { dimension: e.target.value })} />

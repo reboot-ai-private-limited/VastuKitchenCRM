@@ -14,6 +14,9 @@ import { ApiError } from '@/lib/api/client';
 import { useCanOpen } from '@/lib/api/access';
 import { useCancelDelivery, useDeliveries, type StockListFilters } from '@/lib/api/inventory';
 import { formatQty } from '@/lib/stocks';
+import { useCanEdit } from '@/lib/api/access';
+import { useMayChangePieces } from '@/lib/api/cut-pieces';
+import { LeftoverDialog } from './cut-piece-dialogs';
 import { DeliveryDialog } from './delivery-dialog';
 import { ReturnDialog } from './return-dialog';
 import { useMayReturn } from '@/lib/api/returns';
@@ -31,6 +34,9 @@ export function DeliveriesList({ filters, status }: { filters: StockListFilters;
   const [delivering, setDelivering] = useState<DeliveryDto | null>(null);
   const [returning, setReturning] = useState<string | null>(null);
   const may = useMayReturn();
+  const mayPieces = useMayChangePieces();
+  const mayDeliver = useCanEdit('deliveries');
+  const [leftover, setLeftover] = useState<DeliveryDto | null>(null);
   const list = useDeliveries({ ...filters, page, status });
   const cancel = useCancelDelivery();
   const rows = list.data?.items ?? [];
@@ -68,11 +74,17 @@ export function DeliveriesList({ filters, status }: { filters: StockListFilters;
                     {d.lines.map((l) => (
                       <span key={l.id} className="block">
                         {l.label} · {d.status === 'DONE' ? formatQty(l.delivered) : `${formatQty(l.reserved)} of ${formatQty(l.expected)}`} {l.unit}
+                        {l.pieces.map((p) => (
+                          <span key={p.code} className="text-muted-foreground block text-xs">Take {p.code} ({formatQty(p.length)} ft, {p.location})</span>
+                        ))}
                       </span>
                     ))}
                   </TableCell>
                   <TableCell><DeliveryStatusBadge status={d.status} availability={d.availability} /></TableCell>
                   <TableCell className="text-right whitespace-nowrap">
+                    {d.status === 'DONE' && (mayPieces || mayDeliver) && d.lines.some((l) => l.barLength && l.delivered > 0) && (
+                      <Button size="sm" variant="ghost" onClick={() => setLeftover(d)}>Save leftover</Button>
+                    )}
                     {d.status === 'DONE' && may.CUSTOMER && (
                       <Button size="sm" variant="ghost" onClick={() => setReturning(d.salesOrderId)}>Return</Button>
                     )}
@@ -108,6 +120,7 @@ export function DeliveriesList({ filters, status }: { filters: StockListFilters;
           <Button variant="outline" size="sm" disabled={page >= list.data.totalPages} onClick={() => setPage(page + 1)}>Next</Button>
         </div>
       )}
+      {leftover && <LeftoverDialog delivery={leftover} onClose={() => setLeftover(null)} />}
       {delivering && <DeliveryDialog delivery={delivering} onClose={() => setDelivering(null)} />}
       {returning && <ReturnDialog kind="CUSTOMER" orderId={returning} onClose={() => setReturning(null)} />}
     </>

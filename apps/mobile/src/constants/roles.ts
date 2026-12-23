@@ -159,7 +159,7 @@ export const ITEM_CATALOG = {
   approvals: {
     key: 'hr-approvals',
     title: 'Approvals',
-    subtitle: 'Leave and attendance corrections',
+    subtitle: 'Leave, corrections and expenses',
     icon: 'check-circle',
     tone: 'neutral',
     href: '/hr/approvals' as Href,

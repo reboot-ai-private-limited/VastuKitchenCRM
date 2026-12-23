@@ -85,3 +85,11 @@ test('the Factory lead and Dispatch get Gate pass under More; others do not', ()
   assert.ok(m('FACTORY', true).includes('Gate pass'));
   assert.ok(!m('SALES', false).includes('Gate pass'));
 });
+
+test('Expenses is under HR only when claims are on or the person has some', () => {
+  const at = (expenses: boolean) =>
+    staffMenu({ role: 'SALES', isLead: false, attendanceType: null, openLeads: 0, hr, stock: false, expenses })
+      .more.flatMap((g) => g.items.map((i) => i.title));
+  assert.ok(at(true).includes('Expenses'));
+  assert.ok(!at(false).includes('Expenses'));
+});

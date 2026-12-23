@@ -23,6 +23,8 @@ export interface MenuInput {
   warehouse?: boolean;
   /** May open gate passes. */
   gatePass?: boolean;
+  /** Expense claims are on, or the person has some. */
+  expenses?: boolean;
 }
 
 export interface StaffMenu {
@@ -108,7 +110,8 @@ function groups(
 
   const hr: MoreItem[] = [];
   if (input.hr.leave) hr.push(ITEM_CATALOG.myLeave);
-  if (input.hr.payslips) hr.push(ITEM_CATALOG.payslips, ITEM_CATALOG.myExpenses);
+  if (input.hr.payslips) hr.push(ITEM_CATALOG.payslips);
+  if (input.expenses) hr.push(ITEM_CATALOG.myExpenses);
   if (input.hr.approvals) hr.push(ITEM_CATALOG.approvals);
 
   const out: MoreGroup[] = [];

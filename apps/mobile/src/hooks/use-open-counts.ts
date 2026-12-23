@@ -5,6 +5,7 @@ import { listProjects } from '@/lib/api/endpoints/projects';
 import { DEFAULT_MATRIX } from '@vastu/contracts';
 import { isStaffRole } from '@/constants/roles';
 import { staffMenu } from '@/constants/staff-menu';
+import { useExpensesInMenu } from '@/features/hr/use-expenses';
 import { useHrAccess, useMyPermissions } from '@/features/hr/use-hr';
 import { useStockAccess } from '@/features/stock/use-stock';
 import { gateAccess } from '@/features/gatepass/gatepass-helpers';
@@ -50,6 +51,7 @@ export function useStaffTabs() {
   const perms = useMyPermissions().data ?? DEFAULT_MATRIX[role];
   const hr = useHrAccess();
   const stock = useStockAccess();
+  const expenses = useExpensesInMenu(!!user && isStaffRole(user.role));
   const counts = useOpenCounts(perms.projects.level !== 'NONE', perms.leads.level !== 'NONE');
   const menu = staffMenu({
     role,
@@ -61,6 +63,7 @@ export function useStaffTabs() {
     stock: stock.view,
     warehouse: warehouseAccess(perms).any,
     gatePass: gateAccess(user, perms).view,
+    expenses,
   });
   return { role, tabs: menu.tabs, more: menu.more, counts };
 }

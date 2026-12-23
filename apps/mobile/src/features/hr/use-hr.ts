@@ -29,6 +29,7 @@ import {
 } from '@/lib/api/endpoints/hr';
 import { useSession } from '@/lib/auth/session';
 import { hrAccess } from './hr-helpers';
+import { useExpenses } from './use-expenses';
 
 /** The person's row of the roles & permissions matrix (drives the HR menu, like the web). */
 export function useMyPermissions() {
@@ -149,7 +150,7 @@ export const useLeaveRequests = (view: RequestView | 'all', status?: LeaveReques
     queryFn: ({ signal }) => listLeaveRequests(view, status, signal),
   });
 
-/** How many leave requests and corrections wait on me. Only asked when I can approve. */
+/** How many leave requests, corrections and expense claims wait on me. Only asked when I can approve. */
 export function usePendingApprovals(enabled: boolean): number {
   const leave = useQuery({
     queryKey: [...LEAVE, 'requests', 'inbox', 'PENDING'],
@@ -165,8 +166,9 @@ export function usePendingApprovals(enabled: boolean): number {
     retry: false,
     staleTime: 60_000,
   });
+  const claims = useExpenses('inbox', enabled);
   const mine = (r: { canDecide: boolean }) => r.canDecide;
-  return (leave.data ?? []).filter(mine).length + (regs.data ?? []).filter(mine).length;
+  return (leave.data ?? []).filter(mine).length + (regs.data ?? []).filter(mine).length + (claims.data ?? []).filter(mine).length;
 }
 
 function useLeaveChanged() {

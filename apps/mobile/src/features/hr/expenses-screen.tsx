@@ -77,7 +77,8 @@ export function ExpensesScreen() {
   );
 }
 
-function ClaimCard({ c, showName }: { c: ExpenseDto; showName: boolean }) {
+/** `actions` replaces the card's own Approve and Reject (the Approvals screen asks for a note). */
+export function ClaimCard({ c, showName, actions }: { c: ExpenseDto; showName: boolean; actions?: React.ReactNode }) {
   const decide = useDecideExpense();
   const cancel = useCancelExpense();
   const state = expenseState(c);
@@ -106,12 +107,12 @@ function ClaimCard({ c, showName }: { c: ExpenseDto; showName: boolean }) {
       {c.proofs.map((p) => (
         <Button key={p.url} title={`Open ${p.name}`} variant="ghost" size="sm" onPress={() => void Linking.openURL(p.url)} />
       ))}
-      {c.canDecide ? (
+      {actions ?? (c.canDecide ? (
         <View style={styles.row}>
           <Button title="Approve" size="sm" loading={decide.isPending} onPress={() => decide.mutate({ id: c.id, decision: 'APPROVED' }, failed)} />
           <Button title="Reject" size="sm" variant="outline" disabled={decide.isPending} onPress={() => decide.mutate({ id: c.id, decision: 'REJECTED' }, failed)} />
         </View>
-      ) : null}
+      ) : null)}
       {c.canCancel && !showName ? (
         <Button
           title="Cancel claim"

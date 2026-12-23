@@ -37,7 +37,7 @@ export function hrAccess(
   return {
     leave: sees(perms.leave),
     payslips: true,
-    approvals: user.isLead || editsAll(perms.leave) || editsAll(perms.attendance),
+    approvals: user.isLead || editsAll(perms.leave) || editsAll(perms.attendance) || editsAll(perms.salary),
   };
 }
 

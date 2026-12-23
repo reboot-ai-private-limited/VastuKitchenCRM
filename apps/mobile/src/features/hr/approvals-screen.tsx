@@ -13,9 +13,11 @@ import { Text } from '@/components/ui/text';
 import { colors, radius, space } from '@/constants/theme';
 import { CorrectionCard } from '@/features/attendance/corrections';
 import { ApiError } from '@/lib/api/client';
-import { formatDay } from '@/lib/format';
+import { formatDay, formatINR } from '@/lib/format';
 import { formatDays } from './hr-helpers';
 import { LeaveRequestCard } from './leave-screen';
+import { ClaimCard } from './expenses-screen';
+import { useDecideExpense, useExpenses } from './use-expenses';
 import {
   useDecideLeave,
   useDecideRegularization,
@@ -23,21 +25,23 @@ import {
   useRegularizations,
 } from './use-hr';
 
-type Tab = 'leave' | 'corrections';
+type Tab = 'leave' | 'corrections' | 'expenses';
 type Decision = 'APPROVE' | 'REJECT';
 type Pending = { kind: Tab; id: string; decision: Decision; title: string };
 
-/** Requests waiting on me: leave and attendance corrections (web: HR → Approvals). */
+/** Requests waiting on me: leave, attendance corrections and expense claims. */
 export function ApprovalsScreen() {
   const insets = useSafeAreaInsets();
   const [tab, setTab] = useState<Tab>('leave');
   const leave = useLeaveRequests('inbox', 'PENDING');
   const regs = useRegularizations('inbox', 'PENDING');
+  const claims = useExpenses('inbox');
   const [deciding, setDeciding] = useState<Pending | null>(null);
 
   const leaveItems = leave.data ?? [];
   const regItems = regs.data ?? [];
-  const active = tab === 'leave' ? leave : regs;
+  const claimItems = claims.data ?? [];
+  const active = tab === 'leave' ? leave : tab === 'corrections' ? regs : claims;
 
   const buttons = (kind: Tab, id: string, title: string, canDecide: boolean) =>
     canDecide ? (
@@ -64,13 +68,14 @@ export function ApprovalsScreen() {
       <ScrollView
         style={{ flex: 1, backgroundColor: colors.background }}
         contentContainerStyle={{ padding: space[4], gap: space[3], paddingBottom: insets.bottom + space[8] }}
-        refreshControl={<PullRefresh onRefresh={() => Promise.all([leave.refetch(), regs.refetch()])} />}
+        refreshControl={<PullRefresh onRefresh={() => Promise.all([leave.refetch(), regs.refetch(), claims.refetch()])} />}
       >
         <View style={styles.segment}>
           {(
             [
               ['leave', `Leave${leaveItems.length ? ` (${leaveItems.length})` : ''}`],
               ['corrections', `Corrections${regItems.length ? ` (${regItems.length})` : ''}`],
+              ['expenses', `Expenses${claimItems.length ? ` (${claimItems.length})` : ''}`],
             ] as const
           ).map(([key, label]) => (
             <PressableScale
@@ -120,6 +125,14 @@ export function ApprovalsScreen() {
               </View>
             ))
           )
+        ) : tab === 'expenses' ? (
+          claimItems.length === 0 ? (
+            <EmptyState icon="check-circle" message="No expense claims waiting on you." />
+          ) : (
+            claimItems.map((c) => (
+              <ClaimCard key={c.id} c={c} showName actions={buttons('expenses', c.id, `${c.name} · ${formatINR(c.amount / 100)}`, c.canDecide)} />
+            ))
+          )
         ) : regItems.length === 0 ? (
           <EmptyState icon="check-circle" message="No attendance corrections waiting on you." />
         ) : (
@@ -142,8 +155,9 @@ export function ApprovalsScreen() {
 function DecideSheet({ pending, onClose }: { pending: Pending | null; onClose: () => void }) {
   const decideLeave = useDecideLeave();
   const decideReg = useDecideRegularization();
+  const decideClaim = useDecideExpense();
   const [note, setNote] = useState('');
-  const busy = decideLeave.isPending || decideReg.isPending;
+  const busy = decideLeave.isPending || decideReg.isPending || decideClaim.isPending;
 
   const close = () => {
     setNote('');
@@ -159,7 +173,8 @@ function DecideSheet({ pending, onClose }: { pending: Pending | null; onClose: (
         Alert.alert('Could not save', e instanceof ApiError ? e.message : 'Try again.'),
     };
     if (pending.kind === 'leave') decideLeave.mutate(body, opts);
-    else decideReg.mutate(body, opts);
+    else if (pending.kind === 'corrections') decideReg.mutate(body, opts);
+    else decideClaim.mutate({ ...body, decision: pending.decision === 'APPROVE' ? 'APPROVED' : 'REJECTED' }, opts);
   };
 
   const approve = pending?.decision === 'APPROVE';

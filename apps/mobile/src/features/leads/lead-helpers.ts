@@ -60,13 +60,18 @@ export const mayRemoveMember = (
 ): boolean => staffsEverything(role, isLead, isOwner) || (isLead && role === memberRole);
 
 export const mayAddWork = (role: RoleName | undefined, kind: LeadWorkKind): boolean =>
-  role === 'ADMIN' || role === DEPARTMENT[kind];
+  role === 'ADMIN' || role === 'SALES' || role === DEPARTMENT[kind];
 
 export const mayMarkFinal = (
   role: RoleName | undefined,
   isLead: boolean,
   kind: LeadWorkKind,
-): boolean => role === 'ADMIN' || (isLead && role === DEPARTMENT[kind]);
+  /** Is this the lead's sales person? */
+  isOwner = false,
+): boolean =>
+  role === 'ADMIN' ||
+  (role === 'SALES' && (isLead || isOwner)) ||
+  (isLead && role === DEPARTMENT[kind]);
 
 const VISIT_ROLES: RoleName[] = ['SALES', 'DESIGNER', 'ESTIMATION', 'TECHNICIAN', 'MEASUREMENT'];
 
@@ -116,6 +121,38 @@ const isDay = (s: string): boolean => {
 
 const isTime = (s: string): boolean => /^([01]\d|2[0-3]):[0-5]\d$/.test(s);
 
+/** India is a fixed UTC+5:30, so shifting the instant gives its date and time there. */
+const india = (iso: string): string => new Date(Date.parse(iso) + 330 * 60_000).toISOString();
+
+/** What the lead already holds, to start the form from when the same status is picked again. */
+export interface CurrentStatus {
+  status: LeadStatus;
+  nextFollowUpAt: string | null;
+  measurementAt: string | null;
+  estimateAt: string | null;
+  lostReason: string | null;
+  nextAction: string | null;
+}
+
+const dateOf = (lead: CurrentStatus): string | null => {
+  const kind = dateKind(lead.status);
+  if (kind === 'followUp') return lead.nextFollowUpAt;
+  if (kind === 'measurement') return lead.measurementAt;
+  return kind === 'estimate' ? lead.estimateAt : null;
+};
+
+export function initialForm(lead: CurrentStatus, target: LeadStatus): StatusForm {
+  const same = lead.status === target;
+  const at = same ? dateOf(lead) : null;
+  return {
+    note: same && target === 'LOST' ? (lead.lostReason ?? '') : '',
+    date: at ? india(at).slice(0, 10) : '',
+    time: at && target === 'MEASUREMENT_SCHEDULED' ? india(at).slice(11, 16) : '11:00',
+    nextAction: same && target === 'FOLLOW_UP' ? (lead.nextAction ?? '') : '',
+    measurerId: null,
+  };
+}
+
 /** An India date and time as an ISO instant, whatever zone the phone is set to. */
 const indiaInstant = (day: string, time: string): string =>
   new Date(`${day}T${time}:00+05:30`).toISOString();
@@ -124,11 +161,30 @@ export function statusBody(
   status: LeadStatus,
   form: StatusForm,
   today: string,
+  /** Given when the lead may already be in `status`. */
+  lead?: CurrentStatus,
 ): { body: StatusBody } | { error: string } {
   const kind = dateKind(status);
   const date = form.date.trim();
   const time = form.time.trim();
-  if (kind) {
+  const same = lead?.status === status;
+  const start = same ? initialForm(lead, status) : null;
+  // A date left as it was keeps its exact instant, even a past one.
+  const kept =
+    same && kind && date === start!.date && (kind !== 'measurement' || time === start!.time)
+      ? dateOf(lead)
+      : null;
+  if (same) {
+    const changed =
+      (kind && !kept) ||
+      form.note.trim() !== start!.note ||
+      !!form.measurerId ||
+      (kind === 'followUp' &&
+        !!form.nextAction.trim() &&
+        form.nextAction.trim() !== start!.nextAction);
+    if (!changed) return { error: kind ? 'Choose a new date or add a note.' : 'Add a note first.' };
+  }
+  if (kind && !kept) {
     if (!date) return { error: 'Choose the date.' };
     if (!isDay(date)) return { error: 'Enter the date as YYYY-MM-DD.' };
     if (date < today) return { error: 'That date has passed.' };
@@ -140,14 +196,14 @@ export function statusBody(
   const body: StatusBody = { status };
   if (text) body[status === 'LOST' ? 'lostReason' : 'note'] = text;
   if (kind === 'followUp') {
-    body.followUpAt = indiaInstant(date, '09:00');
+    body.followUpAt = kept ?? indiaInstant(date, '09:00');
     if (nextAction) body.nextAction = nextAction;
   }
   if (kind === 'measurement') {
-    body.scheduledAt = indiaInstant(date, time);
+    body.scheduledAt = kept ?? indiaInstant(date, time);
     if (form.measurerId) body.measurerId = form.measurerId;
   }
-  if (kind === 'estimate') body.scheduledAt = indiaInstant(date, '09:00');
+  if (kind === 'estimate') body.scheduledAt = kept ?? indiaInstant(date, '09:00');
   return { body };
 }
 

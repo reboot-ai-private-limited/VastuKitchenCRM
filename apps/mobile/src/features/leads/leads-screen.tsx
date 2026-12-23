@@ -8,15 +8,19 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   CLOSED_LEAD_STATUSES,
   DESIGN_VISIBLE_LEAD_STATUSES,
+  LEAD_PRIORITIES,
   LEAD_PRODUCTS_OF_INTEREST,
   LEAD_SOURCES,
   type LeadDto,
+  type LeadPriority,
   type LeadProductOfInterest,
   type LeadSource,
   type LeadStatus,
 } from '@vastu/contracts';
+import { Badge } from '@/components/ui/badge';
 import { BottomSheet } from '@/components/ui/bottom-sheet';
 import { Button } from '@/components/ui/button';
+import { Chip } from '@/components/ui/chip';
 import { PageHeader } from '@/components/ui/page-header';
 import { PressableScale } from '@/components/ui/pressable-scale';
 import { PullRefresh } from '@/components/ui/pull-refresh';
@@ -34,18 +38,21 @@ import { PendingSyncBadge } from '@/offline';
 import {
   daysInStage,
   followUpDue,
+  PRIORITY_LABEL,
+  PRIORITY_TONE,
   productLabel,
   SOURCE_LABEL,
   STAGE_TONE,
   STATUS_LABEL,
   STATUS_ORDER,
 } from './lead-meta';
+import { PrioritySheet } from './priority-sheet';
 import { leadKey, useLeadCount, useLeadsList } from './use-leads';
 
 /** Keeps the list readable on tablets. */
 const MAX_WIDTH = 720;
 
-function LeadRow({ lead }: { lead: LeadDto }) {
+function LeadRow({ lead, onLongPress }: { lead: LeadDto; onLongPress?: () => void }) {
   const router = useRouter();
   const days = daysInStage(lead.statusChangedAt);
   const closed = lead.status === 'LOST' || lead.status === 'INVALID_DATA';
@@ -65,9 +72,12 @@ function LeadRow({ lead }: { lead: LeadDto }) {
   return (
     <Pressable
       onPress={() => router.push({ pathname: '/leads/[id]', params: { id: lead.id } } as Href)}
+      onLongPress={onLongPress}
+      accessibilityHint={onLongPress ? 'Long press to change priority' : undefined}
       accessibilityRole="button"
       accessibilityLabel={[
         lead.name,
+        lead.priority ? `${PRIORITY_LABEL[lead.priority]} priority` : null,
         contact,
         STATUS_LABEL[lead.status],
         owner,
@@ -102,6 +112,9 @@ function LeadRow({ lead }: { lead: LeadDto }) {
             {STATUS_LABEL[lead.status]}
           </Text>
         </View>
+        {lead.priority ? (
+          <Badge label={PRIORITY_LABEL[lead.priority]} t={PRIORITY_TONE[lead.priority]} />
+        ) : null}
         <Text color={lead.assignedTo ? crm.muted : themeTone.warning.fg} style={styles.meta}>
           {[owner, age].filter(Boolean).join(' \u00b7 ')}
         </Text>
@@ -148,6 +161,10 @@ export function LeadsScreen() {
   const [sources, setSources] = useState<LeadSource[]>([]);
   const [products, setProducts] = useState<LeadProductOfInterest[]>([]);
   const [showLost, setShowLost] = useState(false);
+  const [priorities, setPriorities] = useState<LeadPriority[]>([]);
+  const [due, setDue] = useState<'ANY' | 'OVERDUE' | 'TODAY' | 'WEEK'>('ANY');
+  const [mine, setMine] = useState(false);
+  const [priorityFor, setPriorityFor] = useState<LeadDto | null>(null);
   const [sheet, setSheet] = useState<'stage' | 'filters' | null>(null);
   const debounced = useDebouncedValue(search.trim(), 350);
   // Lost and invalid leads are hidden unless asked for; choosing a stage overrides that.
@@ -160,7 +177,12 @@ export function LeadsScreen() {
     products.length > 0 ? products : undefined,
     excludeLost,
     sources.length > 0 ? sources : undefined,
-    view === 'due' ? true : undefined,
+    view === 'due' && due === 'ANY' ? true : undefined,
+    {
+      ...(priorities.length > 0 ? { priority: priorities } : {}),
+      ...(view === 'due' && due !== 'ANY' ? { followUp: due } : {}),
+      ...(mine ? { assignedTo: 'me' } : {}),
+    },
   );
   const total = useLeadCount({ excludeLost: countExcludeLost });
   const dueTotal = useLeadCount({ followUpDue: true });
@@ -168,8 +190,10 @@ export function LeadsScreen() {
   const canCreate = user?.role === 'ADMIN' || user?.role === 'SALES' || user?.role === 'OFFICE';
   const isDesigner = user?.role === 'DESIGNER';
   const stageOptions = isDesigner ? DESIGN_VISIBLE_LEAD_STATUSES : STATUS_ORDER;
-  const extraFilters = products.length + sources.length + (showLost ? 1 : 0);
-  const filtered = Boolean(debounced || view !== 'all' || status || extraFilters);
+  const extraFilters = products.length + sources.length + priorities.length + (showLost ? 1 : 0);
+  const hasOwnTab = user?.role === 'ADMIN' || (user?.role === 'SALES' && !!user.isLead);
+  const canPrioritise = user?.role === 'ADMIN' || user?.role === 'SALES';
+  const filtered = Boolean(debounced || view !== 'all' || mine || status || extraFilters);
   const totalWord = showLost
     ? total.data === 1
       ? 'lead'
@@ -189,12 +213,15 @@ export function LeadsScreen() {
   const clearExtraFilters = () => {
     setProducts([]);
     setSources([]);
+    setPriorities([]);
     setShowLost(false);
   };
 
   const clearFilters = () => {
     setSearch('');
     setView('all');
+    setDue('ANY');
+    setMine(false);
     setStatus(undefined);
     clearExtraFilters();
   };
@@ -304,6 +331,26 @@ export function LeadsScreen() {
             onChange={setView}
             style={styles.viewSwitch}
           />
+          {view === 'due' ? (
+            <View style={styles.quickChips}>
+              {(
+                [
+                  ['ANY', 'All due'],
+                  ['OVERDUE', 'Overdue'],
+                  ['TODAY', 'Today'],
+                  ['WEEK', 'Next 7 days'],
+                ] as const
+              ).map(([value, label]) => (
+                <Chip key={value} label={label} active={due === value} onPress={() => setDue(value)} />
+              ))}
+            </View>
+          ) : null}
+          {hasOwnTab ? (
+            <View style={styles.quickChips}>
+              <Chip label="Everyone’s" active={!mine} onPress={() => setMine(false)} />
+              <Chip label="My leads" active={mine} onPress={() => setMine(true)} />
+            </View>
+          ) : null}
           <View style={styles.filters}>
             <PressableScale
               onPress={() => setSheet('stage')}
@@ -336,7 +383,12 @@ export function LeadsScreen() {
       <FlatList
         data={q.data ?? []}
         keyExtractor={(l) => l.id}
-        renderItem={({ item }) => <LeadRow lead={item} />}
+        renderItem={({ item }) => (
+          <LeadRow
+            lead={item}
+            onLongPress={canPrioritise ? () => setPriorityFor(item) : undefined}
+          />
+        )}
         ItemSeparatorComponent={() => <View style={styles.separator} />}
         ListEmptyComponent={empty}
         ListFooterComponent={
@@ -362,6 +414,8 @@ export function LeadsScreen() {
           <PullRefresh onRefresh={refresh} tintColor={crm.primary} />
         }
       />
+
+      <PrioritySheet lead={priorityFor} onClose={() => setPriorityFor(null)} />
 
       <BottomSheet visible={sheet === 'stage'} onClose={() => setSheet(null)} title="Status">
         <SheetRow
@@ -409,7 +463,7 @@ export function LeadsScreen() {
             >
               <View style={{ flex: 1, gap: 2 }}>
                 <Text color={crm.heading} style={styles.toggleLabel}>
-                  Show lost and invalid leads
+                  Show closed (won, lost, invalid)
                 </Text>
                 {status ? (
                   <Text color={crm.muted} style={styles.toggleHint}>
@@ -428,6 +482,26 @@ export function LeadsScreen() {
               />
             </Pressable>
           ) : null}
+
+          <View style={styles.filterSection}>
+            <Text color={crm.heading} style={styles.sectionLabel}>
+              Priority
+            </Text>
+            <View style={styles.quickChips}>
+              {LEAD_PRIORITIES.map((p) => (
+                <Chip
+                  key={p}
+                  label={PRIORITY_LABEL[p]}
+                  active={priorities.includes(p)}
+                  onPress={() =>
+                    setPriorities((cur) =>
+                      cur.includes(p) ? cur.filter((x) => x !== p) : [...cur, p],
+                    )
+                  }
+                />
+              ))}
+            </View>
+          </View>
 
           <View style={styles.filterSection}>
             <View style={styles.filterSectionHead}>
@@ -527,6 +601,7 @@ export function LeadsScreen() {
 }
 
 const styles = StyleSheet.create({
+  quickChips: { flexDirection: 'row', flexWrap: 'wrap', columnGap: space[2] },
   root: { flex: 1, backgroundColor: crm.background },
   content: { width: '100%', maxWidth: MAX_WIDTH, alignSelf: 'center' },
   header: {

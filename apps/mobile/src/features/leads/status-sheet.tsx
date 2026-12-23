@@ -1,7 +1,7 @@
 /** Move a lead to a status. Three statuses also need a date. Queued offline. */
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { changeLeadStatusBodySchema, type LeadStatus } from '@vastu/contracts';
+import { changeLeadStatusBodySchema, type LeadDto, type LeadStatus } from '@vastu/contracts';
 import { BottomSheet } from '@/components/ui/bottom-sheet';
 import { Button } from '@/components/ui/button';
 import { Chip } from '@/components/ui/chip';
@@ -10,7 +10,14 @@ import { Text } from '@/components/ui/text';
 import { ROLE_LABEL } from '@/constants/roles';
 import { colors, space } from '@/constants/theme';
 import { addDays, businessDate, formatDay } from '@/lib/format';
-import { dateKind, searchPeople, statusBody, type DateKind, type StatusForm } from './lead-helpers';
+import {
+  dateKind,
+  initialForm,
+  searchPeople,
+  statusBody,
+  type DateKind,
+  type StatusForm,
+} from './lead-helpers';
 import { STATUS_LABEL } from './lead-meta';
 import { useChangeLeadStatus, useTeamCandidates } from './use-leads';
 
@@ -38,10 +45,12 @@ const EMPTY: StatusForm = { note: '', date: '', time: '11:00', nextAction: '', m
 
 export function StatusSheet({
   leadId,
+  lead,
   target,
   onClose,
 }: {
   leadId: string;
+  lead: LeadDto | undefined;
   target: LeadStatus | null;
   onClose: () => void;
 }) {
@@ -52,16 +61,17 @@ export function StatusSheet({
   const [prevTarget, setPrevTarget] = useState(target);
   if (prevTarget !== target) {
     setPrevTarget(target);
-    setForm(EMPTY);
+    setForm(lead && target ? initialForm(lead, target) : EMPTY);
     setError(null);
   }
+  const same = !!target && lead?.status === target;
   const lost = target === 'LOST';
   const kind = target ? dateKind(target) : null;
   const set = (patch: Partial<StatusForm>) => setForm((f) => ({ ...f, ...patch }));
 
   const submit = () => {
     if (!target) return;
-    const built = statusBody(target, form, businessDate());
+    const built = statusBody(target, form, businessDate(), lead);
     if ('error' in built) return setError(built.error);
     const parsed = changeLeadStatusBodySchema.safeParse(built.body);
     if (!parsed.success) return setError(parsed.error.issues[0]?.message ?? 'Check the details');
@@ -76,7 +86,15 @@ export function StatusSheet({
     <BottomSheet
       visible={target !== null}
       onClose={onClose}
-      title={lost ? 'Mark lead as lost' : `Move to ${target ? STATUS_LABEL[target] : ''}`}
+      title={
+        same
+          ? kind
+            ? 'Reschedule'
+            : `Update: ${STATUS_LABEL[target]}`
+          : lost
+            ? 'Mark lead as lost'
+            : `Move to ${target ? STATUS_LABEL[target] : ''}`
+      }
       subtitle={
         lost
           ? 'Briefly record why this lead did not go ahead'
@@ -86,7 +104,7 @@ export function StatusSheet({
       }
       footer={
         <Button
-          title={lost ? 'Mark as lost' : 'Save'}
+          title={lost && !same ? 'Mark as lost' : 'Save'}
           variant={lost ? 'destructive' : 'default'}
           size="lg"
           loading={change.isPending}

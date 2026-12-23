@@ -12,6 +12,7 @@ import { Stack, useRouter, type Href } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   createLeadBodySchema,
+  DEFAULT_COUNTRY,
   LEAD_PRODUCTS_OF_INTEREST,
   LEAD_SOURCES,
   PHONE_COUNTRIES,
@@ -21,6 +22,7 @@ import {
 } from '@vastu/contracts';
 import { BottomSheet } from '@/components/ui/bottom-sheet';
 import { Button } from '@/components/ui/button';
+import { dialFor } from '@/components/ui/country-field';
 import { PhoneField } from '@/components/ui/phone-field';
 import { PressableScale } from '@/components/ui/pressable-scale';
 import { Text } from '@/components/ui/text';
@@ -28,6 +30,7 @@ import { colors, font, radius, space } from '@/constants/theme';
 import { SheetRow } from '@/features/projects/sheet-row';
 import { ApiError, NetworkError } from '@/lib/api/client';
 import { useSession } from '@/lib/auth/session';
+import { LeadExtraFields, type LeadExtra } from './lead-fields';
 import { productLabel, SOURCE_LABEL } from './lead-meta';
 import { useCreateLead } from './use-leads';
 
@@ -60,6 +63,12 @@ export function AddLeadScreen() {
   const [pickingProducts, setPickingProducts] = useState(false);
   const [city, setCity] = useState('');
   const [notes, setNotes] = useState('');
+  const [extra, setExtra] = useState<LeadExtra>({
+    priority: null,
+    country: DEFAULT_COUNTRY,
+    address: '',
+    contactName: '',
+  });
   const [fieldErrors, setFieldErrors] = useState<{ name?: string; phone?: string; source?: string }>({});
   const [error, setError] = useState<string | null>(null);
   const [existingId, setExistingId] = useState<string | null>(null);
@@ -79,6 +88,10 @@ export function AddLeadScreen() {
       ...(products.length > 0 ? { productsOfInterest: products } : {}),
       city: city.trim() || undefined,
       notes: notes.trim() || undefined,
+      priority: extra.priority ?? undefined,
+      country: extra.country,
+      address: extra.address.trim() || undefined,
+      contactName: extra.contactName.trim() || undefined,
     });
     if (!parsed.success) {
       const next: { name?: string; phone?: string; source?: string } = {};
@@ -183,6 +196,8 @@ export function AddLeadScreen() {
             Mobile number *
           </Text>
           <PhoneField
+            key={extra.country}
+            defaultDial={dialFor(extra.country)}
             inputRef={phoneRef}
             value={phone}
             onChangeText={(v) => {
@@ -264,6 +279,8 @@ export function AddLeadScreen() {
             style={styles.input}
           />
         </View>
+
+        <LeadExtraFields value={extra} onChange={(patch) => setExtra((e) => ({ ...e, ...patch }))} />
 
         <View style={styles.field}>
           <Text variant="caption" muted>

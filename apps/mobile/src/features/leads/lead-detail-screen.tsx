@@ -5,7 +5,8 @@ import { Feather } from '@expo/vector-icons';
 import { Stack, useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useQueryClient } from '@tanstack/react-query';
-import { toWaDigits, type LeadStatus } from '@vastu/contracts';
+import { DEFAULT_COUNTRY, CLOSED_LEAD_STATUSES, toWaDigits, type LeadStatus } from '@vastu/contracts';
+import { countryName } from '@/components/ui/country-field';
 import { Badge } from '@/components/ui/badge';
 import { BottomSheet } from '@/components/ui/bottom-sheet';
 import { Button } from '@/components/ui/button';
@@ -21,8 +22,19 @@ import { formatDate, formatPhone, formatTime } from '@/lib/format';
 import { softTick } from '@/lib/haptics';
 import { PendingSyncBadge } from '@/offline';
 import { useCallLogger } from './call-logger';
-import { daysInStage, followUpDue, productLabel, SOURCE_LABEL, STATUS_LABEL, STATUS_ORDER, STATUS_TONE } from './lead-meta';
-import { mayChangeStatus, mayLogVisit, statusesFor } from './lead-helpers';
+import {
+  daysInStage,
+  followUpDue,
+  PRIORITY_LABEL,
+  PRIORITY_TONE,
+  productLabel,
+  SOURCE_LABEL,
+  STATUS_LABEL,
+  STATUS_ORDER,
+  STATUS_TONE,
+} from './lead-meta';
+import { dateKind, mayChangeStatus, mayLogVisit, statusesFor } from './lead-helpers';
+import { PrioritySheet } from './priority-sheet';
 import { CallsSection, ProposalsSection, TimelineSection, WorkSection } from './lead-sections';
 import { TeamSection } from './team-section';
 import { AssignSheet, EditLeadSheet } from './lead-sheets';
@@ -51,12 +63,14 @@ export function LeadDetailScreen() {
   const [stagePickerOpen, setStagePickerOpen] = useState(false);
   const [statusTarget, setStatusTarget] = useState<LeadStatus | null>(null);
   const [assignOpen, setAssignOpen] = useState(false);
+  const [priorityOpen, setPriorityOpen] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
 
   const role = user?.role;
   const isAdmin = role === 'ADMIN';
   const canWork = isAdmin || role === 'SALES'; // Others have no call/edit/assign actions
+  const canAssign = isAdmin || (role === 'SALES' && !!user?.isLead);
   // A won lead is locked; only an Admin may still change its status.
   const locked = lead?.status === 'WON';
   const canChangeStatus = mayChangeStatus(role) && (!locked || isAdmin);
@@ -64,6 +78,10 @@ export function LeadDetailScreen() {
   const canLogVisit = mayLogVisit(role, perms.data) && !locked;
   const canMarkEstimateDone =
     isAdmin || role === 'SALES' || role === 'DESIGNER' || role === 'ESTIMATION';
+
+  // The current status can be picked again to move its date or log a note. Never Won.
+  const repeatable = (s: LeadStatus) =>
+    s !== 'WON' && (!allowedStatuses || allowedStatuses.includes(s));
 
   const open = (url: string) => void Linking.openURL(url);
   const wa = (phone: string) => `https://wa.me/${toWaDigits(phone)}`;
@@ -106,13 +124,26 @@ export function LeadDetailScreen() {
       { label: 'Phone', value: formatPhone(lead.phone), numeric: true },
       ...(lead.altPhone ? [{ label: 'Alt phone', value: formatPhone(lead.altPhone), numeric: true }] : []),
       ...(lead.email ? [{ label: 'Email', value: lead.email }] : []),
+      ...(lead.contactName ? [{ label: 'Point of contact', value: lead.contactName }] : []),
       ...(lead.city ? [{ label: 'City', value: lead.city }] : []),
+      ...(lead.address ? [{ label: 'Address', value: lead.address }] : []),
+      ...(lead.country !== DEFAULT_COUNTRY
+        ? [{ label: 'Country', value: countryName(lead.country) }]
+        : []),
       ...(lead.productsOfInterest.length > 0
         ? [{ label: 'Interest', value: lead.productsOfInterest.map((p) => productLabel(p)).join(', ') }]
         : []),
       { label: 'Source', value: SOURCE_LABEL[lead.source] },
-      ...(lead.nextFollowUpAt
-        ? [{ label: 'Follow-up', value: followUpDue(lead.nextFollowUpAt).label }]
+      ...(lead.nextFollowUpAt && !CLOSED_LEAD_STATUSES.includes(lead.status)
+        ? [
+            {
+              label: 'Follow-up',
+              value:
+                followUpDue(lead.nextFollowUpAt).state === 'later'
+                  ? formatDate(lead.nextFollowUpAt)
+                  : `${formatDate(lead.nextFollowUpAt)} · ${followUpDue(lead.nextFollowUpAt).label}`,
+            },
+          ]
         : []),
       ...(lead.nextAction ? [{ label: 'Next action', value: lead.nextAction }] : []),
       ...(lead.status === 'MEASUREMENT_SCHEDULED' && lead.measurementAt
@@ -230,7 +261,36 @@ export function LeadDetailScreen() {
           </PressableScale>
         ) : null}
 
+        {lead.status === 'FOLLOW_UP' &&
+        canChangeStatus &&
+        (!allowedStatuses || allowedStatuses.includes('FOLLOW_UP')) ? (
+          <Button
+            title="Reschedule follow-up"
+            variant="outline"
+            onPress={() => setStatusTarget('FOLLOW_UP')}
+          />
+        ) : null}
+
         <View style={styles.group}>
+          {canWork ? (
+            <PressableScale
+              onPress={() => setPriorityOpen(true)}
+              accessibilityRole="button"
+              accessibilityLabel="Change priority"
+              style={[styles.metaRow, styles.priorityRow]}
+            >
+              <Text variant="caption" color={colors.inkMuted}>
+                Priority
+              </Text>
+              {lead.priority ? (
+                <Badge label={PRIORITY_LABEL[lead.priority]} t={PRIORITY_TONE[lead.priority]} />
+              ) : (
+                <Text variant="label" color={colors.primaryPressed}>
+                  Set
+                </Text>
+              )}
+            </PressableScale>
+          ) : null}
           {metaRows.map((row, i) => (
             <View key={row.label} style={[styles.metaRow, i > 0 && styles.rowDivider]}>
               <Text variant="caption" color={colors.inkMuted}>
@@ -258,7 +318,7 @@ export function LeadDetailScreen() {
               >
                 {lead.assignedTo?.name ?? 'Unassigned'}
               </Text>
-              {isAdmin ? (
+              {canAssign ? (
                 <PressableScale
                   onPress={() => {
                     softTick();
@@ -323,7 +383,7 @@ export function LeadDetailScreen() {
 
         <VisitLog leadId={id} canAdd={canLogVisit} />
 
-        <WorkSection leadId={id} locked={locked} />
+        <WorkSection leadId={id} locked={locked} ownerId={lead.assignedTo?.id} />
 
         <TimelineSection leadId={id} />
 
@@ -340,11 +400,19 @@ export function LeadDetailScreen() {
                 key={s}
                 icon={s === 'WON' ? 'check-circle' : s === 'LOST' ? 'x-circle' : 'circle'}
                 label={STATUS_LABEL[s]}
-                caption={s === lead.status ? 'Current status' : undefined}
+                caption={
+                  s !== lead.status
+                    ? undefined
+                    : repeatable(s)
+                      ? dateKind(s)
+                        ? 'Current · pick to reschedule'
+                        : 'Current · pick to add an update'
+                      : 'Current status'
+                }
                 selected={s === lead.status}
                 onPress={() => {
                   setStagePickerOpen(false);
-                  if (s !== lead.status) {
+                  if (s !== lead.status || repeatable(s)) {
                     softTick();
                     setStatusTarget(s);
                   }
@@ -355,7 +423,11 @@ export function LeadDetailScreen() {
         </BottomSheet>
 
         <EditLeadSheet lead={lead} visible={editOpen} onClose={() => setEditOpen(false)} />
-        {isAdmin ? <AssignSheet lead={lead} visible={assignOpen} onClose={() => setAssignOpen(false)} /> : null}
+        {canAssign ? <AssignSheet lead={lead} visible={assignOpen} onClose={() => setAssignOpen(false)} /> : null}
+        <PrioritySheet
+          lead={priorityOpen ? lead : null}
+          onClose={() => setPriorityOpen(false)}
+        />
       </>
     );
   }
@@ -381,12 +453,16 @@ export function LeadDetailScreen() {
       </ScrollView>
 
       {canWork ? callLogger.sheet : null}
-      <StatusSheet leadId={id} target={statusTarget} onClose={() => setStatusTarget(null)} />
+      <StatusSheet leadId={id} lead={lead} target={statusTarget} onClose={() => setStatusTarget(null)} />
     </>
   );
 }
 
 const styles = StyleSheet.create({
+  priorityRow: {
+    minHeight: hit,
+    alignItems: 'center',
+  },
   badgeRow: {
     flexDirection: 'row',
     alignItems: 'center',

@@ -13,6 +13,7 @@ import { Badge } from '@/components/ui/badge';
 import { BottomSheet } from '@/components/ui/bottom-sheet';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
+import { countryName } from '@/components/ui/country-field';
 import { PhoneField } from '@/components/ui/phone-field';
 import { Input } from '@/components/ui/input';
 import { PressableScale } from '@/components/ui/pressable-scale';
@@ -29,6 +30,7 @@ import { SectionGate } from '@/components/ui/section-gate';
 import { ApiError, NetworkError } from '@/lib/api/client';
 import { useSession } from '@/lib/auth/session';
 import { businessDate, formatDate, formatPhone, formatTime } from '@/lib/format';
+import { AddressSheet } from './address-sheet';
 import { openLink, telUrl, whatsappUrlFor } from '@/lib/phone';
 import {
   useAddCustomerPhone,
@@ -64,6 +66,7 @@ function CustomerDetail() {
   const invite = useInviteCustomer(id);
 
   const [confirmNewOpen, setConfirmNewOpen] = useState(false);
+  const [editAddress, setEditAddress] = useState(false);
   const [startError, setStartError] = useState<string | null>(null);
   const [addPhoneOpen, setAddPhoneOpen] = useState(false);
   const [newPhone, setNewPhone] = useState('');
@@ -194,12 +197,31 @@ function CustomerDetail() {
               </Text>
               <Text style={{ fontVariant: ['tabular-nums'] }}>{formatPhone(c.phone)}</Text>
             </View>
-            {c.city ? (
+            {c.leadId ? (
               <View>
                 <Text variant="caption" muted>
-                  City
+                  Address
                 </Text>
-                <Text>{c.city}</Text>
+                <Text>
+                  {[c.address, c.city, c.country ? countryName(c.country) : null]
+                    .filter(Boolean)
+                    .join(', ') || 'Not given'}
+                </Text>
+                {user?.role === 'ADMIN' || user?.role === 'SALES' || user?.role === 'OFFICE' ? (
+                  <PressableScale
+                    onPress={() => setEditAddress(true)}
+                    accessibilityRole="button"
+                    accessibilityLabel="Edit address"
+                    style={styles.inlineLink}
+                  >
+                    <Text variant="caption" color={colors.primary}>
+                      Edit address
+                    </Text>
+                  </PressableScale>
+                ) : null}
+                {editAddress ? (
+                  <AddressSheet customer={c} onClose={() => setEditAddress(false)} />
+                ) : null}
               </View>
             ) : null}
             {c.owner ? (

@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import {
   callLogging,
   dateKind,
+  initialForm,
   manageableParts,
   mayAddWork,
   mayChangeStatus,
@@ -126,7 +127,10 @@ test('a department adds its own work; only its lead or Admin marks it final', ()
   assert.equal(mayAddWork('ADMIN', 'MEASUREMENT'), true);
   assert.equal(mayMarkFinal('DESIGNER', false, 'DESIGN'), false);
   assert.equal(mayMarkFinal('DESIGNER', true, 'DESIGN'), true);
-  assert.equal(mayMarkFinal('SALES', true, 'DESIGN'), false);
+  assert.equal(mayAddWork('SALES', 'ESTIMATE'), true);
+  assert.equal(mayMarkFinal('SALES', true, 'DESIGN'), true);
+  assert.equal(mayMarkFinal('SALES', false, 'DESIGN', true), true);
+  assert.equal(mayMarkFinal('SALES', false, 'DESIGN'), false);
 });
 
 test('visits follow the permission row, with default roles until it loads', () => {
@@ -145,4 +149,40 @@ test('a missing feature key means call logging is on', () => {
   assert.equal(callLogging({}), 'on');
   assert.equal(callLogging({ callLogging: 'coming_soon' }), 'coming_soon');
   assert.equal(callLogging({ callLogging: 'off' }), 'off');
+});
+
+const lead = {
+  status: 'FOLLOW_UP' as const,
+  nextFollowUpAt: '2026-12-01T04:30:00.000Z', // past, 10 am India
+  measurementAt: null,
+  estimateAt: null,
+  lostReason: null,
+  nextAction: 'Send quote',
+};
+
+test('picking the same status needs a new date or a note', () => {
+  const start = initialForm(lead, 'FOLLOW_UP');
+  assert.equal(start.date, '2026-12-01');
+  assert.equal(start.nextAction, 'Send quote');
+  assert.deepEqual(statusBody('FOLLOW_UP', start, TODAY, lead), {
+    error: 'Choose a new date or add a note.',
+  });
+});
+
+test('a new date moves a follow-up', () => {
+  const r = statusBody('FOLLOW_UP', { ...initialForm(lead, 'FOLLOW_UP'), date: '2026-12-10' }, TODAY, lead);
+  assert.equal('body' in r && r.body.followUpAt, '2026-12-10T03:30:00.000Z');
+});
+
+test('a note alone keeps the exact old date, past or not', () => {
+  const r = statusBody('FOLLOW_UP', { ...initialForm(lead, 'FOLLOW_UP'), note: 'Rang' }, TODAY, lead);
+  assert.equal('body' in r && r.body.followUpAt, lead.nextFollowUpAt);
+});
+
+test('another status starts empty, and the same one without a date needs a note', () => {
+  assert.equal(initialForm(lead, 'CONTACTED').date, '');
+  const contacted = { ...lead, status: 'CONTACTED' as const };
+  assert.deepEqual(statusBody('CONTACTED', initialForm(contacted, 'CONTACTED'), TODAY, contacted), {
+    error: 'Add a note first.',
+  });
 });

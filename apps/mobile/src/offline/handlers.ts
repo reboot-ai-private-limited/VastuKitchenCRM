@@ -78,6 +78,13 @@ registerOutboxHandler<LeadStatusPayload>('lead.status', {
   invalidate: [...LEAD_KEYS],
 });
 // 409 (phone already exists) is a permanent 4xx: the drop listener offers "Open existing lead".
+// Same send, never retried after an unknown outcome: it would log the note or update again.
+registerOutboxHandler<LeadStatusPayload>('lead.status.once', {
+  label: 'Lead status change',
+  idempotent: false,
+  send: (p) => changeLeadStatus(p.leadId, p.body),
+  invalidate: [...LEAD_KEYS],
+});
 registerOutboxHandler<LeadCreatePayload>('lead.create', {
   label: 'New lead',
   send: (p) => createLead(p.body),

@@ -9,6 +9,8 @@ import type {
   LeadActivityDto,
   LeadDesignDto,
   LeadDto,
+  LeadPriority,
+  AssignOptionsDto,
   LeadProductOfInterest,
   LeadSource,
   LeadStatus,
@@ -36,6 +38,8 @@ export type LeadsQuery = {
   source?: LeadSource | readonly LeadSource[];
   followUpDue?: boolean;
   assignedTo?: string;
+  priority?: readonly LeadPriority[];
+  followUp?: 'OVERDUE' | 'TODAY' | 'WEEK';
 };
 
 function qs(params: Record<string, string | number | undefined>) {
@@ -73,6 +77,8 @@ export const listLeads = (q: LeadsQuery, signal?: AbortSignal) =>
               : undefined,
       followUpDue: q.followUpDue === undefined ? undefined : String(q.followUpDue),
       assignedTo: q.assignedTo,
+      priority: q.priority?.join(',') || undefined,
+      followUp: q.followUp,
     })}`,
     undefined,
     { signal },
@@ -141,3 +147,7 @@ export const assignLead = (id: string, body: AssignLeadBodyDto) =>
 export const signVisitMedia = (id: string) =>
   request<UploadTicketDto>('POST', `/leads/${encodeURIComponent(id)}/visits/media-upload/sign`, {});
 
+
+/** Who a lead can be given to (Admin and Sales leader). */
+export const getAssignOptions = (signal?: AbortSignal) =>
+  request<AssignOptionsDto>('GET', '/leads/assign-options', undefined, { signal });

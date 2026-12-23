@@ -22,7 +22,7 @@ export interface PhoneFieldProps {
   inputRef?: RefObject<ComponentRef<typeof TextInput> | null>;
 }
 
-/** Numeric mobile input with a leading country selector (India, Bhutan, Nepal). */
+/** Numeric mobile input with a leading country selector (Settings → Countries). */
 export function PhoneField({
   value,
   defaultDial,
@@ -86,7 +86,7 @@ export function PhoneField({
         />
       </View>
       <BottomSheet visible={picking} onClose={() => setPicking(false)} title="Country">
-        {PHONE_COUNTRIES.map((c) => (
+        {PHONE_COUNTRIES.filter((c) => !c.archived || c.dial === dial).map((c) => (
           <ListRow
             key={c.code}
             title={`${c.name} ${c.dial}`}

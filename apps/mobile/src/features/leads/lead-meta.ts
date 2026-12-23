@@ -1,5 +1,5 @@
 import { productTypeLabel } from '@vastu/contracts';
-import type { LeadActivityDto, LeadProductOfInterest, LeadSource, LeadStatus } from '@vastu/contracts';
+import type { LeadActivityDto, LeadPriority, LeadProductOfInterest, LeadSource, LeadStatus } from '@vastu/contracts';
 import type { StageTone, Tone } from '@/constants/theme';
 import { businessDate, formatDay } from '@/lib/format';
 
@@ -51,6 +51,18 @@ export const STATUS_TONE: Record<LeadStatus, Tone> = {
   FOLLOW_UP: 'warning',
   WON: 'success',
   LOST: 'neutral',
+};
+
+export const PRIORITY_LABEL: Record<LeadPriority, string> = {
+  HIGH: 'High',
+  MEDIUM: 'Medium',
+  LOW: 'Low',
+};
+
+export const PRIORITY_TONE: Record<LeadPriority, Tone> = {
+  HIGH: 'danger',
+  MEDIUM: 'warning',
+  LOW: 'neutral',
 };
 
 export const SOURCE_LABEL: Record<LeadSource, string> = {
@@ -131,11 +143,27 @@ export function describeActivity(a: LeadActivityDto): { title: string; detail?: 
       const to = str(d['toName']);
       return { title: to ? `Assigned to ${to}` : 'Unassigned', detail: who ? `By ${who}` : undefined };
     }
-    case 'STATUS_CHANGED':
+    case 'STATUS_CHANGED': {
+      // The same status again: a date moved, or an update logged.
+      const again = d['from'] === d['to'];
+      const date = str(d['followUpAt']) ?? str(d['scheduledAt']);
+      const moved = again && d['rescheduled'] === true && !!date;
+      const day = (iso: string) => formatDay(businessDate(iso));
+      const what = d['to'] === 'FOLLOW_UP' ? 'Follow-up' : stat(d['to']).replace(/ scheduled$/i, '');
       return {
-        title: `${stat(d['from'])} to ${stat(d['to'])}${d['automatic'] === true ? ' (automatic)' : ''}`,
-        detail: join(who && `By ${who}`, str(d['lostReason']) && `Reason: ${str(d['lostReason'])}`, str(d['note'])),
+        title: moved
+          ? `${what} rescheduled to ${day(date)}`
+          : again
+            ? `${stat(d['to'])}: update`
+            : `${stat(d['from'])} to ${stat(d['to'])}${d['automatic'] === true ? ' (automatic)' : ''}`,
+        detail: join(
+          who && `By ${who}`,
+          str(d['lostReason']) && `Reason: ${str(d['lostReason'])}`,
+          !moved && str(d['followUpAt']) && `Follow up ${day(str(d['followUpAt'])!)}`,
+          str(d['note']),
+        ),
       };
+    }
     case 'CALL': {
       const sec = typeof d['durationSec'] === 'number' ? d['durationSec'] : 0;
       const outcome = str(d['outcome']);

@@ -1,11 +1,12 @@
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { AddCustomerBodyDto, ImportCustomersBodyDto } from '@vastu/contracts';
+import type { AddCustomerBodyDto, ImportCustomersBodyDto, UpdateCustomerDetailsBodyDto } from '@vastu/contracts';
 import {
   addCustomer,
   getCustomer,
   importCustomers,
   listCustomers,
   startNewCustomerProject,
+  updateCustomerDetails,
 } from '@/lib/api/endpoints/customers';
 import { getLeadTimeline } from '@/lib/api/endpoints/leads';
 import {
@@ -106,6 +107,19 @@ export function useRemoveCustomerPhone(customerId: string) {
     mutationFn: (phone: string) => removeCustomerPhone(customerId, phone),
     onSuccess: (updated) => {
       qc.setQueryData(['customers', 'phones', customerId], updated);
+    },
+  });
+}
+
+/** City, country and address. The customer's record is their lead, so leads are refreshed too. */
+export function useUpdateCustomerDetails(customerId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: UpdateCustomerDetailsBodyDto) => updateCustomerDetails(customerId, body),
+    onSuccess: (updated) => {
+      qc.setQueryData(['customers', 'detail', customerId], updated);
+      void qc.invalidateQueries({ queryKey: ['customers', 'list'] });
+      void qc.invalidateQueries({ queryKey: ['leads'] });
     },
   });
 }

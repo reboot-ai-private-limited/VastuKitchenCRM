@@ -11,11 +11,14 @@ import {
   MAX_CUSTOMER_IMPORT_ROWS,
   type CustomerDto,
   type ImportCustomersResultDto,
+  DEFAULT_COUNTRY,
 } from '@vastu/contracts';
 import { Avatar } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { BottomSheet } from '@/components/ui/bottom-sheet';
 import { Button } from '@/components/ui/button';
+import { CountryField, dialFor } from '@/components/ui/country-field';
+import { FormField } from '@/components/ui/form-field';
 import { EmptyState } from '@/components/ui/empty-state';
 import { IconButton } from '@/components/ui/icon-button';
 import { PageHeader } from '@/components/ui/page-header';
@@ -162,6 +165,8 @@ function CustomersList() {
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
   const [city, setCity] = useState('');
+  const [country, setCountry] = useState(DEFAULT_COUNTRY);
+  const [address, setAddress] = useState('');
   const [formError, setFormError] = useState<string | null>(null);
   const [duplicateId, setDuplicateId] = useState<string | null>(null);
 
@@ -242,6 +247,8 @@ function CustomersList() {
       name,
       phone,
       city: city.trim() || undefined,
+      country,
+      address: address.trim() || undefined,
     });
     if (!parsed.success) {
       setFormError(parsed.error.issues[0]?.message ?? 'Check customer details');
@@ -255,6 +262,8 @@ function CustomersList() {
         setName('');
         setPhone('');
         setCity('');
+        setCountry(DEFAULT_COUNTRY);
+        setAddress('');
         setAddOpen(false);
         router.push({ pathname: '/customers/[id]', params: { id: created.id } } as Href);
       },
@@ -405,7 +414,13 @@ function CustomersList() {
             <Text variant="caption" muted>
               Mobile number
             </Text>
-            <PhoneField value={phone} onChangeText={setPhone} accessibilityLabel="Mobile number" />
+            <PhoneField
+              key={country}
+              defaultDial={dialFor(country)}
+              value={phone}
+              onChangeText={setPhone}
+              accessibilityLabel="Mobile number"
+            />
           </View>
           <View style={{ gap: space[1] }}>
             <Text variant="caption" muted>
@@ -420,6 +435,13 @@ function CustomersList() {
               style={styles.fieldInput}
             />
           </View>
+          <CountryField value={country} onChange={setCountry} />
+          <FormField
+            label="Address (optional)"
+            value={address}
+            onChangeText={setAddress}
+            maxLength={500}
+          />
           {formError ? (
             <View style={{ gap: space[2] }}>
               <Text variant="caption" color={colors.destructive}>

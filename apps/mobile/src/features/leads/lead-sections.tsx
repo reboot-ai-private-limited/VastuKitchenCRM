@@ -218,7 +218,15 @@ const WORK_TEXT: Record<LeadWorkKind, { tab: string; noun: string; hint: string;
 };
 
 /** Measurement, design and estimate entries behind three tabs. */
-export function WorkSection({ leadId, locked }: { leadId: string; locked: boolean }) {
+export function WorkSection({
+  leadId,
+  locked,
+  ownerId,
+}: {
+  leadId: string;
+  locked: boolean;
+  ownerId: string | undefined;
+}) {
   const { user } = useSession();
   // Open on the person's own department.
   const [kind, setKind] = useState<LeadWorkKind>(
@@ -237,7 +245,7 @@ export function WorkSection({ leadId, locked }: { leadId: string; locked: boolea
         leadId={leadId}
         kind={kind}
         canAdd={!locked && mayAddWork(user?.role, kind)}
-        canFinal={mayMarkFinal(user?.role, !!user?.isLead, kind)}
+        canFinal={mayMarkFinal(user?.role, !!user?.isLead, kind, !!user && user.id === ownerId)}
       />
     </View>
   );

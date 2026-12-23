@@ -4,6 +4,7 @@ import type {
   ImportCustomersBodyDto,
   ImportCustomersResultDto,
   PaginatedDto,
+  UpdateCustomerDetailsBodyDto,
 } from '@vastu/contracts';
 import { request } from '@/lib/api/client';
 
@@ -35,3 +36,6 @@ export const startNewCustomerProject = (customerId: string) =>
 
 export const importCustomers = (body: ImportCustomersBodyDto) =>
   request<ImportCustomersResultDto>('POST', '/customers/import', body);
+
+export const updateCustomerDetails = (customerId: string, body: UpdateCustomerDetailsBodyDto) =>
+  request<CustomerDto>('PATCH', `/customers/${encodeURIComponent(customerId)}/details`, body);

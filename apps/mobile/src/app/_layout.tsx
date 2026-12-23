@@ -19,6 +19,7 @@ import { getMe } from '@/lib/api/endpoints/auth';
 import { session, useSession } from '@/lib/auth/session';
 import { UpdateBanner, useAppConfigBootstrap, useAppGate } from '@/lib/app-config';
 import { warmSession } from '@/lib/api/client';
+import { restoreCountries, useCountriesBootstrap } from '@/lib/countries';
 import { queryClient } from '@/lib/query/client';
 import { clearQueryPersistence, startQueryPersistence } from '@/lib/query/persist';
 import { useOutboxRunner } from '@/offline';
@@ -30,6 +31,7 @@ export default function RootLayout() {
   const userId = user?.id;
   useOutboxRunner();
   useAppConfigBootstrap();
+  useCountriesBootstrap();
   // A forced update or maintenance mode replaces every other screen (never set while offline).
   const blocked = useAppGate() !== null;
   const [cacheHydrated, setCacheHydrated] = useState(false);
@@ -44,7 +46,7 @@ export default function RootLayout() {
     // Restore session, kick off token refresh in parallel, and hydrate persisted query cache
     // BEFORE mounting screens so cached data renders immediately without skeleton waterfalls.
     void (async () => {
-      await session.restore();
+      await Promise.all([session.restore(), restoreCountries()]);
       warmSession();
       const restored = session.getState();
       if (restored.status === 'signedIn' && restored.user?.id) {

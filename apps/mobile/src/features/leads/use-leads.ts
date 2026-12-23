@@ -25,11 +25,12 @@ import {
   listLeadWork,
   listTeamCandidates,
   listVisits,
+  getAssignOptions,
+  type LeadsQuery,
   removeLeadMember,
   updateLead,
 } from '@/lib/api/endpoints/leads';
 import { listProposals } from '@/lib/api/endpoints/proposals';
-import { listUsers } from '@/lib/api/endpoints/users';
 import { NetworkError } from '@/lib/api/client';
 import { enqueueOutbox, usePendingOutbox, type OutboxItem } from '@/offline';
 
@@ -49,12 +50,13 @@ export const useLeadsList = (
   excludeLost?: boolean,
   source?: LeadSource | readonly LeadSource[],
   followUpDue?: boolean,
+  more: Pick<LeadsQuery, 'priority' | 'followUp' | 'assignedTo'> = {},
 ) =>
   useInfiniteQuery({
-    queryKey: ['leads', 'list', { search, status, stuck, product, excludeLost, source, followUpDue }],
+    queryKey: ['leads', 'list', { search, status, stuck, product, excludeLost, source, followUpDue, ...more }],
     queryFn: ({ pageParam, signal }) =>
       listLeads(
-        { page: pageParam, search: search || undefined, status, stuck, product, excludeLost, source, followUpDue },
+        { page: pageParam, search: search || undefined, status, stuck, product, excludeLost, source, followUpDue, ...more },
         signal,
       ),
     initialPageParam: 1,
@@ -87,10 +89,11 @@ export const useLeadProposals = (id: string, enabled = true) =>
     enabled,
   });
 
-export const useSalesUsers = (enabled: boolean) =>
+/** Admin and Sales leader only; the server refuses others. */
+export const useAssignOptions = (enabled: boolean) =>
   useQuery({
-    queryKey: ['users', 'sales'],
-    queryFn: ({ signal }) => listUsers({ role: 'SALES', pageSize: 100 }, signal),
+    queryKey: ['leads', 'assign-options'],
+    queryFn: ({ signal }) => getAssignOptions(signal),
     enabled,
     staleTime: 5 * 60_000,
   });
@@ -123,29 +126,42 @@ export function useCreateLead() {
 export function useChangeLeadStatus(id: string) {
   const qc = useQueryClient();
   return useMutation({
+    // It only writes to the outbox, so it must run with no connection too.
+    networkMode: 'always',
     mutationFn: async (input: LeadDto['status'] | ChangeLeadStatusBodyDto) => {
       const body = typeof input === 'string' ? { status: input } : input;
-      await enqueueOutbox({ type: 'lead.status', entityKey: leadKey(id), payload: { leadId: id, body } });
+      // A repeat of the same status, or one with a note, would be logged twice if sent again.
+      const current = qc.getQueryData<LeadDto>(['leads', 'detail', id])?.status;
+      const once = body.status === current || !!body.note || !!body.measurerId;
+      await enqueueOutbox({
+        type: once ? 'lead.status.once' : 'lead.status',
+        entityKey: leadKey(id),
+        payload: { leadId: id, body },
+      });
       return body;
     },
     onSuccess: (body) => {
       const at = body.scheduledAt?.toISOString();
-      qc.setQueryData<LeadDto>(['leads', 'detail', id], (old) =>
-        old
+      qc.setQueryData<LeadDto>(['leads', 'detail', id], (old) => {
+        // Moving on from Follow-up finishes it, as on the server.
+        const movedOn = !!old && body.status !== 'FOLLOW_UP' && body.status !== old.status;
+        return old
           ? {
               ...old,
               status: body.status,
               isStuck: false,
               lostReason: body.lostReason ?? old.lostReason,
-              nextFollowUpAt: body.followUpAt?.toISOString() ?? old.nextFollowUpAt,
-              nextAction: body.nextAction ?? old.nextAction,
+              nextFollowUpAt: movedOn
+                ? null
+                : (body.followUpAt?.toISOString() ?? old.nextFollowUpAt),
+              nextAction: movedOn ? null : (body.nextAction ?? old.nextAction),
               measurementAt:
                 body.status === 'MEASUREMENT_SCHEDULED' ? (at ?? null) : old.measurementAt,
               estimateAt:
                 body.status === 'DESIGN_ESTIMATE_SCHEDULED' ? (at ?? null) : old.estimateAt,
             }
-          : old,
-      );
+          : old;
+      });
     },
   });
 }

@@ -22,6 +22,7 @@ const LABEL: Record<string, string> = {
   'call.record': 'Call log',
   'visit.log': 'Site visit',
   'lead.status': 'Lead status change',
+  'lead.status.once': 'Lead status change',
   'lead.create': 'New lead',
 };
 

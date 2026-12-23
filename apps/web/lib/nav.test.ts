@@ -49,6 +49,7 @@ describe('navigation per role (docs/05-design/layout-and-navigation.md)', () => 
       'Overtime',
       'Payroll',
       'Payslips',
+      'Expenses',
       'HR Documents',
       'Reports',
       'HR Masters',
@@ -67,6 +68,7 @@ describe('navigation per role (docs/05-design/layout-and-navigation.md)', () => 
       'Overtime',
       'Payroll',
       'Payslips',
+      'Expenses',
       'HR Documents',
       'Reports',
       'HR Masters',
@@ -87,6 +89,7 @@ describe('navigation per role (docs/05-design/layout-and-navigation.md)', () => 
       'Attendance',
       'Leave',
       'Payslips',
+    'Expenses',
     ]);
     expect(labels('OFFICE')).toEqual([
       'Leads',
@@ -108,6 +111,7 @@ describe('navigation per role (docs/05-design/layout-and-navigation.md)', () => 
       'Attendance',
       'Leave',
       'Payslips',
+      'Expenses',
       'App access',
     ]);
     expect(labels('DESIGNER')).toEqual([
@@ -118,6 +122,7 @@ describe('navigation per role (docs/05-design/layout-and-navigation.md)', () => 
       'Attendance',
       'Leave',
       'Payslips',
+    'Expenses',
     ]);
     expect(labels('TECHNICIAN')).toEqual([
       'Projects',
@@ -126,6 +131,7 @@ describe('navigation per role (docs/05-design/layout-and-navigation.md)', () => 
       'Attendance',
       'Leave',
       'Payslips',
+    'Expenses',
     ]);
   });
 
@@ -174,6 +180,7 @@ describe('navigation per role (docs/05-design/layout-and-navigation.md)', () => 
         'Attendance',
         'Leave',
         'Payslips',
+      'Expenses',
       ]);
       expect(landingFor(role)).toBe('/projects');
     }
@@ -186,6 +193,7 @@ describe('navigation per role (docs/05-design/layout-and-navigation.md)', () => 
       'Attendance',
       'Leave',
       'Payslips',
+    'Expenses',
     ]);
     expect(landingFor('ESTIMATION')).toBe('/leads');
   });

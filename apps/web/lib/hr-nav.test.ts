@@ -14,7 +14,7 @@ describe('hrTabsFor', () => {
       'DESIGNER',
       row({ attendance: { level: 'EDIT', scope: 'OWN' }, leave: { level: 'EDIT', scope: 'OWN' } }),
     );
-    expect(tabs.map((t) => t.label)).toEqual(['Attendance', 'Leave', 'Payslips']);
+    expect(tabs.map((t) => t.label)).toEqual(['Attendance', 'Leave', 'Payslips', 'Expenses']);
     expect(hrLanding(tabs)).toBe('/hr/attendance');
   });
   it('HR with all-scope access lands on the overview', () => {

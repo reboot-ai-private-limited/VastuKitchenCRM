@@ -100,6 +100,7 @@ const HR_ICONS: Record<string, LucideIcon> = {
   '/hr/reports': FileText,
   '/hr/payroll': Wallet,
   '/hr/payslips': ReceiptText,
+  '/hr/expenses': Receipt,
   '/hr/masters': SlidersHorizontal,
 };
 

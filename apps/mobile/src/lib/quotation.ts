@@ -1,12 +1,15 @@
 import {
+  composeLine,
   computeQuotationTotals,
   type CreateProposalBodyDto,
+  type CubicleLineFields,
+  type CubicleOptions,
   type ProposalDto,
   type QuoteUnit,
 } from '@vastu/contracts';
 
 /** The quotation builder's form state, same shape and rules as the web builder. */
-export interface QuoteRow {
+export interface QuoteRow extends CubicleLineFields {
   key: string;
   title: string;
   quantity: string;
@@ -20,13 +23,15 @@ export interface QuoteForm {
 }
 
 let seq = 0;
-export const newRow = (over: Partial<QuoteRow> = {}): QuoteRow => ({
-  key: `q${++seq}`,
+export const newRow = (
+  { key, ...over }: Partial<Omit<QuoteRow, 'key'>> & { key?: string | undefined } = {},
+): QuoteRow => ({
   title: '',
   quantity: '1',
   unit: 'nos',
   rate: '',
   ...over,
+  key: key ?? `q${++seq}`,
 });
 export const emptyQuote = (): QuoteForm => ({ rows: [newRow()], discount: '', gst: 0 });
 
@@ -38,6 +43,8 @@ export const quoteFromProposal = (p: ProposalDto): QuoteForm => ({
           quantity: String(i.quantity),
           unit: i.unit,
           rate: String(i.unitPrice),
+          // Kept, so saving a draft again does not lose what is printed under the line.
+          ...(i.description ? { description: i.description } : {}),
         }),
       )
     : [newRow()],
@@ -62,7 +69,11 @@ export function quoteTotals(f: QuoteForm) {
 }
 
 /** Form → API fields, or an error message to show. */
-export function quoteToBody(f: QuoteForm):
+export function quoteToBody(
+  f: QuoteForm,
+  /** Set for a cubicle quotation: each line's choices become part of its wording. */
+  cubicle?: CubicleOptions | null,
+):
   | {
       ok: true;
       items: CreateProposalBodyDto['items'];
@@ -84,12 +95,16 @@ export function quoteToBody(f: QuoteForm):
     return { ok: false, error: 'The discount cannot be more than the subtotal.' };
   return {
     ok: true,
-    items: rows.map((r) => ({
-      title: r.title.trim(),
+    items: rows.map((r) => {
+      const { title, description } = composeLine(r, cubicle);
+      return {
+      title,
+      ...(description ? { description } : {}),
       quantity: n(r.quantity),
       unit: r.unit,
       unitPrice: Math.round(n(r.rate)),
-    })),
+      };
+    }),
     discount,
     gstPercent: f.gst as CreateProposalBodyDto['gstPercent'],
   };

@@ -20,6 +20,7 @@ import {
 } from './lead-helpers';
 import { STATUS_LABEL } from './lead-meta';
 import { useChangeLeadStatus, useTeamCandidates } from './use-leads';
+import { useWonProjects, WonProjects } from './won-projects';
 
 const DAYS = [
   { label: 'Today', days: 0 },
@@ -68,12 +69,15 @@ export function StatusSheet({
   const lost = target === 'LOST';
   const kind = target ? dateKind(target) : null;
   const set = (patch: Partial<StatusForm>) => setForm((f) => ({ ...f, ...patch }));
+  // Winning opens projects: ask which, unless the server says none would be opened.
+  const won = useWonProjects(lead, target === 'WON' && !same && !!lead?.winOpensProjects);
 
   const submit = () => {
     if (!target) return;
     const built = statusBody(target, form, businessDate(), lead);
     if ('error' in built) return setError(built.error);
-    const parsed = changeLeadStatusBodySchema.safeParse(built.body);
+    if (won.unnamed) return setError('Name each project.');
+    const parsed = changeLeadStatusBodySchema.safeParse({ ...built.body, ...won.body() });
     if (!parsed.success) return setError(parsed.error.issues[0]?.message ?? 'Check the details');
     setError(null);
     change.mutate(parsed.data, {
@@ -108,6 +112,7 @@ export function StatusSheet({
           variant={lost ? 'destructive' : 'default'}
           size="lg"
           loading={change.isPending}
+          disabled={won.loading}
           onPress={submit}
           fullWidth
         />
@@ -185,6 +190,8 @@ export function StatusSheet({
             maxLength={200}
           />
         ) : null}
+
+        <WonProjects won={won} />
 
         <Input
           label={lost ? 'Why was this lost?' : 'Note (optional)'}

@@ -1,6 +1,14 @@
+import type { CubicleOptions, ProposalDto } from '@vastu/contracts';
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { emptyQuote, newRow, parseRupees, quoteToBody, quoteTotals } from './quotation';
+import {
+  emptyQuote,
+  newRow,
+  parseRupees,
+  quoteFromProposal,
+  quoteToBody,
+  quoteTotals,
+} from './quotation';
 
 describe('quotation form', () => {
   it('totals match the server maths: discount first, then GST', () => {
@@ -41,5 +49,28 @@ describe('quotation form', () => {
     assert.deepEqual(parseRupees('4,50,000'), { ok: true, value: 450000 });
     assert.deepEqual(parseRupees(' '), { ok: true, value: null });
     assert.equal(parseRupees('12.5').ok, false);
+  });
+
+  it('keeps the text under a line when a draft is opened and saved again', () => {
+    const q = quoteFromProposal({
+      items: [{ title: 'SS cubicle', description: 'Board colour: BC-101.', quantity: 2, unit: 'nos', unitPrice: 16500 }],
+      discount: 0,
+      gstPercent: 18,
+    } as unknown as ProposalDto);
+    const body = quoteToBody(q);
+    assert.equal(body.ok && body.items[0]!.description, 'Board colour: BC-101.');
+  });
+
+  it('words a cubicle line from its choices', () => {
+    const options = {
+      list: {
+        adjustments: [{ id: 'less', label: 'One side less', amount: -2000, itemIds: ['ss'], mm: null }],
+      },
+      choices: [{ id: 'board', name: 'Board colour', always: true, options: [] }],
+    } as unknown as CubicleOptions;
+    const row = newRow({ title: 'SS cubicle', itemId: 'ss', panel: true, rate: '14500', mm: '18', extras: ['less'] });
+    const body = quoteToBody({ rows: [row], discount: '', gst: 0 }, options);
+    assert.equal(body.ok && body.items[0]!.title, 'SS cubicle, 18 mm board, One side less');
+    assert.equal(body.ok && body.items[0]!.description, 'Board colour: Not selected.');
   });
 });

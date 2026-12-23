@@ -15,6 +15,7 @@ import type {
 } from '@vastu/contracts';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
+import { Chip } from '@/components/ui/chip';
 import { PhoneField } from '@/components/ui/phone-field';
 import { PressableScale } from '@/components/ui/pressable-scale';
 import { SectionGate } from '@/components/ui/section-gate';
@@ -40,6 +41,7 @@ import {
   resourceTypeForProposalFile,
   validateProposalDocument,
 } from './proposal-file-helpers';
+import { CubicleMarket, CubicleTerms, useCubicle } from './cubicle';
 import { QuotationEditor } from './quotation-editor';
 import { useCreateProposal, useWhatsappTemplates } from './use-proposals';
 
@@ -74,7 +76,9 @@ function NewProposal() {
   });
 
   const [mode, setMode] = useState<Mode>('build');
-  const [quote, setQuote] = useState<QuoteForm>(emptyQuote);
+  const [standardQuote, setStandardQuote] = useState<QuoteForm>(emptyQuote);
+  // Null until picked: a lead interested in cubicles starts on the cubicle quotation.
+  const [pickedCubicle, setPickedCubicle] = useState<boolean | null>(null);
   const [amount, setAmount] = useState('');
   const [files, setFiles] = useState<Picked[]>([]);
   const [phone, setPhone] = useState<string | null>(null);
@@ -90,6 +94,11 @@ function NewProposal() {
   const requestId = useRef(newRequestId());
 
   const lead = leadQ.data;
+  const isCubicle =
+    pickedCubicle ?? lead?.productsOfInterest.some((k) => k.includes('CUBICLE')) ?? false;
+  const forCubicle = mode === 'build' && isCubicle;
+  const cubicle = useCubicle(lead?.country ?? 'IN', forCubicle);
+  const quote = forCubicle ? cubicle.quote : standardQuote;
   const firstName = lead ? (lead.name.split(/\s+/)[0] ?? lead.name) : '';
   const phoneValue = phone ?? lead?.phone ?? '';
   const phoneOk = normalizePhone(phoneValue) !== null;
@@ -176,12 +185,22 @@ function NewProposal() {
     setError(null);
     const to = normalizePhone(phoneValue);
     if (!to || !lead) return setError('Enter a valid mobile number (India +91, Bhutan +975, or Nepal +977).');
-    let body: Pick<CreateProposalBodyDto, 'items' | 'discount' | 'gstPercent' | 'quotedAmount'> | undefined;
+    let body:
+      | Pick<
+          CreateProposalBodyDto,
+          'items' | 'discount' | 'gstPercent' | 'quotedAmount' | 'cubicle' | 'terms' | 'productTypes'
+        >
+      | undefined;
     if (!created) {
       if (mode === 'build') {
-        const q = quoteToBody(quote);
+        const q = quoteToBody(quote, forCubicle ? cubicle.options : null);
         if (!q.ok) return setError(q.error);
         body = { items: q.items, discount: q.discount, gstPercent: q.gstPercent };
+        if (forCubicle) {
+          const c = cubicle.body();
+          if (!c.ok) return setError(c.error);
+          body = { ...body, cubicle: c.cubicle, terms: c.terms, productTypes: c.productTypes };
+        }
       } else {
         if (!parsedAmount.ok) return setError(parsedAmount.error);
         if (files.length === 0 && parsedAmount.value === null)
@@ -334,7 +353,35 @@ function NewProposal() {
           </View>
 
           {mode === 'build' ? (
-            <QuotationEditor value={quote} onChange={setQuote} disabled={locked} />
+            <View style={{ gap: space[3] }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: space[2] }}>
+                <Text variant="label" style={{ flex: 1 }}>Quotation for</Text>
+                {([false, true] as const).map((c) => (
+                  <Chip
+                    key={String(c)}
+                    label={c ? 'Cubicle' : 'Normal'}
+                    active={isCubicle === c}
+                    onPress={() => {
+                      if (!locked) setPickedCubicle(c);
+                    }}
+                  />
+                ))}
+              </View>
+              {forCubicle ? (
+                <>
+                  <CubicleMarket cubicle={cubicle} disabled={locked} />
+                  <QuotationEditor
+                    value={cubicle.quote}
+                    onChange={cubicle.setQuote}
+                    disabled={locked}
+                    cubicle={cubicle.options}
+                  />
+                  <CubicleTerms cubicle={cubicle} disabled={locked} />
+                </>
+              ) : (
+                <QuotationEditor value={standardQuote} onChange={setStandardQuote} disabled={locked} />
+              )}
+            </View>
           ) : (
             <View style={{ gap: space[3] }}>
               <View style={{ gap: space[1] }}>

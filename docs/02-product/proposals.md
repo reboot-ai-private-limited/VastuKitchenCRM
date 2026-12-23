@@ -46,3 +46,4 @@ GST/tax lines, customer Accept button (the sales person moves the status), e-sig
 - A quotation with `cubicle` set prints and shows as **Vaastu Cubicles**. It keeps its own prices.
 - **Existing customers:** "New proposal" on the customer page restarts their lead if needed.
 - Setup once per environment: `pnpm --filter @vastu/api setup:cubicle` (report), then `--yes`.
+- **Phone app:** builds cubicle quotations the same way (the line rules are shared, `cubicleLines.ts`). Price lists and choices are edited on the web only.

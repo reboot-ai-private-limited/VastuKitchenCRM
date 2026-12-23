@@ -342,6 +342,30 @@ function CustomerDetail() {
           </Reveal>
         ) : null}
 
+        {canInvite && c.leadId ? (
+          <Button
+            title="New proposal"
+            variant="outline"
+            loading={startNew.isPending}
+            onPress={() => {
+              const open = () =>
+                router.push({ pathname: '/proposals/new', params: { leadId: c.leadId } } as unknown as Href);
+              setStartError(null);
+              if (inProgress) return open();
+              // A quotation for more work: their lead goes back into the pipeline first.
+              startNew.mutate(undefined, {
+                onSuccess: open,
+                onError: (e) =>
+                  Alert.alert(
+                    'Couldn’t start a new project',
+                    e instanceof Error ? e.message : 'Try again.',
+                  ),
+              });
+            }}
+            fullWidth
+          />
+        ) : null}
+
         <View style={{ gap: space[3] }}>
           <View style={styles.sectionHeader}>
             <Text variant="section">Projects ({c.projects.length})</Text>

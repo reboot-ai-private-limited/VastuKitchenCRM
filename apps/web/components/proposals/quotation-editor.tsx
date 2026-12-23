@@ -5,7 +5,6 @@ import {
   QUOTE_UNITS,
   computeQuotationTotals,
   type CreateProposalBodyDto,
-  type PriceListDto,
   type CubicleLineFields,
   type CubicleOptions,
   STANDARD_MM,

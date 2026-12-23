@@ -1,7 +1,15 @@
 import { useState } from 'react';
 import { ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
-import { GST_RATES, QUOTE_UNITS, type CatalogItemDto } from '@vastu/contracts';
+import {
+  GST_RATES,
+  QUOTE_UNITS,
+  carriedOver,
+  lineFromItem,
+  unitLabel,
+  type CatalogItemDto,
+  type CubicleOptions,
+} from '@vastu/contracts';
 import { BottomSheet } from '@/components/ui/bottom-sheet';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -12,6 +20,7 @@ import { colors, font, hit, radius, space } from '@/constants/theme';
 import { useDebouncedValue } from '@/hooks/use-debounced-value';
 import { formatINR } from '@/lib/format';
 import { lineOf, newRow, quoteTotals, type QuoteForm, type QuoteRow } from '@/lib/quotation';
+import { ItemSheet, LineChoices } from './cubicle';
 import { useCatalog } from './use-proposals';
 
 /** Line items with unit, rate, discount and GST; the grand total is what the customer pays. */
@@ -19,10 +28,13 @@ export function QuotationEditor({
   value,
   onChange,
   disabled,
+  cubicle,
 }: {
   value: QuoteForm;
   onChange: (f: QuoteForm) => void;
   disabled?: boolean;
+  /** Set for a cubicle quotation: items from the price list, and choices on each line. */
+  cubicle?: CubicleOptions | null;
 }) {
   const t = quoteTotals(value);
   const [picking, setPicking] = useState<string | null>(null);
@@ -38,10 +50,17 @@ export function QuotationEditor({
             <Text variant="caption" muted style={{ fontVariant: ['tabular-nums'] }}>
               Item {i + 1} · {formatINR(lineOf(r))}
             </Text>
-            {value.rows.length > 1 ? (
+            {value.rows.length > 1 || cubicle ? (
               <PressableScale
                 disabled={disabled}
-                onPress={() => onChange({ ...value, rows: value.rows.filter((x) => x.key !== r.key) })}
+                onPress={() => {
+                  const rows = value.rows.filter((x) => x.key !== r.key);
+                  // Removing the last line leaves a fresh empty one.
+                  onChange({
+                    ...value,
+                    rows: rows.length > 0 ? rows : [newRow(cubicle ? { panel: true } : {})],
+                  });
+                }}
                 accessibilityRole="button"
                 accessibilityLabel={`Remove item ${i + 1}`}
                 hitSlop={8}
@@ -87,17 +106,55 @@ export function QuotationEditor({
           <ScrollView horizontal showsHorizontalScrollIndicator={false}>
             <View style={styles.chips}>
               {QUOTE_UNITS.map((u) => (
-                <Chip key={u} label={u} active={r.unit === u} disabled={disabled} onPress={() => set(r.key, { unit: u })} />
+                <Chip key={u} label={unitLabel(u)} active={r.unit === u} disabled={disabled} onPress={() => set(r.key, { unit: u })} />
               ))}
             </View>
           </ScrollView>
+          {cubicle && r.title.trim() ? (
+            <LineChoices
+              row={r}
+              number={i + 1}
+              options={cubicle}
+              disabled={disabled}
+              onChange={(patch) => set(r.key, patch)}
+              onCopy={() =>
+                onChange({
+                  ...value,
+                  rows: [
+                    ...value.rows.slice(0, i + 1),
+                    newRow({ ...r, key: undefined }),
+                    ...value.rows.slice(i + 1),
+                  ],
+                })
+              }
+            />
+          ) : null}
+          {r.description ? (
+            <View style={{ gap: space[1] }}>
+              <Text variant="caption" muted>{cubicle ? 'Specification' : 'Details'}</Text>
+              <TextInput
+                value={r.description}
+                onChangeText={(description) => set(r.key, { description })}
+                editable={!disabled}
+                multiline
+                maxLength={1000}
+                style={[styles.input, styles.details]}
+                accessibilityLabel={`Item ${i + 1} details`}
+              />
+            </View>
+          ) : null}
         </Card>
       ))}
       <Button
         title="Add item"
         variant="outline"
         disabled={disabled}
-        onPress={() => onChange({ ...value, rows: [...value.rows, newRow()] })}
+        onPress={() =>
+          onChange({
+            ...value,
+            rows: [...value.rows, newRow(cubicle ? carriedOver(value.rows.at(-1)) : {})],
+          })
+        }
         fullWidth
       />
 
@@ -128,8 +185,22 @@ export function QuotationEditor({
         <Line label="Grand total" value={formatINR(t.total)} bold />
       </Card>
 
+      <ItemSheet
+        visible={!!cubicle && picking !== null}
+        list={cubicle?.list ?? null}
+        current={value.rows.find((r) => r.key === picking)?.title ?? ''}
+        onClose={() => setPicking(null)}
+        onPick={(item) => {
+          if (picking) set(picking, lineFromItem(item));
+          setPicking(null);
+        }}
+        onCustom={(text) => {
+          if (picking) set(picking, { title: text.slice(0, 200) });
+          setPicking(null);
+        }}
+      />
       <ProductSheet
-        visible={picking !== null}
+        visible={!cubicle && picking !== null}
         onClose={() => setPicking(null)}
         current={value.rows.find((r) => r.key === picking)?.title ?? ''}
         onPick={(p: CatalogItemDto) => {
@@ -256,6 +327,7 @@ const styles = StyleSheet.create({
     fontSize: 16,
     color: colors.foreground,
   },
+  details: { minHeight: 72, paddingVertical: space[2], textAlignVertical: 'top', fontSize: 14 },
   picker: { flexDirection: 'row', alignItems: 'center', gap: space[2] },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: space[2] },
   chip: {

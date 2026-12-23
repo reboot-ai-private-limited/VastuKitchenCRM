@@ -4,7 +4,14 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useState, type ReactNode } from 'react';
 import { Toaster } from '@/components/ui/sonner';
 import { ApiError } from '@/lib/api/client';
+import { useCountries } from '@/lib/api/countries';
 import { AuthProvider } from '@/lib/auth';
+
+/** Loads the country list once, so phone numbers are read with the Admin's dial codes. */
+function Countries() {
+  useCountries();
+  return null;
+}
 
 export function Providers({ children }: { children: ReactNode }) {
   const [client] = useState(
@@ -23,6 +30,7 @@ export function Providers({ children }: { children: ReactNode }) {
   );
   return (
     <QueryClientProvider client={client}>
+      <Countries />
       <AuthProvider>
         {children}
         <Toaster position="bottom-right" duration={3000} />

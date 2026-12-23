@@ -90,7 +90,7 @@ export function SendFlow({
 
   function sendTemplate() {
     if (!parsed.success)
-      return setError('Enter a valid mobile number (India +91, Bhutan +975, or Nepal +977).');
+      return setError('Enter a valid mobile number for the chosen country code.');
     setError(null);
     sendWhatsapp.mutate(
       {

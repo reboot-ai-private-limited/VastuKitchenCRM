@@ -25,7 +25,7 @@ export interface PhoneInputProps {
   'aria-describedby'?: string;
 }
 
-/** Country-code picker (India +91, Bhutan +975, Nepal +977) + local mobile digits. */
+/** Country-code picker (the Countries list) + local mobile digits. */
 export function PhoneInput({
   id,
   value,
@@ -45,11 +45,11 @@ export function PhoneInput({
   const dial = value.trim() ? parsed.dial : pickedDial;
   const setDial = setPickedDial;
 
-  const country = PHONE_COUNTRIES.find((c) => c.dial === dial) ?? PHONE_COUNTRIES[0];
+  const country = PHONE_COUNTRIES.find((c) => c.dial === dial) ?? PHONE_COUNTRIES[0]!;
   const local = value.trim() ? parsed.local : '';
 
   function handleDialChange(nextDial: PhoneDialCode) {
-    const nextCountry = PHONE_COUNTRIES.find((c) => c.dial === nextDial) ?? PHONE_COUNTRIES[0];
+    const nextCountry = PHONE_COUNTRIES.find((c) => c.dial === nextDial) ?? PHONE_COUNTRIES[0]!;
     setDial(nextDial);
     const trimmed = local.slice(0, nextCountry.digits);
     onChange(joinPhone(nextDial, trimmed));
@@ -57,7 +57,7 @@ export function PhoneInput({
 
   function handleLocalChange(raw: string) {
     const trimmed = raw.trim();
-    if (trimmed.startsWith('+975') || trimmed.startsWith('+977') || trimmed.startsWith('+91')) {
+    if (PHONE_COUNTRIES.some((c) => trimmed.startsWith(c.dial))) {
       const next = splitPhone(trimmed);
       setDial(next.dial);
       onChange(joinPhone(next.dial, next.local));
@@ -78,7 +78,7 @@ export function PhoneInput({
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
-          {PHONE_COUNTRIES.map((c) => (
+          {PHONE_COUNTRIES.filter((c) => !c.archived || c.dial === dial).map((c) => (
             <SelectItem key={c.code} value={c.dial}>
               {c.code} {c.dial}
             </SelectItem>

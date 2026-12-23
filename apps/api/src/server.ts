@@ -18,10 +18,13 @@ async function start() {
 
   const jobs: IntervalJob[] = [];
   let ready: Promise<void> = Promise.resolve();
+  let countries: Promise<unknown> = Promise.resolve();
   const app = createApp({
-    onContainers: ({ reminders, access, operations, hr, inventory }) => {
+    onContainers: ({ reminders, access, operations, hr, inventory, settings }) => {
       // The Admin's roles & permissions matrix, before the first request is served.
       ready = access.load();
+      // Added countries must be known before the first phone number is checked.
+      countries = settings.countries.list();
       inventory
         .seedDefaults()
         .catch((cause: unknown) =>
@@ -51,6 +54,11 @@ async function start() {
     await ready;
   } catch (cause) {
     logger.error({ err: String(cause) }, 'could not load the permissions matrix; using defaults');
+  }
+  try {
+    await countries;
+  } catch (cause) {
+    logger.error({ err: String(cause) }, 'could not load the countries; using India, Bhutan, Nepal');
   }
 
   const server = app.listen(env.PORT, () => {

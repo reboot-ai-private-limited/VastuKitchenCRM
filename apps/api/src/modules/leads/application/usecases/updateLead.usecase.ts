@@ -3,6 +3,7 @@ import { AppError } from '@/shared/errors/AppError.js';
 import type { LeadPatch } from '../../domain/lead.entity.js';
 import type { LeadRepositoryPort } from '../../domain/lead.repository.port.js';
 import type { Actor, LeadAccess } from '../services/leadAccess.js';
+import { assertKnownCountry } from '../services/leadCountry.js';
 import { addedNumbers, assertNumbersFree } from '../services/leadNumbers.js';
 import type { LeadView, LeadViewBuilder } from '../services/leadViews.js';
 
@@ -35,6 +36,7 @@ export class UpdateLeadUseCase {
     if (added.length > 0) await assertNumbersFree(this.leads, added, id);
 
     await this.checkProducts(input.productsOfInterest ?? []);
+    assertKnownCountry(input.country);
 
     const patch: LeadPatch = {};
     if (input.name !== undefined) patch.name = input.name;

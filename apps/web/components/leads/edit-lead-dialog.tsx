@@ -95,8 +95,8 @@ export function diffLead(before: LeadDto, form: Form): UpdateLeadBodyDto {
 
 const FRIENDLY: Record<string, string> = {
   name: 'Enter a name.',
-  phone: 'Enter a valid mobile number (India +91, Bhutan +975, or Nepal +977).',
-  altPhone: 'Enter a valid mobile number (India +91, Bhutan +975, or Nepal +977).',
+  phone: 'Enter a valid mobile number for the chosen country code.',
+  altPhone: 'Enter a valid mobile number for the chosen country code.',
   email: 'Enter a valid email address.',
   otherPhones: 'Give every other number a name and a valid mobile number.',
 };

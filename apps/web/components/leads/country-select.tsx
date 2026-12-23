@@ -32,7 +32,7 @@ export function CountrySelect({
         <SelectValue />
       </SelectTrigger>
       <SelectContent>
-        {PHONE_COUNTRIES.map((c) => (
+        {PHONE_COUNTRIES.filter((c) => !c.archived || c.code === value).map((c) => (
           <SelectItem key={c.code} value={c.code}>
             {c.name} ({c.dial})
           </SelectItem>

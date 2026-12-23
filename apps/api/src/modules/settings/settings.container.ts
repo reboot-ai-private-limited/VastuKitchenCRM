@@ -6,6 +6,9 @@ import {
   UpdateSettingsUseCase,
 } from './application/usecases/settings.usecases.js';
 import { ProductTypeService } from './application/usecases/productTypes.usecases.js';
+import { CountryService } from './application/usecases/countries.usecases.js';
+import { MongoCountryRepository } from './infrastructure/mongoCountry.adapter.js';
+import { buildCountriesRouter } from './interface/countries.route.js';
 import { MongoProductTypeRepository } from './infrastructure/mongoProductType.adapter.js';
 import { buildProductTypesRouter } from './interface/productTypes.route.js';
 import { SETTINGS } from './domain/settings.registry.js';
@@ -24,6 +27,8 @@ export interface SettingsContainer {
   buildRouter: () => Router;
   productTypes: Pick<ProductTypeService, 'list' | 'assertKnown'>;
   buildProductTypesRouter: () => Router;
+  countries: Pick<CountryService, 'list'>;
+  buildCountriesRouter: () => Router;
 }
 
 export function buildSettingsContainer(isSuperAdmin: IsSuperAdmin = async () => false): SettingsContainer {
@@ -34,7 +39,11 @@ export function buildSettingsContainer(isSuperAdmin: IsSuperAdmin = async () => 
 
   const productTypes = new ProductTypeService(new MongoProductTypeRepository());
 
+  const countries = new CountryService(new MongoCountryRepository());
+
   return {
+    countries,
+    buildCountriesRouter: () => buildCountriesRouter(countries),
     productTypes,
     buildProductTypesRouter: () => buildProductTypesRouter(productTypes),
     contract: {

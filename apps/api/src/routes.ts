@@ -13,6 +13,7 @@ export function buildApiRouter(containers: AppContainers): Router {
   router.use('/uploads', buildUploadRelayRouter(containers.uploadRelay));
   router.use('/settings', containers.settings.buildRouter());
   router.use('/product-types', containers.settings.buildProductTypesRouter());
+  router.use('/countries', containers.settings.buildCountriesRouter());
   router.use(
     '/identity',
     containers.identity.buildRouter({

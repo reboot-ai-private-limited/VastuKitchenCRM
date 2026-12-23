@@ -5,6 +5,7 @@ import type { LeadActivityRepositoryPort } from '../../domain/leadActivity.repos
 import type { LeadEventsPort } from '../../domain/leadEvents.port.js';
 import type { LeadRepositoryPort } from '../../domain/lead.repository.port.js';
 import type { Actor } from '../services/leadAccess.js';
+import { assertKnownCountry } from '../services/leadCountry.js';
 import { assertNumbersFree } from '../services/leadNumbers.js';
 
 export class CreateLeadUseCase {
@@ -26,6 +27,7 @@ export class CreateLeadUseCase {
     await assertNumbersFree(this.leads, [input.phone, ...(input.altPhone ? [input.altPhone] : [])]);
 
     await this.checkProducts(input.productsOfInterest ?? []);
+    assertKnownCountry(input.country);
 
     const now = this.now();
     const lead = await this.leads.create({

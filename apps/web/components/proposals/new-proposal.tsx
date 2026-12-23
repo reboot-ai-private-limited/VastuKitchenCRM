@@ -113,7 +113,7 @@ export function NewProposal({ lead }: { lead: LeadDto }) {
   async function send() {
     setError(null);
     if (!parsedPhone.success)
-      return setError('Enter a valid mobile number (India +91, Bhutan +975, or Nepal +977).');
+      return setError('Enter a valid mobile number for the chosen country code.');
     let body;
     if (!created) {
       if (mode === 'build') {

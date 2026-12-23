@@ -23,12 +23,14 @@ import {
 } from '@/lib/settings';
 import { SettingField } from './setting-field';
 import { TodoMasterEditor } from './todo-master-editor';
+import { CountriesEditor } from './countries-editor';
 import { ProductTypesEditor } from './product-types-editor';
 import { ProjectTypesEditor } from './project-types-editor';
 import { cn } from '@/lib/utils';
 
 const PERMISSIONS = 'permissions';
 const PRODUCT_TYPES = 'product-types';
+const COUNTRIES = 'countries';
 const PROJECT_TYPES = 'project-types';
 
 /** A copy of `obj` without `key`. */
@@ -66,6 +68,7 @@ export function SettingsView() {
     ...(isAdmin
       ? [
           { id: PRODUCT_TYPES, label: 'Product types' },
+          { id: COUNTRIES, label: 'Countries' },
           { id: PROJECT_TYPES, label: 'Project types' },
           { id: PERMISSIONS, label: 'Roles and permissions' },
         ]
@@ -259,6 +262,8 @@ export function SettingsView() {
             )}
             {masterTab ? null : current === PRODUCT_TYPES && isAdmin ? (
               <ProductTypesEditor />
+            ) : current === COUNTRIES && isAdmin ? (
+              <CountriesEditor />
             ) : current === PROJECT_TYPES && isAdmin ? (
               <ProjectTypesEditor />
             ) : current === PERMISSIONS && isAdmin ? (

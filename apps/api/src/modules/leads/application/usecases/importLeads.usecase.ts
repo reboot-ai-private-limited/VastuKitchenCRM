@@ -15,6 +15,11 @@ import { leadNumbers } from '../services/leadNumbers.js';
 const countryCodeOf = (text: string): string =>
   PHONE_COUNTRIES.find((c) => c.name.toLowerCase() === text.trim().toLowerCase())?.code ?? text;
 
+const importRowSchema = createLeadBodySchema.refine(
+  (row) => row.country === undefined || PHONE_COUNTRIES.some((c) => c.code === row.country),
+  { message: 'Not on the countries list', path: ['country'] },
+);
+
 /**
  * Bulk add from rows the web app parsed out of a CSV. Each row is validated on its own with the
  * SAME schema as the single-add form, so one bad row never fails the file. Existing phone numbers
@@ -42,7 +47,7 @@ export class ImportLeadsUseCase {
       const source = leadSourceSchema.safeParse(sourceCandidate).success
         ? sourceCandidate
         : input.defaultSource;
-      const parsed = createLeadBodySchema.safeParse({
+      const parsed = importRowSchema.safeParse({
         name: raw.name,
         phone: raw.phone,
         source,

@@ -229,7 +229,7 @@ function CustomerDetail() {
             {c.owner ? (
               <View>
                 <Text variant="caption" muted>
-                  Sales owner
+                  Owner
                 </Text>
                 <Text>{c.owner.name}</Text>
               </View>

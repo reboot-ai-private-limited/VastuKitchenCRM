@@ -61,6 +61,10 @@ test('the Admin switching a section off removes it everywhere', () => {
   assert.ok(!all.includes('todos') && !all.includes('complaints'));
 });
 
+test('Back office reaches Customers', () => {
+  assert.ok(titles('OFFICE').includes('Customers'));
+});
+
 test('HR keeps its own bar', () => {
   assert.deepEqual(menu('HR').tabs, ['home', 'team', 'alerts']);
 });

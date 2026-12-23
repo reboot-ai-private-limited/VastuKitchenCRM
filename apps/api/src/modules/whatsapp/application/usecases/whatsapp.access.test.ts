@@ -55,7 +55,7 @@ async function setup(leadersSeeUnassigned = true, leadersSeeAll = true) {
     return res.items.map((i) => i.conversation.customerAddress).sort();
   };
   const open = new OpenWhatsappConversationUseCase(repo, access, 'biz');
-  return { list, seen, contacts, open };
+  return { list, seen, contacts, open, repo };
 }
 
 describe('WhatsApp chats follow the lead owner', () => {
@@ -144,5 +144,25 @@ describe('opening the chat room for a number', () => {
     await expect(open.execute(SALES, { phone: LEADERS })).rejects.toMatchObject({ statusCode: 404 });
     await expect(open.execute(SALES, { phone: NEW })).rejects.toMatchObject({ statusCode: 404 });
     expect((await open.execute(SALES, { phone: OWN })).match.leadId).toBe('l1');
+  });
+});
+
+describe('opening a number whose chat came in under another business number', () => {
+  it('goes to that chat instead of making an empty one', async () => {
+    const { open, repo } = await setup();
+    const old = await repo.findOrCreateConversation({
+      businessPhoneNumberId: 'old',
+      customerAddress: '+919830000009',
+      customerPhone: '+919830000009',
+      customerName: 'Asha',
+    });
+    await repo.updateConversationOnInbound({
+      conversationId: old.id,
+      customerName: null,
+      messageText: 'Hi',
+      messageType: 'text',
+      messageAt: new Date(),
+    });
+    expect((await open.execute(ADMIN, { phone: '9830000009' })).conversation.id).toBe(old.id);
   });
 });

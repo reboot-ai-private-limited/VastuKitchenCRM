@@ -260,6 +260,15 @@ export class FakeWhatsappRepository implements WhatsappRepositoryPort {
     return null;
   }
 
+  async findLatestConversationByAddress(
+    customerAddress: string,
+  ): Promise<WhatsappConversation | null> {
+    const [latest] = [...this.conversations.values()]
+      .filter((c) => c.customerAddress === customerAddress && c.lastMessageAt)
+      .sort((a, b) => b.lastMessageAt!.getTime() - a.lastMessageAt!.getTime());
+    return latest ? { ...latest } : null;
+  }
+
   async setConversationStatus(id: string, status: 'OPEN' | 'RESOLVED'): Promise<void> {
     const c = this.conversations.get(id);
     if (c) c.status = status;

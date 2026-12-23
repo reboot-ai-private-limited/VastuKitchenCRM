@@ -89,12 +89,19 @@ export class OpenWhatsappConversationUseCase {
             : 'No lead with that number is assigned to you.',
       );
     }
-    const conversation = await this.repo.findOrCreateConversation({
+    // The chat under today's business number, else any the inbox already shows for this number.
+    const current = await this.repo.findConversationByAddress({
       businessPhoneNumberId: this.businessPhoneNumberId,
       customerAddress: phone,
-      customerPhone: phone,
-      customerName: input.name?.trim() || match.crmName,
     });
+    const conversation =
+      (current?.lastMessageAt ? current : await this.repo.findLatestConversationByAddress(phone)) ??
+      (await this.repo.findOrCreateConversation({
+        businessPhoneNumberId: this.businessPhoneNumberId,
+        customerAddress: phone,
+        customerPhone: phone,
+        customerName: input.name?.trim() || match.crmName,
+      }));
     const unread = await this.repo.countUnreadByConversation(actor.id, [conversation.id]);
     return { conversation, unreadCount: unread.get(conversation.id) ?? 0, match: allowed };
   }

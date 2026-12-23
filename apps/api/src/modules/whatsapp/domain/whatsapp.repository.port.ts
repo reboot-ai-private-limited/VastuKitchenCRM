@@ -122,6 +122,8 @@ export interface WhatsappRepositoryPort {
     businessPhoneNumberId: string;
     customerAddress: string;
   }): Promise<WhatsappConversation | null>;
+  /** The newest chat with messages for a number, under whichever business number it arrived. */
+  findLatestConversationByAddress(customerAddress: string): Promise<WhatsappConversation | null>;
   setConversationStatus(conversationId: string, status: 'OPEN' | 'RESOLVED'): Promise<void>;
   findMessageById(messageId: string): Promise<WhatsappMessage | null>;
   listMessages(input: {

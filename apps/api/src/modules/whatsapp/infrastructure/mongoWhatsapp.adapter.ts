@@ -259,6 +259,18 @@ export class MongoWhatsappRepository implements WhatsappRepositoryPort {
     return doc ? toConversation(doc) : null;
   }
 
+  async findLatestConversationByAddress(
+    customerAddress: string,
+  ): Promise<WhatsappConversation | null> {
+    const doc = await WhatsappConversationModel.findOne({
+      customerAddress,
+      lastMessageAt: { $ne: null },
+    })
+      .sort({ lastMessageAt: -1 })
+      .lean();
+    return doc ? toConversation(doc) : null;
+  }
+
   async setConversationStatus(
     conversationId: string,
     status: 'OPEN' | 'RESOLVED',

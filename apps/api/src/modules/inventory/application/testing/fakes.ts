@@ -1,3 +1,4 @@
+import type { MovementFilter } from '../../domain/listFilter.js';
 import type { AuditPublicContract, AuditRecordInput } from '@/modules/audit/audit.public.js';
 import type {
   Master,
@@ -6,6 +7,14 @@ import type {
   MasterWrite,
   NewMaster,
 } from '../../domain/master.entity.js';
+
+/** The order, product and text parts of a `MovementFilter` (dates are left to Mongo). */
+function fakeMatches(f: MovementFilter, orderId: string, number: string, lines: { variantId: string }[]) {
+  if (f.orderIds && !f.orderIds.includes(orderId)) return false;
+  if (f.variantId && !lines.some((l) => l.variantId === f.variantId)) return false;
+  const m = f.match;
+  return !m || number.toLowerCase().includes(m.text.toLowerCase()) || m.orderIds.includes(orderId) || lines.some((l) => m.variantIds.includes(l.variantId));
+}
 
 export class FakeMasters implements MasterRepositoryPort {
   rows: Master[] = [];
@@ -269,8 +278,8 @@ export class FakeEngine implements StockEnginePort {
       }),
     };
   }
-  async listMoves(productId: string) {
-    const items = this.moves.filter((m) => m.productId === productId).reverse();
+  async listMoves(productId: string, _page?: unknown, opts: { totalOnly?: boolean } = {}) {
+    const items = this.moves.filter((m) => m.productId === productId && !(opts.totalOnly && m.type === 'TRANSFER')).reverse();
     return { items, total: items.length };
   }
 }
@@ -345,6 +354,13 @@ export class FakePurchase implements PurchaseRepositoryPort {
     const l = this.orders.find((o) => o.id === poId)?.lines.find((x) => x.variantId === variantId);
     if (l) l.receivedQuantity += q;
   }
+  async takeBackReceived(poId: string, variantId: string, q: number) {
+    const l = this.orders.find((o) => o.id === poId)?.lines.find((x) => x.variantId === variantId);
+    if (l) l.receivedQuantity -= Math.min(q, l.receivedQuantity);
+  }
+  async receivedOrders() {
+    return this.orders.filter((o) => o.lines.some((l) => l.receivedQuantity > 0));
+  }
   async listPo() {
     return { items: this.orders, total: this.orders.length };
   }
@@ -369,8 +385,15 @@ export class FakePurchase implements PurchaseRepositoryPort {
   async receiptsOfPo(poId: string) {
     return this.receipts.filter((r) => r.poId === poId);
   }
-  async listReceipts() {
-    return { items: this.receipts, total: this.receipts.length };
+  async orderRefs() {
+    return this.orders.map((o) => ({ id: o.id, number: o.number, partyId: o.vendorId, partyName: null, projectId: o.projectId }));
+  }
+  async receiptIndex() {
+    return this.receipts.map((r) => ({ orderId: r.poId, variantIds: r.lines.map((l) => l.variantId) }));
+  }
+  async listReceipts(f: Parameters<PurchaseRepositoryPort['listReceipts']>[0] = {}) {
+    const items = this.receipts.filter((r) => (!f.status || r.status === f.status) && fakeMatches(f, r.poId, r.number, r.lines));
+    return { items, total: items.length };
   }
   async claimReceipt(id: string, done: Parameters<PurchaseRepositoryPort['claimReceipt']>[1]) {
     const r = this.receipts.find((x) => x.id === id && x.status === 'READY');
@@ -455,6 +478,13 @@ export class FakeSales implements SalesRepositoryPort {
     o.confirmedAt = at;
     return o;
   }
+  async takeBackDelivered(soId: string, variantId: string, q: number) {
+    const l = this.orders.find((o) => o.id === soId)?.lines.find((x) => x.variantId === variantId);
+    if (l) l.deliveredQuantity -= Math.min(q, l.deliveredQuantity);
+  }
+  async deliveredOrders() {
+    return this.orders.filter((o) => o.lines.some((l) => l.deliveredQuantity > 0));
+  }
   async setSoStatus(id: string, status: SalesOrder['status']) {
     const o = await this.findSo(id);
     if (o) o.status = status;
@@ -493,13 +523,14 @@ export class FakeSales implements SalesRepositoryPort {
   async soProjects() {
     return this.orders.flatMap((o) => (o.projectId ? [{ id: o.id, projectId: o.projectId }] : []));
   }
-  async listDeliveries(f: { excludeSoIds?: string[] | undefined; projectId?: string | undefined } = {}) {
-    const ofProject = f.projectId
-      ? new Set(this.orders.filter((o) => o.projectId === f.projectId).map((o) => o.id))
-      : null;
-    const items = this.deliveries
-      .filter((d) => !f.excludeSoIds?.includes(d.soId) && (!ofProject || ofProject.has(d.soId)))
-      .reverse();
+  async orderRefs() {
+    return this.orders.map((o) => ({ id: o.id, number: o.number, partyId: o.customer.id, partyName: o.customer.name, projectId: o.projectId }));
+  }
+  async deliveryIndex() {
+    return this.deliveries.map((d) => ({ orderId: d.soId, variantIds: d.lines.map((l) => l.variantId) }));
+  }
+  async listDeliveries(f: Parameters<SalesRepositoryPort['listDeliveries']>[0]) {
+    const items = this.deliveries.filter((d) => (!f.status || d.status === f.status) && !f.excludeSoIds?.includes(d.soId) && fakeMatches(f, d.soId, d.number, d.lines));
     return { items, total: items.length };
   }
   async readyDeliveriesFor(ids: string[]) {
@@ -562,5 +593,54 @@ export class FakeTransfers implements TransferRepositoryPort {
   }
   async list() {
     return { items: [...this.items].reverse(), total: this.items.length };
+  }
+}
+
+import type { NewStockReturn, ReturnRepositoryPort, StockReturn } from '../../domain/return.entity.js';
+
+export class FakeReturns implements ReturnRepositoryPort {
+  rows: StockReturn[] = [];
+  private locks = new Set<string>();
+  async lock(key: string) {
+    if (this.locks.has(key)) return false;
+    this.locks.add(key);
+    return true;
+  }
+  async unlock(key: string) {
+    this.locks.delete(key);
+  }
+  async create(input: NewStockReturn) {
+    const r: StockReturn = { ...input, id: `ret${this.rows.length + 1}`, status: 'DONE', replacementId: null, replacementNumber: null, cancelledById: null, cancelledAt: null };
+    this.rows.push(r);
+    return r;
+  }
+  async find(id: string) {
+    return this.rows.find((r) => r.id === id) ?? null;
+  }
+  async findByRequest(requestId: string) {
+    return this.rows.find((r) => r.requestId === requestId) ?? null;
+  }
+  async ofOrder(kind: StockReturn['kind'], orderId: string) {
+    return this.rows.filter((r) => r.kind === kind && r.orderId === orderId && r.status === 'DONE');
+  }
+  async setReplacement(id: string, replacement: { id: string; number: string }) {
+    const r = this.rows.find((x) => x.id === id);
+    if (r) Object.assign(r, { replacementId: replacement.id, replacementNumber: replacement.number });
+  }
+  async claimCancel(id: string, byId: string, at: Date) {
+    const r = this.rows.find((x) => x.id === id && x.status === 'DONE');
+    if (!r) return null;
+    Object.assign(r, { status: 'CANCELLED', cancelledById: byId, cancelledAt: at });
+    return r;
+  }
+  async undoCancel(id: string) {
+    const r = this.rows.find((x) => x.id === id);
+    if (r) Object.assign(r, { status: 'DONE', cancelledById: null, cancelledAt: null });
+  }
+  async list() {
+    return { items: this.rows, total: this.rows.length };
+  }
+  async all(kind: StockReturn['kind']) {
+    return this.rows.filter((r) => r.kind === kind);
   }
 }

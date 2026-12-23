@@ -20,7 +20,7 @@ export function makeStocksControllers(stocks: StocksPublicContract) {
     sendSuccess(req, res, await stocks.createItem(actorOf(req), req.body), 'Item added.', 201);
   });
   const update: RequestHandler = asyncHandler(async (req, res) => {
-    sendSuccess(req, res, await stocks.updateItem(itemId(req), req.body), 'Item updated.');
+    sendSuccess(req, res, await stocks.updateItem(itemId(req), req.body, actorOf(req)), 'Item updated.');
   });
   const record: RequestHandler = asyncHandler(async (req, res) => {
     sendSuccess(

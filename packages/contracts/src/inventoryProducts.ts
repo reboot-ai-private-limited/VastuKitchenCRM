@@ -167,7 +167,7 @@ export const productUploadTicketQuerySchema = z.object({});
 
 /* ── stock: where it is, what happened ───────────────────────────────────── */
 
-export const MOVE_TYPES = ['OPENING', 'COUNT', 'MANUAL_IN', 'MANUAL_OUT', 'RECEIPT', 'DELIVERY', 'TRANSFER'] as const;
+export const MOVE_TYPES = ['OPENING', 'COUNT', 'MANUAL_IN', 'MANUAL_OUT', 'RECEIPT', 'DELIVERY', 'TRANSFER', 'CUSTOMER_RETURN', 'VENDOR_RETURN'] as const;
 export const moveTypeSchema = z.enum(MOVE_TYPES);
 export type MoveType = z.infer<typeof moveTypeSchema>;
 
@@ -179,6 +179,8 @@ export const MOVE_LABEL: Record<MoveType, string> = {
   RECEIPT: 'Received from vendor',
   DELIVERY: 'Delivered to customer',
   TRANSFER: 'Moved between locations',
+  CUSTOMER_RETURN: 'Returned by customer',
+  VENDOR_RETURN: 'Returned to vendor',
 };
 
 export const stockMoveSchema = z.object({

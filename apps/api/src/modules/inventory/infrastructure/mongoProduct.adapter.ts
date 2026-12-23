@@ -416,14 +416,15 @@ export class MongoStockEngine implements StockEnginePort {
     });
   }
 
-  async listMoves(productId: string, page: { page: number; pageSize: number }) {
+  async listMoves(productId: string, page: { page: number; pageSize: number }, opts: { totalOnly?: boolean } = {}) {
+    const filter = { productId, ...(opts.totalOnly ? { type: { $ne: 'TRANSFER' } } : {}) };
     const [docs, total] = await Promise.all([
-      MoveModel.find({ productId })
+      MoveModel.find(filter)
         .sort({ at: -1, _id: -1 })
         .skip((page.page - 1) * page.pageSize)
         .limit(page.pageSize)
         .lean(),
-      MoveModel.countDocuments({ productId }),
+      MoveModel.countDocuments(filter),
     ]);
     return { items: docs.map(toMove), total };
   }

@@ -1,3 +1,4 @@
+import type { MovementFilter, OrderRef } from './listFilter.js';
 import type { OrderChargeInputDto } from '@vastu/contracts';
 import type { OrderSource } from '@vastu/contracts';
 import type { DeliveryStatus, SoStatus } from '@vastu/contracts';
@@ -97,6 +98,10 @@ export interface SalesRepositoryPort {
   confirmQuotation(id: string, at: Date): Promise<SalesOrder | null>;
   setSoStatus(id: string, status: SoStatus): Promise<void>;
   addDelivered(soId: string, variantId: string, quantity: number): Promise<void>;
+  /** Takes goods back off what the order counts as delivered, because a replacement is now expected. */
+  takeBackDelivered(soId: string, variantId: string, quantity: number): Promise<void>;
+  /** The latest orders with anything delivered, newest first (the pick list for customer returns). */
+  deliveredOrders(limit: number): Promise<SalesOrder[]>;
   listSo(
     f: { status?: SoStatus | undefined; projectId?: string | undefined; search?: string | undefined; source?: OrderSource | undefined },
     page: { page: number; pageSize: number },
@@ -107,8 +112,11 @@ export interface SalesRepositoryPort {
   deliveriesOfSo(soId: string): Promise<Delivery[]>;
   /** Every order made for a project, with that project. */
   soProjects(): Promise<{ id: string; projectId: string }[]>;
+  orderRefs(): Promise<OrderRef[]>;
+  /** Which order and products every delivery has, for the filter choices. */
+  deliveryIndex(): Promise<{ orderId: string; variantIds: string[] }[]>;
   listDeliveries(
-    f: { status?: DeliveryStatus | undefined; excludeSoIds?: string[] | undefined; projectId?: string | undefined },
+    f: { status?: DeliveryStatus | undefined; excludeSoIds?: string[] | undefined } & MovementFilter,
     page: { page: number; pageSize: number },
   ): Promise<{ items: Delivery[]; total: number }>;
   /** Waiting deliveries that include any of these variants, oldest first (the queue for new stock). */

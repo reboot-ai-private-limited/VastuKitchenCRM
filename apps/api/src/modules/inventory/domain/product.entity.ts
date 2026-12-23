@@ -171,5 +171,7 @@ export interface StockEnginePort {
   listMoves(
     productId: string,
     page: { page: number; pageSize: number },
+    /** Leave out moves between locations: they do not change the total. */
+    opts?: { totalOnly?: boolean },
   ): Promise<{ items: Move[]; total: number }>;
 }

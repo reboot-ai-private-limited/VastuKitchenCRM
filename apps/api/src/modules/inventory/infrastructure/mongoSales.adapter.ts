@@ -1,5 +1,7 @@
+import { movementConditions } from './movementQuery.js';
+import type { OrderRef } from '../domain/listFilter.js';
 import { Types } from 'mongoose';
-import type { DeliveryStatus, SoStatus } from '@vastu/contracts';
+import type { SoStatus } from '@vastu/contracts';
 import { escapeRegex } from '@/shared/db/mongoErrors.js';
 import type {
   Delivery,
@@ -138,6 +140,20 @@ export class MongoSalesRepository implements SalesRepositoryPort {
       left -= put;
     }
   }
+  async takeBackDelivered(soId: string, variantId: string, quantity: number): Promise<void> {
+    const so = await SalesOrderModel.findById(oid(soId)).lean();
+    let left = quantity;
+    for (const l of (so?.lines ?? []).filter((x) => x.variantId === variantId)) {
+      const take = Math.min(l.deliveredQuantity, left);
+      if (take <= 0) continue;
+      await SalesOrderModel.updateOne({ _id: oid(soId), 'lines._id': l._id }, { $inc: { 'lines.$.deliveredQuantity': -take } });
+      left -= take;
+    }
+  }
+  async deliveredOrders(limit: number): Promise<SalesOrder[]> {
+    const docs = await SalesOrderModel.find({ 'lines.deliveredQuantity': { $gt: 0 } }).sort({ createdAt: -1 }).limit(limit).lean();
+    return docs.map(toSo);
+  }
   async listSo(f: Parameters<SalesRepositoryPort['listSo']>[0], page: { page: number; pageSize: number }) {
     const filter: Record<string, unknown> = {};
     if (f.status) filter['status'] = f.status;
@@ -169,24 +185,17 @@ export class MongoSalesRepository implements SalesRepositoryPort {
     const docs = await SalesOrderModel.find({ projectId: { $ne: null } }, { projectId: 1 }).lean();
     return docs.map((d) => ({ id: String(d._id), projectId: String(d.projectId) }));
   }
-  async listDeliveries(
-    f: { status?: DeliveryStatus | undefined; excludeSoIds?: string[] | undefined; projectId?: string | undefined },
-    page: { page: number; pageSize: number },
-  ) {
-    const ofProject = f.projectId
-      ? (await SalesOrderModel.find({ projectId: f.projectId }, { _id: 1 }).lean()).map((o) => String(o._id))
-      : null;
-    const filter = {
-      ...(f.status ? { status: f.status } : {}),
-      ...(f.excludeSoIds?.length || ofProject
-        ? {
-            soId: {
-              ...(f.excludeSoIds?.length ? { $nin: f.excludeSoIds } : {}),
-              ...(ofProject ? { $in: ofProject } : {}),
-            },
-          }
-        : {}),
-    };
+  async orderRefs(): Promise<OrderRef[]> {
+    const docs = await SalesOrderModel.find({}, { number: 1, customer: 1, projectId: 1 }).lean();
+    return docs.map((d) => ({ id: String(d._id), number: d.number, partyId: d.customer.id ?? null, partyName: d.customer.name, projectId: d.projectId ?? null }));
+  }
+  async deliveryIndex() {
+    const docs = await DeliveryModel.find({}, { soId: 1, 'lines.variantId': 1 }).lean();
+    return docs.map((d) => ({ orderId: d.soId, variantIds: d.lines.map((l) => l.variantId) }));
+  }
+  async listDeliveries(f: Parameters<SalesRepositoryPort['listDeliveries']>[0], page: { page: number; pageSize: number }) {
+    const and = [...(f.excludeSoIds?.length ? [{ soId: { $nin: f.excludeSoIds } }] : []), ...movementConditions(f, 'soId')];
+    const filter = { ...(f.status ? { status: f.status } : {}), ...(and.length ? { $and: and } : {}) };
     const [docs, total] = await Promise.all([
       DeliveryModel.find(filter).sort({ createdAt: -1 }).skip((page.page - 1) * page.pageSize).limit(page.pageSize).lean(),
       DeliveryModel.countDocuments(filter),

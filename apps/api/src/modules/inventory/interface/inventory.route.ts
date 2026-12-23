@@ -55,6 +55,17 @@ import {
   masterSchema,
   mastersPageSchema,
   updateMasterBodySchema,
+  createReturnBodySchema,
+  listReturnsQuerySchema,
+  returnFiltersQuerySchema,
+  returnFiltersSchema,
+  returnOrdersQuerySchema,
+  returnOrderSchema,
+  returnableQuerySchema,
+  returnableSchema,
+  returnsPageSchema,
+  returnParamsSchema,
+  stockReturnSchema,
 } from '@vastu/contracts';
 import { requireAnySection, requireSection } from '@/shared/access/permissions.js';
 import { authenticate } from '@/shared/http/authenticate.middleware.js';
@@ -78,6 +89,15 @@ const doc = (
     request,
     responses,
   } as never);
+
+doc('get', '/api/inventory/receipts/filters', 'Vendors, projects and products that appear in receipts', {}, { 200: okResponse('Filter choices', returnFiltersSchema) });
+doc('get', '/api/inventory/deliveries/filters', 'Customers, projects and products that appear in deliveries', {}, { 200: okResponse('Filter choices', returnFiltersSchema) });
+doc('get', '/api/inventory/returns', 'Returns from customers and to vendors', { query: listReturnsQuerySchema }, { 200: okResponse('A page of returns', returnsPageSchema) });
+doc('get', '/api/inventory/returns/filters', 'Customers, projects and products that appear in returns', { query: returnFiltersQuerySchema }, { 200: okResponse('Filter choices', returnFiltersSchema) });
+doc('get', '/api/inventory/returns/orders', 'Orders something can be returned against', { query: returnOrdersQuerySchema }, { 200: okResponse('Orders', returnOrderSchema.array()) });
+doc('get', '/api/inventory/returns/returnable', 'What can still be returned on one order', { query: returnableQuerySchema }, { 200: okResponse('The lines', returnableSchema), 404: errorResponse('Not found') });
+doc('post', '/api/inventory/returns', 'Record a return', { body: json(createReturnBodySchema) }, { 201: okResponse('The return', stockReturnSchema), 409: errorResponse('Not enough free stock') });
+doc('post', '/api/inventory/returns/{returnId}/cancel', 'Cancel a wrong return and put the stock back', { params: returnParamsSchema }, { 200: okResponse('The return', stockReturnSchema), 409: errorResponse('Cannot be cancelled') });
 
 doc('get', '/api/inventory/masters', 'List one kind of master', { query: listMastersQuerySchema }, {
   200: okResponse('A page of entries', mastersPageSchema),
@@ -158,6 +178,14 @@ doc('post', '/api/inventory/deliveries/{deliveryId}/cancel', 'Cancel a waiting d
 doc('post', '/api/inventory/receipts/{receiptId}/cancel', 'Cancel a waiting receipt', { params: receiptParamsSchema }, { 200: okResponse('The receipt', receiptSchema) });
 
 export interface InventoryControllers {
+  listReturns: RequestHandler;
+  returnFilters: RequestHandler;
+  returnOrders: RequestHandler;
+  returnable: RequestHandler;
+  createReturn: RequestHandler;
+  cancelReturn: RequestHandler;
+  receiptFilters: RequestHandler;
+  deliveryFilters: RequestHandler;
   listMasters: RequestHandler;
   createMaster: RequestHandler;
   updateMaster: RequestHandler;
@@ -239,6 +267,7 @@ export function buildInventoryRouter(c: InventoryControllers): Router {
   router.use('/catalog', anyWarehouse);
   router.use(['/report', '/rack-board'], stockView);
   router.use('/receipts', receiptsView);
+  router.use('/returns', requireAnySection(['stocks', 'receipts', 'deliveries']));
   router.use('/deliveries', deliveriesView);
   router.use('/transfers', movesView);
   router.get('/products', validate({ query: listProductsQuerySchema }), c.listProducts);
@@ -271,12 +300,19 @@ export function buildInventoryRouter(c: InventoryControllers): Router {
   router.post('/purchase-orders/:poId/confirm', edit, po, c.confirmPo);
   router.post('/purchase-orders/:poId/cancel', edit, po, c.cancelPo);
   router.get('/receipts', validate({ query: listReceiptsQuerySchema }), c.listReceipts);
+  router.get('/receipts/filters', c.receiptFilters);
   router.get('/receipts/:receiptId', rc, c.getReceipt);
   router.post('/receipts/:receiptId/validate', receiptsEdit, validate({ params: receiptParamsSchema, body: validateReceiptBodySchema }), c.validateReceipt);
   router.post('/receipts/:receiptId/cancel', receiptsEdit, rc, c.cancelReceipt);
   router.get('/report', validate({ query: stockReportQuerySchema }), c.report);
   router.get('/rack-board', c.rackBoard);
   router.get('/analytics', validate({ query: stockAnalyticsQuerySchema }), c.analytics);
+  router.get('/returns', validate({ query: listReturnsQuerySchema }), c.listReturns);
+  router.get('/returns/filters', validate({ query: returnFiltersQuerySchema }), c.returnFilters);
+  router.get('/returns/orders', validate({ query: returnOrdersQuerySchema }), c.returnOrders);
+  router.get('/returns/returnable', validate({ query: returnableQuerySchema }), c.returnable);
+  router.post('/returns', validate({ body: createReturnBodySchema }), c.createReturn);
+  router.post('/returns/:returnId/cancel', validate({ params: returnParamsSchema }), c.cancelReturn);
   router.get('/transfers', validate({ query: listTransfersQuerySchema }), c.listTransfers);
   router.post('/transfers', movesEdit, validate({ body: createTransferBodySchema }), c.createTransfer);
   const so = validate({ params: soParamsSchema });
@@ -288,6 +324,7 @@ export function buildInventoryRouter(c: InventoryControllers): Router {
   router.post('/sales-orders/:soId/confirm', edit, so, c.confirmSo);
   router.post('/sales-orders/:soId/cancel', edit, so, c.cancelSo);
   router.get('/deliveries', validate({ query: listDeliveriesQuerySchema }), c.listDeliveries);
+  router.get('/deliveries/filters', c.deliveryFilters);
   router.get('/deliveries/:deliveryId', dl, c.getDelivery);
   router.post('/deliveries/:deliveryId/validate', deliveriesEdit, validate({ params: deliveryParamsSchema, body: validateDeliveryBodySchema }), c.validateDelivery);
   router.post('/deliveries/:deliveryId/cancel', deliveriesEdit, dl, c.cancelDelivery);

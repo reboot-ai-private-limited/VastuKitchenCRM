@@ -211,12 +211,11 @@ export class LegacyStocks implements StocksPublicContract {
     throw AppError.conflict('Could not make a unique code. Please try again.');
   };
 
-  updateItem = async (itemId: string, body: UpdateStockItemBodyDto): Promise<StockItemDto> => {
+  updateItem = async (itemId: string, body: UpdateStockItemBodyDto, actor?: { id: string }): Promise<StockItemDto> => {
     const categoryId =
       body.category === undefined ? undefined : body.category ? await this.ensureByName('category', body.category) : null;
     const p = await this.products.update(
-      // The legacy contract has no actor on edits; the audit line is attributed to the system.
-      null,
+      actor ? { id: actor.id, role: 'STAFF' } : null,
       itemId,
       {
         ...(body.name !== undefined ? { name: body.name } : {}),
@@ -315,12 +314,17 @@ export class LegacyStocks implements StocksPublicContract {
     itemId: string,
     q: { page: number; pageSize: number },
   ): Promise<PaginatedDto<StockMovementDto>> => {
-    const { items, total } = await this.products.moves(itemId, q);
+    const { items, total } = await this.products.moves(itemId, q, { totalOnly: true });
     return pageOf(
       items.map((m) => ({
         id: m.id,
         itemId,
-        type: m.type === 'COUNT' ? ('ADJUST' as const) : m.type === 'MANUAL_OUT' ? ('OUT' as const) : ('IN' as const),
+        type:
+          m.type === 'COUNT'
+            ? ('ADJUST' as const)
+            : m.type === 'MANUAL_OUT' || m.type === 'DELIVERY' || m.type === 'VENDOR_RETURN'
+              ? ('OUT' as const)
+              : ('IN' as const),
         // A recount shows its signed difference, like the old ledger did.
         quantity: m.type === 'COUNT' && m.fromLocation ? -m.quantity : m.quantity,
         balanceAfter: m.balanceAfter,

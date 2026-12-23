@@ -9,6 +9,10 @@ import type {
   ListDeliveriesQueryDto,
   StockReportQueryDto,
   StockAnalyticsQueryDto,
+  ListReturnsQueryDto,
+  ReturnKind,
+  ReturnOrdersQueryDto,
+  ReturnableQueryDto,
 } from '@vastu/contracts';
 import { can, hidesMoney } from '@/shared/access/permissions.js';
 import { AppError } from '@/shared/errors/AppError.js';
@@ -21,6 +25,8 @@ import type { StocksPublicContract } from '@/modules/stocks/stocks.public.js';
 import type { StoragePort } from '@/shared/storage/storage.port.js';
 import type { ProjectLookup } from './application/usecases/projectLookup.js';
 import { LegacyStocks } from './application/legacyStocks.js';
+import { ReturnService } from './application/usecases/returns.usecases.js';
+import { MongoReturnRepository } from './infrastructure/mongoReturn.adapter.js';
 import { PurchaseService } from './application/usecases/purchase.usecases.js';
 import { ExportService, type ExportFormat } from './application/usecases/export.usecases.js';
 import { renderTablePdf } from '@/shared/pdf/tablePdf.js';
@@ -138,6 +144,20 @@ export function buildInventoryContainer(deps: InventoryDeps): InventoryContainer
     audit: deps.audit,
     now,
   });
+  const returns = new ReturnService({
+    repo: new MongoReturnRepository(),
+    salesRepo,
+    purchaseRepo,
+    sales,
+    purchase,
+    masters,
+    products,
+    engine,
+    users,
+    audit: deps.audit,
+    now,
+    projects: deps.projects,
+  });
   const legacy = new LegacyStocks(products, productRepo, masters, engine, users, deps.audit, now);
 
   const list: RequestHandler = asyncHandler(async (req, res) => {
@@ -235,6 +255,9 @@ export function buildInventoryContainer(deps: InventoryDeps): InventoryContainer
       const { items, total } = await purchase.listReceipts(q);
       sendSuccess(req, res, { items, ...pageOf(q, total) });
     }),
+    receiptFilters: asyncHandler(async (req, res) => {
+      sendSuccess(req, res, await purchase.receiptFilters());
+    }),
     getReceipt: asyncHandler(async (req, res) => {
       sendSuccess(req, res, await purchase.getReceipt(receiptId(req)));
     }),
@@ -317,6 +340,9 @@ export function buildInventoryContainer(deps: InventoryDeps): InventoryContainer
       const { items, total } = await sales.listDeliveries(q, waitsForPayment(req));
       sendSuccess(req, res, { items, ...pageOf(q, total) });
     }),
+    deliveryFilters: asyncHandler(async (req, res) => {
+      sendSuccess(req, res, await sales.deliveryFilters(waitsForPayment(req)));
+    }),
     getDelivery: asyncHandler(async (req, res) => {
       if (waitsForPayment(req)) await sales.assertCleared(deliveryId(req));
       sendSuccess(req, res, await sales.getDelivery(deliveryId(req)));
@@ -328,6 +354,40 @@ export function buildInventoryContainer(deps: InventoryDeps): InventoryContainer
     cancelDelivery: asyncHandler(async (req, res) => {
       if (waitsForPayment(req)) await sales.assertCleared(deliveryId(req));
       sendSuccess(req, res, await sales.cancelDelivery(actorOf(req), deliveryId(req)), 'Delivery cancelled.');
+    }),
+  };
+
+  /** Taking goods back is receiving work; sending them back is delivery work. */
+  const mayChange = (req: Request, kind: ReturnKind) => {
+    const role = actorOf(req).role as Parameters<typeof can>[0];
+    const section = kind === 'CUSTOMER' ? 'receipts' : 'deliveries';
+    if (!can(role, section, 'EDIT') && !can(role, 'stocks', 'EDIT')) throw AppError.forbidden();
+  };
+  const returnHandlers = {
+    listReturns: asyncHandler(async (req, res) => {
+      const q = req.query as unknown as ListReturnsQueryDto;
+      const { items, total } = await returns.list(q, waitsForPayment(req));
+      sendSuccess(req, res, { items, ...pageOf(q, total) });
+    }),
+    returnFilters: asyncHandler(async (req, res) => {
+      sendSuccess(req, res, await returns.filters(req.query['kind'] as ReturnKind, waitsForPayment(req)));
+    }),
+    returnOrders: asyncHandler(async (req, res) => {
+      const q = req.query as unknown as ReturnOrdersQueryDto;
+      sendSuccess(req, res, await returns.orders(q.kind, q.search, waitsForPayment(req)));
+    }),
+    returnable: asyncHandler(async (req, res) => {
+      const q = req.query as unknown as ReturnableQueryDto;
+      sendSuccess(req, res, await returns.returnable(q.kind, q.orderId, waitsForPayment(req)));
+    }),
+    createReturn: asyncHandler(async (req, res) => {
+      mayChange(req, req.body.kind);
+      sendSuccess(req, res, await returns.create(actorOf(req), req.body, waitsForPayment(req)), 'Return saved.', 201);
+    }),
+    cancelReturn: asyncHandler(async (req, res) => {
+      const id = String(req.params['returnId']);
+      mayChange(req, await returns.kindOf(id));
+      sendSuccess(req, res, await returns.cancel(actorOf(req), id, waitsForPayment(req)), 'Return cancelled.');
     }),
   };
 
@@ -386,6 +446,7 @@ export function buildInventoryContainer(deps: InventoryDeps): InventoryContainer
         ...salesHandlers,
         ...stockHandlers,
         ...downloadHandlers,
+        ...returnHandlers,
       }),
   };
 }

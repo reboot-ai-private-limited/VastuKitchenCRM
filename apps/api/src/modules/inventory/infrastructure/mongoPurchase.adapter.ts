@@ -1,5 +1,7 @@
+import { movementConditions } from './movementQuery.js';
+import type { OrderRef } from '../domain/listFilter.js';
 import { Types } from 'mongoose';
-import type { PoStatus, ReceiptStatus } from '@vastu/contracts';
+import type { PoStatus } from '@vastu/contracts';
 import { escapeRegex } from '@/shared/db/mongoErrors.js';
 import type {
   NewPo,
@@ -144,6 +146,22 @@ export class MongoPurchaseRepository implements PurchaseRepositoryPort {
     );
   }
 
+  async takeBackReceived(poId: string, variantId: string, quantity: number): Promise<void> {
+    const po = await PurchaseOrderModel.findById(oid(poId)).lean();
+    let left = quantity;
+    for (const l of (po?.lines ?? []).filter((x) => x.variantId === variantId)) {
+      const take = Math.min(l.receivedQuantity, left);
+      if (take <= 0) continue;
+      await PurchaseOrderModel.updateOne({ _id: oid(poId), 'lines._id': l._id }, { $inc: { 'lines.$.receivedQuantity': -take } });
+      left -= take;
+    }
+  }
+
+  async receivedOrders(limit: number): Promise<PurchaseOrder[]> {
+    const docs = await PurchaseOrderModel.find({ 'lines.receivedQuantity': { $gt: 0 } }).sort({ createdAt: -1 }).limit(limit).lean();
+    return docs.map(toPo);
+  }
+
   async listPo(f: Parameters<PurchaseRepositoryPort['listPo']>[0], page: { page: number; pageSize: number }) {
     const filter: Record<string, unknown> = {};
     if (f.status) filter['status'] = f.status;
@@ -183,8 +201,19 @@ export class MongoPurchaseRepository implements PurchaseRepositoryPort {
     return (await ReceiptModel.find({ poId }).sort({ createdAt: 1 }).lean()).map(toReceipt);
   }
 
-  async listReceipts(f: { status?: ReceiptStatus | undefined }, page: { page: number; pageSize: number }) {
-    const filter = f.status ? { status: f.status } : {};
+  async orderRefs(): Promise<OrderRef[]> {
+    const docs = await PurchaseOrderModel.find({}, { number: 1, vendorId: 1, projectId: 1 }).lean();
+    return docs.map((d) => ({ id: String(d._id), number: d.number, partyId: d.vendorId, partyName: null, projectId: d.projectId ?? null }));
+  }
+
+  async receiptIndex() {
+    const docs = await ReceiptModel.find({}, { poId: 1, 'lines.variantId': 1 }).lean();
+    return docs.map((d) => ({ orderId: d.poId, variantIds: d.lines.map((l) => l.variantId) }));
+  }
+
+  async listReceipts(f: Parameters<PurchaseRepositoryPort['listReceipts']>[0], page: { page: number; pageSize: number }) {
+    const and = movementConditions(f, 'poId');
+    const filter = { ...(f.status ? { status: f.status } : {}), ...(and.length ? { $and: and } : {}) };
     const [docs, total] = await Promise.all([
       ReceiptModel.find(filter)
         .sort({ createdAt: -1 })

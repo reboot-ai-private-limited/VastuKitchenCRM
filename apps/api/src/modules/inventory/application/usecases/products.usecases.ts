@@ -450,9 +450,9 @@ export class ProductService {
     return dtos.sort((a, b) => a.location.localeCompare(b.location) || a.variantCode.localeCompare(b.variantCode));
   }
 
-  async moves(productId: string, page: { page: number; pageSize: number }) {
+  async moves(productId: string, page: { page: number; pageSize: number }, opts?: { totalOnly?: boolean }) {
     const p = await this.requireProduct(productId);
-    const { items, total } = await this.d.engine.listMoves(productId, page);
+    const { items, total } = await this.d.engine.listMoves(productId, page, opts);
     return { items: await this.moveDtos(p, items), total };
   }
 

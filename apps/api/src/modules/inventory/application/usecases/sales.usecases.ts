@@ -22,6 +22,7 @@ import {
   type SalesOrder,
   type SalesRepositoryPort,
 } from '../../domain/sales.entity.js';
+import { filterOptions, movementScope } from './listScope.js';
 import type { Actor } from './masters.usecases.js';
 import { namesOf, type ProjectLookup } from './projectLookup.js';
 import type { ProductService, UserNames } from './products.usecases.js';
@@ -379,6 +380,30 @@ export class SalesService {
     }
   }
 
+  /* ── replacements for returned goods ─────────────────────────────────── */
+
+  /** A new waiting delivery on the order for goods a customer sent back and is owed again. */
+  async openReplacement(soId: string, lines: { productId: string; variantId: string; quantity: number }[]): Promise<{ id: string; number: string }> {
+    const delivery = await this.d.repo.createDelivery({
+      number: await this.d.repo.nextNumber('DLV', this.d.now().getFullYear()),
+      soId,
+      lines: lines.map((l) => ({ productId: l.productId, variantId: l.variantId, expected: l.quantity })),
+    });
+    for (const l of lines) await this.d.repo.takeBackDelivered(soId, l.variantId, l.quantity);
+    await this.recompute(soId);
+    // Oldest waiting deliveries get free stock first; this new one joins the queue.
+    await this.allocate(lines.map((l) => l.variantId));
+    return { id: delivery.id, number: delivery.number };
+  }
+
+  /** Undoes `openReplacement`, only while nothing of it has gone out. */
+  async dropReplacement(actor: Actor, deliveryId: string, lines: { variantId: string; quantity: number }[]): Promise<void> {
+    const delivery = await this.d.repo.findDelivery(deliveryId);
+    if (!delivery || delivery.status !== 'READY') throw AppError.conflict('The replacement was already sent or cancelled, so this return cannot be cancelled.');
+    for (const l of lines) await this.d.repo.addDelivered(delivery.soId, l.variantId, l.quantity);
+    await this.cancelDelivery(actor, deliveryId);
+  }
+
   /* ── commands ────────────────────────────────────────────────────────── */
 
   async create(actor: Actor, body: CreateSoBodyDto, opts: { fromBoq?: boolean } = {}): Promise<SalesOrderDto> {
@@ -571,9 +596,19 @@ export class SalesService {
     if (!r) throw AppError.notFound('Delivery not found.');
     return (await this.deliveryDtos([r]))[0] as DeliveryDto;
   }
+  async deliveryFilters(clearedOnly = false) {
+    const hidden = new Set(clearedOnly ? await this.unclearedSoIds() : []);
+    const orders = new Map((await this.d.repo.orderRefs()).map((r) => [r.id, r]));
+    const rows = (await this.d.repo.deliveryIndex()).filter((r) => !hidden.has(r.orderId));
+    return filterOptions(this.d, rows.map((r) => {
+      const o = orders.get(r.orderId);
+      return { partyId: o?.partyId ?? null, partyName: o?.partyName ?? '', projectId: o?.projectId ?? null, variantIds: r.variantIds };
+    }));
+  }
   async listDeliveries(q: ListDeliveriesQueryDto, clearedOnly = false) {
     const excludeSoIds = clearedOnly ? await this.unclearedSoIds() : undefined;
-    const { items, total } = await this.d.repo.listDeliveries({ status: q.status, excludeSoIds, projectId: q.projectId }, q);
+    const scope = await movementScope(this.d, q, () => this.d.repo.orderRefs());
+    const { items, total } = await this.d.repo.listDeliveries({ status: q.status, excludeSoIds, ...scope }, q);
     return { items: await this.deliveryDtos(items), total };
   }
 }

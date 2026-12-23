@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { paginatedSchema, paginationQuerySchema } from './pagination.js';
+import { stockListFilters } from './inventoryReturns.js';
 import { orderChargeSchema, orderChargesInputSchema, orderSourceSchema } from './inventoryPurchase.js';
 
 const id = z.string().min(1);
@@ -181,8 +182,8 @@ export const soParamsSchema = z.object({ soId: z.string().regex(/^[a-f\d]{24}$/i
 
 export const listDeliveriesQuerySchema = paginationQuerySchema.extend({
   status: deliveryStatusSchema.optional(),
-  /** Only the deliveries of the orders made for this project. */
-  projectId: z.string().regex(/^[a-f\d]{24}$/i).optional(),
+  /** `projectId`: only the deliveries of the orders made for that project. */
+  ...stockListFilters,
 });
 export type ListDeliveriesQueryDto = z.infer<typeof listDeliveriesQuerySchema>;
 export const deliveriesPageSchema = paginatedSchema(deliverySchema);

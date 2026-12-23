@@ -1,3 +1,4 @@
+import type { MovementFilter, OrderRef } from './listFilter.js';
 import type { OrderChargeInputDto } from '@vastu/contracts';
 import type { OrderSource, PoCustomerDto, PoStatus, ReceiptStatus } from '@vastu/contracts';
 
@@ -89,6 +90,10 @@ export interface PurchaseRepositoryPort {
   confirmQuotation(id: string, at: Date): Promise<PurchaseOrder | null>;
   setPoStatus(id: string, status: PoStatus): Promise<void>;
   addReceived(poId: string, variantId: string, quantity: number): Promise<void>;
+  /** Takes goods back off what the order counts as received, because a replacement is now expected. */
+  takeBackReceived(poId: string, variantId: string, quantity: number): Promise<void>;
+  /** The latest orders with anything received, newest first (the pick list for vendor returns). */
+  receivedOrders(limit: number): Promise<PurchaseOrder[]>;
   listPo(
     f: { status?: PoStatus | undefined; vendorId?: string | undefined; vendorIds?: string[] | undefined; source?: OrderSource | undefined; search?: string | undefined },
     page: { page: number; pageSize: number },
@@ -97,8 +102,11 @@ export interface PurchaseRepositoryPort {
   createReceipt(input: NewReceipt): Promise<Receipt>;
   findReceipt(id: string): Promise<Receipt | null>;
   receiptsOfPo(poId: string): Promise<Receipt[]>;
+  orderRefs(): Promise<OrderRef[]>;
+  /** Which order and products every receipt has, for the filter choices. */
+  receiptIndex(): Promise<{ orderId: string; variantIds: string[] }[]>;
   listReceipts(
-    f: { status?: ReceiptStatus | undefined },
+    f: { status?: ReceiptStatus | undefined } & MovementFilter,
     page: { page: number; pageSize: number },
   ): Promise<{ items: Receipt[]; total: number }>;
   /** Atomic READY → DONE; null when someone else already did it. */

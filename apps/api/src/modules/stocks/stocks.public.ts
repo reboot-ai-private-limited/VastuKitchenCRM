@@ -24,7 +24,7 @@ export interface StocksPublicContract {
   listItems(query: ListStockItemsQueryDto): Promise<PaginatedDto<StockItemDto>>;
   getSummary(): Promise<StockSummaryDto>;
   createItem(actor: { id: string }, body: CreateStockItemBodyDto): Promise<StockItemDto>;
-  updateItem(itemId: string, body: UpdateStockItemBodyDto): Promise<StockItemDto>;
+  updateItem(itemId: string, body: UpdateStockItemBodyDto, actor?: { id: string }): Promise<StockItemDto>;
   recordMovement(
     actor: { id: string },
     itemId: string,

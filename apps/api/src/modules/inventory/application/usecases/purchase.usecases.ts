@@ -22,6 +22,7 @@ import type {
   PurchaseRepositoryPort,
   Receipt,
 } from '../../domain/purchase.entity.js';
+import { filterOptions, movementScope } from './listScope.js';
 import type { Actor } from './masters.usecases.js';
 import type { ProjectLookup } from './projectLookup.js';
 import { namesOf } from './projectLookup.js';
@@ -236,6 +237,28 @@ export class PurchaseService {
     }
     const status: PoStatus = ready ? (done ? 'PARTLY_RECEIVED' : 'CONFIRMED') : done ? closed : 'CANCELLED';
     await this.d.repo.setPoStatus(poId, status);
+  }
+
+  /* ── replacements for returned goods ─────────────────────────────────── */
+
+  /** A new waiting receipt on the order for goods sent back that the vendor owes again. */
+  async openReplacement(poId: string, lines: { productId: string; variantId: string; quantity: number }[]): Promise<{ id: string; number: string }> {
+    const receipt = await this.d.repo.createReceipt({
+      number: await this.d.repo.nextNumber('RCPT', this.d.now().getFullYear()),
+      poId,
+      lines: lines.map((l) => ({ productId: l.productId, variantId: l.variantId, expected: l.quantity })),
+    });
+    for (const l of lines) await this.d.repo.takeBackReceived(poId, l.variantId, l.quantity);
+    await this.recompute(poId);
+    return { id: receipt.id, number: receipt.number };
+  }
+
+  /** Undoes `openReplacement`, only while nothing of it has arrived. */
+  async dropReplacement(actor: Actor, receiptId: string, lines: { variantId: string; quantity: number }[]): Promise<void> {
+    const receipt = await this.d.repo.findReceipt(receiptId);
+    if (!receipt || receipt.status !== 'READY') throw AppError.conflict('The replacement already arrived or was cancelled, so this return cannot be cancelled.');
+    for (const l of lines) await this.d.repo.addReceived(receipt.poId, l.variantId, l.quantity);
+    await this.cancelReceipt(actor, receiptId);
   }
 
   /* ── commands ────────────────────────────────────────────────────────── */
@@ -501,6 +524,22 @@ export class PurchaseService {
     };
   }
 
+  /** Orders with their vendor's name filled in, for searching and filtering. */
+  private async refs() {
+    const refs = await this.d.repo.orderRefs();
+    const ids = [...new Set(refs.map((r) => r.partyId).filter((x): x is string => !!x))];
+    const names = new Map(await Promise.all(ids.map(async (id) => [id, (await this.d.masters.find(id))?.name ?? 'Vendor'] as const)));
+    return refs.map((r) => ({ ...r, partyName: r.partyId ? (names.get(r.partyId) ?? null) : null }));
+  }
+
+  async receiptFilters() {
+    const orders = new Map((await this.refs()).map((r) => [r.id, r]));
+    return filterOptions(this.d, (await this.d.repo.receiptIndex()).map((r) => {
+      const o = orders.get(r.orderId);
+      return { partyId: o?.partyId ?? null, partyName: o?.partyName ?? 'Vendor', projectId: o?.projectId ?? null, variantIds: r.variantIds };
+    }));
+  }
+
   async getReceipt(id: string): Promise<ReceiptDto> {
     const r = await this.d.repo.findReceipt(id);
     if (!r) throw AppError.notFound('Receipt not found.');
@@ -508,7 +547,8 @@ export class PurchaseService {
   }
 
   async listReceipts(q: ListReceiptsQueryDto) {
-    const { items, total } = await this.d.repo.listReceipts({ status: q.status }, q);
+    const scope = await movementScope(this.d, q, () => this.refs());
+    const { items, total } = await this.d.repo.listReceipts({ status: q.status, ...scope }, q);
     return { items: await this.receiptDtos(items), total };
   }
 }

@@ -516,7 +516,7 @@ export function registerHrAndStocksTools(
         ...(args.unit !== undefined ? { unit: args.unit } : {}),
         ...(args.minLevel !== undefined ? { minLevel: args.minLevel } : {}),
         ...(args.archived !== undefined ? { archived: args.archived } : {}),
-      });
+      }, ctx.actor);
       return {
         summary: `Updated stock item "${item.name}"`,
         data: item,

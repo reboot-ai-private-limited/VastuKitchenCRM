@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { paginatedSchema, paginationQuerySchema } from './pagination.js';
+import { stockListFilters } from './inventoryReturns.js';
 
 const id = z.string().min(1);
 const qty = z.number().finite().gt(0).max(1_000_000);
@@ -262,6 +263,7 @@ export const poParamsSchema = z.object({ poId: z.string().regex(/^[a-f\d]{24}$/i
 
 export const listReceiptsQuerySchema = paginationQuerySchema.extend({
   status: receiptStatusSchema.optional(),
+  ...stockListFilters,
 });
 export type ListReceiptsQueryDto = z.infer<typeof listReceiptsQuerySchema>;
 export const receiptsPageSchema = paginatedSchema(receiptSchema);

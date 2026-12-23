@@ -1,6 +1,7 @@
 import type {
   AssignOptionsDto,
   PaginatedDto,
+  SendWhatsappTemplateBodyDto,
   SendWhatsappMessageResultDto,
   WhatsappConversationDto,
   WhatsappMessageDto,
@@ -82,10 +83,24 @@ export const sendWhatsappMessage = (id: string, text: string, clientRequestId: s
     { text, clientRequestId },
   );
 
-export const resolveWhatsappConversation = (id: string, resolved: boolean) =>
-  request<unknown>('POST', `/whatsapp/conversations/${encodeURIComponent(id)}/resolve`, {
-    resolved,
-  });
+/** The chat room for a number, made if there is none yet. Sends nothing. */
+export const openWhatsappChat = (body: { phone: string; name?: string }) =>
+  request<WhatsappConversationDto>('POST', '/whatsapp/conversations/open', body);
+
+export const getWhatsappConversation = (id: string, signal?: AbortSignal) =>
+  request<WhatsappConversationDto>(
+    'GET',
+    `/whatsapp/conversations/${encodeURIComponent(id)}`,
+    undefined,
+    { signal },
+  );
+
+export const sendWhatsappTemplate = (id: string, body: SendWhatsappTemplateBodyDto) =>
+  request<SendWhatsappMessageResultDto>(
+    'POST',
+    `/whatsapp/conversations/${encodeURIComponent(id)}/template-messages`,
+    body,
+  );
 
 /** Who the chats can be filtered by (the Sales people, and whether unassigned ones are the reader's). */
 export const getWhatsappOwnerOptions = (signal?: AbortSignal) =>

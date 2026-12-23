@@ -1,11 +1,13 @@
+import type { SendWhatsappTemplateBodyDto } from '@vastu/contracts';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
+  getWhatsappConversation,
   getWhatsappOwnerOptions,
   listWhatsappConversations,
   listWhatsappMessages,
   markWhatsappRead,
-  resolveWhatsappConversation,
   sendWhatsappMessage,
+  sendWhatsappTemplate,
   type WhatsappInboxQuery,
 } from '@/lib/api/endpoints/whatsapp';
 
@@ -66,10 +68,21 @@ export function useSendWhatsapp(id: string) {
   });
 }
 
-export function useResolveWhatsapp(id: string) {
+/** One chat's own row (name, number, reply window). */
+export const useWhatsappChat = (id: string) =>
+  useQuery({
+    queryKey: ['whatsapp', 'conversation', id],
+    queryFn: ({ signal }) => getWhatsappConversation(id, signal),
+    refetchInterval: CHAT_POLL_MS,
+  });
+
+export function useSendWhatsappTemplate(id: string) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (resolved: boolean) => resolveWhatsappConversation(id, resolved),
-    onSuccess: () => void qc.invalidateQueries({ queryKey: ['whatsapp', 'conversations'] }),
+    mutationFn: (body: SendWhatsappTemplateBodyDto) => sendWhatsappTemplate(id, body),
+    onSettled: () => {
+      void qc.invalidateQueries({ queryKey: ['whatsapp', 'messages', id] });
+      void qc.invalidateQueries({ queryKey: ['whatsapp', 'conversations'] });
+    },
   });
 }

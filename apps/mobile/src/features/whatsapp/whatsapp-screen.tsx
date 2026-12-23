@@ -19,8 +19,6 @@ import { timeAgo } from '@/lib/format';
 import { chatTitle, previewText, seesTeamChats } from './whatsapp-helpers';
 import { useWhatsappChats, useWhatsappOwnerOptions } from './use-whatsapp';
 
-type Status = 'OPEN' | 'RESOLVED' | 'ALL';
-
 function ChatRow({ c, showOwner }: { c: WhatsappConversationDto; showOwner: boolean }) {
   const router = useRouter();
   const unread = c.unreadCount > 0;
@@ -51,10 +49,9 @@ function ChatRow({ c, showOwner }: { c: WhatsappConversationDto; showOwner: bool
         </Text>
         {unread ? <Badge label={String(c.unreadCount)} t="success" /> : null}
       </View>
-      {about || c.contactMatchStatus !== 'MATCHED' || c.status === 'RESOLVED' ? (
+      {about || c.contactMatchStatus !== 'MATCHED' ? (
         <View style={styles.tags}>
           {c.contactMatchStatus === 'UNMATCHED' ? <Badge label="Unknown number" t="warning" /> : null}
-          {c.status === 'RESOLVED' ? <Badge label="Resolved" t="neutral" /> : null}
           {about ? (
             <Text variant="caption" muted numberOfLines={1}>
               {about}
@@ -73,13 +70,12 @@ export function WhatsappScreen() {
   const isAdmin = user?.role === 'ADMIN';
   const team = seesTeamChats(user?.role, user?.isLead);
   const [search, setSearch] = useState('');
-  const [status, setStatus] = useState<Status>('OPEN');
   const [view, setView] = useState<'mine' | 'all'>('all');
   const [owner, setOwner] = useState<string | undefined>();
   const options = useWhatsappOwnerOptions(team);
   const q = useWhatsappChats({
     search,
-    status,
+    status: 'ALL',
     // The Admin has no "mine"; everyone else sends it and the server keeps to what they may see.
     view: isAdmin ? undefined : view,
     owner: view === 'mine' ? undefined : owner,
@@ -130,11 +126,6 @@ export function WhatsappScreen() {
             accessibilityLabel="Search chats"
           />
         </View>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
-          <Chip label="Open" active={status === 'OPEN'} onPress={() => setStatus('OPEN')} />
-          <Chip label="Resolved" active={status === 'RESOLVED'} onPress={() => setStatus('RESOLVED')} />
-          <Chip label="All chats" active={status === 'ALL'} onPress={() => setStatus('ALL')} />
-        </ScrollView>
         {!isAdmin && team ? (
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
             <Chip label="All chats I can see" active={view === 'all'} onPress={() => setView('all')} />

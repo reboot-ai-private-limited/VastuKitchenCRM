@@ -1,3 +1,4 @@
+import { useOpenChat } from '@/features/whatsapp/use-open-chat';
 import { QueryRefreshNotice, QueryLoading, hasReadError } from '@/components/ui/query-feedback';
 import type React from 'react';
 import { useState } from 'react';
@@ -33,7 +34,7 @@ import { useDebouncedValue } from '@/hooks/use-debounced-value';
 import { useHiddenTabBack } from '@/hooks/use-hidden-tab-back';
 import { ApiError, NetworkError } from '@/lib/api/client';
 import { formatPhone, timeAgo } from '@/lib/format';
-import { openLink, telUrl, whatsappUrlFor } from '@/lib/phone';
+import { openLink, telUrl } from '@/lib/phone';
 import { useAddCustomer, useCustomersList, useImportCustomers } from './use-customers';
 
 type CsvRow = { name: string; phone: string; city?: string; country?: string; address?: string };
@@ -102,6 +103,7 @@ function parseCustomersCsv(text: string): { rows: CsvRow[]; error?: string } {
 
 function CustomerRow({ customer }: { customer: CustomerDto }) {
   const router = useRouter();
+  const openChat = useOpenChat();
 
   return (
     <PressableScale
@@ -132,7 +134,7 @@ function CustomerRow({ customer }: { customer: CustomerDto }) {
         <IconButton
           icon="message-circle"
           label={`WhatsApp ${customer.name}`}
-          onPress={() => void openLink(whatsappUrlFor(customer.phone))}
+          onPress={() => void openChat(customer.phone, customer.name)}
         />
       </View>
       <View style={styles.metaRow}>

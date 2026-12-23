@@ -13,8 +13,7 @@ import {
   type ScrollViewInstance,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useQueryClient } from '@tanstack/react-query';
-import type { WhatsappConversationDto, WhatsappMessageDto } from '@vastu/contracts';
+import type { WhatsappMessageDto } from '@vastu/contracts';
 import { Button } from '@/components/ui/button';
 import { PageHeader } from '@/components/ui/page-header';
 import { PressableScale } from '@/components/ui/pressable-scale';
@@ -31,9 +30,10 @@ import {
   newDay,
   newRequestId,
 } from './whatsapp-helpers';
+import { TemplateSheet } from './template-sheet';
 import {
   useMarkWhatsappRead,
-  useResolveWhatsapp,
+  useWhatsappChat,
   useSendWhatsapp,
   useWhatsappMessages,
 } from './use-whatsapp';
@@ -93,29 +93,15 @@ export function WhatsappChatScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const insets = useSafeAreaInsets();
   const router = useRouter();
-  const qc = useQueryClient();
   const q = useWhatsappMessages(id);
   const markRead = useMarkWhatsappRead();
   const send = useSendWhatsapp(id);
-  const resolve = useResolveWhatsapp(id);
   const [text, setText] = useState('');
   const scroller = useRef<ScrollViewInstance>(null);
   const requestId = useRef(newRequestId());
 
-  // The chat's own row (name, reply window) comes from the list the person came from.
-  const chat = useMemo(() => {
-    const lists = qc.getQueriesData<{ pages: { items: WhatsappConversationDto[] }[] }>({
-      queryKey: ['whatsapp', 'conversations'],
-    });
-    for (const [, data] of lists)
-      for (const p of data?.pages ?? []) {
-        const hit = p.items.find((c) => c.id === id);
-        if (hit) return hit;
-      }
-    return undefined;
-    // Re-read after sends and refreshes.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [qc, id, q.dataUpdatedAt]);
+  const chat = useWhatsappChat(id).data;
+  const [templateOpen, setTemplateOpen] = useState(false);
 
   const messages = useMemo(() => chatOrder((q.data?.pages ?? []).map((p) => p.items)), [q.data]);
   const last = messages[messages.length - 1];
@@ -127,7 +113,6 @@ export function WhatsappChatScreen() {
   }, [last?.id, chat?.unreadCount]);
 
   const replyOpen = chat?.replyEligible ?? true;
-  const resolved = chat?.status === 'RESOLVED';
 
   const doSend = () => {
     const body = text.trim();
@@ -202,31 +187,31 @@ export function WhatsappChatScreen() {
           title={chat ? chatTitle(chat) : 'Chat'}
           subtitle={chat?.customerPhone ?? undefined}
           onBack={router.canGoBack() ? () => router.back() : () => router.replace('/whatsapp' as never)}
-          right={
-            chat ? (
-              <PressableScale
-                onPress={() => resolve.mutate(!resolved)}
-                accessibilityRole="button"
-                accessibilityLabel={resolved ? 'Reopen chat' : 'Mark chat resolved'}
-                style={styles.resolve}
-              >
-                <Feather name={resolved ? 'rotate-ccw' : 'check-circle'} size={18} color={colors.primary} />
-                <Text variant="caption" color={colors.primary}>
-                  {resolved ? 'Reopen' : 'Resolve'}
-                </Text>
-              </PressableScale>
-            ) : undefined
-          }
         />
       </View>
       <View style={{ flex: 1 }}>{body}</View>
-      {!replyOpen ? (
-        <View style={styles.window}>
-          <Text variant="caption" color={tone.warning.fg}>
-            The 24-hour reply window is closed. You can reply once the customer messages again. To
-            start a chat with an approved template, use the web inbox.
-          </Text>
+      {chat?.customerPhone ? (
+        <View style={replyOpen ? styles.templateRow : styles.window}>
+          {replyOpen ? null : (
+            <Text variant="caption" color={tone.warning.fg}>
+              WhatsApp only allows an approved template until the customer writes.
+            </Text>
+          )}
+          <Button
+            title="Send template"
+            variant={replyOpen ? 'outline' : 'default'}
+            onPress={() => setTemplateOpen(true)}
+            fullWidth
+          />
         </View>
+      ) : null}
+      {chat ? (
+        <TemplateSheet
+          conversationId={id}
+          firstName={chat.customerName?.split(/\s+/)[0] ?? ''}
+          visible={templateOpen}
+          onClose={() => setTemplateOpen(false)}
+        />
       ) : null}
       <View style={[styles.composer, { paddingBottom: insets.bottom + space[2] }]}>
         <TextInput
@@ -266,7 +251,7 @@ const styles = StyleSheet.create({
   bubbleTheirs: { backgroundColor: '#ffffff' },
   photo: { width: 220, height: 220, borderRadius: radius.md },
   meta: { flexDirection: 'row', alignItems: 'center', gap: 4, alignSelf: 'flex-end' },
-  resolve: { flexDirection: 'row', alignItems: 'center', gap: 4, padding: 8 },
+  templateRow: { paddingHorizontal: space[3], paddingTop: space[2] },
   window: { backgroundColor: '#fff5c4', paddingHorizontal: space[4], paddingVertical: space[2] },
   composer: {
     flexDirection: 'row',

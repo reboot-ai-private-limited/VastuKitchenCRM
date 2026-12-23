@@ -1,3 +1,4 @@
+import { useOpenChat } from '@/features/whatsapp/use-open-chat';
 import { QueryLoading, QueryRefreshNotice, hasReadError } from '@/components/ui/query-feedback';
 import type React from 'react';
 import { useState } from 'react';
@@ -267,6 +268,7 @@ const fail = (title: string) => (e: unknown) =>
 
 export function InfoSheet({ project, user, visible, onClose, onNeedFinalDelivery }: Props) {
   const router = useRouter();
+  const openChat = useOpenChat();
   const perms = projectPermissions(project, user);
   const closed = project.stage === 'CLOSED';
   const stage = useChangeStage(project.id);
@@ -668,7 +670,9 @@ export function InfoSheet({ project, user, visible, onClose, onNeedFinalDelivery
               icon="message-circle"
               label="WhatsApp"
               iconColor={tone.success.fg}
-              onPress={() => void openLink(whatsappUrlFor(project.customer.phone))}
+              onPress={() =>
+                void openChat(project.customer.phone, project.customer.name, handleClose)
+              }
             />
             {mapsUrl ? (
               <QuickAction

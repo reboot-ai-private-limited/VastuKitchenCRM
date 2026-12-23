@@ -1,3 +1,4 @@
+import { useOpenChat } from '@/features/whatsapp/use-open-chat';
 import { QueryLoading, QueryRefreshNotice, hasReadError } from '@/components/ui/query-feedback';
 import { useState } from 'react';
 import { Alert, ScrollView, Share, StyleSheet, View } from 'react-native';
@@ -31,7 +32,7 @@ import { ApiError, NetworkError } from '@/lib/api/client';
 import { useSession } from '@/lib/auth/session';
 import { businessDate, formatDate, formatPhone, formatTime } from '@/lib/format';
 import { AddressSheet } from './address-sheet';
-import { openLink, telUrl, whatsappUrlFor } from '@/lib/phone';
+import { openLink, telUrl } from '@/lib/phone';
 import {
   useAddCustomerPhone,
   useCustomerDetail,
@@ -51,6 +52,7 @@ export function CustomerDetailScreen() {
 }
 
 function CustomerDetail() {
+  const openChat = useOpenChat();
   const { id } = useLocalSearchParams<{ id: string }>();
   const insets = useSafeAreaInsets();
   const router = useRouter();
@@ -182,7 +184,7 @@ function CustomerDetail() {
                 title="WhatsApp"
                 size="lg"
                 variant="outline"
-                onPress={() => void openLink(whatsappUrlFor(c.phone))}
+                onPress={() => void openChat(c.phone, c.name)}
                 fullWidth
               />
             </View>

@@ -1,11 +1,12 @@
+import { useOpenChat } from '@/features/whatsapp/use-open-chat';
 import { QueryRefreshNotice, QueryLoading, hasReadError } from '@/components/ui/query-feedback';
 import { useState } from 'react';
-import { Linking, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
+import { RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { Stack, useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useQueryClient } from '@tanstack/react-query';
-import { DEFAULT_COUNTRY, CLOSED_LEAD_STATUSES, toWaDigits, type LeadStatus } from '@vastu/contracts';
+import { DEFAULT_COUNTRY, CLOSED_LEAD_STATUSES, type LeadStatus } from '@vastu/contracts';
 import { countryName } from '@/components/ui/country-field';
 import { Badge } from '@/components/ui/badge';
 import { BottomSheet } from '@/components/ui/bottom-sheet';
@@ -59,6 +60,7 @@ export function LeadDetailScreen() {
   const callLogger = useCallLogger(id, q.data?.phone ?? '');
   const lead = q.data;
   const perms = useMyPermissions();
+  const openChat = useOpenChat();
 
   const [stagePickerOpen, setStagePickerOpen] = useState(false);
   const [statusTarget, setStatusTarget] = useState<LeadStatus | null>(null);
@@ -83,8 +85,6 @@ export function LeadDetailScreen() {
   const repeatable = (s: LeadStatus) =>
     s !== 'WON' && (!allowedStatuses || allowedStatuses.includes(s));
 
-  const open = (url: string) => void Linking.openURL(url);
-  const wa = (phone: string) => `https://wa.me/${toWaDigits(phone)}`;
 
   const refresh = async () => {
     setRefreshing(true);
@@ -187,7 +187,7 @@ export function LeadDetailScreen() {
             <PressableScale
               onPress={() => {
                 softTick();
-                open(wa(lead.phone));
+                void openChat(lead.phone, lead.name);
               }}
               accessibilityRole="button"
               accessibilityLabel={`WhatsApp ${lead.name}`}

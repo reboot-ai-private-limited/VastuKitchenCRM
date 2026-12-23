@@ -25,7 +25,8 @@ async function main() {
   const saved = await products.findAll();
   const known = saved.length > 0 ? saved : DEFAULT_PRODUCT_TYPES;
   const interest =
-    saved.find((t) => t.name.toLowerCase() === INTEREST.name.toLowerCase()) ?? INTEREST;
+    saved.find((t) => t.key === 'CUBICLE' || t.name.toLowerCase() === INTEREST.name.toLowerCase()) ??
+    INTEREST;
   const others = known.map((t) => t.key).filter((k) => k !== interest.key);
   const types = await todos.listTypes();
   const cubicle = types.find((t) => t.id === TYPE_ID || t.name.toLowerCase() === 'cubicle');

@@ -6,6 +6,7 @@ import { withOperationIdempotency } from '@/shared/idempotency/operationIdempote
 import { CustomerViewBuilder } from './application/services/customerViews.js';
 import {
   AddCustomerUseCase,
+  EnsureCustomerRecordUseCase,
   GetCustomerUseCase,
   ImportCustomersUseCase,
   ListCustomersUseCase,
@@ -81,6 +82,7 @@ export function buildCustomersContainer(deps: CustomersDeps): CustomersContainer
         add: c.makeAdd(addUc),
         importCustomers: c.makeImport(new ImportCustomersUseCase(leads, identity)),
         startNewProject: c.makeStartNewProject(startAgainUc),
+        ensureRecord: c.makeEnsureRecord(new EnsureCustomerRecordUseCase(leads, identity, views)),
         updateDetails: c.makeUpdateDetails(new UpdateCustomerDetailsUseCase(leads, views)),
       }),
   };

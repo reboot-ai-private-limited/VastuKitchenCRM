@@ -13,6 +13,7 @@ import { CustomerViewBuilder } from '../services/customerViews.js';
 import {
   AddCustomerUseCase,
   UpdateCustomerDetailsUseCase,
+  EnsureCustomerRecordUseCase,
   GetCustomerUseCase,
   ImportCustomersUseCase,
   ListCustomersUseCase,
@@ -66,6 +67,7 @@ export class FakeLeadsGateway implements LeadsGatewayPort {
       city: input.city,
       country: input.country ?? 'IN',
       address: input.address ?? null,
+      contactName: input.contactName ?? null,
       customerId: input.customerId,
       productsOfInterest: [],
       status: 'WON',
@@ -150,6 +152,7 @@ export function world() {
     add: new AddCustomerUseCase(leads, identity, views),
     importer: new ImportCustomersUseCase(leads, identity),
     details: new UpdateCustomerDetailsUseCase(leads, views),
+    ensure: new EnsureCustomerRecordUseCase(leads, identity, views),
     remove: new RemoveCustomerUseCase(leads, identity, projects),
     start: new StartNewProjectForCustomerUseCase(leads, views),
   };

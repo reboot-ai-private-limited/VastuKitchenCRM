@@ -14,6 +14,7 @@ export interface CustomerLead {
   city: string | null;
   country: string;
   address: string | null;
+  contactName: string | null;
   customerId: string;
   status: LeadStatus;
   statusChangedAt: Date;
@@ -24,6 +25,7 @@ export interface CustomerLead {
 
 export interface CustomerContact {
   city: string | null;
+  contactName?: string | null | undefined;
   country: string;
   address: string | null;
 }
@@ -34,6 +36,7 @@ export interface NewCustomerLead {
   city: string | null;
   country?: string | undefined;
   address?: string | null | undefined;
+  contactName?: string | null | undefined;
   customerId: string;
 }
 

@@ -5,6 +5,7 @@ import { sendSuccess } from '@/shared/http/response.util.js';
 import type { Actor } from '../domain/ports.js';
 import type {
   AddCustomerUseCase,
+  EnsureCustomerRecordUseCase,
   GetCustomerUseCase,
   ImportCustomersUseCase,
   ListCustomersUseCase,
@@ -84,6 +85,11 @@ export const makeGetBilling = (uc: CustomerBillingUseCases): RequestHandler =>
 export const makeSaveBilling = (uc: CustomerBillingUseCases): RequestHandler =>
   asyncHandler(async (req, res) => {
     sendSuccess(req, res, await uc.save(actorOf(req), customerId(req), req.body), 'Billing details saved.');
+  });
+
+export const makeEnsureRecord = (uc: EnsureCustomerRecordUseCase): RequestHandler =>
+  asyncHandler(async (req, res) => {
+    sendSuccess(req, res, toCustomerDto(await uc.execute(actorOf(req), customerId(req))), 'OK');
   });
 
 export const makeUpdateDetails = (uc: UpdateCustomerDetailsUseCase): RequestHandler =>

@@ -176,3 +176,24 @@ describe('where the customer is', () => {
     expect(await w.details.execute(admin, c.id, next)).toMatchObject(next);
   });
 });
+
+describe('a customer with no lead', () => {
+  const account = { id: 'cust-x', name: 'Old Buyer', phone: '9811100009', createdAt: new Date('2026-10-01T10:00:00Z') };
+
+  it('gets a record once, so they can be assigned', async () => {
+    const w = world();
+    w.identity.extra.push(account);
+    const first = await w.ensure.execute(admin, account.id);
+    expect(first.lead).toMatchObject({ name: 'Old Buyer', customerId: account.id });
+    await w.ensure.execute(admin, account.id);
+    expect(w.leads.rows).toHaveLength(1);
+  });
+
+  it('keeps somebody else\u2019s customer hidden, and refuses an unknown one', async () => {
+    const w = world();
+    w.identity.extra.push(account);
+    await w.ensure.execute(sales1, account.id);
+    await expect(w.ensure.execute(sales2, account.id)).rejects.toMatchObject({ statusCode: 404 });
+    await expect(w.ensure.execute(admin, 'nobody')).rejects.toMatchObject({ statusCode: 404 });
+  });
+});

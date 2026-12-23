@@ -219,6 +219,7 @@ function makeDeps(repo: FakeAssistantRepository) {
         name: body.name,
         phone: body.phone,
         city: body.city ?? null,
+        contactName: null,
         country: 'IN',
         address: null,
         leadId: 'lead_cust_1',

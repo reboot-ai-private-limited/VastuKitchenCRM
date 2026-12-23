@@ -38,6 +38,7 @@ export function AddCustomerDialog({
   const [city, setCity] = useState('');
   const [country, setCountry] = useState(DEFAULT_COUNTRY);
   const [address, setAddress] = useState('');
+  const [contactName, setContactName] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [existingId, setExistingId] = useState<string | null>(null);
 
@@ -49,6 +50,7 @@ export function AddCustomerDialog({
       setCity('');
       setCountry(DEFAULT_COUNTRY);
       setAddress('');
+      setContactName('');
       setError(null);
       setExistingId(null);
     }
@@ -81,6 +83,7 @@ export function AddCustomerDialog({
       ...(city.trim() ? { city } : {}),
       country,
       ...(address.trim() ? { address } : {}),
+      ...(contactName.trim() ? { contactName } : {}),
     });
     if (!parsed.success) return setError(parsed.error.issues[0]?.message ?? 'Check the details.');
     add.mutate(parsed.data, {
@@ -120,6 +123,15 @@ export function AddCustomerDialog({
               value={name}
               maxLength={120}
               onChange={(e) => setName(e.target.value)}
+            />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="cu-contact">Point of contact name</Label>
+            <Input
+              id="cu-contact"
+              value={contactName}
+              maxLength={120}
+              onChange={(e) => setContactName(e.target.value)}
             />
           </div>
           <div className="space-y-4">

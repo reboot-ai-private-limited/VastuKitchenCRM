@@ -16,6 +16,7 @@ export interface CustomerLead {
   city: string | null;
   country: string;
   address: string | null;
+  contactName: string | null;
   customerId: string;
   status: LeadStatus;
   source: LeadSource;
@@ -32,6 +33,7 @@ export const toCustomerLead = (l: Lead): CustomerLead => ({
   city: l.city,
   country: l.country,
   address: l.address,
+  contactName: l.contactName,
   customerId: l.customerId!,
   status: l.status,
   source: l.source,
@@ -98,6 +100,7 @@ export class AddCustomerLeadUseCase {
       city: string | null;
       country?: string | undefined;
       address?: string | null | undefined;
+      contactName?: string | null | undefined;
       customerId: string;
     },
   ): Promise<{ lead: CustomerLead; outcome: 'created' | 'linked' | 'existing' }> {
@@ -123,6 +126,7 @@ export class AddCustomerLeadUseCase {
         ...(!existing.address && input.address
           ? { address: input.address, ...(input.country ? { country: input.country } : {}) }
           : {}),
+        ...(!existing.contactName && input.contactName ? { contactName: input.contactName } : {}),
         customerId: input.customerId,
         newProjectRequested: existing.status !== 'WON',
       });
@@ -139,7 +143,7 @@ export class AddCustomerLeadUseCase {
       country: input.country ?? DEFAULT_COUNTRY,
       address: input.address ?? null,
       priority: null,
-      contactName: null,
+      contactName: input.contactName || null,
       notes: null,
       source: 'EXISTING_CUSTOMER',
       status: 'WON',
@@ -168,7 +172,7 @@ export class UpdateCustomerContactUseCase {
   async execute(
     actor: Actor,
     customerId: string,
-    contact: { city: string | null; country: string; address: string | null },
+    contact: { city: string | null; country: string; address: string | null; contactName?: string | null | undefined },
   ): Promise<CustomerLead> {
     const lead = await this.leads.findByCustomerId(customerId);
     if (!lead || !sees(actor, lead)) throw AppError.notFound('Customer not found.');
@@ -177,6 +181,7 @@ export class UpdateCustomerContactUseCase {
       city: contact.city || null,
       country: contact.country,
       address: contact.address || null,
+      ...(contact.contactName !== undefined ? { contactName: contact.contactName || null } : {}),
     });
     if (!updated) throw AppError.notFound('Customer not found.');
     return toCustomerLead(updated);

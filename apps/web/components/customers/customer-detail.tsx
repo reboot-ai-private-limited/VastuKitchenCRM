@@ -1,16 +1,7 @@
 'use client';
 
 import { MAX_CUSTOMER_ADDITIONAL_PHONES, phoneSchema } from '@vastu/contracts';
-import {
-  ArrowLeft,
-  FileText,
-  FolderKanban,
-  Phone,
-  Plus,
-  Rocket,
-  UserRound,
-  X,
-} from 'lucide-react';
+import { ArrowLeft, FileText, FolderKanban, Phone, Plus, Rocket, UserRound, X } from 'lucide-react';
 import Link from 'next/link';
 import { useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'next/navigation';
@@ -22,6 +13,7 @@ import { PageBody } from '@/components/common/page-header';
 import { StatusBadge } from '@/components/common/status-badge';
 import { Timeline } from '@/components/leads/lead-detail';
 import { AssignDialog } from '@/components/leads/lead-dialogs';
+import { TeamCard } from '@/components/leads/team-card';
 import { LeadOtherNumbers } from '@/components/whatsapp/number-with-chat';
 import { WhatsappButton } from '@/components/whatsapp/open-chat-button';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
@@ -46,6 +38,7 @@ import {
   useAddCustomerPhone,
   useCustomer,
   useCustomerPhones,
+  useEnsureCustomerRecord,
   useRemoveCustomerPhone,
   useStartNewProject,
 } from '@/lib/api/customers';
@@ -99,15 +92,12 @@ export function CustomerDetail({ id }: { id: string }) {
         </Avatar>
         <div className="min-w-0 flex-1 space-y-1">
           <h1 className="text-xl font-semibold tracking-tight">{c.name}</h1>
-          <p className="text-muted-foreground tabular text-sm">
-            {formatPhone(c.phone)}
-          </p>
+          <p className="text-muted-foreground tabular text-sm">{formatPhone(c.phone)}</p>
           {c.leadId && <CustomerAddress customer={c} />}
           <p className="text-muted-foreground flex items-center gap-1.5 text-xs">
             <UserRound className="size-3.5" aria-hidden />
             {c.owner ? `Owner: ${c.owner.name}` : 'No owner'} · active{' '}
             {relativeAge(c.lastActivityAt)}
-            {c.leadId && <ChangeOwner leadId={c.leadId} hasOwner={!!c.owner} />}
           </p>
           <div className="flex flex-wrap items-center gap-2 pt-1">
             <Button variant="outline" size="sm" asChild>
@@ -126,6 +116,7 @@ export function CustomerDetail({ id }: { id: string }) {
           )}
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          <AssignOwner customerId={c.id} leadId={leadId} hasOwner={!!c.owner} />
           {leadId && (
             <Button variant="outline" asChild>
               <Link href={`/leads/${leadId}`}>Open lead</Link>
@@ -137,7 +128,11 @@ export function CustomerDetail({ id }: { id: string }) {
             </Button>
           )}
           {!c.valid && user?.role === 'ADMIN' && (
-            <RemoveCustomerButton id={c.id} name={c.name} onRemoved={() => router.push('/customers')} />
+            <RemoveCustomerButton
+              id={c.id}
+              name={c.name}
+              onRemoved={() => router.push('/customers')}
+            />
           )}
           {leadId && !inProgress && (
             <Button
@@ -161,7 +156,9 @@ export function CustomerDetail({ id }: { id: string }) {
                     open();
                   },
                   onError: (e) =>
-                    toast.error(e instanceof ApiError ? e.message : 'Couldn’t start a new project.'),
+                    toast.error(
+                      e instanceof ApiError ? e.message : 'Couldn’t start a new project.',
+                    ),
                 });
               }}
             >
@@ -183,10 +180,12 @@ export function CustomerDetail({ id }: { id: string }) {
         />
       )}
 
+      {leadId && <CustomerTeam leadId={leadId} />}
+
       {!leadId && (
         <div className="border-warning/30 bg-warning-soft/30 rounded-xl border p-4 text-sm">
           {c.valid
-            ? 'No lead is linked to this customer, so there is no lead timeline. Their projects are below.'
+            ? 'No lead is linked to this customer yet. Assign them to add their contact details, team and timeline.'
             : 'No lead and no project: this is an empty account. It still holds the phone number, so it cannot be used for someone new until it is removed.'}
         </div>
       )}
@@ -331,18 +330,18 @@ export function CustomerDetail({ id }: { id: string }) {
       </section>
 
       {leadId && (
-      <section aria-label="Timeline" className="space-y-3">
-        <div>
-          <h2 className="text-sm font-semibold">Timeline</h2>
-          <p className="text-muted-foreground text-xs">
-            Calls, visits, proposals and projects, all in one place. It is the same as their lead’s
-            timeline.
-          </p>
-        </div>
-        <div className="bg-card shadow-card overflow-hidden rounded-xl border">
-          <Timeline id={leadId} />
-        </div>
-      </section>
+        <section aria-label="Timeline" className="space-y-3">
+          <div>
+            <h2 className="text-sm font-semibold">Timeline</h2>
+            <p className="text-muted-foreground text-xs">
+              Calls, visits, proposals and projects, all in one place. It is the same as their
+              lead’s timeline.
+            </p>
+          </div>
+          <div className="bg-card shadow-card overflow-hidden rounded-xl border">
+            <Timeline id={leadId} />
+          </div>
+        </section>
       )}
 
       <Dialog open={confirm} onOpenChange={(o) => !start.isPending && setConfirm(o)}>
@@ -384,20 +383,42 @@ export function CustomerDetail({ id }: { id: string }) {
   );
 }
 
-/** Admin and the Sales leader hand a customer to someone: the owner is the lead's owner. */
-function ChangeOwner({ leadId, hasOwner }: { leadId: string; hasOwner: boolean }) {
+/**
+ * Admin and the Sales leader hand a customer to someone: the owner is the lead's owner. A customer
+ * with no lead gets one first, then the same dialog opens.
+ */
+function AssignOwner({
+  customerId,
+  leadId,
+  hasOwner,
+}: {
+  customerId: string;
+  leadId: string | null;
+  hasOwner: boolean;
+}) {
   const { user } = useAuth();
   const can = leadPermissions(user?.role, user?.isLead);
-  const lead = useLead(leadId);
+  const lead = useLead(leadId ?? '', !!leadId);
+  const ensure = useEnsureCustomerRecord(customerId);
   const qc = useQueryClient();
   const [open, setOpen] = useState(false);
-  if (!can.assign || !lead.data) return null;
+  if (!can.assign) return null;
   return (
     <>
-      <Button variant="link" size="sm" className="h-auto px-1 py-0 text-xs" onClick={() => setOpen(true)}>
-        {hasOwner ? 'Change' : 'Assign'}
+      <Button
+        disabled={ensure.isPending || (!!leadId && !lead.data)}
+        onClick={() => {
+          if (leadId) return setOpen(true);
+          ensure.mutate(undefined, {
+            onSuccess: () => setOpen(true),
+            onError: (e) =>
+              toast.error(e instanceof ApiError ? e.message : 'Couldn’t assign them.'),
+          });
+        }}
+      >
+        <UserRound /> {hasOwner ? 'Change owner' : 'Assign'}
       </Button>
-      {open && (
+      {open && lead.data && (
         <AssignDialog
           lead={lead.data}
           onClose={() => {
@@ -408,4 +429,10 @@ function ChangeOwner({ leadId, hasOwner }: { leadId: string; hasOwner: boolean }
       )}
     </>
   );
+}
+
+/** The same team as on their lead; a customer is usually Won, and people can still be added. */
+function CustomerTeam({ leadId }: { leadId: string }) {
+  const lead = useLead(leadId);
+  return lead.data ? <TeamCard lead={lead.data} locked={false} /> : null;
 }

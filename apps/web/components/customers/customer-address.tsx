@@ -33,21 +33,24 @@ export function CustomerAddress({ customer }: { customer: CustomerDto }) {
     .filter(Boolean)
     .join(', ');
   return (
-    <p className="text-muted-foreground flex items-center gap-1.5 text-sm">
-      <MapPin className="size-3.5 shrink-0" aria-hidden />
-      {line || 'No address'}
-      {canEdit && (
-        <Button
-          variant="link"
-          size="sm"
-          className="h-auto px-1 py-0 text-xs"
-          onClick={() => setOpen(true)}
-        >
-          Edit
-        </Button>
-      )}
-      {open && <AddressDialog customer={customer} onClose={() => setOpen(false)} />}
-    </p>
+    <>
+      <p className="text-muted-foreground text-sm">Contact: {customer.contactName ?? '—'}</p>
+      <p className="text-muted-foreground flex items-center gap-1.5 text-sm">
+        <MapPin className="size-3.5 shrink-0" aria-hidden />
+        {line || 'No address'}
+        {canEdit && (
+          <Button
+            variant="link"
+            size="sm"
+            className="h-auto px-1 py-0 text-xs"
+            onClick={() => setOpen(true)}
+          >
+            Edit
+          </Button>
+        )}
+        {open && <AddressDialog customer={customer} onClose={() => setOpen(false)} />}
+      </p>
+    </>
   );
 }
 
@@ -56,6 +59,7 @@ function AddressDialog({ customer, onClose }: { customer: CustomerDto; onClose: 
   const [country, setCountry] = useState(customer.country ?? DEFAULT_COUNTRY);
   const [city, setCity] = useState(customer.city ?? '');
   const [address, setAddress] = useState(customer.address ?? '');
+  const [contactName, setContactName] = useState(customer.contactName ?? '');
 
   return (
     <Dialog open onOpenChange={(o) => !o && !save.isPending && onClose()}>
@@ -65,10 +69,15 @@ function AddressDialog({ customer, onClose }: { customer: CustomerDto; onClose: 
           onSubmit={(e) => {
             e.preventDefault();
             save.mutate(
-              { country, city: city.trim() || null, address: address.trim() || null },
+              {
+                country,
+                city: city.trim() || null,
+                address: address.trim() || null,
+                contactName: contactName.trim() || null,
+              },
               {
                 onSuccess: () => {
-                  toast.success('Address saved');
+                  toast.success('Details saved');
                   onClose();
                 },
                 onError: (er) =>
@@ -78,18 +87,32 @@ function AddressDialog({ customer, onClose }: { customer: CustomerDto; onClose: 
           }}
         >
           <DialogHeader>
-            <DialogTitle>Customer address</DialogTitle>
+            <DialogTitle>Contact and address</DialogTitle>
             <DialogDescription>
-              Where they are. The billing address for GST is separate.
+              Who to ask for and where they are. The billing address for GST is separate.
             </DialogDescription>
           </DialogHeader>
+          <div className="space-y-1.5">
+            <Label htmlFor="ca-contact">Point of contact name</Label>
+            <Input
+              id="ca-contact"
+              value={contactName}
+              maxLength={120}
+              onChange={(e) => setContactName(e.target.value)}
+            />
+          </div>
           <div className="space-y-1.5">
             <Label htmlFor="ca-country">Country</Label>
             <CountrySelect id="ca-country" value={country} onChange={setCountry} />
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="ca-city">City</Label>
-            <Input id="ca-city" value={city} maxLength={120} onChange={(e) => setCity(e.target.value)} />
+            <Input
+              id="ca-city"
+              value={city}
+              maxLength={120}
+              onChange={(e) => setCity(e.target.value)}
+            />
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="ca-address">Address</Label>

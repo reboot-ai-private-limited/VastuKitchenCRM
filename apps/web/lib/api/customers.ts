@@ -65,6 +65,15 @@ export function useUpdateCustomerDetails(id: string) {
   });
 }
 
+/** Gives a customer with no lead one, so they can be assigned. */
+export function useEnsureCustomerRecord(id: string) {
+  const refresh = useRefresh();
+  return useMutation({
+    mutationFn: () => api<CustomerDto>(`/customers/${id}/record`, { method: 'POST' }),
+    onSuccess: refresh,
+  });
+}
+
 export function useAddCustomer() {
   const refresh = useRefresh();
   return useMutation({

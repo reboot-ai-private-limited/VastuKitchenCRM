@@ -105,9 +105,17 @@ doc(
 doc(
   'patch',
   '/api/customers/{customerId}/details',
-  'City, country and address (Admin, Sales, Back office)',
+  'Point of contact, city, country and address (Admin, Sales, Back office)',
   { ...params, body: json(updateCustomerDetailsBodySchema) },
   { 200: okResponse('Saved', customerSchema), 404: notFound },
+);
+
+doc(
+  'post',
+  '/api/customers/{customerId}/record',
+  'Give a customer with no lead one, so they can be assigned (Admin, Sales)',
+  params,
+  { 200: okResponse('The customer, with a lead', customerSchema), 404: notFound },
 );
 
 doc('delete', '/api/customers/{customerId}', 'Remove a customer account that has no lead and no project (Admin)', params, { 200: okResponse('Removed', z.object({})), 409: errorResponse('It has a lead or a project') },
@@ -123,6 +131,7 @@ export interface CustomersControllers {
   importCustomers: RequestHandler;
   startNewProject: RequestHandler;
   updateDetails: RequestHandler;
+  ensureRecord: RequestHandler;
 }
 
 export function buildCustomersRouter(c: CustomersControllers): Router {
@@ -150,6 +159,7 @@ export function buildCustomersRouter(c: CustomersControllers): Router {
     validate({ params: customerIdParamsSchema, body: updateCustomerDetailsBodySchema }),
     c.updateDetails,
   );
+  router.post('/:customerId/record', edit, requireRole('ADMIN', 'SALES'), p, c.ensureRecord);
   router.delete('/:customerId', requireRole('ADMIN'), edit, p, c.remove);
   router.post('/:customerId/new-project', edit, p, c.startNewProject);
   return router;

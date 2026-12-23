@@ -198,6 +198,7 @@ export interface LeadsPublicContract {
       city: string | null;
       country?: string | undefined;
       address?: string | null | undefined;
+      contactName?: string | null | undefined;
       customerId: string;
     },
   ): Promise<{ lead: CustomerLead; outcome: 'created' | 'linked' | 'existing' }>;
@@ -205,7 +206,7 @@ export interface LeadsPublicContract {
   updateCustomerContact(
     actor: LeadActor,
     customerId: string,
-    contact: { city: string | null; country: string; address: string | null },
+    contact: { city: string | null; country: string; address: string | null; contactName?: string | null | undefined },
   ): Promise<CustomerLead>;
   /** Puts an existing customer's lead back into the pipeline for a new project. */
   startNewProject(actor: LeadActor, customerId: string): Promise<CustomerLead>;

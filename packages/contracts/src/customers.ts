@@ -19,6 +19,8 @@ export const customerSchema = z.object({
   name: z.string(),
   phone: z.string(),
   city: z.string().nullable(),
+  /** Who to ask for, from their lead. */
+  contactName: z.string().nullable().default(null),
   /** Country code and street address, from their lead. Not the billing address. */
   country: z.string().nullable().default(null),
   address: z.string().nullable().default(null),
@@ -68,6 +70,7 @@ export const addCustomerBodySchema = z.object({
   name: z.string().trim().min(1, 'Enter a name').max(120),
   phone: phoneSchema,
   city: z.string().trim().max(120).optional(),
+  contactName: z.string().trim().max(120).optional(),
   country: countryCodeSchema.optional(),
   address: z.string().trim().max(500).optional(),
 });
@@ -76,6 +79,8 @@ export type AddCustomerBodyDto = z.infer<typeof addCustomerBodySchema>;
 /** Where the customer is. Send `null` to clear a field. */
 export const updateCustomerDetailsBodySchema = z.object({
   city: z.string().trim().max(120).nullable(),
+  /** Left out (older apps) means unchanged. */
+  contactName: z.string().trim().max(120).nullable().optional(),
   country: countryCodeSchema,
   address: z.string().trim().max(500).nullable(),
 });

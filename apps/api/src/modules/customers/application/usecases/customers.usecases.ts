@@ -117,6 +117,7 @@ export class AddCustomerUseCase {
       city: input.city ?? null,
       country: input.country,
       address: input.address || null,
+      contactName: input.contactName || null,
       customerId: account.id,
     });
     if (outcome === 'existing') {
@@ -194,7 +195,36 @@ export class ImportCustomersUseCase {
   }
 }
 
-/** The customer's city, country and address (their billing address is separate). */
+/**
+ * A customer's record is their lead. One with no lead gets it here, so they can be assigned and
+ * edited like everyone else. It starts with whoever asked, who then hands it on.
+ */
+export class EnsureCustomerRecordUseCase {
+  constructor(
+    private readonly leads: LeadsGatewayPort,
+    private readonly identity: IdentityGatewayPort,
+    private readonly views: CustomerViewBuilder,
+  ) {}
+
+  async execute(actor: Actor, customerId: string): Promise<CustomerView> {
+    const account = await this.identity.account(customerId);
+    if (!account) throw AppError.notFound('Customer not found.');
+    const [existing] = await this.leads.forCustomers([customerId]);
+    // Somebody else's lead stays hidden: `find` answers NOT FOUND for it.
+    if (existing) return (await this.views.build([await this.leads.find(actor, customerId)]))[0]!;
+    const { lead } = await this.leads.add(actor, {
+      name: account.name,
+      phone: account.phone,
+      city: null,
+      customerId,
+    });
+    if (lead.customerId !== customerId)
+      throw AppError.conflict('This phone number belongs to another customer.');
+    return (await this.views.build([lead]))[0]!;
+  }
+}
+
+/** The customer's point of contact, city, country and address (their billing address is separate). */
 export class UpdateCustomerDetailsUseCase {
   constructor(
     private readonly leads: LeadsGatewayPort,

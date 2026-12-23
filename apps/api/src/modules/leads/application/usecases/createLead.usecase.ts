@@ -1,4 +1,4 @@
-import type { CreateLeadBodyDto } from '@vastu/contracts';
+import { DEFAULT_COUNTRY, type CreateLeadBodyDto } from '@vastu/contracts';
 import { AppError } from '@/shared/errors/AppError.js';
 import type { Lead } from '../../domain/lead.entity.js';
 import type { LeadActivityRepositoryPort } from '../../domain/leadActivity.repository.port.js';
@@ -35,6 +35,10 @@ export class CreateLeadUseCase {
       email: input.email ?? null,
       city: input.city ?? null,
       notes: input.notes ?? null,
+      priority: input.priority ?? null,
+      address: input.address ?? null,
+      contactName: input.contactName ?? null,
+      country: input.country ?? DEFAULT_COUNTRY,
       productsOfInterest: input.productsOfInterest ?? [],
       source: input.source,
       status: 'NEW',

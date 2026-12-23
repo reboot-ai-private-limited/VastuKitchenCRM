@@ -1,7 +1,9 @@
 'use client';
 
 import {
+  DEFAULT_COUNTRY,
   LEAD_SOURCES,
+  type LeadPriority,
   createLeadBodySchema,
   type CreateLeadBodyDto,
   type LeadProductOfInterest,
@@ -33,6 +35,8 @@ import { Textarea } from '@/components/ui/textarea';
 import { ApiError } from '@/lib/api/client';
 import { useCreateLead } from '@/lib/api/leads';
 import { SOURCE_LABEL } from '@/lib/leads';
+import { CountrySelect, dialFor } from './country-select';
+import { PrioritySelect } from './priority';
 import { ProductInterestPicker } from './product-interest-picker';
 
 interface Form {
@@ -44,6 +48,10 @@ interface Form {
   notes: string;
   productsOfInterest: LeadProductOfInterest[];
   source: LeadSource | '';
+  priority: LeadPriority | '';
+  country: string;
+  address: string;
+  contactName: string;
 }
 const EMPTY: Form = {
   name: '',
@@ -54,6 +62,10 @@ const EMPTY: Form = {
   notes: '',
   productsOfInterest: [],
   source: '',
+  priority: '',
+  country: DEFAULT_COUNTRY,
+  address: '',
+  contactName: '',
 };
 
 export function AddLeadSheet({
@@ -122,7 +134,7 @@ export function AddLeadSheet({
   }
 
   const field = (
-    id: Exclude<keyof Form, 'productsOfInterest' | 'source'>,
+    id: Exclude<keyof Form, 'productsOfInterest' | 'source' | 'priority' | 'country'>,
     label: string,
     props: React.ComponentProps<typeof Input> = {},
   ) => (
@@ -164,9 +176,16 @@ export function AddLeadSheet({
               </p>
             )}
             {field('name', 'Name *', { autoComplete: 'off', maxLength: 120 })}
+            {field('contactName', 'Point of contact name', { autoComplete: 'off', maxLength: 120 })}
+            <div className="space-y-1.5">
+              <Label htmlFor="lead-country">Country</Label>
+              <CountrySelect id="lead-country" value={form.country} onChange={(v) => set('country', v)} />
+            </div>
             <div className="space-y-1.5">
               <Label htmlFor="lead-phone">Phone *</Label>
               <PhoneInput
+                key={form.country}
+                defaultDial={dialFor(form.country)}
                 id="lead-phone"
                 value={form.phone}
                 onChange={(v) => set('phone', v)}
@@ -201,6 +220,14 @@ export function AddLeadSheet({
               {errors.source && <p className="text-danger text-xs">{errors.source}</p>}
             </div>
             <div className="space-y-1.5">
+              <Label htmlFor="lead-priority">Priority</Label>
+              <PrioritySelect
+                id="lead-priority"
+                value={form.priority || null}
+                onChange={(v) => set('priority', v ?? '')}
+              />
+            </div>
+            <div className="space-y-1.5">
               <Label>Product of interest</Label>
               <ProductInterestPicker
                 value={form.productsOfInterest}
@@ -211,6 +238,8 @@ export function AddLeadSheet({
             <div className="space-y-1.5">
               <Label htmlFor="lead-altPhone">Alternate phone</Label>
               <PhoneInput
+                key={form.country}
+                defaultDial={dialFor(form.country)}
                 id="lead-altPhone"
                 value={form.altPhone}
                 onChange={(v) => set('altPhone', v)}
@@ -225,6 +254,7 @@ export function AddLeadSheet({
             </div>
             {field('email', 'Email', { type: 'email', autoComplete: 'off' })}
             {field('city', 'City', { autoComplete: 'off', maxLength: 500 })}
+            {field('address', 'Address', { autoComplete: 'off', maxLength: 500 })}
             <div className="space-y-1.5">
               <Label htmlFor="lead-notes">Notes</Label>
               <Textarea

@@ -46,6 +46,10 @@ export class UpdateLeadUseCase {
     if (input.notes !== undefined) patch.notes = input.notes;
     if (input.productsOfInterest !== undefined) patch.productsOfInterest = input.productsOfInterest;
     if (input.source !== undefined) patch.source = input.source;
+    if (input.priority !== undefined) patch.priority = input.priority;
+    if (input.address !== undefined) patch.address = input.address;
+    if (input.contactName !== undefined) patch.contactName = input.contactName;
+    if (input.country !== undefined) patch.country = input.country;
     if (input.nextFollowUpAt !== undefined) patch.nextFollowUpAt = input.nextFollowUpAt;
     if (input.nextAction !== undefined) patch.nextAction = input.nextAction;
 

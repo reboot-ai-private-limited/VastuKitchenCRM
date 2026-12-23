@@ -1,5 +1,6 @@
 import {
   CLOSED_LEAD_STATUSES,
+  type LeadPriority,
   type LeadProductOfInterest,
   type LeadSource,
   type LeadStatus,
@@ -25,6 +26,11 @@ export interface Lead {
   email: string | null;
   city: string | null;
   notes: string | null;
+  priority: LeadPriority | null;
+  address: string | null;
+  contactName: string | null;
+  /** Two-letter code from the Countries list. */
+  country: string;
   productsOfInterest: LeadProductOfInterest[];
   source: LeadSource;
   status: LeadStatus;
@@ -59,6 +65,10 @@ export interface Lead {
 /** Fields a new lead may leave out; the repository fills in the empty value. */
 type DefaultedLeadKeys =
   | 'newProjectRequested'
+  | 'priority'
+  | 'address'
+  | 'contactName'
+  | 'country'
   | 'otherPhones'
   | 'productsOfInterest'
   | 'lastContactedAt'
@@ -94,6 +104,7 @@ export interface LeadListFilter {
   hasOwner?: boolean | undefined;
   source?: LeadSource | readonly LeadSource[] | undefined;
   product?: LeadProductOfInterest | readonly LeadProductOfInterest[] | undefined;
+  priority?: readonly LeadPriority[] | undefined;
   /** `undefined` = any assignee, `null` = unassigned, string = that user. */
   assignedToId?: string | null | undefined;
   /** Only leads this person estimates. */

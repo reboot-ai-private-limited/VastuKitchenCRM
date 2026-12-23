@@ -188,7 +188,7 @@ export function ImportDialog({
         <DialogHeader>
           <DialogTitle>Import leads from CSV</DialogTitle>
           <DialogDescription>
-            Columns: name and phone are required. Optional: alt phone, email, city, source, notes.
+            Columns: name and phone are required. Optional: alt phone, email, city, address, contact person, source, notes.
             Phone numbers that already exist are skipped, never overwritten.
           </DialogDescription>
         </DialogHeader>

@@ -49,6 +49,7 @@ import { ApiError } from '@/lib/api/client';
 import { toast } from 'sonner';
 import {
   useChangeLeadStatus,
+  useUpdateLead,
   useLead,
   useLeadCalls,
   useLeadDesigns,
@@ -79,6 +80,8 @@ import { CompleteDesignDialog } from './complete-design-dialog';
 import { EditLeadDialog } from './edit-lead-dialog';
 import { NewProjectDialog } from '@/components/projects/new-project-dialog';
 import { EstimatorsDialog } from './estimators-card';
+import { countryName } from './country-select';
+import { PriorityBadge, PrioritySelect } from './priority';
 import { TeamCard } from './team-card';
 import { AssignDialog, StatusDialog } from './lead-dialogs';
 import { RecordVisitDialog } from './record-visit-dialog';
@@ -93,6 +96,7 @@ export function LeadDetail({ id }: { id: string }) {
   const can = leadPermissions(user?.role, user?.isLead);
   const lead = useLead(id);
   const changeStatus = useChangeLeadStatus();
+  const updateLead = useUpdateLead(id);
   const projects = useLeadProjects(id, lead.data?.status === 'WON');
   const searchParams = useSearchParams();
   const [dialog, setDialog] = useState<'status' | 'assign' | 'edit' | 'estimators' | null>(null);
@@ -154,7 +158,30 @@ export function LeadDetail({ id }: { id: string }) {
             <h1 className="text-xl font-semibold tracking-tight">{l.name}</h1>
             <div className="flex flex-wrap items-center gap-2">
               <StatusBadge kind="lead" value={l.status} />
+              {can.edit && !locked ? (
+                <PrioritySelect
+                  className="h-7 w-40 text-xs"
+                  value={l.priority}
+                  disabled={updateLead.isPending}
+                  onChange={(priority) =>
+                    updateLead.mutate(
+                      { priority },
+                      {
+                        onError: (er) =>
+                          toast.error(
+                            er instanceof ApiError ? er.message : 'Could not set the priority',
+                          ),
+                      },
+                    )
+                  }
+                />
+              ) : (
+                <PriorityBadge value={l.priority} />
+              )}
             </div>
+            {l.contactName && (
+              <p className="text-muted-foreground text-sm">Contact: {l.contactName}</p>
+            )}
             <a
               href={telUrl(l.phone)}
               className="tabular text-muted-foreground hover:text-foreground inline-flex items-center gap-1.5 text-sm"
@@ -381,6 +408,11 @@ export function LeadDetail({ id }: { id: string }) {
                 ))}
                 <Field label="Email">{l.email}</Field>
                 <Field label="City">{l.city}</Field>
+                <Field label="Country">{countryName(l.country)}</Field>
+                <Field label="Address" wide>
+                  {l.address}
+                </Field>
+                <Field label="Point of contact">{l.contactName}</Field>
                 <Field label="Product of interest" wide>
                   {l.productsOfInterest.length > 0 ? (
                     <span className="flex flex-wrap gap-1.5 pt-0.5">

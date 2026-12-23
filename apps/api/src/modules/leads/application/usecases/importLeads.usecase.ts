@@ -1,5 +1,7 @@
 import {
   createLeadBodySchema,
+  DEFAULT_COUNTRY,
+  PHONE_COUNTRIES,
   leadSourceSchema,
   type ImportLeadsBodyDto,
   type ImportResultDto,
@@ -8,6 +10,10 @@ import type { LeadActivityRepositoryPort } from '../../domain/leadActivity.repos
 import type { LeadRepositoryPort } from '../../domain/lead.repository.port.js';
 import type { Actor } from '../services/leadAccess.js';
 import { leadNumbers } from '../services/leadNumbers.js';
+
+/** "Nepal", "np" → `NP`; anything else is left for the schema to refuse. */
+const countryCodeOf = (text: string): string =>
+  PHONE_COUNTRIES.find((c) => c.name.toLowerCase() === text.trim().toLowerCase())?.code ?? text;
 
 /**
  * Bulk add from rows the web app parsed out of a CSV. Each row is validated on its own with the
@@ -44,6 +50,9 @@ export class ImportLeadsUseCase {
         ...(raw.email?.trim() ? { email: raw.email } : {}),
         ...(raw.city?.trim() ? { city: raw.city } : {}),
         ...(raw.notes?.trim() ? { notes: raw.notes } : {}),
+        ...(raw.address?.trim() ? { address: raw.address } : {}),
+        ...(raw.contactName?.trim() ? { contactName: raw.contactName } : {}),
+        ...(raw.country?.trim() ? { country: countryCodeOf(raw.country) } : {}),
       });
       if (parsed.success) valid.push({ row, data: parsed.data });
       else {
@@ -93,6 +102,9 @@ export class ImportLeadsUseCase {
           email: data.email ?? null,
           city: data.city ?? null,
           notes: data.notes ?? null,
+          address: data.address ?? null,
+          contactName: data.contactName ?? null,
+          country: data.country ?? DEFAULT_COUNTRY,
           source: data.source,
           status: 'NEW',
           statusChangedAt: now,

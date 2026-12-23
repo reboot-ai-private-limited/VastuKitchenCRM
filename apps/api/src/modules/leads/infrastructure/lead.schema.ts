@@ -1,5 +1,5 @@
 import mongoose, { Schema, type Model, type Types } from 'mongoose';
-import { LEAD_SOURCES, LEAD_STATUSES } from '@vastu/contracts';
+import { LEAD_PRIORITIES, LEAD_SOURCES, LEAD_STATUSES } from '@vastu/contracts';
 
 export interface LeadDoc {
   name: string;
@@ -9,6 +9,10 @@ export interface LeadDoc {
   email: string | null;
   city: string | null;
   notes: string | null;
+  priority: (typeof LEAD_PRIORITIES)[number] | null;
+  address: string | null;
+  contactName: string | null;
+  country: string;
   productsOfInterest: string[];
   source: (typeof LEAD_SOURCES)[number];
   status: (typeof LEAD_STATUSES)[number];
@@ -46,6 +50,10 @@ const schema = new Schema<LeadDoc>(
     email: { type: String, default: null },
     city: { type: String, default: null },
     notes: { type: String, default: null },
+    priority: { type: String, enum: [...LEAD_PRIORITIES, null], default: null },
+    address: { type: String, default: null },
+    contactName: { type: String, default: null },
+    country: { type: String, default: 'IN' },
     productsOfInterest: { type: [String], default: [] },
     source: { type: String, enum: LEAD_SOURCES, required: true },
     status: { type: String, enum: LEAD_STATUSES, required: true, default: 'NEW' },
@@ -86,6 +94,7 @@ schema.index({ customerId: 1 });
 schema.index({ altPhone: 1 });
 schema.index({ 'otherPhones.phone': 1 });
 schema.index({ productsOfInterest: 1 });
+schema.index({ priority: 1 });
 schema.index({ nextFollowUpAt: 1 });
 schema.index({ 'members.userId': 1 });
 

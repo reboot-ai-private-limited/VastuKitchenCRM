@@ -24,6 +24,10 @@ function toEntity(doc: HydratedDocument<LeadDoc>): Lead {
     email: doc.email,
     city: doc.city,
     notes: doc.notes,
+    priority: doc.priority ?? null,
+    address: doc.address ?? null,
+    contactName: doc.contactName ?? null,
+    country: doc.country ?? 'IN',
     productsOfInterest: doc.productsOfInterest ?? [],
     source: doc.source,
     status: doc.status,
@@ -135,6 +139,7 @@ export class MongoLeadRepository implements LeadRepositoryPort {
         ? { $in: filter.product }
         : filter.product;
     }
+    if (filter.priority) query['priority'] = { $in: filter.priority };
     if (filter.customersOnly) query['customerId'] = { $ne: null };
 
     if (filter.memberId !== undefined) {
@@ -189,6 +194,7 @@ export class MongoLeadRepository implements LeadRepositoryPort {
         { altPhone: rx },
         { 'otherPhones.phone': rx },
         { city: rx },
+        { contactName: rx },
       ];
     }
 

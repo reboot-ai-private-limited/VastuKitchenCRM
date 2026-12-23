@@ -17,7 +17,7 @@ const lead = (id: string): LeadDto => ({
   otherPhones: [],
   email: null,
   city: null,
-  notes: null,
+  notes: null, priority: null, address: null, contactName: null, country: 'IN',
   productsOfInterest: [],
   source: 'OTHER',
   status: 'NEW',

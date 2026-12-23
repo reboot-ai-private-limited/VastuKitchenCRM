@@ -1,6 +1,7 @@
 'use client';
 
 import {
+  LEAD_PRIORITIES,
   LEAD_SOURCES,
   LEAD_STATUSES,
   type LeadDto,
@@ -61,6 +62,7 @@ import { useAuth } from '@/lib/auth';
 import { relativeAge } from '@/lib/format';
 import {
   DEFAULT_FILTERS,
+  PRIORITY_LABEL,
   SOURCE_LABEL,
   STATUS_LABEL,
   filtersToSearch,
@@ -70,6 +72,7 @@ import {
   parseFilters,
   type LeadFilters,
 } from '@/lib/leads';
+import { PriorityBadge } from './priority';
 import { useProductTypes } from '@/lib/api/product-types';
 import { cn } from '@/lib/utils';
 import { AddLeadSheet } from './add-lead-sheet';
@@ -247,6 +250,14 @@ export function LeadsView() {
           options={productTypes.options().map(({ key }) => ({ value: key, label: productTypes.label(key) }))}
           value={filters.product}
           onChange={(product) => setFilters({ product })}
+        />
+        <MultiSelectFilter
+          label="Priority"
+          allLabel="All priorities"
+          className="w-40"
+          options={LEAD_PRIORITIES.map((v) => ({ value: v, label: PRIORITY_LABEL[v] }))}
+          value={filters.priority}
+          onChange={(priority) => setFilters({ priority })}
         />
         {seesUnassigned && (
           <Button
@@ -491,6 +502,7 @@ function LeadRow({
       <TableCell>
         <span className="inline-flex items-center gap-1.5">
           <StatusBadge kind="lead" value={lead.status} />
+          <PriorityBadge value={lead.priority} />
         </span>
       </TableCell>
       <TableCell className="hidden md:table-cell">

@@ -28,6 +28,7 @@ import {
   type leadPermissions,
 } from '@/lib/leads';
 import { cn } from '@/lib/utils';
+import { PriorityBadge } from './priority';
 import { STATUSES_NEEDING_INPUT, StatusDialog } from './lead-dialogs';
 
 /** Won, Lost and Invalid data are finished: collapsed by default so the working stages get the room. */
@@ -296,6 +297,7 @@ function LeadCard({
         <span className="bg-secondary text-secondary-foreground rounded-full px-2 py-0.5">
           {SOURCE_LABEL[lead.source]}
         </span>
+        <PriorityBadge value={lead.priority} />
         <span className="ml-auto">{relativeAge(lead.statusChangedAt)}</span>
       </div>
       {lead.assignedTo && (

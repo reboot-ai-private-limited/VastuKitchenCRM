@@ -43,6 +43,7 @@ export class ListLeadsUseCase {
       statuses: query.status && query.status.length > 1 ? query.status : undefined,
       source: query.source,
       product: query.product,
+      priority: query.priority,
       assignedToId,
       memberId: v.all ? undefined : v.memberId,
       orStatuses: v.all || !v.orStatuses ? undefined : [...v.orStatuses],

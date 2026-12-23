@@ -55,6 +55,9 @@ const ALIASES: Record<Field, string[]> = {
   city: ['city', 'town', 'location'],
   notes: ['notes', 'note', 'remarks', 'comment', 'comments', 'requirement'],
   source: ['source', 'leadsource', 'channel'],
+  address: ['address', 'siteaddress', 'fulladdress'],
+  contactName: ['contactname', 'contactperson', 'pointofcontact', 'poc', 'spoc'],
+  country: ['country'],
 };
 const norm = (h: string) => h.toLowerCase().replace(/[^a-z0-9]/g, '');
 
@@ -91,7 +94,16 @@ export function mapCsv(table: string[][]): MappedCsv {
       return i === undefined ? undefined : (cells[i] ?? '').trim();
     };
     const row: ImportRow = { name: get('name') ?? '', phone: get('phone') ?? '' };
-    for (const f of ['altPhone', 'email', 'city', 'notes', 'source'] as const) {
+    for (const f of [
+      'altPhone',
+      'email',
+      'city',
+      'notes',
+      'source',
+      'address',
+      'contactName',
+      'country',
+    ] as const) {
       const v = get(f);
       if (v) row[f] = v;
     }

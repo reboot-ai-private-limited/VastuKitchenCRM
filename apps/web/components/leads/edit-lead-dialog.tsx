@@ -5,6 +5,7 @@ import {
   MAX_OTHER_PHONES,
   updateLeadBodySchema,
   type LeadDto,
+  type LeadPriority,
   type LeadProductOfInterest,
   type LeadSource,
   type UpdateLeadBodyDto,
@@ -35,6 +36,8 @@ import { Textarea } from '@/components/ui/textarea';
 import { ApiError } from '@/lib/api/client';
 import { useUpdateLead } from '@/lib/api/leads';
 import { SOURCE_LABEL } from '@/lib/leads';
+import { CountrySelect, dialFor } from './country-select';
+import { PrioritySelect } from './priority';
 import { ProductInterestPicker } from './product-interest-picker';
 
 interface Form {
@@ -47,6 +50,10 @@ interface Form {
   notes: string;
   productsOfInterest: LeadProductOfInterest[];
   source: LeadSource;
+  priority: LeadPriority | null;
+  country: string;
+  address: string;
+  contactName: string;
 }
 
 const toForm = (l: LeadDto): Form => ({
@@ -59,6 +66,10 @@ const toForm = (l: LeadDto): Form => ({
   notes: l.notes ?? '',
   productsOfInterest: l.productsOfInterest ?? [],
   source: l.source,
+  priority: l.priority,
+  country: l.country,
+  address: l.address ?? '',
+  contactName: l.contactName ?? '',
 });
 
 /** Only what changed is sent; an emptied optional field is sent as `null` so it is cleared, not left alone. */
@@ -67,13 +78,15 @@ export function diffLead(before: LeadDto, form: Form): UpdateLeadBodyDto {
   const out: Record<string, unknown> = {};
   for (const k of ['name', 'phone', 'source'] as const)
     if (form[k].trim() !== was[k]) out[k] = form[k].trim();
-  for (const k of ['altPhone', 'email', 'city', 'notes'] as const)
+  for (const k of ['altPhone', 'email', 'city', 'notes', 'address', 'contactName'] as const)
     if (form[k].trim() !== was[k]) out[k] = form[k].trim() === '' ? null : form[k].trim();
   // A row left completely empty is not a number.
   const others = form.otherPhones
     .map((p) => ({ label: p.label.trim(), phone: p.phone.trim() }))
     .filter((p) => p.label || p.phone);
   if (JSON.stringify(others) !== JSON.stringify(was.otherPhones)) out['otherPhones'] = others;
+  if (form.priority !== was.priority) out['priority'] = form.priority;
+  if (form.country !== was.country) out['country'] = form.country;
   const prevProducts = [...was.productsOfInterest].sort().join(',');
   const nextProducts = [...form.productsOfInterest].sort().join(',');
   if (prevProducts !== nextProducts) out['productsOfInterest'] = form.productsOfInterest;
@@ -131,7 +144,10 @@ export function EditLeadDialog({ lead, onClose }: { lead: LeadDto; onClose: () =
     );
 
   const field = (
-    id: Exclude<keyof Form, 'source' | 'notes' | 'productsOfInterest' | 'otherPhones'>,
+    id: Exclude<
+      keyof Form,
+      'source' | 'notes' | 'productsOfInterest' | 'otherPhones' | 'priority' | 'country'
+    >,
     label: string,
     props: React.ComponentProps<typeof Input> = {},
   ) => (
@@ -164,9 +180,16 @@ export function EditLeadDialog({ lead, onClose }: { lead: LeadDto; onClose: () =
             </p>
           )}
           {field('name', 'Name', { maxLength: 120 })}
+          {field('contactName', 'Point of contact name', { maxLength: 120 })}
+          <div className="space-y-1.5">
+            <Label htmlFor="el-country">Country</Label>
+            <CountrySelect id="el-country" value={form.country} onChange={(v) => set('country', v)} />
+          </div>
           <div className="space-y-1.5">
             <Label htmlFor="el-phone">Phone</Label>
             <PhoneInput
+              key={form.country}
+              defaultDial={dialFor(form.country)}
               id="el-phone"
               value={form.phone}
               aria-invalid={!!errors['phone']}
@@ -190,6 +213,14 @@ export function EditLeadDialog({ lead, onClose }: { lead: LeadDto; onClose: () =
             </Select>
           </div>
           <div className="space-y-1.5">
+            <Label htmlFor="el-priority">Priority</Label>
+            <PrioritySelect
+              id="el-priority"
+              value={form.priority}
+              onChange={(v) => set('priority', v)}
+            />
+          </div>
+          <div className="space-y-1.5">
             <Label>Product of interest</Label>
             <ProductInterestPicker
               value={form.productsOfInterest}
@@ -200,6 +231,8 @@ export function EditLeadDialog({ lead, onClose }: { lead: LeadDto; onClose: () =
           <div className="space-y-1.5">
             <Label htmlFor="el-altPhone">Alternate phone</Label>
             <PhoneInput
+              key={form.country}
+              defaultDial={dialFor(form.country)}
               id="el-altPhone"
               value={form.altPhone}
               aria-invalid={!!errors['altPhone']}
@@ -258,6 +291,7 @@ export function EditLeadDialog({ lead, onClose }: { lead: LeadDto; onClose: () =
           </div>
           {field('email', 'Email', { type: 'email' })}
           {field('city', 'City', { maxLength: 500 })}
+          {field('address', 'Address', { maxLength: 500 })}
           <div className="space-y-1.5">
             <Label htmlFor="el-notes">Notes</Label>
             <Textarea

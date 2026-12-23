@@ -119,6 +119,18 @@ export const LEAD_ACTIVITY_TYPES = [
 export const leadActivityTypeSchema = z.enum(LEAD_ACTIVITY_TYPES);
 export type LeadActivityType = z.infer<typeof leadActivityTypeSchema>;
 
+export const LEAD_PRIORITIES = ['HIGH', 'MEDIUM', 'LOW'] as const;
+export const leadPrioritySchema = z.enum(LEAD_PRIORITIES);
+export type LeadPriority = z.infer<typeof leadPrioritySchema>;
+
+/** A country's two-letter code from the Countries list (Settings). */
+export const countryCodeSchema = z
+  .string()
+  .trim()
+  .toUpperCase()
+  .regex(/^[A-Z]{2}$/, 'Choose a country');
+export const DEFAULT_COUNTRY = 'IN';
+
 /* ── lead ─────────────────────────────────────────────────────────────────── */
 
 const optionalText = z.string().trim().min(1).max(500);
@@ -143,6 +155,12 @@ export const leadSchema = z.object({
   email: z.string().nullable(),
   city: z.string().nullable(),
   notes: z.string().nullable(),
+  /** Null until someone sets it. */
+  priority: leadPrioritySchema.nullable().default(null),
+  address: z.string().nullable().default(null),
+  /** The one person to deal with, when that is not the lead by name. */
+  contactName: z.string().nullable().default(null),
+  country: z.string().default(DEFAULT_COUNTRY),
   productsOfInterest: z.array(leadProductOfInterestSchema).default([]),
   source: leadSourceSchema,
   status: leadStatusSchema,
@@ -211,6 +229,10 @@ export const createLeadBodySchema = z.object({
   notes: z.string().trim().min(1).max(2000).optional(),
   productsOfInterest: productsOfInterestField.optional(),
   source: leadSourceSchema,
+  priority: leadPrioritySchema.optional(),
+  address: optionalText.optional(),
+  contactName: z.string().trim().min(1).max(120).optional(),
+  country: countryCodeSchema.optional(),
 });
 export type CreateLeadBodyDto = z.infer<typeof createLeadBodySchema>;
 
@@ -226,6 +248,10 @@ export const updateLeadBodySchema = z
     notes: z.string().trim().min(1).max(2000).nullable(),
     productsOfInterest: productsOfInterestField,
     source: leadSourceSchema,
+    priority: leadPrioritySchema.nullable(),
+    address: optionalText.nullable(),
+    contactName: z.string().trim().min(1).max(120).nullable(),
+    country: countryCodeSchema,
     nextFollowUpAt: z.coerce.date().nullable(),
     nextAction: z.string().trim().min(1).max(200).nullable(),
   })
@@ -303,6 +329,7 @@ export const listLeadsQuerySchema = z.object({
   status: csvEnum(leadStatusSchema),
   source: csvEnum(leadSourceSchema),
   product: csvEnum(leadProductOfInterestSchema),
+  priority: csvEnum(leadPrioritySchema),
   /** `me`, `unassigned`, or a user id. Sales users are always limited to their own leads. */
   assignedTo: z.string().min(1).optional(),
   stuck: z
@@ -511,6 +538,10 @@ export const importLeadsBodySchema = z.object({
         city: z.string().optional(),
         notes: z.string().optional(),
         source: z.string().optional(),
+        address: z.string().optional(),
+        contactName: z.string().optional(),
+        /** A country's code or name. */
+        country: z.string().optional(),
       }),
     )
     .min(1)

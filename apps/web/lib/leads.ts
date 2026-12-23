@@ -1,6 +1,8 @@
 import {
   LEAD_SOURCES,
+  LEAD_PRIORITIES,
   LEAD_STATUSES,
+  type LeadPriority,
   formatDisplayPhone,
   toE164Phone,
   toWaDigits,
@@ -10,6 +12,12 @@ import {
   type RoleName,
   type VisitPurpose,
 } from '@vastu/contracts';
+
+export const PRIORITY_LABEL: Record<LeadPriority, string> = {
+  HIGH: 'High',
+  MEDIUM: 'Medium',
+  LOW: 'Low',
+};
 
 export const SOURCE_LABEL: Record<LeadSource, string> = {
   WEBSITE: 'Website',
@@ -117,6 +125,7 @@ export interface LeadFilters {
   status: LeadStatus[];
   source: LeadSource[];
   product: string[];
+  priority: LeadPriority[];
   /** `me`, `unassigned`, or a user id. */
   assignedTo: string | null;
   stuck: boolean;
@@ -130,6 +139,7 @@ export const DEFAULT_FILTERS: LeadFilters = {
   status: [],
   source: [],
   product: [],
+  priority: [],
   assignedTo: null,
   stuck: false,
   showLost: false,
@@ -152,6 +162,7 @@ export function parseFilters(params: { get(name: string): string | null }): Lead
     status: manyOf(LEAD_STATUSES, params.get('status')),
     source: manyOf(LEAD_SOURCES, params.get('source')),
     product: manyOf<string>(null, params.get('product')),
+    priority: manyOf(LEAD_PRIORITIES, params.get('priority')),
     assignedTo: params.get('assigned') || null,
     stuck: params.get('stuck') === '1',
     showLost: params.get('lost') === '1',
@@ -167,6 +178,7 @@ export function filtersToSearch(f: LeadFilters): string {
   if (f.status.length > 0) p.set('status', f.status.join(','));
   if (f.source.length > 0) p.set('source', f.source.join(','));
   if (f.product.length > 0) p.set('product', f.product.join(','));
+  if (f.priority.length > 0) p.set('priority', f.priority.join(','));
   if (f.assignedTo) p.set('assigned', f.assignedTo);
   if (f.stuck) p.set('stuck', '1');
   if (f.showLost) p.set('lost', '1');

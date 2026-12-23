@@ -25,6 +25,10 @@ const lead: LeadDto = {
   estimators: [],
   team: [],
   teamLeadsCannotAssign: [],
+  priority: null,
+  address: null,
+  contactName: null,
+  country: 'IN',
   measurementAt: null,
   estimateAt: null,
   createdAt: '2026-01-01T00:00:00Z',
@@ -39,6 +43,10 @@ const form = {
   notes: '',
   productsOfInterest: [],
   source: 'JUSTDIAL' as const,
+  priority: null,
+  country: 'IN',
+  address: '',
+  contactName: '',
 };
 
 describe('diffLead', () => {

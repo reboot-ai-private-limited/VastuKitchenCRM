@@ -1,8 +1,14 @@
 'use client';
 
-import { type CubicleQuoteDto, type PriceListDto } from '@vastu/contracts';
+import {
+  cleanTerms,
+  lineFromItem,
+  picturedColours,
+  type CubicleQuoteDto,
+  type PriceListDto,
+} from '@vastu/contracts';
 import { useEffect } from 'react';
-import { cleanTerms, TermsList } from '@/components/common/terms-list';
+import { TermsList } from '@/components/common/terms-list';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useCountries } from '@/lib/api/countries';
@@ -10,7 +16,6 @@ import { usePriceLists } from '@/lib/api/price-lists';
 import {
   emptyQuote,
   newRow,
-  rowFromItem,
   type CubicleOptions,
   type QuoteForm,
 } from './quotation-editor';
@@ -40,7 +45,7 @@ export const newCubicleState = (country: string): CubicleState => ({
 
 /** A new quotation filled from a price list: its starting lines and GST. */
 export const quoteFromList = (list: PriceListDto): QuoteForm => {
-  const rows = list.items.filter((i) => i.preset).map((i) => newRow(rowFromItem(i)));
+  const rows = list.items.filter((i) => i.preset).map((i) => newRow(lineFromItem(i)));
   return {
     rows: rows.length > 0 ? rows : [newRow({ panel: true })],
     discount: '',
@@ -235,25 +240,13 @@ export function useCubicleBody(state: CubicleState) {
     const own = prices?.lists.filter((l) => !l.archived && l.country === state.country) ?? [];
     if (own.length > 0 && list?.country !== state.country)
       return { ok: false, error: 'Choose which price this is for (B2B or B2C).' };
-    // The pictured options the lines name, for the PDF.
-    const used = (prices?.choices ?? []).flatMap((c) =>
-      c.options
-        .filter(
-          (o) =>
-            o.publicId &&
-            lines.some(
-              (l) => l.panel && !l.hidden?.includes(c.id) && l.choices?.[c.id]?.trim() === o.code,
-            ),
-        )
-        .map((o) => ({ label: c.name, code: o.code, name: o.name, publicId: o.publicId })),
-    );
     return {
       ok: true,
       cubicle: {
         country,
         // Another country's list was only a starting point: its B2B/B2C says nothing about this one.
         segment: list && list.country === state.country ? list.segment : null,
-        colours: used.slice(0, 40),
+        colours: picturedColours(lines, prices?.choices ?? []),
       },
       terms: cleanTerms(state.terms),
     };

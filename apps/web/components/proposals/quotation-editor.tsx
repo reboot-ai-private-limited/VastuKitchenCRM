@@ -6,9 +6,16 @@ import {
   computeQuotationTotals,
   type CreateProposalBodyDto,
   type PriceListDto,
-  type QuoteChoiceDto,
-  COMMON_MM,
+  type CubicleLineFields,
+  type CubicleOptions,
   STANDARD_MM,
+  adjustmentsFor,
+  carriedOver,
+  composeLine,
+  lineFromItem,
+  thicknessesFor,
+  withExtra,
+  withThickness,
   unitLabel,
   type ProposalDto,
   type QuoteUnit,
@@ -23,34 +30,14 @@ import { Textarea } from '@/components/ui/textarea';
 import { Label } from '@/components/ui/label';
 import { formatINR } from '@/lib/format';
 
-export interface QuoteRow {
+export interface QuoteRow extends CubicleLineFields {
   key: string;
   title: string;
   quantity: string;
   unit: QuoteUnit;
   rate: string;
-  /** Printed under the line (cubicle specifications). */
-  description?: string;
-  /* Cubicle lines only. Each line has its own thickness, extras and colours. */
-  /** The price list item it was picked from. */
-  itemId?: string;
-  /** Board thickness in mm, as typed. */
-  mm?: string;
-  extras?: string[];
-  /** Value typed for each of the Admin's choices, by choice id. */
-  choices?: Record<string, string>;
-  /** Choices taken off this line. */
-  hidden?: string[];
-  /** Fields added to this line only. */
-  fields?: Array<{ id: string; name: string; value: string }>;
-  /** Whether thickness and choices belong to this line (not to a spare part or a charge). */
-  panel?: boolean;
 }
-/** What the cubicle builder adds to the editor. */
-export interface CubicleOptions {
-  list: PriceListDto | null;
-  choices: QuoteChoiceDto[];
-}
+export type { CubicleOptions };
 export interface QuoteForm {
   rows: QuoteRow[];
   discount: string;
@@ -67,17 +54,6 @@ export const newRow = (
   rate: '',
   ...over,
   key: key ?? `q${++seq}`,
-});
-/** What picking a price list item puts on a line. */
-export const rowFromItem = (item: PriceListDto['items'][number]): Partial<QuoteRow> => ({
-  title: item.title,
-  itemId: item.id,
-  unit: item.unit,
-  rate: String(item.rate),
-  description: item.description ?? '',
-  panel: item.group === 'CUBICLE',
-  extras: [],
-  mm: '',
 });
 export const emptyQuote = (): QuoteForm => ({ rows: [newRow()], discount: '', gst: 0 });
 export const quoteFromProposal = (p: ProposalDto): QuoteForm => ({
@@ -108,29 +84,6 @@ export function quoteTotals(f: QuoteForm) {
     Math.max(0, Math.round(n(f.discount))),
     f.gst,
   );
-}
-
-/** The line as it is saved and printed: its choices become part of its name and description. */
-export function composeLine(r: QuoteRow, options?: CubicleOptions | null) {
-  const extras = (options?.list?.adjustments ?? []).filter((a) => r.extras?.includes(a.id));
-  const mm = r.panel && r.mm && Number(r.mm) !== STANDARD_MM ? `${r.mm} mm board` : null;
-  const title = [r.title.trim(), mm, ...extras.map((a) => a.label)].filter(Boolean).join(', ');
-  let description = r.description?.trim() ?? '';
-  if (r.panel) {
-    if (mm) description = description.replace(`${STANDARD_MM} mm panel`, `${r.mm} mm panel`);
-  }
-  const chosen = (r.panel ? (options?.choices ?? []) : [])
-    .filter((c) => !r.hidden?.includes(c.id))
-    .map((c) => {
-      const value = r.choices?.[c.id]?.trim() || (c.always ? 'Not selected' : '');
-      return value && `${c.name}: ${value}.`;
-    });
-  const added = (r.fields ?? [])
-    .filter((f) => f.name.trim() && f.value.trim())
-    .map((f) => `${f.name.trim()}: ${f.value.trim()}.`);
-  const details = [...chosen, ...added].filter(Boolean).join(' ');
-  description = [description, details].filter(Boolean).join('\n');
-  return { title: title.slice(0, 200), description: description.slice(0, 1000) };
 }
 
 /** Form → API fields, or an error message to show. */
@@ -211,9 +164,7 @@ export function QuotationEditor({
           onClick={() => {
             // A new cubicle line starts with the same choices as the one above.
             const above = value.rows.at(-1);
-            const same = cubicle
-              ? { choices: above?.choices ?? {}, hidden: above?.hidden ?? [], panel: true }
-              : {};
+            const same = cubicle ? carriedOver(above) : {};
             onChange({ ...value, rows: [...value.rows, newRow(same)] });
           }}
         >
@@ -246,7 +197,7 @@ export function QuotationEditor({
                   onChange={(e) => {
                     const title = e.target.value;
                     const item = cubicle.list?.items.find((it) => it.title === title);
-                    if (item) set(r.key, rowFromItem(item));
+                    if (item) set(r.key, lineFromItem(item));
                     else if (!title) set(r.key, { title, itemId: undefined, extras: [], mm: '' });
                     else set(r.key, { title });
                   }}
@@ -433,16 +384,8 @@ function LineChoices({
   onCopy: () => void;
   disabled?: boolean | undefined;
 }) {
-  const mine = (options.list?.adjustments ?? []).filter(
-    (a) => !!row.itemId && a.itemIds.includes(row.itemId),
-  );
-  const forThickness = (mm: string) =>
-    mine.find((a) => a.mm === Number(mm || STANDARD_MM))?.amount ?? 0;
-  const priced = (by: number) =>
-    row.rate.trim() === '' && by === 0 ? row.rate : String(Math.max(0, n(row.rate) + by));
-  const sizes = [...new Set([...COMMON_MM, ...mine.flatMap((a) => (a.mm ? [a.mm] : []))])].sort(
-    (a, b) => a - b,
-  );
+  const mine = adjustmentsFor(row, options);
+  const sizes = thicknessesFor(row, options);
   const shown = row.panel ? options.choices.filter((c) => !row.hidden?.includes(c.id)) : [];
   const removed = row.panel ? options.choices.filter((c) => row.hidden?.includes(c.id)) : [];
   const fields = row.fields ?? [];
@@ -472,10 +415,7 @@ function LineChoices({
             placeholder={`${STANDARD_MM}`}
             value={row.mm ?? ''}
             disabled={disabled}
-            onChange={(e) => {
-              const mm = e.target.value.replace(/\D/g, '').slice(0, 3);
-              onChange({ mm, rate: priced(forThickness(mm) - forThickness(row.mm ?? '')) });
-            }}
+            onChange={(e) => onChange(withThickness(row, e.target.value, options))}
           />
           mm
           <datalist id="cq-mm">
@@ -492,15 +432,7 @@ function LineChoices({
             <Checkbox
               checked={row.extras?.includes(a.id) ?? false}
               disabled={disabled}
-              onCheckedChange={(c) =>
-                onChange({
-                  extras:
-                    c === true
-                      ? [...(row.extras ?? []), a.id]
-                      : (row.extras ?? []).filter((x) => x !== a.id),
-                  rate: priced(c === true ? a.amount : -a.amount),
-                })
-              }
+              onCheckedChange={(c) => onChange(withExtra(row, a, c === true))}
             />
             {a.label} ({a.amount > 0 ? '+' : '−'}
             {Math.abs(a.amount).toLocaleString('en-IN')})

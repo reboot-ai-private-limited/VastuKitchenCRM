@@ -3,6 +3,7 @@
 import {
   GST_RATES,
   STANDARD_MM,
+  cleanTerms,
   type PriceGroup,
   type PriceListDto,
   type QuoteChoiceDto,
@@ -12,10 +13,17 @@ import {
 import { Plus, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { toast } from 'sonner';
-import { cleanTerms, TermsList } from '@/components/common/terms-list';
+import { TermsList } from '@/components/common/terms-list';
 import { ErrorState } from '@/components/common/error-state';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -122,6 +130,58 @@ export function PriceListsEditor() {
 
       <Choices saved={q.data.choices} />
     </div>
+  );
+}
+
+/** A form in a pop-up: the fields scroll, Save and Cancel stay, and unsaved changes are asked about. */
+function FormDialog({
+  title,
+  description,
+  dirty,
+  saving,
+  blocked,
+  onSave,
+  onClose,
+  children,
+}: {
+  title: string;
+  description?: string;
+  dirty: boolean;
+  saving: boolean;
+  blocked?: boolean;
+  onSave: () => void;
+  onClose: () => void;
+  children: React.ReactNode;
+}) {
+  const close = () => {
+    if (!dirty || window.confirm('Discard your changes?')) onClose();
+  };
+  return (
+    <Dialog open onOpenChange={(open) => !open && close()}>
+      <DialogContent className="flex max-h-[90vh] flex-col gap-0 p-0 sm:max-w-3xl">
+        <DialogHeader className="border-b p-4">
+          <DialogTitle>{title}</DialogTitle>
+          {description ? <DialogDescription>{description}</DialogDescription> : null}
+        </DialogHeader>
+        <form
+          className="flex min-h-0 flex-1 flex-col"
+          onSubmit={(e) => {
+            e.preventDefault();
+            onSave();
+          }}
+        >
+          <div className="min-h-0 flex-1 space-y-5 overflow-y-auto p-4">{children}</div>
+          <div className="flex justify-end gap-2 border-t p-3">
+            <Button type="button" variant="ghost" onClick={close}>
+              Cancel
+            </Button>
+            <Button type="submit" disabled={saving || blocked}>
+              Save
+            </Button>
+          </div>
+        </form>
+      </DialogContent>
+    </Dialog>
   );
 }
 
@@ -272,10 +332,13 @@ function ListForm({
   );
 
   return (
-    <form
-      className="bg-card shadow-card space-y-5 rounded-xl border p-4"
-      onSubmit={(e) => {
-        e.preventDefault();
+    <FormDialog
+      title={id ? `Edit ${initial.name}` : 'New price list'}
+      description="Quotations already made keep their prices."
+      dirty={JSON.stringify(v) !== JSON.stringify(initial)}
+      saving={save.isPending}
+      onClose={onClose}
+      onSave={() =>
         save.mutate(
           { id, body: { ...v, terms: cleanTerms(v.terms) } },
           {
@@ -285,8 +348,8 @@ function ListForm({
             },
             onError: failed,
           },
-        );
-      }}
+        )
+      }
     >
       <div className="grid gap-3 sm:grid-cols-4">
         <div className="space-y-1.5">
@@ -406,16 +469,7 @@ function ListForm({
         <Checkbox checked={v.archived} onCheckedChange={(c) => set({ archived: c === true })} />
         Archived (not offered on new quotations)
       </label>
-
-      <div className="flex gap-2">
-        <Button type="submit" disabled={save.isPending}>
-          {save.isPending ? 'Saving…' : 'Save price list'}
-        </Button>
-        <Button type="button" variant="ghost" onClick={onClose}>
-          Cancel
-        </Button>
-      </div>
-    </form>
+    </FormDialog>
   );
 }
 
@@ -443,34 +497,9 @@ function AmountInput({
   );
 }
 
+/** The choices offered on a line, each edited in its own pop-up. */
 function Choices({ saved }: { saved: QuoteChoiceDto[] }) {
-  const [rows, setRows] = useState(saved);
-  const [uploading, setUploading] = useState<string | null>(null);
-  const save = useSaveChoices();
-  const set = (id: string, patch: Partial<QuoteChoiceDto>) =>
-    setRows((r) => r.map((x) => (x.id === id ? { ...x, ...patch } : x)));
-  const setOption = (id: string, optionId: string, patch: Partial<QuoteOptionDto>) =>
-    setRows((r) =>
-      r.map((x) =>
-        x.id === id
-          ? { ...x, options: x.options.map((o) => (o.id === optionId ? { ...o, ...patch } : o)) }
-          : x,
-      ),
-    );
-
-  async function upload(id: string, optionId: string, file: File) {
-    setUploading(optionId);
-    try {
-      const up = await uploadFileToTicket(await signPictureUpload(), file, () => {});
-      setOption(id, optionId, { publicId: up.publicId, imageUrl: URL.createObjectURL(file) });
-    } catch (e) {
-      failed(e);
-    } finally {
-      setUploading(null);
-    }
-  }
-  const unnamed = rows.some((c) => !c.name.trim() || c.options.some((o) => !o.code.trim()));
-
+  const [open, setOpen] = useState<QuoteChoiceDto | null>(null);
   return (
     <section className="bg-card shadow-card overflow-hidden rounded-xl border">
       <div className="bg-muted/70 border-b px-4 py-2.5">
@@ -479,127 +508,184 @@ function Choices({ saved }: { saved: QuoteChoiceDto[] }) {
           Colour, lock type or anything else, with suggestions. Another value can always be typed.
         </p>
       </div>
-      <div className="space-y-4 p-3">
-        {rows.map((c) => (
-          <div key={c.id} className="space-y-2 rounded-lg border p-3">
-            <div className="flex flex-wrap items-center gap-2">
-              <Input
-                aria-label="Choice name"
-                placeholder="e.g. Lock type"
-                className="max-w-56 font-medium"
-                maxLength={40}
-                value={c.name}
-                onChange={(e) => set(c.id, { name: e.target.value })}
+      <ul className="divide-y">
+        {saved.map((c) => (
+          <li key={c.id} className="flex flex-wrap items-center gap-2 px-4 py-2 text-sm">
+            <span className="font-medium">{c.name}</span>
+            <span className="text-muted-foreground min-w-0 truncate text-xs">
+              {c.options.map((o) => o.code).join(', ') || 'No options yet'}
+            </span>
+            <Button size="sm" variant="outline" className="ml-auto" onClick={() => setOpen(c)}>
+              Edit
+            </Button>
+          </li>
+        ))}
+      </ul>
+      <div className="border-t p-3">
+        <Button
+          size="sm"
+          variant="outline"
+          onClick={() => setOpen({ id: newId(), name: '', always: false, options: [] })}
+        >
+          <Plus /> Add choice
+        </Button>
+      </div>
+      {open && <ChoiceForm key={open.id} saved={saved} initial={open} onClose={() => setOpen(null)} />}
+    </section>
+  );
+}
+
+function ChoiceForm({
+  saved,
+  initial,
+  onClose,
+}: {
+  saved: QuoteChoiceDto[];
+  initial: QuoteChoiceDto;
+  onClose: () => void;
+}) {
+  const [c, setC] = useState(initial);
+  const [uploading, setUploading] = useState<string | null>(null);
+  const save = useSaveChoices();
+  const exists = saved.some((x) => x.id === initial.id);
+  const setOption = (id: string, patch: Partial<QuoteOptionDto>) =>
+    setC((x) => ({ ...x, options: x.options.map((o) => (o.id === id ? { ...o, ...patch } : o)) }));
+
+  async function upload(optionId: string, file: File) {
+    setUploading(optionId);
+    try {
+      const up = await uploadFileToTicket(await signPictureUpload(), file, () => {});
+      setOption(optionId, { publicId: up.publicId, imageUrl: URL.createObjectURL(file) });
+    } catch (e) {
+      failed(e);
+    } finally {
+      setUploading(null);
+    }
+  }
+  /** The whole list is saved at once: this one replaced, added or taken out. */
+  const store = (next: QuoteChoiceDto[], message: string) =>
+    save.mutate(
+      next.map((x) => ({ ...x, options: x.options.map(({ imageUrl: _url, ...o }) => o) })),
+      {
+        onSuccess: () => {
+          toast.success(message);
+          onClose();
+        },
+        onError: failed,
+      },
+    );
+
+  return (
+    <FormDialog
+      title={exists ? `Edit ${initial.name}` : 'New choice'}
+      dirty={JSON.stringify(c) !== JSON.stringify(initial)}
+      saving={save.isPending}
+      blocked={uploading !== null}
+      onClose={onClose}
+      onSave={() =>
+        store(
+          exists ? saved.map((x) => (x.id === c.id ? c : x)) : [...saved, c],
+          'Choice saved',
+        )
+      }
+    >
+      <div className="space-y-1.5">
+        <Label htmlFor="ch-name">Name</Label>
+        <Input
+          id="ch-name"
+          placeholder="e.g. Lock type"
+          required
+          maxLength={40}
+          value={c.name}
+          onChange={(e) => setC({ ...c, name: e.target.value })}
+        />
+      </div>
+      <label className="flex items-center gap-2 text-sm">
+        <Checkbox checked={c.always} onCheckedChange={(v) => setC({ ...c, always: v === true })} />
+        Print “Not selected” when blank
+      </label>
+      <fieldset className="space-y-2">
+        <legend className="text-sm font-semibold">Options</legend>
+        {c.options.map((o) => (
+          <div key={o.id} className="flex flex-wrap items-center gap-2">
+            <Input
+              aria-label="Option or code"
+              placeholder="Option or code"
+              className="w-36"
+              required
+              maxLength={40}
+              value={o.code}
+              onChange={(e) => setOption(o.id, { code: e.target.value })}
+            />
+            <Input
+              aria-label="Option name"
+              placeholder="Name (optional)"
+              className="w-44"
+              maxLength={60}
+              value={o.name}
+              onChange={(e) => setOption(o.id, { name: e.target.value })}
+            />
+            {o.imageUrl && (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={o.imageUrl} alt="" className="size-9 rounded border object-cover" />
+            )}
+            <label className="text-primary cursor-pointer text-xs hover:underline">
+              {uploading === o.id ? 'Uploading…' : o.publicId ? 'Change picture' : 'Add picture'}
+              <input
+                type="file"
+                accept="image/*"
+                hidden
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  e.target.value = '';
+                  if (file) void upload(o.id, file);
+                }}
               />
-              <label className="flex items-center gap-1.5 text-xs">
-                <Checkbox
-                  checked={c.always}
-                  onCheckedChange={(v) => set(c.id, { always: v === true })}
-                />
-                Print “Not selected” when blank
-              </label>
-              <Button
-                variant="ghost"
-                size="icon"
-                className="ml-auto"
-                aria-label={`Remove ${c.name}`}
-                onClick={() => setRows((r) => r.filter((x) => x.id !== c.id))}
-              >
-                <Trash2 />
-              </Button>
-            </div>
-            {c.options.map((o) => (
-              <div key={o.id} className="flex flex-wrap items-center gap-2 pl-3">
-                <Input
-                  aria-label={`${c.name} option`}
-                  placeholder="Option or code"
-                  className="w-36"
-                  maxLength={40}
-                  value={o.code}
-                  onChange={(e) => setOption(c.id, o.id, { code: e.target.value })}
-                />
-                <Input
-                  aria-label={`${c.name} option name`}
-                  placeholder="Name (optional)"
-                  className="w-44"
-                  maxLength={60}
-                  value={o.name}
-                  onChange={(e) => setOption(c.id, o.id, { name: e.target.value })}
-                />
-                {o.imageUrl && (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img src={o.imageUrl} alt="" className="size-9 rounded border object-cover" />
-                )}
-                <label className="text-primary cursor-pointer text-xs hover:underline">
-                  {uploading === o.id
-                    ? 'Uploading…'
-                    : o.publicId
-                      ? 'Change picture'
-                      : 'Add picture'}
-                  <input
-                    type="file"
-                    accept="image/*"
-                    hidden
-                    onChange={(e) => {
-                      const file = e.target.files?.[0];
-                      e.target.value = '';
-                      if (file) void upload(c.id, o.id, file);
-                    }}
-                  />
-                </label>
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  aria-label={`Remove ${o.code}`}
-                  onClick={() => set(c.id, { options: c.options.filter((x) => x.id !== o.id) })}
-                >
-                  <Trash2 />
-                </Button>
-              </div>
-            ))}
+            </label>
             <Button
+              type="button"
               variant="ghost"
-              size="sm"
-              onClick={() =>
-                set(c.id, {
-                  options: [
-                    ...c.options,
-                    { id: newId(), code: '', name: '', publicId: null, imageUrl: null },
-                  ],
-                })
-              }
+              size="icon"
+              aria-label={`Remove ${o.code || 'option'}`}
+              onClick={() => setC({ ...c, options: c.options.filter((x) => x.id !== o.id) })}
             >
-              <Plus /> Add option
+              <Trash2 />
             </Button>
           </div>
         ))}
-        <div className="flex gap-2">
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() =>
-              setRows((r) => [...r, { id: newId(), name: '', always: false, options: [] }])
-            }
-          >
-            <Plus /> Add choice
-          </Button>
-          <Button
-            size="sm"
-            disabled={save.isPending || uploading !== null || unnamed}
-            onClick={() =>
-              save.mutate(
-                rows.map((c) => ({
-                  ...c,
-                  options: c.options.map(({ imageUrl: _url, ...o }) => o),
-                })),
-                { onSuccess: () => toast.success('Choices saved'), onError: failed },
-              )
-            }
-          >
-            Save choices
-          </Button>
-        </div>
-      </div>
-    </section>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={() =>
+            setC({
+              ...c,
+              options: [
+                ...c.options,
+                { id: newId(), code: '', name: '', publicId: null, imageUrl: null },
+              ],
+            })
+          }
+        >
+          <Plus /> Add option
+        </Button>
+      </fieldset>
+      {exists && (
+        <button
+          type="button"
+          className="text-danger text-sm hover:underline"
+          disabled={save.isPending}
+          onClick={() => {
+            if (window.confirm(`Delete the choice “${initial.name}”?`))
+              store(
+                saved.filter((x) => x.id !== initial.id),
+                'Choice deleted',
+              );
+          }}
+        >
+          Delete this choice
+        </button>
+      )}
+    </FormDialog>
   );
 }

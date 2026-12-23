@@ -3,6 +3,7 @@
 import {
   DEFAULT_PROJECT_TYPE_ID,
   suggestProjectTypes,
+  wonProjectName,
   type ChangeLeadStatusBodyDto,
   type LeadDto,
 } from '@vastu/contracts';
@@ -26,7 +27,7 @@ export function useWonProjects(lead: LeadDto, asking: boolean) {
   const live = (types.data ?? []).filter((t) => !t.archived);
   const suggested = suggestProjectTypes(lead.productsOfInterest, live).map((s) => s.projectTypeId);
   const preset = suggested.length > 0 ? suggested : [DEFAULT_PROJECT_TYPE_ID];
-  const number = lead.customerId ? ` ${(earlier.data?.total ?? 0) + 1}` : '';
+  const before = lead.customerId ? (earlier.data?.total ?? 0) : null;
 
   const rows = live.map((t) => ({
     id: t.id,
@@ -34,7 +35,7 @@ export function useWonProjects(lead: LeadDto, asking: boolean) {
     checked: ticked[t.id] ?? preset.includes(t.id),
     name:
       names[t.id] ??
-      `${lead.name}'s ${t.id === DEFAULT_PROJECT_TYPE_ID ? '' : `${t.name} `}project${number}`,
+      wonProjectName(lead.name, t.id === DEFAULT_PROJECT_TYPE_ID ? null : t.name, before),
   }));
   const chosen = rows.filter((r) => r.checked);
   const ready =

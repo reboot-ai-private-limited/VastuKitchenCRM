@@ -54,11 +54,3 @@ export function TermsList({
     </div>
   );
 }
-
-/** What is saved: blank rows dropped. */
-export const cleanTerms = (terms: string): string =>
-  terms
-    .split('\n')
-    .map((t) => t.trim())
-    .filter(Boolean)
-    .join('\n');

@@ -14,7 +14,7 @@ export interface GatePassCounts {
 
 /** Only reads: each source is the narrow slice of another module's public contract. */
 export interface ReportSources {
-  leads: Pick<LeadsPublicContract, 'callStats' | 'dashboardCounts' | 'wonLeads' | 'dailyWork'>;
+  leads: Pick<LeadsPublicContract, 'dashboardCounts' | 'wonLeads' | 'dailyWork'>;
   todos: Pick<TodosPublicContract, 'completedCounts' | 'findOverdue'>;
   gatepass: GatePassCounts;
   complaints: Pick<ComplaintsPublicContract, 'countByStatus'>;

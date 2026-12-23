@@ -14,7 +14,7 @@ const input = (over: Partial<ReportInput> = {}): ReportInput => ({
   people: [person('s1', 'SALES'), person('s2', 'SALES'), person('m1', 'MEASUREMENT')],
   present: new Set(['s1', 'm1']),
   work: new Map([
-    ['s1', { calls: 20, brochuresSent: 3, proposalsSent: 1, won: 1 }],
+    ['s1', { brochuresSent: 3, proposalsSent: 1, won: 1 }],
     ['m1', { visits: 5, tasksDone: 4 }],
   ]),
   newLeads: 10,
@@ -29,7 +29,7 @@ describe('reportVariables', () => {
     expect(reportVariables(input())).toEqual([
       'Thu, 24 Dec',
       '2 of 3',
-      '1/2 in · 20 calls · 10 new leads · 3 brochures · 1 proposal · 1 won',
+      '1/2 in · 10 new leads · 3 brochures · 1 proposal · 1 won',
       '1/1 in · 5 visits · 4 tasks done',
       'no staff',
       'no staff',
@@ -42,7 +42,7 @@ describe('reportVariables', () => {
 
   it('shows zeros for a team that did nothing', () => {
     const lines = reportVariables(input({ work: new Map(), newLeads: 0 }));
-    expect(lines[2]).toBe('1/2 in · 0 calls · 0 new leads · 0 brochures · 0 proposals · 0 won');
+    expect(lines[2]).toBe('1/2 in · 0 new leads · 0 brochures · 0 proposals · 0 won');
   });
 
   it('adds up the roles that share a line and leaves Admin out', () => {
@@ -77,7 +77,7 @@ describe('reportVariables', () => {
     const big = 999_999_999;
     const lines = reportVariables(
       input({
-        work: new Map([['s1', { calls: big, brochuresSent: big, proposalsSent: big, won: big }]]),
+        work: new Map([['s1', { brochuresSent: big, proposalsSent: big, won: big }]]),
         newLeads: big,
       }),
     );

@@ -19,11 +19,10 @@ export class BuildReportUseCase {
     const date = this.clock.dateOf(now);
     const from = this.clock.at(date, '00:00');
     const { leads, todos, gatepass, complaints, hr, directory } = this.src;
-    const [staff, attendance, calls, counts, won, leadWork, done, passes, overdue, complaintCounts] =
+    const [staff, attendance, counts, won, leadWork, done, passes, overdue, complaintCounts] =
       await Promise.all([
         directory.getStaff(),
         hr.attendanceSummary(date, date),
-        leads.callStats(from, now),
         leads.dashboardCounts(from, now),
         leads.wonLeads(from, now, WON_CAP),
         leads.dailyWork(from, now),
@@ -40,7 +39,6 @@ export class BuildReportUseCase {
         row[key] = (row[key] ?? 0) + n;
       work.set(userId, row);
     };
-    for (const c of calls) add(c.userId, { calls: c.calls });
     for (const { userId, ...more } of leadWork) add(userId, more);
     for (const w of won) if (w.assignedToId) add(w.assignedToId, { won: 1 });
     for (const d of done) add(d.userId, { tasksDone: d.done });

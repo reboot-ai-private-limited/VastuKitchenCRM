@@ -5,7 +5,6 @@ export const MAX_LINE = 100;
 
 /** What one person did today. Missing numbers are zero. */
 export interface Work {
-  calls: number;
   brochuresSent: number;
   proposalsSent: number;
   won: number;
@@ -53,7 +52,6 @@ const TEAMS: Team[] = [
     name: 'Sales team',
     roles: ['SALES'],
     metrics: [
-      ['calls', 'call', 'calls'],
       ['brochuresSent', 'brochure', 'brochures'],
       ['proposalsSent', 'proposal', 'proposals'],
       ['won', 'won', 'won'],
@@ -104,9 +102,8 @@ function teamLine(team: Team, input: ReportInput): string {
       many,
     ),
   );
-  // Calls, then the leads that came in, then what went out.
-  if (sales) numbers.splice(1, 0, ...newLeads);
-  return clean([...attendance, ...numbers].join(' · '));
+  // The leads that came in, then what went out.
+  return clean([...attendance, ...newLeads, ...numbers].join(' · '));
 }
 
 /** `Thu, 24 Dec`, the same on every server whatever its locale data. */

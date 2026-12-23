@@ -37,3 +37,11 @@ Unseen 2 days after sending; seen but lead status unchanged for 2 days; stagnant
 
 ## Out of scope
 GST/tax lines, customer Accept button (the sales person moves the status), e-signature, payments, item catalog/templates, server-side PDF.
+
+## Cubicle quotations
+
+- **Price lists** (Settings → Cubicle price lists, Admin): one per country and segment (B2B/B2C). Cubicle, hardware and charge items, add/less options, GST and terms, plus a board and hardware colour library. Seeded with India, Bhutan B2B and Bhutan B2C from the company's estimate sheet.
+- **Builder:** a third mode on New proposal. The lead's country picks the list; every filled line, GST and the terms stay editable. A country without a list starts from another list or blank.
+- A quotation with `cubicle` set prints and shows as **Vaastu Cubicles**. It keeps its own prices.
+- **Existing customers:** "New proposal" on the customer page restarts their lead if needed.
+- Setup once per environment: `pnpm --filter @vastu/api setup:cubicle` (report), then `--yes`.

@@ -3,6 +3,7 @@
 import { MAX_CUSTOMER_ADDITIONAL_PHONES, phoneSchema } from '@vastu/contracts';
 import {
   ArrowLeft,
+  FileText,
   FolderKanban,
   Phone,
   Plus,
@@ -144,6 +145,27 @@ export function CustomerDetail({ id }: { id: string }) {
               onClick={() => setConfirm(true)}
             >
               <Rocket /> Start new project
+            </Button>
+          )}
+          {leadId && canEditPhones && (
+            <Button
+              variant="outline"
+              disabled={start.isPending}
+              onClick={() => {
+                const open = () => router.push(`/proposals/new?leadId=${leadId}`);
+                if (inProgress) return open();
+                // A quotation for more work: their lead goes back into the pipeline first.
+                start.mutate(undefined, {
+                  onSuccess: () => {
+                    toast.success('New project started');
+                    open();
+                  },
+                  onError: (e) =>
+                    toast.error(e instanceof ApiError ? e.message : 'Couldn’t start a new project.'),
+                });
+              }}
+            >
+              <FileText /> New proposal
             </Button>
           )}
           {user?.role === 'ADMIN' && (

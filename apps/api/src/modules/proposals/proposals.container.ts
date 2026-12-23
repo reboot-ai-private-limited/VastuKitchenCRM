@@ -50,6 +50,10 @@ import {
   UpdateTemplateUseCase,
 } from './application/usecases/templates.usecase.js';
 import { MongoProposalTemplateStore } from './infrastructure/mongoProposalTemplate.adapter.js';
+import { MongoPriceListStore } from './infrastructure/mongoPriceList.adapter.js';
+import { PriceListUseCases } from './application/usecases/priceLists.usecase.js';
+import { buildPriceListsRouter } from './interface/priceLists.route.js';
+import { randomUUID } from 'node:crypto';
 import { SettingsGateway } from './infrastructure/settings.adapter.js';
 import { AppEventsProposalEvents } from './infrastructure/appEventsProposalEvents.adapter.js';
 import { CryptoPublicToken } from './infrastructure/cryptoPublicToken.adapter.js';
@@ -90,6 +94,8 @@ export interface ProposalsContainer {
   buildRouter: () => Router;
   /** Template gallery and editor routes, mounted at /api/proposal-templates. */
   buildTemplatesRouter: () => Router;
+  /** Cubicle price lists and colours, mounted at /api/price-lists. */
+  buildPriceListsRouter: () => Router;
   /** No-login customer routes, mounted at /api/public/proposals. */
   buildPublicRouter: () => Router;
 }
@@ -277,6 +283,7 @@ export function buildProposalsContainer({
   });
 
   const insights = new MongoProposalInsights();
+  const priceLists = new PriceListUseCases(new MongoPriceListStore(), storage, randomUUID);
 
   return {
     contract: {
@@ -358,6 +365,7 @@ export function buildProposalsContainer({
         ),
       }),
     buildTemplatesRouter: () => buildTemplatesRouter(templateControllers),
+    buildPriceListsRouter: () => buildPriceListsRouter(priceLists),
     buildPublicRouter: () =>
       buildPublicProposalsRouter({
         get: makePublicGetController(getPublic),

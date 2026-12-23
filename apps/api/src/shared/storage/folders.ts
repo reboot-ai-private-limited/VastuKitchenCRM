@@ -70,3 +70,8 @@ export function hrDocumentsFolder(root: string, userId: string): string {
 export function inventoryProductsFolder(root: string): string {
   return `${root}/inventory/products`;
 }
+
+/** Pictures of the board and hardware colours offered on cubicle quotations. */
+export function quoteColoursFolder(root: string): string {
+  return `${root}/quote-colours`;
+}

@@ -43,6 +43,7 @@ export function buildApiRouter(containers: AppContainers): Router {
   router.use('/leads', containers.leads.buildRouter());
   router.use('/proposals', containers.proposals.buildRouter());
   router.use('/proposal-templates', containers.proposals.buildTemplatesRouter());
+  router.use('/price-lists', containers.proposals.buildPriceListsRouter());
   router.use('/projects', containers.projects.buildRouter());
   router.use('/public/proposals', containers.proposals.buildPublicRouter());
   router.use('/complaints', containers.complaints.buildRouter());

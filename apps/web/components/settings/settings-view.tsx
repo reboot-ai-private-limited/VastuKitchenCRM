@@ -26,12 +26,14 @@ import { TodoMasterEditor } from './todo-master-editor';
 import { CountriesEditor } from './countries-editor';
 import { ProductTypesEditor } from './product-types-editor';
 import { ProjectTypesEditor } from './project-types-editor';
+import { PriceListsEditor } from './price-lists-editor';
 import { cn } from '@/lib/utils';
 
 const PERMISSIONS = 'permissions';
 const PRODUCT_TYPES = 'product-types';
 const COUNTRIES = 'countries';
 const PROJECT_TYPES = 'project-types';
+const PRICE_LISTS = 'price-lists';
 
 /** A copy of `obj` without `key`. */
 function without<T>(obj: Record<string, T>, key: string): Record<string, T> {
@@ -70,6 +72,7 @@ export function SettingsView() {
           { id: PRODUCT_TYPES, label: 'Product types' },
           { id: COUNTRIES, label: 'Countries' },
           { id: PROJECT_TYPES, label: 'Project types' },
+          { id: PRICE_LISTS, label: 'Cubicle price lists' },
           { id: PERMISSIONS, label: 'Roles and permissions' },
         ]
       : []),
@@ -266,6 +269,8 @@ export function SettingsView() {
               <CountriesEditor />
             ) : current === PROJECT_TYPES && isAdmin ? (
               <ProjectTypesEditor />
+            ) : current === PRICE_LISTS && isAdmin ? (
+              <PriceListsEditor />
             ) : current === PERMISSIONS && isAdmin ? (
               <PermissionsGrid />
             ) : (

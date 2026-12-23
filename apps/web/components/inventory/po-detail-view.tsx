@@ -32,6 +32,7 @@ import { DownloadMenu } from './download-menu';
 import { GstSelect } from './gst-select';
 import { VariantPicker } from './variant-picker';
 import { HistoryLink } from './history-link';
+import { ChargesEditor, chargeBody, chargesOk, liveCharges, toChargeRows } from './charges';
 import { CustomerPicker } from './customer-picker';
 import { FromProject } from './project-source';
 
@@ -104,6 +105,7 @@ function PoForm({ order, seed = null, vendor = '' }: { order: PurchaseOrderDto |
         ? [{ ...blank(), variantId: seed.v.variantId, label: seed.v.label, unit: seed.v.unit, gstPercent: seed.v.gstPercent, quantity: String(seed.quantity), unitPrice: seed.v.costPrice != null ? String(seed.v.costPrice) : '' }]
         : [blank()],
   );
+  const [chargeRows, setChargeRows] = useState(() => toChargeRows(order?.charges ?? []));
   const [error, setError] = useState<string | null>(null);
   const [receiving, setReceiving] = useState<ReceiptDto | null>(null);
   const pending = create.isPending || update.isPending || action.isPending;
@@ -122,8 +124,12 @@ function PoForm({ order, seed = null, vendor = '' }: { order: PurchaseOrderDto |
   };
   const vendorError = vendorId === '' ? 'Pick a vendor.' : null;
   const live = parsed.map((x) => orderLineTotals(x.q ?? 0, x.p ?? 0, x.r.gstPercent ?? 0));
+  const extra = liveCharges(chargeRows);
   const subtotal = order && !editable ? order.subtotal : live.reduce((n, t) => n + t.amount, 0);
-  const tax = order && !editable ? order.taxAmount : live.reduce((n, t) => n + t.tax, 0);
+  const tax = order && !editable ? order.taxAmount : live.reduce((n, t) => n + t.tax, 0) + extra.tax;
+  const charged = order && !editable ? order.chargesAmount : extra.amount;
+
+  const chargeLines = order && !editable ? order.charges : chargeBody(chargeRows).filter((c) => c.label !== '' && Number.isInteger(c.amount) && c.amount >= 0);
 
   const fail = (e: unknown) => setError(e instanceof ApiError ? e.message : 'Something went wrong. Please try again.');
   const body = () => ({
@@ -132,6 +138,7 @@ function PoForm({ order, seed = null, vendor = '' }: { order: PurchaseOrderDto |
     note: note.trim() || null,
     customer: buyer,
     projectId: projectId || null,
+    charges: chargeBody(chargeRows),
     lines: parsed.map((x) => ({
       variantId: x.r.variantId,
       quantity: x.q ?? 0,
@@ -149,7 +156,7 @@ function PoForm({ order, seed = null, vendor = '' }: { order: PurchaseOrderDto |
       return e.product !== null || (x.r.quantity.trim() !== '' && (x.q === null || x.q < 0)) || (x.r.unitPrice.trim() !== '' && (x.p === null || !Number.isInteger(x.p) || x.p < 0)) ||
         (confirming && !(x.q !== null && x.q > 0 && x.p !== null && x.p > 0));
     });
-    if (vendorError !== null || bad) return;
+    if (vendorError !== null || bad || !chargesOk(chargeRows)) return;
     const done = (o: PurchaseOrderDto) => {
       if (then === 'confirm') {
         action.mutate({ id: o.id, action: 'confirm' }, {
@@ -395,10 +402,15 @@ function PoForm({ order, seed = null, vendor = '' }: { order: PurchaseOrderDto |
           </Button>
         )}
 
+        <ChargesEditor rows={chargeRows} onChange={setChargeRows} editable={editable} showErrors={tried !== null} />
+
         <dl className="bg-card ml-auto w-full max-w-xs space-y-1 rounded-xl border p-4 text-sm">
           {closedShort && order ? (
             <>
               <div className="flex justify-between"><dt className="text-muted-foreground">Subtotal received</dt><dd className="tabular-nums">{formatINR(order.receivedSubtotal)}</dd></div>
+              {order.charges.map((c, i) => (
+                <div key={i} className="flex justify-between gap-4"><dt className="text-muted-foreground">{c.label}</dt><dd className="tabular-nums">{formatINR(order.receivedChargesAmount > 0 ? c.amount : 0)}</dd></div>
+              ))}
               <div className="flex justify-between"><dt className="text-muted-foreground">GST</dt><dd className="tabular-nums">{formatINR(order.receivedTaxAmount)}</dd></div>
               <div className="flex justify-between border-t pt-2 text-base font-semibold"><dt>Received</dt><dd className="tabular-nums">{formatINR(order.receivedTotal)}</dd></div>
               <div className="text-muted-foreground flex justify-between text-xs"><dt>Ordered</dt><dd className="tabular-nums">{formatINR(order.total)}</dd></div>
@@ -406,8 +418,11 @@ function PoForm({ order, seed = null, vendor = '' }: { order: PurchaseOrderDto |
           ) : (
             <>
               <div className="flex justify-between"><dt className="text-muted-foreground">Subtotal</dt><dd className="tabular-nums">{formatINR(subtotal)}</dd></div>
+              {chargeLines.map((c, i) => (
+                <div key={i} className="flex justify-between gap-4"><dt className="text-muted-foreground">{c.label}</dt><dd className="tabular-nums">{formatINR(c.amount)}</dd></div>
+              ))}
               <div className="flex justify-between"><dt className="text-muted-foreground">GST</dt><dd className="tabular-nums">{formatINR(tax)}</dd></div>
-              <div className="flex justify-between border-t pt-2 text-base font-semibold"><dt>Total</dt><dd className="tabular-nums">{formatINR(subtotal + tax)}</dd></div>
+              <div className="flex justify-between border-t pt-2 text-base font-semibold"><dt>Total</dt><dd className="tabular-nums">{formatINR(subtotal + charged + tax)}</dd></div>
             </>
           )}
         </dl>
@@ -487,6 +502,9 @@ function PoPrintSheet({ order }: { order: PurchaseOrderDto }) {
       </table>
       <dl className="mt-4 ml-auto w-64 space-y-1">
         <div className="flex justify-between"><dt>Subtotal</dt><dd>{formatINR(order.subtotal)}</dd></div>
+        {order.charges.map((c, i) => (
+          <div key={i} className="flex justify-between gap-4"><dt>{c.label}</dt><dd>{formatINR(c.amount)}</dd></div>
+        ))}
         <div className="flex justify-between"><dt>GST</dt><dd>{formatINR(order.taxAmount)}</dd></div>
         <div className="flex justify-between border-t pt-1 font-semibold"><dt>Total</dt><dd>{formatINR(order.total)}</dd></div>
         {order.status === 'CLOSED_SHORT' && <div className="flex justify-between"><dt>Received</dt><dd>{formatINR(order.receivedTotal)}</dd></div>}

@@ -167,8 +167,12 @@ async function main() {
       note: 'Demo: waiting for confirmation',
       lines: [{ variantId: variant('CHM-90'), quantity: 4, unitPrice: 17500 }],
     });
+    // A sales order needs a customer record; reuse the demo one if an earlier run made it.
+    const phone = '9000000099';
+    const found = (await call('GET', `/customers?search=${phone}`)).items[0];
+    const customer = found ?? (await call('POST', '/customers', { name: 'Demo customer', phone }));
     const so = await call('POST', '/inventory/sales-orders', {
-      customer: { id: null, name: 'Demo customer', phone: null, address: null },
+      customer: { id: customer.id, name: customer.name, phone: customer.phone, address: null },
       note: 'Demo: kitchen order',
       lines: [
         { variantId: variant('HNG-SC-35'), quantity: 120, unitPrice: 140 },

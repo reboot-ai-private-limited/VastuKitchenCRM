@@ -18,6 +18,7 @@ import { useCustomer } from '@/lib/api/customers';
 import { useCreateSo, useSalesOrder, useSoAction, useUpdateSo } from '@/lib/api/inventory';
 import { formatINR } from '@/lib/format';
 import { formatQty, parseQty } from '@/lib/stocks';
+import { ChargesEditor, chargeBody, chargesOk, liveCharges, toChargeRows } from './charges';
 import { CustomerPicker } from './customer-picker';
 import { DeliveryDetails } from './delivery-details';
 import { DownloadMenu } from './download-menu';
@@ -84,6 +85,7 @@ function SoForm({ order }: { order: SalesOrderDto | null }) {
         }))
       : [blank()],
   );
+  const [chargeRows, setChargeRows] = useState(() => toChargeRows(order?.charges ?? []));
   const [error, setError] = useState<string | null>(null);
   const [delivering, setDelivering] = useState<DeliveryDto | null>(null);
   const pending = create.isPending || update.isPending || action.isPending;
@@ -104,11 +106,15 @@ function SoForm({ order }: { order: SalesOrderDto | null }) {
   });
   const customerError = customerId === '' && !order ? 'Pick a customer.' : name.trim() === '' ? 'Pick a customer.' : null;
   const linesOk = parsed.every((x) => Object.keys(lineError(x)).length === 0);
-  const ready = customerError === null && linesOk && rows.length > 0;
+  const ready = customerError === null && linesOk && rows.length > 0 && chargesOk(chargeRows);
   const live = parsed.map((x) => salesLineTotals(x.q ?? 0, x.f ?? 0, x.p ?? 0, x.d, x.r.gstPercent ?? 0));
+  const extra = liveCharges(chargeRows);
   const subtotal = order && !editable ? order.subtotal : live.reduce((n, t) => n + t.gross, 0);
   const discount = order && !editable ? order.discountAmount : live.reduce((n, t) => n + t.discount, 0);
-  const tax = order && !editable ? order.taxAmount : live.reduce((n, t) => n + t.tax, 0);
+  const tax = order && !editable ? order.taxAmount : live.reduce((n, t) => n + t.tax, 0) + extra.tax;
+  const charged = order && !editable ? order.chargesAmount : extra.amount;
+
+  const chargeLines = order && !editable ? order.charges : chargeBody(chargeRows).filter((c) => c.label !== '' && Number.isInteger(c.amount) && c.amount >= 0);
 
   const fail = (e: unknown) => setError(e instanceof ApiError ? e.message : 'Something went wrong. Please try again.');
   const body = () => ({
@@ -116,6 +122,7 @@ function SoForm({ order }: { order: SalesOrderDto | null }) {
     projectId: projectId || null,
     deliveryDate: date || null,
     note: note.trim() || null,
+    charges: chargeBody(chargeRows),
     lines: parsed.map((x) => ({
       variantId: x.r.variantId,
       quantity: x.q ?? 0,
@@ -203,7 +210,7 @@ function SoForm({ order }: { order: SalesOrderDto | null }) {
       <div className="space-y-5 print:hidden">
         <section aria-label="Order details" className="bg-card grid gap-4 rounded-xl border p-4 sm:grid-cols-2 lg:grid-cols-3">
           <div className="space-y-1.5">
-            <Label htmlFor="so-customer">Customer</Label>
+            <Label htmlFor="so-customer">Customer *</Label>
             {editable ? (
               <CustomerPicker
                 id="so-customer"
@@ -213,6 +220,7 @@ function SoForm({ order }: { order: SalesOrderDto | null }) {
                   setCustomerId(c.id);
                   setName(c.name);
                   setPhone(c.phone);
+                  if (!address.trim() && c.address) setAddress(c.address.slice(0, 300));
                   setProjectId('');
                 }}
               />
@@ -363,11 +371,16 @@ function SoForm({ order }: { order: SalesOrderDto | null }) {
           </Button>
         )}
 
+        <ChargesEditor rows={chargeRows} onChange={setChargeRows} editable={editable} showErrors={tried} />
+
         <dl className="bg-card ml-auto w-full max-w-xs space-y-1 rounded-xl border p-4 text-sm">
           {order?.status === 'CLOSED_SHORT' ? (
             <>
               <div className="flex justify-between"><dt className="text-muted-foreground">Subtotal delivered</dt><dd className="tabular-nums">{formatINR(order.deliveredSubtotal)}</dd></div>
               {order.deliveredDiscountAmount > 0 && <div className="flex justify-between"><dt className="text-muted-foreground">Discount</dt><dd className="tabular-nums">−{formatINR(order.deliveredDiscountAmount)}</dd></div>}
+              {order.charges.map((c, i) => (
+                <div key={i} className="flex justify-between gap-4"><dt className="text-muted-foreground">{c.label}</dt><dd className="tabular-nums">{formatINR(order.deliveredChargesAmount > 0 ? c.amount : 0)}</dd></div>
+              ))}
               <div className="flex justify-between"><dt className="text-muted-foreground">GST</dt><dd className="tabular-nums">{formatINR(order.deliveredTaxAmount)}</dd></div>
               <div className="flex justify-between border-t pt-2 text-base font-semibold"><dt>Delivered</dt><dd className="tabular-nums">{formatINR(order.deliveredTotal)}</dd></div>
               <div className="text-muted-foreground flex justify-between text-xs"><dt>Ordered</dt><dd className="tabular-nums">{formatINR(order.total)}</dd></div>
@@ -376,8 +389,11 @@ function SoForm({ order }: { order: SalesOrderDto | null }) {
             <>
               <div className="flex justify-between"><dt className="text-muted-foreground">Subtotal</dt><dd className="tabular-nums">{formatINR(subtotal)}</dd></div>
               {discount > 0 && <div className="flex justify-between"><dt className="text-muted-foreground">Discount</dt><dd className="tabular-nums">−{formatINR(discount)}</dd></div>}
+              {chargeLines.map((c, i) => (
+                <div key={i} className="flex justify-between gap-4"><dt className="text-muted-foreground">{c.label}</dt><dd className="tabular-nums">{formatINR(c.amount)}</dd></div>
+              ))}
               <div className="flex justify-between"><dt className="text-muted-foreground">GST</dt><dd className="tabular-nums">{formatINR(tax)}</dd></div>
-              <div className="flex justify-between border-t pt-2 text-base font-semibold"><dt>Total</dt><dd className="tabular-nums">{formatINR(subtotal - discount + tax)}</dd></div>
+              <div className="flex justify-between border-t pt-2 text-base font-semibold"><dt>Total</dt><dd className="tabular-nums">{formatINR(subtotal - discount + charged + tax)}</dd></div>
             </>
           )}
         </dl>
@@ -456,6 +472,9 @@ function SoPrintSheet({ order }: { order: SalesOrderDto }) {
       <dl className="mt-4 ml-auto w-64 space-y-1">
         <div className="flex justify-between"><dt>Subtotal</dt><dd>{formatINR(order.subtotal)}</dd></div>
         {order.discountAmount > 0 && <div className="flex justify-between"><dt>Discount</dt><dd>−{formatINR(order.discountAmount)}</dd></div>}
+        {order.charges.map((c, i) => (
+          <div key={i} className="flex justify-between gap-4"><dt>{c.label}</dt><dd>{formatINR(c.amount)}</dd></div>
+        ))}
         <div className="flex justify-between"><dt>GST</dt><dd>{formatINR(order.taxAmount)}</dd></div>
         <div className="flex justify-between border-t pt-1 font-semibold"><dt>Total</dt><dd>{formatINR(order.total)}</dd></div>
       </dl>

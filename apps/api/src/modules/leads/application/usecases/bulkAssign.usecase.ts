@@ -46,7 +46,9 @@ export class BulkAssignLeadsUseCase {
     for (const id of ids) {
       const lead = await this.leads.findById(id);
       // Skipped: gone, not theirs to hand out, or already with this person.
-      if (!lead || !mayHandOver(actor, lead, takeFree) || lead.assignedToId === user.id) continue;
+      if (!lead || lead.assignedToId === user.id) continue;
+      const [owner] = lead.assignedToId ? await this.directory.find([lead.assignedToId]) : [];
+      if (!mayHandOver(actor, lead, takeFree, owner?.role)) continue;
       const from = lead.assignedToId;
       const updated = await this.leads.update(id, { assignedToId: user.id });
       if (!updated) continue;

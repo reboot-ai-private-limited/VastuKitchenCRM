@@ -1,3 +1,4 @@
+import type { OrderChargeInputDto } from '@vastu/contracts';
 import type { OrderSource } from '@vastu/contracts';
 import type { DeliveryStatus, SoStatus } from '@vastu/contracts';
 
@@ -20,6 +21,7 @@ export interface SoCustomer {
 }
 export interface SalesOrder {
   id: string;
+  charges: OrderChargeInputDto[];
   number: string;
   customer: SoCustomer;
   projectId: string | null;
@@ -43,6 +45,7 @@ export interface NewSoLine {
 }
 export interface NewSo {
   number: string;
+  charges?: OrderChargeInputDto[];
   customer: SoCustomer;
   projectId: string | null;
   source?: OrderSource;
@@ -51,7 +54,7 @@ export interface NewSo {
   lines: NewSoLine[];
   createdById: string | null;
 }
-export type SoPatch = Partial<Pick<NewSo, 'customer' | 'projectId' | 'deliveryDate' | 'note' | 'lines'>>;
+export type SoPatch = Partial<Pick<NewSo, 'customer' | 'projectId' | 'deliveryDate' | 'note' | 'lines' | 'charges'>>;
 
 /** Stock set aside for one delivery line, rack by rack. */
 export interface Reservation {

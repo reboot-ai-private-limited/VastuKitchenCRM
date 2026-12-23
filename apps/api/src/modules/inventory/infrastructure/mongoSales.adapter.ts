@@ -42,6 +42,7 @@ const toSo = (d: SalesOrderDoc & { _id: unknown }): SalesOrder => ({
     gstPercent: l.gstPercent,
   })),
   createdById: d.createdById,
+  charges: (d.charges ?? []).map((c) => ({ label: c.label, amount: c.amount, gstPercent: c.gstPercent })),
   createdAt: d.createdAt,
   confirmedAt: d.confirmedAt,
 });

@@ -29,3 +29,9 @@ Stock, Receipts, Deliveries, Internal moves and Racks are their own sidebar grou
 ## Orders made from a project
 
 A BOQ marks its sales and purchase orders (`source: BOQ`) and fills the purchase order's customer and project. A hand-made purchase order may carry a customer and project as a label; it reserves nothing. Older orders are marked by `apps/api/src/scripts/backfill-order-source.ts` (dry run unless `--apply`).
+
+## Charges, and the customer on an order
+
+Purchase and sales orders take up to 20 **charges** (installation, delivery, anything that is not a product): a name, an amount in whole rupees and a GST %. They add to the total and print on the order and its downloads, and never touch stock, receipts or deliveries. A partly delivered (or received) order counts them in full once anything has moved. An order still needs at least one product.
+
+A sales order needs a customer record. The customer picker on both orders can add a new customer (Customers **Edit** permission). Whoever adds a customer owns them, Back office included; the Sales leader or an Admin can hand them on.

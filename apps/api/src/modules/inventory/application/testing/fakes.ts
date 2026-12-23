@@ -305,6 +305,7 @@ export class FakePurchase implements PurchaseRepositoryPort {
   async createPo(input: NewPo) {
     const po: PurchaseOrder = {
       ...input,
+      charges: input.charges ?? [],
       salesOrderId: input.salesOrderId ?? null,
       source: input.source ?? 'MANUAL',
       customer: input.customer ?? null,
@@ -421,6 +422,7 @@ export class FakeSales implements SalesRepositoryPort {
     const so: SalesOrder = {
       id: `so${(this.n += 1)}`,
       number: i.number,
+      charges: i.charges ?? [],
       customer: i.customer,
       projectId: i.projectId,
       source: i.source ?? 'MANUAL',

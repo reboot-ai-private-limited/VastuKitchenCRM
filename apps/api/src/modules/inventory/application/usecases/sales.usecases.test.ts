@@ -37,7 +37,7 @@ async function setup(opening = 10) {
 }
 type T = Awaited<ReturnType<typeof setup>>;
 const so = (t: T, quantity: number, extra = {}) => ({
-  customer: { id: null, name: 'Mehta', phone: null, address: null },
+  customer: { id: 'c1', name: 'Mehta', phone: null, address: null },
   projectId: null,
   deliveryDate: null,
   note: null,
@@ -185,5 +185,42 @@ describe('sales orders and deliveries', () => {
     expect(await level(t)).toEqual({ onHand: 5, reserved: 5 });
     await t.sales.cancel(actor, a.id);
     expect((await t.sales.get(b.id)).deliveries[0]!.availability).toBe('READY');
+  });
+});
+
+describe('charges on orders', () => {
+  const charges = [{ label: 'Installation', amount: 1000, gstPercent: 18 }, { label: 'Delivery', amount: 500, gstPercent: 0 }];
+
+  it('adds charges to the total and counts them once something goes out', async () => {
+    const t = await setup();
+    const q = await t.sales.create(actor, { ...so(t, 2), charges });
+    // 200 of goods + 36 GST, then 1500 of charges + 180 GST.
+    expect(q).toMatchObject({ subtotal: 200, chargesAmount: 1500, taxAmount: 216, total: 1916, deliveredTotal: 0 });
+    expect(q.charges[0]).toEqual({ label: 'Installation', amount: 1000, gstPercent: 18, tax: 180, total: 1180 });
+    const c = await t.sales.confirm(actor, q.id);
+    const d = await t.sales.getDelivery(c.deliveries[0]!.id);
+    await t.sales.validateDelivery(actor, d.id, { lines: [{ lineId: d.lines[0]!.id, quantity: 1 }] });
+    expect(await t.sales.get(q.id)).toMatchObject({ deliveredChargesAmount: 1500, deliveredTotal: 1798 });
+  });
+
+  it('keeps them on an edit that leaves them out, and clears them with an empty list', async () => {
+    const t = await setup();
+    const q = await t.sales.create(actor, { ...so(t, 1), charges });
+    expect((await t.sales.update(actor, q.id, { note: 'x' })).charges).toHaveLength(2);
+    expect(await t.sales.update(actor, q.id, { charges: [] })).toMatchObject({ charges: [], chargesAmount: 0, total: 118 });
+  });
+
+  it('are on a purchase order too', async () => {
+    const t = await setup();
+    const q = await t.po.create(actor, { vendorId: t.vendor, expectedDate: null, note: null, lines: [{ variantId: t.v, quantity: 2, unitPrice: 100 }], charges });
+    expect(q).toMatchObject({ subtotal: 200, chargesAmount: 1500, taxAmount: 216, total: 1916, receivedTotal: 0 });
+  });
+
+  it('needs a customer record, on a new order and on an edit', async () => {
+    const t = await setup();
+    const typed = { id: null, name: 'Walk in', phone: null, address: null };
+    await expect(t.sales.create(actor, { ...so(t, 1), customer: typed })).rejects.toMatchObject({ statusCode: 400 });
+    const q = await t.sales.create(actor, so(t, 1));
+    await expect(t.sales.update(actor, q.id, { customer: typed })).rejects.toMatchObject({ statusCode: 400 });
   });
 });

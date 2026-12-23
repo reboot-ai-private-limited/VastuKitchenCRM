@@ -1,3 +1,4 @@
+import type { OrderChargeInputDto } from '@vastu/contracts';
 import type { OrderSource, PoCustomerDto, PoStatus, ReceiptStatus } from '@vastu/contracts';
 
 export interface PoLine {
@@ -12,6 +13,7 @@ export interface PoLine {
 
 export interface PurchaseOrder {
   id: string;
+  charges: OrderChargeInputDto[];
   number: string;
   vendorId: string;
   status: PoStatus;
@@ -37,6 +39,7 @@ export interface NewPoLine {
 }
 export interface NewPo {
   number: string;
+  charges?: OrderChargeInputDto[];
   vendorId: string;
   expectedDate: string | null;
   note: string | null;
@@ -47,7 +50,7 @@ export interface NewPo {
   customer?: PoCustomerDto | null;
   projectId?: string | null;
 }
-export type PoPatch = Partial<Pick<NewPo, 'vendorId' | 'expectedDate' | 'note' | 'lines' | 'customer' | 'projectId'>>;
+export type PoPatch = Partial<Pick<NewPo, 'vendorId' | 'expectedDate' | 'note' | 'lines' | 'charges' | 'customer' | 'projectId'>>;
 
 export interface ReceiptLine {
   id: string;

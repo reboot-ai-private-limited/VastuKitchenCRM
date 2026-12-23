@@ -1,3 +1,4 @@
+import type { OrderChargeInputDto } from '@vastu/contracts';
 import { ORDER_SOURCES, type OrderSource } from '@vastu/contracts';
 import mongoose, { Schema, type Model, type Types } from 'mongoose';
 import { SO_STATUSES } from '@vastu/contracts';
@@ -15,6 +16,8 @@ export interface SoLineDoc {
 }
 export interface SalesOrderDoc {
   number: string;
+  /** Missing on orders from before charges. */
+  charges?: OrderChargeInputDto[];
   customer: { id: string | null; name: string; phone: string | null; address: string | null };
   projectId: string | null;
   source?: OrderSource;
@@ -27,6 +30,8 @@ export interface SalesOrderDoc {
   createdAt: Date;
   updatedAt: Date;
 }
+import { chargeSchema } from './purchase.schema.js';
+
 const lineSchema = new Schema<SoLineDoc>({
   productId: { type: String, required: true },
   variantId: { type: String, required: true },
@@ -51,6 +56,7 @@ const soSchema = new Schema<SalesOrderDoc>(
     deliveryDate: { type: String, default: null },
     note: { type: String, default: null },
     lines: { type: [lineSchema], default: [] },
+    charges: { type: [chargeSchema], default: [] },
     createdById: { type: String, default: null },
     confirmedAt: { type: Date, default: null },
   },

@@ -37,6 +37,7 @@ const toPo = (d: PurchaseOrderDoc & { _id: unknown }): PurchaseOrder => ({
     gstPercent: l.gstPercent,
   })),
   createdById: d.createdById,
+  charges: (d.charges ?? []).map((c) => ({ label: c.label, amount: c.amount, gstPercent: c.gstPercent })),
   salesOrderId: d.salesOrderId ?? null,
   // Orders from before the field: only a BOQ ever linked a sales order.
   source: d.salesOrderId ? 'BOQ' : (d.source ?? 'MANUAL'),

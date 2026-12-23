@@ -40,7 +40,7 @@ async function setup(standalone = true) {
   return { products, sales, po, transfers, report, engine, vendor: vendor.master.id, r1: r1.master.id, r2: r2.master.id, v: p.variants[0]!.id, productId: p.id };
 }
 const q = { includeDrafts: false, page: 1, pageSize: 20 };
-const cust = { id: null, name: 'Mehta', phone: null, address: null };
+const cust = { id: 'c1', name: 'Mehta', phone: null, address: null };
 
 describe('stock report', () => {
   it('uses Indian days: one day, or a range with both ends included', () => {
@@ -107,7 +107,7 @@ describe('picking products for a move', () => {
     expect(await t.products.catalog('hing', 20, t.r1)).toHaveLength(1);
     expect(await t.products.catalog('zzz', 20, t.r1)).toEqual([]);
     // Promised stock cannot move: it is not offered.
-    await t.sales.confirm(actor, (await t.sales.create(actor, { customer: { id: null, name: 'M', phone: null, address: null }, projectId: null, deliveryDate: null, note: null, lines: [{ variantId: t.v, quantity: 12, freeQuantity: 0, unitPrice: 100, discountPercent: 0, gstPercent: null }] })).id);
+    await t.sales.confirm(actor, (await t.sales.create(actor, { customer: { id: 'c1', name: 'M', phone: null, address: null }, projectId: null, deliveryDate: null, note: null, lines: [{ variantId: t.v, quantity: 12, freeQuantity: 0, unitPrice: 100, discountPercent: 0, gstPercent: null }] })).id);
     expect((await t.products.catalog(undefined, 20, t.r1))[0]!.atLocation).toBe(8);
     // Without a location, everything is offered and no location quantity is shown.
     expect((await t.products.catalog(undefined, 20))[0]!.atLocation).toBeNull();

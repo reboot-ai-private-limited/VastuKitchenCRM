@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { paginatedSchema, paginationQuerySchema } from './pagination.js';
-import { orderSourceSchema } from './inventoryPurchase.js';
+import { orderChargeSchema, orderChargesInputSchema, orderSourceSchema } from './inventoryPurchase.js';
 
 const id = z.string().min(1);
 const qty = z.number().finite().gt(0).max(1_000_000);
@@ -66,6 +66,8 @@ const soFields = {
   deliveryDate: dateOnly.nullish().transform((v) => v ?? null),
   note: z.string().trim().max(1000).nullish().transform((v) => v || null),
   lines: z.array(soLineInputSchema).min(1, 'Add at least one line').max(200),
+  /** Installation, delivery and the like. Left out on an edit: they stay as they are. */
+  charges: orderChargesInputSchema.optional(),
 };
 // A product may appear on more than one line (for example a second line at price 0 for what is given free).
 export const createSoBodySchema = z.object(soFields);
@@ -145,13 +147,20 @@ export const salesOrderSchema = z.object({
   deliveryDate: z.string().nullable(),
   note: z.string().nullable(),
   lines: z.array(soLineSchema),
+  charges: z.array(orderChargeSchema),
+  /** Products only, before discount and GST. */
   subtotal: z.number().int(),
   discountAmount: z.number().int(),
+  /** Charges, before GST. */
+  chargesAmount: z.number().int(),
+  /** GST on products and charges. */
   taxAmount: z.number().int(),
   total: z.number().int(),
   /** What actually went out, in proportion to each line (free and discount follow the line). */
   deliveredSubtotal: z.number().int(),
   deliveredDiscountAmount: z.number().int(),
+  /** Charges count in full once anything has gone out. */
+  deliveredChargesAmount: z.number().int(),
   deliveredTaxAmount: z.number().int(),
   deliveredTotal: z.number().int(),
   deliveries: z.array(z.object({ id: z.string(), number: z.string(), status: deliveryStatusSchema, availability: deliveryAvailabilitySchema })),

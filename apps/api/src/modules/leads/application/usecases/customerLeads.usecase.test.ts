@@ -136,11 +136,11 @@ describe('starting a new project for an existing customer', () => {
 describe('who owns a customer added by hand', () => {
   const input = { name: 'Mr Das', phone: '9876512345', city: null, customerId: 'c9' };
 
-  it('is the Admin or sales person who added them; Back office leaves it open', async () => {
+  it('is whoever added them, Back office included', async () => {
     const { add } = setup();
     expect((await add.execute(admin, input)).lead.assignedToId).toBe(admin.id);
     const other = { ...input, phone: '9876512346', customerId: 'c10' };
-    expect((await add.execute(office, other)).lead.assignedToId).toBeNull();
+    expect((await add.execute(office, other)).lead.assignedToId).toBe(office.id);
   });
 
   it('keeps the owner of a lead that is linked, and fills an empty one', async () => {

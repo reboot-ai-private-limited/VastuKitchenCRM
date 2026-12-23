@@ -1,14 +1,16 @@
 'use client';
 
 import type { CustomerDto } from '@vastu/contracts';
-import { ChevronsUpDown } from 'lucide-react';
+import { ChevronsUpDown, Plus } from 'lucide-react';
 import { useId, useState } from 'react';
+import { AddCustomerDialog } from '@/components/customers/add-customer-dialog';
 import { Input } from '@/components/ui/input';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { useDebounced } from '@/hooks/use-debounced';
+import { useCanEdit } from '@/lib/api/access';
 import { useCustomers } from '@/lib/api/customers';
 
-/** Search our customers by name or phone and pick one. */
+/** Search our customers by name or phone and pick one, or add a new one and pick them. */
 export function CustomerPicker({
   id,
   value,
@@ -28,7 +30,10 @@ export function CustomerPicker({
   const query = useDebounced(text.trim(), 200);
   const customers = useCustomers(query, 1, open);
   const items = customers.data?.items ?? [];
+  const mayAdd = useCanEdit('customers');
+  const [adding, setAdding] = useState(false);
   return (
+    <>
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
         <button
@@ -68,7 +73,21 @@ export function CustomerPicker({
             </li>
           ))}
         </ul>
+        {mayAdd && (
+          <button
+            type="button"
+            className="hover:bg-accent text-primary mt-1 flex w-full items-center gap-2 rounded border-t px-2 py-2 text-left text-sm font-medium"
+            onClick={() => {
+              setOpen(false);
+              setAdding(true);
+            }}
+          >
+            <Plus className="size-4" aria-hidden /> Add new customer
+          </button>
+        )}
       </PopoverContent>
     </Popover>
+    {adding && <AddCustomerDialog open onOpenChange={setAdding} onAdded={onPick} />}
+    </>
   );
 }

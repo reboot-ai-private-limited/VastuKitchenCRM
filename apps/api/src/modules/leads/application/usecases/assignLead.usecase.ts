@@ -24,7 +24,8 @@ export class AssignLeadUseCase {
     // Admin hands out anything. A Sales leader hands out unassigned leads and the ones on their
     // team. Other sales people cannot assign. Taking a lead away (unassigning) is Admin's.
     if (actor.role !== 'ADMIN') {
-      if (!mayHandOver(actor, lead, await this.leadersTakeUnassigned())) throw AppError.notFound('Lead not found.');
+      const [owner] = lead.assignedToId ? await this.directory.find([lead.assignedToId]) : [];
+      if (!mayHandOver(actor, lead, await this.leadersTakeUnassigned(), owner?.role)) throw AppError.notFound('Lead not found.');
       if (input.userId === null) throw AppError.forbidden('Only an Admin can unassign a lead.');
     }
 

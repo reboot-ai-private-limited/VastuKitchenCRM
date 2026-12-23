@@ -1,6 +1,6 @@
 'use client';
 
-import { DEFAULT_COUNTRY, addCustomerBodySchema } from '@vastu/contracts';
+import { DEFAULT_COUNTRY, addCustomerBodySchema, type CustomerDto } from '@vastu/contracts';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { toast } from 'sonner';
@@ -17,16 +17,19 @@ import {
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { PhoneInput } from '@/components/ui/phone-input';
-import { ApiError } from '@/lib/api/client';
+import { ApiError, api } from '@/lib/api/client';
 import { useAddCustomer } from '@/lib/api/customers';
 
 /** Someone who is already a customer but never came through the lead flow. */
 export function AddCustomerDialog({
   open,
   onOpenChange,
+  onAdded,
 }: {
   open: boolean;
   onOpenChange: (o: boolean) => void;
+  /** Stay where you are and take the customer (an order form), instead of opening their page. */
+  onAdded?: (c: CustomerDto) => void;
 }) {
   const router = useRouter();
   const add = useAddCustomer();
@@ -52,8 +55,24 @@ export function AddCustomerDialog({
     onOpenChange(o);
   }
 
+  async function takeExisting(id: string) {
+    if (!onAdded) {
+      close(false);
+      router.push(`/customers/${id}`);
+      return;
+    }
+    try {
+      onAdded(await api<CustomerDto>(`/customers/${id}`));
+      close(false);
+    } catch (er) {
+      setError(er instanceof ApiError ? er.message : 'Something went wrong. Please try again.');
+    }
+  }
+
   function submit(e: React.FormEvent) {
     e.preventDefault();
+    // Inside an order form the submit must not reach it.
+    e.stopPropagation();
     setError(null);
     setExistingId(null);
     const parsed = addCustomerBodySchema.safeParse({
@@ -68,7 +87,8 @@ export function AddCustomerDialog({
       onSuccess: (c) => {
         toast.success(`${c.name} added`);
         close(false);
-        router.push(`/customers/${c.id}`);
+        if (onAdded) onAdded(c);
+        else router.push(`/customers/${c.id}`);
       },
       onError: (er) => {
         if (er instanceof ApiError && er.status === 409) {
@@ -145,12 +165,9 @@ export function AddCustomerDialog({
                   <button
                     type="button"
                     className="underline"
-                    onClick={() => {
-                      close(false);
-                      router.push(`/customers/${existingId}`);
-                    }}
+                    onClick={() => void takeExisting(existingId)}
                   >
-                    Open them
+                    {onAdded ? 'Use this customer' : 'Open them'}
                   </button>
                 </>
               )}

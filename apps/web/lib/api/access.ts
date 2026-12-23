@@ -24,6 +24,13 @@ export function useCanOpen(section: Section): boolean {
   return user?.role === 'ADMIN' || (perms.data?.[section]?.level ?? 'NONE') !== 'NONE';
 }
 
+/** May they change things in `section`? */
+export function useCanEdit(section: Section): boolean {
+  const { user } = useAuth();
+  const perms = useMyPermissions();
+  return user?.role === 'ADMIN' || perms.data?.[section]?.level === 'EDIT';
+}
+
 export const useAccessMatrix = () =>
   useQuery({
     queryKey: ['access', 'matrix'],

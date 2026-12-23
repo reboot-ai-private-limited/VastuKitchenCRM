@@ -37,6 +37,40 @@ export const orderLineTotals = (quantity: number, unitPrice: number, gstPercent:
   return { amount, tax, total: amount + tax };
 };
 
+/* ── charges: money on an order that is not a product ───────────────────── */
+
+/** Quick picks for a charge's name. Any other text is fine too. */
+export const CHARGE_SUGGESTIONS = ['Installation', 'Delivery', 'Transport', 'Loading and unloading'] as const;
+export const MAX_ORDER_CHARGES = 20;
+
+export const orderChargeInputSchema = z.object({
+  label: z.string().trim().min(1, 'Name the charge').max(60),
+  /** Whole rupees, before GST. */
+  amount: money,
+  gstPercent: z.number().int().min(0).max(100).default(0),
+});
+export type OrderChargeInputDto = z.infer<typeof orderChargeInputSchema>;
+export const orderChargesInputSchema = z.array(orderChargeInputSchema).max(MAX_ORDER_CHARGES);
+
+export const orderChargeSchema = z.object({
+  label: z.string(),
+  amount: z.number().int(),
+  gstPercent: z.number().int(),
+  tax: z.number().int(),
+  total: z.number().int(),
+});
+export type OrderChargeDto = z.infer<typeof orderChargeSchema>;
+
+/** All charges together: before GST, the GST, and with it. Each charge is rounded on its own. */
+export const chargeTotals = (charges: readonly { amount: number; gstPercent: number }[]) =>
+  charges.reduce(
+    (n, c) => {
+      const t = orderLineTotals(1, c.amount, c.gstPercent);
+      return { amount: n.amount + t.amount, tax: n.tax + t.tax, total: n.total + t.total };
+    },
+    { amount: 0, tax: 0, total: 0 },
+  );
+
 export const poLineInputSchema = z.object({
   variantId: id,
   /** A quotation may be saved with 0 here (not decided yet); confirming needs more than 0. */
@@ -73,6 +107,8 @@ const poFields = {
     .nullish()
     .transform((v) => v || null),
   lines: z.array(poLineInputSchema).min(1, 'Add at least one line').max(200),
+  /** Installation, delivery and the like. Left out on an edit: they stay as they are. */
+  charges: orderChargesInputSchema.optional(),
 };
 export const createPoBodySchema = z
   .object({
@@ -159,11 +195,18 @@ export const purchaseOrderSchema = z.object({
   projectId: z.string().nullable(),
   projectName: z.string().nullable(),
   lines: z.array(poLineSchema),
+  charges: z.array(orderChargeSchema),
+  /** Products only, before GST. */
   subtotal: z.number().int(),
+  /** Charges, before GST. */
+  chargesAmount: z.number().int(),
+  /** GST on products and charges. */
   taxAmount: z.number().int(),
   total: z.number().int(),
   /** What actually came: received quantity × price, with GST (the same rounding as the lines). */
   receivedSubtotal: z.number().int(),
+  /** Charges count in full once anything has arrived. */
+  receivedChargesAmount: z.number().int(),
   receivedTaxAmount: z.number().int(),
   receivedTotal: z.number().int(),
   /** Bought for a customer's order (from a project BOQ): the goods may go straight to them. */

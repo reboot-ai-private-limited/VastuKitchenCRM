@@ -158,6 +158,16 @@ describe('who may assign', () => {
     await expect(assign.execute(leader, mine.id, { userId: null })).rejects.toMatchObject({ statusCode: 403 });
   });
 
+  it('lets a Sales leader hand on what Back office owns, but not an ordinary sales person', async () => {
+    const w = world();
+    const one = await addLead(w, { assignedToId: office.id, phone: '9876500016' });
+    const two = await addLead(w, { assignedToId: office.id, phone: '9876500017' });
+    await expect(assignOf(w).execute(sales1, one.id, { userId: 'sales1' })).rejects.toMatchObject({ statusCode: 404 });
+    expect((await assignOf(w).execute(leader, one.id, { userId: 'sales2' })).lead.assignedToId).toBe('sales2');
+    const bulk = new BulkAssignLeadsUseCase(w.leads, w.activities, w.directory, w.events);
+    expect(await bulk.assign(leader, { leadIds: [two.id], userId: 'sales1' })).toEqual({ assigned: 1, skipped: 0 });
+  });
+
   it('keeps Office out of assigning', async () => {
     const w = world();
     const lead = await addLead(w, { assignedToId: null });

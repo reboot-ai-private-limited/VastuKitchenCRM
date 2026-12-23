@@ -1,3 +1,4 @@
+import type { OrderChargeInputDto } from '@vastu/contracts';
 import mongoose, { Schema, type Model, type Types } from 'mongoose';
 import { ORDER_SOURCES, PO_STATUSES, type OrderSource, type PoCustomerDto } from '@vastu/contracts';
 
@@ -12,6 +13,8 @@ export interface PoLineDoc {
 }
 export interface PurchaseOrderDoc {
   number: string;
+  /** Missing on orders from before charges. */
+  charges?: OrderChargeInputDto[];
   vendorId: string;
   status: (typeof PO_STATUSES)[number];
   expectedDate: string | null;
@@ -35,6 +38,14 @@ const lineSchema = new Schema<PoLineDoc>({
   unitPrice: { type: Number, required: true },
   gstPercent: { type: Number, required: true },
 });
+export const chargeSchema = new Schema<OrderChargeInputDto>(
+  {
+    label: { type: String, required: true },
+    amount: { type: Number, required: true },
+    gstPercent: { type: Number, default: 0 },
+  },
+  { _id: false },
+);
 const poSchema = new Schema<PurchaseOrderDoc>(
   {
     number: { type: String, required: true, unique: true },
@@ -43,6 +54,7 @@ const poSchema = new Schema<PurchaseOrderDoc>(
     expectedDate: { type: String, default: null },
     note: { type: String, default: null },
     lines: { type: [lineSchema], default: [] },
+    charges: { type: [chargeSchema], default: [] },
     createdById: { type: String, default: null },
     salesOrderId: { type: String, default: null },
     source: { type: String, enum: ORDER_SOURCES, default: 'MANUAL' },

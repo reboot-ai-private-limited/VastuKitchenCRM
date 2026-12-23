@@ -6,7 +6,7 @@ import { AppError } from '@/shared/errors/AppError.js';
 import type { Lead } from '../../domain/lead.entity.js';
 import type { LeadActivityRepositoryPort } from '../../domain/leadActivity.repository.port.js';
 import type { LeadRepositoryPort } from '../../domain/lead.repository.port.js';
-import { canOwnLead, type Actor } from '../services/leadAccess.js';
+import type { Actor } from '../services/leadAccess.js';
 
 /** A lead that has a customer account: the person's record, and the home of their timeline. */
 export interface CustomerLead {
@@ -117,9 +117,7 @@ export class AddCustomerLeadUseCase {
       if (existing.customerId) return { lead: toCustomerLead(existing), outcome: 'existing' };
       const linked = await this.leads.update(existing.id, {
         // Nobody's lead becomes the adder's; an owner is never replaced.
-        ...(existing.assignedToId === null && canOwnLead(actor.role)
-          ? { assignedToId: actor.id }
-          : {}),
+        ...(existing.assignedToId === null ? { assignedToId: actor.id } : {}),
         // Only what the lead does not have yet.
         ...(!existing.city && input.city ? { city: input.city } : {}),
         ...(!existing.address && input.address
@@ -146,7 +144,8 @@ export class AddCustomerLeadUseCase {
       source: 'EXISTING_CUSTOMER',
       status: 'WON',
       statusChangedAt: now,
-      assignedToId: canOwnLead(actor.role) ? actor.id : null,
+      // Whoever adds them owns them, Back office included; the Sales leader or Admin can hand them on.
+      assignedToId: actor.id,
       lostReason: null,
       customerId: input.customerId,
       createdById: actor.id,

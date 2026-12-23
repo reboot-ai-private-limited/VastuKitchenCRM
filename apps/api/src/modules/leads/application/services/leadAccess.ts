@@ -80,11 +80,21 @@ export const canOwnLead = (role: string): boolean =>
 /** A Sales leader (and Admin) hand out leads nobody owns yet. */
 export const isSalesLeader = (actor: Actor): boolean => actor.role === 'SALES' && actor.isLead === true;
 
-/** Who may give this lead to someone: a Sales leader, for an unassigned lead or one on their team. */
-export const mayHandOver = (actor: Actor, lead: Lead, leadersTakeUnassigned = true): boolean =>
+/**
+ * Who may give this lead to someone: a Sales leader, for an unassigned lead, one on their team, or
+ * one held by somebody outside Sales (Back office owns the customers it adds).
+ */
+export const mayHandOver = (
+  actor: Actor,
+  lead: Lead,
+  leadersTakeUnassigned = true,
+  ownerRole?: string,
+): boolean =>
   actor.role === 'ADMIN' ||
   (isSalesLeader(actor) &&
-    ((lead.assignedToId === null && leadersTakeUnassigned) || isOnLead(lead, actor.id)));
+    ((lead.assignedToId === null && leadersTakeUnassigned) ||
+      (ownerRole !== undefined && !canOwnLead(ownerRole)) ||
+      isOnLead(lead, actor.id)));
 
 /**
  * Loads a lead the actor is allowed to touch. A lead outside the actor's scope is reported as

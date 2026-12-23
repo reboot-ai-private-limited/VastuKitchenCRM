@@ -1,4 +1,5 @@
 import {
+  chargeTotals,
   orderLineTotals,
   type CreatePoBodyDto,
   type ListPoQueryDto,
@@ -108,15 +109,19 @@ export class PurchaseService {
           projectId: o.projectId,
           projectName: o.projectId ? (projects.get(o.projectId) ?? null) : null,
           lines,
+          charges: o.charges.map((c) => ({ ...c, ...chargeTotals([c]) })),
           subtotal: lines.reduce((n, l) => n + l.amount, 0),
-          taxAmount: lines.reduce((n, l) => n + l.tax, 0),
-          total: lines.reduce((n, l) => n + l.total, 0),
+          chargesAmount: chargeTotals(o.charges).amount,
+          taxAmount: lines.reduce((n, l) => n + l.tax, 0) + chargeTotals(o.charges).tax,
+          total: lines.reduce((n, l) => n + l.total, 0) + chargeTotals(o.charges).total,
           ...(() => {
             const got = o.lines.map((l) => orderLineTotals(l.receivedQuantity, l.unitPrice, l.gstPercent));
+            const extra = chargeTotals(o.lines.some((l) => l.receivedQuantity > 0) ? o.charges : []);
             return {
               receivedSubtotal: got.reduce((n, t) => n + t.amount, 0),
-              receivedTaxAmount: got.reduce((n, t) => n + t.tax, 0),
-              receivedTotal: got.reduce((n, t) => n + t.total, 0),
+              receivedChargesAmount: extra.amount,
+              receivedTaxAmount: got.reduce((n, t) => n + t.tax, 0) + extra.tax,
+              receivedTotal: got.reduce((n, t) => n + t.total, 0) + extra.total,
             };
           })(),
           directTo:
@@ -254,6 +259,7 @@ export class PurchaseService {
       customer: body.customer ?? null,
       projectId: body.projectId ?? null,
       lines,
+      charges: body.charges ?? [],
       createdById: actor.id,
     });
     const dto = await this.one(po);
@@ -285,6 +291,7 @@ export class PurchaseService {
       ...(body.expectedDate !== undefined ? { expectedDate: body.expectedDate } : {}),
       ...(body.note !== undefined ? { note: body.note } : {}),
       ...(body.lines ? { lines: await this.lines(body.lines) } : {}),
+      ...(body.charges ? { charges: body.charges } : {}),
     };
     const po = await this.d.repo.updateQuotation(id, patch);
     if (!po) throw AppError.conflict('Only a quotation can be edited. This order is already confirmed.');

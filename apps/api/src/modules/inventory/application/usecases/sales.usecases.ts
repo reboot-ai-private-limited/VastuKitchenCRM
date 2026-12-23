@@ -1,4 +1,5 @@
 import {
+  chargeTotals,
   salesLineTotals,
   type CreateSoBodyDto,
   type DeliveryDto,
@@ -45,6 +46,9 @@ const sumByLocation = (rs: Reservation[]): Reservation[] => {
   for (const r of rs) m.set(r.locationId, (m.get(r.locationId) ?? 0) + r.quantity);
   return [...m].map(([locationId, quantity]) => ({ locationId, quantity }));
 };
+
+const customerNeeded = () =>
+  AppError.badRequest('Pick a customer.', [{ path: ['customer', 'id'], message: 'Pick a customer.' }]);
 
 export class SalesService {
   constructor(private readonly d: SalesDeps) {}
@@ -103,18 +107,22 @@ export class SalesService {
           deliveryDate: o.deliveryDate,
           note: o.note,
           lines: lines.map(({ discount: _d, gross: _g, ...l }) => l),
+          charges: o.charges.map((c) => ({ ...c, ...chargeTotals([c]) })),
           subtotal: lines.reduce((n, l) => n + l.gross, 0),
           discountAmount: lines.reduce((n, l) => n + l.discount, 0),
-          taxAmount: lines.reduce((n, l) => n + l.tax, 0),
-          total: lines.reduce((n, l) => n + l.total, 0),
+          chargesAmount: chargeTotals(o.charges).amount,
+          taxAmount: lines.reduce((n, l) => n + l.tax, 0) + chargeTotals(o.charges).tax,
+          total: lines.reduce((n, l) => n + l.total, 0) + chargeTotals(o.charges).total,
           ...(() => {
             // Delivered value: each line's figures in proportion to what went out.
             const part = (v: number, l: { quantity: number; deliveredQuantity: number }) => (l.quantity > 0 ? Math.round((v * l.deliveredQuantity) / l.quantity) : 0);
+            const extra = chargeTotals(o.lines.some((l) => l.deliveredQuantity > 0) ? o.charges : []);
             return {
+              deliveredChargesAmount: extra.amount,
               deliveredSubtotal: lines.reduce((n, l) => n + part(l.gross, l), 0),
               deliveredDiscountAmount: lines.reduce((n, l) => n + part(l.discount, l), 0),
-              deliveredTaxAmount: lines.reduce((n, l) => n + part(l.tax, l), 0),
-              deliveredTotal: lines.reduce((n, l) => n + part(l.total, l), 0),
+              deliveredTaxAmount: lines.reduce((n, l) => n + part(l.tax, l), 0) + extra.tax,
+              deliveredTotal: lines.reduce((n, l) => n + part(l.total, l), 0) + extra.total,
             };
           })(),
           deliveries: (await this.d.repo.deliveriesOfSo(o.id)).map((r) => ({
@@ -376,6 +384,7 @@ export class SalesService {
   async create(actor: Actor, body: CreateSoBodyDto, opts: { fromBoq?: boolean } = {}): Promise<SalesOrderDto> {
     if (!opts.fromBoq && this.d.allowStandalone && !(await this.d.allowStandalone()))
       throw AppError.forbidden('Sales quotations are made from a project BOQ. An Admin can allow them to be made by hand in Settings.');
+    if (!opts.fromBoq && !body.customer.id) throw customerNeeded();
     const lines = await this.lines(body.lines);
     const so = await this.d.repo.createSo({
       number: await this.d.repo.nextNumber('SO', this.d.now().getFullYear()),
@@ -385,6 +394,7 @@ export class SalesService {
       deliveryDate: body.deliveryDate,
       note: body.note,
       lines,
+      charges: body.charges ?? [],
       createdById: actor.id,
     });
     const dto = await this.one(so);
@@ -394,6 +404,8 @@ export class SalesService {
 
   async update(actor: Actor, id: string, body: UpdateSoBodyDto): Promise<SalesOrderDto> {
     const before = await this.require(id);
+    // An order from before customers were required may stay without one; a linked one keeps a link.
+    if (body.customer && !body.customer.id && before.customer.id) throw customerNeeded();
     const patch = {
       ...(body.customer ? { customer: body.customer } : {}),
       // The project a BOQ made it for does not change.
@@ -401,6 +413,7 @@ export class SalesService {
       ...(body.deliveryDate !== undefined ? { deliveryDate: body.deliveryDate } : {}),
       ...(body.note !== undefined ? { note: body.note } : {}),
       ...(body.lines ? { lines: await this.lines(body.lines) } : {}),
+      ...(body.charges ? { charges: body.charges } : {}),
     };
     const so = await this.d.repo.updateQuotation(id, patch);
     if (!so) throw AppError.conflict('Only a quotation can be edited. This order is already confirmed.');

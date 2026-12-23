@@ -35,6 +35,7 @@ export default function AppLayout() {
           <Stack.Screen name="attendance/[userId]" />
           <Stack.Screen name="hr/leave" />
           <Stack.Screen name="hr/approvals" />
+          <Stack.Screen name="hr/expenses" />
           <Stack.Screen name="hr/payslips/index" />
           <Stack.Screen name="hr/payslips/[id]" />
           <Stack.Screen name="todos/[id]" />

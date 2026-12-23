@@ -148,6 +148,14 @@ export const ITEM_CATALOG = {
     tone: 'neutral',
     href: '/hr/payslips' as Href,
   },
+  myExpenses: {
+    key: 'my-expenses',
+    title: 'Expenses',
+    subtitle: 'Claim what you spent, approve claims',
+    icon: 'file-text',
+    tone: 'neutral',
+    href: '/hr/expenses' as Href,
+  },
   approvals: {
     key: 'hr-approvals',
     title: 'Approvals',

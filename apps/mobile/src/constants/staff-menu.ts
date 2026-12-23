@@ -108,7 +108,7 @@ function groups(
 
   const hr: MoreItem[] = [];
   if (input.hr.leave) hr.push(ITEM_CATALOG.myLeave);
-  if (input.hr.payslips) hr.push(ITEM_CATALOG.payslips);
+  if (input.hr.payslips) hr.push(ITEM_CATALOG.payslips, ITEM_CATALOG.myExpenses);
   if (input.hr.approvals) hr.push(ITEM_CATALOG.approvals);
 
   const out: MoreGroup[] = [];

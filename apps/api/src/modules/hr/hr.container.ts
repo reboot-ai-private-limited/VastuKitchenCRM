@@ -134,6 +134,9 @@ import { NO_MAIL, SmtpMailSender } from '@/shared/mail/smtpMail.adapter.js';
 import { PayslipMailUseCases } from './application/usecases/payslipMail.usecases.js';
 import { MongoPayslipMailRepository } from './infrastructure/payslipMail.schema.js';
 import { renderPayslipPdf } from './infrastructure/payslipPdf.js';
+import { ExpenseUseCases } from './application/usecases/expense.usecases.js';
+import { MongoExpenseRepository } from './infrastructure/expense.schema.js';
+import { addHrExpenseRoutes } from './interface/hrExpense.route.js';
 
 export interface HrContainer {
   contract: HrPublicContract;
@@ -241,6 +244,7 @@ export function buildHrContainer(deps: HrDeps): HrContainer {
     renderPayslipPdf,
     clock,
   );
+  const expenseRepo = new MongoExpenseRepository();
   const payroll: PayrollUseCases = new PayrollUseCases(
     payrollRepo,
     staff,
@@ -268,6 +272,21 @@ export function buildHrContainer(deps: HrDeps): HrContainer {
     loanRepo,
     new MongoOvertimeDecisionRepository(),
     payslipMail,
+    expenseRepo,
+  );
+  const expenses = new ExpenseUseCases(
+    expenseRepo,
+    staff,
+    deps.storage,
+    people,
+    audit,
+    clock,
+    async () => ({
+      enabled: await deps.settings.get('hr.expenses'),
+      payWithSalary: await deps.settings.get('hr.expensePayWithSalary'),
+      proofAbove: await deps.settings.get('hr.expenseProofAbove'),
+    }),
+    (userId) => payroll.syncExpenses(userId),
   );
   const loans = new LoanUseCases(loanRepo, payrollRepo, staff, people, audit, clock);
   const lifecycle = new LifecycleUseCases(profiles, lifecycleEvents, staff, policyReader, people, audit, clock, payroll);
@@ -409,6 +428,7 @@ export function buildHrContainer(deps: HrDeps): HrContainer {
       });
       addHrLeaveRoutes(router, leave);
       addHrPayrollRoutes(router, payroll, payslipMail);
+      addHrExpenseRoutes(router, expenses);
       addHrLifecycleRoutes(router, lifecycle, payroll);
       addHrLoanRoutes(router, loans);
       addHrReportRoutes(router, new HrReportUseCases(staff, profiles, departmentRepo));

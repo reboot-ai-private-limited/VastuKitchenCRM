@@ -1,4 +1,4 @@
-import type { PayslipEmailStatus } from '@vastu/contracts';
+import type { ExpenseCategory, ExpensePayMode, ExpenseStatus, PayslipEmailStatus } from '@vastu/contracts';
 import type {
   AddressPartsDto,
   PreviousJobDto,
@@ -510,6 +510,8 @@ export type AdjustmentSource =
   | { type: 'LOAN'; loanId: string; /** Paise still owed before this month's recovery. */ balance: number }
   | { type: 'TDS' }
   | { type: 'OVERTIME' }
+  /** An expense claim paid back with salary: not taxed, not wages. */
+  | { type: 'EXPENSE'; claimId: string }
   | null;
 
 export interface PayslipAdjustment {
@@ -993,4 +995,53 @@ export interface PayslipMailRepositoryPort {
 export interface PayslipMailHooks {
   finalized(slips: Array<{ runId: string; userId: string; payslipId: string }>): Promise<void>;
   reopened(runId: string, userIds: string[]): Promise<void>;
+}
+
+export interface ExpenseProof {
+  publicId: string;
+  name: string;
+  format: string;
+  bytes: number;
+}
+
+export interface ExpenseClaim {
+  id: string;
+  userId: string;
+  date: string;
+  category: ExpenseCategory;
+  /** Paise. */
+  amount: number;
+  note: string;
+  proofs: ExpenseProof[];
+  status: ExpenseStatus;
+  payMode: ExpensePayMode;
+  /** The finalized payslip that carries it. */
+  payslip: { runId: string; month: string } | null;
+  paid: { via: 'DIRECT' | 'PAYSLIP'; on: string; reference: string | null; byId: string } | null;
+  createdById: string;
+  createdAt: Date;
+  decidedById: string | null;
+  decisionNote: string | null;
+}
+
+/** What payroll needs of the claims. */
+export interface PayrollExpensesPort {
+  /** Approved, to be paid with salary, on no finalized payslip and not paid. */
+  waitingForSalary(userId: string): Promise<ExpenseClaim[]>;
+  putOnPayslip(ids: string[], payslip: { runId: string; month: string }): Promise<void>;
+  /** Their payslip of the run was reopened: the claims on it wait again. */
+  takeOffPayslip(runId: string, userIds: string[]): Promise<void>;
+  paidWithPayslip(runId: string, userIds: string[], paid: { on: string; reference: string | null; byId: string }): Promise<void>;
+}
+
+export interface ExpenseRepositoryPort extends PayrollExpensesPort {
+  find(id: string): Promise<ExpenseClaim | null>;
+  /** Newest first. */
+  list(filter: { userIds?: string[]; statuses?: ExpenseStatus[] }): Promise<ExpenseClaim[]>;
+  create(claim: Omit<ExpenseClaim, 'id'>): Promise<ExpenseClaim>;
+  /**
+   * Changes a claim only while it is still in one of `from`, unpaid and on no finalized payslip.
+   * False: someone else got there first.
+   */
+  change(id: string, from: ExpenseStatus[], patch: Partial<Pick<ExpenseClaim, 'status' | 'payMode' | 'paid' | 'decidedById' | 'decisionNote'>>): Promise<boolean>;
 }

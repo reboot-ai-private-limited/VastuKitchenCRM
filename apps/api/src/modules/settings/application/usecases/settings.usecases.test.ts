@@ -85,6 +85,9 @@ const REGISTRY: SettingRegistry = {
     min: 0.5,
     max: 30,
   },
+  'hr.expenses': { group: 'HR', label: 'e', description: 'd', type: 'boolean', default: false },
+  'hr.expensePayWithSalary': { group: 'HR', label: 'e', description: 'd', type: 'boolean', default: false },
+  'hr.expenseProofAbove': { group: 'HR', label: 'e', description: 'd', type: 'number', default: 0 },
   'hr.salaryboxWriteBack': {
     group: 'HR',
     superAdminOnly: true,
@@ -296,7 +299,7 @@ describe('listing', () => {
     const { list, update } = setup();
     await update.execute('admin1', { 'leads.stuckDays': 5, 'company.name': 'Vaastu' });
     const all = await list.execute();
-    expect(all).toHaveLength(28);
+    expect(all).toHaveLength(31);
     const byKey = Object.fromEntries(all.map((s) => [s.key, s]));
     expect(byKey['leads.stuckDays']).toMatchObject({
       value: 5,

@@ -49,6 +49,7 @@ export * from './whatsapp.js';
 export * from './hrOnboarding.js';
 export * from './states.js';
 export * from './hrEmployeeCode.js';
+export * from './hrExpense.js';
 export * from './hrBiometric.js';
 export * from './hrReports.js';
 export * from './hrDepartments.js';

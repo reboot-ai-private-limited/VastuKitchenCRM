@@ -164,6 +164,30 @@ export const SETTINGS: SettingRegistry = {
     type: 'boolean',
     default: false,
   },
+  'hr.expenses': {
+    group: 'HR',
+    label: 'Expense claims',
+    description: 'On: staff and HR can add expense claims with an optional proof. Claims already made can still be decided and paid when off.',
+    type: 'boolean',
+    default: false,
+  },
+  'hr.expensePayWithSalary': {
+    group: 'HR',
+    label: 'Pay approved expenses with salary',
+    description: 'On: an approved claim goes on the next payslip. Off: it is paid separately. HR can change this for each claim.',
+    type: 'boolean',
+    default: false,
+  },
+  'hr.expenseProofAbove': {
+    group: 'HR',
+    label: 'Expense proof needed above (₹)',
+    description: 'A claim above this amount needs a photo or PDF. 0: proof is always optional.',
+    type: 'number',
+    default: 0,
+    min: 0,
+    max: 1000000,
+    integer: true,
+  },
   // Only seeds the weekly-off rule in HR settings, which is where it is changed now.
   'hr.weeklyOff': {
     group: 'HR',

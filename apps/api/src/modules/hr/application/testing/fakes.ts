@@ -1,3 +1,4 @@
+import type { ExpenseClaim, ExpenseRepositoryPort } from '../../domain/ports.js';
 import type { LocationDto } from '@vastu/contracts';
 import { atLocalTime, todayIn } from '@/shared/time/businessDate.js';
 import type {
@@ -216,6 +217,39 @@ export class FakeSettings implements HrSettingsPort {
 }
 
 export const TZ = 'Asia/Kolkata';
+/** Expense claims in memory, with the same rules as the Mongo one. */
+export class FakeExpenses implements ExpenseRepositoryPort {
+  rows: ExpenseClaim[] = [];
+  async find(id: string) {
+    return structuredClone(this.rows.find((r) => r.id === id) ?? null);
+  }
+  async list(f: { userIds?: string[]; statuses?: string[] }) {
+    return structuredClone(this.rows.filter((r) => (!f.userIds || f.userIds.includes(r.userId)) && (!f.statuses || f.statuses.includes(r.status))));
+  }
+  async create(c: Omit<ExpenseClaim, 'id'>) {
+    const row = { ...structuredClone(c), id: `e${this.rows.length + 1}` };
+    this.rows.push(row);
+    return structuredClone(row);
+  }
+  async change(id: string, from: string[], patch: Partial<ExpenseClaim>) {
+    const r = this.rows.find((x) => x.id === id && from.includes(x.status) && !x.paid && !x.payslip);
+    if (r) Object.assign(r, structuredClone(patch));
+    return !!r;
+  }
+  async waitingForSalary(userId: string) {
+    return structuredClone(this.rows.filter((r) => r.userId === userId && r.status === 'APPROVED' && r.payMode === 'SALARY' && !r.paid && !r.payslip));
+  }
+  async putOnPayslip(ids: string[], payslip: { runId: string; month: string }) {
+    for (const r of this.rows) if (ids.includes(r.id) && !r.payslip && !r.paid) r.payslip = payslip;
+  }
+  async takeOffPayslip(runId: string, userIds: string[]) {
+    for (const r of this.rows) if (userIds.includes(r.userId) && r.payslip?.runId === runId && !r.paid) r.payslip = null;
+  }
+  async paidWithPayslip(runId: string, userIds: string[], paid: { on: string; reference: string | null; byId: string }) {
+    for (const r of this.rows) if (userIds.includes(r.userId) && r.payslip?.runId === runId && !r.paid) r.paid = { via: 'PAYSLIP', ...paid };
+  }
+}
+
 export const ID = {
   admin: 'a0000000000000000000000a',
   hr: 'a0000000000000000000000b',

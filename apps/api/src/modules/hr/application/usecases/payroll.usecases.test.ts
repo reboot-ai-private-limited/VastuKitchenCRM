@@ -20,7 +20,7 @@ import type {
   StoredPolicyVersion,
   StoredLeaveEntry,
 } from '../../domain/ports.js';
-import { ID, world } from '../testing/fakes.js';
+import { FakeExpenses, ID, world } from '../testing/fakes.js';
 import { HrPolicyReader } from './hrSettings.usecases.js';
 import { PayrollUseCases } from './payroll.usecases.js';
 
@@ -119,6 +119,7 @@ function setup(now = '2026-12-05T06:00:00Z', extra: { personDays?: LedgerDayDto[
   // Anil: no salary at all.
   w.directory.rows.find((r) => r.id === ID.gps2)!.fixedSalary = 0;
   const decided = new Map<string, OvertimeDecision>();
+  const expenses = new FakeExpenses();
   const uc = new PayrollUseCases(
     repo,
     w.directory,
@@ -139,8 +140,10 @@ function setup(now = '2026-12-05T06:00:00Z', extra: { personDays?: LedgerDayDto[
       find: async (u, m) => decided.get(`${u}|${m}`) ?? null,
       save: async (d) => void decided.set(`${d.userId}|${d.month}`, d),
     },
+    null,
+    expenses,
   );
-  return { w, uc, decided, repo, revisions, ledgerRows, leave, profiles, policyRows, audits };
+  return { expenses, w, uc, decided, repo, revisions, ledgerRows, leave, profiles, policyRows, audits };
 }
 const slip = (d: Awaited<ReturnType<PayrollUseCases['detail']>>, userId: string) => d.payslips.find((p) => p.userId === userId)!;
 const line = (p: { lines: Array<{ code: string; amount: number }> }, code: string) => p.lines.find((l) => l.code === code)!.amount / 100;
@@ -839,4 +842,36 @@ describe('overtime and the day table', () => {
   });
 
 
+});
+
+describe('expense claims on payslips', () => {
+  const claim = (userId: string) => ({ userId, date: '2026-11-20', category: 'TRAVEL' as const, amount: 50000, note: 'Site visit', proofs: [], status: 'APPROVED' as const, payMode: 'SALARY' as const, payslip: null, paid: null, createdById: ID.hr, createdAt: new Date('2026-11-20'), decidedById: ID.hr, decisionNote: null });
+  const reimbursed = (p: { adjustments: Array<{ source?: unknown; label: string; amount: number }> }) => p.adjustments.filter((a) => a.label.startsWith('Expense'));
+
+  it('is added to the pay, locked on finalize, freed on reopen and paid with the payslip', async () => {
+    const t = setup();
+    await t.expenses.create(claim(ID.gps));
+    const run = await t.uc.create(ID.hr, '2026-11');
+    expect(reimbursed(slip(run, ID.gps))).toMatchObject([{ amount: 50000 }]);
+    await t.uc.finalize(ID.hr, run.id, [ID.gps]);
+    expect(t.expenses.rows[0]!.payslip).toEqual({ runId: run.id, month: '2026-11' });
+    await t.uc.reopenPerson({ id: ID.admin, role: 'ADMIN' }, run.id, ID.gps, 'wrong');
+    expect(t.expenses.rows[0]!.payslip).toBeNull();
+    await t.uc.finalize(ID.hr, run.id, [ID.gps]);
+    await t.uc.markPaid(ID.hr, run.id, '2026-12-05', 'NEFT', [ID.gps]);
+    expect(t.expenses.rows[0]!.paid).toMatchObject({ via: 'PAYSLIP', on: '2026-12-05' });
+  });
+
+  it('leaves a draft payslip when paid separately, and refuses a stale one', async () => {
+    const t = setup();
+    await t.expenses.create(claim(ID.gps));
+    const run = await t.uc.create(ID.hr, '2026-11');
+    const before = slip(run, ID.gps).totals.net;
+    t.expenses.rows[0]!.payMode = 'SEPARATE';
+    await expect(t.uc.finalize(ID.hr, run.id, [ID.gps])).rejects.toThrow('Recalculate first');
+    await t.uc.syncExpenses(ID.gps);
+    const after = slip(await t.uc.detail(run.id), ID.gps);
+    expect(reimbursed(after)).toEqual([]);
+    expect(after.totals.net).toBe(before - 50000);
+  });
 });

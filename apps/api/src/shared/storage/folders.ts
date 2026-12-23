@@ -66,6 +66,11 @@ export function hrDocumentsFolder(root: string, userId: string): string {
   return `${root}/hr/${userId}/documents`;
 }
 
+/** Where the proofs of a person's expense claims are uploaded. */
+export function hrExpensesFolder(root: string, userId: string): string {
+  return `${root}/hr/${userId}/expenses`;
+}
+
 /** Where Inventory product and variant pictures are uploaded. */
 export function inventoryProductsFolder(root: string): string {
   return `${root}/inventory/products`;

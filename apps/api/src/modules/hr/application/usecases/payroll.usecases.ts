@@ -50,6 +50,8 @@ import type {
   PayslipAdjustment,
   PayslipDayOverride,
   PayslipDayRow,
+  ExpenseClaim,
+  PayrollExpensesPort,
   PayslipMailHooks,
   PayslipOvertime,
   PeopleNamesPort,
@@ -129,7 +131,24 @@ export class PayrollUseCases implements PayrollLockPort {
     /** HR's overtime choices per person and month; without it only the draft payslip holds a choice. */
     private readonly decisions: OvertimeDecisionRepositoryPort | null = null,
     private readonly mail: PayslipMailHooks | null = null,
+    private readonly expenses: PayrollExpensesPort | null = null,
   ) {}
+
+  /**
+   * A claim was approved, paid or moved: put the person's draft payslips in step, without working
+   * their days out again.
+   */
+  async syncExpenses(userId: string): Promise<void> {
+    if (!this.expenses) return;
+    const waiting = (await this.expenses.waitingForSalary(userId)).map(expenseLine);
+    for (const run of (await this.repo.listRuns()).filter((r) => r.status === 'DRAFT')) {
+      const slip = (await this.repo.payslips(run.id)).find((p) => p.userId === userId);
+      if (!slip || slipFinal(slip, run)) continue;
+      const others = slip.adjustments.filter((a) => a.source?.type !== 'EXPENSE');
+      await this.repo.savePayslip(applyTds(applyOvertime({ ...slip, adjustments: [...others, ...waiting] })));
+      await this.refreshTotals(run);
+    }
+  }
 
   private today() {
     return this.clock.dateOf(this.clock.now());
@@ -316,6 +335,8 @@ export class PayrollUseCases implements PayrollLockPort {
       const amount = Math.round(((-e.days * wagesFull) / 26) * 100);
       adjustments.push({ id: randomUUID(), label: `Leave paid out: ${-e.days} days ${e.typeCode}`, kind: 'EARNING', amount, note: `${-e.days} × wages ${rupees(wagesFull * 100)} ÷ 26`, auto: true, source: { type: 'ENCASH', key }, byId: null });
     }
+
+    for (const claim of (await this.expenses?.waitingForSalary(person.id)) ?? []) adjustments.push(expenseLine(claim));
 
     // Loans and advances: the monthly recovery (everything left, in a final settlement).
     for (const loan of this.loans ? await this.loans.list({ userId: person.id, status: 'ACTIVE' }) : []) {
@@ -706,6 +727,7 @@ export class PayrollUseCases implements PayrollLockPort {
     this.open(slip, run);
     const adj = slip.adjustments.find((a) => a.id === adjustmentId);
     if (!adj) throw AppError.notFound('No such adjustment.');
+    if (adj.source?.type === 'EXPENSE') throw AppError.badRequest('This is an expense claim: set it to be paid separately under Expenses.');
     if (adj.auto) throw AppError.badRequest('Arrears and leave paid out come from the records; change those and recalculate.');
     await this.repo.savePayslip(applyTds(applyOvertime({ ...slip, adjustments: slip.adjustments.filter((a) => a.id !== adjustmentId) })));
     await this.refreshTotals(run);
@@ -982,6 +1004,15 @@ export class PayrollUseCases implements PayrollLockPort {
       const blocked = chosen.map((p) => ({ p, why: this.blocker(p) })).filter((x) => x.why);
       if (blocked.length) throw AppError.badRequest(`Cannot finalize: ${blocked.map((x) => `${x.p.name} (${x.why})`).join('; ')}`);
     }
+    // A claim on a draft may since have been paid, cancelled or put on another payslip.
+    const stale: Payslip[] = [];
+    for (const p of chosen) {
+      const claimed = p.adjustments.flatMap((a) => (a.source?.type === 'EXPENSE' ? [a.source.claimId] : []));
+      if (claimed.length === 0) continue;
+      const waiting = new Set(((await this.expenses?.waitingForSalary(p.userId)) ?? []).map((c) => c.id));
+      if (claimed.some((c) => !waiting.has(c))) stale.push(p);
+    }
+    if (stale.length) throw AppError.conflict(`Recalculate first: an expense on the payslip of ${stale.map((p) => p.name).join(', ')} has changed.`);
     const ready = userIds ? chosen : chosen.filter((p) => !this.blocker(p));
     if (ready.length === 0 && open.length > 0) throw AppError.badRequest('Nobody is ready to finalize: fix what is flagged first.');
     const at = this.clock.now();
@@ -993,6 +1024,13 @@ export class PayrollUseCases implements PayrollLockPort {
       : { history: [...run.history, { at, byId: actorId, action: 'Finalized some', note }] };
     const ok = await this.repo.updateRun(id, ['DRAFT'], patch);
     if (!ok) throw AppError.conflict('This run was already finalized.');
+    for (const p of ready) {
+      const claimed = p.adjustments.flatMap((a) => (a.source?.type === 'EXPENSE' ? [a.source.claimId] : []));
+      if (claimed.length === 0) continue;
+      await this.expenses?.putOnPayslip(claimed, { runId: id, month: run.month });
+      // Another month still in draft may list the same claim.
+      await this.syncExpenses(p.userId);
+    }
     await this.mail?.finalized(ready.map((p) => ({ runId: id, userId: p.userId, payslipId: p.id })));
     await this.audit.record({ at, actorId, entity: 'payrollRun', entityId: id, action: 'FINALIZE', before: null, after: { month: run.month, people: ready.map((p) => p.userId), net: ready.reduce((n, p) => n + p.totals.net, 0) }, note });
     if (run.kind === 'SETTLEMENT' && this.settlement && everyone) {
@@ -1030,6 +1068,7 @@ export class PayrollUseCases implements PayrollLockPort {
     }
     await this.repo.updateRun(id, ['DRAFT', 'FINALIZED'], { status: 'DRAFT', revision: run.revision + 1, finalizedById: null, finalizedAt: null, history: [...run.history, { at, byId: actor.id, action: `Reopened ${slip.name}`, note: reason }] });
     await this.mail?.reopened(id, [userId]);
+    await this.expenses?.takeOffPayslip(id, [userId]);
     await this.audit.record({ at, actorId: actor.id, entity: 'payslip', entityId: slip.id, action: 'REOPEN', before: { status: 'FINALIZED' }, after: { status: 'DRAFT' }, note: reason });
     return this.detail(id);
   }
@@ -1047,7 +1086,9 @@ export class PayrollUseCases implements PayrollLockPort {
     const at = this.clock.now();
     for (const p of await this.repo.payslips(id)) if (p.status !== undefined) await this.repo.savePayslip({ ...p, status: 'DRAFT', finalizedAt: null, finalizedById: null });
     await this.repo.updateRun(id, ['FINALIZED'], { status: 'DRAFT', revision: run.revision + 1, finalizedById: null, finalizedAt: null, history: [...run.history, { at, byId: actor.id, action: 'Reopened', note: reason }] });
-    await this.mail?.reopened(id, (await this.repo.payslips(id)).map((p) => p.userId));
+    const reopened = (await this.repo.payslips(id)).map((p) => p.userId);
+    await this.mail?.reopened(id, reopened);
+    await this.expenses?.takeOffPayslip(id, reopened);
     await this.audit.record({ at, actorId: actor.id, entity: 'payrollRun', entityId: id, action: 'REOPEN', before: { status: 'FINALIZED' }, after: { status: 'DRAFT' }, note: reason });
     return this.detail(id);
   }
@@ -1061,6 +1102,7 @@ export class PayrollUseCases implements PayrollLockPort {
     if (waiting.length === 0) throw AppError.conflict(slips.every((p) => slipStatus(p, run) === 'PAID') ? 'Already marked paid.' : 'Finalize the payslips before marking them paid.');
     const at = this.clock.now();
     for (const p of waiting) await this.repo.savePayslip({ ...p, status: 'PAID', paidOn, paymentRef: reference });
+    await this.expenses?.paidWithPayslip(id, waiting.map((p) => p.userId), { on: paidOn, reference, byId: actorId });
     const allPaid = slips.every((p) => slipStatus(p, run) === 'PAID' || waiting.some((w) => w.userId === p.userId));
     if (allPaid && run.status === 'FINALIZED') await this.repo.updateRun(id, ['FINALIZED'], { status: 'PAID', paidOn, paymentRef: reference, history: [...run.history, { at, byId: actorId, action: 'Marked paid', note: reference }] });
     else await this.repo.updateRun(id, [run.status], { history: [...run.history, { at, byId: actorId, action: `Marked paid: ${waiting.length} people`, note: reference }] });
@@ -1355,11 +1397,23 @@ function applyOvertime<T extends Pick<Payslip, 'overtime' | 'adjustments' | 'war
   return { ...p, adjustments, warnings };
 }
 
-/** Salary that counts for income tax: earnings and extra pay, less gratuity and leave paid out on exit (exempt). */
+/** A claim paid back with salary. */
+const expenseLine = (c: ExpenseClaim): PayslipAdjustment => ({
+  id: randomUUID(),
+  label: `Expense reimbursement: ${c.category.toLowerCase()} on ${c.date}`,
+  kind: 'EARNING',
+  amount: c.amount,
+  note: c.note,
+  auto: true,
+  source: { type: 'EXPENSE', claimId: c.id },
+  byId: null,
+});
+
+/** Salary that counts for income tax: earnings and extra pay, less gratuity and leave paid out on exit (exempt) and expenses paid back. */
 function taxableGross(p: Pick<Payslip, 'lines' | 'adjustments'>): number {
   const lines = p.lines.filter((l) => l.kind === 'EARNING').reduce((s, l) => s + l.amount, 0);
   const extra = p.adjustments
-    .filter((a) => a.kind === 'EARNING' && a.source?.type !== 'GRATUITY' && a.source?.type !== 'EXIT_ENCASH')
+    .filter((a) => a.kind === 'EARNING' && a.source?.type !== 'GRATUITY' && a.source?.type !== 'EXIT_ENCASH' && a.source?.type !== 'EXPENSE')
     .reduce((s, a) => s + a.amount, 0);
   return lines + extra;
 }

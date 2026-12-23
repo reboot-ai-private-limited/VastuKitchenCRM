@@ -13,6 +13,7 @@
     "lint:deps": "depcruise src --config .dependency-cruiser.cjs --output-type err-long",
     "test": "vitest run",
     "backfill:proposal-labels": "tsx src/scripts/backfill-proposal-labels.ts",
+    "setup:cubicle": "tsx src/scripts/setup-cubicle-type.ts",
     "seed": "tsx src/scripts/seed.ts",
     "seed:demo": "tsx src/scripts/seed-demo.ts",
     "seed:targets": "tsx src/scripts/seed-targets.ts",

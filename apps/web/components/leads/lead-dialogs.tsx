@@ -30,6 +30,7 @@ import {
   useLeadTeamCandidates,
   useSalespeople,
 } from '@/lib/api/leads';
+import { useWonProjects, WonProjects } from './won-projects';
 import { ROLE_LABEL } from '@/lib/hr';
 import { STATUS_LABEL, statusesFor , localDay } from '@/lib/leads';
 
@@ -103,6 +104,8 @@ export function StatusDialog({
     (lost && reason.trim() !== (lead.lostReason ?? '')) ||
     (followUp && nextAction.trim() !== '' && nextAction.trim() !== (lead.nextAction ?? ''));
   const nothingToSave = unchanged && (status === 'WON' || !somethingNew);
+  const askProjects = status === 'WON' && !unchanged && lead.winOpensProjects === true;
+  const won = useWonProjects(lead, askProjects);
   const missingReason = lost && reason.trim() === '';
   const missingDate = needsDate && date === '';
   // Follow-up and estimate are a day; measurement is a visit at a time.
@@ -124,6 +127,7 @@ export function StatusDialog({
         ...(followUp && nextAction.trim() ? { nextAction: nextAction.trim() } : {}),
         ...(measurement || estimate ? { scheduledAt: when() } : {}),
         ...(measurement && measurerId ? { measurerId } : {}),
+        ...won.body(),
       },
       {
         onSuccess: () => {
@@ -139,7 +143,7 @@ export function StatusDialog({
 
   return (
     <Dialog open onOpenChange={(o) => !o && !change.isPending && onClose()}>
-      <DialogContent>
+      <DialogContent className="max-h-[90dvh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>Change status</DialogTitle>
           <DialogDescription>{lead.name}</DialogDescription>
@@ -246,10 +250,11 @@ export function StatusDialog({
           )}
           {status === 'WON' && !unchanged && (
             <p className="bg-primary-soft text-primary-hover rounded-md p-3 text-sm">
-              Marking this lead as won creates the customer account and, if enabled in settings, the
-              project. A won lead is then locked.
+              Marking this lead as won creates the customer account
+              {askProjects ? ' and the projects ticked below' : ''}. A won lead is then locked.
             </p>
           )}
+          {askProjects && <WonProjects won={won} />}
           <div className="space-y-1.5">
             <Label htmlFor="status-note">Note (optional)</Label>
             <Textarea
@@ -271,7 +276,9 @@ export function StatusDialog({
           </Button>
           <Button
             onClick={submit}
-            disabled={nothingToSave || missingReason || missingDate || change.isPending}
+            disabled={
+              nothingToSave || missingReason || missingDate || !won.ready || change.isPending
+            }
           >
             {change.isPending ? 'Saving…' : status === 'WON' ? 'Mark as won' : 'Save'}
           </Button>

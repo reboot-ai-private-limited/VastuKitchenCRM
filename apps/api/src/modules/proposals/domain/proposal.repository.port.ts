@@ -37,6 +37,12 @@ export interface ProposalRepositoryPort {
    * marked keeps its first date.
    */
   markConverted(leadId: string, at: Date): Promise<void>;
+  /**
+   * The sent proposals that a win at `at` can use, latest first: sent since the previous win, so a
+   * repeat project never takes an earlier project's quotation.
+   */
+  findSentForWin(leadId: string, at: Date): Promise<Proposal[]>;
+  markConvertedIds(ids: string[], at: Date): Promise<void>;
   /** Removes the lead's most recent conversion mark. */
   unmarkConverted(leadId: string): Promise<void>;
   /** Deletes a DRAFT only. False when missing or already sent. */

@@ -213,7 +213,9 @@ export function buildLeadsContainer({
   const access = new LeadAccess(leads, leadersSeeUnassigned, teamLeadSwitch);
   const progress = new LeadProgress(leads, activities, leadEvents);
   const stuckDays = () => settings.get('leads.stuckDays');
-  const views = new LeadViewBuilder(directory, stuckDays, undefined, teamLeadSwitch);
+  const views = new LeadViewBuilder(directory, stuckDays, undefined, teamLeadSwitch, () =>
+    settings.get('projects.autoCreateOnWon'),
+  );
   const getLead = new GetLeadUseCase(access, views);
   const createLead = new CreateLeadUseCase(leads, activities, undefined, leadEvents, () =>
     settings.get('leads.autoAssignToCreator'),

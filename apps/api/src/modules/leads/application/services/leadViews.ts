@@ -11,6 +11,7 @@ export interface LeadView {
   estimators: Array<{ id: string; name: string; lead: boolean }>;
   team: Array<{ id: string; name: string; role: string; part: LeadTeamPart }>;
   teamLeadsCannotAssign: string[];
+  winOpensProjects: boolean;
 }
 
 /** Adds the assignee's name and the computed `isStuck` flag to leads. */
@@ -21,6 +22,8 @@ export class LeadViewBuilder {
     private readonly stuckDays: () => Promise<number>,
     private readonly now: () => Date = () => new Date(),
     private readonly teamLeadSwitch: TeamLeadSwitch = async () => true,
+    /** The Admin's "create a project when a lead is won" setting. */
+    private readonly autoCreateProjects: () => Promise<boolean> = async () => true,
   ) {}
 
   async build(leads: Lead[]): Promise<LeadView[]> {
@@ -38,8 +41,14 @@ export class LeadViewBuilder {
     const stuckDays = await this.stuckDays();
     const switches = await Promise.all(SWITCHED_ROLES.map((r) => this.teamLeadSwitch(r)));
     const teamLeadsCannotAssign = SWITCHED_ROLES.filter((_, i) => !switches[i]);
+    const autoCreate = await this.autoCreateProjects();
     return leads.map((lead) => ({
       lead,
+      // The same rule as the status change: a first win, or a customer who started again.
+      winOpensProjects:
+        autoCreate &&
+        lead.status !== 'WON' &&
+        (lead.customerId === null || lead.newProjectRequested === true),
       assigneeName: lead.assignedToId ? (names.get(lead.assignedToId) ?? null) : null,
       isStuck: isStuck(lead, stuckDays, now),
       teamLeadsCannotAssign,

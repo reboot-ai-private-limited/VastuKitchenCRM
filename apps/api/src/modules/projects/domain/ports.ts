@@ -94,6 +94,17 @@ export interface LeadsGatewayPort {
 /** What projects needs from proposals. */
 export interface ProposalsGatewayPort {
   latestSentTotal(leadId: string): Promise<number | null>;
+  /** The quotations a win at `at` can use (sent since the previous win), latest first. */
+  quotesForWin(leadId: string, at: Date): Promise<WinQuote[]>;
+  markConvertedIds(ids: string[], at: Date): Promise<void>;
+  /** Marks the latest sent quotation as the one that turned into a project, if none has yet. */
+  markConverted(leadId: string, at: Date): Promise<void>;
+}
+
+export interface WinQuote {
+  id: string;
+  amount: number | null;
+  productTypes: string[];
 }
 
 export interface DirectoryUser {

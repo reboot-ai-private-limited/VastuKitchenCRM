@@ -19,6 +19,7 @@ import type {
   ProjectRepositoryPort,
   ProjectSettingsPort,
   ProposalsGatewayPort,
+  WinQuote,
   UserDirectoryPort,
 } from '../../domain/ports.js';
 import type {
@@ -264,6 +265,20 @@ export class FakeProposalsGateway implements ProposalsGatewayPort {
   async latestSentTotal(leadId: string) {
     return this.totals.get(leadId) ?? null;
   }
+  /** Set to give a lead several quotations; else its total is its one quotation. */
+  quotes = new Map<string, WinQuote[]>();
+  converted: string[] = [];
+  async quotesForWin(leadId: string) {
+    const total = this.totals.get(leadId);
+    return (
+      this.quotes.get(leadId) ??
+      (total === undefined ? [] : [{ id: `q-${leadId}`, amount: total, productTypes: [] }])
+    );
+  }
+  async markConvertedIds(ids: string[]) {
+    this.converted.push(...ids);
+  }
+  async markConverted() {}
 }
 
 export class FakeDirectory implements UserDirectoryPort {

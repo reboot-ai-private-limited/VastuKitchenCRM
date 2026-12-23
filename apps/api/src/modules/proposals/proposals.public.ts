@@ -53,6 +53,12 @@ export interface ProposalsPublicContract {
   latestSentTotals(leadIds: string[]): Promise<Array<{ leadId: string; total: number }>>;
   /** The lead was won at `at`: mark the proposal that did it. */
   markConverted(leadId: string, at: Date): Promise<void>;
+  /** The sent proposals a win at `at` can take its order value from, latest first. */
+  quotesForWin(
+    leadId: string,
+    at: Date,
+  ): Promise<Array<{ id: string; amount: number | null; productTypes: string[] }>>;
+  markConvertedIds(ids: string[], at: Date): Promise<void>;
   /** An Admin moved the lead back out of Won. */
   unmarkConverted(leadId: string): Promise<void>;
   /** Total (whole rupees) of the lead's most recently sent proposal, or null if none was sent. */

@@ -349,3 +349,37 @@ describe('closing', () => {
     expect(view.project).toMatchObject({ stage: 'SITE', closedAt: null });
   });
 });
+
+describe('projects chosen when a lead is won', () => {
+  const event = {
+    leadId: 'lead1',
+    customerId: cust1.id,
+    name: 'Asha',
+    byUserId: admin.id,
+  };
+  const kitchen = { projectTypeId: 'default', name: 'Home', interestKeys: ['MODULAR_KITCHEN'] };
+  const cubicle = { projectTypeId: 'cubicle', name: 'Washroom', interestKeys: ['TOILET_CUBICLE'] };
+
+  it('opens one per chosen type, each with its own quotation, once', async () => {
+    const { w, fromWon } = setup();
+    w.proposals.quotes.set('lead1', [
+      { id: 'q2', amount: 90_000, productTypes: ['TOILET_CUBICLE'] },
+      { id: 'q1', amount: 400_000, productTypes: ['MODULAR_KITCHEN'] },
+    ]);
+    await fromWon.execute({ ...event, projects: [kitchen, cubicle] });
+    await fromWon.execute({ ...event, projects: [kitchen, cubicle] });
+
+    const made = await w.projects.findByCustomerIds([cust1.id]);
+    expect(made.map((p) => [p.name, p.value]).sort()).toEqual([
+      ['Home', 400_000],
+      ['Washroom', 90_000],
+    ]);
+    expect(w.proposals.converted).toEqual(['q1', 'q2']);
+  });
+
+  it('adds no project when skipped', async () => {
+    const { w, fromWon } = setup();
+    await fromWon.execute({ ...event, projects: [] });
+    expect(await w.projects.findByCustomerIds([cust1.id])).toEqual([]);
+  });
+});

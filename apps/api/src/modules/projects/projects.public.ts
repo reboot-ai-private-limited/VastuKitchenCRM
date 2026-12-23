@@ -63,6 +63,10 @@ export interface ProjectsPublicContract {
     byUserId: string;
     /** An existing customer's lead started again: make one MORE project (not idempotent per lead). */
     again?: boolean;
+    /** When it was won: decides which quotations these projects can use. */
+    at?: Date;
+    /** The projects chosen. Empty: none. Left out: one, of `projectTypeId`. */
+    projects?: Array<{ projectTypeId: string | null; name: string | null; interestKeys: string[] }>;
     /** Which master to-do list the project gets. Left out: the original one. */
     projectTypeId?: string;
   }): Promise<void>;

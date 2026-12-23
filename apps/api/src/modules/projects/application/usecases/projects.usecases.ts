@@ -20,6 +20,7 @@ import type {
   ProposalsGatewayPort,
   UserDirectoryPort,
 } from '../../domain/ports.js';
+import { matchQuotes } from '../../domain/quoteMatch.js';
 import type { Project } from '../../domain/project.entity.js';
 import type { HandoverRules } from './review.usecases.js';
 import type { ProjectAlerts } from '../services/projectAlerts.js';
@@ -82,6 +83,7 @@ export class CreateProjectUseCase {
     });
 
     if (leadId) {
+      await this.proposals.markConverted(leadId, new Date());
       await this.leads.recordEvent(leadId, {
         type: 'PROJECT_CREATED',
         projectName: project.name,
@@ -95,9 +97,10 @@ export class CreateProjectUseCase {
 }
 
 /**
- * Reacts to `lead.won` (wired at the composition root). The first win is IDEMPOTENT: one project per
- * won lead, so a replayed event creates nothing. When an existing customer's lead was started again
- * (`again`), its win makes one more project for the same customer and lead.
+ * Reacts to `lead.won` (wired at the composition root), making the projects chosen by whoever won it.
+ * The first win is IDEMPOTENT: one project carries the lead's `wonLeadId`, so a replayed event
+ * creates nothing. When an existing customer's lead was started again (`again`), its win makes more
+ * projects for the same customer and lead. Each takes its value from its own quotation.
  */
 export class CreateProjectFromWonLeadUseCase {
   constructor(
@@ -115,6 +118,9 @@ export class CreateProjectFromWonLeadUseCase {
     name: string;
     byUserId: string;
     again?: boolean;
+    at?: Date;
+    /** Empty: add the customer only. Left out: one project of `projectTypeId`. */
+    projects?: Array<{ projectTypeId: string | null; name: string | null; interestKeys: string[] }>;
     projectTypeId?: string;
   }): Promise<void> {
     // The Admin can switch automatic creation off (Settings). Then someone makes the project by hand.
@@ -125,59 +131,60 @@ export class CreateProjectFromWonLeadUseCase {
       );
       return;
     }
+    const wanted = event.projects ?? [
+      { projectTypeId: event.projectTypeId ?? null, name: null, interestKeys: [] },
+    ];
+    if (wanted.length === 0) return;
+
     // The lead's estimators carry over: they prepare the final estimate / BOQ on the project.
     const est = await this.leads.estimatorsOf(event.leadId);
     const team = { memberIds: est.userIds, leadIds: est.leadId ? [est.leadId] : [] };
-    if (event.again) {
-      const earlier = await this.projects.findByCustomerIds([event.customerId]);
-      const project = await this.projects.create({
-        name: `${event.name}'s project (${earlier.length + 1})`,
+    const at = event.at ?? new Date();
+    const quotes = matchQuotes(wanted, await this.proposals.quotesForWin(event.leadId, at));
+    const earlier = event.again
+      ? (await this.projects.findByCustomerIds([event.customerId])).length
+      : 0;
+
+    for (const [i, choice] of wanted.entries()) {
+      const carriesWin = i === 0 && !event.again;
+      const data = {
+        name:
+          choice.name ??
+          `${event.name}'s project${event.again ? ` (${earlier + 1})` : ''}`,
         customerId: event.customerId,
         leadId: event.leadId,
-        wonLeadId: null,
+        wonLeadId: carriesWin ? event.leadId : null,
         siteAddress: null,
-        value: await this.proposals.latestSentTotal(event.leadId),
-        stage: 'DESIGN',
-        designStage: 'NOT_STARTED',
-        projectTypeId: event.projectTypeId ?? null,
+        value: quotes[i]?.amount ?? null,
+        stage: 'DESIGN' as const,
+        designStage: 'NOT_STARTED' as const,
+        projectTypeId: choice.projectTypeId,
         designerId: null,
         ...team,
         createdById: event.byUserId,
         closedAt: null,
-      });
+      };
+      let project;
+      if (carriesWin) {
+        const result = await this.projects.createFromWonLead({ ...data, wonLeadId: event.leadId });
+        // Already handled: this event is a replay.
+        if (!result.created) return;
+        project = result.project;
+      } else {
+        project = await this.projects.create(data);
+      }
+      await this.joinSales(project.id);
       await this.leads.recordEvent(event.leadId, {
         type: 'PROJECT_CREATED',
         projectName: project.name,
         byUserId: event.byUserId,
       });
-      await this.joinSales(project.id);
       await this.alerts.projectCreated(project);
-      return;
     }
-    const { project, created } = await this.projects.createFromWonLead({
-      name: `${event.name}'s project`,
-      customerId: event.customerId,
-      leadId: event.leadId,
-      wonLeadId: event.leadId,
-      siteAddress: null,
-      value: await this.proposals.latestSentTotal(event.leadId),
-      stage: 'DESIGN',
-      designStage: 'NOT_STARTED',
-      projectTypeId: event.projectTypeId ?? null,
-      designerId: null,
-      ...team,
-      createdById: event.byUserId,
-      closedAt: null,
-    });
-    if (!created) return;
-    await this.joinSales(project.id);
-
-    await this.leads.recordEvent(event.leadId, {
-      type: 'PROJECT_CREATED',
-      projectName: project.name,
-      byUserId: event.byUserId,
-    });
-    await this.alerts.projectCreated(project);
+    await this.proposals.markConvertedIds(
+      quotes.flatMap((q) => (q ? [q.id] : [])),
+      at,
+    );
   }
 }
 

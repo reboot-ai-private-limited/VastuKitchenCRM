@@ -16,6 +16,7 @@ Typical flow: `New → Contacted → Visit → Proposal Sent → Follow-up → W
 - **Dated statuses:** `Follow-up` needs a date (the owner is reminded at **9 am** that day, once per date; a missed one still comes, marked missed). `Measurement scheduled` needs a date and time and may name who measures (they join the team). `Estimate scheduled` needs a date.
 - **Automatic moves** (forward only for drafts and visits, never on Won / Lost / Invalid, marked "Automatic" on the timeline): a Measurement visit or final measurement → `Measurement done`; a designer added or the first design draft → `Design in progress`; a final design → `Design done`; a final estimate → `Estimate done`. Sending a proposal → `Proposal sent`, as before.
 - `Won` finds-or-creates the CUSTOMER account (identity), stores `customerId` on the lead, and emits a `lead.won` event; the projects module reacts to it. The event is emitted **once** per lead (moving a Won lead away and back does not create a second project).
+- **Projects on Won:** the Won dialog asks which project types to open (ticked from the lead's interests) and their names; unticking all adds only the customer. A request without `projects` (phone app, assistant) opens one, as before. Each project takes its value from a quotation sent since the previous win, matched on product types.
 - A lead can have **multiple proposals** over time.
 
 ## Features

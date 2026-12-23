@@ -69,6 +69,18 @@ export class ProposalsGateway implements ProposalsGatewayPort {
   latestSentTotal(leadId: string): Promise<number | null> {
     return this.proposals.getLatestSentTotal(leadId);
   }
+
+  quotesForWin(leadId: string, at: Date) {
+    return this.proposals.quotesForWin(leadId, at);
+  }
+
+  markConvertedIds(ids: string[], at: Date): Promise<void> {
+    return this.proposals.markConvertedIds(ids, at);
+  }
+
+  markConverted(leadId: string, at: Date): Promise<void> {
+    return this.proposals.markConverted(leadId, at);
+  }
 }
 
 export class IdentityUserDirectory implements UserDirectoryPort {

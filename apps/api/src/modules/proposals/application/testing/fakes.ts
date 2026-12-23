@@ -69,11 +69,39 @@ export class FakeProposals implements ProposalRepositoryPort {
       .sort((a, b) => b.sentAt!.getTime() - a.sentAt!.getTime())[0];
     if (latest && !latest.convertedAt) latest.convertedAt = at;
   }
+  async findSentForWin(leadId: string, at: Date) {
+    const mine = this.rows.filter((p) => p.leadId === leadId);
+    const previous = Math.max(
+      0,
+      ...mine.map((p) => p.convertedAt?.getTime() ?? 0).filter((t) => t < at.getTime()),
+    );
+    return mine
+      .filter(
+        (p) =>
+          p.kind === 'FILES' &&
+          p.status === 'SENT' &&
+          p.sentAt !== null &&
+          p.sentAt <= at &&
+          p.sentAt.getTime() > previous,
+      )
+      .sort((a, b) => b.sentAt!.getTime() - a.sentAt!.getTime());
+  }
+
+  async markConvertedIds(ids: string[], at: Date) {
+    for (const id of ids) {
+      const found = this.rows.find((p) => p.id === id);
+      if (found) found.convertedAt = at;
+    }
+  }
+
   async unmarkConverted(leadId: string) {
     const last = this.rows
       .filter((p) => p.leadId === leadId && p.convertedAt)
       .sort((a, b) => b.convertedAt!.getTime() - a.convertedAt!.getTime())[0];
-    if (last) last.convertedAt = null;
+    if (!last) return;
+    const at = last.convertedAt!.getTime();
+    for (const p of this.rows)
+      if (p.leadId === leadId && p.convertedAt?.getTime() === at) p.convertedAt = null;
   }
   async deleteById(id: string) {
     const i = this.rows.findIndex((x) => x.id === id);

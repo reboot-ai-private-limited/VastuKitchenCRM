@@ -57,19 +57,33 @@ export function registerSubscribers({
     await todos.contract.onProjectCreated(e.projectId, e.byUserId);
   });
 
-  // A lead was won → create its project. Idempotent (one per won lead), so a replay is harmless.
+  // A lead was won → create the chosen projects. Idempotent, so a replay is harmless.
   events.on('lead.won', async (e) => {
+    const types = await todos.contract.liveProjectTypes();
+    const keysOf = (id: string) => types.find((t) => t.id === id)?.interestKeys;
+    // Nobody was asked (the phone app, the assistant): the first kind the interests point at.
+    const suggested = e.projects
+      ? []
+      : await todos.contract.suggestProjectTypes(e.interests ?? []);
     await projects.contract.createFromWonLead({
       leadId: e.leadId,
       customerId: e.customerId,
       name: e.name,
       byUserId: e.byUserId,
       ...(e.again ? { again: true } : {}),
-      // The first kind of project the lead's interests point at; the rest are offered on the lead.
-      ...(await (async () => {
-        const [first] = await todos.contract.suggestProjectTypes(e.interests ?? []);
-        return first ? { projectTypeId: first.projectTypeId } : {};
-      })()),
+      ...(e.at ? { at: e.at } : {}),
+      ...(e.projects
+        ? {
+            // A type archived since the dialog opened falls back to the original one.
+            projects: e.projects.map((p) => ({
+              projectTypeId: keysOf(p.projectTypeId) ? p.projectTypeId : null,
+              name: p.name,
+              interestKeys: keysOf(p.projectTypeId) ?? [],
+            })),
+          }
+        : suggested[0]
+          ? { projectTypeId: suggested[0].projectTypeId }
+          : {}),
     });
   });
 

@@ -24,6 +24,10 @@ export interface LeadWonEvent {
   byUserId: string;
   /** True when an existing customer's lead was started again: this win makes ANOTHER project. */
   again?: boolean;
+  /** When it was won. */
+  at?: Date;
+  /** The projects chosen by whoever won it. Empty: none. Left out: they were not asked. */
+  projects?: Array<{ projectTypeId: string; name: string }>;
   /** What the lead was interested in (kitchen, wardrobe …): decides which kind of project to open. */
   interests?: string[];
 }

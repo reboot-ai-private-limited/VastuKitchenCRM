@@ -189,6 +189,8 @@ export const leadSchema = z.object({
   teamLeadsCannotAssign: z.array(z.string()).default([]),
   measurementAt: z.string().nullable().default(null),
   estimateAt: z.string().nullable().default(null),
+  /** Marking it won now would open projects, so the person is asked which. */
+  winOpensProjects: z.boolean().optional(),
   createdAt: z.string(),
 });
 export type LeadDto = z.infer<typeof leadSchema>;
@@ -297,6 +299,23 @@ export const changeLeadStatusBodySchema = z
     scheduledAt: z.coerce.date().optional(),
     /** MEASUREMENT_SCHEDULED: who measures (put on the lead's team). */
     measurerId: z.string().min(1).optional(),
+    /**
+     * WON only: the projects to open, one per project type, with their names. Empty: none (only the
+     * customer is added). Left out: one project, of the type the lead's interests point at.
+     */
+    projects: z
+      .array(
+        z.object({
+          projectTypeId: z.string().min(1).max(40),
+          name: z.string().trim().min(1, 'Name the project').max(160),
+        }),
+      )
+      .max(10)
+      .refine(
+        (list) => new Set(list.map((p) => p.projectTypeId)).size === list.length,
+        'One project per type',
+      )
+      .optional(),
   })
   .refine((v) => v.status !== 'LOST' || v.lostReason !== undefined, {
     message: 'Give a reason when marking a lead as lost',

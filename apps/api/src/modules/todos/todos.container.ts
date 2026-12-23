@@ -296,6 +296,7 @@ export function buildTodosContainer(deps: TodosDeps): TodosContainer {
         return t ? { id: t.id, completed: !!t.completedAt } : null;
       },
       suggestProjectTypes: async (interests) => suggestProjectTypes(interests, await master.listTypes()),
+      liveProjectTypes: async () => (await master.listTypes()).filter((t) => !t.archived),
       findOverdue: (window) => overdue.execute(window),
       listMyTodos: async (actor, query) => (await mine.execute(actor, query)).map(toMyTodoDto),
       listLists: async (actor, projectId, archived = false) =>

@@ -171,6 +171,8 @@ export function buildProposalsContainer({
     setTypes: (id, types) => rawProposals.setTypes(id, types),
     markConverted: (leadId, at) => rawProposals.markConverted(leadId, at),
     unmarkConverted: (leadId) => rawProposals.unmarkConverted(leadId),
+    findSentForWin: (leadId, at) => rawProposals.findSentForWin(leadId, at),
+    markConvertedIds: (ids, at) => rawProposals.markConvertedIds(ids, at),
     deleteById: async (id) => {
       const deleted = await rawProposals.deleteById(id);
       if (deleted) {
@@ -284,6 +286,13 @@ export function buildProposalsContainer({
       latestSentTotals: (leadIds) => insights.latestSentTotals(leadIds),
       markConverted: (leadId, at) => proposals.markConverted(leadId, at),
       unmarkConverted: (leadId) => proposals.unmarkConverted(leadId),
+      quotesForWin: async (leadId, at) =>
+        (await proposals.findSentForWin(leadId, at)).map((p) => ({
+          id: p.id,
+          amount: p.quotedAmount,
+          productTypes: p.productTypes,
+        })),
+      markConvertedIds: (ids, at) => proposals.markConvertedIds(ids, at),
       // A won lead's order value: the latest sent PROPOSAL's quoted amount (brochures have no price).
       getLatestSentTotal: async (leadId) =>
         (await proposals.findLatestSentByLead(leadId, 'FILES'))?.quotedAmount ?? null,

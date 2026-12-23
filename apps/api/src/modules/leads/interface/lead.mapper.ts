@@ -20,7 +20,9 @@ export const toLeadDto = ({
   estimators,
   team,
   teamLeadsCannotAssign,
+  winOpensProjects,
 }: LeadView): LeadDto => ({
+  winOpensProjects,
   id: lead.id,
   name: lead.name,
   phone: lead.phone,

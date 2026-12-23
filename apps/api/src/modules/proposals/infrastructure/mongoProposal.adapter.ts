@@ -128,11 +128,31 @@ export class MongoProposalRepository implements ProposalRepositoryPort {
 
   async unmarkConverted(leadId: string): Promise<void> {
     if (!isValidObjectId(leadId)) return;
-    await ProposalModel.findOneAndUpdate(
-      { leadId, convertedAt: { $ne: null } },
-      { $set: { convertedAt: null } },
-      { sort: { convertedAt: -1 } },
-    );
+    const last = await ProposalModel.findOne({ leadId, convertedAt: { $ne: null } }).sort({
+      convertedAt: -1,
+    });
+    // One win can have converted several (one per project), all at the same moment.
+    if (last) await ProposalModel.updateMany({ leadId, convertedAt: last.convertedAt }, { $set: { convertedAt: null } });
+  }
+
+  async findSentForWin(leadId: string, at: Date): Promise<Proposal[]> {
+    if (!isValidObjectId(leadId)) return [];
+    const previous = await ProposalModel.findOne({ leadId, convertedAt: { $lt: at } }).sort({
+      convertedAt: -1,
+    });
+    const docs = await ProposalModel.find({
+      leadId,
+      kind: 'FILES',
+      status: 'SENT',
+      sentAt: { $lte: at, ...(previous ? { $gt: previous.convertedAt } : {}) },
+    }).sort({ sentAt: -1 });
+    return docs.map(toEntity);
+  }
+
+  async markConvertedIds(ids: string[], at: Date): Promise<void> {
+    const valid = ids.filter((id) => isValidObjectId(id));
+    if (valid.length > 0)
+      await ProposalModel.updateMany({ _id: { $in: valid } }, { $set: { convertedAt: at } });
   }
 
   async updateDraft(id: string, patch: ProposalPatch): Promise<Proposal | null> {

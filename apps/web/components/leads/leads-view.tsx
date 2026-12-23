@@ -56,7 +56,7 @@ import {
 import { toast } from 'sonner';
 import { Checkbox } from '@/components/ui/checkbox';
 import { ApiError } from '@/lib/api/client';
-import { PAGE_SIZE, useAssignOptions, useBulkAssignLeads, useLeads, useSalesUsers, useUnassignedCount } from '@/lib/api/leads';
+import { PAGE_SIZE, useAssignOptions, useBulkAssignLeads, useLeads, useUnassignedCount } from '@/lib/api/leads';
 import { useAuth } from '@/lib/auth';
 import { relativeAge } from '@/lib/format';
 import {
@@ -121,7 +121,6 @@ export function LeadsView() {
 
   const board = filters.view === 'board';
   const leads = useLeads(filters, !board);
-  const team = useSalesUsers(can.filterByAssignee);
   const options = useAssignOptions(can.assign);
   const salespeople = { data: options.data?.salespeople };
   // Admin always; a Sales leader only while the setting lets them handle unassigned leads.
@@ -187,6 +186,26 @@ export function LeadsView() {
           </>
         }
       />
+
+      {/* People who hand leads out see everyone's, so they can narrow to their own. */}
+      {can.assign && (
+        <div role="group" aria-label="Whose leads" className="bg-card shadow-card inline-flex w-fit rounded-lg border p-0.5">
+          {([['me', 'My leads'], [null, 'All leads']] as const).map(([value, label]) => {
+            const active = value === 'me' ? filters.assignedTo === 'me' : filters.assignedTo !== 'me';
+            return (
+              <Button
+                key={label}
+                variant={active ? 'secondary' : 'ghost'}
+                size="sm"
+                aria-pressed={active}
+                onClick={() => setFilters({ assignedTo: value })}
+              >
+                {label}
+              </Button>
+            );
+          })}
+        </div>
+      )}
 
       <div className="flex flex-wrap items-center gap-2">
         <div className="relative min-w-52 flex-1 sm:max-w-xs">
@@ -256,7 +275,7 @@ export function LeadsView() {
               <SelectItem value={ALL}>Everyone</SelectItem>
               <SelectItem value="me">Assigned to me</SelectItem>
               <SelectItem value="unassigned">Unassigned</SelectItem>
-              {team.data?.items.map((u) => (
+              {salespeople.data?.map((u) => (
                 <SelectItem key={u.id} value={u.id}>
                   {u.name}
                 </SelectItem>
@@ -264,13 +283,13 @@ export function LeadsView() {
             </SelectContent>
           </Select>
         )}
-        {!board && !filters.status.includes('LOST') && (
+        {!board && filters.status.length === 0 && !filters.search && (
           <Button
             variant={filters.showLost ? 'secondary' : 'outline'}
             aria-pressed={filters.showLost}
             onClick={() => setFilters({ showLost: !filters.showLost })}
           >
-            <Archive /> Show lost & invalid
+            <Archive /> Show closed (won, lost, invalid)
           </Button>
         )}
         {filtered && (

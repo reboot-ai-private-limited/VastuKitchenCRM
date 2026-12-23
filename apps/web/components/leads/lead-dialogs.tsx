@@ -254,7 +254,7 @@ export function StatusDialog({
 
 const NONE = '__none__';
 
-/** Assign to an active sales person. Admin can also unassign. */
+/** Assign to an active sales person or Admin. Admin can also unassign. */
 export function AssignDialog({ lead, onClose }: { lead: LeadDto; onClose: () => void }) {
   const { user: me } = useAuth();
   const users = useSalespeople(true);

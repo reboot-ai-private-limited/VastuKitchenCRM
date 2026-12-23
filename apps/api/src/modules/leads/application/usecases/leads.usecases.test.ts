@@ -45,15 +45,18 @@ describe('ListLeadsUseCase scope', () => {
   });
 });
 
-describe('lost and invalid leads', () => {
+describe('finished (won, lost, invalid) leads', () => {
   it('are left out of the list unless asked for', async () => {
     const w = world();
     const ok = await addLead(w, { assignedToId: null, phone: '9876500031' });
     await addLead(w, { assignedToId: null, phone: '9876500032', status: 'INVALID_DATA' });
     await addLead(w, { assignedToId: null, phone: '9876500033', status: 'LOST' });
+    await addLead(w, { assignedToId: null, phone: '9876500034', status: 'WON' });
     const list = new ListLeadsUseCase(w.leads, w.views, async () => 7, createBusinessClock('Asia/Kolkata'));
     expect((await list.execute(admin, { ...query, excludeLost: true })).items.map((l) => l.lead.id)).toEqual([ok.id]);
-    expect((await list.execute(admin, query)).items).toHaveLength(3);
+    expect((await list.execute(admin, query)).items).toHaveLength(4);
+    const searched = await list.execute(admin, { ...query, excludeLost: true, search: '9876500034' });
+    expect(searched.items.map((l) => l.lead.status)).toContain('WON');
   });
 });
 
@@ -113,6 +116,20 @@ describe('AssignLeadUseCase', () => {
         firstOwner: false,
       },
     ]);
+  });
+});
+
+describe('Admin as a lead owner', () => {
+  it('lets an Admin take a lead, and a Sales leader give one to an Admin', async () => {
+    const w = world();
+    const mine = await addLead(w, { assignedToId: null });
+    const theirs = await addLead(w, { assignedToId: null, phone: '9876500041' });
+    const assign = new AssignLeadUseCase(w.leads, w.activities, w.directory, w.events, w.views);
+    expect((await assign.execute(admin, mine.id, { userId: 'admin1' })).lead.assignedToId).toBe('admin1');
+    const leader = { ...sales1, isLead: true };
+    expect((await assign.execute(leader, theirs.id, { userId: 'admin1' })).assigneeName).toBe('Owner');
+    const options = await new BulkAssignLeadsUseCase(w.leads, w.activities, w.directory, w.events).options(leader);
+    expect(options.salespeople.map((p) => p.id)).toEqual(expect.arrayContaining(['admin1', 'sales1', 'sales2']));
   });
 });
 

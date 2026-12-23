@@ -4,12 +4,12 @@ import type { LeadEventsPort } from '../../domain/leadEvents.port.js';
 import type { LeadActivityRepositoryPort } from '../../domain/leadActivity.repository.port.js';
 import type { LeadRepositoryPort } from '../../domain/lead.repository.port.js';
 import type { UserDirectoryPort } from '../../domain/userDirectory.port.js';
-import { isOpenOwned, isSalesLeader, mayHandOver, type Actor } from '../services/leadAccess.js';
+import { canOwnLead, isOpenOwned, isSalesLeader, LEAD_OWNER_ROLES, mayHandOver, type Actor } from '../services/leadAccess.js';
 
 /** Only Admin and Sales leaders hand leads out; everyone else has no say in who owns a lead. */
 export const canAssign = (actor: Actor): boolean => actor.role === 'ADMIN' || isSalesLeader(actor);
 
-/** Giving several leads to one sales person at once. */
+/** Giving several leads to one person at once. */
 export class BulkAssignLeadsUseCase {
   constructor(
     private readonly leads: LeadRepositoryPort,
@@ -23,11 +23,11 @@ export class BulkAssignLeadsUseCase {
   /** Who a lead can be handed to, and whether this person deals with unassigned leads at all. */
   async options(actor: Actor): Promise<AssignOptionsDto> {
     if (!canAssign(actor)) throw AppError.forbidden();
+    const people = await Promise.all(
+      LEAD_OWNER_ROLES.map(async (r) => (await this.directory.activeStaffWithRole?.(r)) ?? []),
+    );
     return {
-      salespeople: ((await this.directory.activeStaffWithRole?.('SALES')) ?? []).map((u) => ({
-        id: u.id,
-        name: u.name,
-      })),
+      salespeople: people.flat().map((u) => ({ id: u.id, name: u.name })),
       seesUnassigned: actor.role === 'ADMIN' || (await this.leadersTakeUnassigned()),
     };
   }
@@ -35,9 +35,9 @@ export class BulkAssignLeadsUseCase {
   async assign(actor: Actor, input: BulkAssignLeadsBodyDto): Promise<BulkAssignLeadsResultDto> {
     if (!canAssign(actor)) throw AppError.forbidden();
     const [user] = await this.directory.find([input.userId]);
-    if (!user || user.role !== 'SALES' || user.active === false) {
-      throw AppError.badRequest('Leads can only be assigned to an active sales person.', [
-        { path: ['userId'], message: 'Not an active sales user' },
+    if (!user || !canOwnLead(user.role) || user.active === false) {
+      throw AppError.badRequest('Leads can only be assigned to an active sales person or Admin.', [
+        { path: ['userId'], message: 'Not an active sales user or Admin' },
       ]);
     }
     const takeFree = await this.leadersTakeUnassigned();

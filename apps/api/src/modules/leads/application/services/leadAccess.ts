@@ -72,6 +72,11 @@ export const isOnLead = (lead: Lead, userId: string): boolean =>
   lead.estimatorIds.includes(userId) ||
   lead.members.some((m) => m.userId === userId);
 
+/** Who a lead may belong to. */
+export const LEAD_OWNER_ROLES = ['SALES', 'ADMIN'] as const;
+export const canOwnLead = (role: string): boolean =>
+  (LEAD_OWNER_ROLES as readonly string[]).includes(role);
+
 /** A Sales leader (and Admin) hand out leads nobody owns yet. */
 export const isSalesLeader = (actor: Actor): boolean => actor.role === 'SALES' && actor.isLead === true;
 

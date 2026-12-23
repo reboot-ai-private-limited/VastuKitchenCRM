@@ -4,7 +4,7 @@ import type { LeadEventsPort } from '../../domain/leadEvents.port.js';
 import type { LeadActivityRepositoryPort } from '../../domain/leadActivity.repository.port.js';
 import type { LeadRepositoryPort } from '../../domain/lead.repository.port.js';
 import type { UserDirectoryPort } from '../../domain/userDirectory.port.js';
-import { isOpenOwned, mayHandOver, type Actor } from '../services/leadAccess.js';
+import { canOwnLead, isOpenOwned, mayHandOver, type Actor } from '../services/leadAccess.js';
 import type { LeadView, LeadViewBuilder } from '../services/leadViews.js';
 
 export class AssignLeadUseCase {
@@ -31,9 +31,9 @@ export class AssignLeadUseCase {
     let assigneeName: string | null = null;
     if (input.userId !== null) {
       const [user] = await this.directory.find([input.userId]);
-      if (!user || user.role !== 'SALES' || user.active === false) {
-        throw AppError.badRequest('Leads can only be assigned to an active sales person.', [
-          { path: ['userId'], message: 'Not an active sales user' },
+      if (!user || !canOwnLead(user.role) || user.active === false) {
+        throw AppError.badRequest('Leads can only be assigned to an active sales person or Admin.', [
+          { path: ['userId'], message: 'Not an active sales user or Admin' },
         ]);
       }
       assigneeName = user.name;

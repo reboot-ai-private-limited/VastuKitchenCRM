@@ -125,7 +125,8 @@ export class MongoLeadRepository implements LeadRepositoryPort {
     const query: Record<string, unknown> = {};
     if (filter.status) query['status'] = filter.status;
     else if (filter.statuses) query['status'] = { $in: filter.statuses };
-    else if (filter.excludeLost) query['status'] = { $nin: ['LOST', 'INVALID_DATA'] };
+    // A search finds finished leads too, so nobody adds a number that is already there.
+    else if (filter.excludeLost && !filter.search) query['status'] = { $nin: CLOSED_LEAD_STATUSES };
     if (filter.source) {
       query['source'] = Array.isArray(filter.source) ? { $in: filter.source } : filter.source;
     }

@@ -32,7 +32,6 @@ import type {
   UpdateLeadBodyDto,
   UploadTicketDto,
   VisitDto,
-  UserDto,
 } from '@vastu/contracts';
 import type { LeadFilters } from '@/lib/leads';
 import { addToBoard, movedLead, removeFromBoard, type BoardData } from '@/lib/board';
@@ -75,7 +74,6 @@ export const useLeadTimeline = (id: string) =>
     queryFn: ({ signal }) => api<LeadActivityDto[]>(`/leads/${id}/timeline`, { signal }),
   });
 
-/** The "assign to" picker. `/identity/users` is Admin/HR only, so only mount this for Admin. */
 /** Who a lead can be handed to, and whether this person deals with unassigned leads (the setting). */
 export const useAssignOptions = (enabled = true) =>
   useQuery({
@@ -108,18 +106,6 @@ export function useBulkAssignLeads() {
       Promise.all([qc.invalidateQueries({ queryKey: ['leads'] }), qc.invalidateQueries({ queryKey: ['dashboard'] })]),
   });
 }
-
-export const useSalesUsers = (enabled: boolean) =>
-  useQuery({
-    queryKey: ['users', 'sales'],
-    queryFn: ({ signal }) =>
-      api<PaginatedDto<UserDto>>('/identity/users', {
-        query: { role: 'SALES', active: 'true', pageSize: 100 },
-        signal,
-      }),
-    enabled,
-    staleTime: 5 * 60_000,
-  });
 
 function useInvalidate() {
   const qc = useQueryClient();

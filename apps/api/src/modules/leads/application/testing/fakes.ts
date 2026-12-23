@@ -1,3 +1,4 @@
+import { CLOSED_LEAD_STATUSES } from '@vastu/contracts';
 import type { LeadWorkKind } from '@vastu/contracts';
 import type {
   LeadDesign,
@@ -115,7 +116,7 @@ export class FakeLeads implements LeadRepositoryPort {
             ? l.productsOfInterest.includes(filter.product)
             : filter.product.some((p) => l.productsOfInterest.includes(p)))) &&
         (!filter.statuses || filter.statuses.includes(l.status)) &&
-        (!filter.excludeLost || (l.status !== 'LOST' && l.status !== 'INVALID_DATA')),
+        (!filter.excludeLost || !!filter.search || !CLOSED_LEAD_STATUSES.includes(l.status)),
     );
     return { items, total: items.length };
   }
@@ -192,6 +193,9 @@ export class FakeDirectory implements UserDirectoryPort {
   customersCreated: Array<{ name: string; phone: string }> = [];
   async find(ids: string[]) {
     return this.users.filter((u) => ids.includes(u.id));
+  }
+  async activeStaffWithRole(role: string) {
+    return this.users.filter((u) => u.role === role && u.active !== false);
   }
   async ensureCustomer(input: { name: string; phone: string }): Promise<CustomerRef> {
     this.customersCreated.push(input);

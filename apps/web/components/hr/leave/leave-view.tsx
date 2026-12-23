@@ -4,6 +4,7 @@ import { Check, Plus, UserPlus, SlidersHorizontal, X } from 'lucide-react';
 import { useState } from 'react';
 import { toast } from 'sonner';
 import type { LeaveRequestDto, LeaveTypeDto } from '@vastu/contracts';
+import { useDebounced } from '@/hooks/use-debounced';
 import { ErrorState } from '@/components/common/error-state';
 import { PageBody, PageHeader } from '@/components/common/page-header';
 import { Badge } from '@/components/ui/badge';
@@ -291,7 +292,7 @@ function GrantDialog({ onClose }: { onClose: () => void }) {
   const grant = useGrantLeave();
   const [search, setSearch] = useState('');
   const [person, setPerson] = useState<{ id: string; name: string } | null>(null);
-  const people = useEmployees({ ...DEFAULT_EMPLOYEE_FILTERS, search, active: true });
+  const people = useEmployees({ ...DEFAULT_EMPLOYEE_FILTERS, search: useDebounced(search.trim(), 300), active: true });
   const [typeCode, setTypeCode] = useState('');
   const [from, setFrom] = useState(businessDate());
   const [to, setTo] = useState(businessDate());

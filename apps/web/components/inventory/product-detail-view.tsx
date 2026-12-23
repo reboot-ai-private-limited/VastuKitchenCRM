@@ -2,7 +2,7 @@
 
 import { MOVE_LABEL } from '@vastu/contracts';
 import { ArrowLeft, Pencil, Scale } from 'lucide-react';
-import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { ErrorState } from '@/components/common/error-state';
 import { PageBody } from '@/components/common/page-header';
@@ -39,6 +39,7 @@ const when = (iso: string) =>
   new Date(iso).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' });
 
 export function ProductDetailView({ productId }: { productId: string }) {
+  const router = useRouter();
   const product = useProduct(productId);
   const stock = useProductStock(productId);
   const [page, setPage] = useState(1);
@@ -56,9 +57,10 @@ export function ProductDetailView({ productId }: { productId: string }) {
 
   return (
     <PageBody>
-      <Link href="/inventory/products" className="text-muted-foreground hover:text-foreground inline-flex items-center gap-1 text-sm">
-        <ArrowLeft className="size-4" /> Products
-      </Link>
+      {/* Back to wherever this was opened from: Stock, Products, a report. */}
+      <button type="button" className="text-muted-foreground hover:text-foreground inline-flex items-center gap-1 text-sm" onClick={() => (window.history.length > 1 ? router.back() : router.push('/inventory/products'))}>
+        <ArrowLeft className="size-4" /> Back
+      </button>
 
       <section className="bg-card flex flex-wrap items-start gap-4 rounded-xl border p-4">
         {p.image ? (

@@ -32,12 +32,14 @@ describe('navigation per role (docs/05-design/layout-and-navigation.md)', () => 
       'Complaints',
       'Gate pass',
       'Stock',
+      'Cut pieces',
       'Receipts',
       'Deliveries',
       'Internal moves',
       'Racks',
       'Analytics',
       'Products',
+      'Cut pieces',
       'Purchase',
       'Sales',
       'Vendors',
@@ -98,12 +100,14 @@ describe('navigation per role (docs/05-design/layout-and-navigation.md)', () => 
       'To-dos',
       'Complaints',
       'Stock',
+      'Cut pieces',
       'Receipts',
       'Deliveries',
       'Internal moves',
       'Racks',
       'Analytics',
       'Products',
+      'Cut pieces',
       'Purchase',
       'Sales',
       'Vendors',
@@ -141,9 +145,9 @@ describe('navigation per role (docs/05-design/layout-and-navigation.md)', () => 
         .map((i) => i.href)
         .filter((h) => h.startsWith('/warehouse') || h.startsWith('/inventory'));
     const view = { level: 'VIEW', scope: 'ALL' } as const;
-    const all = ['stock', 'receipts', 'deliveries', 'moves', 'racks'].map((p) => `/warehouse/${p}`);
+    const all = ['stock', 'cut-pieces', 'receipts', 'deliveries', 'moves', 'racks'].map((p) => `/warehouse/${p}`);
 
-    expect(grant({ warehouse: view })).toEqual(['/warehouse/stock', '/warehouse/racks']);
+    expect(grant({ warehouse: view })).toEqual(['/warehouse/stock', '/warehouse/cut-pieces', '/warehouse/racks']);
     expect(grant({ deliveries: view })).toEqual(['/warehouse/deliveries']);
     expect(grant({ stocks: view })).toEqual(expect.arrayContaining(all));
     expect(grant({})).toEqual([]);
@@ -167,8 +171,8 @@ describe('navigation per role (docs/05-design/layout-and-navigation.md)', () => 
 
   it('operations teams and estimation work from Projects (production is a tab inside each project)', () => {
     const extra: Partial<Record<RoleName, string[]>> = {
-      FACTORY: ['Gate pass', 'Stock', 'Receipts', 'Internal moves', 'Racks'],
-      DISPATCH: ['Gate pass', 'Stock', 'Deliveries', 'Racks'],
+      FACTORY: ['Gate pass', 'Stock', 'Cut pieces', 'Receipts', 'Internal moves', 'Racks'],
+      DISPATCH: ['Gate pass', 'Stock', 'Cut pieces', 'Deliveries', 'Racks'],
     };
     for (const role of ['PRODUCTION', 'FACTORY', 'DISPATCH', 'ACCOUNTS', 'INSTALLATION'] as const) {
       expect(labels(role)).toEqual([

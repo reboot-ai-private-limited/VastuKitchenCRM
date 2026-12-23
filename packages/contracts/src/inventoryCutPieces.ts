@@ -5,7 +5,7 @@ import { paginatedSchema, paginationQuerySchema } from './pagination.js';
  * Cut pieces: what is left of a bar after cutting. Each piece is kept by itself with its own length
  * (in feet) and is never counted as a full unit of stock.
  */
-export const CUT_PIECE_STATUSES = ['AVAILABLE', 'RESERVED', 'USED', 'SCRAPPED', 'UNDONE'] as const;
+export const CUT_PIECE_STATUSES = ['AVAILABLE', 'RESERVED', 'USED', 'SCRAPPED'] as const;
 export const cutPieceStatusSchema = z.enum(CUT_PIECE_STATUSES);
 export type CutPieceStatus = z.infer<typeof cutPieceStatusSchema>;
 export const CUT_PIECE_STATUS_LABEL: Record<CutPieceStatus, string> = {
@@ -13,7 +13,6 @@ export const CUT_PIECE_STATUS_LABEL: Record<CutPieceStatus, string> = {
   RESERVED: 'Set aside',
   USED: 'Used up',
   SCRAPPED: 'Removed',
-  UNDONE: 'Cut undone',
 };
 
 /**
@@ -21,7 +20,7 @@ export const CUT_PIECE_STATUS_LABEL: Record<CutPieceStatus, string> = {
  * out on a delivery. ORDER: saved
  * automatically when a delivery of cut lengths was validated. LEFTOVER: a piece that was already lying around.
  */
-export const CUT_PIECE_SOURCES = ['CUT', 'DELIVERY', 'LEFTOVER', 'ORDER'] as const;
+export const CUT_PIECE_SOURCES = ['CUT', 'DELIVERY', 'LEFTOVER', 'ORDER', 'SPLIT'] as const;
 export const cutPieceSourceSchema = z.enum(CUT_PIECE_SOURCES);
 export type CutPieceSource = z.infer<typeof cutPieceSourceSchema>;
 
@@ -61,8 +60,14 @@ export const createCutPiecesBodySchema = z
   });
 export type CreateCutPiecesBodyDto = z.infer<typeof createCutPiecesBodySchema>;
 
-export const useCutPieceBodySchema = z.object({ length: feetSchema, note });
-export type UseCutPieceBodyDto = z.infer<typeof useCutPieceBodySchema>;
+/** Cutting a piece: what was used up, and any further pieces to keep. The rest stays on this piece. */
+export const recutPieceBodySchema = z
+  .object({ used: feetSchema.nullable().default(null), split: z.array(feetSchema).max(30).default([]), note })
+  .refine((v) => v.used !== null || v.split.length > 0, { message: 'Enter a length.', path: ['used'] });
+export type RecutPieceBodyDto = z.infer<typeof recutPieceBodySchema>;
+/** A piece that was measured wrong or partly damaged. */
+export const correctCutPieceBodySchema = z.object({ length: feetSchema, reason: z.string().trim().min(1, 'Say why').max(300) });
+export type CorrectCutPieceBodyDto = z.infer<typeof correctCutPieceBodySchema>;
 export const removeCutPieceBodySchema = z.object({ reason: z.string().trim().min(1, 'Say why').max(300) });
 export type RemoveCutPieceBodyDto = z.infer<typeof removeCutPieceBodySchema>;
 export const moveCutPieceBodySchema = z.object({ locationId: ref });
@@ -88,8 +93,8 @@ export const cutPieceSchema = z.object({
   customerName: z.string().nullable(),
   projectName: z.string().nullable(),
   note: z.string().nullable(),
-  /** A cut from stock nobody has touched since: the bar can be put back. */
-  canUndo: z.boolean(),
+  /** What was done to it after it was saved, oldest first. */
+  history: z.array(z.object({ at: z.string(), by: z.string(), text: z.string() })),
   by: z.object({ id: z.string(), name: z.string() }).nullable(),
   at: z.string(),
 });
@@ -114,3 +119,23 @@ export const cuttableSizeSchema = z.object({
   racks: z.array(z.object({ locationId: z.string(), name: z.string(), free: z.number() })),
 });
 export type CuttableSizeDto = z.infer<typeof cuttableSizeSchema>;
+
+/** What selling `count` pieces of `length` feet would take, for the order screen. */
+export const cutPlanQuerySchema = z.object({
+  variantId: ref,
+  length: z.coerce.number().positive().max(1000),
+  count: z.coerce.number().int().min(1).max(10_000),
+});
+export type CutPlanQueryDto = z.infer<typeof cutPlanQuerySchema>;
+export const cutPlanSchema = z.object({
+  /** The size that gets cut: the nearest one long enough. */
+  variantId: z.string(),
+  label: z.string(),
+  barLength: z.number(),
+  salePrice: z.number().nullable(),
+  fromPieces: z.number(),
+  bars: z.number(),
+  /** Full bars of that size not promised to anyone. */
+  freeBars: z.number(),
+});
+export type CutPlanDto = z.infer<typeof cutPlanSchema>;

@@ -25,6 +25,7 @@ const cutPieceSchema = new Schema<CutPieceDoc>(
     projectId: text,
     note: text,
     holdLineId: text,
+    history: { type: [{ _id: false, kind: String, text: String, byId: String, at: Date }], default: [] },
     holdCuts: { type: Number, default: 0 },
     byId: { type: String, required: true },
     at: { type: Date, required: true },

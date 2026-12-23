@@ -679,11 +679,8 @@ export class FakeCutPieces implements CutPieceRepositoryPort {
   async ofOrder(orderId: string) {
     return this.rows.filter((r) => r.orderId === orderId).map((r) => ({ ...r }));
   }
-  async ofBatches(ids: string[]) {
-    return this.rows.filter((r) => ids.includes(r.batchId)).map((r) => ({ ...r }));
-  }
-  async availableFor(variantId: string, min: number) {
-    return this.rows.filter((r) => r.variantId === variantId && r.status === 'AVAILABLE' && r.length >= min).map((r) => ({ ...r }));
+  async availableFor(variantIds: string[], min: number) {
+    return this.rows.filter((r) => variantIds.includes(r.variantId) && r.status === 'AVAILABLE' && r.length >= min).map((r) => ({ ...r }));
   }
   async hold(id: string, expectedLength: number, lineId: string, cuts: number) {
     const r = this.rows.find((x) => x.id === id);

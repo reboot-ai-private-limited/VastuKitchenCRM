@@ -74,7 +74,9 @@ import {
   listCutPiecesQuerySchema,
   moveCutPieceBodySchema,
   removeCutPieceBodySchema,
-  useCutPieceBodySchema,
+  recutPieceBodySchema,
+  correctCutPieceBodySchema,
+  cutPlanQuerySchema,
 } from '@vastu/contracts';
 import { requireAnySection, requireSection } from '@/shared/access/permissions.js';
 import { authenticate } from '@/shared/http/authenticate.middleware.js';
@@ -111,10 +113,9 @@ doc('post', '/api/inventory/returns/{returnId}/cancel', 'Cancel a wrong return a
 doc('get', '/api/inventory/cut-pieces', 'Leftover lengths', { query: listCutPiecesQuerySchema }, { 200: okResponse('A page of pieces', cutPiecesPageSchema) });
 doc('get', '/api/inventory/cut-pieces/sizes', 'Sizes that can be cut, with where full bars are free', {}, { 200: okResponse('Sizes', cuttableSizeSchema.array()) });
 doc('post', '/api/inventory/cut-pieces', 'Save pieces: cut from stock, left from a delivery, or already lying around', { body: json(createCutPiecesBodySchema) }, { 201: okResponse('The pieces', cutPieceSchema.array()), 409: errorResponse('No free bar') });
-doc('post', '/api/inventory/cut-pieces/{pieceId}/use', 'Record that a length was used', { params: cutPieceParamsSchema, body: json(useCutPieceBodySchema) }, { 200: okResponse('The piece', cutPieceSchema) });
+doc('post', '/api/inventory/cut-pieces/{pieceId}/cut', 'Cut from a piece: used up, or split off as new pieces', { params: cutPieceParamsSchema, body: json(recutPieceBodySchema) }, { 200: okResponse('The piece', cutPieceSchema) });
 doc('post', '/api/inventory/cut-pieces/{pieceId}/remove', 'Remove a piece, saying why', { params: cutPieceParamsSchema, body: json(removeCutPieceBodySchema) }, { 200: okResponse('The piece', cutPieceSchema) });
 doc('post', '/api/inventory/cut-pieces/{pieceId}/move', 'Keep a piece elsewhere', { params: cutPieceParamsSchema, body: json(moveCutPieceBodySchema) }, { 200: okResponse('The piece', cutPieceSchema) });
-doc('post', '/api/inventory/cut-pieces/{pieceId}/undo', 'Undo a cut from stock and put the bar back', { params: cutPieceParamsSchema }, { 200: okResponse('The piece', cutPieceSchema), 409: errorResponse('Already used') });
 
 doc('get', '/api/inventory/masters', 'List one kind of master', { query: listMastersQuerySchema }, {
   200: okResponse('A page of entries', mastersPageSchema),
@@ -198,10 +199,11 @@ export interface InventoryControllers {
   listCutPieces: RequestHandler;
   cuttableSizes: RequestHandler;
   createCutPieces: RequestHandler;
-  useCutPiece: RequestHandler;
+  recutPiece: RequestHandler;
+  correctCutPiece: RequestHandler;
+  cutPlan: RequestHandler;
   removeCutPiece: RequestHandler;
   moveCutPiece: RequestHandler;
-  undoCut: RequestHandler;
   listReturns: RequestHandler;
   returnFilters: RequestHandler;
   returnOrders: RequestHandler;
@@ -295,14 +297,13 @@ export function buildInventoryRouter(c: InventoryControllers): Router {
   router.use('/deliveries', deliveriesView);
   router.use('/cut-pieces', requireAnySection(['stocks', 'warehouse', 'deliveries']));
   const piecesEdit = requireAnySection(['stocks', 'warehouse'], 'EDIT');
-  const cp = validate({ params: cutPieceParamsSchema });
   router.get('/cut-pieces', validate({ query: listCutPiecesQuerySchema }), c.listCutPieces);
   router.get('/cut-pieces/sizes', c.cuttableSizes);
   router.post('/cut-pieces', requireAnySection(['stocks', 'warehouse', 'deliveries'], 'EDIT'), validate({ body: createCutPiecesBodySchema }), c.createCutPieces);
-  router.post('/cut-pieces/:pieceId/use', piecesEdit, validate({ params: cutPieceParamsSchema, body: useCutPieceBodySchema }), c.useCutPiece);
+  router.post('/cut-pieces/:pieceId/cut', piecesEdit, validate({ params: cutPieceParamsSchema, body: recutPieceBodySchema }), c.recutPiece);
+  router.post('/cut-pieces/:pieceId/correct', piecesEdit, validate({ params: cutPieceParamsSchema, body: correctCutPieceBodySchema }), c.correctCutPiece);
   router.post('/cut-pieces/:pieceId/remove', piecesEdit, validate({ params: cutPieceParamsSchema, body: removeCutPieceBodySchema }), c.removeCutPiece);
   router.post('/cut-pieces/:pieceId/move', piecesEdit, validate({ params: cutPieceParamsSchema, body: moveCutPieceBodySchema }), c.moveCutPiece);
-  router.post('/cut-pieces/:pieceId/undo', piecesEdit, cp, c.undoCut);
   router.use('/transfers', movesView);
   router.get('/products', validate({ query: listProductsQuerySchema }), c.listProducts);
   router.post('/products', edit, validate({ body: createProductBodySchema }), c.createProduct);
@@ -353,6 +354,8 @@ export function buildInventoryRouter(c: InventoryControllers): Router {
   const dl = validate({ params: deliveryParamsSchema });
   router.get('/sales-orders', validate({ query: listSoQuerySchema }), c.listSo);
   router.post('/sales-orders', edit, validate({ body: createSoBodySchema }), c.createSo);
+  // Before `/:soId`, which would swallow it.
+  router.get('/sales-orders/cut-plan', validate({ query: cutPlanQuerySchema }), c.cutPlan);
   router.get('/sales-orders/:soId', so, c.getSo);
   router.patch('/sales-orders/:soId', edit, validate({ params: soParamsSchema, body: updateSoBodySchema }), c.updateSo);
   router.post('/sales-orders/:soId/confirm', edit, so, c.confirmSo);

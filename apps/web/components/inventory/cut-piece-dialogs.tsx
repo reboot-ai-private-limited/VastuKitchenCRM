@@ -12,6 +12,7 @@ import { ApiError } from '@/lib/api/client';
 import { useCreateCutPieces, useCutPieceAction, useCuttableSizes } from '@/lib/api/cut-pieces';
 import { useMasters } from '@/lib/api/inventory';
 import { formatQty, parseQty } from '@/lib/stocks';
+import { SizeSelect } from './size-select';
 
 const sel = 'border-input bg-background h-9 w-full rounded-md border px-2 text-sm';
 const message = (e: unknown) => (e instanceof ApiError ? e.message : 'Something went wrong. Please try again.');
@@ -84,7 +85,10 @@ export function AddPieceDialog({ source, onClose }: { source: 'CUT' | 'LEFTOVER'
   const [lengths, setLengths] = useState(['']);
   const [note, setNote] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [scrap, setScrap] = useState(false);
   const size = sizes.data?.find((s) => s.variantId === variantId);
+  const typed = lengths.filter((l) => l.trim() !== '').map((l) => parseQty(l) ?? 0);
+  const rest = cutting && size && typed.length > 0 ? Math.round((size.length - typed.reduce((n, l) => n + l, 0)) * 100) / 100 : 0;
 
   function submit() {
     const parsed = lengthsOf(lengths);
@@ -95,7 +99,7 @@ export function AddPieceDialog({ source, onClose }: { source: 'CUT' | 'LEFTOVER'
     if (!keepAt) return setError('Pick where the pieces are kept.');
     setError(null);
     create.mutate(
-      { source, variantId, locationId: keepAt, barLocationId: cutting ? barLocationId : null, deliveryId: null, lengths: parsed, note: note.trim() || null },
+      { source, variantId, locationId: keepAt, barLocationId: cutting ? barLocationId : null, deliveryId: null, lengths: rest > 0 && !scrap ? [...parsed, rest] : parsed, note: note.trim() || null },
       {
         onSuccess: (made) => {
           toast.success(`Saved ${made.map((p) => p.code).join(', ')}`);
@@ -124,14 +128,12 @@ export function AddPieceDialog({ source, onClose }: { source: 'CUT' | 'LEFTOVER'
           }}
         >
           <Field id="cp-size" label="Product">
-            <select id="cp-size" className={sel} value={variantId} onChange={(e) => { setVariantId(e.target.value); setBar(''); }}>
-              <option value="">Pick a product</option>
-              {(sizes.data ?? []).map((s) => (
-                <option key={s.variantId} value={s.variantId}>
-                  {s.label} ({formatQty(s.length)} ft)
-                </option>
-              ))}
-            </select>
+            <SizeSelect
+              id="cp-size"
+              value={variantId}
+              options={(sizes.data ?? []).map((s) => ({ id: s.variantId, label: `${s.label} (${formatQty(s.length)} ft)`, hint: s.code }))}
+              onPick={(id) => { setVariantId(id); setBar(''); }}
+            />
           </Field>
           {sizes.data?.length === 0 && (
             <p className="text-muted-foreground text-sm">No product can be cut yet. Edit a product, tick “Can be cut” and enter its length.</p>
@@ -149,6 +151,15 @@ export function AddPieceDialog({ source, onClose }: { source: 'CUT' | 'LEFTOVER'
             </Field>
           )}
           <Lengths values={lengths} onChange={setLengths} />
+          {rest > 0 && (
+            <div className="bg-muted rounded-md p-3 text-sm">
+              <p>{formatQty(rest)} ft is left. {scrap ? 'It will be thrown away.' : 'It will be saved as another piece.'}</p>
+              <label className="mt-1 flex items-center gap-2">
+                <input type="checkbox" checked={scrap} onChange={(e) => setScrap(e.target.checked)} /> Throw it away
+              </label>
+            </div>
+          )}
+          {rest < 0 && <p role="alert" className="text-destructive text-sm">The pieces add up to more than the bar.</p>}
           <Field id="cp-loc" label={cutting ? 'Keep the pieces in (blank: same place)' : 'Keep it in'}>
             <LocationSelect id="cp-loc" value={locationId} onChange={setLocation} />
           </Field>
@@ -208,13 +219,12 @@ export function LeftoverDialog({ delivery, onClose }: { delivery: DeliveryDto; o
           }}
         >
           <Field id="lo-product" label="Product">
-            <select id="lo-product" className={sel} value={variantId} onChange={(e) => setVariantId(e.target.value)}>
-              {lines.map((l) => (
-                <option key={l.id} value={l.variantId}>
-                  {l.label} ({formatQty(l.barLength as number)} ft, {formatQty(l.delivered)} sent)
-                </option>
-              ))}
-            </select>
+            <SizeSelect
+              id="lo-product"
+              value={variantId}
+              options={lines.map((l) => ({ id: l.variantId, label: `${l.label} (${formatQty(l.barLength as number)} ft, ${formatQty(l.delivered)} sent)`, hint: l.code }))}
+              onPick={setVariantId}
+            />
           </Field>
           <Lengths values={lengths} onChange={setLengths} />
           <Field id="lo-loc" label="Keep it in">
@@ -231,26 +241,35 @@ export function LeftoverDialog({ delivery, onClose }: { delivery: DeliveryDto; o
   );
 }
 
-export type PieceAction = 'use' | 'move' | 'remove' | 'undo';
+export type PieceAction = 'cut' | 'correct' | 'move' | 'remove';
 
 export function PieceActionDialog({ piece, action, onClose }: { piece: CutPieceDto; action: PieceAction; onClose: () => void }) {
   const act = useCutPieceAction();
   const [value, setValue] = useState('');
   const [error, setError] = useState<string | null>(null);
-  const title = { use: `Use ${piece.code}`, move: `Move ${piece.code}`, remove: `Remove ${piece.code}`, undo: 'Undo this cut' }[action];
+  const [split, setSplit] = useState(['']);
+  const [why, setWhy] = useState('');
+  const title = { cut: `Cut ${piece.code}`, correct: `Correct the length of ${piece.code}`, move: `Move ${piece.code}`, remove: `Remove ${piece.code}` }[action];
   const about = {
-    use: `${formatQty(piece.length)} ft is here. Enter how much was used; the rest stays on this piece.`,
+    cut: `${formatQty(piece.length)} ft is here. Enter what you used up, and any new pieces to keep. The rest stays on this piece.`,
+    correct: `Now ${formatQty(piece.length)} ft. For a wrong measurement or a damaged end.`,
     move: `Now in ${piece.location}.`,
     remove: 'For scrap, damage or a wrong entry. It does not go back into stock.',
-    undo: 'All pieces of this cut are removed and the full bar goes back into stock.',
   }[action];
 
   function submit() {
     let body: unknown;
-    if (action === 'use') {
+    if (action === 'cut') {
+      const used = value.trim() === '' ? null : parseQty(value);
+      const kept = split.filter((l) => l.trim() !== '').map((l) => parseQty(l));
+      if ((used !== null && used <= 0) || kept.some((l) => l === null || l <= 0)) return setError('Enter lengths above 0.');
+      if (used === null && kept.length === 0) return setError('Enter the length used, or a new piece.');
+      body = { used, split: kept, note: null };
+    } else if (action === 'correct') {
       const n = parseQty(value);
-      if (n === null || n <= 0) return setError('Enter the length used.');
-      body = { length: n, note: null };
+      if (n === null || n <= 0) return setError('Enter the right length.');
+      if (!why.trim()) return setError('Say why.');
+      body = { length: n, reason: why.trim() };
     } else if (action === 'move') {
       if (!value) return setError('Pick a location.');
       body = { locationId: value };
@@ -286,10 +305,24 @@ export function PieceActionDialog({ piece, action, onClose }: { piece: CutPieceD
             if (!act.isPending) submit();
           }}
         >
-          {action === 'use' && (
-            <Field id="pa-len" label="Length used (ft)">
-              <Input id="pa-len" inputMode="decimal" value={value} onChange={(e) => setValue(e.target.value)} />
-            </Field>
+          {action === 'cut' && (
+            <>
+              <Field id="pa-len" label="Used up (ft)">
+                <Input id="pa-len" inputMode="decimal" value={value} onChange={(e) => setValue(e.target.value)} />
+              </Field>
+              <p className="text-sm font-medium">New pieces to keep (optional)</p>
+              <Lengths values={split} onChange={setSplit} />
+            </>
+          )}
+          {action === 'correct' && (
+            <>
+              <Field id="pa-len" label="Right length (ft)">
+                <Input id="pa-len" inputMode="decimal" value={value} onChange={(e) => setValue(e.target.value)} />
+              </Field>
+              <Field id="pa-why2" label="Why">
+                <Input id="pa-why2" value={why} maxLength={300} onChange={(e) => setWhy(e.target.value)} />
+              </Field>
+            </>
           )}
           {action === 'move' && (
             <Field id="pa-loc" label="Move to">
@@ -305,10 +338,32 @@ export function PieceActionDialog({ piece, action, onClose }: { piece: CutPieceD
           <DialogFooter>
             <Button type="button" variant="outline" disabled={act.isPending} onClick={onClose}>Cancel</Button>
             <Button type="submit" variant={action === 'remove' ? 'destructive' : 'default'} disabled={act.isPending}>
-              {act.isPending ? 'Saving…' : action === 'undo' ? 'Undo the cut' : action === 'remove' ? 'Remove' : 'Save'}
+              {act.isPending ? 'Saving…' : action === 'remove' ? 'Remove' : 'Save'}
             </Button>
           </DialogFooter>
         </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+export function PieceHistoryDialog({ piece, onClose }: { piece: CutPieceDto; onClose: () => void }) {
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="max-h-[92dvh] overflow-y-auto">
+        <DialogHeader>
+          <DialogTitle>{piece.code} history</DialogTitle>
+          <DialogDescription>Saved at {formatQty(piece.originalLength)} ft by {piece.by?.name ?? 'Staff'}, {new Date(piece.at).toLocaleString('en-IN')}.</DialogDescription>
+        </DialogHeader>
+        <ul className="space-y-2 text-sm">
+          {piece.history.map((h) => (
+            <li key={h.at + h.text}>
+              {h.text}
+              <span className="text-muted-foreground block text-xs">{h.by}, {new Date(h.at).toLocaleString('en-IN')}</span>
+            </li>
+          ))}
+          {piece.history.length === 0 && <li className="text-muted-foreground">Nothing done to it since.</li>}
+        </ul>
       </DialogContent>
     </Dialog>
   );

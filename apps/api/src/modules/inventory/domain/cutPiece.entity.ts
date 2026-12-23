@@ -3,7 +3,7 @@ import type { CutPieceSource, CutPieceStatus } from '@vastu/contracts';
 export interface CutPiece {
   id: string;
   code: string;
-  /** Pieces saved in one go share this, so a cut from stock can be undone as a whole. */
+  /** Pieces saved in one go share this. */
   batchId: string;
   productId: string;
   variantId: string;
@@ -21,6 +21,7 @@ export interface CutPiece {
   projectId: string | null;
   note: string | null;
   /** While set aside: the delivery line it waits for, and how many pieces it will give it. */
+  history?: { kind: 'CUT' | 'CORRECT' | 'MOVE' | 'REMOVE'; text: string; byId: string; at: Date }[];
   holdLineId?: string | null;
   holdCuts?: number;
   byId: string;
@@ -46,9 +47,8 @@ export interface CutPieceRepositoryPort {
   find(id: string): Promise<CutPiece | null>;
   list(f: CutPieceFilter, page: { page: number; pageSize: number }): Promise<{ items: CutPiece[]; total: number }>;
   ofOrder(orderId: string): Promise<CutPiece[]>;
-  ofBatches(batchIds: string[]): Promise<CutPiece[]>;
-  /** Available pieces of one size that are at least this long. */
-  availableFor(variantId: string, minLength: number): Promise<CutPiece[]>;
+  /** Available pieces of these sizes that are at least this long. */
+  availableFor(variantIds: string[], minLength: number): Promise<CutPiece[]>;
   /** AVAILABLE → RESERVED for a delivery line, only if the length is unchanged. */
   hold(id: string, expectedLength: number, lineId: string, cuts: number): Promise<boolean>;
   heldBy(lineIds: string[]): Promise<CutPiece[]>;
@@ -58,6 +58,6 @@ export interface CutPieceRepositoryPort {
   change(
     id: string,
     expectedLength: number,
-    patch: Partial<Pick<CutPiece, 'length' | 'status' | 'locationId' | 'note'>>,
+    patch: Partial<Pick<CutPiece, 'length' | 'status' | 'locationId' | 'note' | 'history'>>,
   ): Promise<CutPiece | null>;
 }

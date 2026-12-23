@@ -94,6 +94,8 @@ export const soLineSchema = z.object({
   gstPercent: z.number().int(),
   /** Feet per piece when sold in cut lengths; `quantity` then counts pieces. */
   cutLength: z.number().nullable(),
+  /** Feet of one bar, when this product can be cut. */
+  barLength: z.number().nullable(),
   amount: z.number().int(),
   tax: z.number().int(),
   total: z.number().int(),

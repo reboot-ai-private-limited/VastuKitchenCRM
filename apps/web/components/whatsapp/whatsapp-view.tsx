@@ -12,6 +12,7 @@ import {
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useDebounced } from '@/hooks/use-debounced';
 import { Button } from '@/components/ui/button';
 import { ApiError } from '@/lib/api/client';
 import {
@@ -225,7 +226,7 @@ export function WhatsappView() {
   const isTeamViewer = isAdmin || (user?.role === 'SALES' && user.isLead === true);
   const [ownerFilter, setOwnerFilter] = useState<WhatsappOwnerFilter>({});
   const [saveToLeadOpen, setSaveToLeadOpen] = useState(false);
-  const conversationsQuery = useWhatsappConversations(search, 'ALL', live, ownerFilter);
+  const conversationsQuery = useWhatsappConversations(useDebounced(search.trim(), 300), 'ALL', live, ownerFilter);
   const chats = conversationsQuery.data?.items ?? [];
   const active =
     chats.find((c) => c.id === activeId) ??

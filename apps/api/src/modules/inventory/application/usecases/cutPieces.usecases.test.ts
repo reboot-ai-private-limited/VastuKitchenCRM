@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { StoragePort } from '@/shared/storage/storage.port.js';
-import { FakeAudit, FakeCutPieces, FakeEngine, FakeMasters, FakeProducts, FakeReturns, FakeSales } from '../testing/fakes.js';
+import { FakeAudit, FakeCutPieces, FakePurchase, FakeEngine, FakeMasters, FakeProducts, FakeReturns, FakeSales } from '../testing/fakes.js';
 import { CutPieceService } from './cutPieces.usecases.js';
 import { ProductService } from './products.usecases.js';
 import { ReturnService } from './returns.usecases.js';
@@ -37,11 +37,11 @@ async function setup() {
   const returnRepo = new FakeReturns();
   const repo = new FakeCutPieces();
   const sales = new SalesService({ cutPieces: repo, repo: salesRepo, masters, products, engine, users, audit, now });
-  const cuts = new CutPieceService({ repo, salesRepo, returnRepo, masters, products, engine, users, audit, now });
-  const returns = new ReturnService({ cutPieces: repo, repo: returnRepo, salesRepo, sales, masters, products, engine, users, audit, now } as never);
+  const cuts = new CutPieceService({ onStockMoved: (ids) => sales.allocate(ids), repo, salesRepo, returnRepo, masters, products, engine, users, audit, now });
+  const returns = new ReturnService({ cutPieces: repo, purchaseRepo: new FakePurchase(), repo: returnRepo, salesRepo, sales, masters, products, engine, users, audit, now } as never);
   const v = p.variants[0]!.id;
   const onHand = async () => (await engine.levels([v])).get(v)?.onHand ?? 0;
-  return { products, sales, cuts, returns, repo, productId: p.id, unit: unit.id, rack: rack.id, v, onHand };
+  return { products, sales, salesRepo, returnRepo, cuts, returns, repo, productId: p.id, unit: unit.id, rack: rack.id, v, onHand };
 }
 type T = Awaited<ReturnType<typeof setup>>;
 
@@ -65,7 +65,7 @@ describe('cutting a bar from stock', () => {
   it('takes one bar out and keeps the pieces', async () => {
     const t = await setup();
     const made = await cut(t, [12, 8]);
-    expect(made.map((p) => [p.code, p.length, p.canUndo])).toEqual([['CP-0001', 12, true], ['CP-0002', 8, true]]);
+    expect(made.map((p) => [p.code, p.length])).toEqual([['CP-0001', 12], ['CP-0002', 8]]);
     expect(await t.onHand()).toBe(2);
   });
 
@@ -75,26 +75,15 @@ describe('cutting a bar from stock', () => {
     expect(await t.onHand()).toBe(3);
   });
 
-  it('puts the bar back on undo, but only while the pieces are untouched', async () => {
-    const t = await setup();
-    const [a] = await cut(t, [12, 8]);
-    await t.cuts.undo(actor, a!.id);
-    expect(await t.onHand()).toBe(3);
-    expect(t.repo.rows.every((r) => r.status === 'UNDONE')).toBe(true);
-
-    const [c, d] = await cut(t, [12, 8]);
-    await t.cuts.use(actor, d!.id, { length: 2, note: null });
-    await expect(t.cuts.undo(actor, c!.id)).rejects.toThrow('already used');
-  });
 });
 
 describe('using a piece', () => {
   it('shortens it, then closes it', async () => {
     const t = await setup();
     const [p] = await cut(t, [8]);
-    expect((await t.cuts.use(actor, p!.id, { length: 6, note: null })).length).toBe(2);
-    await expect(t.cuts.use(actor, p!.id, { length: 3, note: null })).rejects.toThrow('only 2 ft');
-    expect((await t.cuts.use(actor, p!.id, { length: 2, note: null })).status).toBe('USED');
+    expect((await t.cuts.recut(actor, p!.id, { used: 6, split: [], note: null })).length).toBe(2);
+    await expect(t.cuts.recut(actor, p!.id, { used: 3, split: [], note: null })).rejects.toThrow('only 2 ft');
+    expect((await t.cuts.recut(actor, p!.id, { used: 2, split: [], note: null })).status).toBe('USED');
   });
 });
 
@@ -103,7 +92,7 @@ describe('leftovers from a delivery', () => {
     const t = await setup();
     const { delivery } = await delivered(t, 1);
     const [p] = await leftover(t, delivery, [8]);
-    expect(p).toMatchObject({ customerName: 'Mehta', canUndo: false });
+    expect(p).toMatchObject({ customerName: 'Mehta' });
     expect(await t.onHand()).toBe(2);
     await expect(leftover(t, delivery, [13])).rejects.toThrow('Only 12 ft');
   });
@@ -196,5 +185,71 @@ describe('selling cut lengths', () => {
   it('refuses a length longer than the bar', async () => {
     const t = await setup();
     await expect(cutOrder(t, 1, 25)).rejects.toThrow('cannot be cut');
+  });
+});
+
+describe('cutting and correcting a piece', () => {
+  it('splits a piece, keeps a history', async () => {
+    const t = await setup();
+    await cut(t, [13]);
+    const id = t.repo.rows[0]!.id;
+    const after = await t.cuts.recut(actor, id, { used: null, split: [6], note: null });
+    expect(after).toMatchObject({ length: 7 });
+    expect(after.history[0]!.text).toBe('cut off 6 ft; 7 ft left');
+    expect(pieces(t)).toEqual([[7, 'AVAILABLE', 'CUT'], [6, 'AVAILABLE', 'SPLIT']]);
+    await expect(t.cuts.recut(actor, id, { used: 5, split: [3], note: null })).rejects.toThrow('only 7 ft');
+  });
+
+  it('corrects a length with a reason, never past the bar', async () => {
+    const t = await setup();
+    await cut(t, [13]);
+    const id = t.repo.rows[0]!.id;
+    expect(await t.cuts.correct(actor, id, { length: 11, reason: 'end bent' })).toMatchObject({ length: 11 });
+    await expect(t.cuts.correct(actor, id, { length: 25, reason: 'x' })).rejects.toThrow('longer than');
+  });
+
+  it('plans an order line without holding anything', async () => {
+    const t = await setup();
+    await cut(t, [13]);
+    expect(await t.cuts.plan({ variantId: t.v, length: 12, count: 3 })).toMatchObject({ fromPieces: 1, bars: 2, barLength: 20 });
+    expect(pieces(t)).toEqual([[13, 'AVAILABLE', 'CUT']]);
+  });
+});
+
+describe('leftovers of another size', () => {
+  async function twoSizes() {
+    const t = await setup();
+    const p = await t.products.update(actor, t.productId, {
+      variants: [
+        { id: t.v, code: 'PR-20', size: '20 ft', length: 20 },
+        { code: 'PR-10', size: '10 ft', length: 10 },
+      ],
+    } as never);
+    return { ...t, short: p.variants.find((x) => x.code === 'PR-10')!.id };
+  }
+  const order = async (t: T, variantId: string) => {
+    const so = await t.sales.create(actor, {
+      customer: { id: 'c1', name: 'Mehta', phone: null, address: null }, projectId: null, deliveryDate: null, note: null,
+      lines: [{ variantId, quantity: 2, cutLength: 8, freeQuantity: 0, unitPrice: 1000, discountPercent: 0, gstPercent: null }],
+    });
+    return (await t.sales.confirm(actor, so.id)).deliveries[0]!.id;
+  };
+
+  it('are used for a length that a shorter size would also fit', async () => {
+    const t = await twoSizes();
+    await cut(t, [11, 9]);
+    expect(await t.cuts.plan({ variantId: t.short, length: 8, count: 2 })).toMatchObject({ barLength: 10, fromPieces: 2, bars: 0 });
+    const d = await t.sales.getDelivery(await order(t, t.short));
+    expect(d.lines[0]).toMatchObject({ reserved: 2 });
+    await send(t, d, 2);
+    expect(pieces(t)).toEqual([[3, 'AVAILABLE', 'CUT'], [1, 'AVAILABLE', 'CUT']]);
+  });
+
+  it('reach an order already waiting when they are saved', async () => {
+    const t = await twoSizes();
+    const id = await order(t, t.short);
+    expect((await t.sales.getDelivery(id)).lines[0]).toMatchObject({ reserved: 0 });
+    await cut(t, [11, 9]);
+    expect((await t.sales.getDelivery(id)).lines[0]).toMatchObject({ reserved: 2 });
   });
 });

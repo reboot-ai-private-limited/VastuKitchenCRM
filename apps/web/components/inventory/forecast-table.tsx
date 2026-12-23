@@ -1,6 +1,8 @@
 'use client';
 
 import type { StockReportRowDto } from '@vastu/contracts';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { cn } from '@/lib/utils';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { formatQty } from '@/lib/stocks';
@@ -13,13 +15,17 @@ export function ForecastTable({
   label,
   showPeriod,
   renderAction,
+  hrefOf,
 }: {
   rows: StockReportRowDto[];
   /** The period shown in the "During …" columns. */
   label: string;
   showPeriod: boolean;
   renderAction?: (r: StockReportRowDto) => React.ReactNode;
+  /** Where a row opens. Left out: rows do not open. */
+  hrefOf?: ((r: StockReportRowDto) => string) | undefined;
 }) {
+  const router = useRouter();
   return (
     <Table>
       <TableHeader>
@@ -43,9 +49,13 @@ export function ForecastTable({
       </TableHeader>
       <TableBody>
         {rows.map((r) => (
-          <TableRow key={r.variantId}>
+          <TableRow key={r.variantId} className={hrefOf ? 'cursor-pointer' : undefined} onClick={hrefOf ? () => router.push(hrefOf(r)) : undefined}>
             <TableCell>
-              <span className="block font-medium">{r.label}</span>
+              {hrefOf ? (
+                <Link href={hrefOf(r)} className="block font-medium hover:underline" onClick={(e) => e.stopPropagation()}>{r.label}</Link>
+              ) : (
+                <span className="block font-medium">{r.label}</span>
+              )}
               <span className="text-muted-foreground text-xs">{r.code}</span>
             </TableCell>
             {showPeriod && (

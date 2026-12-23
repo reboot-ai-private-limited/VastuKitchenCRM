@@ -107,6 +107,7 @@ export class SalesService {
             label: `${i?.label ?? 'Unknown product'}${cutNote(l)}`,
             unit: l.cutLength ? 'pieces' : (i?.unit ?? null),
             cutLength: l.cutLength ?? null,
+            barLength: i?.cutLength ?? null,
             quantity: l.quantity,
             freeQuantity: l.freeQuantity,
             deliveredQuantity: l.deliveredQuantity,
@@ -394,7 +395,7 @@ export class SalesService {
         // Leftovers first; `need` becomes the full bars still missing.
         const missing = l.expected - ((await this.covered([l])).get(l.id) ?? 0);
         if (missing <= 0 || !this.d.cutPieces) continue;
-        const free = await this.d.cutPieces.availableFor(l.variantId, l.cutLength);
+        const free = await this.d.cutPieces.availableFor(await this.d.products.sameKind(l.variantId), l.cutLength);
         const plan = planCuts(free, missing, l.cutLength, l.barLength ?? 0);
         let held = 0;
         for (const h of plan.holds) {
@@ -415,7 +416,9 @@ export class SalesService {
   /** New stock arrived (or was freed): the oldest waiting deliveries get it first. */
   async allocate(variantIds: string[]): Promise<void> {
     if (variantIds.length === 0) return;
-    for (const delivery of await this.d.repo.readyDeliveriesFor(variantIds)) {
+    // A new leftover of one length may serve an order waiting on another length of the same kind.
+    const kin = new Set((await Promise.all(variantIds.map((id) => this.d.products.sameKind(id)))).flat());
+    for (const delivery of await this.d.repo.readyDeliveriesFor([...kin])) {
       await this.reserveLines(delivery);
     }
     await this.moved(variantIds);

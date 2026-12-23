@@ -12,7 +12,8 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { useDebounced } from '@/hooks/use-debounced';
 import { useCutPieces, useCuttableSizes, useMayChangePieces } from '@/lib/api/cut-pieces';
 import { formatQty, parseQty } from '@/lib/stocks';
-import { AddPieceDialog, PieceActionDialog, type PieceAction } from './cut-piece-dialogs';
+import { AddPieceDialog, PieceActionDialog, PieceHistoryDialog, type PieceAction } from './cut-piece-dialogs';
+import { SizeSelect } from './size-select';
 
 const sel = 'border-input bg-card h-9 min-w-0 rounded-md border px-2 text-sm';
 
@@ -25,6 +26,7 @@ export function CutPiecesView() {
   const [page, setPage] = useState(1);
   const [adding, setAdding] = useState<'CUT' | 'LEFTOVER' | null>(null);
   const [acting, setActing] = useState<{ piece: CutPieceDto; action: PieceAction } | null>(null);
+  const [historyOf, setHistoryOf] = useState<CutPieceDto | null>(null);
   const search = useDebounced(text.trim(), 250) || undefined;
   const minLength = useDebounced(parseQty(min) || undefined, 250);
   const sizes = useCuttableSizes();
@@ -68,14 +70,14 @@ export function CutPiecesView() {
             </option>
           ))}
         </select>
-        <select aria-label="Product" className={`${sel} flex-1`} value={variantId} onChange={(e) => filter(setVariantId)(e.target.value)}>
-          <option value="">All products</option>
-          {(sizes.data ?? []).map((s) => (
-            <option key={s.variantId} value={s.variantId}>
-              {s.label}
-            </option>
-          ))}
-        </select>
+        <div className="min-w-56 flex-1">
+          <SizeSelect
+            value={variantId}
+            placeholder="All products"
+            options={[{ id: '', label: 'All products' }, ...(sizes.data ?? []).map((s) => ({ id: s.variantId, label: s.label, hint: s.code }))]}
+            onPick={filter(setVariantId)}
+          />
+        </div>
         <Input aria-label="At least this long, in feet" placeholder="Min length (ft)" inputMode="decimal" className="bg-card w-36" value={min} onChange={(e) => filter(setMin)(e.target.value)} />
       </div>
 
@@ -120,19 +122,18 @@ export function CutPiecesView() {
                   </TableCell>
                   <TableCell>{p.location}</TableCell>
                   <TableCell className="text-sm">
-                    {p.source === 'DELIVERY' || p.source === 'ORDER' ? `${p.orderNumber} · ${p.customerName}` : p.source === 'CUT' ? 'Cut from stock' : 'Added by hand'}
+                    {p.source === 'DELIVERY' || p.source === 'ORDER' ? `${p.orderNumber} · ${p.customerName}` : p.source === 'CUT' ? 'Cut from stock' : p.source === 'SPLIT' ? 'Cut from a piece' : 'Added by hand'}
                     {p.projectName && <span className="text-muted-foreground block text-xs">{p.projectName}</span>}
                     {p.note && <span className="text-muted-foreground block text-xs">{p.note}</span>}
                   </TableCell>
                   <TableCell className="text-right whitespace-nowrap">
+                    <Button size="sm" variant="ghost" onClick={() => setHistoryOf(p)}>History</Button>
                     {may && p.status === 'AVAILABLE' && (
                       <>
-                        <Button size="sm" variant="outline" onClick={() => setActing({ piece: p, action: 'use' })}>Use</Button>{' '}
+                        <Button size="sm" variant="outline" onClick={() => setActing({ piece: p, action: 'cut' })}>Cut</Button>{' '}
+                        <Button size="sm" variant="ghost" onClick={() => setActing({ piece: p, action: 'correct' })}>Correct</Button>
                         <Button size="sm" variant="ghost" onClick={() => setActing({ piece: p, action: 'move' })}>Move</Button>
                         <Button size="sm" variant="ghost" onClick={() => setActing({ piece: p, action: 'remove' })}>Remove</Button>
-                        {p.canUndo && (
-                          <Button size="sm" variant="ghost" onClick={() => setActing({ piece: p, action: 'undo' })}>Undo cut</Button>
-                        )}
                       </>
                     )}
                   </TableCell>
@@ -149,6 +150,7 @@ export function CutPiecesView() {
           <Button variant="outline" size="sm" disabled={page >= list.data.totalPages} onClick={() => setPage(page + 1)}>Next</Button>
         </div>
       )}
+      {historyOf && <PieceHistoryDialog piece={historyOf} onClose={() => setHistoryOf(null)} />}
       {adding && <AddPieceDialog source={adding} onClose={() => setAdding(null)} />}
       {acting && <PieceActionDialog piece={acting.piece} action={acting.action} onClose={() => setActing(null)} />}
     </div>

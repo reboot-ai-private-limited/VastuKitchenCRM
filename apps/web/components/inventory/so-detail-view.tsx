@@ -27,6 +27,7 @@ import { DeliveryDialog } from './delivery-dialog';
 import { SoStatusBadge } from './po-status-badge';
 import { VariantPicker } from './variant-picker';
 import { HistoryLink } from './history-link';
+import { CutFields } from './cut-fields';
 import { OrderReturns } from './order-returns';
 import { FromProject } from './project-source';
 
@@ -34,6 +35,7 @@ interface Row {
   key: string;
   variantId: string;
   cutLength: number | null;
+  barLength: number | null;
   label: string;
   unit: string | null;
   quantity: string;
@@ -44,7 +46,7 @@ interface Row {
   inStock: number | null;
 }
 let seq = 0;
-const blank = (): Row => ({ key: `n${++seq}`, variantId: '', cutLength: null, label: '', unit: null, quantity: '1', free: '', unitPrice: '', discount: '', gstPercent: null, inStock: null });
+const blank = (): Row => ({ key: `n${++seq}`, variantId: '', cutLength: null, barLength: null, label: '', unit: null, quantity: '1', free: '', unitPrice: '', discount: '', gstPercent: null, inStock: null });
 
 /** `soId` null = a new quotation. A quotation is editable; once confirmed the page is read-only. */
 export function SoDetailView({ soId }: { soId: string | null }) {
@@ -77,6 +79,7 @@ function SoForm({ order }: { order: SalesOrderDto | null }) {
           key: l.id,
           variantId: l.variantId,
           cutLength: l.cutLength,
+          barLength: l.barLength,
           label: l.label,
           unit: l.unit,
           quantity: String(l.quantity),
@@ -311,7 +314,8 @@ function SoForm({ order }: { order: SalesOrderDto | null }) {
                           onPick={(v) =>
                             patch(r.key, {
                               variantId: v.variantId,
-                                cutLength: null,
+                              cutLength: null,
+                              barLength: v.barLength ?? null,
                               label: v.label,
                               unit: v.unit,
                               gstPercent: v.gstPercent,
@@ -324,7 +328,17 @@ function SoForm({ order }: { order: SalesOrderDto | null }) {
                         <span className="font-medium">{r.label}</span>
                       )}
                       {tried && lineError(parsed[i]!).product && <span role="alert" className="text-destructive mt-1 block text-xs">{lineError(parsed[i]!).product}</span>}
-                      {short && (
+                      {editable && !!r.barLength && (
+                        <CutFields
+                          index={i}
+                          variantId={r.variantId}
+                          cutLength={r.cutLength}
+                          quantity={q}
+                          onLength={(cutLength) => patch(r.key, { cutLength })}
+                          onSize={(size) => patch(r.key, { variantId: size.variantId, label: size.label, barLength: size.barLength, unitPrice: size.salePrice !== null ? String(size.salePrice) : r.unitPrice })}
+                        />
+                      )}
+                      {short && !r.cutLength && (
                         <span className="text-muted-foreground mt-1 block text-xs">
                           Only {formatQty(r.inStock ?? 0)} free now. The rest waits for stock after you confirm.
                         </span>

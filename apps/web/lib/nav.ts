@@ -53,7 +53,7 @@ export interface NavItem {
 /** The Warehouse module: goods in, out and between racks. Its own section, or Stocks. */
 const WAREHOUSE_ITEMS: NavItem[] = ([
   { href: '/warehouse/stock', label: 'Stock', icon: Warehouse, roles: ['ADMIN', 'OFFICE', 'FACTORY', 'DISPATCH'] },
-  { href: '/warehouse/cut-pieces', label: 'Cut pieces', icon: Ruler, roles: ['ADMIN', 'OFFICE', 'FACTORY'] },
+  { href: '/warehouse/cut-pieces', label: 'Cut pieces', icon: Ruler, roles: ['ADMIN', 'OFFICE', 'FACTORY', 'DISPATCH'] },
   { href: '/warehouse/receipts', label: 'Receipts', icon: PackageCheck, roles: ['ADMIN', 'OFFICE', 'FACTORY'] },
   { href: '/warehouse/deliveries', label: 'Deliveries', icon: PackageOpen, roles: ['ADMIN', 'OFFICE', 'DISPATCH'] },
   { href: '/warehouse/moves', label: 'Internal moves', icon: ArrowLeftRight, roles: ['ADMIN', 'OFFICE', 'FACTORY'] },

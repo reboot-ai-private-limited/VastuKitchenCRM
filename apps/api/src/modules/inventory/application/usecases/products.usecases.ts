@@ -462,6 +462,19 @@ export class ProductService {
   }
 
   /**
+   * The sizes of a variant that differ from it only in length (itself included): a leftover of any of
+   * them is the same material.
+   */
+  async sameKind(variantId: string): Promise<string[]> {
+    const p = await this.d.products.findByVariantId(variantId);
+    const chosen = p?.variants.find((v) => v.id === variantId);
+    if (!p?.canBeCut || !chosen) return [variantId];
+    return p.variants
+      .filter((v) => v.brandId === chosen.brandId && v.color === chosen.color && v.dimension === chosen.dimension)
+      .map((v) => v.id);
+  }
+
+  /**
    * The size to cut `length` feet from: the shortest one that is long enough, among those that differ
    * from the chosen variant only in length. Null when the product cannot be cut or none is long enough.
    */
@@ -469,10 +482,9 @@ export class ProductService {
     const p = await this.d.products.findByVariantId(variantId);
     const chosen = p?.variants.find((v) => v.id === variantId);
     if (!p?.canBeCut || !chosen) return null;
-    const same = (v: (typeof p.variants)[number]) =>
-      v.brandId === chosen.brandId && v.color === chosen.color && v.dimension === chosen.dimension;
+    const same = await this.sameKind(variantId);
     const fits = p.variants
-      .filter((v) => !v.archived && same(v) && (v.length ?? 0) >= length)
+      .filter((v) => !v.archived && same.includes(v.id) && (v.length ?? 0) >= length)
       .sort((a, b) => (a.length ?? 0) - (b.length ?? 0) || (a.id === variantId ? -1 : b.id === variantId ? 1 : 0))[0];
     return fits ? { variantId: fits.id, barLength: fits.length as number } : null;
   }

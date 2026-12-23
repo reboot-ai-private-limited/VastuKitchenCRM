@@ -1,15 +1,19 @@
 import { randomUUID } from 'node:crypto';
 import type {
+  CorrectCutPieceBodyDto,
   CreateCutPiecesBodyDto,
+  CutPlanDto,
+  CutPlanQueryDto,
+  RecutPieceBodyDto,
   CutPieceDto,
   ListCutPiecesQueryDto,
   MoveCutPieceBodyDto,
   RemoveCutPieceBodyDto,
-  UseCutPieceBodyDto,
 } from '@vastu/contracts';
 import { AppError } from '@/shared/errors/AppError.js';
 import type { AuditPublicContract } from '@/modules/audit/audit.public.js';
 import type { CutPiece, CutPieceRepositoryPort, NewCutPiece } from '../../domain/cutPiece.entity.js';
+import { planCuts } from '../../domain/cutPlan.js';
 import type { MasterRepositoryPort } from '../../domain/master.entity.js';
 import type { StockEnginePort } from '../../domain/product.entity.js';
 import type { ReturnRepositoryPort } from '../../domain/return.entity.js';
@@ -44,15 +48,9 @@ export class CutPieceService {
   private async dtos(items: CutPiece[]): Promise<CutPieceDto[]> {
     const info = await this.d.products.variantInfo(items.map((p) => p.variantId));
     const projects = await namesOf(this.d.projects, items.map((p) => p.projectId));
-    const users = new Map((await this.d.users.find([...new Set(items.map((p) => p.byId))])).map((u) => [u.id, u.name]));
+    const users = new Map((await this.d.users.find([...new Set(items.flatMap((p) => [p.byId, ...(p.history ?? []).map((h) => h.byId)]))])).map((u) => [u.id, u.name]));
     const places = new Map(
       await Promise.all([...new Set(items.map((p) => p.locationId))].map(async (id) => [id, await this.d.products.locationName(id)] as const)),
-    );
-    const cuts = items.filter((p) => p.source === 'CUT').map((p) => p.batchId);
-    const touched = new Set(
-      (cuts.length > 0 ? await this.d.repo.ofBatches(cuts) : [])
-        .filter((p) => p.status !== 'AVAILABLE' || p.length !== p.originalLength)
-        .map((p) => p.batchId),
     );
     return items.map((p) => ({
       id: p.id,
@@ -72,7 +70,7 @@ export class CutPieceService {
       customerName: p.customerName,
       projectName: p.projectId ? (projects.get(p.projectId) ?? null) : null,
       note: p.note,
-      canUndo: p.source === 'CUT' && !touched.has(p.batchId),
+      history: (p.history ?? []).map((h) => ({ at: h.at.toISOString(), by: users.get(h.byId) ?? 'Staff', text: h.text })),
       by: { id: p.byId, name: users.get(p.byId) ?? 'Staff' },
       at: p.at.toISOString(),
     }));
@@ -136,7 +134,7 @@ export class CutPieceService {
       .filter((l) => l.variantId === variantId)
       .reduce((n, l) => n + l.quantity, 0);
     const saved = (await this.d.repo.ofOrder(so.id))
-      .filter((p) => p.variantId === variantId && p.status !== 'UNDONE' && p.source !== 'ORDER')
+      .filter((p) => p.variantId === variantId && p.source !== 'ORDER')
       .reduce((n, p) => n + p.originalLength, 0);
     const left = round(Math.max(0, bars - returned) * (info.cutLength as number) - saved);
     const asked = round(lengths.reduce((n, l) => n + l, 0));
@@ -211,20 +209,64 @@ export class CutPieceService {
     return dtos;
   }
 
-  /** Part (or all) of a piece was used: what remains keeps the same code. */
-  async use(actor: Actor, id: string, body: UseCutPieceBodyDto): Promise<CutPieceDto> {
+  private entry(actor: Actor, p: CutPiece, kind: NonNullable<CutPiece['history']>[number]['kind'], text: string) {
+    return [...(p.history ?? []), { kind, text, byId: actor.id, at: this.d.now() }];
+  }
+
+  /** Cut from a piece: some is used up, some becomes new pieces, the rest keeps this code. */
+  async recut(actor: Actor, id: string, body: RecutPieceBodyDto): Promise<CutPieceDto> {
     const p = await this.requireAvailable(id);
-    if (body.length > p.length) throw AppError.badRequest(`${p.code} is only ${p.length} ft long.`);
-    const left = round(p.length - body.length);
-    const next = await this.d.repo.change(id, p.length, left > 0 ? { length: left } : { length: 0, status: 'USED' });
+    const used = body.used ?? 0;
+    const taken = round(used + body.split.reduce((n, l) => n + l, 0));
+    if (taken > p.length) throw AppError.badRequest(`${p.code} is only ${p.length} ft long.`);
+    const left = round(p.length - taken);
+    const done = [used ? `used ${used} ft` : '', body.split.length ? `cut off ${body.split.join(' + ')} ft` : ''].filter(Boolean).join(', ');
+    const text = `${done}; ${left} ft left${body.note ? ` (${body.note})` : ''}`;
+    const next = await this.d.repo.change(id, p.length, {
+      ...(left > 0 ? { length: left } : { length: 0, status: 'USED' as const }),
+      history: this.entry(actor, p, 'CUT', text),
+    });
     if (!next) throw AppError.conflict('Someone else just changed this piece.');
-    await this.log(actor, 'cut_piece.use', p, { used: body.length, left, note: body.note });
+    if (body.split.length > 0) {
+      const batchId = randomUUID();
+      await this.d.repo.createMany(
+        body.split.map((length) => ({
+          ...NO_ORIGIN,
+          batchId,
+          productId: p.productId,
+          variantId: p.variantId,
+          originalLength: length,
+          source: 'SPLIT' as const,
+          locationId: p.locationId,
+          barLocationId: null,
+          note: `From ${p.code}`,
+          byId: actor.id,
+          at: this.d.now(),
+        })),
+      );
+      await this.stockMoved(p.variantId);
+    }
+    await this.log(actor, 'cut_piece.use', p, { used, split: body.split, left, note: body.note });
+    return this.one(next);
+  }
+
+  async correct(actor: Actor, id: string, body: CorrectCutPieceBodyDto): Promise<CutPieceDto> {
+    const p = await this.requireAvailable(id);
+    const bar = (await this.d.products.variantInfo([p.variantId])).get(p.variantId)?.cutLength;
+    if (bar && body.length > bar) throw AppError.badRequest(`A piece cannot be longer than the ${bar} ft bar.`);
+    const next = await this.d.repo.change(id, p.length, {
+      length: body.length,
+      history: this.entry(actor, p, 'CORRECT', `length corrected from ${p.length} to ${body.length} ft: ${body.reason}`),
+    });
+    if (!next) throw AppError.conflict('Someone else just changed this piece.');
+    await this.log(actor, 'cut_piece.correct', p, { from: p.length, to: body.length, reason: body.reason });
+    if (body.length > p.length) await this.stockMoved(p.variantId);
     return this.one(next);
   }
 
   async remove(actor: Actor, id: string, body: RemoveCutPieceBodyDto): Promise<CutPieceDto> {
     const p = await this.requireAvailable(id);
-    const next = await this.d.repo.change(id, p.length, { status: 'SCRAPPED', note: body.reason });
+    const next = await this.d.repo.change(id, p.length, { status: 'SCRAPPED', history: this.entry(actor, p, 'REMOVE', `removed: ${body.reason}`) });
     if (!next) throw AppError.conflict('Someone else just changed this piece.');
     await this.log(actor, 'cut_piece.remove', p, { length: p.length, reason: body.reason });
     return this.one(next);
@@ -233,41 +275,29 @@ export class CutPieceService {
   async move(actor: Actor, id: string, body: MoveCutPieceBodyDto): Promise<CutPieceDto> {
     const p = await this.requireAvailable(id);
     await this.requireLocation(body.locationId);
-    const next = await this.d.repo.change(id, p.length, { locationId: body.locationId });
+    const to = await this.d.products.locationName(body.locationId);
+    const next = await this.d.repo.change(id, p.length, { locationId: body.locationId, history: this.entry(actor, p, 'MOVE', `moved to ${to}`) });
     if (!next) throw AppError.conflict('Someone else just changed this piece.');
-    await this.log(actor, 'cut_piece.move', p, { to: await this.d.products.locationName(body.locationId) });
+    await this.log(actor, 'cut_piece.move', p, { to });
     return this.one(next);
   }
 
-  /** A cut entered by mistake: all its pieces go, and the bar returns to where it was taken from. */
-  async undo(actor: Actor, id: string): Promise<CutPieceDto> {
-    const p = await this.requireAvailable(id);
-    if (p.source !== 'CUT') throw AppError.conflict('Only a cut from stock can be undone. Remove the piece instead.');
-    return this.locked(`cut:${p.batchId}`, async () => {
-      const batch = await this.d.repo.ofBatches([p.batchId]);
-      if (batch.some((x) => x.status !== 'AVAILABLE' || x.length !== x.originalLength))
-        throw AppError.conflict('A piece of this cut was already used or removed.');
-      const done: CutPiece[] = [];
-      for (const x of batch) {
-        if (!(await this.d.repo.change(x.id, x.length, { status: 'UNDONE' })))
-          throw AppError.conflict('Someone else just changed one of these pieces.');
-        done.push(x);
-      }
-      await this.d.engine.applyMove({
-        productId: p.productId,
-        variantId: p.variantId,
-        type: 'CUT',
-        qty: 1,
-        fromLocationId: null,
-        toLocationId: p.barLocationId,
-        note: 'Cut undone',
-        byId: actor.id,
-        at: this.d.now(),
-      });
-      await this.stockMoved(p.variantId);
-      await this.log(actor, 'cut_piece.undo', p, { pieces: done.map((x) => x.code) });
-      return this.one({ ...p, status: 'UNDONE' });
-    });
+  /** What an order line of cut lengths would take, without holding anything. */
+  async plan(q: CutPlanQueryDto): Promise<CutPlanDto> {
+    const size = await this.d.products.nearestSize(q.variantId, q.length);
+    if (!size) throw AppError.badRequest(`No size of this product can be cut to ${q.length} ft.`);
+    const info = (await this.d.products.variantInfo([size.variantId])).get(size.variantId)!;
+    const plan = planCuts(await this.d.repo.availableFor(await this.d.products.sameKind(size.variantId), q.length), q.count, q.length, size.barLength);
+    const racks = (await this.d.products.cuttableSizes()).find((x) => x.variantId === size.variantId)?.racks ?? [];
+    return {
+      variantId: size.variantId,
+      label: info.label,
+      barLength: size.barLength,
+      salePrice: info.salePrice ?? null,
+      fromPieces: plan.fromPieces,
+      bars: plan.bars,
+      freeBars: racks.reduce((n, r) => n + r.free, 0),
+    };
   }
 
   async list(q: ListCutPiecesQueryDto) {

@@ -1,7 +1,8 @@
 'use client';
 
 import { BarChart3 } from 'lucide-react';
-import { useState } from 'react';
+import { useSearchParams } from 'next/navigation';
+import { useEffect, useState } from 'react';
 import { EmptyState } from '@/components/common/empty-state';
 import { ErrorState } from '@/components/common/error-state';
 import { PageBody, PageHeader } from '@/components/common/page-header';
@@ -20,16 +21,28 @@ const today = () => new Date(Date.now() + 330 * 60_000).toISOString().slice(0, 1
 
 /** The stock report: what is here now, what is promised, what is coming, and what moved in the period. */
 export function StockReportView() {
-  const [range, setRange] = useState<DayRange>(() => ({ from: today(), to: today() }));
-  const [drafts, setDrafts] = useState(false);
-  const [typed, setTyped] = useState('');
-  const [page, setPage] = useState(1);
-  const [categoryId, setCategoryId] = useState('');
+  // The filters live in the address too, so coming back from a product finds them as they were.
+  const params = useSearchParams();
+  const [range, setRange] = useState<DayRange>(() => ({ from: params.get('from') ?? today(), to: params.get('to') ?? today() }));
+  const [drafts, setDrafts] = useState(params.get('drafts') === '1');
+  const [typed, setTyped] = useState(params.get('q') ?? '');
+  const [page, setPage] = useState(Math.max(1, Number(params.get('page')) || 1));
+  const [categoryId, setCategoryId] = useState(params.get('category') ?? '');
   const categories = useMasters('category');
   const seesStocks = useCanOpen('stocks');
   const search = useDebounced(typed.trim(), 250);
   const report = useStockReport({ from: range.from, to: range.to, includeDrafts: drafts, search, categoryId: categoryId || undefined, page });
   const rows = report.data?.items ?? [];
+  useEffect(() => {
+    const q = new URLSearchParams();
+    if (search) q.set('q', search);
+    if (categoryId) q.set('category', categoryId);
+    if (page > 1) q.set('page', String(page));
+    if (drafts) q.set('drafts', '1');
+    if (range.from !== today()) q.set('from', range.from);
+    if (range.to !== today()) q.set('to', range.to);
+    window.history.replaceState(null, '', q.size > 0 ? `?${q}` : window.location.pathname);
+  }, [search, categoryId, page, drafts, range.from, range.to]);
 
   return (
     <PageBody>
@@ -69,7 +82,7 @@ export function StockReportView() {
             }
           />
         ) : (
-          <ForecastTable rows={rows} label={report.data.range.label} showPeriod />
+          <ForecastTable rows={rows} label={report.data.range.label} showPeriod hrefOf={seesStocks ? (r) => `/inventory/products/${r.productId}` : undefined} />
         )}
       </div>
       {report.data && report.data.totalPages > 1 && (

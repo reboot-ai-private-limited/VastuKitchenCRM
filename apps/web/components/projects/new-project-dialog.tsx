@@ -9,6 +9,7 @@ import { Search } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useMemo, useState } from 'react';
 import { toast } from 'sonner';
+import { useDebounced } from '@/hooks/use-debounced';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -74,7 +75,7 @@ export function NewProjectDialog({
   const [newPhone, setNewPhone] = useState('');
   const busy = create.isPending || addCustomer.isPending;
 
-  const term = search.trim();
+  const term = useDebounced(search.trim(), 300);
   // Won and lost leads too: a repeat job can start from any of them.
   const leadFilters = useMemo(() => ({ ...DEFAULT_FILTERS, search: term, showLost: true }), [term]);
   const leads = useLeads(leadFilters, open && mode === 'lead' && !lead);

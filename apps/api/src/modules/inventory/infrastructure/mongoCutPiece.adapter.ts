@@ -24,6 +24,7 @@ const toPiece = (d: CutPieceDoc & { _id: unknown }): CutPiece => ({
   customerName: d.customerName,
   projectId: d.projectId,
   note: d.note,
+  history: (d.history ?? []).map((h) => ({ kind: h.kind as 'CUT', text: h.text as string, byId: h.byId as string, at: h.at as Date })),
   holdLineId: d.holdLineId ?? null,
   holdCuts: d.holdCuts ?? 0,
   byId: d.byId,
@@ -90,12 +91,8 @@ export class MongoCutPieceRepository implements CutPieceRepositoryPort {
   async ofOrder(orderId: string) {
     return (await CutPieceModel.find({ orderId }).lean()).map(toPiece);
   }
-  async ofBatches(batchIds: string[]) {
-    return (await CutPieceModel.find({ batchId: { $in: batchIds } }).lean()).map(toPiece);
-  }
-
-  async availableFor(variantId: string, minLength: number) {
-    return (await CutPieceModel.find({ variantId, status: 'AVAILABLE', length: { $gte: minLength } }).lean()).map(toPiece);
+  async availableFor(variantIds: string[], minLength: number) {
+    return (await CutPieceModel.find({ variantId: { $in: variantIds }, status: 'AVAILABLE', length: { $gte: minLength } }).lean()).map(toPiece);
   }
   async hold(id: string, expectedLength: number, lineId: string, cuts: number) {
     const r = await CutPieceModel.updateOne(

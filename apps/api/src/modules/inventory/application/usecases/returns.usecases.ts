@@ -101,7 +101,7 @@ export class ReturnService {
   /** Bars of a customer order whose leftover is already back as cut pieces: they cannot also return whole. */
   private async cutBars(kind: ReturnKind, orderId: string): Promise<Map<string, number>> {
     if (kind !== 'CUSTOMER' || !this.d.cutPieces) return new Map();
-    const saved = (await this.d.cutPieces.ofOrder(orderId)).filter((p) => p.status !== 'UNDONE' && p.source !== 'ORDER');
+    const saved = (await this.d.cutPieces.ofOrder(orderId)).filter((p) => p.source !== 'ORDER');
     const info = await this.d.products.variantInfo(saved.map((p) => p.variantId));
     const feet = sum(saved.map((p): [string, number] => [p.variantId, p.originalLength]));
     return new Map([...feet].map(([id, total]) => [id, Math.ceil(total / (info.get(id)?.cutLength || total))]));

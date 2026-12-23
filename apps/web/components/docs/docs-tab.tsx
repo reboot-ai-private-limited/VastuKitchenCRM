@@ -13,6 +13,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { useContext, useMemo, useState } from 'react';
+import { useDebounced } from '@/hooks/use-debounced';
 import { EmptyState } from '@/components/common/empty-state';
 import { ErrorState } from '@/components/common/error-state';
 import { Button } from '@/components/ui/button';
@@ -133,7 +134,7 @@ function TeamDocs({ projectId, canEdit }: { projectId: string; canEdit: boolean 
 
   // A folder that was deleted or moved away elsewhere simply stops existing: fall back to the top level.
   const current = selected && folders.some((f) => f.id === selected) ? selected : null;
-  const search = searchText.trim();
+  const search = useDebounced(searchText.trim(), 300);
   const files = useFiles(projectId, search ? { search } : { folderId: current ?? 'root' });
   const up = useDocUploader(projectId, {
     ...(current ? { folderId: current } : {}),

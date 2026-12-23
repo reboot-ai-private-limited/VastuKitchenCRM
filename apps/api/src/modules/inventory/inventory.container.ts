@@ -14,6 +14,7 @@ import type {
   ReturnOrdersQueryDto,
   ReturnableQueryDto,
   ListCutPiecesQueryDto,
+  CutPlanQueryDto,
 } from '@vastu/contracts';
 import { can, hidesMoney } from '@/shared/access/permissions.js';
 import { AppError } from '@/shared/errors/AppError.js';
@@ -429,17 +430,20 @@ export function buildInventoryContainer(deps: InventoryDeps): InventoryContainer
       if (req.body.source === 'DELIVERY' && waitsForPayment(req)) await sales.assertCleared(req.body.deliveryId);
       sendSuccess(req, res, await cutPieces.create(actorOf(req), req.body), 'Saved.', 201);
     }),
-    useCutPiece: asyncHandler(async (req, res) => {
-      sendSuccess(req, res, await cutPieces.use(actorOf(req), pieceId(req), req.body), 'Saved.');
+    recutPiece: asyncHandler(async (req, res) => {
+      sendSuccess(req, res, await cutPieces.recut(actorOf(req), pieceId(req), req.body), 'Saved.');
+    }),
+    correctCutPiece: asyncHandler(async (req, res) => {
+      sendSuccess(req, res, await cutPieces.correct(actorOf(req), pieceId(req), req.body), 'Saved.');
+    }),
+    cutPlan: asyncHandler(async (req, res) => {
+      sendSuccess(req, res, await cutPieces.plan(req.query as unknown as CutPlanQueryDto));
     }),
     removeCutPiece: asyncHandler(async (req, res) => {
       sendSuccess(req, res, await cutPieces.remove(actorOf(req), pieceId(req), req.body), 'Removed.');
     }),
     moveCutPiece: asyncHandler(async (req, res) => {
       sendSuccess(req, res, await cutPieces.move(actorOf(req), pieceId(req), req.body), 'Moved.');
-    }),
-    undoCut: asyncHandler(async (req, res) => {
-      sendSuccess(req, res, await cutPieces.undo(actorOf(req), pieceId(req)), 'Cut undone.');
     }),
   };
 
@@ -489,7 +493,7 @@ export function buildInventoryContainer(deps: InventoryDeps): InventoryContainer
         const taken = new Map<string, number>();
         const out: { bars: number; fromPieces: number }[] = [];
         for (const l of lines) {
-          const free = (await cutRepo.availableFor(l.variantId, l.length))
+          const free = (await cutRepo.availableFor(await products.sameKind(l.variantId), l.length))
             .map((p) => ({ id: p.id, length: p.length - (taken.get(p.id) ?? 0) }))
             .filter((p) => p.length >= l.length);
           const plan = planCuts(free, l.count, l.length, info.get(l.variantId)?.cutLength ?? 0);

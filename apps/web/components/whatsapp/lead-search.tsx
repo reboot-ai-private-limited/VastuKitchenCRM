@@ -3,6 +3,7 @@
 import type { LeadDto, PaginatedDto } from '@vastu/contracts';
 import { useQuery } from '@tanstack/react-query';
 import { useState, type ReactNode } from 'react';
+import { useDebounced } from '@/hooks/use-debounced';
 import { Input } from '@/components/ui/input';
 import { api } from '@/lib/api/client';
 import { useAuth } from '@/lib/auth';
@@ -25,7 +26,7 @@ export function LeadSearch({
   const { user } = useAuth();
   const team = user?.role === 'ADMIN' || (user?.role === 'SALES' && user.isLead === true);
   const [text, setText] = useState('');
-  const search = text.trim();
+  const search = useDebounced(text.trim(), 300);
   const found = useQuery({
     queryKey: ['leads', 'whatsapp-recipients', search, team],
     enabled: search.length >= 2,

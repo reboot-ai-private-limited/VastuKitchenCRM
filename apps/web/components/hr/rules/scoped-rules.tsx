@@ -4,6 +4,7 @@ import { Plus, Trash2 } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { toast } from 'sonner';
 import { STAFF_ROLES, EMPLOYMENT_TYPES, type HrPolicyDto, type HrScopeDto } from '@vastu/contracts';
+import { useDebounced } from '@/hooks/use-debounced';
 import { ConfirmButton } from '@/components/common/confirm-button';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -199,7 +200,7 @@ function TargetPicker({
   const [kind, setKind] = useState<Kind>(kinds[0] ?? 'ROLE');
   const [chosen, setChosen] = useState<string[]>([]);
   const [search, setSearch] = useState('');
-  const people = useEmployees({ ...DEFAULT_EMPLOYEE_FILTERS, search, active: true });
+  const people = useEmployees({ ...DEFAULT_EMPLOYEE_FILTERS, search: useDebounced(search.trim(), 300), active: true });
   const toggle = (ref: string) =>
     setChosen((c) =>
       c.includes(ref) ? c.filter((x) => x !== ref) : kind === 'ROLE' ? [...c, ref] : [ref],

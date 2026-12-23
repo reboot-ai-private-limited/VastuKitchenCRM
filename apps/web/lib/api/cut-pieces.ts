@@ -3,6 +3,7 @@ import type {
   CreateCutPiecesBodyDto,
   CutPieceDto,
   CutPieceStatus,
+  CutPlanDto,
   CuttableSizeDto,
   PaginatedDto,
 } from '@vastu/contracts';
@@ -47,6 +48,15 @@ export const useCreateCutPieces = () =>
     api<CutPieceDto[]>('/inventory/cut-pieces', { method: 'POST', body }),
   );
 export const useCutPieceAction = () =>
-  usePieceMutation((v: { id: string; action: 'use' | 'remove' | 'move' | 'undo'; body?: unknown }) =>
+  usePieceMutation((v: { id: string; action: 'cut' | 'correct' | 'remove' | 'move'; body?: unknown }) =>
     api<CutPieceDto>(`/inventory/cut-pieces/${v.id}/${v.action}`, { method: 'POST', body: v.body }),
   );
+
+/** What an order line of cut lengths would take. Null arguments: not a cut line. */
+export const useCutPlan = (q: { variantId: string; length: number; count: number } | null) =>
+  useQuery({
+    queryKey: ['inventory', 'cut-plan', q],
+    queryFn: ({ signal }) => api<CutPlanDto>('/inventory/sales-orders/cut-plan', { query: q!, signal }),
+    enabled: q !== null,
+    retry: false,
+  });

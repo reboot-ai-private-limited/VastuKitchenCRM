@@ -79,3 +79,15 @@ fileSchema.index(
 export const DocFileModel: Model<DocFileDoc> =
   (mongoose.models['DocFile'] as Model<DocFileDoc>) ??
   mongoose.model<DocFileDoc>('DocFile', fileSchema);
+
+/**
+ * A lead's documents: the same shape and indexes in their own collections, so project documents
+ * are untouched. Here `projectId` holds the LEAD's id.
+ */
+export const LeadDocFolderModel: Model<DocFolderDoc> =
+  (mongoose.models['LeadDocFolder'] as Model<DocFolderDoc>) ??
+  mongoose.model<DocFolderDoc>('LeadDocFolder', folderSchema);
+
+export const LeadDocFileModel: Model<DocFileDoc> =
+  (mongoose.models['LeadDocFile'] as Model<DocFileDoc>) ??
+  mongoose.model<DocFileDoc>('LeadDocFile', fileSchema);

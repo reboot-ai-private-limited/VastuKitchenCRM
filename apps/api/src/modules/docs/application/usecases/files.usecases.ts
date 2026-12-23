@@ -49,11 +49,12 @@ export class SignFileUploadUseCase {
   constructor(
     private readonly access: DocsAccessService,
     private readonly storage: StoragePort,
+    private readonly folderOf: (root: string, id: string) => string = projectFilesFolder,
   ) {}
 
   async execute(actor: ActorRef, projectId: string): Promise<UploadTicketDto> {
     const { project } = await this.access.forProject(projectId, actor);
-    return this.storage.signFileUpload(projectFilesFolder(this.storage.rootFolder, project.id));
+    return this.storage.signFileUpload(this.folderOf(this.storage.rootFolder, project.id));
   }
 }
 
@@ -69,6 +70,7 @@ export class RegisterFileUseCase {
     private readonly settings: DocsSettingsPort,
     private readonly alerts: DocAlerts,
     private readonly views: DocViewBuilder,
+    private readonly folderOf: (root: string, id: string) => string = projectFilesFolder,
   ) {}
 
   async execute(actor: ActorRef, projectId: string, input: RegisterFileBodyDto): Promise<FileView> {
@@ -76,7 +78,7 @@ export class RegisterFileUseCase {
     const { project, viewer } = ctx;
 
     // The server's own rules: where it was uploaded, what type it is, how big.
-    if (!isInFolder(input.publicId, projectFilesFolder(this.storage.rootFolder, project.id))) {
+    if (!isInFolder(input.publicId, this.folderOf(this.storage.rootFolder, project.id))) {
       throw AppError.badRequest('This file was not uploaded to this project.', [
         { path: ['publicId'], message: 'Upload files through this project' },
       ]);

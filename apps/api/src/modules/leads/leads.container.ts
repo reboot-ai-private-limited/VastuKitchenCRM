@@ -1,3 +1,4 @@
+import { LEAD_WORK_KINDS } from '@vastu/contracts';
 import { isValidObjectId } from 'mongoose';
 import type { Router } from 'express';
 import { env } from '@/config/env.js';
@@ -325,6 +326,26 @@ export function buildLeadsContainer({
             resourceType: m.resourceType ?? (m.kind === 'IMAGE' ? 'image' : m.kind === 'VIDEO' ? 'video' : 'raw'),
           })),
         })),
+      workFilesOfLead: async (leadId) =>
+        (
+          await Promise.all(
+            LEAD_WORK_KINDS.map(async (kind) =>
+              (await designs.listByLead(leadId, kind)).flatMap((d) =>
+                d.media.map((m, i) => ({
+                  kind,
+                  publicId: m.publicId,
+                  fileName:
+                    m.fileName ??
+                    `${kind.toLowerCase()} ${d.at.toISOString().slice(0, 10)} (${i + 1})`,
+                  mediaKind: m.kind,
+                  resourceType: m.resourceType === 'image' ? ('image' as const) : ('raw' as const),
+                  format: m.format,
+                  bytes: m.bytes,
+                })),
+              ),
+            ),
+          )
+        ).flat(),
       findStuckLeads: (query) => reminderQueries.findStuck(query),
       getLeadForProposal: (actor, leadId) => getLeadForProposal.execute(actor, leadId),
       recordProposalSent: (actor, leadId, info) => recordProposalSent.execute(actor, leadId, info),

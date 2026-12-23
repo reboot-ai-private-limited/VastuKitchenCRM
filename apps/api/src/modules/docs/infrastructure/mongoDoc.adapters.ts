@@ -46,9 +46,11 @@ const toFile = (d: HydratedDocument<DocFileDoc>): DocFile => ({
 });
 
 export class MongoFolderRepository implements FolderRepositoryPort {
+  constructor(private readonly model: typeof DocFolderModel = DocFolderModel) {}
+
   async create(folder: NewDocFolder): Promise<DocFolder> {
     try {
-      return toFolder(await DocFolderModel.create({ ...folder, nameKey: keyOf(folder.name) }));
+      return toFolder(await this.model.create({ ...folder, nameKey: keyOf(folder.name) }));
     } catch (err) {
       if (isDuplicateKey(err)) throw nameTaken();
       throw err;
@@ -57,7 +59,7 @@ export class MongoFolderRepository implements FolderRepositoryPort {
 
   async findById(id: string): Promise<DocFolder | null> {
     if (!isValidObjectId(id)) return null;
-    const doc = await DocFolderModel.findById(id);
+    const doc = await this.model.findById(id);
     return doc ? toFolder(doc) : null;
   }
 
@@ -73,7 +75,7 @@ export class MongoFolderRepository implements FolderRepositoryPort {
     }
     if (patch.parentId !== undefined) set['parentId'] = patch.parentId;
     try {
-      const doc = await DocFolderModel.findByIdAndUpdate(id, { $set: set }, { new: true });
+      const doc = await this.model.findByIdAndUpdate(id, { $set: set }, { new: true });
       return doc ? toFolder(doc) : null;
     } catch (err) {
       if (isDuplicateKey(err)) throw nameTaken();
@@ -83,25 +85,27 @@ export class MongoFolderRepository implements FolderRepositoryPort {
 
   async delete(id: string): Promise<boolean> {
     if (!isValidObjectId(id)) return false;
-    return (await DocFolderModel.deleteOne({ _id: id })).deletedCount === 1;
+    return (await this.model.deleteOne({ _id: id })).deletedCount === 1;
   }
 
   async listByProject(projectId: string): Promise<DocFolder[]> {
     if (!isValidObjectId(projectId)) return [];
-    return (await DocFolderModel.find({ projectId }).sort({ nameKey: 1 }).limit(1000)).map(
+    return (await this.model.find({ projectId }).sort({ nameKey: 1 }).limit(1000)).map(
       toFolder,
     );
   }
 }
 
 export class MongoFileRepository implements FileRepositoryPort {
+  constructor(private readonly model: typeof DocFileModel = DocFileModel) {}
+
   async createIfNew(file: NewDocFile): Promise<{ file: DocFile; created: boolean }> {
     try {
-      return { file: toFile(await DocFileModel.create(file)), created: true };
+      return { file: toFile(await this.model.create(file)), created: true };
     } catch (err) {
       // The unique (project, publicId) index says this asset is already a document.
       if (!isDuplicateKey(err)) throw err;
-      const existing = await DocFileModel.findOne({
+      const existing = await this.model.findOne({
         projectId: file.projectId,
         publicId: file.publicId,
         deletedAt: null,
@@ -113,7 +117,7 @@ export class MongoFileRepository implements FileRepositoryPort {
 
   async findById(id: string): Promise<DocFile | null> {
     if (!isValidObjectId(id)) return null;
-    const doc = await DocFileModel.findOne({ _id: id, deletedAt: null });
+    const doc = await this.model.findOne({ _id: id, deletedAt: null });
     return doc ? toFile(doc) : null;
   }
 
@@ -121,7 +125,7 @@ export class MongoFileRepository implements FileRepositoryPort {
     if (!isValidObjectId(id)) return null;
     const set: Record<string, unknown> = { ...patch };
     if (patch.name !== undefined) set['name'] = patch.name.trim();
-    const doc = await DocFileModel.findOneAndUpdate(
+    const doc = await this.model.findOneAndUpdate(
       { _id: id, deletedAt: null },
       { $set: set },
       { new: true },
@@ -131,7 +135,7 @@ export class MongoFileRepository implements FileRepositoryPort {
 
   async softDelete(id: string): Promise<boolean> {
     if (!isValidObjectId(id)) return false;
-    const res = await DocFileModel.updateOne(
+    const res = await this.model.updateOne(
       { _id: id, deletedAt: null },
       { $set: { deletedAt: new Date() } },
     );
@@ -150,7 +154,7 @@ export class MongoFileRepository implements FileRepositoryPort {
       filter['folderId'] = f.folderId;
     }
     if (f.search) filter['name'] = new RegExp(escapeRegex(f.search), 'i');
-    return (await DocFileModel.find(filter).sort({ createdAt: -1, _id: -1 }).limit(1000)).map(
+    return (await this.model.find(filter).sort({ createdAt: -1, _id: -1 }).limit(1000)).map(
       toFile,
     );
   }
@@ -158,7 +162,7 @@ export class MongoFileRepository implements FileRepositoryPort {
   async countByFolder(projectId: string): Promise<Map<string | null, number>> {
     const out = new Map<string | null, number>();
     if (!isValidObjectId(projectId)) return out;
-    const rows = await DocFileModel.aggregate<{ _id: Types.ObjectId | null; n: number }>([
+    const rows = await this.model.aggregate<{ _id: Types.ObjectId | null; n: number }>([
       { $match: { projectId: new Types.ObjectId(projectId), deletedAt: null } },
       { $group: { _id: '$folderId', n: { $sum: 1 } } },
     ]);
@@ -168,6 +172,6 @@ export class MongoFileRepository implements FileRepositoryPort {
 
   async hasFilesIn(folderId: string): Promise<boolean> {
     if (!isValidObjectId(folderId)) return false;
-    return (await DocFileModel.exists({ folderId, deletedAt: null })) !== null;
+    return (await this.model.exists({ folderId, deletedAt: null })) !== null;
   }
 }

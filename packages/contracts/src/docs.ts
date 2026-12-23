@@ -31,6 +31,12 @@ export const DOC_EXTENSIONS = [
   'dwg',
   'dxf',
   'skp',
+  'mp4',
+  'mov',
+  'mp3',
+  'm4a',
+  'wav',
+  'zip',
 ] as const;
 export type DocExtension = (typeof DOC_EXTENSIONS)[number];
 
@@ -166,3 +172,27 @@ export type ListFilesQueryDto = z.infer<typeof listFilesQuerySchema>;
 export const docsProjectParamsSchema = z.object({ projectId: z.string().min(1) });
 export const folderIdParamsSchema = z.object({ folderId: z.string().min(1) });
 export const fileIdParamsSchema = z.object({ fileId: z.string().min(1) });
+
+/* ── from the lead ────────────────────────────────────────────────────────── */
+
+export const LEAD_FILE_SOURCES = ['DOCUMENT', 'MEASUREMENT', 'DESIGN', 'ESTIMATE'] as const;
+
+/** A file on the project's lead that can be linked into the project's Docs. */
+export const leadFileSchema = z.object({
+  publicId: z.string(),
+  name: z.string(),
+  source: z.enum(LEAD_FILE_SOURCES),
+  format: z.string().nullable(),
+  bytes: z.number().int().nullable(),
+  url: z.string(),
+  thumbUrl: z.string().nullable(),
+  /** Already in the project's Docs. */
+  added: z.boolean(),
+});
+export type LeadFileDto = z.infer<typeof leadFileSchema>;
+
+export const addFromLeadBodySchema = z.object({
+  publicIds: z.array(z.string().min(1).max(300)).min(1).max(50),
+  folderId: z.string().min(1).optional(),
+});
+export type AddFromLeadBodyDto = z.infer<typeof addFromLeadBodySchema>;

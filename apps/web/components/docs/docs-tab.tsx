@@ -7,11 +7,12 @@ import {
   Folder,
   FolderPlus,
   Home,
+  Link2,
   Pencil,
   Search,
   Trash2,
 } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useContext, useMemo, useState } from 'react';
 import { EmptyState } from '@/components/common/empty-state';
 import { ErrorState } from '@/components/common/error-state';
 import { Button } from '@/components/ui/button';
@@ -19,9 +20,10 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Skeleton } from '@/components/ui/skeleton';
-import { useFiles, useFolders } from '@/lib/api/docs';
+import { LeadDocsContext, useFiles, useFolders, useLeadFiles } from '@/lib/api/docs';
 import { breadcrumb, folderOptions, sortFiles } from '@/lib/docs';
 import { cn } from '@/lib/utils';
+import { AddFromLeadDialog } from './add-from-lead-dialog';
 import { FileCard } from './file-list';
 import { DeleteFolderDialog, EditFolderDialog, NewFolderDialog } from './folder-dialogs';
 import { UploadButton, UploadZone } from './upload-zone';
@@ -35,9 +37,11 @@ export interface DocsTabProps {
   isAdmin?: boolean;
   /** The customer sees one flat list of shared files and uploads are always shared, top level. */
   isCustomer: boolean;
+  /** False: look and download only. */
+  canEdit?: boolean;
 }
 
-export function DocsTab({ projectId, closed, isCustomer }: DocsTabProps) {
+export function DocsTab({ projectId, closed, isCustomer, canEdit = true }: DocsTabProps) {
   return (
     <div className="space-y-4">
       {closed && (
@@ -45,7 +49,11 @@ export function DocsTab({ projectId, closed, isCustomer }: DocsTabProps) {
           This project is closed. Documents are still available.
         </p>
       )}
-      {isCustomer ? <CustomerDocs projectId={projectId} /> : <TeamDocs projectId={projectId} />}
+      {isCustomer ? (
+        <CustomerDocs projectId={projectId} />
+      ) : (
+        <TeamDocs projectId={projectId} canEdit={canEdit} />
+      )}
     </div>
   );
 }
@@ -112,7 +120,10 @@ type FolderDialog =
   | null;
 
 /** Staff: folders on the left, files on the right, breadcrumb, search, share switch per file. */
-function TeamDocs({ projectId }: { projectId: string }) {
+function TeamDocs({ projectId, canEdit }: { projectId: string; canEdit: boolean }) {
+  const ofLead = useContext(LeadDocsContext);
+  const leadFiles = useLeadFiles(projectId, !ofLead);
+  const [fromLead, setFromLead] = useState(false);
   const foldersQ = useFolders(projectId);
   const folders = useMemo(() => foldersQ.data ?? [], [foldersQ.data]);
   const [selected, setSelected] = useState<string | null>(null);
@@ -134,26 +145,22 @@ function TeamDocs({ projectId }: { projectId: string }) {
   const folderName = (id: string | null) =>
     id ? (folders.find((f) => f.id === id)?.name ?? null) : 'Top level';
 
-  return (
-    <UploadZone
-      uploads={up.items}
-      problems={up.problems}
-      onAdd={up.add}
-      onRetry={up.retry}
-      onRemove={up.remove}
-    >
+  const content = (
+    <>
       <div className="grid items-start gap-4 lg:grid-cols-[240px_minmax(0,1fr)]">
         <Panel>
           <div className="flex items-center justify-between border-b px-3 py-2">
             <h2 className="text-sm font-semibold">Folders</h2>
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              aria-label="New folder"
-              onClick={() => setDialog({ kind: 'new', parent: current })}
-            >
-              <FolderPlus />
-            </Button>
+            {canEdit && (
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                aria-label="New folder"
+                onClick={() => setDialog({ kind: 'new', parent: current })}
+              >
+                <FolderPlus />
+              </Button>
+            )}
           </div>
           {foldersQ.isPending ? (
             <ListSkeleton />
@@ -215,22 +222,34 @@ function TeamDocs({ projectId }: { projectId: string }) {
                 onChange={(e) => setSearchText(e.target.value)}
               />
             </div>
-            <div className="flex items-center gap-2 text-sm">
-              <Checkbox
-                id="docs-share"
-                checked={shareUploads}
-                onCheckedChange={(c) => setShareUploads(c === true)}
-              />
-              <Label htmlFor="docs-share" className="font-normal">
-                Share new uploads with client
-              </Label>
-            </div>
-            <div className="ml-auto flex items-center gap-2">
-              <Button variant="outline" onClick={() => setDialog({ kind: 'new', parent: current })}>
-                <FolderPlus /> New folder
-              </Button>
-              <UploadButton onAdd={up.add} />
-            </div>
+            {!ofLead && (
+              <div className="flex items-center gap-2 text-sm">
+                <Checkbox
+                  id="docs-share"
+                  checked={shareUploads}
+                  onCheckedChange={(c) => setShareUploads(c === true)}
+                />
+                <Label htmlFor="docs-share" className="font-normal">
+                  Share new uploads with client
+                </Label>
+              </div>
+            )}
+            {canEdit && (
+              <div className="ml-auto flex items-center gap-2">
+                {!!leadFiles.data?.length && (
+                  <Button variant="outline" onClick={() => setFromLead(true)}>
+                    <Link2 /> Add from lead
+                  </Button>
+                )}
+                <Button
+                  variant="outline"
+                  onClick={() => setDialog({ kind: 'new', parent: current })}
+                >
+                  <FolderPlus /> New folder
+                </Button>
+                <UploadButton onAdd={up.add} />
+              </div>
+            )}
           </div>
 
           <div className="flex flex-wrap items-center gap-1 text-sm" aria-label="Breadcrumb">
@@ -261,7 +280,7 @@ function TeamDocs({ projectId }: { projectId: string }) {
                     )}
                   </span>
                 ))}
-                {currentFolder && (
+                {canEdit && currentFolder && (
                   <span className="ml-auto flex gap-1">
                     <Button
                       variant="ghost"
@@ -296,7 +315,9 @@ function TeamDocs({ projectId }: { projectId: string }) {
                 description={
                   search
                     ? 'Try a different name.'
-                    : 'Drop files anywhere on this page, or use Upload.'
+                    : canEdit
+                      ? 'Drop files anywhere on this page, or use Upload.'
+                      : 'Nothing has been added here yet.'
                 }
               />
             ) : (
@@ -342,6 +363,26 @@ function TeamDocs({ projectId }: { projectId: string }) {
           onDeleted={() => setSelected(dialog.folder.parentId)}
         />
       )}
+      {fromLead && leadFiles.data && (
+        <AddFromLeadDialog
+          projectId={projectId}
+          files={leadFiles.data}
+          folderId={current}
+          onClose={() => setFromLead(false)}
+        />
+      )}
+    </>
+  );
+  if (!canEdit) return content;
+  return (
+    <UploadZone
+      uploads={up.items}
+      problems={up.problems}
+      onAdd={up.add}
+      onRetry={up.retry}
+      onRemove={up.remove}
+    >
+      {content}
     </UploadZone>
   );
 }

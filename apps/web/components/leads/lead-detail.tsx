@@ -80,6 +80,7 @@ import { CompleteDesignDialog } from './complete-design-dialog';
 import { EditLeadDialog } from './edit-lead-dialog';
 import { NewProjectDialog } from '@/components/projects/new-project-dialog';
 import { EstimatorsDialog } from './estimators-card';
+import { LeadDocuments } from './lead-documents';
 import { countryName } from './country-select';
 import { PriorityBadge, PrioritySelect } from './priority';
 import { TeamCard } from './team-card';
@@ -100,7 +101,7 @@ export function LeadDetail({ id }: { id: string }) {
   const projects = useLeadProjects(id, lead.data?.status === 'WON');
   const searchParams = useSearchParams();
   const [dialog, setDialog] = useState<'status' | 'assign' | 'edit' | 'estimators' | null>(null);
-  const [tab, setTab] = useState('timeline');
+  const [tab, setTab] = useState(() => searchParams.get('tab') ?? 'timeline');
   // false: closed; true: open; a type id: open with that kind of project preselected.
   const [creatingProject, setCreatingProject] = useState<boolean | string>(false);
   const projectTypes = useProjectTypes(lead.data?.status === 'WON');
@@ -335,6 +336,9 @@ export function LeadDetail({ id }: { id: string }) {
                 Visits
               </TabsTrigger>
             )}
+            <TabsTrigger value="documents" className={tabCls}>
+              Documents
+            </TabsTrigger>
             {LEAD_WORK_KINDS.map((k) => (
               <TabsTrigger key={k} value={k.toLowerCase()} className={tabCls}>
                 {WORK_TAB[k]}
@@ -394,6 +398,9 @@ export function LeadDetail({ id }: { id: string }) {
               </Panel>
             </TabsContent>
           ))}
+          <TabsContent value="documents">
+            <LeadDocuments leadId={id} canEdit={can.edit} />
+          </TabsContent>
           <TabsContent value="details">
             <Panel>
               <dl className="grid gap-x-6 gap-y-5 p-5 sm:grid-cols-2">

@@ -1,4 +1,5 @@
 import { logger } from '@/shared/logging/logger.js';
+import type { LeadsPublicContract } from '@/modules/leads/leads.public.js';
 import type { IdentityPublicContract } from '@/modules/identity/identity.public.js';
 import type { NotificationsPublicContract } from '@/modules/notifications/notifications.public.js';
 import type { ProjectsPublicContract } from '@/modules/projects/projects.public.js';
@@ -29,6 +30,28 @@ export class ProjectsGateway implements ProjectsGatewayPort {
   ): Promise<void> {
     return this.projects.recordActivity(projectId, activity);
   }
+}
+
+/**
+ * Stands where the projects gateway does, for a lead's documents: whoever may open the lead is on
+ * the team, there is no customer, and nothing goes on a project timeline.
+ */
+export class LeadAsProjectGateway implements ProjectsGatewayPort {
+  constructor(private readonly leads: LeadsPublicContract) {}
+
+  async access(actor: ActorRef, leadId: string): Promise<ProjectAccess> {
+    const lead = await this.leads.getLeadForProposal(actor, leadId);
+    return {
+      id: leadId,
+      name: lead.name,
+      memberIds: [],
+      customerId: '',
+      role: actor.role === 'ADMIN' ? 'ADMIN' : 'MEMBER',
+      stage: 'DESIGN',
+    };
+  }
+
+  async recordActivity(): Promise<void> {}
 }
 
 export class IdentityUserDirectory implements UserDirectoryPort {

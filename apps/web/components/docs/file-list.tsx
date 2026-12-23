@@ -13,7 +13,7 @@ import {
   Share2,
   Trash2,
 } from 'lucide-react';
-import { useState } from 'react';
+import { useContext, useState } from 'react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import {
@@ -41,7 +41,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { ApiError } from '@/lib/api/client';
-import { useDeleteFile, useUpdateFile } from '@/lib/api/docs';
+import { LeadDocsContext, useDeleteFile, useUpdateFile } from '@/lib/api/docs';
 import { folderOptions, formatBytes } from '@/lib/docs';
 import { formatDate, relativeAge } from '@/lib/format';
 import { cn } from '@/lib/utils';
@@ -81,6 +81,8 @@ export function FileCard({
 }) {
   const update = useUpdateFile(projectId);
   const del = useDeleteFile(projectId);
+  // A lead's documents are staff only: there is no sharing to show or change.
+  const ofLead = useContext(LeadDocsContext);
   const [dialog, setDialog] = useState<'rename' | 'move' | 'delete' | 'view' | null>(null);
   const shared = file.visibility === 'CLIENT';
 
@@ -104,7 +106,7 @@ export function FileCard({
           <TypeTile file={file} />
         )}
       </button>
-      {!isCustomer && (
+      {!isCustomer && !ofLead && (
         <span
           className={cn(
             'absolute top-2 left-2 rounded-full px-2 py-0.5 text-xs font-medium backdrop-blur',
@@ -131,7 +133,7 @@ export function FileCard({
               <Download /> Download
             </a>
           </DropdownMenuItem>
-          {!isCustomer && (
+          {!isCustomer && !ofLead && (
             <DropdownMenuItem
               disabled={update.isPending}
               onSelect={() =>

@@ -130,6 +130,19 @@ export interface LeadsPublicContract {
     }>
   >;
 
+  /** Every file of the lead's measurement, design and estimate entries. No access check. */
+  workFilesOfLead(leadId: string): Promise<
+    Array<{
+      kind: 'MEASUREMENT' | 'DESIGN' | 'ESTIMATE';
+      publicId: string;
+      fileName: string;
+      mediaKind: 'IMAGE' | 'VIDEO' | 'FILE';
+      resourceType: 'image' | 'raw';
+      format: string | null;
+      bytes: number | null;
+    }>
+  >;
+
   /** The lead if `actor` may access it; otherwise throws NOT FOUND. */
   getLeadForProposal(actor: LeadActor, leadId: string): Promise<LeadForProposal>;
   /** Logs a sent proposal on the timeline and moves the lead to PROPOSAL_SENT (unless Won/Lost). */

@@ -2,6 +2,8 @@
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type {
+  AddFromLeadBodyDto,
+  LeadFileDto,
   CreateFolderBodyDto,
   DocFileDto,
   FolderDto,
@@ -13,15 +15,30 @@ import type {
   UpdateFolderBodyDto,
   UploadTicketDto,
 } from '@vastu/contracts';
+import { createContext, useContext } from 'react';
 import { api } from './client';
 
+/** True under a lead's Documents tab: the same screens and hooks, the lead's endpoints. */
+export const LeadDocsContext = createContext(false);
+
+function usePaths() {
+  const lead = useContext(LeadDocsContext);
+  return {
+    owner: (id: string) => `/${lead ? 'leads' : 'projects'}/${id}`,
+    folder: (id: string) => `/${lead ? 'lead-folders' : 'folders'}/${id}`,
+    file: (id: string) => `/${lead ? 'lead-files' : 'files'}/${id}`,
+  };
+}
+
 /** Customers get an empty folder list from the API; callers show the flat shared list instead. */
-export const useFolders = (projectId: string, enabled = true) =>
-  useQuery({
+export function useFolders(projectId: string, enabled = true) {
+  const paths = usePaths();
+  return useQuery({
     queryKey: ['docs', 'folders', projectId],
-    queryFn: ({ signal }) => api<FolderDto[]>(`/projects/${projectId}/folders`, { signal }),
+    queryFn: ({ signal }) => api<FolderDto[]>(`${paths.owner(projectId)}/folders`, { signal }),
     enabled,
   });
+}
 
 export interface FileScope {
   /** A folder id, or 'root' for the top level. Omit for every file in the project. */
@@ -31,8 +48,9 @@ export interface FileScope {
   shared?: boolean;
 }
 
-export const useFiles = (projectId: string, scope: FileScope) =>
-  useQuery({
+export function useFiles(projectId: string, scope: FileScope) {
+  const paths = usePaths();
+  return useQuery({
     queryKey: [
       'docs',
       'files',
@@ -42,7 +60,7 @@ export const useFiles = (projectId: string, scope: FileScope) =>
       scope.shared ?? false,
     ],
     queryFn: ({ signal }) =>
-      api<DocFileDto[]>(`/projects/${projectId}/files`, {
+      api<DocFileDto[]>(`${paths.owner(projectId)}/files`, {
         query: {
           folderId: scope.folderId,
           search: scope.search,
@@ -51,6 +69,7 @@ export const useFiles = (projectId: string, scope: FileScope) =>
         signal,
       }),
   });
+}
 
 function useRefresh(projectId: string) {
   const qc = useQueryClient();
@@ -64,64 +83,72 @@ function useRefresh(projectId: string) {
 }
 
 export function useCreateFolder(projectId: string) {
+  const paths = usePaths();
   const refresh = useRefresh(projectId);
   return useMutation({
     mutationFn: (body: CreateFolderBodyDto) =>
-      api<FolderDto>(`/projects/${projectId}/folders`, { method: 'POST', body }),
+      api<FolderDto>(`${paths.owner(projectId)}/folders`, { method: 'POST', body }),
     onSuccess: refresh,
   });
 }
 
 export function useUpdateFolder(projectId: string) {
+  const paths = usePaths();
   const refresh = useRefresh(projectId);
   return useMutation({
     mutationFn: ({ id, ...body }: UpdateFolderBodyDto & { id: string }) =>
-      api<FolderDto>(`/folders/${id}`, { method: 'PATCH', body }),
+      api<FolderDto>(paths.folder(id), { method: 'PATCH', body }),
     onSuccess: refresh,
   });
 }
 
 export function useDeleteFolder(projectId: string) {
+  const paths = usePaths();
   const refresh = useRefresh(projectId);
   return useMutation({
-    mutationFn: (id: string) => api(`/folders/${id}`, { method: 'DELETE' }),
+    mutationFn: (id: string) => api(paths.folder(id), { method: 'DELETE' }),
     onSuccess: refresh,
   });
 }
 
 export function useUpdateFile(projectId: string) {
+  const paths = usePaths();
   const refresh = useRefresh(projectId);
   return useMutation({
     mutationFn: ({ id, ...body }: UpdateFileBodyDto & { id: string }) =>
-      api<DocFileDto>(`/files/${id}`, { method: 'PATCH', body }),
+      api<DocFileDto>(paths.file(id), { method: 'PATCH', body }),
     onSuccess: refresh,
   });
 }
 
 export function useDeleteFile(projectId: string) {
+  const paths = usePaths();
   const refresh = useRefresh(projectId);
   return useMutation({
-    mutationFn: (id: string) => api(`/files/${id}`, { method: 'DELETE' }),
+    mutationFn: (id: string) => api(paths.file(id), { method: 'DELETE' }),
     onSuccess: refresh,
   });
 }
 
 /** The ticket for a DOCUMENT (`auto/upload`), not the image ticket the feed uses. */
-export const useSignDocUpload = (projectId: string) =>
-  useMutation({
+export function useSignDocUpload(projectId: string) {
+  const paths = usePaths();
+  return useMutation({
     mutationFn: () =>
-      api<UploadTicketDto>(`/projects/${projectId}/files/uploads/sign`, {
+      api<UploadTicketDto>(`${paths.owner(projectId)}/files/uploads/sign`, {
         method: 'POST',
         body: {},
       }),
   });
+}
 
 /** Registers a file that has just been uploaded. Registering twice returns the same document. */
 export function useRegisterFile(projectId: string) {
+  const paths = usePaths();
   const refresh = useRefresh(projectId);
   return useMutation({
     mutationFn: (body: Omit<RegisterFileBodyDto, 'visibility'> & { visibility: PostVisibility }) =>
-      api<DocFileDto>(`/projects/${projectId}/files`, { method: 'POST', body }),
+      api<DocFileDto>(`${paths.owner(projectId)}/files`, { method: 'POST', body }),
     onSuccess: refresh,
   });
 }
@@ -133,5 +160,25 @@ export function useSaveFromPhotos(projectId: string) {
       body: Omit<SaveFromPhotosBodyDto, 'visibility'> & { visibility: PostVisibility },
     ) => api<SaveResultDto>(`/projects/${projectId}/files/from-photos`, { method: 'POST', body }),
     onSuccess: refresh,
+  });
+}
+
+/** What on the project's lead can be linked in. Refused (404) for someone who may not open the lead. */
+export const useLeadFiles = (projectId: string, enabled: boolean) =>
+  useQuery({
+    queryKey: ['docs', 'lead-files', projectId],
+    queryFn: ({ signal }) => api<LeadFileDto[]>(`/projects/${projectId}/lead-files`, { signal }),
+    enabled,
+    retry: false,
+  });
+
+export function useAddFromLead(projectId: string) {
+  const qc = useQueryClient();
+  const refresh = useRefresh(projectId);
+  return useMutation({
+    mutationFn: (body: AddFromLeadBodyDto) =>
+      api<{ added: number }>(`/projects/${projectId}/files/from-lead`, { method: 'POST', body }),
+    onSuccess: () =>
+      Promise.all([refresh(), qc.invalidateQueries({ queryKey: ['docs', 'lead-files', projectId] })]),
   });
 }

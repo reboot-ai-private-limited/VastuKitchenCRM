@@ -30,6 +30,11 @@ export function proposalFolder(root: string, proposalId: string): string {
   return `${root}/proposals/${proposalId}`;
 }
 
+/** Where a lead's own documents are uploaded. */
+export function leadDocsFolder(root: string, leadId: string): string {
+  return `${root}/leads/${leadId}/docs`;
+}
+
 /** Where a lead's visit photos and videos live. */
 export function leadVisitsFolder(root: string, leadId: string): string {
   return `${root}/leads/${leadId}/visits`;

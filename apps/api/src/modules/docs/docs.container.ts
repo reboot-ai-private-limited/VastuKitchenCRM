@@ -24,9 +24,11 @@ import {
   SignFileUploadUseCase,
   UpdateFileUseCase,
 } from './application/usecases/files.usecases.js';
+import type { FileRepositoryPort } from './domain/ports.js';
 import { SyncTodoFilesUseCase } from './application/usecases/todoFiles.usecase.js';
 import {
   IdentityUserDirectory,
+  LeadAsProjectGateway,
   NotificationsAlertSender,
   ProjectsGateway,
   SettingsGateway,
@@ -35,6 +37,11 @@ import { MongoFileRepository, MongoFolderRepository } from './infrastructure/mon
 import * as c from './interface/docs.controller.js';
 import { toFileDto, toFolderDto } from './interface/docs.mapper.js';
 import { buildDocsRouter } from './interface/docs.route.js';
+import { buildLeadDocsRouter } from './interface/leadDocs.route.js';
+import { LeadDocFileModel, LeadDocFolderModel } from './infrastructure/doc.schemas.js';
+import { LeadFilesUseCases } from './application/usecases/leadFiles.usecases.js';
+import { leadDocsFolder } from '@/shared/storage/folders.js';
+import type { LeadsPublicContract } from '@/modules/leads/leads.public.js';
 import type { DocsPublicContract } from './docs.public.js';
 
 export interface DocsContainer {
@@ -51,6 +58,8 @@ export interface DocsDeps {
   settings: SettingsPublicContract;
   storage: StoragePort;
   events?: EventBus;
+  /** For lead documents and linking them into a project. */
+  leads: LeadsPublicContract;
 }
 
 export function buildDocsContainer(deps: DocsDeps): DocsContainer {
@@ -84,7 +93,7 @@ export function buildDocsContainer(deps: DocsDeps): DocsContainer {
     );
   };
 
-  const files: typeof rawFiles = {
+  const files: FileRepositoryPort = {
     createIfNew: async (input) => {
       const res = await rawFiles.createIfNew(input);
       if (res.created) void emitDocRag(res.file);
@@ -136,6 +145,63 @@ export function buildDocsContainer(deps: DocsDeps): DocsContainer {
   );
   const deleteFile = new DeleteFileUseCase(access, files);
 
+  // 3. A lead's documents: the same use cases over their own collections.
+  const leadGateway = new LeadAsProjectGateway(deps.leads);
+  const leadFolders = new MongoFolderRepository(LeadDocFolderModel);
+  const leadFiles = new MongoFileRepository(LeadDocFileModel);
+  const leadAccess = new DocsAccessService(leadFolders, leadFiles, leadGateway);
+  const quiet = new DocAlerts({ send: async () => {} }, directory);
+  const leadHandlers = {
+    sign: c.makeSign(new SignFileUploadUseCase(leadAccess, deps.storage, leadDocsFolder)),
+    listFolders: c.makeListFolders(new ListFoldersUseCase(leadAccess, leadFolders, leadFiles)),
+    createFolder: c.makeCreateFolder(new CreateFolderUseCase(leadAccess, leadFolders)),
+    updateFolder: c.makeUpdateFolder(
+      new UpdateFolderUseCase(leadAccess, leadFolders, leadFiles),
+    ),
+    deleteFolder: c.makeDeleteFolder(
+      new DeleteFolderUseCase(leadAccess, leadFolders, leadFiles),
+    ),
+    listFiles: c.makeListFiles(new ListFilesUseCase(leadAccess, leadFiles, views)),
+    registerFile: c.makeRegisterFile(
+      new RegisterFileUseCase(
+        leadAccess,
+        leadFiles,
+        leadFolders,
+        leadGateway,
+        directory,
+        deps.storage,
+        settings,
+        quiet,
+        views,
+        leadDocsFolder,
+      ),
+    ),
+    updateFile: c.makeUpdateFile(
+      new UpdateFileUseCase(leadAccess, leadFiles, leadFolders, leadGateway, quiet, views),
+    ),
+    deleteFile: c.makeDeleteFile(new DeleteFileUseCase(leadAccess, leadFiles)),
+  };
+  const fromLead = new LeadFilesUseCases(
+    access,
+    files,
+    folders,
+    leadFiles,
+    {
+      leadOf: async (projectId) => {
+        const project = await deps.projects.getProjectBasics(projectId);
+        if (project?.leadId) return project.leadId;
+        if (!project) return null;
+        return (await deps.leads.findCustomerLeads([project.customerId]))[0]?.id ?? null;
+      },
+      assertMayOpen: async (actor, leadId) => {
+        await deps.leads.getLeadForProposal(actor, leadId);
+      },
+      workFiles: (leadId) => deps.leads.workFilesOfLead(leadId),
+    },
+    projects,
+    deps.storage,
+  );
+
   return {
     contract: {
       listFolders: async (actor, projectId) =>
@@ -154,8 +220,8 @@ export function buildDocsContainer(deps: DocsDeps): DocsContainer {
       deleteFile: (actor, fileId) => deleteFile.execute(actor, fileId),
       syncTodoFiles: (input) => new SyncTodoFilesUseCase(files, folders).execute(input),
     },
-    buildRouter: () =>
-      buildDocsRouter({
+    buildRouter: () => {
+      const router = buildDocsRouter({
         sign: c.makeSign(new SignFileUploadUseCase(access, deps.storage)),
         listFolders: c.makeListFolders(listFolders),
         createFolder: c.makeCreateFolder(createFolder),
@@ -169,6 +235,9 @@ export function buildDocsContainer(deps: DocsDeps): DocsContainer {
           new UpdateFileUseCase(access, files, folders, projects, alerts, views),
         ),
         deleteFile: c.makeDeleteFile(deleteFile),
-      }),
+      });
+      router.use(buildLeadDocsRouter(leadHandlers, fromLead));
+      return router;
+    },
   };
 }

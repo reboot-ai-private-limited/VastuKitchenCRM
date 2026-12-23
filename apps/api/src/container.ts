@@ -148,6 +148,7 @@ export function buildContainers(): AppContainers {
     audit: audit.contract,
   });
   const docs = buildDocsContainer({
+    leads: leads.contract,
     projects: projects.contract,
     identity: identity.contract,
     notifications: notifications.contract,

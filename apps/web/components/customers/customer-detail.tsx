@@ -131,6 +131,11 @@ export function CustomerDetail({ id }: { id: string }) {
               <Link href={`/leads/${leadId}`}>Open lead</Link>
             </Button>
           )}
+          {leadId && (
+            <Button variant="outline" asChild>
+              <Link href={`/leads/${leadId}?tab=documents`}>Documents</Link>
+            </Button>
+          )}
           {!c.valid && user?.role === 'ADMIN' && (
             <RemoveCustomerButton id={c.id} name={c.name} onRemoved={() => router.push('/customers')} />
           )}

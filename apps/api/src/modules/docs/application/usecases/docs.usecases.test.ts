@@ -14,15 +14,19 @@ import {
   SignFileUploadUseCase,
   UpdateFileUseCase,
 } from './files.usecases.js';
+import type { AuditRecordInput } from '@/modules/audit/audit.public.js';
 import { FILES, PHOTOS, admin, cust, designer, designer2, tech, world } from '../testing/fakes.js';
 
 function setup() {
   const w = world();
+  const logged: AuditRecordInput[] = [];
+  const audit = { record: async (input: AuditRecordInput) => void logged.push(input) };
   return {
     w,
+    logged,
     createFolder: new CreateFolderUseCase(w.access, w.folders),
     updateFolder: new UpdateFolderUseCase(w.access, w.folders, w.files),
-    deleteFolder: new DeleteFolderUseCase(w.access, w.folders, w.files),
+    deleteFolder: new DeleteFolderUseCase(w.access, w.folders, w.files, audit),
     listFolders: new ListFoldersUseCase(w.access, w.folders, w.files),
     sign: new SignFileUploadUseCase(w.access, w.storage),
     register: new RegisterFileUseCase(
@@ -46,7 +50,7 @@ function setup() {
       () => new Date('2026-11-12T09:00:00Z'),
     ),
     update: new UpdateFileUseCase(w.access, w.files, w.folders, w.projects, w.alerts, w.views),
-    del: new DeleteFileUseCase(w.access, w.files),
+    del: new DeleteFileUseCase(w.access, w.files, audit),
     list: new ListFilesUseCase(w.access, w.files, w.views),
     get: new GetFileUseCase(w.access, w.views),
   };
@@ -471,5 +475,22 @@ describe('upload tickets', () => {
     for (const who of [designer, tech, cust, admin])
       expect((await sign.execute(who, 'proj1')).fields['folder']).toBe(FILES);
     await expect(sign.execute(designer2, 'proj1')).rejects.toMatchObject({ statusCode: 404 });
+  });
+});
+
+describe('audit log', () => {
+  it('records who deleted a file and a folder, and nothing when refused', async () => {
+    const { logged, createFolder, deleteFolder, register, del } = setup();
+    const file = (await register.execute(designer, 'proj1', pdf())).file;
+    await expect(del.execute(cust, file.id)).rejects.toThrow();
+    expect(logged).toEqual([]);
+    await del.execute(designer, file.id);
+    const folder = (await createFolder.execute(admin, 'proj1', { name: 'Plans' })).folder;
+    await deleteFolder.execute(admin, folder.id);
+    expect(logged.map((l) => [l.action, l.actor?.id, l.entityId])).toEqual([
+      ['doc_file.delete', designer.id, file.id],
+      ['doc_folder.delete', admin.id, folder.id],
+    ]);
+    expect(logged[0]!.entityLabel).toContain('Kitchen plan.pdf (');
   });
 });

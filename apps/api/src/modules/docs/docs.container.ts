@@ -1,4 +1,5 @@
 import type { Router } from 'express';
+import type { AuditPublicContract } from '@/modules/audit/audit.public.js';
 import type { IdentityPublicContract } from '@/modules/identity/identity.public.js';
 import type { NotificationsPublicContract } from '@/modules/notifications/notifications.public.js';
 import type { ProjectsPublicContract } from '@/modules/projects/projects.public.js';
@@ -58,6 +59,7 @@ export interface DocsDeps {
   settings: SettingsPublicContract;
   storage: StoragePort;
   events?: EventBus;
+  audit: AuditPublicContract;
   /** For lead documents and linking them into a project. */
   leads: LeadsPublicContract;
 }
@@ -143,7 +145,7 @@ export function buildDocsContainer(deps: DocsDeps): DocsContainer {
     deps.storage,
     views,
   );
-  const deleteFile = new DeleteFileUseCase(access, files);
+  const deleteFile = new DeleteFileUseCase(access, files, deps.audit);
 
   // 3. A lead's documents: the same use cases over their own collections.
   const leadGateway = new LeadAsProjectGateway(deps.leads);
@@ -159,7 +161,7 @@ export function buildDocsContainer(deps: DocsDeps): DocsContainer {
       new UpdateFolderUseCase(leadAccess, leadFolders, leadFiles),
     ),
     deleteFolder: c.makeDeleteFolder(
-      new DeleteFolderUseCase(leadAccess, leadFolders, leadFiles),
+      new DeleteFolderUseCase(leadAccess, leadFolders, leadFiles, deps.audit),
     ),
     listFiles: c.makeListFiles(new ListFilesUseCase(leadAccess, leadFiles, views)),
     registerFile: c.makeRegisterFile(
@@ -179,7 +181,7 @@ export function buildDocsContainer(deps: DocsDeps): DocsContainer {
     updateFile: c.makeUpdateFile(
       new UpdateFileUseCase(leadAccess, leadFiles, leadFolders, leadGateway, quiet, views),
     ),
-    deleteFile: c.makeDeleteFile(new DeleteFileUseCase(leadAccess, leadFiles)),
+    deleteFile: c.makeDeleteFile(new DeleteFileUseCase(leadAccess, leadFiles, deps.audit)),
   };
   const fromLead = new LeadFilesUseCases(
     access,
@@ -226,7 +228,7 @@ export function buildDocsContainer(deps: DocsDeps): DocsContainer {
         listFolders: c.makeListFolders(listFolders),
         createFolder: c.makeCreateFolder(createFolder),
         updateFolder: c.makeUpdateFolder(new UpdateFolderUseCase(access, folders, files)),
-        deleteFolder: c.makeDeleteFolder(new DeleteFolderUseCase(access, folders, files)),
+        deleteFolder: c.makeDeleteFolder(new DeleteFolderUseCase(access, folders, files, deps.audit)),
         listFiles: c.makeListFiles(listFiles),
         registerFile: c.makeRegisterFile(registerFile),
         saveFromPhotos: c.makeSaveFromPhotos(saveFromPhotos),

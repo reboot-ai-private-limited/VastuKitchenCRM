@@ -176,6 +176,7 @@ export function buildContainers(): AppContainers {
   });
   todoLookup = todos.contract;
   const docs = buildDocsContainer({
+    audit: audit.contract,
     leads: leads.contract,
     projects: projects.contract,
     identity: identity.contract,

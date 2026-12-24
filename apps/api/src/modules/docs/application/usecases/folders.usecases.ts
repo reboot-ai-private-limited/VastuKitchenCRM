@@ -1,3 +1,4 @@
+import type { AuditPublicContract } from '@/modules/audit/audit.public.js';
 import { hidesMoney } from '@/shared/access/permissions.js';
 import {
   MAX_FOLDER_DEPTH,
@@ -169,10 +170,11 @@ export class DeleteFolderUseCase {
     private readonly access: DocsAccessService,
     private readonly folders: FolderRepositoryPort,
     private readonly files: FileRepositoryPort,
+    private readonly audit: AuditPublicContract,
   ) {}
 
   async execute(actor: ActorRef, folderId: string): Promise<void> {
-    const { folder, viewer } = await this.access.loadFolder(folderId, actor);
+    const { folder, viewer, project } = await this.access.loadFolder(folderId, actor);
     this.access.assertStaff(viewer);
 
     const siblings = await this.folders.listByProject(folder.projectId);
@@ -180,6 +182,14 @@ export class DeleteFolderUseCase {
       throw AppError.conflict('This folder is not empty. Move or delete what is inside it first.');
     }
     if (!(await this.folders.delete(folderId))) throw AppError.notFound('Folder not found.');
+    await this.audit.record({
+      actor,
+      action: 'doc_folder.delete',
+      entity: 'doc_folder',
+      entityId: folder.id,
+      entityLabel: `${folder.name} (${project.name})`,
+      before: { name: folder.name, parentId: folder.parentId },
+    });
   }
 }
 

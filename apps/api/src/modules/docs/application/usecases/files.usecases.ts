@@ -5,6 +5,7 @@ import type {
   UpdateFileBodyDto,
   UploadTicketDto,
 } from '@vastu/contracts';
+import type { AuditPublicContract } from '@/modules/audit/audit.public.js';
 import { hidesMoney } from '@/shared/access/permissions.js';
 import { AppError } from '@/shared/errors/AppError.js';
 import { isInFolder, projectFilesFolder, projectFolder } from '@/shared/storage/folders.js';
@@ -301,19 +302,28 @@ export class UpdateFileUseCase {
   }
 }
 
-/** Its uploader or an Admin. Hides the document; the stored asset is never deleted. */
+/** Its uploader or an Admin, written to the audit log. Hides the document; the stored asset is never deleted. */
 export class DeleteFileUseCase {
   constructor(
     private readonly access: DocsAccessService,
     private readonly files: FileRepositoryPort,
+    private readonly audit: AuditPublicContract,
   ) {}
 
   async execute(actor: ActorRef, fileId: string): Promise<void> {
-    const { file, viewer } = await this.access.loadFile(fileId, actor);
+    const { file, viewer, project } = await this.access.loadFile(fileId, actor);
     if (file.todoId)
       throw AppError.conflict('This file belongs to a to-do. Remove it from the to-do.');
     if (!viewer.isAdmin && file.uploadedById !== actor.id)
       throw AppError.forbidden('You can only delete files you added.');
     if (!(await this.files.softDelete(fileId))) throw AppError.notFound('File not found.');
+    await this.audit.record({
+      actor,
+      action: 'doc_file.delete',
+      entity: 'doc_file',
+      entityId: file.id,
+      entityLabel: `${file.name} (${project.name})`,
+      before: { name: file.name, folderId: file.folderId, visibility: file.visibility, publicId: file.publicId },
+    });
   }
 }

@@ -116,6 +116,18 @@ export function FileCard({
           {shared ? 'Shared' : 'Team only'}
         </span>
       )}
+      {file.canDelete && (
+        <Button
+          variant="secondary"
+          size="icon-sm"
+          aria-label={`Delete ${file.name}`}
+          title="Delete"
+          className="text-destructive absolute top-2 right-11"
+          onClick={() => setDialog('delete')}
+        >
+          <Trash2 />
+        </Button>
+      )}
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <Button
@@ -182,7 +194,11 @@ export function FileCard({
         </p>
       </div>
 
-      {dialog === 'view' && <FileViewer file={file} onClose={() => setDialog(null)} />}
+      {dialog === 'view' && <FileViewer
+          file={file}
+          onClose={() => setDialog(null)}
+          onDelete={file.canDelete ? () => setDialog('delete') : undefined}
+        />}
       {dialog === 'rename' && (
         <RenameFile projectId={projectId} file={file} onClose={() => setDialog(null)} />
       )}
@@ -362,7 +378,15 @@ function MoveFile({
 }
 
 /** The big view: the photo or a PDF's first page, with Open and Download. */
-function FileViewer({ file, onClose }: { file: DocFileDto; onClose: () => void }) {
+function FileViewer({
+  file,
+  onClose,
+  onDelete,
+}: {
+  file: DocFileDto;
+  onClose: () => void;
+  onDelete?: (() => void) | undefined;
+}) {
   const picture = file.previewUrl ?? file.thumbUrl;
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
@@ -389,6 +413,11 @@ function FileViewer({ file, onClose }: { file: DocFileDto; onClose: () => void }
           <p className="text-muted-foreground text-xs">Showing the first page.</p>
         )}
         <DialogFooter>
+          {onDelete && (
+            <Button variant="outline" className="text-destructive sm:mr-auto" onClick={onDelete}>
+              <Trash2 /> Delete
+            </Button>
+          )}
           <Button variant="outline" asChild>
             <a href={file.url} target="_blank" rel="noopener noreferrer">
               <ExternalLink /> Open

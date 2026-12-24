@@ -10,6 +10,10 @@ import { formatQty } from '@/lib/stocks';
 const n = 'text-right tabular-nums';
 
 /** On hand, free to use, incoming, outgoing and the forecast, one row per variant. */
+/** "3 damaged · 1 cut piece damaged" */
+const damagedText = (r: StockReportRowDto) =>
+  [r.damaged > 0 ? `${formatQty(r.damaged)} damaged` : '', r.damagedPieces > 0 ? `${r.damagedPieces} cut ${r.damagedPieces === 1 ? 'piece' : 'pieces'} damaged` : ''].filter(Boolean).join(' · ');
+
 export function ForecastTable({
   rows,
   label,
@@ -59,11 +63,11 @@ export function ForecastTable({
                 <span className="block font-medium">{r.label}</span>
               )}
               <span className="text-muted-foreground text-xs">{r.code}</span>
-                {r.damaged > 0 &&
+                {(r.damaged > 0 || r.damagedPieces > 0) &&
                   (damagedHref ? (
-                    <Link href={damagedHref(r)} className="text-destructive block text-xs font-medium hover:underline" onClick={(e) => e.stopPropagation()}>{formatQty(r.damaged)} damaged</Link>
+                    <Link href={damagedHref(r)} className="text-destructive block text-xs font-medium hover:underline" onClick={(e) => e.stopPropagation()}>{damagedText(r)}</Link>
                   ) : (
-                    <span className="text-destructive block text-xs font-medium">{formatQty(r.damaged)} damaged</span>
+                    <span className="text-destructive block text-xs font-medium">{damagedText(r)}</span>
                   ))}
             </TableCell>
             {showPeriod && (

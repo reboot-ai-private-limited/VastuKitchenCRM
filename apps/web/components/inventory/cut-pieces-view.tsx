@@ -133,6 +133,7 @@ export function CutPiecesView() {
                         <Button size="sm" variant="outline" onClick={() => setActing({ piece: p, action: 'cut' })}>Cut</Button>{' '}
                         <Button size="sm" variant="ghost" onClick={() => setActing({ piece: p, action: 'correct' })}>Correct</Button>
                         <Button size="sm" variant="ghost" onClick={() => setActing({ piece: p, action: 'move' })}>Move</Button>
+                        <Button size="sm" variant="ghost" onClick={() => setActing({ piece: p, action: 'damage' })}>Damaged</Button>
                         <Button size="sm" variant="ghost" onClick={() => setActing({ piece: p, action: 'remove' })}>Remove</Button>
                       </>
                     )}

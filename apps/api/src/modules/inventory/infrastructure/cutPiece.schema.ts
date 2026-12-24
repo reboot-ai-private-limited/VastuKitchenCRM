@@ -27,6 +27,7 @@ const cutPieceSchema = new Schema<CutPieceDoc>(
     holdLineId: text,
     history: { type: [{ _id: false, kind: String, text: String, byId: String, at: Date }], default: [] },
     holdCuts: { type: Number, default: 0 },
+    damaged: { type: Schema.Types.Mixed, default: null },
     byId: { type: String, required: true },
     at: { type: Date, required: true },
   },
@@ -37,6 +38,7 @@ cutPieceSchema.index({ orderId: 1 });
 cutPieceSchema.index({ batchId: 1 });
 cutPieceSchema.index({ holdLineId: 1 });
 cutPieceSchema.index({ at: -1 });
+cutPieceSchema.index({ 'damaged.at': -1 }, { sparse: true });
 
 export const CutPieceModel: Model<CutPieceDoc> =
   (mongoose.models['InventoryCutPiece'] as Model<CutPieceDoc> | undefined) ??

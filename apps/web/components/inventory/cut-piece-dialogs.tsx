@@ -1,6 +1,6 @@
 'use client';
 
-import type { CutPieceDto, DeliveryDto } from '@vastu/contracts';
+import { DAMAGE_REASON_LABELS, DAMAGE_REASONS, type CutPieceDto, type DamageReason, type DeliveryDto } from '@vastu/contracts';
 import { Plus, X } from 'lucide-react';
 import Link from 'next/link';
 import { useState, type ReactNode } from 'react';
@@ -253,7 +253,7 @@ export function LeftoverDialog({ delivery, onClose }: { delivery: DeliveryDto; o
   );
 }
 
-export type PieceAction = 'cut' | 'correct' | 'move' | 'remove';
+export type PieceAction = 'cut' | 'correct' | 'move' | 'remove' | 'damage';
 
 export function PieceActionDialog({ piece, action, onClose }: { piece: CutPieceDto; action: PieceAction; onClose: () => void }) {
   const act = useCutPieceAction();
@@ -261,12 +261,14 @@ export function PieceActionDialog({ piece, action, onClose }: { piece: CutPieceD
   const [error, setError] = useState<string | null>(null);
   const [split, setSplit] = useState(['']);
   const [why, setWhy] = useState('');
-  const title = { cut: `Cut ${piece.code}`, correct: `Correct the length of ${piece.code}`, move: `Move ${piece.code}`, remove: `Remove ${piece.code}` }[action];
+  const [damage, setDamage] = useState<DamageReason | ''>('');
+  const title = { damage: `${piece.code} is damaged`, cut: `Cut ${piece.code}`, correct: `Correct the length of ${piece.code}`, move: `Move ${piece.code}`, remove: `Remove ${piece.code}` }[action];
   const about = {
+    damage: `${formatQty(piece.length)} ft is written off and listed with damaged goods.`,
     cut: `${formatQty(piece.length)} ft is here. Enter what you used up, and any new pieces to keep. The rest stays on this piece.`,
     correct: `Now ${formatQty(piece.length)} ft. For a wrong measurement or a damaged end.`,
     move: `Now in ${piece.location}.`,
-    remove: 'For scrap, damage or a wrong entry. It does not go back into stock.',
+    remove: 'For scrap or a wrong entry. It does not go back into stock. If it is damaged, use Damaged.',
   }[action];
 
   function submit() {
@@ -288,10 +290,13 @@ export function PieceActionDialog({ piece, action, onClose }: { piece: CutPieceD
     } else if (action === 'remove') {
       if (!value.trim()) return setError('Say why.');
       body = { reason: value.trim() };
+    } else if (action === 'damage') {
+      if (!damage) return setError('Pick a reason.');
+      body = { damaged: damage, reason: value.trim() || DAMAGE_REASON_LABELS[damage] };
     }
     setError(null);
     act.mutate(
-      { id: piece.id, action, body },
+      { id: piece.id, action: action === 'damage' ? 'remove' : action, body },
       {
         onSuccess: () => {
           toast.success('Saved');
@@ -341,6 +346,21 @@ export function PieceActionDialog({ piece, action, onClose }: { piece: CutPieceD
               <LocationSelect id="pa-loc" value={value} onChange={setValue} />
             </Field>
           )}
+          {action === 'damage' && (
+            <>
+              <Field id="pa-reason" label="Reason">
+                <select id="pa-reason" className="border-input bg-background h-9 w-full rounded-md border px-2 text-sm" value={damage} onChange={(e) => setDamage(e.target.value as DamageReason | '')}>
+                  <option value="">Pick a reason</option>
+                  {DAMAGE_REASONS.map((r) => (
+                    <option key={r} value={r}>{DAMAGE_REASON_LABELS[r]}</option>
+                  ))}
+                </select>
+              </Field>
+              <Field id="pa-note" label="Note (optional)">
+                <Input id="pa-note" value={value} maxLength={300} onChange={(e) => setValue(e.target.value)} />
+              </Field>
+            </>
+          )}
           {action === 'remove' && (
             <Field id="pa-why" label="Why">
               <Input id="pa-why" value={value} maxLength={300} onChange={(e) => setValue(e.target.value)} />
@@ -349,8 +369,8 @@ export function PieceActionDialog({ piece, action, onClose }: { piece: CutPieceD
           {error && <p role="alert" className="text-destructive text-sm">{error}</p>}
           <DialogFooter>
             <Button type="button" variant="outline" disabled={act.isPending} onClick={onClose}>Cancel</Button>
-            <Button type="submit" variant={action === 'remove' ? 'destructive' : 'default'} disabled={act.isPending}>
-              {act.isPending ? 'Saving…' : action === 'remove' ? 'Remove' : 'Save'}
+            <Button type="submit" variant={action === 'remove' || action === 'damage' ? 'destructive' : 'default'} disabled={act.isPending}>
+              {act.isPending ? 'Saving…' : action === 'remove' ? 'Remove' : action === 'damage' ? 'Mark damaged' : 'Save'}
             </Button>
           </DialogFooter>
         </form>

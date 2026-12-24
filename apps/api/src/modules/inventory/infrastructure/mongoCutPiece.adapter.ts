@@ -27,6 +27,7 @@ const toPiece = (d: CutPieceDoc & { _id: unknown }): CutPiece => ({
   history: (d.history ?? []).map((h) => ({ kind: h.kind as 'CUT', text: h.text as string, byId: h.byId as string, at: h.at as Date })),
   holdLineId: d.holdLineId ?? null,
   holdCuts: d.holdCuts ?? 0,
+  damaged: d.damaged ?? null,
   byId: d.byId,
   at: d.at,
 });
@@ -106,6 +107,21 @@ export class MongoCutPieceRepository implements CutPieceRepositoryPort {
   }
   async settle(id: string, patch: Parameters<CutPieceRepositoryPort['settle']>[1]) {
     await CutPieceModel.updateOne({ _id: new Types.ObjectId(id), status: 'RESERVED' }, { $set: { ...patch, holdLineId: null, holdCuts: 0 } });
+  }
+
+  async damagedBetween(from?: Date, to?: Date): Promise<CutPiece[]> {
+    const at = from || to ? { ...(from ? { $gte: from } : {}), ...(to ? { $lt: to } : {}) } : { $type: 'date' };
+    return (await CutPieceModel.find({ status: 'SCRAPPED', 'damaged.at': at }).limit(5000).lean()).map(toPiece);
+  }
+
+  async restoreDamaged(id: string, history: NonNullable<CutPiece['history']>) {
+    if (!Types.ObjectId.isValid(id)) return null;
+    const d = await CutPieceModel.findOneAndUpdate(
+      { _id: new Types.ObjectId(id), status: 'SCRAPPED', damaged: { $ne: null } },
+      { $set: { status: 'AVAILABLE', damaged: null, history } },
+      { new: true },
+    ).lean();
+    return d ? toPiece(d) : null;
   }
 
   async change(id: string, expectedLength: number, patch: Parameters<CutPieceRepositoryPort['change']>[2]) {

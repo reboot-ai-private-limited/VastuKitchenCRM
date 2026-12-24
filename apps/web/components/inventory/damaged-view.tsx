@@ -17,7 +17,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { useDebounced } from '@/hooks/use-debounced';
 import { useCanOpen } from '@/lib/api/access';
 import { ApiError } from '@/lib/api/client';
-import { useDamages, useUndoDamage } from '@/lib/api/inventory';
+import { useDamages, useUndoCutDamage, useUndoDamage } from '@/lib/api/inventory';
 import { formatINR } from '@/lib/format';
 import { formatQty } from '@/lib/stocks';
 
@@ -35,13 +35,15 @@ export function DamagedView() {
   const [undoing, setUndoing] = useState<DamageDto | null>(null);
   const search = useDebounced(typed.trim(), 250);
   const list = useDamages({ page, search, from: from || undefined, to: to || undefined, productId: productId || undefined });
-  const undo = useUndoDamage();
+  const undoStock = useUndoDamage();
+  const undoPiece = useUndoCutDamage();
+  const busy = undoStock.isPending || undoPiece.isPending;
   const seesStocks = useCanOpen('stocks');
   const rows = list.data?.items ?? [];
   const totalValue = list.data?.totalValue ?? null;
 
   function confirmUndo(d: DamageDto) {
-    undo.mutate(d.id, {
+    (d.piece ? undoPiece : undoStock).mutate(d.id, {
       onSuccess: () => {
         toast.success('Put back into stock');
         setUndoing(null);
@@ -55,7 +57,7 @@ export function DamagedView() {
       <Link href="/warehouse/stock" className="text-muted-foreground hover:text-foreground inline-flex items-center gap-1 text-sm">
         <ArrowLeft className="size-4" /> Stock
       </Link>
-      <PageHeader title="Damaged" description="Written off from the warehouse, and damaged units on customer returns. To add one, open the product and use Mark damaged." />
+      <PageHeader title="Damaged" description="Written off from the warehouse, damaged cut pieces, and damaged units on customer returns. To add one, open the product and use Mark damaged, or Damaged on a cut piece." />
       <div className="flex flex-wrap items-end gap-2">
         <Input aria-label="Search damaged" placeholder="Search name, code or return" className="max-w-xs" value={typed} onChange={(e) => { setTyped(e.target.value); setPage(1); }} />
         <label className="text-muted-foreground text-xs">
@@ -71,7 +73,7 @@ export function DamagedView() {
         )}
         {list.data && list.data.total > 0 && (
           <p className="ml-auto text-sm font-medium">
-            {formatQty(list.data.totalQuantity)} damaged{totalValue !== null && ` · ${formatINR(totalValue)} at cost`}
+            {[list.data.totalQuantity > 0 ? `${formatQty(list.data.totalQuantity)} damaged` : '', list.data.totalPieces > 0 ? `${list.data.totalPieces} cut ${list.data.totalPieces === 1 ? 'piece' : 'pieces'} damaged` : ''].filter(Boolean).join(' · ')}{totalValue !== null && ` · ${formatINR(totalValue)} at cost`}
           </p>
         )}
       </div>
@@ -115,17 +117,17 @@ export function DamagedView() {
                     </div>
                   </TableCell>
                   <TableCell className="text-right tabular-nums">
-                    {formatQty(d.quantity)} {d.unit}
+                    {d.piece ? `${d.piece.code} · ${formatQty(d.piece.length)} ft` : `${formatQty(d.quantity)} ${d.unit ?? ''}`}
                     {d.value !== null && <span className="text-muted-foreground block text-xs">{formatINR(d.value)}</span>}
                   </TableCell>
                   <TableCell>
                     {d.reason ?? '—'}
                     {d.note && <span className="text-muted-foreground block text-xs">{d.note}</span>}
                   </TableCell>
-                  <TableCell>{d.source === 'WAREHOUSE' ? (d.location ?? 'Warehouse') : `Customer return ${d.returnNumber ?? ''}`}</TableCell>
+                  <TableCell>{d.source === 'CUSTOMER_RETURN' ? `Customer return ${d.returnNumber ?? ''}` : (d.location ?? 'Warehouse')}</TableCell>
                   <TableCell>{d.by?.name ?? '—'}</TableCell>
                   <TableCell className="text-right">
-                    {d.source === 'WAREHOUSE' && seesStocks && <Button variant="outline" size="sm" onClick={() => setUndoing(d)}>Undo</Button>}
+                    {d.source !== 'CUSTOMER_RETURN' && seesStocks && <Button variant="outline" size="sm" onClick={() => setUndoing(d)}>Undo</Button>}
                   </TableCell>
                 </TableRow>
               ))}
@@ -142,17 +144,17 @@ export function DamagedView() {
       )}
 
       {undoing && (
-        <Dialog open onOpenChange={(o) => !o && !undo.isPending && setUndoing(null)}>
+        <Dialog open onOpenChange={(o) => !o && !busy && setUndoing(null)}>
           <DialogContent>
             <DialogHeader>
               <DialogTitle>Undo this entry?</DialogTitle>
               <DialogDescription>
-                {formatQty(undoing.quantity)} of {undoing.code} goes back into stock at {undoing.location}. Use this only for a wrong entry.
+                {undoing.piece ? `${undoing.piece.code} goes back on the shelf` : `${formatQty(undoing.quantity)} of ${undoing.code} goes back into stock`} at {undoing.location}. Use this only for a wrong entry.
               </DialogDescription>
             </DialogHeader>
             <DialogFooter>
-              <Button variant="outline" disabled={undo.isPending} onClick={() => setUndoing(null)}>Cancel</Button>
-              <Button disabled={undo.isPending} onClick={() => confirmUndo(undoing)}>Put it back</Button>
+              <Button variant="outline" disabled={busy} onClick={() => setUndoing(null)}>Cancel</Button>
+              <Button disabled={busy} onClick={() => confirmUndo(undoing)}>Put it back</Button>
             </DialogFooter>
           </DialogContent>
         </Dialog>

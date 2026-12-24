@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { StoragePort } from '@/shared/storage/storage.port.js';
 import type { Damage, DamageRepositoryPort, NewDamage } from '../../domain/damage.entity.js';
 import type { ReturnRepositoryPort, StockReturn } from '../../domain/return.entity.js';
-import { FakeAudit, FakeEngine, FakeMasters, FakeProducts } from '../testing/fakes.js';
+import { FakeAudit, FakeCutPieces, FakeEngine, FakeMasters, FakeProducts } from '../testing/fakes.js';
 import { DamageService } from './damage.usecases.js';
 import { ProductService } from './products.usecases.js';
 
@@ -63,11 +63,12 @@ async function setup() {
   const returned: StockReturn[] = [];
   const returnRepo = { withDamage: async () => returned } as unknown as ReturnRepositoryPort;
   const repo = new FakeDamages();
-  const damages = new DamageService({ repo, returnRepo, products, engine, masters, storage, users, audit, now });
+  const cutRepo = new FakeCutPieces();
+  const damages = new DamageService({ cutRepo, repo, returnRepo, products, engine, masters, storage, users, audit, now });
   const v = p.variants[0]!.id;
   const onHand = async () => (await engine.levels([v])).get(v)!.onHand;
   const body = (extra: object = {}) => createDamageBodySchema.parse({ variantId: v, locationId: rack.master.id, quantity: 3, reason: 'BROKEN', ...extra });
-  return { damages, engine, audit, repo, returned, v, productId: p.id, onHand, body };
+  return { damages, cutRepo, engine, audit, repo, returned, v, productId: p.id, onHand, body };
 }
 
 describe('damaged stock', () => {
@@ -108,7 +109,19 @@ describe('damaged stock', () => {
     const page = await t.damages.list(q, true);
     expect(page.totalQuantity).toBe(5);
     expect(page.items.find((i) => i.source === 'CUSTOMER_RETURN')).toMatchObject({ quantity: 2, returnNumber: 'CRET/2026/0001', reason: 'arrived chipped' });
-    expect((await t.damages.byVariant(new Date(0), new Date('2027-01-01'))).get(t.v)).toBe(5);
+    expect((await t.damages.byVariant(new Date(0), new Date('2027-01-01'))).get(t.v)).toEqual({ units: 5, pieces: 0 });
+  });
+});
+
+describe('damaged cut pieces', () => {
+  it('are listed and counted apart from full units', async () => {
+    const t = await setup();
+    const [piece] = await t.cutRepo.createMany([{ productId: t.productId, variantId: t.v, originalLength: 4, locationId: 'x' } as never]);
+    await t.cutRepo.change(piece!.id, 4, { status: 'SCRAPPED', damaged: { reason: 'WATER', note: 'leak', byId: 'u1', at: NOW } });
+    const page = await t.damages.list(q, true);
+    expect(page).toMatchObject({ totalQuantity: 0, totalPieces: 1 });
+    expect(page.items[0]).toMatchObject({ source: 'CUT_PIECE', piece: { length: 4 }, reason: 'Water damage' });
+    expect((await t.damages.byVariant(new Date(0), new Date('2027-01-01'))).get(t.v)).toEqual({ units: 0, pieces: 1 });
   });
 });
 

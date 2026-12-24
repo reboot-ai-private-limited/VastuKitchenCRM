@@ -90,6 +90,8 @@ export const stockReportRowSchema = z.object({
   out: z.number(),
   /** Marked damaged in the period, in the warehouse or on a customer return. */
   damaged: z.number(),
+  /** Cut pieces marked damaged in the period. */
+  damagedPieces: z.number(),
   /** At the end of the period. */
   closing: z.number(),
   /** Right now. */

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { DAMAGE_REASONS } from './inventoryDamage.js';
 import { paginatedSchema, paginationQuerySchema } from './pagination.js';
 
 /**
@@ -68,7 +69,11 @@ export type RecutPieceBodyDto = z.infer<typeof recutPieceBodySchema>;
 /** A piece that was measured wrong or partly damaged. */
 export const correctCutPieceBodySchema = z.object({ length: feetSchema, reason: z.string().trim().min(1, 'Say why').max(300) });
 export type CorrectCutPieceBodyDto = z.infer<typeof correctCutPieceBodySchema>;
-export const removeCutPieceBodySchema = z.object({ reason: z.string().trim().min(1, 'Say why').max(300) });
+export const removeCutPieceBodySchema = z.object({
+  reason: z.string().trim().min(1, 'Say why').max(300),
+  /** Set when the piece is damaged: it is listed with the damaged goods. */
+  damaged: z.enum(DAMAGE_REASONS).optional(),
+});
 export type RemoveCutPieceBodyDto = z.infer<typeof removeCutPieceBodySchema>;
 export const moveCutPieceBodySchema = z.object({ locationId: ref });
 export type MoveCutPieceBodyDto = z.infer<typeof moveCutPieceBodySchema>;

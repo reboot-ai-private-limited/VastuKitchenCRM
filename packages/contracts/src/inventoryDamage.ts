@@ -37,8 +37,10 @@ export const damageParamsSchema = z.object({ damageId: z.string().regex(/^[a-f\d
 
 export const damageSchema = z.object({
   id: z.string(),
-  /** Marked in the warehouse, or came back damaged on a customer return. */
-  source: z.enum(['WAREHOUSE', 'CUSTOMER_RETURN']),
+  /** Marked in the warehouse, came back damaged on a customer return, or a damaged cut piece. */
+  source: z.enum(['WAREHOUSE', 'CUSTOMER_RETURN', 'CUT_PIECE']),
+  /** Cut pieces only: which one, and how many feet. */
+  piece: z.object({ code: z.string(), length: z.number() }).nullable(),
   at: z.string(),
   productId: z.string(),
   variantId: z.string(),
@@ -58,7 +60,9 @@ export const damageSchema = z.object({
 });
 export type DamageDto = z.infer<typeof damageSchema>;
 export const damagesPageSchema = paginatedSchema(damageSchema).extend({
+  /** Full units; cut pieces are counted apart. */
   totalQuantity: z.number(),
+  totalPieces: z.number(),
   totalValue: z.number().nullable(),
 });
 export type DamagesPageDto = z.infer<typeof damagesPageSchema>;

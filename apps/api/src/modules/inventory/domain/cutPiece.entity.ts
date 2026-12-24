@@ -1,4 +1,4 @@
-import type { CutPieceSource, CutPieceStatus } from '@vastu/contracts';
+import type { CutPieceSource, CutPieceStatus, DamageReason } from '@vastu/contracts';
 
 export interface CutPiece {
   id: string;
@@ -23,6 +23,8 @@ export interface CutPiece {
   /** While set aside: the delivery line it waits for, and how many pieces it will give it. */
   history?: { kind: 'CUT' | 'CORRECT' | 'MOVE' | 'REMOVE'; text: string; byId: string; at: Date }[];
   holdLineId?: string | null;
+  /** Removed because it is damaged. */
+  damaged?: { reason: DamageReason; note: string | null; byId: string; at: Date } | null;
   holdCuts?: number;
   byId: string;
   at: Date;
@@ -47,6 +49,10 @@ export interface CutPieceRepositoryPort {
   find(id: string): Promise<CutPiece | null>;
   list(f: CutPieceFilter, page: { page: number; pageSize: number }): Promise<{ items: CutPiece[]; total: number }>;
   ofOrder(orderId: string): Promise<CutPiece[]>;
+  /** Pieces removed as damaged, marked in [from, to). */
+  damagedBetween(from?: Date, to?: Date): Promise<CutPiece[]>;
+  /** Damaged → available again; null when it is not damaged (any more). */
+  restoreDamaged(id: string, history: NonNullable<CutPiece['history']>): Promise<CutPiece | null>;
   /** Available pieces of these sizes that are at least this long. */
   availableFor(variantIds: string[], minLength: number): Promise<CutPiece[]>;
   /** AVAILABLE → RESERVED for a delivery line, only if the length is unchanged. */
@@ -58,6 +64,6 @@ export interface CutPieceRepositoryPort {
   change(
     id: string,
     expectedLength: number,
-    patch: Partial<Pick<CutPiece, 'length' | 'status' | 'locationId' | 'note' | 'history'>>,
+    patch: Partial<Pick<CutPiece, 'length' | 'status' | 'locationId' | 'note' | 'history' | 'damaged'>>,
   ): Promise<CutPiece | null>;
 }

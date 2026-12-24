@@ -48,7 +48,7 @@ const cust = { id: 'c1', name: 'Mehta', phone: null, address: null };
 describe('stock report', () => {
   it('filters to what was damaged in the period', async () => {
     const t = await setup();
-    const damaged = async () => new Map([[t.v, 2]]);
+    const damaged = async () => new Map([[t.v, { units: 2, pieces: 0 }]]);
     const report = new ReportService({ ...engineOnly, products: t.products, engine: t.engine, masters: t.masters, now: () => NOW, damaged });
     const out = await report.run({ ...q, movement: 'damaged' });
     expect(out.items.map((r) => r.damaged)).toEqual([2]);

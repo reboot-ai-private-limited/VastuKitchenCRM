@@ -702,6 +702,16 @@ export class FakeCutPieces implements CutPieceRepositoryPort {
     if (r) Object.assign(r, patch, { holdLineId: null, holdCuts: 0 });
   }
 
+  async damagedBetween(from?: Date, to?: Date) {
+    return this.rows.filter((r) => r.status === 'SCRAPPED' && r.damaged && (!from || r.damaged.at >= from) && (!to || r.damaged.at < to));
+  }
+  async restoreDamaged(id: string, history: NonNullable<CutPiece['history']>) {
+    const r = this.rows.find((x) => x.id === id && x.status === 'SCRAPPED' && x.damaged);
+    if (!r) return null;
+    Object.assign(r, { status: 'AVAILABLE', damaged: null, history });
+    return { ...r };
+  }
+
   async change(id: string, expectedLength: number, patch: Parameters<CutPieceRepositoryPort['change']>[2]) {
     const r = this.rows.find((x) => x.id === id);
     if (!r || r.status !== 'AVAILABLE' || r.length !== expectedLength) return null;

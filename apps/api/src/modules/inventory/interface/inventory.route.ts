@@ -248,6 +248,7 @@ export interface InventoryControllers {
   listDamages: RequestHandler;
   createDamage: RequestHandler;
   undoDamage: RequestHandler;
+  undoCutDamage: RequestHandler;
   catalog: RequestHandler;
   options: RequestHandler;
   vendorOverview: RequestHandler;
@@ -335,6 +336,7 @@ export function buildInventoryRouter(c: InventoryControllers): Router {
   router.post('/cut-pieces/:pieceId/cut', piecesEdit, validate({ params: cutPieceParamsSchema, body: recutPieceBodySchema }), c.recutPiece);
   router.post('/cut-pieces/:pieceId/correct', piecesEdit, validate({ params: cutPieceParamsSchema, body: correctCutPieceBodySchema }), c.correctCutPiece);
   router.post('/cut-pieces/:pieceId/remove', piecesEdit, validate({ params: cutPieceParamsSchema, body: removeCutPieceBodySchema }), c.removeCutPiece);
+  router.post('/cut-pieces/:pieceId/undo-damage', piecesEdit, validate({ params: cutPieceParamsSchema }), c.undoCutDamage);
   router.post('/cut-pieces/:pieceId/move', piecesEdit, validate({ params: cutPieceParamsSchema, body: moveCutPieceBodySchema }), c.moveCutPiece);
   router.use('/transfers', movesView);
   // The Excel file is the request body.

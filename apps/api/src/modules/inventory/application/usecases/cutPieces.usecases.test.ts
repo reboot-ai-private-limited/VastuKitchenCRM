@@ -253,3 +253,16 @@ describe('leftovers of another size', () => {
     expect((await t.sales.getDelivery(id)).lines[0]).toMatchObject({ reserved: 2 });
   });
 });
+
+describe('a damaged piece', () => {
+  it('leaves the list of free pieces, is logged as damage, and can be put back', async () => {
+    const t = await setup();
+    const [piece] = await cut(t, [5]);
+    const gone = await t.cuts.remove(actor, piece!.id, { reason: 'bent', damaged: 'BROKEN' });
+    expect(gone.status).toBe('SCRAPPED');
+    expect((await t.repo.damagedBetween()).map((p) => p.damaged?.reason)).toEqual(['BROKEN']);
+    expect((await t.cuts.undoDamage(actor, piece!.id)).status).toBe('AVAILABLE');
+    expect(await t.repo.damagedBetween()).toEqual([]);
+    await expect(t.cuts.undoDamage(actor, piece!.id)).rejects.toThrow(/not marked damaged/);
+  });
+});

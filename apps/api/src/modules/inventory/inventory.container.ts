@@ -209,6 +209,7 @@ export function buildInventoryContainer(deps: InventoryDeps): InventoryContainer
   const damages = new DamageService({
     repo: damageRepo,
     returnRepo,
+    cutRepo,
     products,
     engine,
     masters,
@@ -505,6 +506,9 @@ export function buildInventoryContainer(deps: InventoryDeps): InventoryContainer
     }),
     removeCutPiece: asyncHandler(async (req, res) => {
       sendSuccess(req, res, await cutPieces.remove(actorOf(req), pieceId(req), req.body), 'Removed.');
+    }),
+    undoCutDamage: asyncHandler(async (req, res) => {
+      sendSuccess(req, res, await cutPieces.undoDamage(actorOf(req), pieceId(req)), 'Put back.');
     }),
     moveCutPiece: asyncHandler(async (req, res) => {
       sendSuccess(req, res, await cutPieces.move(actorOf(req), pieceId(req), req.body), 'Moved.');

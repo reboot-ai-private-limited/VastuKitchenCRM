@@ -47,8 +47,8 @@ export interface ReportDeps {
   purchase: PurchaseRepositoryPort;
   sales: SalesRepositoryPort;
   now: () => Date;
-  /** Quantity marked damaged per variant in [from, to). */
-  damaged?: ((from: Date, to: Date) => Promise<Map<string, number>>) | undefined;
+  /** What was marked damaged per variant in [from, to). */
+  damaged?: ((from: Date, to: Date) => Promise<Map<string, { units: number; pieces: number }>>) | undefined;
 }
 
 export class ReportService {
@@ -74,7 +74,7 @@ export class ReportService {
       this.d.engine.flows(ids, range.to, new Date(Math.max(now.getTime(), range.to.getTime()) + 1)),
       this.d.purchase.incomingByVariant(ids, i.includeDrafts),
       this.d.sales.outgoingByVariant(ids, i.includeDrafts),
-      this.d.damaged?.(range.from, range.to) ?? new Map<string, number>(),
+      this.d.damaged?.(range.from, range.to) ?? new Map<string, { units: number; pieces: number }>(),
     ]);
     const rows: StockReportRowDto[] = variants.map(({ p, v }) => {
       const lv = levels.get(v.id) ?? { onHand: 0, reserved: 0 };
@@ -93,7 +93,8 @@ export class ReportService {
         opening: closing - f.in + f.out,
         in: f.in,
         out: f.out,
-        damaged: damaged.get(v.id) ?? 0,
+        damaged: damaged.get(v.id)?.units ?? 0,
+        damagedPieces: damaged.get(v.id)?.pieces ?? 0,
         closing,
         onHand: lv.onHand,
         reserved: lv.reserved,
@@ -108,7 +109,7 @@ export class ReportService {
     let shown = rows;
     let count = total;
     if (byMovement) {
-      if (i.movement === 'damaged') shown = shown.filter((r) => r.damaged > 0);
+      if (i.movement === 'damaged') shown = shown.filter((r) => r.damaged > 0 || r.damagedPieces > 0);
       if (i.movement === 'onlyIn') shown = shown.filter((r) => r.in > 0 && r.out === 0);
       if (i.movement === 'onlyOut') shown = shown.filter((r) => r.out > 0 && r.in === 0);
       if (i.sort === 'mostOut') shown = [...shown].sort((a, b) => b.out - a.out);

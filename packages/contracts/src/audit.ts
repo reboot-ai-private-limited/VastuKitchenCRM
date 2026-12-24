@@ -21,7 +21,7 @@ export type AuditEntryDto = z.infer<typeof auditEntrySchema>;
 
 /** Audit lines that need attention: damaged goods and recounts. */
 export const RECOUNT_ACTIONS = ['stock.count', 'stock.manual_adjust'];
-export const DAMAGE_ACTIONS = ['damage.create', 'damage.undo'];
+export const DAMAGE_ACTIONS = ['damage.create', 'damage.undo', 'cut_piece.damage', 'cut_piece.damage_undo'];
 /** A return counts only when some of it was damaged. */
 export const RETURN_ACTIONS = ['stock_return.create', 'stock_return.cancel'];
 

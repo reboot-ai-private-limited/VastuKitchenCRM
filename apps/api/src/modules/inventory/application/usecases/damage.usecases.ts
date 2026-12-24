@@ -9,6 +9,7 @@ import { AppError } from '@/shared/errors/AppError.js';
 import { inventoryProductsFolder, isInFolder } from '@/shared/storage/folders.js';
 import type { StoragePort } from '@/shared/storage/storage.port.js';
 import type { AuditPublicContract } from '@/modules/audit/audit.public.js';
+import type { CutPieceRepositoryPort } from '../../domain/cutPiece.entity.js';
 import type { Damage, DamageRepositoryPort } from '../../domain/damage.entity.js';
 import type { MasterRepositoryPort } from '../../domain/master.entity.js';
 import type { ImageRef, StockEnginePort } from '../../domain/product.entity.js';
@@ -20,6 +21,7 @@ import { rangeOf } from './report.usecases.js';
 export interface DamageDeps {
   repo: DamageRepositoryPort;
   returnRepo: ReturnRepositoryPort;
+  cutRepo: CutPieceRepositoryPort;
   products: ProductService;
   engine: StockEnginePort;
   masters: MasterRepositoryPort;
@@ -152,12 +154,17 @@ export class DamageService {
 
   /** Both sources in [from, to), newest first. */
   private async rows(from?: Date, to?: Date, productId?: string): Promise<Row[]> {
-    const [own, returns] = await Promise.all([this.d.repo.standing({ from, to, productId }), this.d.returnRepo.withDamage(from, to)]);
+    const [own, returns, pieces] = await Promise.all([
+      this.d.repo.standing({ from, to, productId }),
+      this.d.returnRepo.withDamage(from, to),
+      this.d.cutRepo.damagedBetween(from, to),
+    ]);
     const rows: Row[] = own.map((d) => {
       const urls = d.photo ? this.d.storage.imageUrls(d.photo.publicId) : null;
       return {
         id: d.id,
         source: 'WAREHOUSE',
+        piece: null,
         at: d.at.toISOString(),
         productId: d.productId,
         variantId: d.variantId,
@@ -177,6 +184,7 @@ export class DamageService {
         rows.push({
           id: `${r.id}:${i}`,
           source: 'CUSTOMER_RETURN',
+          piece: null,
           at: r.at.toISOString(),
           productId: l.productId,
           variantId: l.variantId,
@@ -191,13 +199,37 @@ export class DamageService {
         });
       });
     }
+    for (const c of pieces) {
+      if (!c.damaged || (productId && c.productId !== productId)) continue;
+      rows.push({
+        id: c.id,
+        source: 'CUT_PIECE',
+        piece: { code: c.code, length: c.length },
+        at: c.damaged.at.toISOString(),
+        productId: c.productId,
+        variantId: c.variantId,
+        quantity: 1,
+        reason: DAMAGE_REASON_LABELS[c.damaged.reason],
+        note: c.damaged.note,
+        returnNumber: null,
+        photo: null,
+        byId: c.damaged.byId,
+        locationId: c.locationId,
+        unitCost: undefined,
+      });
+    }
     return rows.sort((a, b) => b.at.localeCompare(a.at));
   }
 
-  /** How much of each variant was damaged in [from, to). */
-  async byVariant(from: Date, to: Date): Promise<Map<string, number>> {
-    const out = new Map<string, number>();
-    for (const r of await this.rows(from, to)) out.set(r.variantId, round((out.get(r.variantId) ?? 0) + r.quantity));
+  /** How much of each variant was damaged in [from, to): full units, and cut pieces apart. */
+  async byVariant(from: Date, to: Date): Promise<Map<string, { units: number; pieces: number }>> {
+    const out = new Map<string, { units: number; pieces: number }>();
+    for (const r of await this.rows(from, to)) {
+      const t = out.get(r.variantId) ?? { units: 0, pieces: 0 };
+      if (r.piece) t.pieces += 1;
+      else t.units = round(t.units + r.quantity);
+      out.set(r.variantId, t);
+    }
     return out;
   }
 
@@ -207,11 +239,14 @@ export class DamageService {
     const info = await this.d.products.variantInfo([...new Set(all.map((r) => r.variantId))]);
     const needle = q.search?.trim().toLowerCase();
     const found = needle
-      ? all.filter((r) => [info.get(r.variantId)?.code, info.get(r.variantId)?.label, r.returnNumber].some((t) => t?.toLowerCase().includes(needle)))
+      ? all.filter((r) => [info.get(r.variantId)?.code, info.get(r.variantId)?.label, r.returnNumber, r.piece?.code].some((t) => t?.toLowerCase().includes(needle)))
       : all;
     const valueOf = (r: Row): number | null => {
       const cost = r.unitCost === undefined ? (info.get(r.variantId)?.costPrice ?? null) : r.unitCost;
-      return money && cost !== null ? Math.round(cost * r.quantity * 100) / 100 : null;
+      // A piece is worth its share of the bar.
+      const bar = info.get(r.variantId)?.cutLength;
+      const share = r.piece ? (bar ? r.piece.length / bar : null) : r.quantity;
+      return money && cost !== null && share !== null ? Math.round(cost * share * 100) / 100 : null;
     };
     const shown = found.slice((q.page - 1) * q.pageSize, q.page * q.pageSize);
     const names = new Map((await this.d.users.find([...new Set(shown.map((r) => r.byId))])).map((u) => [u.id, u.name]));
@@ -236,7 +271,8 @@ export class DamageService {
       pageSize: q.pageSize,
       total: found.length,
       totalPages: Math.max(1, Math.ceil(found.length / q.pageSize)),
-      totalQuantity: round(found.reduce((n, r) => n + r.quantity, 0)),
+      totalQuantity: round(found.reduce((n, r) => n + (r.piece ? 0 : r.quantity), 0)),
+      totalPieces: found.filter((r) => r.piece).length,
       totalValue: money ? Math.round(found.reduce((n, r) => n + (valueOf(r) ?? 0), 0) * 100) / 100 : null,
     };
   }

@@ -10,6 +10,7 @@ import type {
   MoveCutPieceBodyDto,
   RemoveCutPieceBodyDto,
 } from '@vastu/contracts';
+import { DAMAGE_REASON_LABELS } from '@vastu/contracts';
 import { AppError } from '@/shared/errors/AppError.js';
 import type { AuditPublicContract } from '@/modules/audit/audit.public.js';
 import type { CutPiece, CutPieceRepositoryPort, NewCutPiece } from '../../domain/cutPiece.entity.js';
@@ -266,9 +267,25 @@ export class CutPieceService {
 
   async remove(actor: Actor, id: string, body: RemoveCutPieceBodyDto): Promise<CutPieceDto> {
     const p = await this.requireAvailable(id);
-    const next = await this.d.repo.change(id, p.length, { status: 'SCRAPPED', history: this.entry(actor, p, 'REMOVE', `removed: ${body.reason}`) });
+    const why = body.damaged ? `damaged: ${body.reason}` : `removed: ${body.reason}`;
+    const next = await this.d.repo.change(id, p.length, {
+      status: 'SCRAPPED',
+      history: this.entry(actor, p, 'REMOVE', why),
+      ...(body.damaged ? { damaged: { reason: body.damaged, note: body.reason === DAMAGE_REASON_LABELS[body.damaged] ? null : body.reason, byId: actor.id, at: this.d.now() } } : {}),
+    });
     if (!next) throw AppError.conflict('Someone else just changed this piece.');
-    await this.log(actor, 'cut_piece.remove', p, { length: p.length, reason: body.reason });
+    await this.log(actor, body.damaged ? 'cut_piece.damage' : 'cut_piece.remove', p, { length: p.length, reason: body.reason });
+    return this.one(next);
+  }
+
+  /** A piece marked damaged by mistake goes back on the shelf. */
+  async undoDamage(actor: Actor, id: string): Promise<CutPieceDto> {
+    const p = await this.d.repo.find(id);
+    if (!p) throw AppError.notFound('Cut piece not found.');
+    const next = await this.d.repo.restoreDamaged(id, this.entry(actor, p, 'CORRECT', 'damage entry undone'));
+    if (!next) throw AppError.conflict(`${p.code} is not marked damaged.`);
+    await this.log(actor, 'cut_piece.damage_undo', p, { length: p.length });
+    await this.stockMoved(p.variantId);
     return this.one(next);
   }
 

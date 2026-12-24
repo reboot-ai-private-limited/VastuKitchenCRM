@@ -20,6 +20,7 @@ import {
   CalendarClock,
   MoreHorizontal,
   RefreshCw,
+  Sparkles,
   UserPlus,
 } from 'lucide-react';
 import Link from 'next/link';
@@ -73,6 +74,8 @@ import {
   telUrl,
 } from '@/lib/leads';
 import { useProductTypes } from '@/lib/api/product-types';
+import { AiDesignDialog } from './ai-design-dialog';
+import { AiDesignsList } from './ai-designs-list';
 import { CompleteDesignDialog } from './complete-design-dialog';
 import { EditLeadDialog } from './edit-lead-dialog';
 import { NewProjectDialog } from '@/components/projects/new-project-dialog';
@@ -107,6 +110,7 @@ export function LeadDetail({ id }: { id: string }) {
   const [creatingProject, setCreatingProject] = useState<boolean | string>(false);
   const projectTypes = useProjectTypes(lead.data?.status === 'WON');
   const [brochureOpen, setBrochureOpen] = useState(() => searchParams.get('brochure') === '1');
+  const [designOpen, setDesignOpen] = useState(false);
   const whatsapp = useWhatsappLink(lead.data?.phone, lead.data?.name);
   // Office has no call or visit log access; those tabs are for Admin and Sales.
   const seesLogs = user?.role === 'ADMIN' || user?.role === 'SALES';
@@ -135,6 +139,7 @@ export function LeadDetail({ id }: { id: string }) {
     );
   }
   const l = lead.data;
+  const makesDesigns = ['ADMIN', 'SALES', 'DESIGNER'].includes(user?.role ?? '');
   const locked = l.status === 'WON';
   // What the lead was interested in suggests the kinds of project to open; those already opened drop out.
   const opened = new Set((projects.data?.items ?? []).map((p) => p.projectTypeId ?? 'default'));
@@ -206,6 +211,11 @@ export function LeadDetail({ id }: { id: string }) {
             {can.assign && (
               <Button variant="outline" onClick={() => setDialog('assign')}>
                 <UserPlus /> Assign
+              </Button>
+            )}
+            {makesDesigns && (
+              <Button variant="outline" onClick={() => setDesignOpen(true)}>
+                <Sparkles /> Create design (temp)
               </Button>
             )}
             {proposals && (
@@ -311,6 +321,8 @@ export function LeadDetail({ id }: { id: string }) {
         </div>
       )}
 
+      {designOpen && <AiDesignDialog lead={l} onClose={() => setDesignOpen(false)} />}
+
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_280px]">
         <Tabs value={tab} onValueChange={setTab} className="min-w-0">
           <TabsList
@@ -348,6 +360,11 @@ export function LeadDetail({ id }: { id: string }) {
                 {WORK_TAB[k]}
               </TabsTrigger>
             ))}
+            {makesDesigns && (
+              <TabsTrigger value="ai-designs" className={tabCls}>
+                AI designs
+              </TabsTrigger>
+            )}
             <TabsTrigger value="details" className={tabCls}>
               Details
             </TabsTrigger>
@@ -407,6 +424,13 @@ export function LeadDetail({ id }: { id: string }) {
               </Panel>
             </TabsContent>
           ))}
+          {makesDesigns && (
+            <TabsContent value="ai-designs">
+              <Panel>
+                <AiDesignsList leadId={id} />
+              </Panel>
+            </TabsContent>
+          )}
           <TabsContent value="documents">
             <LeadDocuments leadId={id} canEdit={can.edit} />
           </TabsContent>

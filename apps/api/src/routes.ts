@@ -3,6 +3,7 @@ import type { RoleName } from '@vastu/contracts';
 import type { AppContainers } from './container.js';
 import { permission } from './shared/access/permissions.js';
 import { buildAppConfigRouter } from './shared/http/appConfig.route.js';
+import { buildDesignStudioRouter } from './modules/design-studio/routes.js';
 import { buildUploadRelayRouter } from './shared/storage/uploadRelay.route.js';
 
 /** Mounts every module's router under /api/<module>. */
@@ -68,5 +69,6 @@ export function buildApiRouter(containers: AppContainers): Router {
   router.use('/', containers.boq.buildRouter());
   router.use('/', containers.gatepass.buildRouter());
   router.use('/', containers.docs.buildRouter());
+  router.use('/', buildDesignStudioRouter(containers.designStudio));
   return router;
 }

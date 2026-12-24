@@ -39,6 +39,7 @@ import { can } from '@/shared/access/permissions.js';
 import { createEventBus, type EventBus } from '@/shared/events/appEvents.js';
 import { env } from '@/config/env.js';
 import { GeminiImageGenerator } from '@/modules/design-studio/gemini.js';
+import { OpenAiImageGenerator } from '@/modules/design-studio/openai.js';
 import { DesignStudioService } from '@/modules/design-studio/service.js';
 import { AiDesignModel } from '@/modules/design-studio/schema.js';
 import { MongoDesignStore } from '@/modules/design-studio/store.js';
@@ -157,9 +158,12 @@ export function buildContainers(): AppContainers {
     leads: leads.contract,
     identity: identity.contract,
     productTypes: () => settings.productTypes.list(),
-    generator: env.GEMINI_API_KEY
-      ? new GeminiImageGenerator(env.GEMINI_API_KEY, env.GEMINI_IMAGE_MODEL)
-      : null,
+    // OpenAI when its key is set, otherwise Gemini.
+    generator: env.OPENAI_API_KEY
+      ? new OpenAiImageGenerator(env.OPENAI_API_KEY, env.OPENAI_IMAGE_MODEL, env.OPENAI_BASE_URL)
+      : env.GEMINI_API_KEY
+        ? new GeminiImageGenerator(env.GEMINI_API_KEY, env.GEMINI_IMAGE_MODEL)
+        : null,
     dailyLimit: env.AI_DESIGN_DAILY_LIMIT,
   });
   const projects = buildProjectsContainer({

@@ -1,10 +1,6 @@
 import type { GeneratedAiImageDto } from '@vastu/contracts';
 import { AppError } from '@/shared/errors/AppError.js';
-
-export interface ImageGenerator {
-  readonly model: string;
-  generate(prompt: string, references: GeneratedAiImageDto[]): Promise<GeneratedAiImageDto>;
-}
+import type { ImageGenerator } from './generator.js';
 
 interface GeminiResponse {
   error?: { message?: string };

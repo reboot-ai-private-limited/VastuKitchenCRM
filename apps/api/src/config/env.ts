@@ -46,6 +46,8 @@ const schema = z.object({
    * Photo/file storage (AWS S3, private bucket). Optional at boot: every other route works without
    * it, and only signing an upload fails (with a clear 503). Put the real values in `.env`, never in git.
    */
+  /** Image model for AI concept designs; `OPENAI_API_KEY` is the one the assistant uses. */
+  OPENAI_IMAGE_MODEL: z.string().min(1).default('gpt-image-2.6-sunburst'),
   GEMINI_API_KEY: blankAsUnset(z.string().min(1).optional()),
   GEMINI_IMAGE_MODEL: z.string().min(1).default('gemini-nano-banana-3'),
   /** Pictures the whole company may generate in any 24 hours (cost cap). */

@@ -258,7 +258,7 @@ export function AiDesignDialog({ lead, onClose }: { lead: LeadDto; onClose: () =
                 )}
               </div>
               <p className="text-muted-foreground text-xs">
-                Sent to Google. Don’t include names, phone numbers or addresses.
+                Sent to an outside AI service. Don’t include names, phone numbers or addresses.
               </p>
             </div>
 

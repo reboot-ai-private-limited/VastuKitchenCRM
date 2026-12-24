@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { GenerateAiDesignBodyDto } from '@vastu/contracts';
 import { GeminiImageGenerator } from './gemini.js';
+import { OpenAiImageGenerator } from './openai.js';
 import { DesignStudioService } from './service.js';
 import type { DesignStore } from './store.js';
 
@@ -64,5 +65,20 @@ describe('DesignStudioService.generate', () => {
     }) as typeof fetch, 1);
     await expect(service.generate(actor, lead, input)).rejects.toThrow(/limit/);
     expect(calls).toBe(0);
+  });
+});
+
+describe('OpenAiImageGenerator', () => {
+  it('generates from words, and edits when pictures are attached', async () => {
+    const calls: { url: string; body: unknown }[] = [];
+    const generator = new OpenAiImageGenerator('k', 'm', 'https://x/v1', (async (url, init) => {
+      calls.push({ url: String(url), body: init?.body });
+      return new Response(JSON.stringify({ data: [{ b64_json: 'QUJD' }] }));
+    }) as typeof fetch);
+    await generator.generate('p', []);
+    const out = await generator.generate('p', [{ mimeType: 'image/jpeg', data: 'QUJD' }]);
+    expect(calls.map((c) => c.url)).toEqual(['https://x/v1/images/generations', 'https://x/v1/images/edits']);
+    expect((calls[1]!.body as FormData).getAll('image[]')).toHaveLength(1);
+    expect(out).toEqual({ mimeType: 'image/jpeg', data: 'QUJD' });
   });
 });

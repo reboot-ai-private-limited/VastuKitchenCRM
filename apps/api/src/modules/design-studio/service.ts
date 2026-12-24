@@ -10,7 +10,7 @@ import type { LeadActor, LeadsPublicContract } from '@/modules/leads/leads.publi
 import { AppError } from '@/shared/errors/AppError.js';
 import { isInFolder, leadAiDesignFolder } from '@/shared/storage/folders.js';
 import type { StoragePort } from '@/shared/storage/storage.port.js';
-import type { ImageGenerator } from './gemini.js';
+import type { ImageGenerator } from './generator.js';
 import { buildDesignPrompt } from './prompt.js';
 import type { DesignStore, SavedDesign } from './store.js';
 
@@ -41,7 +41,7 @@ export class DesignStudioService {
   ): Promise<GenerateAiDesignResultDto> {
     await this.assertLead(actor, leadId);
     const { generator, store } = this.deps;
-    if (!generator) throw AppError.unavailable('AI design is not set up (no Gemini key).');
+    if (!generator) throw AppError.unavailable('AI design is not set up (no OpenAI or Gemini key).');
     const type = (await this.deps.productTypes()).find((t) => t.key === input.choices.productType);
     if (!type) throw AppError.badRequest('Unknown product type.');
 

@@ -5,6 +5,8 @@ import type {
   CatalogVariantDto,
   InventoryOptionsDto,
   CountStockBodyDto,
+  CreateDamageBodyDto,
+  DamagesPageDto,
   CreateProductBodyDto,
   ListProductsQueryDto,
   ProductDto,
@@ -190,6 +192,23 @@ function useInventoryMutation<V, R>(fn: (v: V) => Promise<R>) {
     onSuccess: () => qc.invalidateQueries({ queryKey: ['inventory'] }),
   });
 }
+
+export const useDamages = (q: { page: number; search: string; from?: string | undefined; to?: string | undefined; productId?: string | undefined }) =>
+  useQuery({
+    queryKey: ['inventory', 'damages', q],
+    queryFn: ({ signal }) =>
+      api<DamagesPageDto>('/inventory/damages', {
+        query: { page: q.page, pageSize: 30, search: q.search || undefined, from: q.from, to: q.to, productId: q.productId },
+        signal,
+      }),
+    placeholderData: keepPreviousData,
+  });
+
+export const useCreateDamage = () =>
+  useInventoryMutation((body: CreateDamageBodyDto) => api<{ id: string }>('/inventory/damages', { method: 'POST', body }));
+
+export const useUndoDamage = () =>
+  useInventoryMutation((id: string) => api<{ id: string }>(`/inventory/damages/${id}/undo`, { method: 'POST' }));
 
 export const useMarkCuttable = () =>
   useInventoryMutation((body: MarkCuttableBodyDto) =>

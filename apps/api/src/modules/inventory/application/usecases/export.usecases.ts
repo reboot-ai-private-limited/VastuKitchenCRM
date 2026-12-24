@@ -120,7 +120,7 @@ export class ExportService {
     return this.file(
       {
         title: 'Stock report',
-        info: [`Period: ${first.range.label}`, ...(q.search ? [`Search: ${q.search}`] : []), ...(q.movement === 'onlyIn' ? ['Only in'] : q.movement === 'onlyOut' ? ['Only out'] : []), ...(q.sort === 'mostOut' ? ['Sorted by most out'] : q.sort === 'mostIn' ? ['Sorted by most in'] : []), ...(q.includeDrafts ? ['Draft quotations counted in incoming and outgoing'] : [])],
+        info: [`Period: ${first.range.label}`, ...(q.search ? [`Search: ${q.search}`] : []), ...(q.movement === 'onlyIn' ? ['Only in'] : q.movement === 'onlyOut' ? ['Only out'] : q.movement === 'damaged' ? ['Damaged only'] : []), ...(q.sort === 'mostOut' ? ['Sorted by most out'] : q.sort === 'mostIn' ? ['Sorted by most in'] : []), ...(q.includeDrafts ? ['Draft quotations counted in incoming and outgoing'] : [])],
         columns: [
           { header: 'Code' },
           { header: 'Product' },

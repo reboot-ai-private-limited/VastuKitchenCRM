@@ -108,6 +108,11 @@ export class MongoReturnRepository implements ReturnRepositoryPort {
     ]);
     return { items: docs.map(toReturn), total };
   }
+  async withDamage(from?: Date, to?: Date): Promise<StockReturn[]> {
+    const filter: Record<string, unknown> = { kind: 'CUSTOMER', status: 'DONE', 'lines.damaged': { $gt: 0 } };
+    if (from || to) filter['at'] = { ...(from ? { $gte: from } : {}), ...(to ? { $lt: to } : {}) };
+    return (await StockReturnModel.find(filter).sort({ at: -1 }).limit(5000).lean()).map(toReturn);
+  }
   async all(kind: ReturnKind): Promise<StockReturn[]> {
     return (await StockReturnModel.find({ kind }).sort({ at: -1 }).limit(5000).lean()).map(toReturn);
   }

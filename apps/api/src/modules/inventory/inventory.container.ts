@@ -10,6 +10,7 @@ import type {
   StockReportQueryDto,
   StockAnalyticsQueryDto,
   ListReturnsQueryDto,
+  ListDamagesQueryDto,
   ReturnKind,
   ReturnOrdersQueryDto,
   ReturnableQueryDto,
@@ -42,6 +43,8 @@ import { TransferService } from './application/usecases/transfers.usecases.js';
 import { MongoTransferRepository } from './infrastructure/mongoTransfer.adapter.js';
 import { SalesService } from './application/usecases/sales.usecases.js';
 import { MongoSalesRepository } from './infrastructure/mongoSales.adapter.js';
+import { DamageService } from './application/usecases/damage.usecases.js';
+import { MongoDamageRepository } from './infrastructure/mongoDamage.adapter.js';
 import { MongoPurchaseRepository } from './infrastructure/mongoPurchase.adapter.js';
 import { StockImportService } from './application/usecases/importStock.usecases.js';
 import { readStockSheet, stockTemplate, registerSheet } from './infrastructure/stockSheet.js';
@@ -108,7 +111,9 @@ export function buildInventoryContainer(deps: InventoryDeps): InventoryContainer
         : (await deps.identity.getUserSummaries(ids)).map((u) => ({ id: u.id, name: u.name })),
   };
   const now = () => new Date();
+  const damageRepo = new MongoDamageRepository();
   const products = new ProductService({
+    pictureInUse: (publicId) => damageRepo.photoInUse(publicId),
     products: productRepo,
     masters,
     engine,
@@ -139,7 +144,7 @@ export function buildInventoryContainer(deps: InventoryDeps): InventoryContainer
   const purchaseRepo = new MongoPurchaseRepository();
   const transfers = new TransferService({ repo: new MongoTransferRepository(), products, engine, users, audit: deps.audit, now });
   const insights = new InsightsService({ products, repo: productRepo, masters, engine, now });
-  const report = new ReportService({ products, engine, masters, purchase: purchaseRepo, sales: salesRepo, now });
+  const report = new ReportService({ products, engine, masters, purchase: purchaseRepo, sales: salesRepo, now, damaged: (from, to) => damages.byVariant(from, to) });
   const cutRepo = new MongoCutPieceRepository();
   const sales = new SalesService({
     cutPieces: cutRepo,
@@ -201,6 +206,30 @@ export function buildInventoryContainer(deps: InventoryDeps): InventoryContainer
     now,
     projects: deps.projects,
   });
+  const damages = new DamageService({
+    repo: damageRepo,
+    returnRepo,
+    products,
+    engine,
+    masters,
+    storage: deps.storage,
+    users,
+    audit: deps.audit,
+    now,
+    onStockMoved: (ids) => sales.allocate(ids),
+  });
+  const damageHandlers = {
+    listDamages: asyncHandler(async (req, res) => {
+      const q = req.query as unknown as ListDamagesQueryDto & { page: number; pageSize: number };
+      sendSuccess(req, res, await damages.list(q, actorOf(req).role === 'ADMIN'));
+    }),
+    createDamage: asyncHandler(async (req, res) => {
+      sendSuccess(req, res, await damages.create(actorOf(req), req.body), 'Marked damaged.', 201);
+    }),
+    undoDamage: asyncHandler(async (req, res) => {
+      sendSuccess(req, res, await damages.undo(actorOf(req), String(req.params['damageId'])), 'Put back into stock.');
+    }),
+  };
   const legacy = new LegacyStocks(products, productRepo, masters, engine, users, deps.audit, now);
 
   const list: RequestHandler = asyncHandler(async (req, res) => {
@@ -553,6 +582,7 @@ export function buildInventoryContainer(deps: InventoryDeps): InventoryContainer
         ...purchaseHandlers,
         ...salesHandlers,
         ...stockHandlers,
+        ...damageHandlers,
         ...downloadHandlers,
         ...returnHandlers,
         ...cutHandlers,

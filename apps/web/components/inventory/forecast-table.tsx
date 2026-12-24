@@ -13,6 +13,7 @@ const n = 'text-right tabular-nums';
 export function ForecastTable({
   rows,
   label,
+  damagedHref,
   showPeriod,
   renderAction,
   hrefOf,
@@ -20,6 +21,7 @@ export function ForecastTable({
   rows: StockReportRowDto[];
   /** The period shown in the "During …" columns. */
   label: string;
+  damagedHref?: ((r: StockReportRowDto) => string) | undefined;
   showPeriod: boolean;
   renderAction?: (r: StockReportRowDto) => React.ReactNode;
   /** Where a row opens. Left out: rows do not open. */
@@ -57,6 +59,12 @@ export function ForecastTable({
                 <span className="block font-medium">{r.label}</span>
               )}
               <span className="text-muted-foreground text-xs">{r.code}</span>
+                {r.damaged > 0 &&
+                  (damagedHref ? (
+                    <Link href={damagedHref(r)} className="text-destructive block text-xs font-medium hover:underline" onClick={(e) => e.stopPropagation()}>{formatQty(r.damaged)} damaged</Link>
+                  ) : (
+                    <span className="text-destructive block text-xs font-medium">{formatQty(r.damaged)} damaged</span>
+                  ))}
             </TableCell>
             {showPeriod && (
               <>

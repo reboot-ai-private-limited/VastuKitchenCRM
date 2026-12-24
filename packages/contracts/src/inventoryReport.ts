@@ -50,7 +50,7 @@ export const MAX_REPORT_DAYS = 366;
 export const STOCK_REPORT_SORTS = ['name', 'mostOut', 'mostIn'] as const;
 export type StockReportSort = (typeof STOCK_REPORT_SORTS)[number];
 /** `onlyIn`: stock came in and none went out in the period. `onlyOut` is the reverse. */
-export const STOCK_REPORT_MOVEMENTS = ['all', 'onlyIn', 'onlyOut'] as const;
+export const STOCK_REPORT_MOVEMENTS = ['all', 'onlyIn', 'onlyOut', 'damaged'] as const;
 export type StockReportMovement = (typeof STOCK_REPORT_MOVEMENTS)[number];
 
 export const stockReportQuerySchema = paginationQuerySchema.extend({
@@ -88,6 +88,8 @@ export const stockReportRowSchema = z.object({
   in: z.number(),
   /** Went out during the period (deliveries, counts down, removed by hand). */
   out: z.number(),
+  /** Marked damaged in the period, in the warehouse or on a customer return. */
+  damaged: z.number(),
   /** At the end of the period. */
   closing: z.number(),
   /** Right now. */

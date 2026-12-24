@@ -1,7 +1,7 @@
 'use client';
 
 import { STOCK_REPORT_MOVEMENTS, STOCK_REPORT_SORTS, type StockReportMovement, type StockReportSort } from '@vastu/contracts';
-import { BarChart3 } from 'lucide-react';
+import { BarChart3, TriangleAlert } from 'lucide-react';
 import { useSearchParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { EmptyState } from '@/components/common/empty-state';
@@ -20,7 +20,7 @@ import { ForecastTable } from './forecast-table';
 import { RegisterDownload } from './register-download';
 
 const SORT_LABELS: Record<StockReportSort, string> = { name: 'Sort: name', mostOut: 'Most out first', mostIn: 'Most in first' };
-const MOVEMENT_LABELS: Record<StockReportMovement, string> = { all: 'All movement', onlyIn: 'Only in', onlyOut: 'Only out' };
+const MOVEMENT_LABELS: Record<StockReportMovement, string> = { all: 'All movement', onlyIn: 'Only in', onlyOut: 'Only out', damaged: 'Damaged' };
 const oneOf = <T extends string>(list: readonly T[], value: string | null): T => list.find((x) => x === value) ?? list[0]!;
 const today = () => new Date(Date.now() + 330 * 60_000).toISOString().slice(0, 10);
 
@@ -55,7 +55,7 @@ export function StockReportView() {
 
   return (
     <PageBody>
-      <PageHeader title="Stock" actions={<div className="flex flex-wrap items-center gap-2"><RegisterDownload /><DownloadMenu path="/inventory/report/download" query={{ from: range.from, to: range.to, search: search || undefined, categoryId: categoryId || undefined, sort: sort === 'name' ? undefined : sort, movement: movement === 'all' ? undefined : movement, includeDrafts: drafts }} label="Download report" name={`stock-report-${range.from}`} /></div>} />
+      <PageHeader title="Stock" actions={<div className="flex flex-wrap items-center gap-2"><Button variant="outline" asChild><Link href={`/warehouse/damaged?from=${range.from}&to=${range.to}`}><TriangleAlert /> Damaged</Link></Button><RegisterDownload /><DownloadMenu path="/inventory/report/download" query={{ from: range.from, to: range.to, search: search || undefined, categoryId: categoryId || undefined, sort: sort === 'name' ? undefined : sort, movement: movement === 'all' ? undefined : movement, includeDrafts: drafts }} label="Download report" name={`stock-report-${range.from}`} /></div>} />
       <div className="flex flex-wrap items-center gap-2">
         <Input aria-label="Search products" placeholder="Search name or code" className="max-w-xs" value={typed} onChange={(e) => { setTyped(e.target.value); setPage(1); }} />
         {(categories.data?.items.length ?? 0) > 0 && (
@@ -97,7 +97,7 @@ export function StockReportView() {
             }
           />
         ) : (
-          <ForecastTable rows={rows} label={report.data.range.label} showPeriod hrefOf={seesStocks ? (r) => `/inventory/products/${r.productId}` : undefined} />
+          <ForecastTable rows={rows} damagedHref={(r) => `/warehouse/damaged?product=${r.productId}&from=${range.from}&to=${range.to}`} label={report.data.range.label} showPeriod hrefOf={seesStocks ? (r) => `/inventory/products/${r.productId}` : undefined} />
         )}
       </div>
       {report.data && report.data.totalPages > 1 && (

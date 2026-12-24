@@ -19,11 +19,27 @@ export const auditEntrySchema = z.object({
 });
 export type AuditEntryDto = z.infer<typeof auditEntrySchema>;
 
+/** Audit lines that need attention: damaged goods and recounts. */
+export const RECOUNT_ACTIONS = ['stock.count', 'stock.manual_adjust'];
+export const DAMAGE_ACTIONS = ['damage.create', 'damage.undo'];
+/** A return counts only when some of it was damaged. */
+export const RETURN_ACTIONS = ['stock_return.create', 'stock_return.cancel'];
+
+export function auditPriority(e: { action: string; after?: unknown }): 'DAMAGE' | 'RECOUNT' | null {
+  if (RECOUNT_ACTIONS.includes(e.action)) return 'RECOUNT';
+  if (DAMAGE_ACTIONS.includes(e.action)) return 'DAMAGE';
+  if (!RETURN_ACTIONS.includes(e.action)) return null;
+  const lines = (e.after as { lines?: { damaged?: number }[] } | null)?.lines;
+  return lines?.some((l) => (l.damaged ?? 0) > 0) ? 'DAMAGE' : null;
+}
+
 export const listAuditQuerySchema = paginationQuerySchema.extend({
   actorId: z.string().optional(),
   entity: z.string().optional(),
   entityId: z.string().optional(),
   action: z.string().optional(),
+  /** Only damaged goods and recounts. */
+  priority: z.enum(['true']).optional(),
   from: z
     .string()
     .regex(/^\d{4}-\d{2}-\d{2}$/)

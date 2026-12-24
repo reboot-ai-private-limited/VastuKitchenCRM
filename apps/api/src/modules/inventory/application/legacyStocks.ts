@@ -322,7 +322,7 @@ export class LegacyStocks implements StocksPublicContract {
         type:
           m.type === 'COUNT'
             ? ('ADJUST' as const)
-            : m.type === 'MANUAL_OUT' || m.type === 'DELIVERY' || m.type === 'VENDOR_RETURN' || (m.type === 'CUT' && m.fromLocation)
+            : m.type === 'MANUAL_OUT' || m.type === 'DELIVERY' || m.type === 'VENDOR_RETURN' || ((m.type === 'CUT' || m.type === 'DAMAGE') && m.fromLocation)
               ? ('OUT' as const)
               : ('IN' as const),
         // A recount shows its signed difference, like the old ledger did.

@@ -1,5 +1,6 @@
 'use client';
 
+import { auditPriority } from '@vastu/contracts';
 import { ScrollText } from 'lucide-react';
 import { useSearchParams } from 'next/navigation';
 import { Fragment, useState } from 'react';
@@ -19,6 +20,7 @@ import {
 } from '@/components/ui/table';
 import { useAuditLog } from '@/lib/api/inventory';
 import { useDebounced } from '@/hooks/use-debounced';
+import { cn } from '@/lib/utils';
 
 const when = (iso: string) =>
   new Date(iso).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' });
@@ -36,6 +38,7 @@ export function AuditLogView() {
   const [typed, setTyped] = useState(initial);
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
+  const [important, setImportant] = useState(false);
   const [open, setOpen] = useState<string | null>(null);
   const search = useDebounced(typed.trim(), 250);
   const log = useAuditLog({
@@ -43,6 +46,7 @@ export function AuditLogView() {
     ...(search ? { search } : {}),
     ...(from ? { from } : {}),
     ...(to ? { to } : {}),
+    ...(important ? { priority: 'true' as const } : {}),
   });
   const rows = log.data?.items ?? [];
 
@@ -71,6 +75,10 @@ export function AuditLogView() {
           To
           <Input type="date" value={to} onChange={(e) => { setTo(e.target.value); setPage(1); }} />
         </label>
+        <label className="flex h-9 items-center gap-2 text-sm">
+          <input type="checkbox" checked={important} onChange={(e) => { setImportant(e.target.checked); setPage(1); }} />
+          High priority only
+        </label>
       </div>
 
       <div className="bg-card overflow-hidden rounded-xl border">
@@ -82,7 +90,7 @@ export function AuditLogView() {
         ) : log.isError ? (
           <ErrorState error={log.error} onRetry={() => log.refetch()} />
         ) : rows.length === 0 ? (
-          <EmptyState icon={ScrollText} title="Nothing logged yet" />
+          <EmptyState icon={ScrollText} title={important ? 'No damage or recounts' : 'Nothing logged yet'} />
         ) : (
           <Table>
             <TableHeader>
@@ -94,15 +102,24 @@ export function AuditLogView() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {rows.map((r) => (
+              {rows.map((r) => {
+                const priority = auditPriority(r);
+                return (
                 <Fragment key={r.id}>
                   <TableRow
-                    className="cursor-pointer"
+                    className={cn('cursor-pointer', priority === 'DAMAGE' && 'bg-red-500/10 hover:bg-red-500/15', priority === 'RECOUNT' && 'bg-amber-500/10 hover:bg-amber-500/15')}
                     onClick={() => setOpen(open === r.id ? null : r.id)}
                   >
                     <TableCell className="whitespace-nowrap">{when(r.at)}</TableCell>
                     <TableCell>{r.actor ? `${r.actor.name} (${r.actor.role})` : 'System'}</TableCell>
-                    <TableCell>{actionLabel(r.action)}</TableCell>
+                    <TableCell>
+                      {actionLabel(r.action)}
+                      {priority && (
+                        <span className={cn('ml-2 rounded px-1.5 py-0.5 text-xs font-medium whitespace-nowrap', priority === 'DAMAGE' ? 'bg-red-600 text-white' : 'bg-amber-500 text-black')}>
+                          High priority · {priority === 'DAMAGE' ? 'Damage' : 'Recount'}
+                        </span>
+                      )}
+                    </TableCell>
                     <TableCell>{r.entityLabel ?? r.entityId ?? '—'}</TableCell>
                   </TableRow>
                   {open === r.id && (
@@ -126,7 +143,8 @@ export function AuditLogView() {
                     </TableRow>
                   )}
                 </Fragment>
-              ))}
+                );
+              })}
             </TableBody>
           </Table>
         )}

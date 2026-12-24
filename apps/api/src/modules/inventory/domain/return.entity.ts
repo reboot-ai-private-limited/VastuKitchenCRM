@@ -65,4 +65,6 @@ export interface ReturnRepositoryPort {
   undoCancel(id: string): Promise<void>;
   list(f: ReturnFilter, page: { page: number; pageSize: number }): Promise<{ items: StockReturn[]; total: number }>;
   all(kind: ReturnKind): Promise<StockReturn[]>;
+  /** Standing customer returns with something damaged, in [from, to). */
+  withDamage(from?: Date, to?: Date): Promise<StockReturn[]>;
 }

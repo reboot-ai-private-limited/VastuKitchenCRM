@@ -1,7 +1,7 @@
 'use client';
 
 import { MOVE_LABEL } from '@vastu/contracts';
-import { ArrowLeft, Pencil, Scale } from 'lucide-react';
+import { ArrowLeft, Pencil, Scale, TriangleAlert } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { ErrorState } from '@/components/common/error-state';
@@ -22,6 +22,7 @@ import { formatQty } from '@/lib/stocks';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { cn } from '@/lib/utils';
 import { CountDialog } from './count-dialog';
+import { DamageDialog } from './damage-dialog';
 import { ForecastPanel } from './forecast-panel';
 import { LevelBadge } from './level-badge';
 import { ProductDialog } from './product-dialog';
@@ -46,6 +47,7 @@ export function ProductDetailView({ productId }: { productId: string }) {
   const moves = useProductMoves(productId, page);
   const [editing, setEditing] = useState(false);
   const [counting, setCounting] = useState(false);
+  const [damaging, setDamaging] = useState<{ initial?: { variantId: string; locationId: string; quantity: string } } | null>(null);
 
   if (product.isPending) return <Skeleton className="h-64 w-full rounded-xl" />;
   if (product.isError) return <ErrorState error={product.error} onRetry={() => product.refetch()} />;
@@ -85,7 +87,10 @@ export function ProductDetailView({ productId }: { productId: string }) {
             {formatQty(p.onHand)} <span className="text-muted-foreground text-base font-normal">{p.unitShort}</span>
           </p>
           <LevelBadge level={p.level} />
-          <div className="flex justify-end gap-2 pt-1">
+          <div className="flex flex-wrap justify-end gap-2 pt-1">
+            <Button variant="outline" size="sm" onClick={() => setDamaging({})} disabled={!stock.data}>
+              <TriangleAlert /> Mark damaged
+            </Button>
             <Button variant="outline" size="sm" onClick={() => setCounting(true)} disabled={!stock.data}>
               <Scale /> Recount
             </Button>
@@ -224,7 +229,8 @@ export function ProductDetailView({ productId }: { productId: string }) {
       </Tabs>
 
       {editing && <ProductDialog key={p.updatedAt} product={p} onClose={() => setEditing(false)} />}
-      {counting && stock.data && <CountDialog product={p} stock={stock.data} onClose={() => setCounting(false)} />}
+      {counting && stock.data && <CountDialog product={p} stock={stock.data} onClose={() => setCounting(false)} onDamaged={(initial) => { setCounting(false); setDamaging({ initial }); }} />}
+      {damaging && stock.data && <DamageDialog product={p} stock={stock.data} initial={damaging.initial} onClose={() => setDamaging(null)} />}
     </PageBody>
   );
 }

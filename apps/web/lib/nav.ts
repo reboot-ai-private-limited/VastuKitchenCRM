@@ -222,6 +222,7 @@ const SECTION_OF: Record<string, Section | readonly Section[]> = {
   '/complaints': 'complaints',
   '/gate-passes': 'gatePass',
   '/warehouse/stock': ['warehouse', 'stocks'],
+  '/warehouse/damaged': ['warehouse', 'stocks'],
   '/warehouse/racks': ['warehouse', 'stocks'],
   '/warehouse/cut-pieces': ['warehouse', 'stocks'],
   '/warehouse/receipts': ['receipts', 'stocks'],

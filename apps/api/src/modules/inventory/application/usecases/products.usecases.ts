@@ -57,6 +57,8 @@ export interface ProductDeps {
   users: UserNames;
   audit: AuditPublicContract;
   now: () => Date;
+  /** Uploaded pictures used outside products (damage entries), which must not be discarded. */
+  pictureInUse?: ((publicId: string) => Promise<boolean>) | undefined;
 }
 
 const KIND_LABEL: Record<string, string> = {
@@ -588,7 +590,7 @@ export class ProductService {
     if (!isInFolder(publicId, inventoryProductsFolder(this.d.storage.rootFolder))) {
       throw AppError.badRequest('That picture was not uploaded for a product.');
     }
-    if (await this.d.products.imageInUse(publicId)) throw AppError.conflict('That picture is already in use.');
+    if ((await this.d.products.imageInUse(publicId)) || (await this.d.pictureInUse?.(publicId))) throw AppError.conflict('That picture is already in use.');
     await this.d.storage.deleteAsset(publicId);
   }
 

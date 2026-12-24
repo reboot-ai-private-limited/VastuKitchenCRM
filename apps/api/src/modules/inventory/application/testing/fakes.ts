@@ -600,6 +600,11 @@ export class FakeTransfers implements TransferRepositoryPort {
 import type { NewStockReturn, ReturnRepositoryPort, StockReturn } from '../../domain/return.entity.js';
 
 export class FakeReturns implements ReturnRepositoryPort {
+  async withDamage(from?: Date, to?: Date) {
+    const all = await this.all('CUSTOMER');
+    return all.filter((r) => r.status === 'DONE' && r.lines.some((l) => l.damaged > 0) && (!from || r.at >= from) && (!to || r.at < to));
+  }
+
   rows: StockReturn[] = [];
   private locks = new Set<string>();
   async lock(key: string) {

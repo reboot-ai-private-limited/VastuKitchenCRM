@@ -25,10 +25,13 @@ export function CountDialog({
   product,
   stock,
   onClose,
+  onDamaged,
 }: {
   product: ProductDto;
   stock: StockAtLocationDto[];
   onClose: () => void;
+  /** The shortfall is damage: record it as that instead. */
+  onDamaged: (initial: { variantId: string; locationId: string; quantity: string }) => void;
 }) {
   const variants = product.variants.filter((v) => !v.archived);
   const [variantId, setVariantId] = useState(variants[0]?.id ?? '');
@@ -102,8 +105,16 @@ export function CountDialog({
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="c-note">Why</Label>
-            <Input id="c-note" value={note} maxLength={300} placeholder="e.g. damaged in storage" onChange={(e) => setNote(e.target.value)} />
+            <Input id="c-note" value={note} maxLength={300} placeholder="e.g. miscounted last time" onChange={(e) => setNote(e.target.value)} />
           </div>
+          {locationId && n !== null && counted.trim() !== '' && n < now && (
+            <p className="text-sm">
+              Is it damaged?{' '}
+              <button type="button" className="text-primary underline underline-offset-2" onClick={() => onDamaged({ variantId, locationId, quantity: String(Math.round((now - n) * 1000) / 1000) })}>
+                Mark it damaged instead
+              </button>
+            </p>
+          )}
           {error && (
             <p role="alert" className="text-destructive text-sm">
               {error}

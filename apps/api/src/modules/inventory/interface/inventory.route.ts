@@ -39,6 +39,10 @@ import {
   vendorParamsSchema,
   catalogVariantSchema,
   countStockBodySchema,
+  createDamageBodySchema,
+  damageParamsSchema,
+  damagesPageSchema,
+  listDamagesQuerySchema,
   createProductBodySchema,
   markCuttableBodySchema,
   listProductsQuerySchema,
@@ -187,6 +191,9 @@ doc('post', '/api/inventory/purchase-orders/{poId}/cancel', 'Cancel an order and
 doc('get', '/api/inventory/receipts', 'List receipts', { query: listReceiptsQuerySchema }, { 200: okResponse('A page of receipts', receiptsPageSchema) });
 doc('get', '/api/inventory/receipts/{receiptId}', 'One receipt', { params: receiptParamsSchema }, { 200: okResponse('The receipt', receiptSchema) });
 doc('post', '/api/inventory/receipts/{receiptId}/validate', 'Put received goods into stock (partial leaves a backorder)', { params: receiptParamsSchema, body: json(validateReceiptBodySchema) }, { 200: okResponse('The receipt', receiptSchema), 409: errorResponse('Already done') });
+doc('get', '/api/inventory/damages', 'Damaged goods: warehouse entries and damaged customer returns', { query: listDamagesQuerySchema }, { 200: okResponse('A page of damaged goods', damagesPageSchema) });
+doc('post', '/api/inventory/damages', 'Write off damaged stock from a location', { body: json(createDamageBodySchema) }, { 201: { description: 'Recorded' } });
+doc('post', '/api/inventory/damages/{damageId}/undo', 'Put a wrongly recorded damage back into stock', { params: damageParamsSchema }, { 200: { description: 'Undone' } });
 doc('get', '/api/inventory/report/register', 'The month as an Excel register: opening, added, less and closing, day by day', { query: stockRegisterQuerySchema }, { 200: { description: 'An .xlsx file' } });
 doc('get', '/api/inventory/report', 'Stock report: opening, in, out, closing, free, incoming, outgoing, forecast', { query: stockReportQuerySchema }, { 200: okResponse('The report', stockReportSchema) });
 doc('get', '/api/inventory/rack-board', 'Rack view: every warehouse, its locations and what is in each', {}, { 200: okResponse('The board', rackBoardSchema) });
@@ -238,6 +245,9 @@ export interface InventoryControllers {
   moves: RequestHandler;
   stockAt: RequestHandler;
   count: RequestHandler;
+  listDamages: RequestHandler;
+  createDamage: RequestHandler;
+  undoDamage: RequestHandler;
   catalog: RequestHandler;
   options: RequestHandler;
   vendorOverview: RequestHandler;
@@ -310,6 +320,10 @@ export function buildInventoryRouter(c: InventoryControllers): Router {
   router.use(['/products', '/stock', '/options', '/vendors', '/purchase-orders', '/sales-orders', '/analytics'], view);
   router.use('/catalog', anyWarehouse);
   router.use(['/report', '/rack-board'], stockView);
+  router.use('/damages', stockView);
+  router.get('/damages', validate({ query: listDamagesQuerySchema }), c.listDamages);
+  router.post('/damages', edit, validate({ body: createDamageBodySchema }), c.createDamage);
+  router.post('/damages/:damageId/undo', edit, validate({ params: damageParamsSchema }), c.undoDamage);
   router.use('/receipts', receiptsView);
   router.use('/returns', requireAnySection(['stocks', 'receipts', 'deliveries']));
   router.use('/deliveries', deliveriesView);

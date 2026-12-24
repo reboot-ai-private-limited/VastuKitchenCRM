@@ -39,12 +39,22 @@ async function setup(standalone = true) {
   const po = new PurchaseService({ repo: purchaseRepo, masters, products, engine, users, audit, now, allowStandalone: async () => standalone, onStockArrived: (ids) => sales.allocate(ids) });
   const transfers = new TransferService({ repo: new FakeTransfers(), products, engine, users, audit, now });
   const report = new ReportService({ products, engine, masters, purchase: purchaseRepo, sales: salesRepo, now });
-  return { products, sales, po, transfers, report, engine, vendor: vendor.master.id, r1: r1.master.id, r2: r2.master.id, v: p.variants[0]!.id, productId: p.id };
+  return { products, masters, sales, po, transfers, report, engine, vendor: vendor.master.id, r1: r1.master.id, r2: r2.master.id, v: p.variants[0]!.id, productId: p.id };
 }
 const q = { includeDrafts: false, page: 1, pageSize: 20 };
+const engineOnly = { purchase: new FakePurchase(), sales: new FakeSales() };
 const cust = { id: 'c1', name: 'Mehta', phone: null, address: null };
 
 describe('stock report', () => {
+  it('filters to what was damaged in the period', async () => {
+    const t = await setup();
+    const damaged = async () => new Map([[t.v, 2]]);
+    const report = new ReportService({ ...engineOnly, products: t.products, engine: t.engine, masters: t.masters, now: () => NOW, damaged });
+    const out = await report.run({ ...q, movement: 'damaged' });
+    expect(out.items.map((r) => r.damaged)).toEqual([2]);
+    expect((await t.report.run({ ...q, movement: 'damaged' })).total).toBe(0);
+  });
+
   it('uses Indian days: one day, or a range with both ends included', () => {
     const d = rangeOf({ from: '2026-12-19' }, NOW);
     expect(d.from.toISOString()).toBe('2026-12-18T18:30:00.000Z');

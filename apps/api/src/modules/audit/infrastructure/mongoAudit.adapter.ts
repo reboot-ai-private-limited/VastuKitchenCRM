@@ -1,4 +1,4 @@
-import type { AuditEntryDto, ListAuditQueryDto } from '@vastu/contracts';
+import { DAMAGE_ACTIONS, RECOUNT_ACTIONS, RETURN_ACTIONS, type AuditEntryDto, type ListAuditQueryDto } from '@vastu/contracts';
 import { getRequestId } from '@/shared/http/request-context.js';
 import { logger } from '@/shared/logging/logger.js';
 import type { AuditRecordInput } from '../audit.public.js';
@@ -42,6 +42,16 @@ export class MongoAuditLog {
     if (q.search) {
       const rx = new RegExp(q.search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
       filter['$or'] = [{ entityLabel: rx }, { action: rx }, { 'actor.name': rx }];
+    }
+    if (q.priority) {
+      filter['$and'] = [
+        {
+          $or: [
+            { action: { $in: [...RECOUNT_ACTIONS, ...DAMAGE_ACTIONS] } },
+            { action: { $in: RETURN_ACTIONS }, 'after.lines.damaged': { $gt: 0 } },
+          ],
+        },
+      ];
     }
     const [docs, total] = await Promise.all([
       AuditModel.find(filter)

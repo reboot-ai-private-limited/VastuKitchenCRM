@@ -1,6 +1,8 @@
 import type { StockReportDto, StockReportRowDto } from '@vastu/contracts';
 import { AppError } from '@/shared/errors/AppError.js';
+import type { MasterRepositoryPort } from '../../domain/master.entity.js';
 import type { StockEnginePort } from '../../domain/product.entity.js';
+import { monthOf, type RegisterRow } from '../../domain/register.js';
 import type { PurchaseRepositoryPort } from '../../domain/purchase.entity.js';
 import { MAX_REPORT_DAYS } from '@vastu/contracts';
 import type { SalesRepositoryPort } from '../../domain/sales.entity.js';
@@ -39,6 +41,7 @@ export function rangeOf(i: Pick<ReportInput, 'from' | 'to'>, now: Date): { from:
 export interface ReportDeps {
   products: ProductService;
   engine: StockEnginePort;
+  masters: MasterRepositoryPort;
   purchase: PurchaseRepositoryPort;
   sales: SalesRepositoryPort;
   now: () => Date;
@@ -108,5 +111,61 @@ export class ReportService {
       total,
       totalPages: Math.max(1, Math.ceil(total / i.pageSize)),
     };
+  }
+
+  /** Every variant's opening, daily less and added, for one month. */
+  async register(month: string): Promise<{ month: string; label: string; rows: RegisterRow[] }> {
+    const now = this.d.now();
+    if (month > istDay(now).slice(0, 7)) throw AppError.badRequest('That month has not started yet.');
+    const [year, m] = month.split('-').map(Number) as [number, number];
+    const from = start(`${month}-01`);
+    const end = start(`${m === 12 ? year + 1 : year}-${String((m % 12) + 1).padStart(2, '0')}-01`);
+
+    const listAll = { includeArchived: true, lowOnly: false, pageSize: 100, sortOrder: 'asc' as const };
+    const products = [];
+    for (let page = 1, total = 1; products.length < total; page++) {
+      const found = await this.d.products.list({ ...listAll, page });
+      if (found.items.length === 0) break;
+      products.push(...found.items);
+      total = found.total;
+    }
+    const ids = products.flatMap((p) => p.variants.map((v) => v.id));
+    const [levels, quants, moves] = await Promise.all([
+      this.d.engine.levels(ids),
+      this.d.engine.quants(ids),
+      this.d.engine.movesBetween(from, new Date(Math.max(now.getTime(), end.getTime()) + 1)),
+    ]);
+    const racks = new Map<string, string>();
+    for (const id of new Set(quants.map((q) => q.locationId))) racks.set(id, (await this.d.masters.find(id))?.name ?? '');
+    const movesOf = new Map<string, typeof moves>();
+    for (const mv of moves) {
+      const list = movesOf.get(mv.variantId);
+      if (list) list.push(mv);
+      else movesOf.set(mv.variantId, [mv]);
+    }
+
+    const rows: RegisterRow[] = [];
+    for (const p of products) {
+      for (const v of p.variants) {
+        const onHand = levels.get(v.id)?.onHand ?? 0;
+        const mine = movesOf.get(v.id) ?? [];
+        const counted = monthOf(onHand, mine, end);
+        // Something archived only appears if it held stock or moved.
+        const idle = counted.opening === 0 && counted.less.every((n) => !n) && counted.add.every((n) => !n);
+        if ((p.archived || v.archived) && idle) continue;
+        rows.push({
+          item: p.name,
+          brand: v.brandName ?? '',
+          article: v.code,
+          color: v.color ?? '',
+          size: v.size ?? v.dimension ?? '',
+          unit: p.unitShort ?? '',
+          location: quants.filter((q) => q.variantId === v.id).map((q) => racks.get(q.locationId) ?? '').filter(Boolean).sort().join('/'),
+          ...counted,
+        });
+      }
+    }
+    const label = from.toLocaleDateString('en-IN', { month: 'long', year: 'numeric', timeZone: 'Asia/Kolkata' });
+    return { month, label, rows };
   }
 }

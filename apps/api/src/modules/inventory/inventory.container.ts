@@ -43,7 +43,7 @@ import { SalesService } from './application/usecases/sales.usecases.js';
 import { MongoSalesRepository } from './infrastructure/mongoSales.adapter.js';
 import { MongoPurchaseRepository } from './infrastructure/mongoPurchase.adapter.js';
 import { StockImportService } from './application/usecases/importStock.usecases.js';
-import { readStockSheet, stockTemplate } from './infrastructure/stockSheet.js';
+import { readStockSheet, stockTemplate, registerSheet } from './infrastructure/stockSheet.js';
 import { ProductService } from './application/usecases/products.usecases.js';
 import { MongoProductRepository, MongoStockEngine } from './infrastructure/mongoProduct.adapter.js';
 import {
@@ -138,7 +138,7 @@ export function buildInventoryContainer(deps: InventoryDeps): InventoryContainer
   const purchaseRepo = new MongoPurchaseRepository();
   const transfers = new TransferService({ repo: new MongoTransferRepository(), products, engine, users, audit: deps.audit, now });
   const insights = new InsightsService({ products, repo: productRepo, masters, engine, now });
-  const report = new ReportService({ products, engine, purchase: purchaseRepo, sales: salesRepo, now });
+  const report = new ReportService({ products, engine, masters, purchase: purchaseRepo, sales: salesRepo, now });
   const cutRepo = new MongoCutPieceRepository();
   const sales = new SalesService({
     cutPieces: cutRepo,
@@ -325,6 +325,14 @@ export function buildInventoryContainer(deps: InventoryDeps): InventoryContainer
     downloadReport: asyncHandler(async (req, res) => {
       const q = req.query as { from?: string; to?: string; search?: string; includeDrafts?: string; categoryId?: string };
       sendFile(res, await exporter.stockReport({ from: q.from, to: q.to, search: q.search, categoryId: q.categoryId, includeDrafts: q.includeDrafts === 'true' }, formatOf(req)));
+    }),
+    downloadRegister: asyncHandler(async (req, res) => {
+      const { month } = req.query as { month: string };
+      sendFile(res, {
+        filename: `stock-register-${month}.xlsx`,
+        contentType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        body: await registerSheet((await report.register(month)).rows),
+      });
     }),
     downloadVendor: asyncHandler(async (req, res) => {
       const id = req.params['vendorId'] as string;

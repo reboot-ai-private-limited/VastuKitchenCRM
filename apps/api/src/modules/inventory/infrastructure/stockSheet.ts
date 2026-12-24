@@ -1,6 +1,7 @@
 import ExcelJS from 'exceljs';
 import { MAX_STOCK_IMPORT_ROWS, STOCK_IMPORT_COLUMNS, type StockImportColumn } from '@vastu/contracts';
 import { AppError } from '@/shared/errors/AppError.js';
+import type { RegisterRow } from '../domain/register.js';
 import type { SheetRow } from '../domain/stockImport.js';
 
 const EXAMPLE = 'EXAMPLE';
@@ -95,5 +96,39 @@ export async function stockTemplate(): Promise<Buffer> {
   help.getRow(1).font = { bold: true };
   help.addRows(HELP);
   help.addRow(['', `Rows whose ITEM starts with "${EXAMPLE}" are ignored.`]);
+  return Buffer.from(await book.xlsx.writeBuffer());
+}
+
+const DAYS = Array.from({ length: 31 }, (_, i) => i + 1);
+const sum = (days: number[]) => days.reduce((a, b) => a + b, 0);
+
+/** The month's register in the client's layout, with the same formulas, so it can be worked on in Excel. */
+export async function registerSheet(rows: RegisterRow[]): Promise<Buffer> {
+  const book = new ExcelJS.Workbook();
+  const sheet = book.addWorksheet('Register', { views: [{ state: 'frozen', xSplit: 1, ySplit: 1 }] });
+  const headings = [
+    'ITEM', 'BRAND', 'ARTICLE_NO', 'COLOUR', 'SIZE', 'UNIT', 'LOCATION', 'OPEN_STK', 'STK_ADD', 'STK_LESS', 'CLOSE_STK', 'REMARKS',
+    ...DAYS.map((d) => `L${d}`), 'TOTAL', ...DAYS.map((d) => `A${d}`), 'TOTAL2',
+  ];
+  sheet.columns = headings.map((header, i) => ({ header, width: i === 0 ? 40 : i < 12 ? 13 : i === 43 || i === 75 ? 9 : 5 }));
+  sheet.getRow(1).font = { bold: true };
+  const first = { less: 13, total: 44, add: 45, total2: 76 };
+  const letter = (col: number) => sheet.getColumn(col).letter;
+  rows.forEach((r, i) => {
+    const n = i + 2;
+    const less = sum(r.less);
+    const add = sum(r.add);
+    sheet.addRow([
+      r.item, r.brand, r.article, r.color, r.size, r.unit, r.location, r.opening,
+      { formula: `${letter(first.total2)}${n}`, result: add },
+      { formula: `${letter(first.total)}${n}`, result: less },
+      { formula: `(H${n}+I${n})-J${n}`, result: r.opening + add - less },
+      '',
+      ...r.less.map((q) => q || null),
+      { formula: `SUM(${letter(first.less)}${n}:${letter(first.total - 1)}${n})`, result: less },
+      ...r.add.map((q) => q || null),
+      { formula: `SUM(${letter(first.add)}${n}:${letter(first.total2 - 1)}${n})`, result: add },
+    ]);
+  });
   return Buffer.from(await book.xlsx.writeBuffer());
 }

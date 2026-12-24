@@ -16,6 +16,7 @@ import { useCanOpen } from '@/lib/api/access';
 import { useMasters, useStockReport } from '@/lib/api/inventory';
 import { DownloadMenu } from './download-menu';
 import { ForecastTable } from './forecast-table';
+import { RegisterDownload } from './register-download';
 
 const today = () => new Date(Date.now() + 330 * 60_000).toISOString().slice(0, 10);
 
@@ -46,7 +47,7 @@ export function StockReportView() {
 
   return (
     <PageBody>
-      <PageHeader title="Stock" actions={<DownloadMenu path="/inventory/report/download" query={{ from: range.from, to: range.to, search: search || undefined, categoryId: categoryId || undefined, includeDrafts: drafts }} label="Download report" name={`stock-report-${range.from}`} />} />
+      <PageHeader title="Stock" actions={<div className="flex flex-wrap items-center gap-2"><RegisterDownload /><DownloadMenu path="/inventory/report/download" query={{ from: range.from, to: range.to, search: search || undefined, categoryId: categoryId || undefined, includeDrafts: drafts }} label="Download report" name={`stock-report-${range.from}`} /></div>} />
       <div className="flex flex-wrap items-center gap-2">
         <Input aria-label="Search products" placeholder="Search name or code" className="max-w-xs" value={typed} onChange={(e) => { setTyped(e.target.value); setPage(1); }} />
         {(categories.data?.items.length ?? 0) > 0 && (

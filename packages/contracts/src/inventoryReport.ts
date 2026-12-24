@@ -61,6 +61,11 @@ export const stockReportQuerySchema = paginationQuerySchema.extend({
 });
 export type StockReportQueryDto = z.input<typeof stockReportQuerySchema>;
 
+export const stockRegisterQuerySchema = z.object({
+  /** The month, as YYYY-MM (India time). */
+  month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'Pick a month.'),
+});
+
 export const stockReportRowSchema = z.object({
   productId: z.string(),
   variantId: z.string(),

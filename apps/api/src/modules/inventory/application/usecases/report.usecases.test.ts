@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { StoragePort } from '@/shared/storage/storage.port.js';
+import type { Move } from '../../domain/product.entity.js';
+import { monthOf } from '../../domain/register.js';
 import { FakeAudit, FakeEngine, FakeMasters, FakeProducts, FakePurchase, FakeSales, FakeTransfers } from '../testing/fakes.js';
 import { ProductService } from './products.usecases.js';
 import { PurchaseService } from './purchase.usecases.js';
@@ -36,7 +38,7 @@ async function setup(standalone = true) {
   const sales = new SalesService({ repo: salesRepo, masters, products, engine, users, audit, now, allowStandalone: async () => standalone });
   const po = new PurchaseService({ repo: purchaseRepo, masters, products, engine, users, audit, now, allowStandalone: async () => standalone, onStockArrived: (ids) => sales.allocate(ids) });
   const transfers = new TransferService({ repo: new FakeTransfers(), products, engine, users, audit, now });
-  const report = new ReportService({ products, engine, purchase: purchaseRepo, sales: salesRepo, now });
+  const report = new ReportService({ products, engine, masters, purchase: purchaseRepo, sales: salesRepo, now });
   return { products, sales, po, transfers, report, engine, vendor: vendor.master.id, r1: r1.master.id, r2: r2.master.id, v: p.variants[0]!.id, productId: p.id };
 }
 const q = { includeDrafts: false, page: 1, pageSize: 20 };
@@ -130,5 +132,36 @@ describe('internal transfers', () => {
     const t = await setup();
     await t.sales.confirm(actor, (await t.sales.create(actor, { customer: cust, projectId: null, deliveryDate: null, note: null, lines: [{ variantId: t.v, quantity: 18, freeQuantity: 0, unitPrice: 100, discountPercent: 0, gstPercent: null }] })).id);
     await expect(t.transfers.create(actor, { fromLocationId: t.r1, toLocationId: t.r2, note: null, lines: [{ variantId: t.v, quantity: 5 }] })).rejects.toThrow(/free to move/);
+  });
+});
+
+describe('monthly register', () => {
+  const move = { productId: 'p', variantId: 'v', balanceAfter: 0, note: null, byId: null };
+  const came = (id: string, type: 'OPENING' | 'RECEIPT', qty: number, at: string) => ({ ...move, id, type, qty, fromLocationId: null, toLocationId: 'r1', at: new Date(at) });
+  const went = (id: string, qty: number, at: string) => ({ ...move, id, type: 'MANUAL_OUT' as const, qty, fromLocationId: 'r1', toLocationId: null, at: new Date(at) });
+
+  it('splits a month into Indian days and leaves rack moves out', () => {
+    const moves: Move[] = [
+      came('1', 'OPENING', 20, '2026-11-02T05:00:00Z'),
+      // 11:30 at night in UTC is already the 4th in India.
+      went('2', 5, '2026-11-03T23:30:00Z'),
+      came('3', 'RECEIPT', 8, '2026-11-10T05:00:00Z'),
+      { ...went('4', 3, '2026-11-11T05:00:00Z'), type: 'TRANSFER' as const, toLocationId: 'r2' },
+      went('5', 2, '2026-12-05T05:00:00Z'),
+    ];
+    const m = monthOf(21, moves, new Date('2026-11-30T18:30:00Z'));
+    expect(m.opening).toBe(20);
+    expect(m.less[3]).toBe(5);
+    expect(m.add[9]).toBe(8);
+    expect(m.less.reduce((a, b) => a + b)).toBe(5);
+    expect(m.add.reduce((a, b) => a + b)).toBe(8);
+  });
+
+  it('lists every variant with its rack, and refuses a month not started', async () => {
+    const { report } = await setup();
+    const { rows } = await report.register('2026-12');
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ item: 'Hinge', article: 'H-1', location: 'Rack 1', opening: 20 });
+    await expect(report.register('2027-01')).rejects.toThrow('not started');
   });
 });

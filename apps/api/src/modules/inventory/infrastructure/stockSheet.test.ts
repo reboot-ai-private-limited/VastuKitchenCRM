@@ -1,6 +1,6 @@
 import ExcelJS from 'exceljs';
 import { describe, expect, it } from 'vitest';
-import { readStockSheet, stockTemplate } from './stockSheet.js';
+import { readStockSheet, stockTemplate, registerSheet } from './stockSheet.js';
 
 describe('the Excel file', () => {
   it('ignores the template’s examples', async () => {
@@ -20,5 +20,17 @@ describe('the Excel file', () => {
 
   it('refuses something that is not a spreadsheet', async () => {
     await expect(readStockSheet(Buffer.from('nope'))).rejects.toMatchObject({ statusCode: 400 });
+  });
+});
+
+describe('monthly register sheet', () => {
+  it('writes the client layout and can be read back', async () => {
+    const less = Array<number>(31).fill(0);
+    const add = Array<number>(31).fill(0);
+    less[0] = 4;
+    add[30] = 10;
+    const file = await registerSheet([{ item: 'Hinge', brand: '', article: 'H-1', color: '', size: '', unit: 'pcs', location: 'R1', opening: 20, less, add }]);
+    const [row] = await readStockSheet(file);
+    expect(row!.values).toMatchObject({ ITEM: 'Hinge', ARTICLE_NO: 'H-1', CLOSE_STK: 26 });
   });
 });

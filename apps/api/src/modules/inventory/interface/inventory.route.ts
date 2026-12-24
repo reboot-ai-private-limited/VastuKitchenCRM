@@ -6,6 +6,7 @@ import {
   listReceiptsQuerySchema,
   poPageSchema,
   poParamsSchema,
+  stockRegisterQuerySchema,
   stockReportQuerySchema,
   stockReportSchema,
   rackBoardSchema,
@@ -184,6 +185,7 @@ doc('post', '/api/inventory/purchase-orders/{poId}/cancel', 'Cancel an order and
 doc('get', '/api/inventory/receipts', 'List receipts', { query: listReceiptsQuerySchema }, { 200: okResponse('A page of receipts', receiptsPageSchema) });
 doc('get', '/api/inventory/receipts/{receiptId}', 'One receipt', { params: receiptParamsSchema }, { 200: okResponse('The receipt', receiptSchema) });
 doc('post', '/api/inventory/receipts/{receiptId}/validate', 'Put received goods into stock (partial leaves a backorder)', { params: receiptParamsSchema, body: json(validateReceiptBodySchema) }, { 200: okResponse('The receipt', receiptSchema), 409: errorResponse('Already done') });
+doc('get', '/api/inventory/report/register', 'The month as an Excel register: opening, added, less and closing, day by day', { query: stockRegisterQuerySchema }, { 200: { description: 'An .xlsx file' } });
 doc('get', '/api/inventory/report', 'Stock report: opening, in, out, closing, free, incoming, outgoing, forecast', { query: stockReportQuerySchema }, { 200: okResponse('The report', stockReportSchema) });
 doc('get', '/api/inventory/rack-board', 'Rack view: every warehouse, its locations and what is in each', {}, { 200: okResponse('The board', rackBoardSchema) });
 doc('get', '/api/inventory/analytics', 'Stock analytics: value, low/out, movement, top movers, ageing. Rupees are null for roles that may not see payments', { query: stockAnalyticsQuerySchema }, { 200: okResponse('The figures', stockAnalyticsSchema) });
@@ -239,6 +241,7 @@ export interface InventoryControllers {
   downloadPo: RequestHandler;
   downloadSo: RequestHandler;
   downloadReport: RequestHandler;
+  downloadRegister: RequestHandler;
   downloadVendor: RequestHandler;
   listPo: RequestHandler;
   createPo: RequestHandler;
@@ -341,6 +344,7 @@ export function buildInventoryRouter(c: InventoryControllers): Router {
   router.get('/purchase-orders/:poId/download', validate({ params: poParamsSchema }), c.downloadPo);
   router.get('/sales-orders/:soId/download', validate({ params: soParamsSchema }), c.downloadSo);
   router.get('/report/download', c.downloadReport);
+  router.get('/report/register', validate({ query: stockRegisterQuerySchema }), c.downloadRegister);
   router.get('/vendors/:vendorId/overview', validate({ params: vendorParamsSchema }), c.vendorOverview);
   router.get('/catalog', validate({ query: catalogVariantQuerySchema }), c.catalog);
   const po = validate({ params: poParamsSchema });

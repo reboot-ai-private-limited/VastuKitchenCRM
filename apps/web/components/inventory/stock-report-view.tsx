@@ -1,5 +1,6 @@
 'use client';
 
+import { STOCK_REPORT_MOVEMENTS, STOCK_REPORT_SORTS, type StockReportMovement, type StockReportSort } from '@vastu/contracts';
 import { BarChart3 } from 'lucide-react';
 import { useSearchParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
@@ -18,6 +19,9 @@ import { DownloadMenu } from './download-menu';
 import { ForecastTable } from './forecast-table';
 import { RegisterDownload } from './register-download';
 
+const SORT_LABELS: Record<StockReportSort, string> = { name: 'Sort: name', mostOut: 'Most out first', mostIn: 'Most in first' };
+const MOVEMENT_LABELS: Record<StockReportMovement, string> = { all: 'All movement', onlyIn: 'Only in', onlyOut: 'Only out' };
+const oneOf = <T extends string>(list: readonly T[], value: string | null): T => list.find((x) => x === value) ?? list[0]!;
 const today = () => new Date(Date.now() + 330 * 60_000).toISOString().slice(0, 10);
 
 /** The stock report: what is here now, what is promised, what is coming, and what moved in the period. */
@@ -30,24 +34,28 @@ export function StockReportView() {
   const [page, setPage] = useState(Math.max(1, Number(params.get('page')) || 1));
   const [categoryId, setCategoryId] = useState(params.get('category') ?? '');
   const categories = useMasters('category');
+  const [sort, setSort] = useState(() => oneOf(STOCK_REPORT_SORTS, params.get('sort')));
+  const [movement, setMovement] = useState(() => oneOf(STOCK_REPORT_MOVEMENTS, params.get('movement')));
   const seesStocks = useCanOpen('stocks');
   const search = useDebounced(typed.trim(), 250);
-  const report = useStockReport({ from: range.from, to: range.to, includeDrafts: drafts, search, categoryId: categoryId || undefined, page });
+  const report = useStockReport({ from: range.from, to: range.to, includeDrafts: drafts, search, categoryId: categoryId || undefined, sort: sort === 'name' ? undefined : sort, movement: movement === 'all' ? undefined : movement, page });
   const rows = report.data?.items ?? [];
   useEffect(() => {
     const q = new URLSearchParams();
     if (search) q.set('q', search);
     if (categoryId) q.set('category', categoryId);
+    if (sort !== 'name') q.set('sort', sort);
+    if (movement !== 'all') q.set('movement', movement);
     if (page > 1) q.set('page', String(page));
     if (drafts) q.set('drafts', '1');
     if (range.from !== today()) q.set('from', range.from);
     if (range.to !== today()) q.set('to', range.to);
     window.history.replaceState(null, '', q.size > 0 ? `?${q}` : window.location.pathname);
-  }, [search, categoryId, page, drafts, range.from, range.to]);
+  }, [search, categoryId, sort, movement, page, drafts, range.from, range.to]);
 
   return (
     <PageBody>
-      <PageHeader title="Stock" actions={<div className="flex flex-wrap items-center gap-2"><RegisterDownload /><DownloadMenu path="/inventory/report/download" query={{ from: range.from, to: range.to, search: search || undefined, categoryId: categoryId || undefined, includeDrafts: drafts }} label="Download report" name={`stock-report-${range.from}`} /></div>} />
+      <PageHeader title="Stock" actions={<div className="flex flex-wrap items-center gap-2"><RegisterDownload /><DownloadMenu path="/inventory/report/download" query={{ from: range.from, to: range.to, search: search || undefined, categoryId: categoryId || undefined, sort: sort === 'name' ? undefined : sort, movement: movement === 'all' ? undefined : movement, includeDrafts: drafts }} label="Download report" name={`stock-report-${range.from}`} /></div>} />
       <div className="flex flex-wrap items-center gap-2">
         <Input aria-label="Search products" placeholder="Search name or code" className="max-w-xs" value={typed} onChange={(e) => { setTyped(e.target.value); setPage(1); }} />
         {(categories.data?.items.length ?? 0) > 0 && (
@@ -58,6 +66,12 @@ export function StockReportView() {
             ))}
           </select>
         )}
+        <select aria-label="Sort" className="border-input bg-background h-9 rounded-md border px-2 text-sm" value={sort} onChange={(e) => { setSort(oneOf(STOCK_REPORT_SORTS, e.target.value)); setPage(1); }}>
+          {STOCK_REPORT_SORTS.map((s) => <option key={s} value={s}>{SORT_LABELS[s]}</option>)}
+        </select>
+        <select aria-label="Movement" className="border-input bg-background h-9 rounded-md border px-2 text-sm" value={movement} onChange={(e) => { setMovement(oneOf(STOCK_REPORT_MOVEMENTS, e.target.value)); setPage(1); }}>
+          {STOCK_REPORT_MOVEMENTS.map((m) => <option key={m} value={m}>{MOVEMENT_LABELS[m]}</option>)}
+        </select>
         <DateRangePicker value={range} onChange={(r) => { setRange(r); setPage(1); }} />
         <label className="flex items-center gap-2 text-sm">
           <input type="checkbox" checked={drafts} onChange={(e) => setDrafts(e.target.checked)} />
@@ -73,9 +87,9 @@ export function StockReportView() {
           <EmptyState
             icon={BarChart3}
             title="No products"
-            description="Add products to see their stock here."
+            description={movement === 'all' ? 'Add products to see their stock here.' : 'Nothing matches in this period. Try a longer date range.'}
             action={
-              seesStocks ? (
+              seesStocks && movement === 'all' ? (
                 <Button asChild>
                   <Link href="/inventory/products">Go to Products</Link>
                 </Button>

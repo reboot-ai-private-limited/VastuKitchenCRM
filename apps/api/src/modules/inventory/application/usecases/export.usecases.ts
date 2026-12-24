@@ -1,6 +1,7 @@
 import type { TableDoc } from '@/shared/pdf/tablePdf.js';
 import { AppError } from '@/shared/errors/AppError.js';
 import type { PurchaseService } from './purchase.usecases.js';
+import type { StockReportMovement, StockReportSort } from '@vastu/contracts';
 import type { ReportService } from './report.usecases.js';
 import type { SalesService } from './sales.usecases.js';
 
@@ -109,7 +110,7 @@ export class ExportService {
     );
   }
 
-  async stockReport(q: { from?: string | undefined; to?: string | undefined; search?: string | undefined; categoryId?: string | undefined; includeDrafts: boolean }, format: ExportFormat): Promise<ExportFile> {
+  async stockReport(q: { from?: string | undefined; to?: string | undefined; search?: string | undefined; categoryId?: string | undefined; includeDrafts: boolean; sort?: StockReportSort | undefined; movement?: StockReportMovement | undefined }, format: ExportFormat): Promise<ExportFile> {
     // Every page, not just the one on screen.
     const first = await this.d.report.run({ ...q, page: 1, pageSize: 100 });
     const items = [...first.items];
@@ -119,7 +120,7 @@ export class ExportService {
     return this.file(
       {
         title: 'Stock report',
-        info: [`Period: ${first.range.label}`, ...(q.search ? [`Search: ${q.search}`] : []), ...(q.includeDrafts ? ['Draft quotations counted in incoming and outgoing'] : [])],
+        info: [`Period: ${first.range.label}`, ...(q.search ? [`Search: ${q.search}`] : []), ...(q.movement === 'onlyIn' ? ['Only in'] : q.movement === 'onlyOut' ? ['Only out'] : []), ...(q.sort === 'mostOut' ? ['Sorted by most out'] : q.sort === 'mostIn' ? ['Sorted by most in'] : []), ...(q.includeDrafts ? ['Draft quotations counted in incoming and outgoing'] : [])],
         columns: [
           { header: 'Code' },
           { header: 'Product' },

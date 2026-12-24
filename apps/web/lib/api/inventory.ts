@@ -15,6 +15,8 @@ import type {
   CreatePoBodyDto,
   CreateTransferBodyDto,
   StockReportDto,
+  StockReportMovement,
+  StockReportSort,
   RackBoardDto,
   StockAnalyticsDto,
   StockAnalyticsQueryDto,
@@ -343,6 +345,8 @@ export interface ReportFilters {
   page: number;
   productId?: string;
   categoryId?: string | undefined;
+  sort?: StockReportSort | undefined;
+  movement?: StockReportMovement | undefined;
 }
 export const useStockReport = (f: ReportFilters, enabled = true) =>
   useQuery({
@@ -357,6 +361,8 @@ export const useStockReport = (f: ReportFilters, enabled = true) =>
           search: f.search || undefined,
           productId: f.productId,
           categoryId: f.categoryId,
+          sort: f.sort,
+          movement: f.movement,
           page: f.page,
           pageSize: 25,
         },

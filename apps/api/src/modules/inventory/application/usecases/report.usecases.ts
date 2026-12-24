@@ -1,4 +1,4 @@
-import type { StockReportDto, StockReportRowDto } from '@vastu/contracts';
+import type { StockReportDto, StockReportMovement, StockReportRowDto, StockReportSort } from '@vastu/contracts';
 import { AppError } from '@/shared/errors/AppError.js';
 import type { MasterRepositoryPort } from '../../domain/master.entity.js';
 import type { StockEnginePort } from '../../domain/product.entity.js';
@@ -19,6 +19,8 @@ export interface ReportInput {
   productId?: string | undefined;
   categoryId?: string | undefined;
   search?: string | undefined;
+  sort?: StockReportSort | undefined;
+  movement?: StockReportMovement | undefined;
   page: number;
   pageSize: number;
 }
@@ -53,17 +55,14 @@ export class ReportService {
   async run(i: ReportInput): Promise<StockReportDto> {
     const now = this.d.now();
     const range = rangeOf(i, now);
+    // Sorting or filtering by movement needs every row's figures before the page can be cut.
+    const byMovement = (i.sort !== undefined && i.sort !== 'name') || (i.movement !== undefined && i.movement !== 'all');
+    const filter = { search: i.search, categoryId: i.categoryId, includeArchived: false, lowOnly: false };
     const { items, total } = i.productId
       ? { items: [await this.d.products.get(i.productId)], total: 1 }
-      : await this.d.products.list({
-          search: i.search,
-          categoryId: i.categoryId,
-          includeArchived: false,
-          lowOnly: false,
-          page: i.page,
-          pageSize: i.pageSize,
-          sortOrder: 'asc',
-        });
+      : byMovement
+        ? await this.everyProduct(filter)
+        : await this.d.products.list({ ...filter, page: i.page, pageSize: i.pageSize, sortOrder: 'asc' });
     const variants = items.flatMap((p) => p.variants.filter((v) => !v.archived).map((v) => ({ p, v })));
     const ids = variants.map((x) => x.v.id);
     const [levels, flows, after, incoming, outgoing] = await Promise.all([
@@ -102,15 +101,36 @@ export class ReportService {
         suggestedOrder: Math.max(0, (p.variants.filter((x) => !x.archived).length === 1 ? p.minLevel : 0) + outg - lv.onHand - inc),
       };
     });
+    let shown = rows;
+    let count = total;
+    if (byMovement) {
+      if (i.movement === 'onlyIn') shown = shown.filter((r) => r.in > 0 && r.out === 0);
+      if (i.movement === 'onlyOut') shown = shown.filter((r) => r.out > 0 && r.in === 0);
+      if (i.sort === 'mostOut') shown = [...shown].sort((a, b) => b.out - a.out);
+      if (i.sort === 'mostIn') shown = [...shown].sort((a, b) => b.in - a.in);
+      count = shown.length;
+      shown = shown.slice((i.page - 1) * i.pageSize, i.page * i.pageSize);
+    }
     return {
       range: { from: range.from.toISOString(), to: new Date(range.to.getTime() - 1).toISOString(), label: range.label },
       includeDrafts: i.includeDrafts,
-      items: rows,
+      items: shown,
       page: i.page,
       pageSize: i.pageSize,
-      total,
-      totalPages: Math.max(1, Math.ceil(total / i.pageSize)),
+      total: count,
+      totalPages: Math.max(1, Math.ceil(count / i.pageSize)),
     };
+  }
+
+  private async everyProduct(filter: { search?: string | undefined; categoryId?: string | undefined; includeArchived: boolean; lowOnly: boolean }) {
+    const items = [];
+    for (let page = 1, total = 1; items.length < total; page++) {
+      const found = await this.d.products.list({ ...filter, page, pageSize: 100, sortOrder: 'asc' });
+      if (found.items.length === 0) break;
+      items.push(...found.items);
+      total = found.total;
+    }
+    return { items, total: items.length };
   }
 
   /** Every variant's opening, daily less and added, for one month. */
@@ -121,14 +141,7 @@ export class ReportService {
     const from = start(`${month}-01`);
     const end = start(`${m === 12 ? year + 1 : year}-${String((m % 12) + 1).padStart(2, '0')}-01`);
 
-    const listAll = { includeArchived: true, lowOnly: false, pageSize: 100, sortOrder: 'asc' as const };
-    const products = [];
-    for (let page = 1, total = 1; products.length < total; page++) {
-      const found = await this.d.products.list({ ...listAll, page });
-      if (found.items.length === 0) break;
-      products.push(...found.items);
-      total = found.total;
-    }
+    const { items: products } = await this.everyProduct({ includeArchived: true, lowOnly: false });
     const ids = products.flatMap((p) => p.variants.map((v) => v.id));
     const [levels, quants, moves] = await Promise.all([
       this.d.engine.levels(ids),

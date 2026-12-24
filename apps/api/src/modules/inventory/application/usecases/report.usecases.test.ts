@@ -75,6 +75,20 @@ describe('stock report', () => {
     expect(b).toMatchObject({ outgoing: 15, forecast: 10 });
   });
 
+  it('sorts by what moved and filters to only in or only out, before paging', async () => {
+    const t = await setup();
+    const bolt = await t.products.create(actor, {
+      name: 'Bolt', categoryId: null, unitId: (await t.products.get(t.productId)).unitId!, gstId: null, vendorId: null, minLevel: 0,
+      salePrice: null, costPrice: null, image: null, openingLocationId: t.r1,
+      variants: [{ code: 'B-1', brandId: null, size: null, color: null, dimension: null, salePrice: null, costPrice: null, image: null, openingQuantity: 50 }],
+    });
+    expect((await t.report.run({ ...q, sort: 'mostIn', pageSize: 1 })).items.map((r) => r.code)).toEqual(['B-1']);
+    expect((await t.report.run({ ...q, sort: 'mostIn', pageSize: 1, page: 2 }))).toMatchObject({ total: 2, totalPages: 2, items: [{ code: 'H-1' }] });
+    expect((await t.report.run({ ...q, movement: 'onlyIn' })).total).toBe(2);
+    expect((await t.report.run({ ...q, movement: 'onlyOut' }))).toMatchObject({ total: 0, items: [] });
+    expect(bolt.variants).toHaveLength(1);
+  });
+
   it('opening + in − out = closing for the day, from the move ledger', async () => {
     const t = await setup();
     const r = (await t.report.run({ ...q, from: '2026-12-19' })).items[0]!;

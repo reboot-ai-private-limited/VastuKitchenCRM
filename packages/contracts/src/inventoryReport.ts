@@ -47,6 +47,12 @@ export const transfersPageSchema = paginatedSchema(transferSchema);
 /** The longest range a report may cover. */
 export const MAX_REPORT_DAYS = 366;
 
+export const STOCK_REPORT_SORTS = ['name', 'mostOut', 'mostIn'] as const;
+export type StockReportSort = (typeof STOCK_REPORT_SORTS)[number];
+/** `onlyIn`: stock came in and none went out in the period. `onlyOut` is the reverse. */
+export const STOCK_REPORT_MOVEMENTS = ['all', 'onlyIn', 'onlyOut'] as const;
+export type StockReportMovement = (typeof STOCK_REPORT_MOVEMENTS)[number];
+
 export const stockReportQuerySchema = paginationQuerySchema.extend({
   /** First day (India time). Today when left out. */
   from: dateOnly.optional(),
@@ -58,6 +64,9 @@ export const stockReportQuerySchema = paginationQuerySchema.extend({
   productId: z.string().optional(),
   /** Only the products of this category. */
   categoryId: z.string().optional(),
+  /** By name (the default), or by how much went out / came in during the period. */
+  sort: z.enum(STOCK_REPORT_SORTS).optional(),
+  movement: z.enum(STOCK_REPORT_MOVEMENTS).optional(),
 });
 export type StockReportQueryDto = z.input<typeof stockReportQuerySchema>;
 

@@ -65,6 +65,7 @@ export class CreateCustomerInviteUseCase {
     if (!customer.active) throw AppError.badRequest('This customer is deactivated.');
 
     const to = phone ?? customer.phone;
+    if (!to) throw AppError.badRequest('Add a phone number for this customer first.');
     // A family member's number becomes one of this customer's login numbers.
     if (to !== customer.phone && !customer.additionalPhones.includes(to))
       await new AddCustomerPhoneUseCase(this.users).execute(customerId, to);

@@ -58,6 +58,7 @@ export interface LeadInfo {
   id: string;
   name: string;
   phone: string;
+  customerId: string | null;
   city: string | null;
 }
 

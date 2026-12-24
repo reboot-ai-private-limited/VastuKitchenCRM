@@ -32,6 +32,7 @@
     "migrate:simple-time-policies": "tsx src/scripts/migrate-simple-time-policies.ts",
     "migrate:simple-probation": "tsx src/scripts/migrate-simple-probation.ts",
     "migrate:closed-short": "tsx src/scripts/migrate-closed-short.ts",
+    "migrate:optional-phone": "tsx src/scripts/migrate-optional-phone.ts",
     "migrate:stock-to-inventory": "tsx src/scripts/migrate-stock-to-inventory.ts",
     "migrate:strip-brochure-pricing": "tsx src/scripts/migrate-strip-brochure-pricing.ts",
     "check:storage": "tsx src/scripts/check-storage.ts",

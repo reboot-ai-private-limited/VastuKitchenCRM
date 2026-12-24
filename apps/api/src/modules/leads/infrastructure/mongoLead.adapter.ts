@@ -18,7 +18,7 @@ function toEntity(doc: HydratedDocument<LeadDoc>): Lead {
   return {
     id: doc.id as string,
     name: doc.name,
-    phone: doc.phone,
+    phone: doc.phone ?? '',
     altPhone: doc.altPhone,
     otherPhones: (doc.otherPhones ?? []).map((p) => ({ label: p.label, phone: p.phone })),
     email: doc.email,
@@ -65,6 +65,7 @@ export class MongoLeadRepository implements LeadRepositoryPort {
   }
 
   async findByPhone(phone: string): Promise<Lead | null> {
+    if (!phone) return null;
     // The primary owner of a number wins over a lead that only lists it as an extra.
     const doc =
       (await LeadModel.findOne({ phone })) ??

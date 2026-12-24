@@ -179,7 +179,7 @@ export function ImportDialog({
   }
 
   const data = file?.data;
-  const problems = data ? data.rows.map(previewProblems) : [];
+  const problems = data ? data.rows.map((r) => previewProblems(r)) : [];
   const problemCount = problems.filter((p) => p.length > 0).length;
 
   return (

@@ -274,6 +274,13 @@ export function buildIdentityContainer(): IdentityContainer {
         await sessions.revokeAllForUser(userId);
         return true;
       },
+      setFirstCustomerPhone: async (customerId, phone) => {
+        const u = await users.findById(customerId);
+        if (u?.role !== 'CUSTOMER' || u.phone) return;
+        const owner = await findPhoneOwner(users, phone, customerId);
+        if (owner) throw phoneTakenError(owner);
+        await users.updatePhone(customerId, phone);
+      },
       listCustomerAccounts: async (q) => {
         const { items, total } = await users.list({ role: 'CUSTOMER', page: q.page, pageSize: q.pageSize, ...(q.search ? { search: q.search } : {}), ...(q.ids ? { ids: q.ids } : {}) });
         return { items: items.map((u) => ({ id: u.id, name: u.name, phone: u.phone, createdAt: u.createdAt })), total };

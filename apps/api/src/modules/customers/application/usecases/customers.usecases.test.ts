@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { customerBillingBodySchema } from '@vastu/contracts';
+import { addCustomerBodySchema, customerBillingBodySchema } from '@vastu/contracts';
 import { admin, sales1, sales2, world } from '../testing/fakes.js';
 
 const sen = { name: 'Mrs Sen', phone: '9811100001', city: 'Siliguri' };
@@ -195,5 +195,15 @@ describe('a customer with no lead', () => {
     await w.ensure.execute(sales1, account.id);
     await expect(w.ensure.execute(sales2, account.id)).rejects.toMatchObject({ statusCode: 404 });
     await expect(w.ensure.execute(admin, 'nobody')).rejects.toMatchObject({ statusCode: 404 });
+  });
+});
+
+describe('a customer with no number', () => {
+  it('accepts a blank number, but not a wrong one', () => {
+    expect(addCustomerBodySchema.parse({ name: 'Mrs Sen' }).phone).toBe('');
+    expect(addCustomerBodySchema.parse({ name: 'Mrs Sen', phone: '  ' }).phone).toBe('');
+    expect(addCustomerBodySchema.parse({ name: 'Mrs Sen', phone: '+91 98111 00001' }).phone).toBe('9811100001');
+    expect(addCustomerBodySchema.safeParse({ name: 'Mrs Sen', phone: '12' }).success).toBe(false);
+    expect(addCustomerBodySchema.safeParse({ name: 'Mrs Sen', phone: 'abc' }).success).toBe(false);
   });
 });

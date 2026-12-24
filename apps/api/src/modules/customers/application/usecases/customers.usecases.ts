@@ -161,7 +161,7 @@ export class ImportCustomersUseCase {
         continue;
       }
       const data = parsed.data;
-      const repeat = seen.get(data.phone);
+      const repeat = data.phone ? seen.get(data.phone) : undefined;
       if (repeat) {
         result.existing.push({ row, phone: data.phone, customerId: repeat });
         continue;

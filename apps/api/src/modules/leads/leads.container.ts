@@ -230,7 +230,9 @@ export function buildLeadsContainer({
     leadersSeeUnassigned,
     teamLeadSwitch,
   );
-  const updateLead = new UpdateLeadUseCase(access, leads, views, checkProductTypes);
+  const updateLead = new UpdateLeadUseCase(access, leads, views, checkProductTypes, (customerId, phone) =>
+    identity.setFirstCustomerPhone(customerId, phone),
+  );
   const assignLead = new AssignLeadUseCase(leads, activities, directory, leadEvents, views, undefined, leadersSeeUnassigned);
   const bulkAssign = new BulkAssignLeadsUseCase(leads, activities, directory, leadEvents, undefined, leadersSeeUnassigned);
   const setEstimators = new SetEstimatorsUseCase(access, leads, directory, leadEvents, views);
@@ -419,7 +421,7 @@ export function buildLeadsContainer({
           return {
             id: d._id.toString(),
             name: d.name,
-            phone: d.phone,
+            phone: d.phone ?? '',
             altPhone: d.altPhone ?? null,
             otherPhones: [
               ...(d.otherPhones ?? []).map((p) => ({ label: p.label, phone: p.phone })),

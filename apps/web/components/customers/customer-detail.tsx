@@ -100,12 +100,24 @@ export function CustomerDetail({ id }: { id: string }) {
             {relativeAge(c.lastActivityAt)}
           </p>
           <div className="flex flex-wrap items-center gap-2 pt-1">
-            <Button variant="outline" size="sm" asChild>
-              <a href={telUrl(c.phone)}>
-                <Phone /> Call
-              </a>
-            </Button>
-            <WhatsappButton phone={c.phone} name={c.name} size="sm" />
+            {c.phone ? (
+              <>
+                <Button variant="outline" size="sm" asChild>
+                  <a href={telUrl(c.phone)}>
+                    <Phone /> Call
+                  </a>
+                </Button>
+                <WhatsappButton phone={c.phone} name={c.name} size="sm" />
+              </>
+            ) : (
+              c.leadId && (
+                <Button variant="outline" size="sm" asChild>
+                  <Link href={`/leads/${c.leadId}`}>
+                    <Phone /> Add a number
+                  </Link>
+                </Button>
+              )
+            )}
           </div>
           {c.leadId && (
             <LeadOtherNumbers

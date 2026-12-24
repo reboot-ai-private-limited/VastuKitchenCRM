@@ -14,13 +14,15 @@ export class UpdateLeadUseCase {
     private readonly leads: LeadRepositoryPort,
     private readonly views: LeadViewBuilder,
     private readonly checkProducts: (keys: string[]) => Promise<void> = async () => {},
+    private readonly setCustomerPhone: (customerId: string, phone: string) => Promise<void> = async () => {},
   ) {}
 
   async execute(actor: Actor, id: string, input: UpdateLeadBodyDto): Promise<LeadView> {
     const current = await this.access.load(id, actor);
     // The customer signs in with this number, so on a won lead it is an identity change on the
     // customer account, not a lead edit. Nobody changes it here.
-    if (current.status === 'WON' && input.phone !== undefined && input.phone !== current.phone) {
+    // A customer added without a number has nothing to sign in with yet, so the first one may be set.
+    if (current.status === 'WON' && current.phone && input.phone !== undefined && input.phone !== current.phone) {
       throw AppError.forbidden(
         "A won lead's phone number cannot be changed here: the customer signs in with it.",
       );
@@ -54,6 +56,9 @@ export class UpdateLeadUseCase {
     if (input.country !== undefined) patch.country = input.country;
     if (input.nextFollowUpAt !== undefined) patch.nextFollowUpAt = input.nextFollowUpAt;
     if (input.nextAction !== undefined) patch.nextAction = input.nextAction;
+
+    // Before the lead, so a number somebody else signs in with changes nothing.
+    if (!current.phone && input.phone && current.customerId) await this.setCustomerPhone(current.customerId, input.phone);
 
     const updated = await this.leads.update(id, patch);
     if (!updated) throw AppError.notFound('Lead not found.');

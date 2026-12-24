@@ -226,7 +226,7 @@ export class FakeLeadsGateway implements LeadsGatewayPort {
   }
   async getLead(actor: ActorRef, leadId: string): Promise<LeadInfo> {
     if (!this.allowed(actor, leadId)) throw AppError.notFound('Lead not found.');
-    return { id: leadId, name: 'Mrs Rao', phone: '9876500001', city: 'Siliguri' };
+    return { id: leadId, name: 'Mrs Rao', phone: '9876500001', city: 'Siliguri', customerId: null };
   }
   async canAccess(actor: ActorRef, leadId: string) {
     return this.allowed(actor, leadId);

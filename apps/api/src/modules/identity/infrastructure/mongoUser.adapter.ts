@@ -10,7 +10,7 @@ function toEntity(doc: HydratedDocument<UserDoc>): User {
   return {
     id: doc.id as string,
     name: doc.name,
-    phone: doc.phone,
+    phone: doc.phone ?? '',
     additionalPhones: doc.additionalPhones ?? [],
     role: doc.role,
     isLead: doc.isLead ?? false,
@@ -35,6 +35,7 @@ export class MongoUserRepository implements UserRepositoryPort {
   }
 
   async findByPhone(phone: string): Promise<User | null> {
+    if (!phone) return null;
     const doc = await UserModel.findOne({ $or: [{ phone }, { additionalPhones: phone }] });
     return doc ? toEntity(doc) : null;
   }

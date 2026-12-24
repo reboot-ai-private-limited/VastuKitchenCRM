@@ -168,7 +168,7 @@ export function ImportCustomersDialog({
   }
 
   const data = file?.data;
-  const problems = data ? data.rows.map((r) => previewProblems(r)) : [];
+  const problems = data ? data.rows.map((r) => previewProblems(r, { phoneOptional: true })) : [];
   const problemCount = problems.filter((p) => p.length > 0).length;
 
   return (
@@ -177,7 +177,7 @@ export function ImportCustomersDialog({
         <DialogHeader>
           <DialogTitle>Import customers from CSV</DialogTitle>
           <DialogDescription>
-            Columns: name and phone are required; city, country (IN, BT, NP) and address are optional. People who are already customers
+            Columns: name and phone (a phone may be left blank); city, country (IN, BT, NP) and address are optional. People who are already customers
             are skipped; people who are already leads are linked to their account, never duplicated.
           </DialogDescription>
         </DialogHeader>

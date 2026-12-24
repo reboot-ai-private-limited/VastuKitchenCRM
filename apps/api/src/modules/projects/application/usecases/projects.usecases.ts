@@ -54,7 +54,11 @@ export class CreateProjectUseCase {
 
     if (input.leadId) {
       const lead = await this.leads.getLead(actor, input.leadId);
-      customerId = (await this.directory.ensureCustomer({ name: lead.name, phone: lead.phone })).id;
+      // With no number there is nothing to find an account by: use the one the lead has.
+      customerId =
+        !lead.phone && lead.customerId
+          ? lead.customerId
+          : (await this.directory.ensureCustomer({ name: lead.name, phone: lead.phone })).id;
       leadId = lead.id;
     } else {
       const [customer] = await this.directory.find([input.customerId!]);

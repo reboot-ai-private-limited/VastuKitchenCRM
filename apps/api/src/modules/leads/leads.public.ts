@@ -60,6 +60,7 @@ export interface LeadForProposal {
   id: string;
   name: string;
   phone: string;
+  customerId: string | null;
   city: string | null;
   assignedToId: string | null;
   productsOfInterest: string[];

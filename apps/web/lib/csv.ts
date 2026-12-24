@@ -121,10 +121,10 @@ export function mapCsv(table: string[][]): MappedCsv {
 }
 
 /** The same checks the API makes, so the preview can warn before anything is sent. The API stays the judge. */
-export function previewProblems(row: ImportRow): string[] {
+export function previewProblems(row: ImportRow, { phoneOptional = false } = {}): string[] {
   const problems: string[] = [];
   if (!row.name.trim()) problems.push('Name is missing');
-  if (!phoneSchema.safeParse(row.phone).success)
+  if (!(phoneOptional && !row.phone) && !phoneSchema.safeParse(row.phone).success)
     problems.push('Phone must be a 10-digit mobile number');
   if (row.altPhone && !phoneSchema.safeParse(row.altPhone).success)
     problems.push('Alternate phone is not valid');

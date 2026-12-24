@@ -33,7 +33,7 @@ export class LeadsGateway implements LeadsGatewayPort {
 
   async getLead(actor: ActorRef, leadId: string): Promise<LeadInfo> {
     const lead = await this.leads.getLeadForProposal(actor, leadId);
-    return { id: lead.id, name: lead.name, phone: lead.phone, city: lead.city };
+    return { id: lead.id, name: lead.name, phone: lead.phone, customerId: lead.customerId, city: lead.city };
   }
 
   async canAccess(actor: ActorRef, leadId: string): Promise<boolean> {

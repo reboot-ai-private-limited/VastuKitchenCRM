@@ -7,6 +7,7 @@ export interface LeadForProposal {
   id: string;
   name: string;
   phone: string;
+  customerId: string | null;
   city: string | null;
   assignedToId: string | null;
   productsOfInterest: string[];
@@ -22,6 +23,7 @@ export class GetLeadForProposalUseCase {
       id: lead.id,
       name: lead.name,
       phone: lead.phone,
+      customerId: lead.customerId,
       city: lead.city,
       assignedToId: lead.assignedToId,
       productsOfInterest: [...lead.productsOfInterest],

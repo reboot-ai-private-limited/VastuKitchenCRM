@@ -36,7 +36,8 @@ export interface LeadDoc {
 const schema = new Schema<LeadDoc>(
   {
     name: { type: String, required: true, trim: true },
-    phone: { type: String, required: true, unique: true },
+    // Left out when blank (a customer may have no number), so it is unique only among those that have one.
+    phone: { type: String, set: (v: string) => v || undefined },
     altPhone: { type: String, default: null },
     otherPhones: {
       type: [
@@ -97,6 +98,8 @@ schema.index({ productsOfInterest: 1 });
 schema.index({ priority: 1 });
 schema.index({ nextFollowUpAt: 1 });
 schema.index({ 'members.userId': 1 });
+
+schema.index({ phone: 1 }, { unique: true, partialFilterExpression: { phone: { $type: 'string' } } });
 
 export const LeadModel: Model<LeadDoc> =
   (mongoose.models['Lead'] as Model<LeadDoc>) ?? mongoose.model<LeadDoc>('Lead', schema);

@@ -23,7 +23,8 @@ export interface UserDoc {
 const schema = new Schema<UserDoc>(
   {
     name: { type: String, required: true, trim: true },
-    phone: { type: String, required: true, unique: true },
+    // Left out when blank (a customer may have no number), so it is unique only among those that have one.
+    phone: { type: String, set: (v: string) => v || undefined },
     additionalPhones: { type: [String], default: [], index: true },
     role: { type: String, enum: ROLE_NAMES, required: true, index: true },
     isLead: { type: Boolean, default: false },
@@ -39,6 +40,8 @@ const schema = new Schema<UserDoc>(
   },
   { timestamps: true },
 );
+
+schema.index({ phone: 1 }, { unique: true, partialFilterExpression: { phone: { $type: 'string' } } });
 
 export const UserModel: Model<UserDoc> =
   (mongoose.models['User'] as Model<UserDoc>) ?? mongoose.model<UserDoc>('User', schema);

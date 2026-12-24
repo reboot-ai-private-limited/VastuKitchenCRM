@@ -113,6 +113,7 @@ export function AddCustomerDialog({
             <DialogDescription>
               For someone who is already a customer. They get an account and a record, ready for
               their next project. They sign in with a WhatsApp code.
+             Without a number they cannot sign in or get messages until you add one.
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-1.5">
@@ -140,7 +141,7 @@ export function AddCustomerDialog({
               <CountrySelect id="cu-country" value={country} onChange={setCountry} />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="cu-phone">Phone *</Label>
+              <Label htmlFor="cu-phone">Phone (optional)</Label>
               <PhoneInput
                 key={country}
                 defaultDial={dialFor(country)}

@@ -5,7 +5,7 @@ import type { LeadRepositoryPort } from '../../domain/lead.repository.port.js';
 type Numbered = Pick<Lead, 'phone' | 'altPhone' | 'otherPhones'>;
 
 export const leadNumbers = (l: Numbered): string[] => [
-  l.phone,
+  ...(l.phone ? [l.phone] : []),
   ...(l.altPhone ? [l.altPhone] : []),
   ...(l.otherPhones ?? []).map((p) => p.phone),
 ];

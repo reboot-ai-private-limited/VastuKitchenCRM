@@ -225,7 +225,7 @@ export const telUrl = (phone: string): string => `tel:${toE164Phone(phone)}`;
 
 /** `98765 43210` for India; `+975 1712 3456` / `+977 98412 34567` for Bhutan & Nepal. */
 export function formatPhone(phone: string): string {
-  return formatDisplayPhone(phone);
+  return phone ? formatDisplayPhone(phone) : 'No number';
 }
 
 /** The row's inline actions, in order: what this person may do to this lead. */

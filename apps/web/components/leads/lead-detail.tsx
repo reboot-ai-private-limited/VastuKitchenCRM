@@ -185,7 +185,7 @@ export function LeadDetail({ id }: { id: string }) {
               <p className="text-muted-foreground text-sm">Contact: {l.contactName}</p>
             )}
             <a
-              href={telUrl(l.phone)}
+              href={l.phone ? telUrl(l.phone) : undefined}
               className="tabular text-muted-foreground hover:text-foreground inline-flex items-center gap-1.5 text-sm"
             >
               <Phone className="size-3.5" aria-hidden /> {formatPhone(l.phone)}
@@ -252,11 +252,13 @@ export function LeadDetail({ id }: { id: string }) {
                   </DropdownMenuItem>
                 )}
                 <DropdownMenuSeparator />
-                <DropdownMenuItem asChild>
-                  <a href={telUrl(l.phone)}>
-                    <Phone /> Call
-                  </a>
-                </DropdownMenuItem>
+                {l.phone && (
+                  <DropdownMenuItem asChild>
+                    <a href={telUrl(l.phone)}>
+                      <Phone /> Call
+                    </a>
+                  </DropdownMenuItem>
+                )}
                 {whatsapp && (
                   <DropdownMenuItem asChild>
                     {whatsapp.external ? (

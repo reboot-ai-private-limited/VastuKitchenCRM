@@ -60,6 +60,8 @@ export interface IdentityPublicContract {
   /** Find-or-create the CUSTOMER account for a phone (used when a lead is won). */
   createCustomer(input: { name: string; phone: string }): Promise<UserSummary>;
   createCustomerInvite(customerId: string): Promise<CreatedCustomerInvite>;
+  /** Gives a customer who has no number their first one. Refused when somebody else has it. */
+  setFirstCustomerPhone(customerId: string, phone: string): Promise<void>;
   listStaffUsers(
     actor: { id: string; role: RoleName; isLead: boolean },
     query: ListUsersQueryDto,

@@ -66,9 +66,21 @@ export const listCustomersQuerySchema = z.object({
 export type ListCustomersQueryDto = z.infer<typeof listCustomersQuerySchema>;
 export const customerPageSchema = paginatedSchema(customerSchema);
 
+/** Blank means the customer has no number yet; anything typed must be a real one. */
+const optionalPhone = z
+  .string()
+  .default('')
+  .transform((raw, ctx) => {
+    if (!raw.trim()) return '';
+    const parsed = phoneSchema.safeParse(raw);
+    if (parsed.success) return parsed.data;
+    ctx.addIssue({ code: 'custom', message: parsed.error.issues[0]?.message ?? 'Enter a valid number' });
+    return z.NEVER;
+  });
+
 export const addCustomerBodySchema = z.object({
   name: z.string().trim().min(1, 'Enter a name').max(120),
-  phone: phoneSchema,
+  phone: optionalPhone,
   city: z.string().trim().max(120).optional(),
   contactName: z.string().trim().max(120).optional(),
   country: countryCodeSchema.optional(),
@@ -92,7 +104,7 @@ export const importCustomersBodySchema = z.object({
     .array(
       z.object({
         name: z.string(),
-        phone: z.string(),
+        phone: z.string().default(''),
         city: z.string().optional(),
         country: z.string().optional(),
         address: z.string().optional(),

@@ -63,8 +63,11 @@ export interface GenerateAiDesignResultDto {
   prompt: string;
 }
 
+/** Base64 characters of a picture being saved; it travels through the API, under its 2 MB limit. */
+export const AI_DESIGN_MAX_SAVE_CHARS = 1_900_000;
+
 export const saveAiDesignBodySchema = z.object({
-  publicId: z.string().min(1).max(300),
+  image: imageData.extend({ data: imageData.shape.data.max(AI_DESIGN_MAX_SAVE_CHARS, 'Picture is too large') }),
   choices: aiDesignChoicesSchema,
   model: z.string().max(80),
   prompt: z.string().max(4000),

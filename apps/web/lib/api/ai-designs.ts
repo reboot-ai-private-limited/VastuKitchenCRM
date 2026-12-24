@@ -5,11 +5,8 @@ import type {
   AiDesignDto,
   GenerateAiDesignBodyDto,
   GenerateAiDesignResultDto,
-  GeneratedAiImageDto,
   SaveAiDesignBodyDto,
-  UploadTicketDto,
 } from '@vastu/contracts';
-import { uploadToTicket } from '@/lib/upload';
 import { api } from './client';
 
 const key = (leadId: string) => ['leads', 'ai-designs', leadId];
@@ -29,25 +26,12 @@ export const useGenerateAiDesign = (leadId: string) =>
       }),
   });
 
-/** Uploads one generated picture to storage, then records it on the lead. */
+/** Records one generated picture on the lead; the API puts the file into storage. */
 export function useSaveAiDesign(leadId: string) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async ({
-      image,
-      ...record
-    }: Omit<SaveAiDesignBodyDto, 'publicId'> & { image: GeneratedAiImageDto }) => {
-      const blob = await (await fetch(`data:${image.mimeType};base64,${image.data}`)).blob();
-      const file = new File([blob], 'design', { type: image.mimeType });
-      const ticket = await api<UploadTicketDto>(`/leads/${leadId}/ai-designs/upload/sign`, {
-        method: 'POST',
-      });
-      const uploaded = await uploadToTicket(ticket, file, () => undefined);
-      return api<AiDesignDto>(`/leads/${leadId}/ai-designs`, {
-        method: 'POST',
-        body: { ...record, publicId: uploaded.publicId },
-      });
-    },
+    mutationFn: (body: SaveAiDesignBodyDto) =>
+      api<AiDesignDto>(`/leads/${leadId}/ai-designs`, { method: 'POST', body }),
     onSuccess: () => qc.invalidateQueries({ queryKey: key(leadId) }),
   });
 }

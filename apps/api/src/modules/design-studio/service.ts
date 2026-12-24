@@ -3,12 +3,11 @@ import type {
   GenerateAiDesignBodyDto,
   GenerateAiDesignResultDto,
   SaveAiDesignBodyDto,
-  UploadTicketDto,
 } from '@vastu/contracts';
 import type { IdentityPublicContract } from '@/modules/identity/identity.public.js';
 import type { LeadActor, LeadsPublicContract } from '@/modules/leads/leads.public.js';
 import { AppError } from '@/shared/errors/AppError.js';
-import { isInFolder, leadAiDesignFolder } from '@/shared/storage/folders.js';
+import { leadAiDesignFolder } from '@/shared/storage/folders.js';
 import type { StoragePort } from '@/shared/storage/storage.port.js';
 import type { ImageGenerator } from './generator.js';
 import { buildDesignPrompt } from './prompt.js';
@@ -26,6 +25,7 @@ export class DesignStudioService {
       generator: ImageGenerator | null;
       /** Pictures the whole company may generate in 24 hours. */
       dailyLimit: number;
+      fetchFn?: typeof fetch;
     },
   ) {}
 
@@ -70,19 +70,32 @@ export class DesignStudioService {
     return { images, prompt, model: generator.model };
   }
 
-  async signUpload(actor: LeadActor, leadId: string): Promise<UploadTicketDto> {
-    await this.assertLead(actor, leadId);
-    const { storage } = this.deps;
-    return storage.signImageUpload(leadAiDesignFolder(storage.rootFolder, leadId));
-  }
-
+  /**
+   * The API sends the file to storage itself: a browser upload only works from the sites the bucket
+   * allows, and the picture is already small.
+   */
   async save(actor: LeadActor, leadId: string, input: SaveAiDesignBodyDto): Promise<AiDesignDto> {
     await this.assertLead(actor, leadId);
-    const folder = leadAiDesignFolder(this.deps.storage.rootFolder, leadId);
-    if (!isInFolder(input.publicId, folder))
-      throw AppError.badRequest('This picture was not uploaded to this lead.');
-    const saved = await this.deps.store.add({ ...input, leadId, createdById: actor.id });
+    const { image, ...record } = input;
+    const publicId = await this.upload(leadId, image);
+    const saved = await this.deps.store.add({ ...record, publicId, leadId, createdById: actor.id });
     return (await this.toDtos([saved]))[0]!;
+  }
+
+  private async upload(leadId: string, image: SaveAiDesignBodyDto['image']): Promise<string> {
+    const { storage } = this.deps;
+    const ticket = storage.signImageUpload(leadAiDesignFolder(storage.rootFolder, leadId));
+    const form = new FormData();
+    for (const [k, v] of Object.entries(ticket.fields)) form.append(k, v);
+    form.append('Content-Type', image.mimeType);
+    const bytes = new Uint8Array(Buffer.from(image.data, 'base64'));
+    form.append(ticket.fileField, new Blob([bytes], { type: image.mimeType }), 'design');
+    const res = await (this.deps.fetchFn ?? fetch)(ticket.url, { method: 'POST', body: form }).catch(
+      () => null,
+    );
+    if (!res?.ok || !ticket.publicId)
+      throw AppError.unavailable('Could not save the picture. Try again.', res?.status);
+    return ticket.publicId;
   }
 
   async list(actor: LeadActor, leadId: string): Promise<AiDesignDto[]> {

@@ -19,6 +19,50 @@ const picture = {
   candidates: [{ content: { parts: [{ inlineData: { mimeType: 'image/png', data: 'QUJD' } }] } }],
 };
 
+describe('DesignStudioService.save', () => {
+  const save = {
+    image: { mimeType: 'image/jpeg' as const, data: 'QUJD' },
+    choices: { productType: 'WARDROBE' },
+    model: 'm',
+    prompt: 'p',
+  };
+  const make = (status: number) => {
+    const added: { publicId: string }[] = [];
+    const service = new DesignStudioService({
+      store: {
+        add: async (d: { publicId: string }) => {
+          added.push(d);
+          return { ...d, id: '1', leadId: lead, createdById: actor.id, createdAt: new Date() };
+        },
+      } as unknown as DesignStore,
+      storage: {
+        rootFolder: 'r',
+        signImageUpload: () => ({ url: 'https://s3', fields: {}, fileField: 'file', publicId: 'r/x' }),
+        fileUrls: () => ({ url: 'u', downloadUrl: 'd' }),
+      } as never,
+      leads: { getLead: async () => ({}) as never },
+      identity: { getUserSummaries: async () => [] },
+      productTypes: async () => [],
+      generator: null,
+      dailyLimit: 1,
+      fetchFn: (async () => new Response(null, { status })) as typeof fetch,
+    });
+    return { service, added };
+  };
+
+  it('uploads the picture and records it', async () => {
+    const { service, added } = make(204);
+    await service.save(actor, lead, save);
+    expect(added[0]!.publicId).toBe('r/x');
+  });
+
+  it('records nothing when storage refuses the upload', async () => {
+    const { service, added } = make(403);
+    await expect(service.save(actor, lead, save)).rejects.toThrow(/Could not save/);
+    expect(added).toHaveLength(0);
+  });
+});
+
 function setup(fetchFn: typeof fetch, dailyLimit = 10) {
   const runs = new Map<string, number>();
   const store = {

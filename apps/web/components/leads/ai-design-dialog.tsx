@@ -8,6 +8,7 @@ import {
   AI_DESIGN_MAX_NOTES,
   AI_DESIGN_MAX_REFERENCES,
   AI_DESIGN_MAX_REFERENCE_CHARS,
+  AI_DESIGN_MAX_SAVE_CHARS,
   AI_DESIGN_STYLES,
   type AiDesignChoicesDto,
   type GenerateAiDesignResultDto,
@@ -34,7 +35,7 @@ import { cn } from '@/lib/utils';
 const dataUrl = (i: GeneratedAiImageDto) => `data:${i.mimeType};base64,${i.data}`;
 const message = (e: unknown) => (e instanceof Error ? e.message : 'Something went wrong.');
 
-type Reference = GeneratedAiImageDto & { mimeType: 'image/jpeg' };
+type Reference = GeneratedAiImageDto & { mimeType: 'image/jpeg' | 'image/png' | 'image/webp' };
 
 /** Shrinks a picture to a JPEG small enough to send with the request. */
 async function shrink(source: Blob): Promise<Reference> {
@@ -158,8 +159,13 @@ export function AiDesignDialog({ lead, onClose }: { lead: LeadDto; onClose: () =
     const done: number[] = [];
     try {
       for (const i of picked) {
+        const picture = result.images[i]!;
         await save.mutateAsync({
-          image: result.images[i]!,
+          // Some models return large PNGs: those are shrunk to fit the request.
+          image:
+            picture.data.length <= AI_DESIGN_MAX_SAVE_CHARS
+              ? (picture as Reference)
+              : await shrink(await (await fetch(dataUrl(picture))).blob()),
           choices: result.choices,
           model: result.model,
           prompt: result.prompt.slice(0, 4000),

@@ -46,14 +46,6 @@ export function buildDesignStudioRouter(service: DesignStudioService): Router {
     }),
   );
   router.post(
-    `${base}/upload/sign`,
-    gate,
-    lead,
-    asyncHandler(async (req, res) => {
-      sendSuccess(req, res, await service.signUpload(actorOf(req), leadId(req)));
-    }),
-  );
-  router.post(
     base,
     gate,
     validate({ params: aiDesignLeadParamsSchema, body: saveAiDesignBodySchema }),

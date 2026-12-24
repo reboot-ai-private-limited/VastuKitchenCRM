@@ -10,8 +10,14 @@ export interface SavedDesign {
   createdAt: Date;
 }
 
+export type NewDesign = Omit<SaveAiDesignBodyDto, 'image'> & {
+  leadId: string;
+  publicId: string;
+  createdById: string;
+};
+
 export interface DesignStore {
-  add(d: SaveAiDesignBodyDto & { leadId: string; createdById: string }): Promise<SavedDesign>;
+  add(d: NewDesign): Promise<SavedDesign>;
   list(leadId: string): Promise<SavedDesign[]>;
   find(leadId: string, id: string): Promise<SavedDesign | null>;
   remove(id: string): Promise<void>;
@@ -38,7 +44,7 @@ const toDesign = (d: {
 });
 
 export class MongoDesignStore implements DesignStore {
-  async add(d: SaveAiDesignBodyDto & { leadId: string; createdById: string }) {
+  async add(d: NewDesign) {
     return toDesign((await AiDesignModel.create(d)).toObject());
   }
   async list(leadId: string) {

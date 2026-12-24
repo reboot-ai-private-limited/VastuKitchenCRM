@@ -439,11 +439,10 @@ export function LeadsView() {
                     )}
                     <TableHead>Lead</TableHead>
                     <TableHead>Status</TableHead>
-                    <TableHead className="hidden md:table-cell">Follow-up</TableHead>
                     <TableHead className="hidden md:table-cell">Source</TableHead>
                     <TableHead className="hidden lg:table-cell">Assigned to</TableHead>
                     <TableHead className="hidden sm:table-cell">Status changed</TableHead>
-                    <TableHead className="hidden xl:table-cell">Created</TableHead>
+                    <TableHead className="hidden 2xl:table-cell">Created</TableHead>
                     <TableHead className="w-px whitespace-nowrap">
                       <span className="sr-only">Actions</span>
                     </TableHead>
@@ -573,23 +572,19 @@ function LeadRow({
           <PriorityBadge value={lead.priority} />
         </span>
         {followUpOf(lead) && (
-          <span className="mt-1 block text-xs md:hidden">
-            <FollowUpCell lead={lead} />
+          // The tag opens the follow-up, not the lead.
+          <span className="mt-1 block" onClick={(e) => e.stopPropagation()}>
+            <FollowUpCell
+              lead={lead}
+              tag
+              onEdit={
+                actions.includes('status') && statusesFor(role).includes('FOLLOW_UP')
+                  ? () => onAction('followup')
+                  : undefined
+              }
+            />
           </span>
         )}
-      </TableCell>
-      <TableCell
-        onClick={(e) => e.stopPropagation()}
-        className="hidden whitespace-nowrap md:table-cell"
-      >
-        <FollowUpCell
-          lead={lead}
-          onEdit={
-            actions.includes('status') && statusesFor(role).includes('FOLLOW_UP')
-              ? () => onAction('followup')
-              : undefined
-          }
-        />
       </TableCell>
       <TableCell className="hidden md:table-cell">
         <span className="bg-secondary text-secondary-foreground rounded-full px-2 py-0.5 text-xs">
@@ -602,7 +597,7 @@ function LeadRow({
       <TableCell className="text-muted-foreground hidden sm:table-cell">
         {relativeAge(lead.statusChangedAt)}
       </TableCell>
-      <TableCell className="text-muted-foreground hidden xl:table-cell">
+      <TableCell className="text-muted-foreground hidden 2xl:table-cell">
         {relativeAge(lead.createdAt)}
       </TableCell>
       <TableCell onClick={(e) => e.stopPropagation()}>
@@ -617,7 +612,7 @@ function LeadRow({
               </Link>
               <Link
                 href={`/proposals/new?leadId=${lead.id}`}
-                className="text-primary hover:bg-primary/10 hidden rounded-md px-2 py-1 text-sm font-medium xl:inline"
+                className="text-primary hover:bg-primary/10 hidden rounded-md px-2 py-1 text-sm font-medium 2xl:inline"
               >
                 Create proposal
               </Link>
@@ -648,8 +643,8 @@ function LeadRow({
               {can.edit && <LeadQuickActions lead={lead} onUpload={() => onAction('upload')} />}
               {actions.includes('proposal') && (
                 <>
-                  <DropdownMenuSeparator className="xl:hidden" />
-                  <DropdownMenuItem asChild className="xl:hidden">
+                  <DropdownMenuSeparator className="2xl:hidden" />
+                  <DropdownMenuItem asChild className="2xl:hidden">
                     <Link href={`/proposals/new?leadId=${lead.id}`}>
                       <FileText /> Create proposal
                     </Link>

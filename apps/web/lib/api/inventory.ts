@@ -14,6 +14,7 @@ import type {
   UploadTicketDto,
   CreatePoBodyDto,
   CreateTransferBodyDto,
+  MarkCuttableBodyDto,
   StockReportDto,
   StockReportMovement,
   StockReportSort,
@@ -189,6 +190,11 @@ function useInventoryMutation<V, R>(fn: (v: V) => Promise<R>) {
     onSuccess: () => qc.invalidateQueries({ queryKey: ['inventory'] }),
   });
 }
+
+export const useMarkCuttable = () =>
+  useInventoryMutation((body: MarkCuttableBodyDto) =>
+    api<{ marked: number }>('/inventory/products/cuttable', { method: 'POST', body }),
+  );
 
 export const useCreateProduct = () =>
   useInventoryMutation((body: CreateProductBodyDto) =>

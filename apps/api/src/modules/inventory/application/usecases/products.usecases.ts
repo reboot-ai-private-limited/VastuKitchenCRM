@@ -4,6 +4,7 @@ import {
   type CountStockBodyDto,
   type CreateProductBodyDto,
   type CuttableSizeDto,
+  type MarkCuttableBodyDto,
   type ImageDto,
   type ImageInputDto,
   type ListProductsQueryDto,
@@ -330,6 +331,47 @@ export class ProductService {
       after,
     });
     return after as ProductDto;
+  }
+
+  /** Every product is checked before any is changed, so a missing length changes nothing. */
+  async markCuttable(actor: Actor, body: MarkCuttableBodyDto): Promise<{ marked: number }> {
+    const plans = [];
+    for (const item of body.items) {
+      const before = await this.requireProduct(item.productId);
+      const lengths = new Map(item.lengths.map((l) => [l.variantId, Math.round(l.length * 100) / 100]));
+      if ([...lengths.keys()].some((id) => !before.variants.some((v) => v.id === id))) {
+        throw AppError.badRequest('A variant does not belong to this product.');
+      }
+      const variants = before.variants.map((v) => ({
+        id: v.id,
+        code: v.code,
+        brandId: v.brandId,
+        size: v.size,
+        color: v.color,
+        dimension: v.dimension,
+        length: lengths.get(v.id) ?? v.length ?? null,
+        salePrice: v.salePrice,
+        costPrice: v.costPrice,
+        archived: v.archived,
+      }));
+      this.assertLengths(true, variants);
+      plans.push({ before, variants });
+    }
+    for (const { before, variants } of plans) {
+      const product = this.unwrap(await this.d.products.update(before.id, { canBeCut: true, variants }));
+      const [was] = await this.toDtos([before]);
+      const [after] = await this.toDtos([product]);
+      await this.d.audit.record({
+        actor,
+        action: 'product.update',
+        entity: 'product',
+        entityId: product.id,
+        entityLabel: product.name,
+        before: was,
+        after,
+      });
+    }
+    return { marked: plans.length };
   }
 
   async count(actor: Actor, body: CountStockBodyDto): Promise<StockMoveDto | null> {

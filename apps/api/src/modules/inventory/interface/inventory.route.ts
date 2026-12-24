@@ -1,5 +1,5 @@
 import express, { Router, type RequestHandler } from 'express';
-import type { z } from 'zod';
+import { z } from 'zod';
 import {
   createPoBodySchema,
   listPoQuerySchema,
@@ -40,6 +40,7 @@ import {
   catalogVariantSchema,
   countStockBodySchema,
   createProductBodySchema,
+  markCuttableBodySchema,
   listProductsQuerySchema,
   paginationQuerySchema,
   productParamsSchema,
@@ -142,6 +143,7 @@ doc('post', '/api/inventory/products/import', 'Add up to 40 products from the fi
 doc('get', '/api/inventory/products', 'List products', { query: listProductsQuerySchema }, {
   200: okResponse('A page of products', productsPageSchema),
 });
+doc('post', '/api/inventory/products/cuttable', 'Mark products as sold in cut lengths, with the length of each size', { body: json(markCuttableBodySchema) }, { 200: okResponse('How many were marked', z.object({ marked: z.number() })), 400: errorResponse('A size has no length') });
 doc('post', '/api/inventory/products', 'Add a product with its variants', { body: json(createProductBodySchema) }, {
   201: okResponse('The product', productSchema),
   409: errorResponse('A variant code is already used'),
@@ -225,6 +227,7 @@ export interface InventoryControllers {
   updateMaster: RequestHandler;
   listProducts: RequestHandler;
   createProduct: RequestHandler;
+  markCuttable: RequestHandler;
   uploadTicket: RequestHandler;
   importTemplate: RequestHandler;
   importPreview: RequestHandler;
@@ -327,6 +330,7 @@ export function buildInventoryRouter(c: InventoryControllers): Router {
   router.post('/products/import', edit, sheet, c.importStock);
   router.get('/products', validate({ query: listProductsQuerySchema }), c.listProducts);
   router.post('/products', edit, validate({ body: createProductBodySchema }), c.createProduct);
+  router.post('/products/cuttable', edit, validate({ body: markCuttableBodySchema }), c.markCuttable);
   router.post('/products/upload-ticket', edit, c.uploadTicket);
   router.delete('/products/upload', edit, c.discardUpload);
   router.get('/products/:productId', p, c.getProduct);

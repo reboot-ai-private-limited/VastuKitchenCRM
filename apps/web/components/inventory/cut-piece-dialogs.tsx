@@ -2,12 +2,14 @@
 
 import type { CutPieceDto, DeliveryDto } from '@vastu/contracts';
 import { Plus, X } from 'lucide-react';
+import Link from 'next/link';
 import { useState, type ReactNode } from 'react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { useCanEdit } from '@/lib/api/access';
 import { ApiError } from '@/lib/api/client';
 import { useCreateCutPieces, useCutPieceAction, useCuttableSizes } from '@/lib/api/cut-pieces';
 import { useMasters } from '@/lib/api/inventory';
@@ -78,6 +80,7 @@ const lengthsOf = (values: string[]): number[] | null => {
 export function AddPieceDialog({ source, onClose }: { source: 'CUT' | 'LEFTOVER'; onClose: () => void }) {
   const cutting = source === 'CUT';
   const sizes = useCuttableSizes();
+  const mayMark = useCanEdit('stocks');
   const create = useCreateCutPieces();
   const [variantId, setVariantId] = useState('');
   const [barLocationId, setBar] = useState('');
@@ -136,7 +139,16 @@ export function AddPieceDialog({ source, onClose }: { source: 'CUT' | 'LEFTOVER'
             />
           </Field>
           {sizes.data?.length === 0 && (
-            <p className="text-muted-foreground text-sm">No product can be cut yet. Edit a product, tick “Can be cut” and enter its length.</p>
+            <div className="bg-muted space-y-2 rounded-md p-3 text-sm">
+              <p>No product is marked “Can be cut” yet, so there is nothing to pick.</p>
+              {mayMark ? (
+                <Button asChild size="sm" variant="outline">
+                  <Link href="/inventory/products?cut=1">Mark products</Link>
+                </Button>
+              ) : (
+                <p>Ask someone who manages products to mark them.</p>
+              )}
+            </div>
           )}
           {cutting && size && (
             <Field id="cp-bar" label="Take the bar from">

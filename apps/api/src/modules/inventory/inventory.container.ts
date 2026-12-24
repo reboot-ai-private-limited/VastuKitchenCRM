@@ -227,6 +227,9 @@ export function buildInventoryContainer(deps: InventoryDeps): InventoryContainer
     createProduct: asyncHandler(async (req, res) => {
       sendSuccess(req, res, await products.create(actorOf(req), req.body), 'Product added.', 201);
     }),
+    markCuttable: asyncHandler(async (req, res) => {
+      sendSuccess(req, res, await products.markCuttable(actorOf(req), req.body), 'Saved.');
+    }),
     uploadTicket: asyncHandler(async (req, res) => {
       sendSuccess(req, res, products.uploadTicket());
     }),

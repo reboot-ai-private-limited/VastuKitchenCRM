@@ -137,3 +137,21 @@ describe('products and stock', () => {
     ).rejects.toThrow(/not uploaded for a product/);
   });
 });
+
+describe('marking products that can be cut', () => {
+  it('sets the lengths on many at once, and changes nothing when one size has none', async () => {
+    const t = await setup();
+    const make = (name: string, codes: string[]) =>
+      t.service.create(actor, {
+        name, categoryId: null, unitId: t.unit, gstId: null, vendorId: null, minLevel: 0,
+        salePrice: null, costPrice: null, image: null, openingLocationId: null, variants: codes.map((c) => variant(c)),
+      });
+    const pipe = await make('Pipe', ['P-1']);
+    const rod = await make('Rod', ['R-1', 'R-2']);
+    const item = (p: typeof pipe, n: number) => ({ productId: p.id, lengths: p.variants.slice(0, n).map((v) => ({ variantId: v.id, length: 12 })) });
+    await expect(t.service.markCuttable(actor, { items: [item(pipe, 1), item(rod, 1)] })).rejects.toThrow(/length/);
+    expect((await t.service.get(pipe.id)).canBeCut).toBe(false);
+    expect(await t.service.markCuttable(actor, { items: [item(pipe, 1), item(rod, 2)] })).toEqual({ marked: 2 });
+    expect((await t.service.cuttableSizes()).map((s) => [s.code, s.length])).toEqual([['P-1', 12], ['R-1', 12], ['R-2', 12]]);
+  });
+});

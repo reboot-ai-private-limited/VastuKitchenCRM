@@ -135,6 +135,20 @@ export const createProductBodySchema = z
   });
 export type CreateProductBodyDto = z.infer<typeof createProductBodySchema>;
 
+/** Mark many products as sold in cut lengths, giving the full length (feet) of their sizes. */
+export const markCuttableBodySchema = z.object({
+  items: z
+    .array(
+      z.object({
+        productId: id,
+        lengths: z.array(z.object({ variantId: id, length: z.number().finite().gt(0).max(1000) })).min(1).max(60),
+      }),
+    )
+    .min(1, 'Tick at least one product')
+    .max(200),
+});
+export type MarkCuttableBodyDto = z.infer<typeof markCuttableBodySchema>;
+
 export const updateProductBodySchema = z
   .object({
     ...productFields,

@@ -1,7 +1,8 @@
 'use client';
 
-import { Boxes, FileUp, Plus, Search } from 'lucide-react';
+import { Boxes, FileUp, Plus, Scissors, Search } from 'lucide-react';
 import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
 import { useState } from 'react';
 import { EmptyState } from '@/components/common/empty-state';
 import { ErrorState } from '@/components/common/error-state';
@@ -20,6 +21,7 @@ import {
 import { useDebounced } from '@/hooks/use-debounced';
 import { useMasters, useProducts } from '@/lib/api/inventory';
 import { formatQty } from '@/lib/stocks';
+import { CuttableDialog } from './cuttable-dialog';
 import { ImportStockDialog } from './import-stock-dialog';
 import { LevelBadge } from './level-badge';
 import { ProductDialog } from './product-dialog';
@@ -32,6 +34,8 @@ export function ProductsView() {
   const [showArchived, setShowArchived] = useState(false);
   const [adding, setAdding] = useState(false);
   const [importing, setImporting] = useState(false);
+  // The cut pieces dialogs link here with ?cut=1.
+  const [marking, setMarking] = useState(useSearchParams().get('cut') === '1');
   const search = useDebounced(typed.trim(), 250);
   const categories = useMasters('category');
   const list = useProducts({ page, search, categoryId, lowOnly, includeArchived: showArchived });
@@ -45,6 +49,9 @@ export function ProductsView() {
         description="Everything you keep, buy and sell, with its variants and where it is."
         actions={
           <div className="flex flex-wrap gap-2">
+            <Button variant="outline" onClick={() => setMarking(true)}>
+              <Scissors /> Cut lengths
+            </Button>
             <Button variant="outline" onClick={() => setImporting(true)}>
               <FileUp /> Import
             </Button>
@@ -54,6 +61,7 @@ export function ProductsView() {
           </div>
         }
       />
+      {marking && <CuttableDialog onClose={() => setMarking(false)} />}
       {importing && <ImportStockDialog onClose={() => setImporting(false)} />}
       <div className="flex flex-wrap items-center gap-2">
         <div className="relative min-w-48 flex-1 sm:max-w-xs">

@@ -42,6 +42,8 @@ import { MongoTransferRepository } from './infrastructure/mongoTransfer.adapter.
 import { SalesService } from './application/usecases/sales.usecases.js';
 import { MongoSalesRepository } from './infrastructure/mongoSales.adapter.js';
 import { MongoPurchaseRepository } from './infrastructure/mongoPurchase.adapter.js';
+import { StockImportService } from './application/usecases/importStock.usecases.js';
+import { readStockSheet, stockTemplate } from './infrastructure/stockSheet.js';
 import { ProductService } from './application/usecases/products.usecases.js';
 import { MongoProductRepository, MongoStockEngine } from './infrastructure/mongoProduct.adapter.js';
 import {
@@ -114,6 +116,24 @@ export function buildInventoryContainer(deps: InventoryDeps): InventoryContainer
     audit: deps.audit,
     now,
   });
+  const stockImport = new StockImportService({ products, repo: productRepo, masters, createMaster, engine, now });
+  const sheetOf = (req: Request) => {
+    if (!Buffer.isBuffer(req.body) || req.body.length === 0) throw AppError.badRequest('Choose an Excel (.xlsx) file.');
+    return readStockSheet(req.body);
+  };
+  const importHandlers = {
+    importTemplate: asyncHandler(async (_req, res) => {
+      res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+      res.setHeader('Content-Disposition', 'attachment; filename="stock-import-template.xlsx"');
+      res.send(await stockTemplate());
+    }),
+    importPreview: asyncHandler(async (req, res) => {
+      sendSuccess(req, res, await stockImport.preview(await sheetOf(req)));
+    }),
+    importStock: asyncHandler(async (req, res) => {
+      sendSuccess(req, res, await stockImport.commit(actorOf(req), await sheetOf(req)), 'Imported.');
+    }),
+  };
   const salesRepo = new MongoSalesRepository();
   const purchaseRepo = new MongoPurchaseRepository();
   const transfers = new TransferService({ repo: new MongoTransferRepository(), products, engine, users, audit: deps.audit, now });
@@ -516,6 +536,7 @@ export function buildInventoryContainer(deps: InventoryDeps): InventoryContainer
         listMasters: list,
         createMaster: create,
         updateMaster: update,
+        ...importHandlers,
         ...productHandlers,
         ...purchaseHandlers,
         ...salesHandlers,

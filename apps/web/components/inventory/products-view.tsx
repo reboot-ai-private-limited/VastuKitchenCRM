@@ -1,6 +1,6 @@
 'use client';
 
-import { Boxes, Plus, Search } from 'lucide-react';
+import { Boxes, FileUp, Plus, Search } from 'lucide-react';
 import Link from 'next/link';
 import { useState } from 'react';
 import { EmptyState } from '@/components/common/empty-state';
@@ -20,6 +20,7 @@ import {
 import { useDebounced } from '@/hooks/use-debounced';
 import { useMasters, useProducts } from '@/lib/api/inventory';
 import { formatQty } from '@/lib/stocks';
+import { ImportStockDialog } from './import-stock-dialog';
 import { LevelBadge } from './level-badge';
 import { ProductDialog } from './product-dialog';
 
@@ -30,6 +31,7 @@ export function ProductsView() {
   const [lowOnly, setLowOnly] = useState(false);
   const [showArchived, setShowArchived] = useState(false);
   const [adding, setAdding] = useState(false);
+  const [importing, setImporting] = useState(false);
   const search = useDebounced(typed.trim(), 250);
   const categories = useMasters('category');
   const list = useProducts({ page, search, categoryId, lowOnly, includeArchived: showArchived });
@@ -42,11 +44,17 @@ export function ProductsView() {
         title="Products"
         description="Everything you keep, buy and sell, with its variants and where it is."
         actions={
-          <Button onClick={() => setAdding(true)}>
-            <Plus /> Add product
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button variant="outline" onClick={() => setImporting(true)}>
+              <FileUp /> Import
+            </Button>
+            <Button onClick={() => setAdding(true)}>
+              <Plus /> Add product
+            </Button>
+          </div>
         }
       />
+      {importing && <ImportStockDialog onClose={() => setImporting(false)} />}
       <div className="flex flex-wrap items-center gap-2">
         <div className="relative min-w-48 flex-1 sm:max-w-xs">
           <Search className="text-muted-foreground absolute top-2.5 left-2.5 size-4" aria-hidden />

@@ -60,13 +60,15 @@ export function withQuery(path: string, query?: RequestOptions['query']): string
 
 async function send(path: string, opts: RequestOptions, token: string | null): Promise<Response> {
   const headers: Record<string, string> = { 'X-Client': 'web', ...deviceHeaders() };
-  if (opts.body !== undefined) headers['Content-Type'] = 'application/json';
+  // A file goes up as it is; everything else as JSON.
+  const file = typeof Blob !== 'undefined' && opts.body instanceof Blob;
+  if (opts.body !== undefined) headers['Content-Type'] = file ? 'application/octet-stream' : 'application/json';
   if (token) headers['Authorization'] = `Bearer ${token}`;
   return fetch(`${API_BASE}/api${withQuery(path, opts.query)}`, {
     method: opts.method ?? 'GET',
     headers,
     credentials: API_CREDENTIALS,
-    ...(opts.body !== undefined ? { body: JSON.stringify(opts.body) } : {}),
+    ...(opts.body !== undefined ? { body: file ? (opts.body as Blob) : JSON.stringify(opts.body) } : {}),
     ...(opts.signal ? { signal: opts.signal } : {}),
   });
 }

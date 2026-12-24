@@ -59,6 +59,7 @@ export * from './holidaysWb.js';
 export * from './audit.js';
 export * from './inventory.js';
 export * from './inventoryProducts.js';
+export * from './inventoryImport.js';
 export * from './inventoryPurchase.js';
 export * from './inventorySales.js';
 export * from './inventoryReturns.js';

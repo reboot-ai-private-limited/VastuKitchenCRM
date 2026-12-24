@@ -1,4 +1,4 @@
-import { Router, type RequestHandler } from 'express';
+import express, { Router, type RequestHandler } from 'express';
 import type { z } from 'zod';
 import {
   createPoBodySchema,
@@ -44,6 +44,9 @@ import {
   productParamsSchema,
   productSchema,
   productsPageSchema,
+  MAX_STOCK_IMPORT_BYTES,
+  stockImportPreviewSchema,
+  stockImportResultSchema,
   stockAtLocationSchema,
   stockMoveSchema,
   stockMovesPageSchema,
@@ -132,6 +135,9 @@ doc(
   { 200: okResponse('The entry', masterSchema), 404: errorResponse('Not found') },
 );
 
+doc('get', '/api/inventory/products/import/template', 'The Excel template for bulk stock import', {}, { 200: { description: 'An .xlsx file' } });
+doc('post', '/api/inventory/products/import/preview', 'What an Excel file would add (the file is the body, application/octet-stream)', {}, { 200: okResponse('Preview', stockImportPreviewSchema) });
+doc('post', '/api/inventory/products/import', 'Add up to 40 products from the file; send it again while `remaining` is above 0', {}, { 200: okResponse('What was added', stockImportResultSchema) });
 doc('get', '/api/inventory/products', 'List products', { query: listProductsQuerySchema }, {
   200: okResponse('A page of products', productsPageSchema),
 });
@@ -218,6 +224,9 @@ export interface InventoryControllers {
   listProducts: RequestHandler;
   createProduct: RequestHandler;
   uploadTicket: RequestHandler;
+  importTemplate: RequestHandler;
+  importPreview: RequestHandler;
+  importStock: RequestHandler;
   discardUpload: RequestHandler;
   getProduct: RequestHandler;
   updateProduct: RequestHandler;
@@ -308,6 +317,11 @@ export function buildInventoryRouter(c: InventoryControllers): Router {
   router.post('/cut-pieces/:pieceId/remove', piecesEdit, validate({ params: cutPieceParamsSchema, body: removeCutPieceBodySchema }), c.removeCutPiece);
   router.post('/cut-pieces/:pieceId/move', piecesEdit, validate({ params: cutPieceParamsSchema, body: moveCutPieceBodySchema }), c.moveCutPiece);
   router.use('/transfers', movesView);
+  // The Excel file is the request body.
+  const sheet = express.raw({ type: 'application/octet-stream', limit: MAX_STOCK_IMPORT_BYTES });
+  router.get('/products/import/template', edit, c.importTemplate);
+  router.post('/products/import/preview', edit, sheet, c.importPreview);
+  router.post('/products/import', edit, sheet, c.importStock);
   router.get('/products', validate({ query: listProductsQuerySchema }), c.listProducts);
   router.post('/products', edit, validate({ body: createProductBodySchema }), c.createProduct);
   router.post('/products/upload-ticket', edit, c.uploadTicket);

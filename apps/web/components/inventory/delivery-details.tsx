@@ -1,6 +1,6 @@
 'use client';
 
-import {type DeliveryAvailability, type DeliveryStatus, formatSize} from '@vastu/contracts';
+import {type DeliveryAvailability, type DeliveryStatus, boxText} from '@vastu/contracts';
 import { ChevronDown, ChevronRight } from 'lucide-react';
 import { useState } from 'react';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -58,7 +58,7 @@ export function DeliveryDetails({ id, number, status, availability, action }: { 
                       <td className="max-w-64 truncate py-1.5" title={l.label}>
                         {l.label}
                         {l.pieces.map((p) => (
-                          <span key={p.code} className="text-muted-foreground block text-xs">Take {p.code} ({formatSize(p)}, {p.location})</span>
+                          <span key={p.code} className="text-muted-foreground block text-xs">Take {p.code} ({boxText(p.size)}, {p.location})</span>
                         ))}
                       </td>
                       <td className="py-1.5 text-right tabular-nums">{formatQty(l.expected)} {l.unit}</td>
@@ -67,7 +67,7 @@ export function DeliveryDetails({ id, number, status, availability, action }: { 
                   ))}
                 </tbody>
               </table>
-              {may && d.data.status === 'DONE' && d.data.lines.some((l) => l.barLength && l.delivered > 0) && (
+              {may && d.data.status === 'DONE' && d.data.lines.some((l) => !l.cutTo && l.delivered > 0) && (
                 <Button size="sm" variant="outline" onClick={() => setSaving(true)}>Save leftover</Button>
               )}
               {saving && <LeftoverDialog delivery={d.data} onClose={() => setSaving(false)} />}

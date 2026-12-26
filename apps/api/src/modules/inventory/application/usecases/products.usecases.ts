@@ -1,4 +1,4 @@
-import { inventoryLevelOf, type CatalogVariantDto, type CountStockBodyDto, type CreateProductBodyDto, type CuttableSizeDto, type MarkCuttableBodyDto, type UnmarkCuttableBodyDto, type UnmarkCuttableResultDto, type ImageDto, type ImageInputDto, type ListProductsQueryDto, type MasterKind, type ProductDto, type StockAtLocationDto, type StockMoveDto, type UpdateProductBodyDto, type VariantInputDto, type CutType, fitsIn, roundFeet, sizeAmount, type CutRule, variantBits, unitChoices, type UnitChoice, toFeet, type SizeUnit } from '@vastu/contracts';
+import { inventoryLevelOf, type CatalogVariantDto, type CountStockBodyDto, type CreateProductBodyDto, type ImageDto, type ImageInputDto, type ListProductsQueryDto, type MasterKind, type ProductDto, type StockAtLocationDto, type StockMoveDto, type UpdateProductBodyDto, type VariantInputDto, variantBits, unitChoices, type UnitChoice, type BoxSize } from '@vastu/contracts';
 import { AppError } from '@/shared/errors/AppError.js';
 import { inventoryProductsFolder, isInFolder } from '@/shared/storage/folders.js';
 import type { StoragePort } from '@/shared/storage/storage.port.js';
@@ -21,9 +21,8 @@ export interface VariantInfo {
   gstPercent: number | null;
   costPrice: number | null;
   salePrice: number | null;
-  /** Feet, only when the product can be cut; `cutWidth` for sheets only. */
-  cutLength: number | null;
-  cutWidth: number | null;
+  /** The kind's own size, when one is filled in. */
+  size: BoxSize | null;
   /** Prices are per this many pieces when set. */
   per: number;
   perName: string | null;
@@ -41,8 +40,6 @@ export interface ProductDeps {
   now: () => Date;
   /** Uploaded pictures used outside products (damage entries), which must not be discarded. */
   pictureInUse?: ((publicId: string) => Promise<boolean>) | undefined;
-  /** Cut pieces in stock, or an unfinished order or BOQ in cut lengths, for any of these sizes. */
-  cutInUse?: ((variantIds: string[]) => Promise<boolean>) | undefined;
 }
 
 const KIND_LABEL: Record<string, string> = {
@@ -53,27 +50,6 @@ const KIND_LABEL: Record<string, string> = {
   brand: 'brand',
   location: 'location',
 };
-
-/** Products from before units decided cutting: a ticked one keeps its own answer, the rest follow. */
-export const ruleOf = (p: Pick<Product, 'cutRule' | 'canBeCut' | 'cutType'>): CutRule => p.cutRule ?? (p.canBeCut ? (p.cutType ?? 'LENGTH') : 'UNIT');
-
-const effective = (rule: CutRule, unit: CutType | null): CutType | null => (rule === 'UNIT' ? unit : rule === 'NONE' ? null : rule);
-
-/** The full size of one kind, only when every side the product needs is filled in. */
-/** In feet, which is what cutting works in. */
-const inFeet = (v: { length?: number | null | undefined; width?: number | null | undefined; sizeUnit?: SizeUnit | null | undefined }) => ({
-  length: v.length ? toFeet(v.length, v.sizeUnit) : null,
-  width: v.width ? toFeet(v.width, v.sizeUnit) : null,
-});
-
-function fullSize(p: Pick<Product, 'canBeCut' | 'cutType'>, size: { length?: number | null | undefined; width?: number | null | undefined; sizeUnit?: SizeUnit | null | undefined }) {
-  const v = inFeet(size);
-  const sheet = p.cutType === 'SHEET';
-  if (!p.canBeCut || !v.length || (sheet && !v.width)) return null;
-  return { length: v.length, width: sheet ? (v.width as number) : null };
-}
-
-const sizeMissing = (p: Product) => !!p.canBeCut && !p.archived && p.variants.some((v) => !v.archived && !fullSize(p, v));
 
 /** What the price is for, and the other units a quantity of this kind can be typed in. */
 function pricing(p: ProductDto, v: ProductDto['variants'][number], units: Master[]) {
@@ -151,11 +127,6 @@ export class ProductService {
         costPrice: p.costPrice,
         image: this.imageDto(p.image),
         archived: p.archived,
-        canBeCut: p.canBeCut ?? false,
-        cutType: p.cutType ?? 'LENGTH',
-        cutRule: ruleOf(p),
-        unitCutType: (p.unitId ? masterIds.get(p.unitId)?.cutType : null) ?? null,
-        sizeMissing: sizeMissing(p),
         priceUnitId: p.priceUnitId ?? null,
         variants,
         onHand: total,
@@ -216,49 +187,12 @@ export class ProductService {
     };
   }
 
-  private async unitCut(unitId: string | null): Promise<CutType | null> {
-    return (unitId ? (await this.d.masters.find(unitId))?.cutType : null) ?? null;
-  }
-
-  /** Stock already being cut one way cannot quietly become another. */
-  private async assertMayRecut(before: Product, cut: CutType | null): Promise<void> {
-    if (!before.canBeCut || cut === (before.cutType ?? 'LENGTH')) return;
-    if (await this.d.cutInUse?.(before.variants.map((v) => v.id))) {
-      throw AppError.conflict(`${before.name} has cut pieces or unfinished cut orders, so how it is cut cannot change yet.`);
-    }
-  }
-
-  /** The unit's cutting changed: products that follow it change with it. Answers with those left alone. */
-  async followUnit(actor: Actor, unitId: string): Promise<string[]> {
-    const cut = await this.unitCut(unitId);
-    const leftAlone: string[] = [];
-    for (const before of await this.d.products.ofUnit(unitId)) {
-      if (ruleOf(before) !== 'UNIT') continue;
-      if (!!before.canBeCut === !!cut && (!cut || before.cutType === cut)) continue;
-      if (cut && before.variants.some((v) => !v.archived && v.packs?.length)) {
-        leftAlone.push(before.name);
-        continue;
-      }
-      if (before.canBeCut && (await this.d.cutInUse?.(before.variants.map((v) => v.id)))) {
-        leftAlone.push(before.name);
-        continue;
-      }
-      const product = this.unwrap(await this.d.products.update(before.id, { canBeCut: !!cut, cutRule: 'UNIT', ...(cut ? { cutType: cut } : {}) }));
-      const [was] = await this.toDtos([before]);
-      const [after] = await this.toDtos([product]);
-      await this.d.audit.record({ actor, action: 'product.update', entity: 'product', entityId: product.id, entityLabel: product.name, before: was, after });
-    }
-    return leftAlone;
-  }
-
   private async assertPacks(
-    cut: boolean,
     priceUnitId: string | null,
     unitId: string | null,
     kinds: { packs?: ProductPack[] | undefined; archived?: boolean | undefined }[],
   ): Promise<void> {
     const live = kinds.filter((v) => !v.archived);
-    if (cut && live.some((v) => v.packs?.length)) throw AppError.badRequest('A product is either cut or comes in packs, not both.');
     const stock = unitId ? await this.d.masters.find(unitId) : null;
     for (const v of live) {
       const ids = (v.packs ?? []).map((x) => x.unitId);
@@ -306,10 +240,7 @@ export class ProductService {
       this.assertMaster('gst', body.gstId),
       this.assertMaster('vendor', body.vendorId),
     ]);
-    const rule: CutRule = body.cutRule ?? (body.canBeCut === undefined ? 'UNIT' : body.canBeCut ? (body.cutType ?? 'LENGTH') : 'NONE');
-    const cut = effective(rule, await this.unitCut(body.unitId));
-    // A product that follows its unit may get its sizes later; one set by hand needs them now.
-    await this.assertPacks(!!cut, body.priceUnitId ?? null, body.unitId, body.variants);
+    await this.assertPacks(body.priceUnitId ?? null, body.unitId, body.variants);
     const opening = body.variants.some((v) => v.openingQuantity > 0);
     if (opening && body.openingLocationId) await this.requireLocation(body.openingLocationId);
     // A product with no kinds has no code to type: make one from its name, and try the next number if it is taken.
@@ -334,9 +265,6 @@ export class ProductService {
         salePrice: body.salePrice,
         costPrice: body.costPrice,
         image: this.image(body.image),
-        canBeCut: !!cut,
-        cutType: cut ?? 'LENGTH',
-        cutRule: rule,
         priceUnitId: body.priceUnitId ?? null,
         variants,
       });
@@ -401,26 +329,14 @@ export class ProductService {
         archived: v.archived ?? old?.archived ?? false,
       });
     }
-    const rule: CutRule =
-      body.cutRule ?? (body.canBeCut === undefined ? ruleOf(before) : body.canBeCut ? (body.cutType ?? before.cutType ?? 'LENGTH') : 'NONE');
-    // A save that says nothing about cutting or the unit leaves cutting as it is.
-    const recut = body.cutRule !== undefined || body.canBeCut !== undefined || (body.unitId !== undefined && body.unitId !== before.unitId);
-    const cut = recut
-      ? effective(rule, await this.unitCut(body.unitId !== undefined ? body.unitId : before.unitId))
-      : before.canBeCut
-        ? (before.cutType ?? 'LENGTH')
-        : null;
-    if (recut) await this.assertMayRecut(before, cut);
-    await this.assertPacks(!!cut, body.priceUnitId !== undefined ? body.priceUnitId : (before.priceUnitId ?? null), body.unitId !== undefined ? body.unitId : before.unitId, [...sizes.values()]);
+    await this.assertPacks(body.priceUnitId !== undefined ? body.priceUnitId : (before.priceUnitId ?? null), body.unitId !== undefined ? body.unitId : before.unitId, [...sizes.values()]);
     const { variants, image, ...rest } = body;
-    // Cutting is worked out above, so what was sent for it is not passed on.
-    const plain = Object.entries(rest).filter(([k, v]) => v !== undefined && !['canBeCut', 'cutType', 'cutRule'].includes(k));
+    const plain = Object.entries(rest).filter(([, v]) => v !== undefined);
     const hadImages = [before.image?.publicId, ...before.variants.map((v) => v.image?.publicId)];
     const product = this.unwrap(
       await this.d.products.update(id, {
         ...Object.fromEntries(plain),
         ...(image !== undefined ? { image: this.image(image) } : {}),
-        ...(recut ? { canBeCut: !!cut, cutRule: rule, ...(cut ? { cutType: cut } : {}) } : {}),
         ...(variants ? { variants: await Promise.all(variants.map((v) => this.variant({ ...v, code: v.code ?? '' }))) } : {}),
       }),
     );
@@ -441,79 +357,6 @@ export class ProductService {
       after,
     });
     return after as ProductDto;
-  }
-
-  /** Every product is checked before any is changed, so a missing length changes nothing. */
-  async markCuttable(actor: Actor, body: MarkCuttableBodyDto): Promise<{ marked: number }> {
-    const plans = [];
-    for (const item of body.items) {
-      const before = await this.requireProduct(item.productId);
-      const lengths = new Map(item.lengths.map((l) => [l.variantId, roundFeet(l.length)]));
-      const widths = new Map(item.lengths.map((l) => [l.variantId, l.width ? roundFeet(l.width) : null]));
-      const sheet = item.cutType === 'SHEET';
-      if ([...lengths.keys()].some((id) => !before.variants.some((v) => v.id === id))) {
-        throw AppError.badRequest('A variant does not belong to this product.');
-      }
-      const variants = before.variants.map((v) => ({
-        id: v.id,
-        code: v.code,
-        brandId: v.brandId,
-        size: v.size,
-        color: v.color,
-        dimension: v.dimension,
-        length: lengths.get(v.id) ?? inFeet(v).length,
-        width: sheet ? (widths.get(v.id) ?? inFeet(v).width) : null,
-        sizeUnit: 'ft' as const,
-        salePrice: v.salePrice,
-        costPrice: v.costPrice,
-        archived: v.archived,
-      }));
-      await this.assertPacks(true, before.priceUnitId ?? null, before.unitId, before.variants);
-      plans.push({ before, variants, cutType: item.cutType ?? 'LENGTH' });
-    }
-    for (const { before, variants, cutType } of plans) {
-      const product = this.unwrap(await this.d.products.update(before.id, { canBeCut: true, cutType, cutRule: cutType, variants }));
-      const [was] = await this.toDtos([before]);
-      const [after] = await this.toDtos([product]);
-      await this.d.audit.record({
-        actor,
-        action: 'product.update',
-        entity: 'product',
-        entityId: product.id,
-        entityLabel: product.name,
-        before: was,
-        after,
-      });
-    }
-    return { marked: plans.length };
-  }
-
-  /** Products still being cut are left as they are. Lengths stay saved, so marking again needs no typing. */
-  async unmarkCuttable(actor: Actor, body: UnmarkCuttableBodyDto): Promise<UnmarkCuttableResultDto> {
-    const skipped: string[] = [];
-    let unmarked = 0;
-    for (const id of body.productIds) {
-      const before = await this.requireProduct(id);
-      if (!before.canBeCut) continue;
-      if (await this.d.cutInUse?.(before.variants.map((v) => v.id))) {
-        skipped.push(before.name);
-        continue;
-      }
-      const product = this.unwrap(await this.d.products.update(before.id, { canBeCut: false, cutRule: 'NONE' }));
-      const [was] = await this.toDtos([before]);
-      const [after] = await this.toDtos([product]);
-      await this.d.audit.record({
-        actor,
-        action: 'product.update',
-        entity: 'product',
-        entityId: product.id,
-        entityLabel: product.name,
-        before: was,
-        after,
-      });
-      unmarked += 1;
-    }
-    return { unmarked, skipped };
   }
 
   async count(actor: Actor, body: CountStockBodyDto): Promise<StockMoveDto | null> {
@@ -564,7 +407,6 @@ export class ProductService {
 
   async list(q: ListProductsQueryDto): Promise<{ items: ProductDto[]; total: number }> {
     let ids: string[] | undefined;
-    if (q.sizeMissing) ids = (await this.d.products.listLive()).filter(sizeMissing).map((p) => p.id);
     if (q.lowOnly) {
       const live = await this.d.products.listLive();
       const onHand = await this.d.engine.onHand(live.flatMap((p) => p.variants.map((v) => v.id)));
@@ -617,8 +459,6 @@ export class ProductService {
           onHand: v.onHand,
           free: v.free,
           costPrice: v.costPrice ?? p.costPrice,
-          barLength: fullSize(p, v)?.length ?? null,
-          barWidth: fullSize(p, v)?.width ?? null,
           image: v.image ?? p.image,
           atLocation: here ? (here.get(v.id) ?? 0) : null,
         });
@@ -645,8 +485,7 @@ export class ProductService {
           gstPercent: p.gstPercent,
           costPrice: v.costPrice ?? p.costPrice,
           salePrice: v.effectiveSalePrice,
-          cutLength: fullSize(p, v)?.length ?? null,
-          cutWidth: fullSize(p, v)?.width ?? null,
+          size: v.length ? { length: v.length, width: v.width ?? null, height: v.height ?? null, unit: v.sizeUnit ?? 'ft' } : null,
           ...pricing(p, v, units),
         });
       }
@@ -661,59 +500,14 @@ export class ProductService {
   async sameKind(variantId: string): Promise<string[]> {
     const p = await this.d.products.findByVariantId(variantId);
     const chosen = p?.variants.find((v) => v.id === variantId);
-    if (!p?.canBeCut || !chosen) return [variantId];
+    if (!p || !chosen) return [variantId];
     return p.variants
       .filter((v) => v.brandId === chosen.brandId && v.color === chosen.color && v.dimension === chosen.dimension && (v.thickness ?? null) === (chosen.thickness ?? null) && (v.height ?? null) === (chosen.height ?? null))
       .map((v) => v.id);
   }
 
-  /**
-   * The size to cut a piece from: the smallest one it fits in, among those that differ from the
-   * chosen variant only in size. Null when the product cannot be cut or none is big enough.
-   */
-  async nearestSize(variantId: string, length: number, width: number | null = null): Promise<{ variantId: string; barLength: number; barWidth: number | null } | null> {
-    const p = await this.d.products.findByVariantId(variantId);
-    const chosen = p?.variants.find((v) => v.id === variantId);
-    if (!p?.canBeCut || !chosen) return null;
-    const sheet = p.cutType === 'SHEET';
-    if (sheet && !width) return null;
-    const same = await this.sameKind(variantId);
-    const sizeOf = (v: (typeof p.variants)[number]) => ({ length: inFeet(v).length ?? 0, width: sheet ? (inFeet(v).width ?? 0) : null });
-    const fits = p.variants
-      .filter((v) => !v.archived && same.includes(v.id) && fitsIn({ length, width: sheet ? width : null }, sizeOf(v)))
-      .sort((a, b) => sizeAmount(sizeOf(a)) - sizeAmount(sizeOf(b)) || (a.id === variantId ? -1 : b.id === variantId ? 1 : 0))[0];
-    return fits ? { variantId: fits.id, barLength: inFeet(fits).length as number, barWidth: sheet ? (inFeet(fits).width as number) : null } : null;
-  }
-
-  /** Every live size that can be cut, with the locations that have a full one free. */
   async colors(): Promise<string[]> {
     return this.d.products.colors();
-  }
-
-  async cuttableSizes(): Promise<CuttableSizeDto[]> {
-    const products = await this.toDtos((await this.d.products.listLive()).filter((p) => p.canBeCut));
-    const ids = products.flatMap((p) => p.variants.map((v) => v.id));
-    const quants = ids.length > 0 ? await this.d.engine.quants(ids) : [];
-    const names = new Map(
-      await Promise.all([...new Set(quants.map((q) => q.locationId))].map(async (id) => [id, await this.locationName(id)] as const)),
-    );
-    return products.flatMap((p) =>
-      p.variants
-        .filter((v) => !v.archived && !!fullSize(p, v))
-        .map((v) => {
-          const bits = variantBits(v);
-          return {
-            variantId: v.id,
-            code: v.code,
-            label: bits.length > 0 ? `${p.name} · ${bits.join(' · ')}` : p.name,
-            length: inFeet(v).length as number,
-            width: p.cutType === 'SHEET' ? inFeet(v).width : null,
-            racks: quants
-              .filter((q) => q.variantId === v.id && q.qty - q.reserved >= 1)
-              .map((q) => ({ locationId: q.locationId, name: names.get(q.locationId) ?? '?', free: q.qty - q.reserved })),
-          };
-        }),
-    );
   }
 
   async stockAt(productId: string): Promise<StockAtLocationDto[]> {

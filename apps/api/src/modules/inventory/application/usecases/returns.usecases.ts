@@ -1,4 +1,4 @@
-import {type CreateReturnBodyDto, type ListReturnsQueryDto, type ReturnableDto, type ReturnFiltersDto, type ReturnKind, type ReturnOrderDto, type StockReturnDto, sizeAmount} from '@vastu/contracts';
+import {type CreateReturnBodyDto, type ListReturnsQueryDto, type ReturnableDto, type ReturnFiltersDto, type ReturnKind, type ReturnOrderDto, type StockReturnDto} from '@vastu/contracts';
 import type { CutPieceRepositoryPort } from '../../domain/cutPiece.entity.js';
 import { AppError } from '@/shared/errors/AppError.js';
 import type { AuditPublicContract } from '@/modules/audit/audit.public.js';
@@ -79,7 +79,7 @@ export class ReturnService {
     if (kind === 'CUSTOMER') {
       const done = (await this.d.salesRepo.deliveriesOfSo(orderId)).filter((x) => x.status === 'DONE');
       // Cut lengths cannot come back as whole bars; their leftovers are cut pieces.
-      return sum(done.flatMap((x) => x.lines.filter((l) => !l.cutLength).map((l): [string, number] => [l.variantId, l.delivered])));
+      return sum(done.flatMap((x) => x.lines.filter((l) => !l.cutTo).map((l): [string, number] => [l.variantId, l.delivered])));
     }
     const done = (await this.d.purchaseRepo.receiptsOfPo(orderId)).filter((x) => x.status === 'DONE');
     return sum(done.flatMap((x) => x.lines.map((l): [string, number] => [l.variantId, l.received])));
@@ -93,10 +93,11 @@ export class ReturnService {
   /** Bars of a customer order whose leftover is already back as cut pieces: they cannot also return whole. */
   private async cutBars(kind: ReturnKind, orderId: string): Promise<Map<string, number>> {
     if (kind !== 'CUSTOMER' || !this.d.cutPieces) return new Map();
+    // Each save of leftovers by hand means one whole unit was opened and cannot come back whole.
     const saved = (await this.d.cutPieces.ofOrder(orderId)).filter((p) => p.source !== 'ORDER');
-    const info = await this.d.products.variantInfo(saved.map((p) => p.variantId));
-    const feet = sum(saved.map((p): [string, number] => [p.variantId, sizeAmount({ length: p.originalLength, width: p.originalWidth })]));
-    return new Map([...feet].map(([id, total]) => [id, Math.ceil(total / (sizeAmount({ length: info.get(id)?.cutLength ?? 0, width: info.get(id)?.cutWidth }) || total) - 1e-6)]));
+    const opened = new Map<string, Set<string>>();
+    for (const p of saved) opened.set(p.variantId, (opened.get(p.variantId) ?? new Set()).add(p.batchId));
+    return new Map([...opened].map(([id, batches]) => [id, batches.size]));
   }
 
   /** Projects whose payment is not cleared: hidden from teams that must not learn of them yet. */

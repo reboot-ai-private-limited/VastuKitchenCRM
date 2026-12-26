@@ -1,4 +1,4 @@
-import { gateKey } from '@vastu/contracts';
+import { boxKey, gateKey, type BoxSize } from '@vastu/contracts';
 import type {
   CreateGatePassBodyDto,
   GateLineDto,
@@ -31,7 +31,7 @@ export interface GatePassDeps {
   names(userIds: string[]): Promise<Map<string, string>>;
   boq(
     projectId: string,
-  ): Promise<Array<{ variantId: string; cutLength?: number | null; cutWidth?: number | null; label: string; unit: string | null; quantity: number }>>;
+  ): Promise<Array<{ variantId: string; cutTo?: BoxSize | null; label: string; unit: string | null; quantity: number }>>;
   dispatch(
     projectId: string,
   ): Promise<{ id: string; title: string; completed: boolean; released: boolean } | null>;
@@ -130,9 +130,9 @@ export class GatePassService {
     const items: GatePassItemDto[] = body.items.map((i) => {
       if (!i.variantId)
         return { variantId: null, label: i.label!, unit: null, quantity: i.quantity };
-      // An older app leaves out the cut length, or a sheet's width: fine while only one line can be meant.
-      const same = lines.filter((l) => l.variantId === i.variantId && (i.cutLength == null || l.cutLength === i.cutLength));
-      const line = byKey.get(gateKey({ variantId: i.variantId, cutLength: i.cutLength, cutWidth: i.cutWidth })) ?? (i.cutWidth == null && same.length === 1 ? same[0] : undefined);
+      // An older app leaves out the cut size: fine while only one line can be meant.
+      const same = lines.filter((l) => l.variantId === i.variantId && (!i.cutTo || boxKey(l.cutTo) === boxKey(i.cutTo)));
+      const line = byKey.get(gateKey({ variantId: i.variantId, cutTo: i.cutTo })) ?? (!i.cutTo && same.length === 1 ? same[0] : undefined);
       if (!line) throw AppError.badRequest('One of the products is not on the project’s BOQ.');
       if (seen.has(gateKey(line))) throw AppError.badRequest(`${line.label} is listed twice.`);
       seen.add(gateKey(line));
@@ -140,7 +140,7 @@ export class GatePassService {
         throw AppError.badRequest(
           `${line.label}: only ${line.left} of ${line.total} left to send.`,
         );
-      return { variantId: i.variantId, ...(line.cutLength ? { cutLength: line.cutLength } : {}), ...(line.cutWidth ? { cutWidth: line.cutWidth } : {}), label: line.label, unit: line.unit, quantity: i.quantity };
+      return { variantId: i.variantId, ...(line.cutTo ? { cutTo: line.cutTo } : {}), label: line.label, unit: line.unit, quantity: i.quantity };
     });
 
     // Two passes made at once would both see the same quantity left.
@@ -212,8 +212,7 @@ export class GatePassService {
       const w = waiting.get(gateKey(l)) ?? 0;
       return {
         variantId: l.variantId,
-        ...(l.cutLength ? { cutLength: l.cutLength } : {}),
-        ...(l.cutWidth ? { cutWidth: l.cutWidth } : {}),
+        ...(l.cutTo ? { cutTo: l.cutTo } : {}),
         label: l.label,
         unit: l.unit,
         total: l.quantity,

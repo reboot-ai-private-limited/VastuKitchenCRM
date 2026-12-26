@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { boxSizeSchema } from './boxSize.js';
 import { paginatedSchema, paginationQuerySchema } from './pagination.js';
 import { imageInputSchema } from './uploads.js';
 
@@ -39,8 +40,8 @@ export const damageSchema = z.object({
   id: z.string(),
   /** Marked in the warehouse, came back damaged on a customer return, or a damaged cut piece. */
   source: z.enum(['WAREHOUSE', 'CUSTOMER_RETURN', 'CUT_PIECE']),
-  /** Cut pieces only: which one, and how many feet. */
-  piece: z.object({ code: z.string(), length: z.number(), width: z.number().nullable() }).nullable(),
+  /** Cut pieces only: which one, and its size. */
+  piece: z.object({ code: z.string(), size: boxSizeSchema }).nullable(),
   at: z.string(),
   productId: z.string(),
   variantId: z.string(),

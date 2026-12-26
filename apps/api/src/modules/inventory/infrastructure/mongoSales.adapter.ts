@@ -1,3 +1,4 @@
+import { boxKey, savedCut, type BoxSize } from '@vastu/contracts';
 import { movementConditions } from './movementQuery.js';
 import type { OrderRef } from '../domain/listFilter.js';
 import { Types } from 'mongoose';
@@ -20,39 +21,10 @@ import {
   type SalesOrderDoc,
 } from './sales.schema.js';
 
-/** How many pieces fit along one side; the same slack as `cutsFrom`. */
-const along = (from: unknown, piece: unknown) => ({ $floor: { $divide: [{ $add: [from, 0.001] }, piece] } });
-/** Stock units a line stands for: its quantity, or for cut lines the bars or sheets they are cut from. */
-const units = (field: string) => ({
-  $cond: [
-    { $gt: ['$lines.cutLength', 0] },
-    {
-      $ceil: {
-        $divide: [
-          field,
-          {
-            $max: [
-              1,
-              {
-                $cond: [
-                  { $gt: ['$lines.cutWidth', 0] },
-                  {
-                    $max: [
-                      { $multiply: [along('$lines.barLength', '$lines.cutLength'), along('$lines.barWidth', '$lines.cutWidth')] },
-                      { $multiply: [along('$lines.barLength', '$lines.cutWidth'), along('$lines.barWidth', '$lines.cutLength')] },
-                    ],
-                  },
-                  along('$lines.barLength', '$lines.cutLength'),
-                ],
-              },
-            ],
-          },
-        ],
-      },
-    },
-    field,
-  ],
-});
+/** A cut line, saved with `cutTo` or with the earlier length fields. */
+const isCut = { $or: [{ $ne: [{ $ifNull: ['$lines.cutTo', null] }, null] }, { $gt: ['$lines.cutLength', 0] }] };
+/** Stock units a line stands for: its quantity, or for cut lines the units staff set aside. */
+const units = (field: string) => ({ $cond: [isCut, { $ifNull: ['$lines.cutUnits', 0] }, field] });
 const oid = (id: string) => new Types.ObjectId(id);
 const valid = (id: string) => Types.ObjectId.isValid(id);
 
@@ -78,11 +50,8 @@ const toSo = (d: SalesOrderDoc & { _id: unknown }): SalesOrder => ({
     per: l.per ?? 1,
     perName: l.perName ?? null,
     entry: l.entry ? { name: l.entry.name, size: l.entry.size } : null,
-    cutLength: l.cutLength ?? null,
-    cutUnit: l.cutUnit ?? 'ft',
-    cutWidth: l.cutWidth ?? null,
-    barWidth: l.barWidth ?? null,
-    barLength: l.barLength ?? null,
+    cutTo: savedCut(l),
+    cutUnits: l.cutUnits ?? null,
   })),
   createdById: d.createdById,
   charges: (d.charges ?? []).map((c) => ({ label: c.label, amount: c.amount, gstPercent: c.gstPercent })),
@@ -103,10 +72,8 @@ const toDelivery = (d: DeliveryDoc & { _id: unknown }): Delivery => ({
     expected: l.expected,
     reservations: l.reservations.map((r) => ({ locationId: r.locationId, quantity: r.quantity })),
     delivered: l.delivered,
-    cutLength: l.cutLength ?? null,
-    barLength: l.barLength ?? null,
-    cutWidth: l.cutWidth ?? null,
-    barWidth: l.barWidth ?? null,
+    cutTo: savedCut(l),
+    cutUnits: l.cutUnits ?? null,
   })),
   doneAt: d.doneAt,
   doneById: d.doneById,
@@ -172,20 +139,14 @@ export class MongoSalesRepository implements SalesRepositoryPort {
     ).lean();
     return d ? toSo(d) : null;
   }
-  async hasOpenCutLines(variantIds: string[]): Promise<boolean> {
-    return !!(await SalesOrderModel.exists({
-      status: { $in: ['QUOTATION', 'CONFIRMED', 'PARTLY_DELIVERED'] },
-      lines: { $elemMatch: { variantId: { $in: variantIds }, cutLength: { $gt: 0 } } },
-    }));
-  }
   async setSoStatus(id: string, status: SoStatus): Promise<void> {
     await SalesOrderModel.updateOne({ _id: oid(id) }, { $set: { status } });
   }
-  async addDelivered(soId: string, variantId: string, quantity: number, cutLength: number | null = null, cutWidth: number | null = null): Promise<void> {
+  async addDelivered(soId: string, variantId: string, quantity: number, cutTo: BoxSize | null = null): Promise<void> {
     // A product can be on several lines: fill them in order, never past what each line asked for.
     const so = await SalesOrderModel.findById(oid(soId)).lean();
     let left = quantity;
-    for (const l of (so?.lines ?? []).filter((x) => x.variantId === variantId && (x.cutLength ?? null) === cutLength && (x.cutWidth ?? null) === cutWidth)) {
+    for (const l of (so?.lines ?? []).filter((x) => x.variantId === variantId && boxKey(savedCut(x)) === boxKey(cutTo))) {
       const put = Math.min(Math.max(0, l.quantity - l.deliveredQuantity), left);
       if (put <= 0) continue;
       await SalesOrderModel.updateOne({ _id: oid(soId), 'lines._id': l._id }, { $inc: { 'lines.$.deliveredQuantity': put } });
@@ -195,8 +156,8 @@ export class MongoSalesRepository implements SalesRepositoryPort {
   async takeBackDelivered(soId: string, variantId: string, quantity: number): Promise<void> {
     const so = await SalesOrderModel.findById(oid(soId)).lean();
     let left = quantity;
-    // Cut lengths are never returned whole.
-    for (const l of (so?.lines ?? []).filter((x) => x.variantId === variantId && !x.cutLength)) {
+    // Cut pieces are never returned whole.
+    for (const l of (so?.lines ?? []).filter((x) => x.variantId === variantId && !savedCut(x))) {
       const take = Math.min(l.deliveredQuantity, left);
       if (take <= 0) continue;
       await SalesOrderModel.updateOne({ _id: oid(soId), 'lines._id': l._id }, { $inc: { 'lines.$.deliveredQuantity': -take } });
@@ -283,10 +244,8 @@ export class MongoSalesRepository implements SalesRepositoryPort {
       expected: l.expected,
       reservations: l.reservations,
       delivered: got.get(String(l._id)) ?? 0,
-      cutLength: l.cutLength ?? null,
-      barLength: l.barLength ?? null,
-      cutWidth: l.cutWidth ?? null,
-      barWidth: l.barWidth ?? null,
+      cutTo: savedCut(l),
+      cutUnits: l.cutUnits ?? null,
     }));
     const before = toDelivery(current.toObject());
     const after = await DeliveryModel.findOneAndUpdate(

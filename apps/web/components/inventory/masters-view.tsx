@@ -235,7 +235,6 @@ export function MasterDialog({
     setError(e instanceof ApiError ? e.message : 'Something went wrong. Please try again.');
   const done = (saved?: MasterDto) => {
     toast.success(master ? 'Saved' : 'Added');
-    if (saved?.leftAlone?.length) toast.warning(`Still being cut, so left as they are: ${saved.leftAlone.join(', ')}`, { duration: 10_000 });
     onClose();
   };
 

@@ -3,7 +3,7 @@ import {
   type BoqDto,
   type BoqLineDto,
   type CreatePoBodyDto,
-  type SaveBoqBodyDto, formatSize} from '@vastu/contracts';
+  type SaveBoqBodyDto, boxText, boxKey} from '@vastu/contracts';
 import { AppError } from '@/shared/errors/AppError.js';
 import { ORDER_ROLES, type BoqLineRecord } from '../../domain/boq.entity.js';
 import type {
@@ -29,6 +29,9 @@ export interface BoqDeps {
 }
 
 /** Reads and writes a project's BOQ and turns it into orders. */
+/** Whole units a line takes from stock: its quantity, or what staff typed for a cut line. */
+const unitsNeeded = (l: BoqLineRecord) => (l.cutTo ? (l.cutUnits ?? 0) : l.quantity);
+
 export class BoqService {
   constructor(private readonly d: BoqDeps) {}
   private now = () => (this.d.now ?? (() => new Date()))();
@@ -47,10 +50,9 @@ export class BoqService {
     );
     return boq.lines.map((l) => ({
       variantId: l.variantId,
-      cutLength: l.cutLength ?? null,
-      cutWidth: l.cutWidth ?? null,
-      label: `${stocks.get(l.variantId)?.label ?? 'Product'}${l.cutLength ? ` · cut ${formatSize({ length: l.cutLength, width: l.cutWidth })}` : ''}`,
-      unit: l.cutLength ? 'pieces' : (stocks.get(l.variantId)?.unit ?? null),
+      cutTo: l.cutTo ?? null,
+      label: `${stocks.get(l.variantId)?.label ?? 'Product'}${l.cutTo ? ` · cut ${boxText(l.cutTo)}` : ''}`,
+      unit: l.cutTo ? 'pieces' : (stocks.get(l.variantId)?.unit ?? null),
       quantity: l.quantity,
     }));
   }
@@ -67,9 +69,8 @@ export class BoqService {
       return live.length > 0 && live.every((x) => x.status === 'DONE' || x.availability === 'READY');
     }
     const stocks = new Map((await this.d.inventory.stocks(boq.lines.map((l) => l.variantId))).map((s) => [s.variantId, s]));
-    const plans = await this.plans(boq.lines);
     const need = new Map<string, number>();
-    boq.lines.forEach((l, i) => need.set(l.variantId, (need.get(l.variantId) ?? 0) + (l.cutLength ? (plans.get(i)?.bars ?? l.quantity) : l.quantity)));
+    for (const l of boq.lines) need.set(l.variantId, (need.get(l.variantId) ?? 0) + unitsNeeded(l));
     return [...need].every(([variantId, n]) => (stocks.get(variantId)?.free ?? 0) >= n);
   }
 
@@ -88,7 +89,6 @@ export class BoqService {
     const locked = todo?.completed ?? false;
 
     const stocks = new Map((await this.d.inventory.stocks(boq.lines.map((l) => l.variantId))).map((s) => [s.variantId, s]));
-    const plans = await this.plans(boq.lines);
     // Lines of the same product share its free and incoming stock, one after the other.
     const free = new Map([...stocks].map(([id, s]) => [id, Math.max(0, s.free)]));
     const coming = new Map([...stocks].map(([id, s]) => [id, s.incoming]));
@@ -97,12 +97,10 @@ export class BoqService {
       pool.set(id, (pool.get(id) ?? 0) - got);
       return got;
     };
-    const lines: BoqLineDto[] = boq.lines.flatMap((l, i) => {
+    const lines: BoqLineDto[] = boq.lines.flatMap((l) => {
       const s = stocks.get(l.variantId);
       if (!s) return [];
-      const plan = l.cutLength ? (plans.get(i) ?? { bars: l.quantity, fromPieces: 0 }) : null;
-      // Stock units this line takes: the quantity, or the bars its pieces are cut from.
-      const need = plan ? plan.bars : l.quantity;
+      const need = unitsNeeded(l);
       const status = need === 0 ? 'AVAILABLE' : boqStatusOf(need, free.get(l.variantId) ?? 0);
       const inStock = take(free, l.variantId, need);
       const ordered = take(coming, l.variantId, need - inStock);
@@ -115,12 +113,8 @@ export class BoqService {
           unit: s.unit,
           group: l.group,
           quantity: l.quantity,
-          cutLength: l.cutLength ?? null,
-          barLength: s.barLength ?? null,
-          cutWidth: l.cutWidth ?? null,
-          barWidth: s.barWidth ?? null,
-          bars: plan?.bars ?? null,
-          fromPieces: plan?.fromPieces ?? null,
+          cutTo: l.cutTo ?? null,
+          cutUnits: l.cutTo ? (l.cutUnits ?? null) : null,
           discountPercent: l.discountPercent,
           freeQuantity: l.freeQuantity,
           note: l.note,
@@ -158,16 +152,6 @@ export class BoqService {
     };
   }
 
-  /** What leftovers and bars each cut-length line needs, by its place in the list. */
-  private async plans(lines: BoqLineRecord[]) {
-    const cuts = lines.map((l, i) => ({ l, i })).filter((x) => x.l.cutLength);
-    if (cuts.length === 0 || !this.d.inventory.planCutLengths) return new Map<number, { bars: number; fromPieces: number }>();
-    const plans = await this.d.inventory.planCutLengths(
-      cuts.map((x) => ({ variantId: x.l.variantId, length: x.l.cutLength as number, width: x.l.cutWidth ?? null, count: x.l.quantity })),
-    );
-    return new Map(cuts.map((x, k) => [x.i, plans[k] as { bars: number; fromPieces: number }]));
-  }
-
   async search(actor: BoqActor, projectId: string, search: string | undefined, limit: number) {
     await this.d.projects.access(actor, projectId);
     return this.d.inventory.search(search, limit);
@@ -180,26 +164,17 @@ export class BoqService {
     if (actor.role !== 'ADMIN' && !access.isMember) throw AppError.forbidden('Only people on the project can change its BOQ.');
     if (todo.completed) throw AppError.conflict('The BOQ is marked done. Reopen its to-do to change it.');
 
-    // A screen that does not send cut lengths (the phone app) keeps the saved ones, in order per product.
+    // A screen that does not send cut sizes (an older app) keeps the saved ones, in order per product.
     const spare = (await this.d.repo.get(projectId)).lines.map((l) => ({ ...l }));
-    const sized: { variantId: string; cutLength: number | null; cutWidth: number | null }[] = [];
-    for (const l of body.lines) {
+    const sized = body.lines.map((l) => {
       const at = spare.findIndex((x) => x.variantId === l.variantId);
       const [was] = at >= 0 ? spare.splice(at, 1) : [];
-      const cutLength = l.cutLength !== undefined ? l.cutLength : (was?.cutLength ?? null);
-      if (!cutLength) {
-        sized.push({ variantId: l.variantId, cutLength: null, cutWidth: null });
-        continue;
-      }
-      if (!Number.isInteger(l.quantity) || !Number.isInteger(l.freeQuantity)) throw AppError.badRequest('Enter a whole number of pieces.');
-      // The nearest size that is long enough: it is what gets cut, and what the price is.
-      const cutWidth = l.cutWidth !== undefined ? l.cutWidth : (was?.cutWidth ?? null);
-      const size = await this.d.inventory.nearestSize?.(l.variantId, cutLength, cutWidth);
-      if (!size) throw AppError.badRequest(`No size of this product can be cut to ${formatSize({ length: cutLength, width: cutWidth })}.`);
-      // A bar has no width, whatever was sent.
-      sized.push({ variantId: size.variantId, cutLength, cutWidth: size.barWidth ? cutWidth : null });
-    }
-    if (new Set(sized.map((x) => `${x.variantId}:${x.cutLength ?? ''}:${x.cutWidth ?? ''}`)).size !== sized.length)
+      const cutTo = l.cutTo !== undefined ? l.cutTo : (was?.cutTo ?? null);
+      if (cutTo && (!Number.isInteger(l.quantity) || !Number.isInteger(l.freeQuantity))) throw AppError.badRequest('Enter a whole number of pieces.');
+      const cutUnits = cutTo ? (l.cutUnits !== undefined ? l.cutUnits : (was?.cutUnits ?? null)) : null;
+      return { variantId: l.variantId, cutTo, cutUnits };
+    });
+    if (new Set(sized.map((x) => `${x.variantId}:${boxKey(x.cutTo)}`)).size !== sized.length)
       throw AppError.badRequest('A product appears twice. Combine its quantity.');
 
     const known = new Set((await this.d.inventory.stocks(sized.map((l) => l.variantId))).filter((s) => !s.archived).map((s) => s.variantId));
@@ -207,9 +182,7 @@ export class BoqService {
     if (missing) throw AppError.badRequest('One of the products is not in the catalog any more.');
 
     const lines: BoqLineRecord[] = body.lines.map((l, i) => ({
-      variantId: sized[i]!.variantId,
-      cutLength: sized[i]!.cutLength,
-      cutWidth: sized[i]!.cutWidth,
+      ...sized[i]!,
       group: l.group,
       quantity: l.quantity,
       discountPercent: l.discountPercent,
@@ -249,10 +222,11 @@ export class BoqService {
       // What is given free is its own line at price 0, after the priced one.
       lines: view.lines.flatMap((l) => [
         ...(l.quantity - l.freeQuantity > 0
-          ? [{ variantId: l.variantId, cutLength: l.cutLength, cutWidth: l.cutWidth ?? null, quantity: l.quantity - l.freeQuantity, freeQuantity: 0, unitPrice: l.salePrice ?? 0, discountPercent: l.discountPercent }]
+          ? [{ variantId: l.variantId, cutTo: l.cutTo, cutUnits: l.cutUnits, quantity: l.quantity - l.freeQuantity, freeQuantity: 0, unitPrice: l.salePrice ?? 0, discountPercent: l.discountPercent }]
           : []),
         ...(l.freeQuantity > 0
-          ? [{ variantId: l.variantId, cutLength: l.cutLength, cutWidth: l.cutWidth ?? null, quantity: l.freeQuantity, freeQuantity: 0, unitPrice: 0, discountPercent: 0 }]
+          // The units for a cut line go with whichever of its two lines comes first.
+          ? [{ variantId: l.variantId, cutTo: l.cutTo, cutUnits: l.quantity > l.freeQuantity ? null : l.cutUnits, quantity: l.freeQuantity, freeQuantity: 0, unitPrice: 0, discountPercent: 0 }]
           : []),
       ]),
     });
@@ -270,7 +244,7 @@ export class BoqService {
         salesOrderId: so.id,
         customer: { id: customer.id, name: customer.name, phone: customer.phone },
         projectId,
-        // Whole units only: cut lines of one size are bought together.
+        // Whole units only: cut lines of one product are bought together.
         lines: [...new Set(ls.map((l) => l.variantId))].map((variantId) => {
           const same = ls.filter((x) => x.variantId === variantId);
           return { variantId, quantity: same.reduce((n, x) => n + x.shortfall, 0), unitPrice: same[0]!.costPrice ?? 0 };

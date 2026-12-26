@@ -24,7 +24,6 @@ const toMaster = (d: MasterDoc & { _id: unknown }): Master => ({
   phone: d.phone,
   warehouseId: d.warehouseId,
   parentId: d.parentId ?? null,
-  cutType: d.cutType ?? null,
   family: d.family ?? null,
   factor: d.factor ?? null,
   locationType: d.locationType,
@@ -114,12 +113,11 @@ export class MongoMasterRepository implements MasterRepositoryPort {
       }
     }
     if ((await MasterModel.countDocuments({ kind: 'unit' })) === 0) {
-      for (const [name, shortName, cutType, family, factor] of DEFAULT_UNITS) {
+      for (const [name, shortName, family, factor] of DEFAULT_UNITS) {
         await this.create({
           kind: 'unit',
           name,
           shortName,
-          cutType,
           family: family ?? null,
           factor: factor ?? null,
           percent: null,
@@ -133,11 +131,11 @@ export class MongoMasterRepository implements MasterRepositoryPort {
     }
     // Older databases: give the standard units their family, and add the ones that are missing. A unit
     // whose family was chosen by hand (even "none") has the field and is left alone.
-    for (const [name, shortName, , family, factor] of DEFAULT_UNITS) {
+    for (const [name, shortName, family, factor] of DEFAULT_UNITS) {
       if (!family) continue;
       const same = { kind: 'unit', key: keyOf(name, null) };
       if ((await MasterModel.countDocuments(same)) === 0) {
-        await this.create({ kind: 'unit', name, shortName, cutType: null, family, factor: factor!, percent: null, address: null, gstin: null, phone: null, warehouseId: null, locationType: null });
+        await this.create({ kind: 'unit', name, shortName, family, factor: factor!, percent: null, address: null, gstin: null, phone: null, warehouseId: null, locationType: null });
       } else {
         await MasterModel.updateOne({ ...same, family: { $exists: false } }, { $set: { family, factor } });
       }

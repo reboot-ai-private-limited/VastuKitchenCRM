@@ -3,12 +3,12 @@ import {
   type CreateDamageBodyDto,
   type DamageDto,
   type DamagesPageDto,
-  type ListDamagesQueryDto, sizeAmount} from '@vastu/contracts';
+  type ListDamagesQueryDto, type BoxSize, toFeet} from '@vastu/contracts';
 import { AppError } from '@/shared/errors/AppError.js';
 import { inventoryProductsFolder, isInFolder } from '@/shared/storage/folders.js';
 import type { StoragePort } from '@/shared/storage/storage.port.js';
 import type { AuditPublicContract } from '@/modules/audit/audit.public.js';
-import type { CutPieceRepositoryPort } from '../../domain/cutPiece.entity.js';
+import { sizeOfPiece, type CutPieceRepositoryPort } from '../../domain/cutPiece.entity.js';
 import type { Damage, DamageRepositoryPort } from '../../domain/damage.entity.js';
 import type { MasterRepositoryPort } from '../../domain/master.entity.js';
 import type { ImageRef, StockEnginePort } from '../../domain/product.entity.js';
@@ -38,6 +38,13 @@ type Row = Omit<DamageDto, 'code' | 'label' | 'unit' | 'by' | 'location' | 'valu
   locationId: string | null;
   /** undefined: price it at today's cost. */
   unitCost: number | null | undefined;
+};
+
+/** How much of a whole unit a piece is, when both sizes have the same sides to compare. */
+const shareOf = (piece: BoxSize, whole: BoxSize | null | undefined): number | null => {
+  if (!whole || !piece.width !== !whole.width) return null;
+  const area = (s: BoxSize) => toFeet(s.length, s.unit) * (s.width ? toFeet(s.width, s.unit) : 1);
+  return Math.min(1, area(piece) / area(whole));
 };
 
 const pieceCost = (i: { costPrice: number | null; per: number } | undefined) => (i?.costPrice == null ? null : i.costPrice / i.per);
@@ -205,7 +212,7 @@ export class DamageService {
       rows.push({
         id: c.id,
         source: 'CUT_PIECE',
-        piece: { code: c.code, length: c.length, width: c.width ?? null },
+        piece: { code: c.code, size: sizeOfPiece(c) },
         at: c.damaged.at.toISOString(),
         productId: c.productId,
         variantId: c.variantId,
@@ -244,9 +251,9 @@ export class DamageService {
       : all;
     const valueOf = (r: Row): number | null => {
       const cost = r.unitCost === undefined ? (pieceCost(info.get(r.variantId))) : r.unitCost;
-      // A piece is worth its share of the bar.
+      // A piece is worth its share of a whole one.
       const bar = info.get(r.variantId);
-      const share = r.piece ? (bar?.cutLength ? sizeAmount(r.piece) / sizeAmount({ length: bar.cutLength, width: bar.cutWidth }) : null) : r.quantity;
+      const share = r.piece ? shareOf(r.piece.size, bar?.size) : r.quantity;
       return money && cost !== null && share !== null ? Math.round(cost * share * 100) / 100 : null;
     };
     const shown = found.slice((q.page - 1) * q.pageSize, q.page * q.pageSize);

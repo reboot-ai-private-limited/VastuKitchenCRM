@@ -14,7 +14,7 @@ const line = (variantId: string, left: number): GateLineDto => ({
 });
 const lines = [line('a', 6), line('b', 0)];
 const form = (over: Partial<PassForm> = {}): PassForm => ({
-  now: { 'a::': '2' },
+  now: { 'a:': '2' },
   others: [],
   carrierName: 'Raju',
   carrierPhone: '',
@@ -42,7 +42,7 @@ test('a pass needs an item and who takes it', () => {
 });
 
 test('not more than is left, and hand-typed items count', () => {
-  const over = parsePass(lines, form({ now: { 'a::': '7' } }));
+  const over = parsePass(lines, form({ now: { 'a:': '7' } }));
   assert.ok(!over.ok && /left/.test(over.problem ?? ''));
   const extra = parsePass(lines, form({ now: {}, others: [{ label: ' Packed box ', quantity: '3' }] }));
   assert.ok(extra.ok);
@@ -50,5 +50,5 @@ test('not more than is left, and hand-typed items count', () => {
 });
 
 test('"all that is left" skips finished products', () => {
-  assert.deepEqual(allLeft(lines), { 'a::': '6' });
+  assert.deepEqual(allLeft(lines), { 'a:': '6' });
 });

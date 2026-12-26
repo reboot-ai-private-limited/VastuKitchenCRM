@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import type { BoqLineDto } from '@vastu/contracts';
-import { badRow, boqText, cutPlanText, isDirty, keyed, nextGroup, parseQty, type BoqRow } from './boq-helpers';
+import { badRow, boqText, fromLine, isDirty, nextGroup, parseQty, type BoqRow } from './boq-helpers';
 
 const row = (over: Partial<BoqRow> = {}): BoqRow => ({
   variantId: 'v1',
@@ -52,14 +52,18 @@ describe('boq helpers', () => {
   });
 });
 
-describe('boq cut lengths', () => {
-  it('counts a changed length as a change, and wants whole pieces', () => {
-    assert.equal(isDirty([row({ cutLength: 12 })], [row({ cutLength: 8 })]), true);
-    assert.equal(badRow(row({ cutLength: 12, quantity: 1.5 })), true);
+describe('boq cut sizes', () => {
+  const cut = { length: '12', width: '', height: '', unit: 'ft' as const };
+  it('counts a changed size as a change, and wants whole pieces of a typed size', () => {
+    assert.equal(isDirty([row({ cut })], [row({ cut: { ...cut, length: '8' } })]), true);
+    assert.equal(badRow(row({ cut, quantity: 1.5 })), true);
+    assert.equal(badRow(row({ cut: { ...cut, length: '' }, quantity: 1 })), true);
+    assert.equal(badRow(row({ cut, quantity: 1, units: '1.5' })), true);
+    assert.equal(badRow(row({ cut, quantity: 1, units: '2' })), false);
     assert.equal(badRow(row({ quantity: 1.5 })), false);
   });
-  it('says where the pieces come from, and keeps two lengths apart', () => {
-    assert.equal(cutPlanText(row({ cutLength: 12, bars: 3, fromPieces: 1, barLength: 20 })), '1 from cut pieces, 3 full bars (20 ft)');
-    assert.notEqual(keyed(row({ cutLength: 12 })).key, keyed(row({ cutLength: 8 })).key);
+  it('keeps two sizes of one product apart', () => {
+    const line = (length: number) => fromLine({ ...row(), cutTo: { length, width: null, height: null, unit: 'ft' }, cutUnits: null } as BoqLineDto);
+    assert.notEqual(line(12).key, line(8).key);
   });
 });

@@ -15,8 +15,6 @@ export interface BoqRepositoryPort {
   saveOrders(projectId: string, orders: BoqOrdersRecord): Promise<boolean>;
   clearOrders(projectId: string): Promise<void>;
   /** Projects whose BOQ has any of these products. */
-  /** Does a BOQ that has no orders yet ask for cut lengths of these sizes? */
-  plansCut(variantIds: string[]): Promise<boolean>;
   projectsWith(variantIds: string[]): Promise<string[]>;
 }
 
@@ -37,8 +35,6 @@ export interface BoqCustomersPort {
 export interface BoqInventoryPort {
   stocks(variantIds: string[]): Promise<InventoryVariantStock[]>;
   search(search: string | undefined, limit: number): Promise<CatalogVariantDto[]>;
-  nearestSize?(variantId: string, length: number, width?: number | null): Promise<{ variantId: string; barLength: number; barWidth?: number | null } | null>;
-  planCutLengths?(lines: { variantId: string; length: number; width?: number | null; count: number }[]): Promise<{ bars: number; fromPieces: number }[]>;
   createSalesQuotation(actor: BoqActor, body: CreateSoBodyDto): Promise<SalesOrderDto>;
   createPurchaseQuotation(actor: BoqActor, body: CreatePoBodyDto): Promise<PurchaseOrderDto>;
   salesOrder(id: string): Promise<SalesOrderDto | null>;

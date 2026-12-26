@@ -107,15 +107,16 @@ describe('gate pass', () => {
     expect(s.world.asked).toEqual([true]);
   });
 
-  it('keeps two cut lengths of one product apart', async () => {
+  it('keeps two cut sizes of one product apart', async () => {
     const s = setup();
-    s.world.boq = [8, 12].map((cutLength) => ({ variantId: 'v1', cutLength, label: `cut ${cutLength}`, unit: 'pieces', quantity: cutLength === 8 ? 2 : 3 }));
-    const body = (items: { variantId: string; cutLength?: number; quantity: number }[]) =>
+    const cutTo = (length: number) => ({ length, width: null, height: null, unit: 'mm' as const });
+    s.world.boq = [8, 12].map((cutLength) => ({ variantId: 'v1', cutTo: cutTo(cutLength), label: `cut ${cutLength}`, unit: 'pieces', quantity: cutLength === 8 ? 2 : 3 }));
+    const body = (items: { variantId: string; cutTo?: ReturnType<typeof cutTo>; quantity: number }[]) =>
       s.service.create(gm, 'proj1', { items, carrierName: 'Raju' });
-    await body([{ variantId: 'v1', cutLength: 8, quantity: 2 }, { variantId: 'v1', cutLength: 12, quantity: 1 }]);
+    await body([{ variantId: 'v1', cutTo: cutTo(8), quantity: 2 }, { variantId: 'v1', cutTo: cutTo(12), quantity: 1 }]);
     const view = await s.service.forProject(gm, 'proj1');
     expect(view.lines.map((l) => l.left)).toEqual([0, 2]);
-    // Without a length there is no telling which is meant.
+    // Without a size there is no telling which is meant.
     await expect(body([{ variantId: 'v1', quantity: 1 }])).rejects.toThrow(/not on/);
   });
 

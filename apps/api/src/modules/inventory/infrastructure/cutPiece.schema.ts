@@ -1,4 +1,4 @@
-import { CUT_PIECE_SOURCES, CUT_PIECE_STATUSES } from '@vastu/contracts';
+import { CUT_PIECE_SOURCES, CUT_PIECE_STATUSES, SIZE_UNITS } from '@vastu/contracts';
 import mongoose, { Schema, type Model } from 'mongoose';
 import type { CutPiece } from '../domain/cutPiece.entity.js';
 
@@ -15,6 +15,9 @@ const cutPieceSchema = new Schema<CutPieceDoc>(
     originalLength: { type: Number, required: true },
     width: { type: Number, default: null },
     originalWidth: { type: Number, default: null },
+    height: { type: Number, default: null },
+    originalHeight: { type: Number, default: null },
+    unit: { type: String, enum: SIZE_UNITS, default: 'ft' },
     status: { type: String, enum: CUT_PIECE_STATUSES, default: 'AVAILABLE' },
     source: { type: String, enum: CUT_PIECE_SOURCES, required: true },
     locationId: { type: String, required: true },
@@ -28,7 +31,6 @@ const cutPieceSchema = new Schema<CutPieceDoc>(
     note: text,
     holdLineId: text,
     history: { type: [{ _id: false, kind: String, text: String, byId: String, at: Date }], default: [] },
-    holdCuts: { type: Number, default: 0 },
     damaged: { type: Schema.Types.Mixed, default: null },
     byId: { type: String, required: true },
     at: { type: Date, required: true },

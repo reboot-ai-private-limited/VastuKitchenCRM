@@ -34,6 +34,7 @@ export function QuantitySheet({
   lines,
   extra,
   blocked,
+  entry,
   submit,
   onClose,
 }: {
@@ -41,9 +42,12 @@ export function QuantitySheet({
   subtitle: string;
   confirm: string;
   lines: SheetLine[];
-  extra?: ReactNode;
+  /** May depend on what was typed. */
+  extra?: ReactNode | ((parsed: Parsed) => ReactNode);
   /** Something else the person must still choose, or null. */
-  blocked?: string | null;
+  blocked?: string | null | ((parsed: Parsed) => string | null);
+  /** Changes with anything typed in `extra`, so a changed entry is sent as a new one. */
+  entry?: string;
   submit: (parsed: Extract<Parsed, { ok: true }>, requestId: string) => Promise<unknown>;
   onClose: () => void;
 }) {
@@ -58,10 +62,14 @@ export function QuantitySheet({
     lines.map((l) => ({ id: l.id, max: l.max, ...(l.whole ? { whole: true } : {}) })),
     typed,
   );
-  const ready = parsed.ok && !blocked && !offline;
+  const stopped = typeof blocked === 'function' ? blocked(parsed) : blocked;
+  const ready = parsed.ok && !stopped && !offline;
+  const sent = useRef(entry);
 
   const send = async () => {
     if (!parsed.ok || pending) return;
+    if (sent.current !== entry) requestId.current = null;
+    sent.current = entry;
     requestId.current ??= newRequestId();
     setPending(true);
     setError(null);
@@ -128,15 +136,15 @@ export function QuantitySheet({
         </View>
       ))}
 
-      {extra}
+      {typeof extra === 'function' ? extra(parsed) : extra}
 
       {!parsed.ok && !/^Nothing/.test(parsed.problem) ? (
         <Text variant="caption" color={colors.destructive} accessibilityRole="alert">
           {parsed.problem}
         </Text>
-      ) : blocked ? (
+      ) : stopped ? (
         <Text variant="caption" color={colors.inkMuted}>
-          {blocked}
+          {stopped}
         </Text>
       ) : null}
       {offline ? (

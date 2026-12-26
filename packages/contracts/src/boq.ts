@@ -1,4 +1,6 @@
 import { z } from 'zod';
+import { boxKey } from './cutSizes.js';
+import { boxSizeSchema } from './boxSize.js';
 
 /**
  * A project's bill of quantities: the products it needs, from the Inventory catalog. It lives inside
@@ -19,10 +21,10 @@ export const BOQ_GROUP_LABEL: Record<BoqGroup, string> = {
 export const boqLineInputSchema = z
   .object({
     variantId: z.string().min(1),
-    /** Feet per piece, for a product that can be cut. Left out keeps what the line had. */
-    cutLength: z.number().finite().positive().max(1000).nullable().optional(),
-    /** Sheets: the other side. Left out keeps what the line had. */
-    cutWidth: z.number().finite().positive().max(1000).nullable().optional(),
+    /** Cut to this size: `quantity` then counts pieces. Left out keeps what the line had. */
+    cutTo: boxSizeSchema.nullable().optional(),
+    /** Cut lines: whole units to buy or set aside for them. Left out keeps what the line had. */
+    cutUnits: z.number().int().min(0).max(100_000).nullable().optional(),
     group: boqGroupSchema.default('MATERIAL'),
     quantity: z.number().finite().gt(0).max(1_000_000),
     /** Discount on the sale price, for the customer. */
@@ -31,7 +33,7 @@ export const boqLineInputSchema = z
     freeQuantity: z.number().finite().min(0).max(1_000_000).default(0),
     note: z.string().trim().max(300).nullish().transform((v) => v || null),
   })
-  .refine((l) => !l.cutLength || (Number.isInteger(l.quantity) && Number.isInteger(l.freeQuantity)), {
+  .refine((l) => !l.cutTo || (Number.isInteger(l.quantity) && Number.isInteger(l.freeQuantity)), {
     message: 'Enter a whole number of pieces.',
     path: ['quantity'],
   })
@@ -45,7 +47,7 @@ export const saveBoqBodySchema = z
   .object({ lines: z.array(boqLineInputSchema).max(300) })
   .superRefine((v, ctx) => {
     // Lines that do not say their length are matched to the saved ones later, and checked there.
-    const ids = v.lines.filter((l) => l.cutLength !== undefined).map((l) => `${l.variantId}:${l.cutLength ?? ''}:${l.cutWidth ?? ''}`);
+    const ids = v.lines.filter((l) => l.cutTo !== undefined).map((l) => `${l.variantId}:${boxKey(l.cutTo)}`);
     if (new Set(ids).size !== ids.length) {
       ctx.addIssue({ code: 'custom', path: ['lines'], message: 'A product appears twice. Combine its quantity.' });
     }
@@ -66,16 +68,10 @@ export const boqLineSchema = z.object({
   unit: z.string().nullable(),
   group: boqGroupSchema,
   quantity: z.number(),
-  /** Feet per piece; null for whole units. */
-  cutLength: z.number().nullable(),
-  /** Feet of one bar when the product can be cut; null when it cannot. */
-  barLength: z.number().nullable(),
-  /** Sheets only. */
-  cutWidth: z.number().nullable(),
-  barWidth: z.number().nullable(),
-  /** Cut lengths only: full bars this line takes from stock, and pieces it gets from leftovers. */
-  bars: z.number().nullable(),
-  fromPieces: z.number().nullable(),
+  /** The size wanted when it is cut. */
+  cutTo: boxSizeSchema.nullable(),
+  /** Cut lines: whole units they take from stock, as staff typed. */
+  cutUnits: z.number().nullable(),
   discountPercent: z.number().int(),
   freeQuantity: z.number(),
   note: z.string().nullable(),

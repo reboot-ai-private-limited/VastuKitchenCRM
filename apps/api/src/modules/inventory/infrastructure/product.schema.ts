@@ -43,10 +43,7 @@ export interface ProductDoc {
   costPrice: number | null;
   image: ImageRefDoc | null;
   archived: boolean;
-  canBeCut: boolean;
-  cutType?: 'LENGTH' | 'SHEET';
   priceUnitId?: string | null | undefined;
-  cutRule?: 'UNIT' | 'NONE' | 'LENGTH' | 'SHEET';
   variants: VariantDoc[];
   /** The old Stocks item this product came from (one-off migration); never read by the app. */
   legacyItemId?: string;
@@ -84,10 +81,7 @@ const productSchema = new Schema<ProductDoc>(
     costPrice: { type: Number, default: null },
     image: imageRef,
     archived: { type: Boolean, default: false },
-    canBeCut: { type: Boolean, default: false },
-    cutType: { type: String, enum: ['LENGTH', 'SHEET'], default: 'LENGTH' },
     priceUnitId: { type: String, default: null },
-    cutRule: { type: String, enum: ['UNIT', 'NONE', 'LENGTH', 'SHEET'] },
     variants: { type: [variantSchema], default: [] },
     legacyItemId: { type: String },
   },

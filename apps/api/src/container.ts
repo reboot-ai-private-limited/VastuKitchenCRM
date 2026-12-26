@@ -104,9 +104,7 @@ export function buildContainers(): AppContainers {
   let boqMoved: ((variantIds: string[]) => Promise<void>) | undefined;
   let projectLookup: ReturnType<typeof buildProjectsContainer>['contract'] | undefined;
   let todoLookup: ReturnType<typeof buildTodosContainer>['contract'] | undefined;
-  let boqCutPlanned: ((variantIds: string[]) => Promise<boolean>) | undefined;
   const inventory = buildInventoryContainer({
-    cutPlanned: async (ids) => (await boqCutPlanned?.(ids)) ?? false,
     projects: {
       dispatchPending: async (id) => (await todoLookup?.dispatchPending(id)) ?? null,
       canSee: async (actor, id) =>
@@ -217,7 +215,6 @@ export function buildContainers(): AppContainers {
   boqLines = (projectId) => boq.contract.lineCount(projectId);
   boqReady = (projectId) => boq.contract.materialReady(projectId);
   boqMoved = (ids) => boq.contract.onStockMoved(ids);
-  boqCutPlanned = (ids) => boq.contract.cutPlanned(ids);
   const gatepass = buildGatePassContainer({
     projects: projects.contract,
     todos: todos.contract,

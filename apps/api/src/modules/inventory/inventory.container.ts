@@ -1,4 +1,4 @@
-import { AFTER_CLEARANCE_ROLES, type RoleName, type CutSize, leftoversOf} from '@vastu/contracts';
+import { AFTER_CLEARANCE_ROLES, type RoleName} from '@vastu/contracts';
 import type { Request, RequestHandler, Router } from 'express';
 import type {
   ListMastersQueryDto,
@@ -15,7 +15,6 @@ import type {
   ReturnOrdersQueryDto,
   ReturnableQueryDto,
   ListCutPiecesQueryDto,
-  CutPlanQueryDto,
 } from '@vastu/contracts';
 import { can, hidesMoney } from '@/shared/access/permissions.js';
 import { AppError } from '@/shared/errors/AppError.js';
@@ -30,7 +29,6 @@ import type { ProjectLookup } from './application/usecases/projectLookup.js';
 import { LegacyStocks } from './application/legacyStocks.js';
 import { ReturnService } from './application/usecases/returns.usecases.js';
 import { MongoReturnRepository } from './infrastructure/mongoReturn.adapter.js';
-import { planCuts } from './domain/cutPlan.js';
 import { CutPieceService } from './application/usecases/cutPieces.usecases.js';
 import { MongoCutPieceRepository } from './infrastructure/mongoCutPiece.adapter.js';
 import { PurchaseService } from './application/usecases/purchase.usecases.js';
@@ -80,8 +78,6 @@ export interface InventoryDeps {
   onStockMoved?: (variantIds: string[]) => Promise<void>;
   /** Projects are built after inventory, so this is wired late. */
   projects?: ProjectLookup;
-  /** Is a BOQ without orders asking for cut lengths of these sizes? BOQ is built later, so wired late. */
-  cutPlanned?: (variantIds: string[]) => Promise<boolean>;
 }
 
 const actorOf = (req: Request): Actor => {
@@ -103,7 +99,7 @@ export function buildInventoryContainer(deps: InventoryDeps): InventoryContainer
   const listMasters = new ListMastersUseCase(masters);
   const createMaster = new CreateMasterUseCase(masters, deps.audit);
   // `products` is built below; this only runs on a request.
-  const updateMaster = new UpdateMasterUseCase(masters, deps.audit, (actor, unitId) => products.followUnit(actor, unitId));
+  const updateMaster = new UpdateMasterUseCase(masters, deps.audit);
 
   const productRepo = new MongoProductRepository();
   const engine = new MongoStockEngine();
@@ -117,8 +113,6 @@ export function buildInventoryContainer(deps: InventoryDeps): InventoryContainer
   const damageRepo = new MongoDamageRepository();
   const products = new ProductService({
     pictureInUse: (publicId) => damageRepo.photoInUse(publicId),
-    cutInUse: async (ids) =>
-      (await cutRepo.availableFor(ids, 0)).length > 0 || (await salesRepo.hasOpenCutLines(ids)) || !!(await deps.cutPlanned?.(ids)),
     products: productRepo,
     masters,
     engine,
@@ -186,7 +180,6 @@ export function buildInventoryContainer(deps: InventoryDeps): InventoryContainer
   const cutPieces = new CutPieceService({
     repo: cutRepo,
     salesRepo,
-    returnRepo,
     masters,
     products,
     engine,
@@ -261,12 +254,6 @@ export function buildInventoryContainer(deps: InventoryDeps): InventoryContainer
     }),
     createProduct: asyncHandler(async (req, res) => {
       sendSuccess(req, res, await products.create(actorOf(req), req.body), 'Product added.', 201);
-    }),
-    unmarkCuttable: asyncHandler(async (req, res) => {
-      sendSuccess(req, res, await products.unmarkCuttable(actorOf(req), req.body), 'Saved.');
-    }),
-    markCuttable: asyncHandler(async (req, res) => {
-      sendSuccess(req, res, await products.markCuttable(actorOf(req), req.body), 'Saved.');
     }),
     uploadTicket: asyncHandler(async (req, res) => {
       sendSuccess(req, res, products.uploadTicket());
@@ -443,10 +430,6 @@ export function buildInventoryContainer(deps: InventoryDeps): InventoryContainer
       if (waitsForPayment(req)) await sales.assertCleared(deliveryId(req));
       sendSuccess(req, res, await sales.getDelivery(deliveryId(req)));
     }),
-    offcutPreview: asyncHandler(async (req, res) => {
-      if (waitsForPayment(req)) await sales.assertCleared(deliveryId(req));
-      sendSuccess(req, res, await sales.offcutPreview(deliveryId(req), req.body));
-    }),
     validateDelivery: asyncHandler(async (req, res) => {
       if (waitsForPayment(req)) await sales.assertCleared(deliveryId(req));
       sendSuccess(req, res, await sales.validateDelivery(actorOf(req), deliveryId(req), req.body), 'Delivery done.');
@@ -498,8 +481,8 @@ export function buildInventoryContainer(deps: InventoryDeps): InventoryContainer
       const { items, total } = await cutPieces.list(q);
       sendSuccess(req, res, { items, ...pageOf(q, total) });
     }),
-    cuttableSizes: asyncHandler(async (req, res) => {
-      sendSuccess(req, res, await products.cuttableSizes());
+    cutRacks: asyncHandler(async (req, res) => {
+      sendSuccess(req, res, await cutPieces.racks(String(req.query['variantId'])));
     }),
     createCutPieces: asyncHandler(async (req, res) => {
       const role = actorOf(req).role as Parameters<typeof can>[0];
@@ -513,9 +496,6 @@ export function buildInventoryContainer(deps: InventoryDeps): InventoryContainer
     }),
     correctCutPiece: asyncHandler(async (req, res) => {
       sendSuccess(req, res, await cutPieces.correct(actorOf(req), pieceId(req), req.body), 'Saved.');
-    }),
-    cutPlan: asyncHandler(async (req, res) => {
-      sendSuccess(req, res, await cutPieces.plan(req.query as unknown as CutPlanQueryDto));
     }),
     removeCutPiece: asyncHandler(async (req, res) => {
       sendSuccess(req, res, await cutPieces.remove(actorOf(req), pieceId(req), req.body), 'Removed.');
@@ -548,8 +528,6 @@ export function buildInventoryContainer(deps: InventoryDeps): InventoryContainer
           const vendor = vendorOf.get(i.productId);
           return [
             {
-              barLength: i.cutLength,
-              barWidth: i.cutWidth,
               variantId,
               productId: i.productId,
               code: i.code,
@@ -569,29 +547,6 @@ export function buildInventoryContainer(deps: InventoryDeps): InventoryContainer
         });
       },
       searchVariants: (search, limit) => products.catalog(search, limit),
-      nearestSize: (variantId, length, width) => products.nearestSize(variantId, length, width ?? null),
-      planCutLengths: async (lines) => {
-        const info = await products.variantInfo(lines.map((l) => l.variantId));
-        // What is left of a leftover after one line is what the next line may still use.
-        const used = new Map<string, CutSize[]>();
-        const out: { bars: number; fromPieces: number }[] = [];
-        for (const l of lines) {
-          const cut = { length: l.length, width: l.width ?? null };
-          const found = await cutRepo.availableFor(await products.sameKind(l.variantId), Math.min(cut.length, cut.width ?? cut.length));
-          const free = found
-            .filter((p) => !!p.width === !!cut.width)
-            .flatMap((p) => (used.get(p.id) ?? [{ length: p.length, width: p.width ?? null }]).map((x, k) => ({ ...x, id: `${p.id}/${k}` })));
-          const i = info.get(l.variantId);
-          const plan = planCuts(free, l.count, cut, { length: i?.cutLength ?? 0, width: i?.cutWidth ?? null });
-          for (const h of plan.holds) {
-            const [pieceId] = h.pieceId.split('/') as [string];
-            const rest = free.filter((x) => x.id.startsWith(`${pieceId}/`)).flatMap((x) => (x.id === h.pieceId ? leftoversOf(x, cut, h.cuts) : [x]));
-            used.set(pieceId, rest);
-          }
-          out.push({ bars: plan.bars, fromPieces: plan.fromPieces });
-        }
-        return out;
-      },
       createSalesQuotation: (actor, body) => sales.create(actor, body, { fromBoq: true }),
       createPurchaseQuotation: (actor, body) => purchase.create(actor, body, { fromBoq: true }),
       getSalesOrder: (id) => sales.get(id),

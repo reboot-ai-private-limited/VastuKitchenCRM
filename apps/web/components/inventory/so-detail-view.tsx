@@ -1,8 +1,8 @@
 'use client';
 
 import { UnitSelect, inStockUnit, openedIn, retype, shownIn, startsIn } from './pack-unit';
-import { sizeReady } from './size-inputs';
-import { salesLineTotals, type DeliveryDto, type SalesOrderDto, type CutUnit, type UnitChoice } from '@vastu/contracts';
+import { blankDims, boxOf, dimsOf, type DimsValue } from './size-inputs';
+import { salesLineTotals, type DeliveryDto, type SalesOrderDto, type UnitChoice } from '@vastu/contracts';
 import { ArrowLeft, Plus, Printer, Trash2 } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -30,20 +30,17 @@ import { SentEarly } from './early-delivery';
 import { SoStatusBadge } from './po-status-badge';
 import { VariantPicker } from './variant-picker';
 import { HistoryLink } from './history-link';
-import { CutFields } from './cut-fields';
+import { CutFields, unitsOf, unitsOk } from './cut-fields';
 import { OrderReturns } from './order-returns';
 import { FromProject } from './project-source';
 
 interface Row {
   key: string;
   variantId: string;
-  cutLength: number | null;
-  cutWidth: number | null;
   /** null sells full units. */
-  cutUnit: CutUnit | null;
-  barLength: number | null;
-  /** Set for sheets. */
-  barWidth: number | null;
+  cut: DimsValue | null;
+  /** Whole units to set aside for a cut line, as typed. */
+  cutUnits: string;
   label: string;
   unit: string | null;
   quantity: string;
@@ -60,7 +57,7 @@ interface Row {
   inStock: number | null;
 }
 let seq = 0;
-const blank = (): Row => ({ key: `n${++seq}`, variantId: '', cutLength: null, cutWidth: null, cutUnit: null, barLength: null, barWidth: null, label: '', unit: null, per: 1, perName: null, choices: [], entry: null, quantity: '1', free: '', unitPrice: '', discount: '', gstPercent: null, inStock: null });
+const blank = (): Row => ({ key: `n${++seq}`, variantId: '', cut: null, cutUnits: '', label: '', unit: null, per: 1, perName: null, choices: [], entry: null, quantity: '1', free: '', unitPrice: '', discount: '', gstPercent: null, inStock: null });
 
 /** `soId` null = a new quotation. A quotation is editable; once confirmed the page is read-only. */
 export function SoDetailView({ soId }: { soId: string | null }) {
@@ -92,11 +89,8 @@ function SoForm({ order }: { order: SalesOrderDto | null }) {
       ? order.lines.map((l) => ({
           key: l.id,
           variantId: l.variantId,
-          cutLength: l.cutLength,
-          cutUnit: l.cutLength ? l.cutUnit : null,
-          barLength: l.barLength,
-          cutWidth: l.cutWidth,
-          barWidth: l.barWidth,
+          cut: l.cutTo ? dimsOf(l.cutTo) : null,
+          cutUnits: l.cutUnits != null ? String(l.cutUnits) : '',
           label: l.label,
           unit: l.unit,
           per: l.per,
@@ -130,7 +124,7 @@ function SoForm({ order }: { order: SalesOrderDto | null }) {
   }));
   const lineError = (x: (typeof parsed)[number]): { product?: string; cut?: string; qty?: string; price?: string } => ({
     ...(x.r.variantId ? {} : { product: 'Pick a product.' }),
-    ...(x.r.cutUnit && !sizeReady({ length: x.r.cutLength, width: x.r.cutWidth }, !!x.r.barWidth) ? { cut: x.r.barWidth ? 'Enter both sides of the cut.' : 'Enter the cut length.' } : {}),
+    ...(x.r.cut && !boxOf(x.r.cut) ? { cut: 'Enter the length to cut to.' } : x.r.cut && !unitsOk(x.r.cutUnits) ? { cut: 'Units to set aside is a whole number.' } : x.r.cut && !Number.isInteger(x.q ?? 0) ? { cut: 'Enter a whole number of pieces.' } : {}),
     ...(x.q !== null && x.q > 0 ? {} : { qty: 'Enter a quantity above 0.' }),
     ...(x.p === null || (Number.isInteger(x.p) && x.p >= 0) ? {} : { price: 'Whole rupees, 0 or more.' }),
     ...(Number.isInteger(x.d) && x.d >= 0 && x.d <= 100 ? {} : { price: 'Discount is 0 to 100.' }),
@@ -156,10 +150,9 @@ function SoForm({ order }: { order: SalesOrderDto | null }) {
     charges: chargeBody(chargeRows),
     lines: parsed.map((x) => ({
       variantId: x.r.variantId,
-      cutLength: x.r.cutLength,
-      cutWidth: x.r.cutWidth,
-      ...(x.r.cutUnit ? { cutUnit: x.r.cutUnit } : {}),
-      entry: x.r.cutLength ? null : x.r.entry,
+      cutTo: x.r.cut ? boxOf(x.r.cut) : null,
+      cutUnits: x.r.cut ? unitsOf(x.r.cutUnits) : null,
+      entry: x.r.cut ? null : x.r.entry,
       quantity: x.q ?? 0,
       freeQuantity: x.f ?? 0, // lines saved earlier may still carry one; new free items are their own line at price 0
       unitPrice: x.p ?? 0,
@@ -351,11 +344,8 @@ function SoForm({ order }: { order: SalesOrderDto | null }) {
                           onPick={(v) =>
                             patch(r.key, {
                               variantId: v.variantId,
-                              cutLength: null,
-                              cutWidth: null,
-                              cutUnit: null,
-                              barLength: v.barLength ?? null,
-                              barWidth: v.barWidth ?? null,
+                              cut: null,
+                              cutUnits: '',
                               label: v.label,
                               unit: v.unit,
                               per: v.per ?? 1,
@@ -373,20 +363,26 @@ function SoForm({ order }: { order: SalesOrderDto | null }) {
                       )}
                       {tried && lineError(parsed[i]!).product && <span role="alert" className="text-destructive mt-1 block text-xs">{lineError(parsed[i]!).product}</span>}
                       {tried && lineError(parsed[i]!).cut && <span role="alert" className="text-destructive mt-1 block text-xs">{lineError(parsed[i]!).cut}</span>}
-                      {editable && !!r.barLength && !!r.cutUnit && (
+                      {editable && r.cut && (
                         <CutFields
-                          key={r.cutUnit}
-                          cutUnit={r.cutUnit}
-                          index={i}
-                          variantId={r.variantId}
-                          sheet={!!r.barWidth}
-                          cut={{ length: r.cutLength, width: r.cutWidth }}
-                          quantity={q}
-                          onCut={(s) => patch(r.key, { cutLength: s.length, cutWidth: s.width })}
-                          onSize={(size) => patch(r.key, { variantId: size.variantId, label: size.label, barLength: size.barLength, barWidth: size.barWidth, unitPrice: size.salePrice !== null ? String(size.salePrice) : r.unitPrice })}
+                          label={`Cut ${i + 1}`}
+                          cut={r.cut}
+                          units={r.cutUnits}
+                          onCut={(p) => patch(r.key, { cut: { ...r.cut!, ...p } })}
+                          onUnits={(cutUnits) => patch(r.key, { cutUnits })}
                         />
                       )}
-                      {short && !r.cutLength && (
+                      {editable && r.variantId !== '' && (
+                        <button
+                          type="button"
+                          className="text-primary mt-1 block text-xs underline"
+                          // A cut line is priced per piece, so any box unit is dropped with it.
+                          onClick={() => patch(r.key, r.cut ? { cut: null, cutUnits: '' } : { cut: blankDims(), entry: null, per: 1, perName: null })}
+                        >
+                          {r.cut ? 'Not cut' : 'Cut to size'}
+                        </button>
+                      )}
+                      {short && !r.cut && (
                         <span className="text-muted-foreground mt-1 block text-xs">
                           Only {formatQty(r.inStock ?? 0)} free now. The rest waits for stock after you confirm.
                         </span>
@@ -395,22 +391,8 @@ function SoForm({ order }: { order: SalesOrderDto | null }) {
                     <TableCell>
                       <Input aria-label={`Quantity ${i + 1}`} aria-invalid={tried && !!lineError(parsed[i]!).qty} className="text-right" disabled={!editable} inputMode="decimal" value={r.quantity} onChange={(e) => patch(r.key, { quantity: e.target.value })} />
                       {editable && r.variantId !== '' &&
-                        (r.barLength ? (
-                          <select
-                            aria-label={`Unit ${i + 1}`}
-                            className="border-input bg-background mt-1 block h-8 w-full rounded-md border px-1 text-xs"
-                            value={r.cutUnit ?? ''}
-                            onChange={(e) => {
-                              const cutUnit = (e.target.value || null) as CutUnit | null;
-                              // Another length unit keeps the same length; full units have none.
-                              patch(r.key, { cutUnit, cutLength: cutUnit ? r.cutLength : null, cutWidth: cutUnit ? r.cutWidth : null });
-                            }}
-                          >
-                            <option value="">{r.unit && r.unit !== 'pieces' ? r.unit : 'Full'}</option>
-                            <option value="ft">Cut, ft in</option>
-                            <option value="m">Cut, m</option>
-                            <option value="in">Cut, in</option>
-                          </select>
+                        (r.cut ? (
+                          <span className="text-muted-foreground mt-1 block text-right text-xs">pieces</span>
                         ) : r.choices.length > 0 || r.entry ? (
                           <UnitSelect label={`Unit ${i + 1}`} unit={r.unit} choices={r.choices} entry={r.entry} disabled={!editable} onChange={(entry) => patch(r.key, { entry, quantity: retype(r.quantity, r.entry, entry), free: retype(r.free, r.entry, entry) })} />
                         ) : (

@@ -1,5 +1,5 @@
 /**
- * Moves existing products to unit-decided cutting, size fields and box packs.
+ * Moves existing products to size fields and box packs.
  *
  *   tsx src/scripts/migrate-units-and-sizes.ts --preview <out.xlsx>
  *   tsx src/scripts/migrate-units-and-sizes.ts --apply <corrected.xlsx> --as <phone>
@@ -10,11 +10,10 @@ import 'dotenv/config';
 import { readFile, writeFile } from 'node:fs/promises';
 import mongoose from 'mongoose';
 import { buildAuditContainer } from '@/modules/audit/audit.container.js';
-import { CreateMasterUseCase, UpdateMasterUseCase } from '@/modules/inventory/application/usecases/masters.usecases.js';
+import { CreateMasterUseCase } from '@/modules/inventory/application/usecases/masters.usecases.js';
 import { UnitMigrationService } from '@/modules/inventory/application/usecases/migrateUnits.usecases.js';
 import { ProductService } from '@/modules/inventory/application/usecases/products.usecases.js';
 import { readMigrationSheet, writeMigrationSheet } from '@/modules/inventory/infrastructure/migrationSheet.js';
-import { MongoCutPieceRepository } from '@/modules/inventory/infrastructure/mongoCutPiece.adapter.js';
 import { MongoMasterRepository } from '@/modules/inventory/infrastructure/mongoMaster.adapter.js';
 import { MongoProductRepository, MongoStockEngine } from '@/modules/inventory/infrastructure/mongoProduct.adapter.js';
 import { MongoPurchaseRepository } from '@/modules/inventory/infrastructure/mongoPurchase.adapter.js';
@@ -43,7 +42,6 @@ async function main() {
   const repo = new MongoProductRepository();
   const engine = new MongoStockEngine();
   const sales = new MongoSalesRepository();
-  const cutPieces = new MongoCutPieceRepository();
   const now = () => new Date();
   const products = new ProductService({
     products: repo,
@@ -54,7 +52,6 @@ async function main() {
     // Pictures are neither added nor removed here; only their addresses are asked for.
     storage: { rootFolder: '', imageUrls: () => ({ url: '', thumbUrl: '' }), deleteAsset: async () => undefined } as unknown as StoragePort,
     users: { find: async () => [] },
-    cutInUse: async (ids) => (await cutPieces.availableFor(ids, 0)).length > 0 || (await sales.hasOpenCutLines(ids)),
   });
   const service = new UnitMigrationService({
     products,
@@ -64,7 +61,6 @@ async function main() {
     sales,
     purchases: new MongoPurchaseRepository(),
     createMaster: new CreateMasterUseCase(masters, audit),
-    updateMaster: new UpdateMasterUseCase(masters, audit, (actor, unitId) => products.followUnit(actor, unitId)),
     now,
   });
 

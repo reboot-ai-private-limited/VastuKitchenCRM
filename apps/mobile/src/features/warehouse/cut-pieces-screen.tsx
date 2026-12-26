@@ -4,7 +4,7 @@ import { ScrollView, StyleSheet, View } from 'react-native';
 import { Stack, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useQueryClient } from '@tanstack/react-query';
-import { CUT_PIECE_STATUS_LABEL, DEFAULT_MATRIX, type CutPieceDto, formatSize} from '@vastu/contracts';
+import { CUT_PIECE_STATUS_LABEL, DEFAULT_MATRIX, type CutPieceDto, boxText } from '@vastu/contracts';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Chip } from '@/components/ui/chip';
@@ -19,7 +19,7 @@ import { useMyPermissions } from '@/features/hr/use-hr';
 import { useDebouncedValue } from '@/hooks/use-debounced-value';
 import { listCutPieces } from '@/lib/api/endpoints/warehouse';
 import { useSession } from '@/lib/auth/session';
-import { cutAccess, parseFeet } from './cut-helpers';
+import { cutAccess } from './cut-helpers';
 import { AddPieceSheet, PieceSheet, type PieceAction } from './cut-piece-sheets';
 import { usePagedList } from './use-warehouse';
 import { queryOf } from './warehouse-helpers';
@@ -40,13 +40,11 @@ export function CutPiecesScreen() {
   const row = user && user.role !== 'CUSTOMER' ? (perms.data ?? DEFAULT_MATRIX[user.role]) : null;
   const access = row ? cutAccess(row) : null;
   const [search, setSearch] = useState('');
-  const [min, setMin] = useState('');
   const [all, setAll] = useState(false);
   const [adding, setAdding] = useState<'CUT' | 'LEFTOVER' | null>(null);
   const [acting, setActing] = useState<{ piece: CutPieceDto; action: PieceAction } | null>(null);
   const typed = useDebouncedValue(search.trim());
-  const minLength = useDebouncedValue(parseFeet(min) ?? undefined);
-  const query = queryOf({ status: all ? undefined : 'AVAILABLE', search: typed, minLength });
+  const query = queryOf({ status: all ? undefined : 'AVAILABLE', search: typed });
   const q = usePagedList('cut-pieces', query, listCutPieces, !!access?.view);
   const pieces = q.data?.pages.flatMap((p) => p.items) ?? [];
 
@@ -58,14 +56,14 @@ export function CutPiecesScreen() {
         keyboardShouldPersistTaps="handled"
         refreshControl={<PullRefresh onRefresh={() => qc.refetchQueries({ queryKey: ['warehouse'], type: 'active' })} />}
       >
-        <PageHeader title="Cut pieces" subtitle="Leftover lengths you can use again" onBack={router.canGoBack() ? () => router.back() : undefined} />
+        <PageHeader title="Cut pieces" subtitle="Leftover pieces you can use again" onBack={router.canGoBack() ? () => router.back() : undefined} />
         {!access?.view ? (
           <EmptyState icon="lock" message="You don’t have access to cut pieces. Ask your Admin." />
         ) : (
           <>
             {access.edit ? (
               <View style={styles.row}>
-                <Button title="Cut a bar" onPress={() => setAdding('CUT')} />
+                <Button title="Cut from stock" onPress={() => setAdding('CUT')} />
                 <Button title="Add leftover" variant="outline" onPress={() => setAdding('LEFTOVER')} />
               </View>
             ) : null}
@@ -73,9 +71,6 @@ export function CutPiecesScreen() {
             <View style={styles.row}>
               <Chip label="Available" active={!all} onPress={() => setAll(false)} />
               <Chip label="All" active={all} onPress={() => setAll(true)} />
-              <View style={{ flex: 1 }}>
-                <Input placeholder="Min length (ft)" value={min} onChangeText={setMin} keyboardType="decimal-pad" />
-              </View>
             </View>
 
             {q.isPending ? (
@@ -94,7 +89,7 @@ export function CutPiecesScreen() {
                 <View key={p.id} style={styles.card}>
                   <View style={styles.row}>
                     <Text color={colors.inkDeep} style={styles.title}>
-                      {p.code} · {formatSize(p)}
+                      {p.code} · {boxText(p.size)}
                     </Text>
                     {p.status !== 'AVAILABLE' ? <Badge label={CUT_PIECE_STATUS_LABEL[p.status]} t="neutral" /> : null}
                   </View>

@@ -1,11 +1,11 @@
 import { z } from 'zod';
-import { roundFeet } from './cutSizes.js';
+import { boxSizeSchema } from './boxSize.js';
 import { DAMAGE_REASONS } from './inventoryDamage.js';
 import { paginatedSchema, paginationQuerySchema } from './pagination.js';
 
 /**
- * Cut pieces: what is left of a bar after cutting. Each piece is kept by itself with its own length
- * (in feet) and is never counted as a full unit of stock.
+ * Cut pieces: what is left after cutting. Each piece is kept by itself with the size staff typed,
+ * and is never counted as a full unit of stock.
  */
 export const CUT_PIECE_STATUSES = ['AVAILABLE', 'RESERVED', 'USED', 'SCRAPPED'] as const;
 export const cutPieceStatusSchema = z.enum(CUT_PIECE_STATUSES);
@@ -26,15 +26,6 @@ export const CUT_PIECE_SOURCES = ['CUT', 'DELIVERY', 'LEFTOVER', 'ORDER', 'SPLIT
 export const cutPieceSourceSchema = z.enum(CUT_PIECE_SOURCES);
 export type CutPieceSource = z.infer<typeof cutPieceSourceSchema>;
 
-/** A length in feet. */
-export const feetSchema = z
-  .number()
-  .finite()
-  .positive()
-  .max(1000)
-  .transform(roundFeet)
-  .refine((v) => v > 0, { message: 'Enter a length.' });
-
 const ref = z.string().min(1);
 const note = z.string().trim().max(300).nullable().default(null);
 
@@ -49,9 +40,7 @@ export const createCutPiecesBodySchema = z
     /** DELIVERY only. */
     deliveryId: ref.nullable().default(null),
     /** One entry per piece kept. */
-    lengths: z.array(feetSchema).min(1).max(30),
-    /** Sheets: the other side of each piece, in the same order. */
-    widths: z.array(feetSchema).max(30).optional(),
+    pieces: z.array(boxSizeSchema).min(1).max(30),
     note,
   })
   .superRefine((v, ctx) => {
@@ -64,20 +53,17 @@ export const createCutPiecesBodySchema = z
   });
 export type CreateCutPiecesBodyDto = z.infer<typeof createCutPiecesBodySchema>;
 
-/** Cutting a piece: what was used up, and any further pieces to keep. The rest stays on this piece. */
+/** Cutting a piece: every piece left of it, or nothing. The first one keeps this code. */
 export const recutPieceBodySchema = z
   .object({
-    used: feetSchema.nullable().default(null),
-    split: z.array(feetSchema).max(30).default([]),
-    /** Sheets: the other sides. For a sheet, `split` is everything that is left; the first keeps this code. */
-    usedWidth: feetSchema.nullable().optional(),
-    splitWidths: z.array(feetSchema).max(30).optional(),
+    left: z.array(boxSizeSchema).max(30).default([]),
+    nothingLeft: z.boolean().default(false),
     note,
   })
-  .refine((v) => v.used !== null || v.split.length > 0, { message: 'Enter a length.', path: ['used'] });
+  .refine((v) => v.nothingLeft !== v.left.length > 0, { message: 'Enter what is left, or tick nothing left.', path: ['left'] });
 export type RecutPieceBodyDto = z.infer<typeof recutPieceBodySchema>;
 /** A piece that was measured wrong or partly damaged. */
-export const correctCutPieceBodySchema = z.object({ length: feetSchema, width: feetSchema.optional(), reason: z.string().trim().min(1, 'Say why').max(300) });
+export const correctCutPieceBodySchema = z.object({ size: boxSizeSchema, reason: z.string().trim().min(1, 'Say why').max(300) });
 export type CorrectCutPieceBodyDto = z.infer<typeof correctCutPieceBodySchema>;
 export const removeCutPieceBodySchema = z.object({
   reason: z.string().trim().min(1, 'Say why').max(300),
@@ -95,12 +81,8 @@ export const cutPieceSchema = z.object({
   variantId: z.string(),
   variantCode: z.string(),
   label: z.string(),
-  /** What is left now, in feet. */
-  length: z.number(),
-  /** What it was when it was saved. */
-  originalLength: z.number(),
-  width: z.number().nullable(),
-  originalWidth: z.number().nullable(),
+  /** Its size now. */
+  size: boxSizeSchema,
   status: cutPieceStatusSchema,
   source: cutPieceSourceSchema,
   locationId: z.string(),
@@ -121,41 +103,11 @@ export const cutPiecesPageSchema = paginatedSchema(cutPieceSchema);
 export const listCutPiecesQuerySchema = paginationQuerySchema.extend({
   status: cutPieceStatusSchema.optional(),
   variantId: z.string().optional(),
-  /** Only pieces at least this long. */
-  minLength: z.coerce.number().positive().optional(),
 });
 export type ListCutPiecesQueryDto = z.infer<typeof listCutPiecesQuerySchema>;
+/** Where one product is kept, to pick what is cut. No money in it, so warehouse staff may read it. */
+export const cutRacksQuerySchema = z.object({ variantId: z.string().regex(/^[a-f\d]{24}$/i) });
+export const cutRackSchema = z.object({ locationId: z.string(), location: z.string(), quantity: z.number() });
+export type CutRackDto = z.infer<typeof cutRackSchema>;
+
 export const cutPieceParamsSchema = z.object({ pieceId: z.string().regex(/^[a-f\d]{24}$/i) });
-
-/** A size that can be cut, with where full bars of it are free. */
-export const cuttableSizeSchema = z.object({
-  variantId: z.string(),
-  code: z.string(),
-  label: z.string(),
-  length: z.number(),
-  width: z.number().nullable(),
-  racks: z.array(z.object({ locationId: z.string(), name: z.string(), free: z.number() })),
-});
-export type CuttableSizeDto = z.infer<typeof cuttableSizeSchema>;
-
-/** What selling `count` pieces of `length` feet would take, for the order screen. */
-export const cutPlanQuerySchema = z.object({
-  variantId: ref,
-  length: z.coerce.number().positive().max(1000),
-  width: z.coerce.number().positive().max(1000).optional(),
-  count: z.coerce.number().int().min(1).max(10_000),
-});
-export type CutPlanQueryDto = z.infer<typeof cutPlanQuerySchema>;
-export const cutPlanSchema = z.object({
-  /** The size that gets cut: the nearest one long enough. */
-  variantId: z.string(),
-  label: z.string(),
-  barLength: z.number(),
-  barWidth: z.number().nullable(),
-  salePrice: z.number().nullable(),
-  fromPieces: z.number(),
-  bars: z.number(),
-  /** Full bars of that size not promised to anyone. */
-  freeBars: z.number(),
-});
-export type CutPlanDto = z.infer<typeof cutPlanSchema>;

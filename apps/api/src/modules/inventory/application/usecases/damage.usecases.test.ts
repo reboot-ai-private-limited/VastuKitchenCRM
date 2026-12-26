@@ -117,10 +117,10 @@ describe('damaged cut pieces', () => {
   it('are listed and counted apart from full units', async () => {
     const t = await setup();
     const [piece] = await t.cutRepo.createMany([{ productId: t.productId, variantId: t.v, originalLength: 4, locationId: 'x' } as never]);
-    await t.cutRepo.change(piece!.id, 4, { status: 'SCRAPPED', damaged: { reason: 'WATER', note: 'leak', byId: 'u1', at: NOW } });
+    await t.cutRepo.change(piece!.id, { length: 4, width: null, height: null, unit: 'ft' }, { status: 'SCRAPPED', damaged: { reason: 'WATER', note: 'leak', byId: 'u1', at: NOW } });
     const page = await t.damages.list(q, true);
     expect(page).toMatchObject({ totalQuantity: 0, totalPieces: 1 });
-    expect(page.items[0]).toMatchObject({ source: 'CUT_PIECE', piece: { length: 4 }, reason: 'Water damage' });
+    expect(page.items[0]).toMatchObject({ source: 'CUT_PIECE', piece: { size: { length: 4 } }, reason: 'Water damage' });
     expect((await t.damages.byVariant(new Date(0), new Date('2027-01-01'))).get(t.v)).toEqual({ units: 0, pieces: 1 });
   });
 });

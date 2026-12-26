@@ -1,3 +1,4 @@
+import { boxKey, type BoxSize } from '@vastu/contracts';
 import type { MovementFilter } from '../../domain/listFilter.js';
 import type { AuditPublicContract, AuditRecordInput } from '@/modules/audit/audit.public.js';
 import type {
@@ -477,9 +478,6 @@ export class FakeSales implements SalesRepositoryPort {
     if (lines) o.lines = lines.map((l, k) => ({ id: `sl${id}-${k}x`, deliveredQuantity: 0, ...l }));
     return o;
   }
-  async hasOpenCutLines(variantIds: string[]) {
-    return this.orders.some((o) => ['QUOTATION', 'CONFIRMED', 'PARTLY_DELIVERED'].includes(o.status) && o.lines.some((l) => !!l.cutLength && variantIds.includes(l.variantId)));
-  }
   async confirmQuotation(id: string, at: Date) {
     const o = await this.findSo(id);
     if (!o || o.status !== 'QUOTATION') return null;
@@ -498,9 +496,9 @@ export class FakeSales implements SalesRepositoryPort {
     const o = await this.findSo(id);
     if (o) o.status = status;
   }
-  async addDelivered(soId: string, variantId: string, quantity: number, cutLength: number | null = null, cutWidth: number | null = null) {
+  async addDelivered(soId: string, variantId: string, quantity: number, cutTo: BoxSize | null = null) {
     let left = quantity;
-    for (const l of (await this.findSo(soId))?.lines.filter((x) => x.variantId === variantId && (x.cutLength ?? null) === cutLength && (x.cutWidth ?? null) === cutWidth) ?? []) {
+    for (const l of (await this.findSo(soId))?.lines.filter((x) => x.variantId === variantId && boxKey(x.cutTo) === boxKey(cutTo)) ?? []) {
       const put = Math.min(Math.max(0, l.quantity - l.deliveredQuantity), left);
       l.deliveredQuantity += put;
       left -= put;
@@ -664,19 +662,10 @@ import type { CutPiece, CutPieceFilter, CutPieceRepositoryPort, NewCutPiece } fr
 
 export class FakeCutPieces implements CutPieceRepositoryPort {
   rows: CutPiece[] = [];
-  private locks = new Set<string>();
-  async lock(key: string) {
-    if (this.locks.has(key)) return false;
-    this.locks.add(key);
-    return true;
-  }
-  async unlock(key: string) {
-    this.locks.delete(key);
-  }
   async createMany(pieces: NewCutPiece[]) {
     return pieces.map((p) => {
       const n = this.rows.length + 1;
-      const row: CutPiece = { ...p, id: `cp${n}`, code: `CP-${String(n).padStart(4, '0')}`, length: p.originalLength, width: p.originalWidth ?? null, status: 'AVAILABLE' };
+      const row: CutPiece = { ...p, id: `cp${n}`, code: `CP-${String(n).padStart(4, '0')}`, length: p.originalLength, width: p.originalWidth ?? null, height: p.originalHeight ?? null, status: 'AVAILABLE' };
       this.rows.push(row);
       return { ...row };
     });
@@ -687,28 +676,25 @@ export class FakeCutPieces implements CutPieceRepositoryPort {
   }
   async list(f: CutPieceFilter) {
     const items = this.rows.filter(
-      (r) => (!f.status || r.status === f.status) && (!f.variantId || r.variantId === f.variantId) && (!f.minLength || r.length >= f.minLength),
+      (r) => (!f.status || r.status === f.status) && (!f.variantId || r.variantId === f.variantId),
     );
     return { items, total: items.length };
   }
   async ofOrder(orderId: string) {
     return this.rows.filter((r) => r.orderId === orderId).map((r) => ({ ...r }));
   }
-  async availableFor(variantIds: string[], min: number) {
-    return this.rows.filter((r) => variantIds.includes(r.variantId) && r.status === 'AVAILABLE' && r.length >= min && (r.width == null || r.width >= min)).map((r) => ({ ...r }));
-  }
-  async hold(id: string, expectedLength: number, lineId: string, cuts: number) {
+  async hold(id: string, lineId: string) {
     const r = this.rows.find((x) => x.id === id);
-    if (!r || r.status !== 'AVAILABLE' || r.length !== expectedLength) return false;
-    Object.assign(r, { status: 'RESERVED', holdLineId: lineId, holdCuts: cuts });
+    if (!r || r.status !== 'AVAILABLE') return false;
+    Object.assign(r, { status: 'RESERVED', holdLineId: lineId });
     return true;
   }
   async heldBy(lineIds: string[]) {
     return this.rows.filter((r) => r.status === 'RESERVED' && lineIds.includes(r.holdLineId ?? '')).map((r) => ({ ...r }));
   }
-  async settle(id: string, patch: Parameters<CutPieceRepositoryPort['settle']>[1]) {
+  async settle(id: string, status: CutPiece['status']) {
     const r = this.rows.find((x) => x.id === id && x.status === 'RESERVED');
-    if (r) Object.assign(r, patch, { holdLineId: null, holdCuts: 0 });
+    if (r) Object.assign(r, { status, holdLineId: null });
   }
 
   async damagedBetween(from?: Date, to?: Date) {
@@ -721,9 +707,9 @@ export class FakeCutPieces implements CutPieceRepositoryPort {
     return { ...r };
   }
 
-  async change(id: string, expectedLength: number, patch: Parameters<CutPieceRepositoryPort['change']>[2]) {
+  async change(id: string, expected: BoxSize, patch: Parameters<CutPieceRepositoryPort['change']>[2]) {
     const r = this.rows.find((x) => x.id === id);
-    if (!r || r.status !== 'AVAILABLE' || r.length !== expectedLength) return null;
+    if (!r || r.status !== 'AVAILABLE' || r.length !== expected.length || (r.width ?? null) !== expected.width || (r.height ?? null) !== expected.height) return null;
     Object.assign(r, patch);
     return { ...r };
   }

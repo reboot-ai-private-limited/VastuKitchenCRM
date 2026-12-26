@@ -1,4 +1,6 @@
 import { z } from 'zod';
+import { boxKey, type BoxSize } from './cutSizes.js';
+import { boxSizeSchema } from './boxSize.js';
 
 /** A gate pass: what may leave the factory, who is taking it, and whether it has gone. */
 
@@ -18,9 +20,8 @@ const person = z.object({ id: z.string(), name: z.string() });
 export const gatePassItemSchema = z.object({
   /** The BOQ product; null for something added by hand (a packed box). */
   variantId: z.string().nullable(),
-  /** Set for a product sold in cut lengths: two lengths are two lines. */
-  cutLength: z.number().nullable().optional(),
-  cutWidth: z.number().nullable().optional(),
+  /** Set for a cut product: two sizes are two lines. */
+  cutTo: boxSizeSchema.nullable().optional(),
   label: z.string(),
   unit: z.string().nullable(),
   quantity: z.number(),
@@ -48,13 +49,12 @@ export const gatePassSchema = z.object({
 export type GatePassDto = z.infer<typeof gatePassSchema>;
 
 /** What tells one gate pass line from another. */
-export const gateKey = (l: { variantId: string | null; cutLength?: number | null | undefined; cutWidth?: number | null | undefined }): string =>
-  `${l.variantId ?? ''}:${l.cutLength ?? ''}:${l.cutWidth ?? ''}`;
+export const gateKey = (l: { variantId: string | null; cutTo?: BoxSize | null | undefined }): string =>
+  `${l.variantId ?? ''}:${boxKey(l.cutTo)}`;
 
 export const gateLineSchema = z.object({
   variantId: z.string(),
-  cutLength: z.number().nullable().optional(),
-  cutWidth: z.number().nullable().optional(),
+  cutTo: boxSizeSchema.nullable().optional(),
   label: z.string(),
   unit: z.string().nullable(),
   total: z.number(),
@@ -84,8 +84,7 @@ export const createGatePassBodySchema = z.object({
       z
         .object({
           variantId: id.optional(),
-          cutLength: z.number().gt(0).nullable().optional(),
-          cutWidth: z.number().gt(0).nullable().optional(),
+          cutTo: boxSizeSchema.nullable().optional(),
           label: z.string().trim().min(1).max(200).optional(),
           quantity: qty,
         })

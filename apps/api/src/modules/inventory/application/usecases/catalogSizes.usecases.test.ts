@@ -1,7 +1,7 @@
 import { planImport } from '../../domain/stockImport.js';
 import { UnitMigrationService } from './migrateUnits.usecases.js';
-import { CreateMasterUseCase, UpdateMasterUseCase } from './masters.usecases.js';
-import { cutFromFeet, cutsFrom, cutToFeet, formatSize, leftoversOf, sheetSizeFromName } from '@vastu/contracts';
+import { CreateMasterUseCase } from './masters.usecases.js';
+import { sheetSizeFromName } from '@vastu/contracts';
 import { describe, expect, it } from 'vitest';
 import type { StoragePort } from '@/shared/storage/storage.port.js';
 import { FakeAudit, FakeCutPieces, FakePurchase, FakeEngine, FakeMasters, FakeProducts, FakeReturns, FakeSales } from '../testing/fakes.js';
@@ -34,16 +34,15 @@ async function setup() {
   const productRepo = new FakeProducts();
   const products = new ProductService({
     products: productRepo, masters, engine, users, audit, now,
-    cutInUse: async (ids) => (await repo.availableFor(ids, 0)).length > 0 || (await salesRepo.hasOpenCutLines(ids)),
     storage: { rootFolder: 'root', imageUrls: () => ({ url: '', thumbUrl: '' }) } as unknown as StoragePort,
   });
   const p = await products.create(actor, {
-    ...base, name: 'Board 8*6', unitId: unit.id, canBeCut: true, cutType: 'SHEET', openingLocationId: rack.id,
+    ...base, name: 'Board 8*6', unitId: unit.id, openingLocationId: rack.id,
     variants: [{ ...plain, code: 'BD-86', length: 8, width: 6, openingQuantity: 3 }],
   });
   const returnRepo = new FakeReturns();
   const sales = new SalesService({ cutPieces: repo, repo: salesRepo, masters, products, engine, users, audit, now });
-  const cuts = new CutPieceService({ onStockMoved: (ids) => sales.allocate(ids), repo, salesRepo, returnRepo, masters, products, engine, users, audit, now });
+  const cuts = new CutPieceService({ onStockMoved: (ids) => sales.allocate(ids), repo, salesRepo, masters, products, engine, users, audit, now });
   const returns = new ReturnService({ cutPieces: repo, purchaseRepo: new FakePurchase(), repo: returnRepo, salesRepo, sales, masters, products, engine, users, audit, now } as never);
   const v = p.variants[0]!.id;
   const onHand = async () => (await engine.levels([v])).get(v)?.onHand ?? 0;
@@ -51,128 +50,12 @@ async function setup() {
 }
 type T = Awaited<ReturnType<typeof setup>>;
 
-const sheet = { length: 8, width: 6 };
-
-async function order(t: T, quantity: number, cutLength: number, cutWidth: number) {
-  const so = await t.sales.create(actor, {
-    customer: { id: 'c1', name: 'Mehta', phone: null, address: null }, projectId: null, deliveryDate: null, note: null,
-    lines: [{ variantId: t.v, quantity, cutLength, cutWidth, freeQuantity: 0, unitPrice: 2000, discountPercent: 0, gstPercent: null }],
-  });
-  const c = await t.sales.confirm(actor, so.id);
-  return t.sales.getDelivery(c.deliveries[0]!.id);
-}
-const sizes = (t: T) => t.repo.rows.filter((r) => r.status === 'AVAILABLE').map((r) => [r.length, r.width]);
-
 describe('sizes', () => {
-  it('keeps feet and inches as typed', () => {
-    expect(formatSize({ length: cutToFeet(49, 'in') })).toBe('4 ft 1 in');
-    expect(cutFromFeet(cutToFeet(1, 'm'), 'm')).toBe(1);
-  });
-
   it('reads a sheet size from a name, not the thickness', () => {
     expect(sheetSizeFromName('BOILO BOARD_ASH GREY_12MM_8*6_VC 04_1113')).toEqual({ length: 8, width: 6 });
     expect(sheetSizeFromName('PLY 6x2 18MM')).toEqual({ length: 6, width: 2 });
     expect(sheetSizeFromName('SCREW 8*40mm')).toBeNull();
     expect(sheetSizeFromName('4" LEG')).toBeNull();
-  });
-
-  it('counts pieces either way round and says what is left', () => {
-    expect(cutsFrom(sheet, { length: 4, width: 4 })).toBe(2);
-    expect(cutsFrom(sheet, { length: 3, width: 4 })).toBe(4);
-    expect(leftoversOf(sheet, { length: 4, width: 4 }, 1)).toEqual([{ length: 4, width: 6 }, { length: 4, width: 2 }]);
-    expect(leftoversOf(sheet, { length: 4, width: 4 }, 2)).toEqual([{ length: 8, width: 2 }]);
-  });
-});
-
-describe('selling from a sheet', () => {
-  it('keeps the leftovers and uses the smallest one that fits next time', async () => {
-    const t = await setup();
-    const d = await order(t, 1, 4, 4);
-    expect(d.lines[0]).toMatchObject({ cutLength: 4, cutWidth: 4 });
-    await t.sales.validateDelivery(actor, d.id, { lines: [{ lineId: d.lines[0]!.id, quantity: 1 }] });
-    expect(await t.onHand()).toBe(2);
-    expect(sizes(t)).toEqual([[4, 6], [4, 2]]);
-
-    const next = await order(t, 1, 2, 3);
-    expect(next.lines[0]!.pieces.map((p) => [p.length, p.width])).toEqual([[4, 2]]);
-    await t.sales.validateDelivery(actor, next.id, { lines: [{ lineId: next.lines[0]!.id, quantity: 1 }] });
-    expect(await t.onHand()).toBe(2);
-    expect(sizes(t)).toEqual([[4, 6], [1, 2]]);
-  });
-
-  it('saves the leftovers staff found, but never more than the sheet gives', async () => {
-    const t = await setup();
-    const d = await order(t, 1, 4, 4);
-    const lineId = d.lines[0]!.id;
-    const [preview] = await t.sales.offcutPreview(d.id, { lines: [{ lineId, quantity: 1 }] });
-    expect(preview!.offcuts.map((o) => [o.length, o.width])).toEqual([[4, 6], [4, 2]]);
-    const send = (offcuts: { length: number; width: number }[]) =>
-      t.sales.validateDelivery(actor, d.id, { lines: [{ lineId, quantity: 1, offcuts: offcuts.map((o) => ({ ...o, locationId: t.rack })) }] });
-    await expect(send([{ length: 8, width: 6 }])).rejects.toThrow('more than what the sheets can give');
-    await send([{ length: 4, width: 6 }]);
-    expect(sizes(t)).toEqual([[4, 6]]);
-  });
-
-  it('refuses a cut bigger than the sheet, or with one side', async () => {
-    const t = await setup();
-    await expect(order(t, 1, 7, 7)).rejects.toThrow('cannot be cut to 7 ft × 7 ft');
-    await expect(t.cuts.plan({ variantId: t.v, length: 4, count: 1 })).rejects.toThrow('No size');
-    expect(await t.cuts.plan({ variantId: t.v, length: 4, width: 3, count: 5 })).toMatchObject({ bars: 2, barLength: 8, barWidth: 6 });
-  });
-});
-
-describe('a sheet leftover', () => {
-  it('is cut into what was used and the pieces left', async () => {
-    const t = await setup();
-    const [p] = await t.cuts.create(actor, { source: 'CUT', variantId: t.v, locationId: t.rack, barLocationId: t.rack, deliveryId: null, lengths: [4], widths: [6], note: null });
-    await expect(t.cuts.recut(actor, p!.id, { used: 5, usedWidth: 5, split: [], note: null })).rejects.toThrow('only 4 ft × 6 ft');
-    const left = await t.cuts.recut(actor, p!.id, { used: 4, usedWidth: 2, split: [2, 2], splitWidths: [4, 4], note: null });
-    expect(left).toMatchObject({ length: 2, width: 4 });
-    expect(sizes(t)).toEqual([[2, 4], [2, 4]]);
-  });
-});
-
-describe('the unit decides cutting', () => {
-  async function fresh() {
-    const t = await setup();
-    const masters = t.masters;
-    const sheetUnit = await masters.create({ ...blank, kind: 'unit', name: 'Sheet', shortName: 'sheet', cutType: 'SHEET' });
-    if (!sheetUnit.ok) throw new Error('setup');
-    const made = await t.products.create(actor, {
-      ...base, name: 'Ply', unitId: sheetUnit.master.id, openingLocationId: null,
-      variants: [{ ...plain, code: 'PLY', openingQuantity: 0 }],
-    });
-    return { ...t, sheetUnit: sheetUnit.master.id, made };
-  }
-
-  it('follows the unit, waits for a size, and can be overridden', async () => {
-    const t = await fresh();
-    expect(t.made).toMatchObject({ cutRule: 'UNIT', canBeCut: true, cutType: 'SHEET', sizeMissing: true });
-    expect((await t.products.list({ page: 1, pageSize: 25, sortOrder: 'asc', lowOnly: false, includeArchived: false, sizeMissing: true })).items.map((p) => p.name)).toEqual(['Ply']);
-    const v = t.made.variants[0]!;
-    // A sheet with only one side filled in is not taken for a bar.
-    await t.products.update(actor, t.made.id, { variants: [{ ...plain, id: v.id, code: 'PLY', length: 8 }] });
-    expect((await t.products.variantInfo([v.id])).get(v.id)!.cutLength).toBeNull();
-    const off = await t.products.update(actor, t.made.id, { cutRule: 'NONE' });
-    expect(off).toMatchObject({ canBeCut: false, sizeMissing: false });
-    expect(await t.products.followUnit(actor, t.sheetUnit)).toEqual([]);
-    expect((await t.products.get(t.made.id)).canBeCut).toBe(false);
-  });
-
-  it('changes with the unit, except for stock already being cut', async () => {
-    const t = await fresh();
-    await t.masters.update(t.sheetUnit, { cutType: null });
-    expect(await t.products.followUnit(actor, t.sheetUnit)).toEqual([]);
-    expect((await t.products.get(t.made.id)).canBeCut).toBe(false);
-
-    await t.masters.update(t.sheetUnit, { cutType: 'SHEET' });
-    await t.products.followUnit(actor, t.sheetUnit);
-    const v = t.made.variants[0]!;
-    await t.products.update(actor, t.made.id, { variants: [{ ...plain, id: v.id, code: 'PLY', length: 8, width: 6 }] });
-    await t.cuts.create(actor, { source: 'LEFTOVER', variantId: v.id, locationId: t.rack, barLocationId: null, deliveryId: null, lengths: [4], widths: [2], note: null });
-    await t.masters.update(t.sheetUnit, { cutType: null });
-    expect(await t.products.followUnit(actor, t.sheetUnit)).toEqual(['Ply']);
-    await expect(t.products.update(actor, t.made.id, { cutRule: 'NONE' })).rejects.toThrow('cannot change yet');
   });
 });
 
@@ -199,7 +82,6 @@ describe('box packs', () => {
     const variant = { ...plain, id: variantId, code: 'SCR' };
     await t.products.update(actor, made.id, { variants: [{ ...variant, packs: [{ unitId: box, size: 500 }] }] });
     expect((await t.sales.update(actor, so.id, { lines: [line] })).lines[0]).toMatchObject({ per: 400, amount: 150 });
-    await expect(t.products.update(actor, made.id, { cutRule: 'LENGTH', variants: [{ ...variant, length: 8 }] })).rejects.toThrow('not both');
   });
 });
 
@@ -208,7 +90,7 @@ describe('size fields', () => {
     const t = await setup();
     const sheet = { ...plain, length: 8, width: 6, openingQuantity: 0 };
     const made = await t.products.create(actor, {
-      ...base, name: 'MDF', unitId: '', openingLocationId: null, canBeCut: true, cutType: 'SHEET',
+      ...base, name: 'MDF', unitId: '', openingLocationId: null,
       variants: [{ ...sheet, code: 'M12', thickness: 12 }, { ...sheet, code: 'M18', thickness: 18 }],
     });
     const [thin, thick] = made.variants;
@@ -235,7 +117,7 @@ describe('moving old products to units, sizes and boxes', () => {
     const box = await unit('Box', 'box');
     const make = (name: string, unitId: string, opening: number) =>
       t.products.create(actor, {
-        ...base, name, unitId, openingLocationId: t.rack, cutRule: 'UNIT',
+        ...base, name, unitId, openingLocationId: t.rack,
         variants: [{ ...plain, code: name.slice(0, 3), openingQuantity: opening }],
       });
     await make('BOARD TEAK 8*6 18MM', set, 3);
@@ -250,7 +132,6 @@ describe('moving old products to units, sizes and boxes', () => {
       sales: t.salesRepo,
       purchases: { incomingByVariant: async () => new Map() },
       createMaster: new CreateMasterUseCase(t.masters, audit),
-      updateMaster: new UpdateMasterUseCase(t.masters, audit, (a, id) => t.products.followUnit(a, id)),
       now: () => new Date(),
     });
     const rows = await service.preview();
@@ -263,7 +144,7 @@ describe('moving old products to units, sizes and boxes', () => {
     expect(first.skipped).toEqual([]);
     expect(first.converted).toEqual(['SCREW']);
     const get = async (name: string) => (await t.products.list({ page: 1, pageSize: 25, sortOrder: 'asc', lowOnly: false, includeArchived: false, search: name })).items.find((p) => p.name === name)!;
-    expect(await get('BOARD TEAK 8*6 18MM')).toMatchObject({ unitName: 'Sheet', canBeCut: true, cutType: 'SHEET', sizeMissing: false });
+    expect(await get('BOARD TEAK 8*6 18MM')).toMatchObject({ unitName: 'Sheet' });
     expect((await get('SCREW')).onHand).toBe(800);
 
     expect(await service.apply(actor, rows)).toEqual({ changed: [], converted: [], skipped: [] });
@@ -318,15 +199,15 @@ describe('unit families', () => {
 });
 
 describe('sizes in any unit', () => {
-  it('shows the size as typed, and cuts from it in feet', async () => {
+  it('shows the size as typed', async () => {
     const t = await setup();
     const board = await t.products.create(actor, {
-      ...base, name: 'Ply', unitId: '', openingLocationId: null, canBeCut: true, cutType: 'SHEET',
+      ...base, name: 'Ply', unitId: '', openingLocationId: null,
       variants: [{ ...plain, code: 'PLY-MM', length: 2438.4, width: 1219.2, height: 18, sizeUnit: 'mm', openingQuantity: 0 }],
     });
     const id = board.variants[0]!.id;
     const info = (await t.products.variantInfo([id])).get(id)!;
     expect(info.label).toBe('Ply · 2438.4 × 1219.2 × 18 mm');
-    expect([info.cutLength, info.cutWidth]).toEqual([8, 4]);
+    expect(info.size).toEqual({ length: 2438.4, width: 1219.2, height: 18, unit: 'mm' });
   });
 });

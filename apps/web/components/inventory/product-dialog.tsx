@@ -153,13 +153,11 @@ export function ProductDialog({
   // The catch-all "Unit" is pre-selected on a new product, once the master list is in.
   const catchAll = units.data?.items.find((u) => u.name === CATCH_ALL_UNIT[0])?.id ?? '';
   const unit = unitId || (!product ? catchAll : '');
-  // Products already set up to be cut cannot also have packs.
-  const canBeCut = product && unit === product.unitId ? product.canBeCut : !!units.data?.items.find((u) => u.id === unit)?.cutType;
   const unitName = (id: string) => units.data?.items.find((u) => u.id === id)?.name ?? 'pack';
   const stock = units.data?.items.find((u) => u.id === unit);
   // A unit of the stock unit's family already converts, so it is not offered as a pack.
   const packUnits = (units.data?.items ?? []).filter((u) => u.id !== unit && !(stock?.family && u.family === stock.family));
-  const chosen = canBeCut ? [] : packs.filter((x) => x.unitId !== '');
+  const chosen = packs.filter((x) => x.unitId !== '');
   const sizeOf = (r: Row, x: { unitId: string; size: string }) => Number(r.packSizes[x.unitId]?.trim() || x.size.trim());
   const priced = chosen.find((x) => x.unitId === priceUnitId);
   const priceName = priced ? unitName(priced.unitId) : null;
@@ -361,41 +359,39 @@ export function ProductDialog({
           </div>
 
           <div className="space-y-2">
-            {!canBeCut && (
-              <div className="space-y-2 text-sm">
-                {packs.map((x, n) => (
-                  <div key={n} className="flex flex-wrap items-center gap-2">
-                    <select aria-label={`Pack ${n + 1}`} className={`${sel} max-w-48`} value={x.unitId} onChange={(e) => setPacks(packs.map((y, k) => (k === n ? { ...y, unitId: e.target.value } : y)))}>
-                      <option value="">Pick a pack</option>
-                      {packUnits.map((u) => (
-                        <option key={u.id} value={u.id}>{u.name}</option>
+            <div className="space-y-2 text-sm">
+              {packs.map((x, n) => (
+                <div key={n} className="flex flex-wrap items-center gap-2">
+                  <select aria-label={`Pack ${n + 1}`} className={`${sel} max-w-48`} value={x.unitId} onChange={(e) => setPacks(packs.map((y, k) => (k === n ? { ...y, unitId: e.target.value } : y)))}>
+                    <option value="">Pick a pack</option>
+                    {packUnits.map((u) => (
+                      <option key={u.id} value={u.id}>{u.name}</option>
+                    ))}
+                  </select>
+                  of
+                  <Input aria-label={`Pack ${n + 1} size`} aria-invalid={bad('p-pack')} className="w-24" inputMode="decimal" value={x.size} onChange={(e) => setPacks(packs.map((y, k) => (k === n ? { ...y, size: e.target.value } : y)))} />
+                  {stock?.shortName}
+                  <Button type="button" variant="ghost" size="sm" onClick={() => setPacks(packs.filter((_, k) => k !== n))}>Remove</Button>
+                </div>
+              ))}
+              <div className="flex flex-wrap items-center gap-3">
+                <Button id="p-pack" type="button" size="sm" variant="outline" onClick={() => setPacks([...packs, { unitId: '', size: '' }])}>
+                  <Plus /> Add pack (box, roll, bag…)
+                </Button>
+                {chosen.length > 0 && (
+                  <label className="flex items-center gap-2 whitespace-nowrap" htmlFor="p-priceper">
+                    Price is per
+                    <select id="p-priceper" className={`${sel} w-auto`} value={priced?.unitId ?? ''} onChange={(e) => setPriceUnitId(e.target.value)}>
+                      <option value="">{stock?.shortName ?? 'unit'}</option>
+                      {chosen.map((y) => (
+                        <option key={y.unitId} value={y.unitId}>{unitName(y.unitId)}</option>
                       ))}
                     </select>
-                    of
-                    <Input aria-label={`Pack ${n + 1} size`} aria-invalid={bad('p-pack')} className="w-24" inputMode="decimal" value={x.size} onChange={(e) => setPacks(packs.map((y, k) => (k === n ? { ...y, size: e.target.value } : y)))} />
-                    {stock?.shortName}
-                    <Button type="button" variant="ghost" size="sm" onClick={() => setPacks(packs.filter((_, k) => k !== n))}>Remove</Button>
-                  </div>
-                ))}
-                <div className="flex flex-wrap items-center gap-3">
-                  <Button id="p-pack" type="button" size="sm" variant="outline" onClick={() => setPacks([...packs, { unitId: '', size: '' }])}>
-                    <Plus /> Add pack (box, roll, bag…)
-                  </Button>
-                  {chosen.length > 0 && (
-                    <label className="flex items-center gap-2 whitespace-nowrap" htmlFor="p-priceper">
-                      Price is per
-                      <select id="p-priceper" className={`${sel} w-auto`} value={priced?.unitId ?? ''} onChange={(e) => setPriceUnitId(e.target.value)}>
-                        <option value="">{stock?.shortName ?? 'unit'}</option>
-                        {chosen.map((y) => (
-                          <option key={y.unitId} value={y.unitId}>{unitName(y.unitId)}</option>
-                        ))}
-                      </select>
-                    </label>
-                  )}
-                </div>
-                {err('p-pack')}
+                  </label>
+                )}
               </div>
-            )}
+              {err('p-pack')}
+            </div>
             <label className="flex items-center gap-2 text-sm">
               <input
                 type="checkbox"

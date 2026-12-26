@@ -4,7 +4,7 @@ import { Truck } from 'lucide-react';
 import Link from 'next/link';
 import { useState } from 'react';
 import { toast } from 'sonner';
-import {type DeliveryDto, type DeliveryStatus, formatSize} from '@vastu/contracts';
+import {type DeliveryDto, type DeliveryStatus, boxText} from '@vastu/contracts';
 import { EmptyState } from '@/components/common/empty-state';
 import { ErrorState } from '@/components/common/error-state';
 import { Button } from '@/components/ui/button';
@@ -76,14 +76,14 @@ export function DeliveriesList({ filters, status }: { filters: StockListFilters;
                       <span key={l.id} className="block">
                         {l.label} · {d.status === 'DONE' ? formatQty(l.delivered) : `${formatQty(l.reserved)} of ${formatQty(l.expected)}`} {l.unit}
                         {l.pieces.map((p) => (
-                          <span key={p.code} className="text-muted-foreground block text-xs">Take {p.code} ({formatSize(p)}, {p.location})</span>
+                          <span key={p.code} className="text-muted-foreground block text-xs">Take {p.code} ({boxText(p.size)}, {p.location})</span>
                         ))}
                       </span>
                     ))}
                   </TableCell>
                   <TableCell><div className="flex flex-wrap gap-1"><DeliveryStatusBadge status={d.status} availability={d.availability} /><SentEarly early={d.early} /></div></TableCell>
                   <TableCell className="text-right whitespace-nowrap">
-                    {d.status === 'DONE' && (mayPieces || mayDeliver) && d.lines.some((l) => l.barLength && l.delivered > 0) && (
+                    {d.status === 'DONE' && (mayPieces || mayDeliver) && d.lines.some((l) => !l.cutTo && l.delivered > 0) && (
                       <Button size="sm" variant="ghost" onClick={() => setLeftover(d)}>Save leftover</Button>
                     )}
                     {d.status === 'DONE' && may.CUSTOMER && (

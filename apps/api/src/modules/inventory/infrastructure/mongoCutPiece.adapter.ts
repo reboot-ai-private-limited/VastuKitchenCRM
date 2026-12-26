@@ -2,7 +2,6 @@ import { Types } from 'mongoose';
 import { escapeRegex } from '@/shared/db/mongoErrors.js';
 import type { CutPiece, CutPieceFilter, CutPieceRepositoryPort, NewCutPiece } from '../domain/cutPiece.entity.js';
 import { CutPieceModel, type CutPieceDoc } from './cutPiece.schema.js';
-import { MongoReturnRepository } from './mongoReturn.adapter.js';
 import { CounterModel } from './purchase.schema.js';
 
 const toPiece = (d: CutPieceDoc & { _id: unknown }): CutPiece => ({
@@ -15,6 +14,9 @@ const toPiece = (d: CutPieceDoc & { _id: unknown }): CutPiece => ({
   originalLength: d.originalLength,
   width: d.width ?? null,
   originalWidth: d.originalWidth ?? null,
+  height: d.height ?? null,
+  originalHeight: d.originalHeight ?? null,
+  unit: d.unit ?? 'ft',
   status: d.status,
   source: d.source,
   locationId: d.locationId,
@@ -28,25 +30,12 @@ const toPiece = (d: CutPieceDoc & { _id: unknown }): CutPiece => ({
   note: d.note,
   history: (d.history ?? []).map((h) => ({ kind: h.kind as 'CUT', text: h.text as string, byId: h.byId as string, at: h.at as Date })),
   holdLineId: d.holdLineId ?? null,
-  holdCuts: d.holdCuts ?? 0,
   damaged: d.damaged ?? null,
   byId: d.byId,
   at: d.at,
 });
 
-/** A bar has no width; a sheet piece needs both sides long enough. `$and` leaves `$or` free for searching. */
-const longEnough = (min: number) => ({ length: { $gte: min }, $and: [{ $or: [{ width: null }, { width: { $gte: min } }] }] });
-const sameWidth = (width: number | null | undefined) => (width === undefined ? {} : { width });
-
 export class MongoCutPieceRepository implements CutPieceRepositoryPort {
-  private readonly locks = new MongoReturnRepository();
-  lock(key: string) {
-    return this.locks.lock(key);
-  }
-  unlock(key: string) {
-    return this.locks.unlock(key);
-  }
-
   async createMany(pieces: NewCutPiece[]): Promise<CutPiece[]> {
     const counter = await CounterModel.findOneAndUpdate(
       { _id: 'CP' },
@@ -55,7 +44,7 @@ export class MongoCutPieceRepository implements CutPieceRepositoryPort {
     );
     const first = counter.seq - pieces.length + 1;
     const docs = await CutPieceModel.insertMany(
-      pieces.map((p, i) => ({ ...p, code: `CP-${String(first + i).padStart(4, '0')}`, length: p.originalLength, width: p.originalWidth ?? null, status: 'AVAILABLE' })),
+      pieces.map((p, i) => ({ ...p, code: `CP-${String(first + i).padStart(4, '0')}`, length: p.originalLength, width: p.originalWidth ?? null, height: p.originalHeight ?? null, status: 'AVAILABLE' })),
     );
     return docs.map((d) => toPiece(d.toObject()));
   }
@@ -71,7 +60,6 @@ export class MongoCutPieceRepository implements CutPieceRepositoryPort {
     const query = {
       ...(f.status ? { status: f.status } : {}),
       ...(f.variantId ? { variantId: f.variantId } : {}),
-      ...(f.minLength ? longEnough(f.minLength) : {}),
       ...(f.match && re
         ? {
             $or: [
@@ -98,21 +86,16 @@ export class MongoCutPieceRepository implements CutPieceRepositoryPort {
   async ofOrder(orderId: string) {
     return (await CutPieceModel.find({ orderId }).lean()).map(toPiece);
   }
-  async availableFor(variantIds: string[], minLength: number) {
-    return (await CutPieceModel.find({ variantId: { $in: variantIds }, status: 'AVAILABLE', ...longEnough(minLength) }).lean()).map(toPiece);
-  }
-  async hold(id: string, expectedLength: number, lineId: string, cuts: number, expectedWidth?: number | null) {
-    const r = await CutPieceModel.updateOne(
-      { _id: new Types.ObjectId(id), status: 'AVAILABLE', length: expectedLength, ...sameWidth(expectedWidth) },
-      { $set: { status: 'RESERVED', holdLineId: lineId, holdCuts: cuts } },
-    );
+  async hold(id: string, lineId: string) {
+    if (!Types.ObjectId.isValid(id)) return false;
+    const r = await CutPieceModel.updateOne({ _id: new Types.ObjectId(id), status: 'AVAILABLE' }, { $set: { status: 'RESERVED', holdLineId: lineId } });
     return r.modifiedCount === 1;
   }
   async heldBy(lineIds: string[]) {
     return (await CutPieceModel.find({ holdLineId: { $in: lineIds }, status: 'RESERVED' }).lean()).map(toPiece);
   }
-  async settle(id: string, patch: Parameters<CutPieceRepositoryPort['settle']>[1]) {
-    await CutPieceModel.updateOne({ _id: new Types.ObjectId(id), status: 'RESERVED' }, { $set: { ...patch, holdLineId: null, holdCuts: 0 } });
+  async settle(id: string, status: CutPiece['status']) {
+    await CutPieceModel.updateOne({ _id: new Types.ObjectId(id), status: 'RESERVED' }, { $set: { status, holdLineId: null } });
   }
 
   async damagedBetween(from?: Date, to?: Date): Promise<CutPiece[]> {
@@ -130,10 +113,11 @@ export class MongoCutPieceRepository implements CutPieceRepositoryPort {
     return d ? toPiece(d) : null;
   }
 
-  async change(id: string, expectedLength: number, patch: Parameters<CutPieceRepositoryPort['change']>[2], expectedWidth?: number | null) {
+  async change(id: string, expected: Parameters<CutPieceRepositoryPort['change']>[1], patch: Parameters<CutPieceRepositoryPort['change']>[2]) {
     if (!Types.ObjectId.isValid(id)) return null;
     const d = await CutPieceModel.findOneAndUpdate(
-      { _id: new Types.ObjectId(id), status: 'AVAILABLE', length: expectedLength, ...sameWidth(expectedWidth) },
+      // Pieces saved before height existed have no field at all, which `null` matches.
+      { _id: new Types.ObjectId(id), status: 'AVAILABLE', length: expected.length, width: expected.width ?? null, height: expected.height ?? null },
       { $set: patch },
       { new: true },
     ).lean();

@@ -1,13 +1,14 @@
 'use client';
 
-import { SizeInput } from '@/components/inventory/size-inputs';
+import { CutFields, unitsOf, unitsOk } from '@/components/inventory/cut-fields';
+import { blankDims, boxOf, dimsOf, type DimsValue } from '@/components/inventory/size-inputs';
 import {
   BOQ_GROUPS,
   BOQ_GROUP_LABEL,
   type BoqDto,
   type BoqGroup,
   type BoqLineDto,
-  type CatalogVariantDto, formatSize} from '@vastu/contracts';
+  type CatalogVariantDto, boxKey } from '@vastu/contracts';
 import { FileDown, Plus, Trash2 } from 'lucide-react';
 import Link from 'next/link';
 import { useState } from 'react';
@@ -24,11 +25,17 @@ import { openBoqPdf, useBoq, useBoqProducts, useCreateBoqOrders, useSaveBoq } fr
 import { formatQty } from '@/lib/stocks';
 
 /** The fields of a line the user edits; the rest (stock, vendor …) is read from the server. */
-type Row = Pick<BoqLineDto, 'variantId' | 'code' | 'label' | 'unit' | 'group' | 'quantity' | 'discountPercent' | 'freeQuantity' | 'note' | 'cutLength' | 'cutWidth' | 'barLength' | 'barWidth'> &
-  Partial<Pick<BoqLineDto, 'free' | 'incoming' | 'status' | 'shortfall' | 'bars' | 'fromPieces' | 'salePrice'>> & { key: string };
+type Row = Pick<BoqLineDto, 'variantId' | 'code' | 'label' | 'unit' | 'group' | 'quantity' | 'discountPercent' | 'freeQuantity' | 'note'> &
+  Partial<Pick<BoqLineDto, 'free' | 'incoming' | 'status' | 'shortfall'>> & {
+    key: string;
+    /** Set when the line is cut; the quantity then counts pieces. */
+    cut: DimsValue | null;
+    units: string;
+  };
 
 let seq = 0;
-const withKey = (l: BoqLineDto): Row => ({ ...l, key: `${l.variantId}:${l.cutLength ?? ''}:${l.cutWidth ?? ''}` });
+const withKey = ({ cutTo, cutUnits, ...l }: BoqLineDto): Row => ({ ...l, key: `${l.variantId}:${boxKey(cutTo)}`, cut: cutTo ? dimsOf(cutTo) : null, units: cutUnits != null ? String(cutUnits) : '' });
+const rowOk = (r: Row) => r.quantity > 0 && (!r.cut || (Number.isInteger(r.quantity) && !!boxOf(r.cut) && unitsOk(r.units)));
 
 const CHIP = {
   AVAILABLE: { label: 'Available', cls: 'bg-success-soft text-success' },
@@ -58,10 +65,10 @@ function Editor({ projectId, boq }: { projectId: string; boq: BoqDto }) {
     setRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...patch } : r)));
   const add = (v: CatalogVariantDto) =>
     setRows((rs) =>
-      // A product that can be cut may be listed once per length.
-      !v.barLength && rs.some((r) => r.variantId === v.variantId)
+      // The same product may be listed again once the first line is cut to a size.
+      rs.some((r) => r.variantId === v.variantId && !r.cut)
         ? rs
-        : [...rs, { key: `new-${++seq}`, variantId: v.variantId, code: v.code, label: v.label, unit: v.unit, group: 'MATERIAL', quantity: 1, discountPercent: 0, freeQuantity: 0, note: null, cutLength: null, cutWidth: null, barLength: v.barLength ?? null, barWidth: v.barWidth ?? null }],
+        : [...rs, { key: `new-${++seq}`, variantId: v.variantId, code: v.code, label: v.label, unit: v.unit, group: 'MATERIAL', quantity: 1, discountPercent: 0, freeQuantity: 0, note: null, cut: null, units: '' }],
     );
 
   function persist() {
@@ -69,8 +76,8 @@ function Editor({ projectId, boq }: { projectId: string; boq: BoqDto }) {
       {
         lines: rows.map((r) => ({
           variantId: r.variantId,
-          cutLength: r.cutLength || null,
-          cutWidth: r.cutLength && r.barWidth ? r.cutWidth : null,
+          cutTo: r.cut ? boxOf(r.cut) : null,
+          cutUnits: r.cut ? unitsOf(r.units) : null,
           group: r.group,
           quantity: r.quantity,
           discountPercent: r.discountPercent,
@@ -95,7 +102,7 @@ function Editor({ projectId, boq }: { projectId: string; boq: BoqDto }) {
       ) : (
         <ul className="divide-y">
           {rows.map((r) => (
-            <li key={r.key} className={r.barLength ? 'grid gap-2 py-2 text-sm' : 'grid gap-2 py-2 text-sm sm:grid-cols-[1fr_auto]'}>
+            <li key={r.key} className={r.cut ? 'grid gap-2 py-2 text-sm' : 'grid gap-2 py-2 text-sm sm:grid-cols-[1fr_auto]'}>
               <div className="min-w-0">
                 <p className="truncate font-medium">{r.label}</p>
                 <p className="text-muted-foreground text-xs">
@@ -108,12 +115,13 @@ function Editor({ projectId, boq }: { projectId: string; boq: BoqDto }) {
                     </>
                   )}
                 </p>
-                {!!r.cutLength && !dirty && !boq.orders && r.bars != null && (
-                  <p className="text-xs">
-                    {r.fromPieces ? `${r.fromPieces} from cut pieces` : 'No cut piece fits'}
-                    {r.bars ? `, ${r.bars} full ${r.barWidth ? 'sheet' : 'bar'}${r.bars > 1 ? 's' : ''} (${formatSize({ length: r.barLength ?? 0, width: r.barWidth })})` : `, no full ${r.barWidth ? 'sheet' : 'bar'} needed`}
-                    {r.salePrice != null && ` · ₹${r.salePrice.toLocaleString('en-IN')} per piece`}
-                  </p>
+                {r.cut && (
+                  <CutFields label={`Cut ${r.label}`} cut={r.cut} units={r.units} unit={r.unit} disabled={!editable} onCut={(p) => change(r.key, { cut: { ...r.cut!, ...p } })} onUnits={(units) => change(r.key, { units })} />
+                )}
+                {editable && (
+                  <button type="button" className="text-primary mt-1 text-xs underline" onClick={() => change(r.key, r.cut ? { cut: null, units: '' } : { cut: blankDims() })}>
+                    {r.cut ? 'Not cut' : 'Cut to size'}
+                  </button>
                 )}
               </div>
               <div className="flex flex-wrap items-center gap-1.5">
@@ -128,16 +136,8 @@ function Editor({ projectId, boq }: { projectId: string; boq: BoqDto }) {
                     <option key={g} value={g}>{BOQ_GROUP_LABEL[g]}</option>
                   ))}
                 </select>
-                {!!r.barLength && (
-                  <>
-                    <fieldset disabled={!editable} aria-label="Cut size, empty for a full one">
-                      <SizeInput label="Cut" sheet={!!r.barWidth} value={{ length: r.cutLength, width: r.cutWidth }} onChange={(s) => change(r.key, { cutLength: s.length, cutWidth: s.width })} />
-                    </fieldset>
-                    <span className="text-muted-foreground text-xs">×</span>
-                  </>
-                )}
                 <Input aria-label="Quantity" type="number" min={0.001} step="any" className="h-8 w-20" disabled={!editable} value={r.quantity} onChange={(e) => change(r.key, { quantity: Number(e.target.value) })} />
-                <span className="text-muted-foreground text-xs">{r.cutLength ? 'pieces' : (r.unit ?? '')}</span>
+                <span className="text-muted-foreground text-xs">{r.cut ? 'pieces' : (r.unit ?? '')}</span>
                 <Input aria-label="Discount %" type="number" min={0} max={100} className="h-8 w-16" disabled={!editable} value={r.discountPercent} onChange={(e) => change(r.key, { discountPercent: Math.round(Number(e.target.value)) })} />
                 <span className="text-muted-foreground text-xs">% off</span>
                 {editable && (
@@ -153,7 +153,7 @@ function Editor({ projectId, boq }: { projectId: string; boq: BoqDto }) {
 
       {editable && (
         <div className="flex items-center gap-2">
-          <Button size="sm" disabled={!dirty || save.isPending || rows.some((r) => !(r.quantity > 0) || (!!r.cutLength && !Number.isInteger(r.quantity)) || (!!r.barWidth && !r.cutLength !== !r.cutWidth))} onClick={persist}>
+          <Button size="sm" disabled={!dirty || save.isPending || !rows.every(rowOk)} onClick={persist}>
             Save BOQ
           </Button>
           {dirty && <span className="text-muted-foreground text-xs">Unsaved changes</span>}
@@ -200,7 +200,7 @@ function Editor({ projectId, boq }: { projectId: string; boq: BoqDto }) {
   );
 }
 
-const strip = (r: Row) => ({ v: r.variantId, c: r.cutLength ?? null, w: r.cutWidth ?? null, g: r.group, q: r.quantity, d: r.discountPercent, f: r.freeQuantity, n: r.note });
+const strip = (r: Row) => ({ v: r.variantId, c: r.cut, u: r.units, g: r.group, q: r.quantity, d: r.discountPercent, f: r.freeQuantity, n: r.note });
 
 function ProductAdder({ projectId, onPick }: { projectId: string; onPick: (v: CatalogVariantDto) => void }) {
   const [open, setOpen] = useState(false);

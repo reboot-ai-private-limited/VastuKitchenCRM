@@ -6,7 +6,6 @@ const COLUMNS: [heading: string, key: keyof MigrationRow, width: number][] = [
   ['CODE', 'code', 22],
   ['UNIT_NOW', 'unitNow', 10],
   ['UNIT', 'unit', 10],
-  ['CUTTING', 'cutting', 12],
   ['LENGTH_FT', 'length', 11],
   ['WIDTH_FT', 'width', 11],
   ['THICKNESS_MM', 'thickness', 15],

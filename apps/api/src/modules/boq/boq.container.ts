@@ -49,13 +49,11 @@ export function buildBoqContainer(deps: BoqDeps): BoqContainer {
     inventory: {
       stocks: (ids) => (ids.length === 0 ? Promise.resolve([]) : deps.inventory.variantStocks(ids)),
       search: (s, limit) => deps.inventory.searchVariants(s, limit),
-      nearestSize: (id, length) => deps.inventory.nearestSize(id, length),
-      planCutLengths: (lines) => deps.inventory.planCutLengths(lines),
       createSalesQuotation: (a, b) => deps.inventory.createSalesQuotation(a, b),
       createPurchaseQuotation: (a, b) => deps.inventory.createPurchaseQuotation(a, b),
       salesOrder: (id) => deps.inventory.getSalesOrder(id).catch(() => null),
       purchaseOrder: (id) => deps.inventory.getPurchaseOrder(id).catch(() => null),
     },
   });
-  return { contract: { lineCount: (id) => svc.lineCount(id), materialReady: (id) => svc.materialReady(id), onStockMoved: (ids) => svc.onStockMoved(ids), cutPlanned: (ids) => repo.plansCut(ids), lines: (id) => svc.gateLines(id) }, buildRouter: () => buildBoqRouter(svc, () => deps.settings.get('company.name')) };
+  return { contract: { lineCount: (id) => svc.lineCount(id), materialReady: (id) => svc.materialReady(id), onStockMoved: (ids) => svc.onStockMoved(ids), lines: (id) => svc.gateLines(id) }, buildRouter: () => buildBoqRouter(svc, () => deps.settings.get('company.name')) };
 }

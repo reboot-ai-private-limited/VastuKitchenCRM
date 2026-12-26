@@ -27,8 +27,6 @@ import {
   deliveryParamsSchema,
   listDeliveriesQuerySchema,
   validateDeliveryBodySchema,
-  offcutPreviewBodySchema,
-  offcutPreviewSchema,
   purchaseOrderSchema,
   receiptParamsSchema,
   receiptSchema,
@@ -46,9 +44,6 @@ import {
   damagesPageSchema,
   listDamagesQuerySchema,
   createProductBodySchema,
-  markCuttableBodySchema,
-  unmarkCuttableBodySchema,
-  unmarkCuttableResultSchema,
   listProductsQuerySchema,
   paginationQuerySchema,
   productParamsSchema,
@@ -83,13 +78,13 @@ import {
   cutPieceParamsSchema,
   cutPieceSchema,
   cutPiecesPageSchema,
-  cuttableSizeSchema,
   listCutPiecesQuerySchema,
+  cutRacksQuerySchema,
+  cutRackSchema,
   moveCutPieceBodySchema,
   removeCutPieceBodySchema,
   recutPieceBodySchema,
   correctCutPieceBodySchema,
-  cutPlanQuerySchema,
 } from '@vastu/contracts';
 import { requireAnySection, requireSection } from '@/shared/access/permissions.js';
 import { authenticate } from '@/shared/http/authenticate.middleware.js';
@@ -123,8 +118,8 @@ doc('get', '/api/inventory/returns/returnable', 'What can still be returned on o
 doc('post', '/api/inventory/returns', 'Record a return', { body: json(createReturnBodySchema) }, { 201: okResponse('The return', stockReturnSchema), 409: errorResponse('Not enough free stock') });
 doc('post', '/api/inventory/returns/{returnId}/cancel', 'Cancel a wrong return and put the stock back', { params: returnParamsSchema }, { 200: okResponse('The return', stockReturnSchema), 409: errorResponse('Cannot be cancelled') });
 
-doc('get', '/api/inventory/cut-pieces', 'Leftover lengths', { query: listCutPiecesQuerySchema }, { 200: okResponse('A page of pieces', cutPiecesPageSchema) });
-doc('get', '/api/inventory/cut-pieces/sizes', 'Sizes that can be cut, with where full bars are free', {}, { 200: okResponse('Sizes', cuttableSizeSchema.array()) });
+doc('get', '/api/inventory/cut-pieces/racks', 'Where a product to cut is kept', { query: cutRacksQuerySchema }, { 200: okResponse('Locations', z.array(cutRackSchema)) });
+doc('get', '/api/inventory/cut-pieces', 'Leftover pieces', { query: listCutPiecesQuerySchema }, { 200: okResponse('A page of pieces', cutPiecesPageSchema) });
 doc('post', '/api/inventory/cut-pieces', 'Save pieces: cut from stock, left from a delivery, or already lying around', { body: json(createCutPiecesBodySchema) }, { 201: okResponse('The pieces', cutPieceSchema.array()), 409: errorResponse('No free bar') });
 doc('post', '/api/inventory/cut-pieces/{pieceId}/cut', 'Cut from a piece: used up, or split off as new pieces', { params: cutPieceParamsSchema, body: json(recutPieceBodySchema) }, { 200: okResponse('The piece', cutPieceSchema) });
 doc('post', '/api/inventory/cut-pieces/{pieceId}/remove', 'Remove a piece, saying why', { params: cutPieceParamsSchema, body: json(removeCutPieceBodySchema) }, { 200: okResponse('The piece', cutPieceSchema) });
@@ -151,8 +146,6 @@ doc('post', '/api/inventory/products/import', 'Add up to 40 products from the fi
 doc('get', '/api/inventory/products', 'List products', { query: listProductsQuerySchema }, {
   200: okResponse('A page of products', productsPageSchema),
 });
-doc('post', '/api/inventory/products/not-cuttable', 'Stop selling products in cut lengths; those still being cut are skipped', { body: json(unmarkCuttableBodySchema) }, { 200: okResponse('What changed', unmarkCuttableResultSchema) });
-doc('post', '/api/inventory/products/cuttable', 'Mark products as sold in cut lengths, with the length of each size', { body: json(markCuttableBodySchema) }, { 200: okResponse('How many were marked', z.object({ marked: z.number() })), 400: errorResponse('A size has no length') });
 doc('post', '/api/inventory/products', 'Add a product with its variants', { body: json(createProductBodySchema) }, {
   201: okResponse('The product', productSchema),
   409: errorResponse('A variant code is already used'),
@@ -213,18 +206,16 @@ doc('post', '/api/inventory/sales-orders/{soId}/confirm', 'Confirm; makes its de
 doc('post', '/api/inventory/sales-orders/{soId}/cancel', 'Cancel an order and give its stock back', { params: soParamsSchema }, { 200: okResponse('The order', salesOrderSchema) });
 doc('get', '/api/inventory/deliveries', 'List deliveries', { query: listDeliveriesQuerySchema }, { 200: okResponse('A page of deliveries', deliveriesPageSchema) });
 doc('get', '/api/inventory/deliveries/{deliveryId}', 'One delivery', { params: deliveryParamsSchema }, { 200: okResponse('The delivery', deliverySchema) });
-doc('post', '/api/inventory/deliveries/{deliveryId}/offcuts', 'Sheet leftovers this much would leave (changes nothing)', { params: deliveryParamsSchema, body: json(offcutPreviewBodySchema) }, { 200: okResponse('Per line', offcutPreviewSchema.array()) });
 doc('post', '/api/inventory/deliveries/{deliveryId}/validate', 'Send out what is set aside (short leaves a backorder)', { params: deliveryParamsSchema, body: json(validateDeliveryBodySchema) }, { 200: okResponse('The delivery', deliverySchema), 409: errorResponse('Already done') });
 doc('post', '/api/inventory/deliveries/{deliveryId}/cancel', 'Cancel a waiting delivery', { params: deliveryParamsSchema }, { 200: okResponse('The delivery', deliverySchema) });
 doc('post', '/api/inventory/receipts/{receiptId}/cancel', 'Cancel a waiting receipt', { params: receiptParamsSchema }, { 200: okResponse('The receipt', receiptSchema) });
 
 export interface InventoryControllers {
   listCutPieces: RequestHandler;
-  cuttableSizes: RequestHandler;
+  cutRacks: RequestHandler;
   createCutPieces: RequestHandler;
   recutPiece: RequestHandler;
   correctCutPiece: RequestHandler;
-  cutPlan: RequestHandler;
   removeCutPiece: RequestHandler;
   moveCutPiece: RequestHandler;
   listReturns: RequestHandler;
@@ -240,8 +231,6 @@ export interface InventoryControllers {
   updateMaster: RequestHandler;
   listProducts: RequestHandler;
   createProduct: RequestHandler;
-  markCuttable: RequestHandler;
-  unmarkCuttable: RequestHandler;
   uploadTicket: RequestHandler;
   importTemplate: RequestHandler;
   importPreview: RequestHandler;
@@ -287,7 +276,6 @@ export interface InventoryControllers {
   projectStatus: RequestHandler;
   getDelivery: RequestHandler;
   validateDelivery: RequestHandler;
-  offcutPreview: RequestHandler;
   cancelDelivery: RequestHandler;
   rackBoard: RequestHandler;
   analytics: RequestHandler;
@@ -338,8 +326,8 @@ export function buildInventoryRouter(c: InventoryControllers): Router {
   router.use('/deliveries', deliveriesView);
   router.use('/cut-pieces', requireAnySection(['stocks', 'warehouse', 'deliveries']));
   const piecesEdit = requireAnySection(['stocks', 'warehouse'], 'EDIT');
+  router.get('/cut-pieces/racks', validate({ query: cutRacksQuerySchema }), c.cutRacks);
   router.get('/cut-pieces', validate({ query: listCutPiecesQuerySchema }), c.listCutPieces);
-  router.get('/cut-pieces/sizes', c.cuttableSizes);
   router.post('/cut-pieces', requireAnySection(['stocks', 'warehouse', 'deliveries'], 'EDIT'), validate({ body: createCutPiecesBodySchema }), c.createCutPieces);
   router.post('/cut-pieces/:pieceId/cut', piecesEdit, validate({ params: cutPieceParamsSchema, body: recutPieceBodySchema }), c.recutPiece);
   router.post('/cut-pieces/:pieceId/correct', piecesEdit, validate({ params: cutPieceParamsSchema, body: correctCutPieceBodySchema }), c.correctCutPiece);
@@ -354,8 +342,6 @@ export function buildInventoryRouter(c: InventoryControllers): Router {
   router.post('/products/import', edit, sheet, c.importStock);
   router.get('/products', validate({ query: listProductsQuerySchema }), c.listProducts);
   router.post('/products', edit, validate({ body: createProductBodySchema }), c.createProduct);
-  router.post('/products/not-cuttable', edit, validate({ body: unmarkCuttableBodySchema }), c.unmarkCuttable);
-  router.post('/products/cuttable', edit, validate({ body: markCuttableBodySchema }), c.markCuttable);
   router.post('/products/upload-ticket', edit, c.uploadTicket);
   router.delete('/products/upload', edit, c.discardUpload);
   router.get('/products/:productId', p, c.getProduct);
@@ -405,7 +391,6 @@ export function buildInventoryRouter(c: InventoryControllers): Router {
   router.get('/sales-orders', validate({ query: listSoQuerySchema }), c.listSo);
   router.post('/sales-orders', edit, validate({ body: createSoBodySchema }), c.createSo);
   // Before `/:soId`, which would swallow it.
-  router.get('/sales-orders/cut-plan', validate({ query: cutPlanQuerySchema }), c.cutPlan);
   router.get('/sales-orders/:soId', so, c.getSo);
   router.patch('/sales-orders/:soId', edit, validate({ params: soParamsSchema, body: updateSoBodySchema }), c.updateSo);
   router.post('/sales-orders/:soId/confirm', edit, so, c.confirmSo);
@@ -413,7 +398,6 @@ export function buildInventoryRouter(c: InventoryControllers): Router {
   router.get('/deliveries', validate({ query: listDeliveriesQuerySchema }), c.listDeliveries);
   router.get('/deliveries/filters', c.deliveryFilters);
   router.get('/deliveries/:deliveryId', dl, c.getDelivery);
-  router.post('/deliveries/:deliveryId/offcuts', deliveriesEdit, validate({ params: deliveryParamsSchema, body: offcutPreviewBodySchema }), c.offcutPreview);
   router.post('/deliveries/:deliveryId/validate', deliveriesEdit, validate({ params: deliveryParamsSchema, body: validateDeliveryBodySchema }), c.validateDelivery);
   router.post('/deliveries/:deliveryId/cancel', deliveriesEdit, dl, c.cancelDelivery);
   return router;

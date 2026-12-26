@@ -1,3 +1,4 @@
+import type { BoxSize } from '@vastu/contracts';
 import type { OrderChargeInputDto } from '@vastu/contracts';
 import { ORDER_SOURCES, type OrderSource } from '@vastu/contracts';
 import mongoose, { Schema, type Model, type Types } from 'mongoose';
@@ -16,11 +17,12 @@ export interface SoLineDoc {
   per?: number | undefined;
   perName?: string | null | undefined;
   entry?: { name: string; size: number } | null | undefined;
+  cutTo?: BoxSize | null;
+  cutUnits?: number | null;
+  /** Read only: how a size was kept before `cutTo`. */
   cutLength?: number | null;
   cutUnit?: 'ft' | 'm' | 'in';
-  barLength?: number | null;
   cutWidth?: number | null;
-  barWidth?: number | null;
 }
 export interface SalesOrderDoc {
   number: string;
@@ -52,11 +54,11 @@ const lineSchema = new Schema<SoLineDoc>({
   per: { type: Number, default: 1 },
   perName: { type: String, default: null },
   entry: { type: { _id: false, name: String, size: Number }, default: null },
+  cutTo: { type: Schema.Types.Mixed, default: null },
+  cutUnits: { type: Number, default: null },
   cutLength: { type: Number, default: null },
   cutUnit: { type: String, enum: ['ft', 'm', 'in'], default: 'ft' },
-  barLength: { type: Number, default: null },
   cutWidth: { type: Number, default: null },
-  barWidth: { type: Number, default: null },
 });
 const soSchema = new Schema<SalesOrderDoc>(
   {
@@ -93,10 +95,11 @@ export interface DeliveryLineDoc {
   expected: number;
   reservations: { locationId: string; quantity: number }[];
   delivered: number;
+  cutTo?: BoxSize | null;
+  cutUnits?: number | null;
+  /** Read only: how a size was kept before `cutTo`. */
   cutLength?: number | null;
-  barLength?: number | null;
   cutWidth?: number | null;
-  barWidth?: number | null;
 }
 export interface DeliveryDoc {
   number: string;
@@ -117,10 +120,10 @@ const deliveryLine = new Schema<DeliveryLineDoc>({
     default: [],
   },
   delivered: { type: Number, default: 0 },
+  cutTo: { type: Schema.Types.Mixed, default: null },
+  cutUnits: { type: Number, default: null },
   cutLength: { type: Number, default: null },
-  barLength: { type: Number, default: null },
   cutWidth: { type: Number, default: null },
-  barWidth: { type: Number, default: null },
 });
 const deliverySchema = new Schema<DeliveryDoc>(
   {

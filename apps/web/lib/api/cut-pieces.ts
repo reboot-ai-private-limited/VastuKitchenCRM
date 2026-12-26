@@ -3,8 +3,7 @@ import type {
   CreateCutPiecesBodyDto,
   CutPieceDto,
   CutPieceStatus,
-  CutPlanDto,
-  CuttableSizeDto,
+  CutRackDto,
   PaginatedDto,
 } from '@vastu/contracts';
 import { useCanEdit } from './access';
@@ -14,7 +13,6 @@ export interface CutPieceFilters {
   page: number;
   status?: CutPieceStatus | undefined;
   variantId?: string | undefined;
-  minLength?: number | undefined;
   search?: string | undefined;
 }
 
@@ -24,12 +22,6 @@ export const useCutPieces = (f: CutPieceFilters) =>
     queryFn: ({ signal }) =>
       api<PaginatedDto<CutPieceDto>>('/inventory/cut-pieces', { query: { ...f, pageSize: 20 }, signal }),
     placeholderData: keepPreviousData,
-  });
-
-export const useCuttableSizes = () =>
-  useQuery({
-    queryKey: ['inventory', 'cut-pieces', 'sizes'],
-    queryFn: ({ signal }) => api<CuttableSizeDto[]>('/inventory/cut-pieces/sizes', { signal }),
   });
 
 /** Stocks or Warehouse may change pieces. */
@@ -52,11 +44,8 @@ export const useCutPieceAction = () =>
     api<CutPieceDto>(`/inventory/cut-pieces/${v.id}/${v.action}`, { method: 'POST', body: v.body }),
   );
 
-/** What an order line of cut lengths would take. Null arguments: not a cut line. */
-export const useCutPlan = (q: { variantId: string; length: number; width?: number; count: number } | null) =>
+export const useCutRacks = (variantId: string) =>
   useQuery({
-    queryKey: ['inventory', 'cut-plan', q],
-    queryFn: ({ signal }) => api<CutPlanDto>('/inventory/sales-orders/cut-plan', { query: q!, signal }),
-    enabled: q !== null,
-    retry: false,
+    queryKey: ['inventory', 'cut-pieces', 'racks', variantId],
+    queryFn: ({ signal }) => api<CutRackDto[]>('/inventory/cut-pieces/racks', { query: { variantId }, signal }),
   });

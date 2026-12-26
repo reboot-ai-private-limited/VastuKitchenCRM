@@ -1,3 +1,4 @@
+import { savedCut } from '@vastu/contracts';
 import { Types } from 'mongoose';
 import type { BoqLineRecord, BoqOrdersRecord, ProjectBoq } from '../domain/boq.entity.js';
 import type { BoqRepositoryPort } from '../domain/ports.js';
@@ -8,7 +9,7 @@ export class MongoBoqRepository implements BoqRepositoryPort {
     const d = await BoqModel.findOne({ projectId: new Types.ObjectId(projectId) }).lean();
     return {
       projectId,
-      lines: (d?.lines ?? []).map((l) => ({ ...l, note: l.note ?? null })),
+      lines: (d?.lines ?? []).map(({ cutLength, cutWidth, ...l }) => ({ ...l, cutTo: savedCut({ cutTo: l.cutTo, cutLength, cutWidth }), cutUnits: l.cutUnits ?? null, note: l.note ?? null })),
       orders: d?.orders
         ? {
             salesOrderId: d.orders.salesOrderId ?? null,
@@ -39,10 +40,6 @@ export class MongoBoqRepository implements BoqRepositoryPort {
   async projectsWith(variantIds: string[]): Promise<string[]> {
     const docs = await BoqModel.find({ 'lines.variantId': { $in: variantIds } }, { projectId: 1 }).lean();
     return docs.map((d) => d.projectId.toString());
-  }
-
-  async plansCut(variantIds: string[]): Promise<boolean> {
-    return !!(await BoqModel.exists({ orders: null, lines: { $elemMatch: { variantId: { $in: variantIds }, cutLength: { $gt: 0 } } } }));
   }
 
   async clearOrders(projectId: string): Promise<void> {

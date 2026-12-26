@@ -1,9 +1,10 @@
+import type { BoxSize } from '@vastu/contracts';
 import type { BoqGroup } from '@vastu/contracts';
 
 export interface BoqLineRecord {
   variantId: string;
-  cutLength?: number | null;
-  cutWidth?: number | null;
+  cutTo?: BoxSize | null;
+  cutUnits?: number | null;
   group: BoqGroup;
   quantity: number;
   discountPercent: number;

@@ -1,6 +1,6 @@
 'use client';
 
-import { CUT_PIECE_STATUSES, CUT_PIECE_STATUS_LABEL, type CutPieceDto, type CutPieceStatus, formatSize} from '@vastu/contracts';
+import { CUT_PIECE_STATUSES, CUT_PIECE_STATUS_LABEL, type CutPieceDto, type CutPieceStatus, boxText } from '@vastu/contracts';
 import { Plus, Ruler, Scissors, Search } from 'lucide-react';
 import { useState } from 'react';
 import { EmptyState } from '@/components/common/empty-state';
@@ -10,10 +10,9 @@ import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { useDebounced } from '@/hooks/use-debounced';
-import { useCutPieces, useCuttableSizes, useMayChangePieces } from '@/lib/api/cut-pieces';
-import { parseQty } from '@/lib/stocks';
+import { useCutPieces, useMayChangePieces } from '@/lib/api/cut-pieces';
 import { AddPieceDialog, PieceActionDialog, PieceHistoryDialog, type PieceAction } from './cut-piece-dialogs';
-import { SizeSelect } from './size-select';
+import { VariantPicker } from './variant-picker';
 
 const sel = 'border-input bg-card h-9 min-w-0 rounded-md border px-2 text-sm';
 
@@ -21,16 +20,13 @@ export function CutPiecesView() {
   const may = useMayChangePieces();
   const [text, setText] = useState('');
   const [status, setStatus] = useState<CutPieceStatus | ''>('AVAILABLE');
-  const [variantId, setVariantId] = useState('');
-  const [min, setMin] = useState('');
+  const [product, setProduct] = useState<{ variantId: string; label: string } | null>(null);
   const [page, setPage] = useState(1);
   const [adding, setAdding] = useState<'CUT' | 'LEFTOVER' | null>(null);
   const [acting, setActing] = useState<{ piece: CutPieceDto; action: PieceAction } | null>(null);
   const [historyOf, setHistoryOf] = useState<CutPieceDto | null>(null);
   const search = useDebounced(text.trim(), 250) || undefined;
-  const minLength = useDebounced(parseQty(min) || undefined, 250);
-  const sizes = useCuttableSizes();
-  const list = useCutPieces({ page, search, status: status || undefined, variantId: variantId || undefined, minLength });
+  const list = useCutPieces({ page, search, status: status || undefined, variantId: product?.variantId });
   const rows = list.data?.items ?? [];
   /** A changed filter starts again at the first page. */
   const filter = <T,>(set: (v: T) => void) => (v: T) => {
@@ -43,7 +39,7 @@ export function CutPiecesView() {
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h1 className="text-xl font-semibold">Cut pieces</h1>
-          <p className="text-muted-foreground text-sm">Leftover lengths you can use again.</p>
+          <p className="text-muted-foreground text-sm">Leftover pieces you can use again.</p>
         </div>
         {may && (
           <div className="flex gap-2">
@@ -51,7 +47,7 @@ export function CutPiecesView() {
               <Plus /> Add leftover
             </Button>
             <Button onClick={() => setAdding('CUT')}>
-              <Scissors /> Cut a bar
+              <Scissors /> Cut from stock
             </Button>
           </div>
         )}
@@ -71,14 +67,13 @@ export function CutPiecesView() {
           ))}
         </select>
         <div className="min-w-56 flex-1">
-          <SizeSelect
-            value={variantId}
-            placeholder="All products"
-            options={[{ id: '', label: 'All products' }, ...(sizes.data ?? []).map((s) => ({ id: s.variantId, label: s.label, hint: s.code }))]}
-            onPick={filter(setVariantId)}
-          />
+          <VariantPicker label="Product" placeholder="All products" value={product?.label ?? ''} onPick={filter(setProduct)} />
         </div>
-        <Input aria-label="Every side at least this long, in feet" placeholder="Min side (ft)" inputMode="decimal" className="bg-card w-36" value={min} onChange={(e) => filter(setMin)(e.target.value)} />
+        {product && (
+          <Button variant="ghost" size="sm" onClick={() => filter(setProduct)(null)}>
+            All products
+          </Button>
+        )}
       </div>
 
       <div className="bg-card overflow-x-auto rounded-xl border">
@@ -90,7 +85,7 @@ export function CutPiecesView() {
         ) : list.isError ? (
           <ErrorState error={list.error} onRetry={() => list.refetch()} />
         ) : rows.length === 0 ? (
-          <EmptyState icon={Ruler} title="No pieces" description="Cut a bar, add a leftover, or save one from a finished delivery." />
+          <EmptyState icon={Ruler} title="No pieces" description="Cut from stock, add a leftover, or save one from a finished delivery." />
         ) : (
           <Table>
             <TableHeader>
@@ -117,8 +112,7 @@ export function CutPiecesView() {
                     <span className="text-muted-foreground block text-xs">{p.variantCode}</span>
                   </TableCell>
                   <TableCell className="text-right tabular-nums">
-                    {formatSize(p)}
-                    {(p.length !== p.originalLength || p.width !== p.originalWidth) && <span className="text-muted-foreground block text-xs">was {formatSize({ length: p.originalLength, width: p.originalWidth })}</span>}
+                    {boxText(p.size)}
                   </TableCell>
                   <TableCell>{p.location}</TableCell>
                   <TableCell className="text-sm">

@@ -1,4 +1,4 @@
-import { type CutUnit, type UnitChoice } from '@vastu/contracts';
+import { type BoxSize, type UnitChoice } from '@vastu/contracts';
 import type { MovementFilter, OrderRef } from './listFilter.js';
 import type { OrderChargeInputDto } from '@vastu/contracts';
 import type { OrderSource } from '@vastu/contracts';
@@ -17,11 +17,10 @@ export interface SoLine {
   per?: number | undefined;
   perName?: string | null | undefined;
   entry?: UnitChoice | null | undefined;
-  cutLength?: number | null;
-  cutUnit?: CutUnit;
-  barLength?: number | null;
-  cutWidth?: number | null;
-  barWidth?: number | null;
+  /** Cut to this size; the quantity then counts pieces. */
+  cutTo?: BoxSize | null;
+  /** Cut lines: whole units set aside for it, as staff typed. */
+  cutUnits?: number | null;
 }
 export interface SoCustomer {
   id: string | null;
@@ -55,11 +54,10 @@ export interface NewSoLine {
   per?: number | undefined;
   perName?: string | null | undefined;
   entry?: UnitChoice | null | undefined;
-  cutLength?: number | null;
-  cutUnit?: CutUnit;
-  barLength?: number | null;
-  cutWidth?: number | null;
-  barWidth?: number | null;
+  /** Cut to this size; the quantity then counts pieces. */
+  cutTo?: BoxSize | null;
+  /** Cut lines: whole units set aside for it, as staff typed. */
+  cutUnits?: number | null;
 }
 export interface NewSo {
   number: string;
@@ -86,11 +84,9 @@ export interface DeliveryLine {
   expected: number;
   reservations: Reservation[];
   delivered: number;
-  /** Cut lines: `expected` counts pieces of `cutLength`, and `reservations` hold full bars of `barLength`. */
-  cutLength?: number | null;
-  barLength?: number | null;
-  cutWidth?: number | null;
-  barWidth?: number | null;
+  /** Cut lines: `expected` counts pieces of this size, and `reservations` hold `cutUnits` whole units. */
+  cutTo?: BoxSize | null;
+  cutUnits?: number | null;
 }
 export interface Delivery {
   id: string;
@@ -106,7 +102,7 @@ export interface Delivery {
 export interface NewDelivery {
   number: string;
   soId: string;
-  lines: { productId: string; variantId: string; expected: number; cutLength?: number | null; barLength?: number | null; cutWidth?: number | null; barWidth?: number | null }[];
+  lines: { productId: string; variantId: string; expected: number; cutTo?: BoxSize | null; cutUnits?: number | null }[];
 }
 
 export const reservedOf = (l: DeliveryLine): number => l.reservations.reduce((n, r) => n + r.quantity, 0);
@@ -118,12 +114,10 @@ export interface SalesRepositoryPort {
   createSo(input: NewSo): Promise<SalesOrder>;
   findSo(id: string): Promise<SalesOrder | null>;
   updateQuotation(id: string, patch: SoPatch): Promise<SalesOrder | null>;
-  /** Is any of these sizes on an unfinished order in a cut length? */
-  hasOpenCutLines(variantIds: string[]): Promise<boolean>;
   confirmQuotation(id: string, at: Date): Promise<SalesOrder | null>;
   setSoStatus(id: string, status: SoStatus): Promise<void>;
-  /** Fills the lines of this product sold the same way (whole, or in this cut length). */
-  addDelivered(soId: string, variantId: string, quantity: number, cutLength?: number | null, cutWidth?: number | null): Promise<void>;
+  /** Fills the lines of this product sold the same way (whole, or cut to this size). */
+  addDelivered(soId: string, variantId: string, quantity: number, cutTo?: BoxSize | null): Promise<void>;
   /** Takes goods back off what the order counts as delivered, because a replacement is now expected. */
   takeBackDelivered(soId: string, variantId: string, quantity: number): Promise<void>;
   /** The latest orders with anything delivered, newest first (the pick list for customer returns). */

@@ -1,7 +1,7 @@
 /** The sheets for cut pieces: save new ones, and cut, correct, move or remove one. */
 import { useState, type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { formatFeet, formatSize, type CutPieceDto, type DeliveryDto } from '@vastu/contracts';
+import { boxText, type CatalogVariantDto, type CutPieceDto, type DeliveryDto } from '@vastu/contracts';
 import { BottomSheet } from '@/components/ui/bottom-sheet';
 import { Button } from '@/components/ui/button';
 import { Chip } from '@/components/ui/chip';
@@ -13,8 +13,9 @@ import { formatQty } from '@/features/stock/stock-helpers';
 import { ApiError } from '@/lib/api/client';
 import { formatDay } from '@/lib/format';
 import { softTick } from '@/lib/haptics';
-import { blankDraft, leftoverLines, parseRecut, restOfBar, sizesOf, type Draft } from './cut-helpers';
-import { useCreateCutPieces, useCutPieceAction, useCuttableSizes, useLocations } from './use-warehouse';
+import { blankDraft, boxOf, draftOf, leftoverLines, sizesOf, type Draft } from './cut-helpers';
+import { SizeFields, SizeRows } from './size-fields';
+import { useCreateCutPieces, useCutPieceAction, useCutRacks, useLocations, useWarehouseCatalog } from './use-warehouse';
 
 export type PieceAction = 'cut' | 'correct' | 'move' | 'remove' | 'history';
 
@@ -48,62 +49,45 @@ function Locations({ value, onPick }: { value: string | null; onPick: (id: strin
   );
 }
 
-/** Feet and inches, for a bar's length or both sides of a sheet. */
-function SizeFields({ name, sheet, value, onChange }: { name: string; sheet: boolean; value: Draft; onChange: (v: Draft) => void }) {
-  const sides = sheet ? (['length', 'width'] as const) : (['length'] as const);
-  return (
-    <View style={{ gap: space[1] }}>
-      {sides.map((side) => (
-        <View key={side} style={styles.size}>
-          {(['ft', 'inch'] as const).map((unit) => (
-            <View key={unit} style={{ flex: 1 }}>
-              <Input
-                value={value[side][unit]}
-                keyboardType="decimal-pad"
-                placeholder={`${sheet ? `${side === 'length' ? 'Length' : 'Width'}, ` : ''}${unit === 'ft' ? 'ft' : 'in'}`}
-                accessibilityLabel={`${name} ${side}, ${unit === 'ft' ? 'feet' : 'inches'}`}
-                onChangeText={(t) => onChange({ ...value, [side]: { ...value[side], [unit]: t } })}
-              />
-            </View>
-          ))}
-        </View>
-      ))}
-    </View>
-  );
-}
-
-/** One row per piece, with a button for another. */
-function Pieces({ sheet, values, onChange }: { sheet: boolean; values: Draft[]; onChange: (v: Draft[]) => void }) {
-  return (
-    <View style={{ gap: space[3] }}>
-      {values.map((v, i) => (
-        <SizeFields key={i} name={`Piece ${i + 1}`} sheet={sheet} value={v} onChange={(d) => onChange(values.map((x, k) => (k === i ? d : x)))} />
-      ))}
-      <Button title="Another piece" size="sm" variant="outline" onPress={() => onChange([...values, blankDraft()])} />
-    </View>
-  );
-}
-
 /** A product picker with its own search; folds away once one is picked. */
 function ProductPicker({
   options,
   value,
   onPick,
+  onSearch,
 }: {
   options: { id: string; label: string }[];
   value: string | null;
-  onPick: (id: string | null) => void;
+  onPick: (id: string | null, label: string) => void;
+  /** Given when the list is searched on the server. */
+  onSearch?: (text: string) => void;
 }) {
   const [text, setText] = useState('');
-  const picked = options.find((o) => o.id === value);
-  if (picked) return <Chip label={`${picked.label}  ✕`} active onPress={() => onPick(null)} />;
+  const [name, setName] = useState('');
+  if (value) return <Chip label={`${name}  ✕`} active onPress={() => onPick(null, '')} />;
   const term = text.trim().toLowerCase();
-  const found = options.filter((o) => o.label.toLowerCase().includes(term));
+  const found = onSearch ? options : options.filter((o) => o.label.toLowerCase().includes(term));
   return (
     <View style={{ gap: space[1] }}>
-      <Input placeholder="Search product" value={text} onChangeText={setText} autoCorrect={false} />
+      <Input
+        placeholder="Search product"
+        value={text}
+        autoCorrect={false}
+        onChangeText={(t) => {
+          setText(t);
+          onSearch?.(t);
+        }}
+      />
       {found.slice(0, 30).map((o) => (
-        <PressableScale key={o.id} onPress={() => onPick(o.id)} style={styles.option} accessibilityRole="button">
+        <PressableScale
+          key={o.id}
+          onPress={() => {
+            setName(o.label);
+            onPick(o.id, o.label);
+          }}
+          style={styles.option}
+          accessibilityRole="button"
+        >
           <Text color={colors.inkDeep}>{o.label}</Text>
         </PressableScale>
       ))}
@@ -112,7 +96,23 @@ function ProductPicker({
   );
 }
 
-/** Cut a bar from stock, note a piece already lying around, or save what a delivery left over. */
+/** The racks holding one product, to take a whole unit from. */
+function FromRack({ variantId, value, onPick }: { variantId: string; value: string | null; onPick: (id: string) => void }) {
+  const q = useCutRacks(variantId);
+  return (
+    <>
+      <Label>Take it from</Label>
+      <View style={styles.wrap}>
+        {q.data?.map((r) => (
+          <Chip key={r.locationId} label={`${r.location} (${formatQty(r.quantity)})`} active={value === r.locationId} onPress={() => onPick(r.locationId)} />
+        ))}
+      </View>
+      {q.data?.length === 0 ? <Text muted>None in stock.</Text> : null}
+    </>
+  );
+}
+
+/** Cut a whole unit from stock, note a piece already lying around, or save what a delivery left over. */
 export function AddPieceSheet({
   source,
   delivery,
@@ -123,44 +123,31 @@ export function AddPieceSheet({
   onClose: () => void;
 }) {
   const cutting = source === 'CUT';
-  const sizes = useCuttableSizes();
+  const [search, setSearch] = useState('');
+  const catalog = useWarehouseCatalog(search, undefined, !delivery);
   const create = useCreateCutPieces();
   const [variantId, setVariant] = useState<string | null>(null);
   const [bar, setBar] = useState<string | null>(null);
   const [keep, setKeep] = useState<string | null>(null);
-  const [pieces, setPieces] = useState([blankDraft()]);
-  const [scrap, setScrap] = useState(false);
+  const [pieces, setPieces] = useState<Draft[]>([blankDraft()]);
   const [note, setNote] = useState('');
   const [error, setError] = useState<string | null>(null);
 
-  const size = sizes.data?.find((s) => s.variantId === variantId);
   const options = delivery
-    ? leftoverLines(delivery).map((l) => ({ id: l.variantId, label: `${l.label} (${formatSize({ length: l.barLength ?? 0, width: l.barWidth })})` }))
-    : (sizes.data ?? []).map((s) => ({ id: s.variantId, label: `${s.label} (${formatSize(s)})` }));
-  const sheet = delivery ? !!leftoverLines(delivery).find((l) => l.variantId === variantId)?.barWidth : !!size?.width;
-  const parsed = sizesOf(pieces, sheet);
-  // A bar has one rest to work out; what is left of a sheet is whatever staff list.
-  const rest = cutting && size && !sheet && parsed?.lengths.length ? restOfBar(size.length, parsed.lengths) : 0;
+    ? leftoverLines(delivery).map((l) => ({ id: l.variantId, label: l.label }))
+    : (catalog.data ?? []).map((v: CatalogVariantDto) => ({ id: v.variantId, label: v.label }));
 
   const save = () => {
+    const typed = sizesOf(pieces);
     if (!variantId) return setError('Pick the product.');
-    if (cutting && !bar) return setError('Pick where the bar is taken from.');
-    if (!parsed || parsed.lengths.length === 0) return setError(sheet ? 'Enter both sides of each piece.' : 'Enter the length of each piece.');
-    if (rest < -0.001) return setError('The pieces add up to more than the bar.');
+    if (cutting && !bar) return setError('Pick where it is taken from.');
+    if (typeof typed === 'string') return setError(typed);
+    if (typed.length === 0) return setError('Type the size of each piece you keep.');
     const locationId = keep ?? bar;
     if (!locationId) return setError('Pick where the pieces are kept.');
     setError(null);
     create.mutate(
-      {
-        source,
-        variantId,
-        locationId,
-        barLocationId: cutting ? bar : null,
-        deliveryId: delivery?.id ?? null,
-        ...parsed,
-        ...(rest > 0.001 && !scrap ? { lengths: [...parsed.lengths, rest] } : {}),
-        note: note.trim() || null,
-      },
+      { source, variantId, locationId, barLocationId: cutting ? bar : null, deliveryId: delivery?.id ?? null, pieces: typed, note: note.trim() || null },
       {
         onSuccess: () => {
           softTick();
@@ -175,10 +162,10 @@ export function AddPieceSheet({
     <BottomSheet
       visible
       onClose={() => !create.isPending && onClose()}
-      title={cutting ? 'Cut a bar' : delivery ? 'Save leftover' : 'Add a leftover piece'}
+      title={cutting ? 'Cut from stock' : delivery ? 'Save leftover' : 'Add a leftover piece'}
       subtitle={
         cutting
-          ? 'One full bar leaves stock and the pieces you keep are saved.'
+          ? 'One whole unit leaves stock and the pieces you keep are saved.'
           : delivery
             ? `${delivery.number} · ${delivery.customerName ?? delivery.salesOrderNumber}`
             : 'For a piece that is already there. Stock does not change.'
@@ -186,34 +173,18 @@ export function AddPieceSheet({
       footer={<Button title="Save" onPress={save} loading={create.isPending} fullWidth />}
     >
       <Label>Product</Label>
-      {sizes.isPending && !delivery ? (
-        <Text muted>Loading…</Text>
-      ) : options.length === 0 ? (
-        <Text muted>No product can be cut yet. Turn on “Can be cut” on the web.</Text>
-      ) : (
-        <ProductPicker options={options} value={variantId} onPick={(id) => { setVariant(id); setBar(null); setPieces([blankDraft()]); }} />
-      )}
-      {cutting && size ? (
-        <>
-          <Label>Take the bar from</Label>
-          <View style={styles.wrap}>
-            {size.racks.map((r) => (
-              <Chip key={r.locationId} label={`${r.name} (${formatQty(r.free)} free)`} active={bar === r.locationId} onPress={() => setBar(r.locationId)} />
-            ))}
-          </View>
-          {size.racks.length === 0 ? <Text muted>No full bar is free.</Text> : null}
-        </>
-      ) : null}
-      <Label>{sheet ? 'Size of each piece you keep' : 'Length of each piece you keep'}</Label>
-      <Pieces sheet={sheet} values={pieces} onChange={setPieces} />
-      {rest > 0.001 ? (
-        <>
-          <Text variant="caption" color={colors.inkDeep}>
-            {formatFeet(rest)} is left. {scrap ? 'It will be thrown away.' : 'It will be saved as another piece.'}
-          </Text>
-          <Chip label="Throw it away" active={scrap} onPress={() => setScrap(!scrap)} />
-        </>
-      ) : null}
+      <ProductPicker
+        options={options}
+        value={variantId}
+        {...(delivery ? {} : { onSearch: setSearch })}
+        onPick={(id) => {
+          setVariant(id);
+          setBar(null);
+        }}
+      />
+      {cutting && variantId ? <FromRack variantId={variantId} value={bar} onPick={setBar} /> : null}
+      <Label>Size of each piece you keep</Label>
+      <SizeRows name="Piece" rows={pieces} blank={(last) => blankDraft(last.unit)} onChange={setPieces} />
       <Label>{cutting ? 'Keep the pieces in (blank: same place)' : 'Keep it in'}</Label>
       <Locations value={keep} onPick={setKeep} />
       <Input placeholder="Note (optional)" value={note} onChangeText={setNote} maxLength={300} />
@@ -224,10 +195,10 @@ export function AddPieceSheet({
 
 export function PieceSheet({ piece, action, onClose }: { piece: CutPieceDto; action: PieceAction; onClose: () => void }) {
   const act = useCutPieceAction();
-  const sheet = !!piece.width;
-  const [size, setSize] = useState(blankDraft);
+  const [size, setSize] = useState<Draft>(() => draftOf(piece.size));
+  const [nothingLeft, setNothingLeft] = useState(false);
   const [why, setWhy] = useState('');
-  const [split, setSplit] = useState([blankDraft()]);
+  const [left, setLeft] = useState<Draft[]>(() => [blankDraft(piece.size.unit)]);
   const [location, setLocation] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -239,27 +210,26 @@ export function PieceSheet({ piece, action, onClose }: { piece: CutPieceDto; act
     history: `${piece.code} history`,
   }[action];
   const about = {
-    cut: sheet
-      ? `${formatSize(piece)} is here. Enter what you used, and every piece that is left. The first keeps this code.`
-      : `${formatSize(piece)} is here. Enter what you used up, and any new pieces to keep. The rest stays on this piece.`,
-    correct: `Now ${formatSize(piece)}. For a wrong measurement or a damaged end.`,
+    cut: `${boxText(piece.size)} is here. Type every piece that is left after the cut. The first keeps this code.`,
+    correct: `Now ${boxText(piece.size)}. For a wrong measurement or a damaged end.`,
     move: `Now in ${piece.location}.`,
     remove: 'For scrap, damage or a wrong entry. It does not go back into stock.',
-    history: `Saved at ${formatSize({ length: piece.originalLength, width: piece.originalWidth })} by ${piece.by?.name ?? 'Staff'}, ${formatDay(piece.at.slice(0, 10))}.`,
+    history: `Saved by ${piece.by?.name ?? 'Staff'}, ${formatDay(piece.at.slice(0, 10))}.`,
   }[action];
 
   const save = () => {
     if (action === 'history') return;
     let body: unknown;
     if (action === 'cut') {
-      const r = parseRecut(piece, size, split);
-      if (!r.ok) return setError(r.problem);
-      body = r.body;
+      const kept = nothingLeft ? [] : sizesOf(left);
+      if (typeof kept === 'string') return setError(kept);
+      if (!nothingLeft && kept.length === 0) return setError('Type what is left, or tick "Nothing left".');
+      body = { left: kept, nothingLeft, note: null };
     } else if (action === 'correct') {
-      const right = sizesOf([size], sheet);
-      if (!right?.lengths.length) return setError('Enter the right size.');
+      const right = boxOf(size);
+      if (!right) return setError('Enter the right size.');
       if (!why.trim()) return setError('Say why.');
-      body = { length: right.lengths[0], ...(sheet ? { width: right.widths![0] } : {}), reason: why.trim() };
+      body = { size: right, reason: why.trim() };
     } else if (action === 'move') {
       if (!location) return setError('Pick a location.');
       body = { locationId: location };
@@ -300,16 +270,15 @@ export function PieceSheet({ piece, action, onClose }: { piece: CutPieceDto; act
     >
       {action === 'cut' ? (
         <>
-          <Label>Used</Label>
-          <SizeFields name="Used" sheet={sheet} value={size} onChange={setSize} />
-          <Label>{sheet ? 'Pieces left' : 'New pieces to keep (optional)'}</Label>
-          <Pieces sheet={sheet} values={split} onChange={setSplit} />
+          <Label>What is left</Label>
+          {nothingLeft ? null : <SizeRows name="Piece left" rows={left} blank={(last) => blankDraft(last.unit)} onChange={setLeft} />}
+          <Chip label="Nothing left" active={nothingLeft} onPress={() => setNothingLeft(!nothingLeft)} />
         </>
       ) : null}
       {action === 'correct' ? (
         <>
           <Label>Right size</Label>
-          <SizeFields name="Right" sheet={sheet} value={size} onChange={setSize} />
+          <SizeFields name="Right" value={size} onChange={(p) => setSize((v) => ({ ...v, ...p }))} />
         </>
       ) : null}
       {action === 'correct' || action === 'remove' ? <Input label="Why" value={why} onChangeText={setWhy} maxLength={300} /> : null}
@@ -334,7 +303,6 @@ export function PieceSheet({ piece, action, onClose }: { piece: CutPieceDto; act
 }
 
 const styles = StyleSheet.create({
-  size: { flexDirection: 'row', gap: space[1] },
   wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: space[1] },
   option: { minHeight: hit, justifyContent: 'center', borderBottomWidth: 1, borderBottomColor: colors.cardBorder },
 });

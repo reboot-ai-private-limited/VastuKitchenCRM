@@ -11,7 +11,8 @@ import {
   cancelReturn,
   createCutPieces,
   getProjectOrderStatus,
-  listCuttableSizes,
+  listCutPieces,
+  listCutRacks,
   createReturn,
   createTransfer,
   movementFilters,
@@ -148,8 +149,15 @@ export function useCancelReturn() {
   return useMutation({ mutationFn: cancelReturn, onSuccess: refresh });
 }
 
-export const useCuttableSizes = () =>
-  useQuery({ queryKey: [...KEY, 'cut-sizes'], queryFn: ({ signal }) => listCuttableSizes(signal) });
+export const useCutRacks = (variantId: string) =>
+  useQuery({ queryKey: [...KEY, 'cut-racks', variantId], queryFn: ({ signal }) => listCutRacks(variantId, signal) });
+
+/** Leftover pieces of one product that can be cut further. */
+export const useFreePieces = (variantId: string) =>
+  useQuery({
+    queryKey: [...KEY, 'free-pieces', variantId],
+    queryFn: ({ signal }) => listCutPieces(`status=AVAILABLE&variantId=${encodeURIComponent(variantId)}&page=1&pageSize=50`, signal),
+  });
 
 export function useCreateCutPieces() {
   const refresh = useRefreshed();

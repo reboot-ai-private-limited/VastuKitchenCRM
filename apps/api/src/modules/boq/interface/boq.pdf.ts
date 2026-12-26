@@ -1,4 +1,4 @@
-import { BOQ_GROUP_LABEL, type BoqDto, boxText} from '@vastu/contracts';
+import { BOQ_GROUP_LABEL, type BoqDto, cutsText} from '@vastu/contracts';
 import { renderTablePdf } from '@/shared/pdf/tablePdf.js';
 
 const STOCK = { AVAILABLE: 'In stock', PARTIAL: 'Part in stock', NONE: 'Not in stock' } as const;
@@ -24,9 +24,9 @@ export const boqPdf = (boq: BoqDto, projectName: string, company: string): Promi
     rows: boq.lines.map((l, n) => [
       n + 1,
       l.code,
-      `${l.label}${l.cutTo ? ` · cut ${boxText(l.cutTo)}` : ''}${l.note ? ` (${l.note})` : ''}`,
+      `${l.label}${l.cuts.length ? ` · cut ${cutsText(l.cuts)}` : ''}${l.note ? ` (${l.note})` : ''}`,
       BOQ_GROUP_LABEL[l.group],
-      l.cutTo ? 'pieces' : (l.unit ?? ''),
+      l.unit ?? '',
       l.quantity,
       STOCK[l.status],
       l.shortfall,

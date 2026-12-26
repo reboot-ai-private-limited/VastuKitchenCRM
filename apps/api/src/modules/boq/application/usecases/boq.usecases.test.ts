@@ -167,30 +167,24 @@ describe('"Material ready" from the BOQ', () => {
   });
 });
 
-describe('cut sizes in the BOQ', () => {
+describe('cuts in the BOQ', () => {
   const bar = stock('bar20', { free: 1, onHand: 1 });
-  const size = { length: 600, width: null, height: null, unit: 'mm' as const };
-  const cutLine = (quantity: number, cutUnits?: number) => ({ ...line('bar20', quantity), ...(cutUnits != null ? { cutTo: size, cutUnits } : {}) });
+  const cuts = [{ size: { length: 600, width: null, height: null, unit: 'mm' }, count: 5 }];
+  const cutLine = (quantity: number) => ({ ...line('bar20', quantity), cuts });
 
-  it('takes the units staff typed and buys only those that are short', async () => {
+  it('is ordered and bought like any line', async () => {
     const w = world({ stocks: [bar] });
-    await w.svc.save(admin, 'p1', { lines: [cutLine(7, 3)] });
+    await w.svc.save(admin, 'p1', { lines: [cutLine(3)] });
     const v = await w.svc.createOrders(admin, 'p1');
-    expect(v.lines[0]).toMatchObject({ cutTo: size, cutUnits: 3, shortfall: 2 });
-    expect((w.sos[0] as { lines: object[] }).lines).toMatchObject([{ variantId: 'bar20', cutTo: size, cutUnits: 3, quantity: 7, unitPrice: 100 }]);
+    expect(v.lines[0]).toMatchObject({ cuts, shortfall: 2 });
+    expect((w.sos[0] as { lines: object[] }).lines).toMatchObject([{ variantId: 'bar20', cuts, quantity: 3, unitPrice: 100 }]);
     expect(w.pos[0]!.lines).toMatchObject([{ variantId: 'bar20', quantity: 2 }]);
   });
 
-  it('buys nothing for a cut line with no units typed', async () => {
+  it('keeps the cuts when a screen saves without them', async () => {
     const w = world({ stocks: [bar] });
-    await w.svc.save(admin, 'p1', { lines: [{ ...line('bar20', 7), cutTo: size }] });
-    expect((await w.svc.get(admin, 'p1')).lines[0]).toMatchObject({ cutUnits: null, shortfall: 0, status: 'AVAILABLE' });
-  });
-
-  it('keeps the size when a screen saves without it', async () => {
-    const w = world({ stocks: [bar] });
-    await w.svc.save(admin, 'p1', { lines: [cutLine(2, 1)] });
-    await w.svc.save(admin, 'p1', { lines: [cutLine(3)] });
-    expect((await w.svc.get(admin, 'p1')).lines[0]).toMatchObject({ cutTo: size, cutUnits: 1, quantity: 3 });
+    await w.svc.save(admin, 'p1', { lines: [cutLine(2)] });
+    await w.svc.save(admin, 'p1', { lines: [line('bar20', 3)] });
+    expect((await w.svc.get(admin, 'p1')).lines[0]).toMatchObject({ cuts, quantity: 3 });
   });
 });

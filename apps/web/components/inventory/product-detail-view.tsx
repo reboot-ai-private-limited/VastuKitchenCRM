@@ -1,6 +1,6 @@
 'use client';
 
-import { MOVE_LABEL, formatPacks, variantBits } from '@vastu/contracts';
+import { MOVE_LABEL, variantBits } from '@vastu/contracts';
 import { ArrowLeft, Pencil, Scale, TriangleAlert } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
@@ -140,7 +140,6 @@ export function ProductDetailView({ productId }: { productId: string }) {
                     <TableCell className="text-right tabular-nums">{v.effectiveSalePrice != null ? formatINR(v.effectiveSalePrice) : '—'}</TableCell>
                     <TableCell className="text-right tabular-nums">
                       {formatQty(v.onHand)}
-                      {formatPacks(v.onHand, v.packs) && <span className="text-muted-foreground block text-xs">{formatPacks(v.onHand, v.packs)}</span>}
                     </TableCell>
                   </TableRow>
                 ))}

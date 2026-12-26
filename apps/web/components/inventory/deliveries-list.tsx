@@ -83,7 +83,7 @@ export function DeliveriesList({ filters, status }: { filters: StockListFilters;
                   </TableCell>
                   <TableCell><div className="flex flex-wrap gap-1"><DeliveryStatusBadge status={d.status} availability={d.availability} /><SentEarly early={d.early} /></div></TableCell>
                   <TableCell className="text-right whitespace-nowrap">
-                    {d.status === 'DONE' && (mayPieces || mayDeliver) && d.lines.some((l) => !l.cutTo && l.delivered > 0) && (
+                    {d.status === 'DONE' && (mayPieces || mayDeliver) && d.lines.some((l) => l.cuts.length === 0 && l.delivered > 0) && (
                       <Button size="sm" variant="ghost" onClick={() => setLeftover(d)}>Save leftover</Button>
                     )}
                     {d.status === 'DONE' && may.CUSTOMER && (

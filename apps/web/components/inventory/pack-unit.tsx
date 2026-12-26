@@ -11,7 +11,7 @@ export function UnitSelect({ label, unit, choices, entry, disabled, onChange }: 
   disabled?: boolean;
   onChange: (entry: UnitChoice | null) => void;
 }) {
-  // A saved line may use a pack size the product no longer has.
+  // A saved line may use a unit that is no longer offered.
   const all = entry && !choices.some((c) => c.name === entry.name && c.size === entry.size) ? [...choices, entry] : choices;
   return (
     <select
@@ -46,7 +46,3 @@ export function openedIn(entry: UnitChoice | null, ...amounts: number[]): UnitCh
   return entry && amounts.every((a) => toStock(fromStock(a, entry.size), entry.size) === a) ? entry : null;
 }
 export const shownIn = (amount: number, entry: UnitChoice | null) => String(entry ? fromStock(amount, entry.size) : amount);
-
-/** What a product's price pack starts a new line in. */
-export const startsIn = (v: { per?: number | undefined; perName?: string | null | undefined }): UnitChoice | null =>
-  v.per && v.per !== 1 && v.perName ? { name: v.perName, size: v.per } : null;

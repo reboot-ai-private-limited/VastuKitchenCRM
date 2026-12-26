@@ -1,4 +1,3 @@
-import { boxKey, gateKey, type BoxSize } from '@vastu/contracts';
 import type {
   CreateGatePassBodyDto,
   GateLineDto,
@@ -31,7 +30,7 @@ export interface GatePassDeps {
   names(userIds: string[]): Promise<Map<string, string>>;
   boq(
     projectId: string,
-  ): Promise<Array<{ variantId: string; cutTo?: BoxSize | null; label: string; unit: string | null; quantity: number }>>;
+  ): Promise<Array<{ variantId: string; label: string; unit: string | null; quantity: number }>>;
   dispatch(
     projectId: string,
   ): Promise<{ id: string; title: string; completed: boolean; released: boolean } | null>;
@@ -51,7 +50,7 @@ const sum = (passes: GatePass[], status: GatePassStatus) => {
   for (const p of passes)
     if (p.status === status)
       for (const i of p.items)
-        if (i.variantId) out.set(gateKey(i), round((out.get(gateKey(i)) ?? 0) + i.quantity));
+        if (i.variantId) out.set(i.variantId, round((out.get(i.variantId) ?? 0) + i.quantity));
   return out;
 };
 
@@ -125,22 +124,20 @@ export class GatePassService {
     const why = await this.blocked(project, dispatch);
     if (why) throw AppError.conflict(why);
 
-    const byKey = new Map(lines.map((l) => [gateKey(l), l]));
+    const byKey = new Map(lines.map((l) => [l.variantId, l]));
     const seen = new Set<string>();
     const items: GatePassItemDto[] = body.items.map((i) => {
       if (!i.variantId)
         return { variantId: null, label: i.label!, unit: null, quantity: i.quantity };
-      // An older app leaves out the cut size: fine while only one line can be meant.
-      const same = lines.filter((l) => l.variantId === i.variantId && (!i.cutTo || boxKey(l.cutTo) === boxKey(i.cutTo)));
-      const line = byKey.get(gateKey({ variantId: i.variantId, cutTo: i.cutTo })) ?? (!i.cutTo && same.length === 1 ? same[0] : undefined);
+      const line = byKey.get(i.variantId);
       if (!line) throw AppError.badRequest('One of the products is not on the project’s BOQ.');
-      if (seen.has(gateKey(line))) throw AppError.badRequest(`${line.label} is listed twice.`);
-      seen.add(gateKey(line));
+      if (seen.has(line.variantId)) throw AppError.badRequest(`${line.label} is listed twice.`);
+      seen.add(line.variantId);
       if (i.quantity > line.left)
         throw AppError.badRequest(
           `${line.label}: only ${line.left} of ${line.total} left to send.`,
         );
-      return { variantId: i.variantId, ...(line.cutTo ? { cutTo: line.cutTo } : {}), label: line.label, unit: line.unit, quantity: i.quantity };
+      return { variantId: i.variantId, label: line.label, unit: line.unit, quantity: i.quantity };
     });
 
     // Two passes made at once would both see the same quantity left.
@@ -207,12 +204,17 @@ export class GatePassService {
     ]);
     const sent = sum(passes, 'GONE_OUT');
     const waiting = sum(passes, 'ISSUED');
-    const lines: GateLineDto[] = boq.map((l) => {
-      const s = sent.get(gateKey(l)) ?? 0;
-      const w = waiting.get(gateKey(l)) ?? 0;
+    // A product listed twice on an older BOQ is one gate line.
+    const total = new Map<string, (typeof boq)[number]>();
+    for (const l of boq) {
+      const had = total.get(l.variantId);
+      total.set(l.variantId, had ? { ...had, quantity: round(had.quantity + l.quantity) } : l);
+    }
+    const lines: GateLineDto[] = [...total.values()].map((l) => {
+      const s = sent.get(l.variantId) ?? 0;
+      const w = waiting.get(l.variantId) ?? 0;
       return {
         variantId: l.variantId,
-        ...(l.cutTo ? { cutTo: l.cutTo } : {}),
         label: l.label,
         unit: l.unit,
         total: l.quantity,

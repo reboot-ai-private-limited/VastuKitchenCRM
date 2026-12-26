@@ -1,4 +1,4 @@
-import { boxKey, type BoxSize } from '@vastu/contracts';
+import { cutsKey, type BoxSize, type Cut } from '@vastu/contracts';
 import type { MovementFilter } from '../../domain/listFilter.js';
 import type { AuditPublicContract, AuditRecordInput } from '@/modules/audit/audit.public.js';
 import type {
@@ -496,9 +496,9 @@ export class FakeSales implements SalesRepositoryPort {
     const o = await this.findSo(id);
     if (o) o.status = status;
   }
-  async addDelivered(soId: string, variantId: string, quantity: number, cutTo: BoxSize | null = null) {
+  async addDelivered(soId: string, variantId: string, quantity: number, cuts: Cut[] = []) {
     let left = quantity;
-    for (const l of (await this.findSo(soId))?.lines.filter((x) => x.variantId === variantId && boxKey(x.cutTo) === boxKey(cutTo)) ?? []) {
+    for (const l of (await this.findSo(soId))?.lines.filter((x) => x.variantId === variantId && cutsKey(x.cuts) === cutsKey(cuts)) ?? []) {
       const put = Math.min(Math.max(0, l.quantity - l.deliveredQuantity), left);
       l.deliveredQuantity += put;
       left -= put;

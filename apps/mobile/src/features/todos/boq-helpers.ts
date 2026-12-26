@@ -1,41 +1,28 @@
-import { BOQ_GROUP_LABEL, BOQ_GROUPS, type BoqGroup, type BoqLineDto, boxKey, boxText } from '@vastu/contracts';
-import { boxOf, draftOf, type Draft } from '../warehouse/cut-helpers';
+import { BOQ_GROUP_LABEL, BOQ_GROUPS, type BoqGroup, type BoqLineDto, cutsText } from '@vastu/contracts';
+import { cutDrafts, cutsOf, type CutDraft } from '../warehouse/cut-helpers';
 
 export type BoqRow = Pick<
   BoqLineDto,
   'variantId' | 'code' | 'label' | 'unit' | 'group' | 'quantity' | 'discountPercent' | 'freeQuantity' | 'note'
 > &
   Partial<Pick<BoqLineDto, 'free' | 'incoming' | 'status' | 'shortfall'>> & {
-    /** Set when the line is cut; the quantity then counts pieces. */
-    cut?: Draft | null;
-    /** Whole units to set aside, as typed. */
-    units?: string;
-    /** Tells apart two lengths of one product while editing. */
+    /** Pieces to cut from it; none for a line that is not cut. */
+    cuts?: CutDraft[];
+    /** Keeps a row in place while editing. */
     key?: string;
   };
 
-export const fromLine = ({ cutTo, cutUnits, ...l }: BoqLineDto): BoqRow => ({
-  ...l,
-  key: `${l.variantId}:${boxKey(cutTo)}`,
-  cut: cutTo ? draftOf(cutTo) : null,
-  units: cutUnits != null ? String(cutUnits) : '',
-});
+export const fromLine = ({ cuts, ...l }: BoqLineDto): BoqRow => ({ ...l, cuts: cutDrafts(cuts) });
 
-export const unitsOf = (r: BoqRow): number | null => (r.units?.trim() ? Number(r.units.trim()) : null);
-
-/** Cut lines are whole pieces of a typed size, and every line needs a quantity. */
-export const badRow = (r: BoqRow) => {
-  const units = unitsOf(r);
-  return !(r.quantity > 0) || (!!r.cut && (!Number.isInteger(r.quantity) || !boxOf(r.cut) || !(units === null || (Number.isInteger(units) && units >= 0))));
-};
+/** Every line needs a quantity, and every cut its size and how many. */
+export const badRow = (r: BoqRow) => !(r.quantity > 0) || cutsOf(r.cuts ?? []) === null;
 
 export const nextGroup = (g: BoqGroup): BoqGroup => BOQ_GROUPS[(BOQ_GROUPS.indexOf(g) + 1) % BOQ_GROUPS.length]!;
 
 /** The part of a row that gets saved, so "changed?" ignores stock numbers that only the server knows. */
 export const saved = (r: BoqRow) => ({
   v: r.variantId,
-  c: r.cut ?? null,
-  u: r.units ?? '',
+  c: r.cuts ?? [],
   g: r.group,
   q: r.quantity,
   d: r.discountPercent,
@@ -58,8 +45,8 @@ const STOCK = { AVAILABLE: 'In stock', PARTIAL: 'Part in stock', NONE: 'Not in s
 export function boqText(projectName: string, lines: BoqLineDto[]): string {
   const rows = lines.map(
     (l, i) =>
-      `${i + 1}. ${l.label} (${l.code}) · ${BOQ_GROUP_LABEL[l.group]} · ${
-        l.cutTo ? `${l.quantity} × ${boxText(l.cutTo)}` : `${l.quantity}${l.unit ? ` ${l.unit}` : ''}`
+      `${i + 1}. ${l.label} (${l.code}) · ${BOQ_GROUP_LABEL[l.group]} · ${l.quantity}${l.unit ? ` ${l.unit}` : ''}${
+        l.cuts.length ? ` · cut ${cutsText(l.cuts)}` : ''
       } · ${STOCK[l.status]}${
         l.shortfall > 0 ? ` · to buy ${l.shortfall}` : ''
       }${l.note ? ` · ${l.note}` : ''}`,

@@ -36,6 +36,7 @@ describe('boq helpers', () => {
     const line = {
       ...row(),
       productId: 'p',
+      cuts: [],
       onHand: 0,
       free: 0,
       incoming: 0,
@@ -52,18 +53,17 @@ describe('boq helpers', () => {
   });
 });
 
-describe('boq cut sizes', () => {
-  const cut = { length: '12', width: '', height: '', unit: 'ft' as const };
-  it('counts a changed size as a change, and wants whole pieces of a typed size', () => {
-    assert.equal(isDirty([row({ cut })], [row({ cut: { ...cut, length: '8' } })]), true);
-    assert.equal(badRow(row({ cut, quantity: 1.5 })), true);
-    assert.equal(badRow(row({ cut: { ...cut, length: '' }, quantity: 1 })), true);
-    assert.equal(badRow(row({ cut, quantity: 1, units: '1.5' })), true);
-    assert.equal(badRow(row({ cut, quantity: 1, units: '2' })), false);
-    assert.equal(badRow(row({ quantity: 1.5 })), false);
+describe('boq cuts', () => {
+  const cut = { length: '12', width: '', height: '', unit: 'ft', count: '2' };
+  it('counts a changed size as a change, and wants each cut fully typed', () => {
+    assert.equal(isDirty([row({ cuts: [cut] })], [row({ cuts: [{ ...cut, length: '8' }] })]), true);
+    assert.equal(badRow(row({ cuts: [{ ...cut, length: '', width: '2' }] })), true);
+    assert.equal(badRow(row({ cuts: [{ ...cut, count: '1.5' }] })), true);
+    assert.equal(badRow(row({ cuts: [cut], quantity: 1.5 })), false);
   });
-  it('keeps two sizes of one product apart', () => {
-    const line = (length: number) => fromLine({ ...row(), cutTo: { length, width: null, height: null, unit: 'ft' }, cutUnits: null } as BoqLineDto);
-    assert.notEqual(line(12).key, line(8).key);
+  it('says the cuts in the shared text', () => {
+    const line = { ...row(), status: 'AVAILABLE', shortfall: 0, cuts: [{ size: { length: 4, width: 2, height: null, unit: 'ft' }, count: 3 }] } as BoqLineDto;
+    assert.match(boqText('Rao', [line]), /2 pcs · cut 4 × 2 ft \(3 nos\)/);
+    assert.equal(fromLine(line).cuts![0]!.count, '3');
   });
 });

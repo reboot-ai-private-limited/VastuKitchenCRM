@@ -1,4 +1,3 @@
-import { gateKey } from '@vastu/contracts';
 import { useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
@@ -74,7 +73,7 @@ export function ProjectGatePassScreen() {
                   </Text>
                 </View>
                 {gate.lines.map((l) => (
-                  <View key={gateKey(l)} style={styles.line}>
+                  <View key={l.variantId} style={styles.line}>
                     <View style={{ flex: 1 }}>
                       <Text color={colors.inkDeep} numberOfLines={2}>
                         {l.label}

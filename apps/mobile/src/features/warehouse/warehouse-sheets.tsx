@@ -93,8 +93,8 @@ export function DeliverSheet({ delivery, onClose }: { delivery: DeliveryDto; onC
   const validate = useValidateDelivery(delivery.id);
   const [reason, setReason] = useState('');
   const early = !!delivery.beforeDispatch;
-  const cutLines = delivery.lines.filter((l) => l.cutTo && l.reserved > 0);
-  const [cuts, setCuts] = useState<Record<string, CutState>>(() => Object.fromEntries(cutLines.map((l) => [l.id, cutState(l.cutTo?.unit)])));
+  const cutLines = delivery.lines.filter((l) => l.cuts.length > 0 && l.reserved > 0);
+  const [cuts, setCuts] = useState<Record<string, CutState>>(() => Object.fromEntries(cutLines.map((l) => [l.id, cutState(l.unit, l.pieces.map((x) => x.id))])));
   const going = (parsed: Parsed) => (parsed.ok ? cutLines.filter((l) => parsed.lines.some((p) => p.lineId === l.id && p.quantity > 0)) : []);
   const missing = (parsed: Parsed) => {
     for (const l of going(parsed)) {
@@ -115,7 +115,6 @@ export function DeliverSheet({ delivery, onClose }: { delivery: DeliveryDto; onC
           label: l.label,
           unit: l.unit,
           max: l.reserved,
-          whole: !!l.cutTo,
           note:
             (pickNote(l) ? `${pickNote(l)} · ` : '') +
             `Ordered ${formatQty(l.orderedTotal)}${l.deliveredSoFar > 0 ? ` · already sent ${formatQty(l.deliveredSoFar)}` : ''}` +

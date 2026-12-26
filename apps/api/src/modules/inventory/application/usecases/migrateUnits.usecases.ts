@@ -1,14 +1,12 @@
 /**
- * Moves existing products to size fields and box packs. `preview` proposes
+ * Moves existing products to units and size fields. `preview` proposes
  * one row per kind for someone to correct; `apply` takes the corrected rows. A blank cell means
  * "leave as it is", and applying the same rows twice changes nothing the second time.
  */
 import { sheetSizeFromName, type UpdateProductBodyDto } from '@vastu/contracts';
 import { AppError } from '@/shared/errors/AppError.js';
 import type { Master, MasterRepositoryPort } from '../../domain/master.entity.js';
-import type { Product, ProductRepositoryPort, StockEnginePort, Variant } from '../../domain/product.entity.js';
-import type { PurchaseRepositoryPort } from '../../domain/purchase.entity.js';
-import type { SalesRepositoryPort } from '../../domain/sales.entity.js';
+import type { Product, ProductRepositoryPort, Variant } from '../../domain/product.entity.js';
 import { fold } from '../../domain/stockImport.js';
 import type { Actor, CreateMasterUseCase } from './masters.usecases.js';
 import type { ProductService } from './products.usecases.js';
@@ -24,13 +22,10 @@ export interface MigrationRow {
   length: number | null;
   width: number | null;
   thickness: number | null;
-  packUnit: string;
-  packSize: number | null;
 }
 
 export interface MigrationResult {
   changed: string[];
-  converted: string[];
   skipped: { item: string; reason: string }[];
 }
 
@@ -39,10 +34,6 @@ export interface MigrationDeps {
   repo: ProductRepositoryPort;
   masters: MasterRepositoryPort;
   createMaster: Pick<CreateMasterUseCase, 'execute'>;
-  engine: StockEnginePort;
-  sales: Pick<SalesRepositoryPort, 'outgoingByVariant'>;
-  purchases: Pick<PurchaseRepositoryPort, 'incomingByVariant'>;
-  now: () => Date;
 }
 
 const BOARD = /BOARD|PLY|MDF|HDF|LAMINATE|\bLAM\b|DOOR|ACRYLIC|VENEER/i;
@@ -70,8 +61,6 @@ export class UnitMigrationService {
     for (const p of await this.all()) {
       const unit = units.find((u) => u.id === p.unitId);
       for (const v of p.variants.filter((x) => !x.archived)) {
-        const first = v.packs?.find((x) => x.unitId === p.priceUnitId) ?? v.packs?.[0];
-        const pack = units.find((u) => u.id === first?.unitId);
         const words = `${v.size ?? ''} ${v.dimension ?? ''}`;
         const board = BOARD.test(p.name) && !p.name.toUpperCase().startsWith('HW_');
         const size = sheetSizeFromName(words) ?? sheetSizeFromName(p.name);
@@ -87,8 +76,6 @@ export class UnitMigrationService {
           length: v.length ?? (isSheet ? (size?.length ?? null) : null),
           width: v.width ?? (isSheet ? (size?.width ?? null) : null),
           thickness: v.thickness ?? (thickness ? Number(thickness) : null),
-          packUnit: pack?.name ?? '',
-          packSize: first?.size ?? null,
         });
       }
     }
@@ -96,7 +83,7 @@ export class UnitMigrationService {
   }
 
   async apply(actor: Actor, rows: MigrationRow[]): Promise<MigrationResult> {
-    const result: MigrationResult = { changed: [], converted: [], skipped: [] };
+    const result: MigrationResult = { changed: [], skipped: [] };
     // The standard units and their families.
     await this.d.masters.seedDefaults();
     const units = await this.units();
@@ -114,39 +101,20 @@ export class UnitMigrationService {
       try {
         const p = await this.d.repo.find(productId);
         if (!p) throw AppError.notFound('Product not found.');
-        const one = (key: 'unit' | 'packUnit') => {
-          const values = [...new Set(mine.map((r) => r[key].trim()).filter(Boolean))];
-          if (values.length > 1) throw AppError.badRequest(`Its rows disagree on ${key}: ${values.join(', ')}.`);
-          return values[0];
-        };
-        const unitName = one('unit');
-        const packName = one('packUnit') ?? (mine.some((r) => r.packSize) && !p.variants.some((v) => v.packs?.length) ? 'Box' : undefined);
-        const unitId = unitName ? (await unitNamed(unitName)).id : p.unitId;
-        const packId = packName ? (await unitNamed(packName)).id : null;
-        // The first pack a product gets is what its prices are for.
-        const priceUnitId = packId && !p.variants.some((v) => v.packs?.length) ? packId : (p.priceUnitId ?? null);
-
-        // Counted in boxes until now, in pieces from here: the numbers are multiplied by the box size.
-        const unboxing = !!p.unitId && p.unitId !== unitId && p.unitId === packId;
-        const sizeNow = (v: Variant) => v.packs?.find((x) => x.unitId === packId)?.size ?? null;
-        const sizeOf = (id: string) => mine.find((r) => r.variantId === id)?.packSize ?? p.variants.filter((v) => v.id === id).map(sizeNow)[0] ?? null;
-        if (unboxing) await this.assertIdle(p, sizeOf);
+        const names = [...new Set(mine.map((r) => r.unit.trim()).filter(Boolean))];
+        if (names.length > 1) throw AppError.badRequest(`Its rows disagree on unit: ${names.join(', ')}.`);
+        const unitId = names[0] ? (await unitNamed(names[0])).id : p.unitId;
 
         const changed = (v: Variant) => {
           const r = mine.find((x) => x.variantId === v.id);
           if (!r) return false;
-          if (packId && r.packSize !== null && r.packSize !== sizeNow(v)) return true;
           return (['length', 'width', 'thickness'] as const).some((k) => r[k] !== null && r[k] !== (v[k] ?? null));
         };
-        const differs = unitId !== p.unitId || priceUnitId !== (p.priceUnitId ?? null) || p.variants.some(changed);
+        const differs = unitId !== p.unitId || p.variants.some(changed);
         if (!differs) continue;
 
-        // Stock first: a run that stops half way counts each rack only once when repeated.
-        if (unboxing) await this.toPieces(actor, p, sizeOf);
         const body: UpdateProductBodyDto = {
           ...(unitId && unitId !== p.unitId ? { unitId } : {}),
-          priceUnitId,
-          ...(unboxing ? { minLevel: p.minLevel * (sizeOf(p.variants[0]!.id) ?? 1) } : {}),
           variants: p.variants.map((v) => {
             const r = mine.find((x) => x.variantId === v.id);
             return {
@@ -163,49 +131,16 @@ export class UnitMigrationService {
               ...(r?.width != null ? { width: r.width } : {}),
               ...(r?.thickness != null ? { thickness: r.thickness } : {}),
               ...(r?.length != null || r?.width != null ? { sizeUnit: 'ft' as const } : {}),
-              ...(packId && r?.packSize != null ? { packs: [...(v.packs ?? []).filter((x) => x.unitId !== packId), { unitId: packId, size: r.packSize }] } : {}),
             };
           }),
         };
         await this.d.products.update(actor, p.id, body);
         result.changed.push(item);
-        if (unboxing) result.converted.push(item);
       } catch (err) {
         result.skipped.push({ item, reason: err instanceof AppError ? err.message : 'Could not change this item.' });
         if (!(err instanceof AppError)) console.error(item, err);
       }
     }
     return result;
-  }
-
-  private async assertIdle(p: Product, sizeOf: (id: string) => number | null): Promise<void> {
-    const ids = p.variants.map((v) => v.id);
-    if (p.variants.some((v) => !v.archived && !sizeOf(v.id))) throw AppError.badRequest('Give every kind a pack size to change boxes into pieces.');
-    const [out, coming, levels] = await Promise.all([
-      this.d.sales.outgoingByVariant(ids, true),
-      this.d.purchases.incomingByVariant(ids, true),
-      this.d.engine.levels(ids),
-    ]);
-    if (ids.some((id) => (out.get(id) ?? 0) > 0 || (coming.get(id) ?? 0) > 0 || (levels.get(id)?.reserved ?? 0) > 0)) {
-      throw AppError.conflict('It is on an open order or quotation. Finish or cancel that first.');
-    }
-  }
-
-  private async toPieces(actor: Actor, p: Product, sizeOf: (id: string) => number | null): Promise<void> {
-    for (const q of await this.d.engine.quants(p.variants.map((v) => v.id))) {
-      const size = sizeOf(q.variantId);
-      if (!size || q.qty <= 0) continue;
-      const out = await this.d.engine.count({
-        productId: p.id,
-        variantId: q.variantId,
-        locationId: q.locationId,
-        counted: q.qty * size,
-        note: `Boxes changed to pieces (×${size})`,
-        byId: actor.id,
-        at: this.d.now(),
-        requestId: `boxes-to-pieces:${q.variantId}:${q.locationId}`,
-      });
-      if (!out.ok) throw AppError.conflict('The stock could not be recounted.');
-    }
   }
 }

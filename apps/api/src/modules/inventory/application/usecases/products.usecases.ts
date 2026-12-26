@@ -4,7 +4,7 @@ import { inventoryProductsFolder, isInFolder } from '@/shared/storage/folders.js
 import type { StoragePort } from '@/shared/storage/storage.port.js';
 import type { AuditPublicContract } from '@/modules/audit/audit.public.js';
 import type { Master, MasterRepositoryPort } from '../../domain/master.entity.js';
-import { type ImageRef, type Move, type NewVariant, type Product, type ProductRepositoryPort, type ProductWrite, type StockEnginePort, type ProductPack } from '../../domain/product.entity.js';
+import { type ImageRef, type Move, type NewVariant, type Product, type ProductRepositoryPort, type ProductWrite, type StockEnginePort } from '../../domain/product.entity.js';
 import { locationPath, type Actor } from './masters.usecases.js';
 
 export interface UserNames {
@@ -23,9 +23,6 @@ export interface VariantInfo {
   salePrice: number | null;
   /** The kind's own size, when one is filled in. */
   size: BoxSize | null;
-  /** Prices are per this many pieces when set. */
-  per: number;
-  perName: string | null;
   /** Other units a quantity can be typed in. */
   choices: UnitChoice[];
 }
@@ -51,14 +48,9 @@ const KIND_LABEL: Record<string, string> = {
   location: 'location',
 };
 
-/** What the price is for, and the other units a quantity of this kind can be typed in. */
-function pricing(p: ProductDto, v: ProductDto['variants'][number], units: Master[]) {
-  const priced = v.packs.find((x) => x.unitId === p.priceUnitId);
-  return {
-    per: v.priceSize,
-    perName: priced?.name ?? null,
-    choices: unitChoices(units.find((u) => u.id === p.unitId), units, v.packs),
-  };
+/** The other units a quantity of this product can be typed in. */
+function choicesOf(p: ProductDto, units: Master[]) {
+  return unitChoices(units.find((u) => u.id === p.unitId), units);
 }
 
 export class ProductService {
@@ -76,7 +68,7 @@ export class ProductService {
     const masterIds = new Map<string, Master | null>();
     const need = new Set<string>();
     for (const p of products) {
-      for (const id of [p.categoryId, p.unitId, p.gstId, p.vendorId, ...p.variants.flatMap((v) => [v.brandId, ...(v.packs ?? []).map((x) => x.unitId)])]) {
+      for (const id of [p.categoryId, p.unitId, p.gstId, p.vendorId, ...p.variants.map((v) => v.brandId)]) {
         if (id) need.add(id);
       }
     }
@@ -93,8 +85,6 @@ export class ProductService {
         size: v.size,
         color: v.color,
         dimension: v.dimension,
-        packs: (v.packs ?? []).map((x) => ({ unitId: x.unitId, name: nameOf(x.unitId) ?? 'pack', size: x.size })),
-        priceSize: (v.packs ?? []).find((x) => x.unitId === p.priceUnitId)?.size ?? 1,
         thickness: v.thickness ?? null,
         length: v.length ?? null,
         width: v.width ?? null,
@@ -127,7 +117,6 @@ export class ProductService {
         costPrice: p.costPrice,
         image: this.imageDto(p.image),
         archived: p.archived,
-        priceUnitId: p.priceUnitId ?? null,
         variants,
         onHand: total,
         level: inventoryLevelOf(total, p.minLevel),
@@ -174,7 +163,6 @@ export class ProductService {
       size: v.size,
       color: v.color,
       dimension: v.dimension,
-      ...(v.packs !== undefined ? { packs: v.packs } : {}),
       ...(v.thickness !== undefined ? { thickness: v.thickness } : {}),
       ...(v.length !== undefined ? { length: v.length } : {}),
       ...(v.width !== undefined ? { width: v.width } : {}),
@@ -185,28 +173,6 @@ export class ProductService {
       ...(v.image !== undefined ? { image: this.image(v.image) } : {}),
       ...(v.archived !== undefined ? { archived: v.archived } : {}),
     };
-  }
-
-  private async assertPacks(
-    priceUnitId: string | null,
-    unitId: string | null,
-    kinds: { packs?: ProductPack[] | undefined; archived?: boolean | undefined }[],
-  ): Promise<void> {
-    const live = kinds.filter((v) => !v.archived);
-    const stock = unitId ? await this.d.masters.find(unitId) : null;
-    for (const v of live) {
-      const ids = (v.packs ?? []).map((x) => x.unitId);
-      if (new Set(ids).size !== ids.length) throw AppError.badRequest('Each pack can be listed once.');
-      for (const id of ids) {
-        await this.assertMaster('unit', id);
-        const pack = await this.d.masters.find(id);
-        if (id === unitId) throw AppError.badRequest('A pack must be a different unit from the one stock is counted in.');
-        if (stock?.family && pack?.family === stock.family) {
-          throw AppError.badRequest(`${pack.name} already converts to ${stock.name}, so it cannot also be a pack.`);
-        }
-      }
-      if (priceUnitId && !ids.includes(priceUnitId)) throw AppError.badRequest('Every kind needs the pack that the price is for.');
-    }
   }
 
   private unwrap(w: ProductWrite): Product {
@@ -240,7 +206,6 @@ export class ProductService {
       this.assertMaster('gst', body.gstId),
       this.assertMaster('vendor', body.vendorId),
     ]);
-    await this.assertPacks(body.priceUnitId ?? null, body.unitId, body.variants);
     const opening = body.variants.some((v) => v.openingQuantity > 0);
     if (opening && body.openingLocationId) await this.requireLocation(body.openingLocationId);
     // A product with no kinds has no code to type: make one from its name, and try the next number if it is taken.
@@ -265,7 +230,6 @@ export class ProductService {
         salePrice: body.salePrice,
         costPrice: body.costPrice,
         image: this.image(body.image),
-        priceUnitId: body.priceUnitId ?? null,
         variants,
       });
       if (write.ok || body.variants.every((v) => v.code)) break;
@@ -318,18 +282,6 @@ export class ProductService {
       const codes = body.variants.map((v) => v.code);
       if (new Set(codes).size !== codes.length) throw AppError.badRequest('Two variants share a code.');
     }
-    // What the product will look like: sizes and lengths that are not sent stay as they are.
-    const sizes = new Map(before.variants.map((v) => [v.id, { length: v.length, width: v.width, packs: v.packs, archived: v.archived }]));
-    for (const [i, v] of (body.variants ?? []).entries()) {
-      const old = v.id ? sizes.get(v.id) : undefined;
-      sizes.set(v.id ?? `new-${i}`, {
-        length: v.length !== undefined ? v.length : old?.length,
-        width: v.width !== undefined ? v.width : old?.width,
-        packs: v.packs !== undefined ? v.packs : old?.packs,
-        archived: v.archived ?? old?.archived ?? false,
-      });
-    }
-    await this.assertPacks(body.priceUnitId !== undefined ? body.priceUnitId : (before.priceUnitId ?? null), body.unitId !== undefined ? body.unitId : before.unitId, [...sizes.values()]);
     const { variants, image, ...rest } = body;
     const plain = Object.entries(rest).filter(([, v]) => v !== undefined);
     const hadImages = [before.image?.publicId, ...before.variants.map((v) => v.image?.publicId)];
@@ -453,7 +405,7 @@ export class ProductService {
           code: v.code,
           label: bits.length > 0 ? `${p.name} · ${bits.join(' · ')}` : p.name,
           unit: p.unitShort,
-          ...pricing(p, v, units),
+          choices: choicesOf(p, units),
           gstPercent: p.gstPercent,
           salePrice: v.effectiveSalePrice,
           onHand: v.onHand,
@@ -486,7 +438,7 @@ export class ProductService {
           costPrice: v.costPrice ?? p.costPrice,
           salePrice: v.effectiveSalePrice,
           size: v.length ? { length: v.length, width: v.width ?? null, height: v.height ?? null, unit: v.sizeUnit ?? 'ft' } : null,
-          ...pricing(p, v, units),
+          choices: choicesOf(p, units),
         });
       }
     }

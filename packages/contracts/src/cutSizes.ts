@@ -17,10 +17,10 @@ export const SIZE_UNITS = ['mm', 'cm', 'm', 'in', 'ft'] as const;
 export type SizeUnit = (typeof SIZE_UNITS)[number];
 const FEET_IN: Record<SizeUnit, number> = { mm: 1 / 304.8, cm: 10 / 304.8, m: 1000 / 304.8, in: 1 / 12, ft: 1 };
 /** Cut pieces are still kept in feet. A size saved before units existed is in feet. */
-export const toFeet = (n: number, unit?: SizeUnit | null): number => roundFeet(n * FEET_IN[unit ?? 'ft']);
+export const toFeet = (n: number, unit?: string | null): number => roundFeet(n * (FEET_IN[(unit ?? 'ft') as SizeUnit] ?? 1));
 
 /** "8 × 4 ft" or "2400 × 600 × 18 mm", as typed. */
-export const formatBox = (values: (number | null | undefined)[], unit?: SizeUnit | null): string | null => {
+export const formatBox = (values: (number | null | undefined)[], unit?: string | null): string | null => {
   const set = values.filter((n): n is number => !!n);
   if (set.length === 0) return null;
   // Feet saved as feet and inches ("4 ft 2 in") read better that way than as 4.1667.
@@ -33,26 +33,45 @@ export interface BoxSize {
   length: number;
   width: number | null;
   height: number | null;
-  unit: SizeUnit;
+  /** A length unit, or the product's own unit (kg, litre) for an amount. */
+  unit: string;
 }
 export const boxText = (s: BoxSize): string => formatBox([s.length, s.width, s.height], s.unit) ?? '';
 /** Two sizes are the same line when this matches. Empty for a line that is not cut. */
 export const boxKey = (s?: BoxSize | null): string => (s ? [s.length, s.width ?? '', s.height ?? '', s.unit].join('x') : '');
 
-/** The size on a saved line. Lines saved before `cutTo` kept it in feet, with the unit it was typed in. */
-export const savedCut = (r: {
-  cutTo?: BoxSize | null | undefined;
+/** Pieces to be cut from what the line sells: a size, and how many of it. */
+export interface Cut {
+  size: BoxSize;
+  count: number;
+}
+/** "4 × 2 ft (3 nos), 3 × 2 ft (1 nos)". */
+export const cutsText = (cuts: readonly Cut[]): string => cuts.map((c) => `${boxText(c.size)} (${c.count} nos)`).join(', ');
+/** Two lines of one product are cut the same way when this matches. Empty for a line that is not cut. */
+export const cutsKey = (cuts?: readonly Cut[] | null): string => (cuts ?? []).map((c) => `${boxKey(c.size)}*${c.count}`).join('|');
+
+/** Products counted by length, weight or volume are cut to one number; the rest to two sides. */
+const ONE_NUMBER = new Set(['mm', 'cm', 'm', 'in', 'ft', 'rft', 'mtr', 'meter', 'metre', 'g', 'gm', 'kg', 't', 'ml', 'l', 'ltr', 'litre']);
+export const oneNumberUnit = (unit?: string | null): boolean => ONE_NUMBER.has((unit ?? '').toLowerCase());
+
+/**
+ * The cuts on a saved line. Lines saved before cuts were a list kept one size in feet, with the
+ * unit it was typed in, and their quantity counted the pieces.
+ */
+export const savedCuts = (r: {
+  cuts?: readonly Cut[] | null | undefined;
   cutLength?: number | null | undefined;
   cutWidth?: number | null | undefined;
   cutUnit?: 'ft' | 'm' | 'in' | null | undefined;
-}): BoxSize | null => {
-  if (r.cutTo) return { length: r.cutTo.length, width: r.cutTo.width ?? null, height: r.cutTo.height ?? null, unit: r.cutTo.unit };
-  if (!r.cutLength) return null;
+  quantity?: number | undefined;
+}): Cut[] => {
+  if (r.cuts?.length) return r.cuts.map(({ size: s, count }) => ({ count, size: { length: s.length, width: s.width ?? null, height: s.height ?? null, unit: s.unit } }));
+  if (!r.cutLength) return [];
   const unit = r.cutUnit ?? 'ft';
   const per = { ft: 1, m: 1 / 0.3048, in: 1 / 12 }[unit];
   const places = unit === 'in' ? 10 : 100;
   const back = (feet: number) => (unit === 'ft' ? feet : Math.round((feet / per) * places) / places);
-  return { length: back(r.cutLength), width: r.cutWidth ? back(r.cutWidth) : null, height: null, unit };
+  return [{ count: Math.max(1, Math.round(r.quantity ?? 1)), size: { length: back(r.cutLength), width: r.cutWidth ? back(r.cutWidth) : null, height: null, unit } }];
 };
 
 /** "8 ft × 6 ft × 12 mm" from the size fields; null when none is filled in. */

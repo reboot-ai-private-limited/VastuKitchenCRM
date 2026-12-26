@@ -14,7 +14,7 @@ export interface CutPiece {
   originalWidth?: number | null;
   height?: number | null;
   originalHeight?: number | null;
-  unit?: SizeUnit;
+  unit?: string;
   status: CutPieceStatus;
   source: CutPieceSource;
   locationId: string;

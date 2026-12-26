@@ -1,4 +1,3 @@
-import type { BoxSize } from '@vastu/contracts';
 
 /** The only thing another module may import from `boq/`. */
 export interface BoqPublicContract {
@@ -11,5 +10,5 @@ export interface BoqPublicContract {
   /** The BOQ's products. For the gate pass; no access check. */
   lines(
     projectId: string,
-  ): Promise<Array<{ variantId: string; cutTo?: BoxSize | null; label: string; unit: string | null; quantity: number }>>;
+  ): Promise<Array<{ variantId: string; label: string; unit: string | null; quantity: number }>>;
 }

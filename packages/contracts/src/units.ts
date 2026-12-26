@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-/* Units come in families that convert into each other; packs are per product ("Box = 400").
+/* Units come in families that convert into each other.
    Stock is always kept in the product's own unit: these only change how a quantity is typed. */
 
 export const UNIT_FAMILIES = ['LENGTH', 'WEIGHT', 'VOLUME'] as const;
@@ -31,32 +31,17 @@ const SMALLEST = 0.001;
 export const toStock = (quantity: number, size: number): number => round3(quantity * size);
 export const fromStock = (stock: number, size: number): number => round3(stock / size);
 
-/** The other units of the stock unit's family, then the product's own packs. */
-export function unitChoices(
-  stock: FamilyUnit | null | undefined,
-  units: readonly FamilyUnit[],
-  packs: readonly UnitChoice[] = [],
-): UnitChoice[] {
-  const family: UnitChoice[] =
-    stock?.family && stock.factor
+/** The other units of the stock unit's family. */
+export function unitChoices(stock: FamilyUnit | null | undefined, units: readonly FamilyUnit[]): UnitChoice[] {
+  return stock?.family && stock.factor
       ? units
           .filter((u) => u.id !== stock.id && u.family === stock.family && !!u.factor)
           .map((u) => ({ name: unitAbbr(u), size: u.factor! / stock.factor! }))
           .filter((c) => c.size >= SMALLEST)
           .sort((a, b) => a.size - b.size)
       : [];
-  return [...family, ...packs.map(({ name, size }) => ({ name, size }))];
 }
 
 /** "10 ft (3.048 m)": what was typed, with what it comes to in stock. */
 export const formatEntry = (quantity: number, entry: UnitChoice, stockUnit: string | null | undefined): string =>
   `${fromStock(quantity, entry.size)} ${entry.name} (${round3(quantity)} ${stockUnit ?? ''})`.replace(' )', ')');
-
-/** "2 × Box + 200", counted in the largest pack; null when there is not one whole pack. */
-export const formatPacks = (quantity: number, packs: readonly UnitChoice[] | null | undefined): string | null => {
-  const pack = [...(packs ?? [])].filter((p) => p.size > 1 && quantity >= p.size).sort((a, b) => b.size - a.size)[0];
-  if (!pack) return null;
-  const whole = Math.floor(round3(quantity / pack.size));
-  const rest = round3(quantity - whole * pack.size);
-  return `${whole} × ${pack.name}${rest ? ` + ${rest}` : ''}`;
-};

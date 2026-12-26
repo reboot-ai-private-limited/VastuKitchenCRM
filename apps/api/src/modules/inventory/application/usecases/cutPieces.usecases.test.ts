@@ -1,4 +1,4 @@
-import { savedCut, type BoxSize, type ValidateDeliveryBodyDto } from '@vastu/contracts';
+import { savedCuts, type BoxSize, type ValidateDeliveryBodyDto } from '@vastu/contracts';
 import { describe, expect, it } from 'vitest';
 import type { StoragePort } from '@/shared/storage/storage.port.js';
 import { FakeAudit, FakeCutPieces, FakePurchase, FakeEngine, FakeMasters, FakeProducts, FakeReturns, FakeSales } from '../testing/fakes.js';
@@ -64,9 +64,9 @@ async function delivered(t: T, quantity: number) {
 const leftover = (t: T, deliveryId: string, sizes: BoxSize[]) =>
   t.cuts.create(actor, { source: 'DELIVERY', variantId: t.v, locationId: t.rack, barLocationId: null, deliveryId, pieces: sizes, note: null });
 
-/** An order for `count` pieces cut to `size`, confirmed; `units` whole ones are set aside. */
-async function cutOrder(t: T, count: number, size: BoxSize, units: number | null = null) {
-  const so = await t.sales.create(actor, { ...order, lines: [{ ...priced, variantId: t.v, quantity: count, cutTo: size, cutUnits: units }] });
+/** An order for `quantity` whole units, to be cut to `count` pieces of `size`, confirmed. */
+async function cutOrder(t: T, quantity: number, size: BoxSize, count = 1) {
+  const so = await t.sales.create(actor, { ...order, lines: [{ ...priced, variantId: t.v, quantity, cuts: [{ size, count }] }] });
   const c = await t.sales.confirm(actor, so.id);
   return { so: so.id, delivery: await t.sales.getDelivery(c.deliveries[0]!.id) };
 }
@@ -110,37 +110,31 @@ describe('leftovers from a delivery', () => {
   });
 });
 
-describe('selling cut sizes', () => {
-  it('takes any size, sets nothing aside unless staff say how many, and is priced per piece', async () => {
+describe('selling with cuts', () => {
+  it('reserves and prices the units like any line, whatever is cut from them', async () => {
     const t = await setup();
-    const { delivery } = await cutOrder(t, 4, mm(99_000));
+    const { so, delivery } = await cutOrder(t, 2, mm(99_000), 7);
     expect(delivery).toMatchObject({ availability: 'READY' });
-    expect(delivery.lines[0]).toMatchObject({ expected: 4, reserved: 4, unitsAside: 0, cutTo: mm(99_000) });
-    expect(await reserved(t)).toBe(0);
-  });
-
-  it('sets aside the units staff typed', async () => {
-    const t = await setup();
-    const { delivery } = await cutOrder(t, 4, mm(600), 2);
-    expect(delivery.lines[0]).toMatchObject({ unitsAside: 2 });
+    expect(delivery.lines[0]).toMatchObject({ expected: 2, reserved: 2, cuts: [{ size: mm(99_000), count: 7 }] });
     expect(await reserved(t)).toBe(2);
+    const line = (await t.sales.get(so)).lines[0]!;
+    expect(line.amount).toBe(2 * line.unitPrice);
+    expect(line.label).toContain('cut 99000 mm (7 nos)');
   });
 
-  it('needs the number used and every leftover before it can go', async () => {
+  it('needs every leftover, or "nothing left", before it can go', async () => {
     const t = await setup();
-    const { delivery } = await cutOrder(t, 2, mm(600), 1);
-    await expect(send(t, delivery, { quantity: 2 })).rejects.toThrow('how many whole units');
-    await expect(send(t, delivery, { quantity: 2, used: 1 })).rejects.toThrow('Type what is left');
-    await expect(send(t, delivery, { quantity: 2, used: 1, nothingLeft: true, leftovers: left(t, mm(10)) })).rejects.toThrow('Type what is left');
-    await expect(send(t, delivery, { quantity: 0, used: 1, nothingLeft: true })).rejects.toThrow('how many pieces');
-    await expect(send(t, delivery, { quantity: 3, used: 1, nothingLeft: true })).rejects.toThrow('Only 2 pieces');
+    const { delivery } = await cutOrder(t, 2, mm(600));
+    await expect(send(t, delivery, { quantity: 2 })).rejects.toThrow('Type what is left');
+    await expect(send(t, delivery, { quantity: 2, nothingLeft: true, leftovers: left(t, mm(10)) })).rejects.toThrow('Type what is left');
+    await expect(send(t, delivery, { quantity: 0, nothingLeft: true })).rejects.toThrow('going out');
     expect(await t.onHand()).toBe(3);
   });
 
-  it('takes the units used and keeps each typed leftover', async () => {
+  it('takes the units sent and keeps each typed leftover', async () => {
     const t = await setup();
-    const { so, delivery } = await cutOrder(t, 2, mm(600), 1);
-    await send(t, delivery, { quantity: 2, used: 2, leftovers: left(t, mm(4800), mm(1200, 300)) });
+    const { so, delivery } = await cutOrder(t, 2, mm(600), 3);
+    await send(t, delivery, { quantity: 2, leftovers: left(t, mm(4800), mm(1200, 300)) });
     expect(await t.onHand()).toBe(1);
     expect(await reserved(t)).toBe(0);
     expect(pieces(t)).toEqual([[4800, 'AVAILABLE', 'ORDER'], [1200, 'AVAILABLE', 'ORDER']]);
@@ -151,62 +145,47 @@ describe('selling cut sizes', () => {
   it('accepts "nothing left"', async () => {
     const t = await setup();
     const { delivery } = await cutOrder(t, 1, mm(600));
-    await send(t, delivery, { quantity: 1, used: 1, nothingLeft: true });
+    await send(t, delivery, { quantity: 1, nothingLeft: true });
     expect(await t.onHand()).toBe(2);
     expect(pieces(t)).toEqual([]);
   });
 
-  it('cuts from a picked leftover without touching stock', async () => {
+  it('closes a picked old leftover along with the delivery', async () => {
     const t = await setup();
     const [p] = await cut(t, [mm(900)]);
     const { delivery } = await cutOrder(t, 1, mm(600));
-    await send(t, delivery, { quantity: 1, used: 0, pieceIds: [p!.id], leftovers: left(t, mm(300)) });
-    expect(await t.onHand()).toBe(2);
+    await send(t, delivery, { quantity: 1, pieceIds: [p!.id], leftovers: left(t, mm(300)) });
+    expect(await t.onHand()).toBe(1);
     expect(pieces(t)).toEqual([[900, 'USED', 'CUT'], [300, 'AVAILABLE', 'ORDER']]);
     expect(t.repo.rows[1]!.note).toBe('From CP-0001');
   });
 
-  it('refuses more units than are free, and leaves nothing held', async () => {
+  it('keeps the rest waiting, with its cuts, after a short delivery', async () => {
     const t = await setup();
-    const [p] = await cut(t, [mm(900)]);
-    const { delivery } = await cutOrder(t, 1, mm(600));
-    await expect(send(t, delivery, { quantity: 1, used: 9, pieceIds: [p!.id], nothingLeft: true })).rejects.toThrow('Only 2 whole units');
-    expect(await reserved(t)).toBe(0);
-    expect(pieces(t)).toEqual([[900, 'AVAILABLE', 'CUT']]);
-  });
-
-  it('keeps the rest waiting after a short delivery, less the units already used', async () => {
-    const t = await setup();
-    const { so, delivery } = await cutOrder(t, 4, mm(600), 3);
-    await send(t, delivery, { quantity: 1, used: 1, nothingLeft: true });
+    const { so, delivery } = await cutOrder(t, 3, mm(600));
+    await send(t, delivery, { quantity: 1, nothingLeft: true });
     expect(await t.onHand()).toBe(2);
     expect(await reserved(t)).toBe(2);
     const next = (await t.sales.get(so)).deliveries.find((d) => d.status === 'READY')!;
-    expect((await t.sales.getDelivery(next.id)).lines[0]).toMatchObject({ expected: 3, unitsAside: 2 });
+    expect((await t.sales.getDelivery(next.id)).lines[0]).toMatchObject({ expected: 2, cuts: [{ size: mm(600), count: 1 }] });
   });
 
-  it('gives the units back when the order is cancelled', async () => {
-    const t = await setup();
-    const { so } = await cutOrder(t, 2, mm(600), 2);
-    await t.sales.cancel(actor, so);
-    expect(await reserved(t)).toBe(0);
-  });
-
-  it('keeps the size on an edit from a screen that does not send it', async () => {
+  it('keeps the cuts on an edit from a screen that does not send them', async () => {
     const t = await setup();
     const line = { ...priced, variantId: t.v, quantity: 1 };
-    const so = await t.sales.create(actor, { ...order, lines: [{ ...line, cutTo: mm(600, 400), cutUnits: 1 }] });
-    expect(so.lines[0]!.label).toContain('cut 600 × 400 mm');
-    expect((await t.sales.update(actor, so.id, { lines: [line] })).lines[0]).toMatchObject({ cutTo: mm(600, 400), cutUnits: 1 });
-    expect((await t.sales.update(actor, so.id, { lines: [{ ...line, cutTo: null }] })).lines[0]).toMatchObject({ cutTo: null, cutUnits: null });
+    const cuts = [{ size: mm(600, 400), count: 2 }];
+    const so = await t.sales.create(actor, { ...order, lines: [{ ...line, cuts }] });
+    expect(so.lines[0]!.label).toContain('cut 600 × 400 mm (2 nos)');
+    expect((await t.sales.update(actor, so.id, { lines: [line] })).lines[0]).toMatchObject({ cuts });
+    expect((await t.sales.update(actor, so.id, { lines: [{ ...line, cuts: [] }] })).lines[0]).toMatchObject({ cuts: [] });
   });
 });
 
-describe('a line saved before sizes had units', () => {
+describe('a line saved before cuts were a list', () => {
   it('reads its feet, or the unit it was typed in', () => {
-    expect(savedCut({ cutLength: 4, cutWidth: 2 })).toEqual({ length: 4, width: 2, height: null, unit: 'ft' });
-    expect(savedCut({ cutLength: 3.2808, cutUnit: 'm' })).toEqual({ length: 1, width: null, height: null, unit: 'm' });
-    expect(savedCut({})).toBeNull();
+    expect(savedCuts({ cutLength: 4, cutWidth: 2, quantity: 3 })).toEqual([{ count: 3, size: { length: 4, width: 2, height: null, unit: 'ft' } }]);
+    expect(savedCuts({ cutLength: 3.2808, cutUnit: 'm' })).toEqual([{ count: 1, size: { length: 1, width: null, height: null, unit: 'm' } }]);
+    expect(savedCuts({})).toEqual([]);
   });
 });
 

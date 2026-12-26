@@ -1,14 +1,9 @@
 import { formatEntry, type UnitChoice } from '@vastu/contracts';
 import { AppError } from '@/shared/errors/AppError.js';
 
-/** Says on every screen, print and phone what was typed and what the price is for. */
-export function unitNote(
-  l: { quantity: number; per?: number | undefined; perName?: string | null | undefined; entry?: UnitChoice | null | undefined },
-  unit: string | null | undefined,
-): string {
-  const typed = l.entry ? ` · ${formatEntry(l.quantity, l.entry, unit)}` : '';
-  const per = l.per && l.per !== 1 ? ` · price per ${l.perName ?? 'pack'} of ${l.per}` : '';
-  return `${typed}${per}`;
+/** Says on every screen, print and phone what was typed, when not the stock unit. */
+export function unitNote(l: { quantity: number; entry?: UnitChoice | null | undefined }, unit: string | null | undefined): string {
+  return l.entry ? ` · ${formatEntry(l.quantity, l.entry, unit)}` : '';
 }
 
 /**

@@ -49,7 +49,7 @@ function memoryRepo(): GatePassRepositoryPort {
 }
 
 function setup() {
-  const world = { boq: [{ variantId: 'v1', label: 'P1', unit: 'pcs', quantity: 5 }] as { variantId: string; cutLength?: number; label: string; unit: string; quantity: number }[], released: true, lock: true, audit: [] as string[], asked: [] as boolean[] };
+  const world = { boq: [{ variantId: 'v1', label: 'P1', unit: 'pcs', quantity: 5 }] as { variantId: string; label: string; unit: string; quantity: number }[], released: true, lock: true, audit: [] as string[], asked: [] as boolean[] };
   const service = new GatePassService({
     repo: memoryRepo(),
     project: async () => ({
@@ -107,17 +107,11 @@ describe('gate pass', () => {
     expect(s.world.asked).toEqual([true]);
   });
 
-  it('keeps two cut sizes of one product apart', async () => {
+  it('counts a product listed twice on an older BOQ as one line', async () => {
     const s = setup();
-    const cutTo = (length: number) => ({ length, width: null, height: null, unit: 'mm' as const });
-    s.world.boq = [8, 12].map((cutLength) => ({ variantId: 'v1', cutTo: cutTo(cutLength), label: `cut ${cutLength}`, unit: 'pieces', quantity: cutLength === 8 ? 2 : 3 }));
-    const body = (items: { variantId: string; cutTo?: ReturnType<typeof cutTo>; quantity: number }[]) =>
-      s.service.create(gm, 'proj1', { items, carrierName: 'Raju' });
-    await body([{ variantId: 'v1', cutTo: cutTo(8), quantity: 2 }, { variantId: 'v1', cutTo: cutTo(12), quantity: 1 }]);
-    const view = await s.service.forProject(gm, 'proj1');
-    expect(view.lines.map((l) => l.left)).toEqual([0, 2]);
-    // Without a size there is no telling which is meant.
-    await expect(body([{ variantId: 'v1', quantity: 1 }])).rejects.toThrow(/not on/);
+    s.world.boq = [2, 3].map((quantity) => ({ variantId: 'v1', label: 'P1', unit: 'pcs', quantity }));
+    await s.service.create(gm, 'proj1', { items: [{ variantId: 'v1', quantity: 4 }], carrierName: 'Raju' });
+    expect((await s.service.forProject(gm, 'proj1')).lines).toMatchObject([{ total: 5, left: 1 }]);
   });
 
   it('part loads add up and never exceed the BOQ; a pass goes out once', async () => {

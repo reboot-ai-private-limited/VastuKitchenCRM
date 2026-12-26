@@ -1,4 +1,4 @@
-import type { BoxSize } from '@vastu/contracts';
+import type { Cut } from '@vastu/contracts';
 import mongoose, { Schema, type Model, type Types } from 'mongoose';
 import { BOQ_GROUPS } from '@vastu/contracts';
 
@@ -7,9 +7,8 @@ export interface BoqDoc {
   projectId: Types.ObjectId;
   lines: {
     variantId: string;
-    cutTo?: BoxSize | null;
-    cutUnits?: number | null;
-    /** Read only: how a size was kept before `cutTo`. */
+    cuts?: Cut[];
+    /** Read only: how a size was kept before `cuts`. */
     cutLength?: number | null;
     cutWidth?: number | null;
     group: (typeof BOQ_GROUPS)[number];
@@ -26,8 +25,7 @@ export interface BoqDoc {
 const lineSchema = new Schema(
   {
     variantId: { type: String, required: true },
-    cutTo: { type: Schema.Types.Mixed, default: null },
-    cutUnits: { type: Number, default: null },
+    cuts: { type: [Schema.Types.Mixed], default: [] },
     cutLength: { type: Number, default: null },
     cutWidth: { type: Number, default: null },
     group: { type: String, enum: BOQ_GROUPS, default: 'MATERIAL' },

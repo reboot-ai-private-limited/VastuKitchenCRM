@@ -46,15 +46,6 @@ export interface PurchaseDeps {
   onStockArrived?: ((variantIds: string[]) => Promise<void>) | undefined;
 }
 
-/** A saved line keeps what its price was for; a new one takes the product's. */
-function kept(
-  was: { quantity: number; per?: number | undefined; perName?: string | null | undefined; entry?: UnitChoice | null | undefined } | undefined,
-  i: { per: number; perName: string | null; choices: UnitChoice[] },
-  l: { quantity: number; entry?: UnitChoice | null | undefined },
-) {
-  return { per: was?.per ?? i.per, perName: was ? (was.perName ?? null) : i.perName, entry: entryFor(l.entry, was, l.quantity, i.choices) };
-}
-
 export class PurchaseService {
   constructor(private readonly d: PurchaseDeps) {}
 
@@ -78,15 +69,13 @@ export class PurchaseService {
         const target = o.salesOrderId && this.d.direct ? await this.d.direct.describe(o.salesOrderId) : null;
         const lines = o.lines.map((l) => {
           const i = info.get(l.variantId);
-          const t = orderLineTotals(l.quantity, l.unitPrice, l.gstPercent, l.per ?? 1);
+          const t = orderLineTotals(l.quantity, l.unitPrice, l.gstPercent);
           return {
             id: l.id,
             productId: l.productId,
             variantId: l.variantId,
             code: i?.code ?? '?',
             label: `${i?.label ?? 'Unknown product'}${unitNote(l, i?.unit)}`,
-            per: l.per ?? 1,
-            perName: l.perName ?? null,
             choices: i?.choices ?? [],
             entry: l.entry ?? null,
             unit: i?.unit ?? null,
@@ -118,7 +107,7 @@ export class PurchaseService {
           taxAmount: lines.reduce((n, l) => n + l.tax, 0) + chargeTotals(o.charges).tax,
           total: lines.reduce((n, l) => n + l.total, 0) + chargeTotals(o.charges).total,
           ...(() => {
-            const got = o.lines.map((l) => orderLineTotals(l.receivedQuantity, l.unitPrice, l.gstPercent, l.per ?? 1));
+            const got = o.lines.map((l) => orderLineTotals(l.receivedQuantity, l.unitPrice, l.gstPercent));
             const extra = chargeTotals(o.lines.some((l) => l.receivedQuantity > 0) ? o.charges : []);
             return {
               receivedSubtotal: got.reduce((n, t) => n + t.amount, 0),
@@ -201,7 +190,7 @@ export class PurchaseService {
     if (!v || v.kind !== 'vendor' || v.archived) throw AppError.badRequest('Pick an active vendor.');
   }
 
-  private async lines(input: CreatePoBodyDto['lines'], before: { variantId: string; quantity: number; per?: number | undefined; perName?: string | null | undefined; entry?: UnitChoice | null | undefined }[] = []): Promise<NewPoLine[]> {
+  private async lines(input: CreatePoBodyDto['lines'], before: { variantId: string; quantity: number; entry?: UnitChoice | null | undefined }[] = []): Promise<NewPoLine[]> {
     const info = await this.d.products.variantInfo(input.map((l) => l.variantId));
     return input.map((l) => {
       const i = info.get(l.variantId);
@@ -212,7 +201,7 @@ export class PurchaseService {
         quantity: l.quantity,
         unitPrice: l.unitPrice,
         gstPercent: l.gstPercent ?? i.gstPercent ?? 0,
-        ...kept(before.find((x) => x.variantId === l.variantId), i, l),
+        entry: entryFor(l.entry, before.find((x) => x.variantId === l.variantId), l.quantity, i.choices),
       };
     });
   }

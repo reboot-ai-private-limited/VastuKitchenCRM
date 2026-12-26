@@ -1,6 +1,5 @@
 'use client';
 
-import { gateKey } from '@vastu/contracts';
 import type { ProjectGatePassDto } from '@vastu/contracts';
 import { Plus, X } from 'lucide-react';
 import { useState } from 'react';
@@ -68,7 +67,7 @@ function Lines({ gate }: { gate: ProjectGatePassDto }) {
         </thead>
         <tbody className="divide-y">
           {gate.lines.map((l) => (
-            <tr key={gateKey(l)} className="text-right">
+            <tr key={l.variantId} className="text-right">
               <td className="py-1.5 text-left">{l.label}</td>
               <td className="px-2">
                 {formatQty(l.total)} {l.unit}
@@ -101,8 +100,8 @@ function NewPass({ gate, onClose }: { gate: ProjectGatePassDto; onClose: () => v
 
   const items = [
     ...open.flatMap((l) => {
-      const quantity = Number(now[gateKey(l)] ?? 0);
-      return quantity > 0 ? [{ variantId: l.variantId, ...(l.cutTo ? { cutTo: l.cutTo } : {}), quantity }] : [];
+      const quantity = Number(now[l.variantId] ?? 0);
+      return quantity > 0 ? [{ variantId: l.variantId, quantity }] : [];
     }),
     ...others.flatMap((o) =>
       o.label.trim() && Number(o.quantity) > 0
@@ -110,7 +109,7 @@ function NewPass({ gate, onClose }: { gate: ProjectGatePassDto; onClose: () => v
         : [],
     ),
   ];
-  const tooMany = open.some((l) => Number(now[gateKey(l)] ?? 0) > l.left);
+  const tooMany = open.some((l) => Number(now[l.variantId] ?? 0) > l.left);
   const other = (at: number, patch: Partial<{ label: string; quantity: string }>) =>
     setOthers((list) => list.map((o, i) => (i === at ? { ...o, ...patch } : o)));
 
@@ -147,14 +146,14 @@ function NewPass({ gate, onClose }: { gate: ProjectGatePassDto; onClose: () => v
               size="xs"
               variant="ghost"
               onClick={() =>
-                setNow(Object.fromEntries(open.map((l) => [gateKey(l), String(l.left)])))
+                setNow(Object.fromEntries(open.map((l) => [l.variantId, String(l.left)])))
               }
             >
               All that is left
             </Button>
           </div>
           {open.map((l) => (
-            <label key={gateKey(l)} className="flex items-center gap-2">
+            <label key={l.variantId} className="flex items-center gap-2">
               <span className="min-w-0 flex-1 truncate">{l.label}</span>
               <Input
                 type="number"
@@ -162,8 +161,8 @@ function NewPass({ gate, onClose }: { gate: ProjectGatePassDto; onClose: () => v
                 max={l.left}
                 step="any"
                 aria-label={`Sending now: ${l.label}`}
-                value={now[gateKey(l)] ?? ''}
-                onChange={(e) => setNow({ ...now, [gateKey(l)]: e.target.value })}
+                value={now[l.variantId] ?? ''}
+                onChange={(e) => setNow({ ...now, [l.variantId]: e.target.value })}
                 className="w-20"
               />
               <span className="text-muted-foreground w-24 shrink-0 text-xs">

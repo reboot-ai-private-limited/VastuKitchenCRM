@@ -39,10 +39,6 @@ export const variantSchema = z.object({
   dimension: z.string().nullable(),
   /** Millimetres. */
   thickness: z.number().nullable(),
-  /** This kind's packs: how many stock units one of each is. */
-  packs: z.array(z.object({ unitId: z.string(), name: z.string(), size: z.number() })),
-  /** Stock units that the price is for: the size of the priced pack, else 1. */
-  priceSize: z.number(),
   /** Size as typed, in `sizeUnit`. */
   length: z.number().nullable(),
   width: z.number().nullable(),
@@ -80,8 +76,6 @@ export const productSchema = z.object({
   costPrice: z.number().int().nullable(),
   image: imageSchema.nullable(),
   archived: z.boolean(),
-  /** The pack prices are for; null when they are per stock unit. */
-  priceUnitId: z.string().nullable(),
   variants: z.array(variantSchema),
   onHand: z.number(),
   level: z.enum(STOCK_LEVELS),
@@ -102,8 +96,6 @@ export const variantInputSchema = z.object({
   dimension: optText(60),
   /** Millimetres. Left out keeps the saved one. */
   thickness: z.number().finite().positive().max(1000).nullable().optional(),
-  /** Left out keeps the saved packs. */
-  packs: z.array(z.object({ unitId: z.string().min(1), size: z.number().positive().max(1_000_000) })).max(10).optional(),
   /** In `sizeUnit`. Left out keeps the saved size (older apps do not send it). */
   length: z.number().finite().positive().max(1_000_000).nullable().optional(),
   width: z.number().finite().positive().max(1_000_000).nullable().optional(),
@@ -128,7 +120,6 @@ const productFields = {
   salePrice: money.nullish().transform((v) => v ?? null),
   costPrice: money.nullish().transform((v) => v ?? null),
   image: imageInputSchema.nullish().transform((v) => v ?? null),
-  priceUnitId: z.string().nullable().optional(),
 };
 
 export const createProductBodySchema = z
@@ -255,9 +246,6 @@ export const catalogVariantSchema = z.object({
   variantId: z.string(),
   code: z.string(),
   label: z.string(),
-  /** Prices below are per this many pieces (a pack), when set. */
-  per: z.number().optional(),
-  perName: z.string().nullable().optional(),
   /** Other units a quantity can be typed in. */
   choices: z.array(unitChoiceSchema).optional(),
   unit: z.string().nullable(),

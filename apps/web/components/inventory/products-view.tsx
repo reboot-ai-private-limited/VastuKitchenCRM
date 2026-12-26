@@ -1,6 +1,5 @@
 'use client';
 
-import { formatPacks } from '@vastu/contracts';
 import { Boxes, FileUp, Plus, Search } from 'lucide-react';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
@@ -174,9 +173,6 @@ export function ProductsView() {
                   <TableCell className="text-right tabular-nums">{p.variants.length}</TableCell>
                   <TableCell className="text-right tabular-nums">
                     {formatQty(p.onHand)} {p.unitShort}
-                    {p.variants.length === 1 && formatPacks(p.onHand, p.variants[0]!.packs) && (
-                      <span className="text-muted-foreground block text-xs">{formatPacks(p.onHand, p.variants[0]!.packs)}</span>
-                    )}
                   </TableCell>
                   <TableCell>{p.archived ? 'Archived' : <LevelBadge level={p.level} />}</TableCell>
                 </TableRow>

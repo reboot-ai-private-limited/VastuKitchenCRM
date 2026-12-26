@@ -47,7 +47,7 @@ const shareOf = (piece: BoxSize, whole: BoxSize | null | undefined): number | nu
   return Math.min(1, area(piece) / area(whole));
 };
 
-const pieceCost = (i: { costPrice: number | null; per: number } | undefined) => (i?.costPrice == null ? null : i.costPrice / i.per);
+const pieceCost = (i: { costPrice: number | null } | undefined) => i?.costPrice ?? null;
 
 export class DamageService {
   constructor(private readonly d: DamageDeps) {}

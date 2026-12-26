@@ -1,11 +1,5 @@
 import { type MoveType, type SizeUnit } from '@vastu/contracts';
 
-/** "Box = 400": how many stock units one pack of a unit is. */
-export interface ProductPack {
-  unitId: string;
-  size: number;
-}
-
 export interface ImageRef {
   publicId: string;
   width: number | null;
@@ -20,7 +14,6 @@ export interface Variant {
   size: string | null;
   color: string | null;
   dimension: string | null;
-  packs?: ProductPack[] | undefined;
   thickness?: number | null | undefined;
   length?: number | null | undefined;
   /** Sheets only. */
@@ -45,7 +38,6 @@ export interface Product {
   costPrice: number | null;
   image: ImageRef | null;
   archived: boolean;
-  priceUnitId?: string | null | undefined;
   variants: Variant[];
   updatedAt: Date;
 }
@@ -66,7 +58,6 @@ export interface NewProduct {
   salePrice: number | null;
   costPrice: number | null;
   image: ImageRef | null;
-  priceUnitId?: string | null | undefined;
   variants: NewVariant[];
 }
 export interface ProductPatch extends Partial<Omit<NewProduct, 'variants'>> {

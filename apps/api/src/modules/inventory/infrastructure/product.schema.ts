@@ -20,7 +20,6 @@ export interface VariantDoc {
   size: string | null;
   color: string | null;
   dimension: string | null;
-  packs?: { unitId: string; size: number }[] | undefined;
   thickness?: number | null | undefined;
   height?: number | null | undefined;
   sizeUnit?: SizeUnit | null | undefined;
@@ -43,7 +42,6 @@ export interface ProductDoc {
   costPrice: number | null;
   image: ImageRefDoc | null;
   archived: boolean;
-  priceUnitId?: string | null | undefined;
   variants: VariantDoc[];
   /** The old Stocks item this product came from (one-off migration); never read by the app. */
   legacyItemId?: string;
@@ -57,7 +55,6 @@ const variantSchema = new Schema<VariantDoc>({
   size: { type: String, default: null },
   color: { type: String, default: null },
   dimension: { type: String, default: null },
-  packs: { type: [{ _id: false, unitId: { type: String, required: true }, size: { type: Number, required: true } }], default: [] },
   thickness: { type: Number, default: null },
   height: { type: Number, default: null },
   sizeUnit: { type: String, enum: SIZE_UNITS, default: 'ft' },
@@ -81,7 +78,6 @@ const productSchema = new Schema<ProductDoc>(
     costPrice: { type: Number, default: null },
     image: imageRef,
     archived: { type: Boolean, default: false },
-    priceUnitId: { type: String, default: null },
     variants: { type: [variantSchema], default: [] },
     legacyItemId: { type: String },
   },

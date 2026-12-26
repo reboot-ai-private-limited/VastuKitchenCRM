@@ -1,4 +1,4 @@
-import { savedCut } from '@vastu/contracts';
+import { savedCuts } from '@vastu/contracts';
 import { Types } from 'mongoose';
 import type { BoqLineRecord, BoqOrdersRecord, ProjectBoq } from '../domain/boq.entity.js';
 import type { BoqRepositoryPort } from '../domain/ports.js';
@@ -9,7 +9,7 @@ export class MongoBoqRepository implements BoqRepositoryPort {
     const d = await BoqModel.findOne({ projectId: new Types.ObjectId(projectId) }).lean();
     return {
       projectId,
-      lines: (d?.lines ?? []).map(({ cutLength, cutWidth, ...l }) => ({ ...l, cutTo: savedCut({ cutTo: l.cutTo, cutLength, cutWidth }), cutUnits: l.cutUnits ?? null, note: l.note ?? null })),
+      lines: (d?.lines ?? []).map(({ cutLength, cutWidth, ...l }) => ({ ...l, cuts: savedCuts({ cuts: l.cuts, cutLength, cutWidth, quantity: l.quantity }), note: l.note ?? null })),
       orders: d?.orders
         ? {
             salesOrderId: d.orders.salesOrderId ?? null,

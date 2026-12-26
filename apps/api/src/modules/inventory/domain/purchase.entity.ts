@@ -10,8 +10,6 @@ export interface PoLine {
   receivedQuantity: number;
   unitPrice: number;
   gstPercent: number;
-  per?: number | undefined;
-  perName?: string | null | undefined;
   entry?: UnitChoice | null | undefined;
 }
 
@@ -40,8 +38,6 @@ export interface NewPoLine {
   quantity: number;
   unitPrice: number;
   gstPercent: number;
-  per?: number | undefined;
-  perName?: string | null | undefined;
   entry?: UnitChoice | null | undefined;
 }
 export interface NewPo {

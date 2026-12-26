@@ -38,7 +38,6 @@ const toVariant = (v: VariantDoc): Variant => ({
   size: v.size,
   color: v.color,
   dimension: v.dimension,
-  packs: (v.packs ?? []).map((x) => ({ unitId: x.unitId, size: x.size })),
   thickness: v.thickness ?? null,
   height: v.height ?? null,
   sizeUnit: v.sizeUnit ?? 'ft',
@@ -62,7 +61,6 @@ const toProduct = (d: ProductDoc & { _id: unknown }): Product => ({
   costPrice: d.costPrice,
   image: imageOf(d.image),
   archived: d.archived,
-  priceUnitId: d.priceUnitId ?? null,
   variants: d.variants.map(toVariant),
   updatedAt: d.updatedAt,
 });
@@ -74,7 +72,6 @@ const variantDoc = (v: NewVariant) => ({
   size: v.size,
   color: v.color,
   dimension: v.dimension,
-  ...(v.packs !== undefined ? { packs: v.packs } : {}),
   ...(v.thickness !== undefined ? { thickness: v.thickness } : {}),
   ...(v.height !== undefined ? { height: v.height } : {}),
   ...(v.sizeUnit !== undefined ? { sizeUnit: v.sizeUnit ?? 'ft' } : {}),

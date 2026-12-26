@@ -9,12 +9,10 @@ const COLUMNS: [heading: string, key: keyof MigrationRow, width: number][] = [
   ['LENGTH_FT', 'length', 11],
   ['WIDTH_FT', 'width', 11],
   ['THICKNESS_MM', 'thickness', 15],
-  ['PACK_UNIT', 'packUnit', 11],
-  ['PACK_SIZE', 'packSize', 11],
   ['PRODUCT_ID', 'productId', 26],
   ['VARIANT_ID', 'variantId', 26],
 ];
-const NUMBERS = new Set<keyof MigrationRow>(['length', 'width', 'thickness', 'packSize']);
+const NUMBERS = new Set<keyof MigrationRow>(['length', 'width', 'thickness']);
 
 export async function writeMigrationSheet(rows: MigrationRow[]): Promise<Buffer> {
   const book = new ExcelJS.Workbook();

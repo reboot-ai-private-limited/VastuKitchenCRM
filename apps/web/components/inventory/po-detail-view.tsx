@@ -1,6 +1,6 @@
 'use client';
 
-import { UnitSelect, inStockUnit, openedIn, retype, shownIn, startsIn } from './pack-unit';
+import { UnitSelect, inStockUnit, openedIn, retype, shownIn } from './pack-unit';
 import { orderLineTotals, type CatalogVariantDto, type PurchaseOrderDto, type ReceiptDto, type UnitChoice } from '@vastu/contracts';
 import { ArrowLeft, Plus, Printer, Trash2, X } from 'lucide-react';
 import Link from 'next/link';
@@ -47,8 +47,6 @@ interface Row {
   unit: string | null;
   quantity: string;
   /** Stock units the price is for. */
-  per: number;
-  perName: string | null;
   /** Other units the quantity can be typed in, and the one it is typed in. */
   choices: UnitChoice[];
   entry: UnitChoice | null;
@@ -56,7 +54,7 @@ interface Row {
   gstPercent: number | null;
 }
 let seq = 0;
-const blank = (): Row => ({ key: `n${++seq}`, variantId: '', label: '', unit: null, per: 1, perName: null, choices: [], entry: null, quantity: '1', unitPrice: '', gstPercent: null });
+const blank = (): Row => ({ key: `n${++seq}`, variantId: '', label: '', unit: null, choices: [], entry: null, quantity: '1', unitPrice: '', gstPercent: null });
 
 /** `poId` null = a new quotation. A quotation is editable; once confirmed the page is read-only. */
 export function PoDetailView({ poId }: { poId: string | null }) {
@@ -105,15 +103,13 @@ function PoForm({ order, seed = null, vendor = '' }: { order: PurchaseOrderDto |
           variantId: l.variantId,
           label: l.label,
           unit: l.unit,
-          per: l.per,
-          perName: l.perName,
           choices: l.choices,
           ...((entry) => ({ entry, quantity: shownIn(l.quantity, entry) }))(openedIn(l.entry, l.quantity)),
           unitPrice: String(l.unitPrice),
           gstPercent: l.gstPercent,
         }))
       : seed
-        ? [{ ...blank(), variantId: seed.v.variantId, label: seed.v.label, unit: seed.v.unit, gstPercent: seed.v.gstPercent, per: seed.v.per ?? 1, perName: seed.v.perName ?? null, choices: seed.v.choices ?? [], quantity: String(seed.quantity), unitPrice: seed.v.costPrice != null ? String(seed.v.costPrice) : '' }]
+        ? [{ ...blank(), variantId: seed.v.variantId, label: seed.v.label, unit: seed.v.unit, gstPercent: seed.v.gstPercent, choices: seed.v.choices ?? [], quantity: String(seed.quantity), unitPrice: seed.v.costPrice != null ? String(seed.v.costPrice) : '' }]
         : [blank()],
   );
   const [chargeRows, setChargeRows] = useState(() => toChargeRows(order?.charges ?? []));
@@ -135,7 +131,7 @@ function PoForm({ order, seed = null, vendor = '' }: { order: PurchaseOrderDto |
     };
   };
   const vendorError = vendorId === '' ? 'Pick a vendor.' : null;
-  const live = parsed.map((x) => orderLineTotals(x.q ?? 0, x.p ?? 0, x.r.gstPercent ?? 0, x.r.per));
+  const live = parsed.map((x) => orderLineTotals(x.q ?? 0, x.p ?? 0, x.r.gstPercent ?? 0));
   const extra = liveCharges(chargeRows);
   const subtotal = order && !editable ? order.subtotal : live.reduce((n, t) => n + t.amount, 0);
   const tax = order && !editable ? order.taxAmount : live.reduce((n, t) => n + t.tax, 0) + extra.tax;
@@ -364,10 +360,8 @@ function PoForm({ order, seed = null, vendor = '' }: { order: PurchaseOrderDto |
                             variantId: v.variantId,
                             label: v.label,
                             unit: v.unit,
-                            per: v.per ?? 1,
-                            perName: v.perName ?? null,
                             choices: v.choices ?? [],
-                            entry: startsIn(v),
+                            entry: null,
                             gstPercent: v.gstPercent,
                           })
                         }
@@ -389,7 +383,7 @@ function PoForm({ order, seed = null, vendor = '' }: { order: PurchaseOrderDto |
                   </TableCell>
                   <TableCell>
                     <Input aria-label={`Price ${i + 1}`} aria-invalid={tried !== null && !!rowError(parsed[i]!).price} className="text-right" disabled={!editable} inputMode="numeric" value={r.unitPrice} onChange={(e) => patch(r.key, { unitPrice: e.target.value })} />
-                    {(r.per !== 1 || r.entry) && <span className="text-muted-foreground mt-1 block text-right text-xs">per {r.per !== 1 ? (r.perName ?? 'pack') : r.unit}</span>}
+                    {r.entry && <span className="text-muted-foreground mt-1 block text-right text-xs">per {r.unit}</span>}
                       {tried && rowError(parsed[i]!).price && <span role="alert" className="text-destructive mt-1 block text-xs">{rowError(parsed[i]!).price}</span>}
                   </TableCell>
                   <TableCell className="text-right tabular-nums">

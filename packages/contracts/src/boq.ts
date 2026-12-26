@@ -1,6 +1,5 @@
 import { z } from 'zod';
-import { boxKey } from './cutSizes.js';
-import { boxSizeSchema } from './boxSize.js';
+import { cutsSchema } from './boxSize.js';
 
 /**
  * A project's bill of quantities: the products it needs, from the Inventory catalog. It lives inside
@@ -21,10 +20,8 @@ export const BOQ_GROUP_LABEL: Record<BoqGroup, string> = {
 export const boqLineInputSchema = z
   .object({
     variantId: z.string().min(1),
-    /** Cut to this size: `quantity` then counts pieces. Left out keeps what the line had. */
-    cutTo: boxSizeSchema.nullable().optional(),
-    /** Cut lines: whole units to buy or set aside for them. Left out keeps what the line had. */
-    cutUnits: z.number().int().min(0).max(100_000).nullable().optional(),
+    /** What to cut from it. Left out keeps what the line had. */
+    cuts: cutsSchema.optional(),
     group: boqGroupSchema.default('MATERIAL'),
     quantity: z.number().finite().gt(0).max(1_000_000),
     /** Discount on the sale price, for the customer. */
@@ -32,10 +29,6 @@ export const boqLineInputSchema = z
     /** Part of the quantity given free. */
     freeQuantity: z.number().finite().min(0).max(1_000_000).default(0),
     note: z.string().trim().max(300).nullish().transform((v) => v || null),
-  })
-  .refine((l) => !l.cutTo || (Number.isInteger(l.quantity) && Number.isInteger(l.freeQuantity)), {
-    message: 'Enter a whole number of pieces.',
-    path: ['quantity'],
   })
   .refine((l) => l.freeQuantity <= l.quantity, {
     message: 'Free quantity is more than the quantity.',
@@ -46,9 +39,7 @@ export type BoqLineInputDto = z.infer<typeof boqLineInputSchema>;
 export const saveBoqBodySchema = z
   .object({ lines: z.array(boqLineInputSchema).max(300) })
   .superRefine((v, ctx) => {
-    // Lines that do not say their length are matched to the saved ones later, and checked there.
-    const ids = v.lines.filter((l) => l.cutTo !== undefined).map((l) => `${l.variantId}:${boxKey(l.cutTo)}`);
-    if (new Set(ids).size !== ids.length) {
+    if (new Set(v.lines.map((l) => l.variantId)).size !== v.lines.length) {
       ctx.addIssue({ code: 'custom', path: ['lines'], message: 'A product appears twice. Combine its quantity.' });
     }
   });
@@ -68,10 +59,8 @@ export const boqLineSchema = z.object({
   unit: z.string().nullable(),
   group: boqGroupSchema,
   quantity: z.number(),
-  /** The size wanted when it is cut. */
-  cutTo: boxSizeSchema.nullable(),
-  /** Cut lines: whole units they take from stock, as staff typed. */
-  cutUnits: z.number().nullable(),
+  /** What to cut from it; empty when it is not cut. */
+  cuts: cutsSchema,
   discountPercent: z.number().int(),
   freeQuantity: z.number(),
   note: z.string().nullable(),

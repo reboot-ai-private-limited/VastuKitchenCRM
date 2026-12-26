@@ -50,7 +50,7 @@ function itemsOf(products: ProductDto[]): Map<string, Item> {
         variantId: v.id,
         code: v.code,
         label: [product.name, ...bits].join(' · '),
-        cost: perPiece(v.costPrice ?? product.costPrice, v.priceSize),
+        cost: v.costPrice ?? product.costPrice,
       });
     }
   }
@@ -59,7 +59,6 @@ function itemsOf(products: ProductDto[]): Map<string, Item> {
 
 const ref = (i: Item) => ({ productId: i.product.id, variantId: i.variantId, code: i.code, label: i.label });
 
-const perPiece = (price: number | null, per: number) => (price === null ? null : price / per);
 
 export class InsightsService {
   constructor(private readonly d: InsightsDeps) {}

@@ -78,8 +78,8 @@ export class ReturnService {
   private async shipped(kind: ReturnKind, orderId: string): Promise<Map<string, number>> {
     if (kind === 'CUSTOMER') {
       const done = (await this.d.salesRepo.deliveriesOfSo(orderId)).filter((x) => x.status === 'DONE');
-      // Cut lengths cannot come back as whole bars; their leftovers are cut pieces.
-      return sum(done.flatMap((x) => x.lines.filter((l) => !l.cutTo).map((l): [string, number] => [l.variantId, l.delivered])));
+      // What was cut cannot come back as a whole unit; its leftovers are cut pieces.
+      return sum(done.flatMap((x) => x.lines.filter((l) => !l.cuts?.length).map((l): [string, number] => [l.variantId, l.delivered])));
     }
     const done = (await this.d.purchaseRepo.receiptsOfPo(orderId)).filter((x) => x.status === 'DONE');
     return sum(done.flatMap((x) => x.lines.map((l): [string, number] => [l.variantId, l.received])));

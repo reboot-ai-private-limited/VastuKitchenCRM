@@ -1,5 +1,5 @@
 /**
- * Moves existing products to size fields and box packs.
+ * Moves existing products to units and size fields.
  *
  *   tsx src/scripts/migrate-units-and-sizes.ts --preview <out.xlsx>
  *   tsx src/scripts/migrate-units-and-sizes.ts --apply <corrected.xlsx> --as <phone>
@@ -16,8 +16,6 @@ import { ProductService } from '@/modules/inventory/application/usecases/product
 import { readMigrationSheet, writeMigrationSheet } from '@/modules/inventory/infrastructure/migrationSheet.js';
 import { MongoMasterRepository } from '@/modules/inventory/infrastructure/mongoMaster.adapter.js';
 import { MongoProductRepository, MongoStockEngine } from '@/modules/inventory/infrastructure/mongoProduct.adapter.js';
-import { MongoPurchaseRepository } from '@/modules/inventory/infrastructure/mongoPurchase.adapter.js';
-import { MongoSalesRepository } from '@/modules/inventory/infrastructure/mongoSales.adapter.js';
 import type { StoragePort } from '@/shared/storage/storage.port.js';
 
 const after = (flag: string) => (process.argv.includes(flag) ? process.argv[process.argv.indexOf(flag) + 1] : undefined);
@@ -41,7 +39,6 @@ async function main() {
   const masters = new MongoMasterRepository();
   const repo = new MongoProductRepository();
   const engine = new MongoStockEngine();
-  const sales = new MongoSalesRepository();
   const now = () => new Date();
   const products = new ProductService({
     products: repo,
@@ -57,11 +54,7 @@ async function main() {
     products,
     repo,
     masters,
-    engine,
-    sales,
-    purchases: new MongoPurchaseRepository(),
     createMaster: new CreateMasterUseCase(masters, audit),
-    now,
   });
 
   if (out) {
@@ -70,7 +63,7 @@ async function main() {
     console.log(`${rows.length} rows written to ${out}. Nothing was changed.`);
   } else {
     const r = await service.apply({ id: String(user!._id), role: String(user!['role']) }, await readMigrationSheet(await readFile(file!)));
-    console.log(`changed ${r.changed.length} products, ${r.converted.length} of them from boxes to pieces`);
+    console.log(`changed ${r.changed.length} products`);
     for (const s of r.skipped) console.log(`  skipped ${s.item}: ${s.reason}`);
   }
   await mongoose.disconnect();

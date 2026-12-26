@@ -36,13 +36,13 @@ export function DeliveryDialog({
   const [reason, setReason] = useState('');
   const early = !!delivery.beforeDispatch;
   const parsed = delivery.lines.map((l) => ({ l, q: parseQty(qty[l.id] ?? '') }));
-  const [cuts, setCuts] = useState<Record<string, CutState>>(() => Object.fromEntries(delivery.lines.filter((l) => l.cutTo).map((l) => [l.id, cutState(l)])));
+  const [cuts, setCuts] = useState<Record<string, CutState>>(() => Object.fromEntries(delivery.lines.filter((l) => l.cuts.length > 0).map((l) => [l.id, cutState(l)])));
   // Cut lines that go out, with what is still missing on each.
-  const said = new Map(parsed.filter((p) => p.l.cutTo && (p.q ?? 0) > 0).map((p) => [p.l.id, cutBody(cuts[p.l.id]!)]));
+  const said = new Map(parsed.filter((p) => p.l.cuts.length > 0 && (p.q ?? 0) > 0).map((p) => [p.l.id, cutBody(cuts[p.l.id]!)]));
   const ready =
     (!early || earlyOk(reason)) &&
     [...said.values()].every((x) => 'body' in x) &&
-    parsed.every((p) => p.q !== null && p.q <= p.l.reserved && (!p.l.cutTo || Number.isInteger(p.q))) && parsed.some((p) => (p.q ?? 0) > 0);
+    parsed.every((p) => p.q !== null && p.q <= p.l.reserved) && parsed.some((p) => (p.q ?? 0) > 0);
   const short = parsed.some((p) => (p.q ?? 0) < p.l.expected);
 
   function submit() {
@@ -74,7 +74,7 @@ export function DeliveryDialog({
           <DialogDescription>
             {delivery.salesOrderNumber}
             {delivery.customerName ? ` · ${delivery.customerName}` : ''}. Only stock that is set
-            aside can go out. Cut pieces are typed in below.
+            aside can go out.
           </DialogDescription>
         </DialogHeader>
         <form
@@ -96,7 +96,7 @@ export function DeliveryDialog({
                     {l.code} · ordered {formatQty(l.orderedTotal)} {l.unit}
                     {l.deliveredSoFar > 0 && ` · delivered ${formatQty(l.deliveredSoFar)}`} · going
                     out now {formatQty(l.expected)}
-                    {!l.cutTo && ` · set aside ${formatQty(l.reserved)}`}
+                    {l.cuts.length === 0 && ` · set aside ${formatQty(l.reserved)}`}
                     {l.from.length > 0 &&
                       ` (${l.from.map((f) => `${f.location} ${formatQty(f.quantity)}`).join(', ')})`}
                   </p>
@@ -112,7 +112,7 @@ export function DeliveryDialog({
                   />
                   <button
                     type="button"
-                    title={l.cutTo ? 'All the pieces' : 'All that is set aside'}
+                    title="All that is set aside"
                     className="text-muted-foreground hover:text-foreground w-14 text-left text-sm tabular-nums"
                     onClick={() => setQty({ ...qty, [l.id]: String(l.reserved) })}
                   >
@@ -120,7 +120,7 @@ export function DeliveryDialog({
                   </button>
                 </div>
               </div>
-              {l.cutTo && (parsed.find((p) => p.l.id === l.id)?.q ?? 0) > 0 && (
+              {l.cuts.length > 0 && (parsed.find((p) => p.l.id === l.id)?.q ?? 0) > 0 && (
                 <>
                   <CutDelivery line={l} state={cuts[l.id]!} onChange={(s) => setCuts({ ...cuts, [l.id]: s })} />
                   {c && 'error' in c && <p className="text-muted-foreground text-xs">{c.error}</p>}

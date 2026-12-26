@@ -67,7 +67,7 @@ export function DeliveryDetails({ id, number, status, availability, action }: { 
                   ))}
                 </tbody>
               </table>
-              {may && d.data.status === 'DONE' && d.data.lines.some((l) => !l.cutTo && l.delivered > 0) && (
+              {may && d.data.status === 'DONE' && d.data.lines.some((l) => l.cuts.length === 0 && l.delivered > 0) && (
                 <Button size="sm" variant="outline" onClick={() => setSaving(true)}>Save leftover</Button>
               )}
               {saving && <LeftoverDialog delivery={d.data} onClose={() => setSaving(false)} />}

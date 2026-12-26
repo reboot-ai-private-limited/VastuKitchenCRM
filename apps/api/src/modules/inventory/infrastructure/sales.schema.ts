@@ -1,4 +1,4 @@
-import type { BoxSize } from '@vastu/contracts';
+import type { Cut } from '@vastu/contracts';
 import type { OrderChargeInputDto } from '@vastu/contracts';
 import { ORDER_SOURCES, type OrderSource } from '@vastu/contracts';
 import mongoose, { Schema, type Model, type Types } from 'mongoose';
@@ -14,12 +14,9 @@ export interface SoLineDoc {
   unitPrice: number;
   discountPercent: number;
   gstPercent: number;
-  per?: number | undefined;
-  perName?: string | null | undefined;
   entry?: { name: string; size: number } | null | undefined;
-  cutTo?: BoxSize | null;
-  cutUnits?: number | null;
-  /** Read only: how a size was kept before `cutTo`. */
+  cuts?: Cut[];
+  /** Read only: how a size was kept before `cuts`. */
   cutLength?: number | null;
   cutUnit?: 'ft' | 'm' | 'in';
   cutWidth?: number | null;
@@ -51,11 +48,8 @@ const lineSchema = new Schema<SoLineDoc>({
   unitPrice: { type: Number, required: true },
   discountPercent: { type: Number, default: 0 },
   gstPercent: { type: Number, required: true },
-  per: { type: Number, default: 1 },
-  perName: { type: String, default: null },
   entry: { type: { _id: false, name: String, size: Number }, default: null },
-  cutTo: { type: Schema.Types.Mixed, default: null },
-  cutUnits: { type: Number, default: null },
+  cuts: { type: [Schema.Types.Mixed], default: [] },
   cutLength: { type: Number, default: null },
   cutUnit: { type: String, enum: ['ft', 'm', 'in'], default: 'ft' },
   cutWidth: { type: Number, default: null },
@@ -95,9 +89,8 @@ export interface DeliveryLineDoc {
   expected: number;
   reservations: { locationId: string; quantity: number }[];
   delivered: number;
-  cutTo?: BoxSize | null;
-  cutUnits?: number | null;
-  /** Read only: how a size was kept before `cutTo`. */
+  cuts?: Cut[];
+  /** Read only: how a size was kept before `cuts`. */
   cutLength?: number | null;
   cutWidth?: number | null;
 }
@@ -120,8 +113,7 @@ const deliveryLine = new Schema<DeliveryLineDoc>({
     default: [],
   },
   delivered: { type: Number, default: 0 },
-  cutTo: { type: Schema.Types.Mixed, default: null },
-  cutUnits: { type: Number, default: null },
+  cuts: { type: [Schema.Types.Mixed], default: [] },
   cutLength: { type: Number, default: null },
   cutWidth: { type: Number, default: null },
 });

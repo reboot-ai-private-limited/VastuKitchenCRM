@@ -10,9 +10,10 @@ import { type ProjectOrderStatusDto,
   type SoStatus,
   type UpdateSoBodyDto,
   type ValidateDeliveryBodyDto,
-  boxKey,
-  boxText,
+  cutsKey,
+  cutsText,
   type BoxSize,
+  type Cut,
 } from '@vastu/contracts';
 import { AppError } from '@/shared/errors/AppError.js';
 import type { AuditPublicContract } from '@/modules/audit/audit.public.js';
@@ -56,12 +57,11 @@ const sumByLocation = (rs: Reservation[]): Reservation[] => {
   return [...m].map(([locationId, quantity]) => ({ locationId, quantity }));
 };
 
-/** " · cut 600 × 400 mm" on anything sold cut, so every screen and print says so. */
-const cutNote = (l: { cutTo?: BoxSize | null }) => (l.cutTo ? ` · cut ${boxText(l.cutTo)}` : '');
-/** Whole units a delivery line wants set aside: its quantity, or what staff typed for a cut line. */
-const unitsWanted = (l: Delivery['lines'][number]) => (l.cutTo ? (l.cutUnits ?? 0) : l.expected);
+/** " · cut 600 × 400 mm (2 nos)" on anything to be cut, so every screen and print says so. */
+const cutNote = (l: { cuts?: Cut[] }) => (l.cuts?.length ? ` · cut ${cutsText(l.cuts)}` : '');
+const isCut = (l: { cuts?: Cut[] }) => !!l.cuts?.length;
 /** What one cut delivery line used and left, as staff typed it. */
-type CutDone = { used: number; pieces: CutPiece[]; leftovers: (BoxSize & { locationId: string })[] };
+type CutDone = { pieces: CutPiece[]; leftovers: (BoxSize & { locationId: string })[] };
 
 const customerNeeded = () =>
   AppError.badRequest('Pick a customer.', [{ path: ['customer', 'id'], message: 'Pick a customer.' }]);
@@ -71,14 +71,14 @@ export class SalesService {
 
   /* ── shaping ─────────────────────────────────────────────────────────── */
 
-  /** How much of each line can go out now: what is set aside. Cut pieces are not limited by it. */
+  /** How much of each line can go out now: what is set aside. */
   private covered(lines: Delivery['lines']): Map<string, number> {
-    return new Map(lines.map((l) => [l.id, l.cutTo ? l.expected : reservedOf(l)]));
+    return new Map(lines.map((l) => [l.id, reservedOf(l)]));
   }
 
   private availability(r: Delivery): 'READY' | 'PARTIAL' | 'WAITING' {
-    if (r.lines.every((l) => reservedOf(l) >= unitsWanted(l))) return 'READY';
-    return r.lines.some((l) => reservedOf(l) > 0 || (l.cutTo && !l.cutUnits)) ? 'PARTIAL' : 'WAITING';
+    if (r.lines.every((l) => reservedOf(l) >= l.expected)) return 'READY';
+    return r.lines.some((l) => reservedOf(l) > 0) ? 'PARTIAL' : 'WAITING';
   }
 
   async soDtos(orders: SalesOrder[]): Promise<SalesOrderDto[]> {
@@ -93,7 +93,7 @@ export class SalesService {
       orders.map(async (o) => {
         const lines = o.lines.map((l) => {
           const i = info.get(l.variantId);
-          const t = salesLineTotals(l.quantity, l.freeQuantity, l.unitPrice, l.discountPercent, l.gstPercent, l.per ?? 1);
+          const t = salesLineTotals(l.quantity, l.freeQuantity, l.unitPrice, l.discountPercent, l.gstPercent);
           const lv = levels.get(l.variantId);
           return {
             id: l.id,
@@ -101,13 +101,10 @@ export class SalesService {
             variantId: l.variantId,
             code: i?.code ?? '?',
             label: `${i?.label ?? 'Unknown product'}${cutNote(l)}${unitNote(l, i?.unit)}`,
-            per: l.per ?? 1,
-            perName: l.perName ?? null,
-            choices: l.cutTo ? [] : (i?.choices ?? []),
+            choices: i?.choices ?? [],
             entry: l.entry ?? null,
-            unit: l.cutTo ? 'pieces' : (i?.unit ?? null),
-            cutTo: l.cutTo ?? null,
-            cutUnits: l.cutUnits ?? null,
+            unit: i?.unit ?? null,
+            cuts: l.cuts ?? [],
             quantity: l.quantity,
             freeQuantity: l.freeQuantity,
             deliveredQuantity: l.deliveredQuantity,
@@ -197,19 +194,18 @@ export class SalesService {
           lines: await Promise.all(
             r.lines.map(async (l) => {
               const i = info.get(l.variantId);
-              const same = (so?.lines ?? []).filter((x) => x.variantId === l.variantId && boxKey(x.cutTo) === boxKey(l.cutTo));
+              const same = (so?.lines ?? []).filter((x) => x.variantId === l.variantId && cutsKey(x.cuts) === cutsKey(l.cuts));
               return {
                 id: l.id,
                 productId: l.productId,
                 variantId: l.variantId,
                 code: i?.code ?? '?',
                 label: `${i?.label ?? 'Unknown product'}${cutNote(l)}`,
-                unit: l.cutTo ? 'pieces' : (i?.unit ?? null),
+                unit: i?.unit ?? null,
                 expected: l.expected,
                 reserved: covered.get(l.id) ?? 0,
                 delivered: l.delivered,
-                cutTo: l.cutTo ?? null,
-                unitsAside: l.cutTo ? reservedOf(l) : null,
+                cuts: l.cuts ?? [],
                 pieces: await Promise.all(
                   held
                     .filter((p) => p.holdLineId === l.id)
@@ -242,17 +238,14 @@ export class SalesService {
   private async lines(input: CreateSoBodyDto['lines'], before: SalesOrder['lines'] = []): Promise<NewSoLine[]> {
     const info = await this.d.products.variantInfo(input.map((l) => l.variantId));
     // A screen that does not send cut sizes (an older app) keeps them: matched in order, per product.
-    const spare = before.map((l) => ({ variantId: l.variantId, cutTo: l.cutTo ?? null, cutUnits: l.cutUnits ?? null, quantity: l.quantity, entry: l.entry ?? null, perName: l.perName ?? null, per: l.per ?? 1 }));
+    const spare = before.map((l) => ({ variantId: l.variantId, cuts: l.cuts ?? [], quantity: l.quantity, entry: l.entry ?? null }));
     return input.map((l) => {
       const i = info.get(l.variantId);
       if (!i || i.archived) throw AppError.badRequest('A product on this order is missing or archived.');
       const at = spare.findIndex((x) => x.variantId === l.variantId);
       const [was] = at >= 0 ? spare.splice(at, 1) : [];
-      const cutTo = l.cutTo !== undefined ? l.cutTo : (was?.cutTo ?? null);
-      if (cutTo && !Number.isInteger(l.quantity)) throw AppError.badRequest('Enter a whole number of pieces.');
       return {
-        cutTo,
-        cutUnits: cutTo ? (l.cutUnits !== undefined ? l.cutUnits : (was?.cutUnits ?? null)) : null,
+        cuts: l.cuts !== undefined ? l.cuts : (was?.cuts ?? []),
         productId: i.productId,
         variantId: l.variantId,
         quantity: l.quantity,
@@ -260,11 +253,7 @@ export class SalesService {
         unitPrice: l.unitPrice,
         discountPercent: l.discountPercent,
         gstPercent: l.gstPercent ?? i.gstPercent ?? 0,
-        // A saved line keeps its box size, so changing the product later does not reprice it.
-        // A cut line is priced per cut piece, never per box.
-        per: cutTo ? 1 : was && !was.cutTo ? was.per : i.per,
-        perName: cutTo ? null : was && !was.cutTo ? (was.perName ?? null) : i.perName,
-        entry: cutTo ? null : entryFor(l.entry, was, l.quantity, i.choices),
+        entry: entryFor(l.entry, was, l.quantity, i.choices),
       };
     });
   }
@@ -324,7 +313,7 @@ export class SalesService {
       throw AppError.conflict('The customer order is not open. Put the goods away in a location instead.');
     }
     const need = new Map<string, number>();
-    for (const l of so.lines.filter((x) => !x.cutTo)) need.set(l.variantId, (need.get(l.variantId) ?? 0) + Math.max(0, l.quantity - l.deliveredQuantity));
+    for (const l of so.lines.filter((x) => !isCut(x))) need.set(l.variantId, (need.get(l.variantId) ?? 0) + Math.max(0, l.quantity - l.deliveredQuantity));
     const got = new Map<string, number>();
     for (const l of lines) got.set(l.variantId, (got.get(l.variantId) ?? 0) + l.quantity);
     for (const [variantId, q] of got) {
@@ -349,7 +338,7 @@ export class SalesService {
     for (const l of lines) {
       let left = l.quantity;
       for (const del of open) {
-        for (const dl of del.lines.filter((x) => x.variantId === l.variantId && !x.cutTo)) {
+        for (const dl of del.lines.filter((x) => x.variantId === l.variantId && !isCut(x))) {
           const by = Math.min(left, dl.expected);
           if (by <= 0) continue;
           const freed = await this.d.repo.trimExpected(del.id, dl.id, by);
@@ -405,7 +394,7 @@ export class SalesService {
   /** Sets aside what is free for the lines of one delivery that still lack stock. */
   private async reserveLines(delivery: Delivery): Promise<void> {
     for (const l of delivery.lines) {
-      const need = unitsWanted(l) - reservedOf(l);
+      const need = l.expected - reservedOf(l);
       if (need <= 0) continue;
       const got = await this.d.engine.reserve(l.variantId, need);
       if (got.length === 0) continue;
@@ -435,7 +424,7 @@ export class SalesService {
 
   private async releaseAll(delivery: Delivery): Promise<void> {
     for (const l of delivery.lines) {
-      if (l.cutTo) await this.releasePieces([l.id]);
+      if (isCut(l)) await this.releasePieces([l.id]);
       for (const r of sumByLocation(l.reservations)) await this.d.engine.release(l.variantId, r.locationId, r.quantity);
     }
   }
@@ -474,23 +463,17 @@ export class SalesService {
   private async cutsDone(delivery: Delivery, body: ValidateDeliveryBodyDto): Promise<Map<string, CutDone>> {
     const out = new Map<string, CutDone>();
     const picked = new Set<string>();
-    const info = await this.d.products.variantInfo(delivery.lines.filter((l) => l.cutTo).map((l) => l.variantId));
-    for (const l of delivery.lines.filter((x) => x.cutTo)) {
+    const info = await this.d.products.variantInfo(delivery.lines.filter(isCut).map((l) => l.variantId));
+    for (const l of delivery.lines.filter(isCut)) {
       const b = body.lines.find((x) => x.lineId === l.id);
       const code = info.get(l.variantId)?.code ?? 'this product';
       const ids = [...new Set(b?.pieceIds ?? [])];
       const leftovers = b?.leftovers ?? [];
-      const sending = b?.quantity ?? 0;
-      if (!Number.isInteger(sending)) throw AppError.badRequest('Enter a whole number of pieces.');
-      if (sending > l.expected) throw AppError.badRequest(`Only ${l.expected} pieces of ${code} are still to go.`);
-      if (sending === 0) {
-        if (b?.used || ids.length > 0 || leftovers.length > 0) throw AppError.badRequest(`Enter how many pieces of ${code} are going out.`);
+      if ((b?.quantity ?? 0) === 0) {
+        if (ids.length > 0 || leftovers.length > 0) throw AppError.badRequest(`Enter how much of ${code} is going out.`);
         continue;
       }
-      if (b?.used === undefined) throw AppError.badRequest(`Say how many whole units of ${code} were cut.`);
-      const cutSomething = b.used > 0 || ids.length > 0;
-      if (cutSomething && (leftovers.length > 0) === !!b.nothingLeft) throw AppError.badRequest(`Type what is left of ${code}, or tick nothing left.`);
-      if (!cutSomething && leftovers.length > 0) throw AppError.badRequest(`Say what was cut to leave these pieces of ${code}.`);
+      if ((leftovers.length > 0) === !!b?.nothingLeft) throw AppError.badRequest(`Type what is left of ${code}, or tick nothing left.`);
 
       const held = (await this.d.cutPieces?.heldBy([l.id])) ?? [];
       const kin = await this.d.products.sameKind(l.variantId);
@@ -505,34 +488,20 @@ export class SalesService {
       for (const locationId of new Set(leftovers.map((x) => x.locationId))) {
         if (!(await this.d.masters.find(locationId))) throw AppError.badRequest('Pick where each leftover is kept.');
       }
-      out.set(l.id, { used: b.used, pieces, leftovers });
+      out.set(l.id, { pieces, leftovers });
     }
     return out;
   }
 
-  /**
-   * Takes what the cut lines need beyond what is set aside, and keeps the picked pieces from anyone
-   * else. `undo` gives it all back.
-   */
-  private async takeForCuts(delivery: Delivery, cuts: Map<string, CutDone>) {
-    const extra = new Map<string, { locationId: string; quantity: number }[]>();
+  /** Keeps the picked old pieces from anyone else. `undo` gives them back. */
+  private async holdPicked(delivery: Delivery, cuts: Map<string, CutDone>) {
     const held: string[] = [];
     const undo = async () => {
-      for (const l of delivery.lines) for (const r of extra.get(l.id) ?? []) await this.d.engine.release(l.variantId, r.locationId, r.quantity);
       for (const id of held) await this.d.cutPieces?.settle(id, 'AVAILABLE');
     };
     try {
       for (const l of delivery.lines) {
-        const done = cuts.get(l.id);
-        if (!done) continue;
-        const more = done.used - reservedOf(l);
-        if (more > 0) {
-          const got = await this.d.engine.reserve(l.variantId, more);
-          extra.set(l.id, got);
-          const n = got.reduce((sum, g) => sum + g.quantity, 0);
-          if (n < more) throw AppError.badRequest(`Only ${reservedOf(l) + n} whole units are free for this line.`);
-        }
-        for (const p of done.pieces.filter((x) => x.status === 'AVAILABLE')) {
+        for (const p of (cuts.get(l.id)?.pieces ?? []).filter((x) => x.status === 'AVAILABLE')) {
           if (!(await this.d.cutPieces?.hold(p.id, l.id))) throw AppError.conflict(`${p.code} was just taken by someone else.`);
           held.push(p.id);
         }
@@ -541,7 +510,7 @@ export class SalesService {
       await undo();
       throw err;
     }
-    return { extra, undo };
+    return undo;
   }
 
   /** The picked pieces are used up, and every typed leftover becomes a piece of its own. */
@@ -628,8 +597,7 @@ export class SalesService {
         productId: l.productId,
         variantId: l.variantId,
         expected: l.quantity,
-        cutTo: l.cutTo ?? null,
-        cutUnits: l.cutUnits ?? null,
+        cuts: l.cuts ?? [],
       })),
     });
     await this.reserveLines(delivery);
@@ -681,7 +649,7 @@ export class SalesService {
     const byLine = new Map(body.lines.map((l) => [l.lineId, l.quantity]));
     const covered = this.covered(delivery.lines);
     for (const l of delivery.lines) {
-      if (!l.cutTo && (byLine.get(l.id) ?? 0) > (covered.get(l.id) ?? 0)) {
+      if ((byLine.get(l.id) ?? 0) > (covered.get(l.id) ?? 0)) {
         throw AppError.badRequest('You can only send what is set aside. Wait for stock, or send less.');
       }
     }
@@ -690,7 +658,7 @@ export class SalesService {
     if (delivered.every((x) => x.quantity === 0)) throw AppError.badRequest('Enter what is going out.');
 
     const early = await this.earlyFor(delivery.soId, body.earlyReason, actor);
-    const { extra, undo } = await this.takeForCuts(delivery, cuts);
+    const undo = await this.holdPicked(delivery, cuts);
     const claimed = await this.d.repo.claimDelivery(deliveryId, { doneById: actor.id, at: this.d.now(), delivered, early: early?.record ?? null });
     if (!claimed) {
       await undo();
@@ -700,9 +668,8 @@ export class SalesService {
 
     for (const l of before.lines) {
       const sent = byLine.get(l.id) ?? 0;
-      // Whole units leaving: what is sent, or for a cut line what staff say they cut.
-      let left = l.cutTo ? (cuts.get(l.id)?.used ?? 0) : sent;
-      for (const r of sumByLocation([...l.reservations, ...(extra.get(l.id) ?? [])])) {
+      let left = sent;
+      for (const r of sumByLocation(l.reservations)) {
         const take = Math.min(left, r.quantity);
         if (take > 0) {
           await this.d.engine.applyMove({
@@ -723,8 +690,8 @@ export class SalesService {
         // What was set aside but is not going out now goes back to the shelf.
         await this.d.engine.release(l.variantId, r.locationId, r.quantity - take);
       }
-      if (l.cutTo) await this.saveLeftovers(actor, after, l, cuts.get(l.id));
-      if (sent > 0) await this.d.repo.addDelivered(before.soId, l.variantId, sent, l.cutTo ?? null);
+      if (isCut(l)) await this.saveLeftovers(actor, after, l, cuts.get(l.id));
+      if (sent > 0) await this.d.repo.addDelivered(before.soId, l.variantId, sent, l.cuts);
     }
 
     const short = after.lines.filter((l) => l.expected - l.delivered > 0);
@@ -736,8 +703,7 @@ export class SalesService {
           productId: l.productId,
           variantId: l.variantId,
           expected: l.expected - l.delivered,
-          cutTo: l.cutTo ?? null,
-          cutUnits: l.cutTo && l.cutUnits != null ? Math.max(0, l.cutUnits - (cuts.get(l.id)?.used ?? 0)) : null,
+          cuts: l.cuts ?? [],
         })),
       });
       await this.reserveLines(back);
@@ -804,7 +770,7 @@ export class SalesService {
       if (!so || so.status === 'CANCELLED') continue;
       const deliveries = await this.d.repo.deliveriesOfSo(id);
       const ready = new Map<string, number>();
-      const key = (l: { variantId: string; cutTo?: BoxSize | null }) => `${l.variantId}:${boxKey(l.cutTo)}`;
+      const key = (l: { variantId: string; cuts?: Cut[] }) => `${l.variantId}:${cutsKey(l.cuts)}`;
       for (const del of deliveries.filter((x) => x.status === 'READY')) {
         const covered = this.covered(del.lines);
         for (const l of del.lines) ready.set(key(l), (ready.get(key(l)) ?? 0) + (covered.get(l.id) ?? 0));
@@ -819,7 +785,7 @@ export class SalesService {
           const i = info.get(l.variantId);
           return {
             label: `${i?.label ?? 'Unknown product'}${cutNote(l)}`,
-            unit: l.cutTo ? 'pieces' : (i?.unit ?? null),
+            unit: i?.unit ?? null,
             ordered: l.quantity,
             delivered: l.deliveredQuantity,
             ready: ready.get(key(l)) ?? 0,

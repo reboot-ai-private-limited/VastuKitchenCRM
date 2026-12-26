@@ -56,15 +56,15 @@ function ProductPicker({
   onPick,
   onSearch,
 }: {
-  options: { id: string; label: string }[];
+  options: { id: string; label: string; unit: string | null }[];
   value: string | null;
-  onPick: (id: string | null, label: string) => void;
+  onPick: (id: string | null, unit: string | null) => void;
   /** Given when the list is searched on the server. */
   onSearch?: (text: string) => void;
 }) {
   const [text, setText] = useState('');
   const [name, setName] = useState('');
-  if (value) return <Chip label={`${name}  ✕`} active onPress={() => onPick(null, '')} />;
+  if (value) return <Chip label={`${name}  ✕`} active onPress={() => onPick(null, null)} />;
   const term = text.trim().toLowerCase();
   const found = onSearch ? options : options.filter((o) => o.label.toLowerCase().includes(term));
   return (
@@ -83,7 +83,7 @@ function ProductPicker({
           key={o.id}
           onPress={() => {
             setName(o.label);
-            onPick(o.id, o.label);
+            onPick(o.id, o.unit);
           }}
           style={styles.option}
           accessibilityRole="button"
@@ -129,13 +129,15 @@ export function AddPieceSheet({
   const [variantId, setVariant] = useState<string | null>(null);
   const [bar, setBar] = useState<string | null>(null);
   const [keep, setKeep] = useState<string | null>(null);
-  const [pieces, setPieces] = useState<Draft[]>([blankDraft()]);
+  // Which boxes to show is known once the product is picked.
+  const [unit, setUnit] = useState<string | null>(null);
+  const [pieces, setPieces] = useState<Draft[]>([]);
   const [note, setNote] = useState('');
   const [error, setError] = useState<string | null>(null);
 
   const options = delivery
-    ? leftoverLines(delivery).map((l) => ({ id: l.variantId, label: l.label }))
-    : (catalog.data ?? []).map((v: CatalogVariantDto) => ({ id: v.variantId, label: v.label }));
+    ? leftoverLines(delivery).map((l) => ({ id: l.variantId, label: l.label, unit: l.unit }))
+    : (catalog.data ?? []).map((v: CatalogVariantDto) => ({ id: v.variantId, label: v.label, unit: v.unit }));
 
   const save = () => {
     const typed = sizesOf(pieces);
@@ -177,14 +179,20 @@ export function AddPieceSheet({
         options={options}
         value={variantId}
         {...(delivery ? {} : { onSearch: setSearch })}
-        onPick={(id) => {
+        onPick={(id, picked) => {
           setVariant(id);
+          setUnit(picked);
+          setPieces([blankDraft(picked)]);
           setBar(null);
         }}
       />
       {cutting && variantId ? <FromRack variantId={variantId} value={bar} onPick={setBar} /> : null}
-      <Label>Size of each piece you keep</Label>
-      <SizeRows name="Piece" rows={pieces} blank={(last) => blankDraft(last.unit)} onChange={setPieces} />
+      {variantId ? (
+        <>
+          <Label>Size of each piece you keep</Label>
+          <SizeRows name="Piece" unit={unit} rows={pieces} blank={(last) => ({ ...blankDraft(unit), unit: last.unit })} onChange={setPieces} />
+        </>
+      ) : null}
       <Label>{cutting ? 'Keep the pieces in (blank: same place)' : 'Keep it in'}</Label>
       <Locations value={keep} onPick={setKeep} />
       <Input placeholder="Note (optional)" value={note} onChangeText={setNote} maxLength={300} />
@@ -198,7 +206,7 @@ export function PieceSheet({ piece, action, onClose }: { piece: CutPieceDto; act
   const [size, setSize] = useState<Draft>(() => draftOf(piece.size));
   const [nothingLeft, setNothingLeft] = useState(false);
   const [why, setWhy] = useState('');
-  const [left, setLeft] = useState<Draft[]>(() => [blankDraft(piece.size.unit)]);
+  const [left, setLeft] = useState<Draft[]>(() => [blankDraft(piece.unit)]);
   const [location, setLocation] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -271,14 +279,14 @@ export function PieceSheet({ piece, action, onClose }: { piece: CutPieceDto; act
       {action === 'cut' ? (
         <>
           <Label>What is left</Label>
-          {nothingLeft ? null : <SizeRows name="Piece left" rows={left} blank={(last) => blankDraft(last.unit)} onChange={setLeft} />}
+          {nothingLeft ? null : <SizeRows name="Piece left" unit={piece.unit} rows={left} blank={(last) => ({ ...blankDraft(piece.unit), unit: last.unit })} onChange={setLeft} />}
           <Chip label="Nothing left" active={nothingLeft} onPress={() => setNothingLeft(!nothingLeft)} />
         </>
       ) : null}
       {action === 'correct' ? (
         <>
           <Label>Right size</Label>
-          <SizeFields name="Right" value={size} onChange={(p) => setSize((v) => ({ ...v, ...p }))} />
+          <SizeFields name="Right" unit={piece.unit} value={size} onChange={(p) => setSize((v) => ({ ...v, ...p }))} />
         </>
       ) : null}
       {action === 'correct' || action === 'remove' ? <Input label="Why" value={why} onChangeText={setWhy} maxLength={300} /> : null}

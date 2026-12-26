@@ -32,9 +32,9 @@ export const PO_STATUS_LABEL: Record<PoStatus, string> = {
   CANCELLED: 'Cancelled',
 };
 
-/** A line's money: qty × price ÷ `per` (the pieces the price is for), then GST on that. Whole rupees, rounded per line. */
-export const orderLineTotals = (quantity: number, unitPrice: number, gstPercent: number, per = 1) => {
-  const amount = Math.round((quantity * unitPrice) / per);
+/** A line's money: qty × price, then GST on that. Whole rupees, rounded per line. */
+export const orderLineTotals = (quantity: number, unitPrice: number, gstPercent: number) => {
+  const amount = Math.round(quantity * unitPrice);
   const tax = Math.round((amount * gstPercent) / 100);
   return { amount, tax, total: amount + tax };
 };
@@ -141,9 +141,6 @@ export const poLineSchema = z.object({
   unit: z.string().nullable(),
   quantity: z.number(),
   receivedQuantity: z.number(),
-  /** Stock units that `unitPrice` is for (a box), else 1. Quantities are always in stock units. */
-  per: z.number(),
-  perName: z.string().nullable(),
   choices: z.array(unitChoiceSchema),
   /** The unit the quantity was typed in, when not the stock unit. */
   entry: unitChoiceSchema.nullable(),

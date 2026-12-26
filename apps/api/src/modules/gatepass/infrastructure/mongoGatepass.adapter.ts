@@ -1,5 +1,5 @@
 import mongoose, { Schema, isValidObjectId, type HydratedDocument, type Model } from 'mongoose';
-import { GATE_PASS_STATUSES, savedCut, type GatePassStatus } from '@vastu/contracts';
+import { GATE_PASS_STATUSES, type GatePassStatus } from '@vastu/contracts';
 import type { GatePass, GatePassRepositoryPort, NewGatePass } from '../domain/gatepass.js';
 
 type Doc = Omit<GatePass, 'id'>;
@@ -7,10 +7,6 @@ type Doc = Omit<GatePass, 'id'>;
 const itemSchema = new Schema(
   {
     variantId: { type: String, default: null },
-    cutTo: { type: Schema.Types.Mixed, default: null },
-    // Read only: how a size was kept before `cutTo`.
-    cutLength: { type: Number, default: null },
-    cutWidth: { type: Number, default: null },
     label: { type: String, required: true },
     unit: { type: String, default: null },
     quantity: { type: Number, required: true },
@@ -68,9 +64,8 @@ const toPass = (d: HydratedDocument<Doc>): GatePass => ({
   customerName: d.customerName,
   siteAddress: d.siteAddress,
   status: d.status,
-  items: d.items.map((i: Doc['items'][number] & { cutLength?: number; cutWidth?: number }) => ({
+  items: d.items.map((i: Doc['items'][number]) => ({
     variantId: i.variantId,
-    ...(savedCut(i) ? { cutTo: savedCut(i) } : {}),
     label: i.label,
     unit: i.unit,
     quantity: i.quantity,

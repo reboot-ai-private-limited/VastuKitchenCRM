@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import { Alert, Share, StyleSheet, View } from 'react-native';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { BOQ_GROUP_LABEL, type BoqDto, type CatalogVariantDto, boxText } from '@vastu/contracts';
+import { BOQ_GROUP_LABEL, type BoqDto, type CatalogVariantDto, cutsText } from '@vastu/contracts';
 import { Badge } from '@/components/ui/badge';
 import { BottomSheet } from '@/components/ui/bottom-sheet';
 import { Button } from '@/components/ui/button';
@@ -15,9 +15,9 @@ import { colors, font, radius, space } from '@/constants/theme';
 import { formatQty } from '@/features/stock/stock-helpers';
 import { ApiError } from '@/lib/api/client';
 import { getBoq, saveBoq, searchBoqProducts } from '@/lib/api/endpoints/boq';
-import { blankDraft, boxOf } from '@/features/warehouse/cut-helpers';
-import { SizeFields } from '@/features/warehouse/size-fields';
-import { badRow, boqText, fromLine, isDirty, nextGroup, parseQty, unitsOf, type BoqRow } from './boq-helpers';
+import { cutsOf } from '@/features/warehouse/cut-helpers';
+import { CutRows } from '@/features/warehouse/size-fields';
+import { badRow, boqText, fromLine, isDirty, nextGroup, parseQty, type BoqRow } from './boq-helpers';
 import { refreshTodos } from './use-todo-actions';
 
 const STOCK = {
@@ -54,8 +54,7 @@ function Editor({ projectId, projectName, boq }: { projectId: string; projectNam
       saveBoq(projectId, {
         lines: rows.map((r) => ({
           variantId: r.variantId,
-          cutTo: r.cut ? boxOf(r.cut) : null,
-          cutUnits: r.cut ? unitsOf(r) : null,
+          cuts: cutsOf(r.cuts ?? []) ?? [],
           group: r.group,
           quantity: r.quantity,
           discountPercent: r.discountPercent,
@@ -76,8 +75,7 @@ function Editor({ projectId, projectName, boq }: { projectId: string; projectNam
 
   const add = (v: CatalogVariantDto) => {
     setRows((rs) =>
-      // The same product may be listed again once the first line is cut to a size.
-      rs.some((r) => r.variantId === v.variantId && !r.cut)
+      rs.some((r) => r.variantId === v.variantId)
         ? rs
         : [
             ...rs,
@@ -113,7 +111,7 @@ function Editor({ projectId, projectName, boq }: { projectId: string; projectNam
       ) : null}
       {rows.length === 0 ? <Text muted>No products yet.</Text> : null}
       {rows.map((r) => (
-        <View key={r.key} style={styles.item}>
+        <View key={r.key ?? r.variantId} style={styles.item}>
           <View style={styles.head}>
             <View style={{ flex: 1 }}>
               <Text color={colors.inkDeep} style={{ fontFamily: font.medium }}>
@@ -126,40 +124,26 @@ function Editor({ projectId, projectName, boq }: { projectId: string; projectNam
             </View>
             {r.status && !dirty ? <Badge label={STOCK[r.status].label} t={STOCK[r.status].t} /> : null}
           </View>
-          {boq.canEdit && r.cut ? (
-            <View style={{ gap: space[1] }}>
-              <Text variant="caption" color={colors.inkMuted}>
-                Cut to (quantity is the number of pieces)
-              </Text>
-              <SizeFields name={`Cut ${r.label}`} value={r.cut} onChange={(p) => change(r.key!, { cut: { ...r.cut!, ...p } })} />
-              <Input
-                label={`Whole ${r.unit ?? 'units'} to set aside (optional)`}
-                keyboardType="number-pad"
-                value={r.units ?? ''}
-                onChangeText={(units) => change(r.key!, { units })}
-              />
-            </View>
-          ) : null}
+          {boq.canEdit ? <CutRows name={r.label} unit={r.unit} rows={r.cuts ?? []} onChange={(cuts) => change((r.key ?? r.variantId), { cuts })} /> : null}
           <View style={styles.head}>
             {boq.canEdit ? (
               <>
                 <View style={{ width: 90 }}>
                   <Input
-                    value={qtyText[r.key!] ?? String(r.quantity)}
+                    value={qtyText[(r.key ?? r.variantId)] ?? String(r.quantity)}
                     keyboardType="decimal-pad"
                     accessibilityLabel={`Quantity of ${r.label}`}
                     onChangeText={(t) => {
-                      setQtyText((m) => ({ ...m, [r.key!]: t }));
-                      change(r.key!, { quantity: parseQty(t) ?? 0 });
+                      setQtyText((m) => ({ ...m, [(r.key ?? r.variantId)]: t }));
+                      change((r.key ?? r.variantId), { quantity: parseQty(t) ?? 0 });
                     }}
                   />
                 </View>
-                {r.cut ? <Text muted>pieces</Text> : r.unit ? <Text muted>{r.unit}</Text> : null}
-                <Chip label="Cut to size" active={!!r.cut} onPress={() => change(r.key!, r.cut ? { cut: null, units: '' } : { cut: blankDraft() })} />
+                {r.unit ? <Text muted>{r.unit}</Text> : null}
                 <Chip
                   label={BOQ_GROUP_LABEL[r.group]}
                   active={false}
-                  onPress={() => change(r.key!, { group: nextGroup(r.group) })}
+                  onPress={() => change((r.key ?? r.variantId), { group: nextGroup(r.group) })}
                 />
                 <Button
                   title="Remove"
@@ -170,7 +154,9 @@ function Editor({ projectId, projectName, boq }: { projectId: string; projectNam
               </>
             ) : (
               <Text>
-                {r.cut && boxOf(r.cut) ? `${formatQty(r.quantity)} × ${boxText(boxOf(r.cut)!)}` : `${formatQty(r.quantity)}${r.unit ? ` ${r.unit}` : ''}`} · {BOQ_GROUP_LABEL[r.group]}
+                {formatQty(r.quantity)}
+                {r.unit ? ` ${r.unit}` : ''}
+                {cutsOf(r.cuts ?? [])?.length ? ` · cut ${cutsText(cutsOf(r.cuts!)!)}` : ''} · {BOQ_GROUP_LABEL[r.group]}
               </Text>
             )}
           </View>

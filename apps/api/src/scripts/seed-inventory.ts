@@ -144,21 +144,20 @@ async function main() {
     });
     made++;
   }
-  // Screws counted singly and bought by the box of 400.
+  // Screws, counted by the box.
   if (!have.has('Screw 19 mm')) {
     const boxId = await ensure('unit', 'Box', { shortName: 'box' });
     await call('POST', '/inventory/products', {
       name: 'Screw 19 mm',
       categoryId: cats.get('Hardware'),
-      unitId: units.get('pcs'),
-      priceUnitId: boxId,
+      unitId: boxId,
       gstId: gsts.get(18),
       vendorId: vendors.get('Hettich India'),
-      minLevel: 400,
+      minLevel: 1,
       salePrice: 220,
       costPrice: 170,
       openingLocationId: rackB,
-      variants: [{ code: 'SCR-19', brandId: null, size: '19 mm', color: null, dimension: null, packs: [{ unitId: boxId, size: 400 }], openingQuantity: 1000 }],
+      variants: [{ code: 'SCR-19', brandId: null, size: '19 mm', color: null, dimension: null, openingQuantity: 3 }],
     });
   }
   console.log(`Inventory demo data: ${made} products added (${PRODUCTS.length - made} already there).`);

@@ -48,6 +48,7 @@ export class CutPieceService {
       variantId: p.variantId,
       variantCode: info.get(p.variantId)?.code ?? '?',
       label: info.get(p.variantId)?.label ?? 'Unknown product',
+      unit: info.get(p.variantId)?.unit ?? null,
       size: sizeOfPiece(p),
       status: p.status,
       source: p.source,
@@ -96,7 +97,7 @@ export class CutPieceService {
   private async fromDelivery(deliveryId: string, variantId: string): Promise<Origin> {
     const delivery = await this.d.salesRepo.findDelivery(deliveryId);
     if (!delivery || delivery.status !== 'DONE') throw AppError.badRequest('Only a finished delivery has leftovers.');
-    if (!delivery.lines.some((l) => l.variantId === variantId && !l.cutTo && l.delivered > 0))
+    if (!delivery.lines.some((l) => l.variantId === variantId && !l.cuts?.length && l.delivered > 0))
       throw AppError.badRequest('That product did not go out on this delivery.');
     const so = await this.d.salesRepo.findSo(delivery.soId);
     if (!so) throw AppError.notFound('Sales order not found.');

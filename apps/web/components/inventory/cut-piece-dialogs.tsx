@@ -69,10 +69,11 @@ function FromRack({ variantId, value, onChange }: { variantId: string; value: st
 export function AddPieceDialog({ source, onClose }: { source: 'CUT' | 'LEFTOVER'; onClose: () => void }) {
   const cutting = source === 'CUT';
   const create = useCreateCutPieces();
-  const [product, setProduct] = useState<{ variantId: string; label: string } | null>(null);
+  const [product, setProduct] = useState<{ variantId: string; label: string; unit: string | null } | null>(null);
   const [barLocationId, setBar] = useState('');
   const [locationId, setLocation] = useState('');
-  const [rows, setRows] = useState(() => [sizeRow()]);
+  // Which boxes to show is known once the product is picked.
+  const [rows, setRows] = useState<SizeRow[]>([]);
   const [note, setNote] = useState('');
   const [error, setError] = useState<string | null>(null);
 
@@ -116,13 +117,15 @@ export function AddPieceDialog({ source, onClose }: { source: 'CUT' | 'LEFTOVER'
         >
           <div className="space-y-1.5">
             <Label>Product</Label>
-            <VariantPicker label="Product" value={product?.label ?? ''} onPick={(v) => { setProduct(v); setBar(''); }} />
+            <VariantPicker label="Product" value={product?.label ?? ''} onPick={(v) => { setProduct(v); setBar(''); setRows([sizeRow(v.unit)]); }} />
           </div>
           {cutting && product && <FromRack key={product.variantId} variantId={product.variantId} value={barLocationId} onChange={setBar} />}
-          <div className="space-y-2">
-            <Label>Size of each piece you keep</Label>
-            <SizeRows label="Piece" rows={rows} onChange={setRows} />
-          </div>
+          {product && (
+            <div className="space-y-2">
+              <Label>Size of each piece you keep</Label>
+              <SizeRows label="Piece" unit={product.unit} rows={rows} onChange={setRows} />
+            </div>
+          )}
           <Field id="cp-loc" label={cutting ? 'Keep the pieces in (blank: same place)' : 'Keep it in'}>
             <LocationSelect id="cp-loc" value={locationId} onChange={setLocation} />
           </Field>
@@ -142,12 +145,13 @@ export function AddPieceDialog({ source, onClose }: { source: 'CUT' | 'LEFTOVER'
 
 /** What is left from the whole units of one finished delivery, cut in the workshop or brought back from site. */
 export function LeftoverDialog({ delivery, onClose }: { delivery: DeliveryDto; onClose: () => void }) {
-  const lines = delivery.lines.filter((l) => !l.cutTo && l.delivered > 0);
+  const lines = delivery.lines.filter((l) => l.cuts.length === 0 && l.delivered > 0);
   const create = useCreateCutPieces();
   const [variantId, setVariantId] = useState(lines[0]?.variantId ?? '');
   const [locationId, setLocation] = useState('');
-  const [rows, setRows] = useState(() => [sizeRow()]);
+  const [rows, setRows] = useState(() => [sizeRow(lines[0]?.unit)]);
   const [error, setError] = useState<string | null>(null);
+  const unit = lines.find((l) => l.variantId === variantId)?.unit;
 
   function submit() {
     const pieces = typedSizes(rows);
@@ -187,12 +191,12 @@ export function LeftoverDialog({ delivery, onClose }: { delivery: DeliveryDto; o
               id="lo-product"
               value={variantId}
               options={lines.map((l) => ({ id: l.variantId, label: `${l.label} (${formatQty(l.delivered)} sent)`, hint: l.code }))}
-              onPick={setVariantId}
+              onPick={(id) => { setVariantId(id); setRows([sizeRow(lines.find((l) => l.variantId === id)?.unit)]); }}
             />
           </Field>
           <div className="space-y-2">
             <Label>Size of each piece you keep</Label>
-            <SizeRows label="Piece" rows={rows} onChange={setRows} />
+            <SizeRows label="Piece" unit={unit} rows={rows} onChange={setRows} />
           </div>
           <Field id="lo-loc" label="Keep it in">
             <LocationSelect id="lo-loc" value={locationId} onChange={setLocation} />
@@ -214,7 +218,7 @@ export function PieceActionDialog({ piece: piece_, action, onClose }: { piece: C
   const act = useCutPieceAction();
   const [value, setValue] = useState('');
   const [error, setError] = useState<string | null>(null);
-  const [left, setLeft] = useState(() => [sizeRow(piece_.size.unit)]);
+  const [left, setLeft] = useState(() => [sizeRow(piece_.unit)]);
   const [nothingLeft, setNothingLeft] = useState(false);
   const [size, setSize] = useState<DimsValue>(() => dimsOf(piece_.size));
   const [why, setWhy] = useState('');
@@ -281,7 +285,7 @@ export function PieceActionDialog({ piece: piece_, action, onClose }: { piece: C
           {action === 'cut' && (
             <div className="space-y-2">
               <Label>What is left</Label>
-              {!nothingLeft && <SizeRows label="Piece left" rows={left} onChange={setLeft} />}
+              {!nothingLeft && <SizeRows label="Piece left" unit={piece_.unit} rows={left} onChange={setLeft} />}
               <label className="flex items-center gap-2 text-sm">
                 <input type="checkbox" checked={nothingLeft} onChange={(e) => setNothingLeft(e.target.checked)} /> Nothing left
               </label>
@@ -291,7 +295,7 @@ export function PieceActionDialog({ piece: piece_, action, onClose }: { piece: C
             <>
               <div className="space-y-1.5">
                 <Label>Right size</Label>
-                <DimsInput label="Right size" value={size} onChange={(p) => setSize((v) => ({ ...v, ...p }))} />
+                <DimsInput label="Right size" unit={piece_.unit} value={size} onChange={(p) => setSize((v) => ({ ...v, ...p }))} />
               </div>
               <Field id="pa-why2" label="Why">
                 <Input id="pa-why2" value={why} maxLength={300} onChange={(e) => setWhy(e.target.value)} />

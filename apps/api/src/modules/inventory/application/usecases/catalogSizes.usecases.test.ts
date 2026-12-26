@@ -59,32 +59,6 @@ describe('sizes', () => {
   });
 });
 
-describe('box packs', () => {
-  it('counts pieces, prices by the box, and keeps the box size of a saved line', async () => {
-    const t = await setup();
-    const unit = async (name: string) => {
-      const made = await t.masters.create({ ...blank, kind: 'unit', name, shortName: name.toLowerCase() });
-      if (!made.ok) throw new Error('setup');
-      return made.master.id;
-    };
-    const pcs = await unit('Pcs');
-    const box = await unit('Box');
-    const made = await t.products.create(actor, {
-      ...base, name: 'Screw', unitId: pcs, priceUnitId: box, openingLocationId: t.rack, salePrice: 200,
-      variants: [{ ...plain, code: 'SCR', packs: [{ unitId: box, size: 400 }], openingQuantity: 800 }],
-    });
-    const variantId = made.variants[0]!.id;
-    const line = { variantId, quantity: 300, freeQuantity: 0, unitPrice: 200, discountPercent: 0, gstPercent: 0 };
-    const order = { customer: { id: 'c1', name: 'A', phone: null, address: null }, projectId: null, deliveryDate: null, note: null };
-    const so = await t.sales.create(actor, { ...order, lines: [line] });
-    // 300 of a 400 box at 200 a box.
-    expect(so.lines[0]).toMatchObject({ per: 400, perName: 'Box', amount: 150, label: 'Screw · price per Box of 400' });
-    const variant = { ...plain, id: variantId, code: 'SCR' };
-    await t.products.update(actor, made.id, { variants: [{ ...variant, packs: [{ unitId: box, size: 500 }] }] });
-    expect((await t.sales.update(actor, so.id, { lines: [line] })).lines[0]).toMatchObject({ per: 400, amount: 150 });
-  });
-});
-
 describe('size fields', () => {
   it('make the label, separate thicknesses, and survive a save that leaves them out', async () => {
     const t = await setup();
@@ -105,7 +79,7 @@ describe('size fields', () => {
   });
 });
 
-describe('moving old products to units, sizes and boxes', () => {
+describe('moving old products to units and sizes', () => {
   it('previews, applies once, and changes nothing the second time', async () => {
     const t = await setup();
     const unit = async (name: string, shortName: string) => {
@@ -128,44 +102,23 @@ describe('moving old products to units, sizes and boxes', () => {
       products: t.products,
       repo: t.productRepo,
       masters: t.masters,
-      engine: t.engine,
-      sales: t.salesRepo,
-      purchases: { incomingByVariant: async () => new Map() },
       createMaster: new CreateMasterUseCase(t.masters, audit),
-      now: () => new Date(),
     });
     const rows = await service.preview();
     expect(rows.find((r) => r.item.startsWith('BOARD'))).toMatchObject({ unit: 'Sheet', length: 8, width: 6, thickness: 18 });
     expect(rows.find((r) => r.item.startsWith('HW'))).toMatchObject({ unit: 'Set', length: null, thickness: null });
-    const screw = rows.find((r) => r.item === 'SCREW')!;
-    Object.assign(screw, { unit: 'pcs', packUnit: 'Box', packSize: 400 });
 
     const first = await service.apply(actor, rows);
     expect(first.skipped).toEqual([]);
-    expect(first.converted).toEqual(['SCREW']);
     const get = async (name: string) => (await t.products.list({ page: 1, pageSize: 25, sortOrder: 'asc', lowOnly: false, includeArchived: false, search: name })).items.find((p) => p.name === name)!;
     expect(await get('BOARD TEAK 8*6 18MM')).toMatchObject({ unitName: 'Sheet' });
-    expect((await get('SCREW')).onHand).toBe(800);
 
-    expect(await service.apply(actor, rows)).toEqual({ changed: [], converted: [], skipped: [] });
-    expect((await get('SCREW')).onHand).toBe(800);
-  });
-});
-
-describe('import with box and size columns', () => {
-  it('keeps boxed stock in pieces and reads the size', () => {
-    const { products } = planImport([
-      { line: 2, values: { ITEM: 'Screw', UNIT: 'BOX', PACK_SIZE: 400, CLOSE_STK: 2, MIN_LEVEL: 1 } },
-      { line: 3, values: { ITEM: 'Board', UNIT: 'SHEET', LENGTH_FT: 8, WIDTH_FT: 6, THICKNESS_MM: 18, CLOSE_STK: 3 } },
-    ]);
-    expect(products[0]).toMatchObject({ unit: 'Pieces', minLevel: 400, variants: [{ packSize: 400 }] });
-    expect([...products[0]!.variants[0]!.stock.values()][0]!.quantity).toBe(800);
-    expect(products[1]!.variants[0]).toMatchObject({ length: 8, width: 6, thickness: 18, packSize: null });
+    expect(await service.apply(actor, rows)).toEqual({ changed: [], skipped: [] });
   });
 });
 
 describe('unit families', () => {
-  it('keeps stock units, shows what was typed, and takes several packs', async () => {
+  it('keeps stock units and shows what was typed', async () => {
     const t = await setup();
     const unit = async (name: string, shortName: string, extra: { family?: 'LENGTH' | 'WEIGHT'; factor?: number } = {}) => {
       const made = await t.masters.create({ ...blank, kind: 'unit', name, shortName, ...extra });
@@ -174,22 +127,14 @@ describe('unit families', () => {
     };
     const m = await unit('Metre', 'm', { family: 'LENGTH', factor: 1000 });
     const ft = await unit('Foot', 'ft', { family: 'LENGTH', factor: 304.8 });
-    const roll = await unit('Roll', 'roll');
-    const box = await unit('Carton', 'ctn');
     const edge = { ...base, name: 'Edge band', unitId: m, openingLocationId: null, salePrice: 50 };
-    const kind = { ...plain, code: 'EDGE', openingQuantity: 0 };
-    await expect(t.products.create(actor, { ...edge, variants: [{ ...kind, packs: [{ unitId: ft, size: 0.3 }] }] })).rejects.toThrow('already converts');
-    const made = await t.products.create(actor, { ...edge, variants: [{ ...kind, packs: [{ unitId: roll, size: 50 }, { unitId: box, size: 500 }] }] });
+    const made = await t.products.create(actor, { ...edge, variants: [{ ...plain, code: 'EDGE', openingQuantity: 0 }] });
     const variantId = made.variants[0]!.id;
-    expect((await t.products.variantInfo([variantId])).get(variantId)!.choices).toEqual([
-      { name: 'ft', size: 0.3048 },
-      { name: 'Roll', size: 50 },
-      { name: 'Carton', size: 500 },
-    ]);
+    expect((await t.products.variantInfo([variantId])).get(variantId)!.choices).toEqual([{ name: 'ft', size: 0.3048 }]);
     const order = { customer: { id: 'c1', name: 'A', phone: null, address: null }, projectId: null, deliveryDate: null, note: null };
     const line = { variantId, quantity: 3.048, freeQuantity: 0, unitPrice: 50, discountPercent: 0, gstPercent: 0, entry: { name: 'ft', size: 0.3048 } };
     const so = await t.sales.create(actor, { ...order, lines: [line] });
-    expect(so.lines[0]).toMatchObject({ quantity: 3.048, per: 1, amount: 152, label: 'Edge band · 10 ft (3.048 m)' });
+    expect(so.lines[0]).toMatchObject({ quantity: 3.048, amount: 152, label: 'Edge band · 10 ft (3.048 m)' });
     // An older app sends no unit: the line keeps it while the quantity is the same.
     const { entry: _entry, ...old } = line;
     expect((await t.sales.update(actor, so.id, { lines: [old] })).lines[0]!.entry).toEqual(line.entry);

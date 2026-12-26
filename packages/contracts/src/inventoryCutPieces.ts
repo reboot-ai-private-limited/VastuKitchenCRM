@@ -81,6 +81,8 @@ export const cutPieceSchema = z.object({
   variantId: z.string(),
   variantCode: z.string(),
   label: z.string(),
+  /** The product's unit; it decides how a size is typed. */
+  unit: z.string().nullable(),
   /** Its size now. */
   size: boxSizeSchema,
   status: cutPieceStatusSchema,

@@ -14,7 +14,6 @@ export interface PlannedVariant {
   length: number | null;
   width: number | null;
   thickness: number | null;
-  packSize: number | null;
   costPrice: number | null;
   salePrice: number | null;
   /** Rack name to quantity, with the remarks and extra racks that go on the opening-stock note. */
@@ -80,7 +79,7 @@ export function planImport(rows: SheetRow[]): { products: PlannedProduct[]; issu
       continue;
     }
     const rawUnit = cut('UNIT', 30);
-    let unit = rawUnit ? (UNITS[rawUnit.toUpperCase()] ?? rawUnit) : 'Pieces';
+    const unit = rawUnit ? (UNITS[rawUnit.toUpperCase()] ?? rawUnit) : 'Pieces';
     const brand = cut('BRAND', 60) || null;
     if (brand && /^\d+$/.test(brand)) flag(`Brand "${brand}" looks like a code. Check it.`);
     const article = cut('ARTICLE_NO', 60) || null;
@@ -88,18 +87,7 @@ export function planImport(rows: SheetRow[]): { products: PlannedProduct[]; issu
     const size = cut('SIZE', 60) || null;
     const racks = tidy(values.LOCATION).split('/').map((r) => r.trim().slice(0, 60)).filter(Boolean);
     const rack = racks[0] ?? NO_RACK;
-    let quantity = number('CLOSE_STK') ?? 0;
-    let packSize = number('PACK_SIZE');
-    if (packSize !== null && !(Number.isInteger(packSize) && packSize >= 2 && packSize <= 100_000)) {
-      flag(`PACK_SIZE "${packSize}" is not a whole number of 2 or more, so it was left out.`);
-      packSize = null;
-    }
-    // A row counted in boxes of a known size is kept in pieces.
-    const boxed = packSize !== null && unit === 'Box';
-    if (boxed) {
-      unit = 'Pieces';
-      quantity *= packSize!;
-    }
+    const quantity = number('CLOSE_STK') ?? 0;
     const side = (column: 'LENGTH_FT' | 'WIDTH_FT' | 'THICKNESS_MM') => {
       const n = number(column);
       return n !== null && n > 0 && n <= 1000 ? n : null;
@@ -121,14 +109,14 @@ export function planImport(rows: SheetRow[]): { products: PlannedProduct[]; issu
       variants: [],
     };
     group.units.set(fold(unit), product);
-    product.minLevel = Math.max(product.minLevel, (number('MIN_LEVEL') ?? 0) * (boxed ? packSize! : 1));
+    product.minLevel = Math.max(product.minLevel, number('MIN_LEVEL') ?? 0);
 
     const keyOf = (v: { brand: string | null; article: string | null; color: string | null; size: string | null; length: number | null; width: number | null; thickness: number | null }) =>
       [v.brand, v.article, v.color, v.size, v.length, v.width, v.thickness].map((x) => fold(String(x ?? ''))).join('|');
     const key = keyOf({ brand, article, color, size, ...dims });
     let variant = product.variants.find((v) => keyOf(v) === key);
     if (!variant) {
-      variant = { brand, article, color, size, ...dims, packSize, costPrice: money('COST_PRICE'), salePrice: money('SALE_PRICE'), stock: new Map() };
+      variant = { brand, article, color, size, ...dims, costPrice: money('COST_PRICE'), salePrice: money('SALE_PRICE'), stock: new Map() };
       product.variants.push(variant);
     }
     const rowKey = `${fold(name)}|${fold(unit)}|${key}|${fold(rack)}`;

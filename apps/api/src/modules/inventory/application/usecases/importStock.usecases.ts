@@ -45,7 +45,7 @@ export class StockImportService {
       existing,
       newBrands: missing('brand', variants.map((v) => v.brand)),
       newCategories: missing('category', pending.map((p) => p.category)),
-      newUnits: missing('unit', [...pending.map((p) => p.unit), ...(variants.some((v) => v.packSize) ? ['Box'] : [])]),
+      newUnits: missing('unit', pending.map((p) => p.unit)),
       newRacks: missing('location', variants.flatMap((v) => [...v.stock].filter(([, s]) => s.quantity > 0).map(([rack]) => rack))),
       issues,
     };
@@ -77,7 +77,6 @@ export class StockImportService {
       try {
         const unitId = await ensure('unit', p.unit);
         const categoryId = await ensure('category', p.category);
-        const packUnitId = p.variants.some((v) => v.packSize) ? await ensure('unit', 'Box') : null;
         const variants = [];
         for (const v of p.variants) {
           variants.push({
@@ -89,7 +88,6 @@ export class StockImportService {
             ...(v.length ? { length: v.length } : {}),
             ...(v.width ? { width: v.width } : {}),
             ...(v.thickness ? { thickness: v.thickness } : {}),
-            ...(v.packSize ? { packs: [{ unitId: packUnitId!, size: v.packSize }] } : {}),
             salePrice: v.salePrice,
             costPrice: v.costPrice,
             image: null,
@@ -105,8 +103,6 @@ export class StockImportService {
           name: p.name,
           categoryId,
           unitId,
-          // Prices in the sheet are per box, when every kind has one.
-          priceUnitId: p.variants.every((v) => v.packSize) ? packUnitId : null,
           gstId: null,
           vendorId: null,
           minLevel: p.minLevel,

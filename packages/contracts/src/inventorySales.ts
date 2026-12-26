@@ -1,7 +1,7 @@
 import { unitChoiceSchema } from './units.js';
 import { z } from 'zod';
 import { paginatedSchema, paginationQuerySchema } from './pagination.js';
-import { boxSizeSchema } from './boxSize.js';
+import { boxSizeSchema, cutsSchema } from './boxSize.js';
 import { stockListFilters } from './inventoryReturns.js';
 import { orderChargeSchema, orderChargesInputSchema, orderSourceSchema } from './inventoryPurchase.js';
 
@@ -33,11 +33,9 @@ export const salesLineTotals = (
   unitPrice: number,
   discountPercent: number,
   gstPercent: number,
-  /** Pieces the price is for: the box size for something priced per box. */
-  per = 1,
 ) => {
   const chargeable = Math.max(0, quantity - freeQuantity);
-  const gross = Math.round((chargeable * unitPrice) / per);
+  const gross = Math.round(chargeable * unitPrice);
   const discount = Math.round((gross * discountPercent) / 100);
   const amount = gross - discount;
   const tax = Math.round((amount * gstPercent) / 100);
@@ -52,14 +50,11 @@ export const soLineInputSchema = z
     unitPrice: money,
     discountPercent: z.number().int().min(0).max(100).default(0),
     gstPercent: z.number().int().min(0).max(100).nullish(),
-    /** Cut to this size: `quantity` then counts pieces. Left out keeps what the line had. */
-    cutTo: boxSizeSchema.nullable().optional(),
-    /** Cut lines: whole units to set aside for it, when staff know. Left out keeps what the line had. */
-    cutUnits: z.number().int().min(0).max(100_000).nullable().optional(),
+    /** What to cut from it. Priced and reserved like any line. Left out keeps what the line had. */
+    cuts: cutsSchema.optional(),
     /** The unit `quantity` was typed in; it is already converted. Left out keeps what the line had. */
     entry: unitChoiceSchema.nullable().optional(),
   })
-  .refine((l) => !l.cutTo || Number.isInteger(l.quantity), { message: 'Enter a whole number of pieces.', path: ['quantity'] })
   .refine((l) => l.freeQuantity <= l.quantity, { message: 'Free quantity is more than the quantity.', path: ['freeQuantity'] });
 export type SoLineInputDto = z.infer<typeof soLineInputSchema>;
 
@@ -97,19 +92,14 @@ export const soLineSchema = z.object({
   quantity: z.number(),
   freeQuantity: z.number(),
   deliveredQuantity: z.number(),
-  /** Stock units that `unitPrice` is for (a box), else 1. Quantities are always in stock units. */
-  per: z.number(),
-  perName: z.string().nullable(),
   choices: z.array(unitChoiceSchema),
   /** The unit the quantity was typed in, when not the stock unit. */
   entry: unitChoiceSchema.nullable(),
   unitPrice: z.number().int(),
   discountPercent: z.number().int(),
   gstPercent: z.number().int(),
-  /** The size wanted when it is cut; `quantity` then counts pieces. */
-  cutTo: boxSizeSchema.nullable(),
-  /** Whole units set aside for a cut line. */
-  cutUnits: z.number().nullable(),
+  /** What to cut from it; empty for a line that is not cut. */
+  cuts: cutsSchema,
   amount: z.number().int(),
   tax: z.number().int(),
   total: z.number().int(),
@@ -135,10 +125,8 @@ export const deliveryLineSchema = z.object({
   /** Set aside for this delivery and the most it can ship now. */
   reserved: z.number(),
   delivered: z.number(),
-  /** The size wanted, when the line is cut. */
-  cutTo: boxSizeSchema.nullable(),
-  /** Cut lines: whole units set aside now (`reserved` then counts pieces that may go). */
-  unitsAside: z.number().nullable(),
+  /** What to cut; empty for a line that is not cut. */
+  cuts: cutsSchema,
   /** Cut pieces already set aside for this line. */
   pieces: z.array(z.object({ id: z.string(), code: z.string(), size: boxSizeSchema, location: z.string() })),
   /** On the whole order: how many of this product were ordered, and how many have gone out so far. */
@@ -235,9 +223,7 @@ export const validateDeliveryBodySchema = z.object({
       z.object({
         lineId: id,
         quantity: z.number().finite().min(0).max(1_000_000),
-        /** Cut lines: how many whole units were cut. */
-        used: z.number().int().min(0).max(10_000).optional(),
-        /** Cut lines: leftover pieces that were cut. */
+        /** Cut lines: old leftover pieces that were used. */
         pieceIds: z.array(id).max(30).optional(),
         /** Cut lines: every piece left over, or `nothingLeft`. */
         leftovers: z.array(boxSizeSchema.extend({ locationId: id })).max(60).optional(),

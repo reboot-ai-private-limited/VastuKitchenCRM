@@ -1,4 +1,4 @@
-import type { SettingDto } from '@vastu/contracts';
+import { SETTING_GROUPS, type SettingDto } from '@vastu/contracts';
 import { describe, expect, it } from 'vitest';
 import {
   approxDuration,
@@ -140,7 +140,14 @@ describe('settings sections', () => {
     expect(out.map((x) => [x.label, x.items.map((i) => i.key)])).toEqual([
       ['Company', ['c']],
       ['Leads and reminders', ['b', 'd']],
+      ['HR', ['e']],
       ['Documents', ['a']],
     ]);
+  });
+});
+
+describe('settings page sections', () => {
+  it('has a section for every group, so none goes missing', () => {
+    for (const group of SETTING_GROUPS) expect(settingsSections([s({ group })]), group).toHaveLength(1);
   });
 });

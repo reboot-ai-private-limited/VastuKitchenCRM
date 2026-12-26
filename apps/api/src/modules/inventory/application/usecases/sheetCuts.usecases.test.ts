@@ -212,7 +212,7 @@ describe('size fields', () => {
       variants: [{ ...sheet, code: 'M12', thickness: 12 }, { ...sheet, code: 'M18', thickness: 18 }],
     });
     const [thin, thick] = made.variants;
-    expect((await t.products.variantInfo([thin!.id])).get(thin!.id)!.label).toBe('MDF · 8 ft × 6 ft × 12 mm');
+    expect((await t.products.variantInfo([thin!.id])).get(thin!.id)!.label).toBe('MDF · 8 × 6 ft × 12 mm');
     // An 18 mm board is not the same material as a 12 mm one.
     expect(await t.products.sameKind(thin!.id)).toEqual([thin!.id]);
     const saved = await t.products.update(actor, made.id, {
@@ -314,5 +314,19 @@ describe('unit families', () => {
     expect((await t.sales.update(actor, so.id, { lines: [old] })).lines[0]!.entry).toEqual(line.entry);
     expect((await t.sales.update(actor, so.id, { lines: [{ ...old, quantity: 4 }] })).lines[0]!.entry).toBeNull();
     await expect(t.sales.update(actor, so.id, { lines: [{ ...line, entry: { name: 'ft', size: 2 } }] })).rejects.toThrow('not a unit');
+  });
+});
+
+describe('sizes in any unit', () => {
+  it('shows the size as typed, and cuts from it in feet', async () => {
+    const t = await setup();
+    const board = await t.products.create(actor, {
+      ...base, name: 'Ply', unitId: '', openingLocationId: null, canBeCut: true, cutType: 'SHEET',
+      variants: [{ ...plain, code: 'PLY-MM', length: 2438.4, width: 1219.2, height: 18, sizeUnit: 'mm', openingQuantity: 0 }],
+    });
+    const id = board.variants[0]!.id;
+    const info = (await t.products.variantInfo([id])).get(id)!;
+    expect(info.label).toBe('Ply · 2438.4 × 1219.2 × 18 mm');
+    expect([info.cutLength, info.cutWidth]).toEqual([8, 4]);
   });
 });

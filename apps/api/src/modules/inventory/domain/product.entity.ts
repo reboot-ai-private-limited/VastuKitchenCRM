@@ -1,4 +1,4 @@
-import { type MoveType, type CutType, type CutRule } from '@vastu/contracts';
+import { type MoveType, type CutType, type CutRule, type SizeUnit } from '@vastu/contracts';
 
 /** "Box = 400": how many stock units one pack of a unit is. */
 export interface ProductPack {
@@ -24,6 +24,8 @@ export interface Variant {
   thickness?: number | null | undefined;
   length?: number | null | undefined;
   /** Sheets only. */
+  height?: number | null | undefined;
+  sizeUnit?: SizeUnit | null | undefined;
   width?: number | null | undefined;
   salePrice: number | null;
   costPrice: number | null;

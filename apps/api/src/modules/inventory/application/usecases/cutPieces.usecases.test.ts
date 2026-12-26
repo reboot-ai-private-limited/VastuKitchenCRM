@@ -108,11 +108,10 @@ describe('leftovers from a delivery', () => {
 });
 
 describe('products that can be cut', () => {
-  it('needs a length on every size, and keeps it when an older app saves without one', async () => {
+  it('lets a size be left out, and keeps a saved one when an older app saves without it', async () => {
     const t = await setup();
-    await expect(
-      t.products.create(actor, { ...base, name: 'Pipe', unitId: t.unit, canBeCut: true, openingLocationId: null, variants: [{ ...plain, code: 'PI-1', openingQuantity: 0 }] }),
-    ).rejects.toThrow('length');
+    const pipe = await t.products.create(actor, { ...base, name: 'Pipe', unitId: t.unit, canBeCut: true, openingLocationId: null, variants: [{ ...plain, code: 'PI-1', openingQuantity: 0 }] });
+    expect(pipe.variants[0]!.length).toBeNull();
     const after = await t.products.update(actor, t.productId, { variants: [{ ...plain, id: t.v, code: 'PR-20' }] });
     expect(after.variants[0]!.length).toBe(20);
   });

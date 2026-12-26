@@ -1,4 +1,4 @@
-import { inventoryLevelOf, type CatalogVariantDto, type CountStockBodyDto, type CreateProductBodyDto, type CuttableSizeDto, type MarkCuttableBodyDto, type UnmarkCuttableBodyDto, type UnmarkCuttableResultDto, type ImageDto, type ImageInputDto, type ListProductsQueryDto, type MasterKind, type ProductDto, type StockAtLocationDto, type StockMoveDto, type UpdateProductBodyDto, type VariantInputDto, type CutType, fitsIn, roundFeet, sizeAmount, type CutRule, variantBits, unitChoices, type UnitChoice } from '@vastu/contracts';
+import { inventoryLevelOf, type CatalogVariantDto, type CountStockBodyDto, type CreateProductBodyDto, type CuttableSizeDto, type MarkCuttableBodyDto, type UnmarkCuttableBodyDto, type UnmarkCuttableResultDto, type ImageDto, type ImageInputDto, type ListProductsQueryDto, type MasterKind, type ProductDto, type StockAtLocationDto, type StockMoveDto, type UpdateProductBodyDto, type VariantInputDto, type CutType, fitsIn, roundFeet, sizeAmount, type CutRule, variantBits, unitChoices, type UnitChoice, toFeet, type SizeUnit } from '@vastu/contracts';
 import { AppError } from '@/shared/errors/AppError.js';
 import { inventoryProductsFolder, isInFolder } from '@/shared/storage/folders.js';
 import type { StoragePort } from '@/shared/storage/storage.port.js';
@@ -60,7 +60,14 @@ export const ruleOf = (p: Pick<Product, 'cutRule' | 'canBeCut' | 'cutType'>): Cu
 const effective = (rule: CutRule, unit: CutType | null): CutType | null => (rule === 'UNIT' ? unit : rule === 'NONE' ? null : rule);
 
 /** The full size of one kind, only when every side the product needs is filled in. */
-function fullSize(p: Pick<Product, 'canBeCut' | 'cutType'>, v: { length?: number | null | undefined; width?: number | null | undefined }) {
+/** In feet, which is what cutting works in. */
+const inFeet = (v: { length?: number | null | undefined; width?: number | null | undefined; sizeUnit?: SizeUnit | null | undefined }) => ({
+  length: v.length ? toFeet(v.length, v.sizeUnit) : null,
+  width: v.width ? toFeet(v.width, v.sizeUnit) : null,
+});
+
+function fullSize(p: Pick<Product, 'canBeCut' | 'cutType'>, size: { length?: number | null | undefined; width?: number | null | undefined; sizeUnit?: SizeUnit | null | undefined }) {
+  const v = inFeet(size);
   const sheet = p.cutType === 'SHEET';
   if (!p.canBeCut || !v.length || (sheet && !v.width)) return null;
   return { length: v.length, width: sheet ? (v.width as number) : null };
@@ -115,6 +122,8 @@ export class ProductService {
         thickness: v.thickness ?? null,
         length: v.length ?? null,
         width: v.width ?? null,
+        height: v.height ?? null,
+        sizeUnit: v.sizeUnit ?? 'ft',
         salePrice: v.salePrice,
         costPrice: v.costPrice,
         effectiveSalePrice: v.salePrice ?? p.salePrice,
@@ -198,24 +207,13 @@ export class ProductService {
       ...(v.thickness !== undefined ? { thickness: v.thickness } : {}),
       ...(v.length !== undefined ? { length: v.length } : {}),
       ...(v.width !== undefined ? { width: v.width } : {}),
+      ...(v.height !== undefined ? { height: v.height } : {}),
+      ...(v.sizeUnit !== undefined ? { sizeUnit: v.sizeUnit } : {}),
       salePrice: v.salePrice,
       costPrice: v.costPrice,
       ...(v.image !== undefined ? { image: this.image(v.image) } : {}),
       ...(v.archived !== undefined ? { archived: v.archived } : {}),
     };
-  }
-
-  /** A product that can be cut needs the full size of every kind that is still sold. */
-  private assertSizes(
-    canBeCut: boolean,
-    cutType: CutType,
-    sizes: { length?: number | null | undefined; width?: number | null | undefined; archived?: boolean | undefined }[],
-  ): void {
-    if (!canBeCut) return;
-    const sheet = cutType === 'SHEET';
-    if (sizes.some((v) => !v.archived && (!v.length || (sheet && !v.width)))) {
-      throw AppError.badRequest(`Enter the ${sheet ? 'length and width' : 'length'} of every size of a product that can be cut.`);
-    }
   }
 
   private async unitCut(unitId: string | null): Promise<CutType | null> {
@@ -311,7 +309,6 @@ export class ProductService {
     const rule: CutRule = body.cutRule ?? (body.canBeCut === undefined ? 'UNIT' : body.canBeCut ? (body.cutType ?? 'LENGTH') : 'NONE');
     const cut = effective(rule, await this.unitCut(body.unitId));
     // A product that follows its unit may get its sizes later; one set by hand needs them now.
-    if (rule !== 'UNIT') this.assertSizes(!!cut, cut ?? 'LENGTH', body.variants);
     await this.assertPacks(!!cut, body.priceUnitId ?? null, body.unitId, body.variants);
     const opening = body.variants.some((v) => v.openingQuantity > 0);
     if (opening && body.openingLocationId) await this.requireLocation(body.openingLocationId);
@@ -414,7 +411,6 @@ export class ProductService {
         ? (before.cutType ?? 'LENGTH')
         : null;
     if (recut) await this.assertMayRecut(before, cut);
-    if (rule !== 'UNIT') this.assertSizes(!!cut, cut ?? 'LENGTH', [...sizes.values()]);
     await this.assertPacks(!!cut, body.priceUnitId !== undefined ? body.priceUnitId : (before.priceUnitId ?? null), body.unitId !== undefined ? body.unitId : before.unitId, [...sizes.values()]);
     const { variants, image, ...rest } = body;
     // Cutting is worked out above, so what was sent for it is not passed on.
@@ -465,13 +461,13 @@ export class ProductService {
         size: v.size,
         color: v.color,
         dimension: v.dimension,
-        length: lengths.get(v.id) ?? v.length ?? null,
-        width: sheet ? (widths.get(v.id) ?? v.width ?? null) : null,
+        length: lengths.get(v.id) ?? inFeet(v).length,
+        width: sheet ? (widths.get(v.id) ?? inFeet(v).width) : null,
+        sizeUnit: 'ft' as const,
         salePrice: v.salePrice,
         costPrice: v.costPrice,
         archived: v.archived,
       }));
-      this.assertSizes(true, item.cutType ?? 'LENGTH', variants);
       await this.assertPacks(true, before.priceUnitId ?? null, before.unitId, before.variants);
       plans.push({ before, variants, cutType: item.cutType ?? 'LENGTH' });
     }
@@ -667,7 +663,7 @@ export class ProductService {
     const chosen = p?.variants.find((v) => v.id === variantId);
     if (!p?.canBeCut || !chosen) return [variantId];
     return p.variants
-      .filter((v) => v.brandId === chosen.brandId && v.color === chosen.color && v.dimension === chosen.dimension && (v.thickness ?? null) === (chosen.thickness ?? null))
+      .filter((v) => v.brandId === chosen.brandId && v.color === chosen.color && v.dimension === chosen.dimension && (v.thickness ?? null) === (chosen.thickness ?? null) && (v.height ?? null) === (chosen.height ?? null))
       .map((v) => v.id);
   }
 
@@ -682,11 +678,11 @@ export class ProductService {
     const sheet = p.cutType === 'SHEET';
     if (sheet && !width) return null;
     const same = await this.sameKind(variantId);
-    const sizeOf = (v: (typeof p.variants)[number]) => ({ length: v.length ?? 0, width: sheet ? (v.width ?? 0) : null });
+    const sizeOf = (v: (typeof p.variants)[number]) => ({ length: inFeet(v).length ?? 0, width: sheet ? (inFeet(v).width ?? 0) : null });
     const fits = p.variants
       .filter((v) => !v.archived && same.includes(v.id) && fitsIn({ length, width: sheet ? width : null }, sizeOf(v)))
       .sort((a, b) => sizeAmount(sizeOf(a)) - sizeAmount(sizeOf(b)) || (a.id === variantId ? -1 : b.id === variantId ? 1 : 0))[0];
-    return fits ? { variantId: fits.id, barLength: fits.length as number, barWidth: sheet ? (fits.width as number) : null } : null;
+    return fits ? { variantId: fits.id, barLength: inFeet(fits).length as number, barWidth: sheet ? (inFeet(fits).width as number) : null } : null;
   }
 
   /** Every live size that can be cut, with the locations that have a full one free. */
@@ -710,8 +706,8 @@ export class ProductService {
             variantId: v.id,
             code: v.code,
             label: bits.length > 0 ? `${p.name} · ${bits.join(' · ')}` : p.name,
-            length: v.length as number,
-            width: p.cutType === 'SHEET' ? v.width : null,
+            length: inFeet(v).length as number,
+            width: p.cutType === 'SHEET' ? inFeet(v).width : null,
             racks: quants
               .filter((q) => q.variantId === v.id && q.qty - q.reserved >= 1)
               .map((q) => ({ locationId: q.locationId, name: names.get(q.locationId) ?? '?', free: q.qty - q.reserved })),

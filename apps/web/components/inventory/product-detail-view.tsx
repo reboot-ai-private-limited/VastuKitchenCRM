@@ -53,7 +53,7 @@ export function ProductDetailView({ productId }: { productId: string }) {
   if (product.isError) return <ErrorState error={product.error} onRetry={() => product.refetch()} />;
   const p = product.data;
   // One plain kind (no size, colour, dimension or brand): there is nothing to list, so no Variants tab.
-  const plain = p.variants.length === 1 && !p.variants[0]!.size && !p.variants[0]!.color && !p.variants[0]!.dimension && !p.variants[0]!.thickness && !p.variants[0]!.brandName;
+  const plain = p.variants.length === 1 && !p.variants[0]!.size && !p.variants[0]!.color && !p.variants[0]!.dimension && !p.variants[0]!.thickness && !p.variants[0]!.length && !p.variants[0]!.width && !p.variants[0]!.height && !p.variants[0]!.brandName;
   const tabs = TABS.filter((t) => !(plain && t.id === 'variants'));
   const sub = [p.categoryName, p.vendorName && `Vendor: ${p.vendorName}`, `Counted in ${p.unitShort}`].filter(Boolean).join(' · ');
 

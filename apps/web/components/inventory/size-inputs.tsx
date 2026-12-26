@@ -1,6 +1,6 @@
 'use client';
 
-import { joinFeet, splitFeet } from '@vastu/contracts';
+import { joinFeet, splitFeet, SIZE_UNITS, type SizeUnit } from '@vastu/contracts';
 import { useState } from 'react';
 import { Input } from '@/components/ui/input';
 
@@ -47,3 +47,29 @@ export function SizeInput({ label, id, sheet, value, onChange, invalid }: { labe
 }
 
 export const sizeReady = (v: SizeValue, sheet: boolean) => !!v.length && (!sheet || !!v.width);
+
+export interface DimsValue {
+  length: string;
+  width: string;
+  height: string;
+  sizeUnit: SizeUnit;
+}
+
+/** Length, width and height as typed, in one unit. All optional: nothing is filled in or worked out. */
+export function DimsInput({ label, id, value, onChange, invalid }: { label: string; id?: string | undefined; value: DimsValue; onChange: (v: Partial<DimsValue>) => void; invalid?: boolean | undefined }) {
+  const box = 'h-9 w-24';
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      {(['length', 'width', 'height'] as const).map((k) => (
+        <Input key={k} id={k === 'length' ? id : undefined} aria-label={`${label} ${k}`} aria-invalid={invalid} placeholder={k[0]!.toUpperCase() + k.slice(1)} inputMode="decimal" className={box} value={value[k]} onChange={(e) => onChange({ [k]: e.target.value })} />
+      ))}
+      <select aria-label={`${label} unit`} className="border-input bg-background h-9 rounded-md border px-2 text-sm" value={value.sizeUnit} onChange={(e) => onChange({ sizeUnit: e.target.value as SizeUnit })}>
+        {SIZE_UNITS.map((u) => (
+          <option key={u} value={u}>
+            {u}
+          </option>
+        ))}
+      </select>
+    </div>
+  );
+}

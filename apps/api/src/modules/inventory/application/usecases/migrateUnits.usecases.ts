@@ -180,6 +180,7 @@ export class UnitMigrationService {
               ...(r?.length != null ? { length: r.length } : {}),
               ...(r?.width != null ? { width: r.width } : {}),
               ...(r?.thickness != null ? { thickness: r.thickness } : {}),
+              ...(r?.length != null || r?.width != null ? { sizeUnit: 'ft' as const } : {}),
               ...(packId && r?.packSize != null ? { packs: [...(v.packs ?? []).filter((x) => x.unitId !== packId), { unitId: packId, size: r.packSize }] } : {}),
             };
           }),

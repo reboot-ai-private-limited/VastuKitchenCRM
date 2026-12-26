@@ -1,5 +1,5 @@
 import mongoose, { Schema, type Model, type Types } from 'mongoose';
-import { MOVE_TYPES, type MoveType } from '@vastu/contracts';
+import { MOVE_TYPES, type MoveType, SIZE_UNITS, type SizeUnit } from '@vastu/contracts';
 
 export interface ImageRefDoc {
   publicId: string;
@@ -22,6 +22,8 @@ export interface VariantDoc {
   dimension: string | null;
   packs?: { unitId: string; size: number }[] | undefined;
   thickness?: number | null | undefined;
+  height?: number | null | undefined;
+  sizeUnit?: SizeUnit | null | undefined;
   length: number | null;
   width?: number | null;
   salePrice: number | null;
@@ -60,6 +62,8 @@ const variantSchema = new Schema<VariantDoc>({
   dimension: { type: String, default: null },
   packs: { type: [{ _id: false, unitId: { type: String, required: true }, size: { type: Number, required: true } }], default: [] },
   thickness: { type: Number, default: null },
+  height: { type: Number, default: null },
+  sizeUnit: { type: String, enum: SIZE_UNITS, default: 'ft' },
   length: { type: Number, default: null },
   width: { type: Number, default: null },
   salePrice: { type: Number, default: null },

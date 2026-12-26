@@ -1,6 +1,6 @@
 import { unitChoiceSchema } from './units.js';
 import { z } from 'zod';
-import { CUT_TYPES, CUT_RULES } from './cutSizes.js';
+import { CUT_TYPES, CUT_RULES, SIZE_UNITS } from './cutSizes.js';
 import { paginatedSchema, paginationQuerySchema } from './pagination.js';
 import { imageInputSchema, imageSchema } from './uploads.js';
 
@@ -43,9 +43,11 @@ export const variantSchema = z.object({
   packs: z.array(z.object({ unitId: z.string(), name: z.string(), size: z.number() })),
   /** Stock units that the price is for: the size of the priced pack, else 1. */
   priceSize: z.number(),
-  /** Full size in feet, for a product that can be cut; `width` for sheets only. */
+  /** Size as typed, in `sizeUnit`. */
   length: z.number().nullable(),
   width: z.number().nullable(),
+  height: z.number().nullable(),
+  sizeUnit: z.enum(SIZE_UNITS),
   /** The variant's own price; null means it uses the product's. */
   salePrice: z.number().int().nullable(),
   costPrice: z.number().int().nullable(),
@@ -110,9 +112,11 @@ export const variantInputSchema = z.object({
   thickness: z.number().finite().positive().max(1000).nullable().optional(),
   /** Left out keeps the saved packs. */
   packs: z.array(z.object({ unitId: z.string().min(1), size: z.number().positive().max(1_000_000) })).max(10).optional(),
-  /** Feet. Left out keeps the saved length (older apps do not send it). */
-  length: z.number().finite().positive().max(1000).nullable().optional(),
-  width: z.number().finite().positive().max(1000).nullable().optional(),
+  /** In `sizeUnit`. Left out keeps the saved size (older apps do not send it). */
+  length: z.number().finite().positive().max(1_000_000).nullable().optional(),
+  width: z.number().finite().positive().max(1_000_000).nullable().optional(),
+  height: z.number().finite().positive().max(1_000_000).nullable().optional(),
+  sizeUnit: z.enum(SIZE_UNITS).optional(),
   salePrice: money.nullish().transform((v) => v ?? null),
   costPrice: money.nullish().transform((v) => v ?? null),
   image: imageInputSchema.nullish().transform((v) => v ?? null),

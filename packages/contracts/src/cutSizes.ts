@@ -35,6 +35,22 @@ export const formatFeet = (feet: number): string => {
 export const formatSize = (s: CutSize): string =>
   s.width ? `${formatFeet(s.length)} × ${formatFeet(s.width)}` : formatFeet(s.length);
 
+/** The units a product's size can be typed in. */
+export const SIZE_UNITS = ['mm', 'cm', 'm', 'in', 'ft'] as const;
+export type SizeUnit = (typeof SIZE_UNITS)[number];
+const FEET_IN: Record<SizeUnit, number> = { mm: 1 / 304.8, cm: 10 / 304.8, m: 1000 / 304.8, in: 1 / 12, ft: 1 };
+/** Cut pieces are still kept in feet. A size saved before units existed is in feet. */
+export const toFeet = (n: number, unit?: SizeUnit | null): number => roundFeet(n * FEET_IN[unit ?? 'ft']);
+
+/** "8 × 4 ft" or "2400 × 600 × 18 mm", as typed. */
+export const formatBox = (values: (number | null | undefined)[], unit?: SizeUnit | null): string | null => {
+  const set = values.filter((n): n is number => !!n);
+  if (set.length === 0) return null;
+  // Feet saved as feet and inches ("4 ft 2 in") read better that way than as 4.1667.
+  if ((unit ?? 'ft') === 'ft' && set.some((n) => Math.abs(n * 100 - Math.round(n * 100)) > 1e-6)) return set.map(formatFeet).join(' × ');
+  return `${set.join(' × ')} ${unit ?? 'ft'}`;
+};
+
 /** "8 ft × 6 ft × 12 mm" from the size fields; null when none is filled in. */
 export const formatDims = (length?: number | null, width?: number | null, thickness?: number | null): string | null =>
   [length ? formatFeet(length) : null, width ? formatFeet(width) : null, thickness ? `${thickness} mm` : null].filter(Boolean).join(' × ') || null;
@@ -47,11 +63,13 @@ export const variantBits = (v: {
   dimension?: string | null | undefined;
   length?: number | null | undefined;
   width?: number | null | undefined;
+  height?: number | null | undefined;
+  sizeUnit?: SizeUnit | null | undefined;
   thickness?: number | null | undefined;
 }): string[] => {
   // The register wrote thickness as a size ("6MM"): said once is enough.
   const said = !!v.thickness && v.size?.replace(/\s/g, '').toLowerCase() === `${v.thickness}mm`;
-  return [v.brandName, said ? null : v.size, v.color, formatDims(v.length, v.width, v.thickness) ?? v.dimension].filter((x): x is string => !!x);
+  return [v.brandName, said ? null : v.size, v.color, ([formatBox([v.length, v.width, v.height], v.sizeUnit), v.thickness ? `${v.thickness} mm` : null].filter(Boolean).join(' × ') || v.dimension)].filter((x): x is string => !!x);
 };
 
 /** Length for a bar, area for a sheet: what leftovers are compared and added up by. */

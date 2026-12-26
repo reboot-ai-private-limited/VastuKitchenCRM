@@ -21,6 +21,8 @@ const securityHeaders = [
 const nextConfig: NextConfig = {
   // The contracts package ships TypeScript source (no build step).
   transpilePackages: ['@vastu/contracts'],
+  // AI design generation takes longer than the proxy's 30 s default.
+  experimental: { proxyTimeout: 180_000 },
   async rewrites() {
     return [{ source: '/api/:path*', destination: `${API_ORIGIN}/api/:path*` }];
   },

@@ -45,6 +45,11 @@ export function leadDesignFolder(root: string, leadId: string): string {
   return `${root}/leads/${leadId}/design`;
 }
 
+/** Where a lead's saved AI concept pictures live. */
+export function leadAiDesignFolder(root: string, leadId: string): string {
+  return `${root}/leads/${leadId}/ai-designs`;
+}
+
 /** Where a lead's measurement or estimate files live. */
 export function leadWorkFolder(
   root: string,

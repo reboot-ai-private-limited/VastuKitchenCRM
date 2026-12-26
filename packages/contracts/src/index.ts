@@ -69,6 +69,7 @@ export * from './inventoryCutPieces.js';
 export * from './inventoryReport.js';
 export * from './inventoryDamage.js';
 export * from './boq.js';
+export * from './aiDesigns.js';
 export * from './gatepass.js';
 export * from './inventoryAnalytics.js';
 export * from './signIns.js';

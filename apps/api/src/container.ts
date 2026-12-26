@@ -37,6 +37,12 @@ import { ProposalModel } from '@/modules/proposals/infrastructure/proposal.schem
 import { TodoCommentModel, TodoModel } from '@/modules/todos/infrastructure/todo.schemas.js';
 import { can } from '@/shared/access/permissions.js';
 import { createEventBus, type EventBus } from '@/shared/events/appEvents.js';
+import { env } from '@/config/env.js';
+import { GeminiImageGenerator } from '@/modules/design-studio/gemini.js';
+import { OpenAiImageGenerator } from '@/modules/design-studio/openai.js';
+import { DesignStudioService } from '@/modules/design-studio/service.js';
+import { AiDesignModel } from '@/modules/design-studio/schema.js';
+import { MongoDesignStore } from '@/modules/design-studio/store.js';
 import { createStorage } from '@/shared/storage/createStorage.js';
 import type { UploadRelayDeps } from '@/shared/storage/uploadRelay.route.js';
 
@@ -48,6 +54,7 @@ export interface AppContainers {
   notifications: ReturnType<typeof buildNotificationsContainer>;
   leads: ReturnType<typeof buildLeadsContainer>;
   proposals: ReturnType<typeof buildProposalsContainer>;
+  designStudio: DesignStudioService;
   projects: ReturnType<typeof buildProjectsContainer>;
   todos: ReturnType<typeof buildTodosContainer>;
   boq: ReturnType<typeof buildBoqContainer>;
@@ -146,6 +153,20 @@ export function buildContainers(): AppContainers {
     settings: settings.contract,
     events,
     storage,
+  });
+  const designStudio = new DesignStudioService({
+    store: new MongoDesignStore(),
+    storage,
+    leads: leads.contract,
+    identity: identity.contract,
+    productTypes: () => settings.productTypes.list(),
+    // OpenAI when its key is set, otherwise Gemini.
+    generator: env.OPENAI_API_KEY
+      ? new OpenAiImageGenerator(env.OPENAI_API_KEY, env.OPENAI_IMAGE_MODEL, env.OPENAI_BASE_URL)
+      : env.GEMINI_API_KEY
+        ? new GeminiImageGenerator(env.GEMINI_API_KEY, env.GEMINI_IMAGE_MODEL)
+        : null,
+    dailyLimit: env.AI_DESIGN_DAILY_LIMIT,
   });
   const projects = buildProjectsContainer({
     leads: leads.contract,
@@ -285,6 +306,7 @@ export function buildContainers(): AppContainers {
           ],
         }),
         ProposalModel.exists({ 'files.publicId': publicId }),
+        AiDesignModel.exists({ publicId }),
         ProductModel.exists({
           $or: [{ 'image.publicId': publicId }, { 'variants.image.publicId': publicId }],
         }),
@@ -333,6 +355,7 @@ export function buildContainers(): AppContainers {
       notifications,
       leads,
       proposals,
+      designStudio,
       projects,
       todos,
       boq,

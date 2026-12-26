@@ -471,6 +471,9 @@ export class FakeSales implements SalesRepositoryPort {
     if (lines) o.lines = lines.map((l, k) => ({ id: `sl${id}-${k}x`, deliveredQuantity: 0, ...l }));
     return o;
   }
+  async hasOpenCutLines(variantIds: string[]) {
+    return this.orders.some((o) => ['QUOTATION', 'CONFIRMED', 'PARTLY_DELIVERED'].includes(o.status) && o.lines.some((l) => !!l.cutLength && variantIds.includes(l.variantId)));
+  }
   async confirmQuotation(id: string, at: Date) {
     const o = await this.findSo(id);
     if (!o || o.status !== 'QUOTATION') return null;

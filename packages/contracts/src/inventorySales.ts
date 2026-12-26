@@ -40,6 +40,18 @@ export const salesLineTotals = (
   return { gross, discount, amount, tax, total: amount + tax };
 };
 
+/** The unit a cut length was typed in. The length itself is always stored in feet. */
+export const CUT_UNITS = ['ft', 'm', 'in'] as const;
+export const cutUnitSchema = z.enum(CUT_UNITS);
+export type CutUnit = z.infer<typeof cutUnitSchema>;
+const FEET_PER: Record<CutUnit, number> = { ft: 1, m: 1 / 0.3048, in: 1 / 12 };
+export const cutToFeet = (value: number, unit: CutUnit) => Math.round(value * FEET_PER[unit] * 100) / 100;
+/** Rounded so that what was typed comes back: 1 m is stored as 3.28 ft and shown as 1 m again. */
+export const cutFromFeet = (feet: number, unit: CutUnit) => {
+  const places = unit === 'in' ? 10 : 100;
+  return Math.round((feet / FEET_PER[unit]) * places) / places;
+};
+
 export const soLineInputSchema = z
   .object({
     variantId: id,
@@ -50,6 +62,8 @@ export const soLineInputSchema = z
     gstPercent: z.number().int().min(0).max(100).nullish(),
     /** Sold in cut lengths: `quantity` pieces of this many feet, priced by the bar. Left out keeps what the line had. */
     cutLength: z.number().finite().positive().max(1000).nullable().optional(),
+    /** Left out keeps what the line had. */
+    cutUnit: cutUnitSchema.optional(),
   })
   .refine((l) => !l.cutLength || Number.isInteger(l.quantity), { message: 'Enter a whole number of pieces.', path: ['quantity'] })
   .refine((l) => l.freeQuantity <= l.quantity, { message: 'Free quantity is more than the quantity.', path: ['freeQuantity'] });
@@ -94,6 +108,7 @@ export const soLineSchema = z.object({
   gstPercent: z.number().int(),
   /** Feet per piece when sold in cut lengths; `quantity` then counts pieces. */
   cutLength: z.number().nullable(),
+  cutUnit: cutUnitSchema,
   /** Feet of one bar, when this product can be cut. */
   barLength: z.number().nullable(),
   amount: z.number().int(),

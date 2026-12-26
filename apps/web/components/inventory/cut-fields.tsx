@@ -1,7 +1,7 @@
 'use client';
 
-import type { CutPlanDto } from '@vastu/contracts';
-import { useEffect, useRef } from 'react';
+import { cutFromFeet, cutToFeet, type CutPlanDto, type CutUnit } from '@vastu/contracts';
+import { useEffect, useRef, useState } from 'react';
 import { Input } from '@/components/ui/input';
 import { useDebounced } from '@/hooks/use-debounced';
 import { useCutPlan } from '@/lib/api/cut-pieces';
@@ -12,6 +12,7 @@ export function CutFields({
   index,
   variantId,
   cutLength,
+  cutUnit,
   quantity,
   onLength,
   onSize,
@@ -19,11 +20,14 @@ export function CutFields({
   index: number;
   variantId: string;
   cutLength: number | null;
+  cutUnit: CutUnit;
   quantity: number;
   onLength: (n: number | null) => void;
   /** The nearest size long enough is another one: the line moves to it, with its price. */
   onSize: (size: CutPlanDto) => void;
 }) {
+  // What was typed, kept apart: converting on every key would rewrite "1." under the cursor.
+  const [text, setText] = useState(cutLength ? String(cutFromFeet(cutLength, cutUnit)) : '');
   const asked = useDebounced(cutLength, 300);
   const whole = Number.isInteger(quantity) && quantity > 0;
   const plan = useCutPlan(asked && whole ? { variantId, length: asked, count: quantity } : null);
@@ -39,8 +43,12 @@ export function CutFields({
   return (
     <div className="mt-2 space-y-1">
       <label className="flex items-center gap-2 text-xs">
-        Cut length (ft)
-        <Input aria-label={`Cut length ${index + 1}`} type="number" min={0} step="any" placeholder="Full" className="h-8 w-24" value={cutLength ?? ''} onChange={(e) => onLength(e.target.value ? Number(e.target.value) : null)} />
+        Cut length ({cutUnit})
+        <Input aria-label={`Cut length ${index + 1}`} type="number" min={0} step="any" className="h-8 w-24" value={text} onChange={(e) => {
+          setText(e.target.value);
+          const n = Number(e.target.value);
+          onLength(n > 0 ? cutToFeet(n, cutUnit) || null : null);
+        }} />
       </label>
       {!!cutLength && !whole && <p role="alert" className="text-destructive text-xs">Enter a whole number of pieces.</p>}
       {!!cutLength && plan.isError && <p role="alert" className="text-destructive text-xs">{plan.error.message}</p>}

@@ -25,6 +25,7 @@ function world(opts: { stocks: InventoryVariantStock[]; completed?: boolean; has
     saveLines: async (_p, lines, by, at) => { boq = { ...boq, lines, updatedById: by, updatedAt: at }; },
     saveOrders: async (_p, orders) => { if (boq.orders) return false; boq = { ...boq, orders }; return true; },
     clearOrders: async () => { boq = { ...boq, orders: null }; },
+    plansCut: async () => false,
     projectsWith: async (ids) => (boq.lines.some((l) => ids.includes(l.variantId)) ? ['p1'] : []),
   };
   const svc = new BoqService({

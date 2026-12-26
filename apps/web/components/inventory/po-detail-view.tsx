@@ -363,6 +363,7 @@ function PoForm({ order, seed = null, vendor = '' }: { order: PurchaseOrderDto |
                   </TableCell>
                   <TableCell>
                     <Input aria-label={`Quantity ${i + 1}`} aria-invalid={tried !== null && !!rowError(parsed[i]!).qty} className="text-right" disabled={!editable} inputMode="decimal" value={r.quantity} onChange={(e) => patch(r.key, { quantity: e.target.value })} />
+                    {editable && r.unit && <span className="text-muted-foreground mt-1 block text-right text-xs">{r.unit}</span>}
                     {tried && rowError(parsed[i]!).qty && <span role="alert" className="text-destructive mt-1 block text-xs">{rowError(parsed[i]!).qty}</span>}
                   </TableCell>
                   <TableCell>

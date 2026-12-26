@@ -1,3 +1,4 @@
+import type { CutUnit } from '@vastu/contracts';
 import type { MovementFilter, OrderRef } from './listFilter.js';
 import type { OrderChargeInputDto } from '@vastu/contracts';
 import type { OrderSource } from '@vastu/contracts';
@@ -14,6 +15,7 @@ export interface SoLine {
   discountPercent: number;
   gstPercent: number;
   cutLength?: number | null;
+  cutUnit?: CutUnit;
   barLength?: number | null;
 }
 export interface SoCustomer {
@@ -46,6 +48,7 @@ export interface NewSoLine {
   discountPercent: number;
   gstPercent: number;
   cutLength?: number | null;
+  cutUnit?: CutUnit;
   barLength?: number | null;
 }
 export interface NewSo {
@@ -103,6 +106,8 @@ export interface SalesRepositoryPort {
   createSo(input: NewSo): Promise<SalesOrder>;
   findSo(id: string): Promise<SalesOrder | null>;
   updateQuotation(id: string, patch: SoPatch): Promise<SalesOrder | null>;
+  /** Is any of these sizes on an unfinished order in a cut length? */
+  hasOpenCutLines(variantIds: string[]): Promise<boolean>;
   confirmQuotation(id: string, at: Date): Promise<SalesOrder | null>;
   setSoStatus(id: string, status: SoStatus): Promise<void>;
   /** Fills the lines of this product sold the same way (whole, or in this cut length). */

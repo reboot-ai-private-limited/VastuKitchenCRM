@@ -16,13 +16,13 @@ const sizesOf = (p: ProductDto) => p.variants.filter((v) => !v.archived);
 const nameOf = (v: Variant) => [v.brandName, v.size, v.color, v.dimension].filter(Boolean).join(' · ') || v.code;
 
 /** Tick many products and give the full length of each size, so their bars can be cut. */
-export function CuttableDialog({ onClose }: { onClose: () => void }) {
+export function CuttableDialog({ onClose, initial, onMarked }: { onClose: () => void; initial?: ProductDto[]; onMarked?: () => void }) {
   const [typed, setTyped] = useState('');
   const [page, setPage] = useState(1);
   const search = useDebounced(typed.trim(), 250);
   const list = useProducts({ page, search, categoryId: null, lowOnly: false, includeArchived: false });
   // The product is kept, so what is ticked stays ticked while searching for more.
-  const [ticked, setTicked] = useState(new Map<string, ProductDto>());
+  const [ticked, setTicked] = useState(() => new Map((initial ?? []).map((p) => [p.id, p])));
   const [lengths, setLengths] = useState<Record<string, string>>({});
   const [all, setAll] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -55,6 +55,7 @@ export function CuttableDialog({ onClose }: { onClose: () => void }) {
       {
         onSuccess: ({ marked }) => {
           toast.success(`${marked} ${marked === 1 ? 'product' : 'products'} can now be cut`);
+          onMarked?.();
           onClose();
         },
         onError: (e) => setError(e instanceof ApiError ? e.message : 'Something went wrong. Please try again.'),

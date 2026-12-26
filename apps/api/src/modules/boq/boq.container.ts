@@ -27,10 +27,11 @@ export interface BoqDeps {
 }
 
 export function buildBoqContainer(deps: BoqDeps): BoqContainer {
+  const repo = new MongoBoqRepository();
   const svc = new BoqService({
     audit: deps.audit,
     onChanged: (projectId) => deps.todos.onStockChanged(projectId),
-    repo: new MongoBoqRepository(),
+    repo,
     projects: {
       access: async (actor: BoqActor, projectId) => {
         const m = await deps.projects.getMembership(actor, projectId);
@@ -56,5 +57,5 @@ export function buildBoqContainer(deps: BoqDeps): BoqContainer {
       purchaseOrder: (id) => deps.inventory.getPurchaseOrder(id).catch(() => null),
     },
   });
-  return { contract: { lineCount: (id) => svc.lineCount(id), materialReady: (id) => svc.materialReady(id), onStockMoved: (ids) => svc.onStockMoved(ids), lines: (id) => svc.gateLines(id) }, buildRouter: () => buildBoqRouter(svc, () => deps.settings.get('company.name')) };
+  return { contract: { lineCount: (id) => svc.lineCount(id), materialReady: (id) => svc.materialReady(id), onStockMoved: (ids) => svc.onStockMoved(ids), cutPlanned: (ids) => repo.plansCut(ids), lines: (id) => svc.gateLines(id) }, buildRouter: () => buildBoqRouter(svc, () => deps.settings.get('company.name')) };
 }

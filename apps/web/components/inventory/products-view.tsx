@@ -1,13 +1,16 @@
 'use client';
 
+import type { ProductDto } from '@vastu/contracts';
 import { Boxes, FileUp, Plus, Scissors, Search } from 'lucide-react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useState } from 'react';
+import { toast } from 'sonner';
 import { EmptyState } from '@/components/common/empty-state';
 import { ErrorState } from '@/components/common/error-state';
 import { PageBody, PageHeader } from '@/components/common/page-header';
 import { Button } from '@/components/ui/button';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
 import {
@@ -19,7 +22,9 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { useDebounced } from '@/hooks/use-debounced';
-import { useMasters, useProducts } from '@/lib/api/inventory';
+import { useCanEdit } from '@/lib/api/access';
+import { ApiError } from '@/lib/api/client';
+import { useMasters, useProducts, useUnmarkCuttable } from '@/lib/api/inventory';
 import { formatQty } from '@/lib/stocks';
 import { CuttableDialog } from './cuttable-dialog';
 import { ImportStockDialog } from './import-stock-dialog';
@@ -40,6 +45,34 @@ export function ProductsView() {
   const categories = useMasters('category');
   const list = useProducts({ page, search, categoryId, lowOnly, includeArchived: showArchived });
   const rows = list.data?.items ?? [];
+  const mayEdit = useCanEdit('stocks');
+  const unmark = useUnmarkCuttable();
+  // The product is kept, so ticks stay while paging and searching.
+  const [ticked, setTicked] = useState(new Map<string, ProductDto>());
+  const [bulk, setBulk] = useState<'cut' | 'uncut' | null>(null);
+  const tick = (products: ProductDto[], on: boolean) => {
+    const next = new Map(ticked);
+    for (const p of products) {
+      if (!on) next.delete(p.id);
+      else if (next.size < 200) next.set(p.id, p);
+    }
+    setTicked(next);
+  };
+
+  function stopCutting() {
+    unmark.mutate(
+      { productIds: [...ticked.keys()] },
+      {
+        onSuccess: ({ unmarked, skipped }) => {
+          toast.success(`${unmarked} ${unmarked === 1 ? 'product' : 'products'} can no longer be cut`);
+          if (skipped.length) toast.warning(`Left as they are, still being cut: ${skipped.join(', ')}`, { duration: 10_000 });
+          setTicked(new Map());
+          setBulk(null);
+        },
+        onError: (e) => toast.error(e instanceof ApiError ? e.message : 'Something went wrong. Please try again.'),
+      },
+    );
+  }
   const narrowed = search !== '' || categoryId !== null || lowOnly;
 
   return (
@@ -62,6 +95,21 @@ export function ProductsView() {
         }
       />
       {marking && <CuttableDialog onClose={() => setMarking(false)} />}
+      {bulk === 'cut' && <CuttableDialog initial={[...ticked.values()]} onMarked={() => setTicked(new Map())} onClose={() => setBulk(null)} />}
+      {bulk === 'uncut' && (
+        <Dialog open onOpenChange={(o) => !unmark.isPending && !o && setBulk(null)}>
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>Stop cutting {ticked.size} {ticked.size === 1 ? 'product' : 'products'}?</DialogTitle>
+              <DialogDescription>They will be sold in full units only. Products with cut pieces in stock or unfinished cut orders are left as they are.</DialogDescription>
+            </DialogHeader>
+            <DialogFooter>
+              <Button variant="outline" disabled={unmark.isPending} onClick={() => setBulk(null)}>Cancel</Button>
+              <Button disabled={unmark.isPending} onClick={stopCutting}>{unmark.isPending ? 'Saving…' : 'Cannot be cut'}</Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      )}
       {importing && <ImportStockDialog onClose={() => setImporting(false)} />}
       <div className="flex flex-wrap items-center gap-2">
         <div className="relative min-w-48 flex-1 sm:max-w-xs">
@@ -111,6 +159,15 @@ export function ProductsView() {
         </label>
       </div>
 
+      {ticked.size > 0 && (
+        <div className="flex flex-wrap items-center gap-2 text-sm">
+          <span>{ticked.size} ticked</span>
+          <Button size="sm" variant="outline" onClick={() => setBulk('cut')}>Can be cut</Button>
+          <Button size="sm" variant="outline" onClick={() => setBulk('uncut')}>Cannot be cut</Button>
+          <Button size="sm" variant="ghost" onClick={() => setTicked(new Map())}>Clear</Button>
+        </div>
+      )}
+
       <div className="bg-card overflow-hidden rounded-xl border">
         {list.isPending ? (
           <div className="space-y-2 p-4">
@@ -141,6 +198,11 @@ export function ProductsView() {
           <Table>
             <TableHeader>
               <TableRow>
+                {mayEdit && (
+                  <TableHead className="w-10">
+                    <input type="checkbox" aria-label="Tick every product on this page" checked={rows.every((p) => ticked.has(p.id))} onChange={(e) => tick(rows, e.target.checked)} />
+                  </TableHead>
+                )}
                 <TableHead>Product</TableHead>
                 <TableHead>Category</TableHead>
                 <TableHead className="text-right">Variants</TableHead>
@@ -151,6 +213,11 @@ export function ProductsView() {
             <TableBody>
               {rows.map((p) => (
                 <TableRow key={p.id} className={p.archived ? 'text-muted-foreground' : undefined}>
+                  {mayEdit && (
+                    <TableCell>
+                      <input type="checkbox" aria-label={`Tick ${p.name}`} checked={ticked.has(p.id)} onChange={(e) => tick([p], e.target.checked)} />
+                    </TableCell>
+                  )}
                   <TableCell>
                     <Link href={`/inventory/products/${p.id}`} className="flex items-center gap-3 font-medium hover:underline">
                       {p.image ? (
@@ -161,6 +228,7 @@ export function ProductsView() {
                       )}
                       <span>
                         {p.name}
+                        {p.canBeCut && <span className="bg-muted text-muted-foreground ml-2 rounded px-1.5 py-0.5 text-xs font-normal">Can be cut</span>}
                         <span className="text-muted-foreground block text-xs font-normal">
                           {p.variants.map((v) => v.code).slice(0, 3).join(', ')}
                           {p.variants.length > 3 && ` +${p.variants.length - 3}`}

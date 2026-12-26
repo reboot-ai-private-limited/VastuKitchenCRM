@@ -1,3 +1,4 @@
+import { cutFromFeet, cutToFeet } from '@vastu/contracts';
 import { describe, expect, it } from 'vitest';
 import type { StoragePort } from '@/shared/storage/storage.port.js';
 import { FakeAudit, FakeCutPieces, FakePurchase, FakeEngine, FakeMasters, FakeProducts, FakeReturns, FakeSales } from '../testing/fakes.js';
@@ -22,20 +23,21 @@ async function setup() {
   const unit = await make({ ...blank, kind: 'unit', name: 'Pieces', shortName: 'pcs' });
   const rack = await make({ ...blank, kind: 'location', name: 'Rack 1', warehouseId: wh.id, locationType: 'INTERNAL' });
   const audit = new FakeAudit();
+  const salesRepo = new FakeSales();
+  const repo = new FakeCutPieces();
   const engine = new FakeEngine();
   const users = { find: async (ids: string[]) => ids.map((id) => ({ id, name: 'Asha' })) };
   const now = () => new Date('2026-12-23T10:00:00Z');
   const products = new ProductService({
     products: new FakeProducts(), masters, engine, users, audit, now,
+    cutInUse: async (ids) => (await repo.availableFor(ids, 0)).length > 0 || (await salesRepo.hasOpenCutLines(ids)),
     storage: { rootFolder: 'root', imageUrls: () => ({ url: '', thumbUrl: '' }) } as unknown as StoragePort,
   });
   const p = await products.create(actor, {
     ...base, name: 'Profile', unitId: unit.id, canBeCut: true, openingLocationId: rack.id,
     variants: [{ ...plain, code: 'PR-20', length: 20, openingQuantity: 3 }],
   });
-  const salesRepo = new FakeSales();
   const returnRepo = new FakeReturns();
-  const repo = new FakeCutPieces();
   const sales = new SalesService({ cutPieces: repo, repo: salesRepo, masters, products, engine, users, audit, now });
   const cuts = new CutPieceService({ onStockMoved: (ids) => sales.allocate(ids), repo, salesRepo, returnRepo, masters, products, engine, users, audit, now });
   const returns = new ReturnService({ cutPieces: repo, purchaseRepo: new FakePurchase(), repo: returnRepo, salesRepo, sales, masters, products, engine, users, audit, now } as never);
@@ -264,5 +266,44 @@ describe('a damaged piece', () => {
     expect((await t.cuts.undoDamage(actor, piece!.id)).status).toBe('AVAILABLE');
     expect(await t.repo.damagedBetween()).toEqual([]);
     await expect(t.cuts.undoDamage(actor, piece!.id)).rejects.toThrow(/not marked damaged/);
+  });
+});
+
+describe('the unit a cut length is typed in', () => {
+  it('is kept, shown back as typed, and survives an edit that leaves it out', async () => {
+    const t = await setup();
+    const line = { variantId: t.v, quantity: 1, freeQuantity: 0, unitPrice: 2000, discountPercent: 0, gstPercent: null };
+    const so = await t.sales.create(actor, {
+      customer: { id: 'c1', name: 'Mehta', phone: null, address: null }, projectId: null, deliveryDate: null, note: null,
+      lines: [{ ...line, cutLength: cutToFeet(1, 'm'), cutUnit: 'm' }],
+    });
+    expect(so.lines[0]).toMatchObject({ cutLength: 3.28, cutUnit: 'm' });
+    expect(so.lines[0]!.label).toContain('cut 1 m');
+    const edited = await t.sales.update(actor, so.id, { lines: [line] });
+    expect(edited.lines[0]).toMatchObject({ cutLength: 3.28, cutUnit: 'm' });
+    expect(cutFromFeet(cutToFeet(18, 'in'), 'in')).toBe(18);
+  });
+});
+
+describe('marking products as cannot be cut', () => {
+  const mark = (t: T) => t.products.unmarkCuttable(actor, { productIds: [t.productId] });
+
+  it('skips a product with an unfinished cut order', async () => {
+    const t = await setup();
+    await cutOrder(t, 1, 8);
+    expect(await mark(t)).toEqual({ unmarked: 0, skipped: ['Profile'] });
+  });
+
+  it('skips one with pieces in stock', async () => {
+    const t = await setup();
+    await cut(t, [8]);
+    expect((await mark(t)).unmarked).toBe(0);
+  });
+
+  it('unmarks an idle one and keeps the lengths', async () => {
+    const t = await setup();
+    expect(await mark(t)).toEqual({ unmarked: 1, skipped: [] });
+    const after = await t.products.get(t.productId);
+    expect([after.canBeCut, after.variants[0]!.length]).toEqual([false, 20]);
   });
 });

@@ -14,6 +14,7 @@ export interface SoLineDoc {
   discountPercent: number;
   gstPercent: number;
   cutLength?: number | null;
+  cutUnit?: 'ft' | 'm' | 'in';
   barLength?: number | null;
 }
 export interface SalesOrderDoc {
@@ -44,6 +45,7 @@ const lineSchema = new Schema<SoLineDoc>({
   discountPercent: { type: Number, default: 0 },
   gstPercent: { type: Number, required: true },
   cutLength: { type: Number, default: null },
+  cutUnit: { type: String, enum: ['ft', 'm', 'in'], default: 'ft' },
   barLength: { type: Number, default: null },
 });
 const soSchema = new Schema<SalesOrderDoc>(

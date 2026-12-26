@@ -41,6 +41,10 @@ export class MongoBoqRepository implements BoqRepositoryPort {
     return docs.map((d) => d.projectId.toString());
   }
 
+  async plansCut(variantIds: string[]): Promise<boolean> {
+    return !!(await BoqModel.exists({ orders: null, lines: { $elemMatch: { variantId: { $in: variantIds }, cutLength: { $gt: 0 } } } }));
+  }
+
   async clearOrders(projectId: string): Promise<void> {
     await BoqModel.updateOne({ projectId: new Types.ObjectId(projectId) }, { $set: { orders: null } });
   }

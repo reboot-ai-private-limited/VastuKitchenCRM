@@ -9,6 +9,8 @@ import { type ProjectOrderStatusDto,
   type SoStatus,
   type UpdateSoBodyDto,
   type ValidateDeliveryBodyDto,
+  cutFromFeet,
+  type CutUnit,
 } from '@vastu/contracts';
 import { AppError } from '@/shared/errors/AppError.js';
 import type { AuditPublicContract } from '@/modules/audit/audit.public.js';
@@ -54,7 +56,8 @@ const sumByLocation = (rs: Reservation[]): Reservation[] => {
 
 const cm = (n: number) => Math.round(n * 100) / 100;
 /** " · cut 12 ft" on anything sold in cut lengths, so every screen and print says so. */
-const cutNote = (l: { cutLength?: number | null }) => (l.cutLength ? ` · cut ${l.cutLength} ft` : '');
+const cutNote = (l: { cutLength?: number | null; cutUnit?: CutUnit }) =>
+  l.cutLength ? ` · cut ${cutFromFeet(l.cutLength, l.cutUnit ?? 'ft')} ${l.cutUnit ?? 'ft'}` : '';
 
 const customerNeeded = () =>
   AppError.badRequest('Pick a customer.', [{ path: ['customer', 'id'], message: 'Pick a customer.' }]);
@@ -107,6 +110,7 @@ export class SalesService {
             label: `${i?.label ?? 'Unknown product'}${cutNote(l)}`,
             unit: l.cutLength ? 'pieces' : (i?.unit ?? null),
             cutLength: l.cutLength ?? null,
+            cutUnit: l.cutUnit ?? 'ft',
             barLength: i?.cutLength ?? null,
             quantity: l.quantity,
             freeQuantity: l.freeQuantity,
@@ -242,7 +246,7 @@ export class SalesService {
   private async lines(input: CreateSoBodyDto['lines'], before: SalesOrder['lines'] = []): Promise<NewSoLine[]> {
     const info = await this.d.products.variantInfo(input.map((l) => l.variantId));
     // A screen that does not send cut lengths (an older app) keeps them: matched in order, per product.
-    const spare = before.map((l) => ({ variantId: l.variantId, cutLength: l.cutLength ?? null }));
+    const spare = before.map((l) => ({ variantId: l.variantId, cutLength: l.cutLength ?? null, cutUnit: l.cutUnit }));
     return input.map((l) => {
       const i = info.get(l.variantId);
       if (!i || i.archived) throw AppError.badRequest('A product on this order is missing or archived.');
@@ -254,6 +258,7 @@ export class SalesService {
       if (cutLength && !Number.isInteger(l.quantity)) throw AppError.badRequest('Enter a whole number of pieces.');
       return {
         cutLength,
+        cutUnit: l.cutUnit ?? was?.cutUnit ?? 'ft',
         barLength: cutLength ? i.cutLength : null,
         productId: i.productId,
         variantId: l.variantId,

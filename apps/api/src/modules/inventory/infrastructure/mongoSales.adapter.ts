@@ -51,6 +51,7 @@ const toSo = (d: SalesOrderDoc & { _id: unknown }): SalesOrder => ({
     discountPercent: l.discountPercent,
     gstPercent: l.gstPercent,
     cutLength: l.cutLength ?? null,
+    cutUnit: l.cutUnit ?? 'ft',
     barLength: l.barLength ?? null,
   })),
   createdById: d.createdById,
@@ -138,6 +139,12 @@ export class MongoSalesRepository implements SalesRepositoryPort {
       { new: true },
     ).lean();
     return d ? toSo(d) : null;
+  }
+  async hasOpenCutLines(variantIds: string[]): Promise<boolean> {
+    return !!(await SalesOrderModel.exists({
+      status: { $in: ['QUOTATION', 'CONFIRMED', 'PARTLY_DELIVERED'] },
+      lines: { $elemMatch: { variantId: { $in: variantIds }, cutLength: { $gt: 0 } } },
+    }));
   }
   async setSoStatus(id: string, status: SoStatus): Promise<void> {
     await SalesOrderModel.updateOne({ _id: oid(id) }, { $set: { status } });

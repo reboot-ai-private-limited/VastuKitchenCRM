@@ -18,6 +18,8 @@ import type {
   CreatePoBodyDto,
   CreateTransferBodyDto,
   MarkCuttableBodyDto,
+  UnmarkCuttableBodyDto,
+  UnmarkCuttableResultDto,
   StockReportDto,
   StockReportMovement,
   StockReportSort,
@@ -217,6 +219,11 @@ export const useUndoDamage = () =>
 export const useMarkCuttable = () =>
   useInventoryMutation((body: MarkCuttableBodyDto) =>
     api<{ marked: number }>('/inventory/products/cuttable', { method: 'POST', body }),
+  );
+
+export const useUnmarkCuttable = () =>
+  useInventoryMutation((body: UnmarkCuttableBodyDto) =>
+    api<UnmarkCuttableResultDto>('/inventory/products/not-cuttable', { method: 'POST', body }),
   );
 
 export const useCreateProduct = () =>

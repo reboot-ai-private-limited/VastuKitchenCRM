@@ -149,6 +149,15 @@ export const markCuttableBodySchema = z.object({
 });
 export type MarkCuttableBodyDto = z.infer<typeof markCuttableBodySchema>;
 
+export const unmarkCuttableBodySchema = z.object({ productIds: z.array(id).min(1, 'Tick at least one product').max(200) });
+export type UnmarkCuttableBodyDto = z.infer<typeof unmarkCuttableBodySchema>;
+export const unmarkCuttableResultSchema = z.object({
+  unmarked: z.number(),
+  /** Names of products left as they were: they still have cut pieces or unfinished cut orders. */
+  skipped: z.array(z.string()),
+});
+export type UnmarkCuttableResultDto = z.infer<typeof unmarkCuttableResultSchema>;
+
 export const updateProductBodySchema = z
   .object({
     ...productFields,

@@ -80,6 +80,8 @@ export interface InventoryDeps {
   onStockMoved?: (variantIds: string[]) => Promise<void>;
   /** Projects are built after inventory, so this is wired late. */
   projects?: ProjectLookup;
+  /** Is a BOQ without orders asking for cut lengths of these sizes? BOQ is built later, so wired late. */
+  cutPlanned?: (variantIds: string[]) => Promise<boolean>;
 }
 
 const actorOf = (req: Request): Actor => {
@@ -114,6 +116,8 @@ export function buildInventoryContainer(deps: InventoryDeps): InventoryContainer
   const damageRepo = new MongoDamageRepository();
   const products = new ProductService({
     pictureInUse: (publicId) => damageRepo.photoInUse(publicId),
+    cutInUse: async (ids) =>
+      (await cutRepo.availableFor(ids, 0)).length > 0 || (await salesRepo.hasOpenCutLines(ids)) || !!(await deps.cutPlanned?.(ids)),
     products: productRepo,
     masters,
     engine,
@@ -256,6 +260,9 @@ export function buildInventoryContainer(deps: InventoryDeps): InventoryContainer
     }),
     createProduct: asyncHandler(async (req, res) => {
       sendSuccess(req, res, await products.create(actorOf(req), req.body), 'Product added.', 201);
+    }),
+    unmarkCuttable: asyncHandler(async (req, res) => {
+      sendSuccess(req, res, await products.unmarkCuttable(actorOf(req), req.body), 'Saved.');
     }),
     markCuttable: asyncHandler(async (req, res) => {
       sendSuccess(req, res, await products.markCuttable(actorOf(req), req.body), 'Saved.');

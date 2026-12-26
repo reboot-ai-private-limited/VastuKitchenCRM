@@ -1,6 +1,8 @@
 'use client';
 
-import { salesLineTotals, type DeliveryDto, type SalesOrderDto } from '@vastu/contracts';
+import { salesLineTotals, type DeliveryDto, type SalesOrderDto,
+  type CutUnit,
+} from '@vastu/contracts';
 import { ArrowLeft, Plus, Printer, Trash2 } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -36,6 +38,8 @@ interface Row {
   key: string;
   variantId: string;
   cutLength: number | null;
+  /** null sells full units. */
+  cutUnit: CutUnit | null;
   barLength: number | null;
   label: string;
   unit: string | null;
@@ -47,7 +51,7 @@ interface Row {
   inStock: number | null;
 }
 let seq = 0;
-const blank = (): Row => ({ key: `n${++seq}`, variantId: '', cutLength: null, barLength: null, label: '', unit: null, quantity: '1', free: '', unitPrice: '', discount: '', gstPercent: null, inStock: null });
+const blank = (): Row => ({ key: `n${++seq}`, variantId: '', cutLength: null, cutUnit: null, barLength: null, label: '', unit: null, quantity: '1', free: '', unitPrice: '', discount: '', gstPercent: null, inStock: null });
 
 /** `soId` null = a new quotation. A quotation is editable; once confirmed the page is read-only. */
 export function SoDetailView({ soId }: { soId: string | null }) {
@@ -80,6 +84,7 @@ function SoForm({ order }: { order: SalesOrderDto | null }) {
           key: l.id,
           variantId: l.variantId,
           cutLength: l.cutLength,
+          cutUnit: l.cutLength ? l.cutUnit : null,
           barLength: l.barLength,
           label: l.label,
           unit: l.unit,
@@ -105,8 +110,9 @@ function SoForm({ order }: { order: SalesOrderDto | null }) {
     p: r.unitPrice.trim() === '' ? null : Number(r.unitPrice),
     d: r.discount.trim() === '' ? 0 : Number(r.discount),
   }));
-  const lineError = (x: (typeof parsed)[number]): { product?: string; qty?: string; price?: string } => ({
+  const lineError = (x: (typeof parsed)[number]): { product?: string; cut?: string; qty?: string; price?: string } => ({
     ...(x.r.variantId ? {} : { product: 'Pick a product.' }),
+    ...(x.r.cutUnit && !x.r.cutLength ? { cut: 'Enter the cut length.' } : {}),
     ...(x.q !== null && x.q > 0 ? {} : { qty: 'Enter a quantity above 0.' }),
     ...(x.p === null || (Number.isInteger(x.p) && x.p >= 0) ? {} : { price: 'Whole rupees, 0 or more.' }),
     ...(Number.isInteger(x.d) && x.d >= 0 && x.d <= 100 ? {} : { price: 'Discount is 0 to 100.' }),
@@ -133,6 +139,7 @@ function SoForm({ order }: { order: SalesOrderDto | null }) {
     lines: parsed.map((x) => ({
       variantId: x.r.variantId,
       cutLength: x.r.cutLength,
+      ...(x.r.cutUnit ? { cutUnit: x.r.cutUnit } : {}),
       quantity: x.q ?? 0,
       freeQuantity: x.f ?? 0, // lines saved earlier may still carry one; new free items are their own line at price 0
       unitPrice: x.p ?? 0,
@@ -301,7 +308,7 @@ function SoForm({ order }: { order: SalesOrderDto | null }) {
             <TableHeader>
               <TableRow>
                 <TableHead className="min-w-64">Product</TableHead>
-                <TableHead className="w-24 text-right">{editable ? 'Qty' : 'Ordered'}</TableHead>
+                <TableHead className="w-28 text-right">{editable ? 'Qty' : 'Ordered'}</TableHead>
                 <TableHead className="w-28 text-right">Price (₹)</TableHead>
                 <TableHead className="w-24 text-right">Discount %</TableHead>
                 <TableHead className="w-24 text-right">GST %</TableHead>
@@ -325,6 +332,7 @@ function SoForm({ order }: { order: SalesOrderDto | null }) {
                             patch(r.key, {
                               variantId: v.variantId,
                               cutLength: null,
+                              cutUnit: null,
                               barLength: v.barLength ?? null,
                               label: v.label,
                               unit: v.unit,
@@ -338,8 +346,11 @@ function SoForm({ order }: { order: SalesOrderDto | null }) {
                         <span className="font-medium">{r.label}</span>
                       )}
                       {tried && lineError(parsed[i]!).product && <span role="alert" className="text-destructive mt-1 block text-xs">{lineError(parsed[i]!).product}</span>}
-                      {editable && !!r.barLength && (
+                      {tried && lineError(parsed[i]!).cut && <span role="alert" className="text-destructive mt-1 block text-xs">{lineError(parsed[i]!).cut}</span>}
+                      {editable && !!r.barLength && !!r.cutUnit && (
                         <CutFields
+                          key={r.cutUnit}
+                          cutUnit={r.cutUnit}
                           index={i}
                           variantId={r.variantId}
                           cutLength={r.cutLength}
@@ -356,6 +367,26 @@ function SoForm({ order }: { order: SalesOrderDto | null }) {
                     </TableCell>
                     <TableCell>
                       <Input aria-label={`Quantity ${i + 1}`} aria-invalid={tried && !!lineError(parsed[i]!).qty} className="text-right" disabled={!editable} inputMode="decimal" value={r.quantity} onChange={(e) => patch(r.key, { quantity: e.target.value })} />
+                      {editable && r.variantId !== '' &&
+                        (r.barLength ? (
+                          <select
+                            aria-label={`Unit ${i + 1}`}
+                            className="border-input bg-background mt-1 block h-8 w-full rounded-md border px-1 text-xs"
+                            value={r.cutUnit ?? ''}
+                            onChange={(e) => {
+                              const cutUnit = (e.target.value || null) as CutUnit | null;
+                              // Another length unit keeps the same length; full units have none.
+                              patch(r.key, { cutUnit, cutLength: cutUnit ? r.cutLength : null });
+                            }}
+                          >
+                            <option value="">{r.unit && r.unit !== 'pieces' ? r.unit : 'Full'}</option>
+                            <option value="ft">Cut, ft</option>
+                            <option value="m">Cut, m</option>
+                            <option value="in">Cut, in</option>
+                          </select>
+                        ) : (
+                          <span className="text-muted-foreground mt-1 block text-right text-xs">{r.unit}</span>
+                        ))}
                       {tried && lineError(parsed[i]!).qty && <span role="alert" className="text-destructive mt-1 block text-xs">{lineError(parsed[i]!).qty}</span>}
                     </TableCell>
                     <TableCell>

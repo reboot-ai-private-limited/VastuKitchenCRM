@@ -15,6 +15,8 @@ export interface BoqRepositoryPort {
   saveOrders(projectId: string, orders: BoqOrdersRecord): Promise<boolean>;
   clearOrders(projectId: string): Promise<void>;
   /** Projects whose BOQ has any of these products. */
+  /** Does a BOQ that has no orders yet ask for cut lengths of these sizes? */
+  plansCut(variantIds: string[]): Promise<boolean>;
   projectsWith(variantIds: string[]): Promise<string[]>;
 }
 

@@ -5,6 +5,8 @@ import {
   type CreateProductBodyDto,
   type CuttableSizeDto,
   type MarkCuttableBodyDto,
+  type UnmarkCuttableBodyDto,
+  type UnmarkCuttableResultDto,
   type ImageDto,
   type ImageInputDto,
   type ListProductsQueryDto,
@@ -59,6 +61,8 @@ export interface ProductDeps {
   now: () => Date;
   /** Uploaded pictures used outside products (damage entries), which must not be discarded. */
   pictureInUse?: ((publicId: string) => Promise<boolean>) | undefined;
+  /** Cut pieces in stock, or an unfinished order or BOQ in cut lengths, for any of these sizes. */
+  cutInUse?: ((variantIds: string[]) => Promise<boolean>) | undefined;
 }
 
 const KIND_LABEL: Record<string, string> = {
@@ -374,6 +378,34 @@ export class ProductService {
       });
     }
     return { marked: plans.length };
+  }
+
+  /** Products still being cut are left as they are. Lengths stay saved, so marking again needs no typing. */
+  async unmarkCuttable(actor: Actor, body: UnmarkCuttableBodyDto): Promise<UnmarkCuttableResultDto> {
+    const skipped: string[] = [];
+    let unmarked = 0;
+    for (const id of body.productIds) {
+      const before = await this.requireProduct(id);
+      if (!before.canBeCut) continue;
+      if (await this.d.cutInUse?.(before.variants.map((v) => v.id))) {
+        skipped.push(before.name);
+        continue;
+      }
+      const product = this.unwrap(await this.d.products.update(before.id, { canBeCut: false }));
+      const [was] = await this.toDtos([before]);
+      const [after] = await this.toDtos([product]);
+      await this.d.audit.record({
+        actor,
+        action: 'product.update',
+        entity: 'product',
+        entityId: product.id,
+        entityLabel: product.name,
+        before: was,
+        after,
+      });
+      unmarked += 1;
+    }
+    return { unmarked, skipped };
   }
 
   async count(actor: Actor, body: CountStockBodyDto): Promise<StockMoveDto | null> {

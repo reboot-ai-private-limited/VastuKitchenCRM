@@ -75,6 +75,7 @@ const toSo = (d: SalesOrderDoc & { _id: unknown }): SalesOrder => ({
     unitPrice: l.unitPrice,
     discountPercent: l.discountPercent,
     gstPercent: l.gstPercent,
+    per: l.per ?? 1,
     cutLength: l.cutLength ?? null,
     cutUnit: l.cutUnit ?? 'ft',
     cutWidth: l.cutWidth ?? null,

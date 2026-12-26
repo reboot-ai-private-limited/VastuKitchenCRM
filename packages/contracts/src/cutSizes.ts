@@ -4,6 +4,10 @@
  */
 export const CUT_TYPES = ['LENGTH', 'SHEET'] as const;
 export type CutType = (typeof CUT_TYPES)[number];
+/** How a product is set up: as its unit says (the Unit master), or its own answer. */
+export const CUT_RULES = ['UNIT', 'NONE', ...CUT_TYPES] as const;
+export type CutRule = (typeof CUT_RULES)[number];
+export const CUT_TYPE_LABEL: Record<CutType | 'NONE', string> = { NONE: 'Not cut', LENGTH: 'By length', SHEET: 'Sheet' };
 
 export interface CutSize {
   length: number;
@@ -30,6 +34,25 @@ export const formatFeet = (feet: number): string => {
 };
 export const formatSize = (s: CutSize): string =>
   s.width ? `${formatFeet(s.length)} × ${formatFeet(s.width)}` : formatFeet(s.length);
+
+/** "8 ft × 6 ft × 12 mm" from the size fields; null when none is filled in. */
+export const formatDims = (length?: number | null, width?: number | null, thickness?: number | null): string | null =>
+  [length ? formatFeet(length) : null, width ? formatFeet(width) : null, thickness ? `${thickness} mm` : null].filter(Boolean).join(' × ') || null;
+
+/** What tells one kind of a product from another, in words. Old free-text dimensions show until the size fields are filled. */
+export const variantBits = (v: {
+  brandName?: string | null | undefined;
+  size?: string | null | undefined;
+  color?: string | null | undefined;
+  dimension?: string | null | undefined;
+  length?: number | null | undefined;
+  width?: number | null | undefined;
+  thickness?: number | null | undefined;
+}): string[] => {
+  // The register wrote thickness as a size ("6MM"): said once is enough.
+  const said = !!v.thickness && v.size?.replace(/\s/g, '').toLowerCase() === `${v.thickness}mm`;
+  return [v.brandName, said ? null : v.size, v.color, formatDims(v.length, v.width, v.thickness) ?? v.dimension].filter((x): x is string => !!x);
+};
 
 /** Length for a bar, area for a sheet: what leftovers are compared and added up by. */
 export const sizeAmount = (s: CutSize): number => s.length * (s.width || 1);
@@ -93,3 +116,13 @@ export function sheetSizeFromName(name: string): { length: number; width: number
   const width = Number(found[2]);
   return length > 0 && width > 0 && length <= 20 && width <= 20 ? { length, width } : null;
 }
+
+/* ── packs: things bought and sold by the box, counted in pieces ───────── */
+
+/** "2 boxes + 200" for 1000 pieces in boxes of 400; null when there is less than one box. */
+export const formatPacks = (quantity: number, packSize: number | null | undefined, packName: string | null | undefined): string | null => {
+  if (!packSize || packSize < 2 || quantity < packSize) return null;
+  const boxes = Math.floor(quantity / packSize);
+  const rest = Math.round((quantity - boxes * packSize) * 1000) / 1000;
+  return `${boxes} × ${packName ?? 'pack'}${rest ? ` + ${rest}` : ''}`;
+};

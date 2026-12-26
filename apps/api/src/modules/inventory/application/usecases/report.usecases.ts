@@ -1,4 +1,4 @@
-import type { StockReportDto, StockReportMovement, StockReportRowDto, StockReportSort } from '@vastu/contracts';
+import { type StockReportDto, type StockReportMovement, type StockReportRowDto, type StockReportSort, variantBits, formatDims } from '@vastu/contracts';
 import { AppError } from '@/shared/errors/AppError.js';
 import type { MasterRepositoryPort } from '../../domain/master.entity.js';
 import type { StockEnginePort } from '../../domain/product.entity.js';
@@ -87,7 +87,7 @@ export class ReportService {
         productId: p.id,
         variantId: v.id,
         code: v.code,
-        label: [p.name, ...[v.brandName, v.size, v.color, v.dimension].filter(Boolean)].join(' · '),
+        label: [p.name, ...variantBits(v)].join(' · '),
         unit: p.unitShort,
         minLevel: p.minLevel,
         opening: closing - f.in + f.out,
@@ -177,7 +177,7 @@ export class ReportService {
           brand: v.brandName ?? '',
           article: v.code,
           color: v.color ?? '',
-          size: v.size ?? v.dimension ?? '',
+          size: v.size ?? formatDims(v.length, v.width, v.thickness) ?? v.dimension ?? '',
           unit: p.unitShort ?? '',
           location: quants.filter((q) => q.variantId === v.id).map((q) => racks.get(q.locationId) ?? '').filter(Boolean).sort().join('/'),
           ...counted,

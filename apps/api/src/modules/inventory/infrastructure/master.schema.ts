@@ -1,5 +1,5 @@
 import mongoose, { Schema, type Model } from 'mongoose';
-import { LOCATION_TYPES, MASTER_KINDS, type MasterKind } from '@vastu/contracts';
+import { LOCATION_TYPES, MASTER_KINDS, type MasterKind, CUT_TYPES, type CutType } from '@vastu/contracts';
 
 export interface MasterDoc {
   kind: MasterKind;
@@ -14,6 +14,7 @@ export interface MasterDoc {
   warehouseId: string | null;
   parentId?: string | null;
   locationType: (typeof LOCATION_TYPES)[number] | null;
+  cutType?: CutType | null | undefined;
   archived: boolean;
   updatedAt: Date;
   createdAt: Date;
@@ -32,6 +33,7 @@ const schema = new Schema<MasterDoc>(
     warehouseId: { type: String, default: null },
     parentId: { type: String, default: null },
     locationType: { type: String, enum: LOCATION_TYPES, default: null },
+    cutType: { type: String, enum: [...CUT_TYPES, null], default: null },
     archived: { type: Boolean, default: false },
   },
   { timestamps: true, collection: 'inventory_masters' },

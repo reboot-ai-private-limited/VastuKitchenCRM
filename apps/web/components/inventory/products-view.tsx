@@ -1,6 +1,6 @@
 'use client';
 
-import type { ProductDto } from '@vastu/contracts';
+import { type ProductDto, formatPacks } from '@vastu/contracts';
 import { Boxes, FileUp, Plus, Scissors, Search } from 'lucide-react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
@@ -39,6 +39,7 @@ export function ProductsView() {
   const [categoryId, setCategoryId] = useState<string | null>(null);
   const [lowOnly, setLowOnly] = useState(false);
   const [showArchived, setShowArchived] = useState(false);
+  const [sizeMissing, setSizeMissing] = useState(false);
   const [adding, setAdding] = useState(false);
   const [importing, setImporting] = useState(false);
   // The cut pieces dialogs link here with ?cut=1.
@@ -52,7 +53,7 @@ export function ProductsView() {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     if (PRODUCT_PAGE_SIZES.some((n) => n === kept)) setPageSize(kept);
   }, []);
-  const list = useProducts({ page, pageSize, search, categoryId, lowOnly, includeArchived: showArchived });
+  const list = useProducts({ page, pageSize, search, categoryId, lowOnly, includeArchived: showArchived, sizeMissing });
   const rows = list.data?.items ?? [];
   const mayEdit = useCanEdit('stocks');
   const unmark = useUnmarkCuttable();
@@ -82,7 +83,7 @@ export function ProductsView() {
       },
     );
   }
-  const narrowed = search !== '' || categoryId !== null || lowOnly;
+  const narrowed = search !== '' || categoryId !== null || lowOnly || sizeMissing;
 
   return (
     <PageBody>
@@ -162,6 +163,16 @@ export function ProductsView() {
         >
           Low only
         </Button>
+        <Button
+          variant={sizeMissing ? 'default' : 'outline'}
+          aria-pressed={sizeMissing}
+          onClick={() => {
+            setSizeMissing(!sizeMissing);
+            setPage(1);
+          }}
+        >
+          Size missing
+        </Button>
         <label className="text-muted-foreground flex items-center gap-2 text-sm">
           <input type="checkbox" checked={showArchived} onChange={(e) => setShowArchived(e.target.checked)} />
           Show archived
@@ -238,6 +249,7 @@ export function ProductsView() {
                       <span>
                         {p.name}
                         {p.canBeCut && <span className="bg-muted text-muted-foreground ml-2 rounded px-1.5 py-0.5 text-xs font-normal">Can be cut</span>}
+                        {p.sizeMissing && <span className="bg-warning-soft text-warning ml-2 rounded px-1.5 py-0.5 text-xs font-normal">Size missing</span>}
                         <span className="text-muted-foreground block text-xs font-normal">
                           {p.variants.map((v) => v.code).slice(0, 3).join(', ')}
                           {p.variants.length > 3 && ` +${p.variants.length - 3}`}
@@ -249,6 +261,9 @@ export function ProductsView() {
                   <TableCell className="text-right tabular-nums">{p.variants.length}</TableCell>
                   <TableCell className="text-right tabular-nums">
                     {formatQty(p.onHand)} {p.unitShort}
+                    {p.variants.length === 1 && formatPacks(p.onHand, p.variants[0]!.packSize, p.packUnitName) && (
+                      <span className="text-muted-foreground block text-xs">{formatPacks(p.onHand, p.variants[0]!.packSize, p.packUnitName)}</span>
+                    )}
                   </TableCell>
                   <TableCell>{p.archived ? 'Archived' : <LevelBadge level={p.level} />}</TableCell>
                 </TableRow>

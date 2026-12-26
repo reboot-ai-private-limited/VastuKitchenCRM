@@ -1,21 +1,4 @@
-import {
-  inventoryLevelOf,
-  type CatalogVariantDto,
-  type CountStockBodyDto,
-  type CreateProductBodyDto,
-  type CuttableSizeDto,
-  type MarkCuttableBodyDto,
-  type UnmarkCuttableBodyDto,
-  type UnmarkCuttableResultDto,
-  type ImageDto,
-  type ImageInputDto,
-  type ListProductsQueryDto,
-  type MasterKind,
-  type ProductDto,
-  type StockAtLocationDto,
-  type StockMoveDto,
-  type UpdateProductBodyDto,
-  type VariantInputDto, type CutType, fitsIn, roundFeet, sizeAmount} from '@vastu/contracts';
+import { inventoryLevelOf, type CatalogVariantDto, type CountStockBodyDto, type CreateProductBodyDto, type CuttableSizeDto, type MarkCuttableBodyDto, type UnmarkCuttableBodyDto, type UnmarkCuttableResultDto, type ImageDto, type ImageInputDto, type ListProductsQueryDto, type MasterKind, type ProductDto, type StockAtLocationDto, type StockMoveDto, type UpdateProductBodyDto, type VariantInputDto, type CutType, fitsIn, roundFeet, sizeAmount, type CutRule, variantBits } from '@vastu/contracts';
 import { AppError } from '@/shared/errors/AppError.js';
 import { inventoryProductsFolder, isInFolder } from '@/shared/storage/folders.js';
 import type { StoragePort } from '@/shared/storage/storage.port.js';
@@ -49,6 +32,9 @@ export interface VariantInfo {
   /** Feet, only when the product can be cut; `cutWidth` for sheets only. */
   cutLength: number | null;
   cutWidth: number | null;
+  /** Prices are per this many pieces when set. */
+  packSize: number | null;
+  packName: string | null;
 }
 
 export interface ProductDeps {
@@ -74,6 +60,20 @@ const KIND_LABEL: Record<string, string> = {
   location: 'location',
 };
 
+/** Products from before units decided cutting: a ticked one keeps its own answer, the rest follow. */
+export const ruleOf = (p: Pick<Product, 'cutRule' | 'canBeCut' | 'cutType'>): CutRule => p.cutRule ?? (p.canBeCut ? (p.cutType ?? 'LENGTH') : 'UNIT');
+
+const effective = (rule: CutRule, unit: CutType | null): CutType | null => (rule === 'UNIT' ? unit : rule === 'NONE' ? null : rule);
+
+/** The full size of one kind, only when every side the product needs is filled in. */
+function fullSize(p: Pick<Product, 'canBeCut' | 'cutType'>, v: { length?: number | null | undefined; width?: number | null | undefined }) {
+  const sheet = p.cutType === 'SHEET';
+  if (!p.canBeCut || !v.length || (sheet && !v.width)) return null;
+  return { length: v.length, width: sheet ? (v.width as number) : null };
+}
+
+const sizeMissing = (p: Product) => !!p.canBeCut && !p.archived && p.variants.some((v) => !v.archived && !fullSize(p, v));
+
 export class ProductService {
   constructor(private readonly d: ProductDeps) {}
 
@@ -89,7 +89,7 @@ export class ProductService {
     const masterIds = new Map<string, Master | null>();
     const need = new Set<string>();
     for (const p of products) {
-      for (const id of [p.categoryId, p.unitId, p.gstId, p.vendorId, ...p.variants.map((v) => v.brandId)]) {
+      for (const id of [p.categoryId, p.unitId, p.packUnitId ?? null, p.gstId, p.vendorId, ...p.variants.map((v) => v.brandId)]) {
         if (id) need.add(id);
       }
     }
@@ -106,6 +106,8 @@ export class ProductService {
         size: v.size,
         color: v.color,
         dimension: v.dimension,
+        packSize: p.packUnitId ? (v.packSize ?? null) : null,
+        thickness: v.thickness ?? null,
         length: v.length ?? null,
         width: v.width ?? null,
         salePrice: v.salePrice,
@@ -137,6 +139,11 @@ export class ProductService {
         archived: p.archived,
         canBeCut: p.canBeCut ?? false,
         cutType: p.cutType ?? 'LENGTH',
+        cutRule: ruleOf(p),
+        unitCutType: (p.unitId ? masterIds.get(p.unitId)?.cutType : null) ?? null,
+        sizeMissing: sizeMissing(p),
+        packUnitId: p.packUnitId ?? null,
+        packUnitName: nameOf(p.packUnitId ?? null),
         variants,
         onHand: total,
         level: inventoryLevelOf(total, p.minLevel),
@@ -179,6 +186,8 @@ export class ProductService {
       size: v.size,
       color: v.color,
       dimension: v.dimension,
+      ...(v.packSize !== undefined ? { packSize: v.packSize } : {}),
+      ...(v.thickness !== undefined ? { thickness: v.thickness } : {}),
       ...(v.length !== undefined ? { length: v.length } : {}),
       ...(v.width !== undefined ? { width: v.width } : {}),
       salePrice: v.salePrice,
@@ -199,6 +208,47 @@ export class ProductService {
     if (sizes.some((v) => !v.archived && (!v.length || (sheet && !v.width)))) {
       throw AppError.badRequest(`Enter the ${sheet ? 'length and width' : 'length'} of every size of a product that can be cut.`);
     }
+  }
+
+  private async unitCut(unitId: string | null): Promise<CutType | null> {
+    return (unitId ? (await this.d.masters.find(unitId))?.cutType : null) ?? null;
+  }
+
+  /** Stock already being cut one way cannot quietly become another. */
+  private async assertMayRecut(before: Product, cut: CutType | null): Promise<void> {
+    if (!before.canBeCut || cut === (before.cutType ?? 'LENGTH')) return;
+    if (await this.d.cutInUse?.(before.variants.map((v) => v.id))) {
+      throw AppError.conflict(`${before.name} has cut pieces or unfinished cut orders, so how it is cut cannot change yet.`);
+    }
+  }
+
+  /** The unit's cutting changed: products that follow it change with it. Answers with those left alone. */
+  async followUnit(actor: Actor, unitId: string): Promise<string[]> {
+    const cut = await this.unitCut(unitId);
+    const leftAlone: string[] = [];
+    for (const before of await this.d.products.ofUnit(unitId)) {
+      if (ruleOf(before) !== 'UNIT') continue;
+      if (!!before.canBeCut === !!cut && (!cut || before.cutType === cut)) continue;
+      if (cut && before.packUnitId && before.variants.some((v) => !v.archived && v.packSize)) {
+        leftAlone.push(before.name);
+        continue;
+      }
+      if (before.canBeCut && (await this.d.cutInUse?.(before.variants.map((v) => v.id)))) {
+        leftAlone.push(before.name);
+        continue;
+      }
+      const product = this.unwrap(await this.d.products.update(before.id, { canBeCut: !!cut, cutRule: 'UNIT', ...(cut ? { cutType: cut } : {}) }));
+      const [was] = await this.toDtos([before]);
+      const [after] = await this.toDtos([product]);
+      await this.d.audit.record({ actor, action: 'product.update', entity: 'product', entityId: product.id, entityLabel: product.name, before: was, after });
+    }
+    return leftAlone;
+  }
+
+  private assertPacks(cut: boolean, packUnitId: string | null, unitId: string | null, sizes: { packSize?: number | null | undefined; archived?: boolean | undefined }[]): void {
+    const packed = !!packUnitId && sizes.some((v) => !v.archived && v.packSize);
+    if (packed && cut) throw AppError.badRequest('A product is either cut or comes in packs, not both.');
+    if (packUnitId && packUnitId === unitId) throw AppError.badRequest('A pack must be a different unit from the one stock is counted in.');
   }
 
   private unwrap(w: ProductWrite): Product {
@@ -229,10 +279,15 @@ export class ProductService {
     await Promise.all([
       this.assertMaster('category', body.categoryId),
       this.assertMaster('unit', body.unitId),
+      this.assertMaster('unit', body.packUnitId ?? null),
       this.assertMaster('gst', body.gstId),
       this.assertMaster('vendor', body.vendorId),
     ]);
-    this.assertSizes(body.canBeCut ?? false, body.cutType ?? 'LENGTH', body.variants);
+    const rule: CutRule = body.cutRule ?? (body.canBeCut === undefined ? 'UNIT' : body.canBeCut ? (body.cutType ?? 'LENGTH') : 'NONE');
+    const cut = effective(rule, await this.unitCut(body.unitId));
+    // A product that follows its unit may get its sizes later; one set by hand needs them now.
+    if (rule !== 'UNIT') this.assertSizes(!!cut, cut ?? 'LENGTH', body.variants);
+    this.assertPacks(!!cut, body.packUnitId ?? null, body.unitId, body.variants);
     const opening = body.variants.some((v) => v.openingQuantity > 0);
     if (opening && body.openingLocationId) await this.requireLocation(body.openingLocationId);
     // A product with no kinds has no code to type: make one from its name, and try the next number if it is taken.
@@ -257,8 +312,10 @@ export class ProductService {
         salePrice: body.salePrice,
         costPrice: body.costPrice,
         image: this.image(body.image),
-        canBeCut: body.canBeCut ?? false,
-        cutType: body.cutType ?? 'LENGTH',
+        canBeCut: !!cut,
+        cutType: cut ?? 'LENGTH',
+        cutRule: rule,
+        packUnitId: body.packUnitId ?? null,
         variants,
       });
       if (write.ok || body.variants.every((v) => v.code)) break;
@@ -299,6 +356,7 @@ export class ProductService {
     await Promise.all([
       body.categoryId !== undefined ? this.assertMaster('category', body.categoryId) : undefined,
       body.unitId !== undefined ? this.assertMaster('unit', body.unitId) : undefined,
+      body.packUnitId !== undefined ? this.assertMaster('unit', body.packUnitId) : undefined,
       body.gstId !== undefined ? this.assertMaster('gst', body.gstId) : undefined,
       body.vendorId !== undefined ? this.assertMaster('vendor', body.vendorId) : undefined,
     ]);
@@ -312,22 +370,37 @@ export class ProductService {
       if (new Set(codes).size !== codes.length) throw AppError.badRequest('Two variants share a code.');
     }
     // What the product will look like: sizes and lengths that are not sent stay as they are.
-    const sizes = new Map(before.variants.map((v) => [v.id, { length: v.length, width: v.width, archived: v.archived }]));
+    const sizes = new Map(before.variants.map((v) => [v.id, { length: v.length, width: v.width, packSize: v.packSize, archived: v.archived }]));
     for (const [i, v] of (body.variants ?? []).entries()) {
       const old = v.id ? sizes.get(v.id) : undefined;
       sizes.set(v.id ?? `new-${i}`, {
         length: v.length !== undefined ? v.length : old?.length,
         width: v.width !== undefined ? v.width : old?.width,
+        packSize: v.packSize !== undefined ? v.packSize : old?.packSize,
         archived: v.archived ?? old?.archived ?? false,
       });
     }
-    this.assertSizes(body.canBeCut ?? before.canBeCut ?? false, body.cutType ?? before.cutType ?? 'LENGTH', [...sizes.values()]);
+    const rule: CutRule =
+      body.cutRule ?? (body.canBeCut === undefined ? ruleOf(before) : body.canBeCut ? (body.cutType ?? before.cutType ?? 'LENGTH') : 'NONE');
+    // A save that says nothing about cutting or the unit leaves cutting as it is.
+    const recut = body.cutRule !== undefined || body.canBeCut !== undefined || (body.unitId !== undefined && body.unitId !== before.unitId);
+    const cut = recut
+      ? effective(rule, await this.unitCut(body.unitId !== undefined ? body.unitId : before.unitId))
+      : before.canBeCut
+        ? (before.cutType ?? 'LENGTH')
+        : null;
+    if (recut) await this.assertMayRecut(before, cut);
+    if (rule !== 'UNIT') this.assertSizes(!!cut, cut ?? 'LENGTH', [...sizes.values()]);
+    this.assertPacks(!!cut, body.packUnitId !== undefined ? body.packUnitId : (before.packUnitId ?? null), body.unitId !== undefined ? body.unitId : before.unitId, [...sizes.values()]);
     const { variants, image, ...rest } = body;
+    // Cutting is worked out above, so what was sent for it is not passed on.
+    const plain = Object.entries(rest).filter(([k, v]) => v !== undefined && !['canBeCut', 'cutType', 'cutRule'].includes(k));
     const hadImages = [before.image?.publicId, ...before.variants.map((v) => v.image?.publicId)];
     const product = this.unwrap(
       await this.d.products.update(id, {
-        ...Object.fromEntries(Object.entries(rest).filter(([, v]) => v !== undefined)),
+        ...Object.fromEntries(plain),
         ...(image !== undefined ? { image: this.image(image) } : {}),
+        ...(recut ? { canBeCut: !!cut, cutRule: rule, ...(cut ? { cutType: cut } : {}) } : {}),
         ...(variants ? { variants: await Promise.all(variants.map((v) => this.variant({ ...v, code: v.code ?? '' }))) } : {}),
       }),
     );
@@ -375,10 +448,11 @@ export class ProductService {
         archived: v.archived,
       }));
       this.assertSizes(true, item.cutType ?? 'LENGTH', variants);
+      this.assertPacks(true, before.packUnitId ?? null, before.unitId, before.variants);
       plans.push({ before, variants, cutType: item.cutType ?? 'LENGTH' });
     }
     for (const { before, variants, cutType } of plans) {
-      const product = this.unwrap(await this.d.products.update(before.id, { canBeCut: true, cutType, variants }));
+      const product = this.unwrap(await this.d.products.update(before.id, { canBeCut: true, cutType, cutRule: cutType, variants }));
       const [was] = await this.toDtos([before]);
       const [after] = await this.toDtos([product]);
       await this.d.audit.record({
@@ -405,7 +479,7 @@ export class ProductService {
         skipped.push(before.name);
         continue;
       }
-      const product = this.unwrap(await this.d.products.update(before.id, { canBeCut: false }));
+      const product = this.unwrap(await this.d.products.update(before.id, { canBeCut: false, cutRule: 'NONE' }));
       const [was] = await this.toDtos([before]);
       const [after] = await this.toDtos([product]);
       await this.d.audit.record({
@@ -470,10 +544,13 @@ export class ProductService {
 
   async list(q: ListProductsQueryDto): Promise<{ items: ProductDto[]; total: number }> {
     let ids: string[] | undefined;
+    if (q.sizeMissing) ids = (await this.d.products.listLive()).filter(sizeMissing).map((p) => p.id);
     if (q.lowOnly) {
       const live = await this.d.products.listLive();
       const onHand = await this.d.engine.onHand(live.flatMap((p) => p.variants.map((v) => v.id)));
+      const only = ids && new Set(ids);
       ids = live
+        .filter((p) => !only || only.has(p.id))
         .filter((p) => {
           const total = p.variants.reduce((n, v) => n + (onHand.get(v.id) ?? 0), 0);
           return inventoryLevelOf(total, p.minLevel) !== 'OK';
@@ -503,23 +580,25 @@ export class ProductService {
       for (const v of p.variants.filter((x) => !x.archived)) {
         if (here && !((here.get(v.id) ?? 0) > 0)) continue;
         if (here && needle) {
-          const hay = [p.name, v.code, v.brandName, v.size, v.color, v.dimension].filter(Boolean).join(' ').toLowerCase();
+          const hay = [p.name, v.code, ...variantBits(v)].join(' ').toLowerCase();
           if (!hay.includes(needle)) continue;
         }
-        const bits = [v.brandName, v.size, v.color, v.dimension].filter(Boolean);
+        const bits = variantBits(v);
         out.push({
           productId: p.id,
           variantId: v.id,
           code: v.code,
           label: bits.length > 0 ? `${p.name} · ${bits.join(' · ')}` : p.name,
           unit: p.unitShort,
+          packSize: v.packSize,
+          packName: v.packSize ? p.packUnitName : null,
           gstPercent: p.gstPercent,
           salePrice: v.effectiveSalePrice,
           onHand: v.onHand,
           free: v.free,
           costPrice: v.costPrice ?? p.costPrice,
-          barLength: p.canBeCut ? v.length : null,
-          barWidth: p.canBeCut && p.cutType === 'SHEET' ? v.width : null,
+          barLength: fullSize(p, v)?.length ?? null,
+          barWidth: fullSize(p, v)?.width ?? null,
           image: v.image ?? p.image,
           atLocation: here ? (here.get(v.id) ?? 0) : null,
         });
@@ -534,7 +613,7 @@ export class ProductService {
     const out = new Map<string, VariantInfo>();
     for (const p of dtos) {
       for (const v of p.variants) {
-        const bits = [v.brandName, v.size, v.color, v.dimension].filter(Boolean);
+        const bits = variantBits(v);
         out.set(v.id, {
           productId: p.id,
           productName: p.name,
@@ -545,8 +624,10 @@ export class ProductService {
           gstPercent: p.gstPercent,
           costPrice: v.costPrice ?? p.costPrice,
           salePrice: v.effectiveSalePrice,
-          cutLength: p.canBeCut ? v.length : null,
-          cutWidth: p.canBeCut && p.cutType === 'SHEET' ? v.width : null,
+          cutLength: fullSize(p, v)?.length ?? null,
+          cutWidth: fullSize(p, v)?.width ?? null,
+          packSize: v.packSize,
+          packName: v.packSize ? p.packUnitName : null,
         });
       }
     }
@@ -562,7 +643,7 @@ export class ProductService {
     const chosen = p?.variants.find((v) => v.id === variantId);
     if (!p?.canBeCut || !chosen) return [variantId];
     return p.variants
-      .filter((v) => v.brandId === chosen.brandId && v.color === chosen.color && v.dimension === chosen.dimension)
+      .filter((v) => v.brandId === chosen.brandId && v.color === chosen.color && v.dimension === chosen.dimension && (v.thickness ?? null) === (chosen.thickness ?? null))
       .map((v) => v.id);
   }
 
@@ -585,6 +666,10 @@ export class ProductService {
   }
 
   /** Every live size that can be cut, with the locations that have a full one free. */
+  async colors(): Promise<string[]> {
+    return this.d.products.colors();
+  }
+
   async cuttableSizes(): Promise<CuttableSizeDto[]> {
     const products = await this.toDtos((await this.d.products.listLive()).filter((p) => p.canBeCut));
     const ids = products.flatMap((p) => p.variants.map((v) => v.id));
@@ -594,9 +679,9 @@ export class ProductService {
     );
     return products.flatMap((p) =>
       p.variants
-        .filter((v) => !v.archived && v.length)
+        .filter((v) => !v.archived && !!fullSize(p, v))
         .map((v) => {
-          const bits = [v.brandName, v.size, v.color, v.dimension].filter(Boolean);
+          const bits = variantBits(v);
           return {
             variantId: v.id,
             code: v.code,

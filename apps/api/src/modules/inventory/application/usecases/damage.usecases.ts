@@ -40,6 +40,8 @@ type Row = Omit<DamageDto, 'code' | 'label' | 'unit' | 'by' | 'location' | 'valu
   unitCost: number | null | undefined;
 };
 
+const pieceCost = (i: { costPrice: number | null; packSize: number | null } | undefined) => (i?.costPrice == null ? null : i.costPrice / (i.packSize ?? 1));
+
 export class DamageService {
   constructor(private readonly d: DamageDeps) {}
 
@@ -91,7 +93,7 @@ export class DamageService {
         reason: body.reason,
         note,
         photo,
-        unitCost: info.costPrice,
+        unitCost: info.costPrice === null ? null : info.costPrice / (info.packSize ?? 1),
         requestId: body.requestId ?? null,
         byId: actor.id,
         at,
@@ -241,7 +243,7 @@ export class DamageService {
       ? all.filter((r) => [info.get(r.variantId)?.code, info.get(r.variantId)?.label, r.returnNumber, r.piece?.code].some((t) => t?.toLowerCase().includes(needle)))
       : all;
     const valueOf = (r: Row): number | null => {
-      const cost = r.unitCost === undefined ? (info.get(r.variantId)?.costPrice ?? null) : r.unitCost;
+      const cost = r.unitCost === undefined ? (pieceCost(info.get(r.variantId))) : r.unitCost;
       // A piece is worth its share of the bar.
       const bar = info.get(r.variantId);
       const share = r.piece ? (bar?.cutLength ? sizeAmount(r.piece) / sizeAmount({ length: bar.cutLength, width: bar.cutWidth }) : null) : r.quantity;

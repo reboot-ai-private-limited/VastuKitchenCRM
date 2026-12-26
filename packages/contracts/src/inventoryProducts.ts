@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { CUT_TYPES } from './cutSizes.js';
+import { CUT_TYPES, CUT_RULES } from './cutSizes.js';
 import { paginatedSchema, paginationQuerySchema } from './pagination.js';
 import { imageInputSchema, imageSchema } from './uploads.js';
 
@@ -36,6 +36,10 @@ export const variantSchema = z.object({
   size: z.string().nullable(),
   color: z.string().nullable(),
   dimension: z.string().nullable(),
+  /** Millimetres. */
+  thickness: z.number().nullable(),
+  /** Pieces in one pack; prices are then per pack. */
+  packSize: z.number().int().nullable(),
   /** Full size in feet, for a product that can be cut; `width` for sheets only. */
   length: z.number().nullable(),
   width: z.number().nullable(),
@@ -74,6 +78,14 @@ export const productSchema = z.object({
   /** Sold in cut lengths: leftovers are kept as cut pieces. */
   canBeCut: z.boolean(),
   cutType: z.enum(CUT_TYPES),
+  cutRule: z.enum(CUT_RULES),
+  /** What the product's unit says, for "follow unit". */
+  unitCutType: z.enum(CUT_TYPES).nullable(),
+  /** What a pack of this product is called (Box); null when it has no packs. */
+  packUnitId: z.string().nullable(),
+  packUnitName: z.string().nullable(),
+  /** Can be cut, but a size is not filled in: that size sells whole only. */
+  sizeMissing: z.boolean(),
   variants: z.array(variantSchema),
   onHand: z.number(),
   level: z.enum(STOCK_LEVELS),
@@ -92,6 +104,10 @@ export const variantInputSchema = z.object({
   size: optText(60),
   color: optText(60),
   dimension: optText(60),
+  /** Millimetres. Left out keeps the saved one. */
+  thickness: z.number().finite().positive().max(1000).nullable().optional(),
+  /** Pieces in one pack. Left out keeps the saved one. */
+  packSize: z.number().int().min(2).max(100_000).nullable().optional(),
   /** Feet. Left out keeps the saved length (older apps do not send it). */
   length: z.number().finite().positive().max(1000).nullable().optional(),
   width: z.number().finite().positive().max(1000).nullable().optional(),
@@ -116,6 +132,9 @@ const productFields = {
   image: imageInputSchema.nullish().transform((v) => v ?? null),
   canBeCut: z.boolean().optional(),
   cutType: z.enum(CUT_TYPES).optional(),
+  packUnitId: z.string().nullable().optional(),
+  /** Wins over `canBeCut` and `cutType`. */
+  cutRule: z.enum(CUT_RULES).optional(),
 };
 
 export const createProductBodySchema = z
@@ -193,6 +212,11 @@ export const listProductsQuerySchema = paginationQuerySchema.extend({
     .enum(['true', 'false'])
     .default('false')
     .transform((v) => v === 'true'),
+  /** Only products that can be cut and are missing a size. */
+  sizeMissing: z
+    .enum(['true', 'false'])
+    .transform((v) => v === 'true')
+    .optional(),
 });
 export type ListProductsQueryDto = z.infer<typeof listProductsQuerySchema>;
 export const productsPageSchema = paginatedSchema(productSchema);
@@ -266,6 +290,9 @@ export const catalogVariantSchema = z.object({
   variantId: z.string(),
   code: z.string(),
   label: z.string(),
+  /** Prices below are per this many pieces (a pack), when set. */
+  packSize: z.number().int().nullable().optional(),
+  packName: z.string().nullable().optional(),
   unit: z.string().nullable(),
   gstPercent: z.number().nullable(),
   salePrice: z.number().int().nullable(),
@@ -284,6 +311,8 @@ export type CatalogVariantDto = z.infer<typeof catalogVariantSchema>;
 export const inventoryOptionsSchema = z.object({
   allowStandalonePurchase: z.boolean(),
   allowStandaloneSales: z.boolean(),
+  /** Colours already in use, to suggest while typing. */
+  colors: z.array(z.string()),
 });
 export type InventoryOptionsDto = z.infer<typeof inventoryOptionsSchema>;
 export const catalogVariantQuerySchema = z.object({

@@ -1,12 +1,6 @@
 'use client';
 
-import {
-  MASTER_KINDS,
-  MASTER_LABEL,
-  type CreateMasterBodyDto,
-  type MasterDto,
-  type MasterKind,
-} from '@vastu/contracts';
+import { MASTER_KINDS, MASTER_LABEL, type CreateMasterBodyDto, type MasterDto, type MasterKind, CUT_TYPE_LABEL, type CutType } from '@vastu/contracts';
 import { Archive, ArchiveRestore, Pencil, Plus, SlidersHorizontal } from 'lucide-react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useState } from 'react';
@@ -53,7 +47,7 @@ const HINT: Record<MasterKind, string> = {
   warehouse: 'Where stock is kept. The short name starts every location, like MAIN/Rack 1.',
   location: 'A place inside a warehouse or inside another location: MAIN/Stock, then MAIN/Stock/Rack 1.',
   gst: 'The GST slabs offered in every GST dropdown: quotations, purchase and sales.',
-  unit: 'How products are counted.',
+  unit: 'How products are counted, and whether things counted this way are cut.',
   vendor: 'Who you buy from.',
   brand: 'Brand names a product variant can carry.',
   category: 'Groups products in lists and reports.',
@@ -130,6 +124,7 @@ export function MastersView() {
                 {kind === 'warehouse' && <TableHead>Address</TableHead>}
                 {kind === 'gst' && <TableHead className="text-right">Rate</TableHead>}
                 {kind === 'unit' && <TableHead>Short form</TableHead>}
+                {kind === 'unit' && <TableHead>Cutting</TableHead>}
                 {kind === 'vendor' && <TableHead>GSTIN</TableHead>}
                 {kind === 'vendor' && <TableHead>Phone</TableHead>}
                 <TableHead className="w-24 text-right">
@@ -148,6 +143,7 @@ export function MastersView() {
                   {kind === 'warehouse' && <TableCell>{m.address ?? '—'}</TableCell>}
                   {kind === 'gst' && <TableCell className="text-right tabular-nums">{m.percent}%</TableCell>}
                   {kind === 'unit' && <TableCell>{m.shortName}</TableCell>}
+                  {kind === 'unit' && <TableCell>{CUT_TYPE_LABEL[m.cutType ?? 'NONE']}</TableCell>}
                   {kind === 'vendor' && <TableCell>{m.gstin ?? '—'}</TableCell>}
                   {kind === 'vendor' && <TableCell>{m.phone ?? '—'}</TableCell>}
                   <TableCell className="text-right">
@@ -213,6 +209,7 @@ export function MasterDialog({
   const [gstin, setGstin] = useState(master?.gstin ?? '');
   const [phone, setPhone] = useState(master?.phone ?? '');
   const [parentId, setParentId] = useState('');
+  const [cutType, setCutType] = useState<CutType | ''>(master?.cutType ?? '');
   const [error, setError] = useState<string | null>(null);
   const warehouses = useMasters('warehouse', { enabled: kind === 'location' && !master });
   const places = useMasters('location', { enabled: kind === 'location' && !master });
@@ -234,8 +231,9 @@ export function MasterDialog({
 
   const fail = (e: unknown) =>
     setError(e instanceof ApiError ? e.message : 'Something went wrong. Please try again.');
-  const done = () => {
+  const done = (saved?: MasterDto) => {
     toast.success(master ? 'Saved' : 'Added');
+    if (saved?.leftAlone?.length) toast.warning(`Still being cut, so left as they are: ${saved.leftAlone.join(', ')}`, { duration: 10_000 });
     onClose();
   };
 
@@ -249,6 +247,7 @@ export function MasterDialog({
           body: {
             name: n,
             ...(kind === 'warehouse' || kind === 'unit' ? { shortName: shortName.trim() } : {}),
+            ...(kind === 'unit' ? { cutType: cutType || null } : {}),
             ...(kind === 'warehouse' ? { address: address.trim() || null } : {}),
             ...(kind === 'gst' && pct !== null ? { percent: pct } : {}),
             ...(kind === 'vendor'
@@ -268,7 +267,7 @@ export function MasterDialog({
           : kind === 'gst'
             ? { kind, name: n, percent: pct ?? 0 }
             : kind === 'unit'
-              ? { kind, name: n, shortName: shortName.trim() }
+              ? { kind, name: n, shortName: shortName.trim(), cutType: cutType || null }
               : kind === 'vendor'
                 ? { kind, name: n, gstin: gstin.trim() || null, phone: phone.trim() || null, address: address.trim() || null }
                 : { kind, name: n };
@@ -323,6 +322,17 @@ export function MasterDialog({
             <Label htmlFor="m-name">{kind === 'location' ? 'Name (Stock, Rack 1 …)' : 'Name'}</Label>
             <Input id="m-name" value={name} maxLength={120} onChange={(e) => setName(e.target.value)} />
           </div>
+          {kind === 'unit' && (
+            <div className="space-y-1.5">
+              <Label htmlFor="m-cut">Cutting</Label>
+              <select id="m-cut" className={sel} value={cutType} onChange={(e) => setCutType(e.target.value as CutType | '')}>
+                <option value="">{CUT_TYPE_LABEL.NONE}</option>
+                <option value="LENGTH">{CUT_TYPE_LABEL.LENGTH} (bars, profiles)</option>
+                <option value="SHEET">{CUT_TYPE_LABEL.SHEET} (boards, length × width)</option>
+              </select>
+              <p className="text-muted-foreground text-xs">Products counted in this unit follow it, unless a product says otherwise.</p>
+            </div>
+          )}
           {(kind === 'warehouse' || kind === 'unit') && (
             <div className="space-y-1.5">
               <Label htmlFor="m-short">{kind === 'warehouse' ? 'Short name' : 'Short form'}</Label>

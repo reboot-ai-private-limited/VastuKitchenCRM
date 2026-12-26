@@ -65,6 +65,7 @@ export async function toMasterDtos(
       warehouseId: m.warehouseId,
       parentId: m.parentId ?? null,
       locationType: m.locationType,
+      cutType: m.cutType ?? null,
       fullName: m.kind === 'location' && m.warehouseId ? await locationPath(repo, m, cache) : null,
       archived: m.archived,
       updatedAt: m.updatedAt.toISOString(),
@@ -108,6 +109,7 @@ export class CreateMasterUseCase {
         warehouseId,
         parentId,
         locationType: body.kind === 'location' ? (body.locationType ?? 'INTERNAL') : null,
+        cutType: body.kind === 'unit' ? (body.cutType ?? null) : null,
       }),
       body.kind,
     );
@@ -127,9 +129,11 @@ export class UpdateMasterUseCase {
   constructor(
     private readonly repo: MasterRepositoryPort,
     private readonly audit: AuditPublicContract,
+    /** A unit's cutting changed: its products follow. Answers with those left alone. */
+    private readonly unitCutting?: (actor: Actor, unitId: string) => Promise<string[]>,
   ) {}
 
-  async execute(actor: Actor, id: string, body: UpdateMasterBodyDto): Promise<Master> {
+  async execute(actor: Actor, id: string, body: UpdateMasterBodyDto): Promise<Master & { leftAlone?: string[] }> {
     const before = await this.repo.find(id);
     if (!before) throw AppError.notFound('That entry was not found.');
     const master = unwrap(await this.repo.update(id, Object.fromEntries(Object.entries(body).filter(([, v]) => v !== undefined)) as MasterPatch), before.kind);
@@ -143,6 +147,9 @@ export class UpdateMasterUseCase {
       before,
       after: master,
     });
+    if (before.kind === 'unit' && body.cutType !== undefined && (before.cutType ?? null) !== body.cutType) {
+      return { ...master, leftAlone: (await this.unitCutting?.(actor, id)) ?? [] };
+    }
     return master;
   }
 }

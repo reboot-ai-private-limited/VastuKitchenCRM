@@ -24,6 +24,7 @@ const toMaster = (d: MasterDoc & { _id: unknown }): Master => ({
   phone: d.phone,
   warehouseId: d.warehouseId,
   parentId: d.parentId ?? null,
+  cutType: d.cutType ?? null,
   locationType: d.locationType,
   archived: d.archived,
   updatedAt: d.updatedAt,
@@ -111,11 +112,12 @@ export class MongoMasterRepository implements MasterRepositoryPort {
       }
     }
     if ((await MasterModel.countDocuments({ kind: 'unit' })) === 0) {
-      for (const [name, shortName] of DEFAULT_UNITS) {
+      for (const [name, shortName, cutType] of DEFAULT_UNITS) {
         await this.create({
           kind: 'unit',
           name,
           shortName,
+          cutType,
           percent: null,
           address: null,
           gstin: null,

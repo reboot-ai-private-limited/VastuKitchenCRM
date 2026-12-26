@@ -81,7 +81,11 @@ const HELP: [string, string][] = [
   ['CATEGORY', 'Optional. Empty: worked out from the item name.'],
   ['MIN_LEVEL', 'Optional. Warn when stock reaches this.'],
   ['COST_PRICE', 'Optional, in rupees.'],
-  ['SALE_PRICE', 'Optional, in rupees.'],
+  ['SALE_PRICE', 'Optional, in rupees. With PACK_SIZE, prices are per pack.'],
+  ['PACK_SIZE', 'Optional. Pieces in one box. With UNIT BOX, CLOSE_STK is boxes and is stored as pieces; otherwise CLOSE_STK is pieces.'],
+  ['LENGTH_FT', 'Optional. Full length in feet.'],
+  ['WIDTH_FT', 'Optional. Sheet width in feet.'],
+  ['THICKNESS_MM', 'Optional.'],
 ];
 
 export async function stockTemplate(): Promise<Buffer> {
@@ -89,8 +93,8 @@ export async function stockTemplate(): Promise<Buffer> {
   const sheet = book.addWorksheet('Stock', { views: [{ state: 'frozen', ySplit: 1 }] });
   sheet.columns = STOCK_IMPORT_COLUMNS.map((c) => ({ header: c, width: c === 'ITEM' ? 36 : 14 }));
   sheet.getRow(1).font = { bold: true };
-  sheet.addRow([`${EXAMPLE} HW_SOFT CLOSE HINGE`, 'Hettich', '12345', 'Steel', '0 crank', 'PCS', 'R1', 40, '', 'Hardware', 10, 90, 120]);
-  sheet.addRow([`${EXAMPLE} MDF BOARD`, 'Century', '', 'White', '8x4 18mm', 'SHEET', 'R7', 12, '1 damaged', '', '', '', '']);
+  sheet.addRow([`${EXAMPLE} HW_SOFT CLOSE HINGE`, 'Hettich', '12345', 'Steel', '0 crank', 'PCS', 'R1', 40, '', 'Hardware', 10, 90, 120, '', '', '', '']);
+  sheet.addRow([`${EXAMPLE} MDF BOARD`, 'Century', '', 'White', '8x4 18mm', 'SHEET', 'R7', 12, '1 damaged', '', '', '', '', '', 8, 4, 18]);
   const help = book.addWorksheet('How to fill');
   help.columns = [{ header: 'Column', width: 14 }, { header: 'What goes in it', width: 90 }];
   help.getRow(1).font = { bold: true };

@@ -66,6 +66,9 @@ const cutNote = (l: { cutLength?: number | null; cutWidth?: number | null; cutUn
   return ` · cut ${cutFromFeet(l.cutLength, unit)}${l.cutWidth ? ` × ${cutFromFeet(l.cutWidth, unit)}` : ''} ${unit}`;
 };
 
+/** Says on every screen and print that the price is for a box, not a piece. */
+const packNote = (per: number | undefined, packName: string | null | undefined) => (per && per > 1 ? ` · price per ${packName ?? 'pack'} of ${per}` : '');
+
 const customerNeeded = () =>
   AppError.badRequest('Pick a customer.', [{ path: ['customer', 'id'], message: 'Pick a customer.' }]);
 
@@ -107,14 +110,16 @@ export class SalesService {
       orders.map(async (o) => {
         const lines = o.lines.map((l) => {
           const i = info.get(l.variantId);
-          const t = salesLineTotals(l.quantity, l.freeQuantity, l.unitPrice, l.discountPercent, l.gstPercent);
+          const t = salesLineTotals(l.quantity, l.freeQuantity, l.unitPrice, l.discountPercent, l.gstPercent, l.per ?? 1);
           const lv = levels.get(l.variantId);
           return {
             id: l.id,
             productId: l.productId,
             variantId: l.variantId,
             code: i?.code ?? '?',
-            label: `${i?.label ?? 'Unknown product'}${cutNote(l)}`,
+            label: `${i?.label ?? 'Unknown product'}${cutNote(l)}${packNote(l.per, i?.packName)}`,
+            per: l.per ?? 1,
+            packName: i?.packName ?? null,
             unit: l.cutLength ? 'pieces' : (i?.unit ?? null),
             cutLength: l.cutLength ?? null,
             cutUnit: l.cutUnit ?? 'ft',
@@ -257,7 +262,7 @@ export class SalesService {
   private async lines(input: CreateSoBodyDto['lines'], before: SalesOrder['lines'] = []): Promise<NewSoLine[]> {
     const info = await this.d.products.variantInfo(input.map((l) => l.variantId));
     // A screen that does not send cut lengths (an older app) keeps them: matched in order, per product.
-    const spare = before.map((l) => ({ variantId: l.variantId, cutLength: l.cutLength ?? null, cutWidth: l.cutWidth ?? null, cutUnit: l.cutUnit }));
+    const spare = before.map((l) => ({ variantId: l.variantId, cutLength: l.cutLength ?? null, cutWidth: l.cutWidth ?? null, cutUnit: l.cutUnit, per: l.per ?? 1 }));
     return input.map((l) => {
       const i = info.get(l.variantId);
       if (!i || i.archived) throw AppError.badRequest('A product on this order is missing or archived.');
@@ -283,6 +288,8 @@ export class SalesService {
         unitPrice: l.unitPrice,
         discountPercent: l.discountPercent,
         gstPercent: l.gstPercent ?? i.gstPercent ?? 0,
+        // A saved line keeps its box size, so changing the product later does not reprice it.
+        per: was?.per ?? i.packSize ?? 1,
       };
     });
   }

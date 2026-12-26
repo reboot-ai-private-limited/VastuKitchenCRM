@@ -1,4 +1,4 @@
-import type { LocationType, MasterKind } from '@vastu/contracts';
+import { type LocationType, type MasterKind, type CutType } from '@vastu/contracts';
 
 export interface Master {
   id: string;
@@ -13,13 +13,15 @@ export interface Master {
   /** A location inside another location; null when it sits directly in its warehouse. */
   parentId?: string | null;
   locationType: LocationType | null;
+  /** Units only. */
+  cutType?: CutType | null | undefined;
   archived: boolean;
   updatedAt: Date;
 }
 
 export type NewMaster = Omit<Master, 'id' | 'archived' | 'updatedAt'>;
 export type MasterPatch = Partial<
-  Pick<Master, 'name' | 'shortName' | 'address' | 'percent' | 'gstin' | 'phone' | 'locationType' | 'archived'>
+  Pick<Master, 'name' | 'shortName' | 'address' | 'percent' | 'gstin' | 'phone' | 'locationType' | 'archived' | 'cutType'>
 >;
 
 /** Why a master could not be saved. */

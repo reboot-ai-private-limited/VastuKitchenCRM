@@ -1,6 +1,6 @@
 'use client';
 
-import { sheetSizeFromName, type CutType, type ProductDto } from '@vastu/contracts';
+import { sheetSizeFromName, type CutType, type ProductDto, variantBits } from '@vastu/contracts';
 import { useState } from 'react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
@@ -13,10 +13,11 @@ import { SizeInput, sizeReady, type SizeValue } from './size-inputs';
 
 type Variant = ProductDto['variants'][number];
 const sizesOf = (p: ProductDto) => p.variants.filter((v) => !v.archived);
-const nameOf = (v: Variant) => [v.brandName, v.size, v.color, v.dimension].filter(Boolean).join(' · ') || v.code;
+const nameOf = (v: Variant) => variantBits(v).join(' · ') || v.code;
 /** Boards are usually named with their size ("8*6"), which is the best first guess. */
 const sheetFound = (p: ProductDto, v: Variant) => sheetSizeFromName(`${v.size ?? ''} ${v.dimension ?? ''}`) ?? sheetSizeFromName(p.name);
-const guessType = (p: ProductDto): CutType => (p.canBeCut ? p.cutType : sizesOf(p).some((v) => sheetFound(p, v)) ? 'SHEET' : 'LENGTH');
+// Only a product whose unit is a sheet: "20*8" on a drawer slide is not a board.
+const guessType = (p: ProductDto): CutType => (p.canBeCut ? p.cutType : p.unitCutType === 'SHEET' ? 'SHEET' : 'LENGTH');
 const sel = 'border-input bg-background h-8 rounded-md border px-2 text-sm';
 
 /** Tick many products and check the full size of each, so they can be cut. */
@@ -39,7 +40,7 @@ export function CuttableDialog({ onClose, initial, onMarked }: { onClose: () => 
   const typeOf = (p: ProductDto) => types[p.id] ?? guessType(p);
   const sizeOf = (p: ProductDto, v: Variant): SizeValue => {
     if (sizes[v.id]) return sizes[v.id]!;
-    const found = typeOf(p) === 'SHEET' && !v.width ? sheetFound(p, v) : null;
+    const found = typeOf(p) === 'SHEET' && p.unitCutType === 'SHEET' && !v.width ? sheetFound(p, v) : null;
     return found ?? { length: v.length, width: v.width };
   };
 

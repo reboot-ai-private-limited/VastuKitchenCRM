@@ -147,6 +147,12 @@ export class FakeProducts implements ProductRepositoryPort {
   async searchVariants(search: string | undefined) {
     return this.rows.filter((p) => !p.archived && (!search || p.name.toLowerCase().includes(search.toLowerCase())));
   }
+  async colors() {
+    return [...new Set((await this.listLive()).flatMap((p) => p.variants.map((v) => v.color)).filter((c): c is string => !!c))].sort();
+  }
+  async ofUnit(unitId: string) {
+    return (await this.listLive()).filter((p) => p.unitId === unitId);
+  }
   async listLive() {
     return this.rows.filter((p) => !p.archived);
   }

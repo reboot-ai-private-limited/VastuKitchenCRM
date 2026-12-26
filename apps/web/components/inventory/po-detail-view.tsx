@@ -1,5 +1,6 @@
 'use client';
 
+import { PackSelect, opensPacked, repack } from './pack-unit';
 import { orderLineTotals, type CatalogVariantDto, type PurchaseOrderDto, type ReceiptDto } from '@vastu/contracts';
 import { ArrowLeft, Plus, Printer, Trash2, X } from 'lucide-react';
 import Link from 'next/link';
@@ -45,11 +46,15 @@ interface Row {
   label: string;
   unit: string | null;
   quantity: string;
+  /** Pieces the price is for, and whether the quantity is typed in packs of that. */
+  per: number;
+  packName: string | null;
+  packed: boolean;
   unitPrice: string;
   gstPercent: number | null;
 }
 let seq = 0;
-const blank = (): Row => ({ key: `n${++seq}`, variantId: '', label: '', unit: null, quantity: '1', unitPrice: '', gstPercent: null });
+const blank = (): Row => ({ key: `n${++seq}`, variantId: '', label: '', unit: null, per: 1, packName: null, packed: false, quantity: '1', unitPrice: '', gstPercent: null });
 
 /** `poId` null = a new quotation. A quotation is editable; once confirmed the page is read-only. */
 export function PoDetailView({ poId }: { poId: string | null }) {
@@ -98,12 +103,15 @@ function PoForm({ order, seed = null, vendor = '' }: { order: PurchaseOrderDto |
           variantId: l.variantId,
           label: l.label,
           unit: l.unit,
-          quantity: String(l.quantity),
+          per: l.per,
+          packName: l.packName,
+          packed: opensPacked(l.quantity, l.per),
+          quantity: String(opensPacked(l.quantity, l.per) ? l.quantity / l.per : l.quantity),
           unitPrice: String(l.unitPrice),
           gstPercent: l.gstPercent,
         }))
       : seed
-        ? [{ ...blank(), variantId: seed.v.variantId, label: seed.v.label, unit: seed.v.unit, gstPercent: seed.v.gstPercent, quantity: String(seed.quantity), unitPrice: seed.v.costPrice != null ? String(seed.v.costPrice) : '' }]
+        ? [{ ...blank(), variantId: seed.v.variantId, label: seed.v.label, unit: seed.v.unit, gstPercent: seed.v.gstPercent, per: seed.v.packSize ?? 1, packName: seed.v.packName ?? null, quantity: String(seed.quantity), unitPrice: seed.v.costPrice != null ? String(seed.v.costPrice) : '' }]
         : [blank()],
   );
   const [chargeRows, setChargeRows] = useState(() => toChargeRows(order?.charges ?? []));
@@ -112,7 +120,8 @@ function PoForm({ order, seed = null, vendor = '' }: { order: PurchaseOrderDto |
   const pending = create.isPending || update.isPending || action.isPending;
 
   const patch = (key: string, p: Partial<Row>) => setRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...p } : r)));
-  const parsed = rows.map((r) => ({ r, q: parseQty(r.quantity), p: r.unitPrice.trim() === '' ? null : Number(r.unitPrice) }));
+  // `q` is in pieces.
+  const parsed = rows.map((r) => ({ r, q: ((n) => (n === null || !r.packed ? n : n * r.per))(parseQty(r.quantity)), p: r.unitPrice.trim() === '' ? null : Number(r.unitPrice) }));
   const [tried, setTried] = useState<'save' | 'confirm' | null>(null);
   // Saving a quotation needs only a vendor and a product on each line; quantity and price can wait until it is confirmed.
   const rowError = (x: (typeof parsed)[number]) => {
@@ -124,7 +133,7 @@ function PoForm({ order, seed = null, vendor = '' }: { order: PurchaseOrderDto |
     };
   };
   const vendorError = vendorId === '' ? 'Pick a vendor.' : null;
-  const live = parsed.map((x) => orderLineTotals(x.q ?? 0, x.p ?? 0, x.r.gstPercent ?? 0));
+  const live = parsed.map((x) => orderLineTotals(x.q ?? 0, x.p ?? 0, x.r.gstPercent ?? 0, x.r.per));
   const extra = liveCharges(chargeRows);
   const subtotal = order && !editable ? order.subtotal : live.reduce((n, t) => n + t.amount, 0);
   const tax = order && !editable ? order.taxAmount : live.reduce((n, t) => n + t.tax, 0) + extra.tax;
@@ -352,6 +361,9 @@ function PoForm({ order, seed = null, vendor = '' }: { order: PurchaseOrderDto |
                             variantId: v.variantId,
                             label: v.label,
                             unit: v.unit,
+                            per: v.packSize ?? 1,
+                            packName: v.packName ?? null,
+                            packed: !!v.packSize,
                             gstPercent: v.gstPercent,
                           })
                         }
@@ -363,12 +375,17 @@ function PoForm({ order, seed = null, vendor = '' }: { order: PurchaseOrderDto |
                   </TableCell>
                   <TableCell>
                     <Input aria-label={`Quantity ${i + 1}`} aria-invalid={tried !== null && !!rowError(parsed[i]!).qty} className="text-right" disabled={!editable} inputMode="decimal" value={r.quantity} onChange={(e) => patch(r.key, { quantity: e.target.value })} />
-                    {editable && r.unit && <span className="text-muted-foreground mt-1 block text-right text-xs">{r.unit}</span>}
+                    {editable && r.per > 1 ? (
+                      <PackSelect label={`Unit ${i + 1}`} per={r.per} packName={r.packName} unit={r.unit} packed={r.packed} onChange={(packed) => patch(r.key, { packed, quantity: repack(r.quantity, r.per, packed) })} />
+                    ) : (
+                      editable && r.unit && <span className="text-muted-foreground mt-1 block text-right text-xs">{r.unit}</span>
+                    )}
                     {tried && rowError(parsed[i]!).qty && <span role="alert" className="text-destructive mt-1 block text-xs">{rowError(parsed[i]!).qty}</span>}
                   </TableCell>
                   <TableCell>
                     <Input aria-label={`Price ${i + 1}`} aria-invalid={tried !== null && !!rowError(parsed[i]!).price} className="text-right" disabled={!editable} inputMode="numeric" value={r.unitPrice} onChange={(e) => patch(r.key, { unitPrice: e.target.value })} />
-                    {tried && rowError(parsed[i]!).price && <span role="alert" className="text-destructive mt-1 block text-xs">{rowError(parsed[i]!).price}</span>}
+                    {r.per > 1 && <span className="text-muted-foreground mt-1 block text-right text-xs">per {r.packName ?? 'pack'}</span>}
+                      {tried && rowError(parsed[i]!).price && <span role="alert" className="text-destructive mt-1 block text-xs">{rowError(parsed[i]!).price}</span>}
                   </TableCell>
                   <TableCell className="text-right tabular-nums">
                     {editable ? (

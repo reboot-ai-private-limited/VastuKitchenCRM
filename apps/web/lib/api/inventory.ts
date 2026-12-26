@@ -74,6 +74,7 @@ export type ProductFilters = {
   categoryId: string | null;
   lowOnly: boolean;
   includeArchived: boolean;
+  sizeMissing?: boolean;
 };
 
 export const PRODUCT_PAGE_SIZES = [25, 50, 100] as const;
@@ -91,6 +92,7 @@ export const useProducts = (f: ProductFilters & { pageSize?: number }) =>
           categoryId: f.categoryId ?? undefined,
           lowOnly: f.lowOnly,
           includeArchived: f.includeArchived,
+          sizeMissing: f.sizeMissing || undefined,
         } satisfies Partial<ListProductsQueryDto> as Record<string, string | number | boolean | undefined>,
         signal,
       }),

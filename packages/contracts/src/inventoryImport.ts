@@ -15,6 +15,10 @@ export const STOCK_IMPORT_COLUMNS = [
   'MIN_LEVEL',
   'COST_PRICE',
   'SALE_PRICE',
+  'PACK_SIZE',
+  'LENGTH_FT',
+  'WIDTH_FT',
+  'THICKNESS_MM',
 ] as const;
 export type StockImportColumn = (typeof STOCK_IMPORT_COLUMNS)[number];
 

@@ -1,5 +1,6 @@
 'use client';
 
+import { PackSelect, opensPacked, repack } from './pack-unit';
 import { sizeReady } from './size-inputs';
 import { salesLineTotals, type DeliveryDto, type SalesOrderDto,
   type CutUnit,
@@ -48,6 +49,10 @@ interface Row {
   label: string;
   unit: string | null;
   quantity: string;
+  /** Pieces the price is for, and whether the quantity is typed in packs of that. */
+  per: number;
+  packName: string | null;
+  packed: boolean;
   free: string;
   unitPrice: string;
   discount: string;
@@ -55,7 +60,7 @@ interface Row {
   inStock: number | null;
 }
 let seq = 0;
-const blank = (): Row => ({ key: `n${++seq}`, variantId: '', cutLength: null, cutWidth: null, cutUnit: null, barLength: null, barWidth: null, label: '', unit: null, quantity: '1', free: '', unitPrice: '', discount: '', gstPercent: null, inStock: null });
+const blank = (): Row => ({ key: `n${++seq}`, variantId: '', cutLength: null, cutWidth: null, cutUnit: null, barLength: null, barWidth: null, label: '', unit: null, per: 1, packName: null, packed: false, quantity: '1', free: '', unitPrice: '', discount: '', gstPercent: null, inStock: null });
 
 /** `soId` null = a new quotation. A quotation is editable; once confirmed the page is read-only. */
 export function SoDetailView({ soId }: { soId: string | null }) {
@@ -94,8 +99,13 @@ function SoForm({ order }: { order: SalesOrderDto | null }) {
           barWidth: l.barWidth,
           label: l.label,
           unit: l.unit,
-          quantity: String(l.quantity),
-          free: l.freeQuantity ? String(l.freeQuantity) : '',
+          per: l.per,
+          packName: l.packName,
+          ...((packed) => ({
+            packed,
+            quantity: String(packed ? l.quantity / l.per : l.quantity),
+            free: l.freeQuantity ? String(packed ? l.freeQuantity / l.per : l.freeQuantity) : '',
+          }))(opensPacked(l.quantity, l.per) && opensPacked(l.freeQuantity, l.per)),
           unitPrice: String(l.unitPrice),
           discount: l.discountPercent ? String(l.discountPercent) : '',
           gstPercent: l.gstPercent,
@@ -109,10 +119,12 @@ function SoForm({ order }: { order: SalesOrderDto | null }) {
   const pending = create.isPending || update.isPending || action.isPending;
 
   const patch = (key: string, p: Partial<Row>) => setRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...p } : r)));
+  const pieces = (n: number | null, r: Row) => (n === null || !r.packed ? n : n * r.per);
   const parsed = rows.map((r) => ({
     r,
-    q: parseQty(r.quantity),
-    f: r.free.trim() === '' ? 0 : parseQty(r.free),
+    // In pieces from here on.
+    q: pieces(parseQty(r.quantity), r),
+    f: r.free.trim() === '' ? 0 : pieces(parseQty(r.free), r),
     p: r.unitPrice.trim() === '' ? null : Number(r.unitPrice),
     d: r.discount.trim() === '' ? 0 : Number(r.discount),
   }));
@@ -126,7 +138,7 @@ function SoForm({ order }: { order: SalesOrderDto | null }) {
   const customerError = customerId === '' && !order ? 'Pick a customer.' : name.trim() === '' ? 'Pick a customer.' : null;
   const linesOk = parsed.every((x) => Object.keys(lineError(x)).length === 0);
   const ready = customerError === null && linesOk && rows.length > 0 && chargesOk(chargeRows);
-  const live = parsed.map((x) => salesLineTotals(x.q ?? 0, x.f ?? 0, x.p ?? 0, x.d, x.r.gstPercent ?? 0));
+  const live = parsed.map((x) => salesLineTotals(x.q ?? 0, x.f ?? 0, x.p ?? 0, x.d, x.r.gstPercent ?? 0, x.r.per));
   const extra = liveCharges(chargeRows);
   const subtotal = order && !editable ? order.subtotal : live.reduce((n, t) => n + t.gross, 0);
   const discount = order && !editable ? order.discountAmount : live.reduce((n, t) => n + t.discount, 0);
@@ -345,6 +357,9 @@ function SoForm({ order }: { order: SalesOrderDto | null }) {
                               barWidth: v.barWidth ?? null,
                               label: v.label,
                               unit: v.unit,
+                              per: v.packSize ?? 1,
+                              packName: v.packName ?? null,
+                              packed: !!v.packSize,
                               gstPercent: v.gstPercent,
                               inStock: v.free,
                               unitPrice: r.unitPrice === '' && v.salePrice !== null ? String(v.salePrice) : r.unitPrice,
@@ -394,6 +409,8 @@ function SoForm({ order }: { order: SalesOrderDto | null }) {
                             <option value="m">Cut, m</option>
                             <option value="in">Cut, in</option>
                           </select>
+                        ) : r.per > 1 ? (
+                          <PackSelect label={`Unit ${i + 1}`} per={r.per} packName={r.packName} unit={r.unit} packed={r.packed} disabled={!editable} onChange={(packed) => patch(r.key, { packed, quantity: repack(r.quantity, r.per, packed), free: repack(r.free, r.per, packed) })} />
                         ) : (
                           <span className="text-muted-foreground mt-1 block text-right text-xs">{r.unit}</span>
                         ))}
@@ -401,6 +418,7 @@ function SoForm({ order }: { order: SalesOrderDto | null }) {
                     </TableCell>
                     <TableCell>
                       <Input aria-label={`Price ${i + 1}`} aria-invalid={tried && !!lineError(parsed[i]!).price} className="text-right" disabled={!editable} inputMode="numeric" value={r.unitPrice} onChange={(e) => patch(r.key, { unitPrice: e.target.value })} />
+                      {r.per > 1 && <span className="text-muted-foreground mt-1 block text-right text-xs">per {r.packName ?? 'pack'}</span>}
                       {tried && lineError(parsed[i]!).price && <span role="alert" className="text-destructive mt-1 block text-xs">{lineError(parsed[i]!).price}</span>}
                     </TableCell>
                     <TableCell><Input aria-label={`Discount ${i + 1}`} className="text-right" disabled={!editable} inputMode="numeric" value={r.discount} onChange={(e) => patch(r.key, { discount: e.target.value })} /></TableCell>

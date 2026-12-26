@@ -81,13 +81,15 @@ export class PurchaseService {
         const target = o.salesOrderId && this.d.direct ? await this.d.direct.describe(o.salesOrderId) : null;
         const lines = o.lines.map((l) => {
           const i = info.get(l.variantId);
-          const t = orderLineTotals(l.quantity, l.unitPrice, l.gstPercent);
+          const t = orderLineTotals(l.quantity, l.unitPrice, l.gstPercent, l.per ?? 1);
           return {
             id: l.id,
             productId: l.productId,
             variantId: l.variantId,
             code: i?.code ?? '?',
-            label: i?.label ?? 'Unknown product',
+            label: `${i?.label ?? 'Unknown product'}${(l.per ?? 1) > 1 ? ` · price per ${i?.packName ?? 'pack'} of ${l.per}` : ''}`,
+            per: l.per ?? 1,
+            packName: i?.packName ?? null,
             unit: i?.unit ?? null,
             quantity: l.quantity,
             receivedQuantity: l.receivedQuantity,
@@ -117,7 +119,7 @@ export class PurchaseService {
           taxAmount: lines.reduce((n, l) => n + l.tax, 0) + chargeTotals(o.charges).tax,
           total: lines.reduce((n, l) => n + l.total, 0) + chargeTotals(o.charges).total,
           ...(() => {
-            const got = o.lines.map((l) => orderLineTotals(l.receivedQuantity, l.unitPrice, l.gstPercent));
+            const got = o.lines.map((l) => orderLineTotals(l.receivedQuantity, l.unitPrice, l.gstPercent, l.per ?? 1));
             const extra = chargeTotals(o.lines.some((l) => l.receivedQuantity > 0) ? o.charges : []);
             return {
               receivedSubtotal: got.reduce((n, t) => n + t.amount, 0),
@@ -200,7 +202,7 @@ export class PurchaseService {
     if (!v || v.kind !== 'vendor' || v.archived) throw AppError.badRequest('Pick an active vendor.');
   }
 
-  private async lines(input: CreatePoBodyDto['lines']): Promise<NewPoLine[]> {
+  private async lines(input: CreatePoBodyDto['lines'], before: { variantId: string; per?: number | undefined }[] = []): Promise<NewPoLine[]> {
     const info = await this.d.products.variantInfo(input.map((l) => l.variantId));
     return input.map((l) => {
       const i = info.get(l.variantId);
@@ -211,6 +213,7 @@ export class PurchaseService {
         quantity: l.quantity,
         unitPrice: l.unitPrice,
         gstPercent: l.gstPercent ?? i.gstPercent ?? 0,
+        per: before.find((x) => x.variantId === l.variantId)?.per ?? i.packSize ?? 1,
       };
     });
   }
@@ -314,7 +317,7 @@ export class PurchaseService {
       ...(body.vendorId ? { vendorId: body.vendorId } : {}),
       ...(body.expectedDate !== undefined ? { expectedDate: body.expectedDate } : {}),
       ...(body.note !== undefined ? { note: body.note } : {}),
-      ...(body.lines ? { lines: await this.lines(body.lines) } : {}),
+      ...(body.lines ? { lines: await this.lines(body.lines, before.lines) } : {}),
       ...(body.charges ? { charges: body.charges } : {}),
     };
     const po = await this.d.repo.updateQuotation(id, patch);

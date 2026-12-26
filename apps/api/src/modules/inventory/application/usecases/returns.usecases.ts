@@ -155,6 +155,8 @@ export class ReturnService {
           code: i?.code ?? '?',
           label: i?.label ?? 'Unknown product',
           unit: i?.unit ?? null,
+          packSize: i?.packSize ?? null,
+          packName: i?.packName ?? null,
           shipped: out,
           returned: back,
           returnable: Math.max(0, round(out - back - (cut.get(variantId) ?? 0))),

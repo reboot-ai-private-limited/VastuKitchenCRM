@@ -1,10 +1,7 @@
 'use client';
 
 import { SizeInput, sizeReady } from './size-inputs';
-import { CATCH_ALL_UNIT, type CreateProductBodyDto,
-  ImageInputDto,
-  ProductDto,
-  UpdateProductBodyDto, type CutType, sheetSizeFromName} from '@vastu/contracts';
+import { CATCH_ALL_UNIT, type CreateProductBodyDto, ImageInputDto, ProductDto, UpdateProductBodyDto, type CutType, sheetSizeFromName, CUT_TYPE_LABEL, type CutRule } from '@vastu/contracts';
 import { Plus } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { toast } from 'sonner';
@@ -20,7 +17,7 @@ import {
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { ApiError } from '@/lib/api/client';
-import { discardProductUpload, useCreateProduct, useMasters, useUpdateProduct } from '@/lib/api/inventory';
+import { discardProductUpload, useCreateProduct, useMasters, useUpdateProduct, useInventoryOptions } from '@/lib/api/inventory';
 import { parseQty } from '@/lib/stocks';
 import { ProductImageField } from './product-image-field';
 
@@ -36,6 +33,10 @@ interface Row {
   dimension: string;
   length: number | null;
   width: number | null;
+  /** Pieces in one pack of this kind; empty takes the shared number. */
+  packSize: string;
+  /** Millimetres. */
+  thickness: string;
   salePrice: string;
   opening: string;
   archived: boolean;
@@ -55,6 +56,8 @@ const blankRow = (): Row => ({
   length: null,
   width: null,
   salePrice: '',
+  packSize: '',
+  thickness: '',
   opening: '0',
   archived: false,
   image: undefined,
@@ -83,9 +86,10 @@ export function ProductDialog({
   const [minLevel, setMinLevel] = useState(String(product?.minLevel ?? 0));
   const [salePrice, setSalePrice] = useState(product?.salePrice != null ? String(product.salePrice) : '');
   const [costPrice, setCostPrice] = useState(product?.costPrice != null ? String(product.costPrice) : '');
-  const [cutting, setCutting] = useState<CutType | ''>(product?.canBeCut ? product.cutType : '');
-  const canBeCut = cutting !== '';
-  const sheet = cutting === 'SHEET';
+  const [packUnitId, setPackUnitId] = useState(product?.packUnitId ?? '');
+  // Filled once for every kind; a kind can have its own.
+  const [packSize, setPackSize] = useState(() => String(product?.variants.find((v) => v.packSize)?.packSize ?? ''));
+  const [rule, setRule] = useState<CutRule>(product?.cutRule ?? 'UNIT');
   // Bumped when sizes are filled in from the name, so the boxes show them.
   const [filled, setFilled] = useState(0);
   const [image, setImage] = useState<ImageInputDto | null | undefined>(undefined);
@@ -100,9 +104,12 @@ export function ProductDialog({
           size: v.size ?? '',
           color: v.color ?? '',
           dimension: v.dimension ?? '',
+          thickness: v.thickness != null ? String(v.thickness) : '',
           length: v.length,
           width: v.width,
           salePrice: v.salePrice != null ? String(v.salePrice) : '',
+          // A kind that only repeats the shared number stays following it.
+          packSize: v.packSize != null && v.packSize !== product.variants.find((x) => x.packSize)?.packSize ? String(v.packSize) : '',
           opening: '0',
           archived: v.archived,
           image: undefined,
@@ -115,6 +122,7 @@ export function ProductDialog({
     !!product && (product.variants.length > 1 || product.variants.some((v) => v.size || v.color || v.dimension || v.brandId || v.salePrice != null)),
   );
   const [error, setError] = useState<string | null>(null);
+  const colors = useInventoryOptions().data?.colors ?? [];
 
   const categories = useMasters('category');
   const units = useMasters('unit');
@@ -128,12 +136,6 @@ export function ProductDialog({
 
   const patch = (key: string, p: Partial<Row>) =>
     setRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...p } : r)));
-  function chooseCutting(next: CutType | '') {
-    setCutting(next);
-    const found = next === 'SHEET' ? sheetSizeFromName(name) : null;
-    if (found) setRows((rs) => rs.map((r) => (r.width ? r : { ...r, ...found })));
-    setFilled((n) => n + 1);
-  }
   const min = parseQty(minLevel);
   const sale = money(salePrice);
   const cost = money(costPrice);
@@ -143,7 +145,36 @@ export function ProductDialog({
   // The catch-all "Unit" is pre-selected on a new product, once the master list is in.
   const catchAll = units.data?.items.find((u) => u.name === CATCH_ALL_UNIT[0])?.id ?? '';
   const unit = unitId || (!product ? catchAll : '');
+  const unitCuts = units.data?.items.find((u) => u.id === unit)?.cutType ?? (unit === product?.unitId ? product.unitCutType : null);
+  const cutting = rule === 'UNIT' ? unitCuts : rule === 'NONE' ? null : rule;
+  const canBeCut = cutting !== null;
+  const sheet = cutting === 'SHEET';
+  function fillFromName(cuts: CutType | null) {
+    const found = cuts === 'SHEET' ? sheetSizeFromName(name) : null;
+    if (found) setRows((rs) => rs.map((r) => (r.width ? r : { ...r, ...found })));
+    setFilled((n) => n + 1);
+  }
+  function chooseCutting(next: CutRule) {
+    setRule(next);
+    fillFromName(next === 'UNIT' ? unitCuts : next === 'NONE' ? null : next);
+  }
+  function chooseUnit(id: string) {
+    setUnitId(id);
+    if (rule === 'UNIT') fillFromName(units.data?.items.find((u) => u.id === id)?.cutType ?? null);
+  }
+  const packOf = (r: Row) => Number(r.packSize.trim() || packSize.trim());
+  const packName = units.data?.items.find((u) => u.id === packUnitId)?.name ?? 'pack';
+  const packed = !canBeCut && packUnitId !== '';
+  const mm = (text: string): number | null | 'bad' => {
+    if (text.trim() === '') return null;
+    const n = Number(text);
+    return n > 0 && n <= 1000 ? n : 'bad';
+  };
   const errors: Record<string, string> = {};
+  rows.forEach((r) => {
+    if (mm(r.thickness) === 'bad') errors[`v-thick-${r.key}`] = 'Millimetres, above 0.';
+  });
+  if (packed && rows.some((r) => !r.archived && !(Number.isInteger(packOf(r)) && packOf(r) >= 2))) errors['p-pack'] = 'How many are in one? A whole number, 2 or more.';
   if (name.trim() === '') errors['p-name'] = 'Enter the product name.';
   if (unit === '') errors['p-unit'] = 'Pick what it is counted in.';
   if (min === null) errors['p-min'] = 'Enter a number, 0 or more.';
@@ -152,7 +183,8 @@ export function ProductDialog({
   rows.forEach((r, i) => {
     if (r.code.trim() === '' && (kinds || !!r.id)) errors[`v-code-${r.key}`] = `Enter a code for variant ${i + 1}.`;
     if (money(r.salePrice) === 'bad') errors[`v-price-${r.key}`] = 'Whole rupees.';
-    if (canBeCut && !r.archived && !sizeReady(r, sheet)) errors[`v-len-${r.key}`] = sheet ? 'Enter both sides.' : 'Enter the length.';
+    // Following the unit, sizes may come later.
+    if (canBeCut && rule !== 'UNIT' && !r.archived && !sizeReady(r, sheet)) errors[`v-len-${r.key}`] = sheet ? 'Enter both sides.' : 'Enter the length.';
     if (parseQty(r.opening) === null) errors[`v-open-${r.key}`] = 'Enter a number.';
   });
   if (needsLocation && locationId === '') errors['p-loc'] = 'Pick where the opening stock is kept.';
@@ -198,9 +230,11 @@ export function ProductDialog({
       size: r.size.trim() || null,
       color: r.color.trim() || null,
       dimension: r.dimension.trim() || null,
-      // Sent only for a product that can be cut, so turning it off keeps what was typed before.
-      ...(canBeCut ? { length: r.length, width: sheet ? r.width : null } : {}),
+      thickness: mm(r.thickness) as number | null,
+      // Not cut: the size is only shown with the kinds, so a single plain product keeps what was saved.
+      ...(canBeCut ? { length: r.length, width: sheet ? r.width : null } : kinds ? { length: r.length, width: r.width } : {}),
       salePrice: money(r.salePrice) as number | null,
+      packSize: packed && Number.isInteger(packOf(r)) && packOf(r) >= 2 ? packOf(r) : null,
       costPrice: null,
     });
     const common = {
@@ -212,8 +246,8 @@ export function ProductDialog({
       minLevel: min,
       salePrice: sale,
       costPrice: cost,
-      canBeCut,
-      ...(cutting ? { cutType: cutting } : {}),
+      cutRule: rule,
+      packUnitId: packed ? packUnitId : null,
     };
     if (product) {
       const body: UpdateProductBodyDto = {
@@ -288,7 +322,7 @@ export function ProductDialog({
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="p-unit">Counted in</Label>
-              <select id="p-unit" aria-invalid={bad('p-unit')} className={sel} value={unit} onChange={(e) => setUnitId(e.target.value)}>
+              <select id="p-unit" aria-invalid={bad('p-unit')} className={sel} value={unit} onChange={(e) => chooseUnit(e.target.value)}>
                 {opts(units.data?.items, 'Pick a unit')}
               </select>
               {err('p-unit')}
@@ -311,12 +345,12 @@ export function ProductDialog({
               </select>
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="p-sale">Selling price (₹)</Label>
+              <Label htmlFor="p-sale">Selling price (₹){packed && ` per ${packName}`}</Label>
               <Input id="p-sale" aria-invalid={bad('p-sale')} inputMode="numeric" value={salePrice} onChange={(e) => setSalePrice(e.target.value)} />
               {err('p-sale')}
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="p-cost">Buying price (₹)</Label>
+              <Label htmlFor="p-cost">Buying price (₹){packed && ` per ${packName}`}</Label>
               <Input id="p-cost" aria-invalid={bad('p-cost')} inputMode="numeric" value={costPrice} onChange={(e) => setCostPrice(e.target.value)} />
               {err('p-cost')}
             </div>
@@ -330,13 +364,35 @@ export function ProductDialog({
           <div className="space-y-2">
             <label className="flex flex-wrap items-center gap-2 text-sm" htmlFor="p-cutting">
               Cutting
-              <select id="p-cutting" className={`${sel} w-auto`} value={cutting} onChange={(e) => chooseCutting(e.target.value as CutType | '')}>
-                <option value="">Not cut</option>
-                <option value="LENGTH">By length (bars, profiles)</option>
-                <option value="SHEET">Sheet (boards, length × width)</option>
+              <select id="p-cutting" className={`${sel} w-auto`} value={rule} onChange={(e) => chooseCutting(e.target.value as CutRule)}>
+                <option value="UNIT">As the unit says ({CUT_TYPE_LABEL[unitCuts ?? 'NONE']})</option>
+                <option value="NONE">{CUT_TYPE_LABEL.NONE}</option>
+                <option value="LENGTH">{CUT_TYPE_LABEL.LENGTH} (bars, profiles)</option>
+                <option value="SHEET">{CUT_TYPE_LABEL.SHEET} (boards, length × width)</option>
               </select>
               {canBeCut && <span className="text-muted-foreground text-xs">Leftovers are kept as cut pieces.</span>}
             </label>
+            {!canBeCut && (
+              <div className="flex flex-wrap items-center gap-2 text-sm">
+                <label className="flex items-center gap-2 whitespace-nowrap" htmlFor="p-packunit">
+                  Also comes in
+                  <select id="p-packunit" className={`${sel} w-auto`} value={packUnitId} onChange={(e) => setPackUnitId(e.target.value)}>
+                    <option value="">No packs</option>
+                    {(units.data?.items ?? []).filter((u) => u.id !== unit).map((u) => (
+                      <option key={u.id} value={u.id}>{u.name}</option>
+                    ))}
+                  </select>
+                </label>
+                {packed && (
+                  <label className="flex items-center gap-2" htmlFor="p-pack">
+                    of
+                    <Input id="p-pack" aria-invalid={bad('p-pack')} className="w-24" inputMode="numeric" placeholder="400" value={packSize} onChange={(e) => setPackSize(e.target.value)} />
+                    {units.data?.items.find((u) => u.id === unit)?.shortName}. Stock is counted singly.
+                  </label>
+                )}
+                {err('p-pack')}
+              </div>
+            )}
             <label className="flex items-center gap-2 text-sm">
               <input
                 type="checkbox"
@@ -357,6 +413,11 @@ export function ProductDialog({
                 </Button>
               </div>
             )}
+            <datalist id="p-colors">
+              {colors.map((c) => (
+                <option key={c} value={c} />
+              ))}
+            </datalist>
             {!kinds && rows[0] && (
               <div className="grid gap-3 sm:grid-cols-2">
                 <div>
@@ -380,6 +441,11 @@ export function ProductDialog({
                     {err(`v-len-${rows[0].key}`)}
                   </div>
                 )}
+                <div>
+                  <Label className="text-xs" htmlFor={`v-thick-${rows[0].key}`}>Thickness (mm)</Label>
+                  <Input id={`v-thick-${rows[0].key}`} aria-invalid={bad(`v-thick-${rows[0].key}`)} inputMode="decimal" placeholder="Optional" value={rows[0].thickness} onChange={(e) => patch(rows[0]!.key, { thickness: e.target.value })} />
+                  {err(`v-thick-${rows[0].key}`)}
+                </div>
                 {!product && (
                   <div>
                     <Label className="text-xs" htmlFor={`v-open-${rows[0].key}`}>Opening stock</Label>
@@ -420,7 +486,7 @@ export function ProductDialog({
                   </div>
                   <div>
                     <Label className="text-xs" htmlFor={`v-color-${r.key}`}>Colour</Label>
-                    <Input id={`v-color-${r.key}`} value={r.color} maxLength={60} onChange={(e) => patch(r.key, { color: e.target.value })} />
+                    <Input id={`v-color-${r.key}`} list="p-colors" value={r.color} maxLength={60} onChange={(e) => patch(r.key, { color: e.target.value })} />
                   </div>
                   {canBeCut && (
                     <div className="sm:col-span-6">
@@ -431,15 +497,37 @@ export function ProductDialog({
                       {err(`v-len-${r.key}`)}
                     </div>
                   )}
+                  {!canBeCut && (
+                    <div className="sm:col-span-4">
+                      <Label className="text-xs" htmlFor={`v-len-${r.key}`}>Length × width (optional)</Label>
+                      <div>
+                        <SizeInput key={`plain-${filled}`} id={`v-len-${r.key}`} label={`Kind ${i + 1}`} sheet value={r} onChange={(s) => patch(r.key, s)} />
+                      </div>
+                    </div>
+                  )}
                   <div className="sm:col-span-2">
-                    <Label className="text-xs" htmlFor={`v-dim-${r.key}`}>Dimension</Label>
-                    <Input id={`v-dim-${r.key}`} value={r.dimension} maxLength={60} placeholder="e.g. 2440 × 1220 × 18 mm" onChange={(e) => patch(r.key, { dimension: e.target.value })} />
+                    <Label className="text-xs" htmlFor={`v-thick-${r.key}`}>Thickness (mm)</Label>
+                    <Input id={`v-thick-${r.key}`} aria-invalid={bad(`v-thick-${r.key}`)} inputMode="decimal" value={r.thickness} onChange={(e) => patch(r.key, { thickness: e.target.value })} />
+                    {err(`v-thick-${r.key}`)}
                   </div>
+                  {/* Typed before there were size fields: shown so it can be moved over and cleared. */}
+                  {!!product?.variants.find((v) => v.id === r.id)?.dimension && (
+                    <div className="sm:col-span-2">
+                      <Label className="text-xs" htmlFor={`v-dim-${r.key}`}>Old dimension text</Label>
+                      <Input id={`v-dim-${r.key}`} value={r.dimension} maxLength={60} onChange={(e) => patch(r.key, { dimension: e.target.value })} />
+                    </div>
+                  )}
                   <div>
                     <Label className="text-xs" htmlFor={`v-price-${r.key}`}>Own price (₹)</Label>
                     <Input id={`v-price-${r.key}`} aria-invalid={bad(`v-price-${r.key}`)} inputMode="numeric" placeholder="Same" value={r.salePrice} onChange={(e) => patch(r.key, { salePrice: e.target.value })} />
                     {err(`v-price-${r.key}`)}
                   </div>
+                  {packed && (
+                    <div>
+                      <Label className="text-xs" htmlFor={`v-pack-${r.key}`}>Per {packName}</Label>
+                      <Input id={`v-pack-${r.key}`} inputMode="numeric" placeholder={packSize || 'Same'} value={r.packSize} onChange={(e) => patch(r.key, { packSize: e.target.value })} />
+                    </div>
+                  )}
                   {!product && (
                     <div>
                       <Label className="text-xs" htmlFor={`v-open-${r.key}`}>Opening stock</Label>

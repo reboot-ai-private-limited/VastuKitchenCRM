@@ -102,7 +102,8 @@ export function buildInventoryContainer(deps: InventoryDeps): InventoryContainer
   const masters = new MongoMasterRepository();
   const listMasters = new ListMastersUseCase(masters);
   const createMaster = new CreateMasterUseCase(masters, deps.audit);
-  const updateMaster = new UpdateMasterUseCase(masters, deps.audit);
+  // `products` is built below; this only runs on a request.
+  const updateMaster = new UpdateMasterUseCase(masters, deps.audit, (actor, unitId) => products.followUnit(actor, unitId));
 
   const productRepo = new MongoProductRepository();
   const engine = new MongoStockEngine();
@@ -299,6 +300,7 @@ export function buildInventoryContainer(deps: InventoryDeps): InventoryContainer
       sendSuccess(req, res, {
         allowStandalonePurchase: await deps.settings.get('inventory.allowStandalonePurchase'),
         allowStandaloneSales: await deps.settings.get('inventory.allowStandaloneSales'),
+        colors: await products.colors(),
       });
     }),
     catalog: asyncHandler(async (req, res) => {

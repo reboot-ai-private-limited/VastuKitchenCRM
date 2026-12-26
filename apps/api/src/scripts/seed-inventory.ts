@@ -46,6 +46,9 @@ const PRODUCTS: [string, string, string, string, number, number, V[]][] = [
     ['PLY-BWP-12', 'Century', '12 mm', null, '8 x 4 ft', 1900, 2350, 8],
     ['PLY-BWP-6', 'Greenply', '6 mm', null, '8 x 4 ft', 1100, 1400, 0],
   ]],
+  ['MDF board 8x6', 'Boards', 'Shree Timber Traders', 'sheet', 18, 5, [
+    ['MDF-86-18', 'Century', '18 mm', null, '8 x 6 ft', 2900, 3500, 12],
+  ]],
   ['Laminate 1 mm', 'Laminates', 'Shree Timber Traders', 'sheet', 18, 10, [
     ['LAM-WHT', 'Merino', '1 mm', 'Gloss white', '8 x 4 ft', 1250, 1600, 40],
     ['LAM-WAL', 'Merino', '1 mm', 'Walnut', '8 x 4 ft', 1350, 1750, 22],
@@ -140,6 +143,22 @@ async function main() {
       })),
     });
     made++;
+  }
+  // Screws counted singly and bought by the box of 400.
+  if (!have.has('Screw 19 mm')) {
+    await call('POST', '/inventory/products', {
+      name: 'Screw 19 mm',
+      categoryId: cats.get('Hardware'),
+      unitId: units.get('pcs'),
+      packUnitId: await ensure('unit', 'Box', { shortName: 'box' }),
+      gstId: gsts.get(18),
+      vendorId: vendors.get('Hettich India'),
+      minLevel: 400,
+      salePrice: 220,
+      costPrice: 170,
+      openingLocationId: rackB,
+      variants: [{ code: 'SCR-19', brandId: null, size: '19 mm', color: null, dimension: null, packSize: 400, openingQuantity: 1000 }],
+    });
   }
   console.log(`Inventory demo data: ${made} products added (${PRODUCTS.length - made} already there).`);
 

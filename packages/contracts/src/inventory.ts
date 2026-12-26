@@ -1,3 +1,4 @@
+import { CUT_TYPES, type CutType } from './cutSizes.js';
 import { z } from 'zod';
 import { paginatedSchema, paginationQuerySchema } from './pagination.js';
 
@@ -46,6 +47,10 @@ export const masterSchema = z.object({
   /** Location: the location it sits inside; null when it is directly in the warehouse. */
   parentId: z.string().nullish(),
   locationType: locationTypeSchema.nullable(),
+  /** Unit only: whether things counted in it are cut; null when they are not. */
+  cutType: z.enum(CUT_TYPES).nullable(),
+  /** After a unit's cutting changed: products left as they were because they are still being cut. */
+  leftAlone: z.array(z.string()).optional(),
   /** Location only: the whole path, `MAIN/Stock/Rack 1`. */
   fullName: z.string().nullable(),
   archived: z.boolean(),
@@ -80,7 +85,7 @@ export const createMasterBodySchema = z.discriminatedUnion('kind', [
     locationType: locationTypeSchema.optional(),
   }),
   create('gst', { percent: z.number().int().min(0).max(100) }),
-  create('unit', { shortName: text(12) }),
+  create('unit', { shortName: text(12), cutType: z.enum(CUT_TYPES).nullable().optional() }),
   create('vendor', { gstin: optText(20), phone: optText(20), address: optText(300) }),
   create('brand', {}),
   create('category', {}),
@@ -89,6 +94,7 @@ export type CreateMasterBodyDto = z.infer<typeof createMasterBodySchema>;
 
 export const updateMasterBodySchema = z
   .object({
+    cutType: z.enum(CUT_TYPES).nullable().optional(),
     name: text(120),
     shortName: text(12),
     address: z.string().trim().max(300).nullable(),
@@ -115,13 +121,17 @@ export const masterParamsSchema = z.object({ masterId: z.string().min(1) });
 export const DEFAULT_GST_PERCENTS = [0, 5, 12, 18, 28] as const;
 /** The catch-all unit: pre-selected on a new product, for anything counted in a way the Unit master does not have yet. */
 export const CATCH_ALL_UNIT = ['Unit', 'unit'] as const;
-export const DEFAULT_UNITS = [
-  ['Pieces', 'pcs'],
-  ['Sheet', 'sheet'],
-  ['Kilogram', 'kg'],
-  ['Metre', 'm'],
-  ['Foot', 'ft'],
-  ['Box', 'box'],
-  ['Set', 'set'],
-  ['Litre', 'litre'],
-] as const;
+export const DEFAULT_UNITS: readonly (readonly [name: string, shortName: string, cutType: CutType | null])[] = [
+  ['Pieces', 'pcs', null],
+  ['Sheet', 'sheet', 'SHEET'],
+  ['Bar', 'bar', 'LENGTH'],
+  ['Kilogram', 'kg', null],
+  // Stock counted in metres or feet is a quantity, not a bar that gets cut.
+  ['Metre', 'm', null],
+  ['Foot', 'ft', null],
+  ['Box', 'box', null],
+  ['Packet', 'pkt', null],
+  ['Roll', 'roll', null],
+  ['Set', 'set', null],
+  ['Litre', 'litre', null],
+];

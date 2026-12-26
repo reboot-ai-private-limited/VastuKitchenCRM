@@ -14,6 +14,7 @@ export interface SoLine {
   unitPrice: number;
   discountPercent: number;
   gstPercent: number;
+  per?: number | undefined;
   cutLength?: number | null;
   cutUnit?: CutUnit;
   barLength?: number | null;
@@ -49,6 +50,7 @@ export interface NewSoLine {
   unitPrice: number;
   discountPercent: number;
   gstPercent: number;
+  per?: number | undefined;
   cutLength?: number | null;
   cutUnit?: CutUnit;
   barLength?: number | null;

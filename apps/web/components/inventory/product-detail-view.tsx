@@ -1,6 +1,6 @@
 'use client';
 
-import { MOVE_LABEL } from '@vastu/contracts';
+import { MOVE_LABEL, formatPacks, variantBits } from '@vastu/contracts';
 import { ArrowLeft, Pencil, Scale, TriangleAlert } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
@@ -53,7 +53,7 @@ export function ProductDetailView({ productId }: { productId: string }) {
   if (product.isError) return <ErrorState error={product.error} onRetry={() => product.refetch()} />;
   const p = product.data;
   // One plain kind (no size, colour, dimension or brand): there is nothing to list, so no Variants tab.
-  const plain = p.variants.length === 1 && !p.variants[0]!.size && !p.variants[0]!.color && !p.variants[0]!.dimension && !p.variants[0]!.brandName;
+  const plain = p.variants.length === 1 && !p.variants[0]!.size && !p.variants[0]!.color && !p.variants[0]!.dimension && !p.variants[0]!.thickness && !p.variants[0]!.brandName;
   const tabs = TABS.filter((t) => !(plain && t.id === 'variants'));
   const sub = [p.categoryName, p.vendorName && `Vendor: ${p.vendorName}`, `Counted in ${p.unitShort}`].filter(Boolean).join(' · ');
 
@@ -136,9 +136,12 @@ export function ProductDetailView({ productId }: { productId: string }) {
                       </span>
                     </TableCell>
                     <TableCell>{v.brandName ?? '—'}</TableCell>
-                    <TableCell>{[v.size, v.color, v.dimension].filter(Boolean).join(' · ') || '—'}</TableCell>
+                    <TableCell>{variantBits({ ...v, brandName: null }).join(' · ') || '—'}</TableCell>
                     <TableCell className="text-right tabular-nums">{v.effectiveSalePrice != null ? formatINR(v.effectiveSalePrice) : '—'}</TableCell>
-                    <TableCell className="text-right tabular-nums">{formatQty(v.onHand)}</TableCell>
+                    <TableCell className="text-right tabular-nums">
+                      {formatQty(v.onHand)}
+                      {formatPacks(v.onHand, v.packSize, p.packUnitName) && <span className="text-muted-foreground block text-xs">{formatPacks(v.onHand, v.packSize, p.packUnitName)}</span>}
+                    </TableCell>
                   </TableRow>
                 ))}
               </TableBody>

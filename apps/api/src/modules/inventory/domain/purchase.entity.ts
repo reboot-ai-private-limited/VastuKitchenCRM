@@ -10,6 +10,7 @@ export interface PoLine {
   receivedQuantity: number;
   unitPrice: number;
   gstPercent: number;
+  per?: number | undefined;
 }
 
 export interface PurchaseOrder {
@@ -37,6 +38,7 @@ export interface NewPoLine {
   quantity: number;
   unitPrice: number;
   gstPercent: number;
+  per?: number | undefined;
 }
 export interface NewPo {
   number: string;

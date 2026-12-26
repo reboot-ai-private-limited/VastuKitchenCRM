@@ -32,9 +32,11 @@ export const salesLineTotals = (
   unitPrice: number,
   discountPercent: number,
   gstPercent: number,
+  /** Pieces the price is for: the box size for something priced per box. */
+  per = 1,
 ) => {
   const chargeable = Math.max(0, quantity - freeQuantity);
-  const gross = Math.round(chargeable * unitPrice);
+  const gross = Math.round((chargeable * unitPrice) / per);
   const discount = Math.round((gross * discountPercent) / 100);
   const amount = gross - discount;
   const tax = Math.round((amount * gstPercent) / 100);
@@ -106,6 +108,9 @@ export const soLineSchema = z.object({
   quantity: z.number(),
   freeQuantity: z.number(),
   deliveredQuantity: z.number(),
+  /** Pieces that `unitPrice` is for (a box), else 1. Quantities are always in pieces. */
+  per: z.number().int(),
+  packName: z.string().nullable(),
   unitPrice: z.number().int(),
   discountPercent: z.number().int(),
   gstPercent: z.number().int(),

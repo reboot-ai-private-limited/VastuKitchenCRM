@@ -1,11 +1,4 @@
-import {
-  AGE_BUCKETS,
-  inventoryLevelOf,
-  type ProductDto,
-  type RackBoardDto,
-  type RackItemDto,
-  type StockAnalyticsDto,
-} from '@vastu/contracts';
+import { AGE_BUCKETS, inventoryLevelOf, type ProductDto, type RackBoardDto, type RackItemDto, type StockAnalyticsDto, variantBits } from '@vastu/contracts';
 import type { MasterRepositoryPort } from '../../domain/master.entity.js';
 import type { Move, ProductRepositoryPort, QuantRow, StockEnginePort } from '../../domain/product.entity.js';
 import { locationPath } from './masters.usecases.js';
@@ -51,13 +44,13 @@ function itemsOf(products: ProductDto[]): Map<string, Item> {
   const out = new Map<string, Item>();
   for (const product of products) {
     for (const v of product.variants) {
-      const bits = [v.brandName, v.size, v.color, v.dimension].filter(Boolean);
+      const bits = variantBits(v);
       out.set(v.id, {
         product,
         variantId: v.id,
         code: v.code,
         label: [product.name, ...bits].join(' · '),
-        cost: v.costPrice ?? product.costPrice,
+        cost: perPiece(v.costPrice ?? product.costPrice, v.packSize),
       });
     }
   }
@@ -65,6 +58,8 @@ function itemsOf(products: ProductDto[]): Map<string, Item> {
 }
 
 const ref = (i: Item) => ({ productId: i.product.id, variantId: i.variantId, code: i.code, label: i.label });
+
+const perPiece = (price: number | null, packSize: number | null) => (price === null ? null : price / (packSize ?? 1));
 
 export class InsightsService {
   constructor(private readonly d: InsightsDeps) {}

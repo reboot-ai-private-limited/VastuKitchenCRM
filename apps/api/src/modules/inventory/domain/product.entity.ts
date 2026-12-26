@@ -1,4 +1,4 @@
-import {type MoveType, type CutType} from '@vastu/contracts';
+import { type MoveType, type CutType, type CutRule } from '@vastu/contracts';
 
 export interface ImageRef {
   publicId: string;
@@ -14,6 +14,8 @@ export interface Variant {
   size: string | null;
   color: string | null;
   dimension: string | null;
+  packSize?: number | null | undefined;
+  thickness?: number | null | undefined;
   length?: number | null | undefined;
   /** Sheets only. */
   width?: number | null | undefined;
@@ -37,6 +39,9 @@ export interface Product {
   archived: boolean;
   canBeCut?: boolean | undefined;
   cutType?: CutType | undefined;
+  /** Left out on products from before units decided cutting. */
+  cutRule?: CutRule | undefined;
+  packUnitId?: string | null | undefined;
   variants: Variant[];
   updatedAt: Date;
 }
@@ -59,6 +64,9 @@ export interface NewProduct {
   image: ImageRef | null;
   canBeCut?: boolean | undefined;
   cutType?: CutType | undefined;
+  /** Left out on products from before units decided cutting. */
+  cutRule?: CutRule | undefined;
+  packUnitId?: string | null | undefined;
   variants: NewVariant[];
 }
 export interface ProductPatch extends Partial<Omit<NewProduct, 'variants'>> {
@@ -142,6 +150,8 @@ export interface ProductRepositoryPort {
   searchVariants(search: string | undefined, limit: number): Promise<Product[]>;
   /** Every non-archived product, for the low/out summary. */
   listLive(): Promise<Product[]>;
+  colors(): Promise<string[]>;
+  ofUnit(unitId: string): Promise<Product[]>;
 }
 
 export interface StockEnginePort {

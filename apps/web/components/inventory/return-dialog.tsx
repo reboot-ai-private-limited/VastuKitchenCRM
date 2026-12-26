@@ -1,5 +1,6 @@
 'use client';
 
+import { PackSelect, repack } from './pack-unit';
 import type { ReturnableDto, ReturnKind } from '@vastu/contracts';
 import { useState } from 'react';
 import { toast } from 'sonner';
@@ -45,6 +46,8 @@ interface Row {
   qty: string;
   damaged: string;
   locationId: string;
+  /** Quantities are typed in packs. */
+  packed?: boolean;
 }
 
 function ReturnForm({ data, onClose }: { data: ReturnableDto; onClose: () => void }) {
@@ -59,8 +62,14 @@ function ReturnForm({ data, onClose }: { data: ReturnableDto; onClose: () => voi
 
   const lines = data.lines.map((l) => {
     const row = rows[l.variantId] ?? { qty: '', damaged: '', locationId: l.racks.length === 1 ? l.racks[0]!.locationId : '' };
-    const q = row.qty.trim() === '' ? 0 : parseQty(row.qty);
-    const damaged = row.damaged.trim() === '' ? 0 : parseQty(row.damaged);
+    const size = row.packed ? (l.packSize ?? 1) : 1;
+    // In pieces from here on.
+    const inPieces = (text: string) => {
+      const n = text.trim() === '' ? 0 : parseQty(text);
+      return n === null ? null : n * size;
+    };
+    const q = inPieces(row.qty);
+    const damaged = inPieces(row.damaged);
     const rackFree = l.racks.find((r) => r.locationId === row.locationId)?.free ?? 0;
     const tooMany = q !== null && (q > l.returnable || (!customer && row.locationId !== '' && q > rackFree));
     const valid = q !== null && damaged !== null && !tooMany && damaged <= q && (q === damaged || row.locationId !== '');
@@ -128,6 +137,11 @@ function ReturnForm({ data, onClose }: { data: ReturnableDto; onClose: () => voi
                   onChange={(e) => set(l.variantId, { ...row, qty: e.target.value })}
                 />
               </label>
+              {!!l.packSize && (
+                <div className="w-36">
+                  <PackSelect label={`Unit ${l.code}`} per={l.packSize} packName={l.packName ?? null} unit={l.unit} packed={!!row.packed} onChange={(packed) => set(l.variantId, { ...row, packed, qty: repack(row.qty, l.packSize!, packed), damaged: repack(row.damaged, l.packSize!, packed) })} />
+                </div>
+              )}
               {customer && (
                 <label className="text-xs">
                   Of it damaged

@@ -38,6 +38,8 @@ const toVariant = (v: VariantDoc): Variant => ({
   size: v.size,
   color: v.color,
   dimension: v.dimension,
+  packSize: v.packSize ?? null,
+  thickness: v.thickness ?? null,
   length: v.length ?? null,
   width: v.width ?? null,
   salePrice: v.salePrice,
@@ -60,6 +62,8 @@ const toProduct = (d: ProductDoc & { _id: unknown }): Product => ({
   archived: d.archived,
   canBeCut: d.canBeCut ?? false,
   cutType: d.cutType ?? 'LENGTH',
+  cutRule: d.cutRule,
+  packUnitId: d.packUnitId ?? null,
   variants: d.variants.map(toVariant),
   updatedAt: d.updatedAt,
 });
@@ -71,6 +75,8 @@ const variantDoc = (v: NewVariant) => ({
   size: v.size,
   color: v.color,
   dimension: v.dimension,
+  ...(v.packSize !== undefined ? { packSize: v.packSize } : {}),
+  ...(v.thickness !== undefined ? { thickness: v.thickness } : {}),
   ...(v.length !== undefined ? { length: v.length } : {}),
   ...(v.width !== undefined ? { width: v.width } : {}),
   salePrice: v.salePrice,
@@ -186,6 +192,15 @@ export class MongoProductRepository implements ProductRepositoryPort {
       .limit(limit)
       .lean();
     return docs.map(toProduct);
+  }
+
+  async ofUnit(unitId: string): Promise<Product[]> {
+    return (await ProductModel.find({ unitId }).lean()).map(toProduct);
+  }
+
+  async colors(): Promise<string[]> {
+    const found = (await ProductModel.distinct('variants.color', { archived: false })) as (string | null)[];
+    return found.filter((c): c is string => !!c).sort();
   }
 
   async listLive(): Promise<Product[]> {

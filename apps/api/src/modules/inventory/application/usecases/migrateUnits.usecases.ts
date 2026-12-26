@@ -74,8 +74,9 @@ export class UnitMigrationService {
     const rows: MigrationRow[] = [];
     for (const p of await this.all()) {
       const unit = units.find((u) => u.id === p.unitId);
-      const pack = units.find((u) => u.id === p.packUnitId);
       for (const v of p.variants.filter((x) => !x.archived)) {
+        const first = v.packs?.find((x) => x.unitId === p.priceUnitId) ?? v.packs?.[0];
+        const pack = units.find((u) => u.id === first?.unitId);
         const words = `${v.size ?? ''} ${v.dimension ?? ''}`;
         const board = BOARD.test(p.name) && !p.name.toUpperCase().startsWith('HW_');
         const size = sheetSizeFromName(words) ?? sheetSizeFromName(p.name);
@@ -93,7 +94,7 @@ export class UnitMigrationService {
           width: v.width ?? (isSheet ? (size?.width ?? null) : null),
           thickness: v.thickness ?? (thickness ? Number(thickness) : null),
           packUnit: pack?.name ?? '',
-          packSize: v.packSize ?? null,
+          packSize: first?.size ?? null,
         });
       }
     }
@@ -102,6 +103,8 @@ export class UnitMigrationService {
 
   async apply(actor: Actor, rows: MigrationRow[]): Promise<MigrationResult> {
     const result: MigrationResult = { changed: [], converted: [], skipped: [] };
+    // The standard units and their families.
+    await this.d.masters.seedDefaults();
     const units = await this.units();
     const unitNamed = async (name: string): Promise<Master> => {
       const found = units.find((u) => fold(u.name) === fold(name) || fold(u.shortName ?? '') === fold(name));
@@ -133,28 +136,33 @@ export class UnitMigrationService {
           return values[0];
         };
         const unitName = one('unit');
-        const packName = one('packUnit') ?? (mine.some((r) => r.packSize) && !p.packUnitId ? 'Box' : undefined);
+        const packName = one('packUnit') ?? (mine.some((r) => r.packSize) && !p.variants.some((v) => v.packs?.length) ? 'Box' : undefined);
         const unitId = unitName ? (await unitNamed(unitName)).id : p.unitId;
-        const packUnitId = packName ? (await unitNamed(packName)).id : (p.packUnitId ?? null);
+        const packId = packName ? (await unitNamed(packName)).id : null;
+        // The first pack a product gets is what its prices are for.
+        const priceUnitId = packId && !p.variants.some((v) => v.packs?.length) ? packId : (p.priceUnitId ?? null);
         const rule = readRule(one('cutting'));
 
         // Counted in boxes until now, in pieces from here: the numbers are multiplied by the box size.
-        const unboxing = !!p.unitId && p.unitId !== unitId && p.unitId === packUnitId;
-        const sizeOf = (id: string) => mine.find((r) => r.variantId === id)?.packSize ?? p.variants.find((v) => v.id === id)?.packSize ?? null;
+        const unboxing = !!p.unitId && p.unitId !== unitId && p.unitId === packId;
+        const sizeNow = (v: Variant) => v.packs?.find((x) => x.unitId === packId)?.size ?? null;
+        const sizeOf = (id: string) => mine.find((r) => r.variantId === id)?.packSize ?? p.variants.filter((v) => v.id === id).map(sizeNow)[0] ?? null;
         if (unboxing) await this.assertIdle(p, sizeOf);
 
         const changed = (v: Variant) => {
           const r = mine.find((x) => x.variantId === v.id);
-          return !!r && (['length', 'width', 'thickness', 'packSize'] as const).some((k) => r[k] !== null && r[k] !== (v[k] ?? null));
+          if (!r) return false;
+          if (packId && r.packSize !== null && r.packSize !== sizeNow(v)) return true;
+          return (['length', 'width', 'thickness'] as const).some((k) => r[k] !== null && r[k] !== (v[k] ?? null));
         };
-        const differs = unitId !== p.unitId || packUnitId !== (p.packUnitId ?? null) || (!!rule && rule !== ruleOf(p)) || p.variants.some(changed);
+        const differs = unitId !== p.unitId || priceUnitId !== (p.priceUnitId ?? null) || (!!rule && rule !== ruleOf(p)) || p.variants.some(changed);
         if (!differs) continue;
 
         // Stock first: a run that stops half way counts each rack only once when repeated.
         if (unboxing) await this.toPieces(actor, p, sizeOf);
         const body: UpdateProductBodyDto = {
           ...(unitId && unitId !== p.unitId ? { unitId } : {}),
-          packUnitId,
+          priceUnitId,
           ...(rule ? { cutRule: rule } : {}),
           ...(unboxing ? { minLevel: p.minLevel * (sizeOf(p.variants[0]!.id) ?? 1) } : {}),
           variants: p.variants.map((v) => {
@@ -172,7 +180,7 @@ export class UnitMigrationService {
               ...(r?.length != null ? { length: r.length } : {}),
               ...(r?.width != null ? { width: r.width } : {}),
               ...(r?.thickness != null ? { thickness: r.thickness } : {}),
-              ...(r?.packSize != null ? { packSize: r.packSize } : {}),
+              ...(packId && r?.packSize != null ? { packs: [...(v.packs ?? []).filter((x) => x.unitId !== packId), { unitId: packId, size: r.packSize }] } : {}),
             };
           }),
         };

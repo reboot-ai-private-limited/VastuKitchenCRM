@@ -1,7 +1,7 @@
 'use client';
 
-import { PackSelect, repack } from './pack-unit';
-import type { ReturnableDto, ReturnKind } from '@vastu/contracts';
+import { UnitSelect, inStockUnit, retype } from './pack-unit';
+import { type ReturnableDto, type ReturnKind, type UnitChoice } from '@vastu/contracts';
 import { useState } from 'react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
@@ -46,8 +46,8 @@ interface Row {
   qty: string;
   damaged: string;
   locationId: string;
-  /** Quantities are typed in packs. */
-  packed?: boolean;
+  /** The unit quantities are typed in, when not the stock unit. */
+  entry?: UnitChoice | null;
 }
 
 function ReturnForm({ data, onClose }: { data: ReturnableDto; onClose: () => void }) {
@@ -62,12 +62,8 @@ function ReturnForm({ data, onClose }: { data: ReturnableDto; onClose: () => voi
 
   const lines = data.lines.map((l) => {
     const row = rows[l.variantId] ?? { qty: '', damaged: '', locationId: l.racks.length === 1 ? l.racks[0]!.locationId : '' };
-    const size = row.packed ? (l.packSize ?? 1) : 1;
-    // In pieces from here on.
-    const inPieces = (text: string) => {
-      const n = text.trim() === '' ? 0 : parseQty(text);
-      return n === null ? null : n * size;
-    };
+    // In stock units from here on.
+    const inPieces = (text: string) => inStockUnit(text.trim() === '' ? 0 : parseQty(text), row.entry ?? null);
     const q = inPieces(row.qty);
     const damaged = inPieces(row.damaged);
     const rackFree = l.racks.find((r) => r.locationId === row.locationId)?.free ?? 0;
@@ -137,9 +133,9 @@ function ReturnForm({ data, onClose }: { data: ReturnableDto; onClose: () => voi
                   onChange={(e) => set(l.variantId, { ...row, qty: e.target.value })}
                 />
               </label>
-              {!!l.packSize && (
+              {!!l.choices?.length && (
                 <div className="w-36">
-                  <PackSelect label={`Unit ${l.code}`} per={l.packSize} packName={l.packName ?? null} unit={l.unit} packed={!!row.packed} onChange={(packed) => set(l.variantId, { ...row, packed, qty: repack(row.qty, l.packSize!, packed), damaged: repack(row.damaged, l.packSize!, packed) })} />
+                  <UnitSelect label={`Unit ${l.code}`} unit={l.unit} choices={l.choices} entry={row.entry ?? null} onChange={(entry) => set(l.variantId, { ...row, entry, qty: retype(row.qty, row.entry ?? null, entry), damaged: retype(row.damaged, row.entry ?? null, entry) })} />
                 </div>
               )}
               {customer && (

@@ -33,8 +33,8 @@ interface Row {
   dimension: string;
   length: number | null;
   width: number | null;
-  /** Pieces in one pack of this kind; empty takes the shared number. */
-  packSize: string;
+  /** This kind's own pack sizes, by pack unit; empty takes the shared number. */
+  packSizes: Record<string, string>;
   /** Millimetres. */
   thickness: string;
   salePrice: string;
@@ -56,7 +56,7 @@ const blankRow = (): Row => ({
   length: null,
   width: null,
   salePrice: '',
-  packSize: '',
+  packSizes: {},
   thickness: '',
   opening: '0',
   archived: false,
@@ -86,9 +86,9 @@ export function ProductDialog({
   const [minLevel, setMinLevel] = useState(String(product?.minLevel ?? 0));
   const [salePrice, setSalePrice] = useState(product?.salePrice != null ? String(product.salePrice) : '');
   const [costPrice, setCostPrice] = useState(product?.costPrice != null ? String(product.costPrice) : '');
-  const [packUnitId, setPackUnitId] = useState(product?.packUnitId ?? '');
-  // Filled once for every kind; a kind can have its own.
-  const [packSize, setPackSize] = useState(() => String(product?.variants.find((v) => v.packSize)?.packSize ?? ''));
+  // The packs every kind has, filled once; a kind can give its own number.
+  const [packs, setPacks] = useState(() => (product?.variants.find((v) => v.packs.length)?.packs ?? []).map((x) => ({ unitId: x.unitId, size: String(x.size) })));
+  const [priceUnitId, setPriceUnitId] = useState(product?.priceUnitId ?? '');
   const [rule, setRule] = useState<CutRule>(product?.cutRule ?? 'UNIT');
   // Bumped when sizes are filled in from the name, so the boxes show them.
   const [filled, setFilled] = useState(0);
@@ -108,8 +108,12 @@ export function ProductDialog({
           length: v.length,
           width: v.width,
           salePrice: v.salePrice != null ? String(v.salePrice) : '',
-          // A kind that only repeats the shared number stays following it.
-          packSize: v.packSize != null && v.packSize !== product.variants.find((x) => x.packSize)?.packSize ? String(v.packSize) : '',
+          // A number that only repeats the shared one stays following it.
+          packSizes: Object.fromEntries(
+            v.packs
+              .filter((x) => x.size !== product.variants.find((y) => y.packs.length)?.packs.find((y) => y.unitId === x.unitId)?.size)
+              .map((x) => [x.unitId, String(x.size)]),
+          ),
           opening: '0',
           archived: v.archived,
           image: undefined,
@@ -162,9 +166,14 @@ export function ProductDialog({
     setUnitId(id);
     if (rule === 'UNIT') fillFromName(units.data?.items.find((u) => u.id === id)?.cutType ?? null);
   }
-  const packOf = (r: Row) => Number(r.packSize.trim() || packSize.trim());
-  const packName = units.data?.items.find((u) => u.id === packUnitId)?.name ?? 'pack';
-  const packed = !canBeCut && packUnitId !== '';
+  const unitName = (id: string) => units.data?.items.find((u) => u.id === id)?.name ?? 'pack';
+  const stock = units.data?.items.find((u) => u.id === unit);
+  // A unit of the stock unit's family already converts, so it is not offered as a pack.
+  const packUnits = (units.data?.items ?? []).filter((u) => u.id !== unit && !(stock?.family && u.family === stock.family));
+  const chosen = canBeCut ? [] : packs.filter((x) => x.unitId !== '');
+  const sizeOf = (r: Row, x: { unitId: string; size: string }) => Number(r.packSizes[x.unitId]?.trim() || x.size.trim());
+  const priced = chosen.find((x) => x.unitId === priceUnitId);
+  const priceName = priced ? unitName(priced.unitId) : null;
   const mm = (text: string): number | null | 'bad' => {
     if (text.trim() === '') return null;
     const n = Number(text);
@@ -174,7 +183,8 @@ export function ProductDialog({
   rows.forEach((r) => {
     if (mm(r.thickness) === 'bad') errors[`v-thick-${r.key}`] = 'Millimetres, above 0.';
   });
-  if (packed && rows.some((r) => !r.archived && !(Number.isInteger(packOf(r)) && packOf(r) >= 2))) errors['p-pack'] = 'How many are in one? A whole number, 2 or more.';
+  if (rows.some((r) => !r.archived && chosen.some((x) => !(sizeOf(r, x) > 0)))) errors['p-pack'] = 'Say how much is in each pack.';
+  else if (new Set(chosen.map((x) => x.unitId)).size !== chosen.length) errors['p-pack'] = 'List each pack once.';
   if (name.trim() === '') errors['p-name'] = 'Enter the product name.';
   if (unit === '') errors['p-unit'] = 'Pick what it is counted in.';
   if (min === null) errors['p-min'] = 'Enter a number, 0 or more.';
@@ -234,7 +244,7 @@ export function ProductDialog({
       // Not cut: the size is only shown with the kinds, so a single plain product keeps what was saved.
       ...(canBeCut ? { length: r.length, width: sheet ? r.width : null } : kinds ? { length: r.length, width: r.width } : {}),
       salePrice: money(r.salePrice) as number | null,
-      packSize: packed && Number.isInteger(packOf(r)) && packOf(r) >= 2 ? packOf(r) : null,
+      packs: chosen.filter((x) => sizeOf(r, x) > 0).map((x) => ({ unitId: x.unitId, size: sizeOf(r, x) })),
       costPrice: null,
     });
     const common = {
@@ -247,7 +257,7 @@ export function ProductDialog({
       salePrice: sale,
       costPrice: cost,
       cutRule: rule,
-      packUnitId: packed ? packUnitId : null,
+      priceUnitId: priced?.unitId ?? null,
     };
     if (product) {
       const body: UpdateProductBodyDto = {
@@ -345,12 +355,12 @@ export function ProductDialog({
               </select>
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="p-sale">Selling price (₹){packed && ` per ${packName}`}</Label>
+              <Label htmlFor="p-sale">Selling price (₹){priceName && ` per ${priceName}`}</Label>
               <Input id="p-sale" aria-invalid={bad('p-sale')} inputMode="numeric" value={salePrice} onChange={(e) => setSalePrice(e.target.value)} />
               {err('p-sale')}
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="p-cost">Buying price (₹){packed && ` per ${packName}`}</Label>
+              <Label htmlFor="p-cost">Buying price (₹){priceName && ` per ${priceName}`}</Label>
               <Input id="p-cost" aria-invalid={bad('p-cost')} inputMode="numeric" value={costPrice} onChange={(e) => setCostPrice(e.target.value)} />
               {err('p-cost')}
             </div>
@@ -373,23 +383,37 @@ export function ProductDialog({
               {canBeCut && <span className="text-muted-foreground text-xs">Leftovers are kept as cut pieces.</span>}
             </label>
             {!canBeCut && (
-              <div className="flex flex-wrap items-center gap-2 text-sm">
-                <label className="flex items-center gap-2 whitespace-nowrap" htmlFor="p-packunit">
-                  Also comes in
-                  <select id="p-packunit" className={`${sel} w-auto`} value={packUnitId} onChange={(e) => setPackUnitId(e.target.value)}>
-                    <option value="">No packs</option>
-                    {(units.data?.items ?? []).filter((u) => u.id !== unit).map((u) => (
-                      <option key={u.id} value={u.id}>{u.name}</option>
-                    ))}
-                  </select>
-                </label>
-                {packed && (
-                  <label className="flex items-center gap-2" htmlFor="p-pack">
+              <div className="space-y-2 text-sm">
+                {packs.map((x, n) => (
+                  <div key={n} className="flex flex-wrap items-center gap-2">
+                    <select aria-label={`Pack ${n + 1}`} className={`${sel} max-w-48`} value={x.unitId} onChange={(e) => setPacks(packs.map((y, k) => (k === n ? { ...y, unitId: e.target.value } : y)))}>
+                      <option value="">Pick a pack</option>
+                      {packUnits.map((u) => (
+                        <option key={u.id} value={u.id}>{u.name}</option>
+                      ))}
+                    </select>
                     of
-                    <Input id="p-pack" aria-invalid={bad('p-pack')} className="w-24" inputMode="numeric" placeholder="400" value={packSize} onChange={(e) => setPackSize(e.target.value)} />
-                    {units.data?.items.find((u) => u.id === unit)?.shortName}. Stock is counted singly.
-                  </label>
-                )}
+                    <Input aria-label={`Pack ${n + 1} size`} aria-invalid={bad('p-pack')} className="w-24" inputMode="decimal" value={x.size} onChange={(e) => setPacks(packs.map((y, k) => (k === n ? { ...y, size: e.target.value } : y)))} />
+                    {stock?.shortName}
+                    <Button type="button" variant="ghost" size="sm" onClick={() => setPacks(packs.filter((_, k) => k !== n))}>Remove</Button>
+                  </div>
+                ))}
+                <div className="flex flex-wrap items-center gap-3">
+                  <Button id="p-pack" type="button" size="sm" variant="outline" onClick={() => setPacks([...packs, { unitId: '', size: '' }])}>
+                    <Plus /> Add pack (box, roll, bag…)
+                  </Button>
+                  {chosen.length > 0 && (
+                    <label className="flex items-center gap-2 whitespace-nowrap" htmlFor="p-priceper">
+                      Price is per
+                      <select id="p-priceper" className={`${sel} w-auto`} value={priced?.unitId ?? ''} onChange={(e) => setPriceUnitId(e.target.value)}>
+                        <option value="">{stock?.shortName ?? 'unit'}</option>
+                        {chosen.map((y) => (
+                          <option key={y.unitId} value={y.unitId}>{unitName(y.unitId)}</option>
+                        ))}
+                      </select>
+                    </label>
+                  )}
+                </div>
                 {err('p-pack')}
               </div>
             )}
@@ -522,12 +546,12 @@ export function ProductDialog({
                     <Input id={`v-price-${r.key}`} aria-invalid={bad(`v-price-${r.key}`)} inputMode="numeric" placeholder="Same" value={r.salePrice} onChange={(e) => patch(r.key, { salePrice: e.target.value })} />
                     {err(`v-price-${r.key}`)}
                   </div>
-                  {packed && (
-                    <div>
-                      <Label className="text-xs" htmlFor={`v-pack-${r.key}`}>Per {packName}</Label>
-                      <Input id={`v-pack-${r.key}`} inputMode="numeric" placeholder={packSize || 'Same'} value={r.packSize} onChange={(e) => patch(r.key, { packSize: e.target.value })} />
+                  {chosen.map((x) => (
+                    <div key={x.unitId}>
+                      <Label className="text-xs" htmlFor={`v-pack-${r.key}-${x.unitId}`}>Per {unitName(x.unitId)}</Label>
+                      <Input id={`v-pack-${r.key}-${x.unitId}`} inputMode="decimal" placeholder={x.size || 'Same'} value={r.packSizes[x.unitId] ?? ''} onChange={(e) => patch(r.key, { packSizes: { ...r.packSizes, [x.unitId]: e.target.value } })} />
                     </div>
-                  )}
+                  ))}
                   {!product && (
                     <div>
                       <Label className="text-xs" htmlFor={`v-open-${r.key}`}>Opening stock</Label>

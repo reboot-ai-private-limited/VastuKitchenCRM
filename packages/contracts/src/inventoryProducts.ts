@@ -1,3 +1,4 @@
+import { unitChoiceSchema } from './units.js';
 import { z } from 'zod';
 import { CUT_TYPES, CUT_RULES } from './cutSizes.js';
 import { paginatedSchema, paginationQuerySchema } from './pagination.js';
@@ -38,8 +39,10 @@ export const variantSchema = z.object({
   dimension: z.string().nullable(),
   /** Millimetres. */
   thickness: z.number().nullable(),
-  /** Pieces in one pack; prices are then per pack. */
-  packSize: z.number().int().nullable(),
+  /** This kind's packs: how many stock units one of each is. */
+  packs: z.array(z.object({ unitId: z.string(), name: z.string(), size: z.number() })),
+  /** Stock units that the price is for: the size of the priced pack, else 1. */
+  priceSize: z.number(),
   /** Full size in feet, for a product that can be cut; `width` for sheets only. */
   length: z.number().nullable(),
   width: z.number().nullable(),
@@ -81,9 +84,8 @@ export const productSchema = z.object({
   cutRule: z.enum(CUT_RULES),
   /** What the product's unit says, for "follow unit". */
   unitCutType: z.enum(CUT_TYPES).nullable(),
-  /** What a pack of this product is called (Box); null when it has no packs. */
-  packUnitId: z.string().nullable(),
-  packUnitName: z.string().nullable(),
+  /** The pack prices are for; null when they are per stock unit. */
+  priceUnitId: z.string().nullable(),
   /** Can be cut, but a size is not filled in: that size sells whole only. */
   sizeMissing: z.boolean(),
   variants: z.array(variantSchema),
@@ -106,8 +108,8 @@ export const variantInputSchema = z.object({
   dimension: optText(60),
   /** Millimetres. Left out keeps the saved one. */
   thickness: z.number().finite().positive().max(1000).nullable().optional(),
-  /** Pieces in one pack. Left out keeps the saved one. */
-  packSize: z.number().int().min(2).max(100_000).nullable().optional(),
+  /** Left out keeps the saved packs. */
+  packs: z.array(z.object({ unitId: z.string().min(1), size: z.number().positive().max(1_000_000) })).max(10).optional(),
   /** Feet. Left out keeps the saved length (older apps do not send it). */
   length: z.number().finite().positive().max(1000).nullable().optional(),
   width: z.number().finite().positive().max(1000).nullable().optional(),
@@ -132,7 +134,7 @@ const productFields = {
   image: imageInputSchema.nullish().transform((v) => v ?? null),
   canBeCut: z.boolean().optional(),
   cutType: z.enum(CUT_TYPES).optional(),
-  packUnitId: z.string().nullable().optional(),
+  priceUnitId: z.string().nullable().optional(),
   /** Wins over `canBeCut` and `cutType`. */
   cutRule: z.enum(CUT_RULES).optional(),
 };
@@ -291,8 +293,10 @@ export const catalogVariantSchema = z.object({
   code: z.string(),
   label: z.string(),
   /** Prices below are per this many pieces (a pack), when set. */
-  packSize: z.number().int().nullable().optional(),
-  packName: z.string().nullable().optional(),
+  per: z.number().optional(),
+  perName: z.string().nullable().optional(),
+  /** Other units a quantity can be typed in. */
+  choices: z.array(unitChoiceSchema).optional(),
   unit: z.string().nullable(),
   gstPercent: z.number().nullable(),
   salePrice: z.number().int().nullable(),

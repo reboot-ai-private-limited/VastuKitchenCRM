@@ -1,3 +1,4 @@
+import { unitChoiceSchema } from './units.js';
 import { z } from 'zod';
 import { paginatedSchema, paginationQuerySchema } from './pagination.js';
 
@@ -124,9 +125,8 @@ export const returnableSchema = returnOrderSchema.extend({
       code: z.string(),
       label: z.string(),
       unit: z.string().nullable(),
-      /** Pieces in one pack, when the product comes in packs. */
-      packSize: z.number().int().nullable().optional(),
-      packName: z.string().nullable().optional(),
+      /** Other units a quantity can be typed in. */
+      choices: z.array(unitChoiceSchema).optional(),
       /** Delivered to the customer, or received from the vendor. */
       shipped: z.number(),
       returned: z.number(),

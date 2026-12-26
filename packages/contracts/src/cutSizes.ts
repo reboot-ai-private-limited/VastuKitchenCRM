@@ -116,13 +116,3 @@ export function sheetSizeFromName(name: string): { length: number; width: number
   const width = Number(found[2]);
   return length > 0 && width > 0 && length <= 20 && width <= 20 ? { length, width } : null;
 }
-
-/* ── packs: things bought and sold by the box, counted in pieces ───────── */
-
-/** "2 boxes + 200" for 1000 pieces in boxes of 400; null when there is less than one box. */
-export const formatPacks = (quantity: number, packSize: number | null | undefined, packName: string | null | undefined): string | null => {
-  if (!packSize || packSize < 2 || quantity < packSize) return null;
-  const boxes = Math.floor(quantity / packSize);
-  const rest = Math.round((quantity - boxes * packSize) * 1000) / 1000;
-  return `${boxes} × ${packName ?? 'pack'}${rest ? ` + ${rest}` : ''}`;
-};

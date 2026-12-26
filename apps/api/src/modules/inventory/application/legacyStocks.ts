@@ -36,7 +36,7 @@ const isStockUnit = (u: string | null): u is StockUnit => !!u && (STOCK_UNITS as
  * there is one source of truth. A legacy item is a product; its quantity is the total over its
  * variants. IN / OUT here are manual moves, kept until receipts and deliveries replace them.
  */
-const perPiece = (price: number | null, packSize: number | null | undefined) => (price === null || !packSize ? price : Math.round(price / packSize));
+const perPiece = (price: number | null, per: number | null | undefined) => (price === null || !per || per === 1 ? price : Math.round(price / per));
 
 export class LegacyStocks implements StocksPublicContract {
   constructor(
@@ -55,7 +55,7 @@ export class LegacyStocks implements StocksPublicContract {
       name: p.name,
       category: p.categoryName,
       unit: isStockUnit(p.unitShort) ? p.unitShort : 'pcs',
-      rate: perPiece(p.salePrice, p.variants[0]?.packSize),
+      rate: perPiece(p.salePrice, p.variants[0]?.priceSize),
       quantity: p.onHand,
       minLevel: p.minLevel,
       level: stockLevelOf(p.onHand, p.minLevel),
@@ -138,7 +138,7 @@ export class LegacyStocks implements StocksPublicContract {
       id: r.variantId,
       name: r.label,
       unit: isStockUnit(r.unit) ? r.unit : 'pcs',
-      rate: perPiece(r.salePrice, r.packSize),
+      rate: perPiece(r.salePrice, r.per),
     }));
   };
 
@@ -217,7 +217,7 @@ export class LegacyStocks implements StocksPublicContract {
     const categoryId =
       body.category === undefined ? undefined : body.category ? await this.ensureByName('category', body.category) : null;
     // A boxed product is priced per box, which this screen cannot show: leave its price alone.
-    const packed = body.rate !== undefined && !!(await this.products.get(itemId)).variants[0]?.packSize;
+    const packed = body.rate !== undefined && !!(await this.products.get(itemId)).priceUnitId;
     const p = await this.products.update(
       actor ? { id: actor.id, role: 'STAFF' } : null,
       itemId,

@@ -140,7 +140,7 @@ export function ProductDetailView({ productId }: { productId: string }) {
                     <TableCell className="text-right tabular-nums">{v.effectiveSalePrice != null ? formatINR(v.effectiveSalePrice) : '—'}</TableCell>
                     <TableCell className="text-right tabular-nums">
                       {formatQty(v.onHand)}
-                      {formatPacks(v.onHand, v.packSize, p.packUnitName) && <span className="text-muted-foreground block text-xs">{formatPacks(v.onHand, v.packSize, p.packUnitName)}</span>}
+                      {formatPacks(v.onHand, v.packs) && <span className="text-muted-foreground block text-xs">{formatPacks(v.onHand, v.packs)}</span>}
                     </TableCell>
                   </TableRow>
                 ))}

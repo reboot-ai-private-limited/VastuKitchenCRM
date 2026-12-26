@@ -1,5 +1,11 @@
 import { type MoveType, type CutType, type CutRule } from '@vastu/contracts';
 
+/** "Box = 400": how many stock units one pack of a unit is. */
+export interface ProductPack {
+  unitId: string;
+  size: number;
+}
+
 export interface ImageRef {
   publicId: string;
   width: number | null;
@@ -14,7 +20,7 @@ export interface Variant {
   size: string | null;
   color: string | null;
   dimension: string | null;
-  packSize?: number | null | undefined;
+  packs?: ProductPack[] | undefined;
   thickness?: number | null | undefined;
   length?: number | null | undefined;
   /** Sheets only. */
@@ -41,7 +47,7 @@ export interface Product {
   cutType?: CutType | undefined;
   /** Left out on products from before units decided cutting. */
   cutRule?: CutRule | undefined;
-  packUnitId?: string | null | undefined;
+  priceUnitId?: string | null | undefined;
   variants: Variant[];
   updatedAt: Date;
 }
@@ -66,7 +72,7 @@ export interface NewProduct {
   cutType?: CutType | undefined;
   /** Left out on products from before units decided cutting. */
   cutRule?: CutRule | undefined;
-  packUnitId?: string | null | undefined;
+  priceUnitId?: string | null | undefined;
   variants: NewVariant[];
 }
 export interface ProductPatch extends Partial<Omit<NewProduct, 'variants'>> {

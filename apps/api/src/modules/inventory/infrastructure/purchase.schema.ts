@@ -11,6 +11,8 @@ export interface PoLineDoc {
   unitPrice: number;
   gstPercent: number;
   per?: number | undefined;
+  perName?: string | null | undefined;
+  entry?: { name: string; size: number } | null | undefined;
 }
 export interface PurchaseOrderDoc {
   number: string;
@@ -39,6 +41,8 @@ const lineSchema = new Schema<PoLineDoc>({
   unitPrice: { type: Number, required: true },
   gstPercent: { type: Number, required: true },
   per: { type: Number, default: 1 },
+  perName: { type: String, default: null },
+  entry: { type: { _id: false, name: String, size: Number }, default: null },
 });
 export const chargeSchema = new Schema<OrderChargeInputDto>(
   {

@@ -1,3 +1,4 @@
+import { unitChoiceSchema } from './units.js';
 import { z } from 'zod';
 import { paginatedSchema, paginationQuerySchema } from './pagination.js';
 import { stockListFilters } from './inventoryReturns.js';
@@ -80,6 +81,8 @@ export const poLineInputSchema = z.object({
   unitPrice: money.default(0),
   /** Left out: the product's own GST (or none). */
   gstPercent: z.number().int().min(0).max(100).nullish(),
+  /** The unit `quantity` was typed in; it is already converted. Left out keeps what the line had. */
+  entry: unitChoiceSchema.nullable().optional(),
 });
 export type PoLineInputDto = z.infer<typeof poLineInputSchema>;
 
@@ -138,9 +141,12 @@ export const poLineSchema = z.object({
   unit: z.string().nullable(),
   quantity: z.number(),
   receivedQuantity: z.number(),
-  /** Pieces that `unitPrice` is for (a box), else 1. Quantities are always in pieces. */
-  per: z.number().int(),
-  packName: z.string().nullable(),
+  /** Stock units that `unitPrice` is for (a box), else 1. Quantities are always in stock units. */
+  per: z.number(),
+  perName: z.string().nullable(),
+  choices: z.array(unitChoiceSchema),
+  /** The unit the quantity was typed in, when not the stock unit. */
+  entry: unitChoiceSchema.nullable(),
   unitPrice: z.number().int(),
   gstPercent: z.number().int(),
   amount: z.number().int(),

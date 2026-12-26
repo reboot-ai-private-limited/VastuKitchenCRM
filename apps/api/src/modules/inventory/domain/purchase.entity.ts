@@ -1,5 +1,5 @@
 import type { MovementFilter, OrderRef } from './listFilter.js';
-import type { OrderChargeInputDto } from '@vastu/contracts';
+import { type OrderChargeInputDto, type UnitChoice } from '@vastu/contracts';
 import type { OrderSource, PoCustomerDto, PoStatus, ReceiptStatus } from '@vastu/contracts';
 
 export interface PoLine {
@@ -11,6 +11,8 @@ export interface PoLine {
   unitPrice: number;
   gstPercent: number;
   per?: number | undefined;
+  perName?: string | null | undefined;
+  entry?: UnitChoice | null | undefined;
 }
 
 export interface PurchaseOrder {
@@ -39,6 +41,8 @@ export interface NewPoLine {
   unitPrice: number;
   gstPercent: number;
   per?: number | undefined;
+  perName?: string | null | undefined;
+  entry?: UnitChoice | null | undefined;
 }
 export interface NewPo {
   number: string;

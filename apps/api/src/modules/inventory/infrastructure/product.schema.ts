@@ -20,7 +20,7 @@ export interface VariantDoc {
   size: string | null;
   color: string | null;
   dimension: string | null;
-  packSize?: number | null | undefined;
+  packs?: { unitId: string; size: number }[] | undefined;
   thickness?: number | null | undefined;
   length: number | null;
   width?: number | null;
@@ -43,7 +43,7 @@ export interface ProductDoc {
   archived: boolean;
   canBeCut: boolean;
   cutType?: 'LENGTH' | 'SHEET';
-  packUnitId?: string | null | undefined;
+  priceUnitId?: string | null | undefined;
   cutRule?: 'UNIT' | 'NONE' | 'LENGTH' | 'SHEET';
   variants: VariantDoc[];
   /** The old Stocks item this product came from (one-off migration); never read by the app. */
@@ -58,7 +58,7 @@ const variantSchema = new Schema<VariantDoc>({
   size: { type: String, default: null },
   color: { type: String, default: null },
   dimension: { type: String, default: null },
-  packSize: { type: Number, default: null },
+  packs: { type: [{ _id: false, unitId: { type: String, required: true }, size: { type: Number, required: true } }], default: [] },
   thickness: { type: Number, default: null },
   length: { type: Number, default: null },
   width: { type: Number, default: null },
@@ -82,7 +82,7 @@ const productSchema = new Schema<ProductDoc>(
     archived: { type: Boolean, default: false },
     canBeCut: { type: Boolean, default: false },
     cutType: { type: String, enum: ['LENGTH', 'SHEET'], default: 'LENGTH' },
-    packUnitId: { type: String, default: null },
+    priceUnitId: { type: String, default: null },
     cutRule: { type: String, enum: ['UNIT', 'NONE', 'LENGTH', 'SHEET'] },
     variants: { type: [variantSchema], default: [] },
     legacyItemId: { type: String },

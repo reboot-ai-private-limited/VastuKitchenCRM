@@ -38,6 +38,8 @@ const toPo = (d: PurchaseOrderDoc & { _id: unknown }): PurchaseOrder => ({
     unitPrice: l.unitPrice,
     gstPercent: l.gstPercent,
     per: l.per ?? 1,
+    perName: l.perName ?? null,
+    entry: l.entry ? { name: l.entry.name, size: l.entry.size } : null,
   })),
   createdById: d.createdById,
   charges: (d.charges ?? []).map((c) => ({ label: c.label, amount: c.amount, gstPercent: c.gstPercent })),

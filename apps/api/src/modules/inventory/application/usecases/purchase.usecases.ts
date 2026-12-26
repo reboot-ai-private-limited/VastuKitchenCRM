@@ -1,17 +1,5 @@
-import {
-  chargeTotals,
-  orderLineTotals,
-  type CreatePoBodyDto,
-  type ListPoQueryDto,
-  type ListReceiptsQueryDto,
-  type PoStatus,
-  type PurchaseOrderDto,
-  type ReceiptDto,
-  type VendorOverviewDto,
-  type VendorPriceDto,
-  type UpdatePoBodyDto,
-  type ValidateReceiptBodyDto,
-} from '@vastu/contracts';
+import { entryFor, unitNote } from './lineUnits.js';
+import { chargeTotals, orderLineTotals, type CreatePoBodyDto, type ListPoQueryDto, type ListReceiptsQueryDto, type PoStatus, type PurchaseOrderDto, type ReceiptDto, type VendorOverviewDto, type VendorPriceDto, type UpdatePoBodyDto, type ValidateReceiptBodyDto, type UnitChoice } from '@vastu/contracts';
 import { AppError } from '@/shared/errors/AppError.js';
 import type { AuditPublicContract } from '@/modules/audit/audit.public.js';
 import type { MasterRepositoryPort } from '../../domain/master.entity.js';
@@ -58,6 +46,15 @@ export interface PurchaseDeps {
   onStockArrived?: ((variantIds: string[]) => Promise<void>) | undefined;
 }
 
+/** A saved line keeps what its price was for; a new one takes the product's. */
+function kept(
+  was: { quantity: number; per?: number | undefined; perName?: string | null | undefined; entry?: UnitChoice | null | undefined } | undefined,
+  i: { per: number; perName: string | null; choices: UnitChoice[] },
+  l: { quantity: number; entry?: UnitChoice | null | undefined },
+) {
+  return { per: was?.per ?? i.per, perName: was ? (was.perName ?? null) : i.perName, entry: entryFor(l.entry, was, l.quantity, i.choices) };
+}
+
 export class PurchaseService {
   constructor(private readonly d: PurchaseDeps) {}
 
@@ -87,9 +84,11 @@ export class PurchaseService {
             productId: l.productId,
             variantId: l.variantId,
             code: i?.code ?? '?',
-            label: `${i?.label ?? 'Unknown product'}${(l.per ?? 1) > 1 ? ` · price per ${i?.packName ?? 'pack'} of ${l.per}` : ''}`,
+            label: `${i?.label ?? 'Unknown product'}${unitNote(l, i?.unit)}`,
             per: l.per ?? 1,
-            packName: i?.packName ?? null,
+            perName: l.perName ?? null,
+            choices: i?.choices ?? [],
+            entry: l.entry ?? null,
             unit: i?.unit ?? null,
             quantity: l.quantity,
             receivedQuantity: l.receivedQuantity,
@@ -202,7 +201,7 @@ export class PurchaseService {
     if (!v || v.kind !== 'vendor' || v.archived) throw AppError.badRequest('Pick an active vendor.');
   }
 
-  private async lines(input: CreatePoBodyDto['lines'], before: { variantId: string; per?: number | undefined }[] = []): Promise<NewPoLine[]> {
+  private async lines(input: CreatePoBodyDto['lines'], before: { variantId: string; quantity: number; per?: number | undefined; perName?: string | null | undefined; entry?: UnitChoice | null | undefined }[] = []): Promise<NewPoLine[]> {
     const info = await this.d.products.variantInfo(input.map((l) => l.variantId));
     return input.map((l) => {
       const i = info.get(l.variantId);
@@ -213,7 +212,7 @@ export class PurchaseService {
         quantity: l.quantity,
         unitPrice: l.unitPrice,
         gstPercent: l.gstPercent ?? i.gstPercent ?? 0,
-        per: before.find((x) => x.variantId === l.variantId)?.per ?? i.packSize ?? 1,
+        ...kept(before.find((x) => x.variantId === l.variantId), i, l),
       };
     });
   }

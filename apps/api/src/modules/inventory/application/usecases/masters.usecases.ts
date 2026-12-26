@@ -1,9 +1,4 @@
-import type {
-  CreateMasterBodyDto,
-  ListMastersQueryDto,
-  MasterDto,
-  UpdateMasterBodyDto,
-} from '@vastu/contracts';
+import { type CreateMasterBodyDto, type ListMastersQueryDto, type MasterDto, type UpdateMasterBodyDto, type UnitFamily } from '@vastu/contracts';
 import { AppError } from '@/shared/errors/AppError.js';
 import type { AuditPublicContract } from '@/modules/audit/audit.public.js';
 import type { Master, MasterPatch, MasterRepositoryPort, MasterWrite } from '../../domain/master.entity.js';
@@ -66,6 +61,8 @@ export async function toMasterDtos(
       parentId: m.parentId ?? null,
       locationType: m.locationType,
       cutType: m.cutType ?? null,
+      family: m.family ?? null,
+      factor: m.factor ?? null,
       fullName: m.kind === 'location' && m.warehouseId ? await locationPath(repo, m, cache) : null,
       archived: m.archived,
       updatedAt: m.updatedAt.toISOString(),
@@ -78,6 +75,12 @@ function unwrap(w: MasterWrite, kind: string): Master {
   if (w.ok) return w.master;
   if (w.reason === 'NOT_FOUND') throw AppError.notFound('That entry was not found.');
   throw AppError.conflict(`That ${LABEL[kind] ?? 'entry'} already exists.`);
+}
+
+/** A unit in a family says how big it is; one outside any family has no size. */
+function assertFamily(family: UnitFamily | null, factor: number | null) {
+  if (!!family !== !!factor) throw AppError.badRequest('A unit in a family needs a size, and only such a unit has one.');
+  return { family, factor };
 }
 
 export class CreateMasterUseCase {
@@ -110,6 +113,7 @@ export class CreateMasterUseCase {
         parentId,
         locationType: body.kind === 'location' ? (body.locationType ?? 'INTERNAL') : null,
         cutType: body.kind === 'unit' ? (body.cutType ?? null) : null,
+        ...(body.kind === 'unit' ? assertFamily(body.family ?? null, body.factor ?? null) : {}),
       }),
       body.kind,
     );
@@ -136,6 +140,9 @@ export class UpdateMasterUseCase {
   async execute(actor: Actor, id: string, body: UpdateMasterBodyDto): Promise<Master & { leftAlone?: string[] }> {
     const before = await this.repo.find(id);
     if (!before) throw AppError.notFound('That entry was not found.');
+    if (before.kind === 'unit' && (body.family !== undefined || body.factor !== undefined)) {
+      assertFamily(body.family !== undefined ? body.family : (before.family ?? null), body.family === null ? null : body.factor !== undefined ? body.factor : (before.factor ?? null));
+    }
     const master = unwrap(await this.repo.update(id, Object.fromEntries(Object.entries(body).filter(([, v]) => v !== undefined)) as MasterPatch), before.kind);
     const archiveChange = body.archived !== undefined && body.archived !== before.archived;
     await this.audit.record({

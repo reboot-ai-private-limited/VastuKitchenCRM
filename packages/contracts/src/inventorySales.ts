@@ -1,3 +1,4 @@
+import { unitChoiceSchema } from './units.js';
 import { z } from 'zod';
 import { paginatedSchema, paginationQuerySchema } from './pagination.js';
 import { roundFeet } from './cutSizes.js';
@@ -69,6 +70,8 @@ export const soLineInputSchema = z
     cutWidth: z.number().finite().positive().max(1000).nullable().optional(),
     /** Left out keeps what the line had. */
     cutUnit: cutUnitSchema.optional(),
+    /** The unit `quantity` was typed in; it is already converted. Left out keeps what the line had. */
+    entry: unitChoiceSchema.nullable().optional(),
   })
   .refine((l) => !l.cutLength || Number.isInteger(l.quantity), { message: 'Enter a whole number of pieces.', path: ['quantity'] })
   .refine((l) => l.freeQuantity <= l.quantity, { message: 'Free quantity is more than the quantity.', path: ['freeQuantity'] });
@@ -108,9 +111,12 @@ export const soLineSchema = z.object({
   quantity: z.number(),
   freeQuantity: z.number(),
   deliveredQuantity: z.number(),
-  /** Pieces that `unitPrice` is for (a box), else 1. Quantities are always in pieces. */
-  per: z.number().int(),
-  packName: z.string().nullable(),
+  /** Stock units that `unitPrice` is for (a box), else 1. Quantities are always in stock units. */
+  per: z.number(),
+  perName: z.string().nullable(),
+  choices: z.array(unitChoiceSchema),
+  /** The unit the quantity was typed in, when not the stock unit. */
+  entry: unitChoiceSchema.nullable(),
   unitPrice: z.number().int(),
   discountPercent: z.number().int(),
   gstPercent: z.number().int(),

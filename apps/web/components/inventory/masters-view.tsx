@@ -1,6 +1,6 @@
 'use client';
 
-import { MASTER_KINDS, MASTER_LABEL, type CreateMasterBodyDto, type MasterDto, type MasterKind, CUT_TYPE_LABEL, type CutType } from '@vastu/contracts';
+import { MASTER_KINDS, MASTER_LABEL, type CreateMasterBodyDto, type MasterDto, type MasterKind, CUT_TYPE_LABEL, type CutType, UNIT_FAMILIES, UNIT_FAMILY_BASE, UNIT_FAMILY_LABEL, type UnitFamily } from '@vastu/contracts';
 import { Archive, ArchiveRestore, Pencil, Plus, SlidersHorizontal } from 'lucide-react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useState } from 'react';
@@ -125,6 +125,7 @@ export function MastersView() {
                 {kind === 'gst' && <TableHead className="text-right">Rate</TableHead>}
                 {kind === 'unit' && <TableHead>Short form</TableHead>}
                 {kind === 'unit' && <TableHead>Cutting</TableHead>}
+                {kind === 'unit' && <TableHead>Converts</TableHead>}
                 {kind === 'vendor' && <TableHead>GSTIN</TableHead>}
                 {kind === 'vendor' && <TableHead>Phone</TableHead>}
                 <TableHead className="w-24 text-right">
@@ -144,6 +145,7 @@ export function MastersView() {
                   {kind === 'gst' && <TableCell className="text-right tabular-nums">{m.percent}%</TableCell>}
                   {kind === 'unit' && <TableCell>{m.shortName}</TableCell>}
                   {kind === 'unit' && <TableCell>{CUT_TYPE_LABEL[m.cutType ?? 'NONE']}</TableCell>}
+                  {kind === 'unit' && <TableCell>{m.family ? `${UNIT_FAMILY_LABEL[m.family]}: ${m.factor} ${UNIT_FAMILY_BASE[m.family]}` : '—'}</TableCell>}
                   {kind === 'vendor' && <TableCell>{m.gstin ?? '—'}</TableCell>}
                   {kind === 'vendor' && <TableCell>{m.phone ?? '—'}</TableCell>}
                   <TableCell className="text-right">
@@ -210,6 +212,9 @@ export function MasterDialog({
   const [phone, setPhone] = useState(master?.phone ?? '');
   const [parentId, setParentId] = useState('');
   const [cutType, setCutType] = useState<CutType | ''>(master?.cutType ?? '');
+  const [family, setFamily] = useState<UnitFamily | ''>(master?.family ?? '');
+  const [factor, setFactor] = useState(master?.factor != null ? String(master.factor) : '');
+  const size = family ? Number(factor) : null;
   const [error, setError] = useState<string | null>(null);
   const warehouses = useMasters('warehouse', { enabled: kind === 'location' && !master });
   const places = useMasters('location', { enabled: kind === 'location' && !master });
@@ -225,7 +230,7 @@ export function MasterDialog({
   const ready =
     name.trim() !== '' &&
     (kind !== 'warehouse' || /^[A-Za-z0-9]{2,10}$/.test(shortName.trim())) &&
-    (kind !== 'unit' || shortName.trim() !== '') &&
+    (kind !== 'unit' || (shortName.trim() !== '' && (size === null || size > 0))) &&
     (kind !== 'gst' || (pct !== null && pct >= 0 && pct <= 100)) &&
     (kind !== 'location' || parentId !== '');
 
@@ -247,7 +252,7 @@ export function MasterDialog({
           body: {
             name: n,
             ...(kind === 'warehouse' || kind === 'unit' ? { shortName: shortName.trim() } : {}),
-            ...(kind === 'unit' ? { cutType: cutType || null } : {}),
+            ...(kind === 'unit' ? { cutType: cutType || null, family: family || null, factor: size } : {}),
             ...(kind === 'warehouse' ? { address: address.trim() || null } : {}),
             ...(kind === 'gst' && pct !== null ? { percent: pct } : {}),
             ...(kind === 'vendor'
@@ -267,7 +272,7 @@ export function MasterDialog({
           : kind === 'gst'
             ? { kind, name: n, percent: pct ?? 0 }
             : kind === 'unit'
-              ? { kind, name: n, shortName: shortName.trim(), cutType: cutType || null }
+              ? { kind, name: n, shortName: shortName.trim(), cutType: cutType || null, family: family || null, factor: size }
               : kind === 'vendor'
                 ? { kind, name: n, gstin: gstin.trim() || null, phone: phone.trim() || null, address: address.trim() || null }
                 : { kind, name: n };
@@ -331,6 +336,25 @@ export function MasterDialog({
                 <option value="SHEET">{CUT_TYPE_LABEL.SHEET} (boards, length × width)</option>
               </select>
               <p className="text-muted-foreground text-xs">Products counted in this unit follow it, unless a product says otherwise.</p>
+            </div>
+          )}
+          {kind === 'unit' && (
+            <div className="space-y-1.5">
+              <Label htmlFor="m-family">Family</Label>
+              <select id="m-family" className={sel} value={family} onChange={(e) => setFamily(e.target.value as UnitFamily | '')}>
+                <option value="">None (does not convert)</option>
+                {UNIT_FAMILIES.map((f) => (
+                  <option key={f} value={f}>{UNIT_FAMILY_LABEL[f]}</option>
+                ))}
+              </select>
+              {family && (
+                <label className="flex items-center gap-2 text-sm" htmlFor="m-factor">
+                  1 of this =
+                  <Input id="m-factor" className="w-32" inputMode="decimal" value={factor} onChange={(e) => setFactor(e.target.value)} />
+                  {UNIT_FAMILY_BASE[family]}
+                </label>
+              )}
+              <p className="text-muted-foreground text-xs">Orders can use any unit of the same family.</p>
             </div>
           )}
           {(kind === 'warehouse' || kind === 'unit') && (

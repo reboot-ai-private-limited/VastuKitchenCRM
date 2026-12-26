@@ -1,18 +1,10 @@
-import { inventoryLevelOf, type CatalogVariantDto, type CountStockBodyDto, type CreateProductBodyDto, type CuttableSizeDto, type MarkCuttableBodyDto, type UnmarkCuttableBodyDto, type UnmarkCuttableResultDto, type ImageDto, type ImageInputDto, type ListProductsQueryDto, type MasterKind, type ProductDto, type StockAtLocationDto, type StockMoveDto, type UpdateProductBodyDto, type VariantInputDto, type CutType, fitsIn, roundFeet, sizeAmount, type CutRule, variantBits } from '@vastu/contracts';
+import { inventoryLevelOf, type CatalogVariantDto, type CountStockBodyDto, type CreateProductBodyDto, type CuttableSizeDto, type MarkCuttableBodyDto, type UnmarkCuttableBodyDto, type UnmarkCuttableResultDto, type ImageDto, type ImageInputDto, type ListProductsQueryDto, type MasterKind, type ProductDto, type StockAtLocationDto, type StockMoveDto, type UpdateProductBodyDto, type VariantInputDto, type CutType, fitsIn, roundFeet, sizeAmount, type CutRule, variantBits, unitChoices, type UnitChoice } from '@vastu/contracts';
 import { AppError } from '@/shared/errors/AppError.js';
 import { inventoryProductsFolder, isInFolder } from '@/shared/storage/folders.js';
 import type { StoragePort } from '@/shared/storage/storage.port.js';
 import type { AuditPublicContract } from '@/modules/audit/audit.public.js';
 import type { Master, MasterRepositoryPort } from '../../domain/master.entity.js';
-import type {
-  ImageRef,
-  Move,
-  NewVariant,
-  Product,
-  ProductRepositoryPort,
-  ProductWrite,
-  StockEnginePort,
-} from '../../domain/product.entity.js';
+import { type ImageRef, type Move, type NewVariant, type Product, type ProductRepositoryPort, type ProductWrite, type StockEnginePort, type ProductPack } from '../../domain/product.entity.js';
 import { locationPath, type Actor } from './masters.usecases.js';
 
 export interface UserNames {
@@ -33,8 +25,10 @@ export interface VariantInfo {
   cutLength: number | null;
   cutWidth: number | null;
   /** Prices are per this many pieces when set. */
-  packSize: number | null;
-  packName: string | null;
+  per: number;
+  perName: string | null;
+  /** Other units a quantity can be typed in. */
+  choices: UnitChoice[];
 }
 
 export interface ProductDeps {
@@ -74,6 +68,16 @@ function fullSize(p: Pick<Product, 'canBeCut' | 'cutType'>, v: { length?: number
 
 const sizeMissing = (p: Product) => !!p.canBeCut && !p.archived && p.variants.some((v) => !v.archived && !fullSize(p, v));
 
+/** What the price is for, and the other units a quantity of this kind can be typed in. */
+function pricing(p: ProductDto, v: ProductDto['variants'][number], units: Master[]) {
+  const priced = v.packs.find((x) => x.unitId === p.priceUnitId);
+  return {
+    per: v.priceSize,
+    perName: priced?.name ?? null,
+    choices: unitChoices(units.find((u) => u.id === p.unitId), units, v.packs),
+  };
+}
+
 export class ProductService {
   constructor(private readonly d: ProductDeps) {}
 
@@ -89,7 +93,7 @@ export class ProductService {
     const masterIds = new Map<string, Master | null>();
     const need = new Set<string>();
     for (const p of products) {
-      for (const id of [p.categoryId, p.unitId, p.packUnitId ?? null, p.gstId, p.vendorId, ...p.variants.map((v) => v.brandId)]) {
+      for (const id of [p.categoryId, p.unitId, p.gstId, p.vendorId, ...p.variants.flatMap((v) => [v.brandId, ...(v.packs ?? []).map((x) => x.unitId)])]) {
         if (id) need.add(id);
       }
     }
@@ -106,7 +110,8 @@ export class ProductService {
         size: v.size,
         color: v.color,
         dimension: v.dimension,
-        packSize: p.packUnitId ? (v.packSize ?? null) : null,
+        packs: (v.packs ?? []).map((x) => ({ unitId: x.unitId, name: nameOf(x.unitId) ?? 'pack', size: x.size })),
+        priceSize: (v.packs ?? []).find((x) => x.unitId === p.priceUnitId)?.size ?? 1,
         thickness: v.thickness ?? null,
         length: v.length ?? null,
         width: v.width ?? null,
@@ -142,14 +147,17 @@ export class ProductService {
         cutRule: ruleOf(p),
         unitCutType: (p.unitId ? masterIds.get(p.unitId)?.cutType : null) ?? null,
         sizeMissing: sizeMissing(p),
-        packUnitId: p.packUnitId ?? null,
-        packUnitName: nameOf(p.packUnitId ?? null),
+        priceUnitId: p.priceUnitId ?? null,
         variants,
         onHand: total,
         level: inventoryLevelOf(total, p.minLevel),
         updatedAt: p.updatedAt.toISOString(),
       };
     });
+  }
+
+  private async units(): Promise<Master[]> {
+    return (await this.d.masters.list({ kind: 'unit', includeArchived: false }, { page: 1, pageSize: 500 })).items;
   }
 
   /* ── checks ──────────────────────────────────────────────────────────── */
@@ -186,7 +194,7 @@ export class ProductService {
       size: v.size,
       color: v.color,
       dimension: v.dimension,
-      ...(v.packSize !== undefined ? { packSize: v.packSize } : {}),
+      ...(v.packs !== undefined ? { packs: v.packs } : {}),
       ...(v.thickness !== undefined ? { thickness: v.thickness } : {}),
       ...(v.length !== undefined ? { length: v.length } : {}),
       ...(v.width !== undefined ? { width: v.width } : {}),
@@ -229,7 +237,7 @@ export class ProductService {
     for (const before of await this.d.products.ofUnit(unitId)) {
       if (ruleOf(before) !== 'UNIT') continue;
       if (!!before.canBeCut === !!cut && (!cut || before.cutType === cut)) continue;
-      if (cut && before.packUnitId && before.variants.some((v) => !v.archived && v.packSize)) {
+      if (cut && before.variants.some((v) => !v.archived && v.packs?.length)) {
         leftAlone.push(before.name);
         continue;
       }
@@ -245,10 +253,28 @@ export class ProductService {
     return leftAlone;
   }
 
-  private assertPacks(cut: boolean, packUnitId: string | null, unitId: string | null, sizes: { packSize?: number | null | undefined; archived?: boolean | undefined }[]): void {
-    const packed = !!packUnitId && sizes.some((v) => !v.archived && v.packSize);
-    if (packed && cut) throw AppError.badRequest('A product is either cut or comes in packs, not both.');
-    if (packUnitId && packUnitId === unitId) throw AppError.badRequest('A pack must be a different unit from the one stock is counted in.');
+  private async assertPacks(
+    cut: boolean,
+    priceUnitId: string | null,
+    unitId: string | null,
+    kinds: { packs?: ProductPack[] | undefined; archived?: boolean | undefined }[],
+  ): Promise<void> {
+    const live = kinds.filter((v) => !v.archived);
+    if (cut && live.some((v) => v.packs?.length)) throw AppError.badRequest('A product is either cut or comes in packs, not both.');
+    const stock = unitId ? await this.d.masters.find(unitId) : null;
+    for (const v of live) {
+      const ids = (v.packs ?? []).map((x) => x.unitId);
+      if (new Set(ids).size !== ids.length) throw AppError.badRequest('Each pack can be listed once.');
+      for (const id of ids) {
+        await this.assertMaster('unit', id);
+        const pack = await this.d.masters.find(id);
+        if (id === unitId) throw AppError.badRequest('A pack must be a different unit from the one stock is counted in.');
+        if (stock?.family && pack?.family === stock.family) {
+          throw AppError.badRequest(`${pack.name} already converts to ${stock.name}, so it cannot also be a pack.`);
+        }
+      }
+      if (priceUnitId && !ids.includes(priceUnitId)) throw AppError.badRequest('Every kind needs the pack that the price is for.');
+    }
   }
 
   private unwrap(w: ProductWrite): Product {
@@ -279,7 +305,6 @@ export class ProductService {
     await Promise.all([
       this.assertMaster('category', body.categoryId),
       this.assertMaster('unit', body.unitId),
-      this.assertMaster('unit', body.packUnitId ?? null),
       this.assertMaster('gst', body.gstId),
       this.assertMaster('vendor', body.vendorId),
     ]);
@@ -287,7 +312,7 @@ export class ProductService {
     const cut = effective(rule, await this.unitCut(body.unitId));
     // A product that follows its unit may get its sizes later; one set by hand needs them now.
     if (rule !== 'UNIT') this.assertSizes(!!cut, cut ?? 'LENGTH', body.variants);
-    this.assertPacks(!!cut, body.packUnitId ?? null, body.unitId, body.variants);
+    await this.assertPacks(!!cut, body.priceUnitId ?? null, body.unitId, body.variants);
     const opening = body.variants.some((v) => v.openingQuantity > 0);
     if (opening && body.openingLocationId) await this.requireLocation(body.openingLocationId);
     // A product with no kinds has no code to type: make one from its name, and try the next number if it is taken.
@@ -315,7 +340,7 @@ export class ProductService {
         canBeCut: !!cut,
         cutType: cut ?? 'LENGTH',
         cutRule: rule,
-        packUnitId: body.packUnitId ?? null,
+        priceUnitId: body.priceUnitId ?? null,
         variants,
       });
       if (write.ok || body.variants.every((v) => v.code)) break;
@@ -356,7 +381,6 @@ export class ProductService {
     await Promise.all([
       body.categoryId !== undefined ? this.assertMaster('category', body.categoryId) : undefined,
       body.unitId !== undefined ? this.assertMaster('unit', body.unitId) : undefined,
-      body.packUnitId !== undefined ? this.assertMaster('unit', body.packUnitId) : undefined,
       body.gstId !== undefined ? this.assertMaster('gst', body.gstId) : undefined,
       body.vendorId !== undefined ? this.assertMaster('vendor', body.vendorId) : undefined,
     ]);
@@ -370,13 +394,13 @@ export class ProductService {
       if (new Set(codes).size !== codes.length) throw AppError.badRequest('Two variants share a code.');
     }
     // What the product will look like: sizes and lengths that are not sent stay as they are.
-    const sizes = new Map(before.variants.map((v) => [v.id, { length: v.length, width: v.width, packSize: v.packSize, archived: v.archived }]));
+    const sizes = new Map(before.variants.map((v) => [v.id, { length: v.length, width: v.width, packs: v.packs, archived: v.archived }]));
     for (const [i, v] of (body.variants ?? []).entries()) {
       const old = v.id ? sizes.get(v.id) : undefined;
       sizes.set(v.id ?? `new-${i}`, {
         length: v.length !== undefined ? v.length : old?.length,
         width: v.width !== undefined ? v.width : old?.width,
-        packSize: v.packSize !== undefined ? v.packSize : old?.packSize,
+        packs: v.packs !== undefined ? v.packs : old?.packs,
         archived: v.archived ?? old?.archived ?? false,
       });
     }
@@ -391,7 +415,7 @@ export class ProductService {
         : null;
     if (recut) await this.assertMayRecut(before, cut);
     if (rule !== 'UNIT') this.assertSizes(!!cut, cut ?? 'LENGTH', [...sizes.values()]);
-    this.assertPacks(!!cut, body.packUnitId !== undefined ? body.packUnitId : (before.packUnitId ?? null), body.unitId !== undefined ? body.unitId : before.unitId, [...sizes.values()]);
+    await this.assertPacks(!!cut, body.priceUnitId !== undefined ? body.priceUnitId : (before.priceUnitId ?? null), body.unitId !== undefined ? body.unitId : before.unitId, [...sizes.values()]);
     const { variants, image, ...rest } = body;
     // Cutting is worked out above, so what was sent for it is not passed on.
     const plain = Object.entries(rest).filter(([k, v]) => v !== undefined && !['canBeCut', 'cutType', 'cutRule'].includes(k));
@@ -448,7 +472,7 @@ export class ProductService {
         archived: v.archived,
       }));
       this.assertSizes(true, item.cutType ?? 'LENGTH', variants);
-      this.assertPacks(true, before.packUnitId ?? null, before.unitId, before.variants);
+      await this.assertPacks(true, before.priceUnitId ?? null, before.unitId, before.variants);
       plans.push({ before, variants, cutType: item.cutType ?? 'LENGTH' });
     }
     for (const { before, variants, cutType } of plans) {
@@ -575,6 +599,7 @@ export class ProductService {
         ? await this.d.products.findByVariantIds([...here].filter(([, free]) => free > 0).map(([id]) => id))
         : await this.d.products.searchVariants(search, limit),
     );
+    const units = await this.units();
     const out: CatalogVariantDto[] = [];
     for (const p of products) {
       for (const v of p.variants.filter((x) => !x.archived)) {
@@ -590,8 +615,7 @@ export class ProductService {
           code: v.code,
           label: bits.length > 0 ? `${p.name} · ${bits.join(' · ')}` : p.name,
           unit: p.unitShort,
-          packSize: v.packSize,
-          packName: v.packSize ? p.packUnitName : null,
+          ...pricing(p, v, units),
           gstPercent: p.gstPercent,
           salePrice: v.effectiveSalePrice,
           onHand: v.onHand,
@@ -610,6 +634,7 @@ export class ProductService {
   /** Name, code, unit and GST of variants, for documents (orders, receipts). Archived ones are included. */
   async variantInfo(variantIds: string[]): Promise<Map<string, VariantInfo>> {
     const dtos = await this.toDtos(await this.d.products.findByVariantIds(variantIds));
+    const units = await this.units();
     const out = new Map<string, VariantInfo>();
     for (const p of dtos) {
       for (const v of p.variants) {
@@ -626,8 +651,7 @@ export class ProductService {
           salePrice: v.effectiveSalePrice,
           cutLength: fullSize(p, v)?.length ?? null,
           cutWidth: fullSize(p, v)?.width ?? null,
-          packSize: v.packSize,
-          packName: v.packSize ? p.packUnitName : null,
+          ...pricing(p, v, units),
         });
       }
     }

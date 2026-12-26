@@ -14,6 +14,8 @@ export interface SoLineDoc {
   discountPercent: number;
   gstPercent: number;
   per?: number | undefined;
+  perName?: string | null | undefined;
+  entry?: { name: string; size: number } | null | undefined;
   cutLength?: number | null;
   cutUnit?: 'ft' | 'm' | 'in';
   barLength?: number | null;
@@ -48,6 +50,8 @@ const lineSchema = new Schema<SoLineDoc>({
   discountPercent: { type: Number, default: 0 },
   gstPercent: { type: Number, required: true },
   per: { type: Number, default: 1 },
+  perName: { type: String, default: null },
+  entry: { type: { _id: false, name: String, size: Number }, default: null },
   cutLength: { type: Number, default: null },
   cutUnit: { type: String, enum: ['ft', 'm', 'in'], default: 'ft' },
   barLength: { type: Number, default: null },

@@ -89,7 +89,7 @@ export class StockImportService {
             ...(v.length ? { length: v.length } : {}),
             ...(v.width ? { width: v.width } : {}),
             ...(v.thickness ? { thickness: v.thickness } : {}),
-            ...(v.packSize ? { packSize: v.packSize } : {}),
+            ...(v.packSize ? { packs: [{ unitId: packUnitId!, size: v.packSize }] } : {}),
             salePrice: v.salePrice,
             costPrice: v.costPrice,
             image: null,
@@ -105,7 +105,8 @@ export class StockImportService {
           name: p.name,
           categoryId,
           unitId,
-          packUnitId,
+          // Prices in the sheet are per box, when every kind has one.
+          priceUnitId: p.variants.every((v) => v.packSize) ? packUnitId : null,
           gstId: null,
           vendorId: null,
           minLevel: p.minLevel,

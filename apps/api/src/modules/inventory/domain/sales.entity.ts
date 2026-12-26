@@ -1,4 +1,4 @@
-import type { CutUnit } from '@vastu/contracts';
+import { type CutUnit, type UnitChoice } from '@vastu/contracts';
 import type { MovementFilter, OrderRef } from './listFilter.js';
 import type { OrderChargeInputDto } from '@vastu/contracts';
 import type { OrderSource } from '@vastu/contracts';
@@ -15,6 +15,8 @@ export interface SoLine {
   discountPercent: number;
   gstPercent: number;
   per?: number | undefined;
+  perName?: string | null | undefined;
+  entry?: UnitChoice | null | undefined;
   cutLength?: number | null;
   cutUnit?: CutUnit;
   barLength?: number | null;
@@ -51,6 +53,8 @@ export interface NewSoLine {
   discountPercent: number;
   gstPercent: number;
   per?: number | undefined;
+  perName?: string | null | undefined;
+  entry?: UnitChoice | null | undefined;
   cutLength?: number | null;
   cutUnit?: CutUnit;
   barLength?: number | null;

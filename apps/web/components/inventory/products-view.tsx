@@ -4,7 +4,7 @@ import type { ProductDto } from '@vastu/contracts';
 import { Boxes, FileUp, Plus, Scissors, Search } from 'lucide-react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { EmptyState } from '@/components/common/empty-state';
 import { ErrorState } from '@/components/common/error-state';
@@ -24,12 +24,14 @@ import {
 import { useDebounced } from '@/hooks/use-debounced';
 import { useCanEdit } from '@/lib/api/access';
 import { ApiError } from '@/lib/api/client';
-import { useMasters, useProducts, useUnmarkCuttable } from '@/lib/api/inventory';
+import { useMasters, useProducts, useUnmarkCuttable, PRODUCT_PAGE_SIZES} from '@/lib/api/inventory';
 import { formatQty } from '@/lib/stocks';
 import { CuttableDialog } from './cuttable-dialog';
 import { ImportStockDialog } from './import-stock-dialog';
 import { LevelBadge } from './level-badge';
 import { ProductDialog } from './product-dialog';
+
+const PAGE_SIZE_KEY = 'vk.products.pageSize';
 
 export function ProductsView() {
   const [typed, setTyped] = useState('');
@@ -43,7 +45,14 @@ export function ProductsView() {
   const [marking, setMarking] = useState(useSearchParams().get('cut') === '1');
   const search = useDebounced(typed.trim(), 250);
   const categories = useMasters('category');
-  const list = useProducts({ page, search, categoryId, lowOnly, includeArchived: showArchived });
+  const [pageSize, setPageSize] = useState<number>(PRODUCT_PAGE_SIZES[0]);
+  // Read after the first render: the server has no browser to ask.
+  useEffect(() => {
+    const kept = Number(localStorage.getItem(PAGE_SIZE_KEY));
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (PRODUCT_PAGE_SIZES.some((n) => n === kept)) setPageSize(kept);
+  }, []);
+  const list = useProducts({ page, pageSize, search, categoryId, lowOnly, includeArchived: showArchived });
   const rows = list.data?.items ?? [];
   const mayEdit = useCanEdit('stocks');
   const unmark = useUnmarkCuttable();
@@ -248,17 +257,36 @@ export function ProductsView() {
           </Table>
         )}
       </div>
-      {list.data && list.data.totalPages > 1 && (
-        <div className="flex items-center justify-between text-sm">
-          <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => setPage(page - 1)}>
-            Previous
-          </Button>
+      {list.data && list.data.total > PRODUCT_PAGE_SIZES[0] && (
+        <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+          <label className="text-muted-foreground flex items-center gap-2">
+            Rows per page
+            <select
+              className="border-input bg-background text-foreground h-8 rounded-md border px-2"
+              value={pageSize}
+              onChange={(e) => {
+                const next = Number(e.target.value);
+                setPageSize(next);
+                setPage(1);
+                localStorage.setItem(PAGE_SIZE_KEY, String(next));
+              }}
+            >
+              {PRODUCT_PAGE_SIZES.map((n) => (
+                <option key={n} value={n}>{n}</option>
+              ))}
+            </select>
+          </label>
           <span className="text-muted-foreground">
             Page {list.data.page} of {list.data.totalPages}
           </span>
-          <Button variant="outline" size="sm" disabled={page >= list.data.totalPages} onClick={() => setPage(page + 1)}>
-            Next
-          </Button>
+          <div className="flex gap-2">
+            <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => setPage(page - 1)}>
+              Previous
+            </Button>
+            <Button variant="outline" size="sm" disabled={page >= list.data.totalPages} onClick={() => setPage(page + 1)}>
+              Next
+            </Button>
+          </div>
         </div>
       )}
       {adding && <ProductDialog product={null} onClose={() => setAdding(false)} />}

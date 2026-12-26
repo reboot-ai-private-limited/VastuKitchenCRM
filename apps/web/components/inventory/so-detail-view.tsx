@@ -1,5 +1,6 @@
 'use client';
 
+import { sizeReady } from './size-inputs';
 import { salesLineTotals, type DeliveryDto, type SalesOrderDto,
   type CutUnit,
 } from '@vastu/contracts';
@@ -38,9 +39,12 @@ interface Row {
   key: string;
   variantId: string;
   cutLength: number | null;
+  cutWidth: number | null;
   /** null sells full units. */
   cutUnit: CutUnit | null;
   barLength: number | null;
+  /** Set for sheets. */
+  barWidth: number | null;
   label: string;
   unit: string | null;
   quantity: string;
@@ -51,7 +55,7 @@ interface Row {
   inStock: number | null;
 }
 let seq = 0;
-const blank = (): Row => ({ key: `n${++seq}`, variantId: '', cutLength: null, cutUnit: null, barLength: null, label: '', unit: null, quantity: '1', free: '', unitPrice: '', discount: '', gstPercent: null, inStock: null });
+const blank = (): Row => ({ key: `n${++seq}`, variantId: '', cutLength: null, cutWidth: null, cutUnit: null, barLength: null, barWidth: null, label: '', unit: null, quantity: '1', free: '', unitPrice: '', discount: '', gstPercent: null, inStock: null });
 
 /** `soId` null = a new quotation. A quotation is editable; once confirmed the page is read-only. */
 export function SoDetailView({ soId }: { soId: string | null }) {
@@ -86,6 +90,8 @@ function SoForm({ order }: { order: SalesOrderDto | null }) {
           cutLength: l.cutLength,
           cutUnit: l.cutLength ? l.cutUnit : null,
           barLength: l.barLength,
+          cutWidth: l.cutWidth,
+          barWidth: l.barWidth,
           label: l.label,
           unit: l.unit,
           quantity: String(l.quantity),
@@ -112,7 +118,7 @@ function SoForm({ order }: { order: SalesOrderDto | null }) {
   }));
   const lineError = (x: (typeof parsed)[number]): { product?: string; cut?: string; qty?: string; price?: string } => ({
     ...(x.r.variantId ? {} : { product: 'Pick a product.' }),
-    ...(x.r.cutUnit && !x.r.cutLength ? { cut: 'Enter the cut length.' } : {}),
+    ...(x.r.cutUnit && !sizeReady({ length: x.r.cutLength, width: x.r.cutWidth }, !!x.r.barWidth) ? { cut: x.r.barWidth ? 'Enter both sides of the cut.' : 'Enter the cut length.' } : {}),
     ...(x.q !== null && x.q > 0 ? {} : { qty: 'Enter a quantity above 0.' }),
     ...(x.p === null || (Number.isInteger(x.p) && x.p >= 0) ? {} : { price: 'Whole rupees, 0 or more.' }),
     ...(Number.isInteger(x.d) && x.d >= 0 && x.d <= 100 ? {} : { price: 'Discount is 0 to 100.' }),
@@ -139,6 +145,7 @@ function SoForm({ order }: { order: SalesOrderDto | null }) {
     lines: parsed.map((x) => ({
       variantId: x.r.variantId,
       cutLength: x.r.cutLength,
+      cutWidth: x.r.cutWidth,
       ...(x.r.cutUnit ? { cutUnit: x.r.cutUnit } : {}),
       quantity: x.q ?? 0,
       freeQuantity: x.f ?? 0, // lines saved earlier may still carry one; new free items are their own line at price 0
@@ -332,8 +339,10 @@ function SoForm({ order }: { order: SalesOrderDto | null }) {
                             patch(r.key, {
                               variantId: v.variantId,
                               cutLength: null,
+                              cutWidth: null,
                               cutUnit: null,
                               barLength: v.barLength ?? null,
+                              barWidth: v.barWidth ?? null,
                               label: v.label,
                               unit: v.unit,
                               gstPercent: v.gstPercent,
@@ -353,10 +362,11 @@ function SoForm({ order }: { order: SalesOrderDto | null }) {
                           cutUnit={r.cutUnit}
                           index={i}
                           variantId={r.variantId}
-                          cutLength={r.cutLength}
+                          sheet={!!r.barWidth}
+                          cut={{ length: r.cutLength, width: r.cutWidth }}
                           quantity={q}
-                          onLength={(cutLength) => patch(r.key, { cutLength })}
-                          onSize={(size) => patch(r.key, { variantId: size.variantId, label: size.label, barLength: size.barLength, unitPrice: size.salePrice !== null ? String(size.salePrice) : r.unitPrice })}
+                          onCut={(s) => patch(r.key, { cutLength: s.length, cutWidth: s.width })}
+                          onSize={(size) => patch(r.key, { variantId: size.variantId, label: size.label, barLength: size.barLength, barWidth: size.barWidth, unitPrice: size.salePrice !== null ? String(size.salePrice) : r.unitPrice })}
                         />
                       )}
                       {short && !r.cutLength && (
@@ -376,11 +386,11 @@ function SoForm({ order }: { order: SalesOrderDto | null }) {
                             onChange={(e) => {
                               const cutUnit = (e.target.value || null) as CutUnit | null;
                               // Another length unit keeps the same length; full units have none.
-                              patch(r.key, { cutUnit, cutLength: cutUnit ? r.cutLength : null });
+                              patch(r.key, { cutUnit, cutLength: cutUnit ? r.cutLength : null, cutWidth: cutUnit ? r.cutWidth : null });
                             }}
                           >
                             <option value="">{r.unit && r.unit !== 'pieces' ? r.unit : 'Full'}</option>
-                            <option value="ft">Cut, ft</option>
+                            <option value="ft">Cut, ft in</option>
                             <option value="m">Cut, m</option>
                             <option value="in">Cut, in</option>
                           </select>

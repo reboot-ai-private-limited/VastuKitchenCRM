@@ -39,6 +39,7 @@ const toVariant = (v: VariantDoc): Variant => ({
   color: v.color,
   dimension: v.dimension,
   length: v.length ?? null,
+  width: v.width ?? null,
   salePrice: v.salePrice,
   costPrice: v.costPrice,
   image: imageOf(v.image),
@@ -58,6 +59,7 @@ const toProduct = (d: ProductDoc & { _id: unknown }): Product => ({
   image: imageOf(d.image),
   archived: d.archived,
   canBeCut: d.canBeCut ?? false,
+  cutType: d.cutType ?? 'LENGTH',
   variants: d.variants.map(toVariant),
   updatedAt: d.updatedAt,
 });
@@ -70,6 +72,7 @@ const variantDoc = (v: NewVariant) => ({
   color: v.color,
   dimension: v.dimension,
   ...(v.length !== undefined ? { length: v.length } : {}),
+  ...(v.width !== undefined ? { width: v.width } : {}),
   salePrice: v.salePrice,
   costPrice: v.costPrice,
   ...(v.image !== undefined ? { image: v.image } : {}),

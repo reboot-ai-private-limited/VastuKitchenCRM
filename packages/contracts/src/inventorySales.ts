@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { paginatedSchema, paginationQuerySchema } from './pagination.js';
+import { roundFeet } from './cutSizes.js';
 import { stockListFilters } from './inventoryReturns.js';
 import { orderChargeSchema, orderChargesInputSchema, orderSourceSchema } from './inventoryPurchase.js';
 
@@ -45,8 +46,8 @@ export const CUT_UNITS = ['ft', 'm', 'in'] as const;
 export const cutUnitSchema = z.enum(CUT_UNITS);
 export type CutUnit = z.infer<typeof cutUnitSchema>;
 const FEET_PER: Record<CutUnit, number> = { ft: 1, m: 1 / 0.3048, in: 1 / 12 };
-export const cutToFeet = (value: number, unit: CutUnit) => Math.round(value * FEET_PER[unit] * 100) / 100;
-/** Rounded so that what was typed comes back: 1 m is stored as 3.28 ft and shown as 1 m again. */
+export const cutToFeet = (value: number, unit: CutUnit) => roundFeet(value * FEET_PER[unit]);
+/** Rounded so that what was typed comes back. */
 export const cutFromFeet = (feet: number, unit: CutUnit) => {
   const places = unit === 'in' ? 10 : 100;
   return Math.round((feet / FEET_PER[unit]) * places) / places;
@@ -62,6 +63,8 @@ export const soLineInputSchema = z
     gstPercent: z.number().int().min(0).max(100).nullish(),
     /** Sold in cut lengths: `quantity` pieces of this many feet, priced by the bar. Left out keeps what the line had. */
     cutLength: z.number().finite().positive().max(1000).nullable().optional(),
+    /** Sheets: the other side, in feet. Left out keeps what the line had. */
+    cutWidth: z.number().finite().positive().max(1000).nullable().optional(),
     /** Left out keeps what the line had. */
     cutUnit: cutUnitSchema.optional(),
   })
@@ -109,6 +112,8 @@ export const soLineSchema = z.object({
   /** Feet per piece when sold in cut lengths; `quantity` then counts pieces. */
   cutLength: z.number().nullable(),
   cutUnit: cutUnitSchema,
+  cutWidth: z.number().nullable(),
+  barWidth: z.number().nullable(),
   /** Feet of one bar, when this product can be cut. */
   barLength: z.number().nullable(),
   amount: z.number().int(),
@@ -140,8 +145,10 @@ export const deliveryLineSchema = z.object({
   cutLength: z.number().nullable(),
   /** Feet of the whole bar, when a leftover may be saved by hand from this line. */
   barLength: z.number().nullable(),
+  cutWidth: z.number().nullable(),
+  barWidth: z.number().nullable(),
   /** Cut pieces set aside for this line. */
-  pieces: z.array(z.object({ code: z.string(), length: z.number(), location: z.string(), cuts: z.number() })),
+  pieces: z.array(z.object({ code: z.string(), length: z.number(), width: z.number().nullable(), location: z.string(), cuts: z.number() })),
   /** On the whole order: how many of this product were ordered, and how many have gone out so far. */
   orderedTotal: z.number(),
   deliveredSoFar: z.number(),
@@ -231,12 +238,30 @@ export const deliveryParamsSchema = z.object({ deliveryId: z.string().regex(/^[a
 
 /** What actually went out. Never more than was set aside; the rest becomes a backorder delivery. */
 export const validateDeliveryBodySchema = z.object({
-  lines: z.array(z.object({ lineId: id, quantity: z.number().finite().min(0).max(1_000_000) })).min(1),
+  lines: z
+    .array(
+      z.object({
+        lineId: id,
+        quantity: z.number().finite().min(0).max(1_000_000),
+        /** Sheets: the pieces really left over. Left out saves what `offcuts` suggests. */
+        offcuts: z.array(z.object({ length: z.number().finite().gt(0).max(1000), width: z.number().finite().gt(0).max(1000), locationId: id })).max(60).optional(),
+      }),
+    )
+    .min(1),
   requestId: z.string().min(8).max(64).optional(),
   /** Why it goes before the project reaches Dispatch. */
   earlyReason: z.string().trim().min(3).max(300).optional(),
 });
 export type ValidateDeliveryBodyDto = z.infer<typeof validateDeliveryBodySchema>;
+
+/** What would be left of the sheets if this much went out, for staff to check before saving. */
+export const offcutPreviewBodySchema = z.object({ lines: z.array(z.object({ lineId: id, quantity: z.number().int().min(0).max(10_000) })).min(1) });
+export type OffcutPreviewBodyDto = z.infer<typeof offcutPreviewBodySchema>;
+export const offcutPreviewSchema = z.object({
+  lineId: z.string(),
+  offcuts: z.array(z.object({ length: z.number(), width: z.number(), locationId: z.string(), location: z.string() })),
+});
+export type OffcutPreviewDto = z.infer<typeof offcutPreviewSchema>;
 
 /** A project's orders and how much of each has reached the customer. No prices: any to-do may show it. */
 export const projectOrderStatusSchema = z.object({

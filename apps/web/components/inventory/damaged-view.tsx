@@ -1,6 +1,6 @@
 'use client';
 
-import type { DamageDto } from '@vastu/contracts';
+import {type DamageDto, formatSize} from '@vastu/contracts';
 import { ArrowLeft, TriangleAlert } from 'lucide-react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
@@ -117,7 +117,7 @@ export function DamagedView() {
                     </div>
                   </TableCell>
                   <TableCell className="text-right tabular-nums">
-                    {d.piece ? `${d.piece.code} · ${formatQty(d.piece.length)} ft` : `${formatQty(d.quantity)} ${d.unit ?? ''}`}
+                    {d.piece ? `${d.piece.code} · ${formatSize(d.piece)}` : `${formatQty(d.quantity)} ${d.unit ?? ''}`}
                     {d.value !== null && <span className="text-muted-foreground block text-xs">{formatINR(d.value)}</span>}
                   </TableCell>
                   <TableCell>

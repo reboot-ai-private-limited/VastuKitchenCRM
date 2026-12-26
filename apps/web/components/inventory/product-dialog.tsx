@@ -1,10 +1,10 @@
 'use client';
 
+import { SizeInput, sizeReady } from './size-inputs';
 import { CATCH_ALL_UNIT, type CreateProductBodyDto,
   ImageInputDto,
   ProductDto,
-  UpdateProductBodyDto,
-} from '@vastu/contracts';
+  UpdateProductBodyDto, type CutType, sheetSizeFromName} from '@vastu/contracts';
 import { Plus } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { toast } from 'sonner';
@@ -34,7 +34,8 @@ interface Row {
   size: string;
   color: string;
   dimension: string;
-  length: string;
+  length: number | null;
+  width: number | null;
   salePrice: string;
   opening: string;
   archived: boolean;
@@ -51,7 +52,8 @@ const blankRow = (): Row => ({
   size: '',
   color: '',
   dimension: '',
-  length: '',
+  length: null,
+  width: null,
   salePrice: '',
   opening: '0',
   archived: false,
@@ -81,7 +83,11 @@ export function ProductDialog({
   const [minLevel, setMinLevel] = useState(String(product?.minLevel ?? 0));
   const [salePrice, setSalePrice] = useState(product?.salePrice != null ? String(product.salePrice) : '');
   const [costPrice, setCostPrice] = useState(product?.costPrice != null ? String(product.costPrice) : '');
-  const [canBeCut, setCanBeCut] = useState(product?.canBeCut ?? false);
+  const [cutting, setCutting] = useState<CutType | ''>(product?.canBeCut ? product.cutType : '');
+  const canBeCut = cutting !== '';
+  const sheet = cutting === 'SHEET';
+  // Bumped when sizes are filled in from the name, so the boxes show them.
+  const [filled, setFilled] = useState(0);
   const [image, setImage] = useState<ImageInputDto | null | undefined>(undefined);
   const [locationId, setLocationId] = useState('');
   const [rows, setRows] = useState<Row[]>(
@@ -94,7 +100,8 @@ export function ProductDialog({
           size: v.size ?? '',
           color: v.color ?? '',
           dimension: v.dimension ?? '',
-          length: v.length != null ? String(v.length) : '',
+          length: v.length,
+          width: v.width,
           salePrice: v.salePrice != null ? String(v.salePrice) : '',
           opening: '0',
           archived: v.archived,
@@ -121,6 +128,12 @@ export function ProductDialog({
 
   const patch = (key: string, p: Partial<Row>) =>
     setRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...p } : r)));
+  function chooseCutting(next: CutType | '') {
+    setCutting(next);
+    const found = next === 'SHEET' ? sheetSizeFromName(name) : null;
+    if (found) setRows((rs) => rs.map((r) => (r.width ? r : { ...r, ...found })));
+    setFilled((n) => n + 1);
+  }
   const min = parseQty(minLevel);
   const sale = money(salePrice);
   const cost = money(costPrice);
@@ -139,7 +152,7 @@ export function ProductDialog({
   rows.forEach((r, i) => {
     if (r.code.trim() === '' && (kinds || !!r.id)) errors[`v-code-${r.key}`] = `Enter a code for variant ${i + 1}.`;
     if (money(r.salePrice) === 'bad') errors[`v-price-${r.key}`] = 'Whole rupees.';
-    if (canBeCut && !r.archived && !((parseQty(r.length) ?? 0) > 0)) errors[`v-len-${r.key}`] = 'Length in feet.';
+    if (canBeCut && !r.archived && !sizeReady(r, sheet)) errors[`v-len-${r.key}`] = sheet ? 'Enter both sides.' : 'Enter the length.';
     if (parseQty(r.opening) === null) errors[`v-open-${r.key}`] = 'Enter a number.';
   });
   if (needsLocation && locationId === '') errors['p-loc'] = 'Pick where the opening stock is kept.';
@@ -186,7 +199,7 @@ export function ProductDialog({
       color: r.color.trim() || null,
       dimension: r.dimension.trim() || null,
       // Sent only for a product that can be cut, so turning it off keeps what was typed before.
-      ...(canBeCut ? { length: parseQty(r.length) || null } : {}),
+      ...(canBeCut ? { length: r.length, width: sheet ? r.width : null } : {}),
       salePrice: money(r.salePrice) as number | null,
       costPrice: null,
     });
@@ -200,6 +213,7 @@ export function ProductDialog({
       salePrice: sale,
       costPrice: cost,
       canBeCut,
+      ...(cutting ? { cutType: cutting } : {}),
     };
     if (product) {
       const body: UpdateProductBodyDto = {
@@ -314,9 +328,14 @@ export function ProductDialog({
           </div>
 
           <div className="space-y-2">
-            <label className="flex items-center gap-2 text-sm">
-              <input type="checkbox" checked={canBeCut} onChange={(e) => setCanBeCut(e.target.checked)} />
-              Can be cut (leftovers are kept as cut pieces)
+            <label className="flex flex-wrap items-center gap-2 text-sm" htmlFor="p-cutting">
+              Cutting
+              <select id="p-cutting" className={`${sel} w-auto`} value={cutting} onChange={(e) => chooseCutting(e.target.value as CutType | '')}>
+                <option value="">Not cut</option>
+                <option value="LENGTH">By length (bars, profiles)</option>
+                <option value="SHEET">Sheet (boards, length × width)</option>
+              </select>
+              {canBeCut && <span className="text-muted-foreground text-xs">Leftovers are kept as cut pieces.</span>}
             </label>
             <label className="flex items-center gap-2 text-sm">
               <input
@@ -353,9 +372,11 @@ export function ProductDialog({
                   {err(`v-code-${rows[0].key}`)}
                 </div>
                 {canBeCut && (
-                  <div>
-                    <Label className="text-xs" htmlFor={`v-len-${rows[0].key}`}>Length of one (ft)</Label>
-                    <Input id={`v-len-${rows[0].key}`} aria-invalid={bad(`v-len-${rows[0].key}`)} inputMode="decimal" value={rows[0].length} onChange={(e) => patch(rows[0]!.key, { length: e.target.value })} />
+                  <div className="sm:col-span-2">
+                    <Label className="text-xs" htmlFor={`v-len-${rows[0].key}`}>{sheet ? 'Size of one sheet' : 'Length of one'}</Label>
+                    <div>
+                      <SizeInput key={`${cutting}-${filled}`} id={`v-len-${rows[0].key}`} label="Full size" sheet={sheet} invalid={bad(`v-len-${rows[0].key}`)} value={rows[0]} onChange={(s) => patch(rows[0]!.key, s)} />
+                    </div>
                     {err(`v-len-${rows[0].key}`)}
                   </div>
                 )}
@@ -402,9 +423,11 @@ export function ProductDialog({
                     <Input id={`v-color-${r.key}`} value={r.color} maxLength={60} onChange={(e) => patch(r.key, { color: e.target.value })} />
                   </div>
                   {canBeCut && (
-                    <div>
-                      <Label className="text-xs" htmlFor={`v-len-${r.key}`}>Length (ft)</Label>
-                      <Input id={`v-len-${r.key}`} aria-invalid={bad(`v-len-${r.key}`)} inputMode="decimal" value={r.length} onChange={(e) => patch(r.key, { length: e.target.value })} />
+                    <div className="sm:col-span-6">
+                      <Label className="text-xs" htmlFor={`v-len-${r.key}`}>{sheet ? 'Sheet size' : 'Full length'}</Label>
+                      <div>
+                        <SizeInput key={`${cutting}-${filled}`} id={`v-len-${r.key}`} label={`Kind ${i + 1}`} sheet={sheet} invalid={bad(`v-len-${r.key}`)} value={r} onChange={(s) => patch(r.key, s)} />
+                      </div>
                       {err(`v-len-${r.key}`)}
                     </div>
                   )}

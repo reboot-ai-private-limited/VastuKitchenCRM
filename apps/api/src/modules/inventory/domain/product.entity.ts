@@ -1,4 +1,4 @@
-import type { MoveType } from '@vastu/contracts';
+import {type MoveType, type CutType} from '@vastu/contracts';
 
 export interface ImageRef {
   publicId: string;
@@ -15,6 +15,8 @@ export interface Variant {
   color: string | null;
   dimension: string | null;
   length?: number | null | undefined;
+  /** Sheets only. */
+  width?: number | null | undefined;
   salePrice: number | null;
   costPrice: number | null;
   image: ImageRef | null;
@@ -34,6 +36,7 @@ export interface Product {
   image: ImageRef | null;
   archived: boolean;
   canBeCut?: boolean | undefined;
+  cutType?: CutType | undefined;
   variants: Variant[];
   updatedAt: Date;
 }
@@ -55,6 +58,7 @@ export interface NewProduct {
   costPrice: number | null;
   image: ImageRef | null;
   canBeCut?: boolean | undefined;
+  cutType?: CutType | undefined;
   variants: NewVariant[];
 }
 export interface ProductPatch extends Partial<Omit<NewProduct, 'variants'>> {

@@ -7,6 +7,7 @@ export interface BoqDoc {
   lines: {
     variantId: string;
     cutLength?: number | null;
+    cutWidth?: number | null;
     group: (typeof BOQ_GROUPS)[number];
     quantity: number;
     discountPercent: number;
@@ -22,6 +23,7 @@ const lineSchema = new Schema(
   {
     variantId: { type: String, required: true },
     cutLength: { type: Number, default: null },
+    cutWidth: { type: Number, default: null },
     group: { type: String, enum: BOQ_GROUPS, default: 'MATERIAL' },
     quantity: { type: Number, required: true },
     discountPercent: { type: Number, default: 0 },

@@ -3,8 +3,7 @@ import {
   type CreateDamageBodyDto,
   type DamageDto,
   type DamagesPageDto,
-  type ListDamagesQueryDto,
-} from '@vastu/contracts';
+  type ListDamagesQueryDto, sizeAmount} from '@vastu/contracts';
 import { AppError } from '@/shared/errors/AppError.js';
 import { inventoryProductsFolder, isInFolder } from '@/shared/storage/folders.js';
 import type { StoragePort } from '@/shared/storage/storage.port.js';
@@ -204,7 +203,7 @@ export class DamageService {
       rows.push({
         id: c.id,
         source: 'CUT_PIECE',
-        piece: { code: c.code, length: c.length },
+        piece: { code: c.code, length: c.length, width: c.width ?? null },
         at: c.damaged.at.toISOString(),
         productId: c.productId,
         variantId: c.variantId,
@@ -244,8 +243,8 @@ export class DamageService {
     const valueOf = (r: Row): number | null => {
       const cost = r.unitCost === undefined ? (info.get(r.variantId)?.costPrice ?? null) : r.unitCost;
       // A piece is worth its share of the bar.
-      const bar = info.get(r.variantId)?.cutLength;
-      const share = r.piece ? (bar ? r.piece.length / bar : null) : r.quantity;
+      const bar = info.get(r.variantId);
+      const share = r.piece ? (bar?.cutLength ? sizeAmount(r.piece) / sizeAmount({ length: bar.cutLength, width: bar.cutWidth }) : null) : r.quantity;
       return money && cost !== null && share !== null ? Math.round(cost * share * 100) / 100 : null;
     };
     const shown = found.slice((q.page - 1) * q.pageSize, q.page * q.pageSize);

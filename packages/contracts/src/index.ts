@@ -58,6 +58,7 @@ export * from './assistant.js';
 export * from './holidaysWb.js';
 export * from './audit.js';
 export * from './inventory.js';
+export * from './cutSizes.js';
 export * from './inventoryProducts.js';
 export * from './inventoryImport.js';
 export * from './inventoryPurchase.js';

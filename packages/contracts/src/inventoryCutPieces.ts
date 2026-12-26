@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { roundFeet } from './cutSizes.js';
 import { DAMAGE_REASONS } from './inventoryDamage.js';
 import { paginatedSchema, paginationQuerySchema } from './pagination.js';
 
@@ -25,13 +26,13 @@ export const CUT_PIECE_SOURCES = ['CUT', 'DELIVERY', 'LEFTOVER', 'ORDER', 'SPLIT
 export const cutPieceSourceSchema = z.enum(CUT_PIECE_SOURCES);
 export type CutPieceSource = z.infer<typeof cutPieceSourceSchema>;
 
-/** A length in feet, to two decimals. */
+/** A length in feet. */
 export const feetSchema = z
   .number()
   .finite()
   .positive()
   .max(1000)
-  .transform((v) => Math.round(v * 100) / 100)
+  .transform(roundFeet)
   .refine((v) => v > 0, { message: 'Enter a length.' });
 
 const ref = z.string().min(1);
@@ -49,6 +50,8 @@ export const createCutPiecesBodySchema = z
     deliveryId: ref.nullable().default(null),
     /** One entry per piece kept. */
     lengths: z.array(feetSchema).min(1).max(30),
+    /** Sheets: the other side of each piece, in the same order. */
+    widths: z.array(feetSchema).max(30).optional(),
     note,
   })
   .superRefine((v, ctx) => {
@@ -63,11 +66,18 @@ export type CreateCutPiecesBodyDto = z.infer<typeof createCutPiecesBodySchema>;
 
 /** Cutting a piece: what was used up, and any further pieces to keep. The rest stays on this piece. */
 export const recutPieceBodySchema = z
-  .object({ used: feetSchema.nullable().default(null), split: z.array(feetSchema).max(30).default([]), note })
+  .object({
+    used: feetSchema.nullable().default(null),
+    split: z.array(feetSchema).max(30).default([]),
+    /** Sheets: the other sides. For a sheet, `split` is everything that is left; the first keeps this code. */
+    usedWidth: feetSchema.nullable().optional(),
+    splitWidths: z.array(feetSchema).max(30).optional(),
+    note,
+  })
   .refine((v) => v.used !== null || v.split.length > 0, { message: 'Enter a length.', path: ['used'] });
 export type RecutPieceBodyDto = z.infer<typeof recutPieceBodySchema>;
 /** A piece that was measured wrong or partly damaged. */
-export const correctCutPieceBodySchema = z.object({ length: feetSchema, reason: z.string().trim().min(1, 'Say why').max(300) });
+export const correctCutPieceBodySchema = z.object({ length: feetSchema, width: feetSchema.optional(), reason: z.string().trim().min(1, 'Say why').max(300) });
 export type CorrectCutPieceBodyDto = z.infer<typeof correctCutPieceBodySchema>;
 export const removeCutPieceBodySchema = z.object({
   reason: z.string().trim().min(1, 'Say why').max(300),
@@ -89,6 +99,8 @@ export const cutPieceSchema = z.object({
   length: z.number(),
   /** What it was when it was saved. */
   originalLength: z.number(),
+  width: z.number().nullable(),
+  originalWidth: z.number().nullable(),
   status: cutPieceStatusSchema,
   source: cutPieceSourceSchema,
   locationId: z.string(),
@@ -121,6 +133,7 @@ export const cuttableSizeSchema = z.object({
   code: z.string(),
   label: z.string(),
   length: z.number(),
+  width: z.number().nullable(),
   racks: z.array(z.object({ locationId: z.string(), name: z.string(), free: z.number() })),
 });
 export type CuttableSizeDto = z.infer<typeof cuttableSizeSchema>;
@@ -129,6 +142,7 @@ export type CuttableSizeDto = z.infer<typeof cuttableSizeSchema>;
 export const cutPlanQuerySchema = z.object({
   variantId: ref,
   length: z.coerce.number().positive().max(1000),
+  width: z.coerce.number().positive().max(1000).optional(),
   count: z.coerce.number().int().min(1).max(10_000),
 });
 export type CutPlanQueryDto = z.infer<typeof cutPlanQuerySchema>;
@@ -137,6 +151,7 @@ export const cutPlanSchema = z.object({
   variantId: z.string(),
   label: z.string(),
   barLength: z.number(),
+  barWidth: z.number().nullable(),
   salePrice: z.number().nullable(),
   fromPieces: z.number(),
   bars: z.number(),

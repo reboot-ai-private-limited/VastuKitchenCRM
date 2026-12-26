@@ -102,7 +102,7 @@ function NewPass({ gate, onClose }: { gate: ProjectGatePassDto; onClose: () => v
   const items = [
     ...open.flatMap((l) => {
       const quantity = Number(now[gateKey(l)] ?? 0);
-      return quantity > 0 ? [{ variantId: l.variantId, ...(l.cutLength ? { cutLength: l.cutLength } : {}), quantity }] : [];
+      return quantity > 0 ? [{ variantId: l.variantId, ...(l.cutLength ? { cutLength: l.cutLength } : {}), ...(l.cutWidth ? { cutWidth: l.cutWidth } : {}), quantity }] : [];
     }),
     ...others.flatMap((o) =>
       o.label.trim() && Number(o.quantity) > 0

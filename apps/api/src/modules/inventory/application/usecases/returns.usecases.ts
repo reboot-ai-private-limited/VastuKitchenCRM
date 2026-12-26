@@ -1,12 +1,4 @@
-import type {
-  CreateReturnBodyDto,
-  ListReturnsQueryDto,
-  ReturnableDto,
-  ReturnFiltersDto,
-  ReturnKind,
-  ReturnOrderDto,
-  StockReturnDto,
-} from '@vastu/contracts';
+import {type CreateReturnBodyDto, type ListReturnsQueryDto, type ReturnableDto, type ReturnFiltersDto, type ReturnKind, type ReturnOrderDto, type StockReturnDto, sizeAmount} from '@vastu/contracts';
 import type { CutPieceRepositoryPort } from '../../domain/cutPiece.entity.js';
 import { AppError } from '@/shared/errors/AppError.js';
 import type { AuditPublicContract } from '@/modules/audit/audit.public.js';
@@ -103,8 +95,8 @@ export class ReturnService {
     if (kind !== 'CUSTOMER' || !this.d.cutPieces) return new Map();
     const saved = (await this.d.cutPieces.ofOrder(orderId)).filter((p) => p.source !== 'ORDER');
     const info = await this.d.products.variantInfo(saved.map((p) => p.variantId));
-    const feet = sum(saved.map((p): [string, number] => [p.variantId, p.originalLength]));
-    return new Map([...feet].map(([id, total]) => [id, Math.ceil(total / (info.get(id)?.cutLength || total))]));
+    const feet = sum(saved.map((p): [string, number] => [p.variantId, sizeAmount({ length: p.originalLength, width: p.originalWidth })]));
+    return new Map([...feet].map(([id, total]) => [id, Math.ceil(total / (sizeAmount({ length: info.get(id)?.cutLength ?? 0, width: info.get(id)?.cutWidth }) || total) - 1e-6)]));
   }
 
   /** Projects whose payment is not cleared: hidden from teams that must not learn of them yet. */

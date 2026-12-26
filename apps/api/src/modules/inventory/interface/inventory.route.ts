@@ -27,6 +27,8 @@ import {
   deliveryParamsSchema,
   listDeliveriesQuerySchema,
   validateDeliveryBodySchema,
+  offcutPreviewBodySchema,
+  offcutPreviewSchema,
   purchaseOrderSchema,
   receiptParamsSchema,
   receiptSchema,
@@ -211,6 +213,7 @@ doc('post', '/api/inventory/sales-orders/{soId}/confirm', 'Confirm; makes its de
 doc('post', '/api/inventory/sales-orders/{soId}/cancel', 'Cancel an order and give its stock back', { params: soParamsSchema }, { 200: okResponse('The order', salesOrderSchema) });
 doc('get', '/api/inventory/deliveries', 'List deliveries', { query: listDeliveriesQuerySchema }, { 200: okResponse('A page of deliveries', deliveriesPageSchema) });
 doc('get', '/api/inventory/deliveries/{deliveryId}', 'One delivery', { params: deliveryParamsSchema }, { 200: okResponse('The delivery', deliverySchema) });
+doc('post', '/api/inventory/deliveries/{deliveryId}/offcuts', 'Sheet leftovers this much would leave (changes nothing)', { params: deliveryParamsSchema, body: json(offcutPreviewBodySchema) }, { 200: okResponse('Per line', offcutPreviewSchema.array()) });
 doc('post', '/api/inventory/deliveries/{deliveryId}/validate', 'Send out what is set aside (short leaves a backorder)', { params: deliveryParamsSchema, body: json(validateDeliveryBodySchema) }, { 200: okResponse('The delivery', deliverySchema), 409: errorResponse('Already done') });
 doc('post', '/api/inventory/deliveries/{deliveryId}/cancel', 'Cancel a waiting delivery', { params: deliveryParamsSchema }, { 200: okResponse('The delivery', deliverySchema) });
 doc('post', '/api/inventory/receipts/{receiptId}/cancel', 'Cancel a waiting receipt', { params: receiptParamsSchema }, { 200: okResponse('The receipt', receiptSchema) });
@@ -284,6 +287,7 @@ export interface InventoryControllers {
   projectStatus: RequestHandler;
   getDelivery: RequestHandler;
   validateDelivery: RequestHandler;
+  offcutPreview: RequestHandler;
   cancelDelivery: RequestHandler;
   rackBoard: RequestHandler;
   analytics: RequestHandler;
@@ -409,6 +413,7 @@ export function buildInventoryRouter(c: InventoryControllers): Router {
   router.get('/deliveries', validate({ query: listDeliveriesQuerySchema }), c.listDeliveries);
   router.get('/deliveries/filters', c.deliveryFilters);
   router.get('/deliveries/:deliveryId', dl, c.getDelivery);
+  router.post('/deliveries/:deliveryId/offcuts', deliveriesEdit, validate({ params: deliveryParamsSchema, body: offcutPreviewBodySchema }), c.offcutPreview);
   router.post('/deliveries/:deliveryId/validate', deliveriesEdit, validate({ params: deliveryParamsSchema, body: validateDeliveryBodySchema }), c.validateDelivery);
   router.post('/deliveries/:deliveryId/cancel', deliveriesEdit, dl, c.cancelDelivery);
   return router;

@@ -1,15 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import type {
-  CorrectCutPieceBodyDto,
-  CreateCutPiecesBodyDto,
-  CutPlanDto,
-  CutPlanQueryDto,
-  RecutPieceBodyDto,
-  CutPieceDto,
-  ListCutPiecesQueryDto,
-  MoveCutPieceBodyDto,
-  RemoveCutPieceBodyDto,
-} from '@vastu/contracts';
+import {type CorrectCutPieceBodyDto, type CreateCutPiecesBodyDto, type CutPlanDto, type CutPlanQueryDto, type RecutPieceBodyDto, type CutPieceDto, type ListCutPiecesQueryDto, type MoveCutPieceBodyDto, type RemoveCutPieceBodyDto, type CutSize, fitsIn, formatSize, roundFeet, sizeAmount} from '@vastu/contracts';
 import { DAMAGE_REASON_LABELS } from '@vastu/contracts';
 import { AppError } from '@/shared/errors/AppError.js';
 import type { AuditPublicContract } from '@/modules/audit/audit.public.js';
@@ -38,7 +28,15 @@ export interface CutPieceDeps {
   onStockMoved?: ((variantIds: string[]) => Promise<void>) | undefined;
 }
 
-const round = (n: number) => Math.round(n * 100) / 100;
+const round = roundFeet;
+/** Forgives rounding when sizes are added up. */
+const SLACK = 0.001;
+const total = (sizes: CutSize[]) => round(sizes.reduce((n, x) => n + sizeAmount(x), 0));
+const zip = (lengths: number[], widths: number[] | undefined, sheet: boolean): CutSize[] => {
+  if (sheet && lengths.some((_, i) => !widths?.[i])) throw AppError.badRequest('Enter both sides of each piece.');
+  return lengths.map((length, i) => ({ length, width: sheet ? (widths![i] as number) : null }));
+};
+const barName = (bar: CutSize) => `${formatSize(bar)} ${bar.width ? 'sheet' : 'bar'}`;
 type Origin = Pick<NewCutPiece, 'deliveryId' | 'deliveryNumber' | 'orderId' | 'orderNumber' | 'customerName' | 'projectId'>;
 const NO_ORIGIN: Origin = { deliveryId: null, deliveryNumber: null, orderId: null, orderNumber: null, customerName: null, projectId: null };
 
@@ -62,6 +60,8 @@ export class CutPieceService {
       label: info.get(p.variantId)?.label ?? 'Unknown product',
       length: p.length,
       originalLength: p.originalLength,
+      width: p.width ?? null,
+      originalWidth: p.originalWidth ?? null,
       status: p.status,
       source: p.source,
       locationId: p.locationId,
@@ -118,7 +118,7 @@ export class CutPieceService {
    * Where a delivery leftover comes from, after checking there is that much to be left over: all the
    * bars of this size delivered on the order, less those returned whole and leftovers already saved.
    */
-  private async fromDelivery(deliveryId: string, variantId: string, info: VariantInfo, lengths: number[]): Promise<Origin> {
+  private async fromDelivery(deliveryId: string, variantId: string, info: VariantInfo, sizes: CutSize[]): Promise<Origin> {
     const delivery = await this.d.salesRepo.findDelivery(deliveryId);
     if (!delivery || delivery.status !== 'DONE') throw AppError.badRequest('Only a finished delivery has leftovers.');
     if (!delivery.lines.some((l) => l.variantId === variantId && !l.cutLength && l.delivered > 0))
@@ -136,11 +136,10 @@ export class CutPieceService {
       .reduce((n, l) => n + l.quantity, 0);
     const saved = (await this.d.repo.ofOrder(so.id))
       .filter((p) => p.variantId === variantId && p.source !== 'ORDER')
-      .reduce((n, p) => n + p.originalLength, 0);
-    const left = round(Math.max(0, bars - returned) * (info.cutLength as number) - saved);
-    const asked = round(lengths.reduce((n, l) => n + l, 0));
-    if (asked > left)
-      throw AppError.badRequest(`Only ${Math.max(0, left)} ft of ${info.code} can still be left over from ${so.number}.`);
+      .reduce((n, p) => n + sizeAmount({ length: p.originalLength, width: p.originalWidth }), 0);
+    const left = round(Math.max(0, bars - returned) * sizeAmount({ length: info.cutLength as number, width: info.cutWidth }) - saved);
+    if (total(sizes) > left + SLACK)
+      throw AppError.badRequest(`Only ${Math.max(0, left)} ${info.cutWidth ? 'sq ft' : 'ft'} of ${info.code} can still be left over from ${so.number}.`);
     return {
       deliveryId: delivery.id,
       deliveryNumber: delivery.number,
@@ -154,21 +153,23 @@ export class CutPieceService {
   async create(actor: Actor, body: CreateCutPiecesBodyDto): Promise<CutPieceDto[]> {
     const info = (await this.d.products.variantInfo([body.variantId])).get(body.variantId);
     if (!info || !info.cutLength) throw AppError.badRequest('Pick a product that can be cut, with its length set.');
-    const bar = info.cutLength;
-    if (body.lengths.some((l) => l > bar)) throw AppError.badRequest(`A piece cannot be longer than the ${bar} ft bar.`);
-    if (body.source === 'CUT' && round(body.lengths.reduce((n, l) => n + l, 0)) > bar)
-      throw AppError.badRequest(`The pieces add up to more than the ${bar} ft bar.`);
+    const bar: CutSize = { length: info.cutLength, width: info.cutWidth };
+    const sizes = zip(body.lengths, body.widths, !!bar.width);
+    if (sizes.some((x) => !fitsIn(x, bar))) throw AppError.badRequest(`A piece cannot be ${bar.width ? 'bigger' : 'longer'} than the ${barName(bar)}.`);
+    if (body.source === 'CUT' && total(sizes) > sizeAmount(bar) + SLACK)
+      throw AppError.badRequest(`The pieces add up to more than the ${barName(bar)}.`);
     await this.requireLocation(body.locationId);
     const at = this.d.now();
     const save = async (origin: Origin) => {
       const batchId = randomUUID();
       return this.d.repo.createMany(
-        body.lengths.map((length) => ({
+        sizes.map(({ length, width }) => ({
           ...origin,
           batchId,
           productId: info.productId,
           variantId: body.variantId,
           originalLength: length,
+          originalWidth: width ?? null,
           source: body.source,
           locationId: body.locationId,
           barLocationId: body.source === 'CUT' ? body.barLocationId : null,
@@ -182,7 +183,7 @@ export class CutPieceService {
     let made: CutPiece[];
     if (body.source === 'DELIVERY') {
       made = await this.locked(`cut:${body.deliveryId}`, async () =>
-        save(await this.fromDelivery(body.deliveryId as string, body.variantId, info, body.lengths)),
+        save(await this.fromDelivery(body.deliveryId as string, body.variantId, info, sizes)),
       );
     } else if (body.source === 'CUT') {
       const barMove = {
@@ -206,7 +207,7 @@ export class CutPieceService {
     // A delivery waiting for this size may be able to use the new pieces.
     await this.stockMoved(body.variantId);
     const dtos = await this.dtos(made);
-    for (const p of made) await this.log(actor, 'cut_piece.create', p, { source: p.source, length: p.originalLength, product: info.code });
+    for (const p of made) await this.log(actor, 'cut_piece.create', p, { source: p.source, size: formatSize({ length: p.originalLength, width: p.originalWidth }), product: info.code });
     return dtos;
   }
 
@@ -217,6 +218,7 @@ export class CutPieceService {
   /** Cut from a piece: some is used up, some becomes new pieces, the rest keeps this code. */
   async recut(actor: Actor, id: string, body: RecutPieceBodyDto): Promise<CutPieceDto> {
     const p = await this.requireAvailable(id);
+    if (p.width) return this.recutSheet(actor, p, body);
     const used = body.used ?? 0;
     const taken = round(used + body.split.reduce((n, l) => n + l, 0));
     if (taken > p.length) throw AppError.badRequest(`${p.code} is only ${p.length} ft long.`);
@@ -251,17 +253,63 @@ export class CutPieceService {
     return this.one(next);
   }
 
+  /** A sheet has no single "rest": staff say what was used and which pieces are left. */
+  private async recutSheet(actor: Actor, p: CutPiece, body: RecutPieceBodyDto): Promise<CutPieceDto> {
+    const whole: CutSize = { length: p.length, width: p.width };
+    const used = body.used !== null ? zip([body.used], [body.usedWidth ?? 0], true)[0]! : null;
+    const kept = zip(body.split, body.splitWidths ?? [], true);
+    const all = [...(used ? [used] : []), ...kept];
+    if (all.some((x) => !fitsIn(x, whole)) || total(all) > sizeAmount(whole) + SLACK)
+      throw AppError.badRequest(`${p.code} is only ${formatSize(whole)}.`);
+    const [first, ...others] = kept;
+    const done = [used ? `used ${formatSize(used)}` : '', kept.length ? `left ${kept.map(formatSize).join(' and ')}` : 'nothing left'].filter(Boolean).join('; ');
+    const next = await this.d.repo.change(
+      p.id,
+      p.length,
+      { ...(first ? { length: first.length, width: first.width ?? null } : { length: 0, width: 0, status: 'USED' as const }), history: this.entry(actor, p, 'CUT', `${done}${body.note ? ` (${body.note})` : ''}`) },
+      p.width ?? null,
+    );
+    if (!next) throw AppError.conflict('Someone else just changed this piece.');
+    if (others.length > 0) {
+      const batchId = randomUUID();
+      await this.d.repo.createMany(
+        others.map((x) => ({
+          ...NO_ORIGIN,
+          batchId,
+          productId: p.productId,
+          variantId: p.variantId,
+          originalLength: x.length,
+          originalWidth: x.width ?? null,
+          source: 'SPLIT' as const,
+          locationId: p.locationId,
+          barLocationId: null,
+          note: `From ${p.code}`,
+          byId: actor.id,
+          at: this.d.now(),
+        })),
+      );
+    }
+    if (kept.length > 0) await this.stockMoved(p.variantId);
+    await this.log(actor, 'cut_piece.use', p, { used: used && formatSize(used), left: kept.map(formatSize), note: body.note });
+    return this.one(next);
+  }
+
   async correct(actor: Actor, id: string, body: CorrectCutPieceBodyDto): Promise<CutPieceDto> {
     const p = await this.requireAvailable(id);
-    const bar = (await this.d.products.variantInfo([p.variantId])).get(p.variantId)?.cutLength;
-    if (bar && body.length > bar) throw AppError.badRequest(`A piece cannot be longer than the ${bar} ft bar.`);
-    const next = await this.d.repo.change(id, p.length, {
-      length: body.length,
-      history: this.entry(actor, p, 'CORRECT', `length corrected from ${p.length} to ${body.length} ft: ${body.reason}`),
-    });
+    const was: CutSize = { length: p.length, width: p.width };
+    const now = zip([body.length], [body.width ?? p.width ?? 0], !!p.width)[0]!;
+    const info = (await this.d.products.variantInfo([p.variantId])).get(p.variantId);
+    const bar = info?.cutLength ? { length: info.cutLength, width: info.cutWidth } : null;
+    if (bar && !fitsIn(now, bar)) throw AppError.badRequest(`A piece cannot be ${bar.width ? 'bigger' : 'longer'} than the ${barName(bar)}.`);
+    const next = await this.d.repo.change(
+      id,
+      p.length,
+      { length: now.length, width: now.width ?? null, history: this.entry(actor, p, 'CORRECT', `size corrected from ${formatSize(was)} to ${formatSize(now)}: ${body.reason}`) },
+      p.width ?? null,
+    );
     if (!next) throw AppError.conflict('Someone else just changed this piece.');
-    await this.log(actor, 'cut_piece.correct', p, { from: p.length, to: body.length, reason: body.reason });
-    if (body.length > p.length) await this.stockMoved(p.variantId);
+    await this.log(actor, 'cut_piece.correct', p, { from: formatSize(was), to: formatSize(now), reason: body.reason });
+    if (sizeAmount(now) > sizeAmount(was)) await this.stockMoved(p.variantId);
     return this.one(next);
   }
 
@@ -301,15 +349,18 @@ export class CutPieceService {
 
   /** What an order line of cut lengths would take, without holding anything. */
   async plan(q: CutPlanQueryDto): Promise<CutPlanDto> {
-    const size = await this.d.products.nearestSize(q.variantId, q.length);
-    if (!size) throw AppError.badRequest(`No size of this product can be cut to ${q.length} ft.`);
+    const size = await this.d.products.nearestSize(q.variantId, q.length, q.width ?? null);
+    const cut: CutSize = { length: q.length, width: size ? (size.barWidth ? q.width : null) : (q.width ?? null) };
+    if (!size) throw AppError.badRequest(`No size of this product can be cut to ${formatSize(cut)}.`);
     const info = (await this.d.products.variantInfo([size.variantId])).get(size.variantId)!;
-    const plan = planCuts(await this.d.repo.availableFor(await this.d.products.sameKind(size.variantId), q.length), q.count, q.length, size.barLength);
+    const free = await this.d.repo.availableFor(await this.d.products.sameKind(size.variantId), Math.min(cut.length, cut.width ?? cut.length));
+    const plan = planCuts(free, q.count, cut, { length: size.barLength, width: size.barWidth });
     const racks = (await this.d.products.cuttableSizes()).find((x) => x.variantId === size.variantId)?.racks ?? [];
     return {
       variantId: size.variantId,
       label: info.label,
       barLength: size.barLength,
+      barWidth: size.barWidth,
       salePrice: info.salePrice ?? null,
       fromPieces: plan.fromPieces,
       bars: plan.bars,

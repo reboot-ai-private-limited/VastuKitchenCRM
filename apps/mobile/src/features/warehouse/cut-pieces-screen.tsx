@@ -4,7 +4,7 @@ import { ScrollView, StyleSheet, View } from 'react-native';
 import { Stack, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useQueryClient } from '@tanstack/react-query';
-import { CUT_PIECE_STATUS_LABEL, DEFAULT_MATRIX, type CutPieceDto } from '@vastu/contracts';
+import { CUT_PIECE_STATUS_LABEL, DEFAULT_MATRIX, type CutPieceDto, formatSize} from '@vastu/contracts';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Chip } from '@/components/ui/chip';
@@ -16,7 +16,6 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Text } from '@/components/ui/text';
 import { colors, font, radius, space } from '@/constants/theme';
 import { useMyPermissions } from '@/features/hr/use-hr';
-import { formatQty } from '@/features/stock/stock-helpers';
 import { useDebouncedValue } from '@/hooks/use-debounced-value';
 import { listCutPieces } from '@/lib/api/endpoints/warehouse';
 import { useSession } from '@/lib/auth/session';
@@ -95,7 +94,7 @@ export function CutPiecesScreen() {
                 <View key={p.id} style={styles.card}>
                   <View style={styles.row}>
                     <Text color={colors.inkDeep} style={styles.title}>
-                      {p.code} · {formatQty(p.length)} ft
+                      {p.code} · {formatSize(p)}
                     </Text>
                     {p.status !== 'AVAILABLE' ? <Badge label={CUT_PIECE_STATUS_LABEL[p.status]} t="neutral" /> : null}
                   </View>

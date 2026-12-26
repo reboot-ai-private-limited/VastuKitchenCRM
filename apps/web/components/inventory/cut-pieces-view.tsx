@@ -1,6 +1,6 @@
 'use client';
 
-import { CUT_PIECE_STATUSES, CUT_PIECE_STATUS_LABEL, type CutPieceDto, type CutPieceStatus } from '@vastu/contracts';
+import { CUT_PIECE_STATUSES, CUT_PIECE_STATUS_LABEL, type CutPieceDto, type CutPieceStatus, formatSize} from '@vastu/contracts';
 import { Plus, Ruler, Scissors, Search } from 'lucide-react';
 import { useState } from 'react';
 import { EmptyState } from '@/components/common/empty-state';
@@ -11,7 +11,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { useDebounced } from '@/hooks/use-debounced';
 import { useCutPieces, useCuttableSizes, useMayChangePieces } from '@/lib/api/cut-pieces';
-import { formatQty, parseQty } from '@/lib/stocks';
+import { parseQty } from '@/lib/stocks';
 import { AddPieceDialog, PieceActionDialog, PieceHistoryDialog, type PieceAction } from './cut-piece-dialogs';
 import { SizeSelect } from './size-select';
 
@@ -78,7 +78,7 @@ export function CutPiecesView() {
             onPick={filter(setVariantId)}
           />
         </div>
-        <Input aria-label="At least this long, in feet" placeholder="Min length (ft)" inputMode="decimal" className="bg-card w-36" value={min} onChange={(e) => filter(setMin)(e.target.value)} />
+        <Input aria-label="Every side at least this long, in feet" placeholder="Min side (ft)" inputMode="decimal" className="bg-card w-36" value={min} onChange={(e) => filter(setMin)(e.target.value)} />
       </div>
 
       <div className="bg-card overflow-x-auto rounded-xl border">
@@ -97,7 +97,7 @@ export function CutPiecesView() {
               <TableRow>
                 <TableHead>Piece</TableHead>
                 <TableHead>Product</TableHead>
-                <TableHead className="text-right">Length</TableHead>
+                <TableHead className="text-right">Size</TableHead>
                 <TableHead>Kept in</TableHead>
                 <TableHead>From</TableHead>
                 <TableHead className="text-right">
@@ -117,8 +117,8 @@ export function CutPiecesView() {
                     <span className="text-muted-foreground block text-xs">{p.variantCode}</span>
                   </TableCell>
                   <TableCell className="text-right tabular-nums">
-                    {formatQty(p.length)} ft
-                    {p.length !== p.originalLength && <span className="text-muted-foreground block text-xs">was {formatQty(p.originalLength)}</span>}
+                    {formatSize(p)}
+                    {(p.length !== p.originalLength || p.width !== p.originalWidth) && <span className="text-muted-foreground block text-xs">was {formatSize({ length: p.originalLength, width: p.originalWidth })}</span>}
                   </TableCell>
                   <TableCell>{p.location}</TableCell>
                   <TableCell className="text-sm">

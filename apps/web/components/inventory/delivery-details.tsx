@@ -1,6 +1,6 @@
 'use client';
 
-import type { DeliveryAvailability, DeliveryStatus } from '@vastu/contracts';
+import {type DeliveryAvailability, type DeliveryStatus, formatSize} from '@vastu/contracts';
 import { ChevronDown, ChevronRight } from 'lucide-react';
 import { useState } from 'react';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -58,7 +58,7 @@ export function DeliveryDetails({ id, number, status, availability, action }: { 
                       <td className="max-w-64 truncate py-1.5" title={l.label}>
                         {l.label}
                         {l.pieces.map((p) => (
-                          <span key={p.code} className="text-muted-foreground block text-xs">Take {p.code} ({formatQty(p.length)} ft, {p.location})</span>
+                          <span key={p.code} className="text-muted-foreground block text-xs">Take {p.code} ({formatSize(p)}, {p.location})</span>
                         ))}
                       </td>
                       <td className="py-1.5 text-right tabular-nums">{formatQty(l.expected)} {l.unit}</td>

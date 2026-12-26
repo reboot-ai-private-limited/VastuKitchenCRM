@@ -53,7 +53,7 @@ export const useCutPieceAction = () =>
   );
 
 /** What an order line of cut lengths would take. Null arguments: not a cut line. */
-export const useCutPlan = (q: { variantId: string; length: number; count: number } | null) =>
+export const useCutPlan = (q: { variantId: string; length: number; width?: number; count: number } | null) =>
   useQuery({
     queryKey: ['inventory', 'cut-plan', q],
     queryFn: ({ signal }) => api<CutPlanDto>('/inventory/sales-orders/cut-plan', { query: q!, signal }),

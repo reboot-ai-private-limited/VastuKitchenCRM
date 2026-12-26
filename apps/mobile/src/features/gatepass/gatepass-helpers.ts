@@ -54,7 +54,7 @@ export function parsePass(lines: readonly GateLineDto[], f: PassForm): PassParse
     const quantity = num(f.now[gateKey(l)]);
     if (quantity <= 0) continue;
     if (quantity > l.left) return { ok: false, problem: `Only ${l.left} of ${l.label} left.` };
-    items.push({ variantId: l.variantId, ...(l.cutLength ? { cutLength: l.cutLength } : {}), quantity });
+    items.push({ variantId: l.variantId, ...(l.cutLength ? { cutLength: l.cutLength } : {}), ...(l.cutWidth ? { cutWidth: l.cutWidth } : {}), quantity });
   }
   for (const o of f.others) {
     const quantity = num(o.quantity);

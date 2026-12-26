@@ -9,6 +9,9 @@ export interface CutPiece {
   variantId: string;
   length: number;
   originalLength: number;
+  /** Sheets only: the other side. */
+  width?: number | null;
+  originalWidth?: number | null;
   status: CutPieceStatus;
   source: CutPieceSource;
   locationId: string;
@@ -30,7 +33,7 @@ export interface CutPiece {
   at: Date;
 }
 
-export type NewCutPiece = Omit<CutPiece, 'id' | 'code' | 'status' | 'length'>;
+export type NewCutPiece = Omit<CutPiece, 'id' | 'code' | 'status' | 'length' | 'width'>;
 
 export interface CutPieceFilter {
   status?: CutPieceStatus | undefined;
@@ -53,17 +56,18 @@ export interface CutPieceRepositoryPort {
   damagedBetween(from?: Date, to?: Date): Promise<CutPiece[]>;
   /** Damaged → available again; null when it is not damaged (any more). */
   restoreDamaged(id: string, history: NonNullable<CutPiece['history']>): Promise<CutPiece | null>;
-  /** Available pieces of these sizes that are at least this long. */
+  /** Available pieces of these sizes with every side at least this long. */
   availableFor(variantIds: string[], minLength: number): Promise<CutPiece[]>;
   /** AVAILABLE → RESERVED for a delivery line, only if the length is unchanged. */
-  hold(id: string, expectedLength: number, lineId: string, cuts: number): Promise<boolean>;
+  hold(id: string, expectedLength: number, lineId: string, cuts: number, expectedWidth?: number | null): Promise<boolean>;
   heldBy(lineIds: string[]): Promise<CutPiece[]>;
   /** RESERVED → AVAILABLE or USED. */
-  settle(id: string, patch: { status: CutPieceStatus; length: number }): Promise<void>;
+  settle(id: string, patch: { status: CutPieceStatus; length: number; width?: number | null }): Promise<void>;
   /** Changes an available piece only if it still has `expectedLength`; null otherwise. */
   change(
     id: string,
     expectedLength: number,
-    patch: Partial<Pick<CutPiece, 'length' | 'status' | 'locationId' | 'note' | 'history' | 'damaged'>>,
+    patch: Partial<Pick<CutPiece, 'length' | 'width' | 'status' | 'locationId' | 'note' | 'history' | 'damaged'>>,
+    expectedWidth?: number | null,
   ): Promise<CutPiece | null>;
 }

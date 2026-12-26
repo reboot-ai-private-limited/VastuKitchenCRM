@@ -16,6 +16,8 @@ export interface SoLineDoc {
   cutLength?: number | null;
   cutUnit?: 'ft' | 'm' | 'in';
   barLength?: number | null;
+  cutWidth?: number | null;
+  barWidth?: number | null;
 }
 export interface SalesOrderDoc {
   number: string;
@@ -47,6 +49,8 @@ const lineSchema = new Schema<SoLineDoc>({
   cutLength: { type: Number, default: null },
   cutUnit: { type: String, enum: ['ft', 'm', 'in'], default: 'ft' },
   barLength: { type: Number, default: null },
+  cutWidth: { type: Number, default: null },
+  barWidth: { type: Number, default: null },
 });
 const soSchema = new Schema<SalesOrderDoc>(
   {
@@ -85,6 +89,8 @@ export interface DeliveryLineDoc {
   delivered: number;
   cutLength?: number | null;
   barLength?: number | null;
+  cutWidth?: number | null;
+  barWidth?: number | null;
 }
 export interface DeliveryDoc {
   number: string;
@@ -107,6 +113,8 @@ const deliveryLine = new Schema<DeliveryLineDoc>({
   delivered: { type: Number, default: 0 },
   cutLength: { type: Number, default: null },
   barLength: { type: Number, default: null },
+  cutWidth: { type: Number, default: null },
+  barWidth: { type: Number, default: null },
 });
 const deliverySchema = new Schema<DeliveryDoc>(
   {

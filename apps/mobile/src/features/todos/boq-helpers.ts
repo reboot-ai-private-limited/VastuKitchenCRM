@@ -1,25 +1,28 @@
-import { BOQ_GROUP_LABEL, BOQ_GROUPS, type BoqGroup, type BoqLineDto } from '@vastu/contracts';
+import { BOQ_GROUP_LABEL, BOQ_GROUPS, type BoqGroup, type BoqLineDto, formatSize} from '@vastu/contracts';
 
 export type BoqRow = Pick<
   BoqLineDto,
   'variantId' | 'code' | 'label' | 'unit' | 'group' | 'quantity' | 'discountPercent' | 'freeQuantity' | 'note'
 > &
-  Partial<Pick<BoqLineDto, 'free' | 'incoming' | 'status' | 'shortfall' | 'cutLength' | 'barLength' | 'bars' | 'fromPieces'>> & {
+  Partial<Pick<BoqLineDto, 'free' | 'incoming' | 'status' | 'shortfall' | 'cutLength' | 'cutWidth' | 'barLength' | 'barWidth' | 'bars' | 'fromPieces'>> & {
     /** Tells apart two lengths of one product while editing. */
     key?: string;
   };
 
-export const keyed = (l: BoqRow): BoqRow => ({ ...l, key: l.key ?? `${l.variantId}:${l.cutLength ?? ''}` });
+export const keyed = (l: BoqRow): BoqRow => ({ ...l, key: l.key ?? `${l.variantId}:${l.cutLength ?? ''}:${l.cutWidth ?? ''}` });
 
 /** "1 from cut pieces, 3 full bars (20 ft)" for a saved line sold in cut lengths. */
 export function cutPlanText(l: BoqRow): string | null {
   if (!l.cutLength || l.bars == null) return null;
   const pieces = l.fromPieces ? `${l.fromPieces} from cut pieces` : 'No cut piece fits';
-  return `${pieces}, ${l.bars ? `${l.bars} full bar${l.bars > 1 ? 's' : ''}${l.barLength ? ` (${l.barLength} ft)` : ''}` : 'no full bar needed'}`;
+  const unit = l.barWidth ? 'sheet' : 'bar';
+  const full = l.barLength ? ` (${formatSize({ length: l.barLength, width: l.barWidth })})` : '';
+  return `${pieces}, ${l.bars ? `${l.bars} full ${unit}${l.bars > 1 ? 's' : ''}${full}` : `no full ${unit} needed`}`;
 }
 
 /** Cut lengths are whole pieces, and every line needs a quantity. */
-export const badRow = (r: BoqRow) => !(r.quantity > 0) || (!!r.cutLength && !Number.isInteger(r.quantity));
+export const badRow = (r: BoqRow) =>
+  !(r.quantity > 0) || (!!r.cutLength && !Number.isInteger(r.quantity)) || (!!r.barWidth && !r.cutLength !== !r.cutWidth);
 
 export const nextGroup = (g: BoqGroup): BoqGroup => BOQ_GROUPS[(BOQ_GROUPS.indexOf(g) + 1) % BOQ_GROUPS.length]!;
 
@@ -27,6 +30,7 @@ export const nextGroup = (g: BoqGroup): BoqGroup => BOQ_GROUPS[(BOQ_GROUPS.index
 export const saved = (r: BoqRow) => ({
   v: r.variantId,
   c: r.cutLength ?? null,
+  w: r.cutWidth ?? null,
   g: r.group,
   q: r.quantity,
   d: r.discountPercent,
@@ -50,7 +54,7 @@ export function boqText(projectName: string, lines: BoqLineDto[]): string {
   const rows = lines.map(
     (l, i) =>
       `${i + 1}. ${l.label} (${l.code}) · ${BOQ_GROUP_LABEL[l.group]} · ${
-        l.cutLength ? `${l.quantity} × ${l.cutLength} ft` : `${l.quantity}${l.unit ? ` ${l.unit}` : ''}`
+        l.cutLength ? `${l.quantity} × ${formatSize({ length: l.cutLength, width: l.cutWidth })}` : `${l.quantity}${l.unit ? ` ${l.unit}` : ''}`
       } · ${STOCK[l.status]}${
         l.shortfall > 0 ? ` · to buy ${l.shortfall}` : ''
       }${l.note ? ` · ${l.note}` : ''}`,

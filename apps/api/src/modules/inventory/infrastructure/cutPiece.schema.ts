@@ -13,6 +13,8 @@ const cutPieceSchema = new Schema<CutPieceDoc>(
     variantId: { type: String, required: true },
     length: { type: Number, required: true },
     originalLength: { type: Number, required: true },
+    width: { type: Number, default: null },
+    originalWidth: { type: Number, default: null },
     status: { type: String, enum: CUT_PIECE_STATUSES, default: 'AVAILABLE' },
     source: { type: String, enum: CUT_PIECE_SOURCES, required: true },
     locationId: { type: String, required: true },

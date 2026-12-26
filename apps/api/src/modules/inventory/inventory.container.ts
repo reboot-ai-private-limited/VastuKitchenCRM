@@ -1,4 +1,4 @@
-import { AFTER_CLEARANCE_ROLES, type RoleName } from '@vastu/contracts';
+import { AFTER_CLEARANCE_ROLES, type RoleName, type CutSize, leftoversOf} from '@vastu/contracts';
 import type { Request, RequestHandler, Router } from 'express';
 import type {
   ListMastersQueryDto,
@@ -441,6 +441,10 @@ export function buildInventoryContainer(deps: InventoryDeps): InventoryContainer
       if (waitsForPayment(req)) await sales.assertCleared(deliveryId(req));
       sendSuccess(req, res, await sales.getDelivery(deliveryId(req)));
     }),
+    offcutPreview: asyncHandler(async (req, res) => {
+      if (waitsForPayment(req)) await sales.assertCleared(deliveryId(req));
+      sendSuccess(req, res, await sales.offcutPreview(deliveryId(req), req.body));
+    }),
     validateDelivery: asyncHandler(async (req, res) => {
       if (waitsForPayment(req)) await sales.assertCleared(deliveryId(req));
       sendSuccess(req, res, await sales.validateDelivery(actorOf(req), deliveryId(req), req.body), 'Delivery done.');
@@ -543,6 +547,7 @@ export function buildInventoryContainer(deps: InventoryDeps): InventoryContainer
           return [
             {
               barLength: i.cutLength,
+              barWidth: i.cutWidth,
               variantId,
               productId: i.productId,
               code: i.code,
@@ -562,17 +567,25 @@ export function buildInventoryContainer(deps: InventoryDeps): InventoryContainer
         });
       },
       searchVariants: (search, limit) => products.catalog(search, limit),
-      nearestSize: (variantId, length) => products.nearestSize(variantId, length),
+      nearestSize: (variantId, length, width) => products.nearestSize(variantId, length, width ?? null),
       planCutLengths: async (lines) => {
         const info = await products.variantInfo(lines.map((l) => l.variantId));
-        const taken = new Map<string, number>();
+        // What is left of a leftover after one line is what the next line may still use.
+        const used = new Map<string, CutSize[]>();
         const out: { bars: number; fromPieces: number }[] = [];
         for (const l of lines) {
-          const free = (await cutRepo.availableFor(await products.sameKind(l.variantId), l.length))
-            .map((p) => ({ id: p.id, length: p.length - (taken.get(p.id) ?? 0) }))
-            .filter((p) => p.length >= l.length);
-          const plan = planCuts(free, l.count, l.length, info.get(l.variantId)?.cutLength ?? 0);
-          for (const h of plan.holds) taken.set(h.pieceId, (taken.get(h.pieceId) ?? 0) + h.cuts * l.length);
+          const cut = { length: l.length, width: l.width ?? null };
+          const found = await cutRepo.availableFor(await products.sameKind(l.variantId), Math.min(cut.length, cut.width ?? cut.length));
+          const free = found
+            .filter((p) => !!p.width === !!cut.width)
+            .flatMap((p) => (used.get(p.id) ?? [{ length: p.length, width: p.width ?? null }]).map((x, k) => ({ ...x, id: `${p.id}/${k}` })));
+          const i = info.get(l.variantId);
+          const plan = planCuts(free, l.count, cut, { length: i?.cutLength ?? 0, width: i?.cutWidth ?? null });
+          for (const h of plan.holds) {
+            const [pieceId] = h.pieceId.split('/') as [string];
+            const rest = free.filter((x) => x.id.startsWith(`${pieceId}/`)).flatMap((x) => (x.id === h.pieceId ? leftoversOf(x, cut, h.cuts) : [x]));
+            used.set(pieceId, rest);
+          }
           out.push({ bars: plan.bars, fromPieces: plan.fromPieces });
         }
         return out;

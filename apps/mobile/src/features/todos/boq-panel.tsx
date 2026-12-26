@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import { Alert, Share, StyleSheet, View } from 'react-native';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { BOQ_GROUP_LABEL, type BoqDto, type CatalogVariantDto } from '@vastu/contracts';
+import { BOQ_GROUP_LABEL, type BoqDto, type CatalogVariantDto, formatSize} from '@vastu/contracts';
 import { Badge } from '@/components/ui/badge';
 import { BottomSheet } from '@/components/ui/bottom-sheet';
 import { Button } from '@/components/ui/button';
@@ -54,6 +54,7 @@ function Editor({ projectId, projectName, boq }: { projectId: string; projectNam
         lines: rows.map((r) => ({
           variantId: r.variantId,
           cutLength: r.cutLength || null,
+          cutWidth: r.cutLength && r.barWidth ? r.cutWidth : null,
           group: r.group,
           quantity: r.quantity,
           discountPercent: r.discountPercent,
@@ -82,7 +83,9 @@ function Editor({ projectId, projectName, boq }: { projectId: string; projectNam
             {
               key: `new-${Date.now()}-${rs.length}`,
               cutLength: null,
+              cutWidth: null,
               barLength: v.barLength ?? null,
+              barWidth: v.barWidth ?? null,
               variantId: v.variantId,
               code: v.code,
               label: v.label,
@@ -136,18 +139,20 @@ function Editor({ projectId, projectName, boq }: { projectId: string; projectNam
               <>
                 {r.barLength ? (
                   <>
-                    <View style={{ width: 90 }}>
-                      <Input
-                        value={cutText[r.key!] ?? (r.cutLength ? String(r.cutLength) : '')}
-                        placeholder="Full"
-                        keyboardType="decimal-pad"
-                        accessibilityLabel={`Cut length of ${r.label}, in feet`}
-                        onChangeText={(t) => {
-                          setCutText((m) => ({ ...m, [r.key!]: t }));
-                          change(r.key!, { cutLength: parseQty(t) });
-                        }}
-                      />
-                    </View>
+                    {(r.barWidth ? (['cutLength', 'cutWidth'] as const) : (['cutLength'] as const)).map((side) => (
+                      <View key={side} style={{ width: 90 }}>
+                        <Input
+                          value={cutText[`${r.key}:${side}`] ?? (r[side] ? String(r[side]) : '')}
+                          placeholder={side === 'cutWidth' ? 'Width' : 'Full'}
+                          keyboardType="decimal-pad"
+                          accessibilityLabel={`Cut ${side === 'cutWidth' ? 'width' : 'length'} of ${r.label}, in feet`}
+                          onChangeText={(t) => {
+                            setCutText((m) => ({ ...m, [`${r.key}:${side}`]: t }));
+                            change(r.key!, { [side]: parseQty(t) });
+                          }}
+                        />
+                      </View>
+                    ))}
                     <Text muted>ft ×</Text>
                   </>
                 ) : null}
@@ -177,7 +182,7 @@ function Editor({ projectId, projectName, boq }: { projectId: string; projectNam
               </>
             ) : (
               <Text>
-                {r.cutLength ? `${formatQty(r.quantity)} × ${formatQty(r.cutLength)} ft` : `${formatQty(r.quantity)}${r.unit ? ` ${r.unit}` : ''}`} · {BOQ_GROUP_LABEL[r.group]}
+                {r.cutLength ? `${formatQty(r.quantity)} × ${formatSize({ length: r.cutLength, width: r.cutWidth })}` : `${formatQty(r.quantity)}${r.unit ? ` ${r.unit}` : ''}`} · {BOQ_GROUP_LABEL[r.group]}
               </Text>
             )}
           </View>

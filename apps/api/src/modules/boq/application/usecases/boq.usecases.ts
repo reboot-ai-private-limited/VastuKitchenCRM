@@ -3,8 +3,7 @@ import {
   type BoqDto,
   type BoqLineDto,
   type CreatePoBodyDto,
-  type SaveBoqBodyDto,
-} from '@vastu/contracts';
+  type SaveBoqBodyDto, formatSize} from '@vastu/contracts';
 import { AppError } from '@/shared/errors/AppError.js';
 import { ORDER_ROLES, type BoqLineRecord } from '../../domain/boq.entity.js';
 import type {
@@ -49,7 +48,8 @@ export class BoqService {
     return boq.lines.map((l) => ({
       variantId: l.variantId,
       cutLength: l.cutLength ?? null,
-      label: `${stocks.get(l.variantId)?.label ?? 'Product'}${l.cutLength ? ` · cut ${l.cutLength} ft` : ''}`,
+      cutWidth: l.cutWidth ?? null,
+      label: `${stocks.get(l.variantId)?.label ?? 'Product'}${l.cutLength ? ` · cut ${formatSize({ length: l.cutLength, width: l.cutWidth })}` : ''}`,
       unit: l.cutLength ? 'pieces' : (stocks.get(l.variantId)?.unit ?? null),
       quantity: l.quantity,
     }));
@@ -117,6 +117,8 @@ export class BoqService {
           quantity: l.quantity,
           cutLength: l.cutLength ?? null,
           barLength: s.barLength ?? null,
+          cutWidth: l.cutWidth ?? null,
+          barWidth: s.barWidth ?? null,
           bars: plan?.bars ?? null,
           fromPieces: plan?.fromPieces ?? null,
           discountPercent: l.discountPercent,
@@ -161,7 +163,7 @@ export class BoqService {
     const cuts = lines.map((l, i) => ({ l, i })).filter((x) => x.l.cutLength);
     if (cuts.length === 0 || !this.d.inventory.planCutLengths) return new Map<number, { bars: number; fromPieces: number }>();
     const plans = await this.d.inventory.planCutLengths(
-      cuts.map((x) => ({ variantId: x.l.variantId, length: x.l.cutLength as number, count: x.l.quantity })),
+      cuts.map((x) => ({ variantId: x.l.variantId, length: x.l.cutLength as number, width: x.l.cutWidth ?? null, count: x.l.quantity })),
     );
     return new Map(cuts.map((x, k) => [x.i, plans[k] as { bars: number; fromPieces: number }]));
   }
@@ -180,22 +182,24 @@ export class BoqService {
 
     // A screen that does not send cut lengths (the phone app) keeps the saved ones, in order per product.
     const spare = (await this.d.repo.get(projectId)).lines.map((l) => ({ ...l }));
-    const sized: { variantId: string; cutLength: number | null }[] = [];
+    const sized: { variantId: string; cutLength: number | null; cutWidth: number | null }[] = [];
     for (const l of body.lines) {
       const at = spare.findIndex((x) => x.variantId === l.variantId);
       const [was] = at >= 0 ? spare.splice(at, 1) : [];
       const cutLength = l.cutLength !== undefined ? l.cutLength : (was?.cutLength ?? null);
       if (!cutLength) {
-        sized.push({ variantId: l.variantId, cutLength: null });
+        sized.push({ variantId: l.variantId, cutLength: null, cutWidth: null });
         continue;
       }
       if (!Number.isInteger(l.quantity) || !Number.isInteger(l.freeQuantity)) throw AppError.badRequest('Enter a whole number of pieces.');
       // The nearest size that is long enough: it is what gets cut, and what the price is.
-      const size = await this.d.inventory.nearestSize?.(l.variantId, cutLength);
-      if (!size) throw AppError.badRequest(`No size of this product can be cut to ${cutLength} ft.`);
-      sized.push({ variantId: size.variantId, cutLength });
+      const cutWidth = l.cutWidth !== undefined ? l.cutWidth : (was?.cutWidth ?? null);
+      const size = await this.d.inventory.nearestSize?.(l.variantId, cutLength, cutWidth);
+      if (!size) throw AppError.badRequest(`No size of this product can be cut to ${formatSize({ length: cutLength, width: cutWidth })}.`);
+      // A bar has no width, whatever was sent.
+      sized.push({ variantId: size.variantId, cutLength, cutWidth: size.barWidth ? cutWidth : null });
     }
-    if (new Set(sized.map((x) => `${x.variantId}:${x.cutLength ?? ''}`)).size !== sized.length)
+    if (new Set(sized.map((x) => `${x.variantId}:${x.cutLength ?? ''}:${x.cutWidth ?? ''}`)).size !== sized.length)
       throw AppError.badRequest('A product appears twice. Combine its quantity.');
 
     const known = new Set((await this.d.inventory.stocks(sized.map((l) => l.variantId))).filter((s) => !s.archived).map((s) => s.variantId));
@@ -205,6 +209,7 @@ export class BoqService {
     const lines: BoqLineRecord[] = body.lines.map((l, i) => ({
       variantId: sized[i]!.variantId,
       cutLength: sized[i]!.cutLength,
+      cutWidth: sized[i]!.cutWidth,
       group: l.group,
       quantity: l.quantity,
       discountPercent: l.discountPercent,
@@ -244,10 +249,10 @@ export class BoqService {
       // What is given free is its own line at price 0, after the priced one.
       lines: view.lines.flatMap((l) => [
         ...(l.quantity - l.freeQuantity > 0
-          ? [{ variantId: l.variantId, cutLength: l.cutLength, quantity: l.quantity - l.freeQuantity, freeQuantity: 0, unitPrice: l.salePrice ?? 0, discountPercent: l.discountPercent }]
+          ? [{ variantId: l.variantId, cutLength: l.cutLength, cutWidth: l.cutWidth ?? null, quantity: l.quantity - l.freeQuantity, freeQuantity: 0, unitPrice: l.salePrice ?? 0, discountPercent: l.discountPercent }]
           : []),
         ...(l.freeQuantity > 0
-          ? [{ variantId: l.variantId, cutLength: l.cutLength, quantity: l.freeQuantity, freeQuantity: 0, unitPrice: 0, discountPercent: 0 }]
+          ? [{ variantId: l.variantId, cutLength: l.cutLength, cutWidth: l.cutWidth ?? null, quantity: l.freeQuantity, freeQuantity: 0, unitPrice: 0, discountPercent: 0 }]
           : []),
       ]),
     });

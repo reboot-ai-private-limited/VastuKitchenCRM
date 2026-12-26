@@ -20,6 +20,7 @@ export const gatePassItemSchema = z.object({
   variantId: z.string().nullable(),
   /** Set for a product sold in cut lengths: two lengths are two lines. */
   cutLength: z.number().nullable().optional(),
+  cutWidth: z.number().nullable().optional(),
   label: z.string(),
   unit: z.string().nullable(),
   quantity: z.number(),
@@ -47,12 +48,13 @@ export const gatePassSchema = z.object({
 export type GatePassDto = z.infer<typeof gatePassSchema>;
 
 /** What tells one gate pass line from another. */
-export const gateKey = (l: { variantId: string | null; cutLength?: number | null | undefined }): string =>
-  `${l.variantId ?? ''}:${l.cutLength ?? ''}`;
+export const gateKey = (l: { variantId: string | null; cutLength?: number | null | undefined; cutWidth?: number | null | undefined }): string =>
+  `${l.variantId ?? ''}:${l.cutLength ?? ''}:${l.cutWidth ?? ''}`;
 
 export const gateLineSchema = z.object({
   variantId: z.string(),
   cutLength: z.number().nullable().optional(),
+  cutWidth: z.number().nullable().optional(),
   label: z.string(),
   unit: z.string().nullable(),
   total: z.number(),
@@ -83,6 +85,7 @@ export const createGatePassBodySchema = z.object({
         .object({
           variantId: id.optional(),
           cutLength: z.number().gt(0).nullable().optional(),
+          cutWidth: z.number().gt(0).nullable().optional(),
           label: z.string().trim().min(1).max(200).optional(),
           quantity: qty,
         })

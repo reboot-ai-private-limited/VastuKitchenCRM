@@ -20,11 +20,36 @@ import {
   type SalesOrderDoc,
 } from './sales.schema.js';
 
-/** Stock units a line stands for: its quantity, or for cut lengths the bars they are cut from. */
+/** How many pieces fit along one side; the same slack as `cutsFrom`. */
+const along = (from: unknown, piece: unknown) => ({ $floor: { $divide: [{ $add: [from, 0.001] }, piece] } });
+/** Stock units a line stands for: its quantity, or for cut lines the bars or sheets they are cut from. */
 const units = (field: string) => ({
   $cond: [
     { $gt: ['$lines.cutLength', 0] },
-    { $ceil: { $divide: [field, { $max: [1, { $floor: { $divide: ['$lines.barLength', '$lines.cutLength'] } }] }] } },
+    {
+      $ceil: {
+        $divide: [
+          field,
+          {
+            $max: [
+              1,
+              {
+                $cond: [
+                  { $gt: ['$lines.cutWidth', 0] },
+                  {
+                    $max: [
+                      { $multiply: [along('$lines.barLength', '$lines.cutLength'), along('$lines.barWidth', '$lines.cutWidth')] },
+                      { $multiply: [along('$lines.barLength', '$lines.cutWidth'), along('$lines.barWidth', '$lines.cutLength')] },
+                    ],
+                  },
+                  along('$lines.barLength', '$lines.cutLength'),
+                ],
+              },
+            ],
+          },
+        ],
+      },
+    },
     field,
   ],
 });
@@ -52,6 +77,8 @@ const toSo = (d: SalesOrderDoc & { _id: unknown }): SalesOrder => ({
     gstPercent: l.gstPercent,
     cutLength: l.cutLength ?? null,
     cutUnit: l.cutUnit ?? 'ft',
+    cutWidth: l.cutWidth ?? null,
+    barWidth: l.barWidth ?? null,
     barLength: l.barLength ?? null,
   })),
   createdById: d.createdById,
@@ -75,6 +102,8 @@ const toDelivery = (d: DeliveryDoc & { _id: unknown }): Delivery => ({
     delivered: l.delivered,
     cutLength: l.cutLength ?? null,
     barLength: l.barLength ?? null,
+    cutWidth: l.cutWidth ?? null,
+    barWidth: l.barWidth ?? null,
   })),
   doneAt: d.doneAt,
   doneById: d.doneById,
@@ -149,11 +178,11 @@ export class MongoSalesRepository implements SalesRepositoryPort {
   async setSoStatus(id: string, status: SoStatus): Promise<void> {
     await SalesOrderModel.updateOne({ _id: oid(id) }, { $set: { status } });
   }
-  async addDelivered(soId: string, variantId: string, quantity: number, cutLength: number | null = null): Promise<void> {
+  async addDelivered(soId: string, variantId: string, quantity: number, cutLength: number | null = null, cutWidth: number | null = null): Promise<void> {
     // A product can be on several lines: fill them in order, never past what each line asked for.
     const so = await SalesOrderModel.findById(oid(soId)).lean();
     let left = quantity;
-    for (const l of (so?.lines ?? []).filter((x) => x.variantId === variantId && (x.cutLength ?? null) === cutLength)) {
+    for (const l of (so?.lines ?? []).filter((x) => x.variantId === variantId && (x.cutLength ?? null) === cutLength && (x.cutWidth ?? null) === cutWidth)) {
       const put = Math.min(Math.max(0, l.quantity - l.deliveredQuantity), left);
       if (put <= 0) continue;
       await SalesOrderModel.updateOne({ _id: oid(soId), 'lines._id': l._id }, { $inc: { 'lines.$.deliveredQuantity': put } });
@@ -253,6 +282,8 @@ export class MongoSalesRepository implements SalesRepositoryPort {
       delivered: got.get(String(l._id)) ?? 0,
       cutLength: l.cutLength ?? null,
       barLength: l.barLength ?? null,
+      cutWidth: l.cutWidth ?? null,
+      barWidth: l.barWidth ?? null,
     }));
     const before = toDelivery(current.toObject());
     const after = await DeliveryModel.findOneAndUpdate(

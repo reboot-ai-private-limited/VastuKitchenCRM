@@ -277,10 +277,10 @@ describe('the unit a cut length is typed in', () => {
       customer: { id: 'c1', name: 'Mehta', phone: null, address: null }, projectId: null, deliveryDate: null, note: null,
       lines: [{ ...line, cutLength: cutToFeet(1, 'm'), cutUnit: 'm' }],
     });
-    expect(so.lines[0]).toMatchObject({ cutLength: 3.28, cutUnit: 'm' });
+    expect(so.lines[0]).toMatchObject({ cutLength: 3.2808, cutUnit: 'm' });
     expect(so.lines[0]!.label).toContain('cut 1 m');
     const edited = await t.sales.update(actor, so.id, { lines: [line] });
-    expect(edited.lines[0]).toMatchObject({ cutLength: 3.28, cutUnit: 'm' });
+    expect(edited.lines[0]).toMatchObject({ cutLength: 3.2808, cutUnit: 'm' });
     expect(cutFromFeet(cutToFeet(18, 'in'), 'in')).toBe(18);
   });
 });

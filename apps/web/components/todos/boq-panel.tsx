@@ -1,13 +1,13 @@
 'use client';
 
+import { SizeInput } from '@/components/inventory/size-inputs';
 import {
   BOQ_GROUPS,
   BOQ_GROUP_LABEL,
   type BoqDto,
   type BoqGroup,
   type BoqLineDto,
-  type CatalogVariantDto,
-} from '@vastu/contracts';
+  type CatalogVariantDto, formatSize} from '@vastu/contracts';
 import { FileDown, Plus, Trash2 } from 'lucide-react';
 import Link from 'next/link';
 import { useState } from 'react';
@@ -24,11 +24,11 @@ import { openBoqPdf, useBoq, useBoqProducts, useCreateBoqOrders, useSaveBoq } fr
 import { formatQty } from '@/lib/stocks';
 
 /** The fields of a line the user edits; the rest (stock, vendor …) is read from the server. */
-type Row = Pick<BoqLineDto, 'variantId' | 'code' | 'label' | 'unit' | 'group' | 'quantity' | 'discountPercent' | 'freeQuantity' | 'note' | 'cutLength' | 'barLength'> &
+type Row = Pick<BoqLineDto, 'variantId' | 'code' | 'label' | 'unit' | 'group' | 'quantity' | 'discountPercent' | 'freeQuantity' | 'note' | 'cutLength' | 'cutWidth' | 'barLength' | 'barWidth'> &
   Partial<Pick<BoqLineDto, 'free' | 'incoming' | 'status' | 'shortfall' | 'bars' | 'fromPieces' | 'salePrice'>> & { key: string };
 
 let seq = 0;
-const withKey = (l: BoqLineDto): Row => ({ ...l, key: `${l.variantId}:${l.cutLength ?? ''}` });
+const withKey = (l: BoqLineDto): Row => ({ ...l, key: `${l.variantId}:${l.cutLength ?? ''}:${l.cutWidth ?? ''}` });
 
 const CHIP = {
   AVAILABLE: { label: 'Available', cls: 'bg-success-soft text-success' },
@@ -61,7 +61,7 @@ function Editor({ projectId, boq }: { projectId: string; boq: BoqDto }) {
       // A product that can be cut may be listed once per length.
       !v.barLength && rs.some((r) => r.variantId === v.variantId)
         ? rs
-        : [...rs, { key: `new-${++seq}`, variantId: v.variantId, code: v.code, label: v.label, unit: v.unit, group: 'MATERIAL', quantity: 1, discountPercent: 0, freeQuantity: 0, note: null, cutLength: null, barLength: v.barLength ?? null }],
+        : [...rs, { key: `new-${++seq}`, variantId: v.variantId, code: v.code, label: v.label, unit: v.unit, group: 'MATERIAL', quantity: 1, discountPercent: 0, freeQuantity: 0, note: null, cutLength: null, cutWidth: null, barLength: v.barLength ?? null, barWidth: v.barWidth ?? null }],
     );
 
   function persist() {
@@ -70,6 +70,7 @@ function Editor({ projectId, boq }: { projectId: string; boq: BoqDto }) {
         lines: rows.map((r) => ({
           variantId: r.variantId,
           cutLength: r.cutLength || null,
+          cutWidth: r.cutLength && r.barWidth ? r.cutWidth : null,
           group: r.group,
           quantity: r.quantity,
           discountPercent: r.discountPercent,
@@ -110,7 +111,7 @@ function Editor({ projectId, boq }: { projectId: string; boq: BoqDto }) {
                 {!!r.cutLength && !dirty && !boq.orders && r.bars != null && (
                   <p className="text-xs">
                     {r.fromPieces ? `${r.fromPieces} from cut pieces` : 'No cut piece fits'}
-                    {r.bars ? `, ${r.bars} full bar${r.bars > 1 ? 's' : ''} (${formatQty(r.barLength ?? 0)} ft)` : ', no full bar needed'}
+                    {r.bars ? `, ${r.bars} full ${r.barWidth ? 'sheet' : 'bar'}${r.bars > 1 ? 's' : ''} (${formatSize({ length: r.barLength ?? 0, width: r.barWidth })})` : `, no full ${r.barWidth ? 'sheet' : 'bar'} needed`}
                     {r.salePrice != null && ` · ₹${r.salePrice.toLocaleString('en-IN')} per piece`}
                   </p>
                 )}
@@ -129,8 +130,10 @@ function Editor({ projectId, boq }: { projectId: string; boq: BoqDto }) {
                 </select>
                 {!!r.barLength && (
                   <>
-                    <Input aria-label="Cut length in feet" type="number" min={0} max={1000} step="any" placeholder="Full" className="h-8 w-20" disabled={!editable} value={r.cutLength ?? ''} onChange={(e) => change(r.key, { cutLength: e.target.value ? Number(e.target.value) : null })} />
-                    <span className="text-muted-foreground text-xs">ft ×</span>
+                    <fieldset disabled={!editable} aria-label="Cut size, empty for a full one">
+                      <SizeInput label="Cut" sheet={!!r.barWidth} value={{ length: r.cutLength, width: r.cutWidth }} onChange={(s) => change(r.key, { cutLength: s.length, cutWidth: s.width })} />
+                    </fieldset>
+                    <span className="text-muted-foreground text-xs">×</span>
                   </>
                 )}
                 <Input aria-label="Quantity" type="number" min={0.001} step="any" className="h-8 w-20" disabled={!editable} value={r.quantity} onChange={(e) => change(r.key, { quantity: Number(e.target.value) })} />
@@ -150,7 +153,7 @@ function Editor({ projectId, boq }: { projectId: string; boq: BoqDto }) {
 
       {editable && (
         <div className="flex items-center gap-2">
-          <Button size="sm" disabled={!dirty || save.isPending || rows.some((r) => !(r.quantity > 0) || (!!r.cutLength && !Number.isInteger(r.quantity)))} onClick={persist}>
+          <Button size="sm" disabled={!dirty || save.isPending || rows.some((r) => !(r.quantity > 0) || (!!r.cutLength && !Number.isInteger(r.quantity)) || (!!r.barWidth && !r.cutLength !== !r.cutWidth))} onClick={persist}>
             Save BOQ
           </Button>
           {dirty && <span className="text-muted-foreground text-xs">Unsaved changes</span>}
@@ -197,7 +200,7 @@ function Editor({ projectId, boq }: { projectId: string; boq: BoqDto }) {
   );
 }
 
-const strip = (r: Row) => ({ v: r.variantId, c: r.cutLength ?? null, g: r.group, q: r.quantity, d: r.discountPercent, f: r.freeQuantity, n: r.note });
+const strip = (r: Row) => ({ v: r.variantId, c: r.cutLength ?? null, w: r.cutWidth ?? null, g: r.group, q: r.quantity, d: r.discountPercent, f: r.freeQuantity, n: r.note });
 
 function ProductAdder({ projectId, onPick }: { projectId: string; onPick: (v: CatalogVariantDto) => void }) {
   const [open, setOpen] = useState(false);

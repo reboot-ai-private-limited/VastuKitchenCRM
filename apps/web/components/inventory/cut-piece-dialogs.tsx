@@ -1,6 +1,7 @@
 'use client';
 
-import { DAMAGE_REASON_LABELS, DAMAGE_REASONS, type CutPieceDto, type DamageReason, type DeliveryDto } from '@vastu/contracts';
+import { SizeInput, sizeReady, type SizeValue } from './size-inputs';
+import { DAMAGE_REASON_LABELS, DAMAGE_REASONS, type CutPieceDto, type DamageReason, type DeliveryDto, formatFeet, formatSize, roundFeet} from '@vastu/contracts';
 import { Plus, X } from 'lucide-react';
 import Link from 'next/link';
 import { useState, type ReactNode } from 'react';
@@ -13,7 +14,7 @@ import { useCanEdit } from '@/lib/api/access';
 import { ApiError } from '@/lib/api/client';
 import { useCreateCutPieces, useCutPieceAction, useCuttableSizes } from '@/lib/api/cut-pieces';
 import { useMasters } from '@/lib/api/inventory';
-import { formatQty, parseQty } from '@/lib/stocks';
+import { formatQty } from '@/lib/stocks';
 import { SizeSelect } from './size-select';
 
 const sel = 'border-input bg-background h-9 w-full rounded-md border px-2 text-sm';
@@ -42,39 +43,38 @@ function LocationSelect({ id, value, onChange }: { id: string; value: string; on
   );
 }
 
-/** One box per piece being kept. */
-function Lengths({ values, onChange }: { values: string[]; onChange: (v: string[]) => void }) {
+type Piece = SizeValue & { key: number };
+let seq = 0;
+const piece = (): Piece => ({ key: ++seq, length: null, width: null });
+const typed = (p: SizeValue) => p.length !== null || p.width !== null;
+
+/** One row per piece being kept. */
+function Pieces({ title, sheet, values, onChange }: { title: string; sheet: boolean; values: Piece[]; onChange: (v: Piece[]) => void }) {
   return (
     <div className="space-y-2">
-      <Label htmlFor="cp-len-0">Length of each piece you keep (ft)</Label>
+      <Label>{title}</Label>
       {values.map((v, i) => (
-        <div key={i} className="flex gap-2">
-          <Input
-            id={`cp-len-${i}`}
-            aria-label={`Piece ${i + 1} length in feet`}
-            inputMode="decimal"
-            placeholder="e.g. 8"
-            value={v}
-            onChange={(e) => onChange(values.map((x, j) => (j === i ? e.target.value : x)))}
-          />
+        <div key={v.key} className="flex items-center gap-2">
+          <SizeInput label={`Piece ${i + 1}`} sheet={sheet} value={v} onChange={(s) => onChange(values.map((x) => (x.key === v.key ? { ...s, key: v.key } : x)))} />
           {values.length > 1 && (
-            <Button type="button" variant="ghost" size="icon" aria-label={`Remove piece ${i + 1}`} onClick={() => onChange(values.filter((_, j) => j !== i))}>
+            <Button type="button" variant="ghost" size="icon" aria-label={`Remove piece ${i + 1}`} onClick={() => onChange(values.filter((x) => x.key !== v.key))}>
               <X />
             </Button>
           )}
         </div>
       ))}
-      <Button type="button" size="sm" variant="outline" onClick={() => onChange([...values, ''])}>
+      <Button type="button" size="sm" variant="outline" onClick={() => onChange([...values, piece()])}>
         <Plus /> Another piece
       </Button>
     </div>
   );
 }
 
-const lengthsOf = (values: string[]): number[] | null => {
-  const out = values.map((v) => parseQty(v));
-  return out.every((n): n is number => n !== null && n > 0) ? out : null;
-};
+/** The request fields for a list of pieces; null when one is half typed. */
+const sent = (values: SizeValue[], sheet: boolean) =>
+  values.every((v) => sizeReady(v, sheet))
+    ? { lengths: values.map((v) => v.length as number), ...(sheet ? { widths: values.map((v) => v.width as number) } : {}) }
+    : null;
 
 /** Cut a bar that is on the shelf, or note down a piece that is already lying around. */
 export function AddPieceDialog({ source, onClose }: { source: 'CUT' | 'LEFTOVER'; onClose: () => void }) {
@@ -85,24 +85,26 @@ export function AddPieceDialog({ source, onClose }: { source: 'CUT' | 'LEFTOVER'
   const [variantId, setVariantId] = useState('');
   const [barLocationId, setBar] = useState('');
   const [locationId, setLocation] = useState('');
-  const [lengths, setLengths] = useState(['']);
+  const [pieces, setPieces] = useState(() => [piece()]);
   const [note, setNote] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [scrap, setScrap] = useState(false);
   const size = sizes.data?.find((s) => s.variantId === variantId);
-  const typed = lengths.filter((l) => l.trim() !== '').map((l) => parseQty(l) ?? 0);
-  const rest = cutting && size && typed.length > 0 ? Math.round((size.length - typed.reduce((n, l) => n + l, 0)) * 100) / 100 : 0;
+  const sheet = !!size?.width;
+  const used = pieces.filter(typed).map((p) => p.length ?? 0);
+  // A bar has one rest to work out; what is left of a sheet is whatever staff list.
+  const rest = cutting && size && !sheet && used.length > 0 ? roundFeet(size.length - used.reduce((n, l) => n + l, 0)) : 0;
 
   function submit() {
-    const parsed = lengthsOf(lengths);
+    const parsed = sent(pieces, sheet);
     if (!variantId) return setError('Pick the product.');
     if (cutting && !barLocationId) return setError('Pick where the bar is taken from.');
-    if (!parsed) return setError('Enter the length of each piece.');
+    if (!parsed) return setError(sheet ? 'Enter both sides of each piece.' : 'Enter the length of each piece.');
     const keepAt = locationId || barLocationId;
     if (!keepAt) return setError('Pick where the pieces are kept.');
     setError(null);
     create.mutate(
-      { source, variantId, locationId: keepAt, barLocationId: cutting ? barLocationId : null, deliveryId: null, lengths: rest > 0 && !scrap ? [...parsed, rest] : parsed, note: note.trim() || null },
+      { source, variantId, locationId: keepAt, barLocationId: cutting ? barLocationId : null, deliveryId: null, ...parsed, ...(rest > 0.001 && !scrap ? { lengths: [...parsed.lengths, rest] } : {}), note: note.trim() || null },
       {
         onSuccess: (made) => {
           toast.success(`Saved ${made.map((p) => p.code).join(', ')}`);
@@ -134,8 +136,8 @@ export function AddPieceDialog({ source, onClose }: { source: 'CUT' | 'LEFTOVER'
             <SizeSelect
               id="cp-size"
               value={variantId}
-              options={(sizes.data ?? []).map((s) => ({ id: s.variantId, label: `${s.label} (${formatQty(s.length)} ft)`, hint: s.code }))}
-              onPick={(id) => { setVariantId(id); setBar(''); }}
+              options={(sizes.data ?? []).map((s) => ({ id: s.variantId, label: `${s.label} (${formatSize(s)})`, hint: s.code }))}
+              onPick={(id) => { setVariantId(id); setBar(''); setPieces([piece()]); }}
             />
           </Field>
           {sizes.data?.length === 0 && (
@@ -162,16 +164,16 @@ export function AddPieceDialog({ source, onClose }: { source: 'CUT' | 'LEFTOVER'
               </select>
             </Field>
           )}
-          <Lengths values={lengths} onChange={setLengths} />
-          {rest > 0 && (
+          <Pieces key={variantId} title={sheet ? 'Size of each piece you keep (the rest of the sheet is waste)' : 'Length of each piece you keep'} sheet={sheet} values={pieces} onChange={setPieces} />
+          {rest > 0.001 && (
             <div className="bg-muted rounded-md p-3 text-sm">
-              <p>{formatQty(rest)} ft is left. {scrap ? 'It will be thrown away.' : 'It will be saved as another piece.'}</p>
+              <p>{formatFeet(rest)} is left. {scrap ? 'It will be thrown away.' : 'It will be saved as another piece.'}</p>
               <label className="mt-1 flex items-center gap-2">
                 <input type="checkbox" checked={scrap} onChange={(e) => setScrap(e.target.checked)} /> Throw it away
               </label>
             </div>
           )}
-          {rest < 0 && <p role="alert" className="text-destructive text-sm">The pieces add up to more than the bar.</p>}
+          {rest < -0.001 && <p role="alert" className="text-destructive text-sm">The pieces add up to more than the bar.</p>}
           <Field id="cp-loc" label={cutting ? 'Keep the pieces in (blank: same place)' : 'Keep it in'}>
             <LocationSelect id="cp-loc" value={locationId} onChange={setLocation} />
           </Field>
@@ -195,16 +197,17 @@ export function LeftoverDialog({ delivery, onClose }: { delivery: DeliveryDto; o
   const create = useCreateCutPieces();
   const [variantId, setVariantId] = useState(lines[0]?.variantId ?? '');
   const [locationId, setLocation] = useState('');
-  const [lengths, setLengths] = useState(['']);
+  const [pieces, setPieces] = useState(() => [piece()]);
   const [error, setError] = useState<string | null>(null);
+  const sheet = !!lines.find((l) => l.variantId === variantId)?.barWidth;
 
   function submit() {
-    const parsed = lengthsOf(lengths);
-    if (!parsed) return setError('Enter the length of each piece.');
+    const parsed = sent(pieces, sheet);
+    if (!parsed) return setError(sheet ? 'Enter both sides of each piece.' : 'Enter the length of each piece.');
     if (!locationId) return setError('Pick where the pieces are kept.');
     setError(null);
     create.mutate(
-      { source: 'DELIVERY', variantId, locationId, barLocationId: null, deliveryId: delivery.id, lengths: parsed, note: null },
+      { source: 'DELIVERY', variantId, locationId, barLocationId: null, deliveryId: delivery.id, ...parsed, note: null },
       {
         onSuccess: (made) => {
           toast.success(`Saved ${made.map((p) => p.code).join(', ')}`);
@@ -234,11 +237,11 @@ export function LeftoverDialog({ delivery, onClose }: { delivery: DeliveryDto; o
             <SizeSelect
               id="lo-product"
               value={variantId}
-              options={lines.map((l) => ({ id: l.variantId, label: `${l.label} (${formatQty(l.barLength as number)} ft, ${formatQty(l.delivered)} sent)`, hint: l.code }))}
-              onPick={setVariantId}
+              options={lines.map((l) => ({ id: l.variantId, label: `${l.label} (${formatSize({ length: l.barLength as number, width: l.barWidth })}, ${formatQty(l.delivered)} sent)`, hint: l.code }))}
+              onPick={(id) => { setVariantId(id); setPieces([piece()]); }}
             />
           </Field>
-          <Lengths values={lengths} onChange={setLengths} />
+          <Pieces key={variantId} title={sheet ? 'Size of each piece you keep' : 'Length of each piece you keep'} sheet={sheet} values={pieces} onChange={setPieces} />
           <Field id="lo-loc" label="Keep it in">
             <LocationSelect id="lo-loc" value={locationId} onChange={setLocation} />
           </Field>
@@ -255,35 +258,39 @@ export function LeftoverDialog({ delivery, onClose }: { delivery: DeliveryDto; o
 
 export type PieceAction = 'cut' | 'correct' | 'move' | 'remove' | 'damage';
 
-export function PieceActionDialog({ piece, action, onClose }: { piece: CutPieceDto; action: PieceAction; onClose: () => void }) {
+export function PieceActionDialog({ piece: piece_, action, onClose }: { piece: CutPieceDto; action: PieceAction; onClose: () => void }) {
   const act = useCutPieceAction();
   const [value, setValue] = useState('');
   const [error, setError] = useState<string | null>(null);
-  const [split, setSplit] = useState(['']);
+  const sheet = !!piece_.width;
+  const [split, setSplit] = useState(() => [piece()]);
+  const [size, setSize] = useState<SizeValue>({ length: null, width: null });
   const [why, setWhy] = useState('');
   const [damage, setDamage] = useState<DamageReason | ''>('');
-  const title = { damage: `${piece.code} is damaged`, cut: `Cut ${piece.code}`, correct: `Correct the length of ${piece.code}`, move: `Move ${piece.code}`, remove: `Remove ${piece.code}` }[action];
+  const title = { damage: `${piece_.code} is damaged`, cut: `Cut ${piece_.code}`, correct: `Correct the size of ${piece_.code}`, move: `Move ${piece_.code}`, remove: `Remove ${piece_.code}` }[action];
   const about = {
-    damage: `${formatQty(piece.length)} ft is written off and listed with damaged goods.`,
-    cut: `${formatQty(piece.length)} ft is here. Enter what you used up, and any new pieces to keep. The rest stays on this piece.`,
-    correct: `Now ${formatQty(piece.length)} ft. For a wrong measurement or a damaged end.`,
-    move: `Now in ${piece.location}.`,
+    damage: `${formatSize(piece_)} is written off and listed with damaged goods.`,
+    cut: sheet
+      ? `${formatSize(piece_)} is here. Enter what you used, and every piece that is left. The first keeps this code.`
+      : `${formatSize(piece_)} is here. Enter what you used up, and any new pieces to keep. The rest stays on this piece.`,
+    correct: `Now ${formatSize(piece_)}. For a wrong measurement or a damaged end.`,
+    move: `Now in ${piece_.location}.`,
     remove: 'For scrap or a wrong entry. It does not go back into stock. If it is damaged, use Damaged.',
   }[action];
 
   function submit() {
     let body: unknown;
     if (action === 'cut') {
-      const used = value.trim() === '' ? null : parseQty(value);
-      const kept = split.filter((l) => l.trim() !== '').map((l) => parseQty(l));
-      if ((used !== null && used <= 0) || kept.some((l) => l === null || l <= 0)) return setError('Enter lengths above 0.');
-      if (used === null && kept.length === 0) return setError('Enter the length used, or a new piece.');
-      body = { used, split: kept, note: null };
+      if (typed(size) && !sizeReady(size, sheet)) return setError('Enter both sides of what was used.');
+      const used = size.length;
+      const kept = sent(split.filter(typed), sheet);
+      if (!kept) return setError('Enter both sides of each piece.');
+      if (used === null && kept.lengths.length === 0) return setError('Enter what was used, or a new piece.');
+      body = { used, split: kept.lengths, ...(sheet ? { usedWidth: size.width, splitWidths: kept.widths } : {}), note: null };
     } else if (action === 'correct') {
-      const n = parseQty(value);
-      if (n === null || n <= 0) return setError('Enter the right length.');
+      if (!sizeReady(size, sheet)) return setError('Enter the right size.');
       if (!why.trim()) return setError('Say why.');
-      body = { length: n, reason: why.trim() };
+      body = { length: size.length, ...(sheet ? { width: size.width } : {}), reason: why.trim() };
     } else if (action === 'move') {
       if (!value) return setError('Pick a location.');
       body = { locationId: value };
@@ -296,7 +303,7 @@ export function PieceActionDialog({ piece, action, onClose }: { piece: CutPieceD
     }
     setError(null);
     act.mutate(
-      { id: piece.id, action: action === 'damage' ? 'remove' : action, body },
+      { id: piece_.id, action: action === 'damage' ? 'remove' : action, body },
       {
         onSuccess: () => {
           toast.success('Saved');
@@ -324,18 +331,23 @@ export function PieceActionDialog({ piece, action, onClose }: { piece: CutPieceD
         >
           {action === 'cut' && (
             <>
-              <Field id="pa-len" label="Used up (ft)">
-                <Input id="pa-len" inputMode="decimal" value={value} onChange={(e) => setValue(e.target.value)} />
-              </Field>
-              <p className="text-sm font-medium">New pieces to keep (optional)</p>
-              <Lengths values={split} onChange={setSplit} />
+              <div className="space-y-1.5">
+                <Label>Used</Label>
+                <div>
+                  <SizeInput label="Used" sheet={sheet} value={size} onChange={setSize} />
+                </div>
+              </div>
+              <Pieces title={sheet ? 'Pieces left' : 'New pieces to keep (optional)'} sheet={sheet} values={split} onChange={setSplit} />
             </>
           )}
           {action === 'correct' && (
             <>
-              <Field id="pa-len" label="Right length (ft)">
-                <Input id="pa-len" inputMode="decimal" value={value} onChange={(e) => setValue(e.target.value)} />
-              </Field>
+              <div className="space-y-1.5">
+                <Label>Right size</Label>
+                <div>
+                  <SizeInput label="Right size" sheet={sheet} value={size} onChange={setSize} />
+                </div>
+              </div>
               <Field id="pa-why2" label="Why">
                 <Input id="pa-why2" value={why} maxLength={300} onChange={(e) => setWhy(e.target.value)} />
               </Field>
@@ -385,7 +397,7 @@ export function PieceHistoryDialog({ piece, onClose }: { piece: CutPieceDto; onC
       <DialogContent className="max-h-[92dvh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>{piece.code} history</DialogTitle>
-          <DialogDescription>Saved at {formatQty(piece.originalLength)} ft by {piece.by?.name ?? 'Staff'}, {new Date(piece.at).toLocaleString('en-IN')}.</DialogDescription>
+          <DialogDescription>Saved at {formatSize({ length: piece.originalLength, width: piece.originalWidth })} by {piece.by?.name ?? 'Staff'}, {new Date(piece.at).toLocaleString('en-IN')}.</DialogDescription>
         </DialogHeader>
         <ul className="space-y-2 text-sm">
           {piece.history.map((h) => (

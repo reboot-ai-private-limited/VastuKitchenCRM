@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { CUT_TYPES } from './cutSizes.js';
 import { paginatedSchema, paginationQuerySchema } from './pagination.js';
 import { imageInputSchema, imageSchema } from './uploads.js';
 
@@ -35,8 +36,9 @@ export const variantSchema = z.object({
   size: z.string().nullable(),
   color: z.string().nullable(),
   dimension: z.string().nullable(),
-  /** Length in feet, for a product that can be cut. */
+  /** Full size in feet, for a product that can be cut; `width` for sheets only. */
   length: z.number().nullable(),
+  width: z.number().nullable(),
   /** The variant's own price; null means it uses the product's. */
   salePrice: z.number().int().nullable(),
   costPrice: z.number().int().nullable(),
@@ -71,6 +73,7 @@ export const productSchema = z.object({
   archived: z.boolean(),
   /** Sold in cut lengths: leftovers are kept as cut pieces. */
   canBeCut: z.boolean(),
+  cutType: z.enum(CUT_TYPES),
   variants: z.array(variantSchema),
   onHand: z.number(),
   level: z.enum(STOCK_LEVELS),
@@ -91,6 +94,7 @@ export const variantInputSchema = z.object({
   dimension: optText(60),
   /** Feet. Left out keeps the saved length (older apps do not send it). */
   length: z.number().finite().positive().max(1000).nullable().optional(),
+  width: z.number().finite().positive().max(1000).nullable().optional(),
   salePrice: money.nullish().transform((v) => v ?? null),
   costPrice: money.nullish().transform((v) => v ?? null),
   image: imageInputSchema.nullish().transform((v) => v ?? null),
@@ -111,6 +115,7 @@ const productFields = {
   costPrice: money.nullish().transform((v) => v ?? null),
   image: imageInputSchema.nullish().transform((v) => v ?? null),
   canBeCut: z.boolean().optional(),
+  cutType: z.enum(CUT_TYPES).optional(),
 };
 
 export const createProductBodySchema = z
@@ -141,7 +146,8 @@ export const markCuttableBodySchema = z.object({
     .array(
       z.object({
         productId: id,
-        lengths: z.array(z.object({ variantId: id, length: z.number().finite().gt(0).max(1000) })).min(1).max(60),
+        cutType: z.enum(CUT_TYPES).optional(),
+        lengths: z.array(z.object({ variantId: id, length: z.number().finite().gt(0).max(1000), width: z.number().finite().gt(0).max(1000).optional() })).min(1).max(60),
       }),
     )
     .min(1, 'Tick at least one product')
@@ -265,6 +271,7 @@ export const catalogVariantSchema = z.object({
   salePrice: z.number().int().nullable(),
   /** Feet of one bar, when the product can be cut. */
   barLength: z.number().nullable().optional(),
+  barWidth: z.number().nullable().optional(),
   onHand: z.number(),
   free: z.number(),
   costPrice: z.number().int().nullable(),

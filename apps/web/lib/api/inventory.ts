@@ -1,56 +1,7 @@
 'use client';
 
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type {
-  CatalogVariantDto,
-  InventoryOptionsDto,
-  CountStockBodyDto,
-  CreateDamageBodyDto,
-  CutPieceDto,
-  DamagesPageDto,
-  CreateProductBodyDto,
-  ListProductsQueryDto,
-  ProductDto,
-  StockAtLocationDto,
-  StockMoveDto,
-  UpdateProductBodyDto,
-  UploadTicketDto,
-  CreatePoBodyDto,
-  CreateTransferBodyDto,
-  MarkCuttableBodyDto,
-  UnmarkCuttableBodyDto,
-  UnmarkCuttableResultDto,
-  StockReportDto,
-  StockReportMovement,
-  StockReportSort,
-  RackBoardDto,
-  StockAnalyticsDto,
-  StockAnalyticsQueryDto,
-  TransferDto,
-  CreateSoBodyDto,
-  DeliveryDto,
-  ProjectOrderStatusDto,
-  DeliveryStatus,
-  SalesOrderDto,
-  SoStatus,
-  OrderSource,
-  UpdateSoBodyDto,
-  ValidateDeliveryBodyDto,
-  PoStatus,
-  PurchaseOrderDto,
-  ReceiptDto,
-  ReceiptStatus,
-  UpdatePoBodyDto,
-  ValidateReceiptBodyDto,
-  AuditEntryDto,
-  CreateMasterBodyDto,
-  ListAuditQueryDto,
-  MasterDto,
-  MasterKind,
-  PaginatedDto,
-  VendorOverviewDto,
-  UpdateMasterBodyDto,
-} from '@vastu/contracts';
+import {type CatalogVariantDto, type InventoryOptionsDto, type CountStockBodyDto, type CreateDamageBodyDto, type CutPieceDto, type DamagesPageDto, type CreateProductBodyDto, type ListProductsQueryDto, type ProductDto, type StockAtLocationDto, type StockMoveDto, type UpdateProductBodyDto, type UploadTicketDto, type CreatePoBodyDto, type CreateTransferBodyDto, type MarkCuttableBodyDto, type UnmarkCuttableBodyDto, type UnmarkCuttableResultDto, type StockReportDto, type StockReportMovement, type StockReportSort, type RackBoardDto, type StockAnalyticsDto, type StockAnalyticsQueryDto, type TransferDto, type CreateSoBodyDto, type DeliveryDto, type ProjectOrderStatusDto, type DeliveryStatus, type SalesOrderDto, type SoStatus, type OrderSource, type UpdateSoBodyDto, type ValidateDeliveryBodyDto, type PoStatus, type PurchaseOrderDto, type ReceiptDto, type ReceiptStatus, type UpdatePoBodyDto, type ValidateReceiptBodyDto, type AuditEntryDto, type CreateMasterBodyDto, type ListAuditQueryDto, type MasterDto, type MasterKind, type PaginatedDto, type VendorOverviewDto, type UpdateMasterBodyDto, type OffcutPreviewDto} from '@vastu/contracts';
 import { api } from './client';
 
 /** What the shared filter bar picks, for receipts, deliveries and returns alike. */
@@ -125,16 +76,16 @@ export type ProductFilters = {
   includeArchived: boolean;
 };
 
-export const PRODUCT_PAGE_SIZE = 20;
+export const PRODUCT_PAGE_SIZES = [25, 50, 100] as const;
 
-export const useProducts = (f: ProductFilters) =>
+export const useProducts = (f: ProductFilters & { pageSize?: number }) =>
   useQuery({
     queryKey: ['inventory', 'products', f],
     queryFn: ({ signal }) =>
       api<PaginatedDto<ProductDto>>('/inventory/products', {
         query: {
           page: f.page,
-          pageSize: PRODUCT_PAGE_SIZE,
+          pageSize: f.pageSize ?? PRODUCT_PAGE_SIZES[0],
           sortOrder: 'asc',
           search: f.search || undefined,
           categoryId: f.categoryId ?? undefined,
@@ -367,6 +318,13 @@ export const useValidateDelivery = () =>
   useInventoryMutation((v: { id: string; body: ValidateDeliveryBodyDto }) =>
     api<DeliveryDto>(`/inventory/deliveries/${v.id}/validate`, { method: 'POST', body: v.body }),
   );
+/** What sheet cuts would leave over if this much went out. Changes nothing. */
+export const useOffcutPreview = (id: string, lines: { lineId: string; quantity: number }[]) =>
+  useQuery({
+    queryKey: ['inventory', 'offcuts', id, lines],
+    queryFn: ({ signal }) => api<OffcutPreviewDto[]>(`/inventory/deliveries/${id}/offcuts`, { method: 'POST', body: { lines }, signal }),
+    enabled: lines.length > 0,
+  });
 export const useCancelDelivery = () =>
   useInventoryMutation((id: string) => api<DeliveryDto>(`/inventory/deliveries/${id}/cancel`, { method: 'POST' }));
 

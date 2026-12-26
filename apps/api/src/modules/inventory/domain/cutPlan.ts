@@ -1,4 +1,6 @@
-/** Which leftovers and how many full bars give `count` pieces of `length` feet. */
+import { cutsFrom, sizeAmount, type CutSize } from '@vastu/contracts';
+
+/** Which leftovers and how many full bars or sheets give `count` pieces. */
 export interface CutPlan {
   holds: { pieceId: string; cuts: number }[];
   /** Full bars needed for what the leftovers do not cover. */
@@ -7,25 +9,22 @@ export interface CutPlan {
   fromPieces: number;
 }
 
-/** How many pieces of `length` one bar or leftover gives. The small margin forgives rounding. */
-export const cutsFrom = (from: number, length: number): number => Math.floor(from / length + 1e-9);
-
-/** Leftovers first, the shortest that fits, so long ones stay whole for long jobs; then full bars. */
+/** Leftovers first, the smallest that fits, so big ones stay whole for big jobs; then full bars. */
 export function planCuts(
-  pieces: { id: string; length: number }[],
+  pieces: (CutSize & { id: string })[],
   count: number,
-  length: number,
-  barLength: number,
+  cut: CutSize,
+  bar: CutSize,
 ): CutPlan {
   const holds: CutPlan['holds'] = [];
   let left = count;
-  for (const p of [...pieces].sort((a, b) => a.length - b.length)) {
+  for (const p of [...pieces].sort((a, b) => sizeAmount(a) - sizeAmount(b))) {
     if (left <= 0) break;
-    const cuts = Math.min(left, cutsFrom(p.length, length));
+    const cuts = Math.min(left, cutsFrom(p, cut));
     if (cuts <= 0) continue;
     holds.push({ pieceId: p.id, cuts });
     left -= cuts;
   }
-  const perBar = cutsFrom(barLength, length);
+  const perBar = cutsFrom(bar, cut);
   return { holds, bars: left > 0 && perBar > 0 ? Math.ceil(left / perBar) : 0, fromPieces: count - left };
 }

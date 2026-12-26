@@ -11,5 +11,5 @@ export interface BoqPublicContract {
   /** The BOQ's products. For the gate pass; no access check. */
   lines(
     projectId: string,
-  ): Promise<Array<{ variantId: string; cutLength?: number | null; label: string; unit: string | null; quantity: number }>>;
+  ): Promise<Array<{ variantId: string; cutLength?: number | null; cutWidth?: number | null; label: string; unit: string | null; quantity: number }>>;
 }

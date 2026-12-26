@@ -4,7 +4,7 @@ import { Truck } from 'lucide-react';
 import Link from 'next/link';
 import { useState } from 'react';
 import { toast } from 'sonner';
-import type { DeliveryDto, DeliveryStatus } from '@vastu/contracts';
+import {type DeliveryDto, type DeliveryStatus, formatSize} from '@vastu/contracts';
 import { EmptyState } from '@/components/common/empty-state';
 import { ErrorState } from '@/components/common/error-state';
 import { Button } from '@/components/ui/button';
@@ -76,7 +76,7 @@ export function DeliveriesList({ filters, status }: { filters: StockListFilters;
                       <span key={l.id} className="block">
                         {l.label} · {d.status === 'DONE' ? formatQty(l.delivered) : `${formatQty(l.reserved)} of ${formatQty(l.expected)}`} {l.unit}
                         {l.pieces.map((p) => (
-                          <span key={p.code} className="text-muted-foreground block text-xs">Take {p.code} ({formatQty(p.length)} ft, {p.location})</span>
+                          <span key={p.code} className="text-muted-foreground block text-xs">Take {p.code} ({formatSize(p)}, {p.location})</span>
                         ))}
                       </span>
                     ))}

@@ -40,7 +40,7 @@ export const damageSchema = z.object({
   /** Marked in the warehouse, came back damaged on a customer return, or a damaged cut piece. */
   source: z.enum(['WAREHOUSE', 'CUSTOMER_RETURN', 'CUT_PIECE']),
   /** Cut pieces only: which one, and how many feet. */
-  piece: z.object({ code: z.string(), length: z.number() }).nullable(),
+  piece: z.object({ code: z.string(), length: z.number(), width: z.number().nullable() }).nullable(),
   at: z.string(),
   productId: z.string(),
   variantId: z.string(),

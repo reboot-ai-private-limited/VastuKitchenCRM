@@ -492,9 +492,9 @@ export class FakeSales implements SalesRepositoryPort {
     const o = await this.findSo(id);
     if (o) o.status = status;
   }
-  async addDelivered(soId: string, variantId: string, quantity: number, cutLength: number | null = null) {
+  async addDelivered(soId: string, variantId: string, quantity: number, cutLength: number | null = null, cutWidth: number | null = null) {
     let left = quantity;
-    for (const l of (await this.findSo(soId))?.lines.filter((x) => x.variantId === variantId && (x.cutLength ?? null) === cutLength) ?? []) {
+    for (const l of (await this.findSo(soId))?.lines.filter((x) => x.variantId === variantId && (x.cutLength ?? null) === cutLength && (x.cutWidth ?? null) === cutWidth) ?? []) {
       const put = Math.min(Math.max(0, l.quantity - l.deliveredQuantity), left);
       l.deliveredQuantity += put;
       left -= put;
@@ -670,7 +670,7 @@ export class FakeCutPieces implements CutPieceRepositoryPort {
   async createMany(pieces: NewCutPiece[]) {
     return pieces.map((p) => {
       const n = this.rows.length + 1;
-      const row: CutPiece = { ...p, id: `cp${n}`, code: `CP-${String(n).padStart(4, '0')}`, length: p.originalLength, status: 'AVAILABLE' };
+      const row: CutPiece = { ...p, id: `cp${n}`, code: `CP-${String(n).padStart(4, '0')}`, length: p.originalLength, width: p.originalWidth ?? null, status: 'AVAILABLE' };
       this.rows.push(row);
       return { ...row };
     });
@@ -689,7 +689,7 @@ export class FakeCutPieces implements CutPieceRepositoryPort {
     return this.rows.filter((r) => r.orderId === orderId).map((r) => ({ ...r }));
   }
   async availableFor(variantIds: string[], min: number) {
-    return this.rows.filter((r) => variantIds.includes(r.variantId) && r.status === 'AVAILABLE' && r.length >= min).map((r) => ({ ...r }));
+    return this.rows.filter((r) => variantIds.includes(r.variantId) && r.status === 'AVAILABLE' && r.length >= min && (r.width == null || r.width >= min)).map((r) => ({ ...r }));
   }
   async hold(id: string, expectedLength: number, lineId: string, cuts: number) {
     const r = this.rows.find((x) => x.id === id);

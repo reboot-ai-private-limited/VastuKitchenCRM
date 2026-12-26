@@ -6,6 +6,7 @@ import type {
   GenerateAiDesignBodyDto,
   GenerateAiDesignResultDto,
   SaveAiDesignBodyDto,
+  SendAiDesignBodyDto,
 } from '@vastu/contracts';
 import { api } from './client';
 
@@ -40,6 +41,15 @@ export function useDeleteAiDesign(leadId: string) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (id: string) => api(`/leads/${leadId}/ai-designs/${id}`, { method: 'DELETE' }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: key(leadId) }),
+  });
+}
+
+export function useSendAiDesign(leadId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, ...body }: SendAiDesignBodyDto & { id: string }) =>
+      api<AiDesignDto>(`/leads/${leadId}/ai-designs/${id}/send`, { method: 'POST', body }),
     onSuccess: () => qc.invalidateQueries({ queryKey: key(leadId) }),
   });
 }

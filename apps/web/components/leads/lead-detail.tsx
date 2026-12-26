@@ -429,7 +429,7 @@ export function LeadDetail({ id }: { id: string }) {
           {makesDesigns && (
             <TabsContent value="ai-designs">
               <Panel>
-                <AiDesignsList leadId={id} />
+                <AiDesignsList leadId={id} leadPhone={l.phone ?? ''} />
               </Panel>
             </TabsContent>
           )}

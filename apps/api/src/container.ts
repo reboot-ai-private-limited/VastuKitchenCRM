@@ -154,20 +154,6 @@ export function buildContainers(): AppContainers {
     events,
     storage,
   });
-  const designStudio = new DesignStudioService({
-    store: new MongoDesignStore(),
-    storage,
-    leads: leads.contract,
-    identity: identity.contract,
-    productTypes: () => settings.productTypes.list(),
-    // OpenAI when its key is set, otherwise Gemini.
-    generator: env.OPENAI_API_KEY
-      ? new OpenAiImageGenerator(env.OPENAI_API_KEY, env.OPENAI_IMAGE_MODEL, env.OPENAI_BASE_URL)
-      : env.GEMINI_API_KEY
-        ? new GeminiImageGenerator(env.GEMINI_API_KEY, env.GEMINI_IMAGE_MODEL)
-        : null,
-    dailyLimit: env.AI_DESIGN_DAILY_LIMIT,
-  });
   const projects = buildProjectsContainer({
     leads: leads.contract,
     proposals: proposals.contract,
@@ -347,6 +333,23 @@ export function buildContainers(): AppContainers {
       leads: leads.contract,
       settings: settings.contract,
       events,
+    });
+    const designStudio = new DesignStudioService({
+      store: new MongoDesignStore(),
+      storage,
+      leads: leads.contract,
+      whatsapp: whatsapp.contract,
+      templateId: env.WA_AGENT_DESIGN_TEMPLATE_ID ?? null,
+      companyName: () => settings.contract.get('company.name'),
+      identity: identity.contract,
+      productTypes: () => settings.productTypes.list(),
+      // OpenAI when its key is set, otherwise Gemini.
+      generator: env.OPENAI_API_KEY
+        ? new OpenAiImageGenerator(env.OPENAI_API_KEY, env.OPENAI_IMAGE_MODEL, env.OPENAI_BASE_URL)
+        : env.GEMINI_API_KEY
+          ? new GeminiImageGenerator(env.GEMINI_API_KEY, env.GEMINI_IMAGE_MODEL)
+          : null,
+      dailyLimit: env.AI_DESIGN_DAILY_LIMIT,
     });
     return {
       health: buildHealthContainer(),

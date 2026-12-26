@@ -8,7 +8,12 @@ export interface SavedDesign {
   choices: AiDesignChoicesDto;
   createdById: string;
   createdAt: Date;
+  sentAt?: Date | null;
+  sentById?: string | null;
+  sentTo?: string | null;
 }
+
+export type SentRecord = { sentAt: Date; sentById: string; sentTo: string };
 
 export type NewDesign = Omit<SaveAiDesignBodyDto, 'image'> & {
   leadId: string;
@@ -21,6 +26,7 @@ export interface DesignStore {
   list(leadId: string): Promise<SavedDesign[]>;
   find(leadId: string, id: string): Promise<SavedDesign | null>;
   remove(id: string): Promise<void>;
+  markSent(id: string, sent: SentRecord): Promise<void>;
   addRun(r: { leadId: string; userId: string; model: string; images: number }): Promise<string>;
   setRunImages(id: string, images: number): Promise<void>;
   removeRun(id: string): Promise<void>;
@@ -34,6 +40,9 @@ const toDesign = (d: {
   choices: unknown;
   createdById: unknown;
   createdAt: Date;
+  sentAt?: Date | null;
+  sentById?: unknown;
+  sentTo?: string | null;
 }): SavedDesign => ({
   id: String(d._id),
   leadId: String(d.leadId),
@@ -41,6 +50,9 @@ const toDesign = (d: {
   choices: d.choices as AiDesignChoicesDto,
   createdById: String(d.createdById),
   createdAt: d.createdAt,
+  sentAt: d.sentAt ?? null,
+  sentById: d.sentById ? String(d.sentById) : null,
+  sentTo: d.sentTo ?? null,
 });
 
 export class MongoDesignStore implements DesignStore {
@@ -56,6 +68,9 @@ export class MongoDesignStore implements DesignStore {
   }
   async remove(id: string) {
     await AiDesignModel.deleteOne({ _id: id });
+  }
+  async markSent(id: string, sent: SentRecord) {
+    await AiDesignModel.updateOne({ _id: id }, sent);
   }
   async addRun(r: { leadId: string; userId: string; model: string; images: number }) {
     return String((await AiDesignRunModel.create(r))._id);

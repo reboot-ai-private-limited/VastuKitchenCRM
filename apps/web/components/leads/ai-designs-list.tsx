@@ -1,6 +1,8 @@
 'use client';
 
-import { Download, Sparkles, Trash2 } from 'lucide-react';
+import type { AiDesignDto } from '@vastu/contracts';
+import { Download, Send, Sparkles, Trash2 } from 'lucide-react';
+import { useState } from 'react';
 import { toast } from 'sonner';
 import { ConfirmButton } from '@/components/common/confirm-button';
 import { EmptyState } from '@/components/common/empty-state';
@@ -11,8 +13,10 @@ import { useAiDesigns, useDeleteAiDesign } from '@/lib/api/ai-designs';
 import { useProductTypes } from '@/lib/api/product-types';
 import { useAuth } from '@/lib/auth';
 import { formatDate } from '@/lib/format';
+import { SendDesignDialog } from './send-design-dialog';
 
-export function AiDesignsList({ leadId }: { leadId: string }) {
+export function AiDesignsList({ leadId, leadPhone }: { leadId: string; leadPhone: string }) {
+  const [sending, setSending] = useState<AiDesignDto | null>(null);
   const designs = useAiDesigns(leadId);
   const remove = useDeleteAiDesign(leadId);
   const types = useProductTypes();
@@ -25,6 +29,7 @@ export function AiDesignsList({ leadId }: { leadId: string }) {
       <EmptyState icon={Sparkles} title="No saved designs" description="Use Create design to make concept pictures." />
     );
   return (
+    <>
     <ul className="grid gap-4 p-4 sm:grid-cols-2">
       {designs.data.map((d) => (
         <li key={d.id} className="overflow-hidden rounded-xl border">
@@ -32,6 +37,22 @@ export function AiDesignsList({ leadId }: { leadId: string }) {
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src={d.url} alt="Concept design" className="aspect-4/3 w-full object-cover" />
           </a>
+          <div className="space-y-2 px-3 pt-3">
+            {d.sentAt && (
+              <p className="text-success text-xs">
+                Sent {formatDate(d.sentAt)} to {d.sentTo}
+                {d.sentByName && ` by ${d.sentByName}`}
+              </p>
+            )}
+            <Button size="sm" variant="outline" disabled={!d.sendable || (!leadPhone && user?.role !== 'ADMIN')} onClick={() => setSending(d)}>
+              <Send /> Send on WhatsApp
+            </Button>
+            {!d.sendable ? (
+              <p className="text-muted-foreground text-xs">WhatsApp sending is not set up.</p>
+            ) : (
+              !leadPhone && user?.role !== 'ADMIN' && <p className="text-muted-foreground text-xs">This lead has no phone number.</p>
+            )}
+          </div>
           <div className="flex items-start justify-between gap-2 p-3">
             <div className="min-w-0 text-xs">
               <p className="truncate font-medium">
@@ -49,7 +70,7 @@ export function AiDesignsList({ leadId }: { leadId: string }) {
                   <Download />
                 </a>
               </Button>
-              {(user?.role === 'ADMIN' || user?.role === 'SALES' || user?.role === 'DESIGNER') && (
+              {(user?.role === 'ADMIN' || user?.id === d.createdById) && (
                 <ConfirmButton
                   title="Delete this design?"
                   confirmLabel="Delete"
@@ -69,5 +90,7 @@ export function AiDesignsList({ leadId }: { leadId: string }) {
         </li>
       ))}
     </ul>
+      {sending && <SendDesignDialog leadId={leadId} leadPhone={leadPhone} design={sending} onClose={() => setSending(null)} />}
+    </>
   );
 }

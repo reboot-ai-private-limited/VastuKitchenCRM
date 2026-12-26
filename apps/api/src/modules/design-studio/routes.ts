@@ -4,6 +4,7 @@ import {
   aiDesignParamsSchema,
   generateAiDesignBodySchema,
   saveAiDesignBodySchema,
+  sendAiDesignBodySchema,
 } from '@vastu/contracts';
 import { requireSection } from '@/shared/access/permissions.js';
 import { AppError } from '@/shared/errors/AppError.js';
@@ -51,6 +52,15 @@ export function buildDesignStudioRouter(service: DesignStudioService): Router {
     validate({ params: aiDesignLeadParamsSchema, body: saveAiDesignBodySchema }),
     asyncHandler(async (req, res) => {
       sendSuccess(req, res, await service.save(actorOf(req), leadId(req), req.body), 'Saved.', 201);
+    }),
+  );
+  router.post(
+    `${base}/:id/send`,
+    gate,
+    validate({ params: aiDesignParamsSchema, body: sendAiDesignBodySchema }),
+    asyncHandler(async (req, res) => {
+      const out = await service.send(actorOf(req), leadId(req), String(req.params['id']), req.body);
+      sendSuccess(req, res, out, 'Sent.');
     }),
   );
   router.delete(

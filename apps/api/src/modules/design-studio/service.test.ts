@@ -40,9 +40,12 @@ describe('DesignStudioService.save', () => {
         signImageUpload: () => ({ url: 'https://s3', fields: {}, fileField: 'file', publicId: 'r/x' }),
         fileUrls: () => ({ url: 'u', downloadUrl: 'd' }),
       } as never,
-      leads: { getLead: async () => ({}) as never },
+      leads: { getLead: async () => ({ name: 'A' }) as never },
       identity: { getUserSummaries: async () => [] },
       productTypes: async () => [],
+      whatsapp: {} as never,
+      templateId: null,
+      companyName: async () => 'Co',
       generator: null,
       dailyLimit: 1,
       fetchFn: (async () => new Response(null, { status })) as typeof fetch,
@@ -80,6 +83,9 @@ function setup(fetchFn: typeof fetch, dailyLimit = 10) {
     leads: { getLead: async () => ({}) as never },
     identity: { getUserSummaries: async () => [] },
     productTypes: async () => [{ key: 'WARDROBE', name: 'Wardrobe' }],
+    whatsapp: {} as never,
+    templateId: null,
+    companyName: async () => 'Co',
     generator: new GeminiImageGenerator('k', 'm', fetchFn),
     dailyLimit,
   });
@@ -124,5 +130,74 @@ describe('OpenAiImageGenerator', () => {
     expect(calls.map((c) => c.url)).toEqual(['https://x/v1/images/generations', 'https://x/v1/images/edits']);
     expect((calls[1]!.body as FormData).getAll('image[]')).toHaveLength(1);
     expect(out).toEqual({ mimeType: 'image/jpeg', data: 'QUJD' });
+  });
+});
+
+describe('DesignStudioService.send and remove', () => {
+  const admin = { id: 'c'.repeat(24), role: 'ADMIN' as const };
+  const make = (over: { phone?: string | null; templateId?: string | null; refuse?: boolean } = {}) => {
+    const sent: Record<string, unknown>[] = [];
+    const marked: unknown[] = [];
+    const removed: string[] = [];
+    const lead_ = { name: 'Priya Sharma', phone: over.phone === undefined ? '+919800000001' : over.phone };
+    const service = new DesignStudioService({
+      store: {
+        find: async () => ({ id: '1', leadId: lead, publicId: 'r/x', choices: { productType: 'WARDROBE' }, createdById: actor.id, createdAt: new Date() }),
+        markSent: async (_: string, r: unknown) => void marked.push(r),
+        remove: async (id: string) => void removed.push(id),
+      } as unknown as DesignStore,
+      storage: { fileUrls: () => ({ url: 'https://s3/x', downloadUrl: 'd' }), deleteAsset: async () => {} } as never,
+      leads: { getLead: async () => lead_ as never },
+      identity: { getUserSummaries: async () => [] },
+      productTypes: async () => [{ key: 'WARDROBE', name: 'Wardrobe' }],
+      whatsapp: {
+        startConversation: async (_: unknown, body: Record<string, unknown>) => {
+          if (over.refuse) throw new Error('No lead with that number is assigned to you.');
+          sent.push(body);
+          return { outcome: 'sent', conversation: { customerPhone: body['phone'] } } as never;
+        },
+      },
+      templateId: over.templateId === undefined ? 'tpl' : over.templateId,
+      companyName: async () => 'Vaastu Kitchen',
+      generator: null,
+      dailyLimit: 1,
+    });
+    return { service, sent, marked, removed };
+  };
+  const req = { requestId: 'request-1' };
+
+  it('sends the picture to the lead with the template values and records it', async () => {
+    const t = make();
+    const dto = await t.service.send(actor, lead, '1', req);
+    expect(t.sent[0]).toMatchObject({
+      phone: '+919800000001',
+      templateId: 'tpl',
+      headerMediaLink: 'https://s3/x',
+      variables: { 'body.1': 'Priya', 'body.2': 'Wardrobe', 'body.3': 'Vaastu Kitchen' },
+    });
+    expect(dto.sentTo).toBe('+919800000001');
+    expect(t.marked).toHaveLength(1);
+  });
+
+  it('lets only an Admin use another number', async () => {
+    const t = make({ phone: null });
+    await expect(t.service.send(actor, lead, '1', { ...req, phone: '+919800000002' })).rejects.toThrow(/Admin/);
+    await expect(t.service.send(actor, lead, '1', req)).rejects.toThrow(/no phone/);
+    expect((await t.service.send(admin, lead, '1', { ...req, phone: '+919800000002' })).sentTo).toBe('+919800000002');
+  });
+
+  it('records nothing without a template or when WhatsApp refuses', async () => {
+    await expect(make({ templateId: null }).service.send(actor, lead, '1', req)).rejects.toThrow(/not set up/);
+    const t = make({ refuse: true });
+    await expect(t.service.send(actor, lead, '1', req)).rejects.toThrow(/assigned/);
+    expect(t.marked).toHaveLength(0);
+  });
+
+  it('lets only the maker or an Admin delete', async () => {
+    const t = make();
+    await expect(t.service.remove({ id: 'd'.repeat(24), role: 'SALES' }, lead, '1')).rejects.toThrow(/Admin/);
+    await t.service.remove(actor, lead, '1');
+    await t.service.remove(admin, lead, '1');
+    expect(t.removed).toHaveLength(2);
   });
 });

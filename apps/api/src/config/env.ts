@@ -52,6 +52,8 @@ const schema = z.object({
   GEMINI_IMAGE_MODEL: z.string().min(1).default('gemini-nano-banana-3'),
   /** Pictures the whole company may generate in any 24 hours (cost cap). */
   AI_DESIGN_DAILY_LIMIT: z.coerce.number().int().min(0).default(100),
+  /** The approved picture template a saved AI design is sent with. Blank: no send button. */
+  WA_AGENT_DESIGN_TEMPLATE_ID: blankAsUnset(z.string().min(1).optional()),
   S3_BUCKET: blankAsUnset(z.string().min(1).optional()),
   S3_REGION: blankAsUnset(z.string().min(1).optional()),
   AWS_ACCESS_KEY_ID: blankAsUnset(z.string().min(1).optional()),

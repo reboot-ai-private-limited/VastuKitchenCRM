@@ -8,6 +8,9 @@ const designSchema = new Schema(
     model: { type: String, required: true },
     prompt: { type: String, required: true },
     createdById: { type: Schema.Types.ObjectId, required: true },
+    sentAt: { type: Date, default: null },
+    sentById: { type: Schema.Types.ObjectId, default: null },
+    sentTo: { type: String, default: null },
   },
   { timestamps: true, collection: 'ai_designs' },
 );

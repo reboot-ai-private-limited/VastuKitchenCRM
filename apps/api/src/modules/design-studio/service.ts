@@ -3,7 +3,9 @@ import type {
   GenerateAiDesignBodyDto,
   GenerateAiDesignResultDto,
   SaveAiDesignBodyDto,
+  SendAiDesignBodyDto,
 } from '@vastu/contracts';
+import type { WhatsappContract } from '@/modules/whatsapp/whatsapp.public.js';
 import type { IdentityPublicContract } from '@/modules/identity/identity.public.js';
 import type { LeadActor, LeadsPublicContract } from '@/modules/leads/leads.public.js';
 import { AppError } from '@/shared/errors/AppError.js';
@@ -13,12 +15,26 @@ import type { ImageGenerator } from './generator.js';
 import { buildDesignPrompt } from './prompt.js';
 import type { DesignStore, SavedDesign } from './store.js';
 
+const firstName = (name: string) => name.trim().split(/\s+/)[0] || name;
+
+/** The wording of the approved `ai_concept_design` template, to show before sending. */
+export const designMessage = (first: string, type: string, company: string) =>
+  `Hello ${first}, here is a concept design for your ${type} from ${company}.
+
+This is an idea of the look only. It is not to scale, and colours and fittings may differ in the final design.
+
+Reply to this message to tell us what you would like changed.`;
+
 export class DesignStudioService {
   constructor(
     private readonly deps: {
       store: DesignStore;
       storage: StoragePort;
       leads: Pick<LeadsPublicContract, 'getLead'>;
+      whatsapp: Pick<WhatsappContract, 'startConversation'>;
+      /** The approved picture template; null when not set up. */
+      templateId: string | null;
+      companyName: () => Promise<string>;
       identity: Pick<IdentityPublicContract, 'getUserSummaries'>;
       productTypes: () => Promise<{ key: string; name: string }[]>;
       /** Null when no key is set. */
@@ -79,7 +95,7 @@ export class DesignStudioService {
     const { image, ...record } = input;
     const publicId = await this.upload(leadId, image);
     const saved = await this.deps.store.add({ ...record, publicId, leadId, createdById: actor.id });
-    return (await this.toDtos([saved]))[0]!;
+    return (await this.toDtos(await this.deps.leads.getLead(actor, leadId), [saved]))[0]!;
   }
 
   private async upload(leadId: string, image: SaveAiDesignBodyDto['image']): Promise<string> {
@@ -99,8 +115,49 @@ export class DesignStudioService {
   }
 
   async list(actor: LeadActor, leadId: string): Promise<AiDesignDto[]> {
-    await this.assertLead(actor, leadId);
-    return this.toDtos(await this.deps.store.list(leadId));
+    const lead = await this.deps.leads.getLead(actor, leadId);
+    return this.toDtos(lead, await this.deps.store.list(leadId));
+  }
+
+  /** The picture goes from the business number, so it shows in the team inbox and follows its rules. */
+  async send(actor: LeadActor, leadId: string, id: string, input: SendAiDesignBodyDto): Promise<AiDesignDto> {
+    const lead = await this.deps.leads.getLead(actor, leadId);
+    const { templateId, store, storage } = this.deps;
+    if (!templateId) throw AppError.unavailable('Sending designs on WhatsApp is not set up.');
+    const design = await store.find(leadId, id);
+    if (!design) throw AppError.notFound('Design not found.');
+    if (input.phone && actor.role !== 'ADMIN') {
+      throw AppError.forbidden('Only an Admin can send to a different number.');
+    }
+    const phone = input.phone ?? lead.phone;
+    if (!phone) throw AppError.badRequest('This lead has no phone number.');
+
+    const [type, company] = await Promise.all([this.typeName(design.choices.productType), this.deps.companyName()]);
+    const sent = await this.deps.whatsapp.startConversation(
+      { id: actor.id, role: actor.role, isLead: actor.isLead ?? false },
+      {
+        phone,
+        name: lead.name,
+        templateId,
+        variables: { 'body.1': firstName(lead.name), 'body.2': type, 'body.3': company },
+        // A signed link, good for hours: WhatsApp fetches the picture while sending.
+        headerMediaLink: storage.fileUrls(design.publicId, 'IMAGE', { format: 'jpg' }).url,
+        clientRequestId: `design-${input.requestId}`.slice(0, 128),
+      },
+    );
+    if (sent.outcome === 'failed') {
+      throw AppError.unavailable(sent.errorMessage ?? 'WhatsApp could not send this. Try again.');
+    }
+    if (sent.outcome === 'uncertain') {
+      throw AppError.conflict('WhatsApp has not confirmed this message. Check the chat before sending again.');
+    }
+    const record = { sentAt: new Date(), sentById: actor.id, sentTo: sent.conversation.customerPhone ?? phone };
+    await store.markSent(design.id, record);
+    return (await this.toDtos(lead, [{ ...design, ...record }]))[0]!;
+  }
+
+  private async typeName(key: string): Promise<string> {
+    return (await this.deps.productTypes()).find((t) => t.key === key)?.name ?? 'project';
   }
 
   async remove(actor: LeadActor, leadId: string, id: string): Promise<void> {
@@ -113,10 +170,12 @@ export class DesignStudioService {
     await this.deps.store.remove(design.id);
   }
 
-  private async toDtos(designs: SavedDesign[]): Promise<AiDesignDto[]> {
+  private async toDtos(lead: { name: string }, designs: SavedDesign[]): Promise<AiDesignDto[]> {
     const users = await this.deps.identity.getUserSummaries([
-      ...new Set(designs.map((d) => d.createdById)),
+      ...new Set(designs.flatMap((d) => [d.createdById, ...(d.sentById ? [d.sentById] : [])])),
     ]);
+    const nameOf = (id: string | null | undefined) => users.find((u) => u.id === id)?.name ?? null;
+    const [types, company] = await Promise.all([this.deps.productTypes(), this.deps.companyName()]);
     return designs.map((d) => {
       const urls = this.deps.storage.fileUrls(d.publicId, 'IMAGE', { format: 'jpg' });
       return {
@@ -125,8 +184,18 @@ export class DesignStudioService {
         url: urls.url,
         downloadUrl: urls.downloadUrl,
         choices: d.choices,
-        createdByName: users.find((u) => u.id === d.createdById)?.name ?? null,
+        createdById: d.createdById,
+        createdByName: nameOf(d.createdById),
         createdAt: d.createdAt.toISOString(),
+        sentAt: d.sentAt?.toISOString() ?? null,
+        sentByName: nameOf(d.sentById),
+        sentTo: d.sentTo ?? null,
+        sendable: !!this.deps.templateId,
+        message: designMessage(
+          firstName(lead.name),
+          types.find((t) => t.key === d.choices.productType)?.name ?? 'project',
+          company,
+        ),
       };
     });
   }

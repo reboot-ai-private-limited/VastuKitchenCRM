@@ -80,9 +80,25 @@ export interface AiDesignDto {
   url: string;
   downloadUrl: string;
   choices: AiDesignChoicesDto;
+  createdById: string;
   createdByName: string | null;
   createdAt: string;
+  sentAt: string | null;
+  sentByName: string | null;
+  sentTo: string | null;
+  /** Whether the WhatsApp template for designs is set up. */
+  sendable: boolean;
+  /** What the customer reads with the picture. */
+  message: string;
 }
+
+export const sendAiDesignBodySchema = z.object({
+  /** One per confirm click, so a double click sends one message. */
+  requestId: z.string().trim().min(8).max(128),
+  /** Admin only: send to another number this once. The lead keeps its own. */
+  phone: z.string().trim().min(6).max(20).optional(),
+});
+export type SendAiDesignBodyDto = z.infer<typeof sendAiDesignBodySchema>;
 
 export const aiDesignLeadParamsSchema = z.object({ leadId: z.string().regex(/^[a-f0-9]{24}$/i) });
 export const aiDesignParamsSchema = aiDesignLeadParamsSchema.extend({

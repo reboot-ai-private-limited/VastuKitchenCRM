@@ -65,8 +65,8 @@ describe('purchase orders and receipts', () => {
 
   it('a quotation saves without quantity or price (GST kept), but cannot be confirmed until they are filled', async () => {
     const t = await setup();
-    const q = await t.po.create(actor, { ...body(t), lines: [{ variantId: t.variantId, quantity: 0, unitPrice: 0, gstPercent: 12 }] });
-    expect(q.lines[0]).toMatchObject({ quantity: 0, unitPrice: 0, gstPercent: 12 });
+    const q = await t.po.create(actor, { ...body(t), lines: [{ variantId: t.variantId, quantity: 0, unitPrice: 0, gstPercent: 12, description: 'Matte finish' }] });
+    expect(q.lines[0]).toMatchObject({ quantity: 0, unitPrice: 0, gstPercent: 12, description: 'Matte finish' });
     await expect(t.po.confirm(actor, q.id)).rejects.toThrow(/quantity and price/);
     const fixed = await t.po.update(actor, q.id, { lines: [{ variantId: t.variantId, quantity: 5, unitPrice: 80, gstPercent: 12 }] });
     expect((await t.po.confirm(actor, fixed.id)).status).toBe('CONFIRMED');

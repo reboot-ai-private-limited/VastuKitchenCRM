@@ -9,6 +9,7 @@ import { toast } from 'sonner';
 import { ErrorState } from '@/components/common/error-state';
 import { PageBody, PageHeader } from '@/components/common/page-header';
 import { Button } from '@/components/ui/button';
+import { Textarea } from '@/components/ui/textarea';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -42,6 +43,7 @@ const sel = 'border-input bg-background h-9 w-full rounded-md border px-2 text-s
 interface Row {
   key: string;
   variantId: string;
+  description?: string;
   label: string;
   unit: string | null;
   quantity: string;
@@ -96,6 +98,7 @@ function PoForm({ order, seed = null, vendor = '' }: { order: PurchaseOrderDto |
       ? order.lines.map((l) => ({
           key: l.id,
           variantId: l.variantId,
+          description: l.description,
           label: l.label,
           unit: l.unit,
           quantity: String(l.quantity),
@@ -142,6 +145,7 @@ function PoForm({ order, seed = null, vendor = '' }: { order: PurchaseOrderDto |
     charges: chargeBody(chargeRows),
     lines: parsed.map((x) => ({
       variantId: x.r.variantId,
+      description: x.r.description?.trim() || undefined,
       quantity: x.q ?? 0,
       unitPrice: x.p ?? 0,
       ...(x.r.gstPercent !== null ? { gstPercent: x.r.gstPercent } : {}),
@@ -359,6 +363,19 @@ function PoForm({ order, seed = null, vendor = '' }: { order: PurchaseOrderDto |
                     ) : (
                       <span className="font-medium">{r.label}</span>
                     )}
+                    {editable ? (
+                      <Textarea
+                        aria-label={`Product ${i + 1} description (optional)`}
+                        placeholder="Product description (optional)"
+                        className="mt-1 min-h-0 text-xs"
+                        rows={2}
+                        maxLength={1000}
+                        value={r.description ?? ''}
+                        onChange={(e) => patch(r.key, { description: e.target.value })}
+                      />
+                    ) : r.description && (
+                      <p className="text-muted-foreground whitespace-pre-wrap break-words text-xs">{r.description}</p>
+                    )}
                     {tried && rowError(parsed[i]!).product && <span role="alert" className="text-destructive mt-1 block text-xs">{rowError(parsed[i]!).product}</span>}
                   </TableCell>
                   <TableCell>
@@ -493,6 +510,7 @@ function PoPrintSheet({ order }: { order: PurchaseOrderDto }) {
             <tr key={l.id} className="border-b">
               <td className="py-2">
                 {l.label}
+                {l.description && <div className="whitespace-pre-wrap break-words text-xs">{l.description}</div>}
                 <span className="block text-xs">{l.code}</span>
               </td>
               <td className="py-2 text-right">{formatQty(l.quantity)} {l.unit}</td>

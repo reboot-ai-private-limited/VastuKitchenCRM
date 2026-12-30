@@ -86,6 +86,7 @@ export class PurchaseService {
             id: l.id,
             productId: l.productId,
             variantId: l.variantId,
+            ...(l.description ? { description: l.description } : {}),
             code: i?.code ?? '?',
             label: i?.label ?? 'Unknown product',
             unit: i?.unit ?? null,
@@ -208,6 +209,7 @@ export class PurchaseService {
       return {
         productId: i.productId,
         variantId: l.variantId,
+        ...(l.description ? { description: l.description } : {}),
         quantity: l.quantity,
         unitPrice: l.unitPrice,
         gstPercent: l.gstPercent ?? i.gstPercent ?? 0,

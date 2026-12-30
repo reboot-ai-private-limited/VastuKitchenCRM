@@ -6,6 +6,7 @@ export interface PoLine {
   id: string;
   productId: string;
   variantId: string;
+  description?: string;
   quantity: number;
   receivedQuantity: number;
   unitPrice: number;
@@ -34,6 +35,7 @@ export interface PurchaseOrder {
 export interface NewPoLine {
   productId: string;
   variantId: string;
+  description?: string;
   quantity: number;
   unitPrice: number;
   gstPercent: number;

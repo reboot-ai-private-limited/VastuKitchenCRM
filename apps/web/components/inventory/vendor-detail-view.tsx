@@ -11,7 +11,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useInventoryOptions, useMasters, usePurchaseOrders, useVendorOverview } from '@/lib/api/inventory';
-import { formatINR } from '@/lib/format';
+import { formatINRWithPaise as formatINR } from '@/lib/format';
 import { formatQty } from '@/lib/stocks';
 import { DownloadMenu } from './download-menu';
 import { HistoryLink } from './history-link';

@@ -13,7 +13,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { useDebounced } from '@/hooks/use-debounced';
 import { useInventoryOptions, usePurchaseOrders } from '@/lib/api/inventory';
-import { formatINR } from '@/lib/format';
+import { formatINRWithPaise as formatINR } from '@/lib/format';
 import { StatusFilter } from './status-filter';
 import { ProjectCell, SOURCE_OPTIONS } from './project-source';
 import { PoStatusBadge } from './po-status-badge';

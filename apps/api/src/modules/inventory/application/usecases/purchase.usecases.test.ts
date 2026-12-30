@@ -1,3 +1,4 @@
+import { orderLineTotals, poLineInputSchema, purchaseOrderSchema } from '@vastu/contracts';
 import { describe, expect, it } from 'vitest';
 import type { StoragePort } from '@/shared/storage/storage.port.js';
 import { FakeAudit, FakeEngine, FakeMasters, FakeProducts, FakePurchase } from '../testing/fakes.js';
@@ -61,6 +62,28 @@ describe('purchase orders and receipts', () => {
     expect(q).toMatchObject({ number: 'PO/2026/0001', status: 'QUOTATION', subtotal: 1000, taxAmount: 180, total: 1180 });
     expect(q.receipts).toEqual([]);
     expect((await t.engine.onHand([t.variantId])).get(t.variantId)).toBe(0);
+  });
+
+  it('validates paise and rounds fractional quantities and GST per line', () => {
+    const line = { variantId: 'v1', unitPrice: 19.99 };
+    expect(poLineInputSchema.safeParse(line).success).toBe(true);
+    expect(poLineInputSchema.safeParse({ ...line, unitPrice: 19.999 }).success).toBe(false);
+    expect(orderLineTotals(1.005, 1, 0).amount).toBe(1.01);
+    expect(orderLineTotals(1, 1.25, 18)).toEqual({ amount: 1.25, tax: 0.23, total: 1.48 });
+  });
+
+  it('retains paise on orders and partial receipts', async () => {
+    const t = await setup();
+    const draft = await t.po.create(actor, {
+      ...body(t), lines: [{ variantId: t.variantId, quantity: 3, unitPrice: 19.99 }],
+    });
+    expect(purchaseOrderSchema.parse(draft)).toMatchObject({ subtotal: 59.97, taxAmount: 10.79, total: 70.76 });
+    const order = await t.po.confirm(actor, draft.id);
+    const receipt = await t.po.getReceipt(order.receipts[0]!.id);
+    await t.po.validateReceipt(actor, receipt.id, {
+      locationId: t.rack, lines: [{ lineId: receipt.lines[0]!.id, quantity: 1 }],
+    });
+    expect(await t.po.get(order.id)).toMatchObject({ receivedSubtotal: 19.99, receivedTaxAmount: 3.6, receivedTotal: 23.59 });
   });
 
   it('keeps the PO unit separate from the stock unit without converting quantities', async () => {

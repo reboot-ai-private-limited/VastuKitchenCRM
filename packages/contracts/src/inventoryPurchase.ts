@@ -31,12 +31,23 @@ export const PO_STATUS_LABEL: Record<PoStatus, string> = {
   CANCELLED: 'Cancelled',
 };
 
-/** A line's money: qty × price, then GST on that. Whole rupees, rounded per line. */
+export const poPriceSchema = z.number().finite().min(0).max(1_000_000_000)
+  .refine((price) => Number(price.toFixed(2)) === price, 'Use up to two decimal places.');
+
+/** Round each PO line and its GST to paise before adding them. */
 export const orderLineTotals = (quantity: number, unitPrice: number, gstPercent: number) => {
-  const amount = Math.round(quantity * unitPrice);
+  const pricePaise = Math.round(unitPrice * 100);
+  // Quantity supports thousandths. Multiply before dividing to avoid rounding 1.005 down.
+  const thousandths = Math.round(quantity * 1000);
+  const amount = Math.round(thousandths / 1000 === quantity
+    ? (thousandths * pricePaise) / 1000
+    : quantity * pricePaise);
   const tax = Math.round((amount * gstPercent) / 100);
-  return { amount, tax, total: amount + tax };
+  return { amount: amount / 100, tax: tax / 100, total: (amount + tax) / 100 };
 };
+
+export const sumPoMoney = (values: number[]) =>
+  values.reduce((sum, value) => sum + Math.round(value * 100), 0) / 100;
 
 /* ── charges: money on an order that is not a product ───────────────────── */
 
@@ -55,10 +66,10 @@ export const orderChargesInputSchema = z.array(orderChargeInputSchema).max(MAX_O
 
 export const orderChargeSchema = z.object({
   label: z.string(),
-  amount: z.number().int(),
+  amount: z.number(),
   gstPercent: z.number().int(),
-  tax: z.number().int(),
-  total: z.number().int(),
+  tax: z.number(),
+  total: z.number(),
 });
 export type OrderChargeDto = z.infer<typeof orderChargeSchema>;
 
@@ -66,11 +77,22 @@ export type OrderChargeDto = z.infer<typeof orderChargeSchema>;
 export const chargeTotals = (charges: readonly { amount: number; gstPercent: number }[]) =>
   charges.reduce(
     (n, c) => {
-      const t = orderLineTotals(1, c.amount, c.gstPercent);
+      // Sales orders still round charge GST to whole rupees.
+      const tax = Math.round((c.amount * c.gstPercent) / 100);
+      const t = { amount: c.amount, tax, total: c.amount + tax };
       return { amount: n.amount + t.amount, tax: n.tax + t.tax, total: n.total + t.total };
     },
     { amount: 0, tax: 0, total: 0 },
   );
+
+export function poChargeTotals(charges: readonly { amount: number; gstPercent: number }[]) {
+  const lines = charges.map((c) => orderLineTotals(1, c.amount, c.gstPercent));
+  return {
+    amount: sumPoMoney(lines.map((l) => l.amount)),
+    tax: sumPoMoney(lines.map((l) => l.tax)),
+    total: sumPoMoney(lines.map((l) => l.total)),
+  };
+}
 
 export const poLineInputSchema = z.object({
   variantId: id,
@@ -79,7 +101,7 @@ export const poLineInputSchema = z.object({
   /** A quotation may be saved with 0 here (not decided yet); confirming needs more than 0. */
   quantity: z.number().finite().min(0).max(1_000_000).default(0),
   /** Left out or 0 while it is a quotation; confirming needs a price. */
-  unitPrice: money.default(0),
+  unitPrice: poPriceSchema.default(0),
   /** Left out: the product's own GST (or none). */
   gstPercent: z.number().int().min(0).max(100).nullish(),
 });
@@ -141,11 +163,11 @@ export const poLineSchema = z.object({
   unit: z.string().nullable(),
   quantity: z.number(),
   receivedQuantity: z.number(),
-  unitPrice: z.number().int(),
+  unitPrice: z.number(),
   gstPercent: z.number().int(),
-  amount: z.number().int(),
-  tax: z.number().int(),
-  total: z.number().int(),
+  amount: z.number(),
+  tax: z.number(),
+  total: z.number(),
 });
 export type PoLineDto = z.infer<typeof poLineSchema>;
 
@@ -201,18 +223,18 @@ export const purchaseOrderSchema = z.object({
   lines: z.array(poLineSchema),
   charges: z.array(orderChargeSchema),
   /** Products only, before GST. */
-  subtotal: z.number().int(),
+  subtotal: z.number(),
   /** Charges, before GST. */
   chargesAmount: z.number().int(),
   /** GST on products and charges. */
-  taxAmount: z.number().int(),
-  total: z.number().int(),
+  taxAmount: z.number(),
+  total: z.number(),
   /** What actually came: received quantity × price, with GST (the same rounding as the lines). */
-  receivedSubtotal: z.number().int(),
+  receivedSubtotal: z.number(),
   /** Charges count in full once anything has arrived. */
   receivedChargesAmount: z.number().int(),
-  receivedTaxAmount: z.number().int(),
-  receivedTotal: z.number().int(),
+  receivedTaxAmount: z.number(),
+  receivedTotal: z.number(),
   /** Bought for a customer's order (from a project BOQ): the goods may go straight to them. */
   directTo: z.object({ salesOrderId: z.string(), salesOrderNumber: z.string(), customerName: z.string(), projectId: z.string().nullable() }).nullable(),
   receipts: z.array(z.object({ id: z.string(), number: z.string(), status: receiptStatusSchema })),
@@ -228,9 +250,9 @@ export const vendorPriceSchema = z.object({
   code: z.string(),
   label: z.string(),
   unit: z.string().nullable(),
-  lastPrice: z.number().int(),
-  minPrice: z.number().int(),
-  maxPrice: z.number().int(),
+  lastPrice: z.number(),
+  minPrice: z.number(),
+  maxPrice: z.number(),
   totalQuantity: z.number(),
   lastAt: z.string(),
   history: z.array(
@@ -239,7 +261,7 @@ export const vendorPriceSchema = z.object({
       poId: z.string(),
       poNumber: z.string(),
       quantity: z.number(),
-      unitPrice: z.number().int(),
+      unitPrice: z.number(),
     }),
   ),
 });
@@ -247,7 +269,7 @@ export type VendorPriceDto = z.infer<typeof vendorPriceSchema>;
 export const vendorOverviewSchema = z.object({
   orders: z.number().int(),
   openOrders: z.number().int(),
-  valueBought: z.number().int(),
+  valueBought: z.number(),
   /** Units ordered and not yet received. */
   toReceive: z.number(),
   prices: z.array(vendorPriceSchema),

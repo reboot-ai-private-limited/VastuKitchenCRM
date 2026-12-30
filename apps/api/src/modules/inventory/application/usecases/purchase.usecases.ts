@@ -1,6 +1,7 @@
 import {
-  chargeTotals,
+  poChargeTotals,
   orderLineTotals,
+  sumPoMoney,
   type CreatePoBodyDto,
   type ListPoQueryDto,
   type ListReceiptsQueryDto,
@@ -99,6 +100,7 @@ export class PurchaseService {
             total: t.total,
           };
         });
+        const charges = poChargeTotals(o.charges);
         const v = vendors.get(o.vendorId);
         return {
           id: o.id,
@@ -112,19 +114,19 @@ export class PurchaseService {
           projectId: o.projectId,
           projectName: o.projectId ? (projects.get(o.projectId) ?? null) : null,
           lines,
-          charges: o.charges.map((c) => ({ ...c, ...chargeTotals([c]) })),
-          subtotal: lines.reduce((n, l) => n + l.amount, 0),
-          chargesAmount: chargeTotals(o.charges).amount,
-          taxAmount: lines.reduce((n, l) => n + l.tax, 0) + chargeTotals(o.charges).tax,
-          total: lines.reduce((n, l) => n + l.total, 0) + chargeTotals(o.charges).total,
+          charges: o.charges.map((c) => ({ ...c, ...poChargeTotals([c]) })),
+          subtotal: sumPoMoney(lines.map((l) => l.amount)),
+          chargesAmount: charges.amount,
+          taxAmount: sumPoMoney([...lines.map((l) => l.tax), charges.tax]),
+          total: sumPoMoney([...lines.map((l) => l.total), charges.total]),
           ...(() => {
             const got = o.lines.map((l) => orderLineTotals(l.receivedQuantity, l.unitPrice, l.gstPercent));
-            const extra = chargeTotals(o.lines.some((l) => l.receivedQuantity > 0) ? o.charges : []);
+            const extra = poChargeTotals(o.lines.some((l) => l.receivedQuantity > 0) ? o.charges : []);
             return {
-              receivedSubtotal: got.reduce((n, t) => n + t.amount, 0),
+              receivedSubtotal: sumPoMoney(got.map((t) => t.amount)),
               receivedChargesAmount: extra.amount,
-              receivedTaxAmount: got.reduce((n, t) => n + t.tax, 0) + extra.tax,
-              receivedTotal: got.reduce((n, t) => n + t.total, 0) + extra.total,
+              receivedTaxAmount: sumPoMoney([...got.map((t) => t.tax), extra.tax]),
+              receivedTotal: sumPoMoney([...got.map((t) => t.total), extra.total]),
             };
           })(),
           directTo:
@@ -524,7 +526,7 @@ export class PurchaseService {
       orders: counted.length,
       openOrders: counted.filter((o) => o.status === 'CONFIRMED' || o.status === 'PARTLY_RECEIVED').length,
       // An order closed short is only what came; an open one counts what was ordered.
-      valueBought: counted.reduce((n, o) => n + (o.status === 'CLOSED_SHORT' ? o.receivedTotal : o.total), 0),
+      valueBought: sumPoMoney(counted.map((o) => o.status === 'CLOSED_SHORT' ? o.receivedTotal : o.total)),
       toReceive: counted.reduce((n, o) => n + o.lines.reduce((m, l) => m + Math.max(0, l.quantity - l.receivedQuantity), 0), 0),
       prices: [...byVariant.values()].sort((a, b) => a.label.localeCompare(b.label)).map((p) => ({ ...p, history: [...p.history].reverse() })),
     };

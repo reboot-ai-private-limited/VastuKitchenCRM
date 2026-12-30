@@ -1,6 +1,6 @@
 'use client';
 
-import { orderLineTotals, type CatalogVariantDto, type PurchaseOrderDto, type ReceiptDto } from '@vastu/contracts';
+import { orderLineTotals, poChargeTotals, poPriceSchema, type CatalogVariantDto, type PurchaseOrderDto, type ReceiptDto } from '@vastu/contracts';
 import { ArrowLeft, Plus, Printer, Trash2, X } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -24,7 +24,7 @@ import {
   useUpdatePo,
 } from '@/lib/api/inventory';
 import { useCustomer } from '@/lib/api/customers';
-import { formatINR } from '@/lib/format';
+import { formatINRWithPaise as formatINR } from '@/lib/format';
 import { formatQty, parseQty } from '@/lib/stocks';
 import { PoStatusBadge } from './po-status-badge';
 import { ReceiptDialog } from './receipt-dialog';
@@ -34,9 +34,16 @@ import { GstSelect } from './gst-select';
 import { VariantPicker } from './variant-picker';
 import { HistoryLink } from './history-link';
 import { OrderReturns } from './order-returns';
-import { ChargesEditor, chargeBody, chargesOk, liveCharges, toChargeRows } from './charges';
+import { ChargesEditor, chargeBody, chargesOk, toChargeRows } from './charges';
 import { CustomerPicker } from './customer-picker';
 import { FromProject } from './project-source';
+
+function parsePrice(text: string): number | null {
+  const value = text.trim();
+  if (!/^(?:\d+(?:\.\d{0,2})?|\.\d{1,2})$/.test(value)) return null;
+  const price = Number(value);
+  return poPriceSchema.safeParse(price).success ? price : null;
+}
 
 const sel = 'border-input bg-background h-9 w-full rounded-md border px-2 text-sm disabled:opacity-60';
 
@@ -104,11 +111,11 @@ function PoForm({ order, seed = null, vendor = '' }: { order: PurchaseOrderDto |
           label: l.label,
           unit: l.unit,
           quantity: String(l.quantity),
-          unitPrice: String(l.unitPrice),
+          unitPrice: l.unitPrice.toFixed(2),
           gstPercent: l.gstPercent,
         }))
       : seed
-        ? [{ ...blank(), variantId: seed.v.variantId, label: seed.v.label, unit: seed.v.unit, gstPercent: seed.v.gstPercent, quantity: String(seed.quantity), unitPrice: seed.v.costPrice != null ? String(seed.v.costPrice) : '' }]
+        ? [{ ...blank(), variantId: seed.v.variantId, label: seed.v.label, unit: seed.v.unit, gstPercent: seed.v.gstPercent, quantity: String(seed.quantity), unitPrice: seed.v.costPrice != null ? seed.v.costPrice.toFixed(2) : '' }]
         : [blank()],
   );
   const [chargeRows, setChargeRows] = useState(() => toChargeRows(order?.charges ?? []));
@@ -117,7 +124,7 @@ function PoForm({ order, seed = null, vendor = '' }: { order: PurchaseOrderDto |
   const pending = create.isPending || update.isPending || action.isPending;
 
   const patch = (key: string, p: Partial<Row>) => setRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...p } : r)));
-  const parsed = rows.map((r) => ({ r, q: parseQty(r.quantity), p: r.unitPrice.trim() === '' ? null : Number(r.unitPrice) }));
+  const parsed = rows.map((r) => ({ r, q: parseQty(r.quantity), p: parsePrice(r.unitPrice) }));
   const [tried, setTried] = useState<'save' | 'confirm' | null>(null);
   // Saving a quotation needs only a vendor and a product on each line; quantity and price can wait until it is confirmed.
   const rowError = (x: (typeof parsed)[number]) => {
@@ -125,12 +132,12 @@ function PoForm({ order, seed = null, vendor = '' }: { order: PurchaseOrderDto |
     return {
       product: x.r.variantId ? null : 'Pick a product.',
       qty: x.r.quantity.trim() !== '' && (x.q === null || x.q < 0) ? 'Enter a number.' : confirming && !(x.q !== null && x.q > 0) ? 'Needed to confirm.' : null,
-      price: x.r.unitPrice.trim() !== '' && (x.p === null || !Number.isInteger(x.p) || x.p < 0) ? 'Whole rupees.' : confirming && !(x.p !== null && x.p > 0) ? 'Needed to confirm.' : null,
+      price: x.r.unitPrice.trim() !== '' && x.p === null ? 'Enter a price with up to 2 decimal places.' : confirming && !(x.p !== null && x.p > 0) ? 'Needed to confirm.' : null,
     };
   };
   const vendorError = vendorId === '' ? 'Pick a vendor.' : null;
   const live = parsed.map((x) => orderLineTotals(x.q ?? 0, x.p ?? 0, x.r.gstPercent ?? 0));
-  const extra = liveCharges(chargeRows);
+  const extra = poChargeTotals(chargeBody(chargeRows).filter((c) => Number.isInteger(c.amount) && c.amount >= 0));
   const subtotal = order && !editable ? order.subtotal : live.reduce((n, t) => n + t.amount, 0);
   const tax = order && !editable ? order.taxAmount : live.reduce((n, t) => n + t.tax, 0) + extra.tax;
   const charged = order && !editable ? order.chargesAmount : extra.amount;
@@ -161,7 +168,7 @@ function PoForm({ order, seed = null, vendor = '' }: { order: PurchaseOrderDto |
     const confirming = then === 'confirm';
     const bad = parsed.some((x) => {
       const e = rowError(x);
-      return e.product !== null || (x.r.quantity.trim() !== '' && (x.q === null || x.q < 0)) || (x.r.unitPrice.trim() !== '' && (x.p === null || !Number.isInteger(x.p) || x.p < 0)) ||
+      return e.product !== null || (x.r.quantity.trim() !== '' && (x.q === null || x.q < 0)) || (x.r.unitPrice.trim() !== '' && x.p === null) ||
         (confirming && !(x.q !== null && x.q > 0 && x.p !== null && x.p > 0));
     });
     if (vendorError !== null || bad || !chargesOk(chargeRows)) return;
@@ -402,7 +409,11 @@ function PoForm({ order, seed = null, vendor = '' }: { order: PurchaseOrderDto |
                     ) : (r.unit ?? '—')}
                   </TableCell>
                   <TableCell>
-                    <Input aria-label={`Price ${i + 1}`} aria-invalid={tried !== null && !!rowError(parsed[i]!).price} className="text-right" disabled={!editable} inputMode="numeric" value={r.unitPrice} onChange={(e) => patch(r.key, { unitPrice: e.target.value })} />
+                    <Input aria-label={`Price ${i + 1}`} aria-invalid={tried !== null && !!rowError(parsed[i]!).price} className="text-right" disabled={!editable} inputMode="decimal" placeholder="0.00" value={r.unitPrice}
+                      onBlur={(e) => {
+                        const price = parsePrice(e.target.value);
+                        if (price !== null) patch(r.key, { unitPrice: price.toFixed(2) });
+                      }} onChange={(e) => patch(r.key, { unitPrice: e.target.value })} />
                     {tried && rowError(parsed[i]!).price && <span role="alert" className="text-destructive mt-1 block text-xs">{rowError(parsed[i]!).price}</span>}
                   </TableCell>
                   <TableCell className="text-right tabular-nums">

@@ -7,7 +7,14 @@ const inr = new Intl.NumberFormat('en-IN', {
   maximumFractionDigits: 0,
 });
 
-/** `₹12,50,000` (Indian grouping). The API sends whole rupees. */
+export const formatINRWithPaise = new Intl.NumberFormat('en-IN', {
+  style: 'currency',
+  currency: 'INR',
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
+}).format;
+
+/** `₹12,50,000` (Indian grouping). */
 export function formatINR(rupees: number): string {
   return inr.format(Math.round(rupees));
 }

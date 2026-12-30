@@ -3,7 +3,7 @@
 import { Paperclip, Plus, Receipt } from 'lucide-react';
 import { useState } from 'react';
 import { toast } from 'sonner';
-import type { ExpenseCategory, ExpenseDto, ExpensePayMode } from '@vastu/contracts';
+import { EXPENSE_CATEGORY_LABELS as CATEGORY, type ExpenseCategory, type ExpenseDto, type ExpensePayMode } from '@vastu/contracts';
 import { EmptyState } from '@/components/common/empty-state';
 import { ErrorState } from '@/components/common/error-state';
 import { PageBody, PageHeader } from '@/components/common/page-header';
@@ -36,7 +36,6 @@ import { rupeesOf } from '@/lib/hr-salary';
 
 const message = (e: unknown) => (e instanceof ApiError || e instanceof Error ? e.message : 'Something went wrong. Please try again.');
 const failed = { onError: (e: unknown) => toast.error(message(e)) };
-const CATEGORY: Record<ExpenseCategory, string> = { TRAVEL: 'Travel', FUEL: 'Fuel', FOOD: 'Food', MATERIAL: 'Material', PHONE: 'Phone', OTHER: 'Other' };
 
 /** `/hr/expenses`: money people spent for the company, asked back, approved and paid. */
 export function ExpensesView() {

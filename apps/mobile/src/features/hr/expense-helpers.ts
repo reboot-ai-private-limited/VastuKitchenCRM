@@ -1,9 +1,9 @@
-import type { ExpenseCategory, ExpenseDto } from '@vastu/contracts';
+import type { ExpenseDto } from '@vastu/contracts';
 import type { Tone } from '@/constants/theme';
 import { formatDay } from '@/lib/format';
 import { monthTitle } from '@/lib/month';
 
-export const CATEGORY_LABEL: Record<ExpenseCategory, string> = { TRAVEL: 'Travel', FUEL: 'Fuel', FOOD: 'Food', MATERIAL: 'Material', PHONE: 'Phone', OTHER: 'Other' };
+export { EXPENSE_CATEGORY_LABELS as CATEGORY_LABEL } from '@vastu/contracts';
 
 /** Where a claim stands, in words. */
 export function expenseState(c: Pick<ExpenseDto, 'status' | 'paid' | 'payMode' | 'payslipMonth' | 'decisionNote'>): { label: string; t: Tone; detail: string } {

@@ -1,3 +1,4 @@
+import { createExpenseBodySchema } from '@vastu/contracts';
 import { describe, expect, it } from 'vitest';
 import type { StoragePort } from '@/shared/storage/storage.port.js';
 import { FakeExpenses, ID, world } from '../testing/fakes.js';
@@ -26,6 +27,13 @@ function setup(settings: Partial<ExpenseSettings> = {}) {
 }
 
 describe('expense claims', () => {
+  it.each(['HOTEL', 'TA', 'DA'])('keeps %s on the employee claim', async (category) => {
+    const t = setup();
+    const body = createExpenseBodySchema.parse({ ...t.claim, category });
+    const made = await t.uc.create(t.staff, body);
+    expect(made).toMatchObject({ category, userId: t.staff.id, status: 'PENDING', amount: 25050 });
+  });
+
   it('waits for approval, then is paid separately on any day, once', async () => {
     const t = setup();
     const made = await t.uc.create(t.staff, t.claim);

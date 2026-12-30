@@ -1,3 +1,5 @@
+import { brochureEngagement, sentBrochure, staffPreviewHash, type ProposalDto } from '@vastu/contracts';
+import * as Clipboard from 'expo-clipboard';
 import { QueryLoading, QueryRefreshNotice, hasReadError } from '@/components/ui/query-feedback';
 import { useCallback, useState, type ReactNode } from 'react';
 import { Alert, Linking, StyleSheet, Switch, TextInput, View } from 'react-native';
@@ -185,23 +187,25 @@ export function ProposalsSection({ leadId, canCreate }: { leadId: string; canCre
       ) : (
         <View style={styles.group}>
           {q.data.items.map((p, i) => (
-            <PressableScale
-              key={p.id}
-              onPress={() => router.push({ pathname: '/proposals/[id]', params: { id: p.id } } as Href)}
-              style={[styles.item, i > 0 && styles.divider]}
-            >
-              <View style={styles.proposalTop}>
-                <Text variant="label" color={colors.inkDeep} style={{ flex: 1 }} numberOfLines={1}>
-                  {p.number} · {p.title}
+            <View key={p.id}>
+              <PressableScale
+                onPress={() => router.push({ pathname: '/proposals/[id]', params: { id: p.id } } as Href)}
+                style={[styles.item, i > 0 && styles.divider]}
+              >
+                <View style={styles.proposalTop}>
+                  <Text variant="label" color={colors.inkDeep} style={{ flex: 1 }} numberOfLines={1}>
+                    {p.number} · {p.title}
+                  </Text>
+                  <Badge label={p.status === 'SENT' ? 'Sent' : 'Draft'} t={p.status === 'SENT' ? 'accent' : 'neutral'} />
+                  <Feather name="chevron-right" size={16} color={colors.inkMuted} />
+                </View>
+                <Text variant="caption" color={colors.inkMuted} style={styles.tabular}>
+                  {formatINR(p.total)}
+                  {p.sentAt ? ` · sent ${timeAgo(p.sentAt)}` : ''}
                 </Text>
-                <Badge label={p.status === 'SENT' ? 'Sent' : 'Draft'} t={p.status === 'SENT' ? 'accent' : 'neutral'} />
-                <Feather name="chevron-right" size={16} color={colors.inkMuted} />
-              </View>
-              <Text variant="caption" color={colors.inkMuted} style={styles.tabular}>
-                {formatINR(p.total)}
-                {p.sentAt ? ` · sent ${timeAgo(p.sentAt)}` : ''}
-              </Text>
-            </PressableScale>
+              </PressableScale>
+              {p.kind === 'BROCHURE' && p.status === 'SENT' && <BrochureActivity p={p} />}
+            </View>
           ))}
         </View>
       )}</>}
@@ -651,7 +655,50 @@ function WorkList({
   );
 }
 
-export function TimelineSection({ leadId }: { leadId: string }) {
+function BrochureActivity({ p }: { p: ProposalDto }) {
+  const router = useRouter();
+  const url = p.publicUrl;
+  return (
+    <View style={{ gap: space[1], paddingVertical: space[2] }}>
+      <Text variant="caption">{brochureEngagement(p, timeAgo)}</Text>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space[1] }}>
+        {url && (
+          <Button
+            size="sm"
+            variant="outline"
+            title="Customer preview"
+            onPress={() =>
+              void Linking.openURL(url + staffPreviewHash).catch(() =>
+                Alert.alert('Could not open preview'),
+              )
+            }
+          />
+        )}
+        <Button
+          size="sm"
+          variant="ghost"
+          title="View details"
+          onPress={() => router.push({ pathname: '/proposals/[id]', params: { id: p.id } } as Href)}
+        />
+        {url && (
+          <Button
+            size="sm"
+            variant="ghost"
+            title="Copy link"
+            onPress={() =>
+              void Clipboard.setStringAsync(url)
+                .then((ok) => Alert.alert(ok ? 'Link copied' : 'Could not copy link'))
+                .catch(() => Alert.alert('Could not copy link'))
+            }
+          />
+        )}
+      </View>
+    </View>
+  );
+}
+
+export function TimelineSection({ leadId, showBrochures = false }: { leadId: string; showBrochures?: boolean }) {
+  const proposals = useLeadProposals(leadId, showBrochures);
   const { user } = useSession();
   const q = useLeadTimeline(leadId);
   return (
@@ -671,6 +718,7 @@ export function TimelineSection({ leadId }: { leadId: string }) {
         <View>
           {(q.data ?? []).map((a, i) => {
             const { title, detail } = describeActivity(a);
+            const brochure = showBrochures && sentBrochure(a, proposals.data?.items ?? []);
             const actor = a.by?.name ?? 'System';
             const cleanedDetail = detail
               ? detail
@@ -697,6 +745,7 @@ export function TimelineSection({ leadId }: { leadId: string }) {
                       {cleanedDetail}
                     </Text>
                   ) : null}
+                  {brochure && <BrochureActivity p={brochure} />}
                 </View>
               </View>
             );

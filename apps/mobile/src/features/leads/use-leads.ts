@@ -1,3 +1,4 @@
+import { leadProposalPages } from '@vastu/contracts';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type {
   AddLeadMemberBodyDto,
@@ -83,10 +84,11 @@ export const useLeadDetail = (id: string) =>
 export const useLeadTimeline = (id: string) =>
   useQuery({ queryKey: ['leads', 'timeline', id], queryFn: ({ signal }) => getLeadTimeline(id, signal) });
 
+
 export const useLeadProposals = (id: string, enabled = true) =>
   useQuery({
     queryKey: ['proposals', 'by-lead', id],
-    queryFn: ({ signal }) => listProposals({ page: 1, leadId: id }, signal),
+    queryFn: ({ signal }) => leadProposalPages(page => listProposals({ page, leadId: id }, signal)),
     enabled,
   });
 

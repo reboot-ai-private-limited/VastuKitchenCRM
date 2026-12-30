@@ -68,7 +68,13 @@ const dayHeading = (at: string): string => {
  * A lead's history as a thread: a vertical line runs through one icon dot per event, newest first,
  * grouped under day headings. Used on both the lead and the customer page.
  */
-export function TimelineThread({ items }: { items: LeadActivityDto[] }) {
+export function TimelineThread({
+  items,
+  afterActivity,
+}: {
+  items: LeadActivityDto[];
+  afterActivity?: (item: LeadActivityDto) => React.ReactNode;
+}) {
   const groups: Array<{ heading: string; items: LeadActivityDto[] }> = [];
   for (const a of items) {
     const heading = dayHeading(a.at);
@@ -118,6 +124,7 @@ export function TimelineThread({ items }: { items: LeadActivityDto[] }) {
                       </time>
                     </div>
                     {detail && <p className="text-muted-foreground mt-0.5 text-xs">{detail}</p>}
+                    {afterActivity?.(a)}
                   </div>
                 </li>
               );

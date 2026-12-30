@@ -1,5 +1,6 @@
 'use client';
 
+import { staffPreviewHash } from '@vastu/contracts';
 import { activeTimer } from './active-time';
 import { useEffect } from 'react';
 import { ApiError, api } from '@/lib/api/client';
@@ -11,6 +12,7 @@ import { SESSION_HINT_COOKIE } from '@/lib/api/session';
  */
 export function SeenPing({ token }: { token: string }) {
   useEffect(() => {
+    if (window.location.hash === staffPreviewHash) return;
     // Once per tab per proposal, so a refresh doesn't pad the view count.
     const key = `seen:${token}`;
     try {
@@ -36,6 +38,7 @@ export function SeenPing({ token }: { token: string }) {
 
 export function BrochureTime({ token }: { token: string }) {
   useEffect(() => {
+    if (window.location.hash === staffPreviewHash) return;
     const visible = () => !document.hidden && document.hasFocus();
     const timer = activeTimer(performance.now(), visible(), (seconds) => {
       const anonymous = !document.cookie.includes(`${SESSION_HINT_COOKIE}=`);

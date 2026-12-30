@@ -73,3 +73,4 @@ export * from './inventoryAnalytics.js';
 export * from './signIns.js';
 export * from './dailyReport.js';
 export * from './brochureLinks.js';
+export * from './leadBrochures.js';

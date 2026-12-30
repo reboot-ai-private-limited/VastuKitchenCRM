@@ -406,7 +406,7 @@ export function LeadDetailScreen() {
 
         <WorkSection leadId={id} locked={locked} ownerId={lead.assignedTo?.id} />
 
-        <TimelineSection leadId={id} />
+        <TimelineSection leadId={id} showBrochures={canWork} />
 
         <BottomSheet
           visible={stagePickerOpen}

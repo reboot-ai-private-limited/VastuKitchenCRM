@@ -1,5 +1,8 @@
 'use client';
 
+import { brochureEngagement, sentBrochure, staffPreviewHash, type ProposalDto } from '@vastu/contracts';
+import { copyLink } from '@/components/proposals/send-flow';
+import { useLeadBrochures } from '@/lib/api/proposals';
 import { NumberWithChat } from '@/components/whatsapp/number-with-chat';
 import { measurementProgress, type LeadDto, LEAD_WORK_KINDS, suggestProjectTypes, type LeadDesignDto, type LeadWorkKind } from '@vastu/contracts';
 import {
@@ -163,7 +166,7 @@ function FullLeadDetail({ id }: { id: string }) {
   const seesLogs = user?.role === 'ADMIN' || user?.role === 'SALES';
   const proposals = seesLogs;
   // Brochures and proposals are different things with their own numbers: two lists, two tabs.
-  const brochures = useProposals({ page: 1, status: null, leadId: id, kind: 'BROCHURE' });
+  const brochures = useLeadBrochures(id, proposals);
   const quotes = useProposals({ page: 1, status: null, leadId: id, kind: 'FILES' });
   const perms = useMyPermissions();
   const canLogVisit = user?.role === 'ADMIN' || perms.data?.visits.level === 'EDIT';
@@ -408,7 +411,7 @@ function FullLeadDetail({ id }: { id: string }) {
           </TabsList>
           <TabsContent value="timeline">
             <Panel>
-              <Timeline id={id} />
+              <Timeline id={id} brochures={proposals ? brochures.data?.items : undefined} />
             </Panel>
           </TabsContent>
           {proposals && (
@@ -662,12 +665,39 @@ export const Field = ({
   </div>
 );
 
-export function Timeline({ id }: { id: string }) {
+function BrochureActivity({ p }: { p: ProposalDto }) {
+  const url = p.publicUrl;
+  return (
+    <div className="mt-2 space-y-1 text-sm">
+      <p className={p.seenCount ? 'text-success' : 'text-warning'}>
+        {brochureEngagement(p, relativeAge)}
+      </p>
+      <div className="flex flex-wrap gap-x-4 gap-y-1 text-primary font-medium">
+        {url && (
+          <a href={url + staffPreviewHash} target="_blank" rel="noopener noreferrer">
+            Customer preview
+          </a>
+        )}
+        <Link href={`/proposals/${p.id}`}>View details</Link>
+        {url && (
+          <button type="button" onClick={() => void copyLink(url)}>
+            Copy link
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+export function Timeline({ id, brochures = [] }: { id: string; brochures?: ProposalDto[] }) {
   const q = useLeadTimeline(id);
   if (q.isPending) return <ListSkeleton />;
   if (q.isError) return <ErrorState error={q.error} onRetry={() => q.refetch()} />;
   if (q.data.length === 0) return <EmptyState icon={Clock} title="Nothing here yet" />;
-  return <TimelineThread items={q.data} />;
+  return <TimelineThread items={q.data} afterActivity={(a) => {
+    const p = sentBrochure(a, brochures);
+    return p && <BrochureActivity p={p} />;
+  }} />;
 }
 
 function Calls({ id, active, comingSoon }: { id: string; active: boolean; comingSoon: boolean }) {
@@ -1099,14 +1129,15 @@ function LeadProposals({
             <span className="tabular ml-auto font-medium">
               {!brochure && p.quotedAmount !== null ? formatINR(p.quotedAmount) : ''}
             </span>
-            <span className="text-muted-foreground hidden shrink-0 text-xs sm:inline">
+            {(!brochure || !p.sentAt) && <span className="text-muted-foreground hidden shrink-0 text-xs sm:inline">
               {p.firstSeenAt
                 ? `Seen ${relativeAge(p.firstSeenAt)}`
                 : p.sentAt
                   ? 'Not seen yet'
                   : 'Draft'}
-            </span>
+            </span>}
           </Link>
+          {brochure && p.status === 'SENT' && <div className="px-4 pb-3"><BrochureActivity p={p} /></div>}
         </li>
       ))}
     </ul>

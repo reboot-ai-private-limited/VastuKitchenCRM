@@ -1,6 +1,7 @@
 'use client';
 
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { leadProposalPages } from '@vastu/contracts';
 import type {
   CatalogItemDto,
   CreateProposalBodyDto,
@@ -19,6 +20,19 @@ import type {
 import { api } from './client';
 
 export const PROPOSAL_PAGE_SIZE = 20;
+
+export const useLeadBrochures = (leadId: string, enabled: boolean) =>
+  useQuery({
+    queryKey: ['proposals', 'list', 'lead-brochures', leadId],
+    enabled,
+    queryFn: ({ signal }) =>
+      leadProposalPages((page) =>
+        api<PaginatedDto<ProposalDto>>('/proposals', {
+          query: { page, pageSize: 100, leadId, kind: 'BROCHURE' },
+          signal,
+        }),
+      ),
+  });
 
 export const useProposals = (f: {
   page: number;
@@ -192,5 +206,6 @@ export const useProposalWhatsappTemplates = (enabled: boolean) =>
     queryKey: ['proposals', 'whatsapp-templates'],
     enabled,
     staleTime: 5 * 60_000,
-    queryFn: ({ signal }) => api<ProposalWhatsappTemplatesDto>('/proposals/whatsapp-templates', { signal }),
+    queryFn: ({ signal }) =>
+      api<ProposalWhatsappTemplatesDto>('/proposals/whatsapp-templates', { signal }),
   });

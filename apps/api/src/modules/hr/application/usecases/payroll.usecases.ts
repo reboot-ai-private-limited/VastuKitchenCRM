@@ -1,3 +1,4 @@
+import { scheduledCutoff } from '../../domain/loginCutoff.js';
 import { randomUUID } from 'node:crypto';
 import type { LedgerDayDto, LedgerMonthDto, LedgerSummaryDto, MyPayslipsDto, OvertimeDecisionResultDto, OvertimeHistoryDto, OvertimeMonthDto, OvertimePayoutDto, OvertimeSheetDto, PayrollRunDetailDto, PayrollRunDto, PayslipDto, SetPayslipDaysBodyDto } from '@vastu/contracts';
 import { AppError } from '@/shared/errors/AppError.js';
@@ -613,7 +614,9 @@ export class PayrollUseCases implements PayrollLockPort {
     const run = await this.repo.findRun(id);
     if (!run) throw AppError.notFound('No such payroll run.');
     const slips = await this.fillDays(run, await this.repo.payslips(id));
-    return { ...(await this.runDto(run)), payslips: await Promise.all(slips.sort((a, b) => a.name.localeCompare(b.name)).map((p) => this.payslipDto(p, slipStatus(p, run)))) };
+    const lastWorkingDay = run.kind === 'SETTLEMENT' && run.subjectUserId
+      ? (await this.profiles.find(run.subjectUserId))?.lastWorkingDay ?? null : null;
+    return { ...(await this.runDto(run)), lastWorkingDay, payslips: await Promise.all(slips.sort((a, b) => a.name.localeCompare(b.name)).map((p) => this.payslipDto(p, slipStatus(p, run)))) };
   }
 
   private totalsOf(slips: Array<Pick<Payslip, 'totals' | 'warnings'>>): PayrollRun['totals'] {
@@ -993,10 +996,27 @@ export class PayrollUseCases implements PayrollLockPort {
    * they can see it. The run becomes finalized once everyone is. Someone with a problem (net pay
    * below zero) is left as a draft; asking for them by name says why not.
    */
-  async finalize(actorId: string, id: string, userIds?: string[]): Promise<PayrollRunDetailDto> {
+  async finalize(actorId: string, id: string, userIds?: string[], zeroReason?: string): Promise<PayrollRunDetailDto> {
     const run = await this.draft(id);
     const slips = await this.repo.payslips(id);
     const open = slips.filter((p) => !slipFinal(p, run));
+    let settlementDay: string | undefined;
+    let settlementNote: string | null = null;
+    if (run.kind === 'SETTLEMENT') {
+      const profile = run.subjectUserId ? await this.profiles.find(run.subjectUserId) : null;
+      if (!profile?.lastWorkingDay || !profile.resignedOn || !['NOTICE', 'EXITED'].includes(profile.status))
+        throw AppError.badRequest('A settlement requires a recorded resignation and last working day.');
+      settlementDay = profile.lastWorkingDay;
+      if (this.clock.now() < scheduledCutoff(settlementDay))
+        throw AppError.badRequest('Finalize only after the last working day (' + settlementDay + ', IST).');
+      if (slips.length !== 1 || open.length !== 1 || open[0]?.userId !== run.subjectUserId || run.skipped.length)
+        throw AppError.badRequest('Settlement requires one valid payslip for this employee. Recalculate first.');
+      if (open[0].totals.net === 0) {
+        settlementNote = zeroReason?.trim() || null;
+        if (!settlementNote || settlementNote.length > 300)
+          throw AppError.badRequest('Give a reason for zero net settlement (up to 300 characters).');
+      }
+    }
     const chosen = userIds ? open.filter((p) => userIds.includes(p.userId)) : open;
     if (userIds) {
       const unknown = userIds.filter((u) => !open.some((p) => p.userId === u));
@@ -1018,7 +1038,7 @@ export class PayrollUseCases implements PayrollLockPort {
     const at = this.clock.now();
     for (const p of ready) await this.repo.savePayslip({ ...p, status: 'FINALIZED', finalizedAt: at, finalizedById: actorId });
     const everyone = ready.length === open.length;
-    const note = everyone ? null : `${ready.length} of ${slips.length} people`;
+    const note = everyone ? settlementNote : `${ready.length} of ${slips.length} people`;
     const patch: Partial<Omit<PayrollRun, 'id' | 'month'>> = everyone
       ? { status: 'FINALIZED', finalizedById: actorId, finalizedAt: at, history: [...run.history, { at, byId: actorId, action: 'Finalized', note }] }
       : { history: [...run.history, { at, byId: actorId, action: 'Finalized some', note }] };
@@ -1033,13 +1053,12 @@ export class PayrollUseCases implements PayrollLockPort {
     }
     await this.mail?.finalized(ready.map((p) => ({ runId: id, userId: p.userId, payslipId: p.id })));
     await this.audit.record({ at, actorId, entity: 'payrollRun', entityId: id, action: 'FINALIZE', before: null, after: { month: run.month, people: ready.map((p) => p.userId), net: ready.reduce((n, p) => n + p.totals.net, 0) }, note });
-    if (run.kind === 'SETTLEMENT' && this.settlement && everyone) {
-      const [slip] = await this.repo.payslips(id);
-      const profile = await this.profiles.find(run.subjectUserId!);
+    if (settlementDay && this.settlement && everyone) {
+      const [slip] = ready;
       await this.settlement.completed({
         userId: run.subjectUserId!,
         runId: id,
-        lastWorkingDay: profile?.lastWorkingDay ?? run.month,
+        lastWorkingDay: settlementDay,
         actorId,
         encashed: (slip?.adjustments ?? []).flatMap((a) => (a.source?.type === 'EXIT_ENCASH' ? [{ typeCode: a.source.typeCode, days: a.source.days }] : [])),
       });

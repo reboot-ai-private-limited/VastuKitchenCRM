@@ -11,7 +11,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { ApiError } from '@/lib/api/client';
 import { useFinalizeRun } from '@/lib/api/hr-payroll';
-import { formatDate, formatDay } from '@/lib/format';
+import { businessDate, formatDate, formatDay } from '@/lib/format';
 import { rowOf } from '@/lib/hr-payroll-steps';
 import { rupeesOf } from '@/lib/hr-salary';
 
@@ -40,6 +40,15 @@ export function FinalizeStep({
   onBack: () => void;
 }) {
   const finalize = useFinalizeRun(run.id);
+  const [zeroReason, setZeroReason] = useState('');
+  const settlement = run.kind === 'SETTLEMENT';
+  const zero = settlement && run.payslips[0]?.totals.net === 0;
+  const problem = !settlement || run.status !== 'DRAFT' ? null
+    : !run.lastWorkingDay ? 'Record the last working day first.'
+    : businessDate() <= run.lastWorkingDay ? 'Finalize after the last working day (' + formatDay(run.lastWorkingDay) + ', IST).'
+    : run.payslips.length !== 1 || run.skipped.length ? 'A valid payslip is required. Resolve any skipped items and recalculate.'
+    : null;
+  const blocked = !!problem || (zero && !zeroReason.trim());
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const rows = run.payslips.map((p) => ({ p, r: rowOf(p), why: p.totals.net < 0 ? 'Net pay is below zero: reduce a deduction in Review' : null }));
   const drafts = rows.filter((x) => x.p.status === 'DRAFT');
@@ -55,7 +64,7 @@ export function FinalizeStep({
       return n;
     });
   const run1 = (ids: string[] | undefined, text: string) =>
-    finalize.mutate(ids, {
+    finalize.mutate({ userIds: ids, zeroReason: zero ? zeroReason.trim() : undefined }, {
       onSuccess: () => {
         toast.success(text);
         setPicked(new Set());
@@ -65,6 +74,14 @@ export function FinalizeStep({
 
   return (
     <section className="space-y-3">
+      {problem && <p role="status" className="text-warning text-sm">{problem}</p>}
+      {canEdit && zero && run.status === 'DRAFT' && (
+        <label className="block text-sm">
+          Reason for zero net settlement (required)
+          <textarea className="mt-1 block w-full rounded-md border p-2" required maxLength={300}
+            value={zeroReason} onChange={(e) => setZeroReason(e.target.value)} />
+        </label>
+      )}
       <div className="bg-card shadow-card flex flex-wrap items-center gap-2 rounded-xl border p-3">
         <p className="mr-auto text-sm">
           <strong>{rows.filter((x) => x.p.status !== 'DRAFT').length}</strong> of {rows.length} finalized
@@ -77,7 +94,7 @@ export function FinalizeStep({
           <>
             <Button
               variant="outline"
-              disabled={pickedDrafts.length === 0 || finalize.isPending}
+              disabled={blocked || pickedDrafts.length === 0 || finalize.isPending}
               onClick={() => run1(pickedDrafts.map((x) => x.p.userId), `Finalized ${pickedDrafts.length}`)}
             >
               <Lock /> {finalize.isPending ? 'Finalizing…' : `Finalize selected (${pickedDrafts.length})`}
@@ -92,7 +109,7 @@ export function FinalizeStep({
               confirmLabel="Finalize"
               onConfirm={() => run1(undefined, `Finalized ${ready.length}`)}
             >
-              <Button disabled={ready.length === 0 || finalize.isPending}>
+              <Button disabled={blocked || ready.length === 0 || finalize.isPending}>
                 <Lock /> Finalize all ready ({ready.length})
               </Button>
             </ConfirmButton>

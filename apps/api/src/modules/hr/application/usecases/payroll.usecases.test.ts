@@ -343,6 +343,28 @@ describe('full and final settlement', () => {
     return { ...t, completed };
   }
 
+  it('rejects premature and empty settlements before changing payroll or completing exit', async () => {
+    const { uc, repo, profiles, completed } = leaving();
+    const draft = await uc.createSettlement(ID.hr, ID.gps);
+    const original = profiles.get(ID.gps);
+    profiles.set(ID.gps, { ...original, lastWorkingDay: '2026-12-05' });
+    await expect(uc.finalize(ID.hr, draft.id, [ID.gps])).rejects.toThrow('after the last working day');
+    profiles.set(ID.gps, original!);
+    repo.slips = [];
+    await expect(uc.finalize(ID.hr, draft.id)).rejects.toThrow('one valid payslip');
+    expect((await repo.findRun(draft.id))?.status).toBe('DRAFT');
+    expect(completed).toHaveLength(0);
+  });
+
+  it('records a mandatory reason when the settlement nets to zero', async () => {
+    const { uc, repo } = leaving();
+    const draft = await uc.createSettlement(ID.hr, ID.gps);
+    repo.slips[0]!.totals.net = 0;
+    await expect(uc.finalize(ID.hr, draft.id, undefined, '   ')).rejects.toThrow('reason');
+    const result = await uc.finalize(ID.hr, draft.id, [ID.gps], '  Already paid  ');
+    expect(result.history.at(-1)?.note).toBe('Already paid');
+  });
+
   it('starts settlement after automatic exit and clears the reminder on finalization', async () => {
     const { uc, profiles } = leaving();
     profiles.set(ID.gps, { ...profiles.get(ID.gps), status: 'EXITED' });

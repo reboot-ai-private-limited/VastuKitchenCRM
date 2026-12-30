@@ -3,6 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type {
   AddAdjustmentBodyDto,
+  FinalizePayrollBodyDto,
   SetLoanRecoveryBodyDto,
   MarkPaidBodyDto,
   MyPayslipsDto,
@@ -75,8 +76,8 @@ export const useRecalculateRun = (id: string) =>
   );
 /** Finalize the people given, or everyone who is ready when none are. */
 export const useFinalizeRun = (id: string) =>
-  useRunAction((userIds?: string[]) =>
-    api<PayrollRunDetailDto>(`/hr/payroll/runs/${id}/finalize`, { method: 'POST', body: userIds ? { userIds } : {} }),
+  useRunAction((body: FinalizePayrollBodyDto) =>
+    api<PayrollRunDetailDto>(`/hr/payroll/runs/${id}/finalize`, { method: 'POST', body }),
   );
 /** Work one person's draft out again from attendance (fills their days table). */
 export const useRefreshPerson = (id: string) =>

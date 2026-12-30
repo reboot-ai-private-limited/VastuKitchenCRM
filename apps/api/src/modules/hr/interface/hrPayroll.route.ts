@@ -126,7 +126,7 @@ export function addHrPayrollRoutes(router: Router, uc: PayrollUseCases, mail: Pa
   );
   router.post('/payroll/overtime/decisions', edit, validate({ body: overtimeDecisionBulkBodySchema }), h((req) => uc.decideOvertimeMany(actor(req).sub, req.body), 'Overtime saved.'));
   router.get('/payroll/overtime/:userId/history', view, h((req) => uc.overtimeHistory(String(req.params['userId']))));
-  router.post('/payroll/runs/:id/finalize', edit, runParams, validate({ body: finalizePayrollBodySchema }), h((req) => uc.finalize(actor(req).sub, id(req), req.body.userIds), 'Finalized.'));
+  router.post('/payroll/runs/:id/finalize', edit, runParams, validate({ body: finalizePayrollBodySchema }), h((req) => uc.finalize(actor(req).sub, id(req), req.body.userIds, req.body.zeroReason), 'Finalized.'));
   router.post('/payroll/runs/:id/payslips/:userId/refresh', edit, validate({ params: reopenPayslipParamsSchema }), h((req) => uc.refreshPerson(actor(req).sub, id(req), String(req.params.userId)), 'Worked out again.'));
   router.post('/payroll/runs/:id/payslips/:userId/reopen', edit, validate({ params: reopenPayslipParamsSchema, body: reopenPayrollBodySchema }), h((req) => uc.reopenPerson({ id: actor(req).sub, role: actor(req).role }, id(req), String(req.params.userId), req.body.reason), 'Reopened.'));
   router.post('/payroll/runs/:id/reopen', edit, runParams, validate({ body: reopenPayrollBodySchema }), h((req) => uc.reopen({ id: actor(req).sub, role: actor(req).role }, id(req), req.body.reason), 'Reopened.'));

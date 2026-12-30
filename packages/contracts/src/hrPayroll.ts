@@ -225,7 +225,7 @@ export const payrollRunSchema = z.object({
 });
 export type PayrollRunDto = z.infer<typeof payrollRunSchema>;
 
-export const payrollRunDetailSchema = payrollRunSchema.extend({ payslips: z.array(payslipSchema) });
+export const payrollRunDetailSchema = payrollRunSchema.extend({ lastWorkingDay: ymd.nullable().optional(), payslips: z.array(payslipSchema) });
 export type PayrollRunDetailDto = z.infer<typeof payrollRunDetailSchema>;
 
 export const createPayrollRunBodySchema = z.object({ month });
@@ -287,7 +287,7 @@ export type SetOvertimePlanBodyDto = z.input<typeof setOvertimePlanBodySchema>;
 
 export const reopenPayrollBodySchema = z.object({ reason: z.string().trim().min(5).max(300) });
 /** Finalize some people (listed) or everyone who is ready (left out). */
-export const finalizePayrollBodySchema = z.object({ userIds: z.array(objectId).min(1).max(500).optional() });
+export const finalizePayrollBodySchema = z.object({ zeroReason: z.string().trim().min(1).max(300).optional(), userIds: z.array(objectId).min(1).max(500).optional() });
 export type FinalizePayrollBodyDto = z.input<typeof finalizePayrollBodySchema>;
 export const reopenPayslipParamsSchema = z.object({ id: objectId, userId: objectId });
 export const markPaidBodySchema = z.object({

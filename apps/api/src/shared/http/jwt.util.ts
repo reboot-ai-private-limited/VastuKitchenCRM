@@ -4,7 +4,7 @@ import { env } from '@/config/env.js';
 
 /** Staff requests also check the HR login cutoff in bearerAuthentication. */
 export function signAccessToken(userId: string, role: RoleName, isLead = false): string {
-  return jwt.sign(isLead ? { role, lead: true } : { role }, env.JWT_ACCESS_SECRET, {
+  return jwt.sign({ role, ...(isLead && { lead: true }), issuedAtMs: Date.now() }, env.JWT_ACCESS_SECRET, {
     algorithm: 'HS256',
     subject: userId,
     expiresIn: env.JWT_ACCESS_TTL_SECONDS,

@@ -87,6 +87,37 @@ describe('probation', () => {
 });
 
 describe('exit', () => {
+  it('derives a legacy cutoff without saving and invalidates through withdrawal', async () => {
+    const { uc, profiles, w } = setup();
+    profiles.set(ID.bio2, base(ID.bio2, { status: 'NOTICE', lastWorkingDay: '2026-11-17' }));
+    expect((await uc.person(ID.bio2)).loginDisabledAt).toBe('2026-11-17T18:30:00.000Z');
+    expect(profiles.get(ID.bio2)?.loginDisabledAt).toBeUndefined();
+    await uc.cancelExit('hr', ID.bio2, 'Staying');
+    expect(profiles.get(ID.bio2)?.sessionsInvalidBefore).toEqual(w.clock.now());
+  });
+
+  it('invalidates sessions issued between a backdated last day and actual suspension', async () => {
+    const { uc, profiles, w } = setup();
+    await uc.startExit('hr', ID.bio2, {
+      resignedOn: '2026-11-10', lastWorkingDay: '2026-11-12', reason: 'Leaving', noticeWaived: false,
+    });
+    await uc.cancelExit('hr', ID.bio2, 'Staying');
+    const boundary = profiles.get(ID.bio2)?.sessionsInvalidBefore;
+    expect(boundary).toEqual(w.clock.now());
+    expect(boundary?.getTime()).toBeGreaterThan(Date.parse('2026-11-19T12:00:00Z'));
+  });
+
+  it('preserves a later invalidation boundary when withdrawing a backdated exit', async () => {
+    const { uc, profiles } = setup();
+    const previous = new Date('2026-11-20T06:00:01Z');
+    profiles.set(ID.bio2, base(ID.bio2, { sessionsInvalidBefore: previous }));
+    await uc.startExit('hr', ID.bio2, {
+      resignedOn: '2026-11-10', lastWorkingDay: '2026-11-12', reason: 'Leaving', noticeWaived: false,
+    });
+    await uc.cancelExit('hr', ID.bio2, 'Staying');
+    expect(profiles.get(ID.bio2)?.sessionsInvalidBefore).toEqual(previous);
+  });
+
   it('cuts access immediately without settling, and withdrawal requires fresh sessions', async () => {
     const { uc, profiles, w } = setup();
     const exit = await uc.startExit('hr', ID.bio2, {

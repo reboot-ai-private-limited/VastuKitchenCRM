@@ -1,3 +1,4 @@
+import { loginCutoff, scheduledCutoff } from '../../domain/loginCutoff.js';
 import type { LifecycleAlertDto, PersonLifecycleDto, TransferDepartmentBodyDto } from '@vastu/contracts';
 import { AppError } from '@/shared/errors/AppError.js';
 import type {
@@ -92,7 +93,7 @@ export class LifecycleUseCases {
       resignedOn: profile?.resignedOn ?? null,
       lastWorkingDay: profile?.lastWorkingDay ?? null,
       exitReason: profile?.exitReason ?? null,
-      loginDisabledAt: profile?.loginDisabledAt?.toISOString() ?? null,
+      loginDisabledAt: loginCutoff(profile)?.toISOString() ?? null,
       noticeWaived: profile?.noticeWaived ?? false,
       noticeDays: profile ? await this.noticeDays(person, profile, this.today()) : 0,
       settlementRunId: await this.settlements.settlementOf(userId),
@@ -155,7 +156,7 @@ export class LifecycleUseCases {
     if (profile.status === 'NOTICE') throw AppError.conflict('Withdraw the existing resignation first.');
     const loginDisabledAt = body.disableImmediately
       ? this.clock.now()
-      : new Date(addDays(body.lastWorkingDay, 1) + 'T00:00:00+05:30');
+      : scheduledCutoff(body.lastWorkingDay);
     const next: EmployeeProfile = { ...profile, loginDisabledAt, status: 'NOTICE', resignedOn: body.resignedOn, lastWorkingDay: body.lastWorkingDay, exitReason: body.reason, noticeWaived: body.noticeWaived };
     await this.record(actorId, next, { type: 'EXIT_STARTED', date: body.lastWorkingDay, note: body.reason + ' · Login cutoff: ' + loginDisabledAt.toISOString() }, { status: profile.status, lastWorkingDay: profile.lastWorkingDay });
     return this.person(userId);
@@ -165,8 +166,12 @@ export class LifecycleUseCases {
     const { profile } = await this.load(userId);
     if (profile.status !== 'NOTICE') throw AppError.conflict('They are not serving notice.');
     if (await this.settlements.settlementOf(userId)) throw AppError.conflict('A final settlement is already started. Remove it first, or finish it.');
-    const sessionsInvalidBefore = profile.loginDisabledAt && profile.loginDisabledAt <= this.clock.now()
-      ? profile.loginDisabledAt : profile.sessionsInvalidBefore ?? null;
+    const cutoff = loginCutoff(profile);
+    const restoredAt = this.clock.now();
+    // A backdated cutoff can precede the actual suspension by days.
+    const previous = profile.sessionsInvalidBefore ?? null;
+    const sessionsInvalidBefore = cutoff && cutoff <= restoredAt && (!previous || previous < restoredAt)
+      ? restoredAt : previous;
     const next: EmployeeProfile = { ...profile, loginDisabledAt: null, sessionsInvalidBefore, status: 'ACTIVE', resignedOn: null, lastWorkingDay: null, exitReason: null, noticeWaived: false };
     await this.record(actorId, next, { type: 'EXIT_CANCELLED', date: this.today(), note: reason }, { status: 'NOTICE', lastWorkingDay: profile.lastWorkingDay });
     return this.person(userId);

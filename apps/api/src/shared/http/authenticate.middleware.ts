@@ -15,7 +15,7 @@ export function bearerAuthentication(optional: boolean): RequestHandler {
 
     const check = req.app.locals.staffAccessAllowed as ((id: string, issuedAt: number) => Promise<boolean>) | undefined;
     if (!payload || payload.role === 'CUSTOMER' || !check) return finish(true);
-    void check(payload.sub, payload.iat * 1000).then(finish, next);
+    void check(payload.sub, payload.issuedAtMs ?? payload.iat * 1000).then(finish, next);
   };
 }
 

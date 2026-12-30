@@ -50,6 +50,7 @@ export const accessTokenPayloadSchema = z.object({
   /** Team leader / department head. On an ADMIN it means Super admin. Absent = false. */
   lead: z.boolean().optional(),
   iat: z.number(),
+  issuedAtMs: z.number().int().optional(),
   exp: z.number(),
 });
 export type AccessTokenPayload = z.infer<typeof accessTokenPayloadSchema>;

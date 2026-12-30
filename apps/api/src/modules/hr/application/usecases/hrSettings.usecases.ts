@@ -424,6 +424,15 @@ export class EmployeeProfileUseCases {
   async update(actorId: string, userId: string, body: UpdateEmployeeProfileBodyDto): Promise<EmployeeProfileDto> {
     const m = await this.member(userId);
     const before = (await this.profiles.find(userId)) ?? EMPTY_PROFILE(userId);
+    // Completed employee details are reopened by Admin. Drafts and operational pay rules
+    // use their own workflows and do not need reopening.
+    if (m.detailsOpen === false && Object.keys(body).some((key) => [
+      'employeeCode', 'joiningDate', 'workState', 'gender', 'dateOfBirth', 'alternateMobile',
+      'emergencyName', 'emergencyMobile', 'email', 'presentAddress', 'presentAddressParts',
+      'addressSame', 'permanentAddress', 'permanentAddressParts', 'qualification', 'course',
+      'passingYear', 'skills', 'previousJobs', 'previousEmployer', 'previousRole', 'experienceYears',
+      'contractEndsOn', 'departmentId', 'reportingManagerId',
+    ].includes(key))) throw AppError.conflict('An Admin must reopen employee details first.');
     const next: EmployeeProfile = { ...before };
     for (const [k, v] of Object.entries(body)) if (v !== undefined) (next as unknown as Record<string, unknown>)[k] = v;
 

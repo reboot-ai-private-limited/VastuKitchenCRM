@@ -54,6 +54,11 @@ export class FakeUsers implements UserRepositoryPort {
     Object.assign(user, patch);
     return user;
   }
+  async setDetailsOpen(id: string, open: boolean, _byId: string) {
+    const user = await this.findById(id);
+    if (!user || user.onboarding || !!user.detailsOpen === open) return null;
+    return this.update(id, { detailsOpen: open });
+  }
   async updatePhone(id: string, phone: string) {
     const user = this.rows.find((u) => u.id === id);
     if (!user) return null;

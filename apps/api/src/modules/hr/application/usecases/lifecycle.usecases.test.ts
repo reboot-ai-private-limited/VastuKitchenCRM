@@ -209,3 +209,14 @@ it('merges designation history into the job timeline with the actor and business
     type: 'DESIGNATION_CHANGED', date: '2026-11-20', note: 'Sales → Sales Manager', byName: 'N-' + ID.hr,
   });
 });
+
+it('shows reopen and close events with the responsible Admin, newest first', async () => {
+  const { uc, w } = setup();
+  Object.assign(w.directory, { detailsHistory: async () => [
+    { open: true, byId: 'admin', at: new Date('2026-11-19T08:00:00Z') },
+    { open: false, byId: 'admin', at: new Date('2026-11-19T09:00:00Z') },
+  ] });
+  const result = await uc.person(ID.gps);
+  expect(result.events.map((event) => event.type)).toEqual(['DETAILS_CLOSED', 'DETAILS_REOPENED']);
+  expect(result.events[0]?.byName).toBe('N-admin');
+});

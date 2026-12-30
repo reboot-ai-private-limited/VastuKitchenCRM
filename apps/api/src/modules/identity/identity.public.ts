@@ -29,6 +29,7 @@ export interface IdentityPublicContract {
   getPermissionOverrides(id: string): Promise<import('@vastu/contracts').PermissionOverrides>;
   getUserSummaries(ids: string[]): Promise<UserSummary[]>;
   /** Every staff member (not customers), active or not: the roster for attendance and salary. */
+  detailsHistory(userId: string): Promise<{ open: boolean; byId: string; at: Date }[]>;
   designationHistory(userId: string): Promise<{ before: string; after: string; byId: string; at: Date }[]>;
   getStaff(): Promise<StaffMember[]>;
   /** HR's final settlement: switches a staff member's login off (and signs them out), or back on. */

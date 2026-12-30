@@ -22,6 +22,19 @@ export class UpdateUserUseCase {
     if (!target) throw AppError.notFound('User not found.');
     const manager = await managerOf(this.users, actor);
     if (!canManageUser(manager, target.role)) throw AppError.forbidden();
+    if (input.detailsOpen !== undefined) {
+      if (actor.role !== 'ADMIN' || target.role === 'CUSTOMER') throw AppError.forbidden();
+      if (target.onboarding || !target.attendanceType || Object.keys(input).length !== 1)
+        throw AppError.badRequest('Reopen or close a completed employee profile separately.');
+      const result = await this.users.setDetailsOpen(targetId, input.detailsOpen, actor.id);
+      if (!result) throw AppError.conflict('Profile status changed. Refresh and try again.');
+      return result;
+    }
+    if (!target.onboarding && target.attendanceType && !target.detailsOpen &&
+        ((input.name !== undefined && input.name !== target.name) ||
+         (input.attendanceType !== undefined && input.attendanceType !== target.attendanceType) ||
+         (input.employmentType !== undefined && input.employmentType !== target.employmentType)))
+      throw AppError.conflict('An Admin must reopen employee details first.');
     if (target.onboarding === 'DRAFT' && input.active === true)
       throw AppError.badRequest('Finish onboarding to make this person active.');
 

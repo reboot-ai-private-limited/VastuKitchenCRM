@@ -226,8 +226,13 @@ export function buildIdentityContainer(staffAccessAllowed?: (id: string, issuedA
         const user = await UserModel.findById(id).select('designationHistory').lean();
         return user?.designationHistory ?? [];
       },
+      detailsHistory: async (id) => {
+        const user = await UserModel.findById(id).select('detailsHistory').lean();
+        return user?.detailsHistory ?? [];
+      },
       getStaff: async () =>
         (await users.findStaff()).map((u) => ({
+          detailsOpen: u.detailsOpen ?? false,
           id: u.id,
           name: u.name,
           phone: u.phone,

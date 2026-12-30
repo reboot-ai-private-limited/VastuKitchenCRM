@@ -83,7 +83,12 @@ export class LifecycleUseCases {
       userId, type: 'DESIGNATION_CHANGED', date: this.clock.dateOf(at), at, byId,
       note: before + ' → ' + after,
     }));
-    const events = [...await this.events.forUser(userId), ...titles]
+    const edits = await this.staff.detailsHistory?.(userId) ?? [];
+    const transitions: LifecycleEvent[] = edits.map(({ open, at, byId }) => ({
+      userId, type: open ? 'DETAILS_REOPENED' : 'DETAILS_CLOSED',
+      date: this.clock.dateOf(at), at, byId, note: null,
+    }));
+    const events = [...await this.events.forUser(userId), ...titles, ...transitions]
       .map((e, i) => ({ e, i }))
       .sort((a, b) => b.e.at.getTime() - a.e.at.getTime() || b.i - a.i)
       .map((x) => x.e);

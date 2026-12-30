@@ -14,6 +14,7 @@ function toEntity(doc: HydratedDocument<UserDoc>): User {
     additionalPhones: doc.additionalPhones ?? [],
     role: doc.role,
     permissionOverrides: doc.permissionOverrides ?? {},
+    detailsOpen: doc.detailsOpen ?? false,
     rolePending: doc.rolePending ?? false,
     customDesignation: doc.customDesignation ?? null,
     isLead: doc.isLead ?? false,
@@ -76,6 +77,15 @@ export class MongoUserRepository implements UserRepositoryPort {
       return toEntity(updated);
     }
     const doc = await UserModel.findByIdAndUpdate(id, { $set: patch }, { new: true });
+    return doc ? toEntity(doc) : null;
+  }
+
+  async setDetailsOpen(id: string, open: boolean, byId: string) {
+    const doc = await UserModel.findOneAndUpdate(
+      { _id: id, onboarding: null, detailsOpen: open ? { $ne: true } : true },
+      { $set: { detailsOpen: open }, $push: { detailsHistory: { open, byId, at: new Date() } } },
+      { new: true },
+    );
     return doc ? toEntity(doc) : null;
   }
 

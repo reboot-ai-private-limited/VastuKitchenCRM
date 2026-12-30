@@ -92,6 +92,7 @@ export const userSchema = z.object({
   isLead: z.boolean(),
   /** Empty custom titles inherit the CRM role label in designation. */
   permissionOverrides: permissionOverridesSchema.optional(),
+  detailsOpen: z.boolean().optional(),
   rolePending: z.boolean().optional(),
   customDesignation: z.string().nullable().optional(),
   designation: z.string().nullable(),
@@ -157,6 +158,7 @@ export type CreateAccountBodyDto = z.infer<typeof createAccountBodySchema>;
 export const updateUserBodySchema = z
   .object({
     name: z.string().trim().min(1),
+    detailsOpen: z.boolean(),
     permissionOverrides: permissionOverridesSchema,
     customDesignation: z.string().trim().min(1).max(100).nullable(),
     role: staffRoleSchema,

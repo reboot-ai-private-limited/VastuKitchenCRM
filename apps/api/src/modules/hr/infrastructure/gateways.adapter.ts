@@ -9,6 +9,10 @@ import type { Holiday, HrSettingsPort, OnboardingDirectoryPort, PeopleNamesPort,
 export class IdentityStaffDirectory implements StaffDirectoryPort {
   constructor(private readonly identity: IdentityPublicContract) {}
 
+  detailsHistory(userId: string) {
+    return this.identity.detailsHistory(userId);
+  }
+
   designationHistory(userId: string) {
     return this.identity.designationHistory(userId);
   }

@@ -7,6 +7,8 @@ export interface UserDoc {
   additionalPhones: string[];
   role: (typeof ROLE_NAMES)[number];
   permissionOverrides?: import('@vastu/contracts').PermissionOverrides;
+  detailsOpen?: boolean;
+  detailsHistory?: { open: boolean; byId: string; at: Date }[];
   rolePending?: boolean;
   customDesignation?: string | null;
   designationHistory?: { before: string; after: string; byId: string; at: Date }[];
@@ -32,6 +34,12 @@ const schema = new Schema<UserDoc>(
     additionalPhones: { type: [String], default: [], index: true },
     role: { type: String, enum: ROLE_NAMES, required: true, index: true },
     permissionOverrides: { type: Schema.Types.Mixed, default: undefined },
+    detailsOpen: Boolean,
+    detailsHistory: {
+      type: [new Schema({ open: Boolean, byId: String, at: Date }, { _id: false })],
+      select: false,
+      default: undefined,
+    },
     rolePending: Boolean,
     customDesignation: { type: String, trim: true, maxlength: 100 },
     designationHistory: {

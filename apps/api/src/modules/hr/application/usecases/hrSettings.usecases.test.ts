@@ -198,6 +198,16 @@ describe('employee HR profile', () => {
   };
   const staff: StaffDirectoryPort = { all: async () => [member], one: async (id) => (id === member.id ? member : null) };
 
+  it('locks completed personal details while leaving operational rules editable', async () => {
+    const directory = { ...staff, one: async () => ({ ...member, detailsOpen: false }) };
+    const { store, audit } = profiles();
+    const uc = new EmployeeProfileUseCases(store, directory, people, new HrPolicyReader(setup().repo, HR_POLICIES), audit, clock('2026-12-01'));
+    await expect(uc.update('admin', 'u9', { skills: 'Design' })).rejects.toThrow('reopen');
+    await expect(uc.update('admin', 'u9', { overtime: { type: 'NONE' } })).resolves.toMatchObject({ overtime: { type: 'NONE' } });
+    directory.one = async () => ({ ...member, detailsOpen: true });
+    await expect(uc.update('admin', 'u9', { skills: 'Design' })).resolves.toMatchObject({ skills: 'Design' });
+  });
+
   function profiles() {
     const { repo, audit } = setup();
     const store = new FakeProfiles();

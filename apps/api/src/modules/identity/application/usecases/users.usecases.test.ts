@@ -332,3 +332,25 @@ describe('employee overrides', () => {
     }
   });
 });
+
+describe('reopening completed employee details', () => {
+  it('requires an Admin, records the actor and leaves pay, login and status alone', async () => {
+    const { users, sessions, update } = await setup();
+    const employee = await addUser(users);
+    const before = structuredClone(employee);
+    const admin = { ...ADMIN, id: 'admin' };
+    const set = vi.spyOn(users, 'setDetailsOpen');
+    const revoke = vi.spyOn(sessions, 'revokeAllForUser');
+    await expect(update.execute(admin, employee.id, { name: 'Asha' })).rejects.toThrow('reopen');
+    await expect(update.execute({ ...HR, id: 'hr' }, employee.id, { detailsOpen: true })).rejects.toMatchObject({ statusCode: 403 });
+    await expect(update.execute(admin, employee.id, { detailsOpen: true, role: 'HR' })).rejects.toMatchObject({ statusCode: 400 });
+    await update.execute(admin, employee.id, { detailsOpen: true });
+    expect(set).toHaveBeenCalledWith(employee.id, true, admin.id);
+    expect(employee).toEqual({ ...before, detailsOpen: true });
+    await update.execute(admin, employee.id, { name: 'Asha' });
+    await update.execute(admin, employee.id, { detailsOpen: false });
+    expect(employee).toEqual({ ...before, name: 'Asha', detailsOpen: false });
+    expect(revoke).not.toHaveBeenCalled();
+    await expect(update.execute(admin, employee.id, { name: 'Again' })).rejects.toThrow('reopen');
+  });
+});

@@ -9,6 +9,7 @@ export interface User {
   additionalPhones: string[];
   role: RoleName;
   permissionOverrides?: import('@vastu/contracts').PermissionOverrides;
+  detailsOpen?: boolean;
   rolePending?: boolean;
   customDesignation?: string | null;
   /** Team leader / department head. On an ADMIN it means Super admin. */
@@ -55,6 +56,7 @@ export type NewUser = Omit<
 
 /** A staff member as HR needs them: how they are tracked and what they are paid. */
 export interface StaffMember {
+  detailsOpen?: boolean;
   id: string;
   name: string;
   phone: string;

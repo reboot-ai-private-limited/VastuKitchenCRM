@@ -286,8 +286,11 @@ export type ListPoQueryDto = z.infer<typeof listPoQuerySchema>;
 export const poPageSchema = paginatedSchema(purchaseOrderSchema);
 export const poParamsSchema = z.object({ poId: z.string().regex(/^[a-f\d]{24}$/i) });
 
+// DONE retains all posted receipts for existing callers. FULL and PARTIAL are filters only.
+const receiptFilterSchema = receiptStatusSchema.or(z.enum(['PARTIAL', 'FULL']));
+export type ReceiptFilter = z.infer<typeof receiptFilterSchema>;
 export const listReceiptsQuerySchema = paginationQuerySchema.extend({
-  status: receiptStatusSchema.optional(),
+  status: receiptFilterSchema.optional(),
   ...stockListFilters,
 });
 export type ListReceiptsQueryDto = z.infer<typeof listReceiptsQuerySchema>;
@@ -307,3 +310,11 @@ export const validateReceiptBodySchema = z
   })
   .refine((v) => v.direct === true || !!v.locationId, { path: ['locationId'], message: 'Pick where it is put away.' });
 export type ValidateReceiptBodyDto = z.infer<typeof validateReceiptBodySchema>;
+
+/** A completed receipt stays short even when a later backorder fills the PO. */
+export function isPartialReceipt(receipt: {
+  status: ReceiptStatus;
+  lines: readonly Pick<ReceiptLineDto, 'expected' | 'received'>[];
+}): boolean {
+  return receipt.status === 'DONE' && receipt.lines.some((line) => line.expected - line.received > 1e-9);
+}

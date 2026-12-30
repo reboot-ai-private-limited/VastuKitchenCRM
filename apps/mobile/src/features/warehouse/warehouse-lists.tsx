@@ -1,6 +1,7 @@
 /** The list under one Warehouse tab: the orders' receipts or deliveries, or the returns. */
 import type { ReactNode } from 'react';
 import { Alert, StyleSheet, View } from 'react-native';
+import { isPartialReceipt } from '@vastu/contracts';
 import type { DeliveryDto, ReceiptDto, ReturnKind, StockReturnDto } from '@vastu/contracts';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -69,7 +70,7 @@ export function ReceiptList({
         <Card
           key={r.id}
           title={r.vendorName ?? r.purchaseOrderNumber}
-          tag={r.status === 'DONE' ? 'Received' : r.status === 'CANCELLED' ? 'Cancelled' : r.directTo ? 'For a customer' : null}
+          tag={isPartialReceipt(r) ? 'Partially Received' : r.status === 'DONE' ? 'Received' : r.status === 'CANCELLED' ? 'Cancelled' : r.directTo ? 'For a customer' : null}
           meta={`${r.number} · ${r.purchaseOrderNumber}${r.directTo ? ` · ${r.directTo.customerName}` : ''}`}
           lines={r.lines.map((l) => `${l.label} · ${formatQty(r.status === 'DONE' ? l.received : l.expected)} ${l.unit ?? ''}`)}
           action={r.status === 'READY' ? 'Receive' : r.status === 'DONE' ? 'Return' : null}

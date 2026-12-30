@@ -5,7 +5,8 @@ import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useState } from 'react';
 import { toast } from 'sonner';
-import type { DeliveryStatus, ReceiptDto, ReceiptStatus } from '@vastu/contracts';
+import { isPartialReceipt } from '@vastu/contracts';
+import type { DeliveryStatus, ReceiptDto, ReceiptFilter } from '@vastu/contracts';
 import { EmptyState } from '@/components/common/empty-state';
 import { ErrorState } from '@/components/common/error-state';
 import { PageBody, PageHeader } from '@/components/common/page-header';
@@ -29,7 +30,7 @@ import { ReturnsList } from './returns-list';
 import { NewEntryDialog } from './new-entry-dialog';
 import { useMayReturn, useMovementFilters, useReturnFilters } from '@/lib/api/returns';
 
-const FILTERS: ReceiptStatus[] = ['READY', 'DONE', 'CANCELLED'];
+const FILTERS: ReceiptFilter[] = ['READY', 'PARTIAL', 'FULL', 'CANCELLED'];
 
 /** The page's Type filter. `?type=return` opens straight on the returns (links from an order). */
 function useType(returnLabel: string, orderLabel: string, onChange: () => void) {
@@ -52,7 +53,7 @@ function useType(returnLabel: string, orderLabel: string, onChange: () => void) 
 }
 
 /** Goods coming in from vendors. */
-function ReceiptsList({ filters, status }: { filters: StockListFilters; status: ReceiptStatus | null }) {
+function ReceiptsList({ filters, status }: { filters: StockListFilters; status: ReceiptFilter | null }) {
   const seesOrders = useCanOpen('stocks');
   const [page, setPage] = useState(1);
   const [receiving, setReceiving] = useState<ReceiptDto | null>(null);
@@ -105,7 +106,7 @@ function ReceiptsList({ filters, status }: { filters: StockListFilters; status: 
                     ))}
                     {r.location && <span className="text-muted-foreground text-xs">Put in {r.location}</span>}
                   </TableCell>
-                  <TableCell><ReceiptStatusBadge status={r.status} /></TableCell>
+                  <TableCell><ReceiptStatusBadge status={r.status} partial={isPartialReceipt(r)} /></TableCell>
                   <TableCell className="text-right whitespace-nowrap">
                     {r.status === 'DONE' && may.VENDOR && (
                       <Button size="sm" variant="ghost" onClick={() => setReturning(r.purchaseOrderId)}>Return</Button>
@@ -151,7 +152,7 @@ function ReceiptsList({ filters, status }: { filters: StockListFilters; status: 
 export function ReceiptsView() {
   const [adding, setAdding] = useState(false);
   const bar = useStockFilters();
-  const [status, setStatus] = useState<ReceiptStatus | null>(null);
+  const [status, setStatus] = useState<ReceiptFilter | null>(null);
   // The other type has its own customers or vendors, so picks do not carry over.
   const type = useType('Customer returns', 'From vendor', bar.clear);
   const vendorOptions = useMovementFilters('receipts', !type.returns);
@@ -167,7 +168,7 @@ export function ReceiptsView() {
       />
       <StockFilterBar state={bar} options={(type.returns ? returnOptions : vendorOptions).data} partyLabel={type.returns ? 'customers' : 'vendors'} order={type.returns ? 'SO' : 'PO'}>
         {type.select}
-        {!type.returns && <StatusFilter value={status} options={FILTERS.map((v) => ({ value: v, label: RECEIPT_LABEL[v] }))} onChange={setStatus} />}
+        {!type.returns && <StatusFilter value={status} options={FILTERS.map((v) => ({ value: v, label: v === 'PARTIAL' ? 'Partially Received' : RECEIPT_LABEL[v === 'FULL' ? 'DONE' : v] }))} onChange={setStatus} />}
       </StockFilterBar>
       {type.returns ? (
         <ReturnsList key={JSON.stringify(bar.filters)} kind="CUSTOMER" filters={bar.filters} />

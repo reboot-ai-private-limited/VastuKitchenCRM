@@ -1,3 +1,4 @@
+import { isPartialReceipt } from '@vastu/contracts';
 import type { MovementFilter } from '../../domain/listFilter.js';
 import type { AuditPublicContract, AuditRecordInput } from '@/modules/audit/audit.public.js';
 import type {
@@ -392,7 +393,13 @@ export class FakePurchase implements PurchaseRepositoryPort {
     return this.receipts.map((r) => ({ orderId: r.poId, variantIds: r.lines.map((l) => l.variantId) }));
   }
   async listReceipts(f: Parameters<PurchaseRepositoryPort['listReceipts']>[0] = {}) {
-    const items = this.receipts.filter((r) => (!f.status || r.status === f.status) && fakeMatches(f, r.poId, r.number, r.lines));
+    const items = this.receipts.filter((r) => {
+      if (!fakeMatches(f, r.poId, r.number, r.lines)) return false;
+      if (f.status === 'PARTIAL' || f.status === 'FULL') {
+        return r.status === 'DONE' && isPartialReceipt(r) === (f.status === 'PARTIAL');
+      }
+      return !f.status || r.status === f.status;
+    });
     return { items, total: items.length };
   }
   async claimReceipt(id: string, done: Parameters<PurchaseRepositoryPort['claimReceipt']>[1]) {

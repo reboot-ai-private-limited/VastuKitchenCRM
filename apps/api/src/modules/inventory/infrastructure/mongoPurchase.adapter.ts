@@ -215,7 +215,22 @@ export class MongoPurchaseRepository implements PurchaseRepositoryPort {
 
   async listReceipts(f: Parameters<PurchaseRepositoryPort['listReceipts']>[0], page: { page: number; pageSize: number }) {
     const and = movementConditions(f, 'poId');
-    const filter = { ...(f.status ? { status: f.status } : {}), ...(and.length ? { $and: and } : {}) };
+    let status = f.status;
+    if (status === 'PARTIAL' || status === 'FULL') {
+      // Match the original receipt lines before pagination, independent of later backorders.
+      const short = {
+        $anyElementTrue: [{
+          $map: {
+            input: '$lines',
+            as: 'line',
+            in: { $gt: [{ $subtract: ['$$line.expected', '$$line.received'] }, 1e-9] },
+          },
+        }],
+      };
+      and.push({ $expr: { $eq: [short, status === 'PARTIAL'] } });
+      status = 'DONE';
+    }
+    const filter = { ...(status ? { status } : {}), ...(and.length ? { $and: and } : {}) };
     const [docs, total] = await Promise.all([
       ReceiptModel.find(filter)
         .sort({ createdAt: -1 })

@@ -205,7 +205,8 @@ export function WarehouseScreen() {
               ? null
               : [
                   { value: 'READY', label: 'Waiting' },
-                  { value: 'DONE', label: tab === 'receipts' ? 'Received' : 'Delivered' },
+                  ...(tab === 'receipts' ? [{ value: 'PARTIAL', label: 'Partially Received' }] : []),
+                  { value: tab === 'receipts' ? 'FULL' : 'DONE', label: tab === 'receipts' ? 'Received' : 'Delivered' },
                   { value: 'CANCELLED', label: 'Cancelled' },
                   { value: '', label: 'All' },
                 ]

@@ -1,6 +1,6 @@
 import type { MovementFilter, OrderRef } from './listFilter.js';
 import type { OrderChargeInputDto } from '@vastu/contracts';
-import type { OrderSource, PoCustomerDto, PoStatus, ReceiptStatus } from '@vastu/contracts';
+import type { OrderSource, PoCustomerDto, PoStatus, ReceiptFilter, ReceiptStatus } from '@vastu/contracts';
 
 export interface PoLine {
   id: string;
@@ -110,7 +110,7 @@ export interface PurchaseRepositoryPort {
   /** Which order and products every receipt has, for the filter choices. */
   receiptIndex(): Promise<{ orderId: string; variantIds: string[] }[]>;
   listReceipts(
-    f: { status?: ReceiptStatus | undefined } & MovementFilter,
+    f: { status?: ReceiptFilter | undefined } & MovementFilter,
     page: { page: number; pageSize: number },
   ): Promise<{ items: Receipt[]; total: number }>;
   /** Atomic READY → DONE; null when someone else already did it. */

@@ -1,7 +1,7 @@
 'use client';
 
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import {type CatalogVariantDto, type InventoryOptionsDto, type CountStockBodyDto, type CreateDamageBodyDto, type CutPieceDto, type DamagesPageDto, type CreateProductBodyDto, type ListProductsQueryDto, type ProductDto, type StockAtLocationDto, type StockMoveDto, type UpdateProductBodyDto, type UploadTicketDto, type CreatePoBodyDto, type CreateTransferBodyDto, type MarkCuttableBodyDto, type UnmarkCuttableBodyDto, type UnmarkCuttableResultDto, type StockReportDto, type StockReportMovement, type StockReportSort, type RackBoardDto, type StockAnalyticsDto, type StockAnalyticsQueryDto, type TransferDto, type CreateSoBodyDto, type DeliveryDto, type ProjectOrderStatusDto, type DeliveryStatus, type SalesOrderDto, type SoStatus, type OrderSource, type UpdateSoBodyDto, type ValidateDeliveryBodyDto, type PoStatus, type PurchaseOrderDto, type ReceiptDto, type ReceiptStatus, type UpdatePoBodyDto, type ValidateReceiptBodyDto, type AuditEntryDto, type CreateMasterBodyDto, type ListAuditQueryDto, type MasterDto, type MasterKind, type PaginatedDto, type VendorOverviewDto, type UpdateMasterBodyDto, type OffcutPreviewDto} from '@vastu/contracts';
+import {type CatalogVariantDto, type InventoryOptionsDto, type CountStockBodyDto, type CreateDamageBodyDto, type CutPieceDto, type DamagesPageDto, type CreateProductBodyDto, type ListProductsQueryDto, type ProductDto, type StockAtLocationDto, type StockMoveDto, type UpdateProductBodyDto, type UploadTicketDto, type CreatePoBodyDto, type CreateTransferBodyDto, type MarkCuttableBodyDto, type UnmarkCuttableBodyDto, type UnmarkCuttableResultDto, type StockReportDto, type StockReportMovement, type StockReportSort, type RackBoardDto, type StockAnalyticsDto, type StockAnalyticsQueryDto, type TransferDto, type CreateSoBodyDto, type DeliveryDto, type ProjectOrderStatusDto, type DeliveryStatus, type SalesOrderDto, type SoStatus, type OrderSource, type UpdateSoBodyDto, type ValidateDeliveryBodyDto, type PoStatus, type PurchaseOrderDto, type ReceiptDto, type ReceiptFilter, type UpdatePoBodyDto, type ValidateReceiptBodyDto, type AuditEntryDto, type CreateMasterBodyDto, type ListAuditQueryDto, type MasterDto, type MasterKind, type PaginatedDto, type VendorOverviewDto, type UpdateMasterBodyDto, type OffcutPreviewDto} from '@vastu/contracts';
 import { api } from './client';
 
 /** What the shared filter bar picks, for receipts, deliveries and returns alike. */
@@ -243,7 +243,7 @@ export const usePoAction = () =>
     api<PurchaseOrderDto>(`/inventory/purchase-orders/${v.id}/${v.action}`, { method: 'POST' }),
   );
 
-export const useReceipts = (f: { page: number; status: ReceiptStatus | null } & StockListFilters) =>
+export const useReceipts = (f: { page: number; status: ReceiptFilter | null } & StockListFilters) =>
   useQuery({
     queryKey: ['inventory', 'receipts', f],
     queryFn: ({ signal }) =>

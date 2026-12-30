@@ -13,7 +13,9 @@ import { DELIVERY_STATE, PO_TONE, RECEIPT_LABEL, RECEIPT_TONE, SO_TONE } from '@
 export const PoStatusBadge = ({ status }: { status: PoStatus }) => (
   <StatusBadge kind="tone" tone={PO_TONE[status]} label={PO_STATUS_LABEL[status]} />
 );
-export const ReceiptStatusBadge = ({ status }: { status: ReceiptStatus }) => (
+export const ReceiptStatusBadge = ({ status, partial }: { status: ReceiptStatus; partial?: boolean }) => partial ? (
+  <StatusBadge kind="tone" tone="warning" label="Partially Received" />
+) : (
   <StatusBadge kind="tone" tone={RECEIPT_TONE[status]} label={RECEIPT_LABEL[status]} />
 );
 export const SoStatusBadge = ({ status }: { status: SoStatus }) => (

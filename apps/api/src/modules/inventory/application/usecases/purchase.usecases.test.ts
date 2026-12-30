@@ -1,4 +1,4 @@
-import { orderLineTotals, poLineInputSchema, purchaseOrderSchema } from '@vastu/contracts';
+import { listReceiptsQuerySchema, orderLineTotals, poLineInputSchema, purchaseOrderSchema } from '@vastu/contracts';
 import { describe, expect, it } from 'vitest';
 import type { StoragePort } from '@/shared/storage/storage.port.js';
 import { FakeAudit, FakeEngine, FakeMasters, FakeProducts, FakePurchase } from '../testing/fakes.js';
@@ -151,10 +151,20 @@ describe('purchase orders and receipts', () => {
     expect(mid.status).toBe('PARTLY_RECEIVED');
     expect(mid.lines[0]!.receivedQuantity).toBe(6);
     const back = mid.receipts.find((r) => r.status === 'READY')!;
+    const list = async (status: string) => {
+      const result = await t.po.listReceipts(listReceiptsQuerySchema.parse({ status }));
+      return result.items.map((item) => item.id);
+    };
+    expect(await list('PARTIAL')).toEqual([first.id]);
+    expect(await list('READY')).toEqual([back.id]);
+    expect(await list('FULL')).toEqual([]);
     const rb = await t.po.getReceipt(back.id);
     expect(rb.lines[0]!.expected).toBe(4);
     expect(rb.lines[0]).toMatchObject({ orderedTotal: 10, receivedSoFar: 6 });
     await t.po.validateReceipt(actor, back.id, { locationId: t.rack, lines: [{ lineId: rb.lines[0]!.id, quantity: 4 }] });
+    expect(await list('PARTIAL')).toEqual([first.id]);
+    expect(await list('FULL')).toEqual([back.id]);
+    expect(await list('DONE')).toHaveLength(2);
     expect((await t.po.get(q.id)).status).toBe('RECEIVED');
     expect((await t.engine.onHand([t.variantId])).get(t.variantId)).toBe(10);
   });

@@ -212,13 +212,13 @@ export const useLeadDesigns = (id: string, enabled: boolean, kind: LeadWorkKind 
     enabled,
   });
 
-export function useMeasurementDeletion(leadId: string) {
+export function useMeasurementDeletion(leadId: string, kind: LeadWorkKind = 'MEASUREMENT') {
   const qc = useQueryClient();
   return useMutation({
     networkMode: 'always',
     mutationFn: (body: { id: string; deleted: boolean }) =>
-      api(`/leads/${leadId}/measurements/deletion`, { method: 'POST', body }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['leads', 'work', 'MEASUREMENT', leadId] }),
+      api(`/leads/${leadId}/work/${kind}/deletion`, { method: 'POST', body }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['leads', 'work', kind, leadId] }),
   });
 }
 

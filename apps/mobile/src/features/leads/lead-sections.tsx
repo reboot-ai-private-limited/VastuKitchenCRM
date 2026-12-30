@@ -274,19 +274,20 @@ function WorkList({
   const text = WORK_TEXT[kind];
   const { user } = useSession();
   const admin = user?.role === 'ADMIN';
+  const plural = `${text.noun}s`;
   const [trash, setTrash] = useState(false);
-  const deleted = admin && kind === 'MEASUREMENT' && trash;
+  const deleted = admin && trash;
   const q = useLeadWork(leadId, kind, deleted);
-  const change = useMeasurementDeletion(leadId);
+  const change = useMeasurementDeletion(leadId, kind);
   const changeEntry = (d: LeadDesignDto) => {
     const action = deleted ? 'Restore' : 'Delete';
     const detail = deleted ? 'The original files will be visible again.' : 'An admin can restore it with its files. Lead history stays unchanged.';
-    Alert.alert(`${action} ${d.final ? 'final' : 'draft'} measurement?`,
+    Alert.alert(`${action} ${d.final ? 'final' : 'draft'} ${text.noun}?`,
       `${d.user.name} · ${new Date(d.at).toLocaleString()}\n${detail}`, [
         { text: 'Cancel', style: 'cancel' },
         { text: action, style: deleted ? 'default' : 'destructive', onPress: () =>
           change.mutate({ id: d.id, deleted: !deleted }, {
-            onError: (e) => Alert.alert('Could not update measurement', e.message),
+            onError: (e) => Alert.alert(`Could not update ${text.noun}`, e.message),
           }) },
       ]);
   };
@@ -464,8 +465,8 @@ function WorkList({
         title={text.tab}
         action={canComplete && !deleted ? <Button title={`Add ${text.noun}`} size="sm" onPress={() => begin()} /> : null}
       />
-      {admin && kind === 'MEASUREMENT' && (
-        <Button title={deleted ? 'Back to measurements' : 'Deleted measurements'}
+      {admin && (
+        <Button title={deleted ? `Back to ${plural}` : `Deleted ${plural}`}
           size="sm" variant="outline" onPress={() => setTrash(!trash)} />
       )}
       {<><QueryRefreshNotice query={q} />{q.isPending ? <QueryLoading query={q}>{(
@@ -476,7 +477,7 @@ function WorkList({
         <Failed what={`the ${text.noun}`} onRetry={() => void q.refetch()} />
       ) : (q.data ?? []).length === 0 ? (
         <Text variant="caption" muted>
-          {deleted ? 'No deleted measurements.' : `No ${text.noun} added yet.`}
+          {deleted ? `No deleted ${plural}.` : `No ${text.noun} added yet.`}
         </Text>
       ) : (
         <View style={styles.group}>
@@ -498,8 +499,8 @@ function WorkList({
                 {kind === 'MEASUREMENT' && canComplete && !deleted && (!d.final || canFinal) ? (
                   <Button title="Edit measurement" size="sm" onPress={() => begin(d)} />
                 ) : null}
-                {kind === 'MEASUREMENT' && canComplete && (admin || (!d.final && d.user.id === user?.id)) ? (
-                  <Button title={deleted ? 'Restore measurement' : 'Delete measurement'}
+                {canComplete && (admin || (!d.final && d.user.id === user?.id)) ? (
+                  <Button title={deleted ? `Restore ${text.noun}` : `Delete ${text.noun}`}
                     variant="outline" size="sm" disabled={change.isPending} onPress={() => changeEntry(d)} />
                 ) : null}
                 {d.note ? <Text color={colors.inkDeep}>{d.note}</Text> : null}

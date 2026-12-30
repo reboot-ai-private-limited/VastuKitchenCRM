@@ -49,9 +49,11 @@ export class MongoLeadDesignRepository implements LeadDesignRepositoryPort {
   }
 
   async setDeleted(previous: LeadDesign, deleted: boolean, byId: string, at: Date) {
+    // Designs saved before kinds existed have none.
+    const which = previous.kind === 'DESIGN' ? { $in: ['DESIGN', null] } : previous.kind;
     const result = await LeadDesignModel.updateOne(
       {
-        _id: previous.id, leadId: previous.leadId, kind: 'MEASUREMENT',
+        _id: previous.id, leadId: previous.leadId, kind: which,
         userId: previous.userId, final: previous.final, deletedAt: previous.deletedAt ?? null,
         note: previous.note, media: { $size: previous.media.length },
       },

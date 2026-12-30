@@ -252,6 +252,15 @@ openApiRegistry.registerPath({
   responses: { 200: okResponse('Updated', z.object({})), 403: errorResponse('Not allowed'), 404: notFound },
 });
 openApiRegistry.registerPath({
+  method: 'post',
+  path: '/api/leads/{id}/work/{kind}/deletion',
+  tags: TAG,
+  security,
+  summary: 'Soft delete a measurement, design or estimate entry, or restore it as an admin',
+  request: { params: leadWorkParamsSchema, body: json(measurementDeletion) },
+  responses: { 200: okResponse('Updated', z.object({})), 403: errorResponse('Not allowed'), 404: notFound },
+});
+openApiRegistry.registerPath({
   method: 'get',
   path: '/api/leads/{id}/work/{kind}',
   tags: TAG,
@@ -355,6 +364,8 @@ export function buildLeadsRouter(c: LeadsControllers): Router {
   const work = validate({ params: leadWorkParamsSchema });
   router.post('/:id/measurements/deletion', staff,
     validate({ params: leadIdParamsSchema, body: measurementDeletion }), c.setMeasurementDeleted);
+  router.post('/:id/work/:kind/deletion', staff,
+    validate({ params: leadWorkParamsSchema, body: measurementDeletion }), c.setMeasurementDeleted);
   router.get('/:id/work/:kind', staff, work, c.listDesigns);
   router.post('/:id/work/:kind/media-upload/sign',
     writeWork, staff, work, c.signDesignMedia);

@@ -219,18 +219,26 @@ export class SetMeasurementDeletedUseCase {
     private readonly now: () => Date = () => new Date(),
   ) {}
 
-  async execute(actor: Actor, leadId: string, id: string, deleted: boolean) {
+  async execute(
+    actor: Actor,
+    leadId: string,
+    id: string,
+    deleted: boolean,
+    kind: LeadWorkKind = 'MEASUREMENT',
+  ) {
     const lead = await this.access.load(leadId, actor);
-    assertMayAdd(actor, 'MEASUREMENT');
+    if (actor.role === 'MEASUREMENT' && kind !== 'MEASUREMENT') throw AppError.forbidden();
+    assertMayAdd(actor, kind);
     if (lead.status === 'WON') throw AppError.conflict('Won leads are locked.');
     if (!deleted && actor.role !== 'ADMIN') throw AppError.forbidden();
-    const previous = (await this.designs.listByLead(leadId, 'MEASUREMENT', !deleted))
+    const label = WORK_LABEL[kind].charAt(0).toUpperCase() + WORK_LABEL[kind].slice(1);
+    const previous = (await this.designs.listByLead(leadId, kind, !deleted))
       .find((row) => row.id === id);
-    if (!previous) throw AppError.notFound('Measurement not found.');
+    if (!previous) throw AppError.notFound(`${label} not found.`);
     if (actor.role !== 'ADMIN' && (previous.final || previous.userId !== actor.id))
-      throw AppError.forbidden('You may only delete your own draft measurements.');
+      throw AppError.forbidden(`You may only delete your own draft ${WORK_LABEL[kind]}s.`);
     if (!(await this.designs.setDeleted(previous, deleted, actor.id, this.now())))
-      throw AppError.conflict('Measurement changed. Reload before continuing.');
+      throw AppError.conflict(`${label} changed. Reload before continuing.`);
   }
 }
 
@@ -249,7 +257,7 @@ export class ListLeadDesignsUseCase {
   ): Promise<LeadDesignView[]> {
     await this.access.load(leadId, actor);
     if (actor.role === 'MEASUREMENT' && kind !== 'MEASUREMENT') throw AppError.forbidden();
-    if (deleted && (actor.role !== 'ADMIN' || kind !== 'MEASUREMENT')) throw AppError.forbidden();
+    if (deleted && actor.role !== 'ADMIN') throw AppError.forbidden();
     const items = await this.designs.listByLead(leadId, kind, deleted);
     const names = await nameMap(
       this.directory,

@@ -255,8 +255,10 @@ export function makeCompleteLeadDesignController(
 
 export function makeSetMeasurementDeletedController(useCase: SetMeasurementDeletedUseCase): RequestHandler {
   return asyncHandler(async (req, res) => {
-    await useCase.execute(actorOf(req), idOf(req), req.body.id, req.body.deleted);
-    sendSuccess(req, res, {}, req.body.deleted ? 'Measurement deleted.' : 'Measurement restored.');
+    const kind = req.params['kind'] ? kindOf(req) : 'MEASUREMENT';
+    await useCase.execute(actorOf(req), idOf(req), req.body.id, req.body.deleted, kind);
+    const label = kind === 'DESIGN' ? 'Design' : kind === 'ESTIMATE' ? 'Estimate' : 'Measurement';
+    sendSuccess(req, res, {}, req.body.deleted ? `${label} deleted.` : `${label} restored.`);
   });
 }
 

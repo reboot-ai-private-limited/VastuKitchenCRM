@@ -119,8 +119,11 @@ const work = (id: string, kind: LeadWorkKind) => `/leads/${encodeURIComponent(id
 export const listLeadWork = (id: string, kind: LeadWorkKind, signal?: AbortSignal, deleted = false) =>
   request<LeadDesignDto[]>('GET', work(id, kind) + (deleted ? '?deleted=true' : ''), undefined, { signal });
 
-export const setMeasurementDeleted = (leadId: string, body: { id: string; deleted: boolean }) =>
-  request('POST', `/leads/${encodeURIComponent(leadId)}/measurements/deletion`, body);
+export const setMeasurementDeleted = (
+  leadId: string,
+  body: { id: string; deleted: boolean },
+  kind: LeadWorkKind = 'MEASUREMENT',
+) => request('POST', `${work(leadId, kind)}/deletion`, body);
 
 export const signLeadWork = (id: string, kind: LeadWorkKind) =>
   request<UploadTicketDto>('POST', `${work(id, kind)}/media-upload/sign`, {});

@@ -360,8 +360,9 @@ describe('measurement deletion', () => {
   });
 
   it('protects finals and unrelated work and preserves the lead stage', async () => {
-    const { w, add, deletion } = setup();
+    const { w, add, deletion, team } = setup();
     const lead = await addLead(w);
+    await team.add(admin, lead.id, { userId: measurer.id, part: 'MEASUREMENT' });
     const draft = await add.execute(owner, lead.id, { note: 'Draft' }, 'MEASUREMENT');
     await deletion.execute(admin, lead.id, draft.design.id, true);
     const final = await add.execute(owner, lead.id, { note: 'Final', final: true }, 'MEASUREMENT');
@@ -373,6 +374,12 @@ describe('measurement deletion', () => {
     await expect(deletion.execute(admin, other.id, final.design.id, true)).rejects.toMatchObject({ statusCode: 404 });
     const design = await add.execute(admin, lead.id, { note: 'Design', final: false }, 'DESIGN');
     await expect(deletion.execute(admin, lead.id, design.design.id, true)).rejects.toMatchObject({ statusCode: 404 });
+    await expect(deletion.execute(measurer, lead.id, design.design.id, true, 'DESIGN')).rejects.toMatchObject({ statusCode: 403 });
+    await deletion.execute(admin, lead.id, design.design.id, true, 'DESIGN');
+    await deletion.execute(admin, lead.id, design.design.id, false, 'DESIGN');
+    const estimate = await add.execute(admin, lead.id, { note: 'Estimate', final: false }, 'ESTIMATE');
+    await deletion.execute(admin, lead.id, estimate.design.id, true, 'ESTIMATE');
+    await deletion.execute(admin, lead.id, estimate.design.id, false, 'ESTIMATE');
     w.leads.rows[0]!.status = 'WON';
     await expect(deletion.execute(admin, lead.id, draft.design.id, false)).rejects.toMatchObject({ statusCode: 409 });
     await expect(deletion.execute(admin, lead.id, final.design.id, true)).rejects.toMatchObject({ statusCode: 409 });

@@ -247,7 +247,7 @@ export class FakeWork implements LeadDesignRepositoryPort {
   }
   history: { byId: string; at: Date; deleted: boolean }[] = [];
   async setDeleted(previous: LeadDesign, deleted: boolean, byId: string, at: Date) {
-    const row = this.rows.find((d) => d.id === previous.id && d.kind === 'MEASUREMENT');
+    const row = this.rows.find((d) => d.id === previous.id && d.kind === previous.kind);
     if (!row || !!row.deletedAt === deleted) return false;
     if (deleted) {
       row.deletedAt = at;

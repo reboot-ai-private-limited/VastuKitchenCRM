@@ -904,28 +904,29 @@ function Designs({
 }) {
   const { user } = useAuth();
   const admin = user?.role === 'ADMIN';
+  const noun = WORK_TAB[kind].toLowerCase();
+  const plural = `${noun}s`;
   const [trash, setTrash] = useState(false);
-  const deleted = admin && kind === 'MEASUREMENT' && trash;
+  const deleted = admin && trash;
   const q = useLeadDesigns(id, active, kind, deleted);
-  const change = useMeasurementDeletion(id);
-  const toggle = admin && kind === 'MEASUREMENT' && (
+  const change = useMeasurementDeletion(id, kind);
+  const toggle = admin && (
     <div className="flex justify-end border-b px-4 py-2">
       <Button size="sm" variant="outline" onClick={() => setTrash(!trash)}>
-        {deleted ? 'Back to measurements' : 'Deleted measurements'}
+        {deleted ? `Back to ${plural}` : `Deleted ${plural}`}
       </Button>
     </div>
   );
   function changeEntry(d: LeadDesignDto) {
     const action = deleted ? 'Restore' : 'Delete';
-    const label = d.final ? 'final measurement' : 'draft measurement';
+    const label = d.final ? `final ${noun}` : `draft ${noun}`;
     const detail = deleted ? 'The original files will be visible again.' : 'An admin can restore it with its files. Lead history stays unchanged.';
     if (!window.confirm(`${action} ${d.user.name}’s ${label} from ${formatDate(d.at)}? ${detail}`)) return;
     change.mutate({ id: d.id, deleted: !deleted }, {
-      onSuccess: () => toast.success(deleted ? 'Measurement restored' : 'Measurement deleted'),
-      onError: (e) => toast.error(e instanceof ApiError ? e.message : 'Could not update measurement.'),
+      onSuccess: () => toast.success(deleted ? `${WORK_TAB[kind]} restored` : `${WORK_TAB[kind]} deleted`),
+      onError: (e) => toast.error(e instanceof ApiError ? e.message : `Could not update ${noun}.`),
     });
   }
-  const noun = WORK_TAB[kind].toLowerCase();
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState<LeadDesignDto | null>(null);
 
@@ -936,7 +937,7 @@ function Designs({
     <>
       {toggle}
       {deleted && q.data.length === 0 ? (
-        <p className="text-muted-foreground p-4 text-sm">No deleted measurements.</p>
+        <p className="text-muted-foreground p-4 text-sm">No deleted {plural}.</p>
       ) : q.data.length === 0 ? (
         <EmptyState
           icon={Palette}
@@ -958,7 +959,7 @@ function Designs({
         <div>
           <div className="flex items-center justify-between border-b px-4 py-2.5">
             <span className="text-muted-foreground text-xs font-medium">
-              {q.data.length} {q.data.length === 1 ? 'submission' : 'submissions'}{deleted && ' in deleted measurements'}
+              {q.data.length} {q.data.length === 1 ? 'submission' : 'submissions'}{deleted && ` in deleted ${plural}`}
             </span>
             {canComplete && !deleted && (
               <Button size="sm" onClick={() => setOpen(true)}>
@@ -995,10 +996,10 @@ function Designs({
                           Edit measurement
                         </Button>
                       )}
-                      {kind === 'MEASUREMENT' && canComplete && (admin || (!d.final && d.user.id === user?.id)) && (
+                      {canComplete && (admin || (!d.final && d.user.id === user?.id)) && (
                         <Button size="sm" variant="ghost" className={deleted ? '' : 'text-destructive'}
                           disabled={change.isPending} onClick={() => changeEntry(d)}>
-                          {deleted ? 'Restore measurement' : 'Delete measurement'}
+                          {deleted ? `Restore ${noun}` : `Delete ${noun}`}
                         </Button>
                       )}
                       {d.note && <p className="text-muted-foreground text-xs">{d.note}</p>}

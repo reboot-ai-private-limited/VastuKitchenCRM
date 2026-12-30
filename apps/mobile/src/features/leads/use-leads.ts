@@ -207,12 +207,12 @@ export const useLeadWork = (id: string, kind: LeadWorkKind, deleted = false) =>
     queryFn: ({ signal }) => listLeadWork(id, kind, signal, deleted),
   });
 
-export function useMeasurementDeletion(leadId: string) {
+export function useMeasurementDeletion(leadId: string, kind: LeadWorkKind = 'MEASUREMENT') {
   const qc = useQueryClient();
   return useMutation({
     networkMode: 'always',
-    mutationFn: (body: { id: string; deleted: boolean }) => setMeasurementDeleted(leadId, body),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['leads', 'work', leadId, 'MEASUREMENT'] }),
+    mutationFn: (body: { id: string; deleted: boolean }) => setMeasurementDeleted(leadId, body, kind),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['leads', 'work', leadId, kind] }),
   });
 }
 

@@ -346,6 +346,7 @@ export class ListProjectsUseCase {
     const head = actor.isLead === true && OVERSEEING_HEAD_ROLES.includes(actor.role);
     // Someone who may access the lead (the Admin, the Sales person who owns it) can list that
     // lead's projects as a summary. Everyone else sees only projects they belong to.
+    const salesLeads = actor.role === 'SALES' ? await this.leads.salesLeadIds(actor) : [];
     const viaLead = query.leadId ? await this.leads.canAccess(actor, query.leadId) : false;
 
     const { items, total } = await this.projects.list({
@@ -360,12 +361,16 @@ export class ListProjectsUseCase {
       customerId: query.customerId,
       leadId: query.leadId,
       visibleTo: isAdmin || viaLead ? undefined : actor.id,
+      orLeadIds: salesLeads,
       // A department head also follows every project past design.
       orInStages: head ? OVERSEEN_STAGES : undefined,
       // Dispatch / Installation never see a project before its payment is cleared.
       clearedOnly: AFTER_CLEARANCE_ROLES.includes(actor.role) || undefined,
     });
-    return { items: await this.views.build(items), total };
+    const owned = new Set(salesLeads);
+    const views = await this.views.build(items);
+    for (const view of views) view.assignedSales = !!view.project.leadId && owned.has(view.project.leadId);
+    return { items: views, total };
   }
 }
 
@@ -376,7 +381,8 @@ export class GetProjectUseCase {
   ) {}
 
   async execute(actor: ActorRef, id: string): Promise<ProjectView> {
-    return one(this.views, (await this.access.loadForSummary(id, actor)).project);
+    const { project, viewer } = await this.access.loadForSummary(id, actor);
+    return { ...await one(this.views, project), assignedSales: viewer.assignedSales };
   }
 }
 
@@ -388,14 +394,16 @@ export class UpdateProjectUseCase {
   ) {}
 
   async execute(actor: ActorRef, id: string, input: UpdateProjectBodyDto): Promise<ProjectView> {
-    await this.access.loadAsMember(id, actor);
+    const { project, viewer } = await this.access.loadAsMember(id, actor);
+    if (!viewer.isAdmin && (!viewer.assignedSales || input.value !== undefined)) throw AppError.forbidden();
+    if (!viewer.isAdmin && project.stage === 'CLOSED') throw AppError.conflict('This project is closed.');
     const updated = await this.projects.update(id, {
       ...(input.name !== undefined ? { name: input.name } : {}),
       ...(input.siteAddress !== undefined ? { siteAddress: input.siteAddress } : {}),
       ...(input.value !== undefined ? { value: input.value } : {}),
     });
     if (!updated) throw AppError.notFound('Project not found.');
-    return one(this.views, updated);
+    return { ...await one(this.views, updated), assignedSales: viewer.assignedSales };
   }
 }
 

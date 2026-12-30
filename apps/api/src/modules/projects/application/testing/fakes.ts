@@ -86,6 +86,7 @@ export class FakeProjects implements ProjectRepositoryPort {
         (!f.visibleTo ||
           p.customerId === f.visibleTo ||
           p.memberIds.includes(f.visibleTo) ||
+          (!!p.leadId && f.orLeadIds?.includes(p.leadId)) ||
           (f.orInStages ?? []).includes(p.stage)) &&
         (!f.clearedOnly || p.paymentClearedAt !== null) &&
         (!f.leadId || p.leadId === f.leadId) &&
@@ -210,6 +211,12 @@ export class FakeActivities implements ActivityRepositoryPort {
 /** lead1 belongs to sales1. The Admin sees every lead; anyone else gets NOT FOUND, like the real module. */
 export class FakeLeadsGateway implements LeadsGatewayPort {
   owners = new Map<string, string>([['lead1', 'sales1']]);
+  reports = new Map<string, string[]>();
+  async salesLeadIds(actor: ActorRef, restrictTo?: string[]) {
+    if (actor.role !== 'SALES') return [];
+    const ids = [actor.id, ...(actor.isLead ? this.reports.get(actor.id) ?? [] : [])];
+    return [...this.owners].filter(([lead, owner]) => ids.includes(owner) && (!restrictTo || restrictTo.includes(lead))).map(([lead]) => lead);
+  }
   async ownerOf(leadId: string) {
     return this.owners.get(leadId) ?? null;
   }

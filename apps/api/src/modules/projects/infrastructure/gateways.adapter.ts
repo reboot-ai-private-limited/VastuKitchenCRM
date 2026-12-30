@@ -21,7 +21,17 @@ import type {
 /** Projects' only doors into the other modules: their public contracts. */
 
 export class LeadsGateway implements LeadsGatewayPort {
-  constructor(private readonly leads: LeadsPublicContract) {}
+  constructor(
+    private readonly leads: LeadsPublicContract,
+    private readonly salesReports: (managerId: string) => Promise<string[]>,
+  ) {}
+
+  async salesLeadIds(actor: ActorRef, restrictTo?: string[]) {
+    if (actor.role !== 'SALES' || restrictTo?.length === 0) return [];
+    // Some cross-module callers omit isLead. HR verifies the manager and active Sales reports.
+    const reports = actor.isLead === false ? [] : await this.salesReports(actor.id);
+    return this.leads.ownedLeadIds([actor.id, ...reports], restrictTo);
+  }
 
   async ownerOf(leadId: string): Promise<string | null> {
     return (await this.leads.getLeadStates([leadId]))[0]?.assignedToId ?? null;

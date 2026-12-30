@@ -8,6 +8,7 @@ import {
   GetProjectUseCase,
   ListProjectsUseCase,
   SetMembersUseCase,
+  UpdateProjectUseCase,
 } from './projects.usecases.js';
 import { GetJourneyUseCase } from './feed.usecases.js';
 import { HandoverRules } from './review.usecases.js';
@@ -259,7 +260,7 @@ describe('who can see a project', () => {
       await expect(get.execute(who, p.id)).rejects.toMatchObject({ statusCode: 404 });
   });
 
-  it("gives the lead's owner a summary (and the journey) without membership", async () => {
+  it("gives the lead's owner project access (and the journey) without membership", async () => {
     const { w, get, journey } = setup();
     const p = await seedProject(w); // lead1 belongs to sales1
     await expect(get.execute(sales1, p.id)).resolves.toBeDefined();
@@ -268,6 +269,25 @@ describe('who can see a project', () => {
     // A designer is a member but does not own the lead: the journey is NOT theirs to read.
     await expect(journey.execute(designer, p.id)).rejects.toMatchObject({ statusCode: 404 });
     await expect(journey.execute(admin, p.id)).resolves.toHaveLength(2);
+  });
+
+  it('derives Sales access from current ownership without adding members', async () => {
+    const { w, get, list } = setup();
+    const p = await seedProject(w);
+    const head = { id: 'head', role: 'SALES' as const, isLead: true };
+    w.leads.reports.set(head.id, [sales1.id]);
+    const update = new UpdateProjectUseCase(w.access, w.projects, w.projectViews);
+    for (const actor of [sales1, head]) {
+      expect((await list.execute(actor, { page: 1, pageSize: 20 })).total).toBe(1);
+      expect((await get.execute(actor, p.id)).assignedSales).toBe(true);
+      const result = await update.execute(actor, p.id, { name: 'New name' });
+      expect(result.project.memberIds).toEqual(p.memberIds);
+      await expect(update.execute(actor, p.id, { value: 10 })).rejects.toMatchObject({ statusCode: 403 });
+    }
+    w.leads.owners.set('lead1', 'other');
+    for (const actor of [sales1, head]) {
+      await expect(update.execute(actor, p.id, { name: 'Blocked' })).rejects.toThrow();
+    }
   });
 
   it('has an empty journey for a project with no lead (a repeat customer)', async () => {
@@ -292,10 +312,10 @@ describe('who can see a project', () => {
     expect((await list.execute(cust1, q)).items.map((v) => v.project.name)).toEqual(['A']);
     expect((await list.execute(tech, q)).items.map((v) => v.project.name)).toEqual(['A']);
     expect((await list.execute(designer2, q)).total).toBe(0);
-    expect((await list.execute(sales1, q)).total).toBe(0); // no general list for Sales…
+    expect((await list.execute(sales1, q)).total).toBe(1);
     expect(
       (await list.execute(sales1, { ...q, leadId: 'lead1' })).items.map((v) => v.project.name),
-    ).toEqual(['A']); // …but their lead's projects
+    ).toEqual(['A']);
     expect((await list.execute(designer2, { ...q, leadId: 'lead1' })).total).toBe(0);
   });
 });

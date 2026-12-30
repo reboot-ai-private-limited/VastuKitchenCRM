@@ -411,7 +411,7 @@ export function InfoSheet({ project, user, visible, onClose, onNeedFinalDelivery
     onPress: () => void;
   }[] = [];
 
-  if (perms.isAdmin && !closed) {
+  if ((perms.isAdmin || project.assignedSales) && !closed) {
     actions.push({
       key: 'edit',
       icon: 'edit-2',

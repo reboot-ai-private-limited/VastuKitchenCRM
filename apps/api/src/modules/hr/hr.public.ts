@@ -41,6 +41,7 @@ export interface HrTarget {
 
 /** The only thing another module may import from `hr/`. */
 export interface HrPublicContract {
+  salesReports(managerId: string): Promise<string[]>;
   /** Who is present and absent on this business day (`YYYY-MM-DD`). */
   dayCounts(date: string): Promise<HrDayCounts>;
   /** Attendance of everyone who has any in `from..to` (inclusive business dates). */

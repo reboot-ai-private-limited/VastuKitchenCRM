@@ -105,6 +105,7 @@ export class MongoProjectRepository implements ProjectRepositoryPort {
       query['$or'] = [
         { customerId: filter.visibleTo },
         { memberIds: filter.visibleTo },
+        ...(filter.orLeadIds?.length ? [{ leadId: { $in: filter.orLeadIds } }] : []),
         ...(filter.orInStages?.length ? [{ stage: { $in: filter.orInStages } }] : []),
       ];
     }

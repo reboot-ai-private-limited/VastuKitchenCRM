@@ -327,6 +327,13 @@ export function buildHrContainer(deps: HrDeps): HrContainer {
     sendQueuedMail: () => payslipMail.drain(),
     syncPunches: () => (provider.configured() ? punchSync.sync(null) : Promise.resolve(null)),
     contract: {
+      async salesReports(managerId) {
+        const ids = await profiles.directReports(managerId);
+        if (!ids.length) return [];
+        const users = await deps.identity.getUserSummaries([managerId, ...ids]);
+        if (!users.some((u) => u.id === managerId && u.active && u.role === 'SALES' && u.isLead)) return [];
+        return users.filter((u) => u.id !== managerId && u.active && u.role === 'SALES').map((u) => u.id);
+      },
       async dayCounts(date) {
         const b = await board.execute(date);
         return {

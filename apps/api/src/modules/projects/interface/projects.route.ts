@@ -321,7 +321,7 @@ export function buildProjectsRouter(c: ProjectsControllers): Router {
   router.get('/:id', id, c.get);
   router.patch(
     '/:id',
-    requireRole('ADMIN'),
+    requireRole('ADMIN', 'SALES'),
     validate({ params: projectIdParamsSchema, body: updateProjectBodySchema }),
     c.update,
   );

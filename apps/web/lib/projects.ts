@@ -96,7 +96,7 @@ export function projectPermissions(
     /** Sales who own the lead but are not on the project see a summary, never the feeds. */
     summaryOnly: !isAdmin && !isCustomer && !isMember,
     createProject: isAdmin,
-    editProject: isAdmin,
+    editProject: isAdmin || (role === 'SALES' && !!p?.assignedSales && p.stage !== 'CLOSED'),
     manageMembers: isAdmin,
     /** Staff a department: the Admin any; a team leader / head their own department. */
     manageTeam: isAdmin || (!!lead && !!role && role !== 'CUSTOMER' && role !== 'HR'),

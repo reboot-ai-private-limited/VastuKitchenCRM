@@ -250,8 +250,9 @@ export class ProjectContractUseCases {
     if (projectIds.length === 0) return [];
     const found = await this.projects.findByIds(projectIds);
     const out: Array<{ id: string; name: string }> = [];
+    const salesLeads = await this.access.salesLeads(actor, found);
     for (const p of found) {
-      const v = viewerOf(p, actor);
+      const v = viewerOf(p, actor, salesLeads);
       if (v.isAdmin || v.seesAll || v.isMember) out.push({ id: p.id, name: p.name });
     }
     return out;

@@ -23,6 +23,7 @@ export interface Viewer {
   /** The project's customer: sees and writes the CLIENT tab only. */
   isCustomer: boolean;
   isMember: boolean;
+  assignedSales?: boolean;
 }
 
 export interface Access {
@@ -43,7 +44,8 @@ export const isOverseeingHead = (project: Project, actor: ActorRef): boolean =>
   OVERSEEING_HEAD_ROLES.includes(actor.role) &&
   OVERSEEN_STAGES.includes(project.stage);
 
-export function viewerOf(project: Project, actor: ActorRef): Viewer {
+export function viewerOf(project: Project, actor: ActorRef, salesLeads: readonly string[] = []): Viewer {
+  const assignedSales = actor.role === 'SALES' && !!project.leadId && salesLeads.includes(project.leadId);
   // Pending Dispatch/Installation people are not in `memberIds` until clearance, so only a
   // department head needs the clearance check here.
   const head = isOverseeingHead(project, actor) && !waitsForClearance(project, actor);
@@ -52,7 +54,8 @@ export function viewerOf(project: Project, actor: ActorRef): Viewer {
     isAdmin: actor.role === 'ADMIN',
     seesAll: scopeFor(actor, 'projects') === 'all',
     isCustomer: actor.id === project.customerId,
-    isMember: project.memberIds.includes(actor.id) || head,
+    isMember: project.memberIds.includes(actor.id) || head || assignedSales,
+    assignedSales,
   };
 }
 
@@ -67,11 +70,20 @@ export class ProjectAccess {
     private readonly leads: LeadsGatewayPort,
   ) {}
 
+  async viewer(project: Project, actor: ActorRef): Promise<Viewer> {
+    const ids = actor.role === 'SALES' && project.leadId ? await this.leads.salesLeadIds(actor, [project.leadId]) : [];
+    return viewerOf(project, actor, ids);
+  }
+
+  async salesLeads(actor: ActorRef, projects: Project[]) {
+    return this.leads.salesLeadIds(actor, projects.flatMap((p) => p.leadId ? [p.leadId] : []));
+  }
+
   /** For the feed, comments, uploads: the Admin, someone with all-project scope, a member, or the customer. Anyone else: NOT FOUND. */
   async loadAsMember(id: string, actor: ActorRef): Promise<Access> {
     const project = await this.projects.findById(id);
     if (!project) throw AppError.notFound('Project not found.');
-    const viewer = viewerOf(project, actor);
+    const viewer = await this.viewer(project, actor);
     if (!viewer.isAdmin && !viewer.seesAll && !viewer.isMember && !viewer.isCustomer) {
       throw AppError.notFound('Project not found.');
     }
@@ -85,7 +97,7 @@ export class ProjectAccess {
   async loadForSummary(id: string, actor: ActorRef): Promise<Access> {
     const project = await this.projects.findById(id);
     if (!project) throw AppError.notFound('Project not found.');
-    const viewer = viewerOf(project, actor);
+    const viewer = await this.viewer(project, actor);
     if (viewer.isAdmin || viewer.seesAll || viewer.isMember || viewer.isCustomer) {
       return { project, viewer };
     }

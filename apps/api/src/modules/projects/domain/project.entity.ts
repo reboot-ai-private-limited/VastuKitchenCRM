@@ -113,6 +113,7 @@ export interface ProjectListFilter {
   leadId?: string | undefined;
   /** Only projects this person belongs to (as a member or as the customer). Unset = no restriction. */
   visibleTo?: string | undefined;
+  orLeadIds?: string[] | undefined;
   /** With `visibleTo`: ALSO every project in these stages (a department head's oversight). */
   orInStages?: ProjectStage[] | undefined;
   /** Only projects whose payment is cleared (Dispatch / Installation). */

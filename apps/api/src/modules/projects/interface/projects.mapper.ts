@@ -1,4 +1,4 @@
-import { hidesMoney } from '@/shared/access/permissions.js';
+import { can, hidesMoney } from '@/shared/access/permissions.js';
 import { viewerOf } from '../application/services/projectAccess.js';
 import type { ActorRef } from '../domain/ports.js';
 import type { Project } from '../domain/project.entity.js';
@@ -28,7 +28,7 @@ import type { JourneyEntry } from '../domain/ports.js';
 
 /** Roles without the Money permission get no `value`. The customer sees their own project's value. */
 export const toProjectDto = (
-  { project: p, customer, designer, members }: ProjectView,
+  { project: p, customer, designer, members, assignedSales }: ProjectView,
   viewer?: ActorRef,
 ): ProjectDto => ({
   id: p.id,
@@ -44,7 +44,8 @@ export const toProjectDto = (
   projectTypeId: p.projectTypeId,
   designer,
   members,
-  myAccess: accessOf(p, viewer),
+  ...(assignedSales && viewer && can(viewer.role, 'projects', 'EDIT') && { assignedSales: true }),
+  myAccess: assignedSales ? 'MEMBER' : accessOf(p, viewer),
   createdAt: p.createdAt.toISOString(),
   closedAt: p.closedAt ? p.closedAt.toISOString() : null,
 });

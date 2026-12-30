@@ -149,6 +149,7 @@ export function buildContainers(): AppContainers {
     storage,
   });
   const projects = buildProjectsContainer({
+    salesReports: (id) => hr.contract.salesReports(id),
     leads: leads.contract,
     proposals: proposals.contract,
     identity: identity.contract,

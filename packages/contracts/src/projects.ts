@@ -150,6 +150,7 @@ export const projectSchema = z.object({
    * What the CALLER is on this project: ADMIN (sees all), MEMBER (on the team, or a department
    * head overseeing it), CUSTOMER, or SUMMARY (e.g. the salesperson who owns the lead).
    */
+  assignedSales: z.boolean().optional(),
   myAccess: z.enum(['ADMIN', 'MEMBER', 'CUSTOMER', 'SUMMARY']),
   createdAt: z.string(),
   closedAt: z.string().nullable(),

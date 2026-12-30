@@ -321,6 +321,13 @@ export function buildLeadsContainer({
       openLeadIds: (limit) => insights.openLeadIds(limit),
       wonLeadIds: (from, to, limit) => insights.wonLeadIds(from, to, limit),
       wonLeads: (from, to, limit) => insights.wonLeads(from, to, limit),
+      ownedLeadIds: async (ownerIds, restrictTo) => {
+        const ids = await LeadModel.distinct('_id', {
+          assignedToId: { $in: ownerIds },
+          ...(restrictTo && { _id: { $in: restrictTo } }),
+        });
+        return ids.map(String);
+      },
       getLeadStates: (ids) => reminderQueries.states(ids),
       measurementsOfLead: async (leadId) =>
         (await designs.listByLead(leadId, 'MEASUREMENT')).map((d) => ({

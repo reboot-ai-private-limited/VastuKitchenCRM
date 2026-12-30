@@ -73,6 +73,7 @@ export interface JourneyEntry {
 
 /** What projects needs from leads (the adapter wraps leads' public contract). */
 export interface LeadsGatewayPort {
+  salesLeadIds(actor: ActorRef, restrictTo?: string[]): Promise<string[]>;
   /** The lead if `actor` may access it; throws NOT FOUND otherwise. */
   getLead(actor: ActorRef, leadId: string): Promise<LeadInfo>;
   canAccess(actor: ActorRef, leadId: string): Promise<boolean>;

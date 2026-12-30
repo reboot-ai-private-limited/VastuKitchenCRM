@@ -2,6 +2,7 @@ import type { DirectoryUser, UserDirectoryPort } from '../../domain/ports.js';
 import type { Project } from '../../domain/project.entity.js';
 
 export interface ProjectView {
+  assignedSales?: boolean | undefined;
   project: Project;
   customer: { id: string; name: string; phone: string };
   designer: { id: string; name: string } | null;

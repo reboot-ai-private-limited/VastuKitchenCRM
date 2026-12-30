@@ -114,6 +114,7 @@ export interface LeadsPublicContract {
     limit: number,
   ): Promise<Array<{ leadId: string; assignedToId: string | null }>>;
   /** Current status/assignee of these leads (unknown ids are absent). For reminders. */
+  ownedLeadIds(ownerIds: string[], restrictTo?: string[]): Promise<string[]>;
   getLeadStates(ids: string[]): Promise<LeadState[]>;
   /**
    * Open leads (never Won/Lost) whose status last changed between `after` and `before`, minus

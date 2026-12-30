@@ -130,6 +130,13 @@ const toProfile = (d: EmployeeProfileDoc): EmployeeProfile => ({
 export class MongoEmployeeProfileRepository implements EmployeeProfileRepositoryPort {
   constructor(private readonly tenantId = DEFAULT_TENANT) {}
 
+  async directReports(managerId: string) {
+    const ids = await EmployeeProfileModel.distinct('userId', {
+      tenantId: this.tenantId, reportingManagerId: managerId, status: { $ne: 'EXITED' },
+    });
+    return ids.map(String);
+  }
+
   async find(userId: string) {
     if (!Types.ObjectId.isValid(userId)) return null;
     const d = await EmployeeProfileModel.findOne({ tenantId: this.tenantId, userId: new Types.ObjectId(userId) }).lean();

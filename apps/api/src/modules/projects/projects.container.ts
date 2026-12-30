@@ -70,6 +70,7 @@ export interface ProjectsContainer {
 }
 
 export interface ProjectsDeps {
+  salesReports: (managerId: string) => Promise<string[]>;
   /** Other modules' public contracts: the only ways projects reaches them. */
   leads: LeadsPublicContract;
   proposals: ProposalsPublicContract;
@@ -114,7 +115,7 @@ export function buildProjectsContainer(deps: ProjectsDeps): ProjectsContainer {
   const rawComments = new MongoCommentRepository();
   const activities = new MongoActivityRepository();
   const insights = new MongoProjectInsights();
-  const leads = new LeadsGateway(deps.leads);
+  const leads = new LeadsGateway(deps.leads, deps.salesReports);
   const proposals = new ProposalsGateway(deps.proposals);
   const directory = new IdentityUserDirectory(deps.identity);
   const sender = new NotificationsAlertSender(deps.notifications);

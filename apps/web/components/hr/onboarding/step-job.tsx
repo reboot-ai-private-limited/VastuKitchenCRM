@@ -41,18 +41,19 @@ import { Field, type StepProps } from './field';
 import { ErrorBanner, FormSection, StepFooter } from './step-kit';
 
 /** Step 3 (prototype 4.2.3): job details, how attendance is tracked, and the rules they start with. */
-export function StepJob({ user, ...nav }: StepProps & { user: UserDto }) {
+export function StepJob({ user, ...nav }: StepProps & { lockDepartment?: boolean; user: UserDto }) {
   const profile = useEmployeeProfile(user.id);
   if (profile.isPending) return <p className="text-muted-foreground text-sm">Loading…</p>;
   return <JobForm user={user} initial={profile.data ?? null} {...nav} />;
 }
 
 function JobForm({
+  lockDepartment,
   user,
   initial,
   next,
   back,
-}: StepProps & { user: UserDto; initial: Record<string, unknown> | null }) {
+}: StepProps & { lockDepartment?: boolean; user: UserDto; initial: Record<string, unknown> | null }) {
   const { user: me } = useAuth();
   const update = useUpdateEmployee(user.id);
   const saveProfile = useSaveEmployeeProfile(user.id);
@@ -127,7 +128,7 @@ function JobForm({
         contractEndsOn: employment === 'CONTRACTUAL' ? contractEnds || null : null,
         workState: workState.trim() || null,
         employeeCode: code.trim() || null,
-        departmentId: departmentId || null,
+        ...(!lockDepartment && { departmentId: departmentId || null }),
       };
       await saveProfile.mutateAsync(body as UpdateEmployeeProfileBodyDto);
       return true;
@@ -151,7 +152,7 @@ function JobForm({
   function pickRole(r: StaffRole) {
     setRole(r);
     const home = (departments.data ?? []).find((d) => d.active && d.roles.includes(r));
-    if (home && !deptTouched) setDepartmentId(home.id);
+    if (!lockDepartment && home && !deptTouched) setDepartmentId(home.id);
   }
   // The place sets the state (professional tax follows it) and, where it has machines, how attendance is tracked.
   function pickLocation(id: string) {
@@ -178,8 +179,9 @@ function JobForm({
             </SelectContent>
           </Select>
         </Field>
-        <Field id="job-department" label="Department">
+        <Field id="job-department" label="Department" hint={lockDepartment ? "Use Transfer department in Job & rules." : ""}>
           <Select
+            disabled={!!lockDepartment}
             value={departmentId || 'none'}
             onValueChange={(v) => {
               setDeptTouched(true);

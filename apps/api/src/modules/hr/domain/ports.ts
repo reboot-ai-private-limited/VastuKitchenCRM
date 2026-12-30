@@ -669,7 +669,7 @@ export interface PayrollLockPort {
 
 export interface LifecycleEvent {
   userId: string;
-  type: 'PROBATION_CONFIRMED' | 'PROBATION_EXTENDED' | 'EXIT_STARTED' | 'EXIT_CANCELLED' | 'SETTLEMENT_STARTED' | 'EXITED';
+  type: 'PROBATION_CONFIRMED' | 'PROBATION_EXTENDED' | 'DEPARTMENT_TRANSFERRED' | 'EXIT_STARTED' | 'EXIT_CANCELLED' | 'SETTLEMENT_STARTED' | 'EXITED';
   date: string;
   note: string | null;
   byId: string | null;

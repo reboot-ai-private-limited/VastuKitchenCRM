@@ -19,6 +19,7 @@ import { StepEducation } from '../onboarding/step-education';
 import { StepJob } from '../onboarding/step-job';
 import { StepPerson } from '../onboarding/step-person';
 import { BankEditor } from './bank-editor';
+import { TransferDialog } from './transfer-dialog';
 import { HistoryTab } from './history-tab';
 import { SalaryOverview } from './salary-overview';
 import { ProbationCard } from './probation-card';
@@ -85,7 +86,7 @@ export function EmployeeProfilePage({ userId }: { userId: string }) {
   const departments = useDepartments();
   const [sheet, setSheet] = useState<'basics' | 'profile' | 'rules' | 'employment' | null>(null);
   const [editing, setEditing] = useState<'person' | 'education' | 'job' | 'bank' | 'salary' | null>(null);
-  const [dialog, setDialog] = useState<'password' | 'target' | null>(null);
+  const [dialog, setDialog] = useState<'password' | 'target' | 'transfer' | null>(null);
   const tabParam = search.get('tab');
   const tab: TabId = TABS.some((t) => t.id === tabParam) ? (tabParam as TabId) : 'overview';
   const canEdit = me?.role === 'ADMIN' || perms.data?.employees.level === 'EDIT';
@@ -251,12 +252,13 @@ export function EmployeeProfilePage({ userId }: { userId: string }) {
               editing={editing === 'job'}
               onEdit={() => setEditing('job')}
               onClose={() => setEditing(null)}
-              form={<StepJob user={u} userId={userId} next={() => (setEditing(null), toast.success('Saved'))} back={() => setEditing(null)} />}
+              form={<StepJob lockDepartment user={u} userId={userId} next={() => (setEditing(null), toast.success('Saved'))} back={() => setEditing(null)} />}
             >
               <Grid
                 rows={[
                   ['Role', ROLE_LABEL[u.role]],
                   ['Department', orDash(dept)],
+                  ['Reporting manager', orDash(p.reportingManagerName)],
                   ['Employee code', orDash(p.employeeCode)],
                   ['Employment type', orDash(p.employmentType)],
                   ['Joining date', p.joiningDate ? formatDay(p.joiningDate) : '—'],
@@ -267,6 +269,9 @@ export function EmployeeProfilePage({ userId }: { userId: string }) {
               />
             </EditableSection>
             <div className="flex flex-wrap gap-2">
+              {canEdit && p.status !== 'EXITED' && !editing && (
+                <Button variant="outline" size="sm" onClick={() => setDialog('transfer')}>Transfer department</Button>
+              )}
               {edit('rules', 'Attendance and pay rules')}
               {edit('employment', 'Resign or leave…')}
             </div>
@@ -319,6 +324,7 @@ export function EmployeeProfilePage({ userId }: { userId: string }) {
           <LifecycleSheet key="e" person={{ userId: u.id, name: u.name }} canEdit={canEdit} canSettle={canEditSalary} onClose={() => setSheet(null)} />
         )}
       </InlineSurfaces>
+      {dialog === 'transfer' && <TransferDialog profile={p} name={u.name} onClose={() => setDialog(null)} />}
       {dialog === 'password' && <PasswordDialog user={u} onClose={() => setDialog(null)} />}
       {dialog === 'target' && <TargetDialog user={u} initialMonth={currentMonth()} onClose={() => setDialog(null)} />}
     </PageBody>

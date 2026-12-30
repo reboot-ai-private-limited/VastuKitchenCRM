@@ -38,9 +38,38 @@ function setup(settlement: string | null = null) {
     { record: async () => {}, list: async () => [] },
     w.clock,
     { settlementOf: async () => settlement },
+    { list: async () => [
+      { id: 'a', name: 'Sales', active: true, roles: [] },
+      { id: 'b', name: 'Design', active: true, roles: [] },
+      { id: 'c', name: 'Archived', active: false, roles: [] },
+    ] },
   );
   return { w, uc, profiles, events, repo, eventRepo };
 }
+
+describe('department transfers', () => {
+  const move = { fromDepartmentId: 'a', departmentId: 'b', date: '2026-11-20', reason: 'New assignment' };
+  it('records the move and manager while retaining other profile fields', async () => {
+    const { uc, profiles } = setup();
+    const before = base(ID.gps, { departmentId: 'a' });
+    profiles.set(ID.gps, before);
+    const result = await uc.transfer(ID.hr, ID.gps, { ...move, reportingManagerId: ID.bio });
+    expect(profiles.get(ID.gps)).toEqual({ ...before, departmentId: 'b', reportingManagerId: ID.bio, updatedById: ID.hr, updatedAt: expect.any(Date) });
+    expect(result.events[0]).toMatchObject({ type: 'DEPARTMENT_TRANSFERRED', date: move.date, byName: `N-${ID.hr}`, note: expect.stringContaining('Sales → Design') });
+    await expect(uc.transfer(ID.hr, ID.gps, move)).rejects.toThrow('Refresh');
+    await expect(uc.transfer(ID.hr, ID.gps, { ...move, fromDepartmentId: 'b', departmentId: 'a', date: '2026-11-19' })).rejects.toThrow('last transfer');
+  });
+
+  it('rejects invalid transfers before writing', async () => {
+    const { uc, profiles, events } = setup();
+    profiles.set(ID.gps, base(ID.gps, { departmentId: 'a' }));
+    for (const patch of [{ departmentId: 'a' }, { departmentId: 'c' }, { date: '2026-11-21' }, { date: '2026-01-01' }, { reportingManagerId: ID.gps }]) {
+      await expect(uc.transfer(ID.hr, ID.gps, { ...move, ...patch })).rejects.toThrow();
+    }
+    expect(events).toHaveLength(0);
+    expect(profiles.get(ID.gps)?.departmentId).toBe('a');
+  });
+});
 
 describe('probation', () => {
   it('confirm once; extend only forward', async () => {

@@ -8,11 +8,21 @@ const objectId = z.string().regex(/^[a-f0-9]{24}$/);
 export const LIFECYCLE_EVENT_TYPES = [
   'PROBATION_CONFIRMED',
   'PROBATION_EXTENDED',
+  'DEPARTMENT_TRANSFERRED',
   'EXIT_STARTED',
   'EXIT_CANCELLED',
   'SETTLEMENT_STARTED',
   'EXITED',
 ] as const;
+
+export const transferDepartmentBodySchema = z.object({
+  fromDepartmentId: objectId.nullable(),
+  departmentId: objectId,
+  reportingManagerId: objectId.nullable().optional(),
+  date: z.string().date(),
+  reason: z.string().trim().min(3).max(300),
+});
+export type TransferDepartmentBodyDto = z.infer<typeof transferDepartmentBodySchema>;
 
 export const lifecycleEventSchema = z.object({
   type: z.enum(LIFECYCLE_EVENT_TYPES),

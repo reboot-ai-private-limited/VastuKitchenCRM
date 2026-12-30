@@ -462,6 +462,7 @@ export const employeeProfileSchema = z.object({
   /** From the user account, for display. */
   employmentType: z.enum(EMPLOYMENT_TYPES),
   updatedAt: z.string().nullable(),
+  reportingManagerName: z.string().nullable().optional(),
   updatedByName: z.string().nullable(),
 });
 export type EmployeeProfileDto = z.infer<typeof employeeProfileSchema>;
@@ -471,6 +472,7 @@ export const updateEmployeeProfileBodySchema = employeeProfileSchema
     userId: true,
     employmentType: true,
     updatedAt: true,
+    reportingManagerName: true,
     updatedByName: true,
     status: true,
     resignedOn: true,

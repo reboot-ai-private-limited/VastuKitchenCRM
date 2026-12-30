@@ -403,12 +403,14 @@ export class EmployeeProfileUseCases {
   }
 
   private async toDto(p: EmployeeProfile, employmentType: EmployeeProfileDto['employmentType']): Promise<EmployeeProfileDto> {
-    const names = p.updatedById ? await this.people.names([p.updatedById]) : new Map<string, string>();
+    const ids = [p.updatedById, p.reportingManagerId].filter((id): id is string => !!id);
+    const names = ids.length ? await this.people.names(ids) : new Map<string, string>();
     const { updatedById, updatedAt, ...rest } = p;
     return {
       ...rest,
       employmentType,
       updatedAt: updatedAt ? updatedAt.toISOString() : null,
+      reportingManagerName: p.reportingManagerId ? (names.get(p.reportingManagerId) ?? null) : null,
       updatedByName: updatedById ? (names.get(updatedById) ?? null) : null,
     };
   }

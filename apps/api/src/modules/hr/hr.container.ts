@@ -289,8 +289,8 @@ export function buildHrContainer(deps: HrDeps): HrContainer {
     (userId) => payroll.syncExpenses(userId),
   );
   const loans = new LoanUseCases(loanRepo, payrollRepo, staff, people, audit, clock);
-  const lifecycle = new LifecycleUseCases(profiles, lifecycleEvents, staff, policyReader, people, audit, clock, payroll);
   const departmentRepo = new MongoDepartmentRepository();
+  const lifecycle = new LifecycleUseCases(profiles, lifecycleEvents, staff, policyReader, people, audit, clock, payroll, departmentRepo);
   const locationRepo = new MongoWorkLocationRepository();
   const deviceRepo = new MongoBiometricDeviceRepository();
   const personBio = new MongoEmployeeBiometricRepository();

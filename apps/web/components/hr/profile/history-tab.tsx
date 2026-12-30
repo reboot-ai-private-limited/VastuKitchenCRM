@@ -19,6 +19,7 @@ interface Item {
 
 const LIFE: Record<string, string> = {
   PROBATION_CONFIRMED: 'Confirmed after probation',
+  DEPARTMENT_TRANSFERRED: 'Department transfer',
   PROBATION_EXTENDED: 'Probation extended',
   EXIT_STARTED: 'Resignation or exit started',
   EXIT_CANCELLED: 'Exit cancelled',

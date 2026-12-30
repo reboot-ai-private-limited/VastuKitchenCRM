@@ -6,6 +6,7 @@ import type {
   PayrollRunDetailDto,
   PersonLifecycleDto,
   StartExitBodyDto,
+  TransferDepartmentBodyDto,
 } from '@vastu/contracts';
 import { api } from './client';
 
@@ -40,6 +41,8 @@ function useAction<V>(userId: string, path: string) {
   });
 }
 
+export const useTransferDepartment = (userId: string) =>
+  useAction<TransferDepartmentBodyDto>(userId, 'transfer');
 export const useConfirmProbation = (userId: string) =>
   useAction<{ date: string; note: string | null }>(userId, 'confirm');
 export const useExtendProbation = (userId: string) =>

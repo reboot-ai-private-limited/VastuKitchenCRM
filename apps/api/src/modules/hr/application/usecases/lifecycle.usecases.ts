@@ -1,6 +1,7 @@
-import type { LifecycleAlertDto, PersonLifecycleDto } from '@vastu/contracts';
+import type { LifecycleAlertDto, PersonLifecycleDto, TransferDepartmentBodyDto } from '@vastu/contracts';
 import { AppError } from '@/shared/errors/AppError.js';
 import type {
+  DepartmentRepositoryPort,
   EmployeeProfile,
   EmployeeProfileRepositoryPort,
   HrAuditPort,
@@ -41,6 +42,7 @@ export class LifecycleUseCases {
     private readonly audit: HrAuditPort,
     private readonly clock: BusinessClock,
     private readonly settlements: SettlementLookup,
+    private readonly departments: Pick<DepartmentRepositoryPort, 'list'>,
   ) {}
 
   private today() {
@@ -64,7 +66,9 @@ export class LifecycleUseCases {
     const at = this.clock.now();
     await this.profiles.save({ ...profile, updatedById: actorId, updatedAt: at });
     await this.events.add({ ...e, userId: profile.userId, byId: actorId, at });
-    await this.audit.record({ at, actorId, entity: 'lifecycle', entityId: profile.userId, action: e.type, before, after: { date: e.date }, note: e.note });
+    await this.audit.record({ at, actorId, entity: 'lifecycle', entityId: profile.userId, action: e.type, before, after: e.type === 'DEPARTMENT_TRANSFERRED'
+      ? { date: e.date, departmentId: profile.departmentId, reportingManagerId: profile.reportingManagerId }
+      : { date: e.date }, note: e.note });
   }
 
   async person(userId: string): Promise<PersonLifecycleDto> {
@@ -93,6 +97,37 @@ export class LifecycleUseCases {
       settlementRunId: await this.settlements.settlementOf(userId),
       events: events.map((e) => ({ type: e.type, date: e.date, note: e.note, byName: e.byId ? (names.get(e.byId) ?? null) : null, at: e.at.toISOString() })),
     };
+  }
+
+  async transfer(actorId: string, userId: string, body: TransferDepartmentBodyDto): Promise<PersonLifecycleDto> {
+    const { person, profile } = await this.load(userId);
+    if (!person.active || profile.status === 'EXITED') throw AppError.badRequest('This employee is no longer active.');
+    if (profile.departmentId !== body.fromDepartmentId) throw AppError.conflict('The department changed. Refresh the profile.');
+    if (profile.departmentId === body.departmentId) throw AppError.badRequest('Choose a different department.');
+    if (body.date > this.today() || (profile.joiningDate && body.date < profile.joiningDate))
+      throw AppError.badRequest('Use a date from the joining date through today.');
+    const history = await this.events.forUser(userId);
+    if (history.some((e) => e.type === 'DEPARTMENT_TRANSFERRED' && e.date > body.date))
+      throw AppError.badRequest('The date cannot precede the last transfer.');
+    const departments = await this.departments.list();
+    const target = departments.find((d) => d.id === body.departmentId && d.active);
+    if (!target) throw AppError.badRequest('Choose an active department.');
+    const previous = departments.find((d) => d.id === profile.departmentId)?.name
+      ?? (profile.departmentId ? 'Former department' : 'Unassigned');
+    const managerId = body.reportingManagerId === undefined ? profile.reportingManagerId : body.reportingManagerId;
+    let managerNote = '';
+    if (body.reportingManagerId) {
+      const manager = (await this.staff.all()).find((m) => m.id === managerId && m.active);
+      if (!manager || manager.id === userId) throw AppError.badRequest('Choose another active employee as manager.');
+      managerNote = ' · Manager: ' + manager.name;
+    } else if (body.reportingManagerId === null) {
+      managerNote = ' · No manager';
+    }
+    await this.record(actorId, { ...profile, departmentId: target.id, reportingManagerId: managerId }, {
+      type: 'DEPARTMENT_TRANSFERRED', date: body.date,
+      note: previous + ' → ' + target.name + managerNote + ' · ' + body.reason,
+    }, { departmentId: profile.departmentId, reportingManagerId: profile.reportingManagerId });
+    return this.person(userId);
   }
 
   async confirm(actorId: string, userId: string, date: string, note: string | null): Promise<PersonLifecycleDto> {

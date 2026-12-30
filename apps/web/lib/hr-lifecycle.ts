@@ -5,6 +5,7 @@ import { addDays } from './format';
 
 export const EVENT_LABEL: Record<LifecycleEventDto['type'], string> = {
   PROBATION_CONFIRMED: 'Confirmed',
+  DEPARTMENT_TRANSFERRED: 'Department transfer',
   PROBATION_EXTENDED: 'Probation extended',
   EXIT_STARTED: 'Exit started',
   EXIT_CANCELLED: 'Exit withdrawn',

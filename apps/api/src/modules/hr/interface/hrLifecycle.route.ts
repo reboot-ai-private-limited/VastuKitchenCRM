@@ -10,6 +10,7 @@ import {
   payrollRunDetailSchema,
   personLifecycleSchema,
   startExitBodySchema,
+  transferDepartmentBodySchema,
 } from '@vastu/contracts';
 import { AppError } from '@/shared/errors/AppError.js';
 import { requireSection } from '@/shared/access/permissions.js';
@@ -29,6 +30,7 @@ const person = okResponse("The person's employment timeline", personLifecycleSch
 const params = { params: lifecycleParamsSchema };
 doc('get', '/api/hr/lifecycle/alerts', 'Probations and contracts ending, people leaving (Employees: view)', undefined, { 200: okResponse('Soonest first', zod.array(lifecycleAlertSchema)) });
 doc('get', '/api/hr/employees/{userId}/lifecycle', 'Status, dates and timeline (Employees: view)', params, { 200: person });
+doc('post', '/api/hr/employees/{userId}/lifecycle/transfer', 'Transfer an employee to another department', { ...params, body: json(transferDepartmentBodySchema) }, { 200: person });
 doc('post', '/api/hr/employees/{userId}/lifecycle/confirm', 'Confirm after probation (Employees: edit)', { ...params, body: json(confirmProbationBodySchema) }, { 200: person, 409: errorResponse('Already confirmed') });
 doc('post', '/api/hr/employees/{userId}/lifecycle/extend-probation', 'Extend probation to a new date, with a reason', { ...params, body: json(extendProbationBodySchema) }, { 200: person });
 doc('post', '/api/hr/employees/{userId}/lifecycle/exit', 'Start an exit: resignation, last working day, reason', { ...params, body: json(startExitBodySchema) }, { 200: person },
@@ -50,6 +52,7 @@ export function addHrLifecycleRoutes(router: Router, uc: LifecycleUseCases, payr
 
   router.get('/lifecycle/alerts', view, h(() => uc.alerts()));
   router.get('/employees/:userId/lifecycle', view, p, h((req) => uc.person(user(req))));
+  router.post('/employees/:userId/lifecycle/transfer', edit, p, validate({ body: transferDepartmentBodySchema }), h((req) => uc.transfer(actor(req), user(req), req.body), 'Department changed.'));
   router.post('/employees/:userId/lifecycle/confirm', edit, p, validate({ body: confirmProbationBodySchema }), h((req) => uc.confirm(actor(req), user(req), req.body.date, req.body.note), 'Confirmed.'));
   router.post('/employees/:userId/lifecycle/extend-probation', edit, p, validate({ body: extendProbationBodySchema }), h((req) => uc.extend(actor(req), user(req), req.body.probationEndsOn, req.body.reason), 'Probation extended.'));
   router.post('/employees/:userId/lifecycle/exit', edit, p, validate({ body: startExitBodySchema }), h((req) => uc.startExit(actor(req), user(req), req.body), 'Exit started.'));

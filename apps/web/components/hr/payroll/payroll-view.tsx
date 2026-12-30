@@ -299,7 +299,9 @@ function RunDetail({ id, canEdit, isAdmin }: { id: string; canEdit: boolean; isA
               : `Payroll · ${monthLabel(r.month)}`
           }
           description={
-            r.status === 'DRAFT'
+            r.kind === 'SETTLEMENT' && r.status !== 'PAID'
+              ? r.status === 'DRAFT' ? 'Review pay, leave and deductions before finalizing.' : 'Finalized settlement awaiting payment.'
+              : r.status === 'DRAFT'
               ? 'Draft: check each person, then finalize. A person sees their payslip once theirs is finalized.'
               : r.status === 'FINALIZED'
                 ? `Finalized ${r.finalizedAt ? formatDate(r.finalizedAt) : ''}${r.finalizedByName ? ` by ${r.finalizedByName}` : ''}. Everyone's days, leave and overtime for the month are locked.`
@@ -379,7 +381,7 @@ function RunDetail({ id, canEdit, isAdmin }: { id: string; canEdit: boolean; isA
         <PayslipSheet run={r} p={slip} canEdit={canEdit && !isFinal(slip)} onClose={() => setOpen(null)} />
       )}
       {dialog?.kind === 'reopen' && (
-        <ReopenDialog id={r.id} userId={dialog.userId} onClose={() => setDialog(null)} />
+        <ReopenDialog settlement={r.kind === 'SETTLEMENT'} id={r.id} userId={dialog.userId} onClose={() => setDialog(null)} />
       )}
       {dialog?.kind === 'paid' && (
         <PaidDialog id={r.id} userIds={dialog.userIds} onClose={() => setDialog(null)} />
@@ -630,7 +632,7 @@ function PayslipSheet({
   );
 }
 
-function ReopenDialog({ id, userId, onClose }: { id: string; userId: string | null; onClose: () => void }) {
+function ReopenDialog({ settlement, id, userId, onClose }: { settlement: boolean; id: string; userId: string | null; onClose: () => void }) {
   const reopenAll = useReopenRun(id);
   const reopenOne = useReopenPerson(id);
   const reopen = {
@@ -643,10 +645,12 @@ function ReopenDialog({ id, userId, onClose }: { id: string; userId: string | nu
     <Dialog open onOpenChange={(o) => !o && !reopen.isPending && onClose()}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>{userId ? 'Reopen this payslip?' : 'Reopen this payroll?'}</DialogTitle>
+          <DialogTitle>{settlement ? 'Reopen this settlement?' : userId ? 'Reopen this payslip?' : 'Reopen this payroll?'}</DialogTitle>
           <DialogDescription>
-            It goes back to draft and {userId ? 'their' : 'its'} days unlock. {userId ? 'They stop' : 'Staff stop'} seeing this month&apos;s payslip
-            until it is finalized again. The reason is kept in the history.
+            {settlement
+              ? 'The settlement returns to draft. Leave payouts and expense claims are released for review. The employee stays exited and login stays disabled.'
+              : 'The payroll returns to draft and the affected payslips are hidden until finalized again.'}
+            {' '}The reason is kept in the history.
           </DialogDescription>
         </DialogHeader>
         <Textarea

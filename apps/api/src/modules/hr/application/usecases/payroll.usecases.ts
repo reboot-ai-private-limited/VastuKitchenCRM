@@ -330,7 +330,7 @@ export class PayrollUseCases implements PayrollLockPort {
 
     // Leave paid out at a year end.
     const paidEncash = new Set(earlier.flatMap((p) => p.adjustments.filter((a) => a.source?.type === 'ENCASH').map((a) => (a.source as { key: string }).key)));
-    for (const e of (await this.leaveLedger.forUser(person.id)).filter((x) => x.kind === 'ENCASH' && x.date <= lastDay(month) && x.days < 0)) {
+    for (const e of (await this.leaveLedger.forUser(person.id)).filter((x) => x.kind === 'ENCASH' && !x.key?.startsWith('EXIT:') && x.date <= lastDay(month) && x.days < 0)) {
       const key = `${e.typeCode}:${e.key}`;
       if (paidEncash.has(key) || wagesFull <= 0) continue;
       const amount = Math.round(((-e.days * wagesFull) / 26) * 100);
@@ -1058,6 +1058,7 @@ export class PayrollUseCases implements PayrollLockPort {
       await this.settlement.completed({
         userId: run.subjectUserId!,
         runId: id,
+        revision: run.revision,
         lastWorkingDay: settlementDay,
         actorId,
         encashed: (slip?.adjustments ?? []).flatMap((a) => (a.source?.type === 'EXIT_ENCASH' ? [{ typeCode: a.source.typeCode, days: a.source.days }] : [])),
@@ -1071,7 +1072,10 @@ export class PayrollUseCases implements PayrollLockPort {
     if (actor.role !== 'ADMIN') throw AppError.forbidden('Only an Admin can reopen a finalized payslip.');
     const run = await this.repo.findRun(id);
     if (!run) throw AppError.notFound('No such payroll run.');
-    if (run.kind === 'SETTLEMENT') throw AppError.conflict('A finalized settlement cannot be reopened: the person has left.');
+    if (run.kind === 'SETTLEMENT') {
+      if (userId !== run.subjectUserId) throw AppError.badRequest('This settlement belongs to another employee.');
+      return this.reopen(actor, id, reason);
+    }
     const slip = await this.slipOf(id, userId);
     if (slipStatus(slip, run) === 'PAID') throw AppError.conflict('This payslip is marked paid. Correct it with an adjustment in the next month instead.');
     if (slipStatus(slip, run) !== 'FINALIZED') throw AppError.conflict('This payslip is not finalized.');
@@ -1098,14 +1102,23 @@ export class PayrollUseCases implements PayrollLockPort {
     if (!run) throw AppError.notFound('No such payroll run.');
     if (run.status === 'PAID') throw AppError.conflict('This month is marked paid. Correct it with an adjustment in the next month instead.');
     if (run.status !== 'FINALIZED') throw AppError.conflict('This run is not finalized.');
-    // A later month already finalized may hold arrears worked out from this one.
-    if (run.kind === 'SETTLEMENT') throw AppError.conflict('A finalized settlement cannot be reopened: the person has left. Pay any difference as an adjustment elsewhere.');
-    const later = (await this.repo.listRuns()).find((r) => r.kind === 'REGULAR' && r.month > run.month && done(r.status));
-    if (later) throw AppError.conflict(`${monthLabel(later.month)} is already finalized after it; correct this month there with an adjustment.`);
+    reason = reason.trim();
+    if (reason.length < 5 || reason.length > 300) throw AppError.badRequest('Give a reason of 5 to 300 characters.');
+    const slips = await this.repo.payslips(id);
+    if (run.kind === 'SETTLEMENT') {
+      if (!run.subjectUserId || !this.settlement) throw AppError.conflict('Settlement employee or payout service missing.');
+      if (slips.some((p) => p.status === 'PAID' || p.paidOn)) throw AppError.conflict('A paid settlement cannot be reopened.');
+    } else {
+      // A later regular month may hold arrears worked out from this one.
+      const later = (await this.repo.listRuns()).find((r) => r.kind === 'REGULAR' && r.month > run.month && done(r.status));
+      if (later) throw AppError.conflict(monthLabel(later.month) + ' is already finalized after it; correct this month there with an adjustment.');
+    }
     const at = this.clock.now();
-    for (const p of await this.repo.payslips(id)) if (p.status !== undefined) await this.repo.savePayslip({ ...p, status: 'DRAFT', finalizedAt: null, finalizedById: null });
-    await this.repo.updateRun(id, ['FINALIZED'], { status: 'DRAFT', revision: run.revision + 1, finalizedById: null, finalizedAt: null, history: [...run.history, { at, byId: actor.id, action: 'Reopened', note: reason }] });
-    const reopened = (await this.repo.payslips(id)).map((p) => p.userId);
+    const updated = await this.repo.updateRun(id, ['FINALIZED'], { status: 'DRAFT', revision: run.revision + 1, finalizedById: null, finalizedAt: null, history: [...run.history, { at, byId: actor.id, action: 'Reopened', note: reason }] });
+    if (!updated) throw AppError.conflict('Payroll changed. Refresh and try again.');
+    if (run.kind === 'SETTLEMENT') await this.settlement!.reversePayout(run.subjectUserId!, id, run.revision, actor.id);
+    for (const p of slips) if (p.status !== undefined) await this.repo.savePayslip({ ...p, status: 'DRAFT', finalizedAt: null, finalizedById: null });
+    const reopened = slips.map((p) => p.userId);
     await this.mail?.reopened(id, reopened);
     await this.expenses?.takeOffPayslip(id, reopened);
     await this.audit.record({ at, actorId: actor.id, entity: 'payrollRun', entityId: id, action: 'REOPEN', before: { status: 'FINALIZED' }, after: { status: 'DRAFT' }, note: reason });

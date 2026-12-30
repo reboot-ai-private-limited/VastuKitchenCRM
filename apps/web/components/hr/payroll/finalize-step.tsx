@@ -87,10 +87,23 @@ export function FinalizeStep({
           <strong>{rows.filter((x) => x.p.status !== 'DRAFT').length}</strong> of {rows.length} finalized
           {rows.some((x) => x.p.status === 'PAID') && ` · ${rows.filter((x) => x.p.status === 'PAID').length} paid`}
           <span className="text-muted-foreground block text-xs">
-            A finalized person sees their payslip, and their own days, leave and overtime for {run.month} stop changing.
+            {settlement ? 'Finalizing the settlement leaves employment status and login access unchanged.'
+              : <>A finalized person sees their payslip, and their own days, leave and overtime for {run.month} stop changing.</>}
           </span>
         </p>
-        {canEdit && drafts.length > 0 && (
+        {canEdit && settlement && drafts.length > 0 && (
+          <ConfirmButton
+            title="Finalize settlement?"
+            description="Review the net amount and deductions. Only an admin can reopen an unpaid settlement."
+            confirmLabel="Finalize"
+            onConfirm={() => run1(undefined, 'Settlement finalized')}
+          >
+            <Button disabled={blocked || ready.length !== 1 || finalize.isPending}>
+              <Lock /> Finalize settlement
+            </Button>
+          </ConfirmButton>
+        )}
+        {canEdit && !settlement && drafts.length > 0 && (
           <>
             <Button
               variant="outline"
@@ -141,7 +154,7 @@ export function FinalizeStep({
           </TableHeader>
           <TableBody>
             {rows.map(({ p, why }) => {
-              const selectable = canEdit && (p.status === 'FINALIZED' || (p.status === 'DRAFT' && !why));
+              const selectable = canEdit && (!settlement || p.status === 'FINALIZED') && (p.status === 'FINALIZED' || (p.status === 'DRAFT' && !why));
               return (
                 <TableRow key={p.id}>
                   <TableCell>
@@ -184,9 +197,9 @@ export function FinalizeStep({
         <Button variant="ghost" onClick={onBack}>
           ← Back to the table
         </Button>
-        {isAdmin && run.status === 'FINALIZED' && run.kind === 'REGULAR' && (
+        {isAdmin && run.status === 'FINALIZED' && (
           <Button variant="ghost" onClick={() => onReopen(null)}>
-            <RotateCcw /> Reopen the whole month
+            <RotateCcw /> {settlement ? 'Reopen settlement' : 'Reopen the whole month'}
           </Button>
         )}
       </div>

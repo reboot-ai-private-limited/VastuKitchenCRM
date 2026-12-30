@@ -46,6 +46,11 @@ function useRunAction<V>(fn: (v: V) => Promise<PayrollRunDetailDto>) {
       void qc.invalidateQueries({ queryKey: [...RUNS, 'runs'] });
       void qc.invalidateQueries({ queryKey: [...RUNS, 'emails', run.id] });
       void qc.invalidateQueries({ queryKey: ['hr', 'payslips'] });
+      if (run.kind === 'SETTLEMENT') {
+        void qc.invalidateQueries({ queryKey: ['hr', 'lifecycle'] });
+        void qc.invalidateQueries({ queryKey: ['hr', 'leave'] });
+        void qc.invalidateQueries({ queryKey: ['hr', 'expenses'] });
+      }
     },
   });
 }

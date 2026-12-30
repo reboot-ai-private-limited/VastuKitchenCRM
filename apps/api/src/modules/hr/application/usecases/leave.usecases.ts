@@ -140,7 +140,8 @@ export class LeaveUseCases implements LeaveDaysPort {
     const entries = await this.ledger.forUser(person.id);
     const joining = profile?.joiningDate;
     if (!joining) return entries;
-    const today = this.today();
+    const nowDay = this.today();
+    const today = profile.lastWorkingDay && profile.lastWorkingDay < nowDay ? profile.lastWorkingDay : nowDay;
     const now = this.clock.now();
     const add: StoredLeaveEntry[] = [];
     const versions = await this.policies.versionsOf('leaveEntitlement');
@@ -440,15 +441,31 @@ export class LeaveUseCases implements LeaveDaysPort {
     const entries = await this.sync(person, profile, types, yearStart);
     return types
       .filter((t) => t.active && tracked(t) && t.encashOnExit && applies(t, person))
-      .map((t) => ({ typeCode: t.code, name: t.name, days: currentBalance(entries, t.code) }))
+      .map((t) => ({ typeCode: t.code, name: t.name, days: profile?.lastWorkingDay ? balanceOf(entries, t.code, profile.lastWorkingDay) : currentBalance(entries, t.code) }))
       .filter((b) => b.days > 0);
   }
 
-  /** Takes leave paid out in a final settlement off the balance, once per settlement. */
-  async recordExitPayout(userId: string, runId: string, date: string, actorId: string, encashed: Array<{ typeCode: string; days: number }>): Promise<void> {
+  private payoutKey(runId: string, revision: number) {
+    // Keep the original key for settlements finalized before revisions were supported.
+    return 'EXIT:' + runId + (revision === 1 ? '' : ':' + revision);
+  }
+
+  /** Restore only deductions actually posted for this revision, keeping the original ledger intact. */
+  async reverseExitPayout(userId: string, runId: string, revision: number, actorId: string) {
+    const key = this.payoutKey(runId, revision);
+    const debits = (await this.ledger.forUser(userId)).filter((e) => e.key === key && e.kind === 'ENCASH' && e.days < 0);
+    const at = this.clock.now();
+    await this.ledger.add(debits.map((e) => ({
+      userId, typeCode: e.typeCode, date: e.date, kind: 'ADJUST' as const, days: -e.days,
+      key: 'REOPEN:' + key, note: 'Final settlement reopened', byId: actorId, at,
+    })));
+  }
+
+  /** One payout per settlement revision. */
+  async recordExitPayout(userId: string, runId: string, revision: number, date: string, actorId: string, encashed: Array<{ typeCode: string; days: number }>): Promise<void> {
     const at = this.clock.now();
     await this.ledger.add(
-      encashed.map((e) => ({ userId, typeCode: e.typeCode, date, kind: 'ENCASH' as const, days: -e.days, key: `EXIT:${runId}`, note: 'Paid out in the final settlement', byId: actorId, at })),
+      encashed.map((e) => ({ userId, typeCode: e.typeCode, date, kind: 'ENCASH' as const, days: -e.days, key: this.payoutKey(runId, revision), note: 'Paid out in the final settlement', byId: actorId, at })),
     );
   }
 

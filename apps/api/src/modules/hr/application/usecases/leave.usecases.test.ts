@@ -326,3 +326,15 @@ describe('entitlement rules by role and person', () => {
     expect(cl).toMatchObject({ balance: 20, rule: { accrualDays: 20 } });
   });
 });
+
+it('reverses only posted settlement leave once per revision', async () => {
+  const { uc, ledger } = setup();
+  for (const revision of [1, 2]) {
+    await uc.recordExitPayout(ID.gps, 'run', revision, '2026-11-10', ID.hr, [{ typeCode: 'EL', days: 6 - revision }]);
+    expect(ledger.rows.reduce((n, e) => n + e.days, 0)).toBe(revision - 6);
+    await uc.reverseExitPayout(ID.gps, 'run', revision, ID.admin);
+    await uc.reverseExitPayout(ID.gps, 'run', revision, ID.admin);
+    expect(ledger.rows.reduce((n, e) => n + e.days, 0)).toBe(0);
+  }
+  expect(ledger.rows).toHaveLength(4);
+});

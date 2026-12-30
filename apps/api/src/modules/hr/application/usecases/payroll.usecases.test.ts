@@ -326,7 +326,9 @@ describe('full and final settlement', () => {
 
   function leaving(opts: { waived?: boolean } = {}) {
     const completed: unknown[] = [];
+    const reversed: unknown[] = [];
     const hooks: SettlementHooks = {
+      reversePayout: async (...args) => void reversed.push(args),
       exitBalances: async () => [{ typeCode: 'EL', name: 'Earned leave', days: 10 }],
       completed: async (i) => void completed.push(i),
     };
@@ -340,7 +342,7 @@ describe('full and final settlement', () => {
       lastWorkingDay: '2026-11-20',
       noticeWaived: opts.waived ?? false,
     });
-    return { ...t, completed };
+    return { ...t, completed, reversed };
   }
 
   it('rejects premature and empty settlements before changing payroll or completing exit', async () => {
@@ -405,12 +407,27 @@ describe('full and final settlement', () => {
     expect(p.adjustments.some((a) => a.label.startsWith('Notice'))).toBe(false);
   });
 
-  it('finalizing completes the exit once; a settlement cannot be reopened', async () => {
-    const { uc, completed } = leaving();
+  it('only admins can reopen unpaid settlements with history and a fresh payout revision', async () => {
+    const { uc, completed, reversed, audits, leave } = leaving();
     const s = await uc.createSettlement(ID.hr, ID.gps);
     await uc.finalize(ID.hr, s.id);
-    expect(completed).toEqual([{ userId: ID.gps, runId: s.id, lastWorkingDay: '2026-11-20', actorId: ID.hr, encashed: [{ typeCode: 'EL', days: 10 }] }]);
-    await expect(uc.reopen({ id: ID.admin, role: 'ADMIN' }, s.id, 'Need to change')).rejects.toThrow('cannot be reopened');
+    expect(completed).toEqual([{ userId: ID.gps, runId: s.id, revision: 1, lastWorkingDay: '2026-11-20', actorId: ID.hr, encashed: [{ typeCode: 'EL', days: 10 }] }]);
+    const admin = { id: ID.admin, role: 'ADMIN' };
+    await expect(uc.reopen({ id: ID.hr, role: 'HR' }, s.id, 'Correct leave')).rejects.toThrow('Admin');
+    await expect(uc.reopen(admin, s.id, '  ')).rejects.toThrow('reason');
+    const draft = await uc.reopen(admin, s.id, 'Correct leave');
+    expect(draft.status).toBe('DRAFT');
+    expect(draft.history.at(-1)).toMatchObject({ action: 'Reopened', note: 'Correct leave' });
+    expect(audits.at(-1)).toMatchObject({ actorId: ID.admin, action: 'REOPEN', note: 'Correct leave' });
+    expect(reversed).toEqual([[ID.gps, s.id, 1, ID.admin]]);
+    expect(await uc.settledEmployees()).not.toContain(ID.gps);
+    leave.push({ userId: ID.gps, typeCode: 'EL', date: '2026-11-20', kind: 'ENCASH', days: -10, key: 'EXIT:' + s.id, note: '', byId: null, at: new Date() });
+    const recalculated = await uc.recalculate(ID.hr, s.id);
+    expect(recalculated.totals.net).toBe(s.totals.net);
+    await uc.finalize(ID.hr, s.id);
+    expect(completed.at(-1)).toMatchObject({ revision: 2 });
+    await uc.markPaid(ID.hr, s.id, '2026-12-05', null);
+    await expect(uc.reopen(admin, s.id, 'Correct again')).rejects.toThrow('paid');
     // A settlement never locks the month for everyone else.
     expect(await uc.isLocked('2026-11')).toBe(false);
   });

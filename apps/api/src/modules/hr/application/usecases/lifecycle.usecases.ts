@@ -208,7 +208,7 @@ export class SettlementCompletion implements Pick<SettlementHooks, 'completed'> 
     },
     private readonly events: LifecycleEventRepositoryPort,
     private readonly access: StaffAccessPort,
-    private readonly leavePayout: (userId: string, runId: string, date: string, actorId: string, encashed: Array<{ typeCode: string; days: number }>) => Promise<void>,
+    private readonly leavePayout: (userId: string, runId: string, revision: number, date: string, actorId: string, encashed: Array<{ typeCode: string; days: number }>) => Promise<void>,
     private readonly clock: BusinessClock,
   ) {}
 
@@ -229,7 +229,7 @@ export class SettlementCompletion implements Pick<SettlementHooks, 'completed'> 
   }
 
   async completed(input: Parameters<SettlementHooks['completed']>[0]): Promise<void> {
-    if (input.encashed.length) await this.leavePayout(input.userId, input.runId, input.lastWorkingDay, input.actorId, input.encashed);
+    if (input.encashed.length) await this.leavePayout(input.userId, input.runId, input.revision, input.lastWorkingDay, input.actorId, input.encashed);
     await this.exit(input.userId, input.lastWorkingDay, this.clock.now(), input.actorId);
   }
 }

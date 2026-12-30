@@ -249,7 +249,7 @@ export function buildHrContainer(deps: HrDeps): HrContainer {
   const completion = new SettlementCompletion(
     profiles, lifecycleEvents,
     { setActive: (userId, active) => deps.identity.setStaffActive(userId, active) },
-    (userId, runId, date, actorId, encashed) => leave.recordExitPayout(userId, runId, date, actorId, encashed),
+    (userId, runId, revision, date, actorId, encashed) => leave.recordExitPayout(userId, runId, revision, date, actorId, encashed),
     clock,
   );
   const payroll: PayrollUseCases = new PayrollUseCases(
@@ -268,6 +268,7 @@ export function buildHrContainer(deps: HrDeps): HrContainer {
     {
       exitBalances: (userId) => leave.exitBalances(userId),
       completed: (input) => completion.completed(input),
+      reversePayout: (userId, runId, revision, actorId) => leave.reverseExitPayout(userId, runId, revision, actorId),
     },
     loanRepo,
     new MongoOvertimeDecisionRepository(),

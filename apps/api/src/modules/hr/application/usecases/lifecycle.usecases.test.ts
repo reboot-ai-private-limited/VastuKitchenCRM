@@ -171,14 +171,14 @@ describe('exit', () => {
     const payouts: unknown[] = [];
     await new SettlementCompletion(repo, eventRepo, { setActive: async (u, a) => void access.push([u, a]) }, async (...a) => void payouts.push(a), w.clock).completed({
       userId: ID.gps,
-      runId: 'run9',
+      runId: 'run9', revision: 1,
       lastWorkingDay: '2026-11-20',
       actorId: 'hr',
       encashed: [{ typeCode: 'EL', days: 4 }],
     });
     expect(profiles.get(ID.gps)!.status).toBe('EXITED');
     expect(access).toEqual([[ID.gps, false]]);
-    expect(payouts).toEqual([[ID.gps, 'run9', '2026-11-20', 'hr', [{ typeCode: 'EL', days: 4 }]]]);
+    expect(payouts).toEqual([[ID.gps, 'run9', 1, '2026-11-20', 'hr', [{ typeCode: 'EL', days: 4 }]]]);
     expect(events.at(-1)).toMatchObject({ type: 'EXITED', date: '2026-11-20' });
   });
 });

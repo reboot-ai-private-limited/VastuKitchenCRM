@@ -692,8 +692,9 @@ export interface StaffAccessPort {
 export interface SettlementHooks {
   /** Balances that are paid out on exit (types marked so), in days. */
   exitBalances(userId: string): Promise<Array<{ typeCode: string; name: string; days: number }>>;
-  /** After the settlement is finalized: leave paid out, marked exited, login off. */
-  completed(input: { userId: string; runId: string; lastWorkingDay: string; actorId: string; encashed: Array<{ typeCode: string; days: number }> }): Promise<void>;
+  reversePayout(userId: string, runId: string, revision: number, actorId: string): Promise<void>;
+  /** Pay leave once for this revision and catch up any due exit. */
+  completed(input: { userId: string; runId: string; revision: number; lastWorkingDay: string; actorId: string; encashed: Array<{ typeCode: string; days: number }> }): Promise<void>;
 }
 
 // ---- loans and advances (Phase 6) ----

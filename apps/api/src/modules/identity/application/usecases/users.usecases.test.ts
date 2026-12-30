@@ -50,7 +50,7 @@ describe('CreateUserUseCase', () => {
     await expect(setPassword.execute(HR, worker.id, 'secret-pass')).rejects.toThrow('login');
     const staff = await addUser(users);
     const moved = await update.execute({ ...HR, id: 'hr' }, staff.id, { role: 'WORKER' });
-    expect(moved.passwordHash).toBeNull();
+    expect(moved).toMatchObject({ passwordHash: null, attendanceType: 'BIOMETRIC' });
     const monthly = await update.execute({ ...HR, id: 'hr' }, worker.id, { payBasis: 'MONTHLY', fixedSalary: 18000 });
     expect(monthly).toMatchObject({ employmentType: 'CONTRACTUAL', payBasis: 'MONTHLY', fixedSalary: 18000 });
   });

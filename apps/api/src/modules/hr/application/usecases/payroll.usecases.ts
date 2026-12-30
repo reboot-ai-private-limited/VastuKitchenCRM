@@ -191,6 +191,8 @@ export class PayrollUseCases implements PayrollLockPort {
     const end = lastDay(month);
     const who = { employeeId: person.id, role: person.role, employmentType: person.employmentType };
     // HR's edits go over the attendance ledger first: loss of pay and overtime both come from the result.
+    if (person.role === 'WORKER' && (profile?.overtime?.type !== 'CUSTOM' || !profile.overtime.ratePerHour))
+      return { skip: 'Set the worker’s hourly overtime rate' };
     const otRule = (await this.policies.on('overtime', end, who)) as OvertimePolicy;
     const overrides = dayIn?.overrides ?? [];
     const payDays = applyDayOverrides(dayIn?.days ?? [], overrides, countingFor(otRule, profile?.overtime));

@@ -5,8 +5,8 @@ import { useBankDraft } from '../onboarding/bank-compliance';
 import { ErrorBanner, InlineEdit, StepFooter } from '../onboarding/step-kit';
 
 /** Bank, statutory numbers and overtime: the onboarding section, in place, with Cancel and Save. */
-export function BankEditor({ userId, onDone, onCancel }: { userId: string; onDone: () => void; onCancel: () => void }) {
-  const bank = useBankDraft(userId);
+export function BankEditor({ worker, userId, onDone, onCancel }: { worker: boolean; userId: string; onDone: () => void; onCancel: () => void }) {
+  const bank = useBankDraft(userId, worker);
   return (
     <InlineEdit onCancel={onCancel}>
       <form

@@ -152,6 +152,7 @@ function JobForm({
   function pickRole(r: StaffRole) {
     setRole(r);
     if (r === 'WORKER') {
+      setAttendance('BIOMETRIC');
       setEmployment('CONTRACTUAL');
       setIsLead(false);
     }
@@ -299,6 +300,7 @@ function JobForm({
       <FormSection title="Time & attendance">
         <Field id="job-attendance" label="How attendance is tracked">
           <Select
+            disabled={role === 'WORKER'}
             value={attendance}
             onValueChange={(v) => {
               setAttendanceTouched(true);

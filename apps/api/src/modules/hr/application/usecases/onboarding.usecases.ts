@@ -45,6 +45,8 @@ export class OnboardingUseCases {
     if (d.role === 'WORKER' && d.payBasis === 'DAILY' &&
       (profile?.paidWeeklyOffs === undefined || profile.paidHolidays === undefined))
       missing.push('Choose how weekly offs and holidays are paid (step 5).');
+    if (d.role === 'WORKER' && (profile?.overtime?.type !== 'CUSTOM' || !profile.overtime.ratePerHour))
+      missing.push('Enter the worker’s hourly overtime rate (step 5).');
     missing.push(...docsMissing);
     return { userId: d.id, name: d.name, phone: d.phone, createdAt: d.createdAt.toISOString(), jobDone, documents, payDone, canLogin: d.canLogin, missing };
   }

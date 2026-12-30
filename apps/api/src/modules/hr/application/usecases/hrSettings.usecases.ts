@@ -429,6 +429,8 @@ export class EmployeeProfileUseCases {
 
     // Overtime: only a custom setting keeps a rate.
     if (body.overtime !== undefined) {
+      if (m.role === 'WORKER' && body.overtime.type !== 'CUSTOM')
+        throw AppError.badRequest('Workers require a manual hourly overtime rate.');
       if (body.overtime.type === 'CUSTOM') {
         if (!(body.overtime.ratePerHour && body.overtime.ratePerHour > 0))
           throw AppError.badRequest('Enter the overtime rate for this person.', [{ path: ['overtime', 'ratePerHour'], message: 'Required' }]);

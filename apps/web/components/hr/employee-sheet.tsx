@@ -245,7 +245,7 @@ export function EmployeeSheet({
             <div>
               <Label htmlFor="emp-role">Works as *</Label>
               <Select value={form.role} onValueChange={(v) => v === 'WORKER'
-                ? setForm((f) => ({ ...f, role: 'WORKER', isLead: false, createLogin: false, password: '', employmentType: 'CONTRACTUAL' }))
+                ? setForm((f) => ({ ...f, role: 'WORKER', attendanceType: 'BIOMETRIC', isLead: false, createLogin: false, password: '', employmentType: 'CONTRACTUAL' }))
                 : set('role', v as StaffRole)}>
                 <SelectTrigger id="emp-role" className="w-full" aria-invalid={!!errors['role']}>
                   <SelectValue placeholder="Choose a role" />
@@ -287,6 +287,7 @@ export function EmployeeSheet({
             <div>
               <Label htmlFor="emp-att">Attendance *</Label>
               <Select
+                disabled={form.role === 'WORKER'}
                 value={form.attendanceType}
                 onValueChange={(v) => set('attendanceType', v as AttendanceType)}
               >

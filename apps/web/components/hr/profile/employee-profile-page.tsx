@@ -300,7 +300,7 @@ export function EmployeeProfilePage({ userId }: { userId: string }) {
               editing={editing === 'bank'}
               onEdit={() => setEditing('bank')}
               onClose={() => setEditing(null)}
-              form={<BankEditor userId={userId} onDone={() => setEditing(null)} onCancel={() => setEditing(null)} />}
+              form={<BankEditor worker={u.role === 'WORKER'} userId={userId} onDone={() => setEditing(null)} onCancel={() => setEditing(null)} />}
             >
               <Grid
                 rows={[

@@ -20,7 +20,7 @@ export interface BankDraft {
 const UPPER = new Set(['pan', 'bankIfsc']);
 
 /** Bank account and statutory numbers (prototype 4.2.5), kept with the salary so one button saves both. */
-export function useBankDraft(userId: string): BankDraft {
+export function useBankDraft(userId: string, worker = false): BankDraft {
   const profile = useEmployeeProfile(userId);
   const { save, errors, banner } = useProfileSave(userId);
   const p = (profile.data as Record<string, unknown> | undefined) ?? {};
@@ -30,7 +30,8 @@ export function useBankDraft(userId: string): BankDraft {
     setTyped((t) => ({ ...t, [k]: UPPER.has(k) ? e.target.value.toUpperCase() : e.target.value }));
   const pf = typed['pfMember'] ?? String(p['pfMember'] ?? '');
   const [otEdit, setOtEdit] = useState<OvertimeDraft | null>(null);
-  const ot = otEdit ?? overtimeDraftOf(profile.data?.overtime);
+  const saved = overtimeDraftOf(profile.data?.overtime);
+  const ot = otEdit ?? (worker ? { ...saved, type: 'CUSTOM' as const } : saved);
   const [otError, setOtError] = useState<string | undefined>();
 
   const field = (k: string, label: string, ph = '') => (
@@ -66,8 +67,8 @@ export function useBankDraft(userId: string): BankDraft {
           </p>
         </Field>
       </FormSection>
-      <FormSection title="Overtime" note="company rate, a rate for this person, or not paid">
-        <OvertimeField value={ot} onChange={setOtEdit} error={otError} idPrefix="bk-ot" />
+      <FormSection title="Overtime" note={worker ? 'Enter the hourly rate for this worker' : 'company rate, a rate for this person, or not paid'}>
+        <OvertimeField worker={worker} value={ot} onChange={setOtEdit} error={otError} idPrefix="bk-ot" />
       </FormSection>
     </>
   );

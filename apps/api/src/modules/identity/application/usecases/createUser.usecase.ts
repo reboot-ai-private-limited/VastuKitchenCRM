@@ -84,7 +84,7 @@ export class CreateUserUseCase {
       phone: input.phone,
       role: input.role,
       isLead: input.isLead,
-      attendanceType: input.attendanceType,
+      attendanceType: input.role === 'WORKER' ? 'BIOMETRIC' : input.attendanceType,
       fixedSalary: input.fixedSalary,
       employmentType: input.role === 'WORKER' ? 'CONTRACTUAL' : input.employmentType,
       payBasis: input.role === 'WORKER' || input.employmentType === 'CONTRACTUAL' ? (input.payBasis ?? 'DAILY') : null,

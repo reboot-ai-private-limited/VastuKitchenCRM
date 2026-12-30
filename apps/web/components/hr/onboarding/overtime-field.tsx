@@ -45,16 +45,18 @@ export function OvertimeField({
   value,
   onChange,
   error,
+  worker = false,
   idPrefix = 'ot',
 }: {
   value: OvertimeDraft;
   onChange: (v: OvertimeDraft) => void;
   error?: string | undefined;
+  worker?: boolean;
   idPrefix?: string;
 }) {
   return (
     <>
-      <Field id={`${idPrefix}-type`} label="Overtime">
+      {!worker && <Field id={`${idPrefix}-type`} label="Overtime">
         <Select value={value.type} onValueChange={(v) => onChange({ ...value, type: v as OvertimeDraft['type'] })}>
           <SelectTrigger id={`${idPrefix}-type`} className="w-full">
             <SelectValue />
@@ -65,7 +67,7 @@ export function OvertimeField({
             <SelectItem value="NONE">Not paid</SelectItem>
           </SelectContent>
         </Select>
-      </Field>
+      </Field>}
       {value.type === 'CUSTOM' && (
         <Field id={`${idPrefix}-rate`} label="Overtime pay per hour (₹)" error={error}>
           <Input

@@ -48,7 +48,7 @@ const message = (e: unknown) =>
 
 /** Step 5: what they are paid. Salaried: a CTC on a template (Simple = all Basic); contractual: a rate. */
 export function StepPay({ user, next, back }: StepProps & { user: UserDto }) {
-  const bank = useBankDraft(user.id);
+  const bank = useBankDraft(user.id, user.role === 'WORKER');
   return user.employmentType === 'CONTRACTUAL' ? (
     <ContractualPay user={user} next={next} back={back} userId={user.id} bank={bank} />
   ) : (

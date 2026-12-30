@@ -607,6 +607,19 @@ describe('overtime and the day table', () => {
     return t;
   };
 
+  it('uses a worker’s fixed monthly amount and manual hourly rate even with a prior CTC', async () => {
+    const t = start(null);
+    Object.assign(t.w.directory.rows.find((p) => p.id === ID.gps)!, {
+      role: 'WORKER', attendanceType: 'BIOMETRIC', employmentType: 'CONTRACTUAL', payBasis: 'MONTHLY', fixedSalary: 18000,
+    });
+    const run = await t.uc.create(ID.hr, '2026-11');
+    expect(run.skipped.some((p) => p.userId === ID.gps && p.reason.includes('hourly'))).toBe(true);
+    t.profiles.set(ID.gps, { overtime: { type: 'CUSTOM', ratePerHour: 100 } });
+    const worker = slip(await t.uc.recalculate(ID.hr, run.id), ID.gps);
+    expect(worker.overtime?.amount).toBe(100000);
+    expect(worker.totals.gross).toBe(1900000);
+  });
+
   it('is off by default: the hours are in the table, nothing is paid', async () => {
     const { uc } = start(null);
     const ravi = slip(await uc.create(ID.hr, '2026-11'), ID.gps);

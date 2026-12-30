@@ -83,9 +83,10 @@ export class GenerateSalarySheetUseCase {
     for (const r of await this.attendance.forMonth(month))
       present.set(r.userId, (present.get(r.userId) ?? 0) + 1);
 
-    // Everyone tracked who is active, plus anyone since deactivated who still worked that month.
+    // Worker pay requires the day ledger (half-days, paid offs and OT) in current payroll.
+    // This legacy sheet counts raw attendance records and cannot calculate those wages.
     const people = (await this.staff.all()).filter(
-      (s) => s.attendanceType !== null && (s.active || (present.get(s.id) ?? 0) > 0),
+      (s) => s.role !== 'WORKER' && s.attendanceType !== null && (s.active || (present.get(s.id) ?? 0) > 0),
     );
     await this.salary.upsertGenerated(
       people.map((staffMember) => {

@@ -235,6 +235,14 @@ describe('CSV export', () => {
 });
 
 describe('salaried or contractual; weekly off per role and per person', () => {
+  it('keeps workers out of raw-punch legacy salary sheets', async () => {
+    const w = world();
+    w.directory.rows.find((p) => p.id === ID.bio)!.role = 'WORKER';
+    await present(w, ID.bio, 1);
+    const sheet = await w.generate.execute(MONTH);
+    expect(sheet.rows.some((p) => p.userId === ID.bio)).toBe(false);
+  });
+
   it('contractual by the day: rate × days present; by the month: the fixed amount', async () => {
     const w = world();
     const rita = w.directory.rows.find((r) => r.id === ID.bio)!;

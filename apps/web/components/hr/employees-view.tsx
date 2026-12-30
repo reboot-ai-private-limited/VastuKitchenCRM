@@ -476,7 +476,9 @@ function EmployeeRow({
         {u.attendanceType ? ATTENDANCE_LABEL[u.attendanceType] : '—'}
       </TableCell>
       <TableCell className="tabular hidden text-center sm:table-cell">
-        {structureGross !== null ? (
+        {u.role === 'WORKER' && u.payBasis === 'DAILY' ? (
+          u.dailyRate === undefined ? '—' : formatINR(u.dailyRate) + ' / day'
+        ) : u.role !== 'WORKER' && structureGross !== null ? (
           formatINR(structureGross)
         ) : u.fixedSalary ? (
           formatINR(u.fixedSalary)

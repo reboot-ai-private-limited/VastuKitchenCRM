@@ -90,7 +90,7 @@ export function SalaryView() {
     <PageBody>
       <PageHeader
         title="Old salary sheets"
-        description={monthLabel(month)}
+        description={monthLabel(month) + ' · Use Payroll for workers. These sheets count whole days only.'}
         actions={
           <>
             <Button variant="outline" disabled={!sheet?.generated || exporting} onClick={exportCsv}>

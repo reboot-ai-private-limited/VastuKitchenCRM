@@ -1,3 +1,4 @@
+import { AppError } from '@/shared/errors/AppError.js';
 import type { LeadActivityRepositoryPort } from '../../domain/leadActivity.repository.port.js';
 import type { UserDirectoryPort } from '../../domain/userDirectory.port.js';
 import type { Actor, LeadAccess } from '../services/leadAccess.js';
@@ -50,6 +51,7 @@ export class GetLeadJourneyUseCase {
   ) {}
 
   async execute(actor: Actor, leadId: string): Promise<JourneyEntry[]> {
+    if (actor.role === 'MEASUREMENT') throw AppError.forbidden();
     await this.access.load(leadId, actor);
     const items = (await this.activities.listByLead(leadId)).reverse(); // repository is newest first
     const names = await nameMap(

@@ -1,3 +1,4 @@
+import { AppError } from '@/shared/errors/AppError.js';
 import type { LeadActivity } from '../../domain/leadActivity.entity.js';
 import type { LeadActivityRepositoryPort } from '../../domain/leadActivity.repository.port.js';
 import type { UserDirectoryPort } from '../../domain/userDirectory.port.js';
@@ -17,6 +18,7 @@ export class GetLeadTimelineUseCase {
   ) {}
 
   async execute(actor: Actor, leadId: string): Promise<ActivityView[]> {
+    if (actor.role === 'MEASUREMENT') throw AppError.forbidden();
     await this.access.load(leadId, actor);
     const items = await this.activities.listByLead(leadId);
     const names = await nameMap(

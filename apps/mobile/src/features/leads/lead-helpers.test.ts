@@ -106,7 +106,7 @@ test('each role is offered only the statuses it may set', () => {
   assert.equal(statusesFor('SALES'), null);
   assert.equal(mayChangeStatus('OFFICE'), false);
   assert.equal(mayChangeStatus('TECHNICIAN'), false);
-  assert.equal(mayChangeStatus('MEASUREMENT'), true);
+  assert.equal(mayChangeStatus('MEASUREMENT'), false);
 });
 
 test('the owner, Admin and Sales leader staff every part; a department lead only theirs', () => {
@@ -125,6 +125,9 @@ test('a department adds its own work; only its lead or Admin marks it final', ()
   assert.equal(mayAddWork('DESIGNER', 'DESIGN'), true);
   assert.equal(mayAddWork('DESIGNER', 'ESTIMATE'), false);
   assert.equal(mayAddWork('ADMIN', 'MEASUREMENT'), true);
+  assert.equal(mayAddWork('TECHNICIAN', 'MEASUREMENT'), true);
+  assert.equal(mayAddWork('MEASUREMENT', 'ESTIMATE'), false);
+  assert.equal(mayAddWork('MEASUREMENT', 'DESIGN'), false);
   assert.equal(mayMarkFinal('DESIGNER', false, 'DESIGN'), false);
   assert.equal(mayMarkFinal('DESIGNER', true, 'DESIGN'), true);
   assert.equal(mayAddWork('SALES', 'ESTIMATE'), true);

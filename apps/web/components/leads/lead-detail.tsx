@@ -91,6 +91,41 @@ const tabCls =
   'h-10 flex-none rounded-none px-3.5 text-sm after:absolute after:inset-x-0 after:-bottom-px after:h-0.5 after:bg-transparent data-active:text-primary data-active:after:bg-primary';
 
 export function LeadDetail({ id }: { id: string }) {
+  const { user } = useAuth();
+  if (!user) return <ListSkeleton />;
+  return user.role === 'MEASUREMENT' ? <MeasurementDetail id={id} /> : <FullLeadDetail id={id} />;
+}
+
+function MeasurementDetail({ id }: { id: string }) {
+  const { user } = useAuth();
+  const perms = useMyPermissions();
+  const query = useLead(id);
+  if (query.isPending) return <ListSkeleton />;
+  if (query.isError) return <ErrorState error={query.error} onRetry={() => query.refetch()} />;
+  const lead = query.data;
+  const phones = [lead.phone, lead.altPhone, ...lead.otherPhones.map((item) => item.phone)];
+  return (
+    <PageBody>
+      <section className="space-y-2 rounded-lg border p-5">
+        <h1 className="text-xl font-semibold">{lead.name}</h1>
+        {lead.contactName && <p>{lead.contactName}</p>}
+        <div className="flex flex-wrap gap-4">
+          {phones.map((phone, index) => phone && (
+            <a key={index} className="text-primary" href={telUrl(phone)}>{formatPhone(phone)}</a>
+          ))}
+        </div>
+        <p>{[lead.address, lead.city].filter(Boolean).join(', ')}</p>
+        {lead.measurementAt && <p>Measurement · {formatDate(lead.measurementAt)}, {formatTime(lead.measurementAt)}</p>}
+      </section>
+      <Panel>
+        <Designs id={id} kind="MEASUREMENT" active canAdd={lead.status !== 'WON'}
+          canFinal={!!user?.isLead && perms.data?.leads.level === 'EDIT'} />
+      </Panel>
+    </PageBody>
+  );
+}
+
+function FullLeadDetail({ id }: { id: string }) {
   const productTypes = useProductTypes();
   const { user } = useAuth();
   const can = leadPermissions(user?.role, user?.isLead);

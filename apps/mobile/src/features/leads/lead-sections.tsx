@@ -232,16 +232,17 @@ export function WorkSection({
   const { user } = useSession();
   const perms = useMyPermissions();
   // Open on the person's own department.
-  const [kind, setKind] = useState<LeadWorkKind>(
+  const [selected, setKind] = useState<LeadWorkKind>(
     user?.role === 'MEASUREMENT' ? 'MEASUREMENT' : user?.role === 'ESTIMATION' ? 'ESTIMATE' : 'DESIGN',
   );
+  const kind = user?.role === 'MEASUREMENT' ? 'MEASUREMENT' : selected;
   return (
     <View style={{ gap: space[2] }}>
-      <View style={styles.tabs}>
+      {user?.role !== 'MEASUREMENT' && <View style={styles.tabs}>
         {LEAD_WORK_KINDS.map((k) => (
           <Chip key={k} label={WORK_TEXT[k].tab} active={kind === k} onPress={() => setKind(k)} />
         ))}
-      </View>
+      </View>}
       {/* Keyed, so a half-written entry never carries over to another tab. */}
       <WorkList
         key={kind}

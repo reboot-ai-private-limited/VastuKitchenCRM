@@ -55,6 +55,20 @@ export const toLeadDto = ({
   createdAt: lead.createdAt.toISOString(),
 });
 
+export const toMeasurementLead = ({ lead }: LeadView) => ({
+  id: lead.id,
+  name: lead.name,
+  contactName: lead.contactName,
+  phone: lead.phone,
+  altPhone: lead.altPhone,
+  otherPhones: (lead.otherPhones ?? []).map(({ label, phone }) => ({ label, phone })),
+  address: lead.address,
+  city: lead.city,
+  country: lead.country,
+  measurementAt: lead.measurementAt?.toISOString() ?? null,
+  ...(lead.status === 'WON' && { status: lead.status }),
+});
+
 export const toCallDto = ({ call, userName }: CallView): CallDto => ({
   id: call.id,
   leadId: call.leadId,

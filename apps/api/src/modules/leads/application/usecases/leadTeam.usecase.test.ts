@@ -101,8 +101,9 @@ describe('lead team', () => {
     await expect(
       team.add(designer, lead.id, { userId: 'meas1', part: 'MEASUREMENT' }),
     ).rejects.toMatchObject({ statusCode: 404 });
-    // The measurement lead sees the measurement stages and adds their own people.
-    await team.add(measureLead, lead.id, { userId: 'meas1', part: 'MEASUREMENT' });
+    await expect(team.add(measureLead, lead.id, { userId: 'meas1', part: 'MEASUREMENT' }))
+      .rejects.toMatchObject({ statusCode: 404 });
+    await team.add(admin, lead.id, { userId: 'meas1', part: 'MEASUREMENT' });
     await expect(
       team.add(otherSales, lead.id, { userId: 'designer1', part: 'DESIGN' }),
     ).rejects.toMatchObject({ statusCode: 404 });
@@ -295,4 +296,36 @@ it('allows staff on the lead to add and revise measurements without changing app
   await expect(add.execute(tech, lead.id, { note: 'done', final: true }, 'MEASUREMENT')).rejects.toMatchObject({ statusCode: 403 });
   await expect(add.execute(tech, lead.id, { note: 'design' }, 'DESIGN')).rejects.toMatchObject({ statusCode: 403 });
   await expect(add.execute(otherSales, lead.id, edit, 'MEASUREMENT')).rejects.toMatchObject({ statusCode: 404 });
+});
+
+it('limits assigned Measurement staff to measurement work even when the lead has other entries', async () => {
+  const { w, add, listWork, list, team } = setup();
+  const lead = await addLead(w);
+  await team.add(admin, lead.id, { userId: measurer.id, part: 'MEASUREMENT' });
+  await add.execute(admin, lead.id, { note: 'estimate data' }, 'ESTIMATE');
+  await add.execute(measurer, lead.id, { note: 'Width 90 cm' }, 'MEASUREMENT');
+  expect((await list.execute(measurer, page)).items.map((item) => item.lead.id)).toEqual([lead.id]);
+  expect(await listWork.execute(measurer, lead.id, 'MEASUREMENT')).toHaveLength(1);
+  for (const kind of ['DESIGN', 'ESTIMATE'] as const) {
+    await expect(listWork.execute(measurer, lead.id, kind)).rejects.toMatchObject({ statusCode: 403 });
+    await expect(add.execute(measurer, lead.id, { note: 'x' }, kind)).rejects.toMatchObject({ statusCode: 403 });
+  }
+  expect(await listWork.execute(admin, lead.id, 'ESTIMATE')).toHaveLength(1);
+});
+
+it('retains measurement attachments and protects finalized entries', async () => {
+  const { w, add, team } = setup();
+  const lead = await addLead(w);
+  await team.add(admin, lead.id, { userId: measurer.id, part: 'MEASUREMENT' });
+  const file = (id: string) => ({ kind: 'IMAGE' as const, publicId: 'root/leads/' + lead.id + '/measurement/' + id });
+  const { design } = await add.execute(admin, lead.id, { media: [file('first')] }, 'MEASUREMENT');
+  const edited = await add.execute(measurer, lead.id, {
+    editMeasurement: { id: design.id, previousNote: null },
+    note: 'Height 75 cm', media: [file('second')],
+  }, 'MEASUREMENT');
+  expect(edited.design.media.map((item) => item.publicId)).toEqual([file('first').publicId, file('second').publicId]);
+  const approved = await add.execute(admin, lead.id, { note: 'Approved', final: true }, 'MEASUREMENT');
+  await expect(add.execute(measurer, lead.id, {
+    editMeasurement: { id: approved.design.id, previousNote: 'Approved' }, note: 'New',
+  }, 'MEASUREMENT')).rejects.toMatchObject({ statusCode: 403 });
 });

@@ -67,3 +67,12 @@ it('isolates concurrent employees of the same role and respects explicit Own eve
     }),
   ]);
 });
+
+it('keeps proposals and payment information hidden from Measurement despite overrides', () => {
+  const grant = { level: 'EDIT', scope: 'ALL' } as const;
+  withPermissions('MEASUREMENT', { leads: grant, proposals: grant, payments: grant }, () => {
+    expect(can('MEASUREMENT', 'proposals')).toBe(false);
+    expect(can('MEASUREMENT', 'payments')).toBe(false);
+    expect(scopeFor({ role: 'MEASUREMENT', isLead: true }, 'leads')).toBe('assigned');
+  });
+});

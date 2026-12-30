@@ -1,3 +1,4 @@
+import { AppError } from '@/shared/errors/AppError.js';
 import { CLOSED_LEAD_STATUSES, LEAD_STATUSES } from '@vastu/contracts';
 import type { LeadActivityRepositoryPort } from '../../domain/leadActivity.repository.port.js';
 import type { LeadRepositoryPort } from '../../domain/lead.repository.port.js';
@@ -18,6 +19,7 @@ export class GetLeadForProposalUseCase {
   constructor(private readonly access: LeadAccess) {}
 
   async execute(actor: Actor, leadId: string): Promise<LeadForProposal> {
+    if (actor.role === 'MEASUREMENT') throw AppError.forbidden();
     const lead = await this.access.load(leadId, actor);
     return {
       id: lead.id,

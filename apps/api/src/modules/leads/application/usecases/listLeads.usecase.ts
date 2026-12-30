@@ -26,6 +26,12 @@ export class ListLeadsUseCase {
     actor: Actor,
     query: ListLeadsQueryDto,
   ): Promise<{ items: LeadView[]; total: number }> {
+    if (actor.role === 'MEASUREMENT') {
+      // Filters on hidden sales information would reveal it through counts.
+      const { page, pageSize, search } = query;
+      const { items, total } = await this.leads.list({ page, pageSize, search, memberId: actor.id });
+      return { items: await this.views.build(items), total };
+    }
     // Everyone else sees the leads they are on; a department head also their stages.
     const v = visibilityOf(actor, await seesOwnedLeads(actor, this.teamLeadSwitch));
     let assignedToId: string | null | undefined;

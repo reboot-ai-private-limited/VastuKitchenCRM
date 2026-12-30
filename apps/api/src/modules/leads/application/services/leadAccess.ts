@@ -1,6 +1,5 @@
 import {
   DESIGN_VISIBLE_LEAD_STATUSES,
-  LEAD_STATUSES,
   type LeadStatus,
   type RoleName,
 } from '@vastu/contracts';
@@ -17,14 +16,8 @@ export interface Actor {
   isLead?: boolean | undefined;
 }
 
-const from = (s: LeadStatus) =>
-  LEAD_STATUSES.slice(LEAD_STATUSES.indexOf(s)).filter(
-    (x) => x !== 'LOST' && x !== 'INVALID_DATA' && x !== 'FOLLOW_UP',
-  );
-
 /** The stages a department lead oversees, so they can hand leads out to their people. */
 const HEAD_STAGES: Partial<Record<RoleName, readonly LeadStatus[]>> = {
-  MEASUREMENT: from('MEASUREMENT_SCHEDULED'),
   DESIGNER: DESIGN_VISIBLE_LEAD_STATUSES,
   ESTIMATION: DESIGN_VISIBLE_LEAD_STATUSES,
 };
@@ -41,9 +34,9 @@ const isSwitched = (role: RoleName): role is SwitchedRole =>
 export const teamLeadMayAssign = async (role: RoleName, on: TeamLeadSwitch): Promise<boolean> =>
   !isSwitched(role) || on(role);
 
-/** A Measurement / Estimation lead whose switch is on sees every lead a sales person owns. */
+/** An Estimation lead whose switch is on sees every lead a sales person owns. */
 export const seesOwnedLeads = async (actor: Actor, on: TeamLeadSwitch): Promise<boolean> =>
-  actor.isLead === true && isSwitched(actor.role) && on(actor.role);
+  actor.isLead === true && actor.role === 'ESTIMATION' && on(actor.role);
 
 /** Leads a team lead can be handed early: owned, and not thrown out. */
 export const isOpenOwned = (lead: { assignedToId: string | null; status: LeadStatus }): boolean =>
@@ -55,6 +48,8 @@ export type LeadVisibility =
   | { all: false; memberId: string; orStatuses?: readonly LeadStatus[]; orOwned?: boolean };
 
 export function visibilityOf(actor: Actor, seesOwned = false): LeadVisibility {
+  // Measurement is always assignment-only, even for department heads and All overrides.
+  if (actor.role === 'MEASUREMENT') return { all: false, memberId: actor.id };
   if (permission(actor.role, 'leads').level !== 'NONE' && scopeFor(actor, 'leads') === 'all')
     return { all: true };
   const stages = actor.isLead ? HEAD_STAGES[actor.role] : undefined;

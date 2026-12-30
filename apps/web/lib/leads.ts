@@ -106,8 +106,7 @@ export function leadPermissions(role: RoleName | undefined, isLead = false) {
       role === 'ADMIN' ||
       role === 'SALES' ||
       role === 'DESIGNER' ||
-      role === 'ESTIMATION' ||
-      role === 'MEASUREMENT',
+      role === 'ESTIMATION',
     /** Only Admin and Sales leaders hand leads out (one by one or in bulk) and see the unassigned ones. */
     assign: role === 'ADMIN' || (role === 'SALES' && isLead),
     /** Office has no access to proposals. */
@@ -118,7 +117,7 @@ export function leadPermissions(role: RoleName | undefined, isLead = false) {
     /** The design team lead & Admin upload design deliverables and mark the design done. */
     completeDesign: role === 'ADMIN' || (role === 'DESIGNER' && isLead),
     /** Everyone who can open the lead sees its visits; logging needs the "Visits" permission. */
-    viewVisits: role !== undefined && role !== 'CUSTOMER',
+    viewVisits: role !== undefined && role !== 'CUSTOMER' && role !== 'MEASUREMENT',
   };
 }
 

@@ -146,7 +146,7 @@ describe('event subscribers', () => {
     });
   });
 
-  it('asks the switched-on team leads to assign, only when a lead first gets an owner', async () => {
+  it('asks only enabled Estimation heads to assign, only when a lead first gets an owner', async () => {
     const base = { leadId: 'l1', leadName: 'Mrs Rao', leadPhone: '9876500001', byUserId: 'admin1' };
     const asked = (sent: NotifyInput[]) =>
       sent.filter((n) => n.title === 'New lead: assign your person').map((n) => n.userId);
@@ -155,11 +155,11 @@ describe('event subscribers', () => {
     both.events.emit('lead.assigned', { ...base, toUserId: 'sales1', firstOwner: true });
     both.events.emit('lead.assigned', { ...base, toUserId: 'sales2', firstOwner: false });
     await both.settle();
-    expect(asked(both.sent)).toEqual(['measLead', 'estHead']);
+    expect(asked(both.sent)).toEqual(['estHead']);
 
     const one = setup({ estimationOff: true });
     one.events.emit('lead.assigned', { ...base, toUserId: 'sales1', firstOwner: true });
     await one.settle();
-    expect(asked(one.sent)).toEqual(['measLead']);
+    expect(asked(one.sent)).toEqual([]);
   });
 });

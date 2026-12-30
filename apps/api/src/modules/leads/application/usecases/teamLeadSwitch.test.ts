@@ -53,15 +53,15 @@ function setup(on = true) {
 }
 
 describe('team lead switch', () => {
-  it('on: the team leads see an owned new lead and assign their own person', async () => {
+  it('only Estimation heads see owned leads before assignment even with both switches on', async () => {
     const t = setup();
     const lead = await addLead(t.w);
-    for (const head of [measureLead, estHead]) {
-      await expect(t.access.load(lead.id, head)).resolves.toBeDefined();
-      expect((await t.list.execute(head, page)).items.map((v) => v.lead.id)).toEqual([lead.id]);
-    }
+    await expect(t.access.load(lead.id, estHead)).resolves.toBeDefined();
+    expect((await t.list.execute(estHead, page)).items.map((v) => v.lead.id)).toEqual([lead.id]);
+    await expect(t.access.load(lead.id, measureLead)).rejects.toMatchObject({ statusCode: 404 });
+    expect((await t.list.execute(measureLead, page)).items).toEqual([]);
     await expect(t.access.load(lead.id, measurer)).rejects.toMatchObject({ statusCode: 404 });
-    const view = await t.team.add(measureLead, lead.id, { userId: 'meas1', part: 'MEASUREMENT' });
+    const view = await t.team.add(admin, lead.id, { userId: 'meas1', part: 'MEASUREMENT' });
     expect(view.teamLeadsCannotAssign).toEqual([]);
     await expect(t.access.load(lead.id, measurer)).resolves.toBeDefined();
     await t.estimators.execute(estHead, lead.id, { userIds: ['est1'] });
@@ -86,6 +86,8 @@ describe('team lead switch', () => {
     expect((await t.list.execute(measureLead, page)).items).toEqual([]);
 
     const later = await addLead(t.w, { status: 'MEASUREMENT_DONE', phone: '9876500004' });
+    await expect(t.access.load(later.id, measureLead)).rejects.toMatchObject({ statusCode: 404 });
+    later.members.push({ userId: measureLead.id, part: 'MEASUREMENT', addedById: admin.id, addedAt: new Date() });
     await expect(t.access.load(later.id, measureLead)).resolves.toBeDefined();
     await expect(
       t.team.add(measureLead, later.id, { userId: 'meas1', part: 'MEASUREMENT' }),

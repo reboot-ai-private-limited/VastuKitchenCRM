@@ -1,3 +1,4 @@
+import { AppError } from '@/shared/errors/AppError.js';
 import { LEAD_WORK_KINDS } from '@vastu/contracts';
 import { isValidObjectId } from 'mongoose';
 import type { Router } from 'express';
@@ -461,6 +462,7 @@ export function buildLeadsContainer({
         return [...phones];
       },
       listAccessibleIds: async (actor) => {
+        if (actor.role === 'MEASUREMENT') return [];
         const ids: string[] = [];
         const pageSize = 200;
         for (let page = 1; ; page++) {
@@ -471,10 +473,14 @@ export function buildLeadsContainer({
         return ids;
       },
       searchLeads: async (actor, query) => {
+        if (actor.role === 'MEASUREMENT') throw AppError.forbidden();
         const res = await listLeads.execute(actor, query);
         return { items: res.items.map(toLeadDto), total: res.total };
       },
-      getLead: async (actor, leadId) => toLeadDto(await getLead.execute(actor, leadId)),
+      getLead: async (actor, leadId) => {
+        if (actor.role === 'MEASUREMENT') throw AppError.forbidden();
+        return toLeadDto(await getLead.execute(actor, leadId));
+      },
       createLead: (actor, body, opts) =>
         withOperationIdempotency('leads.createLead', actor.id, opts?.idempotencyKey, async () => {
           const created = await createLead.execute(actor, body);
@@ -488,13 +494,15 @@ export function buildLeadsContainer({
         withOperationIdempotency('leads.assignLead', actor.id, opts?.idempotencyKey, async () =>
           toLeadDto(await assignLead.execute(actor, leadId, body)),
         ),
-      changeLeadStatus: (actor, leadId, body, opts) =>
-        withOperationIdempotency(
+      changeLeadStatus: (actor, leadId, body, opts) => {
+        if (actor.role === 'MEASUREMENT') throw AppError.forbidden();
+        return withOperationIdempotency(
           'leads.changeLeadStatus',
           actor.id,
           opts?.idempotencyKey,
           async () => toLeadDto(await changeStatus.execute(actor, leadId, body)),
-        ),
+        );
+      },
       recordCall: (actor, leadId, body, opts) =>
         withOperationIdempotency('leads.recordCall', actor.id, opts?.idempotencyKey, async () =>
           toCallDto(await recordCall.execute(actor, leadId, body)),

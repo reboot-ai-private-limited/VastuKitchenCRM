@@ -369,6 +369,12 @@ export const listLeadsQuerySchema = z.object({
 });
 export type ListLeadsQueryDto = z.infer<typeof listLeadsQuerySchema>;
 export const leadPageSchema = paginatedSchema(leadSchema);
+/** Only contact and measurement fields. Won is the sole stage needed for the edit lock. */
+export const measurementLeadSchema = leadSchema.pick({
+  id: true, name: true, contactName: true, phone: true, altPhone: true,
+  otherPhones: true, address: true, city: true, country: true, measurementAt: true,
+}).extend({ status: z.literal('WON').optional() });
+export const measurementLeadPageSchema = paginatedSchema(measurementLeadSchema);
 
 /* ── calls ────────────────────────────────────────────────────────────────── */
 

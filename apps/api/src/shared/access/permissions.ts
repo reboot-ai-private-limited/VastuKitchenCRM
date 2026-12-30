@@ -42,7 +42,12 @@ export function individualPermission(role: RoleName, section: Section): Permissi
 }
 
 export function permission(role: RoleName, section: Section): Permission {
-  return individualPermission(role, section) ?? permissionOf(current, role, section);
+  const cell = individualPermission(role, section) ?? permissionOf(current, role, section);
+  if (role === 'MEASUREMENT') {
+    if (section === 'leads') return { level: cell.level, scope: 'OWN' };
+    if (['proposals', 'payments', 'visits'].includes(section)) return { level: 'NONE', scope: 'OWN' };
+  }
+  return cell;
 }
 
 export function can(role: RoleName, section: Section, level: AccessLevel = 'VIEW'): boolean {

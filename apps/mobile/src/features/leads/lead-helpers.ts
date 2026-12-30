@@ -30,7 +30,7 @@ export function statusesFor(role: RoleName | undefined): LeadStatus[] | null {
 }
 
 export const mayChangeStatus = (role: RoleName | undefined): boolean =>
-  role === 'ADMIN' || role === 'SALES' || statusesFor(role) !== null;
+  role !== 'MEASUREMENT' && (role === 'ADMIN' || role === 'SALES' || statusesFor(role) !== null);
 
 const PARTS: LeadTeamPart[] = ['MEASUREMENT', 'DESIGN', 'ESTIMATE', 'OTHER'];
 const DEPARTMENT: Record<LeadWorkKind, RoleName> = {
@@ -77,7 +77,7 @@ export const mayMarkFinal = (
 const VISIT_ROLES: RoleName[] = ['SALES', 'DESIGNER', 'ESTIMATION', 'TECHNICIAN', 'MEASUREMENT'];
 
 export function mayLogVisit(role: RoleName | undefined, perms: PermissionRow | undefined): boolean {
-  if (!role || role === 'CUSTOMER') return false;
+  if (!role || role === 'CUSTOMER' || role === 'MEASUREMENT') return false;
   if (role === 'ADMIN') return true;
   return perms ? perms.visits?.level === 'EDIT' : VISIT_ROLES.includes(role);
 }

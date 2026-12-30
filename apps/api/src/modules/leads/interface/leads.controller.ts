@@ -1,7 +1,7 @@
 import type { LeadTeamPart, LeadWorkKind } from '@vastu/contracts';
 import type { LeadTeamUseCase } from '../application/usecases/team.usecase.js';
 import type { Request, RequestHandler } from 'express';
-import type { ImportResultDto, LeadActivityDto, PaginatedDto, LeadDto } from '@vastu/contracts';
+import type { ImportResultDto, LeadActivityDto } from '@vastu/contracts';
 import { AppError } from '@/shared/errors/AppError.js';
 import { asyncHandler } from '@/shared/http/asyncHandler.js';
 import { sendSuccess } from '@/shared/http/response.util.js';
@@ -41,6 +41,7 @@ import {
   toCallStatDto,
   toLeadDesignDto,
   toLeadDto,
+  toMeasurementLead,
   toVisitDto,
 } from './lead.mapper.js';
 import type { ListLeadsQueryDto, CallStatsQueryDto } from '@vastu/contracts';
@@ -55,8 +56,8 @@ export function makeListLeadsController(useCase: ListLeadsUseCase): RequestHandl
   return asyncHandler(async (req, res) => {
     const query = req.query as unknown as ListLeadsQueryDto;
     const { items, total } = await useCase.execute(actorOf(req), query);
-    const data: PaginatedDto<LeadDto> = {
-      items: items.map(toLeadDto),
+    const data = {
+      items: actorOf(req).role === 'MEASUREMENT' ? items.map(toMeasurementLead) : items.map(toLeadDto),
       page: query.page,
       pageSize: query.pageSize,
       total,
@@ -79,7 +80,9 @@ export function makeCreateLeadController(
 
 export function makeGetLeadController(useCase: GetLeadUseCase): RequestHandler {
   return asyncHandler(async (req, res) => {
-    sendSuccess(req, res, toLeadDto(await useCase.execute(actorOf(req), idOf(req))), 'OK');
+    const actor = actorOf(req);
+    const view = await useCase.execute(actor, idOf(req));
+    sendSuccess(req, res, actor.role === 'MEASUREMENT' ? toMeasurementLead(view) : toLeadDto(view), 'OK');
   });
 }
 

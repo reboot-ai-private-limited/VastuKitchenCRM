@@ -90,9 +90,9 @@ export const SETTINGS: SettingRegistry = {
   },
   'leads.measurementLeadAssigns': {
     group: 'Leads',
-    label: 'Measurement team lead can assign their people',
+    label: 'Measurement team assignment (legacy)',
     description:
-      'On: the Measurement team lead sees a lead as soon as a sales person owns it, is alerted, and puts their own people on it. Off: only Admins, the Sales leader and the lead owner do that; the team lead sees the lead from the measurement stage on, as before. People already on a lead stay.',
+      'Measurement staff see only leads assigned to them. This legacy setting cannot grant wider lead access.',
     type: 'boolean',
     default: true,
   },

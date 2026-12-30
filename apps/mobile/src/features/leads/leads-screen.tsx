@@ -188,6 +188,7 @@ export function LeadsScreen() {
   const dueTotal = useLeadCount({ followUpDue: true });
 
   const canCreate = user?.role === 'ADMIN' || user?.role === 'SALES' || user?.role === 'OFFICE';
+  const measurement = user?.role === 'MEASUREMENT';
   const isDesigner = user?.role === 'DESIGNER';
   const stageOptions = isDesigner ? DESIGN_VISIBLE_LEAD_STATUSES : STATUS_ORDER;
   const extraFilters = products.length + sources.length + priorities.length + (showLost ? 1 : 0);
@@ -280,7 +281,7 @@ export function LeadsScreen() {
     <View style={styles.root}>
       <View style={[styles.header, { paddingTop: insets.top + space[3] }]}>
         <View style={styles.content}>
-          <PageHeader title="Leads" subtitle={summary || 'Your sales pipeline'} onBack={onBack} />
+          <PageHeader title={measurement ? 'Assigned measurements' : 'Leads'} subtitle={measurement ? 'Your assigned leads' : summary || 'Your sales pipeline'} onBack={onBack} />
 
           <View style={styles.searchRow}>
             <View style={styles.search}>
@@ -322,6 +323,7 @@ export function LeadsScreen() {
             ) : null}
           </View>
 
+          {!measurement && <>
           <SlidingSwitch
             options={[
               { value: 'all', label: 'All leads' },
@@ -377,13 +379,20 @@ export function LeadsScreen() {
               ) : null}
             </PressableScale>
           </View>
+          </>}
         </View>
       </View>
 
       <FlatList
         data={q.data ?? []}
         keyExtractor={(l) => l.id}
-        renderItem={({ item }) => (
+        renderItem={({ item }) => measurement ? (
+          <Pressable accessibilityRole="button" style={{ padding: space[4], gap: space[1] }}
+            onPress={() => router.push({ pathname: '/leads/[id]', params: { id: item.id } } as Href)}>
+            <Text>{item.name}</Text>
+            <Text muted>{[formatPhone(item.phone), item.address, item.city].filter(Boolean).join(' · ')}</Text>
+          </Pressable>
+        ) : (
           <LeadRow
             lead={item}
             onLongPress={canPrioritise ? () => setPriorityFor(item) : undefined}

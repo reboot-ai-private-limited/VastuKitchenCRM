@@ -22,6 +22,8 @@ import {
   leadDesignSchema,
   leadIdParamsSchema,
   leadPageSchema,
+  measurementLeadSchema,
+  measurementLeadPageSchema,
   leadSchema,
   listLeadsQuerySchema,
   recordCallBodySchema,
@@ -52,7 +54,7 @@ openApiRegistry.registerPath({
   description:
     'Filters: `status`, `source`, `assignedTo` (`me`, `unassigned` or a user id), `stuck=true`, `search` (name, phone, city).',
   request: { query: listLeadsQuerySchema },
-  responses: { 200: okResponse('A page of leads', leadPageSchema) },
+  responses: { 200: okResponse('A page of leads', z.union([leadPageSchema, measurementLeadPageSchema])) },
 });
 openApiRegistry.registerPath({
   method: 'post',
@@ -93,7 +95,7 @@ openApiRegistry.registerPath({
   security,
   summary: 'One lead',
   request: params,
-  responses: { 200: okResponse('The lead', leadSchema), 404: notFound },
+  responses: { 200: okResponse('The lead', z.union([leadSchema, measurementLeadSchema])), 404: notFound },
 });
 openApiRegistry.registerPath({
   method: 'patch',
@@ -335,6 +337,23 @@ export function buildLeadsRouter(c: LeadsControllers): Router {
   const id = validate({ params: leadIdParamsSchema });
   // Anyone on staff reaches a lead's page; LeadAccess shows only the leads they are on.
   router.get('/:id', staff, id, c.get);
+  // Measurement / design / estimate entries (the design routes below are the DESIGN kind).
+  // Any staff member who can view this lead can record its measurements.
+  const writeWork: RequestHandler = (req, res, next) =>
+    req.params['kind'] === 'MEASUREMENT' && req.body?.final !== true ? next() : change(req, res, next);
+  const work = validate({ params: leadWorkParamsSchema });
+  router.get('/:id/work/:kind', staff, work, c.listDesigns);
+  router.post('/:id/work/:kind/media-upload/sign',
+    writeWork, staff, work, c.signDesignMedia);
+  router.post(
+    '/:id/work/:kind',
+    writeWork,
+    staff,
+    validate({ params: leadWorkParamsSchema, body: completeLeadDesignBodySchema }),
+    c.completeDesign,
+  );
+  // Measurement staff only get the contact list/detail and measurement work above.
+  router.use(requireRole(...STAFF_ROLES.filter((role) => role !== 'MEASUREMENT')));
   router.get('/:id/timeline', staff, id, c.timeline);
   router.patch(
     '/:id',
@@ -353,7 +372,7 @@ export function buildLeadsRouter(c: LeadsControllers): Router {
   router.post(
     '/:id/status',
     change,
-    requireRole('ADMIN', 'SALES', 'DESIGNER', 'ESTIMATION', 'MEASUREMENT'),
+    requireRole('ADMIN', 'SALES', 'DESIGNER', 'ESTIMATION'),
     validate({ params: leadIdParamsSchema, body: changeLeadStatusBodySchema }),
     c.changeStatus,
   );
@@ -393,21 +412,6 @@ export function buildLeadsRouter(c: LeadsControllers): Router {
     staff,
     validate({ params: leadMemberParamsSchema }),
     c.removeMember,
-  );
-  // Measurement / design / estimate entries (the design routes below are the DESIGN kind).
-  // Any staff member who can view this lead can record its measurements.
-  const writeWork: RequestHandler = (req, res, next) =>
-    req.params['kind'] === 'MEASUREMENT' && req.body?.final !== true ? next() : change(req, res, next);
-  const work = validate({ params: leadWorkParamsSchema });
-  router.get('/:id/work/:kind', staff, work, c.listDesigns);
-  router.post('/:id/work/:kind/media-upload/sign',
-    writeWork, staff, work, c.signDesignMedia);
-  router.post(
-    '/:id/work/:kind',
-    writeWork,
-    staff,
-    validate({ params: leadWorkParamsSchema, body: completeLeadDesignBodySchema }),
-    c.completeDesign,
   );
   // Who exactly may (Admin, Sales leader, Estimation head) is checked in the use case.
   router.put(

@@ -119,6 +119,18 @@ export function LeadDetailScreen() {
         {!notFound ? <Button title="Retry" variant="outline" onPress={() => void q.refetch()} /> : null}
       </View>
     );
+  } else if (role === 'MEASUREMENT') {
+    content = (
+      <>
+        <Text color={colors.inkDeep}>{lead.name}</Text>
+        {lead.contactName ? <Text>{lead.contactName}</Text> : null}
+        {[lead.phone, lead.altPhone, ...lead.otherPhones.map((item) => item.phone)].map((phone, index) =>
+          phone ? <Text key={index} selectable>{formatPhone(phone)}</Text> : null)}
+        <Text selectable>{[lead.address, lead.city].filter(Boolean).join(', ')}</Text>
+        {lead.measurementAt ? <Text>Measurement · {formatDate(lead.measurementAt)}, {formatTime(lead.measurementAt)}</Text> : null}
+        <WorkSection leadId={id} locked={locked} ownerId={undefined} />
+      </>
+    );
   } else {
     const metaRows: { label: string; value: string; numeric?: boolean }[] = [
       { label: 'Phone', value: formatPhone(lead.phone), numeric: true },
@@ -460,7 +472,7 @@ export function LeadDetailScreen() {
       </ScrollView>
 
       {canWork ? callLogger.sheet : null}
-      <StatusSheet leadId={id} lead={lead} target={statusTarget} onClose={() => setStatusTarget(null)} />
+      {role !== 'MEASUREMENT' && <StatusSheet leadId={id} lead={lead} target={statusTarget} onClose={() => setStatusTarget(null)} />}
     </>
   );
 }

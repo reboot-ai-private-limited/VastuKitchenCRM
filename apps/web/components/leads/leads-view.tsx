@@ -131,7 +131,8 @@ export function LeadsView() {
     return () => clearTimeout(t);
   }, [draft, filters.search, setFilters]);
 
-  const board = filters.view === 'board';
+  const measurement = user?.role === 'MEASUREMENT';
+  const board = !measurement && filters.view === 'board';
   const leads = useLeads(filters, !board);
   const options = useAssignOptions(can.assign);
   const salespeople = { data: options.data?.salespeople };
@@ -159,6 +160,29 @@ export function LeadsView() {
     );
   }
   const data = leads.data;
+  if (measurement) return (
+    <PageBody>
+      <PageHeader title="Assigned measurements" />
+      <Input aria-label="Search assigned leads" placeholder="Search name or phone" value={text}
+        onChange={(event) => setDraft({ value: event.target.value, from: filters.search })} />
+      {leads.isPending ? <p>Loading measurements…</p> : leads.isError ? (
+        <ErrorState error={leads.error} onRetry={() => leads.refetch()} />
+      ) : data && (
+        <>
+          <div className="divide-y rounded-lg border">
+            {!data.items.length && <p className="p-4">No assigned leads found.</p>}
+            {data.items.map((item) => (
+              <Link key={item.id} href={`/leads/${item.id}`} className="hover:bg-muted block p-4">
+                <div className="font-medium">{item.name}</div>
+                <div className="text-muted-foreground text-sm">{[item.phone, item.address, item.city].filter(Boolean).join(' · ')}</div>
+              </Link>
+            ))}
+          </div>
+          <Pager page={data.page} totalPages={data.totalPages} total={data.total} onPage={(page) => setFilters({ page })} />
+        </>
+      )}
+    </PageBody>
+  );
   const filtered =
     JSON.stringify({ ...filters, page: 1, view: 'table' }) !== JSON.stringify(DEFAULT_FILTERS);
 

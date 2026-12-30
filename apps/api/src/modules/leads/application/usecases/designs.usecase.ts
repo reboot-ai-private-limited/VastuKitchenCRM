@@ -224,6 +224,7 @@ export class ListLeadDesignsUseCase {
     kind: LeadWorkKind = 'DESIGN',
   ): Promise<LeadDesignView[]> {
     await this.access.load(leadId, actor);
+    if (actor.role === 'MEASUREMENT' && kind !== 'MEASUREMENT') throw AppError.forbidden();
     const items = await this.designs.listByLead(leadId, kind);
     const names = await nameMap(
       this.directory,

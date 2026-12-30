@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { LeadSource, LeadStatus } from '@vastu/contracts';
 import {
   DEFAULT_FILTERS,
+  canAddWork,
   filtersToSearch,
   formatPhone,
   leadPermissions,
@@ -78,5 +79,14 @@ describe('the row actions', () => {
 
   it('a won lead cannot change status any more', () => {
     expect(leadRowActions(leadPermissions('ADMIN'), 'WON')).toEqual(['assign', 'proposal']);
+  });
+});
+
+it('keeps measurement editing independent from other lead work', () => {
+  expect(canAddWork('TECHNICIAN', 'MEASUREMENT')).toBe(true);
+  expect(canAddWork('MEASUREMENT', 'ESTIMATE')).toBe(false);
+  expect(canAddWork('MEASUREMENT', 'DESIGN')).toBe(false);
+  expect(leadPermissions('MEASUREMENT', true)).toMatchObject({
+    changeStatus: false, edit: false, sendProposal: false, viewVisits: false,
   });
 });

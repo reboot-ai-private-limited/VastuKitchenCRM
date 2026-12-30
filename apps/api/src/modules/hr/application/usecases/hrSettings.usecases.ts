@@ -462,7 +462,7 @@ export class EmployeeProfileUseCases {
     }
     let completedOld: string | null = null;
     // A joining date sets the probation end from the policy, unless one was given or already set.
-    if (next.joiningDate && body.probationEndsOn === undefined && !before.probationEndsOn && !next.confirmedOn) {
+    if (!before.joiningDate && next.joiningDate && body.probationEndsOn === undefined && !before.probationEndsOn && !next.confirmedOn) {
       const policy = await this.policies.on('probation', next.joiningDate, {
         employeeId: userId,
         role: m.role,

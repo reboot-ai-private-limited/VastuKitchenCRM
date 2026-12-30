@@ -261,6 +261,13 @@ describe('employee HR profile', () => {
     expect(p.confirmedOn).toBeNull();
   });
 
+  it('keeps an explicit opt-out through later edits and job saves', async () => {
+    const { uc } = profiles();
+    await uc.update('admin', 'u9', { joiningDate: '2026-08-31', probationEndsOn: null });
+    expect((await uc.update('admin', 'u9', { skills: 'Design' })).probationEndsOn).toBeNull();
+    expect((await uc.update('admin', 'u9', { joiningDate: '2026-08-31' })).probationEndsOn).toBeNull();
+  });
+
   it('keeps a probation end that was given', async () => {
     const { uc } = profiles();
     const p = await uc.update('admin', 'u9', { joiningDate: '2026-01-10', probationEndsOn: '2026-03-31' });

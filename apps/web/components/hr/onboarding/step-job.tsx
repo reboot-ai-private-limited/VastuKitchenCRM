@@ -112,9 +112,9 @@ function JobForm({
   const ruleEnds = joining && ruleMonths > 0 ? addMonths(joining, ruleMonths) : '';
   const [typedEnds, setProbationEnds] = useState<string | null>(null);
   const probationEnds = typedEnds ?? (savedEnds || ruleEnds);
-  // null = not touched: on probation when the date is still ahead (a saved one, or the company rule).
+  // Once saved, preserve both an explicit opt-out and an overdue probation.
   const [tick, setTick] = useState<boolean | null>(null);
-  const onProbation = tick ?? (!alreadyConfirmed && !!probationEnds && probationEnds >= businessDate());
+  const onProbation = tick ?? (!alreadyConfirmed && (initial?.['joiningDate'] ? !!savedEnds : !!probationEnds && probationEnds >= businessDate()));
   const [workState, setWorkState] = useState((initial?.['workState'] as string | null) ?? '');
   // null = not touched: the box shows the suggested next code until the person types.
   const [typedCode, setCode] = useState<string | null>(

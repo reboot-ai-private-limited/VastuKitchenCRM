@@ -244,7 +244,7 @@ export function EmployeeSheet({
             )}
             <div>
               <Label htmlFor="emp-role">CRM role *</Label>
-              <Select value={form.role} onValueChange={(v) => v === 'WORKER'
+              <Select disabled={me?.role !== 'ADMIN'} value={form.role} onValueChange={(v) => v === 'WORKER'
                 ? setForm((f) => ({ ...f, role: 'WORKER', attendanceType: 'BIOMETRIC', isLead: false, createLogin: false, password: '', employmentType: 'CONTRACTUAL' }))
                 : set('role', v as StaffRole)}>
                 <SelectTrigger id="emp-role" className="w-full" aria-invalid={!!errors['role']}>
@@ -261,10 +261,10 @@ export function EmployeeSheet({
               {err('role')}
               {me?.role === 'HR' && (
                 <p className="text-muted-foreground mt-1 text-xs">
-                  Admin and HR accounts can only be managed by an Admin.
+                  Only an Admin can change the CRM role.
                 </p>
               )}
-              {form.role && form.role !== 'WORKER' && (form.role !== 'ADMIN' || me?.isLead) && (
+              {me?.role === 'ADMIN' && form.role && form.role !== 'WORKER' && (form.role !== 'ADMIN' || me?.isLead) && (
                 <div className="mt-3 flex items-start gap-2">
                   <Checkbox
                     id="emp-lead"

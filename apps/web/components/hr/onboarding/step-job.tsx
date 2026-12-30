@@ -88,9 +88,9 @@ function JobForm({
   const update = useUpdateEmployee(user.id);
   const saveProfile = useSaveEmployeeProfile(user.id);
   const roles = assignableRoles(me?.role);
-  // The placeholder role of a fresh draft is not a choice: make HR pick one until the step has been saved.
+  // The placeholder role of a fresh draft is not a choice: an Admin must select it.
   const [role, setRole] = useState<StaffRole | ''>(
-    initial?.['joiningDate'] ? (user.role as StaffRole) : '',
+    user.rolePending ? '' : (user.role as StaffRole),
   );
   const [title, setTitle] = useState(user.customDesignation ?? '');
   const [isLead, setIsLead] = useState(user.isLead);
@@ -134,15 +134,15 @@ function JobForm({
   async function persist(): Promise<boolean> {
     setBanner(null);
     const problems: Record<string, string> = {};
-    if (!role) problems['role'] = 'Choose a role.';
+    if (!role) problems['role'] = me?.role === 'ADMIN' ? 'Choose a role.' : 'Ask an Admin to select the CRM role first.';
     if (!joining) problems['joiningDate'] = 'Add the joining date.';
     setErrors(problems);
     if (Object.keys(problems).length) return false;
     try {
       await update.mutateAsync({
-        role: role as StaffRole,
+        ...(me?.role === 'ADMIN' && (user.rolePending || role !== user.role) && { role: role as StaffRole }),
+        ...(me?.role === 'ADMIN' && isLead !== user.isLead && { isLead }),
         ...(!lockDepartment && { customDesignation: title.trim() || null }),
-        isLead,
         employmentType: employment,
         attendanceType: attendance,
       });
@@ -241,7 +241,7 @@ function JobForm({
           </Select>
         </Field>
         <Field id="job-role" label="CRM role *" error={errors['role']} hint="Controls what they can open in the app.">
-          <Select value={role} onValueChange={(v) => pickRole(v as StaffRole)}>
+          <Select disabled={me?.role !== 'ADMIN'} value={role} onValueChange={(v) => pickRole(v as StaffRole)}>
             <SelectTrigger id="job-role" className="w-full" aria-invalid={!!errors['role']}>
               <SelectValue placeholder="Choose" />
             </SelectTrigger>
@@ -321,7 +321,7 @@ function JobForm({
             )}
           </div>
         )}
-        {role && role !== 'WORKER' && role !== 'ADMIN' && (
+        {me?.role === 'ADMIN' && role && role !== 'WORKER' && role !== 'ADMIN' && (
           <div className="flex items-start gap-2 sm:col-span-2">
             <Checkbox id="job-lead" checked={isLead} onCheckedChange={(c) => setIsLead(c === true)} />
             <div>

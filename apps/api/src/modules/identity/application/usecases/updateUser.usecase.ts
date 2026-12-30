@@ -41,7 +41,11 @@ export class UpdateUserUseCase {
 
     const patch: Parameters<UserRepositoryPort['update']>[1] = {};
     if (input.name !== undefined) patch.name = input.name;
-    if (input.role !== undefined) patch.role = input.role;
+    if (input.active !== undefined && manager.role !== 'ADMIN') throw AppError.forbidden();
+    if (input.role !== undefined) {
+      patch.role = input.role;
+      if (target.rolePending) patch.rolePending = false;
+    }
     if (input.isLead !== undefined) patch.isLead = input.isLead;
     if (input.attendanceType !== undefined) patch.attendanceType = input.attendanceType;
     if (input.fixedSalary !== undefined) patch.fixedSalary = input.fixedSalary;

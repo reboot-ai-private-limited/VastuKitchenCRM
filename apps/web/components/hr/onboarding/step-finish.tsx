@@ -1,5 +1,6 @@
 'use client';
 
+import { useAuth } from '@/lib/auth';
 import { Check, Copy, KeyRound, TriangleAlert } from 'lucide-react';
 import { useState } from 'react';
 import { toast } from 'sonner';
@@ -32,6 +33,7 @@ export function StepFinish({
   go: (s: OnboardingStepId) => void;
   onLive: () => void;
 }) {
+  const { user: me } = useAuth();
   const profile = useEmployeeProfile(user.id);
   const salary = useEmployeeSalary(user.id);
   const complete = useCompleteOnboarding(user.id);
@@ -92,7 +94,7 @@ export function StepFinish({
 
   return (
     <div className="space-y-4">
-      {user.role === 'WORKER' ? <p className="text-sm">Workers have no CRM login. HR manages their records.</p> : <LoginCard user={user} />}
+      {user.role === 'WORKER' ? <p className="text-sm">Workers have no CRM login. HR manages their records.</p> : me?.role === 'ADMIN' ? <LoginCard user={user} /> : <p>Only an Admin can manage CRM logins.</p>}
       <section className="space-y-2">
         <h2 className="text-sm font-semibold">Appointment / contract letter</h2>
         <p className="text-muted-foreground text-sm">Make the letter from an approved template, then print it or save it as PDF.</p>

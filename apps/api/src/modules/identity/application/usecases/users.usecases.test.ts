@@ -47,22 +47,22 @@ describe('CreateUserUseCase', () => {
   it('keeps workers active without credentials, including on reassignment', async () => {
     const { create, setPassword, update, users } = await setup();
     await expect(create.execute(HR, body({ role: 'WORKER', password: 'secret-pass' }))).rejects.toThrow('login');
-    const worker = await create.execute(HR, body({ role: 'WORKER' }));
+    const worker = await create.execute(ADMIN, body({ role: 'WORKER' }));
     expect(worker).toMatchObject({ active: true, passwordHash: null, employmentType: 'CONTRACTUAL', payBasis: 'DAILY' });
     await expect(setPassword.execute(HR, worker.id, 'secret-pass')).rejects.toThrow('login');
     const staff = await addUser(users);
-    const moved = await update.execute({ ...HR, id: 'hr' }, staff.id, { role: 'WORKER' });
+    const moved = await update.execute({ ...ADMIN, id: 'hr' }, staff.id, { role: 'WORKER' });
     expect(moved).toMatchObject({ passwordHash: null, attendanceType: 'BIOMETRIC' });
     const monthly = await update.execute({ ...HR, id: 'hr' }, worker.id, { payBasis: 'MONTHLY', fixedSalary: 18000 });
     expect(monthly).toMatchObject({ employmentType: 'CONTRACTUAL', payBasis: 'MONTHLY', fixedSalary: 18000 });
   });
   it('creates a user with no password (cannot log in)', async () => {
     const { create } = await setup();
-    const user = await create.execute(HR, body({ role: 'OFFICE' }));
+    const user = await create.execute(ADMIN, body({ role: 'OFFICE' }));
     expect(user.passwordHash).toBeNull();
   });
 
-  it('lets HR create operational roles but not ADMIN or HR', async () => {
+  it('blocks HR from creating ADMIN or HR', async () => {
     const { create } = await setup();
     await expect(create.execute(HR, body({ role: 'ADMIN' }))).rejects.toMatchObject({
       statusCode: 403,
@@ -175,7 +175,7 @@ describe('SetUserPasswordUseCase', () => {
   it('gives a no-login employee a login and revokes their old sessions', async () => {
     const { users, setPassword } = await setup();
     const u = await addUser(users, { phone: '9000000002', passwordHash: null });
-    await setPassword.execute(HR, u.id, 'brand-new-pass');
+    await setPassword.execute(ADMIN, u.id, 'brand-new-pass');
     expect(u.passwordHash).toBe('h:brand-new-pass');
   });
 
@@ -207,22 +207,20 @@ describe('Super admin (ADMIN + lead flag)', () => {
     ).resolves.toMatchObject({ role: 'ADMIN', isLead: true });
   });
 
-  it('lets HR make a Sales leader but not a Super admin', async () => {
+  it('blocks HR from assigning team lead access', async () => {
     const { users, create, update } = await setup();
-    await expect(create.execute(HR, body({ isLead: true }))).resolves.toMatchObject({
-      isLead: true,
-    });
+    await expect(create.execute(HR, body({ isLead: true }))).rejects.toMatchObject({ statusCode: 403 });
     const admin = await addUser(users, { role: 'ADMIN', phone: '9000000001' });
     await expect(
       update.execute({ id: 'hr', ...HR }, admin.id, { isLead: true }),
     ).rejects.toMatchObject({ statusCode: 403 });
   });
 
-  it('lets HR create the new operations roles', async () => {
+  it('blocks HR from assigning operations roles', async () => {
     const { create } = await setup();
     await expect(
       create.execute(HR, body({ role: 'DISPATCH', phone: '9876500002' })),
-    ).resolves.toMatchObject({ role: 'DISPATCH' });
+    ).rejects.toMatchObject({ statusCode: 403 });
   });
 });
 
@@ -239,7 +237,7 @@ describe('onboarding drafts', () => {
   it('holds the phone number, so nobody else can be created with it', async () => {
     const { create } = await setup();
     await create.draft(HR, { name: 'Ravi', phone: '9876500077' });
-    await expect(create.execute(HR, body({ phone: '9876500077' }))).rejects.toMatchObject({ statusCode: 409 });
+    await expect(create.execute(ADMIN, body({ phone: '9876500077' }))).rejects.toMatchObject({ statusCode: 409 });
     await expect(create.draft(HR, { name: 'Other', phone: '9876500077' })).rejects.toMatchObject({ statusCode: 409 });
   });
 
@@ -261,7 +259,12 @@ describe('onboarding drafts', () => {
     const { create, update } = await setup();
     const d = await create.draft(HR, { name: 'Ravi', phone: '9876500077' });
     await expect(update.execute({ ...HR, id: 'someone' }, d.id, { active: true })).rejects.toMatchObject({ statusCode: 400 });
-    const done = await update.execute({ ...HR, id: 'someone' }, d.id, { role: 'SALES' });
+    expect(d.rolePending).toBe(true);
+    for (const patch of [{ role: 'SALES' as const }, { isLead: true }, { active: false }]) {
+      await expect(update.execute({ ...HR, id: 'hr' }, d.id, patch)).rejects.toMatchObject({ statusCode: 403 });
+    }
+    const done = await update.execute({ ...ADMIN, id: 'admin' }, d.id, { role: 'SALES' });
+    expect(done.rolePending).toBe(false);
     expect(done).toMatchObject({ role: 'SALES', active: false, onboarding: 'DRAFT' });
   });
 });

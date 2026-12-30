@@ -21,7 +21,7 @@ export class CreateUserUseCase {
    */
   async draft(actor: ActingUser, input: CreateDraftBodyDto): Promise<User> {
     const manager = await managerOf(this.users, actor);
-    if (!canAssignRole(manager, 'OFFICE')) throw AppError.forbidden();
+    if (manager.role !== 'ADMIN' && manager.role !== 'HR') throw AppError.forbidden();
     const owner = await findPhoneOwner(this.users, input.phone);
     if (owner) throw phoneTakenError(owner);
     return this.users.create({
@@ -33,6 +33,7 @@ export class CreateUserUseCase {
       passwordHash: null,
       active: false,
       onboarding: 'DRAFT',
+      rolePending: true,
     });
   }
 

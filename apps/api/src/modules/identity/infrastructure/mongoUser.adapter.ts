@@ -13,6 +13,7 @@ function toEntity(doc: HydratedDocument<UserDoc>): User {
     phone: doc.phone ?? '',
     additionalPhones: doc.additionalPhones ?? [],
     role: doc.role,
+    rolePending: doc.rolePending ?? false,
     customDesignation: doc.customDesignation ?? null,
     isLead: doc.isLead ?? false,
     attendanceType: doc.attendanceType,

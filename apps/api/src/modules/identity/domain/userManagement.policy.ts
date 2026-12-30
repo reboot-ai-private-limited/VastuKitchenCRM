@@ -30,7 +30,6 @@ export interface Manager {
 /** May `actor` give an account this role (create it, or change someone to it)? */
 export function canAssignRole(actor: Manager, role: StaffRole): boolean {
   if (actor.role === 'ADMIN') return role !== 'ADMIN' || actor.isSuper;
-  if (actor.role === 'HR') return HR_MANAGEABLE.includes(role);
   return false;
 }
 
@@ -49,5 +48,5 @@ export function canManageUser(actor: Manager, targetRole: RoleName): boolean {
 /** May `actor` turn the lead flag on/off for an account with `role`? On ADMIN it means Super admin. */
 export function canSetLead(actor: Manager, role: RoleName): boolean {
   if (role === 'ADMIN') return actor.role === 'ADMIN' && actor.isSuper;
-  return canManageUser(actor, role);
+  return actor.role === 'ADMIN';
 }

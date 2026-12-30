@@ -108,6 +108,7 @@ export const userSchema = z.object({
   /** Team leader / department head (Sales leader, Design head…). On an ADMIN: Super admin. */
   isLead: z.boolean(),
   /** Empty custom titles inherit the CRM role label in designation. */
+  rolePending: z.boolean().optional(),
   customDesignation: z.string().nullable().optional(),
   designation: z.string().nullable(),
   /** Null for customers. */

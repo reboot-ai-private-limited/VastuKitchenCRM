@@ -259,6 +259,7 @@ export function buildIdentityContainer(staffAccessAllowed?: (id: string, issuedA
       finishOnboarding: async (userId) => {
         const u = await users.findById(userId);
         if (u?.onboarding !== 'DRAFT') return false;
+        if (u.rolePending) throw AppError.conflict('Ask an Admin to select the CRM role in Job details.');
         await users.update(userId, { active: true, onboarding: null });
         return true;
       },

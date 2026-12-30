@@ -326,7 +326,7 @@ export function EmployeesView() {
                     key={u.id}
                     u={u}
                     isMe={u.id === me?.id}
-                    canManage={canManageUser(me?.role, u.role)}
+                    canManage={me?.role === 'ADMIN' && canManageUser(me.role, u.role)}
                     department={departmentOf.get(u.id) ?? null}
                     probation={probationOfUser(u.id)}
                     canEditEmployees={canEditEmployees}

@@ -16,6 +16,7 @@ import { DocumentsEditor } from '../onboarding/step-documents';
 import { toast } from 'sonner';
 import { InlineEdit } from '../onboarding/step-kit';
 import { StepEducation } from '../onboarding/step-education';
+import { StepPay } from '../onboarding/step-pay';
 import { StepJob } from '../onboarding/step-job';
 import { StepPerson } from '../onboarding/step-person';
 import { BankEditor } from './bank-editor';
@@ -281,10 +282,17 @@ export function EmployeeProfilePage({ userId }: { userId: string }) {
           <>
             {editing === 'salary' ? (
               <InlineEdit onCancel={() => setEditing(null)}>
-                <SalaryEditor user={u} onDone={() => setEditing(null)} />
+                {u.role === 'WORKER'
+                  ? <StepPay user={u} userId={userId} next={() => setEditing(null)} back={() => setEditing(null)} />
+                  : <SalaryEditor user={u} onDone={() => setEditing(null)} />}
               </InlineEdit>
             ) : (
-              <SalaryOverview userId={userId} canEdit={canEditSalary} onEdit={() => setEditing('salary')} />
+              u.role === 'WORKER' ? (
+                <section className="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-4">
+                  <p>{u.payBasis === 'DAILY' ? 'Daily wages' : 'Fixed monthly pay'} · ₹{u.payBasis === 'DAILY' ? u.dailyRate : u.fixedSalary}</p>
+                  {canEditSalary && <Button size="sm" variant="outline" onClick={() => setEditing('salary')}>Edit worker pay</Button>}
+                </section>
+              ) : <SalaryOverview userId={userId} canEdit={canEditSalary} onEdit={() => setEditing('salary')} />
             )}
             <EditableSection
               title="Bank, IDs and overtime"

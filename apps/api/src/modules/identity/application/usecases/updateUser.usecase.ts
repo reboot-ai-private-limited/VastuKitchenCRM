@@ -57,6 +57,8 @@ export class UpdateUserUseCase {
 
     if ((input.role ?? target.role) === 'WORKER') {
       if (input.isLead) throw AppError.badRequest('Workers cannot be team leads.');
+      patch.employmentType = 'CONTRACTUAL';
+      patch.payBasis = input.payBasis ?? target.payBasis ?? 'DAILY';
       patch.isLead = false;
       patch.passwordHash = null;
     }

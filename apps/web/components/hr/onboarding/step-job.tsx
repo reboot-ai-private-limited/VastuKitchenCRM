@@ -151,6 +151,10 @@ function JobForm({
 
   function pickRole(r: StaffRole) {
     setRole(r);
+    if (r === 'WORKER') {
+      setEmployment('CONTRACTUAL');
+      setIsLead(false);
+    }
     const home = (departments.data ?? []).find((d) => d.active && d.roles.includes(r));
     if (!lockDepartment && home && !deptTouched) setDepartmentId(home.id);
   }
@@ -169,7 +173,7 @@ function JobForm({
       <ErrorBanner text={banner} />
       <FormSection title="Job details">
         <Field id="job-employment" label="Employment type">
-          <Select value={employment} onValueChange={(v) => setEmployment(v as EmploymentType)}>
+          <Select disabled={role === 'WORKER'} value={employment} onValueChange={(v) => setEmployment(v as EmploymentType)}>
             <SelectTrigger id="job-employment" className="w-full">
               <SelectValue />
             </SelectTrigger>
@@ -281,7 +285,7 @@ function JobForm({
             )}
           </div>
         )}
-        {role && role !== 'ADMIN' && (
+        {role && role !== 'WORKER' && role !== 'ADMIN' && (
           <div className="flex items-start gap-2 sm:col-span-2">
             <Checkbox id="job-lead" checked={isLead} onCheckedChange={(c) => setIsLead(c === true)} />
             <div>

@@ -205,6 +205,7 @@ export function EmployeeSheet({
             <SurfaceDescription>
               {editing
                 ? `${formatPhone(user.phone)} · the phone number can’t be changed.`
+                : form.role === 'WORKER' ? 'HR manages workers without a CRM login.'
                 : 'They can sign in with their phone number and password.'}
             </SurfaceDescription>
           </SurfaceHeader>
@@ -243,7 +244,9 @@ export function EmployeeSheet({
             )}
             <div>
               <Label htmlFor="emp-role">Works as *</Label>
-              <Select value={form.role} onValueChange={(v) => set('role', v as StaffRole)}>
+              <Select value={form.role} onValueChange={(v) => v === 'WORKER'
+                ? setForm((f) => ({ ...f, role: 'WORKER', isLead: false, createLogin: false, password: '', employmentType: 'CONTRACTUAL' }))
+                : set('role', v as StaffRole)}>
                 <SelectTrigger id="emp-role" className="w-full" aria-invalid={!!errors['role']}>
                   <SelectValue placeholder="Choose a role" />
                 </SelectTrigger>
@@ -261,7 +264,7 @@ export function EmployeeSheet({
                   Admin and HR accounts can only be managed by an Admin.
                 </p>
               )}
-              {form.role && (form.role !== 'ADMIN' || me?.isLead) && (
+              {form.role && form.role !== 'WORKER' && (form.role !== 'ADMIN' || me?.isLead) && (
                 <div className="mt-3 flex items-start gap-2">
                   <Checkbox
                     id="emp-lead"
@@ -310,7 +313,7 @@ export function EmployeeSheet({
             </div>
             {(!editing || user.fixedSalary !== undefined) && (
               <div className="space-y-3 rounded-lg border p-3">
-                <div>
+                {form.role !== 'WORKER' && <div>
                   <p className="mb-1.5 text-sm font-medium">Employment</p>
                   <Segmented
                     label="Employment"
@@ -321,7 +324,7 @@ export function EmployeeSheet({
                     ]}
                     onChange={(v) => set('employmentType', v)}
                   />
-                </div>
+                </div>}
                 {form.employmentType === 'CONTRACTUAL' && (
                   <div>
                     <p className="mb-1.5 text-sm font-medium">Paid</p>
@@ -384,7 +387,7 @@ export function EmployeeSheet({
                 Saturday), SUN; SAT:2,4.
               </p>
             </div>
-            {!editing && (
+            {!editing && form.role !== 'WORKER' && (
               <div className="space-y-3 rounded-lg border p-3">
                 <div className="flex items-center gap-2">
                   <Checkbox

@@ -239,7 +239,8 @@ export class PayrollUseCases implements PayrollLockPort {
       warnings.push({ code: 'LAST_MONTH', message: `Paid up to the last working day, ${cutoff.lastWorkingDay}.` });
     } else if (!summary) warnings.push({ code: 'NOT_TRACKED', message: 'Attendance is not tracked: paid for the full month.' });
     const { factor, explain } = prorationFactor(basis, days);
-    const rev = revisionOn(revs, end);
+    // A previous salaried role can have a CTC revision that predates the worker assignment.
+    const rev = person.role === 'WORKER' ? null : revisionOn(revs, end);
     const state = profile?.workState ?? undefined;
 
     let payBasis: Payslip['basis'];

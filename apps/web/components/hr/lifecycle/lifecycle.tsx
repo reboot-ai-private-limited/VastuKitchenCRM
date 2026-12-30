@@ -11,6 +11,8 @@ import { Label } from '@/components/ui/label';
 import { Surface, SurfaceContent, SurfaceDescription, SurfaceHeader, SurfaceTitle } from '@/components/hr/ui/surface';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Switch } from '@/components/ui/switch';
+import { useMyPermissions } from '@/lib/api/access';
+import { useAuth } from '@/lib/auth';
 import { ApiError } from '@/lib/api/client';
 import {
   useCancelExit,
@@ -27,6 +29,26 @@ import { cn } from '@/lib/utils';
 
 const message = (e: unknown) =>
   e instanceof ApiError ? e.message : 'Something went wrong. Please try again.';
+
+export function SettlementShortcut({ userId }: { userId: string }) {
+  const { user } = useAuth();
+  const permissions = useMyPermissions();
+  const settle = useStartSettlement(userId);
+  const router = useRouter();
+  if (user?.role !== 'ADMIN' && permissions.data?.salary.level !== 'EDIT') return null;
+  return (
+    <Button
+      size="sm"
+      disabled={settle.isPending}
+      onClick={() => settle.mutate(undefined, {
+        onSuccess: (run) => router.push(`/hr/payroll?run=${run.id}`),
+        onError: (error) => toast.error(message(error)),
+      })}
+    >
+      <FileText /> Final Settlement
+    </Button>
+  );
+}
 
 /** People needing a decision: shown on top of Employees. Nothing when there is nothing. */
 export function LifecycleAlerts({
@@ -49,6 +71,7 @@ export function LifecycleAlerts({
               <span className={cn(a.daysLeft < 0 && 'text-danger')}>{alertText(a)}</span>
               <span className="text-muted-foreground text-xs"> ({formatDay(a.date)})</span>
             </span>
+            {(a.kind === 'LEAVING' || a.kind === 'SETTLEMENT_DUE') && <SettlementShortcut userId={a.userId} />}
             {a.kind === 'PROBATION_OVERDUE' && <ConfirmOnEndDate userId={a.userId} endedOn={a.date} />}
             <Button
               variant="outline"

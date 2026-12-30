@@ -11,6 +11,7 @@ import { useLifecycleAlerts } from '@/lib/api/hr-lifecycle';
 import { useDrafts } from '@/lib/api/hr-onboarding';
 import { businessDate } from '@/lib/format';
 import { DEFAULT_EMPLOYEE_FILTERS } from '@/lib/hr';
+import { SettlementShortcut } from '../lifecycle/lifecycle';
 import { ListRow, NoteBox, Panel } from '../ui/primitives';
 
 const ALERT_TEXT: Record<LifecycleAlertDto['kind'], string> = {
@@ -80,10 +81,11 @@ export function HrOverview() {
           <h2 className="border-b px-4 py-3 text-sm font-semibold">Coming up</h2>
           <ul className="divide-y text-sm">
             {alerts.data!.slice(0, 8).map((a) => (
-              <li key={`${a.userId}-${a.kind}`} className="flex items-center gap-3 px-4 py-2.5">
+              <li key={`${a.userId}-${a.kind}`} className="flex flex-wrap items-center gap-3 px-4 py-2.5">
                 <span className="flex-1">{a.name}</span>
                 <span className="text-muted-foreground">{ALERT_TEXT[a.kind]}</span>
                 <span className="tabular text-muted-foreground text-xs">{a.date}</span>
+                {(a.kind === 'LEAVING' || a.kind === 'SETTLEMENT_DUE') && <SettlementShortcut userId={a.userId} />}
               </li>
             ))}
           </ul>

@@ -202,6 +202,16 @@ export const DEFAULT_MATRIX: PermissionMatrix = {
     gatePass: all('VIEW'),
   }),
   INSTALLATION: row({ ...PROJECT_WORK, ...ON_A_LEAD }),
+  PROJECT_ENGINEER: row({ ...PROJECT_WORK, ...ON_A_LEAD, visits: own('EDIT') }),
+  INVENTORY_MANAGER: row({
+    ...ON_A_LEAD,
+    stocks: all('EDIT'),
+    warehouse: all('EDIT'),
+    receipts: all('EDIT'),
+    deliveries: all('EDIT'),
+    moves: all('EDIT'),
+    gatePass: all('EDIT'),
+  }),
 };
 
 /** What `role` has on `section` in `matrix`. Admin always everything; a customer never (staff UI). */

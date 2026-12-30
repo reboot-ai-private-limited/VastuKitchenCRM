@@ -25,6 +25,8 @@ const JOB: Record<StaffRole, string> = {
   DISPATCH: 'Deliver to site',
   ACCOUNTS: 'Clear payment',
   INSTALLATION: 'Fit on site',
+  PROJECT_ENGINEER: 'Project planning and project work',
+  INVENTORY_MANAGER: 'Inventory, warehouse and goods movement',
 };
 
 /** Development only: who does what, next to what the grid lets them open. */

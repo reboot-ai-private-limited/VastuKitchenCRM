@@ -30,6 +30,8 @@ export const ROLE_LABEL: Record<RoleName, string> = {
   DISPATCH: 'Dispatch',
   ACCOUNTS: 'Accounts',
   INSTALLATION: 'Installation',
+  PROJECT_ENGINEER: 'Project Engineer',
+  INVENTORY_MANAGER: 'Inventory Manager',
   CUSTOMER: 'Customer',
 };
 

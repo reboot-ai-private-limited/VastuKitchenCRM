@@ -19,6 +19,8 @@ export const STAFF_ROLES = [
   'DISPATCH',
   'ACCOUNTS',
   'INSTALLATION',
+  'PROJECT_ENGINEER',
+  'INVENTORY_MANAGER',
 ] as const;
 export type StaffRole = (typeof STAFF_ROLES)[number];
 export const ROLE_NAMES = [...STAFF_ROLES, 'CUSTOMER'] as const;
@@ -41,6 +43,8 @@ export const ROLE_LABELS: Record<RoleName, string> = {
   DISPATCH: 'Dispatch',
   ACCOUNTS: 'Accounts',
   INSTALLATION: 'Installation',
+  PROJECT_ENGINEER: 'Project Engineer',
+  INVENTORY_MANAGER: 'Inventory Manager',
   CUSTOMER: 'Customer',
 };
 export const roleLabel = (role: string): string => ROLE_LABELS[role as RoleName] ?? role;

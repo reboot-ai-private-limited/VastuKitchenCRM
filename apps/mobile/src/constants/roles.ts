@@ -36,6 +36,8 @@ export const ROLE_LABEL: Record<RoleName, string> = {
   DISPATCH: 'Dispatch',
   ACCOUNTS: 'Accounts',
   INSTALLATION: 'Installation',
+  PROJECT_ENGINEER: 'Project Engineer',
+  INVENTORY_MANAGER: 'Inventory Manager',
   CUSTOMER: 'Customer',
 };
 
@@ -58,6 +60,8 @@ export const HOME_TAB_META: Record<
   DISPATCH: { title: 'Today', icon: 'sun' },
   ACCOUNTS: { title: 'Today', icon: 'sun' },
   INSTALLATION: { title: 'Today', icon: 'sun' },
+  PROJECT_ENGINEER: { title: 'Today', icon: 'sun' },
+  INVENTORY_MANAGER: { title: 'Today', icon: 'sun' },
 };
 
 export function isStaffRole(role: RoleName): role is StaffRole {

@@ -49,6 +49,8 @@ const FIRST: Record<StaffRole, readonly StaffTabKey[]> = {
   DISPATCH: ['todos', 'projects'],
   ACCOUNTS: ['todos', 'projects'],
   INSTALLATION: ['todos', 'projects'],
+  PROJECT_ENGINEER: ['projects', 'todos'],
+  INVENTORY_MANAGER: [],
 };
 
 type WorkKey = 'projects' | 'leads' | 'todos' | 'complaints' | 'customers';

@@ -34,6 +34,7 @@ const toPo = (d: PurchaseOrderDoc & { _id: unknown }): PurchaseOrder => ({
     productId: l.productId,
     variantId: l.variantId,
     ...(l.description ? { description: l.description } : {}),
+    ...(l.unit ? { unit: l.unit } : {}),
     quantity: l.quantity,
     receivedQuantity: l.receivedQuantity,
     unitPrice: l.unitPrice,

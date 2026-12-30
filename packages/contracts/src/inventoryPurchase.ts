@@ -75,6 +75,7 @@ export const chargeTotals = (charges: readonly { amount: number; gstPercent: num
 export const poLineInputSchema = z.object({
   variantId: id,
   description: z.string().trim().max(1000).optional(),
+  unit: z.string().trim().min(1).max(120).optional(),
   /** A quotation may be saved with 0 here (not decided yet); confirming needs more than 0. */
   quantity: z.number().finite().min(0).max(1_000_000).default(0),
   /** Left out or 0 while it is a quotation; confirming needs a price. */

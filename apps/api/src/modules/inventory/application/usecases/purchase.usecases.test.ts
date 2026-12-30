@@ -63,6 +63,19 @@ describe('purchase orders and receipts', () => {
     expect((await t.engine.onHand([t.variantId])).get(t.variantId)).toBe(0);
   });
 
+  it('keeps the PO unit separate from the stock unit without converting quantities', async () => {
+    const t = await setup();
+    const line = body(t, 3).lines[0]!;
+    const q = await t.po.create(actor, { ...body(t), lines: [{ ...line, unit: 'box' }] });
+    expect(q.lines[0]).toMatchObject({ unit: 'box', quantity: 3 });
+    const updated = await t.po.update(actor, q.id, { lines: [{ ...line, unit: 'pack' }] });
+    expect(updated.lines[0]?.unit).toBe('pack');
+    const confirmed = await t.po.confirm(actor, q.id);
+    expect(confirmed.lines[0]?.unit).toBe('pack');
+    const receipt = await t.po.getReceipt(confirmed.receipts[0]!.id);
+    expect(receipt.lines[0]).toMatchObject({ unit: 'pcs', expected: 3 });
+  });
+
   it('a quotation saves without quantity or price (GST kept), but cannot be confirmed until they are filled', async () => {
     const t = await setup();
     const q = await t.po.create(actor, { ...body(t), lines: [{ variantId: t.variantId, quantity: 0, unitPrice: 0, gstPercent: 12, description: 'Matte finish' }] });

@@ -7,6 +7,7 @@ export interface PoLineDoc {
   productId: string;
   variantId: string;
   description?: string;
+  unit?: string;
   quantity: number;
   receivedQuantity: number;
   unitPrice: number;
@@ -35,6 +36,7 @@ const lineSchema = new Schema<PoLineDoc>({
   productId: { type: String, required: true },
   variantId: { type: String, required: true },
   description: String,
+  unit: String,
   quantity: { type: Number, required: true },
   receivedQuantity: { type: Number, default: 0 },
   unitPrice: { type: Number, required: true },

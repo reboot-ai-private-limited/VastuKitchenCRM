@@ -81,6 +81,8 @@ function PoForm({ order, seed = null, vendor = '' }: { order: PurchaseOrderDto |
   const router = useRouter();
   const editable = order === null || order.status === 'QUOTATION';
   const vendors = useMasters('vendor');
+  const units = useMasters('unit');
+  const unitOptions = units.data?.items ?? [];
   const create = useCreatePo();
   const update = useUpdatePo();
   const action = usePoAction();
@@ -145,6 +147,7 @@ function PoForm({ order, seed = null, vendor = '' }: { order: PurchaseOrderDto |
     charges: chargeBody(chargeRows),
     lines: parsed.map((x) => ({
       variantId: x.r.variantId,
+      unit: x.r.unit || undefined,
       description: x.r.description?.trim() || undefined,
       quantity: x.q ?? 0,
       unitPrice: x.p ?? 0,
@@ -336,6 +339,7 @@ function PoForm({ order, seed = null, vendor = '' }: { order: PurchaseOrderDto |
               <TableRow>
                 <TableHead className="min-w-64">Product</TableHead>
                 <TableHead className="w-28 text-right">{editable ? 'Qty' : 'Ordered'}</TableHead>
+                <TableHead className="min-w-28">Unit</TableHead>
                 <TableHead className="w-32 text-right">Price (₹)</TableHead>
                 <TableHead className="w-24 text-right">GST %</TableHead>
                 <TableHead className="w-32 text-right">Total</TableHead>
@@ -380,8 +384,26 @@ function PoForm({ order, seed = null, vendor = '' }: { order: PurchaseOrderDto |
                   </TableCell>
                   <TableCell>
                     <Input aria-label={`Quantity ${i + 1}`} aria-invalid={tried !== null && !!rowError(parsed[i]!).qty} className="text-right" disabled={!editable} inputMode="decimal" value={r.quantity} onChange={(e) => patch(r.key, { quantity: e.target.value })} />
-                    {editable && r.unit && <span className="text-muted-foreground mt-1 block text-right text-xs">{r.unit}</span>}
                     {tried && rowError(parsed[i]!).qty && <span role="alert" className="text-destructive mt-1 block text-xs">{rowError(parsed[i]!).qty}</span>}
+                  </TableCell>
+                  <TableCell>
+                    {editable ? (
+                      <select
+                        aria-label={`Unit ${i + 1}`}
+                        className={sel}
+                        disabled={!r.variantId}
+                        value={r.unit ?? ''}
+                        onChange={(e) => patch(r.key, { unit: e.target.value })}
+                      >
+                        {!r.unit && <option value="" disabled>Pick unit</option>}
+                        {r.unit && !unitOptions.some((u) => (u.shortName || u.name) === r.unit) && (
+                          <option value={r.unit}>{r.unit}</option>
+                        )}
+                        {unitOptions.map((u) => (
+                          <option key={u.id} value={u.shortName || u.name}>{u.name}</option>
+                        ))}
+                      </select>
+                    ) : (r.unit ?? '—')}
                   </TableCell>
                   <TableCell>
                     <Input aria-label={`Price ${i + 1}`} aria-invalid={tried !== null && !!rowError(parsed[i]!).price} className="text-right" disabled={!editable} inputMode="numeric" value={r.unitPrice} onChange={(e) => patch(r.key, { unitPrice: e.target.value })} />
@@ -415,6 +437,11 @@ function PoForm({ order, seed = null, vendor = '' }: { order: PurchaseOrderDto |
             </TableBody>
           </Table>
         </div>
+        {editable && (
+          <p className="text-muted-foreground text-xs">
+            Changing the PO unit does not convert quantities. Stock is received in the product’s original unit.
+          </p>
+        )}
         {editable && (
           <Button type="button" variant="outline" size="sm" onClick={() => setRows((rs) => [...rs, blank()])}>
             <Plus /> Add line

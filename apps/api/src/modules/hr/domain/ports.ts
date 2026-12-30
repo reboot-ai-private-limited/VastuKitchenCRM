@@ -533,6 +533,7 @@ export interface PayslipAdjustment {
 }
 
 export interface Payslip {
+  isWorker?: boolean;
   id: string;
   runId: string;
   month: string;

@@ -10,7 +10,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { rowOf, isFinal, type PayrollRow } from '@/lib/hr-payroll-steps';
 import { rupeesOf } from '@/lib/hr-salary';
 
-type Filter = 'ALL' | 'ATTENTION' | 'CHANGED';
+type Filter = 'WORKERS' | 'ALL' | 'ATTENTION' | 'CHANGED';
 
 const hours = (m: number) => (m <= 0 ? '' : `${Math.floor(m / 60)}h${m % 60 ? ` ${m % 60}m` : ''}`);
 const days = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(1));
@@ -34,9 +34,9 @@ export function RunTable({
   const [filter, setFilter] = useState<Filter>('ALL');
   const rows = run.payslips.map((p) => ({ p, r: rowOf(p) }));
   const flagged = (x: { p: (typeof rows)[number]['p']; r: PayrollRow }) => x.p.warnings.length > 0 || x.r.blocked;
-  const shown = rows.filter((x) => (filter === 'ATTENTION' ? flagged(x) : filter === 'CHANGED' ? x.r.changed : true));
+  const shown = rows.filter((x) => (filter === 'WORKERS' ? x.p.isWorker : filter === 'ATTENTION' ? flagged(x) : filter === 'CHANGED' ? x.r.changed : true));
   const total = (f: (r: PayrollRow) => number) => rows.reduce((n, x) => n + f(x.r), 0);
-  const counts = { ALL: rows.length, ATTENTION: rows.filter(flagged).length, CHANGED: rows.filter((x) => x.r.changed).length };
+  const counts = { WORKERS: rows.filter((x) => x.p.isWorker).length, ALL: rows.length, ATTENTION: rows.filter(flagged).length, CHANGED: rows.filter((x) => x.r.changed).length };
 
   return (
     <section className="space-y-3">
@@ -66,9 +66,9 @@ export function RunTable({
       )}
 
       <div className="flex flex-wrap items-center gap-2">
-        {(['ALL', 'ATTENTION', 'CHANGED'] as const).map((f) => (
+        {(['ALL', 'WORKERS', 'ATTENTION', 'CHANGED'] as const).map((f) => (
           <Button key={f} size="sm" variant={filter === f ? 'default' : 'outline'} onClick={() => setFilter(f)}>
-            {f === 'ALL' ? 'Everyone' : f === 'ATTENTION' ? 'Needs attention' : 'Changed by HR'} · {counts[f]}
+            {f === 'ALL' ? 'Everyone' : f === 'WORKERS' ? 'Workers' : f === 'ATTENTION' ? 'Needs attention' : 'Changed by HR'} · {counts[f]}
           </Button>
         ))}
         <span className="flex-1" />
@@ -107,6 +107,7 @@ export function RunTable({
                 <TableCell>
                   <span className="font-medium">{p.name}</span>
                   <span className="mt-1 flex flex-wrap items-center gap-1.5">
+                    {p.isWorker && <Badge variant="outline">Worker</Badge>}
                     {isFinal(p) && <Badge variant="secondary">{p.status === 'PAID' ? 'Paid' : 'Finalized'}</Badge>}
                     {r.changed && <Badge variant="outline">Changed</Badge>}
                     {r.blocked && <Badge variant="destructive">Net below zero</Badge>}

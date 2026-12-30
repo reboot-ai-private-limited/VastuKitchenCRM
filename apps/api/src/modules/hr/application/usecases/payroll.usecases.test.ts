@@ -616,6 +616,7 @@ describe('overtime and the day table', () => {
     expect(run.skipped.some((p) => p.userId === ID.gps && p.reason.includes('hourly'))).toBe(true);
     t.profiles.set(ID.gps, { overtime: { type: 'CUSTOM', ratePerHour: 100 } });
     const worker = slip(await t.uc.recalculate(ID.hr, run.id), ID.gps);
+    expect(worker.isWorker).toBe(true);
     expect(worker.overtime?.amount).toBe(100000);
     expect(worker.totals.gross).toBe(1900000);
   });

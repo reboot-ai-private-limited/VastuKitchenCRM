@@ -207,7 +207,8 @@ function Status({ c }: { c: ExpenseDto }) {
 
 function AddDialog({ userId, forOthers, proofAbove, onClose }: { userId: string; forOthers: boolean; proofAbove: number; onClose: () => void }) {
   const add = useAddExpense();
-  const people = useStaffOptions();
+  const people = useStaffOptions(forOthers);
+  const [workersOnly, setWorkersOnly] = useState(false);
   const [who, setWho] = useState(userId);
   const [date, setDate] = useState(businessDate());
   const [category, setCategory] = useState<ExpenseCategory>('TRAVEL');
@@ -217,6 +218,7 @@ function AddDialog({ userId, forOthers, proofAbove, onClose }: { userId: string;
 
   function submit(e: React.FormEvent) {
     e.preventDefault();
+    if (!who) return toast.error('Choose a person first.');
     add.mutate(
       { ...(who === userId ? {} : { userId: who }), date, category, amount: Number(amount), note: note.trim(), files },
       { onSuccess: () => (toast.success('Expense added'), onClose()), ...failed },
@@ -235,18 +237,24 @@ function AddDialog({ userId, forOthers, proofAbove, onClose }: { userId: string;
           </DialogHeader>
           {forOthers && (
             <div className="space-y-1.5">
-              <Label>Who spent it</Label>
+              <div className="flex items-center justify-between">
+                <Label>Who spent it</Label>
+                <Label><input type="checkbox" checked={workersOnly} onChange={(e) => {
+                  setWorkersOnly(e.target.checked);
+                  setWho(e.target.checked ? '' : userId);
+                }} /> Workers only</Label>
+              </div>
               <Select value={who} onValueChange={setWho}>
                 <SelectTrigger className="w-full">
-                  <SelectValue />
+                  <SelectValue placeholder="Choose a person" />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value={userId}>Me</SelectItem>
+                  {!workersOnly && <SelectItem value={userId}>Me</SelectItem>}
                   {people.data?.items
-                    .filter((p) => p.id !== userId)
+                    .filter((p) => p.id !== userId && (!workersOnly || p.role === 'WORKER'))
                     .map((p) => (
                       <SelectItem key={p.id} value={p.id}>
-                        {p.name}
+                        {p.name}{p.role === 'WORKER' && ' · Worker'}
                       </SelectItem>
                     ))}
                 </SelectContent>
@@ -292,7 +300,7 @@ function AddDialog({ userId, forOthers, proofAbove, onClose }: { userId: string;
             <Button type="button" variant="ghost" onClick={onClose}>
               Cancel
             </Button>
-            <Button type="submit" disabled={add.isPending}>
+            <Button type="submit" disabled={add.isPending || !who}>
               {add.isPending ? 'Saving…' : 'Add expense'}
             </Button>
           </DialogFooter>

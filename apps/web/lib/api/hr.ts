@@ -100,12 +100,18 @@ export function useSimulateAttendance() {
   });
 }
 
-/** Active staff for a picker (up to 100), e.g. "reports to". */
-export const useStaffOptions = () =>
+/** Active staff for a picker. Expense entry needs every page. */
+export const useStaffOptions = (allPages = false) =>
   useQuery({
-    queryKey: ['hr', 'staff-options'],
-    queryFn: ({ signal }) =>
-      api<PaginatedDto<UserDto>>('/identity/users', { query: { pageSize: 100, active: 'true' }, signal }),
+    queryKey: ['hr', 'staff-options', allPages],
+    queryFn: async ({ signal }) => {
+      const load = (page: number) =>
+        api<PaginatedDto<UserDto>>('/identity/users', { query: { page, pageSize: 100, active: 'true' }, signal });
+      const first = await load(1);
+      if (!allPages) return first;
+      for (let page = 2; page <= first.totalPages; page++) first.items.push(...(await load(page)).items);
+      return first;
+    },
     staleTime: 60_000,
   });
 

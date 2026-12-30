@@ -150,6 +150,7 @@ export const payslipSchema = z.object({
   status: z.enum(PAYROLL_STATUSES),
   userId: z.string(),
   name: z.string(),
+  isWorker: z.boolean().optional(),
   designation: z.string().nullable(),
   employeeCode: z.string().nullable(),
   employmentType: z.string(),

@@ -23,10 +23,16 @@ function setup(settings: Partial<ExpenseSettings> = {}) {
   const staff: ExpenseViewer = { id: ID.gps, role, canViewAll: false, canApproveAll: false, canPayAll: false };
   const hr: ExpenseViewer = { id: ID.hr, role: 'ADMIN', canViewAll: true, canApproveAll: true, canPayAll: true };
   const claim = { date: '2026-12-08', category: 'TRAVEL' as const, amount: 250.5, note: 'Site visit', proofs: [] };
-  return { repo, uc, staff, hr, claim, synced };
+  return { repo, uc, staff, hr, claim, synced, w };
 }
 
 describe('expense claims', () => {
+  it('allows HR to add approved salary expenses for a biometric worker', async () => {
+    const t = setup({ payWithSalary: true });
+    t.w.directory.rows.find((p) => p.id === ID.bio)!.role = 'WORKER';
+    const made = await t.uc.create({ ...t.hr, role: 'HR' }, { ...t.claim, userId: ID.bio });
+    expect(made).toMatchObject({ userId: ID.bio, status: 'APPROVED', payMode: 'SALARY' });
+  });
   it.each(['HOTEL', 'TA', 'DA'])('keeps %s on the employee claim', async (category) => {
     const t = setup();
     const body = createExpenseBodySchema.parse({ ...t.claim, category });

@@ -50,6 +50,7 @@ export interface ProposalDoc {
   firstSeenAt: Date | null;
   lastSeenAt: Date | null;
   seenCount: number;
+  activeSeconds?: number;
   whatsappSends?: Array<{
     to: string;
     at: Date;
@@ -131,6 +132,7 @@ const schema = new Schema<ProposalDoc>(
     sentById: { type: Schema.Types.ObjectId, default: null },
     firstSeenAt: { type: Date, default: null },
     lastSeenAt: { type: Date, default: null },
+    activeSeconds: { type: Number, min: 0 },
     seenCount: { type: Number, default: 0 },
     whatsappSends: {
       type: [

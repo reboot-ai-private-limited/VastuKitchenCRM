@@ -56,6 +56,7 @@ export interface ProposalRepositoryPort {
    * Counts a view of a SENT proposal. `first` is true only for the very first view, even when
    * several browsers open it at once. Null when the token is unknown or the proposal is a draft.
    */
+  addActiveSeconds(token: string, seconds: number): Promise<void>;
   recordSeen(token: string, at: Date): Promise<{ proposal: Proposal; first: boolean } | null>;
   /**
    * SENT proposals never opened whose `sentAt` is in `(after, before)`. Oldest first, at most `limit`.

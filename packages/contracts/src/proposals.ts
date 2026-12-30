@@ -296,6 +296,7 @@ export const proposalSchema = z.object({
   firstSeenAt: z.string().nullable(),
   lastSeenAt: z.string().nullable(),
   seenCount: z.number().int(),
+  activeSeconds: z.number().int().nonnegative().optional(),
   /** Each time it was sent as a WhatsApp message from here (newest last). */
   whatsappSends: z.array(
     z.object({

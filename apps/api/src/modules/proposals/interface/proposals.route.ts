@@ -158,6 +158,16 @@ openApiRegistry.registerPath({
   responses: { 200: okResponse('Acknowledged', z.object({})) },
 });
 
+const activeBody = z.object({ seconds: z.number().int().min(1).max(15) });
+openApiRegistry.registerPath({
+  method: 'post',
+  path: '/api/public/proposals/{token}/active',
+  tags: PUBLIC_TAG,
+  summary: 'Add active viewing seconds to an opened brochure without counting another view',
+  request: { ...tokenParams, body: { content: { 'application/json': { schema: activeBody } } } },
+  responses: { 200: okResponse('Acknowledged', z.object({})) },
+});
+
 openApiRegistry.registerPath({
   method: 'put',
   path: '/api/proposals/{id}/types',
@@ -263,6 +273,7 @@ export interface PublicProposalsControllers {
   get: RequestHandler;
   pdf: RequestHandler;
   seen: RequestHandler;
+  active: RequestHandler;
 }
 
 export function buildPublicProposalsRouter(c: PublicProposalsControllers): Router {
@@ -271,6 +282,12 @@ export function buildPublicProposalsRouter(c: PublicProposalsControllers): Route
   const token = validate({ params: proposalTokenParamsSchema });
   router.get('/:token', token, c.get);
   router.get('/:token/quotation.pdf', token, c.pdf);
+  router.post(
+    '/:token/active',
+    optionalAuthenticate,
+    validate({ params: proposalTokenParamsSchema, body: activeBody }),
+    c.active,
+  );
   router.post('/:token/seen', optionalAuthenticate, token, c.seen);
   return router;
 }

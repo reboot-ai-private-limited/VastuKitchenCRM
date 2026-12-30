@@ -367,6 +367,22 @@ describe('public page and seen tracking', () => {
     expect(w.events.seen).toHaveLength(0);
   });
 
+  it('adds bounded active time only for opened brochures without extra opens or alerts', async () => {
+    const { w, create, send, seen } = setup();
+    const p = await create.execute(sales1, body());
+    await send.execute(sales1, p.id);
+    const tick = (seconds: number) => seen.execute(p.token, 'Safari', undefined, seconds);
+    await tick(10);
+    expect(w.proposals.rows[0]?.seenCount).toBe(0);
+    await seen.execute(p.token, 'Safari');
+    await seen.execute(p.token, 'Safari', sales1, 10);
+    await seen.execute(p.token, 'preview', undefined, 10);
+    for (const seconds of [-2, 1.5, 16, 15, 4]) await tick(seconds);
+    expect(w.proposals.rows[0]?.activeSeconds).toBe(19);
+    expect(w.proposals.rows[0]?.seenCount).toBe(1);
+    expect(w.events.seen).toHaveLength(1);
+  });
+
   it('the first view writes the timeline and fires proposal.seen once; later views only count', async () => {
     const { w, create, send, seen } = setup();
     const p = await create.execute(sales1, body());

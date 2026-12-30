@@ -46,6 +46,7 @@ export interface RequestOptions {
   /** Public endpoints (login, invite, public proposal) send no token and never refresh. */
   anonymous?: boolean;
   signal?: AbortSignal;
+  keepalive?: boolean;
 }
 
 export function withQuery(path: string, query?: RequestOptions['query']): string {
@@ -66,6 +67,7 @@ async function send(path: string, opts: RequestOptions, token: string | null): P
   if (token) headers['Authorization'] = `Bearer ${token}`;
   return fetch(`${API_BASE}/api${withQuery(path, opts.query)}`, {
     method: opts.method ?? 'GET',
+    keepalive: opts.keepalive,
     headers,
     credentials: API_CREDENTIALS,
     ...(opts.body !== undefined ? { body: file ? (opts.body as Blob) : JSON.stringify(opts.body) } : {}),

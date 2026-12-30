@@ -190,6 +190,7 @@ function SentView({ proposal: p, onShare }: { proposal: ProposalDto; onShare: ()
               <p className="text-muted-foreground text-sm">
                 {p.seenCount} {p.seenCount === 1 ? 'view' : 'views'}
                 {p.lastSeenAt && p.seenCount > 1 ? ` · last ${relativeAge(p.lastSeenAt)}` : ''}
+                {p.kind === "BROCHURE" && p.activeSeconds != null && <span className="block">Estimated active time · {Math.floor(p.activeSeconds / 60)}m {p.activeSeconds % 60}s total</span>}
               </p>
             </>
           ) : (

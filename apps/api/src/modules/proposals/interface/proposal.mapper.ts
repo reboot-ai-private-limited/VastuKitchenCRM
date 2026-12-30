@@ -40,6 +40,7 @@ export function toProposalDto({
     firstSeenAt: iso(p.firstSeenAt),
     lastSeenAt: iso(p.lastSeenAt),
     seenCount: p.seenCount,
+    activeSeconds: p.activeSeconds,
     whatsappSends: p.whatsappSends.map((w) => ({
       to: w.to,
       at: w.at.toISOString(),

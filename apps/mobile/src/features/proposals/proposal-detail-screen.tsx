@@ -649,6 +649,9 @@ function ProposalDetail() {
                       <Text>
                         Opened {p.seenCount} time{p.seenCount === 1 ? '' : 's'}
                       </Text>
+                      {p.kind === "BROCHURE" && p.activeSeconds != null ? (
+                        <Text variant="caption" muted>Estimated active time · {Math.floor(p.activeSeconds / 60)}m {p.activeSeconds % 60}s total</Text>
+                      ) : null}
                       {p.firstSeenAt ? (
                         <Text variant="caption" muted>
                           First opened {formatDate(p.firstSeenAt)} ({timeAgo(p.firstSeenAt)})

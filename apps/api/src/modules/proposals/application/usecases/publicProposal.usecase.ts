@@ -68,10 +68,18 @@ export class RecordProposalSeenUseCase {
     token: string,
     userAgent: string | undefined,
     viewer?: { id: string; role: RoleName },
+    activeSeconds?: number,
   ): Promise<void> {
     if (userAgent && BOT_AGENT.test(userAgent)) return;
     // Staff opening the link (to check it, or just clicking around) is not the customer looking.
     if (viewer && viewer.role !== 'CUSTOMER') return;
+
+    if (activeSeconds !== undefined) {
+      if (Number.isInteger(activeSeconds) && activeSeconds >= 1 && activeSeconds <= 15) {
+        await this.proposals.addActiveSeconds(token, activeSeconds);
+      }
+      return;
+    }
 
     const result = await this.proposals.recordSeen(token, this.now());
     if (!result?.first) return;

@@ -94,6 +94,7 @@ export interface Proposal {
   firstSeenAt: Date | null;
   lastSeenAt: Date | null;
   seenCount: number;
+  activeSeconds?: number;
   /** Every WhatsApp template message sent from here: where it went, when and who sent it. */
   whatsappSends: WhatsappSend[];
   createdById: string;

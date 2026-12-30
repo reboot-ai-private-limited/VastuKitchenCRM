@@ -121,6 +121,10 @@ export class FakeProposals implements ProposalRepositoryPort {
     p.whatsappSends.push(send);
     return p;
   }
+  async addActiveSeconds(token: string, seconds: number) {
+    const p = this.rows.find((x) => x.token === token && x.status === 'SENT' && x.kind === 'BROCHURE');
+    if (p?.seenCount) p.activeSeconds = (p.activeSeconds ?? 0) + seconds;
+  }
   async recordSeen(token: string, at: Date) {
     const p = this.rows.find((x) => x.token === token && x.status === 'SENT');
     if (!p) return null;

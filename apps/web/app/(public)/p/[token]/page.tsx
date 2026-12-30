@@ -6,7 +6,7 @@ import { PublicFilesProposal } from '@/components/proposals/public-files';
 import { TemplateDocument } from '@/components/proposals/render/template-document';
 import { playfair } from '@/lib/fonts';
 import { PrintButton } from './print-button';
-import { SeenPing } from './seen-ping';
+import { BrochureTime, SeenPing } from './seen-ping';
 
 const API_ORIGIN = process.env.API_ORIGIN ?? 'http://localhost:4000';
 
@@ -102,6 +102,7 @@ export default async function PublicProposalPage({
         )}
       </div>
       <SeenPing token={token} />
+      {p.kind === 'BROCHURE' && <BrochureTime token={token} />}
     </main>
   );
 }

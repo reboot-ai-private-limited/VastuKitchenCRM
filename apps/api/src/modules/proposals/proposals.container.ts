@@ -164,6 +164,7 @@ export function buildProposalsContainer({
     },
     findById: (id) => rawProposals.findById(id),
     findByToken: (token) => rawProposals.findByToken(token),
+    addActiveSeconds: (token, seconds) => rawProposals.addActiveSeconds(token, seconds),
     updateDraft: async (id, patch) => {
       const updated = await rawProposals.updateDraft(id, patch);
       if (updated) emitProposalRag(updated);
@@ -371,6 +372,7 @@ export function buildProposalsContainer({
         get: makePublicGetController(getPublic),
         pdf: makePublicPdfController(quotationPdf),
         seen: makePublicSeenController(recordSeen),
+        active: makePublicSeenController(recordSeen, true),
       }),
   };
 }

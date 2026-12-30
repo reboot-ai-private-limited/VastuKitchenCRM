@@ -1,5 +1,6 @@
 'use client';
 
+import { activeTimer } from './active-time';
 import { useEffect } from 'react';
 import { ApiError, api } from '@/lib/api/client';
 import { SESSION_HINT_COOKIE } from '@/lib/api/session';
@@ -29,6 +30,44 @@ export function SeenPing({ token }: { token: string }) {
           : undefined,
       )
       .catch(() => undefined);
+  }, [token]);
+  return null;
+}
+
+export function BrochureTime({ token }: { token: string }) {
+  useEffect(() => {
+    const visible = () => !document.hidden && document.hasFocus();
+    const timer = activeTimer(performance.now(), visible(), (seconds) => {
+      const anonymous = !document.cookie.includes(`${SESSION_HINT_COOKIE}=`);
+      void api(`/public/proposals/${token}/active`, {
+        method: 'POST',
+        anonymous,
+        body: { seconds },
+        keepalive: true,
+      }).catch(() => undefined);
+    });
+    const activity = () => {
+      if (visible()) timer(performance.now(), 'activity');
+    };
+    const pause = () => timer(performance.now(), 'pause');
+    const change = () => (visible() ? activity() : pause());
+    const events = ['focus', 'pageshow', 'pointerdown', 'keydown', 'scroll', 'touchstart'];
+    for (const event of events) window.addEventListener(event, activity, { passive: true });
+    window.addEventListener('blur', pause);
+    window.addEventListener('pagehide', pause);
+    document.addEventListener('visibilitychange', change);
+    const interval = window.setInterval(
+      () => timer(performance.now(), visible() ? 'tick' : 'pause'),
+      10000,
+    );
+    return () => {
+      clearInterval(interval);
+      for (const event of events) window.removeEventListener(event, activity);
+      window.removeEventListener('blur', pause);
+      window.removeEventListener('pagehide', pause);
+      document.removeEventListener('visibilitychange', change);
+      pause();
+    };
   }, [token]);
   return null;
 }

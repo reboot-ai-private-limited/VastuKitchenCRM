@@ -74,6 +74,7 @@ export function toEntity(doc: HydratedDocument<ProposalDoc>): Proposal {
     firstSeenAt: doc.firstSeenAt,
     lastSeenAt: doc.lastSeenAt,
     seenCount: doc.seenCount,
+    ...(doc.activeSeconds != null ? { activeSeconds: doc.activeSeconds } : {}),
     createdById: doc.createdById.toString(),
     createdAt: doc.createdAt,
   };
@@ -200,6 +201,13 @@ export class MongoProposalRepository implements ProposalRepositoryPort {
       { new: true },
     );
     return doc ? toEntity(doc) : null;
+  }
+
+  async addActiveSeconds(token: string, seconds: number) {
+    await ProposalModel.updateOne(
+      { token, kind: 'BROCHURE', status: 'SENT', seenCount: { $gt: 0 } },
+      { $inc: { activeSeconds: seconds } },
+    );
   }
 
   async recordSeen(

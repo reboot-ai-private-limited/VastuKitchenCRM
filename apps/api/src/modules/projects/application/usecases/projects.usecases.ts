@@ -8,6 +8,7 @@ import {
   type StaffRole,
   type UpdateProjectBodyDto,
 } from '@vastu/contracts';
+import { can } from '@/shared/access/permissions.js';
 import { AppError } from '@/shared/errors/AppError.js';
 import { scopeFor } from '@/shared/access/scope.js';
 import type {
@@ -26,7 +27,6 @@ import type { HandoverRules } from './review.usecases.js';
 import type { ProjectAlerts } from '../services/projectAlerts.js';
 import {
   OVERSEEN_STAGES,
-  viewerOf,
   waitsForClearance,
   type ProjectAccess,
 } from '../services/projectAccess.js';
@@ -199,6 +199,7 @@ export class CreateProjectFromWonLeadUseCase {
  */
 export class SetTeamUseCase {
   constructor(
+    private readonly access: ProjectAccess,
     private readonly projects: ProjectRepositoryPort,
     private readonly directory: UserDirectoryPort,
     private readonly alerts: ProjectAlerts,
@@ -211,10 +212,11 @@ export class SetTeamUseCase {
     dept: StaffRole,
     input: SetTeamBodyDto,
   ): Promise<ProjectView> {
-    if (!canManageTeam(actor, dept)) throw AppError.forbidden();
+    if (actor.role !== 'SALES' && !canManageTeam(actor, dept)) throw AppError.forbidden();
     const project = await this.projects.findById(id);
     if (!project) throw AppError.notFound('Project not found.');
-    const viewer = viewerOf(project, actor);
+    const viewer = await this.access.viewer(project, actor);
+    if (!canManageTeam(actor, dept, viewer.assignedSales)) throw AppError.forbidden();
     const designHeadOnDesign =
       actor.role === 'DESIGNER' && actor.isLead === true && project.stage === 'DESIGN';
     if (
@@ -271,7 +273,7 @@ export class SetTeamUseCase {
         actor.id,
       );
     }
-    return one(this.views, updated);
+    return { ...await one(this.views, updated), assignedSales: viewer.assignedSales };
   }
 }
 
@@ -315,10 +317,12 @@ export class AddToTeamUseCase {
 
 /** Who can be put on a project for one department (same rule as managing that team). */
 export class TeamCandidatesUseCase {
-  constructor(private readonly directory: UserDirectoryPort) {}
+  constructor(private readonly directory: UserDirectoryPort, private readonly access: ProjectAccess) {}
 
-  async execute(actor: ActorRef, dept: StaffRole) {
-    if (!canManageTeam(actor, dept)) throw AppError.forbidden();
+  async execute(actor: ActorRef, id: string, dept: StaffRole) {
+    const sales = actor.role === 'SALES' ? await this.access.loadAsMember(id, actor) : undefined;
+    if (!canManageTeam(actor, dept, sales?.viewer.assignedSales)) throw AppError.forbidden();
+    if (sales?.project.stage === 'CLOSED') throw AppError.conflict('This project is closed.');
     return (await this.directory.activeStaffWithRole(dept)).map((u) => ({
       id: u.id,
       name: u.name,
@@ -327,9 +331,11 @@ export class TeamCandidatesUseCase {
   }
 }
 
-/** The Admin, or the head (team leader) of that very department. */
-export const canManageTeam = (actor: ActorRef, dept: StaffRole): boolean =>
-  actor.role === 'ADMIN' || (actor.isLead === true && actor.role === dept);
+/** Sales may staff operational teams only on their assigned projects. */
+export const canManageTeam = (actor: ActorRef, dept: StaffRole, assignedSales = false): boolean =>
+  actor.role === 'SALES'
+    ? assignedSales && can(actor.role, 'projects', 'EDIT') && !['ADMIN', 'HR', 'WORKER'].includes(dept)
+    : actor.role === 'ADMIN' || (actor.isLead === true && actor.role === dept);
 
 export class ListProjectsUseCase {
   constructor(

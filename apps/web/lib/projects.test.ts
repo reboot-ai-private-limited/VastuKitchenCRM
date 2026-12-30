@@ -75,3 +75,18 @@ describe('project permissions', () => {
     expect(c.summaryOnly).toBe(false);
   });
 });
+
+it('shows Sales project editing and staffing only with open assignment access', () => {
+  const assigned = p({ assignedSales: true, myAccess: 'MEMBER' });
+  expect(projectPermissions('SALES', 's1', assigned)).toMatchObject({
+    editProject: true,
+    manageTeam: true,
+    seesTeam: true,
+  });
+  for (const other of [p(), p({ assignedSales: true, stage: 'CLOSED' })]) {
+    expect(projectPermissions('SALES', 's1', other, true)).toMatchObject({
+      editProject: false,
+      manageTeam: false,
+    });
+  }
+});

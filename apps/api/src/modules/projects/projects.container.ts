@@ -348,8 +348,8 @@ export function buildProjectsContainer(deps: ProjectsDeps): ProjectsContainer {
         list: c.makeListProjects(listProjects),
         get: c.makeGetProject(getProject),
         update: c.makeUpdateProject(updateProject),
-        setTeam: c.makeSetTeam(new SetTeamUseCase(projects, directory, alerts, projectViews)),
-        teamCandidates: c.makeTeamCandidates(new TeamCandidatesUseCase(directory)),
+        setTeam: c.makeSetTeam(new SetTeamUseCase(access, projects, directory, alerts, projectViews)),
+        teamCandidates: c.makeTeamCandidates(new TeamCandidatesUseCase(directory, access)),
         setMembers: c.makeSetMembers(
           new SetMembersUseCase(access, projects, directory, alerts, projectViews),
         ),

@@ -125,7 +125,7 @@ export const makeSetTeam = (uc: SetTeamUseCase): RequestHandler =>
 
 export const makeTeamCandidates = (uc: TeamCandidatesUseCase): RequestHandler =>
   asyncHandler(async (req, res) => {
-    sendSuccess(req, res, await uc.execute(actorOf(req), p(req, 'dept') as StaffRole), 'OK');
+    sendSuccess(req, res, await uc.execute(actorOf(req), p(req, 'id'), p(req, 'dept') as StaffRole), 'OK');
   });
 
 export const makeChangeStage = (uc: ChangeStageUseCase): RequestHandler =>

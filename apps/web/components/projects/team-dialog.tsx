@@ -43,7 +43,7 @@ export function TeamDialog({ project, onClose }: { project: ProjectDto; onClose:
   const { user } = useAuth();
   const [editing, setEditing] = useState<StaffRole | null>(null);
   const mayEdit = (dept: StaffRole) =>
-    user?.role === 'ADMIN' || (user?.isLead === true && user.role === dept);
+    user?.role === 'SALES' ? !!project.assignedSales && project.stage !== 'CLOSED' : user?.role === 'ADMIN' || (user?.isLead === true && user.role === dept);
   const depts = TEAM_ORDER.filter((d) => mayEdit(d) || project.members.some((m) => m.role === d));
 
   return (

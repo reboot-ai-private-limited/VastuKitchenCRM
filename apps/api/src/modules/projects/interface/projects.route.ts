@@ -81,7 +81,7 @@ doc(
   'get',
   '/api/projects',
   TAG,
-  'List projects: Admin all; others only those they belong to',
+  'List projects visible through membership, assignment or role scope',
   { query: listProjectsQuerySchema },
   { 200: okResponse('A page of projects', paginatedSchema(projectSchema)) },
   "Filters: stage, designStage, designerId (the design view), customerId, leadId, search. Anyone who may access a lead can list that lead's projects with `leadId` (a summary, never the feeds).",
@@ -94,7 +94,7 @@ doc(
   'patch',
   '/api/projects/{id}',
   TAG,
-  'Rename, set site address or value (Admin)',
+  'Edit name or site address (Admin or assigned Sales), or value (Admin only)',
   { ...idParams, body: json(updateProjectBodySchema) },
   { 200: okResponse('Updated', projectSchema), 404: notFound },
 );
@@ -263,7 +263,7 @@ openApiRegistry.registerPath({
   path: '/api/projects/{id}/team/{dept}',
   tags: ['Projects'],
   security: [{ bearerAuth: [] }],
-  summary: "Set one department's people and team lead (Admin, or that department's head)",
+  summary: "Set one department's people and team lead (Admin, assigned Sales or the relevant department head)",
   description:
     'Dispatch / Installation people added before payment is cleared wait and join on clearance.',
   request: {
@@ -315,7 +315,7 @@ export function buildProjectsRouter(c: ProjectsControllers): Router {
   const id = validate({ params: projectIdParamsSchema });
 
   // Who may do what to WHICH project is decided by the data (member? customer? the lead's owner?)
-  // inside the use cases. These role gates only cover what is Admin-only everywhere.
+  // inside the use cases. Role gates narrow access before those checks.
   router.post('/', requireRole('ADMIN'), validate({ body: createProjectBodySchema }), c.create);
   router.get('/', validate({ query: listProjectsQuerySchema }), c.list);
   router.get('/:id', id, c.get);
@@ -331,7 +331,7 @@ export function buildProjectsRouter(c: ProjectsControllers): Router {
     validate({ params: projectIdParamsSchema, body: setMembersBodySchema }),
     c.setMembers,
   );
-  // Who may staff a department is decided in the use case (the Admin, or that department's head).
+  // Who may staff a department is decided in the use case (Admin, assigned Sales or the relevant department head).
   router.put(
     '/:id/team/:dept',
     validate({ params: teamParamsSchema, body: setTeamBodySchema }),

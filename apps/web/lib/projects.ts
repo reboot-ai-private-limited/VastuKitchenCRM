@@ -99,7 +99,7 @@ export function projectPermissions(
     editProject: isAdmin || (role === 'SALES' && !!p?.assignedSales && p.stage !== 'CLOSED'),
     manageMembers: isAdmin,
     /** Staff a department: the Admin any; a team leader / head their own department. */
-    manageTeam: isAdmin || (!!lead && !!role && role !== 'CUSTOMER' && role !== 'HR'),
+    manageTeam: role === 'SALES' ? !!p?.assignedSales && p.stage !== 'CLOSED' : isAdmin || (!!lead && !!role && role !== 'CUSTOMER' && role !== 'HR'),
     changeStage: isAdmin,
     changeDesignStage: isAdmin || isDesigner,
     invite: isAdmin || role === 'SALES',

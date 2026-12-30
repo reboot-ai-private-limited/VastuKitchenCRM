@@ -30,8 +30,8 @@ export const TEAM_ORDER: readonly StaffRole[] = [
 export type TeamViewer = { id: string; role: RoleName; isLead?: boolean } | null;
 
 /** The Admin staffs any department; a team lead staffs their own. The server checks again. */
-export const mayEditTeam = (user: TeamViewer, dept: StaffRole) =>
-  user?.role === 'ADMIN' || (user?.isLead === true && user.role === dept);
+export const mayEditTeam = (user: TeamViewer, dept: StaffRole, assignedSales = false) =>
+  user?.role === 'SALES' ? assignedSales && TEAM_ORDER.includes(dept) : user?.role === 'ADMIN' || (user?.isLead === true && user.role === dept);
 
 /** The project's people, grouped by department, with ★ for each team's lead. */
 export function TeamList({
@@ -52,7 +52,7 @@ export function TeamList({
     (r): r is StaffRole => !known.has(r) && r !== 'CUSTOMER',
   );
   const depts = [...TEAM_ORDER, ...extra].filter(
-    (d) => (editable && mayEditTeam(user, d)) || project.members.some((m) => m.role === d),
+    (d) => (editable && mayEditTeam(user, d, project.assignedSales)) || project.members.some((m) => m.role === d),
   );
 
   if (depts.length === 0) {
@@ -75,7 +75,7 @@ export function TeamList({
               <Text variant="label" color={colors.inkDeep} style={{ fontFamily: font.semibold }}>
                 {ROLE_LABEL[dept]}
               </Text>
-              {editable && mayEditTeam(user, dept) ? (
+              {editable && mayEditTeam(user, dept, project.assignedSales) ? (
                 <PressableScale
                   onPress={() => onEdit(dept)}
                   style={styles.editLink}

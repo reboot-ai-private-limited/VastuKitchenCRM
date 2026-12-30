@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { RoleName } from '@vastu/contracts';
 import { ProjectContractUseCases } from './timeline.usecases.js';
-import { GetProjectUseCase, ListProjectsUseCase, SetTeamUseCase } from './projects.usecases.js';
-import { admin, seedProject, world } from '../testing/fakes.js';
+import { GetProjectUseCase, ListProjectsUseCase, SetTeamUseCase, TeamCandidatesUseCase } from './projects.usecases.js';
+import { admin, sales1, seedProject, world } from '../testing/fakes.js';
 
 function setup() {
   const w = world();
@@ -21,7 +21,7 @@ function setup() {
   person('fac2', 'FACTORY');
   return {
     w,
-    team: new SetTeamUseCase(w.projects, w.directory, w.alerts, w.projectViews),
+    team: new SetTeamUseCase(w.access, w.projects, w.directory, w.alerts, w.projectViews),
     get: new GetProjectUseCase(w.access, w.projectViews),
     list: new ListProjectsUseCase(w.projects, w.leads, w.projectViews),
     contract: new ProjectContractUseCases(w.access, w.projects, w.activities),
@@ -31,6 +31,26 @@ const gm = { id: 'gm', role: 'FACTORY' as const, isLead: true };
 const instHead = { id: 'ih', role: 'INSTALLATION' as const, isLead: true };
 
 describe('project teams', () => {
+  it('scopes Sales picks and assignments to open projects and keeps clearance rules', async () => {
+    const { w, team } = setup();
+    const candidates = new TeamCandidatesUseCase(w.directory, w.access);
+    const p = await seedProject(w);
+    const head = { id: 'head', role: 'SALES' as const, isLead: true };
+    w.leads.reports.set(head.id, [sales1.id]);
+    for (const actor of [sales1, head]) {
+      expect(await candidates.execute(actor, p.id, 'FACTORY')).toHaveLength(2);
+      const result = await team.execute(actor, p.id, 'INSTALLATION', { userIds: ['inst1'] });
+      expect(result.project.pendingMemberIds).toContain('inst1');
+      expect(result.assignedSales).toBe(true);
+      await expect(team.execute(actor, p.id, 'HR', { userIds: [] })).rejects.toMatchObject({ statusCode: 403 });
+    }
+    const closed = await seedProject(w, { stage: 'CLOSED' });
+    await expect(team.execute(sales1, closed.id, 'FACTORY', { userIds: [] })).rejects.toMatchObject({ statusCode: 409 });
+    w.leads.reports.clear();
+    await expect(candidates.execute(head, p.id, 'SALES')).rejects.toThrow();
+    await expect(team.execute(head, p.id, 'SALES', { userIds: [] })).rejects.toMatchObject({ statusCode: 403 });
+  });
+
   it('the Admin or that department head staffs a department, and names its lead', async () => {
     const { w, team } = setup();
     const p = await seedProject(w, { stage: 'PRODUCTION' });

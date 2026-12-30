@@ -303,13 +303,14 @@ export function QuotationEditor({
               />
             </details>
           )}
-          {!cubicle && r.description !== undefined && r.description !== '' && (
+          {!cubicle && (!disabled || r.description) && (
             <Textarea
-              aria-label={`Item ${i + 1} details`}
+              aria-label={`Item ${i + 1} description (optional)`}
+              placeholder="Product description (optional)"
               className="text-muted-foreground text-xs"
               rows={2}
               maxLength={1000}
-              value={r.description}
+              value={r.description ?? ''}
               disabled={disabled}
               onChange={(e) => set(r.key, { description: e.target.value })}
             />

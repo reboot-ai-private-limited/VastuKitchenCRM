@@ -129,11 +129,11 @@ export function QuotationEditor({
               }
             />
           ) : null}
-          {r.description ? (
+          {r.description || (!cubicle && !disabled) ? (
             <View style={{ gap: space[1] }}>
-              <Text variant="caption" muted>{cubicle ? 'Specification' : 'Details'}</Text>
+              <Text variant="caption" muted>{cubicle ? 'Specification' : 'Product description (optional)'}</Text>
               <TextInput
-                value={r.description}
+                value={r.description ?? ''}
                 onChangeText={(description) => set(r.key, { description })}
                 editable={!disabled}
                 multiline

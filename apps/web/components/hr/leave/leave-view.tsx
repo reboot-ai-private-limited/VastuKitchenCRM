@@ -77,7 +77,7 @@ export function LeaveView() {
     user?.role === 'ADMIN' ||
     (perms.data?.leave.level !== 'NONE' && perms.data?.leave.scope === 'ALL');
   const inbox = useLeaveRequests('inbox', 'PENDING');
-  const [asking, setAsking] = useState(false);
+  const [asking, setAsking] = useState<'today' | 'regular' | null>(null);
   const [granting, setGranting] = useState(false);
   const tracked = user?.attendanceType !== null;
   if (!user) return null;
@@ -96,9 +96,12 @@ export function LeaveView() {
               </Button>
             )}
             {tracked && (
-              <Button onClick={() => setAsking(true)}>
-                <Plus /> Ask for leave
-              </Button>
+              <>
+                <Button variant="outline" onClick={() => setAsking('today')}>Immediate leave</Button>
+                <Button onClick={() => setAsking('regular')}>
+                  <Plus /> Ask for leave
+                </Button>
+              </>
             )}
           </>
         }
@@ -132,7 +135,7 @@ export function LeaveView() {
         )}
       </Tabs>
       {granting && <GrantDialog onClose={() => setGranting(false)} />}
-      {asking && <AskDialog userId={user.id} onClose={() => setAsking(false)} />}
+      {asking && <AskDialog userId={user.id} immediate={asking === 'today'} onClose={() => setAsking(null)} />}
     </PageBody>
   );
 }
@@ -485,7 +488,7 @@ function GrantDialog({ onClose }: { onClose: () => void }) {
   );
 }
 
-function AskDialog({ userId, onClose }: { userId: string; onClose: () => void }) {
+function AskDialog({ userId, immediate, onClose }: { userId: string; immediate: boolean; onClose: () => void }) {
   const types = useLeaveTypes();
   const me = usePersonLeave(userId);
   const ask = useAskLeave();
@@ -528,7 +531,7 @@ function AskDialog({ userId, onClose }: { userId: string; onClose: () => void })
       <DialogContent>
         <form onSubmit={submit} className="space-y-4">
           <DialogHeader>
-            <DialogTitle>Ask for leave</DialogTitle>
+            <DialogTitle>{immediate ? 'Immediate leave' : 'Ask for leave'}</DialogTitle>
             <DialogDescription>Your team lead or HR approves it.</DialogDescription>
           </DialogHeader>
           <div className="space-y-1.5">
@@ -550,30 +553,34 @@ function AskDialog({ userId, onClose }: { userId: string; onClose: () => void })
               </SelectContent>
             </Select>
           </div>
-          <div className="grid grid-cols-2 gap-3">
-            <div className="space-y-1.5">
-              <Label htmlFor="lv-from">From</Label>
-              <Input
-                id="lv-from"
-                type="date"
-                value={from}
-                onChange={(e) => {
-                  setFrom(e.target.value);
-                  if (to < e.target.value) setTo(e.target.value);
-                }}
-              />
+          {immediate ? (
+            <p className="text-sm font-medium">Today only · {formatDay(from)}</p>
+          ) : (
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <Label htmlFor="lv-from">From</Label>
+                <Input
+                  id="lv-from"
+                  type="date"
+                  value={from}
+                  onChange={(e) => {
+                    setFrom(e.target.value);
+                    if (to < e.target.value) setTo(e.target.value);
+                  }}
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="lv-to">To</Label>
+                <Input
+                  id="lv-to"
+                  type="date"
+                  min={from}
+                  value={to}
+                  onChange={(e) => setTo(e.target.value)}
+                />
+              </div>
             </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="lv-to">To</Label>
-              <Input
-                id="lv-to"
-                type="date"
-                min={from}
-                value={to}
-                onChange={(e) => setTo(e.target.value)}
-              />
-            </div>
-          </div>
+          )}
           {single && type?.halfDayAllowed && (
             <label className="flex items-center gap-2 text-sm">
               <Switch checked={halfDay} onCheckedChange={setHalfDay} /> Half a day

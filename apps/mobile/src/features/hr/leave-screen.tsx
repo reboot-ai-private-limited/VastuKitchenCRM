@@ -37,7 +37,7 @@ export function LeaveScreen() {
   const { user } = useSession();
   const leave = usePersonLeave(user?.id);
   const requests = useLeaveRequests('mine');
-  const [applyOpen, setApplyOpen] = useState(false);
+  const [applyMode, setApplyMode] = useState<'today' | 'regular' | null>(null);
   const data = leave.data;
 
   return (
@@ -90,7 +90,14 @@ export function LeaveScreen() {
               title="Apply for leave"
               size="lg"
               disabled={data.balances.length === 0}
-              onPress={() => setApplyOpen(true)}
+              onPress={() => setApplyMode('regular')}
+              fullWidth
+            />
+            <Button
+              title="Immediate leave"
+              variant="outline"
+              disabled={data.balances.length === 0}
+              onPress={() => setApplyMode('today')}
               fullWidth
             />
           </>
@@ -100,8 +107,8 @@ export function LeaveScreen() {
         <UpcomingHolidays />
       </ScrollView>
 
-      {data ? (
-        <ApplyLeaveSheet visible={applyOpen} balances={data.balances} onClose={() => setApplyOpen(false)} />
+      {data && applyMode ? (
+        <ApplyLeaveSheet immediate={applyMode === 'today'} balances={data.balances} onClose={() => setApplyMode(null)} />
       ) : null}
     </>
   );
@@ -232,11 +239,11 @@ function UpcomingHolidays() {
 
 /** Ask for leave: type, dates, half day, reason. The days it uses are worked out by the server as you type. */
 function ApplyLeaveSheet({
-  visible,
+  immediate,
   balances,
   onClose,
 }: {
-  visible: boolean;
+  immediate: boolean;
   balances: LeaveBalanceDto[];
   onClose: () => void;
 }) {
@@ -286,9 +293,9 @@ function ApplyLeaveSheet({
 
   return (
     <BottomSheet
-      visible={visible}
+      visible
       onClose={onClose}
-      title="Apply for leave"
+      title={immediate ? 'Immediate leave' : 'Apply for leave'}
       footer={
         <Button
           title="Send for approval"
@@ -325,40 +332,46 @@ function ApplyLeaveSheet({
           </View>
         </View>
 
-        <Input label="From (YYYY-MM-DD)" value={from} onChangeText={(v) => {
-          setFrom(v);
-          if (YMD.test(v) && (!YMD.test(to) || to < v)) setTo(v);
-        }} />
-        <View style={styles.chipRow}>
-          {[
-            ['Today', today],
-            ['Tomorrow', addDays(today, 1)],
-            ['In 2 days', addDays(today, 2)],
-          ].map(([label, d]) => (
-            <PressableScale
-              key={label}
-              onPress={() => {
-                setFrom(d!);
-                if (to < d!) setTo(d!);
-              }}
-              style={styles.chip}
-            >
-              <Text variant="caption" color={colors.inkDeep}>
-                {label}
-              </Text>
-            </PressableScale>
-          ))}
-        </View>
-        <Input label="To (YYYY-MM-DD)" value={to} onChangeText={setTo} />
-        <View style={styles.chipRow}>
-          {[1, 2, 3, 5].map((n) => (
-            <PressableScale key={n} onPress={() => YMD.test(from) && setTo(addDays(from, n - 1))} style={styles.chip}>
-              <Text variant="caption" color={colors.inkDeep}>
-                {n} {n === 1 ? 'day' : 'days'}
-              </Text>
-            </PressableScale>
-          ))}
-        </View>
+        {immediate ? (
+          <Text variant="label">Today only · {formatDay(from)}</Text>
+        ) : (
+          <>
+            <Input label="From (YYYY-MM-DD)" value={from} onChangeText={(v) => {
+              setFrom(v);
+              if (YMD.test(v) && (!YMD.test(to) || to < v)) setTo(v);
+            }} />
+            <View style={styles.chipRow}>
+              {[
+                ['Today', today],
+                ['Tomorrow', addDays(today, 1)],
+                ['In 2 days', addDays(today, 2)],
+              ].map(([label, d]) => (
+                <PressableScale
+                  key={label}
+                  onPress={() => {
+                    setFrom(d!);
+                    if (to < d!) setTo(d!);
+                  }}
+                  style={styles.chip}
+                >
+                  <Text variant="caption" color={colors.inkDeep}>
+                    {label}
+                  </Text>
+                </PressableScale>
+              ))}
+            </View>
+            <Input label="To (YYYY-MM-DD)" value={to} onChangeText={setTo} />
+            <View style={styles.chipRow}>
+              {[1, 2, 3, 5].map((n) => (
+                <PressableScale key={n} onPress={() => YMD.test(from) && setTo(addDays(from, n - 1))} style={styles.chip}>
+                  <Text variant="caption" color={colors.inkDeep}>
+                    {n} {n === 1 ? 'day' : 'days'}
+                  </Text>
+                </PressableScale>
+              ))}
+            </View>
+          </>
+        )}
         {oneDay ? (
           <View style={styles.switchRow}>
             <Text style={{ flex: 1 }}>Half day</Text>

@@ -41,7 +41,13 @@ export function ReceiptDialog({ receipt, onClose }: { receipt: ReceiptDto; onClo
     (direct || locationId !== '') &&
     parsed.every((p) => p.q !== null && p.q <= p.l.expected) &&
     parsed.some((p) => (p.q ?? 0) > 0);
-  const short = parsed.some((p) => (p.q ?? 0) < p.l.expected);
+  const short = parsed.some(({ l, q }) => q !== l.expected);
+
+  function chooseReceipt(partial: boolean) {
+    if (partial === short) return;
+    setError(null);
+    setQty(Object.fromEntries(receipt.lines.map((l) => [l.id, partial ? '0' : String(l.expected)])));
+  }
 
   function submit() {
     setError(null);
@@ -83,21 +89,40 @@ export function ReceiptDialog({ receipt, onClose }: { receipt: ReceiptDto; onClo
             if (ready && !validate.isPending) submit();
           }}
         >
+          <div role="group" aria-label="Receipt type" className="flex flex-wrap gap-2">
+            <Button type="button" size="sm" variant={short ? 'outline' : 'default'}
+              aria-pressed={!short} disabled={validate.isPending} onClick={() => chooseReceipt(false)}>
+              Receive All
+            </Button>
+            <Button type="button" size="sm" variant={short ? 'default' : 'outline'}
+              aria-pressed={short} disabled={validate.isPending} onClick={() => chooseReceipt(true)}>
+              Partly Receive
+            </Button>
+          </div>
+          {short && (
+            <p className="text-muted-foreground text-sm">
+              Enter only what arrived. Leave other items at 0. The balance stays open in a new receipt.
+            </p>
+          )}
           <div className="space-y-2">
-            {receipt.lines.map((l) => (
+            {parsed.map(({ l, q }) => (
               <div key={l.id} className="flex flex-wrap items-center gap-x-3 gap-y-2">
                 <div className="min-w-48 flex-1">
                   <p className="text-sm font-medium break-words">{l.label}</p>
                   <p className="text-muted-foreground text-xs">
                     {l.code} · ordered {formatQty(l.orderedTotal)} {l.unit}
                     {l.receivedSoFar > 0 && ` · already received ${formatQty(l.receivedSoFar)}`} ·
-                    arriving now {formatQty(l.expected)}
+                    due {formatQty(l.expected)}
+                    {short && q !== null && q < l.expected && (
+                      <span className="text-foreground font-medium"> · {formatQty(l.expected - q)} {l.unit} pending</span>
+                    )}
                   </p>
                 </div>
                 <div className="ml-auto flex shrink-0 items-center gap-1.5">
                   <Input
                     aria-label={`Received ${l.code}`}
-                    aria-invalid={(parsed.find((p) => p.l.id === l.id)?.q ?? 0) > l.expected}
+                    aria-invalid={q === null || q > l.expected}
+                    onFocus={(e) => e.target.select()}
                     className="w-20 text-right"
                     inputMode="decimal"
                     value={qty[l.id] ?? ''}
@@ -163,12 +188,6 @@ export function ReceiptDialog({ receipt, onClose }: { receipt: ReceiptDto; onClo
               </select>
             </div>
           )}
-          {short && ready && (
-            <p className="text-muted-foreground text-sm">
-              Less than ordered: the rest stays open as a new receipt until it arrives or you cancel
-              it.
-            </p>
-          )}
           {error && (
             <p role="alert" className="text-destructive text-sm">
               {error}
@@ -179,7 +198,7 @@ export function ReceiptDialog({ receipt, onClose }: { receipt: ReceiptDto; onClo
               Cancel
             </Button>
             <Button type="submit" disabled={!ready || validate.isPending}>
-              {validate.isPending ? 'Saving…' : 'Validate receipt'}
+              {validate.isPending ? 'Saving…' : short ? 'Confirm partial receipt' : 'Validate receipt'}
             </Button>
           </DialogFooter>
         </form>

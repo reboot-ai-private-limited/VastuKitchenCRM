@@ -13,6 +13,7 @@ function toEntity(doc: HydratedDocument<UserDoc>): User {
     phone: doc.phone ?? '',
     additionalPhones: doc.additionalPhones ?? [],
     role: doc.role,
+    customDesignation: doc.customDesignation ?? null,
     isLead: doc.isLead ?? false,
     attendanceType: doc.attendanceType,
     fixedSalary: doc.fixedSalary,
@@ -58,8 +59,20 @@ export class MongoUserRepository implements UserRepositoryPort {
   async update(
     id: string,
     patch: Parameters<UserRepositoryPort['update']>[1],
+    titleChange?: Parameters<UserRepositoryPort['update']>[2],
   ): Promise<User | null> {
     if (!isValidObjectId(id)) return null;
+    // Compare the previous title and role so concurrent edits cannot corrupt the timeline.
+    if (titleChange) {
+      const { expected, role, ...entry } = titleChange;
+      const updated = await UserModel.findOneAndUpdate(
+        { _id: id, customDesignation: expected, role },
+        { $set: patch, $push: { designationHistory: { ...entry, at: new Date() } } },
+        { new: true },
+      );
+      if (!updated) throw AppError.conflict('Job details changed. Reload and try again.');
+      return toEntity(updated);
+    }
     const doc = await UserModel.findByIdAndUpdate(id, { $set: patch }, { new: true });
     return doc ? toEntity(doc) : null;
   }

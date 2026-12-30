@@ -6,6 +6,8 @@ export interface UserDoc {
   phone: string;
   additionalPhones: string[];
   role: (typeof ROLE_NAMES)[number];
+  customDesignation?: string | null;
+  designationHistory?: { before: string; after: string; byId: string; at: Date }[];
   isLead: boolean;
   attendanceType: (typeof ATTENDANCE_TYPES)[number] | null;
   fixedSalary: number;
@@ -27,6 +29,12 @@ const schema = new Schema<UserDoc>(
     phone: { type: String, set: (v: string) => v || undefined },
     additionalPhones: { type: [String], default: [], index: true },
     role: { type: String, enum: ROLE_NAMES, required: true, index: true },
+    customDesignation: { type: String, trim: true, maxlength: 100 },
+    designationHistory: {
+      type: [new Schema({ before: String, after: String, byId: String, at: Date }, { _id: false })],
+      select: false,
+      default: undefined,
+    },
     isLead: { type: Boolean, default: false },
     attendanceType: { type: String, enum: [...ATTENDANCE_TYPES, null], default: null },
     fixedSalary: { type: Number, default: 0, min: 0 },

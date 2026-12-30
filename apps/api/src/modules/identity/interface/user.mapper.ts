@@ -11,7 +11,8 @@ export function toUserDto(user: User, viewerRole: RoleName): UserDto {
     phone: user.phone,
     role: user.role,
     isLead: user.isLead,
-    designation: roleLabel(user.role),
+    customDesignation: user.customDesignation ?? null,
+    designation: user.customDesignation ?? roleLabel(user.role),
     attendanceType: user.attendanceType,
     ...(SALARY_VISIBLE_TO.includes(viewerRole)
       ? { fixedSalary: user.fixedSalary, dailyRate: user.dailyRate }

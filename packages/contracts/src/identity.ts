@@ -107,7 +107,8 @@ export const userSchema = z.object({
   role: roleSchema,
   /** Team leader / department head (Sales leader, Design head…). On an ADMIN: Super admin. */
   isLead: z.boolean(),
-  /** The role in words (read-only; there is no separate job title). */
+  /** Empty custom titles inherit the CRM role label in designation. */
+  customDesignation: z.string().nullable().optional(),
   designation: z.string().nullable(),
   /** Null for customers. */
   attendanceType: attendanceTypeSchema.nullable(),
@@ -171,6 +172,7 @@ export type CreateAccountBodyDto = z.infer<typeof createAccountBodySchema>;
 export const updateUserBodySchema = z
   .object({
     name: z.string().trim().min(1),
+    customDesignation: z.string().trim().min(1).max(100).nullable(),
     role: staffRoleSchema,
     isLead: z.boolean(),
     attendanceType: attendanceTypeSchema,

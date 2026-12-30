@@ -78,7 +78,12 @@ export class LifecycleUseCases {
     if (!person) throw AppError.notFound('No such staff member.');
     const profile = await this.profiles.find(userId);
     // Newest first; events of the same instant keep the order they were recorded in, reversed.
-    const events = (await this.events.forUser(userId))
+    const changes = await this.staff.designationHistory?.(userId) ?? [];
+    const titles: LifecycleEvent[] = changes.map(({ before, after, at, byId }) => ({
+      userId, type: 'DESIGNATION_CHANGED', date: this.clock.dateOf(at), at, byId,
+      note: before + ' → ' + after,
+    }));
+    const events = [...await this.events.forUser(userId), ...titles]
       .map((e, i) => ({ e, i }))
       .sort((a, b) => b.e.at.getTime() - a.e.at.getTime() || b.i - a.i)
       .map((x) => x.e);

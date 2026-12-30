@@ -10,6 +10,7 @@ export interface UserRepositoryPort {
   update(
     id: string,
     patch: Partial<Omit<User, 'id' | 'createdAt' | 'phone'>>,
+    titleChange?: { expected: string | null; role: RoleName; before: string; after: string; byId: string },
   ): Promise<User | null>;
   /** Changes the phone (login key). Throws `AppError.conflict` if someone else has it. */
   updatePhone(id: string, phone: string): Promise<User | null>;

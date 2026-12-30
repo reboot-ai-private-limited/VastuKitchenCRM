@@ -243,7 +243,7 @@ export function EmployeeSheet({
               </div>
             )}
             <div>
-              <Label htmlFor="emp-role">Works as *</Label>
+              <Label htmlFor="emp-role">CRM role *</Label>
               <Select value={form.role} onValueChange={(v) => v === 'WORKER'
                 ? setForm((f) => ({ ...f, role: 'WORKER', attendanceType: 'BIOMETRIC', isLead: false, createLogin: false, password: '', employmentType: 'CONTRACTUAL' }))
                 : set('role', v as StaffRole)}>

@@ -196,3 +196,16 @@ describe('alerts', () => {
     ]);
   });
 });
+
+it('merges designation history into the job timeline with the actor and business date', async () => {
+  const { uc, w, events } = setup();
+  Object.assign(w.directory, { designationHistory: async () => [
+    { before: 'Sales', after: 'Sales Manager', byId: ID.hr, at: new Date('2026-11-19T21:00:00Z') },
+  ] });
+  events.push({ userId: ID.gps, type: 'PROBATION_EXTENDED', date: '2026-11-19', at: new Date('2026-11-19T09:00:00Z'), byId: ID.hr, note: null });
+  const result = await uc.person(ID.gps);
+  expect(result.events).toHaveLength(2);
+  expect(result.events[0]).toMatchObject({
+    type: 'DESIGNATION_CHANGED', date: '2026-11-20', note: 'Sales → Sales Manager', byName: 'N-' + ID.hr,
+  });
+});

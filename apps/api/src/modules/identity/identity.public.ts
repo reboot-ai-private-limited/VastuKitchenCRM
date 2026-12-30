@@ -28,6 +28,7 @@ export interface IdentityPublicContract {
   /** Names/roles for ids (assignee dropdowns, feed authors). Unknown ids are simply absent. */
   getUserSummaries(ids: string[]): Promise<UserSummary[]>;
   /** Every staff member (not customers), active or not: the roster for attendance and salary. */
+  designationHistory(userId: string): Promise<{ before: string; after: string; byId: string; at: Date }[]>;
   getStaff(): Promise<StaffMember[]>;
   /** HR's final settlement: switches a staff member's login off (and signs them out), or back on. */
   setStaffActive(userId: string, active: boolean): Promise<void>;

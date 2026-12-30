@@ -470,7 +470,10 @@ function EmployeeRow({
       <TableCell className="tabular hidden whitespace-nowrap md:table-cell">
         {formatPhone(u.phone)}
       </TableCell>
-      <TableCell>{ROLE_LABEL[u.role]}</TableCell>
+      <TableCell>
+        {ROLE_LABEL[u.role]}
+        {u.customDesignation && <div className="text-muted-foreground text-xs">{u.customDesignation}</div>}
+      </TableCell>
       <TableCell className="hidden lg:table-cell">{department ?? '—'}</TableCell>
       <TableCell className="hidden lg:table-cell">
         {u.attendanceType ? ATTENDANCE_LABEL[u.attendanceType] : '—'}

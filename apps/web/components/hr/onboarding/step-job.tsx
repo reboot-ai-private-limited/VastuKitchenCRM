@@ -41,6 +41,36 @@ import { Field, type StepProps } from './field';
 import { ErrorBanner, FormSection, StepFooter } from './step-kit';
 
 /** Step 3 (prototype 4.2.3): job details, how attendance is tracked, and the rules they start with. */
+function DesignationField({ value, setValue, fallback }: {
+  value: string;
+  setValue: (value: string) => void;
+  fallback: string;
+}) {
+  return (
+    <Field id="job-designation" label="Designation" hint="Leave blank to display the CRM role.">
+      <Input id="job-designation" maxLength={100} value={value} placeholder={fallback}
+        onChange={(event) => setValue(event.target.value)} />
+    </Field>
+  );
+}
+
+export function DesignationEditor({ user, done }: { user: UserDto; done: () => void }) {
+  const [title, setTitle] = useState(user.customDesignation ?? '');
+  const update = useUpdateEmployee(user.id);
+  return (
+    <form className="space-y-4" onSubmit={(event) => {
+      event.preventDefault();
+      update.mutate({ customDesignation: title.trim() || null }, {
+        onSuccess: () => { toast.success('Designation saved'); done(); },
+      });
+    }}>
+      <DesignationField value={title} setValue={setTitle} fallback={ROLE_LABEL[user.role]} />
+      {update.error && <p role="alert" className="text-danger text-sm">{update.error.message}</p>}
+      <StepFooter busy={update.isPending} />
+    </form>
+  );
+}
+
 export function StepJob({ user, ...nav }: StepProps & { lockDepartment?: boolean; user: UserDto }) {
   const profile = useEmployeeProfile(user.id);
   if (profile.isPending) return <p className="text-muted-foreground text-sm">Loading…</p>;
@@ -62,6 +92,7 @@ function JobForm({
   const [role, setRole] = useState<StaffRole | ''>(
     initial?.['joiningDate'] ? (user.role as StaffRole) : '',
   );
+  const [title, setTitle] = useState(user.customDesignation ?? '');
   const [isLead, setIsLead] = useState(user.isLead);
   const [employment, setEmployment] = useState<EmploymentType>(user.employmentType);
   const [attendance, setAttendance] = useState<AttendanceType>(user.attendanceType ?? 'GPS');
@@ -110,6 +141,7 @@ function JobForm({
     try {
       await update.mutateAsync({
         role: role as StaffRole,
+        ...(!lockDepartment && { customDesignation: title.trim() || null }),
         isLead,
         employmentType: employment,
         attendanceType: attendance,
@@ -208,7 +240,7 @@ function JobForm({
             </SelectContent>
           </Select>
         </Field>
-        <Field id="job-role" label="Role *" error={errors['role']} hint="Their job title and what they can open in the app.">
+        <Field id="job-role" label="CRM role *" error={errors['role']} hint="Controls what they can open in the app.">
           <Select value={role} onValueChange={(v) => pickRole(v as StaffRole)}>
             <SelectTrigger id="job-role" className="w-full" aria-invalid={!!errors['role']}>
               <SelectValue placeholder="Choose" />
@@ -222,6 +254,9 @@ function JobForm({
             </SelectContent>
           </Select>
         </Field>
+        {!lockDepartment && (
+          <DesignationField value={title} setValue={setTitle} fallback={role ? ROLE_LABEL[role] : ''} />
+        )}
         <Field id="job-joining" label="Joining date *" error={errors['joiningDate']}>
           <Input id="job-joining" type="date" value={joining} onChange={(e) => setJoining(e.target.value)} />
         </Field>

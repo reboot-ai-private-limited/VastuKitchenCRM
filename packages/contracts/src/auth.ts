@@ -24,7 +24,7 @@ export const ROLE_NAMES = [
 export const roleSchema = z.enum(ROLE_NAMES);
 export type RoleName = z.infer<typeof roleSchema>;
 
-/** The one job title: a person's role, in words. Shown wherever a "designation" used to be. */
+/** CRM role labels also provide the default employee designation. */
 export const ROLE_LABELS: Record<RoleName, string> = {
   ADMIN: 'Admin',
   HR: 'HR',

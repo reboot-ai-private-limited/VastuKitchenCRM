@@ -69,7 +69,7 @@ export function StepFinish({
       step: 'job',
       title: 'Job',
       value: profile.data?.joiningDate
-        ? `${ROLE_LABEL[user.role]} · ${user.employmentType === 'CONTRACTUAL' ? 'Contractual' : 'Salaried'}${profile.data?.joiningDate ? ` · joins ${formatDay(profile.data.joiningDate)}` : ''}`
+        ? `${user.designation ?? ROLE_LABEL[user.role]} · ${user.employmentType === 'CONTRACTUAL' ? 'Contractual' : 'Salaried'}${profile.data?.joiningDate ? ` · joins ${formatDay(profile.data.joiningDate)}` : ''}`
         : 'Not set',
     },
     {

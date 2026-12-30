@@ -187,6 +187,7 @@ export function buildIdentityContainer(staffAccessAllowed?: (id: string, issuedA
     name: string;
     phone: string;
     role: RoleName;
+    customDesignation?: string | null;
     active: boolean;
     isLead?: boolean;
   }) => ({
@@ -195,7 +196,7 @@ export function buildIdentityContainer(staffAccessAllowed?: (id: string, issuedA
     phone: u.phone,
     role: u.role,
     isLead: u.isLead ?? false,
-    designation: roleLabel(u.role),
+    designation: u.customDesignation ?? roleLabel(u.role),
     active: u.active,
   });
 
@@ -220,6 +221,10 @@ export function buildIdentityContainer(staffAccessAllowed?: (id: string, issuedA
           phones: [...(d.phone ? [d.phone] : []), ...(d.additionalPhones ?? [])],
         }));
       },
+      designationHistory: async (id) => {
+        const user = await UserModel.findById(id).select('designationHistory').lean();
+        return user?.designationHistory ?? [];
+      },
       getStaff: async () =>
         (await users.findStaff()).map((u) => ({
           id: u.id,
@@ -227,7 +232,7 @@ export function buildIdentityContainer(staffAccessAllowed?: (id: string, issuedA
           phone: u.phone,
           role: u.role,
           isLead: u.isLead,
-          designation: roleLabel(u.role),
+          designation: u.customDesignation ?? roleLabel(u.role),
           attendanceType: u.attendanceType,
           fixedSalary: u.fixedSalary,
           employmentType: u.employmentType,
@@ -242,7 +247,7 @@ export function buildIdentityContainer(staffAccessAllowed?: (id: string, issuedA
           name: u.name,
           phone: u.phone,
           role: u.role,
-          designation: roleLabel(u.role),
+          designation: u.customDesignation ?? roleLabel(u.role),
           attendanceType: u.attendanceType,
           employmentType: u.employmentType,
           payBasis: u.payBasis,

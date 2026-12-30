@@ -107,6 +107,7 @@ export interface StaffRecord {
 
 /** What HR needs from identity (the adapter wraps identity's public contract). */
 export interface StaffDirectoryPort {
+  designationHistory?(userId: string): Promise<{ before: string; after: string; byId: string; at: Date }[]>;
   all(): Promise<StaffRecord[]>;
   /** One person by id, including someone still being onboarded (who is not in `all`). */
   one(userId: string): Promise<StaffRecord | null>;
@@ -674,7 +675,7 @@ export interface PayrollLockPort {
 
 export interface LifecycleEvent {
   userId: string;
-  type: 'PROBATION_CONFIRMED' | 'PROBATION_EXTENDED' | 'DEPARTMENT_TRANSFERRED' | 'EXIT_STARTED' | 'EXIT_CANCELLED' | 'SETTLEMENT_STARTED' | 'EXITED';
+  type: 'PROBATION_CONFIRMED' | 'PROBATION_EXTENDED' | 'DEPARTMENT_TRANSFERRED' | 'DESIGNATION_CHANGED' | 'EXIT_STARTED' | 'EXIT_CANCELLED' | 'SETTLEMENT_STARTED' | 'EXITED';
   date: string;
   note: string | null;
   byId: string | null;

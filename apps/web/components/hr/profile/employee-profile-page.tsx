@@ -17,7 +17,7 @@ import { toast } from 'sonner';
 import { InlineEdit } from '../onboarding/step-kit';
 import { StepEducation } from '../onboarding/step-education';
 import { StepPay } from '../onboarding/step-pay';
-import { StepJob } from '../onboarding/step-job';
+import { DesignationEditor, StepJob } from '../onboarding/step-job';
 import { StepPerson } from '../onboarding/step-person';
 import { BankEditor } from './bank-editor';
 import { TransferDialog } from './transfer-dialog';
@@ -86,7 +86,7 @@ export function EmployeeProfilePage({ userId }: { userId: string }) {
   const docs = useDocuments(userId);
   const departments = useDepartments();
   const [sheet, setSheet] = useState<'basics' | 'profile' | 'rules' | 'employment' | null>(null);
-  const [editing, setEditing] = useState<'person' | 'education' | 'job' | 'bank' | 'salary' | null>(null);
+  const [editing, setEditing] = useState<'person' | 'education' | 'designation' | 'job' | 'bank' | 'salary' | null>(null);
   const [dialog, setDialog] = useState<'password' | 'target' | 'transfer' | null>(null);
   const tabParam = search.get('tab');
   const tab: TabId = TABS.some((t) => t.id === tabParam) ? (tabParam as TabId) : 'overview';
@@ -123,7 +123,7 @@ export function EmployeeProfilePage({ userId }: { userId: string }) {
         </p>
         <PageHeader
           title={u.isLead ? `${u.name} · Lead` : u.name}
-          description={[p.employeeCode, ROLE_LABEL[u.role], dept].filter(Boolean).join(' · ') || ROLE_LABEL[u.role]}
+          description={[p.employeeCode, u.designation ?? ROLE_LABEL[u.role], dept].filter(Boolean).join(' · ') || ROLE_LABEL[u.role]}
           actions={
             <div className="flex items-center gap-2">
               <Pill>{p.status === 'ACTIVE' ? 'Active' : p.status === 'NOTICE' ? 'On notice' : 'Exited'}</Pill>
@@ -181,7 +181,7 @@ export function EmployeeProfilePage({ userId }: { userId: string }) {
             <Grid
               rows={[
                 ['Department', orDash(dept)],
-                ['Works as', ROLE_LABEL[u.role]],
+                ['Designation', u.designation ?? ROLE_LABEL[u.role]],
                 ['Employment type', orDash(p.employmentType)],
                 ['Joining date', p.joiningDate ? formatDay(p.joiningDate) : '—'],
               ]}
@@ -248,6 +248,16 @@ export function EmployeeProfilePage({ userId }: { userId: string }) {
           <>
             <ProbationCard userId={userId} canEdit={canEdit} />
             <EditableSection
+              title="Designation"
+              canEdit={canEdit}
+              editing={editing === 'designation'}
+              onEdit={() => setEditing('designation')}
+              onClose={() => setEditing(null)}
+              form={<DesignationEditor user={u} done={() => setEditing(null)} />}
+            >
+              <p className="text-sm break-words">{u.designation ?? ROLE_LABEL[u.role]}</p>
+            </EditableSection>
+            <EditableSection
               title="Job details"
               canEdit={canEdit}
               editing={editing === 'job'}
@@ -257,7 +267,7 @@ export function EmployeeProfilePage({ userId }: { userId: string }) {
             >
               <Grid
                 rows={[
-                  ['Role', ROLE_LABEL[u.role]],
+                  ['CRM role', ROLE_LABEL[u.role]],
                   ['Department', orDash(dept)],
                   ['Reporting manager', orDash(p.reportingManagerName)],
                   ['Employee code', orDash(p.employeeCode)],

@@ -1,4 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { updateUserBodySchema } from '@vastu/contracts';
+import { toUserDto } from '../../interface/user.mapper.js';
 import type { CreateUserBodyDto } from '@vastu/contracts';
 import { DeleteAccountUseCase } from './deleteAccount.usecase.js';
 import { CreateUserUseCase } from './createUser.usecase.js';
@@ -261,5 +263,43 @@ describe('onboarding drafts', () => {
     await expect(update.execute({ ...HR, id: 'someone' }, d.id, { active: true })).rejects.toMatchObject({ statusCode: 400 });
     const done = await update.execute({ ...HR, id: 'someone' }, d.id, { role: 'SALES' });
     expect(done).toMatchObject({ role: 'SALES', active: false, onboarding: 'DRAFT' });
+  });
+});
+
+describe('employee designation', () => {
+  it('updates only the title, records its old and new values and keeps sessions', async () => {
+    const { users, sessions, update } = await setup();
+    const worker = await addUser(users, { role: 'WORKER', passwordHash: null, payBasis: 'MONTHLY', employmentType: 'CONTRACTUAL' });
+    const save = vi.spyOn(users, 'update');
+    const revoke = vi.spyOn(sessions, 'revokeAllForUser');
+    const actor = { ...HR, id: 'hr' };
+    const before = structuredClone(worker);
+    expect(toUserDto(worker, 'HR').designation).toBe('Worker');
+    const input = updateUserBodySchema.parse({ customDesignation: '  Carpenter  ' });
+    const result = await update.execute(actor, worker.id, input);
+    expect(result).toEqual({ ...before, customDesignation: 'Carpenter' });
+    expect(toUserDto(result, 'HR').designation).toBe('Carpenter');
+    expect(save).toHaveBeenCalledWith(worker.id, { customDesignation: 'Carpenter' }, {
+      expected: null, role: 'WORKER', before: 'Worker', after: 'Carpenter', byId: 'hr',
+    });
+    await update.execute(actor, worker.id, input);
+    expect(save).toHaveBeenCalledTimes(1);
+    const cleared = await update.execute(actor, worker.id, { customDesignation: null });
+    expect(toUserDto(cleared, 'HR').designation).toBe('Worker');
+    expect(revoke).not.toHaveBeenCalled();
+  });
+
+  it('preserves a custom title across role changes and enforces management permissions', async () => {
+    const { users, update } = await setup();
+    const employee = await addUser(users);
+    const body = { customDesignation: 'Senior Executive' };
+    await expect(update.execute({ role: 'SALES', id: 'other', isLead: false }, employee.id, body)).rejects.toThrow();
+    const actor = { ...ADMIN, id: 'admin' };
+    await update.execute(actor, employee.id, body);
+    const changed = await update.execute(actor, employee.id, { role: 'DESIGNER' });
+    expect(toUserDto(changed, 'ADMIN').designation).toBe('Senior Executive');
+    for (const customDesignation of ['   ', 'x'.repeat(101)]) {
+      expect(updateUserBodySchema.safeParse({ customDesignation }).success).toBe(false);
+    }
   });
 });

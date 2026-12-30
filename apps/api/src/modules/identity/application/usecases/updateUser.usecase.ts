@@ -1,4 +1,4 @@
-import type { UpdateUserBodyDto } from '@vastu/contracts';
+import { roleLabel, type UpdateUserBodyDto } from '@vastu/contracts';
 import { AppError } from '@/shared/errors/AppError.js';
 import type { SessionRepositoryPort } from '../../domain/session.repository.port.js';
 import type { User } from '../../domain/user.entity.js';
@@ -55,7 +55,17 @@ export class UpdateUserUseCase {
     if (input.weeklyOff !== undefined) patch.weeklyOff = checkWeeklyOff(input.weeklyOff);
     if (input.active !== undefined) patch.active = input.active;
 
-    if ((input.role ?? target.role) === 'WORKER') {
+    const expected = target.customDesignation ?? null;
+    const title = input.customDesignation;
+    const titleChange = title !== undefined && title !== expected
+      ? { expected, role: target.role, before: expected ?? roleLabel(target.role),
+          after: title ?? roleLabel(input.role ?? target.role), byId: actor.id }
+      : undefined;
+    if (titleChange) patch.customDesignation = title ?? null;
+    const titleOnly = Object.keys(input).every((key) => key === 'customDesignation');
+    if (titleOnly && !titleChange) return target;
+
+    if (!titleOnly && (input.role ?? target.role) === 'WORKER') {
       if (input.isLead) throw AppError.badRequest('Workers cannot be team leads.');
       patch.attendanceType = 'BIOMETRIC';
       patch.employmentType = 'CONTRACTUAL';
@@ -63,7 +73,7 @@ export class UpdateUserUseCase {
       patch.isLead = false;
       patch.passwordHash = null;
     }
-    const updated = await this.users.update(targetId, patch);
+    const updated = await this.users.update(targetId, patch, titleChange);
     if (!updated) throw AppError.notFound('User not found.');
     // A deactivated or re-roled account must sign in again; an already-issued access token lives
     // until it expires (<= JWT_ACCESS_TTL_SECONDS).

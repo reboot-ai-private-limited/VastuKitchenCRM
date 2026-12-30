@@ -1,3 +1,6 @@
+import { brochureLinkFields, prepareBrochureLinks, readBrochureLinks, type BrochureLinks } from '@vastu/contracts';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { useSession } from '@/lib/auth/session';
 import { useCallback, useState } from 'react';
 import { Alert, BackHandler, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
@@ -79,6 +82,28 @@ function BrochureSend() {
   const custom = templateId === 'custom-link';
   const [heading, setHeading] = useState('');
   const [message, setMessage] = useState('');
+  const { user } = useSession();
+  const [links, setLinks] = useState<BrochureLinks>({});
+  const [linkStatus, setLinkStatus] = useState('');
+  const { notes, saved, error: linkError } = prepareBrochureLinks(message, custom ? links : {});
+  async function reuseLinks(save: boolean) {
+    if (!user || (save && linkError)) return;
+    const key = 'brochure-links:' + user.id;
+    try {
+      if (save) {
+        await AsyncStorage.setItem(key, JSON.stringify(saved));
+        setLinkStatus(Object.keys(saved).length ? 'Links saved on this device.' : 'Saved links cleared.');
+      } else {
+        const stored = readBrochureLinks(await AsyncStorage.getItem(key));
+        if (Object.keys(stored).length) {
+          setLinks(stored);
+          setLinkStatus('Saved links added.');
+        } else setLinkStatus('No saved links on this device.');
+      }
+    } catch {
+      setLinkStatus('Could not access saved links on this device.');
+    }
+  }
   const [query, setQuery] = useState('');
   const [phone, setPhone] = useState<string | null>(null);
   const [requestId, setRequestId] = useState(newRequestId);
@@ -102,7 +127,7 @@ function BrochureSend() {
   const missing = fillable.filter((v) => !valueOf(v.id));
   const hasCover = template?.headerMedia?.format === 'IMAGE';
   const firstImage = files.find((f) => f.isImage);
-  const canSend = (!!template || (custom && !!heading.trim())) && missing.length === 0 && files.length > 0 && phoneOk && !busy && !!lead;
+  const canSend = (!!template || (custom && !linkError && !!heading.trim())) && missing.length === 0 && files.length > 0 && phoneOk && !busy && !!lead;
 
   const shown = brochures.filter((t) =>
     brochureTitle(t).toLowerCase().includes(query.trim().toLowerCase()),
@@ -169,7 +194,7 @@ function BrochureSend() {
   };
 
   const send = async () => {
-    if ((!template && (!custom || !heading.trim())) || !lead) return;
+    if ((!template && (!custom || linkError || !heading.trim())) || !lead) return;
     const to = normalizePhone(phoneValue);
     if (!to) return;
     setError(null);
@@ -182,7 +207,7 @@ function BrochureSend() {
         items: [],
         discount: 0,
         gstPercent: 0,
-        ...(message.trim() ? { notes: message.trim() } : {}),
+        ...(notes ? { notes } : {}),
       });
       let n = 0;
       for (const f of files) {
@@ -530,6 +555,24 @@ function BrochureSend() {
                   style={[styles.input, { height: 88, paddingTop: space[2], textAlignVertical: 'top' }]}
                   accessibilityLabel="Message for the page"
                 />
+                {custom && <View style={{ gap: space[2] }}>
+                  <Text variant="label">Website and social links (optional)</Text>
+                  {brochureLinkFields.map(field => (
+                    <View key={field} style={{ gap: space[1] }}>
+                      <Text variant="caption" muted>{field}</Text>
+                      <TextInput accessibilityLabel={field} keyboardType="url" autoCapitalize="none"
+                        autoCorrect={false} editable={!busy} placeholder="https://" placeholderTextColor={colors.placeholder}
+                        style={styles.input} value={links[field] ?? ''}
+                        onChangeText={value => {setLinks({...links,[field]:value}); setLinkStatus('');}} />
+                    </View>
+                  ))}
+                  <Button title={Object.keys(saved).length || linkError ? 'Save links' : 'Clear saved links'}
+                    variant="outline" disabled={busy || !!linkError} onPress={()=>void reuseLinks(true)} />
+                  <Button title="Use saved links" variant="outline" disabled={busy} onPress={()=>void reuseLinks(false)} />
+                  <Text variant="caption" color={linkError ? colors.destructive : colors.mutedForeground}>
+                    {linkError || linkStatus || 'Saved for your account on this device only.'}
+                  </Text>
+                </View>}
               </View>
 
               <View style={{ gap: space[2] }}>
@@ -549,7 +592,7 @@ function BrochureSend() {
                   values={previewValues}
                   headerImageUrl={hasCover ? firstImage?.uri : null}
                 />
-                </> : <><Text variant="section">{heading || 'Brochure'} for {firstName}</Text><Text>{message}</Text></>}
+                </> : <><Text variant="section">{heading || 'Brochure'} for {firstName}</Text><Text>{notes}</Text></>}
                 {hasCover && !firstImage ? (
                   <Text variant="caption" muted>
                     Your first photo replaces the cover image.

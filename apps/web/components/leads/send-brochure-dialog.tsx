@@ -1,6 +1,13 @@
 'use client';
 
 import {
+  brochureLinkFields,
+  prepareBrochureLinks,
+  readBrochureLinks,
+  type BrochureLinks,
+} from '@vastu/contracts';
+import { useAuth } from '@/lib/auth';
+import {
   brochureWhatsappUrl,
   type SendProposalResponseDto,
   formatInternationalPhone,
@@ -76,6 +83,30 @@ export function SendBrochureDialog({
   const custom = templateId === 'custom-link';
   const [heading, setHeading] = useState('');
   const [message, setMessage] = useState('');
+  const { user } = useAuth();
+  const [links, setLinks] = useState<BrochureLinks>({});
+  const [linkStatus, setLinkStatus] = useState('');
+  const { notes, saved, error: linkError } = prepareBrochureLinks(message, custom ? links : {});
+  async function reuseLinks(save: boolean) {
+    if (!user || (save && linkError)) return;
+    const key = 'brochure-links:' + user.id;
+    try {
+      if (save) {
+        localStorage.setItem(key, JSON.stringify(saved));
+        setLinkStatus(
+          Object.keys(saved).length ? 'Links saved on this device.' : 'Saved links cleared.',
+        );
+      } else {
+        const stored = readBrochureLinks(localStorage.getItem(key));
+        if (Object.keys(stored).length) {
+          setLinks(stored);
+          setLinkStatus('Saved links added.');
+        } else setLinkStatus('No saved links on this device.');
+      }
+    } catch {
+      setLinkStatus('Could not access saved links on this device.');
+    }
+  }
   const [query, setQuery] = useState('');
   const [phone, setPhone] = useState(lead.phone);
   const [busy, setBusy] = useState(false);
@@ -104,7 +135,7 @@ export function SendBrochureDialog({
   const hasCover = template?.headerMedia?.format === 'IMAGE';
   const firstImage = photos.find((p) => p.preview);
   const canSend =
-    (!!template || (custom && !!heading.trim())) &&
+    (!!template || (custom && !linkError && !!heading.trim())) &&
     missing.length === 0 &&
     photos.length > 0 &&
     parsedPhone.success &&
@@ -149,6 +180,8 @@ export function SendBrochureDialog({
     setValues({});
     setMessage('');
     setHeading('');
+    setLinks({});
+    setLinkStatus('');
     setShare(null);
     setQuery('');
     setError(null);
@@ -165,7 +198,7 @@ export function SendBrochureDialog({
   }
 
   async function send() {
-    if ((!template && (!custom || !heading.trim())) || !parsedPhone.success) return;
+    if ((!template && (!custom || linkError || !heading.trim())) || !parsedPhone.success) return;
     setBusy(true);
     setError(null);
     try {
@@ -177,7 +210,7 @@ export function SendBrochureDialog({
         items: [],
         discount: 0,
         gstPercent: 0,
-        ...(message.trim() ? { notes: message.trim() } : {}),
+        ...(notes ? { notes } : {}),
       });
       let n = 0;
       for (const photo of photos) {
@@ -473,6 +506,57 @@ export function SendBrochureDialog({
                   value={message}
                   onChange={(e) => setMessage(e.target.value)}
                 />
+                {custom && (
+                  <fieldset className="space-y-3" disabled={busy}>
+                    <legend className="text-sm font-medium">
+                      Website and social links (optional)
+                    </legend>
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      {brochureLinkFields.map((field) => (
+                        <label key={field} className="space-y-1 text-sm">
+                          {field}
+                          <Input
+                            inputMode="url"
+                            autoCapitalize="none"
+                            placeholder="https://"
+                            value={links[field] ?? ''}
+                            onChange={(e) => {
+                              setLinks({ ...links, [field]: e.target.value });
+                              setLinkStatus('');
+                            }}
+                          />
+                        </label>
+                      ))}
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        disabled={!!linkError}
+                        onClick={() => void reuseLinks(true)}
+                      >
+                        {Object.keys(saved).length || linkError
+                          ? 'Save links'
+                          : 'Clear saved links'}
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        onClick={() => void reuseLinks(false)}
+                      >
+                        Use saved links
+                      </Button>
+                    </div>
+                    <p
+                      role="status"
+                      className={
+                        linkError ? 'text-destructive text-sm' : 'text-muted-foreground text-xs'
+                      }
+                    >
+                      {linkError || linkStatus || 'Saved for your account in this browser only.'}
+                    </p>
+                  </fieldset>
+                )}
               </section>
 
               <section className="space-y-2.5">
@@ -523,7 +607,7 @@ export function SendBrochureDialog({
                   <strong>
                     {heading || 'Brochure'} for {firstName}
                   </strong>
-                  <p className="whitespace-pre-wrap break-words text-sm">{message}</p>
+                  <p className="whitespace-pre-wrap break-words text-sm">{notes}</p>
                 </div>
               )}
               {hasCover && !firstImage && (

@@ -1,4 +1,4 @@
-import { brochureLinkFields, prepareBrochureLinks, readBrochureLinks, type BrochureLinks } from '@vastu/contracts';
+import { TRACKED_BROCHURE_KEY, supportsTrackedBrochure, brochureLinkFields, prepareBrochureLinks, readBrochureLinks, type BrochureLinks } from '@vastu/contracts';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useSession } from '@/lib/auth/session';
 import { useCallback, useState } from 'react';
@@ -79,7 +79,11 @@ function BrochureSend() {
   const [templateId, setTemplateId] = useState('');
   const [values, setValues] = useState<Record<string, string>>({});
   const [files, setFiles] = useState<Picked[]>([]);
-  const custom = templateId === 'custom-link';
+  const tracked = templateId === 'tracked-link';
+  const custom = tracked || templateId === 'custom-link';
+  const [selected, setSelected] = useState('');
+  const eligible = (templatesQ.data ?? []).filter(supportsTrackedBrochure);
+  const approved = eligible.find(t => t.id === selected) ?? (eligible.length === 1 ? eligible[0] : null);
   const [heading, setHeading] = useState('');
   const [message, setMessage] = useState('');
   const { user } = useSession();
@@ -119,7 +123,7 @@ function BrochureSend() {
   const phoneOk = normalizePhone(phoneValue) !== null;
 
   const brochures = (templatesQ.data ?? []).filter(isBrochureTemplate);
-  const template = brochures.find((t) => t.id === templateId) ?? null;
+  const template = tracked ? approved ?? null : brochures.find((t) => t.id === templateId) ?? null;
   const fillable = template ? fillableSlots(template) : [];
   const valueOf = (id: string) => (values[id] ?? (id === 'body.1' ? firstName : '')).trim();
   // {{1}} starts as the lead's first name but can be changed (e.g. "Mr Sen"); every slot is editable.
@@ -127,7 +131,7 @@ function BrochureSend() {
   const missing = fillable.filter((v) => !valueOf(v.id));
   const hasCover = template?.headerMedia?.format === 'IMAGE';
   const firstImage = files.find((f) => f.isImage);
-  const canSend = (!!template || (custom && !linkError && !!heading.trim())) && missing.length === 0 && files.length > 0 && phoneOk && !busy && !!lead;
+  const canSend = (custom ? !linkError && !!heading.trim() && (!tracked || (!!template && !!firstImage)) : !!template) && missing.length === 0 && files.length > 0 && phoneOk && !busy && !!lead;
 
   const shown = brochures.filter((t) =>
     brochureTitle(t).toLowerCase().includes(query.trim().toLowerCase()),
@@ -194,7 +198,7 @@ function BrochureSend() {
   };
 
   const send = async () => {
-    if ((!template && (!custom || linkError || !heading.trim())) || !lead) return;
+    if (!canSend || !lead) return;
     const to = normalizePhone(phoneValue);
     if (!to) return;
     setError(null);
@@ -203,7 +207,8 @@ function BrochureSend() {
       let proposal: ProposalDto = await create.mutateAsync({
         leadId: lead.id,
         kind: 'BROCHURE',
-        title: template ? template.name.replace(/[_-]+/g, ' ') : heading.trim(),
+        ...(tracked ? { templateKey: TRACKED_BROCHURE_KEY } : {}),
+        title: template && !tracked ? template.name.replace(/[_-]+/g, ' ') : heading.trim(),
         items: [],
         discount: 0,
         gstPercent: 0,
@@ -239,6 +244,7 @@ function BrochureSend() {
       }
       // Only a template with an image header has a cover; the first photo fills it.
       const cover = hasCover ? proposal.files.find((x) => x.kind === 'IMAGE')?.url : undefined;
+      if (tracked && !cover) throw new Error('A cover image is required for WhatsApp.');
       setStage('Sending on WhatsApp…');
       const same = to === normalizePhone(lead.phone);
       const res = await sendProposalWhatsapp(proposal.id, {
@@ -357,7 +363,7 @@ function BrochureSend() {
         >
           <Text muted>
             {lead
-              ? custom ? 'Creating a link marks the brochure sent in CRM. Send it yourself in WhatsApp.' : template
+              ? tracked ? 'WhatsApp sends one cover photo, approved text and a tracked button. All other content opens on the brochure page.' : custom ? 'Creating a link marks the brochure sent in CRM. Send it yourself in WhatsApp.' : template
                 ? `To ${lead.name}. The preview shows what they will get.`
                 : `Choose a WhatsApp-approved brochure to send to ${lead.name}.`
               : leadQ.isError
@@ -368,6 +374,9 @@ function BrochureSend() {
           {!template && !custom ? (
             <View style={{ gap: space[3] }}>
               <Button title="Create custom brochure link" onPress={() => {setError(null); setTemplateId('custom-link');}} />
+              <Button title="Tracked brochure" variant="outline" onPress={() => {
+                setError(null); setTemplateId('tracked-link'); setSelected(''); setValues({}); setRequestId(newRequestId());
+              }} />
               <View style={styles.searchBox}>
                 <Feather name="search" size={16} color={colors.mutedForeground} />
                 <TextInput
@@ -464,6 +473,13 @@ function BrochureSend() {
                   </PressableScale>
                 </View>
 
+                {tracked && <>
+                  <Text variant="label">WhatsApp image and link template</Text>
+                  {eligible.map(t => <Button key={t.id} title={`${template?.id === t.id ? '✓ ' : ''}${t.name} · ${t.language}`}
+                    variant="outline" disabled={busy} onPress={() => {setSelected(t.id); setValues({});}} />)}
+                  {!eligible.length && <Text muted>{templatesQ.isPending ? 'Loading templates…' : 'No compatible template available. Check WhatsApp access and the approved image template’s CRM link button.'}</Text>}
+                  {!firstImage && <Text variant="caption" muted>Add a photo for the WhatsApp cover.</Text>}
+                </>}
                 {custom && <TextInput value={heading} onChangeText={setHeading} editable={!busy} maxLength={200} placeholder="Brochure title, e.g. Modular Kitchen" placeholderTextColor={colors.placeholder} style={styles.input} accessibilityLabel="Brochure title" />}
                 {extra.map((v) => {
                   const label =
@@ -605,7 +621,7 @@ function BrochureSend() {
                 <Text variant="caption" muted>Add at least one photo or PDF.</Text>
               ) : null}
               <Button
-                title={busy ? stage || 'Sending…' : custom ? 'Create link' : 'Send brochure'}
+                title={busy ? stage || 'Sending…' : tracked ? 'Send on WhatsApp' : custom ? 'Create link' : 'Send brochure'}
                 size="lg"
                 loading={busy}
                 disabled={!canSend}

@@ -317,7 +317,22 @@ const minimal: ProposalTemplate = {
   ],
 };
 
-export const BUILTIN_PROPOSAL_TEMPLATES: readonly ProposalTemplate[] = [modern, classic, minimal];
+export const TRACKED_BROCHURE_KEY = 'tracked-brochure';
+const trackedBrochure: ProposalTemplate = {
+  key: TRACKED_BROCHURE_KEY,
+  name: 'Tracked brochure',
+  description: 'Cover, introduction, links and gallery with a sender contact card.',
+  logo: LOGO,
+  theme: minimal.theme,
+  pages: [
+    { id: 'cover', kind: 'cover', layout: 'minimal', headline: '{{proposal.title}}',
+      subline: 'For {{client.name}}', blocks: [{ type: 'notes' }] },
+    { id: 'thanks', kind: 'thankyou', layout: 'minimal', headline: 'Thank you',
+      blocks: [{ type: 'contactCard' }] },
+  ],
+};
+
+export const BUILTIN_PROPOSAL_TEMPLATES: readonly ProposalTemplate[] = [modern, classic, minimal, trackedBrochure];
 export const DEFAULT_PROPOSAL_TEMPLATE_KEY = modern.key;
 
 export function findBuiltinTemplate(key: string): ProposalTemplate | undefined {

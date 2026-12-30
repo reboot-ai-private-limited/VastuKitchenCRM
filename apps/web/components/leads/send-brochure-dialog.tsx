@@ -1,6 +1,8 @@
 'use client';
 
 import {
+  TRACKED_BROCHURE_KEY,
+  supportsTrackedBrochure,
   brochureLinkFields,
   prepareBrochureLinks,
   readBrochureLinks,
@@ -80,7 +82,12 @@ export function SendBrochureDialog({
   const [values, setValues] = useState<Record<string, string>>({});
   const [photos, setPhotos] = useState<Photo[]>([]);
   const [share, setShare] = useState<{ url: string; whatsapp: string } | null>(null);
-  const custom = templateId === 'custom-link';
+  const tracked = templateId === 'tracked-link';
+  const custom = tracked || templateId === 'custom-link';
+  const [selected, setSelected] = useState('');
+  const eligible = (templates.data ?? []).filter(supportsTrackedBrochure);
+  const approved =
+    eligible.find((t) => t.id === selected) ?? (eligible.length === 1 ? eligible[0] : null);
   const [heading, setHeading] = useState('');
   const [message, setMessage] = useState('');
   const { user } = useAuth();
@@ -121,8 +128,9 @@ export function SendBrochureDialog({
     () => (templates.data ?? []).filter(isBrochureTemplate),
     [templates.data],
   );
-  const template: WhatsappTemplateDto | null =
-    (templates.data ?? []).find((t) => t.id === templateId) ?? null;
+  const template: WhatsappTemplateDto | null = tracked
+    ? (approved ?? null)
+    : ((templates.data ?? []).find((t) => t.id === templateId) ?? null);
 
   const fillable = (template?.variables ?? []).filter((v) => !v.id.startsWith('button.'));
   const buttonSlots = (template?.variables ?? []).filter((v) => v.id.startsWith('button.'));
@@ -135,7 +143,9 @@ export function SendBrochureDialog({
   const hasCover = template?.headerMedia?.format === 'IMAGE';
   const firstImage = photos.find((p) => p.preview);
   const canSend =
-    (!!template || (custom && !linkError && !!heading.trim())) &&
+    (custom
+      ? !linkError && !!heading.trim() && (!tracked || (!!template && !!firstImage))
+      : !!template) &&
     missing.length === 0 &&
     photos.length > 0 &&
     parsedPhone.success &&
@@ -198,7 +208,7 @@ export function SendBrochureDialog({
   }
 
   async function send() {
-    if ((!template && (!custom || linkError || !heading.trim())) || !parsedPhone.success) return;
+    if (!canSend || !parsedPhone.success) return;
     setBusy(true);
     setError(null);
     try {
@@ -206,7 +216,8 @@ export function SendBrochureDialog({
       let proposal: ProposalDto = await create.mutateAsync({
         leadId: lead.id,
         kind: 'BROCHURE',
-        title: template ? template.name.replace(/[_-]+/g, ' ') : heading.trim(),
+        ...(tracked ? { templateKey: TRACKED_BROCHURE_KEY } : {}),
+        title: template && !tracked ? template.name.replace(/[_-]+/g, ' ') : heading.trim(),
         items: [],
         discount: 0,
         gstPercent: 0,
@@ -262,6 +273,7 @@ export function SendBrochureDialog({
       for (const v of fillable) variables[v.id] = effective(v.id);
       for (const v of buttonSlots) variables[v.id] = '';
       const cover = hasCover ? proposal.files.find((f) => f.kind === 'IMAGE')?.url : undefined;
+      if (tracked && !cover) throw new Error('A cover image is required for WhatsApp.');
       const body: SendProposalWhatsappBodyDto = {
         phone: parsedPhone.data,
         requestId: requestId.current,
@@ -311,11 +323,13 @@ export function SendBrochureDialog({
         <DialogHeader>
           <DialogTitle>Send brochure on WhatsApp</DialogTitle>
           <DialogDescription>
-            {custom
-              ? 'Creating a link marks the brochure sent in CRM. Send it yourself in WhatsApp.'
-              : template
-                ? `To ${lead.name}. The preview shows exactly what they will get.`
-                : `Choose a WhatsApp-approved brochure to send to ${lead.name}.`}
+            {tracked
+              ? 'WhatsApp sends one cover photo, approved text and a tracked button. All other content opens on the brochure page.'
+              : custom
+                ? 'Creating a link marks the brochure sent in CRM. Send it yourself in WhatsApp.'
+                : template
+                  ? `To ${lead.name}. The preview shows exactly what they will get.`
+                  : `Choose a WhatsApp-approved brochure to send to ${lead.name}.`}
           </DialogDescription>
         </DialogHeader>
 
@@ -347,6 +361,19 @@ export function SendBrochureDialog({
               }}
             >
               Create custom brochure link
+            </Button>
+            <Button
+              className="ml-2"
+              variant="outline"
+              onClick={() => {
+                setTemplateId('tracked-link');
+                setSelected('');
+                setValues({});
+                setError(null);
+                requestId.current = newRequestId();
+              }}
+            >
+              Tracked brochure
             </Button>
             <div className="relative max-w-sm">
               <Search
@@ -408,6 +435,40 @@ export function SendBrochureDialog({
                     <ArrowLeft /> Change
                   </Button>
                 </div>
+                {tracked && (
+                  <>
+                    <Label htmlFor="tracked-template">WhatsApp image and link template</Label>
+                    <select
+                      id="tracked-template"
+                      className="bg-background w-full rounded-md border px-3 py-2 text-sm"
+                      disabled={busy}
+                      value={template?.id ?? ''}
+                      onChange={(e) => {
+                        setSelected(e.target.value);
+                        setValues({});
+                      }}
+                    >
+                      <option value="">Choose approved template</option>
+                      {eligible.map((t) => (
+                        <option key={t.id} value={t.id}>
+                          {t.name} · {t.language}
+                        </option>
+                      ))}
+                    </select>
+                    {!eligible.length && (
+                      <p role="status" className="text-sm">
+                        {templates.isLoading
+                          ? 'Loading templates…'
+                          : 'No compatible template available. Check WhatsApp access and the approved image template’s CRM link button.'}
+                      </p>
+                    )}
+                    {!firstImage && (
+                      <p className="text-muted-foreground text-xs">
+                        Add a photo for the WhatsApp cover.
+                      </p>
+                    )}
+                  </>
+                )}
                 {custom && (
                   <Input
                     aria-label="Brochure title"
@@ -579,7 +640,14 @@ export function SendBrochureDialog({
                     Cancel
                   </Button>
                   <Button onClick={() => void send()} disabled={!canSend}>
-                    <Send /> {busy ? stage || 'Sending…' : custom ? 'Create link' : 'Send brochure'}
+                    <Send />{' '}
+                    {busy
+                      ? stage || 'Sending…'
+                      : tracked
+                        ? 'Send on WhatsApp'
+                        : custom
+                          ? 'Create link'
+                          : 'Send brochure'}
                   </Button>
                 </div>
               </div>
@@ -618,7 +686,7 @@ export function SendBrochureDialog({
             </aside>
           </div>
         )}
-        {!template && !sentTo && error && (
+        {!template && !custom && !sentTo && error && (
           <p role="alert" className="text-destructive text-sm break-words">
             {error}
           </p>

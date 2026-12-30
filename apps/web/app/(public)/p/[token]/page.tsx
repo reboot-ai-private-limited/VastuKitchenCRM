@@ -1,4 +1,6 @@
-import type { PublicProposalDto } from '@vastu/contracts';
+import { TrackedBrochure } from '@/components/proposals/tracked-brochure';
+import { trackedContent } from '@/components/proposals/tracked-content';
+import { TRACKED_BROCHURE_KEY, type PublicProposalDto } from '@vastu/contracts';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { PublicBrochure } from '@/components/proposals/public-brochure';
@@ -24,7 +26,9 @@ export async function generateMetadata({
   const p = await load((await params).token);
   if (p?.kind !== 'BROCHURE' || !p.files.length) return defaults;
   const title = p.title + ' for ' + p.customer.name.trim().split(/\s+/)[0];
-  const description = (p.notes?.trim() || p.company.name).slice(0, 160);
+  const intro =
+    p.template.key === TRACKED_BROCHURE_KEY ? trackedContent(p.notes).text : p.notes?.trim();
+  const description = (intro || p.company.name).slice(0, 160);
   const cover = p.files.find((f) => f.kind === 'IMAGE');
   return {
     ...defaults,
@@ -62,6 +66,15 @@ export default async function PublicProposalPage({
   const { token } = await params;
   const p = await load(token);
   if (!p) notFound();
+  if (p.kind === 'BROCHURE' && p.template.key === TRACKED_BROCHURE_KEY) {
+    return (
+      <main className="min-h-dvh bg-[#fafafa]">
+        <TrackedBrochure p={p} />
+        <SeenPing token={token} />
+        <BrochureTime token={token} />
+      </main>
+    );
+  }
   return (
     <main
       className={`${playfair.variable} bg-secondary/60 min-h-dvh px-3 py-6 sm:px-6 sm:py-10 print:bg-white print:p-0`}

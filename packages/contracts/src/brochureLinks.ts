@@ -1,3 +1,22 @@
+import type { WhatsappTemplateDto } from './whatsapp.js';
+
+/** The sender fills every dynamic button with the same token. Only allow a CRM link. */
+export function supportsTrackedBrochure(t: WhatsappTemplateDto): boolean {
+  const slots = t.variables.filter((v) => v.id.startsWith('button.'));
+  return (
+    t.status.toUpperCase() === 'APPROVED' &&
+    t.headerMedia?.format === 'IMAGE' &&
+    !!t.bodyText?.trim() &&
+    slots.length === 1 &&
+    t.buttons.some(
+      (b) =>
+        b.type.toUpperCase() === 'URL' &&
+        slots[0]?.id === `button.${b.index}.1` &&
+        b.url === 'https://crm.vaastukitchen.com/p/{{1}}',
+    )
+  );
+}
+
 export const brochureLinkFields = [
   'Website',
   'YouTube',

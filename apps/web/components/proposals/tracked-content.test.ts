@@ -1,0 +1,117 @@
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { TrackedBrochure } from './tracked-brochure';
+import {
+  supportsTrackedBrochure,
+  TRACKED_BROCHURE_KEY,
+  findBuiltinTemplate,
+  proposalTemplateSchema,
+  type WhatsappTemplateDto,
+} from '@vastu/contracts';
+
+import assert from 'node:assert/strict';
+import { test } from 'vitest';
+import { prepareBrochureLinks } from '@vastu/contracts';
+import { trackedContent } from './tracked-content';
+
+test('keeps the introduction separate from buttons and embeds', () => {
+  const { notes } = prepareBrochureLinks('Made to measure', {
+    Website: 'example.org',
+    Instagram: 'instagram.com/example',
+    YouTube: 'https://youtu.be/12345_abc-D?t=3',
+    'Google Maps': 'https://www.google.com/maps/place/Siliguri+Showroom/',
+  });
+  const result = trackedContent(notes);
+  assert.equal(result.text, 'Made to measure');
+  assert.equal(result.links.length, 4);
+  assert.equal(result.video, '12345_abc-D');
+  assert.equal(result.map, 'Siliguri Showroom');
+});
+test('only trusted video and map addresses can become frames', () => {
+  const result = trackedContent(
+    'YouTube — https://youtube.com.example.org/watch?v=12345_abc-D\nGoogle Maps — https://maps.app.goo.gl/demo',
+  );
+  assert.equal(result.video, null);
+  assert.equal(result.map, null);
+  assert.equal(result.links.length, 2);
+  assert.equal(trackedContent('Website — javascript:alert(1)').links.length, 0);
+  assert.equal(
+    trackedContent('YouTube — https://www.youtube.com/watch?v=12345_abc-D').video,
+    '12345_abc-D',
+  );
+  assert.equal(
+    trackedContent('Google Maps — https://maps.google.com/?q=12.3,45.6').map,
+    '12.3,45.6',
+  );
+});
+
+test('tracked brochures require an approved image template pointing at the CRM public page', () => {
+  const t = {
+    status: 'APPROVED',
+    headerMedia: { format: 'IMAGE' },
+    bodyText: 'Hi {{1}}',
+    variables: [{ id: 'body.1' }, { id: 'button.0.1' }],
+    buttons: [{ type: 'URL', index: 0, url: 'https://crm.vaastukitchen.com/p/{{1}}' }],
+  } as WhatsappTemplateDto;
+  assert.ok(proposalTemplateSchema.safeParse(findBuiltinTemplate(TRACKED_BROCHURE_KEY)).success);
+  assert.ok(supportsTrackedBrochure(t));
+  assert.equal(supportsTrackedBrochure({ ...t, headerMedia: null }), false);
+  assert.equal(supportsTrackedBrochure({ ...t, status: 'PENDING' }), false);
+  assert.equal(supportsTrackedBrochure({ ...t, variables: [] }), false);
+  assert.equal(
+    supportsTrackedBrochure({
+      ...t,
+      buttons: [{ ...t.buttons[0]!, url: 'https://example.org/p/{{1}}' }],
+    }),
+    false,
+  );
+});
+
+test('the public page renders the cover, actions, gallery, video, map and sender in order', () => {
+  const file = (id: string) => ({
+    id,
+    name: id,
+    publicId: id,
+    kind: 'IMAGE' as const,
+    format: 'jpg',
+    bytes: null,
+    thumbUrl: null,
+    url: 'https://example.org/' + id,
+    downloadUrl: 'https://example.org/' + id,
+    previewUrl: null,
+  });
+  const html = renderToStaticMarkup(
+    createElement(TrackedBrochure, {
+      p: {
+        title: 'Kitchen',
+        customer: { name: 'Test Customer', city: null, siteAddress: null },
+        notes: prepareBrochureLinks('Our work', {
+          Website: 'example.org',
+          YouTube: 'https://youtu.be/12345_abc-D',
+          'Google Maps': 'https://maps.google.com/?q=12.3,45.6',
+        }).notes,
+        files: [file('cover'), file('gallery')],
+        sentBy: { name: 'Test Sender' },
+        company: { name: 'Company', tagline: '', address: '', phone: '+919876543210' },
+      },
+    }),
+  );
+  let at = -1;
+  for (const part of [
+    'For Test',
+    'alt="cover"',
+    'Our work',
+    'Company Website',
+    'alt="gallery"',
+    'youtube-nocookie.com/embed/',
+    'google.com/maps?output',
+    'Test Sender',
+    'tel:+919876543210',
+    'sms:+919876543210',
+    'wa.me/919876543210',
+  ]) {
+    const next = html.indexOf(part, at + 1);
+    assert.ok(next > at, part);
+    at = next;
+  }
+});

@@ -1,6 +1,7 @@
 'use client';
 
-import { formatInternationalPhone, type ProposalDto } from '@vastu/contracts';
+import { TrackedBrochure } from './tracked-brochure';
+import { TRACKED_BROCHURE_KEY, formatInternationalPhone, type ProposalDto } from '@vastu/contracts';
 import {
   ArrowLeft,
   Copy,
@@ -162,7 +163,9 @@ function SentView({ proposal: p, onShare }: { proposal: ProposalDto; onShare: ()
       </div>
 
       <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_280px]">
-        {p.files.length ? (
+        {p.templateKey === TRACKED_BROCHURE_KEY ? (
+          <TrackedBrochure p={p} />
+        ) : p.files.length ? (
           <PublicBrochure p={p} />
         ) : (
           <TemplateDocument

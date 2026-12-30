@@ -6,6 +6,7 @@ import {
   type LeadWorkKind,
   type UploadTicketDto,
 } from '@vastu/contracts';
+import { can } from '@/shared/access/permissions.js';
 import { AppError } from '@/shared/errors/AppError.js';
 import { isInFolder, leadDesignFolder, leadWorkFolder } from '@/shared/storage/folders.js';
 import type { StoragePort } from '@/shared/storage/storage.port.js';
@@ -54,7 +55,8 @@ export class SignLeadDesignUploadUseCase {
     leadId: string,
     kind: LeadWorkKind = 'DESIGN',
   ): Promise<UploadTicketDto> {
-    await this.access.load(leadId, actor);
+    const lead = await this.access.load(leadId, actor);
+    if (kind === 'MEASUREMENT' && lead.status === 'WON') throw AppError.conflict('Won leads are locked.');
     assertMayAdd(actor, kind);
     return this.storage.signFileUpload(workFolder(this.storage.rootFolder, leadId, kind));
   }
@@ -62,6 +64,7 @@ export class SignLeadDesignUploadUseCase {
 
 /** Anyone of the department (who can open the lead) adds an entry; Sales and Admin too. */
 function assertMayAdd(actor: Actor, kind: LeadWorkKind): void {
+  if (kind === 'MEASUREMENT' && actor.role !== 'CUSTOMER' && actor.role !== 'WORKER') return;
   if (actor.role !== 'ADMIN' && actor.role !== 'SALES' && actor.role !== PART_ROLE[kind])
     throw AppError.forbidden(`Only the ${WORK_LABEL[kind]} team or Sales can add this.`);
 }
@@ -100,9 +103,14 @@ export class CompleteLeadDesignUseCase {
   ): Promise<LeadDesignView> {
     const lead = await this.access.load(leadId, actor);
     assertMayAdd(actor, kind);
+    if (kind === 'MEASUREMENT' && lead.status === 'WON') throw AppError.conflict('Won leads are locked.');
+    if (input.editMeasurement && (kind !== 'MEASUREMENT' || input.final))
+      throw AppError.badRequest('Editing a measurement cannot change its approval.');
     // The old design route has no "final" switch: every upload there was the finished design.
     const final = input.final ?? kind === 'DESIGN';
-    if (final && !mayMarkFinal(actor, lead))
+    const canApprove = mayMarkFinal(actor, lead) &&
+      (kind !== 'MEASUREMENT' || (can(actor.role, 'leads', 'EDIT') && ['ADMIN', 'SALES', 'MEASUREMENT'].includes(actor.role)));
+    if (final && !canApprove)
       throw AppError.forbidden(
         `Only the ${WORK_LABEL[kind]} team lead or the lead's sales person marks it final.`,
       );
@@ -127,6 +135,19 @@ export class CompleteLeadDesignUseCase {
         format: m.format ?? null,
       };
     });
+    if (input.editMeasurement) {
+      const edit = input.editMeasurement;
+      const previous = (await this.designs.listByLead(leadId, 'MEASUREMENT')).find((d) => d.id === edit.id);
+      if (!previous) throw AppError.notFound('Measurement not found.');
+      if (previous.final && !canApprove) throw AppError.forbidden('Only an approver can edit a final measurement.');
+      if (previous.note !== edit.previousNote) throw AppError.conflict('Measurement changed. Reload before editing.');
+      if (previous.media.length + media.length > this.maxMedia) throw AppError.badRequest('Too many attachments.');
+      if (!input.note && !previous.media.length && !media.length) throw AppError.badRequest('Add a note or a file.');
+      const design = await this.designs.editMeasurement(previous, input.note ?? null, media, actor.id, this.now());
+      if (!design) throw AppError.conflict('Measurement changed. Reload before editing.');
+      const names = await nameMap(this.directory, [design.userId]);
+      return { design, userName: names.get(design.userId) ?? '' };
+    }
     if (!input.note && media.length === 0)
       throw AppError.badRequest('Add a note or at least one file.');
 

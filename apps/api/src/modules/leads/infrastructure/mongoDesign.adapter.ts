@@ -29,6 +29,19 @@ const toEntity = (doc: HydratedDocument<LeadDesignDoc>): LeadDesign => ({
 });
 
 export class MongoLeadDesignRepository implements LeadDesignRepositoryPort {
+  async editMeasurement(...[previous, note, extra, byId, at]: Parameters<LeadDesignRepositoryPort['editMeasurement']>) {
+    const doc = await LeadDesignModel.findOneAndUpdate(
+      { _id: previous.id, leadId: previous.leadId, kind: 'MEASUREMENT', note: previous.note,
+        final: previous.final, media: { $size: previous.media.length } },
+      { $set: { note }, $push: {
+        media: { $each: extra },
+        edits: { byId, at, previousNote: previous.note, addedFiles: extra.map((file) => file.publicId) },
+      } },
+      { new: true },
+    );
+    return doc ? toEntity(doc) : null;
+  }
+
   async create(design: NewLeadDesign): Promise<LeadDesign> {
     return toEntity(await LeadDesignModel.create(design));
   }

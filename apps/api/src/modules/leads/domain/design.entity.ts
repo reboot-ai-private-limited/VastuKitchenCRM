@@ -26,6 +26,7 @@ export interface LeadDesign {
 export type NewLeadDesign = Omit<LeadDesign, 'id'>;
 
 export interface LeadDesignRepositoryPort {
+  editMeasurement(previous: LeadDesign, note: string | null, extra: LeadDesignMedia[], byId: string, at: Date): Promise<LeadDesign | null>;
   create(design: NewLeadDesign): Promise<LeadDesign>;
   listByLead(leadId: string, kind: LeadWorkKind): Promise<LeadDesign[]>;
 }

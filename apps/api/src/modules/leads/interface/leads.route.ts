@@ -395,13 +395,16 @@ export function buildLeadsRouter(c: LeadsControllers): Router {
     c.removeMember,
   );
   // Measurement / design / estimate entries (the design routes below are the DESIGN kind).
+  // Any staff member who can view this lead can record its measurements.
+  const writeWork: RequestHandler = (req, res, next) =>
+    req.params['kind'] === 'MEASUREMENT' && req.body?.final !== true ? next() : change(req, res, next);
   const work = validate({ params: leadWorkParamsSchema });
   router.get('/:id/work/:kind', staff, work, c.listDesigns);
   router.post('/:id/work/:kind/media-upload/sign',
-    change, staff, work, c.signDesignMedia);
+    writeWork, staff, work, c.signDesignMedia);
   router.post(
     '/:id/work/:kind',
-    change,
+    writeWork,
     staff,
     validate({ params: leadWorkParamsSchema, body: completeLeadDesignBodySchema }),
     c.completeDesign,

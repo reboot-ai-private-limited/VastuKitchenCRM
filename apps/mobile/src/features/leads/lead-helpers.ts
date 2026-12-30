@@ -60,6 +60,7 @@ export const mayRemoveMember = (
 ): boolean => staffsEverything(role, isLead, isOwner) || (isLead && role === memberRole);
 
 export const mayAddWork = (role: RoleName | undefined, kind: LeadWorkKind): boolean =>
+  (kind === 'MEASUREMENT' && !!role && role !== 'WORKER' && role !== 'CUSTOMER') ||
   role === 'ADMIN' || role === 'SALES' || role === DEPARTMENT[kind];
 
 export const mayMarkFinal = (

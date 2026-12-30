@@ -9,6 +9,7 @@ import {
   LEAD_WORK_KINDS,
   MAX_MEDIA_PER_VISIT,
   type DesignMediaInputDto,
+  type LeadDesignDto,
   type LeadWorkKind,
 } from '@vastu/contracts';
 import { Avatar } from '@/components/ui/avatar';
@@ -26,6 +27,7 @@ import { signLeadWork } from '@/lib/api/endpoints/leads';
 import { MAX_IMAGE_BYTES, MAX_VIDEO_BYTES, postToTicket } from '@/lib/api/upload';
 import { formatDate, formatINR, formatTime, timeAgo } from '@/lib/format';
 import { PendingSyncBadge } from '@/offline';
+import { useMyPermissions } from '@/features/hr/use-hr';
 import { mayAddWork, mayMarkFinal } from './lead-helpers';
 import { describeActivity, formatDuration, OUTCOME_LABEL } from './lead-meta';
 import {
@@ -228,6 +230,7 @@ export function WorkSection({
   ownerId: string | undefined;
 }) {
   const { user } = useSession();
+  const perms = useMyPermissions();
   // Open on the person's own department.
   const [kind, setKind] = useState<LeadWorkKind>(
     user?.role === 'MEASUREMENT' ? 'MEASUREMENT' : user?.role === 'ESTIMATION' ? 'ESTIMATE' : 'DESIGN',
@@ -245,7 +248,7 @@ export function WorkSection({
         leadId={leadId}
         kind={kind}
         canAdd={!locked && mayAddWork(user?.role, kind)}
-        canFinal={mayMarkFinal(user?.role, !!user?.isLead, kind, !!user && user.id === ownerId)}
+        canFinal={perms.data?.leads.level === 'EDIT' && mayMarkFinal(user?.role, !!user?.isLead, kind, !!user && user.id === ownerId)}
       />
     </View>
   );
@@ -392,8 +395,10 @@ function WorkList({
     pushDrafts(next);
   };
 
-  const begin = () => {
-    setNote('');
+  const [editing, setEditing] = useState<LeadDesignDto | null>(null);
+  const begin = (entry: LeadDesignDto | null = null) => {
+    setEditing(entry);
+    setNote(entry?.note ?? '');
     setFinal(false);
     setItems([]);
     setError(null);
@@ -410,12 +415,13 @@ function WorkList({
     }
     const media = items.flatMap((x) => (x.result ? [x.result] : []));
     const trimmed = note.trim();
-    if (!trimmed && media.length === 0) {
+    if (!trimmed && media.length === 0 && !editing?.media.length) {
       return setError('Add a note or attach at least one file.');
     }
     setError(null);
     complete.mutate(
       {
+        ...(editing && { editMeasurement: { id: editing.id, previousNote: editing.note } }),
         ...(trimmed ? { note: trimmed } : {}),
         ...(media.length > 0 ? { media } : {}),
         // Always said: the server treats a design with no answer as final.
@@ -433,7 +439,7 @@ function WorkList({
     <View style={{ gap: space[2] }}>
       <SectionHead
         title={text.tab}
-        action={canComplete ? <Button title={`Add ${text.noun}`} size="sm" onPress={begin} /> : null}
+        action={canComplete ? <Button title={`Add ${text.noun}`} size="sm" onPress={() => begin()} /> : null}
       />
       {<><QueryRefreshNotice query={q} />{q.isPending ? <QueryLoading query={q}>{(
         <Text variant="caption" muted>
@@ -459,6 +465,9 @@ function WorkList({
                   </Text>
                   <Badge label={d.final ? 'Final' : 'Draft'} t={d.final ? 'success' : 'neutral'} />
                 </View>
+                {kind === 'MEASUREMENT' && canComplete && (!d.final || canFinal) ? (
+                  <Button title="Edit measurement" size="sm" onPress={() => begin(d)} />
+                ) : null}
                 {d.note ? <Text color={colors.inkDeep}>{d.note}</Text> : null}
                 {images.length > 0 ? (
                   <PhotoGrid
@@ -510,13 +519,13 @@ function WorkList({
         <BottomSheet
           visible={open}
           onClose={() => setOpen(false)}
-          title={`Add ${text.noun}`}
+          title={editing ? 'Edit measurement' : `Add ${text.noun}`}
           subtitle={
-            final ? `Moves the lead to ${text.done}` : canFinal ? 'Saved as a draft' : 'Your team lead marks it final'
+            editing ? 'Existing attachments are kept.' : final ? `Moves the lead to ${text.done}` : canFinal ? 'Saved as a draft' : 'Your team lead marks it final'
           }
           footer={
             <Button
-              title={final ? 'Save as final' : 'Save draft'}
+              title={editing ? 'Save changes' : final ? 'Save as final' : 'Save draft'}
               size="lg"
               loading={complete.isPending}
               onPress={submit}
@@ -587,7 +596,7 @@ function WorkList({
                 ))}
               </View>
             ) : null}
-            {canFinal ? (
+            {!editing && canFinal ? (
               <View style={styles.proposalTop}>
                 <Text variant="label" color={colors.inkDeep} style={{ flex: 1 }}>
                   This is the final {text.noun}

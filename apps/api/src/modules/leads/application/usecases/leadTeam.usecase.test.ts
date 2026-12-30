@@ -282,3 +282,17 @@ describe('manual call logging', () => {
     expect(w.calls.rows).toEqual([]);
   });
 });
+
+it('allows staff on the lead to add and revise measurements without changing approval or other work', async () => {
+  const { w, add, listWork } = setup();
+  const lead = await addLead(w, { members: [{ userId: tech.id, part: 'OTHER', addedById: admin.id, addedAt: new Date() }] });
+  const { design } = await add.execute(tech, lead.id, { note: '120 cm' }, 'MEASUREMENT');
+  const edit = { editMeasurement: { id: design.id, previousNote: '120 cm' }, note: '125 cm' };
+  await add.execute(tech, lead.id, edit, 'MEASUREMENT');
+  const rows = await listWork.execute(tech, lead.id, 'MEASUREMENT');
+  expect(rows.map((row) => row.design.note)).toEqual(['125 cm']);
+  await expect(add.execute(tech, lead.id, edit, 'MEASUREMENT')).rejects.toMatchObject({ statusCode: 409 });
+  await expect(add.execute(tech, lead.id, { note: 'done', final: true }, 'MEASUREMENT')).rejects.toMatchObject({ statusCode: 403 });
+  await expect(add.execute(tech, lead.id, { note: 'design' }, 'DESIGN')).rejects.toMatchObject({ statusCode: 403 });
+  await expect(add.execute(otherSales, lead.id, edit, 'MEASUREMENT')).rejects.toMatchObject({ statusCode: 404 });
+});

@@ -506,6 +506,7 @@ export const designMediaSchema = z.object({
 export type DesignMediaDto = z.infer<typeof designMediaSchema>;
 
 export const completeLeadDesignBodySchema = z.object({
+  editMeasurement: z.object({ id: z.string().min(1), previousNote: z.string().nullable() }).optional(),
   note: z.string().trim().min(1).max(2000).optional(),
   media: z.array(designMediaInputSchema).max(50).optional(),
   /**

@@ -1,7 +1,7 @@
 'use client';
 
 import { NumberWithChat } from '@/components/whatsapp/number-with-chat';
-import { LEAD_WORK_KINDS, suggestProjectTypes, type LeadWorkKind } from '@vastu/contracts';
+import { LEAD_WORK_KINDS, suggestProjectTypes, type LeadDesignDto, type LeadWorkKind } from '@vastu/contracts';
 import {
   ArrowLeft,
   BookOpen,
@@ -193,7 +193,7 @@ export function LeadDetail({ id }: { id: string }) {
           </div>
           <div className="flex flex-wrap items-center gap-2">
             {!locked &&
-              LEAD_WORK_KINDS.filter(
+              (['DESIGN', 'ESTIMATE', 'MEASUREMENT'] as const).filter(
                 (k) =>
                   user?.role !== 'ADMIN' && user?.role !== 'SALES' && canAddWork(user?.role, k),
               )
@@ -399,7 +399,7 @@ export function LeadDetail({ id }: { id: string }) {
                   kind={k}
                   active={tab === k.toLowerCase()}
                   canAdd={canAddWork(user?.role, k) && !locked}
-                  canFinal={canFinalWork(
+                  canFinal={perms.data?.leads.level === 'EDIT' && canFinalWork(
                     user?.role,
                     user?.isLead,
                     k,
@@ -823,6 +823,7 @@ function Designs({
   const q = useLeadDesigns(id, active, kind);
   const noun = WORK_TAB[kind].toLowerCase();
   const [open, setOpen] = useState(false);
+  const [editing, setEditing] = useState<LeadDesignDto | null>(null);
 
   if (q.isPending) return <ListSkeleton />;
   if (q.isError) return <ErrorState error={q.error} onRetry={() => q.refetch()} />;
@@ -877,6 +878,11 @@ function Designs({
                           {d.final ? 'Final' : 'Draft'}
                         </span>
                       </p>
+                      {kind === 'MEASUREMENT' && canComplete && (!d.final || canFinal) && (
+                        <Button size="sm" variant="outline" onClick={() => { setEditing(d); setOpen(true); }}>
+                          Edit measurement
+                        </Button>
+                      )}
                       {d.note && <p className="text-muted-foreground text-xs">{d.note}</p>}
                     </div>
                     <time dateTime={d.at} className="text-muted-foreground shrink-0 text-xs">
@@ -937,11 +943,13 @@ function Designs({
         </div>
       )}
       <CompleteDesignDialog
+        key={editing?.id ?? 'new'}
+        editing={editing}
         leadId={id}
         kind={kind}
-        canFinal={canFinal}
+        canFinal={!editing && canFinal}
         open={open}
-        onOpenChange={setOpen}
+        onOpenChange={(value) => { setOpen(value); if (!value) setEditing(null); }}
       />
     </>
   );

@@ -1,6 +1,6 @@
 'use client';
 
-import type { LeadWorkKind } from '@vastu/contracts';
+import type { LeadDesignDto, LeadWorkKind } from '@vastu/contracts';
 import { Checkbox } from '@/components/ui/checkbox';
 
 import type { DesignMediaInputDto, UploadTicketDto } from '@vastu/contracts';
@@ -134,18 +134,20 @@ export function CompleteDesignDialog({
   onOpenChange,
   kind = 'DESIGN',
   canFinal = true,
+  editing = null,
 }: {
   leadId: string;
   open: boolean;
   onOpenChange: (o: boolean) => void;
   kind?: LeadWorkKind;
   canFinal?: boolean;
+  editing?: LeadDesignDto | null;
 }) {
   const complete = useCompleteLeadDesign(leadId, kind);
   const text = KIND_TEXT[kind];
   const [final, setFinal] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
-  const [note, setNote] = useState('');
+  const [note, setNote] = useState(editing?.note ?? '');
   const [items, setItems] = useState<UploadedDesignItem[]>([]);
   const [error, setError] = useState<string | null>(null);
 
@@ -254,13 +256,14 @@ export function CompleteDesignDialog({
     e.preventDefault();
     if (uploading) return;
     const uploaded = items.flatMap((i) => (i.media ? [i.media] : []));
-    if (!note.trim() && uploaded.length === 0) {
+    if (!note.trim() && uploaded.length === 0 && !editing?.media.length) {
       setError('Add a note or at least one file.');
       return;
     }
     setError(null);
     complete.mutate(
       {
+        ...(editing && { editMeasurement: { id: editing.id, previousNote: editing.note } }),
         ...(note.trim() ? { note: note.trim() } : {}),
         ...(uploaded.length > 0 ? { media: uploaded } : {}),
         final: canFinal && final,
@@ -268,7 +271,7 @@ export function CompleteDesignDialog({
       {
         onSuccess: () => {
           toast.success(
-            canFinal && final
+            editing ? 'Measurement updated' : canFinal && final
               ? `Final ${text.noun} saved`
               : `${text.noun[0]!.toUpperCase()}${text.noun.slice(1)} added`,
           );
@@ -290,9 +293,9 @@ export function CompleteDesignDialog({
       <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-lg">
         <form onSubmit={submit} className="space-y-4">
           <DialogHeader>
-            <DialogTitle>Add {text.noun}</DialogTitle>
+            <DialogTitle>{editing ? 'Edit' : 'Add'} {text.noun}</DialogTitle>
             <DialogDescription>
-              {text.hint} (up to {VISIT_MAX_MEDIA} files). Every upload is kept, newest first.
+              {editing ? 'Existing attachments are kept. You can add more files.' : text.hint} Up to {VISIT_MAX_MEDIA} files.
             </DialogDescription>
           </DialogHeader>
 
@@ -431,7 +434,7 @@ export function CompleteDesignDialog({
                   ? 'Uploading…'
                   : canFinal && final
                     ? `Save final ${text.noun}`
-                    : `Add ${text.noun}`}
+                    : editing ? 'Save changes' : `Add ${text.noun}`}
             </Button>
           </DialogFooter>
         </form>

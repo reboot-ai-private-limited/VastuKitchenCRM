@@ -20,6 +20,7 @@ export interface LeadDesignDoc {
   userId: Types.ObjectId;
   at: Date;
   note: string | null;
+  edits?: { byId: string; at: Date; previousNote: string | null; addedFiles: string[] }[];
   media: LeadDesignMediaDoc[];
 }
 
@@ -46,6 +47,7 @@ const schema = new Schema<LeadDesignDoc>(
     userId: { type: Schema.Types.ObjectId, required: true },
     at: { type: Date, required: true },
     note: { type: String, default: null },
+    edits: { type: [new Schema({ byId: String, at: Date, previousNote: String, addedFiles: [String] }, { _id: false })], default: undefined, select: false },
     media: { type: [mediaSchema], default: [] },
   },
   { timestamps: true },

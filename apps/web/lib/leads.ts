@@ -85,6 +85,7 @@ export const WORK_ROLE: Record<LeadWorkKind, RoleName> = {
   ESTIMATE: 'ESTIMATION',
 };
 export const canAddWork = (role: RoleName | undefined, kind: LeadWorkKind) =>
+  (kind === 'MEASUREMENT' && !!role && role !== 'WORKER' && role !== 'CUSTOMER') ||
   role === 'ADMIN' || role === 'SALES' || role === WORK_ROLE[kind];
 export const canFinalWork = (
   role: RoleName | undefined,

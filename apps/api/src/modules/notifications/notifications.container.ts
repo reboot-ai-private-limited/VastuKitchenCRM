@@ -1,3 +1,4 @@
+import { withPermissions } from '@/shared/access/permissions.js';
 import type { Router } from 'express';
 import { NOTIFICATION_TYPES } from '@vastu/contracts';
 import type { IdentityPublicContract } from '@/modules/identity/identity.public.js';
@@ -39,12 +40,13 @@ export interface NotificationsContainer {
 }
 
 export function buildNotificationsContainer(
-  identity: Pick<IdentityPublicContract, 'getUserSummaries'>,
+  identity: Pick<IdentityPublicContract, 'getUserSummaries' | 'getPermissionOverrides'>,
 ): NotificationsContainer {
   const notifications = new MongoNotificationRepository(async (userId) => {
     const [user] = await identity.getUserSummaries([userId]);
     return user?.active
-      ? NOTIFICATION_TYPES.filter((type) => canReceiveNotification(user.role, type))
+      ? withPermissions(user.role, await identity.getPermissionOverrides(userId), () =>
+          NOTIFICATION_TYPES.filter((type) => canReceiveNotification(user.role, type)))
       : [];
   });
 

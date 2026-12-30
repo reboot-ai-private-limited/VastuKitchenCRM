@@ -2,14 +2,13 @@ import {
   DEFAULT_MATRIX,
   SECTIONS,
   STAFF_ROLES,
-  permissionOf,
   permissionSchema,
   type AccessMatrixDto,
   type PermissionMatrix,
   type PermissionRow,
   type RoleName,
 } from '@vastu/contracts';
-import { currentMatrix, useMatrix } from '@/shared/access/permissions.js';
+import { currentMatrix, permission, useMatrix } from '@/shared/access/permissions.js';
 import { AppError } from '@/shared/errors/AppError.js';
 
 export interface StoredMatrix {
@@ -98,7 +97,7 @@ export class AccessUseCases {
   /** The caller's own row (their menu). */
   mine(role: RoleName): PermissionRow {
     return Object.fromEntries(
-      SECTIONS.map((s) => [s, permissionOf(currentMatrix(), role, s)]),
+      SECTIONS.map((s) => [s, permission(role, s)]),
     ) as PermissionRow;
   }
 

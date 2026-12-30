@@ -306,3 +306,29 @@ describe('employee designation', () => {
     }
   });
 });
+
+describe('employee overrides', () => {
+  it('accepts partial sections without a reason, clears to inherit, and hides overrides from HR', async () => {
+    const { users, update } = await setup();
+    const person = await addUser(users);
+    const actor = { ...ADMIN, id: 'admin' };
+    const patch = updateUserBodySchema.parse({ permissionOverrides: { stocks: { level: 'VIEW', scope: 'ALL' } } });
+    const result = await update.execute(actor, person.id, patch);
+    expect(toUserDto(result, 'ADMIN').permissionOverrides).toEqual(patch.permissionOverrides);
+    expect(toUserDto(result, 'HR').permissionOverrides).toBeUndefined();
+    expect(result.role).toBe('SALES');
+    expect((await update.execute(actor, person.id, { permissionOverrides: {} })).permissionOverrides).toEqual({});
+    expect(updateUserBodySchema.safeParse({ permissionOverrides: { unknown: {} } }).success).toBe(false);
+  });
+
+  it('rejects non-admin edits and protected accounts', async () => {
+    const { users, update } = await setup();
+    const person = await addUser(users);
+    const patch = { permissionOverrides: {} };
+    await expect(update.execute({ ...HR, id: 'hr' }, person.id, patch)).rejects.toMatchObject({ statusCode: 403 });
+    for (const role of ['ADMIN', 'WORKER', 'CUSTOMER'] as const) {
+      const target = await addUser(users, { role, phone: role });
+      await expect(update.execute({ ...SUPER, id: 'admin' }, target.id, patch)).rejects.toMatchObject({ statusCode: 403 });
+    }
+  });
+});

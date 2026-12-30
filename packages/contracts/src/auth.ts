@@ -4,7 +4,7 @@ import { z } from 'zod';
  * Role vocabulary. Lives here (not in the `identity` module) because shared HTTP middleware needs
  * it for role-gating and `shared/` may not import a module.
  */
-export const ROLE_NAMES = [
+export const STAFF_ROLES = [
   'ADMIN',
   'HR',
   'SALES',
@@ -19,8 +19,9 @@ export const ROLE_NAMES = [
   'DISPATCH',
   'ACCOUNTS',
   'INSTALLATION',
-  'CUSTOMER',
 ] as const;
+export type StaffRole = (typeof STAFF_ROLES)[number];
+export const ROLE_NAMES = [...STAFF_ROLES, 'CUSTOMER'] as const;
 export const roleSchema = z.enum(ROLE_NAMES);
 export type RoleName = z.infer<typeof roleSchema>;
 

@@ -1,5 +1,8 @@
 import { z } from 'zod';
-import { roleSchema } from './auth.js';
+import { roleSchema, STAFF_ROLES } from './auth.js';
+import { permissionOverridesSchema } from './permissions.js';
+export { STAFF_ROLES, type StaffRole } from './auth.js';
+export const staffRoleSchema = z.enum(STAFF_ROLES);
 import { phoneSchema } from './phone.js';
 
 export { phoneSchema };
@@ -28,26 +31,6 @@ export type PayBasis = z.infer<typeof payBasisSchema>;
 
 /** A weekly-off rule: `SUN`, `SAT:1,3`, `SUN; SAT:1,3` (checked by the API). */
 export const weeklyOffRuleSchema = z.string().trim().min(3).max(60);
-
-/** Roles an account can have through the staff endpoints (customers are created separately). */
-export const STAFF_ROLES = [
-  'ADMIN',
-  'HR',
-  'SALES',
-  'DESIGNER',
-  'TECHNICIAN',
-  'OFFICE',
-  'ESTIMATION',
-  'MEASUREMENT',
-  'PRODUCTION',
-  'WORKER',
-  'FACTORY',
-  'DISPATCH',
-  'ACCOUNTS',
-  'INSTALLATION',
-] as const;
-export const staffRoleSchema = z.enum(STAFF_ROLES);
-export type StaffRole = z.infer<typeof staffRoleSchema>;
 
 /** Which client is calling. Decides how the refresh token travels (cookie vs body). */
 export const CLIENT_KINDS = ['web', 'mobile'] as const;
@@ -108,6 +91,7 @@ export const userSchema = z.object({
   /** Team leader / department head (Sales leader, Design head…). On an ADMIN: Super admin. */
   isLead: z.boolean(),
   /** Empty custom titles inherit the CRM role label in designation. */
+  permissionOverrides: permissionOverridesSchema.optional(),
   rolePending: z.boolean().optional(),
   customDesignation: z.string().nullable().optional(),
   designation: z.string().nullable(),
@@ -173,6 +157,7 @@ export type CreateAccountBodyDto = z.infer<typeof createAccountBodySchema>;
 export const updateUserBodySchema = z
   .object({
     name: z.string().trim().min(1),
+    permissionOverrides: permissionOverridesSchema,
     customDesignation: z.string().trim().min(1).max(100).nullable(),
     role: staffRoleSchema,
     isLead: z.boolean(),

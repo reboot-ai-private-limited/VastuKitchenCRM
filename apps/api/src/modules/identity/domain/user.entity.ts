@@ -8,6 +8,7 @@ export interface User {
   /** Extra login phone numbers for CUSTOMER accounts (e.g. spouse, family, architect). */
   additionalPhones: string[];
   role: RoleName;
+  permissionOverrides?: import('@vastu/contracts').PermissionOverrides;
   rolePending?: boolean;
   customDesignation?: string | null;
   /** Team leader / department head. On an ADMIN it means Super admin. */

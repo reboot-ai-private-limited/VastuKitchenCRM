@@ -24,7 +24,7 @@ openApiRegistry.registerPath({
   method: 'get',
   path: '/api/identity/users',
   tags: TAG,
-  summary: 'List staff (Admin only)',
+  summary: 'List staff (employees permission)',
   description: 'Customers are left out unless `role=CUSTOMER` is given.',
   security,
   request: { query: listUsersQuerySchema },

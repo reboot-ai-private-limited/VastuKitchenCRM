@@ -203,6 +203,7 @@ export function buildIdentityContainer(staffAccessAllowed?: (id: string, issuedA
   return {
     isSuperAdmin: async (actor) => (await managerOf(users, actor)).isSuper,
     contract: {
+      getPermissionOverrides: async (id) => (await users.findById(id))?.permissionOverrides ?? {},
       getUserSummaries: async (ids) => (await users.findByIds(ids)).map(summarise),
       getCustomerNumbers: async ({ ids = [], phones = [] }) => {
         if (ids.length === 0 && phones.length === 0) return [];

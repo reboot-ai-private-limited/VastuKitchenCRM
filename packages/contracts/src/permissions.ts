@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import type { RoleName } from './auth.js';
-import { STAFF_ROLES, type StaffRole } from './identity.js';
+import { STAFF_ROLES, type StaffRole } from './auth.js';
 
 /**
  * Roles & permissions master (ADR-0009 rev. 3). The roles stay the fixed departments; WHICH SECTION
@@ -115,6 +115,8 @@ export const permissionRowSchema = z.object(
     typeof permissionSchema
   >,
 );
+export const permissionOverridesSchema = permissionRowSchema.partial().strict();
+export type PermissionOverrides = z.infer<typeof permissionOverridesSchema>;
 export const permissionMatrixSchema = z.object(
   Object.fromEntries(STAFF_ROLES.map((r) => [r, permissionRowSchema])) as Record<
     StaffRole,

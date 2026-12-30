@@ -38,7 +38,8 @@ export function useMyPermissions() {
     queryKey: ['access', 'me', user?.id, user?.role],
     queryFn: ({ signal }) => getMyPermissions(signal),
     enabled: !!user && user.role !== 'CUSTOMER',
-    staleTime: 5 * 60_000,
+    staleTime: 60_000,
+    refetchInterval: 60_000,
     retry: false,
   });
 }

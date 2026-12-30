@@ -11,6 +11,7 @@ export function toUserDto(user: User, viewerRole: RoleName): UserDto {
     phone: user.phone,
     role: user.role,
     isLead: user.isLead,
+    ...(viewerRole === 'ADMIN' && { permissionOverrides: user.permissionOverrides ?? {} }),
     rolePending: user.rolePending ?? false,
     customDesignation: user.customDesignation ?? null,
     designation: user.customDesignation ?? roleLabel(user.role),

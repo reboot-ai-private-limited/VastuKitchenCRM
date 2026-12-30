@@ -26,6 +26,7 @@ export interface CreatedCustomerInvite {
 /** The only thing another module may import from `identity/`. */
 export interface IdentityPublicContract {
   /** Names/roles for ids (assignee dropdowns, feed authors). Unknown ids are simply absent. */
+  getPermissionOverrides(id: string): Promise<import('@vastu/contracts').PermissionOverrides>;
   getUserSummaries(ids: string[]): Promise<UserSummary[]>;
   /** Every staff member (not customers), active or not: the roster for attendance and salary. */
   designationHistory(userId: string): Promise<{ before: string; after: string; byId: string; at: Date }[]>;

@@ -1,3 +1,5 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
+import type { PermissionOverrides } from '@vastu/contracts';
 import type { RequestHandler } from 'express';
 import {
   DEFAULT_MATRIX,
@@ -26,8 +28,21 @@ export function currentMatrix(): PermissionMatrix {
   return current;
 }
 
+// Bind the caller's overrides to this request, never mutate the company matrix.
+const access = new AsyncLocalStorage<{ role: RoleName; overrides: PermissionOverrides }>();
+export function withPermissions<T>(role: RoleName, overrides: PermissionOverrides, fn: () => T): T {
+  return access.run({ role, overrides }, fn);
+}
+
+export function individualPermission(role: RoleName, section: Section): Permission | undefined {
+  const caller = access.getStore();
+  if (caller?.role !== role || role === 'ADMIN' || role === 'CUSTOMER' || role === 'WORKER') return;
+  const cell = caller.overrides[section];
+  return cell?.level === 'NONE' ? { level: 'NONE', scope: 'OWN' } : cell;
+}
+
 export function permission(role: RoleName, section: Section): Permission {
-  return permissionOf(current, role, section);
+  return individualPermission(role, section) ?? permissionOf(current, role, section);
 }
 
 export function can(role: RoleName, section: Section, level: AccessLevel = 'VIEW'): boolean {

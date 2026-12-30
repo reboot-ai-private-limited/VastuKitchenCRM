@@ -40,10 +40,18 @@ export class UpdateUserUseCase {
     }
 
     const patch: Parameters<UserRepositoryPort['update']>[1] = {};
+    if (input.permissionOverrides !== undefined) {
+      if (actor.role !== 'ADMIN' || actor.id === target.id ||
+          [target.role, input.role].some((role) => role === 'ADMIN' || role === 'WORKER' || role === 'CUSTOMER'))
+        throw AppError.forbidden('Individual permissions are for ordinary staff only.');
+      patch.permissionOverrides = input.permissionOverrides;
+    }
     if (input.name !== undefined) patch.name = input.name;
     if (input.active !== undefined && manager.role !== 'ADMIN') throw AppError.forbidden();
     if (input.role !== undefined) {
       patch.role = input.role;
+      if (input.role !== target.role && ['ADMIN', 'WORKER'].includes(input.role)) patch.permissionOverrides = {};
+      if (input.role === 'ADMIN' && target.role !== 'ADMIN' && input.isLead === undefined) patch.isLead = false;
       if (target.rolePending) patch.rolePending = false;
     }
     if (input.isLead !== undefined) patch.isLead = input.isLead;

@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { DEFAULT_MATRIX, SECTIONS, SECTION_GROUPS, STAFF_ROLES, type RoleName } from '@vastu/contracts';
-import { can, staffSection } from './permissions.js';
+import { scopeFor } from './scope.js';
+import { can, staffSection, withPermissions } from './permissions.js';
 
 const run = (role: RoleName, method: string) => {
   const next = vi.fn();
@@ -42,4 +43,27 @@ describe('default matrix', () => {
   it('shows every section once on the Settings screen', () => {
     expect([...SECTION_GROUPS.flatMap((g) => g.sections)].sort()).toEqual([...SECTIONS].sort());
   });
+});
+
+it('isolates concurrent employees of the same role and respects explicit Own even for a lead', async () => {
+  const actor = { role: 'SALES', isLead: true } as const;
+  await Promise.all([
+    withPermissions('SALES', {
+      stocks: { level: 'VIEW', scope: 'ALL' },
+      projects: { level: 'NONE', scope: 'ALL' },
+      leads: { level: 'VIEW', scope: 'OWN' },
+    }, async () => {
+      await Promise.resolve();
+      expect(can('SALES', 'stocks')).toBe(true);
+      expect(can('SALES', 'stocks', 'EDIT')).toBe(false);
+      expect(run('SALES', 'GET')).toBeDefined();
+      expect(scopeFor(actor, 'leads')).toBe('assigned');
+    }),
+    withPermissions('SALES', {}, async () => {
+      await Promise.resolve();
+      expect(can('SALES', 'stocks')).toBe(false);
+      expect(run('SALES', 'GET')).toBeUndefined();
+      expect(scopeFor(actor, 'leads')).toBe('all');
+    }),
+  ]);
 });

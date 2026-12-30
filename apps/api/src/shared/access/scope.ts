@@ -1,5 +1,5 @@
 import type { RoleName } from '@vastu/contracts';
-import { permission } from './permissions.js';
+import { individualPermission, permission } from './permissions.js';
 
 /**
  * Whether a list/get sees every record of a module or only those assigned to the caller. The ONE
@@ -25,6 +25,6 @@ export interface Scoped {
 
 export function scopeFor(actor: Scoped, module: ScopedModule): Scope {
   if (permission(actor.role, module).scope === 'ALL') return 'all';
-  if (actor.isLead && LEAD_SEES_ALL[module].includes(actor.role)) return 'all';
+  if (!individualPermission(actor.role, module) && actor.isLead && LEAD_SEES_ALL[module].includes(actor.role)) return 'all';
   return 'assigned';
 }

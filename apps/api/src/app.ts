@@ -21,9 +21,13 @@ export interface CreateAppOptions {
 
 export function createApp(options: CreateAppOptions = {}): Express {
   const app = express();
-  // Also reject tokens issued before a staff member was reassigned to Worker.
-  app.locals.staffAccessAllowed = async (id: string, issuedAt: number) =>
-    !(await UserModel.exists({ _id: id, role: 'WORKER' })) && staffAccessAllowed(id, issuedAt);
+  // Check current access on every request, including tokens issued before a role change.
+  app.locals.staffAccessAllowed = async (id: string, issuedAt: number, role: string, lead: boolean) => {
+    const user = await UserModel.findById(id).select('role active isLead permissionOverrides').lean();
+    if (!user?.active || user.role === 'WORKER' || user.role !== role || !!user.isLead !== lead) return false;
+    if (!(await staffAccessAllowed(id, issuedAt))) return false;
+    return user.permissionOverrides ?? {};
+  };
   app.disable('x-powered-by');
   app.set('trust proxy', 1);
 

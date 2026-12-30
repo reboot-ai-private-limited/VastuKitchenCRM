@@ -176,7 +176,6 @@ export function EmployeeProfilePage({ userId }: { userId: string }) {
 
       <Panel className="space-y-4 p-[18px]">
         {tab === 'overview' && <ProbationCard userId={userId} canEdit={canEdit} compact />}
-            {me?.role === 'ADMIN' && <EmployeeAccess key={u.id + u.role} user={u} />}
         {tab === 'overview' && <AccessCard userId={userId} kind="staff" />}
         {tab === 'overview' && (
           <>

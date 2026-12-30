@@ -358,6 +358,34 @@ describe('full and final settlement', () => {
     return { ...t, completed, reversed };
   }
 
+  it('settles daily workers from actual rows through exit, including half days and paid offs', async () => {
+    const rows = novDays('2026-11-30');
+    Object.assign(rows[2]!, { status: 'HALF_DAY', paid: 0.5, lop: 0.5 });
+    const { uc, profiles, w } = setup(undefined, { personDays: rows });
+    Object.assign(w.directory.rows.find((p) => p.id === ID.gps)!, {
+      role: 'WORKER', active: false, employmentType: 'CONTRACTUAL', payBasis: 'DAILY', dailyRate: 700,
+    });
+    profiles.set(ID.gps, { joiningDate: '2026-11-02', status: 'EXITED', resignedOn: '2026-11-02',
+      lastWorkingDay: '2026-11-20', noticeWaived: true, paidWeeklyOffs: true, paidHolidays: false,
+      overtime: { type: 'CUSTOM', ratePerHour: 100 } });
+    const settlement = await uc.createSettlement(ID.hr, ID.gps);
+    expect(line(slip(settlement, ID.gps), 'WAGES')).toBe(18.5 * 700);
+    expect((await uc.finalize(ID.hr, settlement.id)).status).toBe('FINALIZED');
+  });
+
+  it('prorates the monthly worker settlement and uses daily rates for daily leave payouts', async () => {
+    const t = leaving({ waived: true });
+    const worker = t.w.directory.rows.find((p) => p.id === ID.gps)!;
+    Object.assign(worker, { role: 'WORKER', employmentType: 'CONTRACTUAL', payBasis: 'MONTHLY', fixedSalary: 18000 });
+    t.profiles.set(ID.gps, { ...t.profiles.get(ID.gps), paidWeeklyOffs: false, paidHolidays: false, overtime: { type: 'CUSTOM', ratePerHour: 100 } });
+    const settlement = await t.uc.createSettlement(ID.hr, ID.gps);
+    expect(line(slip(settlement, ID.gps), 'PAY')).toBe(18000 * 17 / 25);
+    Object.assign(worker, { payBasis: 'DAILY', dailyRate: 700 });
+    const daily = slip(await t.uc.recalculate(ID.hr, settlement.id), ID.gps);
+    expect(line(daily, 'WAGES')).toBe(17 * 700);
+    expect(daily.adjustments.find((x) => x.label.startsWith('Leave paid out'))?.amount).toBe(700000);
+  });
+
   it('rejects premature and empty settlements before changing payroll or completing exit', async () => {
     const { uc, repo, profiles, completed } = leaving();
     const draft = await uc.createSettlement(ID.hr, ID.gps);

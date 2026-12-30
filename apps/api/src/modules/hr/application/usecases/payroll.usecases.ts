@@ -297,10 +297,12 @@ export class PayrollUseCases implements PayrollLockPort {
       if (!(person.fixedSalary > 0)) return { skip: 'No pay set' };
       payBasis = 'MONTHLY_FLAT';
       const p = Math.round(person.fixedSalary * 100);
-      lines = [{ code: 'PAY', name: 'Consolidated pay', kind: 'EARNING', full: p, amount: p, explain: 'Fixed monthly amount' }];
+      const partial = person.role === 'WORKER' && cutoff;
+      lines = [{ code: 'PAY', name: 'Consolidated pay', kind: 'EARNING', full: p,
+        amount: partial ? Math.round(p * factor) : p, explain: partial ? explain : 'Fixed monthly amount' }];
     } else if (person.employmentType === 'CONTRACTUAL') {
       if (!(person.dailyRate > 0)) return { skip: 'No daily rate set' };
-      if (!summary) return { skip: 'Paid by the day, but attendance is not tracked' };
+      if (!summary && !cutoff?.days.length) return { skip: 'Paid by the day, but attendance is not tracked' };
       payBasis = 'DAILY';
       let worked = Math.max(0, days.workingDays - days.lopDays);
       if (person.role === 'WORKER') {
@@ -379,7 +381,8 @@ export class PayrollUseCases implements PayrollLockPort {
 
     // Overtime: worked out from the days (with HR's edits) for everyone; paid when the company rule
     // says so, and always for a day HR set by hand.
-    const otDays = payDays.filter((d) => !cutoff || d.date <= cutoff.lastWorkingDay);
+    const otDays = payDays.filter((d) => (!cutoff || d.date <= cutoff.lastWorkingDay)
+      && (person.role !== 'WORKER' || !profile?.joiningDate || d.date >= profile.joiningDate));
     // The person's own setting goes over the company's: their rate, the company rate, or none.
     // "Custom" pays even when the company rule is off; "no overtime" never pays, whatever HR types.
     const personRate = ratePerHourFor(otRule, profile?.overtime);
@@ -1203,11 +1206,14 @@ export class PayrollUseCases implements PayrollLockPort {
     const end = lastDay(month);
     const who = { employeeId: userId, role: person.role, employmentType: person.employmentType };
     const statutory = (await this.policies.on('statutory.in', end, who)) as IndiaStatutoryConfig;
-    const rev = revisionOn(revs, end);
+    const rev = person.role === 'WORKER' ? null : revisionOn(revs, end);
     const sal = rev ? await this.salaryOf(rev) : null;
-    const fullGross = rev ? rev.breakdown.monthly.gross / 100 : person.fixedSalary;
+    // Existing settlement formulas divide monthly gross by 30 and monthly wages by 26.
+    // Use the recorded daily rate for one day in either calculation.
+    const daily = slip.basis === 'DAILY' ? person.dailyRate : 0;
+    const fullGross = daily ? daily * 30 : rev ? rev.breakdown.monthly.gross / 100 : person.fixedSalary;
     const wagesCodes = sal ? sal.components.filter((c) => c.kind === 'EARNING' && c.countsAsWages).map((c) => c.code) : [];
-    const wages = sal && wagesCodes.length ? wagesCodes.reduce((s, c) => s + (sal.full[c] ?? 0), 0) / 100 : fullGross;
+    const wages = daily ? daily * 26 : sal && wagesCodes.length ? wagesCodes.reduce((s, c) => s + (sal.full[c] ?? 0), 0) / 100 : fullGross;
     const auto: PayslipAdjustment[] = [];
 
     for (const b of (await this.settlement?.exitBalances(userId)) ?? []) {

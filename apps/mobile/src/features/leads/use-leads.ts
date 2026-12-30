@@ -23,6 +23,7 @@ import {
   listCalls,
   listLeads,
   listLeadWork,
+  setMeasurementDeleted,
   listTeamCandidates,
   listVisits,
   getAssignOptions,
@@ -198,11 +199,20 @@ export const useLeadCalls = (id: string, enabled = true) =>
 export const useLeadVisits = (id: string, enabled = true) =>
   useQuery({ queryKey: ['leads', 'visits', id], queryFn: ({ signal }) => listVisits(id, signal), enabled });
 
-export const useLeadWork = (id: string, kind: LeadWorkKind) =>
+export const useLeadWork = (id: string, kind: LeadWorkKind, deleted = false) =>
   useQuery({
-    queryKey: ['leads', 'work', id, kind],
-    queryFn: ({ signal }) => listLeadWork(id, kind, signal),
+    queryKey: ['leads', 'work', id, kind, deleted],
+    queryFn: ({ signal }) => listLeadWork(id, kind, signal, deleted),
   });
+
+export function useMeasurementDeletion(leadId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    networkMode: 'always',
+    mutationFn: (body: { id: string; deleted: boolean }) => setMeasurementDeleted(leadId, body),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['leads', 'work', leadId, 'MEASUREMENT'] }),
+  });
+}
 
 /** A new entry can move the lead's status, so the whole lead is fetched again. */
 export function useAddLeadWork(id: string, kind: LeadWorkKind) {

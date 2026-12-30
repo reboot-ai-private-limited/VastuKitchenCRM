@@ -1,6 +1,6 @@
 import { QueryLoading, QueryRefreshNotice, hasReadError } from '@/components/ui/query-feedback';
 import { useCallback, useState, type ReactNode } from 'react';
-import { Linking, StyleSheet, Switch, TextInput, View } from 'react-native';
+import { Alert, Linking, StyleSheet, Switch, TextInput, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import * as DocumentPicker from 'expo-document-picker';
 import * as ImagePicker from 'expo-image-picker';
@@ -36,6 +36,7 @@ import {
   useLeadProposals,
   useLeadTimeline,
   useLeadWork,
+  useMeasurementDeletion,
   usePendingForLead,
 } from './use-leads';
 
@@ -267,7 +268,24 @@ function WorkList({
   canFinal: boolean;
 }) {
   const text = WORK_TEXT[kind];
-  const q = useLeadWork(leadId, kind);
+  const { user } = useSession();
+  const admin = user?.role === 'ADMIN';
+  const [trash, setTrash] = useState(false);
+  const deleted = admin && kind === 'MEASUREMENT' && trash;
+  const q = useLeadWork(leadId, kind, deleted);
+  const change = useMeasurementDeletion(leadId);
+  const changeEntry = (d: LeadDesignDto) => {
+    const action = deleted ? 'Restore' : 'Delete';
+    const detail = deleted ? 'The original files will be visible again.' : 'An admin can restore it with its files. Lead history stays unchanged.';
+    Alert.alert(`${action} ${d.final ? 'final' : 'draft'} measurement?`,
+      `${d.user.name} · ${new Date(d.at).toLocaleString()}\n${detail}`, [
+        { text: 'Cancel', style: 'cancel' },
+        { text: action, style: deleted ? 'default' : 'destructive', onPress: () =>
+          change.mutate({ id: d.id, deleted: !deleted }, {
+            onError: (e) => Alert.alert('Could not update measurement', e.message),
+          }) },
+      ]);
+  };
   const complete = useAddLeadWork(leadId, kind);
   const [open, setOpen] = useState(false);
   const [final, setFinal] = useState(false);
@@ -440,8 +458,12 @@ function WorkList({
     <View style={{ gap: space[2] }}>
       <SectionHead
         title={text.tab}
-        action={canComplete ? <Button title={`Add ${text.noun}`} size="sm" onPress={() => begin()} /> : null}
+        action={canComplete && !deleted ? <Button title={`Add ${text.noun}`} size="sm" onPress={() => begin()} /> : null}
       />
+      {admin && kind === 'MEASUREMENT' && (
+        <Button title={deleted ? 'Back to measurements' : 'Deleted measurements'}
+          size="sm" variant="outline" onPress={() => setTrash(!trash)} />
+      )}
       {<><QueryRefreshNotice query={q} />{q.isPending ? <QueryLoading query={q}>{(
         <Text variant="caption" muted>
           Loading...
@@ -450,7 +472,7 @@ function WorkList({
         <Failed what={`the ${text.noun}`} onRetry={() => void q.refetch()} />
       ) : (q.data ?? []).length === 0 ? (
         <Text variant="caption" muted>
-          No {text.noun} added yet.
+          {deleted ? 'No deleted measurements.' : `No ${text.noun} added yet.`}
         </Text>
       ) : (
         <View style={styles.group}>
@@ -466,8 +488,15 @@ function WorkList({
                   </Text>
                   <Badge label={d.final ? 'Final' : 'Draft'} t={d.final ? 'success' : 'neutral'} />
                 </View>
-                {kind === 'MEASUREMENT' && canComplete && (!d.final || canFinal) ? (
+                {deleted && d.deletedAt ? (
+                  <Text variant="caption" muted>Deleted by {d.deletedBy} · {new Date(d.deletedAt).toLocaleString()}</Text>
+                ) : null}
+                {kind === 'MEASUREMENT' && canComplete && !deleted && (!d.final || canFinal) ? (
                   <Button title="Edit measurement" size="sm" onPress={() => begin(d)} />
+                ) : null}
+                {kind === 'MEASUREMENT' && canComplete && (admin || (!d.final && d.user.id === user?.id)) ? (
+                  <Button title={deleted ? 'Restore measurement' : 'Delete measurement'}
+                    variant="outline" size="sm" disabled={change.isPending} onPress={() => changeEntry(d)} />
                 ) : null}
                 {d.note ? <Text color={colors.inkDeep}>{d.note}</Text> : null}
                 {images.length > 0 ? (

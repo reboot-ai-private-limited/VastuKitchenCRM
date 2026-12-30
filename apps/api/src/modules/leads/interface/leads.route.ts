@@ -241,13 +241,23 @@ openApiRegistry.registerPath({
   request: { ...params, query: teamCandidatesQuerySchema },
   responses: { 200: okResponse('People', z.array(leadTeamCandidateSchema)), 404: notFound },
 });
+const measurementDeletion = z.object({ id: z.string().min(1), deleted: z.boolean() });
+openApiRegistry.registerPath({
+  method: 'post',
+  path: '/api/leads/{id}/measurements/deletion',
+  tags: TAG,
+  security,
+  summary: 'Soft delete a measurement or restore it as an admin',
+  request: { ...params, body: json(measurementDeletion) },
+  responses: { 200: okResponse('Updated', z.object({})), 403: errorResponse('Not allowed'), 404: notFound },
+});
 openApiRegistry.registerPath({
   method: 'get',
   path: '/api/leads/{id}/work/{kind}',
   tags: TAG,
   security,
   summary: 'Measurement / design / estimate entries, newest first',
-  request: { params: leadWorkParamsSchema },
+  request: { params: leadWorkParamsSchema, query: z.object({ deleted: z.enum(['true', 'false']).optional() }) },
   responses: { 200: okResponse('Entries', z.array(leadDesignSchema)), 404: notFound },
 });
 openApiRegistry.registerPath({
@@ -281,6 +291,7 @@ export interface LeadsControllers {
   listVisits: RequestHandler;
   signDesignMedia: RequestHandler;
   completeDesign: RequestHandler;
+  setMeasurementDeleted: RequestHandler;
   listDesigns: RequestHandler;
   setEstimators: RequestHandler;
   estimatorCandidates: RequestHandler;
@@ -342,6 +353,8 @@ export function buildLeadsRouter(c: LeadsControllers): Router {
   const writeWork: RequestHandler = (req, res, next) =>
     req.params['kind'] === 'MEASUREMENT' && req.body?.final !== true ? next() : change(req, res, next);
   const work = validate({ params: leadWorkParamsSchema });
+  router.post('/:id/measurements/deletion', staff,
+    validate({ params: leadIdParamsSchema, body: measurementDeletion }), c.setMeasurementDeleted);
   router.get('/:id/work/:kind', staff, work, c.listDesigns);
   router.post('/:id/work/:kind/media-upload/sign',
     writeWork, staff, work, c.signDesignMedia);

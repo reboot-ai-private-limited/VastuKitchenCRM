@@ -51,6 +51,7 @@ import {
   useLead,
   useLeadCalls,
   useLeadDesigns,
+  useMeasurementDeletion,
   useLeadTimeline,
   useFeature,
   useLeadVisits,
@@ -871,17 +872,42 @@ function Designs({
   canAdd: boolean;
   canFinal: boolean;
 }) {
-  const q = useLeadDesigns(id, active, kind);
+  const { user } = useAuth();
+  const admin = user?.role === 'ADMIN';
+  const [trash, setTrash] = useState(false);
+  const deleted = admin && kind === 'MEASUREMENT' && trash;
+  const q = useLeadDesigns(id, active, kind, deleted);
+  const change = useMeasurementDeletion(id);
+  const toggle = admin && kind === 'MEASUREMENT' && (
+    <div className="flex justify-end border-b px-4 py-2">
+      <Button size="sm" variant="outline" onClick={() => setTrash(!trash)}>
+        {deleted ? 'Back to measurements' : 'Deleted measurements'}
+      </Button>
+    </div>
+  );
+  function changeEntry(d: LeadDesignDto) {
+    const action = deleted ? 'Restore' : 'Delete';
+    const label = d.final ? 'final measurement' : 'draft measurement';
+    const detail = deleted ? 'The original files will be visible again.' : 'An admin can restore it with its files. Lead history stays unchanged.';
+    if (!window.confirm(`${action} ${d.user.name}’s ${label} from ${formatDate(d.at)}? ${detail}`)) return;
+    change.mutate({ id: d.id, deleted: !deleted }, {
+      onSuccess: () => toast.success(deleted ? 'Measurement restored' : 'Measurement deleted'),
+      onError: (e) => toast.error(e instanceof ApiError ? e.message : 'Could not update measurement.'),
+    });
+  }
   const noun = WORK_TAB[kind].toLowerCase();
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState<LeadDesignDto | null>(null);
 
-  if (q.isPending) return <ListSkeleton />;
-  if (q.isError) return <ErrorState error={q.error} onRetry={() => q.refetch()} />;
+  if (q.isPending) return <>{toggle}<ListSkeleton /></>;
+  if (q.isError) return <>{toggle}<ErrorState error={q.error} onRetry={() => q.refetch()} /></>;
 
   return (
     <>
-      {q.data.length === 0 ? (
+      {toggle}
+      {deleted && q.data.length === 0 ? (
+        <p className="text-muted-foreground p-4 text-sm">No deleted measurements.</p>
+      ) : q.data.length === 0 ? (
         <EmptyState
           icon={Palette}
           title={`No ${noun} added yet`}
@@ -902,9 +928,9 @@ function Designs({
         <div>
           <div className="flex items-center justify-between border-b px-4 py-2.5">
             <span className="text-muted-foreground text-xs font-medium">
-              {q.data.length} {q.data.length === 1 ? 'submission' : 'submissions'}
+              {q.data.length} {q.data.length === 1 ? 'submission' : 'submissions'}{deleted && ' in deleted measurements'}
             </span>
-            {canComplete && (
+            {canComplete && !deleted && (
               <Button size="sm" onClick={() => setOpen(true)}>
                 <Plus /> Add {noun}
               </Button>
@@ -929,9 +955,20 @@ function Designs({
                           {d.final ? 'Final' : 'Draft'}
                         </span>
                       </p>
-                      {kind === 'MEASUREMENT' && canComplete && (!d.final || canFinal) && (
+                      {deleted && d.deletedAt && (
+                        <p className="text-muted-foreground text-xs">
+                          Deleted by {d.deletedBy} · {formatDate(d.deletedAt)}, {formatTime(d.deletedAt)}
+                        </p>
+                      )}
+                      {kind === 'MEASUREMENT' && canComplete && !deleted && (!d.final || canFinal) && (
                         <Button size="sm" variant="outline" onClick={() => { setEditing(d); setOpen(true); }}>
                           Edit measurement
+                        </Button>
+                      )}
+                      {kind === 'MEASUREMENT' && canComplete && (admin || (!d.final && d.user.id === user?.id)) && (
+                        <Button size="sm" variant="ghost" className={deleted ? '' : 'text-destructive'}
+                          disabled={change.isPending} onClick={() => changeEntry(d)}>
+                          {deleted ? 'Restore measurement' : 'Delete measurement'}
                         </Button>
                       )}
                       {d.note && <p className="text-muted-foreground text-xs">{d.note}</p>}

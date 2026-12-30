@@ -234,7 +234,7 @@ export class FakeEvents implements LeadEventsPort {
 export class FakeWork implements LeadDesignRepositoryPort {
   rows: LeadDesign[] = [];
   async editMeasurement(...[previous, note, extra]: Parameters<LeadDesignRepositoryPort['editMeasurement']>) {
-    const row = this.rows.find((d) => d.id === previous.id && d.leadId === previous.leadId && d.kind === 'MEASUREMENT');
+    const row = this.rows.find((d) => d.id === previous.id && d.leadId === previous.leadId && d.kind === 'MEASUREMENT' && !d.deletedAt);
     if (!row) return null;
     row.note = note;
     row.media.push(...extra);
@@ -245,8 +245,22 @@ export class FakeWork implements LeadDesignRepositoryPort {
     this.rows.push(created);
     return created;
   }
-  async listByLead(leadId: string, kind: LeadWorkKind) {
-    return this.rows.filter((d) => d.leadId === leadId && d.kind === kind).reverse();
+  history: { byId: string; at: Date; deleted: boolean }[] = [];
+  async setDeleted(previous: LeadDesign, deleted: boolean, byId: string, at: Date) {
+    const row = this.rows.find((d) => d.id === previous.id && d.kind === 'MEASUREMENT');
+    if (!row || !!row.deletedAt === deleted) return false;
+    if (deleted) {
+      row.deletedAt = at;
+      row.deletedById = byId;
+    } else {
+      delete row.deletedAt;
+      delete row.deletedById;
+    }
+    this.history.push({ byId, at, deleted });
+    return true;
+  }
+  async listByLead(leadId: string, kind: LeadWorkKind, deleted = false) {
+    return this.rows.filter((d) => d.leadId === leadId && d.kind === kind && !!d.deletedAt === deleted).reverse();
   }
 }
 

@@ -49,6 +49,7 @@ import {
 import { UpdateLeadUseCase } from './application/usecases/updateLead.usecase.js';
 import {
   CompleteLeadDesignUseCase,
+  SetMeasurementDeletedUseCase,
   ListLeadDesignsUseCase,
   SignLeadDesignUploadUseCase,
 } from './application/usecases/designs.usecase.js';
@@ -79,6 +80,7 @@ import {
   makeGetLeadController,
   makeImportLeadsController,
   makeListCallsController,
+  makeSetMeasurementDeletedController,
   makeListLeadDesignsController,
   makeListLeadsController,
   makeListVisitsController,
@@ -541,6 +543,7 @@ export function buildLeadsContainer({
         listVisits: makeListVisitsController(listVisits, storage),
         signDesignMedia: makeSignLeadDesignUploadController(signDesignMedia),
         completeDesign: makeCompleteLeadDesignController(completeDesign, storage),
+        setMeasurementDeleted: makeSetMeasurementDeletedController(new SetMeasurementDeletedUseCase(access, designs)),
         listDesigns: makeListLeadDesignsController(listDesigns, storage),
         addMember: makeAddMemberController(team),
         removeMember: makeRemoveMemberController(team),

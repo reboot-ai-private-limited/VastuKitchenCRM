@@ -20,6 +20,9 @@ export interface LeadDesignDoc {
   userId: Types.ObjectId;
   at: Date;
   note: string | null;
+  deletedAt?: Date | null;
+  deletedById?: string | null;
+  deletionHistory?: { byId: string; at: Date; deleted: boolean }[];
   edits?: { byId: string; at: Date; previousNote: string | null; addedFiles: string[] }[];
   media: LeadDesignMediaDoc[];
 }
@@ -47,6 +50,13 @@ const schema = new Schema<LeadDesignDoc>(
     userId: { type: Schema.Types.ObjectId, required: true },
     at: { type: Date, required: true },
     note: { type: String, default: null },
+    deletedAt: Date,
+    deletedById: String,
+    deletionHistory: {
+      type: [new Schema({ byId: String, at: Date, deleted: Boolean }, { _id: false })],
+      default: undefined,
+      select: false,
+    },
     edits: { type: [new Schema({ byId: String, at: Date, previousNote: String, addedFiles: [String] }, { _id: false })], default: undefined, select: false },
     media: { type: [mediaSchema], default: [] },
   },

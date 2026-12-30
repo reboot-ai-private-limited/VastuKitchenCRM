@@ -121,12 +121,13 @@ export const toCallStatDto = ({ stat, userName }: CallStatView): CallStatDto => 
 });
 
 export const toLeadDesignDto = (
-  { design, userName }: LeadDesignView,
+  { design, userName, deletedBy }: LeadDesignView,
   storage: StoragePort,
 ): LeadDesignDto => ({
   id: design.id,
   leadId: design.leadId,
   kind: design.kind,
+  ...(design.deletedAt ? { deletedAt: design.deletedAt.toISOString(), deletedBy } : {}),
   final: design.final,
   user: { id: design.userId, name: userName },
   at: design.at.toISOString(),

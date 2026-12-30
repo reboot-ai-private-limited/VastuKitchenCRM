@@ -27,6 +27,7 @@ import type { UpdateLeadUseCase } from '../application/usecases/updateLead.useca
 import type { StoragePort } from '@/shared/storage/storage.port.js';
 import type {
   CompleteLeadDesignUseCase,
+  SetMeasurementDeletedUseCase,
   ListLeadDesignsUseCase,
   SignLeadDesignUploadUseCase,
 } from '../application/usecases/designs.usecase.js';
@@ -252,6 +253,13 @@ export function makeCompleteLeadDesignController(
   });
 }
 
+export function makeSetMeasurementDeletedController(useCase: SetMeasurementDeletedUseCase): RequestHandler {
+  return asyncHandler(async (req, res) => {
+    await useCase.execute(actorOf(req), idOf(req), req.body.id, req.body.deleted);
+    sendSuccess(req, res, {}, req.body.deleted ? 'Measurement deleted.' : 'Measurement restored.');
+  });
+}
+
 export function makeListLeadDesignsController(
   useCase: ListLeadDesignsUseCase,
   storage: StoragePort,
@@ -260,7 +268,7 @@ export function makeListLeadDesignsController(
     sendSuccess(
       req,
       res,
-      (await useCase.execute(actorOf(req), idOf(req), kindOf(req))).map((d) =>
+      (await useCase.execute(actorOf(req), idOf(req), kindOf(req), req.query['deleted'] === 'true')).map((d) =>
         toLeadDesignDto(d, storage),
       ),
       'OK',

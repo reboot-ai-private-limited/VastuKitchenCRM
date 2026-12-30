@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { changeLeadStatusBodySchema } from '@vastu/contracts';
 import { LeadProgress } from '../services/leadProgress.js';
 import { ChangeLeadStatusUseCase } from './changeLeadStatus.usecase.js';
-import { CompleteLeadDesignUseCase, ListLeadDesignsUseCase } from './designs.usecase.js';
+import { CompleteLeadDesignUseCase, ListLeadDesignsUseCase, SetMeasurementDeletedUseCase } from './designs.usecase.js';
 import { ListLeadsUseCase } from './listLeads.usecase.js';
 import { RecordCallUseCase } from './calls.usecase.js';
 import { RecordVisitUseCase } from './visits.usecase.js';
@@ -76,7 +76,7 @@ function setup() {
     async () => 2,
     createBusinessClock('Asia/Kolkata'),
   );
-  return { w, team, change, add, listWork, visit, list };
+  return { w, team, change, add, listWork, visit, list, work, deletion: new SetMeasurementDeletedUseCase(w.access, work) };
 }
 
 const statusOf = (w: ReturnType<typeof world>) => w.leads.rows[0]?.status;
@@ -328,4 +328,53 @@ it('retains measurement attachments and protects finalized entries', async () =>
   await expect(add.execute(measurer, lead.id, {
     editMeasurement: { id: approved.design.id, previousNote: 'Approved' }, note: 'New',
   }, 'MEASUREMENT')).rejects.toMatchObject({ statusCode: 403 });
+});
+
+describe('measurement deletion', () => {
+  it('lets the creator remove a draft and only an admin inspect and restore it with its files', async () => {
+    const { w, team, add, deletion, listWork, work } = setup();
+    const lead = await addLead(w);
+    await team.add(admin, lead.id, { userId: measurer.id, part: 'MEASUREMENT' });
+    const publicId = 'root/leads/' + lead.id + '/measurement/photo';
+    const { design } = await add.execute(measurer, lead.id, {
+      note: 'Draft', media: [{ kind: 'IMAGE', publicId }],
+    }, 'MEASUREMENT');
+    await expect(deletion.execute(owner, lead.id, design.id, true)).rejects.toMatchObject({ statusCode: 403 });
+    await expect(deletion.execute(otherSales, lead.id, design.id, true)).rejects.toMatchObject({ statusCode: 404 });
+    await deletion.execute(measurer, lead.id, design.id, true);
+    expect(await listWork.execute(admin, lead.id, 'MEASUREMENT')).toEqual([]);
+    await expect(listWork.execute(measurer, lead.id, 'MEASUREMENT', true)).rejects.toMatchObject({ statusCode: 403 });
+    await expect(deletion.execute(measurer, lead.id, design.id, false)).rejects.toMatchObject({ statusCode: 403 });
+    await expect(deletion.execute(admin, lead.id, design.id, true)).rejects.toMatchObject({ statusCode: 404 });
+    await expect(add.execute(admin, lead.id, {
+      editMeasurement: { id: design.id, previousNote: 'Draft' }, note: 'Changed',
+    }, 'MEASUREMENT')).rejects.toMatchObject({ statusCode: 404 });
+    const [removed] = await listWork.execute(admin, lead.id, 'MEASUREMENT', true);
+    expect(removed?.design.deletedById).toBe(measurer.id);
+    expect(removed?.design.deletedAt).toBeInstanceOf(Date);
+    await deletion.execute(admin, lead.id, design.id, false);
+    expect(await listWork.execute(admin, lead.id, 'MEASUREMENT', true)).toEqual([]);
+    const [restored] = await listWork.execute(measurer, lead.id, 'MEASUREMENT');
+    expect(restored?.design).toMatchObject({ note: 'Draft', userId: measurer.id, media: [{ publicId }] });
+    expect(work.history.map(h => [h.byId, h.deleted])).toEqual([[measurer.id, true], [admin.id, false]]);
+  });
+
+  it('protects finals and unrelated work and preserves the lead stage', async () => {
+    const { w, add, deletion } = setup();
+    const lead = await addLead(w);
+    const draft = await add.execute(owner, lead.id, { note: 'Draft' }, 'MEASUREMENT');
+    await deletion.execute(admin, lead.id, draft.design.id, true);
+    const final = await add.execute(owner, lead.id, { note: 'Final', final: true }, 'MEASUREMENT');
+    await expect(deletion.execute(owner, lead.id, final.design.id, true)).rejects.toMatchObject({ statusCode: 403 });
+    await deletion.execute(admin, lead.id, final.design.id, true);
+    expect(statusOf(w)).toBe('MEASUREMENT_DONE');
+    await deletion.execute(admin, lead.id, final.design.id, false);
+    const other = await addLead(w, { phone: '9876500002' });
+    await expect(deletion.execute(admin, other.id, final.design.id, true)).rejects.toMatchObject({ statusCode: 404 });
+    const design = await add.execute(admin, lead.id, { note: 'Design', final: false }, 'DESIGN');
+    await expect(deletion.execute(admin, lead.id, design.design.id, true)).rejects.toMatchObject({ statusCode: 404 });
+    w.leads.rows[0]!.status = 'WON';
+    await expect(deletion.execute(admin, lead.id, draft.design.id, false)).rejects.toMatchObject({ statusCode: 409 });
+    await expect(deletion.execute(admin, lead.id, final.design.id, true)).rejects.toMatchObject({ statusCode: 409 });
+  });
 });

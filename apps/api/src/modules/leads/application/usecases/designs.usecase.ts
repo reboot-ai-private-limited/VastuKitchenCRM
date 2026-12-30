@@ -25,6 +25,7 @@ import { nameMap } from '../services/leadViews.js';
 
 export interface LeadDesignView {
   design: LeadDesign;
+  deletedBy?: string;
   userName: string;
 }
 
@@ -211,6 +212,28 @@ export class CompleteLeadDesignUseCase {
   }
 }
 
+export class SetMeasurementDeletedUseCase {
+  constructor(
+    private readonly access: LeadAccess,
+    private readonly designs: LeadDesignRepositoryPort,
+    private readonly now: () => Date = () => new Date(),
+  ) {}
+
+  async execute(actor: Actor, leadId: string, id: string, deleted: boolean) {
+    const lead = await this.access.load(leadId, actor);
+    assertMayAdd(actor, 'MEASUREMENT');
+    if (lead.status === 'WON') throw AppError.conflict('Won leads are locked.');
+    if (!deleted && actor.role !== 'ADMIN') throw AppError.forbidden();
+    const previous = (await this.designs.listByLead(leadId, 'MEASUREMENT', !deleted))
+      .find((row) => row.id === id);
+    if (!previous) throw AppError.notFound('Measurement not found.');
+    if (actor.role !== 'ADMIN' && (previous.final || previous.userId !== actor.id))
+      throw AppError.forbidden('You may only delete your own draft measurements.');
+    if (!(await this.designs.setDeleted(previous, deleted, actor.id, this.now())))
+      throw AppError.conflict('Measurement changed. Reload before continuing.');
+  }
+}
+
 export class ListLeadDesignsUseCase {
   constructor(
     private readonly access: LeadAccess,
@@ -222,14 +245,19 @@ export class ListLeadDesignsUseCase {
     actor: Actor,
     leadId: string,
     kind: LeadWorkKind = 'DESIGN',
+    deleted = false,
   ): Promise<LeadDesignView[]> {
     await this.access.load(leadId, actor);
     if (actor.role === 'MEASUREMENT' && kind !== 'MEASUREMENT') throw AppError.forbidden();
-    const items = await this.designs.listByLead(leadId, kind);
+    if (deleted && (actor.role !== 'ADMIN' || kind !== 'MEASUREMENT')) throw AppError.forbidden();
+    const items = await this.designs.listByLead(leadId, kind, deleted);
     const names = await nameMap(
       this.directory,
-      items.map((d) => d.userId),
+      items.flatMap((d) => d.deletedById ? [d.userId, d.deletedById] : [d.userId]),
     );
-    return items.map((design) => ({ design, userName: names.get(design.userId) ?? '' }));
+    return items.map((design) => ({
+      design, userName: names.get(design.userId) ?? '',
+      ...(design.deletedById ? { deletedBy: names.get(design.deletedById) ?? 'Former staff' } : {}),
+    }));
   }
 }

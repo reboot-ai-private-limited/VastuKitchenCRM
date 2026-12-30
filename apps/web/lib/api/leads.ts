@@ -203,12 +203,24 @@ export function useRecordVisit(leadId: string) {
 }
 
 /** Measurement, design or estimate entries, newest first. */
-export const useLeadDesigns = (id: string, enabled: boolean, kind: LeadWorkKind = 'DESIGN') =>
+export const useLeadDesigns = (id: string, enabled: boolean, kind: LeadWorkKind = 'DESIGN', deleted = false) =>
   useQuery({
-    queryKey: ['leads', 'work', kind, id],
-    queryFn: ({ signal }) => api<LeadDesignDto[]>(`/leads/${id}/work/${kind}`, { signal }),
+    queryKey: ['leads', 'work', kind, id, deleted],
+    queryFn: ({ signal }) => api<LeadDesignDto[]>(`/leads/${id}/work/${kind}`, {
+      signal, query: { deleted: deleted ? 'true' : undefined },
+    }),
     enabled,
   });
+
+export function useMeasurementDeletion(leadId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    networkMode: 'always',
+    mutationFn: (body: { id: string; deleted: boolean }) =>
+      api(`/leads/${leadId}/measurements/deletion`, { method: 'POST', body }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['leads', 'work', 'MEASUREMENT', leadId] }),
+  });
+}
 
 export const signLeadDesignUpload = (leadId: string, kind: LeadWorkKind = 'DESIGN') =>
   api<UploadTicketDto>(`/leads/${leadId}/work/${kind}/media-upload/sign`, { method: 'POST' });

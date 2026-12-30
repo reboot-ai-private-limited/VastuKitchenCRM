@@ -527,6 +527,8 @@ export const leadDesignSchema = z.object({
   id: z.string(),
   leadId: z.string(),
   kind: leadWorkKindSchema.default('DESIGN'),
+  deletedAt: z.string().optional(),
+  deletedBy: z.string().optional(),
   final: z.boolean().default(true),
   user: z.object({ id: z.string(), name: z.string() }),
   at: z.string(),

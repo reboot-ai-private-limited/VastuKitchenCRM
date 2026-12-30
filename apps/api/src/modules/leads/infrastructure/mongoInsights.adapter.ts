@@ -60,7 +60,7 @@ export class MongoLeadInsights implements LeadInsightsPort {
         { $group: { _id: { userId: '$userId' }, n: { $sum: 1 } } },
       ]),
       LeadDesignModel.aggregate<Row>([
-        { $match: { at } },
+        { $match: { at, deletedAt: null } },
         { $group: { _id: { userId: '$userId', kind: '$kind' }, n: { $sum: 1 } } },
       ]),
     ]);

@@ -14,6 +14,8 @@ const toEntity = (doc: HydratedDocument<LeadDesignDoc>): LeadDesign => ({
   final: doc.final ?? true,
   userId: doc.userId.toString(),
   at: doc.at,
+  ...(doc.deletedAt ? { deletedAt: doc.deletedAt } : {}),
+  ...(doc.deletedById ? { deletedById: doc.deletedById } : {}),
   note: doc.note,
   media: (doc.media ?? []).map((m) => ({
     kind: m.kind,
@@ -31,7 +33,7 @@ const toEntity = (doc: HydratedDocument<LeadDesignDoc>): LeadDesign => ({
 export class MongoLeadDesignRepository implements LeadDesignRepositoryPort {
   async editMeasurement(...[previous, note, extra, byId, at]: Parameters<LeadDesignRepositoryPort['editMeasurement']>) {
     const doc = await LeadDesignModel.findOneAndUpdate(
-      { _id: previous.id, leadId: previous.leadId, kind: 'MEASUREMENT', note: previous.note,
+      { _id: previous.id, leadId: previous.leadId, kind: 'MEASUREMENT', deletedAt: null, note: previous.note,
         final: previous.final, media: { $size: previous.media.length } },
       { $set: { note }, $push: {
         media: { $each: extra },
@@ -46,9 +48,24 @@ export class MongoLeadDesignRepository implements LeadDesignRepositoryPort {
     return toEntity(await LeadDesignModel.create(design));
   }
 
-  async listByLead(leadId: string, kind: LeadWorkKind): Promise<LeadDesign[]> {
+  async setDeleted(previous: LeadDesign, deleted: boolean, byId: string, at: Date) {
+    const result = await LeadDesignModel.updateOne(
+      {
+        _id: previous.id, leadId: previous.leadId, kind: 'MEASUREMENT',
+        userId: previous.userId, final: previous.final, deletedAt: previous.deletedAt ?? null,
+        note: previous.note, media: { $size: previous.media.length },
+      },
+      {
+        $set: { deletedAt: deleted ? at : null, deletedById: deleted ? byId : null },
+        $push: { deletionHistory: { byId, at, deleted } },
+      },
+    );
+    return result.modifiedCount === 1;
+  }
+
+  async listByLead(leadId: string, kind: LeadWorkKind, deleted = false): Promise<LeadDesign[]> {
     // Designs saved before kinds existed have none.
     const which = kind === 'DESIGN' ? { $in: ['DESIGN', null] } : kind;
-    return (await LeadDesignModel.find({ leadId, kind: which }).sort({ at: -1 })).map(toEntity);
+    return (await LeadDesignModel.find({ leadId, kind: which, deletedAt: deleted ? { $ne: null } : null }).sort({ at: -1 })).map(toEntity);
   }
 }

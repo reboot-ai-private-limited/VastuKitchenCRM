@@ -1,6 +1,8 @@
 'use client';
 
 import {
+  brochureWhatsappUrl,
+  type SendProposalResponseDto,
   formatInternationalPhone,
   phoneSchema,
   type LeadDto,
@@ -70,6 +72,9 @@ export function SendBrochureDialog({
   const [templateId, setTemplateId] = useState<string | null>(null);
   const [values, setValues] = useState<Record<string, string>>({});
   const [photos, setPhotos] = useState<Photo[]>([]);
+  const [share, setShare] = useState<{ url: string; whatsapp: string } | null>(null);
+  const custom = templateId === 'custom-link';
+  const [heading, setHeading] = useState('');
   const [message, setMessage] = useState('');
   const [query, setQuery] = useState('');
   const [phone, setPhone] = useState(lead.phone);
@@ -99,7 +104,7 @@ export function SendBrochureDialog({
   const hasCover = template?.headerMedia?.format === 'IMAGE';
   const firstImage = photos.find((p) => p.preview);
   const canSend =
-    !!template &&
+    (!!template || (custom && !!heading.trim())) &&
     missing.length === 0 &&
     photos.length > 0 &&
     parsedPhone.success &&
@@ -143,6 +148,8 @@ export function SendBrochureDialog({
     setTemplateId(null);
     setValues({});
     setMessage('');
+    setHeading('');
+    setShare(null);
     setQuery('');
     setError(null);
     setSentTo(null);
@@ -158,7 +165,7 @@ export function SendBrochureDialog({
   }
 
   async function send() {
-    if (!template || !parsedPhone.success) return;
+    if ((!template && (!custom || !heading.trim())) || !parsedPhone.success) return;
     setBusy(true);
     setError(null);
     try {
@@ -166,7 +173,7 @@ export function SendBrochureDialog({
       let proposal: ProposalDto = await create.mutateAsync({
         leadId: lead.id,
         kind: 'BROCHURE',
-        title: template.name.replace(/[_-]+/g, ' '),
+        title: template ? template.name.replace(/[_-]+/g, ' ') : heading.trim(),
         items: [],
         discount: 0,
         gstPercent: 0,
@@ -199,6 +206,25 @@ export function SendBrochureDialog({
         });
       }
 
+      if (!template) {
+        setStage('Creating link…');
+        const result = await api<SendProposalResponseDto>(`/proposals/${proposal.id}/send`, {
+          method: 'POST',
+        });
+        setShare({
+          url: result.publicUrl,
+          whatsapp: brochureWhatsappUrl(
+            parsedPhone.data,
+            lead.name,
+            proposal.title,
+            result.publicUrl,
+            proposal.createdBy?.name,
+          ),
+        });
+        void qc.invalidateQueries({ queryKey: ['proposals'] });
+        void qc.invalidateQueries({ queryKey: ['leads'] });
+        return;
+      }
       const variables: Record<string, string> = {};
       for (const v of fillable) variables[v.id] = effective(v.id);
       for (const v of buttonSlots) variables[v.id] = '';
@@ -252,13 +278,25 @@ export function SendBrochureDialog({
         <DialogHeader>
           <DialogTitle>Send brochure on WhatsApp</DialogTitle>
           <DialogDescription>
-            {template
-              ? `To ${lead.name}. The preview shows exactly what they will get.`
-              : `Choose a WhatsApp-approved brochure to send to ${lead.name}.`}
+            {custom
+              ? 'Creating a link marks the brochure sent in CRM. Send it yourself in WhatsApp.'
+              : template
+                ? `To ${lead.name}. The preview shows exactly what they will get.`
+                : `Choose a WhatsApp-approved brochure to send to ${lead.name}.`}
           </DialogDescription>
         </DialogHeader>
 
-        {sentTo ? (
+        {share ? (
+          <div className="space-y-3">
+            <p>Link ready. Finish sending in WhatsApp.</p>
+            <p className="select-all break-all text-sm">{share.url}</p>
+            <Button asChild>
+              <a target="_blank" rel="noreferrer" href={share.whatsapp}>
+                Open WhatsApp
+              </a>
+            </Button>
+          </div>
+        ) : sentTo ? (
           <div className="space-y-3 py-6 text-center">
             <Check className="text-success mx-auto size-8" aria-hidden />
             <p className="font-medium">Sent to {formatInternationalPhone(sentTo)}</p>
@@ -267,8 +305,16 @@ export function SendBrochureDialog({
             </p>
             <Button onClick={() => close(false)}>Done</Button>
           </div>
-        ) : !template ? (
+        ) : !template && !custom ? (
           <section className="space-y-4">
+            <Button
+              onClick={() => {
+                setError(null);
+                setTemplateId('custom-link');
+              }}
+            >
+              Create custom brochure link
+            </Button>
             <div className="relative max-w-sm">
               <Search
                 className="text-muted-foreground pointer-events-none absolute top-2.5 left-3 size-4"
@@ -321,18 +367,31 @@ export function SendBrochureDialog({
               <section className="space-y-2.5">
                 <div className="flex items-center justify-between gap-2">
                   <StepTitle n={1}>
-                    <span className="capitalize">{title(template)}</span>
+                    <span className="capitalize">
+                      {template ? title(template) : 'Custom brochure'}
+                    </span>
                   </StepTitle>
                   <Button variant="ghost" size="sm" onClick={() => setTemplateId(null)}>
                     <ArrowLeft /> Change
                   </Button>
                 </div>
+                {custom && (
+                  <Input
+                    aria-label="Brochure title"
+                    placeholder="Brochure title, e.g. Modular Kitchen"
+                    value={heading}
+                    maxLength={200}
+                    onChange={(e) => setHeading(e.target.value)}
+                  />
+                )}
                 {extra.length > 0 && (
                   <div className="grid gap-3 sm:grid-cols-2">
                     {extra.map((v) => (
                       <div key={v.id} className="space-y-1">
                         <Label htmlFor={`bro-${v.id}`}>
-                          {v.id === 'body.1' ? 'Name in the message' : slotLabel(v.id, template.name)}
+                          {v.id === 'body.1'
+                            ? 'Name in the message'
+                            : slotLabel(v.id, template?.name ?? '')}
                         </Label>
                         <Input
                           id={`bro-${v.id}`}
@@ -409,8 +468,8 @@ export function SendBrochureDialog({
                 )}
                 <Textarea
                   rows={2}
-                  maxLength={500}
-                  placeholder="Add a short message for the page (optional)"
+                  maxLength={2000}
+                  placeholder="Add text and paste https:// links to YouTube, your website or social pages"
                   value={message}
                   onChange={(e) => setMessage(e.target.value)}
                 />
@@ -436,19 +495,37 @@ export function SendBrochureDialog({
                     Cancel
                   </Button>
                   <Button onClick={() => void send()} disabled={!canSend}>
-                    <Send /> {busy ? stage || 'Sending…' : 'Send brochure'}
+                    <Send /> {busy ? stage || 'Sending…' : custom ? 'Create link' : 'Send brochure'}
                   </Button>
                 </div>
               </div>
             </div>
 
             <aside className="min-w-0 space-y-2 self-start md:sticky md:top-0">
-              <p className="text-muted-foreground text-xs font-medium">Live preview</p>
-              <TemplatePreview
-                template={template}
-                values={previewValues}
-                headerImageUrl={hasCover ? firstImage?.preview : null}
-              />
+              {template ? (
+                <>
+                  <p className="text-muted-foreground text-xs font-medium">Live preview</p>
+                  <TemplatePreview
+                    template={template}
+                    values={previewValues}
+                    headerImageUrl={hasCover ? firstImage?.preview : null}
+                  />
+                </>
+              ) : (
+                <div className="rounded-xl border p-4 space-y-2">
+                  {firstImage?.preview && (
+                    <img
+                      src={firstImage.preview}
+                      alt="Cover preview"
+                      className="w-full rounded-lg"
+                    />
+                  )}
+                  <strong>
+                    {heading || 'Brochure'} for {firstName}
+                  </strong>
+                  <p className="whitespace-pre-wrap break-words text-sm">{message}</p>
+                </div>
+              )}
               {hasCover && !firstImage && (
                 <p className="text-muted-foreground text-xs">
                   Your first photo replaces the cover image.

@@ -9,6 +9,7 @@ import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { Stack, useFocusEffect, useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { brochureWhatsappUrl, type SendProposalResponseDto } from '@vastu/contracts';
 import type { ProposalDto, SendProposalWhatsappResponseDto, WhatsappTemplateDto } from '@vastu/contracts';
 import { AppHeaderBackButton } from '@/components/ui/app-header';
 import { Button } from '@/components/ui/button';
@@ -24,6 +25,7 @@ import { ApiError } from '@/lib/api/client';
 import { getLead } from '@/lib/api/endpoints/leads';
 import {
   addProposalFile,
+  sendProposal,
   sendProposalWhatsapp,
   signProposalFileUpload,
 } from '@/lib/api/endpoints/proposals';
@@ -74,13 +76,15 @@ function BrochureSend() {
   const [templateId, setTemplateId] = useState('');
   const [values, setValues] = useState<Record<string, string>>({});
   const [files, setFiles] = useState<Picked[]>([]);
+  const custom = templateId === 'custom-link';
+  const [heading, setHeading] = useState('');
   const [message, setMessage] = useState('');
   const [query, setQuery] = useState('');
   const [phone, setPhone] = useState<string | null>(null);
   const [requestId, setRequestId] = useState(newRequestId);
   const [stage, setStage] = useState('');
   const [error, setError] = useState<string | null>(null);
-  const [result, setResult] = useState<{ proposalId: string; res: SendProposalWhatsappResponseDto } | null>(null);
+  const [result, setResult] = useState<{ proposalId: string; res: SendProposalWhatsappResponseDto | (SendProposalResponseDto & {delivery:'manual'}) } | null>(null);
   const [copied, setCopied] = useState(false);
   const busy = stage !== '';
 
@@ -98,7 +102,7 @@ function BrochureSend() {
   const missing = fillable.filter((v) => !valueOf(v.id));
   const hasCover = template?.headerMedia?.format === 'IMAGE';
   const firstImage = files.find((f) => f.isImage);
-  const canSend = !!template && missing.length === 0 && files.length > 0 && phoneOk && !busy && !!lead;
+  const canSend = (!!template || (custom && !!heading.trim())) && missing.length === 0 && files.length > 0 && phoneOk && !busy && !!lead;
 
   const shown = brochures.filter((t) =>
     brochureTitle(t).toLowerCase().includes(query.trim().toLowerCase()),
@@ -165,7 +169,7 @@ function BrochureSend() {
   };
 
   const send = async () => {
-    if (!template || !lead) return;
+    if ((!template && (!custom || !heading.trim())) || !lead) return;
     const to = normalizePhone(phoneValue);
     if (!to) return;
     setError(null);
@@ -174,7 +178,7 @@ function BrochureSend() {
       let proposal: ProposalDto = await create.mutateAsync({
         leadId: lead.id,
         kind: 'BROCHURE',
-        title: template.name.replace(/[_-]+/g, ' '),
+        title: template ? template.name.replace(/[_-]+/g, ' ') : heading.trim(),
         items: [],
         discount: 0,
         gstPercent: 0,
@@ -198,6 +202,12 @@ function BrochureSend() {
         });
       }
 
+      if (!template) {
+        setStage('Creating link…');
+        const result = await sendProposal(proposal.id);
+        setResult({proposalId: proposal.id, res: {...result, delivery:'manual', whatsappUrl: brochureWhatsappUrl(to, lead.name, proposal.title, result.publicUrl, proposal.createdBy?.name)}});
+        return;
+      }
       const variables: Record<string, string> = {};
       for (const v of template.variables) {
         variables[v.id] = v.id.startsWith('button.') ? '' : valueOf(v.id);
@@ -224,7 +234,7 @@ function BrochureSend() {
     }
   };
 
-  const hasTemplate = !!template;
+  const hasTemplate = !!template || custom;
   const hasResult = !!result;
   useFocusEffect(
     useCallback(() => {
@@ -246,7 +256,7 @@ function BrochureSend() {
         title: 'Send brochure on WhatsApp',
         headerShadowVisible: false,
         headerTintColor: colors.primary,
-        ...(template && !result
+        ...(hasTemplate && !result
           ? {
               headerLeft: () => (
                 <AppHeaderBackButton
@@ -278,7 +288,7 @@ function BrochureSend() {
             <Text muted style={{ textAlign: 'center' }}>
               {sent
                 ? 'The lead is now “Brochure sent”. You will see here when they open it.'
-                : 'WhatsApp sending is not set up, so nothing was sent. Share the link yourself.'}
+                : res.delivery === 'manual' ? 'Finish sending in WhatsApp.' : 'WhatsApp sending is not set up, so nothing was sent. Share the link yourself.'}
             </Text>
             {!sent ? (
               <>
@@ -322,7 +332,7 @@ function BrochureSend() {
         >
           <Text muted>
             {lead
-              ? template
+              ? custom ? 'Creating a link marks the brochure sent in CRM. Send it yourself in WhatsApp.' : template
                 ? `To ${lead.name}. The preview shows what they will get.`
                 : `Choose a WhatsApp-approved brochure to send to ${lead.name}.`
               : leadQ.isError
@@ -330,8 +340,9 @@ function BrochureSend() {
                 : ' '}
           </Text>
 
-          {!template ? (
+          {!template && !custom ? (
             <View style={{ gap: space[3] }}>
+              <Button title="Create custom brochure link" onPress={() => {setError(null); setTemplateId('custom-link');}} />
               <View style={styles.searchBox}>
                 <Feather name="search" size={16} color={colors.mutedForeground} />
                 <TextInput
@@ -411,7 +422,7 @@ function BrochureSend() {
               <View style={{ gap: space[3] }}>
                 <View style={styles.selectedHead}>
                   <Text variant="section" style={[styles.brochureTitle, { flex: 1 }]}>
-                    1 · {brochureTitle(template)}
+                    1 · {template ? brochureTitle(template) : 'Custom brochure'}
                   </Text>
                   <PressableScale
                     disabled={busy}
@@ -428,9 +439,10 @@ function BrochureSend() {
                   </PressableScale>
                 </View>
 
+                {custom && <TextInput value={heading} onChangeText={setHeading} editable={!busy} maxLength={200} placeholder="Brochure title, e.g. Modular Kitchen" placeholderTextColor={colors.placeholder} style={styles.input} accessibilityLabel="Brochure title" />}
                 {extra.map((v) => {
                   const label =
-                    v.id === 'body.1' ? 'Name in the message' : slotLabel(v.id, template.name);
+                    v.id === 'body.1' ? 'Name in the message' : slotLabel(v.id, template?.name ?? '');
                   return (
                     <View key={v.id} style={{ gap: space[1] }}>
                       <Text variant="caption" muted>{label}</Text>
@@ -512,8 +524,8 @@ function BrochureSend() {
                   onChangeText={setMessage}
                   editable={!busy}
                   multiline
-                  maxLength={500}
-                  placeholder="Add a short message for the page (optional)"
+                  maxLength={2000}
+                  placeholder="Add text and paste https:// links to YouTube, your website or social pages"
                   placeholderTextColor={colors.placeholder}
                   style={[styles.input, { height: 88, paddingTop: space[2], textAlignVertical: 'top' }]}
                   accessibilityLabel="Message for the page"
@@ -531,12 +543,13 @@ function BrochureSend() {
               </View>
 
               <View style={{ gap: space[2] }}>
-                <Text variant="caption" muted>Live preview</Text>
+                {template ? <><Text variant="caption" muted>Live preview</Text>
                 <TemplatePreview
                   template={template}
                   values={previewValues}
                   headerImageUrl={hasCover ? firstImage?.uri : null}
                 />
+                </> : <><Text variant="section">{heading || 'Brochure'} for {firstName}</Text><Text>{message}</Text></>}
                 {hasCover && !firstImage ? (
                   <Text variant="caption" muted>
                     Your first photo replaces the cover image.
@@ -549,7 +562,7 @@ function BrochureSend() {
                 <Text variant="caption" muted>Add at least one photo or PDF.</Text>
               ) : null}
               <Button
-                title={busy ? stage || 'Sending…' : 'Send brochure'}
+                title={busy ? stage || 'Sending…' : custom ? 'Create link' : 'Send brochure'}
                 size="lg"
                 loading={busy}
                 disabled={!canSend}

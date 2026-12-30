@@ -11,10 +11,33 @@ import { SeenPing } from './seen-ping';
 const API_ORIGIN = process.env.API_ORIGIN ?? 'http://localhost:4000';
 
 export const dynamic = 'force-dynamic';
-export const metadata: Metadata = {
+const defaults: Metadata = {
   title: 'From Vastu Kitchen',
   robots: { index: false, follow: false },
 };
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ token: string }>;
+}): Promise<Metadata> {
+  const p = await load((await params).token);
+  if (p?.kind !== 'BROCHURE' || !p.files.length) return defaults;
+  const title = p.title + ' for ' + p.customer.name.trim().split(/\s+/)[0];
+  const description = (p.notes?.trim() || p.company.name).slice(0, 160);
+  const cover = p.files.find((f) => f.kind === 'IMAGE');
+  return {
+    ...defaults,
+    title,
+    description,
+    openGraph: {
+      title,
+      description,
+      siteName: p.company.name,
+      images: cover ? [cover.previewUrl ?? cover.url] : [],
+    },
+  };
+}
 
 async function load(token: string): Promise<PublicProposalDto | null> {
   try {

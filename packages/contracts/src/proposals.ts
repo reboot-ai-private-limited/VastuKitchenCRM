@@ -1,9 +1,34 @@
+import { toWaDigits } from './phone.js';
 import { z } from 'zod';
 import { phoneSchema } from './identity.js';
 import { productTypeKeySchema, productTypeKeysSchema } from './productTypes.js';
 import { paginatedSchema } from './pagination.js';
 import { proposalTemplateSchema } from './proposalTemplates.js';
 import { whatsappTemplateSchema } from './whatsapp.js';
+
+export function brochureWhatsappUrl(
+  phone: string,
+  name: string,
+  title: string,
+  link: string,
+  sender?: string | null,
+) {
+  const first = name.trim().split(/\s+/)[0];
+  const message = [
+    'Hi, ' + first,
+    'Here is your ' +
+      title +
+      ' brochure. Let me know if you have any questions or would like a consultation.',
+    'Regards,',
+    sender,
+    'Team Vaastu Kitchen',
+    '',
+    link,
+  ]
+    .filter((line) => line != null)
+    .join('\n');
+  return 'https://wa.me/' + toWaDigits(phone) + '?text=' + encodeURIComponent(message);
+}
 
 export const PROPOSAL_STATUSES = ['DRAFT', 'SENT'] as const;
 export const proposalStatusSchema = z.enum(PROPOSAL_STATUSES);

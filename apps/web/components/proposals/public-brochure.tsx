@@ -2,6 +2,7 @@
 
 import type { PublicProposalDto } from '@vastu/contracts';
 import { Download, FileText, MessageCircle, Phone } from 'lucide-react';
+import { brochureParts } from './brochure-content';
 import { useState } from 'react';
 import { MediaViewer, type ViewerItem } from '@/components/common/media-viewer';
 import { formatBytes } from '@/lib/docs';
@@ -35,10 +36,27 @@ export function PublicBrochure({ p }: { p: PublicProposalDto }) {
 
       <div className="space-y-6 p-5 sm:p-6">
         <div className="space-y-1.5">
-          <h1 className="text-xl font-semibold">Hi {first} 👋</h1>
-          <p className="text-muted-foreground text-[0.9375rem] leading-relaxed whitespace-pre-line">
-            {p.notes?.trim() ||
-              'Here are some of our designs for you. Tap any photo to see it full screen.'}
+          <h1 className="text-xl font-semibold">
+            {p.title} for {first}
+          </h1>
+          <p className="text-muted-foreground text-[0.9375rem] leading-relaxed whitespace-pre-line break-words">
+            {p.notes?.trim()
+              ? brochureParts(p.notes.trim()).map(({ text, href }, i) =>
+                  href ? (
+                    <a
+                      key={i}
+                      href={href}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="text-primary underline underline-offset-2 break-all"
+                    >
+                      {text}
+                    </a>
+                  ) : (
+                    text
+                  ),
+                )
+              : 'Here are some of our designs for you. Tap any photo to see it full screen.'}
           </p>
         </div>
 

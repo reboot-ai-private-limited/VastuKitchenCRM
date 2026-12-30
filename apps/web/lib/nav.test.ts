@@ -206,8 +206,13 @@ describe('navigation per role (docs/05-design/layout-and-navigation.md)', () => 
     expect(labels('CUSTOMER')).toEqual(['Projects', 'Complaints']);
   });
 
-  it('every role has a landing page it can open', () => {
-    for (const role of ROLE_NAMES) {
+  it('shows no CRM pages to workers even with stale permissions', () => {
+    expect(navFor('WORKER')).toEqual([]);
+    expect(navFor('WORKER', DEFAULT_MATRIX.ADMIN)).toEqual([]);
+  });
+
+  it('every login role has a landing page it can open', () => {
+    for (const role of ROLE_NAMES.filter((r) => r !== 'WORKER')) {
       const href = landingFor(role);
       expect(
         href === '/' ? ['ADMIN', 'HR'].includes(role) : navFor(role).some((i) => i.href === href),

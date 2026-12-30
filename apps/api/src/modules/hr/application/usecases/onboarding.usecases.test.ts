@@ -78,6 +78,16 @@ function setup(draft: DraftRecord) {
 const profile = (over: Partial<EmployeeProfile> = {}) => ({ userId: 'd1', joiningDate: '2026-12-01', ...over }) as EmployeeProfile;
 
 describe('onboarding progress', () => {
+  it('requires explicit off-day pay and a manual OT rate for daily workers', async () => {
+    const { uc, state } = setup(base({ role: 'WORKER', employmentType: 'CONTRACTUAL', payBasis: 'DAILY', dailyRate: 700 }));
+    state.profile = profile();
+    await expect(uc.complete('hr', 'd1')).rejects.toThrow('weekly offs');
+    state.profile = profile({ paidWeeklyOffs: false, paidHolidays: true });
+    await expect(uc.complete('hr', 'd1')).rejects.toThrow('hourly overtime');
+    state.profile.overtime = { type: 'CUSTOM', ratePerHour: 100 };
+    await uc.complete('hr', 'd1');
+    expect(state.live).toBe(true);
+  });
   it('says in plain words what still blocks going live', async () => {
     const { uc } = setup(base());
     const [d] = await uc.list();

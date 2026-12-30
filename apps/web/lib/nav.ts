@@ -258,6 +258,7 @@ export const navFor = (
   onALead = false,
 ): NavItem[] =>
   NAV.filter((i) => {
+    if (role === 'WORKER') return false;
     // In Factory, gate passes are the team lead's job.
     if (i.href === '/gate-passes' && role === 'FACTORY' && isLead === false) return false;
     if (i.href === '/agent-usage' && process.env.NODE_ENV !== 'development') return false;

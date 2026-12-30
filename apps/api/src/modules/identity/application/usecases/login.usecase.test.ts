@@ -32,6 +32,7 @@ describe('LoginUseCase', () => {
     ['wrong password', { ...creds, password: 'nope-nope' }, {}],
     ['unknown phone', { ...creds, phone: '9000000000' }, {}],
     ['no password set (no login)', creds, { passwordHash: null }],
+    ['worker even with an old password', creds, { role: 'WORKER' as const }],
     ['deactivated', creds, { active: false }],
   ])('refuses with one generic error: %s', async (_label, input, over) => {
     const { users, login } = setup();

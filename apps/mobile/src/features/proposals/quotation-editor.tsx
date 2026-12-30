@@ -138,7 +138,8 @@ export function QuotationEditor({
                 editable={!disabled}
                 multiline
                 maxLength={1000}
-                style={[styles.input, styles.details]}
+                placeholder={cubicle ? undefined : 'Add specifications, finish or other details…'}
+                style={[styles.input, styles.details, !cubicle && { minHeight: 96 }]}
                 accessibilityLabel={`Item ${i + 1} details`}
               />
             </View>

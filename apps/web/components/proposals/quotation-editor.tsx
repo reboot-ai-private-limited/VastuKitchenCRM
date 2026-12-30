@@ -25,6 +25,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { ProductPicker } from './product-picker';
 import { useMasters } from '@/lib/api/inventory';
 import { Input } from '@/components/ui/input';
+import { ProductDescription } from '@/components/common/product-description';
 import { Textarea } from '@/components/ui/textarea';
 import { Label } from '@/components/ui/label';
 import { formatINR } from '@/lib/format';
@@ -304,15 +305,11 @@ export function QuotationEditor({
             </details>
           )}
           {!cubicle && (!disabled || r.description) && (
-            <Textarea
-              aria-label={`Item ${i + 1} description (optional)`}
-              placeholder="Product description (optional)"
-              className="text-muted-foreground text-xs"
-              rows={2}
-              maxLength={1000}
+            <ProductDescription
+              index={i}
               value={r.description ?? ''}
               disabled={disabled}
-              onChange={(e) => set(r.key, { description: e.target.value })}
+              onChange={(description) => set(r.key, { description })}
             />
           )}
           </div>

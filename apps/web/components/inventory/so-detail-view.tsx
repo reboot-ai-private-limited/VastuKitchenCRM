@@ -12,7 +12,7 @@ import { toast } from 'sonner';
 import { ErrorState } from '@/components/common/error-state';
 import { PageBody, PageHeader } from '@/components/common/page-header';
 import { Button } from '@/components/ui/button';
-import { Textarea } from '@/components/ui/textarea';
+import { ProductDescription } from '@/components/common/product-description';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -359,14 +359,10 @@ function SoForm({ order }: { order: SalesOrderDto | null }) {
                         <span className="font-medium">{r.label}</span>
                       )}
                       {editable ? (
-                        <Textarea
-                          aria-label={`Product ${i + 1} description (optional)`}
-                          placeholder="Product description (optional)"
-                          className="mt-1 min-h-0 text-xs"
-                          rows={2}
-                          maxLength={1000}
+                        <ProductDescription
+                          index={i}
                           value={r.description ?? ''}
-                          onChange={(e) => patch(r.key, { description: e.target.value })}
+                          onChange={(description) => patch(r.key, { description })}
                         />
                       ) : r.description && (
                         <p className="text-muted-foreground whitespace-pre-wrap break-words text-xs">{r.description}</p>

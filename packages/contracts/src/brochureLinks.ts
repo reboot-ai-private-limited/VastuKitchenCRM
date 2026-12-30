@@ -17,6 +17,20 @@ export function supportsTrackedBrochure(t: WhatsappTemplateDto): boolean {
   );
 }
 
+// Brochure templates conventionally greet the recipient first. Keep the suggested
+// second value editable and leave unrelated templates (e.g. proposal numbers) alone.
+export function brochureDescriptionDefault(
+  template: Pick<WhatsappTemplateDto, 'name' | 'variables'> | null,
+  description: string,
+): string | undefined {
+  if (
+    !template?.name.toLowerCase().startsWith('brochure_') ||
+    !template.variables.some((v) => v.id === 'body.2')
+  )
+    return undefined;
+  return description.trim().replace(/\s+/g, ' ');
+}
+
 export const brochureLinkFields = [
   'Website',
   'YouTube',

@@ -2,6 +2,7 @@
 
 import {
   TRACKED_BROCHURE_KEY,
+  brochureDescriptionDefault,
   supportsTrackedBrochure,
   brochureLinkFields,
   prepareBrochureLinks,
@@ -10,8 +11,6 @@ import {
 } from '@vastu/contracts';
 import { useAuth } from '@/lib/auth';
 import {
-  brochureWhatsappUrl,
-  type SendProposalResponseDto,
   formatInternationalPhone,
   phoneSchema,
   type LeadDto,
@@ -81,9 +80,7 @@ export function SendBrochureDialog({
   const [templateId, setTemplateId] = useState<string | null>(null);
   const [values, setValues] = useState<Record<string, string>>({});
   const [photos, setPhotos] = useState<Photo[]>([]);
-  const [share, setShare] = useState<{ url: string; whatsapp: string } | null>(null);
   const tracked = templateId === 'tracked-link';
-  const custom = tracked || templateId === 'custom-link';
   const [selected, setSelected] = useState('');
   const eligible = (templates.data ?? []).filter(supportsTrackedBrochure);
   const approved =
@@ -93,7 +90,7 @@ export function SendBrochureDialog({
   const { user } = useAuth();
   const [links, setLinks] = useState<BrochureLinks>({});
   const [linkStatus, setLinkStatus] = useState('');
-  const { notes, saved, error: linkError } = prepareBrochureLinks(message, custom ? links : {});
+  const { notes, saved, error: linkError } = prepareBrochureLinks(message, tracked ? links : {});
   async function reuseLinks(save: boolean) {
     if (!user || (save && linkError)) return;
     const key = 'brochure-links:' + user.id;
@@ -134,7 +131,13 @@ export function SendBrochureDialog({
 
   const fillable = (template?.variables ?? []).filter((v) => !v.id.startsWith('button.'));
   const buttonSlots = (template?.variables ?? []).filter((v) => v.id.startsWith('button.'));
-  const effective = (id: string) => (values[id] ?? (id === 'body.1' ? firstName : '')).trim();
+  const suggestion = brochureDescriptionDefault(tracked ? template : null, message);
+  const previewValues: Record<string, string> = {
+    'body.1': firstName,
+    ...(suggestion !== undefined ? { 'body.2': suggestion } : {}),
+    ...values,
+  };
+  const effective = (id: string) => (previewValues[id] ?? '').trim();
   // {{1}} starts as the lead's first name but can be changed (e.g. "Mr Sen"); every slot is editable.
   const extra = fillable;
   const missing = fillable.filter((v) => !effective(v.id));
@@ -143,9 +146,8 @@ export function SendBrochureDialog({
   const hasCover = template?.headerMedia?.format === 'IMAGE';
   const firstImage = photos.find((p) => p.preview);
   const canSend =
-    (custom
-      ? !linkError && !!heading.trim() && (!tracked || (!!template && !!firstImage))
-      : !!template) &&
+    !!template &&
+    (!tracked || (!linkError && !!heading.trim() && !!firstImage && !!message.trim())) &&
     missing.length === 0 &&
     photos.length > 0 &&
     parsedPhone.success &&
@@ -192,7 +194,6 @@ export function SendBrochureDialog({
     setHeading('');
     setLinks({});
     setLinkStatus('');
-    setShare(null);
     setQuery('');
     setError(null);
     setSentTo(null);
@@ -208,7 +209,7 @@ export function SendBrochureDialog({
   }
 
   async function send() {
-    if (!canSend || !parsedPhone.success) return;
+    if (!canSend || !template || !parsedPhone.success) return;
     setBusy(true);
     setError(null);
     try {
@@ -250,25 +251,6 @@ export function SendBrochureDialog({
         });
       }
 
-      if (!template) {
-        setStage('Creating link…');
-        const result = await api<SendProposalResponseDto>(`/proposals/${proposal.id}/send`, {
-          method: 'POST',
-        });
-        setShare({
-          url: result.publicUrl,
-          whatsapp: brochureWhatsappUrl(
-            parsedPhone.data,
-            lead.name,
-            proposal.title,
-            result.publicUrl,
-            proposal.createdBy?.name,
-          ),
-        });
-        void qc.invalidateQueries({ queryKey: ['proposals'] });
-        void qc.invalidateQueries({ queryKey: ['leads'] });
-        return;
-      }
       const variables: Record<string, string> = {};
       for (const v of fillable) variables[v.id] = effective(v.id);
       for (const v of buttonSlots) variables[v.id] = '';
@@ -310,7 +292,6 @@ export function SendBrochureDialog({
     }
   }
 
-  const previewValues = { 'body.1': firstName, ...values };
   const title = (t: WhatsappTemplateDto) =>
     t.name.replace(/^brochure[_-]?/, '').replace(/[_-]+/g, ' ') || t.name;
   const shown = brochures.filter((t) =>
@@ -324,26 +305,16 @@ export function SendBrochureDialog({
           <DialogTitle>Send brochure on WhatsApp</DialogTitle>
           <DialogDescription>
             {tracked
-              ? 'WhatsApp sends one cover photo, approved text and a tracked button. All other content opens on the brochure page.'
-              : custom
-                ? 'Creating a link marks the brochure sent in CRM. Send it yourself in WhatsApp.'
-                : template
-                  ? `To ${lead.name}. The preview shows exactly what they will get.`
-                  : `Choose a WhatsApp-approved brochure to send to ${lead.name}.`}
+              ? template && suggestion === undefined
+                ? 'WhatsApp sends one cover photo, the template text and a tracked link. The description appears on the linked page.'
+                : 'WhatsApp sends one cover photo and a tracked link. Check the message preview before sending.'
+              : template
+                ? `To ${lead.name}. The preview shows exactly what they will get.`
+                : `Create a brochure or choose an approved template for ${lead.name}.`}
           </DialogDescription>
         </DialogHeader>
 
-        {share ? (
-          <div className="space-y-3">
-            <p>Link ready. Finish sending in WhatsApp.</p>
-            <p className="select-all break-all text-sm">{share.url}</p>
-            <Button asChild>
-              <a target="_blank" rel="noreferrer" href={share.whatsapp}>
-                Open WhatsApp
-              </a>
-            </Button>
-          </div>
-        ) : sentTo ? (
+        {sentTo ? (
           <div className="space-y-3 py-6 text-center">
             <Check className="text-success mx-auto size-8" aria-hidden />
             <p className="font-medium">Sent to {formatInternationalPhone(sentTo)}</p>
@@ -352,19 +323,9 @@ export function SendBrochureDialog({
             </p>
             <Button onClick={() => close(false)}>Done</Button>
           </div>
-        ) : !template && !custom ? (
+        ) : !template && !tracked ? (
           <section className="space-y-4">
             <Button
-              onClick={() => {
-                setError(null);
-                setTemplateId('custom-link');
-              }}
-            >
-              Create custom brochure link
-            </Button>
-            <Button
-              className="ml-2"
-              variant="outline"
               onClick={() => {
                 setTemplateId('tracked-link');
                 setSelected('');
@@ -373,7 +334,7 @@ export function SendBrochureDialog({
                 requestId.current = newRequestId();
               }}
             >
-              Tracked brochure
+              Create brochure
             </Button>
             <div className="relative max-w-sm">
               <Search
@@ -428,7 +389,7 @@ export function SendBrochureDialog({
                 <div className="flex items-center justify-between gap-2">
                   <StepTitle n={1}>
                     <span className="capitalize">
-                      {template ? title(template) : 'Custom brochure'}
+                      {tracked || !template ? 'Create brochure' : title(template)}
                     </span>
                   </StepTitle>
                   <Button variant="ghost" size="sm" onClick={() => setTemplateId(null)}>
@@ -469,7 +430,7 @@ export function SendBrochureDialog({
                     )}
                   </>
                 )}
-                {custom && (
+                {tracked && (
                   <Input
                     aria-label="Brochure title"
                     placeholder="Brochure title, e.g. Modular Kitchen"
@@ -485,11 +446,13 @@ export function SendBrochureDialog({
                         <Label htmlFor={`bro-${v.id}`}>
                           {v.id === 'body.1'
                             ? 'Name in the message'
-                            : slotLabel(v.id, template?.name ?? '')}
+                            : v.id === 'body.2' && suggestion !== undefined
+                              ? 'WhatsApp description'
+                              : slotLabel(v.id, template?.name ?? '')}
                         </Label>
                         <Input
                           id={`bro-${v.id}`}
-                          value={values[v.id] ?? (v.id === 'body.1' ? firstName : '')}
+                          value={previewValues[v.id] ?? ''}
                           onChange={(e) => setValues((x) => ({ ...x, [v.id]: e.target.value }))}
                         />
                       </div>
@@ -560,14 +523,20 @@ export function SendBrochureDialog({
                     ))}
                   </ul>
                 )}
+                {tracked && <Label htmlFor="brochure-description">Description (required)</Label>}
                 <Textarea
+                  id="brochure-description"
                   rows={2}
-                  maxLength={2000}
-                  placeholder="Add text and paste https:// links to YouTube, your website or social pages"
+                  maxLength={suggestion !== undefined ? 1000 : 2000}
+                  placeholder={
+                    tracked
+                      ? 'Describe this brochure'
+                      : 'Add text and paste https:// links to YouTube, your website or social pages'
+                  }
                   value={message}
                   onChange={(e) => setMessage(e.target.value)}
                 />
-                {custom && (
+                {tracked && (
                   <fieldset className="space-y-3" disabled={busy}>
                     <legend className="text-sm font-medium">
                       Website and social links (optional)
@@ -641,13 +610,7 @@ export function SendBrochureDialog({
                   </Button>
                   <Button onClick={() => void send()} disabled={!canSend}>
                     <Send />{' '}
-                    {busy
-                      ? stage || 'Sending…'
-                      : tracked
-                        ? 'Send on WhatsApp'
-                        : custom
-                          ? 'Create link'
-                          : 'Send brochure'}
+                    {busy ? stage || 'Sending…' : tracked ? 'Send on WhatsApp' : 'Send brochure'}
                   </Button>
                 </div>
               </div>
@@ -686,7 +649,7 @@ export function SendBrochureDialog({
             </aside>
           </div>
         )}
-        {!template && !custom && !sentTo && error && (
+        {!template && !tracked && !sentTo && error && (
           <p role="alert" className="text-destructive text-sm break-words">
             {error}
           </p>

@@ -2,6 +2,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { TrackedBrochure } from './tracked-brochure';
 import {
+  brochureDescriptionDefault,
   supportsTrackedBrochure,
   TRACKED_BROCHURE_KEY,
   findBuiltinTemplate,
@@ -114,4 +115,18 @@ test('the public page renders the cover, actions, gallery, video, map and sender
     assert.ok(next > at, part);
     at = next;
   }
+});
+
+test('suggests a single-line description only for brochure templates with a second slot', () => {
+  const template = {
+    name: 'brochure_kitchen',
+    variables: [{ id: 'body.2' }],
+  } as WhatsappTemplateDto;
+  assert.equal(brochureDescriptionDefault(template, ' New\n kitchens '), 'New kitchens');
+  assert.equal(brochureDescriptionDefault({ ...template, variables: [] }, 'Intro'), undefined);
+  assert.equal(
+    brochureDescriptionDefault({ ...template, name: 'proposal_share' }, 'Intro'),
+    undefined,
+  );
+  assert.equal(brochureDescriptionDefault(null, 'Intro'), undefined);
 });

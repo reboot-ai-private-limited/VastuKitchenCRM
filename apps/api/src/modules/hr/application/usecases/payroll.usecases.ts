@@ -1184,7 +1184,7 @@ export class PayrollUseCases implements PayrollLockPort {
     const existing = await this.repo.findSettlement(userId);
     if (existing) return this.detail(existing.id);
     const profile = await this.profiles.find(userId);
-    if (!profile || profile.status !== 'NOTICE' || !profile.lastWorkingDay) throw AppError.badRequest('Start their exit first (resignation and last working day).');
+    if (!profile || !['NOTICE', 'EXITED'].includes(profile.status) || !profile.lastWorkingDay) throw AppError.badRequest('Start their exit first (resignation and last working day).');
     const { payslips, skipped, notes } = await this.computeSettlement(userId, []);
     const at = this.clock.now();
     const run = await this.repo.createRun({
@@ -1207,6 +1207,14 @@ export class PayrollUseCases implements PayrollLockPort {
     await this.repo.replacePayslips(run.id, payslips);
     await this.audit.record({ at, actorId, entity: 'payrollRun', entityId: run.id, action: 'SETTLEMENT', before: null, after: { userId }, note: null });
     return this.detail(run.id);
+  }
+
+  async settledEmployees(): Promise<Set<string>> {
+    const settled = new Set<string>();
+    for (const run of await this.repo.listRuns()) {
+      if (run.kind === 'SETTLEMENT' && run.subjectUserId && done(run.status)) settled.add(run.subjectUserId);
+    }
+    return settled;
   }
 
   async settlementOf(userId: string): Promise<string | null> {

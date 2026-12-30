@@ -319,15 +319,7 @@ function Exit({
           </span>
           {d.exitReason && ` · ${d.exitReason}`}. Their login is off.
         </p>
-        {d.settlementRunId && (
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={() => router.push(`/hr/payroll?run=${d.settlementRunId}`)}
-          >
-            <FileText /> Final settlement
-          </Button>
-        )}
+        {canSettle && <SettlementShortcut userId={d.userId} />}
       </section>
     );
 

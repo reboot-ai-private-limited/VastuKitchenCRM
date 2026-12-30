@@ -138,6 +138,22 @@ export class MongoEmployeeProfileRepository implements EmployeeProfileRepository
     return (await EmployeeProfileModel.find({ tenantId: this.tenantId }).lean()).map(toProfile);
   }
 
+  async dueNotices(today: string) {
+    return (await EmployeeProfileModel.find({
+      tenantId: this.tenantId, status: 'NOTICE', lastWorkingDay: { $type: 'string', $ne: '', $lt: today },
+    }).select('userId lastWorkingDay').lean()).map((d) => ({
+      userId: d.userId.toString(), lastWorkingDay: d.lastWorkingDay!,
+    }));
+  }
+
+  async markExited(userId: string, lastWorkingDay: string, at: Date, actorId: string | null) {
+    const result = await EmployeeProfileModel.updateOne(
+      { tenantId: this.tenantId, userId: new Types.ObjectId(userId), status: 'NOTICE', lastWorkingDay },
+      { $set: { status: 'EXITED', updatedAt: at, updatedById: oidOrNull(actorId) } },
+    );
+    return result.modifiedCount === 1;
+  }
+
   async findByCode(employeeCode: string) {
     const d = await EmployeeProfileModel.findOne({ tenantId: this.tenantId, employeeCode }).lean();
     return d ? toProfile(d) : null;

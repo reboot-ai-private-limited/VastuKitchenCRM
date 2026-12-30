@@ -141,6 +141,7 @@ import { addHrExpenseRoutes } from './interface/hrExpense.route.js';
 export interface HrContainer {
   contract: HrPublicContract;
   /** The scheduled punch import (a no-op until a biometric service is connected). */
+  processExits: () => Promise<number>;
   syncPunches: () => Promise<unknown>;
   /** Sends payslip emails that are waiting (queued, or due for another try). */
   sendQueuedMail: () => Promise<unknown>;
@@ -245,6 +246,12 @@ export function buildHrContainer(deps: HrDeps): HrContainer {
     clock,
   );
   const expenseRepo = new MongoExpenseRepository();
+  const completion = new SettlementCompletion(
+    profiles, lifecycleEvents,
+    { setActive: (userId, active) => deps.identity.setStaffActive(userId, active) },
+    (userId, runId, date, actorId, encashed) => leave.recordExitPayout(userId, runId, date, actorId, encashed),
+    clock,
+  );
   const payroll: PayrollUseCases = new PayrollUseCases(
     payrollRepo,
     staff,
@@ -260,14 +267,7 @@ export function buildHrContainer(deps: HrDeps): HrContainer {
     async () => ({ name: await deps.settings.get('company.name'), address: await deps.settings.get('company.address') }),
     {
       exitBalances: (userId) => leave.exitBalances(userId),
-      completed: (input) =>
-        new SettlementCompletion(
-          profiles,
-          lifecycleEvents,
-          { setActive: (userId, active) => deps.identity.setStaffActive(userId, active) },
-          (userId, runId, date, actorId, encashed) => leave.recordExitPayout(userId, runId, date, actorId, encashed),
-          clock,
-        ).completed(input),
+      completed: (input) => completion.completed(input),
     },
     loanRepo,
     new MongoOvertimeDecisionRepository(),
@@ -322,6 +322,7 @@ export function buildHrContainer(deps: HrDeps): HrContainer {
   });
 
   return {
+    processExits: () => completion.processDue(),
     sendQueuedMail: () => payslipMail.drain(),
     syncPunches: () => (provider.configured() ? punchSync.sync(null) : Promise.resolve(null)),
     contract: {

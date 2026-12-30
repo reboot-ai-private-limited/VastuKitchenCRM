@@ -37,7 +37,7 @@ doc('post', '/api/hr/employees/{userId}/lifecycle/exit', 'Start an exit: resigna
   'They serve notice until the last working day; regular payroll stops paying them from that month, and their final settlement pays the rest.');
 doc('post', '/api/hr/employees/{userId}/lifecycle/cancel-exit', 'Withdraw a resignation (before a settlement is started)', { ...params, body: json(cancelExitBodySchema) }, { 200: person });
 doc('post', '/api/hr/employees/{userId}/lifecycle/settlement', 'Start (or open) the full and final settlement (Salary: edit)', params, { 200: okResponse('The settlement run', payrollRunDetailSchema) },
-  'One payslip: pay up to the last working day, leave paid out on exit, gratuity after 5 years, notice not served. Finalizing it marks them exited and switches their login off.');
+  'One payslip: pay up to the last working day, leave paid out on exit, gratuity after 5 years, notice not served. Employment ends independently after the last working day.');
 
 export function addHrLifecycleRoutes(router: Router, uc: LifecycleUseCases, payroll: PayrollUseCases): void {
   const actor = (req: Request) => {

@@ -30,6 +30,7 @@ const addDays = (date: string, n: number) => {
 };
 
 export interface SettlementLookup {
+  settledEmployees(): Promise<Set<string>>;
   settlementOf(userId: string): Promise<string | null>;
 }
 
@@ -180,39 +181,55 @@ export class LifecycleUseCases {
   /** What needs HR's attention: probations ending, contracts ending, people leaving. */
   async alerts(): Promise<LifecycleAlertDto[]> {
     const today = this.today();
-    const staff = new Map((await this.staff.all()).filter((s) => s.active).map((s) => [s.id, s]));
+    const settled = await this.settlements.settledEmployees();
+    const staff = new Map((await this.staff.all()).map((s) => [s.id, s]));
     const out: LifecycleAlertDto[] = [];
     for (const p of await this.profiles.all()) {
       const person = staff.get(p.userId);
-      if (!person || p.status === 'EXITED') continue;
+      if (!person || (!person.active && p.status === 'ACTIVE')) continue;
       const push = (kind: LifecycleAlertDto['kind'], date: string) => out.push({ userId: p.userId, name: person.name, kind, date, daysLeft: daysBetween(today, date) });
       if (p.probationEndsOn && !p.confirmedOn && p.status === 'ACTIVE') {
         if (p.probationEndsOn < today) push('PROBATION_OVERDUE', p.probationEndsOn);
         else if (p.probationEndsOn <= addDays(today, 15)) push('PROBATION_ENDING', p.probationEndsOn);
       }
       if (p.contractEndsOn && p.status === 'ACTIVE' && p.contractEndsOn <= addDays(today, 30)) push('CONTRACT_ENDING', p.contractEndsOn);
-      if (p.status === 'NOTICE' && p.lastWorkingDay) push(p.lastWorkingDay < today ? 'SETTLEMENT_DUE' : 'LEAVING', p.lastWorkingDay);
+      if (p.status !== 'ACTIVE' && p.lastWorkingDay && p.resignedOn && !settled.has(p.userId)) push(p.lastWorkingDay < today ? 'SETTLEMENT_DUE' : 'LEAVING', p.lastWorkingDay);
     }
     return out.sort((a, b) => a.daysLeft - b.daysLeft);
   }
 }
 
-/** Settlement finalized → leave paid out leaves the balance, the person is marked exited, login off. */
+/** Scheduler and finalization share one conditional transition. */
 export class SettlementCompletion implements Pick<SettlementHooks, 'completed'> {
   constructor(
-    private readonly profiles: EmployeeProfileRepositoryPort,
+    private readonly profiles: {
+      dueNotices(today: string): Promise<Array<{ userId: string; lastWorkingDay: string }>>;
+      markExited(userId: string, day: string, at: Date, actorId: string | null): Promise<boolean>;
+    },
     private readonly events: LifecycleEventRepositoryPort,
     private readonly access: StaffAccessPort,
     private readonly leavePayout: (userId: string, runId: string, date: string, actorId: string, encashed: Array<{ typeCode: string; days: number }>) => Promise<void>,
     private readonly clock: BusinessClock,
   ) {}
 
-  async completed(input: { userId: string; runId: string; lastWorkingDay: string; actorId: string; encashed: Array<{ typeCode: string; days: number }> }): Promise<void> {
+  private async exit(userId: string, day: string, at: Date, actorId: string | null) {
+    if (!(await this.profiles.markExited(userId, day, at, actorId))) return;
+    await this.events.add({ userId, type: 'EXITED', date: day, note: 'Last working day completed', byId: actorId, at });
+    await this.access.setActive(userId, false);
+  }
+
+  async processDue() {
     const at = this.clock.now();
+    const today = new Date(at.getTime() + 330 * 60_000).toISOString().slice(0, 10);
+    const due = await this.profiles.dueNotices(today);
+    for (const p of due) {
+      if (p.lastWorkingDay < today) await this.exit(p.userId, p.lastWorkingDay, at, null);
+    }
+    return due.length;
+  }
+
+  async completed(input: Parameters<SettlementHooks['completed']>[0]): Promise<void> {
     if (input.encashed.length) await this.leavePayout(input.userId, input.runId, input.lastWorkingDay, input.actorId, input.encashed);
-    const profile = await this.profiles.find(input.userId);
-    if (profile) await this.profiles.save({ ...profile, status: 'EXITED', updatedById: input.actorId, updatedAt: at });
-    await this.events.add({ userId: input.userId, type: 'EXITED', date: input.lastWorkingDay, note: 'Final settlement finalized', byId: input.actorId, at });
-    await this.access.setActive(input.userId, false);
+    await this.exit(input.userId, input.lastWorkingDay, this.clock.now(), input.actorId);
   }
 }

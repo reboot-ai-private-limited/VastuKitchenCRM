@@ -47,6 +47,7 @@ async function start() {
         // The Super admin's daily WhatsApp summary; it waits for the time set in Settings.
         jobs.push(startIntervalJob('daily-report', 5 * 60_000, () => dailyReport.contract.runDue()));
         // Payslip emails left waiting by a restart or a failed try.
+        jobs.push(startIntervalJob('employee-exits', 60_000, () => hr.processExits()));
         jobs.push(startIntervalJob('payslip-mail', 60_000, () => hr.sendQueuedMail()));
       } else {
         logger.info('scheduled jobs are off (ENABLE_CRON=false)');

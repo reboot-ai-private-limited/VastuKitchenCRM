@@ -21,6 +21,13 @@ function setup(settlement: string | null = null) {
     [ID.bio2, base(ID.bio2, { confirmedOn: '2026-09-01' })],
   ]);
   const repo = {
+    dueNotices: async () => [...profiles.values()].filter((p) => p.status === 'NOTICE').map((p) => ({ userId: p.userId, lastWorkingDay: p.lastWorkingDay! })),
+    markExited: async (userId: string, day: string) => {
+      const p = profiles.get(userId);
+      if (p?.status !== 'NOTICE' || p.lastWorkingDay !== day) return false;
+      profiles.set(userId, { ...p, status: 'EXITED' });
+      return true;
+    },
     find: async (id: string) => structuredClone(profiles.get(id) ?? null),
     all: async () => [...profiles.values()],
     findByCode: async () => null,
@@ -37,7 +44,7 @@ function setup(settlement: string | null = null) {
     { names: async (ids) => new Map(ids.map((i) => [i, `N-${i}`])) },
     { record: async () => {}, list: async () => [] },
     w.clock,
-    { settlementOf: async () => settlement },
+    { settlementOf: async () => settlement, settledEmployees: async () => new Set() },
     { list: async () => [
       { id: 'a', name: 'Sales', active: true, roles: [] },
       { id: 'b', name: 'Design', active: true, roles: [] },
@@ -142,9 +149,25 @@ describe('exit', () => {
     await expect(uc.cancelExit('hr', ID.bio2, 'Stays')).rejects.toThrow('settlement is already started');
   });
 
+  it('exits only past notices once and keeps settlement reminders', async () => {
+    const { w, uc, repo, eventRepo, profiles, events } = setup();
+    for (const [userId, day] of [[ID.gps, '2026-11-19'], [ID.bio, '2026-11-20']] as const) {
+      profiles.set(userId, base(userId, { status: 'NOTICE', resignedOn: '2026-11-01', lastWorkingDay: day }));
+    }
+    const disabled: string[] = [];
+    const job = new SettlementCompletion(repo, eventRepo, { setActive: async (id) => void disabled.push(id) }, async () => {}, w.clock);
+    await job.processDue();
+    await job.processDue();
+    expect(disabled).toEqual([ID.gps]);
+    expect(events).toHaveLength(1);
+    expect(profiles.get(ID.bio)?.status).toBe('NOTICE');
+    expect((await uc.alerts()).some((a) => a.userId === ID.gps && a.kind === 'SETTLEMENT_DUE')).toBe(true);
+  });
+
   it('settlement completion: leave payout, exited, login off', async () => {
     const { w, repo, eventRepo, profiles, events } = setup();
     const access: Array<[string, boolean]> = [];
+    profiles.set(ID.gps, base(ID.gps, { status: 'NOTICE', lastWorkingDay: '2026-11-20' }));
     const payouts: unknown[] = [];
     await new SettlementCompletion(repo, eventRepo, { setActive: async (u, a) => void access.push([u, a]) }, async (...a) => void payouts.push(a), w.clock).completed({
       userId: ID.gps,

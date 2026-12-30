@@ -343,6 +343,15 @@ describe('full and final settlement', () => {
     return { ...t, completed };
   }
 
+  it('starts settlement after automatic exit and clears the reminder on finalization', async () => {
+    const { uc, profiles } = leaving();
+    profiles.set(ID.gps, { ...profiles.get(ID.gps), status: 'EXITED' });
+    const draft = await uc.createSettlement(ID.hr, ID.gps);
+    expect(await uc.settledEmployees()).not.toContain(ID.gps);
+    await uc.finalize(ID.hr, draft.id);
+    expect(await uc.settledEmployees()).toContain(ID.gps);
+  });
+
   it('regular payroll leaves them out from their last month', async () => {
     const { uc } = leaving();
     const nov = await uc.create(ID.hr, '2026-11');

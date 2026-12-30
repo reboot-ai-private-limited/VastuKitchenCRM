@@ -59,6 +59,13 @@ export interface PurchaseDeps {
   onStockArrived?: ((variantIds: string[]) => Promise<void>) | undefined;
 }
 
+// Receipt inputs use thousandths. Remove arithmetic noise (including older backorders)
+// without truncating finer quantities supplied by other order sources.
+function receiptQty(value: number): number {
+  const rounded = Math.round(value * 1000) / 1000;
+  return Math.abs(value - rounded) <= 1e-9 ? rounded : value;
+}
+
 export class PurchaseService {
   constructor(private readonly d: PurchaseDeps) {}
 
@@ -92,7 +99,7 @@ export class PurchaseService {
             label: i?.label ?? 'Unknown product',
             unit: l.unit ?? i?.unit ?? null,
             quantity: l.quantity,
-            receivedQuantity: l.receivedQuantity,
+            receivedQuantity: receiptQty(l.receivedQuantity),
             unitPrice: l.unitPrice,
             gstPercent: l.gstPercent,
             amount: t.amount,
@@ -120,7 +127,7 @@ export class PurchaseService {
           taxAmount: sumPoMoney([...lines.map((l) => l.tax), charges.tax]),
           total: sumPoMoney([...lines.map((l) => l.total), charges.total]),
           ...(() => {
-            const got = o.lines.map((l) => orderLineTotals(l.receivedQuantity, l.unitPrice, l.gstPercent));
+            const got = o.lines.map((l) => orderLineTotals(receiptQty(l.receivedQuantity), l.unitPrice, l.gstPercent));
             const extra = poChargeTotals(o.lines.some((l) => l.receivedQuantity > 0) ? o.charges : []);
             return {
               receivedSubtotal: sumPoMoney(got.map((t) => t.amount)),
@@ -181,10 +188,10 @@ export class PurchaseService {
               code: i?.code ?? '?',
               label: i?.label ?? 'Unknown product',
               unit: i?.unit ?? null,
-              expected: l.expected,
+              expected: receiptQty(l.expected),
               received: l.received,
               orderedTotal: (po?.lines ?? []).filter((x) => x.variantId === l.variantId).reduce((n, x) => n + x.quantity, 0),
-              receivedSoFar: (po?.lines ?? []).filter((x) => x.variantId === l.variantId).reduce((n, x) => n + x.receivedQuantity, 0),
+              receivedSoFar: receiptQty((po?.lines ?? []).filter((x) => x.variantId === l.variantId).reduce((n, x) => n + x.receivedQuantity, 0)),
             };
           }),
           location: r.locationId ? await this.locationLabel(r.locationId) : null,
@@ -239,7 +246,7 @@ export class PurchaseService {
     let closed: PoStatus = 'RECEIVED';
     if (!ready && done) {
       const po = await this.d.repo.findPo(poId);
-      if (po?.lines.some((l) => l.receivedQuantity < l.quantity)) closed = 'CLOSED_SHORT';
+      if (po?.lines.some((l) => receiptQty(l.receivedQuantity) < receiptQty(l.quantity))) closed = 'CLOSED_SHORT';
     }
     const status: PoStatus = ready ? (done ? 'PARTLY_RECEIVED' : 'CONFIRMED') : done ? closed : 'CANCELLED';
     await this.d.repo.setPoStatus(poId, status);
@@ -388,7 +395,7 @@ export class PurchaseService {
     const byLine = new Map(body.lines.map((l) => [l.lineId, l.quantity]));
     for (const l of receipt.lines) {
       const q = byLine.get(l.id) ?? 0;
-      if (q > l.expected) throw AppError.badRequest('You cannot receive more than was ordered.');
+      if (q > receiptQty(l.expected)) throw AppError.badRequest('You cannot receive more than was ordered.');
     }
     const received = receipt.lines.map((l) => ({ lineId: l.id, quantity: byLine.get(l.id) ?? 0 }));
     if (received.every((r) => r.quantity === 0)) throw AppError.badRequest('Enter what arrived.');
@@ -426,12 +433,18 @@ export class PurchaseService {
       });
       await this.d.repo.addReceived(done.poId, l.variantId, l.received);
     }
-    const short = done.lines.filter((l) => l.expected - l.received > 0);
+    const short = done.lines
+      .map((l) => ({
+        productId: l.productId,
+        variantId: l.variantId,
+        expected: receiptQty(receiptQty(l.expected) - l.received),
+      }))
+      .filter((l) => l.expected > 0);
     if (short.length > 0) {
       await this.d.repo.createReceipt({
         number: await this.d.repo.nextNumber('RCPT', this.d.now().getFullYear()),
         poId: done.poId,
-        lines: short.map((l) => ({ productId: l.productId, variantId: l.variantId, expected: l.expected - l.received })),
+        lines: short,
       });
     }
     await this.recompute(done.poId);
@@ -527,7 +540,7 @@ export class PurchaseService {
       openOrders: counted.filter((o) => o.status === 'CONFIRMED' || o.status === 'PARTLY_RECEIVED').length,
       // An order closed short is only what came; an open one counts what was ordered.
       valueBought: sumPoMoney(counted.map((o) => o.status === 'CLOSED_SHORT' ? o.receivedTotal : o.total)),
-      toReceive: counted.reduce((n, o) => n + o.lines.reduce((m, l) => m + Math.max(0, l.quantity - l.receivedQuantity), 0), 0),
+      toReceive: receiptQty(counted.reduce((n, o) => n + o.lines.reduce((m, l) => m + Math.max(0, receiptQty(l.quantity - l.receivedQuantity)), 0), 0)),
       prices: [...byVariant.values()].sort((a, b) => a.label.localeCompare(b.label)).map((p) => ({ ...p, history: [...p.history].reverse() })),
     };
   }

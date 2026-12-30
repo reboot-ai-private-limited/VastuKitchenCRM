@@ -35,9 +35,10 @@ async function setup(extra: { projects?: ProjectLookup } = {}) {
     salePrice: null, costPrice: null, image: null, openingLocationId: null,
     variants: [{ code: 'H-1', brandId: null, size: null, color: null, dimension: null, salePrice: null, costPrice: null, image: null, openingQuantity: 0 }],
   });
+  const repo = new FakePurchase();
   const po = new PurchaseService({
     ...extra,
-    repo: new FakePurchase(),
+    repo,
     masters,
     products,
     engine,
@@ -45,7 +46,7 @@ async function setup(extra: { projects?: ProjectLookup } = {}) {
     audit,
     now: () => new Date('2026-12-19T10:00:00Z'),
   });
-  return { po, audit, engine, products, vendor: vendor.master.id, rack: rack.master.id, variantId: p.variants[0]!.id };
+  return { po, repo, audit, engine, products, vendor: vendor.master.id, rack: rack.master.id, variantId: p.variants[0]!.id };
 }
 
 const body = (t: Awaited<ReturnType<typeof setup>>, quantity = 10) => ({
@@ -157,6 +158,35 @@ describe('purchase orders and receipts', () => {
     expect((await t.po.get(q.id)).status).toBe('RECEIVED');
     expect((await t.engine.onHand([t.variantId])).get(t.variantId)).toBe(10);
   });
+
+  it.each([[0.3, 0.1, 0.2], [0.8, 0.7, 0.1], [0.7, 0.6, 0.1], [0.3, 0.299, 0.001]])(
+    'receives %s in two parts without a phantom balance',
+    async (ordered, first, balance) => {
+      const t = await setup();
+      const order = await t.po.confirm(actor, (await t.po.create(actor, body(t, ordered))).id);
+      const receive = async (id: string, quantity: number) => {
+        const receipt = await t.po.getReceipt(id);
+        return t.po.validateReceipt(actor, id, {
+          locationId: t.rack, lines: [{ lineId: receipt.lines[0]!.id, quantity }],
+        });
+      };
+      await receive(order.receipts[0]!.id, first);
+      const partial = await t.po.get(order.id);
+      const waiting = partial.receipts.find((r) => r.status === 'READY')!;
+      const stored = (await t.repo.findReceipt(waiting.id))!.lines[0]!;
+      expect(stored.expected).toBe(balance);
+      // Existing backorders can contain the old floating-point subtraction result.
+      stored.expected = ordered - first;
+      expect((await t.po.getReceipt(waiting.id)).lines[0]!.expected).toBe(balance);
+      await expect(receive(waiting.id, balance + 0.001)).rejects.toThrow(/more than/);
+      await receive(waiting.id, balance);
+      const completed = await t.po.get(order.id);
+      expect(completed.status).toBe('RECEIVED');
+      expect(completed.receipts.some((r) => r.status === 'READY')).toBe(false);
+      expect(completed.lines[0]!.receivedQuantity).toBe(ordered);
+      expect((await t.engine.onHand([t.variantId])).get(t.variantId)).toBeCloseTo(ordered, 10);
+    },
+  );
 
   it('refuses to receive more than ordered, or the same receipt twice', async () => {
     const t = await setup();

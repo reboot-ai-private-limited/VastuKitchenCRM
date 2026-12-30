@@ -282,6 +282,7 @@ function Exit({
   const [resignedOn, setResignedOn] = useState(businessDate());
   const [lastDay, setLastDay] = useState(suggestedLastDay(businessDate(), d.noticeDays));
   const [reason, setReason] = useState('');
+  const [disableImmediately, setDisableImmediately] = useState(false);
   const [waived, setWaived] = useState(false);
   const [why, setWhy] = useState('');
 
@@ -320,6 +321,7 @@ function Exit({
           {d.noticeWaived ? ' (notice waived)' : ''}. {d.exitReason}
         </p>
         <p className="text-muted-foreground text-xs">
+          {d.loginDisabledAt && <>Login cutoff: {new Date(d.loginDisabledAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })} IST. </>}
           Regular payroll stops paying them from their last month; the final settlement pays the
           rest.
         </p>
@@ -374,7 +376,7 @@ function Exit({
   return (
     <section className="space-y-2 rounded-lg border p-3">
       {!open ? (
-        <Button size="sm" variant="outline" onClick={() => setOpen(true)}>
+        <Button size="sm" variant="outline" onClick={() => { setDisableImmediately(false); setOpen(true); }}>
           <DoorOpen /> Start exit
         </Button>
       ) : (
@@ -383,7 +385,7 @@ function Exit({
           onSubmit={(e) => {
             e.preventDefault();
             start.mutate(
-              { resignedOn, lastWorkingDay: lastDay, reason: reason.trim(), noticeWaived: waived },
+              { resignedOn, lastWorkingDay: lastDay, reason: reason.trim(), noticeWaived: waived, disableImmediately },
               {
                 onSuccess: () => {
                   toast.success('Exit started');
@@ -440,6 +442,18 @@ function Exit({
               placeholder="Moving to another city"
             />
           </div>
+          <fieldset className="space-y-1 text-sm">
+            <legend className="font-medium">Login access</legend>
+            <label className="flex items-center gap-2">
+              <input type="radio" name="loginCutoff" checked={!disableImmediately} onChange={() => setDisableImmediately(false)} />
+              Disable after the last working day (midnight IST)
+            </label>
+            <label className="flex items-center gap-2">
+              <input type="radio" name="loginCutoff" checked={disableImmediately} onChange={() => setDisableImmediately(true)} />
+              Disable immediately when saved
+            </label>
+            <p className="text-xs text-muted-foreground">This also ends access on signed-in devices.</p>
+          </fieldset>
           <label className="flex items-center gap-2 text-sm">
             <Switch checked={waived} onCheckedChange={setWaived} /> Waive the notice period
           </label>

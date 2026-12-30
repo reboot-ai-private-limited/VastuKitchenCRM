@@ -94,7 +94,7 @@ export interface IdentityContainer {
   };
 }
 
-export function buildIdentityContainer(): IdentityContainer {
+export function buildIdentityContainer(staffAccessAllowed?: (id: string, issuedAt?: number) => Promise<boolean>): IdentityContainer {
   // 1. Adapters
   const users = new MongoUserRepository();
   const sessions = new MongoSessionRepository();
@@ -142,7 +142,7 @@ export function buildIdentityContainer(): IdentityContainer {
   const issuer = new SessionIssuer(sessions, signer, tokens, {
     staffDays: env.REFRESH_TTL_DAYS,
     customerDays: env.CUSTOMER_REFRESH_TTL_DAYS,
-  }, undefined, signIns);
+  }, undefined, signIns, staffAccessAllowed);
   const login = new LoginUseCase(users, hasher, issuer);
   const requestOtp = new RequestOtpUseCase(
     users,

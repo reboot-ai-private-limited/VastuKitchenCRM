@@ -1,3 +1,4 @@
+import { staffAccessAllowed } from '@/modules/hr/infrastructure/staffAccess.js';
 import express from 'express';
 import type { Express } from 'express';
 import helmet from 'helmet';
@@ -19,6 +20,7 @@ export interface CreateAppOptions {
 
 export function createApp(options: CreateAppOptions = {}): Express {
   const app = express();
+  app.locals.staffAccessAllowed = staffAccessAllowed;
   app.disable('x-powered-by');
   app.set('trust proxy', 1);
 

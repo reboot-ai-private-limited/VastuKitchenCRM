@@ -87,10 +87,20 @@ describe('probation', () => {
 });
 
 describe('exit', () => {
+  it('cuts access immediately without settling, and withdrawal requires fresh sessions', async () => {
+    const { uc, profiles, w } = setup();
+    const exit = await uc.startExit('hr', ID.bio2, {
+      resignedOn: '2026-11-15', lastWorkingDay: '2026-12-14', reason: 'Leaving', noticeWaived: false, disableImmediately: true,
+    });
+    expect(exit).toMatchObject({ status: 'NOTICE', loginDisabledAt: w.clock.now().toISOString(), settlementRunId: null });
+    await uc.cancelExit('hr', ID.bio2, 'Staying');
+    expect(profiles.get(ID.bio2)).toMatchObject({ loginDisabledAt: null, sessionsInvalidBefore: w.clock.now() });
+  });
+
   it('start, and withdraw before a settlement', async () => {
     const { uc } = setup();
     const e = await uc.startExit('hr', ID.bio2, { resignedOn: '2026-11-15', lastWorkingDay: '2026-12-14', reason: 'Moving to Kolkata', noticeWaived: false });
-    expect(e).toMatchObject({ status: 'NOTICE', lastWorkingDay: '2026-12-14', exitReason: 'Moving to Kolkata' });
+    expect(e).toMatchObject({ loginDisabledAt: '2026-12-14T18:30:00.000Z', status: 'NOTICE', lastWorkingDay: '2026-12-14', exitReason: 'Moving to Kolkata' });
     expect((await uc.cancelExit('hr', ID.bio2, 'Stays after all')).status).toBe('ACTIVE');
     await expect(uc.cancelExit('hr', ID.bio2, 'again')).rejects.toThrow('not serving notice');
   });

@@ -1,3 +1,4 @@
+import { AppError } from '@/shared/errors/AppError.js';
 import type { ClientKind } from '@vastu/contracts';
 import type { AccessTokenSignerPort } from '../../domain/accessTokenSigner.port.js';
 import { logger } from '@/shared/logging/logger.js';
@@ -37,6 +38,7 @@ export class SessionIssuer {
     private readonly lifetimes: SessionLifetimes,
     private readonly now: () => Date = () => new Date(),
     private readonly signIns: SignInRepositoryPort | null = null,
+    private readonly accessAllowed?: (id: string, issuedAt?: number) => Promise<boolean>,
   ) {}
 
   /** `family` continues an existing login (a refresh); omitted, a fresh login starts its own. */
@@ -45,7 +47,11 @@ export class SessionIssuer {
     client: ClientKind,
     family?: string,
     context: SignInContext = { phone: null, method: null, device: null },
+    refreshedFrom?: number,
   ): Promise<IssuedSession> {
+    if (user.role !== 'CUSTOMER' && this.accessAllowed && !(await this.accessAllowed(user.id, refreshedFrom))) {
+      throw AppError.unauthenticated();
+    }
     const { token, hash } = this.tokens.generate();
     const days = user.role === 'CUSTOMER' ? this.lifetimes.customerDays : this.lifetimes.staffDays;
     const refreshExpiresAt = new Date(this.now().getTime() + days * 86_400_000);

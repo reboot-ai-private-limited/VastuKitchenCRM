@@ -8,6 +8,7 @@ export interface SessionDoc {
   phone?: string | null;
   deviceId?: string | null;
   family?: string | null;
+  createdAt: Date;
   expiresAt: Date;
   revokedAt: Date | null;
   rotatedAt: Date | null;

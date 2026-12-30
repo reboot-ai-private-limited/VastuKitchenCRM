@@ -2,11 +2,7 @@ import jwt from 'jsonwebtoken';
 import { accessTokenPayloadSchema, type AccessTokenPayload, type RoleName } from '@vastu/contracts';
 import { env } from '@/config/env.js';
 
-/**
- * Access tokens are stateless: verified by signature and expiry only, no DB lookup, so everything
- * an authorization check needs (`sub`, `role`) is baked in at sign time.
- * Lives in `shared/` because the `authenticate` middleware (below every module) verifies them.
- */
+/** Staff requests also check the HR login cutoff in bearerAuthentication. */
 export function signAccessToken(userId: string, role: RoleName, isLead = false): string {
   return jwt.sign(isLead ? { role, lead: true } : { role }, env.JWT_ACCESS_SECRET, {
     algorithm: 'HS256',

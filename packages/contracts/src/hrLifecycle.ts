@@ -44,6 +44,7 @@ export const personLifecycleSchema = z.object({
   resignedOn: ymd.nullable(),
   lastWorkingDay: ymd.nullable(),
   exitReason: z.string().nullable(),
+  loginDisabledAt: z.string().nullable(),
   noticeWaived: z.boolean(),
   /** Notice this person owes now, from HR settings (on probation or confirmed). */
   noticeDays: z.number(),
@@ -68,6 +69,7 @@ export const startExitBodySchema = z
     resignedOn: ymd,
     lastWorkingDay: ymd,
     reason: z.string().trim().min(2).max(300),
+    disableImmediately: z.boolean().default(false),
     noticeWaived: z.boolean().default(false),
   })
   .refine((b) => b.lastWorkingDay >= b.resignedOn, {

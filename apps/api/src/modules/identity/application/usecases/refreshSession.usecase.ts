@@ -81,7 +81,7 @@ export class RefreshSessionUseCase {
       phone: consumed.phone ?? onlyNumber,
       method: null,
       device: device && { ...device, deviceId: device.deviceId ?? consumed.deviceId },
-    });
+    }, consumed.createdAt?.getTime() ?? 0);
   }
 
   /** Always throws; says why in the log (never the token) so a surprise sign-out can be explained. */

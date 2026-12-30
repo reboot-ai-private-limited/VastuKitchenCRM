@@ -11,6 +11,7 @@ export interface Session {
   deviceId: string | null;
   /** One id per login, carried through every refresh. A replay revokes only this chain, not the user's other devices. Null on rows from before families existed. */
   family: string | null;
+  createdAt?: Date;
   expiresAt: Date;
   revokedAt: Date | null;
   /** Set when the token was spent by a refresh (not by logout/revoke-all): only these may be replayed in the grace window. */

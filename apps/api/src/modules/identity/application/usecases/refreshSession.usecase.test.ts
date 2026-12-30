@@ -1,6 +1,7 @@
+import { SessionIssuer } from '../services/sessionIssuer.js';
 import { describe, expect, it } from 'vitest';
 import { RefreshSessionUseCase } from './refreshSession.usecase.js';
-import { FakeSessions, FakeTokens, FakeUsers, addUser, makeIssuer } from '../testing/fakes.js';
+import { FakeSessions, FakeTokens, FakeUsers, addUser, fakeSigner, makeIssuer } from '../testing/fakes.js';
 
 async function setup() {
   const users = new FakeUsers();
@@ -170,4 +171,17 @@ describe('RefreshSessionUseCase', () => {
       expect(out.refreshToken).not.toBe(first.refreshToken);
     });
   });
+});
+
+it('blocks both new sessions and refresh after the staff cutoff', async () => {
+  const users = new FakeUsers();
+  const sessions = new FakeSessions();
+  const tokens = new FakeTokens();
+  const user = await addUser(users);
+  const first = await makeIssuer(sessions, tokens).issue(user, 'web');
+  const issuer = new SessionIssuer(sessions, fakeSigner, tokens, { staffDays: 30, customerDays: 90 }, undefined, null, async () => false);
+  const refresh = new RefreshSessionUseCase(sessions, users, tokens, issuer);
+  await expect(issuer.issue(user, 'web')).rejects.toMatchObject({ statusCode: 401 });
+  await expect(refresh.execute(first.refreshToken, 'web')).rejects.toMatchObject({ statusCode: 401 });
+  expect(sessions.rows).toHaveLength(1);
 });

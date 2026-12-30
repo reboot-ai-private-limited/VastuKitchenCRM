@@ -92,6 +92,7 @@ export class LifecycleUseCases {
       resignedOn: profile?.resignedOn ?? null,
       lastWorkingDay: profile?.lastWorkingDay ?? null,
       exitReason: profile?.exitReason ?? null,
+      loginDisabledAt: profile?.loginDisabledAt?.toISOString() ?? null,
       noticeWaived: profile?.noticeWaived ?? false,
       noticeDays: profile ? await this.noticeDays(person, profile, this.today()) : 0,
       settlementRunId: await this.settlements.settlementOf(userId),
@@ -146,13 +147,17 @@ export class LifecycleUseCases {
     return this.person(userId);
   }
 
-  async startExit(actorId: string, userId: string, body: { resignedOn: string; lastWorkingDay: string; reason: string; noticeWaived: boolean }): Promise<PersonLifecycleDto> {
+  async startExit(actorId: string, userId: string, body: { resignedOn: string; lastWorkingDay: string; reason: string; noticeWaived: boolean; disableImmediately?: boolean }): Promise<PersonLifecycleDto> {
     const { profile } = await this.load(userId);
     if (profile.status === 'EXITED') throw AppError.conflict('They have already left.');
     if (profile.joiningDate && body.lastWorkingDay < profile.joiningDate) throw AppError.badRequest('The last working day is before the joining date.');
     if (await this.settlements.settlementOf(userId)) throw AppError.conflict('A final settlement is already started; change it there.');
-    const next: EmployeeProfile = { ...profile, status: 'NOTICE', resignedOn: body.resignedOn, lastWorkingDay: body.lastWorkingDay, exitReason: body.reason, noticeWaived: body.noticeWaived };
-    await this.record(actorId, next, { type: 'EXIT_STARTED', date: body.lastWorkingDay, note: body.reason }, { status: profile.status, lastWorkingDay: profile.lastWorkingDay });
+    if (profile.status === 'NOTICE') throw AppError.conflict('Withdraw the existing resignation first.');
+    const loginDisabledAt = body.disableImmediately
+      ? this.clock.now()
+      : new Date(addDays(body.lastWorkingDay, 1) + 'T00:00:00+05:30');
+    const next: EmployeeProfile = { ...profile, loginDisabledAt, status: 'NOTICE', resignedOn: body.resignedOn, lastWorkingDay: body.lastWorkingDay, exitReason: body.reason, noticeWaived: body.noticeWaived };
+    await this.record(actorId, next, { type: 'EXIT_STARTED', date: body.lastWorkingDay, note: body.reason + ' · Login cutoff: ' + loginDisabledAt.toISOString() }, { status: profile.status, lastWorkingDay: profile.lastWorkingDay });
     return this.person(userId);
   }
 
@@ -160,7 +165,9 @@ export class LifecycleUseCases {
     const { profile } = await this.load(userId);
     if (profile.status !== 'NOTICE') throw AppError.conflict('They are not serving notice.');
     if (await this.settlements.settlementOf(userId)) throw AppError.conflict('A final settlement is already started. Remove it first, or finish it.');
-    const next: EmployeeProfile = { ...profile, status: 'ACTIVE', resignedOn: null, lastWorkingDay: null, exitReason: null, noticeWaived: false };
+    const sessionsInvalidBefore = profile.loginDisabledAt && profile.loginDisabledAt <= this.clock.now()
+      ? profile.loginDisabledAt : profile.sessionsInvalidBefore ?? null;
+    const next: EmployeeProfile = { ...profile, loginDisabledAt: null, sessionsInvalidBefore, status: 'ACTIVE', resignedOn: null, lastWorkingDay: null, exitReason: null, noticeWaived: false };
     await this.record(actorId, next, { type: 'EXIT_CANCELLED', date: this.today(), note: reason }, { status: 'NOTICE', lastWorkingDay: profile.lastWorkingDay });
     return this.person(userId);
   }

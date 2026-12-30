@@ -11,6 +11,7 @@ const toEntity = (doc: HydratedDocument<SessionDoc>): Session => ({
   phone: doc.phone ?? null,
   deviceId: doc.deviceId ?? null,
   family: doc.family ?? null,
+  createdAt: doc.createdAt,
   expiresAt: doc.expiresAt,
   revokedAt: doc.revokedAt,
   rotatedAt: doc.rotatedAt ?? null,

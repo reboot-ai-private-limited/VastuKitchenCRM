@@ -118,6 +118,8 @@ const toProfile = (d: EmployeeProfileDoc): EmployeeProfile => ({
   resignedOn: d.resignedOn ?? null,
   lastWorkingDay: d.lastWorkingDay ?? null,
   exitReason: d.exitReason ?? null,
+  loginDisabledAt: d.loginDisabledAt ?? null,
+  sessionsInvalidBefore: d.sessionsInvalidBefore ?? null,
   noticeWaived: d.noticeWaived ?? false,
   updatedById: d.updatedById ? d.updatedById.toString() : null,
   updatedAt: d.updatedAt,

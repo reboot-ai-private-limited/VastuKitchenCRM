@@ -12,7 +12,10 @@ import { whatsappUrl } from '@/lib/leads';
  * The customer's brochure: a greeting, an optional note, the photos (tap to open full screen) and
  * any PDFs to download, with Call and WhatsApp at the bottom. No prices, no pages.
  */
-export function PublicBrochure({ p }: { p: PublicProposalDto }) {
+type BrochureContent = Pick<PublicProposalDto, 'customer' | 'title' | 'notes' | 'files'> &
+  Partial<Pick<PublicProposalDto, 'company'>>;
+
+export function PublicBrochure({ p }: { p: BrochureContent }) {
   const [open, setOpen] = useState<number | null>(null);
   const first = p.customer.name.split(/\s+/)[0] ?? p.customer.name;
   const images = p.files.filter((f) => f.kind === 'IMAGE');
@@ -25,14 +28,16 @@ export function PublicBrochure({ p }: { p: PublicProposalDto }) {
     downloadUrl: f.downloadUrl,
     fileName: f.name,
   }));
-  const phone = p.company.phone.replace(/[^\d+]/g, '');
+  const phone = p.company?.phone.replace(/[^\d+]/g, '');
 
   return (
     <article className="bg-card shadow-card mx-auto max-w-2xl overflow-hidden rounded-2xl border">
-      <header className="bg-primary text-primary-foreground px-6 py-5">
-        <p className="font-display text-lg font-semibold">{p.company.name}</p>
-        {p.company.tagline && <p className="text-xs opacity-80">{p.company.tagline}</p>}
-      </header>
+      {p.company && (
+        <header className="bg-primary text-primary-foreground px-6 py-5">
+          <p className="font-display text-lg font-semibold">{p.company.name}</p>
+          {p.company.tagline && <p className="text-xs opacity-80">{p.company.tagline}</p>}
+        </header>
+      )}
 
       <div className="space-y-6 p-5 sm:p-6">
         <div className="space-y-1.5">

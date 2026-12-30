@@ -465,9 +465,14 @@ function ProposalDetail() {
           ) : p.items.length === 0 ? (
             <Card style={{ gap: space[1] }}>
               <Text variant="section">Brochure</Text>
-              <Text variant="caption" muted>
-                A brochure has no prices. It is sent as a WhatsApp template with a link to the customer’s page.
-              </Text>
+              {p.files.map((file) => (
+                <PressableScale key={file.id} accessibilityRole="link"
+                  onPress={() => void openLink(file.url)}
+                  style={{ minHeight: hit, justifyContent: 'center' }}>
+                  <Text color={colors.primary}>{file.name} · {file.kind}</Text>
+                </PressableScale>
+              ))}
+              <Text variant="caption" muted>Use the brochure link to preview the customer’s page.</Text>
             </Card>
           ) : (
             <Card style={{ gap: space[3] }}>

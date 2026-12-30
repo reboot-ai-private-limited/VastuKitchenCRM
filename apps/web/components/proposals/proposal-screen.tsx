@@ -26,6 +26,7 @@ import { useDuplicateProposal, useProposal } from '@/lib/api/proposals';
 import { useAuth } from '@/lib/auth';
 import { formatDate, formatTime, relativeAge } from '@/lib/format';
 import { DeleteProposalDialog } from './delete-proposal-dialog';
+import { PublicBrochure } from './public-brochure';
 import { TemplateDocument } from './render/template-document';
 import { FilesProposalScreen } from './files-proposal';
 import { NewProposal } from './new-proposal';
@@ -155,29 +156,33 @@ function SentView({ proposal: p, onShare }: { proposal: ProposalDto; onShare: ()
       <div className="bg-info-soft text-info flex items-center gap-2 rounded-lg p-3 text-sm">
         <Snowflake className="size-4 shrink-0" aria-hidden />
         <span>
-          {p.sentAt ? `Sent on ${formatDate(p.sentAt)}` : 'Sent'} · Frozen: the customer sees
-          exactly this. To change prices, duplicate it into a new draft.
+          {p.sentAt ? `Sent on ${formatDate(p.sentAt)}` : 'Sent'} · The shared link opens the
+          customer’s brochure.
         </span>
       </div>
 
       <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_280px]">
-        <TemplateDocument
-          template={p.template}
-          doc={{
-            number: p.number,
-            title: p.title,
-            issuedAt: p.sentAt ?? p.createdAt,
-            validUntil: p.validUntil,
-            customer: p.customer,
-            items: p.items,
-            subtotal: p.subtotal,
-            discount: p.discount,
-            total: p.total,
-            notes: p.notes,
-            terms: p.terms,
-            sentBy: p.createdBy?.name ?? null,
-          }}
-        />
+        {p.files.length ? (
+          <PublicBrochure p={p} />
+        ) : (
+          <TemplateDocument
+            template={p.template}
+            doc={{
+              number: p.number,
+              title: p.title,
+              issuedAt: p.sentAt ?? p.createdAt,
+              validUntil: p.validUntil,
+              customer: p.customer,
+              items: p.items,
+              subtotal: p.subtotal,
+              discount: p.discount,
+              total: p.total,
+              notes: p.notes,
+              terms: p.terms,
+              sentBy: p.createdBy?.name ?? null,
+            }}
+          />
+        )}
         <aside className="bg-card shadow-card h-fit space-y-2 rounded-xl border p-4 lg:sticky lg:top-20">
           <h2 className="flex items-center gap-2 text-sm font-semibold">
             <Eye className="size-4" aria-hidden /> Seen by customer
@@ -190,7 +195,12 @@ function SentView({ proposal: p, onShare }: { proposal: ProposalDto; onShare: ()
               <p className="text-muted-foreground text-sm">
                 {p.seenCount} {p.seenCount === 1 ? 'view' : 'views'}
                 {p.lastSeenAt && p.seenCount > 1 ? ` · last ${relativeAge(p.lastSeenAt)}` : ''}
-                {p.kind === "BROCHURE" && p.activeSeconds != null && <span className="block">Estimated active time · {Math.floor(p.activeSeconds / 60)}m {p.activeSeconds % 60}s total</span>}
+                {p.kind === 'BROCHURE' && p.activeSeconds != null && (
+                  <span className="block">
+                    Estimated active time · {Math.floor(p.activeSeconds / 60)}m{' '}
+                    {p.activeSeconds % 60}s total
+                  </span>
+                )}
               </p>
             </>
           ) : (

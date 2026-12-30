@@ -300,7 +300,22 @@ export class PayrollUseCases implements PayrollLockPort {
       if (!(person.dailyRate > 0)) return { skip: 'No daily rate set' };
       if (!summary) return { skip: 'Paid by the day, but attendance is not tracked' };
       payBasis = 'DAILY';
-      const worked = Math.max(0, days.workingDays - days.lopDays);
+      let worked = Math.max(0, days.workingDays - days.lopDays);
+      if (person.role === 'WORKER') {
+        if (profile?.paidWeeklyOffs === undefined || profile.paidHolidays === undefined)
+          return { skip: 'Choose weekly off and holiday pay in Worker pay' };
+        if (!payDays.length) return { skip: 'No attendance ledger for daily wages' };
+        const until = cutoff?.lastWorkingDay ?? this.today();
+        worked = 0;
+        for (const day of payDays) {
+          if (day.date > until || (profile.joiningDate && day.date < profile.joiningDate)) continue;
+          if (day.status === 'WEEKLY_OFF') worked += Number(profile.paidWeeklyOffs);
+          else if (day.status === 'HOLIDAY') worked += Number(profile.paidHolidays);
+          else if (day.status === 'HALF_DAY') worked += 0.5;
+          else if (day.status === 'PRESENT' || day.status === 'LEAVE') worked += day.paid;
+        }
+        days.paidDays = worked;
+      }
       const amount = dailyPay(person.dailyRate, worked);
       lines = [{ code: 'WAGES', name: 'Daily wages', kind: 'EARNING', full: amount, amount, explain: `${worked} days × ₹${person.dailyRate}` }];
     } else {

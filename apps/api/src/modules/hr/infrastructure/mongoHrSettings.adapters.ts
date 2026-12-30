@@ -120,6 +120,8 @@ const toProfile = (d: EmployeeProfileDoc): EmployeeProfile => ({
   exitReason: d.exitReason ?? null,
   loginDisabledAt: d.loginDisabledAt ?? null,
   sessionsInvalidBefore: d.sessionsInvalidBefore ?? null,
+  ...(typeof d.paidWeeklyOffs === 'boolean' && { paidWeeklyOffs: d.paidWeeklyOffs }),
+  ...(typeof d.paidHolidays === 'boolean' && { paidHolidays: d.paidHolidays }),
   noticeWaived: d.noticeWaived ?? false,
   updatedById: d.updatedById ? d.updatedById.toString() : null,
   updatedAt: d.updatedAt,

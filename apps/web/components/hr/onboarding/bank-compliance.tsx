@@ -13,7 +13,7 @@ export interface BankDraft {
   /** The "Bank & compliance" section, to place in the form. */
   node: ReactNode;
   /** Saves it; true when it went through (or there was nothing to save yet). */
-  save: () => Promise<boolean>;
+  save: (extra?: UpdateEmployeeProfileBodyDto) => Promise<boolean>;
   banner: string | null;
 }
 
@@ -72,8 +72,8 @@ export function useBankDraft(userId: string): BankDraft {
     </>
   );
 
-  async function saveAll(): Promise<boolean> {
-    const body: Record<string, unknown> = { pfMember: pf || null };
+  async function saveAll(extra?: UpdateEmployeeProfileBodyDto): Promise<boolean> {
+    const body: Record<string, unknown> = { ...extra, pfMember: pf || null };
     for (const k of ['bankAccountName', 'bankAccountNumber', 'bankIfsc', 'pan', 'uan', 'esiNumber']) body[k] = val(k).trim() || null;
     const o = overtimeBodyOf(ot);
     if ('error' in o) {

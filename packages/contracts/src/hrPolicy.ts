@@ -452,6 +452,8 @@ export const employeeProfileSchema = z.object({
   /** Already a PF member at an earlier job? Decides whether the UAN is asked for. */
   pfMember: z.enum(['YES', 'NO']).nullable().default(null),
   /** Overtime for this person: the company rate (default), their own rate, or not paid. */
+  paidWeeklyOffs: z.boolean().optional(),
+  paidHolidays: z.boolean().optional(),
   overtime: employeeOvertimeSchema.default({ type: 'COMPANY' }),
   status: z.enum(EMPLOYEE_STATUSES),
   /** Set by "start exit" (not by a profile edit). */

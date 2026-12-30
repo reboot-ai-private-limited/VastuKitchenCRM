@@ -58,7 +58,13 @@ export function StepPay({ user, next, back }: StepProps & { user: UserDto }) {
 
 function ContractualPay({ user, next, back, bank }: StepProps & { user: UserDto; bank: BankDraft }) {
   const update = useUpdateEmployee(user.id);
+  const profile = useEmployeeProfile(user.id);
+  const [off, setOff] = useState<boolean>();
+  const [holiday, setHoliday] = useState<boolean>();
+  const paidWeeklyOffs = off ?? profile.data?.paidWeeklyOffs;
+  const paidHolidays = holiday ?? profile.data?.paidHolidays;
   const [basis, setBasis] = useState<PayBasis>(user.payBasis ?? 'DAILY');
+  const dailyWorker = user.role === 'WORKER' && basis === 'DAILY';
   const [amount, setAmount] = useState(
     String((basis === 'DAILY' ? user.dailyRate : user.fixedSalary) || ''),
   );
@@ -71,6 +77,9 @@ function ContractualPay({ user, next, back, bank }: StepProps & { user: UserDto;
       return setError(
         basis === 'DAILY' ? 'Enter what they are paid a day.' : 'Enter what they are paid a month.',
       );
+    if (dailyWorker && (paidWeeklyOffs === undefined || paidHolidays === undefined))
+      return setError('Choose how to pay weekly offs and holidays.');
+    if (dailyWorker && !Number.isInteger(n)) return setError('Enter the daily rate in whole rupees.');
     setError(null);
     update.mutate(
       {
@@ -79,7 +88,7 @@ function ContractualPay({ user, next, back, bank }: StepProps & { user: UserDto;
       },
       {
         onSuccess: () => {
-          void bank.save().then((ok) => {
+          void bank.save(dailyWorker ? { paidWeeklyOffs, paidHolidays } : undefined).then((ok) => {
             if (ok) {
               toast.success('Saved');
               next();
@@ -96,7 +105,10 @@ function ContractualPay({ user, next, back, bank }: StepProps & { user: UserDto;
         <legend className="mb-1 text-sm font-semibold">How are they paid?</legend>
         <RadioGroup
           value={basis}
-          onValueChange={(v) => setBasis(v as PayBasis)}
+          onValueChange={(v) => {
+            setBasis(v as PayBasis);
+            setAmount(String((v === 'DAILY' ? user.dailyRate : user.fixedSalary) || ''));
+          }}
           className="grid gap-3 sm:grid-cols-2"
         >
           {(
@@ -134,6 +146,20 @@ function ContractualPay({ user, next, back, bank }: StepProps & { user: UserDto;
         <p role="alert" className="bg-danger-soft text-danger rounded-md p-3 text-sm">
           {error}
         </p>
+      )}
+      {dailyWorker && (
+        <fieldset className="space-y-3">
+          <legend className="text-sm font-medium">Days without work</legend>
+          {([['Weekly offs', paidWeeklyOffs, setOff], ['Holidays', paidHolidays, setHoliday]] as const).map(([label, value, change]) => (
+            <RadioGroup key={label} aria-label={label} className="flex flex-wrap items-center gap-4"
+              value={value === undefined ? '' : String(value)} onValueChange={(v) => change(v === 'true')}>
+              <span className="w-28 text-sm">{label}</span>
+              <Label><RadioGroupItem value="true" /> Paid</Label>
+              <Label><RadioGroupItem value="false" /> Unpaid</Label>
+            </RadioGroup>
+          ))}
+          <p className="text-muted-foreground text-xs">A half-day earns half the daily rate. Worked days count once.</p>
+        </fieldset>
       )}
       {bank.node}
       <ErrorBanner text={bank.banner} />

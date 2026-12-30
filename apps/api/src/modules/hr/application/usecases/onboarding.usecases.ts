@@ -42,6 +42,9 @@ export class OnboardingUseCases {
       missing.push(
         d.employmentType === 'SALARIED' ? 'Set the salary (step 5).' : d.payBasis === 'MONTHLY' ? 'Set the monthly amount (step 5).' : 'Set the daily rate (step 5).',
       );
+    if (d.role === 'WORKER' && d.payBasis === 'DAILY' &&
+      (profile?.paidWeeklyOffs === undefined || profile.paidHolidays === undefined))
+      missing.push('Choose how weekly offs and holidays are paid (step 5).');
     missing.push(...docsMissing);
     return { userId: d.id, name: d.name, phone: d.phone, createdAt: d.createdAt.toISOString(), jobDone, documents, payDone, canLogin: d.canLogin, missing };
   }

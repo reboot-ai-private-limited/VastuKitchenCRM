@@ -91,6 +91,8 @@ export interface EmployeeProfileDoc {
   exitReason: string | null;
   loginDisabledAt?: Date | null;
   sessionsInvalidBefore?: Date | null;
+  paidWeeklyOffs?: boolean;
+  paidHolidays?: boolean;
   noticeWaived: boolean;
   updatedById: Types.ObjectId | null;
   updatedAt: Date | null;
@@ -144,6 +146,8 @@ const employeeProfileSchema = new Schema<EmployeeProfileDoc>(
     exitReason: str,
     loginDisabledAt: { type: Date, default: null },
     sessionsInvalidBefore: { type: Date, default: null },
+    paidWeeklyOffs: Boolean,
+    paidHolidays: Boolean,
     noticeWaived: { type: Boolean, default: false },
     updatedById: { type: Schema.Types.ObjectId, default: null },
     updatedAt: { type: Date, default: null },

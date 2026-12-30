@@ -149,6 +149,19 @@ const slip = (d: Awaited<ReturnType<PayrollUseCases['detail']>>, userId: string)
 const line = (p: { lines: Array<{ code: string; amount: number }> }, code: string) => p.lines.find((l) => l.code === code)!.amount / 100;
 
 describe('working out a month', () => {
+  it('pays workers by day with explicit off-day choices and no double counting', async () => {
+    const rows = ['PRESENT', 'HALF_DAY', 'ABSENT', 'WEEKLY_OFF', 'HOLIDAY', 'PRESENT', 'FUTURE'].map((status, i) => ({
+      date: '2026-11-0' + (i + 1), status, paid: 1, working: i < 3, holiday: null, workedMinutes: null,
+    } as LedgerDayDto));
+    const { w, uc, profiles } = setup(undefined, { daysByUser: new Map([[ID.bio2, rows]]) });
+    w.directory.rows.find((p) => p.id === ID.bio2)!.role = 'WORKER';
+    profiles.set(ID.bio2, { paidWeeklyOffs: false, paidHolidays: true, overtime: { type: 'CUSTOM', ratePerHour: 100 } });
+    const run = await uc.create(ID.hr, '2026-11');
+    expect(line(slip(run, ID.bio2), 'WAGES')).toBe(2800);
+    expect(slip(run, ID.bio2).days.paidDays).toBe(3.5);
+    profiles.get(ID.bio2)!.paidWeeklyOffs = true;
+    expect(line(slip(await uc.recalculate(ID.hr, run.id), ID.bio2), 'WAGES')).toBe(3600);
+  });
   it('a CTC is prorated by loss of pay, with EPF and PT on what is paid', async () => {
     const { uc } = setup();
     const d = await uc.create(ID.hr, '2026-11');

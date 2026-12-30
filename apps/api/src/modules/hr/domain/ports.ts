@@ -279,6 +279,8 @@ export interface EmployeeProfile {
   exitReason: string | null;
   loginDisabledAt?: Date | null;
   sessionsInvalidBefore?: Date | null;
+  paidWeeklyOffs?: boolean;
+  paidHolidays?: boolean;
   noticeWaived: boolean;
   updatedById: string | null;
   updatedAt: Date | null;

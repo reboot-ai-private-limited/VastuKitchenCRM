@@ -1,3 +1,4 @@
+import { UserModel } from '@/modules/identity/infrastructure/user.schema.js';
 import { staffAccessAllowed } from '@/modules/hr/infrastructure/staffAccess.js';
 import express from 'express';
 import type { Express } from 'express';
@@ -20,7 +21,9 @@ export interface CreateAppOptions {
 
 export function createApp(options: CreateAppOptions = {}): Express {
   const app = express();
-  app.locals.staffAccessAllowed = staffAccessAllowed;
+  // Also reject tokens issued before a staff member was reassigned to Worker.
+  app.locals.staffAccessAllowed = async (id: string, issuedAt: number) =>
+    !(await UserModel.exists({ _id: id, role: 'WORKER' })) && staffAccessAllowed(id, issuedAt);
   app.disable('x-powered-by');
   app.set('trust proxy', 1);
 

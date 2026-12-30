@@ -55,6 +55,11 @@ export class UpdateUserUseCase {
     if (input.weeklyOff !== undefined) patch.weeklyOff = checkWeeklyOff(input.weeklyOff);
     if (input.active !== undefined) patch.active = input.active;
 
+    if ((input.role ?? target.role) === 'WORKER') {
+      if (input.isLead) throw AppError.badRequest('Workers cannot be team leads.');
+      patch.isLead = false;
+      patch.passwordHash = null;
+    }
     const updated = await this.users.update(targetId, patch);
     if (!updated) throw AppError.notFound('User not found.');
     // A deactivated or re-roled account must sign in again; an already-issued access token lives

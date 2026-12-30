@@ -42,6 +42,16 @@ const body = (over: Partial<CreateUserBodyDto> = {}): CreateUserBodyDto => ({
 });
 
 describe('CreateUserUseCase', () => {
+  it('keeps workers active without credentials, including on reassignment', async () => {
+    const { create, setPassword, update, users } = await setup();
+    await expect(create.execute(HR, body({ role: 'WORKER', password: 'secret-pass' }))).rejects.toThrow('login');
+    const worker = await create.execute(HR, body({ role: 'WORKER' }));
+    expect(worker).toMatchObject({ active: true, passwordHash: null });
+    await expect(setPassword.execute(HR, worker.id, 'secret-pass')).rejects.toThrow('login');
+    const staff = await addUser(users);
+    const moved = await update.execute({ ...HR, id: 'hr' }, staff.id, { role: 'WORKER' });
+    expect(moved.passwordHash).toBeNull();
+  });
   it('creates a user with no password (cannot log in)', async () => {
     const { create } = await setup();
     const user = await create.execute(HR, body({ role: 'OFFICE' }));

@@ -67,6 +67,8 @@ export class CreateUserUseCase {
 
   async execute(actor: ActingUser, input: CreateUserBodyDto): Promise<User> {
     const manager = await managerOf(this.users, actor);
+    if (input.role === 'WORKER' && (input.password || input.isLead))
+      throw AppError.badRequest('Workers cannot have a login or team lead access.');
     if (!canAssignRole(manager, input.role)) {
       throw AppError.forbidden('You cannot create an account with this role.');
     }

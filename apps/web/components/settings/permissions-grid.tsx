@@ -26,7 +26,7 @@ import { RoleGuide } from './role-guide';
 /** Sections where "only their own records" vs "everyone's" means something. */
 const SCOPED: readonly Section[] = ['leads', 'proposals', 'projects', 'complaints'];
 const LEVEL_LABEL: Record<AccessLevel, string> = { NONE: 'No access', VIEW: 'View', EDIT: 'Edit' };
-const EDITABLE_ROLES = STAFF_ROLES.filter((r) => r !== 'ADMIN');
+const EDITABLE_ROLES = STAFF_ROLES.filter((r) => r !== 'ADMIN' && r !== 'WORKER');
 
 /**
  * Settings → Roles & permissions. Pick a role, then say which sections it may open and how far.

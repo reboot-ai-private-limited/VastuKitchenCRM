@@ -11,6 +11,7 @@ const HR_MANAGEABLE: readonly RoleName[] = [
   'OFFICE',
   'ESTIMATION',
   'PRODUCTION',
+  'WORKER',
   'FACTORY',
   'DISPATCH',
   'ACCOUNTS',

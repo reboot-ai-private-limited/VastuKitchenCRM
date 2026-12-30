@@ -146,6 +146,7 @@ export const ROLE_LABEL: Record<RoleName, string> = {
   ESTIMATION: 'Estimation',
   MEASUREMENT: 'Measurement',
   PRODUCTION: 'Production',
+  WORKER: 'Worker',
   FACTORY: 'Factory GM',
   DISPATCH: 'Dispatch',
   ACCOUNTS: 'Accounts',

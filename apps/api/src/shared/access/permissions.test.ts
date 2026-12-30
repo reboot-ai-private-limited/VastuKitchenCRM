@@ -22,8 +22,12 @@ describe('staffSection', () => {
 
 describe('default matrix', () => {
   it('lets every team that can be put on a lead open it', () => {
-    for (const role of STAFF_ROLES.filter((r) => r !== 'HR')) expect(can(role, 'leads', 'VIEW')).toBe(true);
+    for (const role of STAFF_ROLES.filter((r) => r !== 'HR' && r !== 'WORKER')) expect(can(role, 'leads', 'VIEW')).toBe(true);
     expect(can('DISPATCH', 'leads', 'EDIT')).toBe(false);
+  });
+
+  it('gives workers no CRM access', () => {
+    for (const section of SECTIONS) expect(can('WORKER', section, 'VIEW')).toBe(false);
   });
 
   it('splits warehouse work by team', () => {

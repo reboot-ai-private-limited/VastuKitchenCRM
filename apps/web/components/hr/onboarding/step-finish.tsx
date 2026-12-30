@@ -92,7 +92,7 @@ export function StepFinish({
 
   return (
     <div className="space-y-4">
-      <LoginCard user={user} />
+      {user.role === 'WORKER' ? <p className="text-sm">Workers have no CRM login. HR manages their records.</p> : <LoginCard user={user} />}
       <section className="space-y-2">
         <h2 className="text-sm font-semibold">Appointment / contract letter</h2>
         <p className="text-muted-foreground text-sm">Make the letter from an approved template, then print it or save it as PDF.</p>

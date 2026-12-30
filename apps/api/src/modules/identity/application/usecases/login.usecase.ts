@@ -22,7 +22,7 @@ export class LoginUseCase {
     const passwordOk = await this.hasher.verify(input.password, user?.passwordHash ?? null);
 
     // One answer for every failure: unknown number, wrong password, no login, deactivated.
-    if (!user || !passwordOk || !user.active) {
+    if (!user || user.role === 'WORKER' || !passwordOk || !user.active) {
       throw new AppError({
         statusCode: 401,
         code: 'INVALID_CREDENTIALS',

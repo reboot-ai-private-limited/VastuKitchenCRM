@@ -44,6 +44,7 @@ const FIRST: Record<StaffRole, readonly StaffTabKey[]> = {
   TECHNICIAN: ['complaints', 'todos'],
   OFFICE: ['todos', 'projects'],
   PRODUCTION: ['todos', 'projects'],
+  WORKER: [],
   FACTORY: ['todos', 'projects'],
   DISPATCH: ['todos', 'projects'],
   ACCOUNTS: ['todos', 'projects'],

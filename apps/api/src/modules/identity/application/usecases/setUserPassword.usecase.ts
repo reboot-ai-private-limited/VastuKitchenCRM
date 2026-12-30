@@ -18,6 +18,7 @@ export class SetUserPasswordUseCase {
     if (!target) throw AppError.notFound('User not found.');
     if (!canManageUser(await managerOf(this.users, actor), target.role)) throw AppError.forbidden();
 
+    if (target.role === 'WORKER') throw AppError.forbidden('Workers cannot have a CRM login.');
     await this.users.update(targetId, { passwordHash: await this.hasher.hash(password) });
     await this.sessions.revokeAllForUser(targetId);
   }

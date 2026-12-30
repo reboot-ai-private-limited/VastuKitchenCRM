@@ -42,7 +42,7 @@ export function complete(saved: unknown): PermissionMatrix {
       row[section] =
         role === 'ADMIN'
           ? { level: 'EDIT', scope: 'ALL' }
-          : cell.success
+          : role !== 'WORKER' && cell.success
             ? cell.data
             : DEFAULT_MATRIX[role][section];
     }

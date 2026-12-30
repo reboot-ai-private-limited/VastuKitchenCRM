@@ -71,7 +71,7 @@ export class RefreshSessionUseCase {
     }
 
     const user = await this.users.findById(consumed.userId);
-    if (!user || !user.active) {
+    if (!user || user.role === 'WORKER' || !user.active) {
       await this.sessions.revokeAllForUser(consumed.userId);
       return this.reject('inactive_user', client, consumed);
     }

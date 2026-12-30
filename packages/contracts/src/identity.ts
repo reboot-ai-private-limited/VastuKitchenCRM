@@ -40,6 +40,7 @@ export const STAFF_ROLES = [
   'ESTIMATION',
   'MEASUREMENT',
   'PRODUCTION',
+  'WORKER',
   'FACTORY',
   'DISPATCH',
   'ACCOUNTS',

@@ -182,6 +182,7 @@ export const DEFAULT_MATRIX: PermissionMatrix = {
   MEASUREMENT: row({ ...PROJECT_WORK, leads: own('EDIT'), visits: own('EDIT') }),
   PRODUCTION: row({ ...PROJECT_WORK, ...ON_A_LEAD }),
   // Goods land at the factory too, so it can receive them when Back office is not there.
+  WORKER: row({}),
   FACTORY: row({
     ...PROJECT_WORK,
     ...ON_A_LEAD,

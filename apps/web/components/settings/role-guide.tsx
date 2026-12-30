@@ -20,6 +20,7 @@ const JOB: Record<StaffRole, string> = {
   ESTIMATION: 'Estimate and final BOQ',
   MEASUREMENT: 'Measurements',
   PRODUCTION: 'Cut list, hardware, appliance and stone lists',
+  WORKER: 'HR-managed worker without CRM access',
   FACTORY: 'Factory steps, internal moves, gate pass',
   DISPATCH: 'Deliver to site',
   ACCOUNTS: 'Clear payment',

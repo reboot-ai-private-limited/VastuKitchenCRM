@@ -49,6 +49,7 @@ export class SessionIssuer {
     context: SignInContext = { phone: null, method: null, device: null },
     refreshedFrom?: number,
   ): Promise<IssuedSession> {
+    if (user.role === 'WORKER') throw AppError.unauthenticated();
     if (user.role !== 'CUSTOMER' && this.accessAllowed && !(await this.accessAllowed(user.id, refreshedFrom))) {
       throw AppError.unauthenticated();
     }

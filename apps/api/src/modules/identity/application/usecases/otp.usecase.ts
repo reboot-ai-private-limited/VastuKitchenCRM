@@ -38,7 +38,7 @@ export class RequestOtpUseCase {
   async execute(phone: string): Promise<void> {
     const user = await this.users.findByPhone(phone);
     // Staff without a password are biometric-only (cannot log in by OTP either).
-    if (!user || !user.active || (user.role !== 'CUSTOMER' && !user.passwordHash)) return;
+    if (!user || user.role === 'WORKER' || !user.active || (user.role !== 'CUSTOMER' && !user.passwordHash)) return;
 
     const now = this.now();
     const last = await this.otps.latestForUser(user.id);
@@ -72,7 +72,7 @@ export class VerifyOtpUseCase {
     device: DeviceContext | null = null,
   ): Promise<IssuedSession> {
     const user = await this.users.findByPhone(input.phone);
-    if (!user || !user.active || (user.role !== 'CUSTOMER' && !user.passwordHash)) {
+    if (!user || user.role === 'WORKER' || !user.active || (user.role !== 'CUSTOMER' && !user.passwordHash)) {
       throw invalid();
     }
 

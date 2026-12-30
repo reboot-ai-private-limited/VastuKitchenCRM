@@ -139,7 +139,7 @@ export function EmployeeProfilePage({ userId }: { userId: string }) {
                     {canEdit && <DropdownMenuItem onSelect={() => setSheet('rules')}>Attendance and pay rules</DropdownMenuItem>}
                     {canEdit && <DropdownMenuItem onSelect={() => setSheet('employment')}>Resign or leave</DropdownMenuItem>}
                     {canEdit && <DropdownMenuSeparator />}
-                    {canEdit && <DropdownMenuItem onSelect={() => setDialog('password')}>{u.canLogin ? 'Reset password' : 'Create login'}</DropdownMenuItem>}
+                    {canEdit && u.role !== 'WORKER' && <DropdownMenuItem onSelect={() => setDialog('password')}>{u.canLogin ? 'Reset password' : 'Create login'}</DropdownMenuItem>}
                   </DropdownMenuContent>
                 </DropdownMenu>
               )}

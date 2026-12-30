@@ -573,7 +573,7 @@ function EmployeeRow({
                   <DropdownMenuSeparator />
                   <DropdownMenuLabel className="text-muted-foreground text-xs">Account</DropdownMenuLabel>
                   {isLoginOnly(u) && <DropdownMenuItem onSelect={() => onAction('editAccount')}>Edit admin</DropdownMenuItem>}
-                  <DropdownMenuItem onSelect={() => onAction('password')}>{u.canLogin ? 'Reset password' : 'Create login'}</DropdownMenuItem>
+                  {u.role !== 'WORKER' && <DropdownMenuItem onSelect={() => onAction('password')}>{u.canLogin ? 'Reset password' : 'Create login'}</DropdownMenuItem>}
                   {!isMe && isLoginOnly(u) && (
                     <DropdownMenuItem className="text-danger" onSelect={() => onAction('deleteAccount')}>
                       Delete admin

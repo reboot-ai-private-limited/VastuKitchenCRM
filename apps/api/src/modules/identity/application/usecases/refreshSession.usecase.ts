@@ -75,6 +75,8 @@ export class RefreshSessionUseCase {
       await this.sessions.revokeAllForUser(consumed.userId);
       return this.reject('inactive_user', client, consumed);
     }
+    if (user.phoneChangedAt && (!consumed.createdAt || consumed.createdAt <= user.phoneChangedAt ||
+      (consumed.phone && consumed.phone !== user.phone))) throw invalid();
     // Staff have one number; a customer's older session does not say which of theirs it was.
     const onlyNumber = user.additionalPhones.length === 0 ? user.phone : null;
     return this.issuer.issue(user, client, consumed.family ?? consumed.id, {

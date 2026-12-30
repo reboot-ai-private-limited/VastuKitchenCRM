@@ -231,7 +231,7 @@ function PersonForm({ user, initial, onSaved }: { user: UserDto | null; initial:
         <Field id="ob-name" label="Full name *" error={errors['name']}>
           <Input id="ob-name" value={name} onChange={(e) => setName(e.target.value)} autoFocus />
         </Field>
-        <Field id="ob-phone" label="Mobile *" error={errors['phone']} hint={phoneLocked ? 'Cannot be changed.' : user ? 'This is their login. Fix it here while they are a draft.' : undefined}>
+        <Field id="ob-phone" label="Mobile *" error={errors['phone']} hint={phoneLocked ? 'Admins can change this under Job & rules.' : user ? 'This is their login. Fix it here while they are a draft.' : undefined}>
           <Input id="ob-phone" inputMode="tel" placeholder="10 digits" value={phone} disabled={phoneLocked} onChange={(e) => setPhone(e.target.value)} />
         </Field>
         {owner && <PhoneOwnerNote owner={owner} onFree={() => setOwner(null)} />}

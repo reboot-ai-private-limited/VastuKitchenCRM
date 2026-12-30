@@ -7,6 +7,7 @@ import { WaAgentClient } from '@/shared/whatsapp/waAgentClient.js';
 import { UserModel } from './infrastructure/user.schema.js';
 import { findPhoneOwner, phoneTakenError } from './application/services/phoneOwner.js';
 import { SessionIssuer } from './application/services/sessionIssuer.js';
+import { ChangeEmployeePhoneUseCase } from './application/usecases/changeEmployeePhone.usecase.js';
 import { ChangePasswordUseCase } from './application/usecases/changePassword.usecase.js';
 import {
   AddCustomerPhoneUseCase,
@@ -71,6 +72,7 @@ import {
   makeCreateDraftController,
   makeGetUserController,
   makeListUsersController,
+  makeChangeEmployeePhoneController,
   makeSetUserPasswordController,
   makeUpdateUserController,
 } from './interface/users.controller.js';
@@ -94,7 +96,7 @@ export interface IdentityContainer {
   };
 }
 
-export function buildIdentityContainer(staffAccessAllowed?: (id: string, issuedAt?: number) => Promise<boolean>): IdentityContainer {
+export function buildIdentityContainer(staffAccessAllowed?: (id: string, issuedAt?: number) => Promise<boolean>, hasExited: (id: string) => Promise<boolean> = async () => false): IdentityContainer {
   // 1. Adapters
   const users = new MongoUserRepository();
   const sessions = new MongoSessionRepository();
@@ -142,7 +144,11 @@ export function buildIdentityContainer(staffAccessAllowed?: (id: string, issuedA
   const issuer = new SessionIssuer(sessions, signer, tokens, {
     staffDays: env.REFRESH_TTL_DAYS,
     customerDays: env.CUSTOMER_REFRESH_TTL_DAYS,
-  }, undefined, signIns, staffAccessAllowed);
+  }, undefined, signIns, staffAccessAllowed, async (user) =>
+    !!(await UserModel.exists({
+      _id: user.id, phone: user.phone, phoneChangedAt: user.phoneChangedAt ?? null,
+    })),
+  );
   const login = new LoginUseCase(users, hasher, issuer);
   const requestOtp = new RequestOtpUseCase(
     users,
@@ -376,6 +382,7 @@ export function buildIdentityContainer(staffAccessAllowed?: (id: string, issuedA
           createAccount: makeCreateAccountController(createUser),
           deleteAccount: makeDeleteAccountController(deleteAccount),
           update: makeUpdateUserController(updateUser),
+          changePhone: makeChangeEmployeePhoneController(new ChangeEmployeePhoneUseCase(users, sessions, hasExited)),
           setPassword: makeSetUserPasswordController(setUserPassword),
         }),
       );

@@ -1,6 +1,7 @@
 import { Router, type RequestHandler } from 'express';
 import { z } from 'zod';
 import {
+  changeEmployeePhoneSchema,
   createAccountBodySchema,
   createDraftBodySchema,
   createUserBodySchema,
@@ -122,6 +123,16 @@ openApiRegistry.registerPath({
   responses: { 200: okResponse('Set', z.object({})), 403: errorResponse('Not allowed') },
 });
 
+openApiRegistry.registerPath({
+  method: 'put',
+  path: '/api/identity/users/{id}/phone',
+  tags: TAG,
+  security,
+  summary: 'Admin changes an employee login number or releases it after exit',
+  request: { params: userIdParamsSchema, body: json(changeEmployeePhoneSchema) },
+  responses: { 200: okResponse('Changed', z.object({})), 409: errorResponse('Number unavailable or employee changed') },
+});
+
 export interface UsersControllers {
   list: RequestHandler;
   get: RequestHandler;
@@ -130,6 +141,7 @@ export interface UsersControllers {
   createAccount: RequestHandler;
   deleteAccount: RequestHandler;
   update: RequestHandler;
+  changePhone: RequestHandler;
   setPassword: RequestHandler;
 }
 
@@ -150,6 +162,12 @@ export function buildUsersRouter(c: UsersControllers): Router {
     c.update,
   );
   router.delete('/:id', edit, validate({ params: userIdParamsSchema }), c.deleteAccount);
+  router.put(
+    '/:id/phone',
+    edit,
+    validate({ params: userIdParamsSchema, body: changeEmployeePhoneSchema }),
+    c.changePhone,
+  );
   router.put(
     '/:id/password',
     edit,

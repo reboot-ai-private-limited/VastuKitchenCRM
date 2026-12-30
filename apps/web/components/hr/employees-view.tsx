@@ -464,11 +464,11 @@ function EmployeeRow({
           </span>
         )}
         <span className="tabular text-muted-foreground block text-xs md:hidden">
-          {formatPhone(u.phone)}
+          {u.phone ? formatPhone(u.phone) : 'No number assigned'}
         </span>
       </TableCell>
       <TableCell className="tabular hidden whitespace-nowrap md:table-cell">
-        {formatPhone(u.phone)}
+        {u.phone ? formatPhone(u.phone) : 'No number assigned'}
       </TableCell>
       <TableCell>
         {ROLE_LABEL[u.role]}

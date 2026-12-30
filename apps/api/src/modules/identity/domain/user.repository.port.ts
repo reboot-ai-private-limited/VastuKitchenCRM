@@ -14,6 +14,7 @@ export interface UserRepositoryPort {
   ): Promise<User | null>;
   setDetailsOpen(id: string, open: boolean, byId: string): Promise<User | null>;
   /** Changes the phone (login key). Throws `AppError.conflict` if someone else has it. */
+  changeEmployeePhone(target: User, phone: string | null, byId: string, at: Date): Promise<boolean>;
   updatePhone(id: string, phone: string): Promise<User | null>;
   list(filter: UserListFilter): Promise<{ items: User[]; total: number }>;
   /** Everyone except customers (staff, active or not), for HR's attendance and salary. */

@@ -143,3 +143,11 @@ describe('OTP sign-in', () => {
     expect(sender.sent[0]?.code).toBe('123456');
   });
 });
+
+it('rejects a code issued before a phone change even if the same number returns', async () => {
+  const { users, sender, request, verify } = setup();
+  const user = await addUser(users);
+  await request.execute(phone);
+  user.phoneChangedAt = new Date('2026-11-12T10:00:01Z');
+  await expect(verify.execute({phone, code: sender.sent[0]!.code}, 'web')).rejects.toMatchObject({statusCode:401});
+});

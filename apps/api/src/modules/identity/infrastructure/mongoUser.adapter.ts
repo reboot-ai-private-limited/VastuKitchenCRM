@@ -10,6 +10,7 @@ function toEntity(doc: HydratedDocument<UserDoc>): User {
   return {
     id: doc.id as string,
     name: doc.name,
+    ...(doc.phoneChangedAt ? { phoneChangedAt: doc.phoneChangedAt } : {}),
     phone: doc.phone ?? '',
     additionalPhones: doc.additionalPhones ?? [],
     role: doc.role,
@@ -87,6 +88,24 @@ export class MongoUserRepository implements UserRepositoryPort {
       { new: true },
     );
     return doc ? toEntity(doc) : null;
+  }
+
+  async changeEmployeePhone(target: User, phone: string | null, byId: string, at: Date) {
+    try {
+      const result = await UserModel.updateOne(
+        { _id: target.id, onboarding: null, role: target.role, phone: target.phone || null,
+          phoneChangedAt: target.phoneChangedAt ?? null },
+        {
+          $set: { phoneChangedAt: at, ...(phone ? { phone } : {}) },
+          ...(!phone && { $unset: { phone: 1 } }),
+          $push: { phoneHistory: { before: target.phone, after: phone, byId, at } },
+        },
+      );
+      return result.modifiedCount === 1;
+    } catch (err) {
+      if (isDuplicateKey(err)) throw AppError.conflict('This number is already in use.');
+      throw err;
+    }
   }
 
   async updatePhone(id: string, phone: string): Promise<User | null> {

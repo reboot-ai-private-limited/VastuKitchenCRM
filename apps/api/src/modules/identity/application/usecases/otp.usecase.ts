@@ -80,6 +80,7 @@ export class VerifyOtpUseCase {
     const challenge = await this.otps.findLive(user.id, now);
     if (!challenge || challenge.attempts >= OTP_MAX_ATTEMPTS) throw invalid();
 
+    if (user.phoneChangedAt && challenge.createdAt <= user.phoneChangedAt) throw invalid();
     const given = Buffer.from(this.tokens.hash(input.code), 'hex');
     const stored = Buffer.from(challenge.codeHash, 'hex');
     const match =

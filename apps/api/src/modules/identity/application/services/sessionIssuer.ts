@@ -39,6 +39,7 @@ export class SessionIssuer {
     private readonly now: () => Date = () => new Date(),
     private readonly signIns: SignInRepositoryPort | null = null,
     private readonly accessAllowed?: (id: string, issuedAt?: number) => Promise<boolean>,
+    private readonly currentStaffPhone?: (user: User) => Promise<boolean>,
   ) {}
 
   /** `family` continues an existing login (a refresh); omitted, a fresh login starts its own. */
@@ -66,14 +67,19 @@ export class SessionIssuer {
       family: family ?? this.tokens.generate().hash,
       expiresAt: refreshExpiresAt,
     });
+    // The phone can change while a password, OTP or refresh is being verified.
+    // Sign before checking so a later change also invalidates this access token.
+    const access = this.signer.sign(user.id, user.role, user.isLead);
+    if (user.role !== 'CUSTOMER' && this.currentStaffPhone && !(await this.currentStaffPhone(user))) {
+      await this.sessions.revokeByTokenHash(hash);
+      throw AppError.unauthenticated();
+    }
     // Tracking must never stop someone signing in.
     try {
       await this.signIns?.record({ userId: user.id, client, ...context, at: this.now() });
     } catch (err) {
       logger.warn({ err, userId: user.id }, 'sign-in not recorded');
     }
-    const access = this.signer.sign(user.id, user.role, user.isLead);
-
     return {
       accessToken: access.token,
       refreshToken: token,

@@ -4,6 +4,8 @@ import { ATTENDANCE_TYPES, ROLE_NAMES } from '@vastu/contracts';
 export interface UserDoc {
   name: string;
   phone: string;
+  phoneChangedAt?: Date;
+  phoneHistory?: { before: string; after: string | null; byId: string; at: Date }[];
   additionalPhones: string[];
   role: (typeof ROLE_NAMES)[number];
   permissionOverrides?: import('@vastu/contracts').PermissionOverrides;
@@ -31,6 +33,12 @@ const schema = new Schema<UserDoc>(
     name: { type: String, required: true, trim: true },
     // Left out when blank (a customer may have no number), so it is unique only among those that have one.
     phone: { type: String, set: (v: string) => v || undefined },
+    phoneChangedAt: Date,
+    phoneHistory: {
+      type: [new Schema({ before: String, after: String, byId: String, at: Date }, { _id: false })],
+      default: undefined,
+      select: false,
+    },
     additionalPhones: { type: [String], default: [], index: true },
     role: { type: String, enum: ROLE_NAMES, required: true, index: true },
     permissionOverrides: { type: Schema.Types.Mixed, default: undefined },

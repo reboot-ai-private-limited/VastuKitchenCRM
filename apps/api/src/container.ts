@@ -1,4 +1,4 @@
-import { staffAccessAllowed } from '@/modules/hr/infrastructure/staffAccess.js';
+import { staffAccessAllowed, employeeHasExited } from '@/modules/hr/infrastructure/staffAccess.js';
 import type { RoleName } from '@vastu/contracts';
 import { buildHealthContainer } from '@/modules/health/health.container.js';
 import { buildIdentityContainer } from '@/modules/identity/identity.container.js';
@@ -77,7 +77,7 @@ export function buildContainers(): AppContainers {
   // Built bottom-up, by tier: a module may only be given contracts of modules below it.
   // Asked per request, after identity (below) is built.
   const settings = buildSettingsContainer((actor) => identity.isSuperAdmin(actor));
-  const identity = buildIdentityContainer(staffAccessAllowed);
+  const identity = buildIdentityContainer(staffAccessAllowed, employeeHasExited);
   const notifications = buildNotificationsContainer(identity.contract);
   const storage = createStorage();
   const checkProductTypes = (keys: string[]) => settings.productTypes.assertKnown(keys);

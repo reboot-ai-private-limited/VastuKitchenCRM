@@ -83,10 +83,17 @@ export type AuthTokensDto = z.infer<typeof authTokensSchema>;
 
 /* ── users ────────────────────────────────────────────────────────────────── */
 
+export const changeEmployeePhoneSchema = z.object({
+  previousPhone: z.string().max(32),
+  phone: phoneSchema.nullable(),
+}).strict();
+export type ChangeEmployeePhoneDto = z.infer<typeof changeEmployeePhoneSchema>;
+
 export const userSchema = z.object({
   id: z.string(),
   name: z.string(),
-  phone: phoneSchema,
+  // An exited employee may have released their company number.
+  phone: phoneSchema.or(z.literal('')),
   role: roleSchema,
   /** Team leader / department head (Sales leader, Design head…). On an ADMIN: Super admin. */
   isLead: z.boolean(),

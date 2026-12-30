@@ -7,6 +7,7 @@ import type { DeleteAccountUseCase } from '../application/usecases/deleteAccount
 import type { CreateUserUseCase } from '../application/usecases/createUser.usecase.js';
 import type { GetUserUseCase } from '../application/usecases/getUser.usecase.js';
 import type { ListUsersUseCase } from '../application/usecases/listUsers.usecase.js';
+import type { ChangeEmployeePhoneUseCase } from '../application/usecases/changeEmployeePhone.usecase.js';
 import type { SetUserPasswordUseCase } from '../application/usecases/setUserPassword.usecase.js';
 import type { UpdateUserUseCase } from '../application/usecases/updateUser.usecase.js';
 import { toUserDto } from './user.mapper.js';
@@ -76,6 +77,13 @@ export function makeUpdateUserController(useCase: UpdateUserUseCase): RequestHan
     const actor = actorOf(req);
     const user = await useCase.execute(actor, String(req.params['id']), req.body);
     sendSuccess(req, res, toUserDto(user, actor.role), 'User updated.');
+  });
+}
+
+export function makeChangeEmployeePhoneController(useCase: ChangeEmployeePhoneUseCase): RequestHandler {
+  return asyncHandler(async (req, res) => {
+    await useCase.execute(actorOf(req), String(req.params['id']), req.body);
+    sendSuccess(req, res, {}, 'Mobile number updated.');
   });
 }
 

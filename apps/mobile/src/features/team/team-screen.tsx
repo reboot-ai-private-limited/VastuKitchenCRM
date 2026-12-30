@@ -15,6 +15,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   ATTENDANCE_TYPES,
   STAFF_ROLES,
+  changeEmployeePhoneSchema,
   createUserBodySchema,
   setUserPasswordBodySchema,
   type AttendanceType,
@@ -51,6 +52,7 @@ import { softTick } from '@/lib/haptics';
 import { openLink, telUrl, whatsappUrlFor } from '@/lib/phone';
 import {
   useCreateEmployee,
+  useEmployeePhone,
   useSetEmployeePassword,
   useSetUserTarget,
   useTargetsSheet,
@@ -67,6 +69,7 @@ type SheetState =
   | { kind: 'actions'; member: UserDto }
   | { kind: 'add' }
   | { kind: 'edit'; member: UserDto }
+  | { kind: 'phone'; member: UserDto }
   | { kind: 'password'; member: UserDto }
   | { kind: 'target'; member: UserDto }
   | null;
@@ -111,7 +114,7 @@ function StaffCard({
               {member.attendanceType ? ` · ${ATT_LABEL[member.attendanceType]}` : ''}
             </Text>
             <Text variant="caption" muted style={{ fontVariant: ['tabular-nums'] }}>
-              {formatPhone(member.phone)}
+              {member.phone ? formatPhone(member.phone) : 'No number assigned'}
               {targetAmount != null && targetAmount > 0 ? ` · Target ${formatINR(targetAmount)}` : ''}
             </Text>
             <View style={styles.badgeRow}>
@@ -122,6 +125,7 @@ function StaffCard({
           </View>
         </PressableScale>
         <View style={styles.cardActions}>
+          {!!member.phone && <>
           <IconButton
             icon="phone"
             label={`Call ${member.name}`}
@@ -132,6 +136,7 @@ function StaffCard({
             label={`WhatsApp ${member.name}`}
             onPress={() => void openLink(whatsappUrlFor(member.phone))}
           />
+          </>}
           <PressableScale
             onPress={onMenu}
             accessibilityRole="button"
@@ -190,6 +195,7 @@ function TeamList() {
 
   const createEmp = useCreateEmployee();
   const updateEmp = useUpdateEmployee();
+  const phoneEdit = useEmployeePhone(sheet?.kind === 'phone' ? sheet.member.id : undefined);
   const setPwdMut = useSetEmployeePassword();
   const setTargetMut = useSetUserTarget();
 
@@ -275,6 +281,24 @@ function TeamList() {
         },
       );
     }
+  };
+
+  const submitPhone = (next: string | null) => {
+    if (!isAdmin || sheet?.kind !== 'phone') return;
+    const { member } = sheet;
+    const parsed = changeEmployeePhoneSchema.safeParse({ previousPhone: member.phone, phone: next });
+    if (!parsed.success) return setFormError(parsed.error.issues[0]?.message ?? 'Check the number.');
+    if (parsed.data.phone === member.phone) return setFormError('Enter a different number.');
+    const prompt = parsed.data.phone
+      ? `Change ${member.name}’s login number to ${formatPhone(parsed.data.phone)}?`
+      : `Release ${member.phone} from ${member.name} for reassignment?`;
+    Alert.alert(next ? 'Change mobile number' : 'Release number', prompt + ' This signs the employee out on all devices.', [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Confirm', onPress: () => phoneEdit.change.mutate({ userId: member.id, body: parsed.data }, {
+        onSuccess: () => { setSheet(null); Alert.alert(next ? 'Number changed' : 'Number released'); },
+        onError: (e) => setFormError(e.message),
+      }) },
+    ]);
   };
 
   const submitPassword = () => {
@@ -434,6 +458,7 @@ function TeamList() {
       ? 'Add employee'
       : sheet?.kind === 'edit'
         ? `Edit ${sheet.member.name}`
+        : sheet?.kind === 'phone' ? 'Change mobile number'
         : sheet?.kind === 'password'
           ? sheet.member.canLogin
             ? 'Reset password'
@@ -541,6 +566,16 @@ function TeamList() {
                 View attendance
               </Text>
             </PressableScale>
+            {isAdmin && !sheet.member.onboarding && sheet.member.role !== 'CUSTOMER' && (
+              <PressableScale onPress={() => {
+                setEmpPhone('');
+                setFormError(null);
+                setSheet({kind: 'phone', member: sheet.member});
+              }} style={styles.sheetActionRow}>
+                <Feather name="phone" size={18} color={colors.inkDeep} />
+                <Text variant="label">Change mobile number</Text>
+              </PressableScale>
+            )}
             {canManage(sheet.member) ? (
               <>
                 <PressableScale onPress={() => openEdit(sheet.member)} style={styles.sheetActionRow}>
@@ -683,6 +718,18 @@ function TeamList() {
                 {formError}
               </Text>
             ) : null}
+          </View>
+        ) : sheet?.kind === 'phone' ? (
+          <View style={{ gap: space[3] }}>
+            <Text variant="label">{sheet.member.name} · {sheet.member.phone || 'No number assigned'}</Text>
+            <Text muted>Verify the new number belongs to this employee. Saving signs them out and frees their previous number.</Text>
+            <PhoneField value={empPhone} onChangeText={setEmpPhone} accessibilityLabel="New mobile number" />
+            {formError ? <Text color={colors.destructive}>{formError}</Text> : null}
+            <Button title="Save number" disabled={!empPhone || phoneEdit.change.isPending} onPress={() => submitPhone(empPhone)} />
+            {phoneEdit.exited && !!sheet.member.phone && (
+              <Button title="Release number without replacement" variant="outline"
+                disabled={phoneEdit.change.isPending} onPress={() => submitPhone(null)} />
+            )}
           </View>
         ) : sheet?.kind === 'password' ? (
           <View style={{ gap: space[3] }}>

@@ -22,6 +22,7 @@ import { StepPerson } from '../onboarding/step-person';
 import { BankEditor } from './bank-editor';
 import { TransferDialog } from './transfer-dialog';
 import { HistoryTab } from './history-tab';
+import { EmployeePhone } from './employee-phone';
 import { EmployeeAccess } from './employee-access';
 import { SalaryOverview } from './salary-overview';
 import { ProbationCard } from './probation-card';
@@ -267,6 +268,9 @@ export function EmployeeProfilePage({ userId }: { userId: string }) {
         {tab === 'job' && (
           <>
             <ProbationCard userId={userId} canEdit={canEdit} />
+            {me?.role === 'ADMIN' && !u.onboarding && u.role !== 'CUSTOMER' && (
+              <EmployeePhone key={u.id + u.phone} user={u} exited={p.status === 'EXITED'} />
+            )}
             {me?.role === 'ADMIN' && <EmployeeAccess key={u.id + u.role} user={u} />}
             <EditableSection
               title="Designation"

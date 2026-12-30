@@ -1,4 +1,6 @@
 import type {
+  ChangeEmployeePhoneDto,
+  PersonLifecycleDto,
   CreateUserBodyDto,
   CustomerInviteDto,
   CustomerPhonesDto,
@@ -47,6 +49,12 @@ export const createUser = (body: CreateUserBodyDto) =>
 
 export const updateUser = (id: string, body: UpdateUserBodyDto) =>
   request<UserDto>('PATCH', `/identity/users/${encodeURIComponent(id)}`, body);
+
+export const changeEmployeePhone = (id: string, body: ChangeEmployeePhoneDto) =>
+  request('PUT', `/identity/users/${encodeURIComponent(id)}/phone`, body);
+
+export const employeeExited = async (id: string, signal: AbortSignal) =>
+  (await request<PersonLifecycleDto>('GET', `/hr/employees/${encodeURIComponent(id)}/lifecycle`, undefined, { signal })).status === 'EXITED';
 
 export const setUserPassword = (id: string, body: SetUserPasswordBodyDto) =>
   request<UserDto>('PUT', `/identity/users/${encodeURIComponent(id)}/password`, body);

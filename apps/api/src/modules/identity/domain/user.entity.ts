@@ -3,6 +3,7 @@ import type { AttendanceType, EmploymentType, PayBasis, RoleName } from '@vastu/
 export interface User {
   id: string;
   name: string;
+  phoneChangedAt?: Date;
   /** Primary login identifier. */
   phone: string;
   /** Extra login phone numbers for CUSTOMER accounts (e.g. spouse, family, architect). */

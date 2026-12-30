@@ -185,3 +185,10 @@ it('blocks both new sessions and refresh after the staff cutoff', async () => {
   await expect(refresh.execute(first.refreshToken, 'web')).rejects.toMatchObject({ statusCode: 401 });
   expect(sessions.rows).toHaveLength(1);
 });
+
+it('rejects an old refresh session even when revocation has not finished', async () => {
+  const { user, sessions, refresh, first } = await setup();
+  user.phoneChangedAt = new Date();
+  sessions.rows[0]!.createdAt = new Date(user.phoneChangedAt.getTime() - 1000);
+  await expect(refresh.execute(first.refreshToken, 'mobile')).rejects.toMatchObject({code:'TOKEN_INVALID'});
+});

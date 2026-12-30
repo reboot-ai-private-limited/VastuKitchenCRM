@@ -204,7 +204,7 @@ export function EmployeeSheet({
             <SurfaceTitle>{editing ? 'Edit employee' : 'Add employee'}</SurfaceTitle>
             <SurfaceDescription>
               {editing
-                ? `${formatPhone(user.phone)} · the phone number can’t be changed.`
+                ? `${formatPhone(user.phone)} · Admins can change the mobile number under Job & rules.`
                 : form.role === 'WORKER' ? 'HR manages workers without a CRM login.'
                 : 'They can sign in with their phone number and password.'}
             </SurfaceDescription>

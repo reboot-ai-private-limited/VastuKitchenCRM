@@ -1,5 +1,6 @@
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type {
+  ChangeEmployeePhoneDto,
   CreateUserBodyDto,
   SetTargetBodyDto,
   SetUserPasswordBodyDto,
@@ -7,6 +8,8 @@ import type {
   UpdateUserBodyDto,
 } from '@vastu/contracts';
 import {
+  changeEmployeePhone,
+  employeeExited,
   createUser,
   getTargetsSheet,
   listUsers,
@@ -61,6 +64,22 @@ export function useUpdateEmployee() {
     mutationFn: ({ id, ...body }: UpdateUserBodyDto & { id: string }) => updateUser(id, body),
     onSuccess: inv,
   });
+}
+
+export function useEmployeePhone(id?: string) {
+  const inv = useInvalidatePeople();
+  const status = useQuery({
+    queryKey: ['users', 'exited', id],
+    enabled: !!id,
+    queryFn: ({signal}) => employeeExited(id!, signal),
+  });
+  const change = useMutation({
+    networkMode: 'always',
+    mutationFn: ({userId, body}: {userId: string; body: ChangeEmployeePhoneDto}) =>
+      changeEmployeePhone(userId, body),
+    onSuccess: inv,
+  });
+  return { exited: status.data === true, change };
 }
 
 export function useSetEmployeePassword() {

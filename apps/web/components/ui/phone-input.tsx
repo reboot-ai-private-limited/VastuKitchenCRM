@@ -54,7 +54,7 @@ export function PhoneInput({
   }
 
   function handleLocalChange(raw: string) {
-    const next = phoneFieldChange(dial, raw);
+    const next = phoneFieldChange(dial, raw, raw.length > local.length + 1);
     setDial(next.dial);
     onChange(joinPhone(next.dial, next.local));
   }
@@ -85,6 +85,15 @@ export function PhoneInput({
         disabled={disabled}
         placeholder={country.placeholder}
         value={local}
+        onPaste={(e) => {
+          const raw = e.clipboardData.getData('text');
+          const next = phoneFieldChange(dial, raw);
+          if (next.local && next.local.length < raw.replace(/\D/g, '').length) {
+            e.preventDefault();
+            setDial(next.dial);
+            onChange(joinPhone(next.dial, next.local));
+          }
+        }}
         onChange={(e) => handleLocalChange(e.target.value)}
         aria-invalid={ariaInvalid}
         aria-describedby={ariaDescribedBy}

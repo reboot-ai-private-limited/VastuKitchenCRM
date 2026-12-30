@@ -48,7 +48,7 @@ export function PhoneField({
   };
 
   const handleLocalChange = (raw: string) => {
-    const next = phoneFieldChange(dial, raw);
+    const next = phoneFieldChange(dial, raw, Math.abs(raw.length - local.length) !== 1);
     setDial(next.dial);
     onChangeText(joinPhone(next.dial, next.local));
   };

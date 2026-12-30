@@ -120,13 +120,21 @@ export function splitPhone(raw: string): { dial: PhoneDialCode; local: string } 
   return { dial: '+91', local: digits.replace(/^0/, '') };
 }
 
-// Keep extra digits visible for validation instead of silently changing the number.
-export function phoneFieldChange(dial: PhoneDialCode, raw: string) {
-  const compact = raw.trim().replace(/[\s().-]/g, '');
-  if (compact.startsWith('+') && PHONE_COUNTRIES.some((c) => compact.startsWith(c.dial))) {
-    return splitPhone(compact);
+/** Only infer a bare country code on bulk input, never while typing local digits. */
+export function phoneFieldChange(dial: PhoneDialCode, raw: string, bulk = true) {
+  const text = raw.trim().replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, '');
+  const digits = text.replace(/\D/g, '');
+  const explicit = text.startsWith('+') || text.startsWith('00');
+  const international = `+${text.startsWith('00') ? digits.slice(2) : digits}`;
+  const current = PHONE_COUNTRIES.find((c) => c.dial === dial);
+  if (explicit || (bulk && digits.length > (current?.digits ?? 10))) {
+    const match = PHONE_COUNTRIES
+      .filter((c) => !c.archived || c.dial === dial)
+      .filter((c) => explicit ? international.startsWith(c.dial) : fits(c, international))
+      .sort((a, b) => b.dial.length - a.dial.length)[0];
+    if (match) return { dial: match.dial, local: international.slice(match.dial.length) };
   }
-  return { dial, local: raw.replace(/\D/g, '') };
+  return { dial, local: digits };
 }
 
 /** Joins a dial code and local digits into a value accepted by `phoneSchema`. */

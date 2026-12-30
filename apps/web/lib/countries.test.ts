@@ -46,6 +46,19 @@ describe('country-specific phone validation', () => {
     expect(() => phoneSchema.parse('+120255501234')).toThrow('requires 10 digits. You entered 11');
   });
 
+  it('separates pasted country codes without adding or dropping local digits', () => {
+    setPhoneCountries([{ code: 'US', name: 'USA', dial: '+1', digits: 10 }]);
+    for (const raw of ['+1 (202) 555-0123', '1 202 555 0123', '12025550123', '0012025550123']) {
+      expect(phoneFieldChange('+91', raw)).toEqual({ dial: '+1', local: '2025550123' });
+    }
+    expect(phoneFieldChange('+1', '+1 (347) 531-397')).toEqual({ dial: '+1', local: '347531397' });
+    expect(phoneFieldChange('+1', '91 98765-43210')).toEqual({ dial: '+91', local: '9876543210' });
+    expect(phoneFieldChange('+91', '975 1712 3456')).toEqual({ dial: '+975', local: '17123456' });
+    expect(phoneFieldChange('+91', '9779812345678')).toEqual({ dial: '+977', local: '9812345678' });
+    expect(phoneFieldChange('+91', '9198765432')).toEqual({ dial: '+91', local: '9198765432' });
+    expect(phoneFieldChange('+1', '919876543210', false)).toEqual({ dial: '+1', local: '919876543210' });
+  });
+
   it('does not treat an incomplete international number as Indian', () => {
     setPhoneCountries([{ code: 'AE', name: 'UAE', dial: '+971', digits: 9 }]);
     expect(() => phoneSchema.parse('+9715012345')).toThrow('requires 9 digits. You entered 7');

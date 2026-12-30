@@ -56,6 +56,7 @@ export const cutFromFeet = (feet: number, unit: CutUnit) => {
 export const soLineInputSchema = z
   .object({
     variantId: id,
+    description: z.string().trim().max(1000).optional(),
     quantity: qty,
     freeQuantity: z.number().finite().min(0).max(1_000_000).default(0),
     unitPrice: money,
@@ -100,6 +101,7 @@ export const soLineSchema = z.object({
   id: z.string(),
   productId: z.string(),
   variantId: z.string(),
+  description: z.string().optional(),
   code: z.string(),
   label: z.string(),
   unit: z.string().nullable(),

@@ -46,6 +46,12 @@ const so = (t: T, quantity: number, extra = {}) => ({
 const level = async (t: T) => (await t.engine.levels([t.v])).get(t.v)!;
 
 describe('sales orders and deliveries', () => {
+  it('keeps the product description on the sales line', async () => {
+    const t = await setup();
+    const order = await t.sales.create(actor, so(t, 2, { description: 'Matte finish' }));
+    expect(order.lines[0]?.description).toBe('Matte finish');
+  });
+
   it('hides a project delivery from teams that wait for payment, until it is cleared', async () => {
     const t = await setup();
     const repo = new FakeSales();

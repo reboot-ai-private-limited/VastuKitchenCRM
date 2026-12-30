@@ -12,6 +12,7 @@ import { toast } from 'sonner';
 import { ErrorState } from '@/components/common/error-state';
 import { PageBody, PageHeader } from '@/components/common/page-header';
 import { Button } from '@/components/ui/button';
+import { Textarea } from '@/components/ui/textarea';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -38,6 +39,7 @@ import { FromProject } from './project-source';
 interface Row {
   key: string;
   variantId: string;
+  description?: string;
   cutLength: number | null;
   cutWidth: number | null;
   /** null sells full units. */
@@ -87,6 +89,7 @@ function SoForm({ order }: { order: SalesOrderDto | null }) {
       ? order.lines.map((l) => ({
           key: l.id,
           variantId: l.variantId,
+          description: l.description,
           cutLength: l.cutLength,
           cutUnit: l.cutLength ? l.cutUnit : null,
           barLength: l.barLength,
@@ -144,6 +147,7 @@ function SoForm({ order }: { order: SalesOrderDto | null }) {
     charges: chargeBody(chargeRows),
     lines: parsed.map((x) => ({
       variantId: x.r.variantId,
+      description: x.r.description?.trim() || undefined,
       cutLength: x.r.cutLength,
       cutWidth: x.r.cutWidth,
       ...(x.r.cutUnit ? { cutUnit: x.r.cutUnit } : {}),
@@ -354,6 +358,19 @@ function SoForm({ order }: { order: SalesOrderDto | null }) {
                       ) : (
                         <span className="font-medium">{r.label}</span>
                       )}
+                      {editable ? (
+                        <Textarea
+                          aria-label={`Product ${i + 1} description (optional)`}
+                          placeholder="Product description (optional)"
+                          className="mt-1 min-h-0 text-xs"
+                          rows={2}
+                          maxLength={1000}
+                          value={r.description ?? ''}
+                          onChange={(e) => patch(r.key, { description: e.target.value })}
+                        />
+                      ) : r.description && (
+                        <p className="text-muted-foreground whitespace-pre-wrap break-words text-xs">{r.description}</p>
+                      )}
                       {tried && lineError(parsed[i]!).product && <span role="alert" className="text-destructive mt-1 block text-xs">{lineError(parsed[i]!).product}</span>}
                       {tried && lineError(parsed[i]!).cut && <span role="alert" className="text-destructive mt-1 block text-xs">{lineError(parsed[i]!).cut}</span>}
                       {editable && !!r.barLength && !!r.cutUnit && (
@@ -529,6 +546,7 @@ function SoPrintSheet({ order }: { order: SalesOrderDto }) {
             <tr key={l.id} className="border-b">
               <td className="py-2">
                 {l.label}
+                {l.description && <div className="whitespace-pre-wrap break-words text-xs">{l.description}</div>}
                 <span className="block text-xs">{l.code}{l.freeQuantity > 0 && ` · ${formatQty(l.freeQuantity)} free`}</span>
               </td>
               <td className="py-2 text-right">{formatQty(l.quantity)} {l.unit}</td>

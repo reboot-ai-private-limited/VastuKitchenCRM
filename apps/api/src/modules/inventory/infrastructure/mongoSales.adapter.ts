@@ -69,6 +69,7 @@ const toSo = (d: SalesOrderDoc & { _id: unknown }): SalesOrder => ({
     id: String(l._id),
     productId: l.productId,
     variantId: l.variantId,
+    ...(l.description ? { description: l.description } : {}),
     quantity: l.quantity,
     freeQuantity: l.freeQuantity,
     deliveredQuantity: l.deliveredQuantity,

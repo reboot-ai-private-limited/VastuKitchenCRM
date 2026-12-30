@@ -8,6 +8,7 @@ export interface SoLine {
   id: string;
   productId: string;
   variantId: string;
+  description?: string;
   quantity: number;
   freeQuantity: number;
   deliveredQuantity: number;
@@ -44,6 +45,7 @@ export interface SalesOrder {
 export interface NewSoLine {
   productId: string;
   variantId: string;
+  description?: string;
   quantity: number;
   freeQuantity: number;
   unitPrice: number;

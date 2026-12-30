@@ -7,6 +7,7 @@ export interface SoLineDoc {
   _id: Types.ObjectId;
   productId: string;
   variantId: string;
+  description?: string;
   quantity: number;
   freeQuantity: number;
   deliveredQuantity: number;
@@ -40,6 +41,7 @@ import { chargeSchema } from './purchase.schema.js';
 const lineSchema = new Schema<SoLineDoc>({
   productId: { type: String, required: true },
   variantId: { type: String, required: true },
+  description: String,
   quantity: { type: Number, required: true },
   freeQuantity: { type: Number, default: 0 },
   deliveredQuantity: { type: Number, default: 0 },

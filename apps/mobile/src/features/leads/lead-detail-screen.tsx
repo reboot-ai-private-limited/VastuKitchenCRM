@@ -6,7 +6,7 @@ import { Feather } from '@expo/vector-icons';
 import { Stack, useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useQueryClient } from '@tanstack/react-query';
-import { DEFAULT_COUNTRY, CLOSED_LEAD_STATUSES, type LeadStatus } from '@vastu/contracts';
+import { measurementProgress, type LeadDto, DEFAULT_COUNTRY, CLOSED_LEAD_STATUSES, type LeadStatus } from '@vastu/contracts';
 import { countryName } from '@/components/ui/country-field';
 import { Badge } from '@/components/ui/badge';
 import { BottomSheet } from '@/components/ui/bottom-sheet';
@@ -40,7 +40,7 @@ import { CallsSection, ProposalsSection, TimelineSection, WorkSection } from './
 import { TeamSection } from './team-section';
 import { AssignSheet, EditLeadSheet } from './lead-sheets';
 import { StatusSheet } from './status-sheet';
-import { leadKey, useChangeLeadStatus, useLeadDetail } from './use-leads';
+import { useLeadTimeline, leadKey, useChangeLeadStatus, useLeadDetail } from './use-leads';
 import { VisitLog } from './visit-log';
 
 function stuckLabel(statusChangedAt: string): string {
@@ -178,6 +178,8 @@ export function LeadDetailScreen() {
             <PendingSyncBadge filter={(i) => i.entityKey === leadKey(id)} />
           </View>
         </View>
+
+        {role === 'SALES' && <SalesMeasurement lead={lead} />}
 
         {/* OFFICE leads are view/add only: no call or visit actions (01-personas-and-navigation.md section 2.6). */}
         {canWork ? (
@@ -474,6 +476,18 @@ export function LeadDetailScreen() {
       {canWork ? callLogger.sheet : null}
       {role !== 'MEASUREMENT' && <StatusSheet leadId={id} lead={lead} target={statusTarget} onClose={() => setStatusTarget(null)} />}
     </>
+  );
+}
+
+function SalesMeasurement({ lead }: { lead: LeadDto }) {
+  const timeline = useLeadTimeline(lead.id);
+  const progress = timeline.data && measurementProgress(lead, timeline.data);
+  return (
+    <View style={{ gap: space[1] }}>
+      <Text variant="label">Measurement · {progress?.label ?? (timeline.isError ? 'Unavailable' : 'Loading…')}</Text>
+      {progress?.at ? <Text>{formatDate(progress.at)}, {formatTime(progress.at)}</Text> : null}
+      {progress?.by ? <Text muted>Recorded by {progress.by}</Text> : null}
+    </View>
   );
 }
 

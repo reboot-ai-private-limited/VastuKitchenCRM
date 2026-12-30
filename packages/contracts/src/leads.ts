@@ -586,3 +586,22 @@ export const importResultSchema = z.object({
   invalid: z.array(z.object({ row: z.number().int(), errors: z.array(z.string()) })),
 });
 export type ImportResultDto = z.infer<typeof importResultSchema>;
+
+/** Timeline is newest first. A later sales stage alone does not prove a measurement happened. */
+export function measurementProgress(
+  lead: Pick<LeadDto, 'measurementAt' | 'status' | 'statusChangedAt'>,
+  history: readonly LeadActivityDto[],
+) {
+  const event = history.find(({ type, data }) =>
+    (type === 'VISIT' && data['purpose'] === 'MEASUREMENT') ||
+    (type === 'WORK_ADDED' && data['kind'] === 'MEASUREMENT' && data['final'] === true) ||
+    (type === 'STATUS_CHANGED' && ['MEASUREMENT_DONE', 'MEASUREMENT_SCHEDULED'].includes(String(data['to']))),
+  );
+  if (event && event.data['to'] !== 'MEASUREMENT_SCHEDULED')
+    return { label: 'Completed', at: event.at, by: event.by?.name ?? null };
+  if (lead.status === 'MEASUREMENT_DONE')
+    return { label: 'Completed', at: lead.statusChangedAt, by: null };
+  if (lead.measurementAt || lead.status === 'MEASUREMENT_SCHEDULED' || event)
+    return { label: 'Scheduled', at: lead.measurementAt, by: null };
+  return { label: 'Pending', at: null, by: null };
+}

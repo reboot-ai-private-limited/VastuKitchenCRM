@@ -1,7 +1,7 @@
 'use client';
 
 import { NumberWithChat } from '@/components/whatsapp/number-with-chat';
-import { LEAD_WORK_KINDS, suggestProjectTypes, type LeadDesignDto, type LeadWorkKind } from '@vastu/contracts';
+import { measurementProgress, type LeadDto, LEAD_WORK_KINDS, suggestProjectTypes, type LeadDesignDto, type LeadWorkKind } from '@vastu/contracts';
 import {
   ArrowLeft,
   BookOpen,
@@ -122,6 +122,21 @@ function MeasurementDetail({ id }: { id: string }) {
           canFinal={!!user?.isLead && perms.data?.leads.level === 'EDIT'} />
       </Panel>
     </PageBody>
+  );
+}
+
+function SalesMeasurement({ lead, open }: { lead: LeadDto; open: () => void }) {
+  const timeline = useLeadTimeline(lead.id);
+  const progress = timeline.data && measurementProgress(lead, timeline.data);
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-4">
+      <div className="text-sm">
+        <strong>Measurement · {progress?.label ?? (timeline.isError ? 'Unavailable' : 'Loading…')}</strong>
+        {progress?.at && <p>{formatDate(progress.at)}, {formatTime(progress.at)}</p>}
+        {progress?.by && <p>Recorded by {progress.by}</p>}
+      </div>
+      <Button variant="outline" size="sm" onClick={open}>View measurements</Button>
+    </div>
   );
 }
 
@@ -313,6 +328,7 @@ function FullLeadDetail({ id }: { id: string }) {
         </div>
       </div>
 
+      {user?.role === 'SALES' && <SalesMeasurement lead={l} open={() => setTab('measurement')} />}
       <TeamCard lead={l} locked={locked} />
 
       {l.status === 'DESIGN_ESTIMATE_SCHEDULED' && canMarkEstimateDone && (

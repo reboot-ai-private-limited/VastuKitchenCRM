@@ -1,3 +1,4 @@
+import { measurementProgress, type LeadActivityDto } from '@vastu/contracts';
 import { describe, expect, it } from 'vitest';
 import type { LeadSource, LeadStatus } from '@vastu/contracts';
 import {
@@ -89,4 +90,15 @@ it('keeps measurement editing independent from other lead work', () => {
   expect(leadPermissions('MEASUREMENT', true)).toMatchObject({
     changeStatus: false, edit: false, sendProposal: false, viewVisits: false,
   });
+});
+
+it('tracks measurement through later stages without assuming drafts are complete', () => {
+  const lead = { status: 'DESIGN_DONE' as const, measurementAt: null, statusChangedAt: '2026-12-30' };
+  const by = { id: 'm', name: 'Asha' };
+  const event: LeadActivityDto = { id: 'a', by, at: '2026-12-28', type: 'WORK_ADDED', data: { kind: 'MEASUREMENT', final: false } };
+  expect(measurementProgress(lead, [event]).label).toBe('Pending');
+  const visit: LeadActivityDto = { ...event, type: 'VISIT', data: { purpose: 'MEASUREMENT' } };
+  expect(measurementProgress(lead, [visit])).toEqual({ label: 'Completed', at: visit.at, by: 'Asha' });
+  expect(measurementProgress(lead, [{ ...event, data: { ...event.data, final: true } }]).label).toBe('Completed');
+  expect(measurementProgress(lead, [{ ...event, type: 'STATUS_CHANGED', data: { to: 'MEASUREMENT_SCHEDULED' } }, visit]).label).toBe('Scheduled');
 });

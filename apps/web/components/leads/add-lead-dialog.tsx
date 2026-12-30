@@ -310,8 +310,6 @@ export function AddLeadDialog({
 function friendly(field: string, message: string): string {
   if (field === 'name') return 'Enter a name.';
   if (field === 'source') return 'Choose a source.';
-  if (field === 'phone' || field === 'altPhone')
-    return 'Enter a valid mobile number for the chosen country code.';
   if (field === 'email') return 'Enter a valid email address.';
   return message;
 }

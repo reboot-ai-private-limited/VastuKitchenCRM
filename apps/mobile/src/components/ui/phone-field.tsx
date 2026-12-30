@@ -3,7 +3,7 @@ import { Keyboard, StyleSheet, TextInput, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import {
   PHONE_COUNTRIES,
-  joinPhone,
+  joinPhone, phoneFieldChange,
   splitPhone,
   type PhoneDialCode,
 } from '@vastu/contracts';
@@ -43,15 +43,14 @@ export function PhoneField({
   const local = value.trim() ? parsed.local : '';
 
   const selectDial = (nextDial: PhoneDialCode) => {
-    const nextCountry = PHONE_COUNTRIES.find((c) => c.dial === nextDial) ?? PHONE_COUNTRIES[0];
     setDial(nextDial);
-    onChangeText(joinPhone(nextDial, local.slice(0, nextCountry.digits)));
+    onChangeText(joinPhone(nextDial, local));
   };
 
   const handleLocalChange = (raw: string) => {
-    const digits = raw.replace(/\D/g, '').slice(0, country.digits);
-    setDial(dial); // keep the country if the digits are cleared
-    onChangeText(joinPhone(dial, digits));
+    const next = phoneFieldChange(dial, raw);
+    setDial(next.dial);
+    onChangeText(joinPhone(next.dial, next.local));
   };
 
   return (
@@ -81,7 +80,6 @@ export function PhoneField({
           keyboardType="number-pad"
           textContentType="telephoneNumber"
           autoFocus={autoFocus}
-          maxLength={country.digits}
           style={styles.input}
         />
       </View>

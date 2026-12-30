@@ -15,8 +15,6 @@ import {
   DEFAULT_COUNTRY,
   LEAD_PRODUCTS_OF_INTEREST,
   LEAD_SOURCES,
-  PHONE_COUNTRIES,
-  splitPhone,
   type LeadProductOfInterest,
   type LeadSource,
 } from '@vastu/contracts';
@@ -100,10 +98,7 @@ export function AddLeadScreen() {
         if (field === 'name' && !next.name) {
           next.name = 'Enter the customer name';
         } else if (field === 'phone' && !next.phone) {
-          const country = PHONE_COUNTRIES.find((c) => c.dial === splitPhone(phone).dial) ?? PHONE_COUNTRIES[0];
-          next.phone = phone
-            ? `Enter a valid ${country.digits}-digit mobile number for ${country.name}`
-            : 'Enter the mobile number';
+          next.phone = issue.message;
         } else if (field === 'source' && !next.source) {
           next.source = 'Choose a lead source';
         }

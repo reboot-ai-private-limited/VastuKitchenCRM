@@ -1,6 +1,6 @@
 'use client';
 
-import { PHONE_COUNTRIES, joinPhone, splitPhone, type PhoneDialCode } from '@vastu/contracts';
+import { PHONE_COUNTRIES, joinPhone, phoneFieldChange, splitPhone, type PhoneDialCode } from '@vastu/contracts';
 import { useState } from 'react';
 import { Input } from '@/components/ui/input';
 import {
@@ -49,22 +49,14 @@ export function PhoneInput({
   const local = value.trim() ? parsed.local : '';
 
   function handleDialChange(nextDial: PhoneDialCode) {
-    const nextCountry = PHONE_COUNTRIES.find((c) => c.dial === nextDial) ?? PHONE_COUNTRIES[0]!;
     setDial(nextDial);
-    const trimmed = local.slice(0, nextCountry.digits);
-    onChange(joinPhone(nextDial, trimmed));
+    onChange(joinPhone(nextDial, local));
   }
 
   function handleLocalChange(raw: string) {
-    const trimmed = raw.trim();
-    if (PHONE_COUNTRIES.some((c) => trimmed.startsWith(c.dial))) {
-      const next = splitPhone(trimmed);
-      setDial(next.dial);
-      onChange(joinPhone(next.dial, next.local));
-      return;
-    }
-    const digits = raw.replace(/\D/g, '').slice(0, country.digits);
-    onChange(joinPhone(dial, digits));
+    const next = phoneFieldChange(dial, raw);
+    setDial(next.dial);
+    onChange(joinPhone(next.dial, next.local));
   }
 
   return (
@@ -91,7 +83,6 @@ export function PhoneInput({
         autoComplete={autoComplete}
         autoFocus={autoFocus}
         disabled={disabled}
-        maxLength={country.digits + 6}
         placeholder={country.placeholder}
         value={local}
         onChange={(e) => handleLocalChange(e.target.value)}

@@ -74,6 +74,7 @@ export function VideoFields({
 }
 type PreviewFile = { name: string; kind: ProposalFileKind; url: string };
 export function BrochurePreview({
+  compact = false,
   title,
   customer,
   sender,
@@ -83,6 +84,7 @@ export function BrochurePreview({
   files,
   videos,
 }: {
+  compact?: boolean;
   title: string;
   customer: string;
   sender: string;
@@ -96,8 +98,8 @@ export function BrochurePreview({
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button type="button" variant="outline">
-          Preview brochure
+        <Button type="button" variant="outline" size={compact ? 'sm' : 'default'}>
+          {compact ? 'Preview' : 'Preview brochure'}
         </Button>
       </DialogTrigger>
       <DialogContent className="max-h-[94dvh] overflow-y-auto p-0 sm:max-w-[960px]">

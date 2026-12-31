@@ -23,7 +23,6 @@ import { Text } from '@/components/ui/text';
 import { TemplatePreview } from '@/components/whatsapp/template-preview';
 import { colors, font, hit, radius, space } from '@/constants/theme';
 import { ApiError } from '@/lib/api/client';
-import {uploadBrochureFile} from './brochure-upload';
 import { signProposalFileUpload } from '@/lib/api/endpoints/proposals';
 import { imageProblem, postToTicket, type PickedImage } from '@/lib/api/upload';
 import { useSession } from '@/lib/auth/session';
@@ -245,7 +244,7 @@ function ProposalDetail() {
   };
 
   const attachPhoto = async () => {
-    if (!p || attachingPhoto) return;
+    if (p?.kind !== 'FILES' || attachingPhoto) return;
     const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (!perm.granted) {
       setFileError('Allow photo access in Settings to attach photos.');
@@ -272,14 +271,12 @@ function ProposalDetail() {
     setFileError(null);
     setAttachingPhoto(true);
     try {
-      const uploaded = p.kind==='BROCHURE'
-        ? await uploadBrochureFile(p.id,{...image,isImage:true})
-        : await postToTicket(await signProposalFileUpload(p.id),image,()=>undefined);
+      const uploaded = await postToTicket(await signProposalFileUpload(p.id), image, () => undefined);
       await addFile.mutateAsync({
         name: image.name.replace(/\.[^.]+$/, '') || 'Proposal image',
         kind: 'IMAGE',
         publicId: uploaded.public_id,
-        ...(p.kind==='BROCHURE'?{format:'webp'}:uploaded.format ? { format: uploaded.format } : {}),
+        ...(uploaded.format ? { format: uploaded.format } : {}),
         ...(uploaded.bytes ? { bytes: uploaded.bytes } : {}),
         resourceType: 'image',
       });
@@ -291,7 +288,7 @@ function ProposalDetail() {
   };
 
   const attachDocument = async () => {
-    if (!p || attachingDoc) return;
+    if (p?.kind !== 'FILES' || attachingDoc) return;
     const res = await DocumentPicker.getDocumentAsync({
       multiple: true,
       copyToCacheDirectory: true,
@@ -310,12 +307,14 @@ function ProposalDetail() {
           continue;
         }
         try {
-          const kind = classifyProposalFileKind({name:asset.name,mimeType:asset.mimeType});
-          const photo=p.kind==='BROCHURE'&&kind==='IMAGE';
-          const file={uri:asset.uri,name:asset.name,type:asset.mimeType??'application/octet-stream'};
-          const uploaded=photo?await uploadBrochureFile(p.id,{...file,isImage:true}):
-            await postToTicket(await signProposalFileUpload(p.id),file,()=>undefined);
-          const ext = photo?'webp':extensionOf(asset.name) ?? uploaded.format?.toLowerCase();
+          const kind = classifyProposalFileKind({ name: asset.name, mimeType: asset.mimeType });
+          const file = {
+            uri: asset.uri,
+            name: asset.name,
+            type: asset.mimeType ?? 'application/octet-stream',
+          };
+          const uploaded = await postToTicket(await signProposalFileUpload(p.id), file, () => undefined);
+          const ext = extensionOf(asset.name) ?? uploaded.format?.toLowerCase();
           await addFile.mutateAsync({
             name: niceProposalFileName(asset.name, 'Proposal document'),
             kind,

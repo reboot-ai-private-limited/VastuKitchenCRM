@@ -128,7 +128,8 @@ export function usePush() {
   useEffect(() => {
     if (!Notifications || !userId) return;
     void (async () => {
-      const perm = await Notifications.getPermissionsAsync();
+      const perm = await Notifications.getPermissionsAsync().catch(() => null);
+      if (!perm || session.getState().user?.id !== userId) return;
       // Android 13+ can report 'denied' before the first ask, so test canAskAgain, not 'undetermined'.
       if (!perm.granted && perm.canAskAgain) await askForPermission(userId).catch(() => undefined);
     })();

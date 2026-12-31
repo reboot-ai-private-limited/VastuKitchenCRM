@@ -4,6 +4,7 @@ import { TrackedBrochure } from './tracked-brochure';
 import {
   brochureDescriptionDefault,
   supportsTrackedBrochure,
+  brochureMessageSlots,
   brochureTemplateSelection,
   TRACKED_BROCHURE_KEY,
   findBuiltinTemplate,
@@ -57,6 +58,8 @@ test('tracked brochures require an approved image template pointing at the CRM p
   } as WhatsappTemplateDto;
   assert.ok(proposalTemplateSchema.safeParse(findBuiltinTemplate(TRACKED_BROCHURE_KEY)).success);
   assert.ok(supportsTrackedBrochure(t));
+  const header = { ...t.variables[0]!, id: 'header.1' };
+  assert.deepEqual(brochureMessageSlots({ ...t, variables: [header, ...t.variables] }), t.variables);
   const other = { ...t, id: 'other', name: 'brochure_kitchen' };
   const common = { ...t, id: 'common', name: 'brochure_common' };
   assert.equal(brochureTemplateSelection([other, common], '').selected, common);

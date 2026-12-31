@@ -1,5 +1,5 @@
 import { Platform } from 'react-native';
-import Constants from 'expo-constants';
+import { APP_VERSION } from '@/lib/app-config/installed-version';
 import * as Device from 'expo-device';
 import type * as NotificationsModule from 'expo-notifications';
 import * as SecureStore from 'expo-secure-store';
@@ -104,7 +104,7 @@ export async function registerForPush(userId: string, pushToken?: string): Promi
           platform: ios ? 'ios' : 'android',
           provider: ios ? 'apns' : 'fcm',
           pushToken: token,
-          appVersion: Constants.expoConfig?.version,
+          appVersion: APP_VERSION,
           deviceName: Device.deviceName ?? undefined,
         });
         const saved: Registered = { id: device.id, token, userId };

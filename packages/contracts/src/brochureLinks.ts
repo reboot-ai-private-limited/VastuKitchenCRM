@@ -26,6 +26,11 @@ export function brochureTemplateIssue(templates: WhatsappTemplateDto[]) {
   return 'brochure_common needs one dynamic URL button pointing to https://crm.vaastukitchen.com/p/{{1}}';
 }
 
+// A tracked brochure supplies the header through headerMediaLink, never a text slot.
+export function brochureMessageSlots(template: WhatsappTemplateDto | null) {
+  return (template?.variables ?? []).filter((v) => !v.id.startsWith('header.'));
+}
+
 // A saved or manually selected template takes precedence over automatic selection.
 export function brochureTemplateSelection(templates: WhatsappTemplateDto[], selectedId: string) {
   const eligible = templates.filter(supportsTrackedBrochure);

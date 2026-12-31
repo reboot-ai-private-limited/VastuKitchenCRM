@@ -1,5 +1,5 @@
 import { Platform } from 'react-native';
-import Constants from 'expo-constants';
+import { APP_VERSION } from '@/lib/app-config/installed-version';
 import type { AuthTokensDto } from '@vastu/contracts';
 import { API_URL } from '@/lib/config';
 import { session } from '@/lib/auth/session';
@@ -53,7 +53,6 @@ type Opts = {
   headers?: Record<string, string>;
 };
 
-const APP_VERSION = Constants.expoConfig?.version ?? '0';
 const READ_TIMEOUT_MS = 20_000;
 const WRITE_TIMEOUT_MS = 25_000;
 const REFRESH_TIMEOUT_MS = 12_000;

@@ -13,6 +13,7 @@ import {
   TRACKED_BROCHURE_KEY,
   brochureDescriptionDefault,
   brochureTemplateIssue,
+  brochureMessageSlots,
   brochureTemplateSelection,
   brochureLinkFields,
   prepareBrochureLinks,
@@ -31,7 +32,7 @@ import {
   type SendProposalWhatsappResponseDto,
   type WhatsappTemplateDto,
 } from '@vastu/contracts';
-import { ArrowLeft, BookOpen, Check, Search, Send } from 'lucide-react';
+import { ArrowLeft, Pencil, Check, Search, Send } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
@@ -82,6 +83,12 @@ export function SendBrochureDialog({
   }>();
   const [values, setValues] = useState<Record<string, string>>({});
 
+  const [quickSend, setQuickSend] = useState(false);
+  const lib = library.data;
+  const cardTemplate = brochureTemplateSelection(
+    templates.data ?? [],
+    lib?.templateId ?? '',
+  ).selected;
   const tracked = !!master;
   const [selected, setSelected] = useState('');
   const coverFile = master?.files.find((f) => f.kind === 'IMAGE');
@@ -129,7 +136,7 @@ export function SendBrochureDialog({
 
   const template: WhatsappTemplateDto | null = tracked ? (approved ?? null) : null;
 
-  const fillable = (template?.variables ?? []).filter((v) => !v.id.startsWith('button.'));
+  const fillable = brochureMessageSlots(template).filter((v) => !v.id.startsWith('button.'));
   const buttonSlots = (template?.variables ?? []).filter((v) => v.id.startsWith('button.'));
   const suggestion = brochureDescriptionDefault(tracked ? template : null, message);
   const previewValues: Record<string, string> = {
@@ -162,9 +169,9 @@ export function SendBrochureDialog({
 
   const canSend = canShare && !!template && missing.length === 0;
 
-  function chooseMaster(b: BrochureMaster) {
-    const lib = library.data;
+  function chooseMaster(b: BrochureMaster, quick = false) {
     if (!lib || !lead) return;
+    setQuickSend(quick);
     const text = personalizeBrochure(b, lead, user);
     setVideos(b.videos ?? []);
     setMaster({ id: b.id, revision: lib.revision, files: b.files, urls: lib.urls });
@@ -362,22 +369,73 @@ export function SendBrochureDialog({
             {library.data?.entries.some((b) => b.active) && (
               <div className="space-y-2">
                 <h3 className="font-medium text-sm">Saved brochures</h3>
-                <div className="grid gap-2 sm:grid-cols-2">
-                  {library.data.entries
+                <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                  {lib?.entries
                     .filter(
                       (b) => b.active && b.title.toLowerCase().includes(query.trim().toLowerCase()),
                     )
-                    .map((b) => (
-                      <button
-                        type="button"
-                        key={b.id}
-                        className="flex items-center gap-3 rounded-lg border p-3 text-left text-sm hover:bg-secondary"
-                        onClick={() => chooseMaster(b)}
-                      >
-                        <BookOpen aria-hidden="true" className="size-4 shrink-0 text-primary" />
-                        <span className="truncate">{b.title}</span>
-                      </button>
-                    ))}
+                    .map((b) => {
+                      const text = personalizeBrochure(b, lead, user);
+                      const files = b.files.map((f) => ({ ...f, url: lib.urls[f.publicId] ?? '' }));
+                      const cover = files.find((f) => f.kind === 'IMAGE')?.url;
+                      const description = brochureDescriptionDefault(
+                        cardTemplate ?? null,
+                        text.description,
+                      );
+                      return (
+                        <article
+                          key={b.id}
+                          className="flex min-w-0 flex-col gap-3 rounded-2xl border p-3"
+                        >
+                          {cardTemplate ? (
+                            <TemplatePreview
+                              className="grow"
+                              template={cardTemplate}
+                              headerImageUrl={cover}
+                              values={{
+                                'body.1': firstName,
+                                ...(description ? { 'body.2': description } : {}),
+                              }}
+                            />
+                          ) : (
+                            <div className="grow rounded-2xl bg-[#e5ddd5] p-3">
+                              <div className="rounded-lg bg-white p-2 text-sm shadow-sm">
+                                {/* eslint-disable-next-line @next/next/no-img-element */}
+                                {cover && (
+                                  <img
+                                    src={cover}
+                                    loading="lazy"
+                                    alt=""
+                                    className="mb-2 aspect-video w-full rounded-md object-cover"
+                                  />
+                                )}
+                                <p className="line-clamp-4 break-words">{text.description}</p>
+                              </div>
+                            </div>
+                          )}
+                          <h4 className="break-words text-sm font-semibold">{text.title}</h4>
+                          <div className="flex flex-wrap gap-1.5 [&>button]:grow [&>button]:px-2">
+                            <Button variant="outline" size="sm" onClick={() => chooseMaster(b)}>
+                              <Pencil /> Edit
+                            </Button>
+                            <BrochurePreview
+                              compact
+                              title={text.title}
+                              notes={prepareBrochureLinks(text.description, lib.links).notes}
+                              customer={lead.name}
+                              sender={user?.name ?? 'Sales Team'}
+                              senderPhone={user?.phone}
+                              company={lib.company}
+                              videos={b.videos ?? []}
+                              files={files}
+                            />
+                            <Button size="sm" onClick={() => chooseMaster(b, true)}>
+                              <Send /> Send
+                            </Button>
+                          </div>
+                        </article>
+                      );
+                    })}
                 </div>
               </div>
             )}
@@ -395,196 +453,265 @@ export function SendBrochureDialog({
         ) : (
           <div className="grid gap-6 md:grid-cols-[minmax(0,1fr)_19rem]">
             <div className="min-w-0 space-y-6">
-              <section className="space-y-2.5">
-                <div className="flex items-center justify-between gap-2">
-                  <StepTitle n={1}>
-                    <span className="capitalize">Personalize brochure</span>
-                  </StepTitle>
+              {quickSend ? (
+                <div className="space-y-3">
+                  <Button variant="ghost" size="sm" disabled={busy} onClick={clearMaster}>
+                    <ArrowLeft /> Change brochure
+                  </Button>
+                  <h3 className="font-semibold">{heading}</h3>
+                  {(!template || missing.length > 0 || unresolved || linkError || !readyFiles) && (
+                    <p className="text-sm text-muted-foreground">
+                      {linkError ||
+                        (!readyFiles
+                          ? 'Cover unavailable.'
+                          : unresolved || missing.length
+                            ? 'Edit the brochure to complete missing fields.'
+                            : 'Select an approved template in Edit to send via the API.')}
+                    </p>
+                  )}
                   <Button
-                    variant="ghost"
+                    variant="outline"
                     size="sm"
                     disabled={busy}
-                    onClick={() => {
-                      clearMaster();
-                    }}
+                    onClick={() => setQuickSend(false)}
                   >
-                    <ArrowLeft /> Change
+                    <Pencil /> Edit
                   </Button>
                 </div>
-                {tracked && (
-                  <>
-                    <Label htmlFor="tracked-template">WhatsApp image and link template</Label>
-                    <select
-                      id="tracked-template"
-                      className="bg-background w-full rounded-md border px-3 py-2 text-sm"
-                      disabled={busy || !eligible.length}
-                      value={template?.id ?? ''}
-                      onChange={(e) => {
-                        setSelected(e.target.value);
-                        setValues({});
-                      }}
-                    >
-                      <option value="">Choose approved template</option>
-                      {eligible.map((t) => (
-                        <option key={t.id} value={t.id}>
-                          {t.name} · {t.language}
-                        </option>
-                      ))}
-                    </select>
-                    {selected && !template && !templates.isLoading && (
-                      <p role="alert" className="text-sm">
-                        Saved template unavailable. Choose another approved template.
-                      </p>
-                    )}
-                    {!eligible.length && (
-                      <p role="status" className="text-sm">
-                        {templates.isLoading
-                          ? 'Loading templates…'
-                          : templates.isError
-                            ? templates.error.message
-                            : brochureTemplateIssue(templates.data ?? [])}
-                      </p>
-                    )}
-                    {!eligible.length && !templates.isLoading && (
+              ) : (
+                <>
+                  <section className="space-y-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <StepTitle n={1}>
+                        <span className="capitalize">Personalize brochure</span>
+                      </StepTitle>
                       <Button
-                        type="button"
-                        variant="outline"
+                        variant="ghost"
                         size="sm"
-                        disabled={templates.isFetching}
-                        onClick={() => void templates.refetch()}
+                        disabled={busy}
+                        onClick={() => {
+                          clearMaster();
+                        }}
                       >
-                        Refresh templates
+                        <ArrowLeft /> Change
                       </Button>
+                    </div>
+                    {tracked && (
+                      <>
+                        <Label htmlFor="tracked-template">WhatsApp image and link template</Label>
+                        <select
+                          id="tracked-template"
+                          className="bg-background w-full rounded-md border px-3 py-2 text-sm"
+                          disabled={busy || !eligible.length}
+                          value={template?.id ?? ''}
+                          onChange={(e) => {
+                            setSelected(e.target.value);
+                            setValues({});
+                          }}
+                        >
+                          <option value="">Choose approved template</option>
+                          {eligible.map((t) => (
+                            <option key={t.id} value={t.id}>
+                              {t.name} · {t.language}
+                            </option>
+                          ))}
+                        </select>
+                        {selected && !template && !templates.isLoading && (
+                          <p role="alert" className="text-sm">
+                            Saved template unavailable. Choose another approved template.
+                          </p>
+                        )}
+                        {!eligible.length && (
+                          <p role="status" className="text-sm">
+                            {templates.isLoading
+                              ? 'Loading templates…'
+                              : templates.isError
+                                ? templates.error.message
+                                : brochureTemplateIssue(templates.data ?? [])}
+                          </p>
+                        )}
+                        {!eligible.length && !templates.isLoading && (
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            disabled={templates.isFetching}
+                            onClick={() => void templates.refetch()}
+                          >
+                            Refresh templates
+                          </Button>
+                        )}
+                        {!readyFiles && (
+                          <p className="text-muted-foreground text-xs">
+                            Add a photo for the WhatsApp cover.
+                          </p>
+                        )}
+                      </>
                     )}
-                    {!readyFiles && (
-                      <p className="text-muted-foreground text-xs">
-                        Add a photo for the WhatsApp cover.
+                    {tracked && (
+                      <Input
+                        aria-label="Brochure title"
+                        placeholder="Brochure title, e.g. Modular Kitchen"
+                        value={heading}
+                        maxLength={200}
+                        onChange={(e) => setHeading(e.target.value)}
+                      />
+                    )}
+                    {extra.length > 0 && (
+                      <div className="grid gap-3 sm:grid-cols-2">
+                        {extra.map((v) => (
+                          <div key={v.id} className="space-y-1">
+                            <Label htmlFor={`bro-${v.id}`}>
+                              {v.id === 'body.1'
+                                ? 'Name in the message'
+                                : v.id === 'body.2' && suggestion !== undefined
+                                  ? 'WhatsApp description'
+                                  : slotLabel(v.id, template?.name ?? '')}
+                            </Label>
+                            <Input
+                              id={`bro-${v.id}`}
+                              value={previewValues[v.id] ?? ''}
+                              onChange={(e) => setValues((x) => ({ ...x, [v.id]: e.target.value }))}
+                            />
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </section>
+
+                  <section className="space-y-2.5">
+                    {master ? (
+                      <>
+                        <StepTitle n={2}>Saved brochure files</StepTitle>
+                        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                          {master.files.map((f) => (
+                            <a
+                              key={f.publicId}
+                              href={master.urls[f.publicId]}
+                              target="_blank"
+                              rel="noreferrer"
+                              title={f.name}
+                              className="group min-w-0 overflow-hidden rounded-lg border hover:border-primary focus-visible:ring-2 focus-visible:ring-primary"
+                            >
+                              <div className="relative grid aspect-[4/3] place-items-center overflow-hidden bg-muted text-xs font-semibold text-muted-foreground">
+                                {f.kind === 'IMAGE' ? (
+                                  <>
+                                    <span>Photo</span>
+                                    {/* Signed storage URLs must load directly. */}
+                                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                                    <img
+                                      src={master.urls[f.publicId]}
+                                      alt=""
+                                      loading="lazy"
+                                      decoding="async"
+                                      onError={(event) =>
+                                        event.currentTarget.removeAttribute('src')
+                                      }
+                                      className="absolute inset-0 size-full object-cover motion-safe:transition-transform motion-safe:group-hover:scale-105"
+                                    />
+                                  </>
+                                ) : f.kind === 'VIDEO' ? (
+                                  '▶ Video'
+                                ) : (
+                                  'PDF'
+                                )}
+                                {f === coverFile && (
+                                  <span className="absolute left-2 top-2 rounded bg-black/70 px-2 py-0.5 text-xs text-white">
+                                    Cover
+                                  </span>
+                                )}
+                              </div>
+                              <span className="line-clamp-2 break-words px-2 my-2 text-xs font-medium">
+                                {f.name}
+                              </span>
+                            </a>
+                          ))}
+                        </div>
+                      </>
+                    ) : null}
+                    {unresolved && (
+                      <p role="alert" className="text-destructive text-sm">
+                        Replace these fields in the title or description: {unresolved}
                       </p>
                     )}
-                  </>
-                )}
-                {tracked && (
-                  <Input
-                    aria-label="Brochure title"
-                    placeholder="Brochure title, e.g. Modular Kitchen"
-                    value={heading}
-                    maxLength={200}
-                    onChange={(e) => setHeading(e.target.value)}
-                  />
-                )}
-                {extra.length > 0 && (
-                  <div className="grid gap-3 sm:grid-cols-2">
-                    {extra.map((v) => (
-                      <div key={v.id} className="space-y-1">
-                        <Label htmlFor={`bro-${v.id}`}>
-                          {v.id === 'body.1'
-                            ? 'Name in the message'
-                            : v.id === 'body.2' && suggestion !== undefined
-                              ? 'WhatsApp description'
-                              : slotLabel(v.id, template?.name ?? '')}
-                        </Label>
-                        <Input
-                          id={`bro-${v.id}`}
-                          value={previewValues[v.id] ?? ''}
-                          onChange={(e) => setValues((x) => ({ ...x, [v.id]: e.target.value }))}
-                        />
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </section>
-
-              <section className="space-y-2.5">
-                {master ? (
-                  <>
-                    <StepTitle n={2}>Saved brochure files</StepTitle>
-                    {master.files.map((f) => (
-                      <a
-                        key={f.publicId}
-                        href={master.urls[f.publicId]}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="block text-primary text-sm underline"
-                      >
-                        {f.name}
-                      </a>
-                    ))}
-                  </>
-                ) : null}
-                {unresolved && (
-                  <p role="alert" className="text-destructive text-sm">
-                    Replace these fields in the title or description: {unresolved}
-                  </p>
-                )}
-                {tracked && <Label htmlFor="brochure-description">Description (required)</Label>}
-                <Textarea
-                  id="brochure-description"
-                  rows={2}
-                  maxLength={suggestion !== undefined ? 1000 : 2000}
-                  placeholder={
-                    tracked
-                      ? 'Describe this brochure'
-                      : 'Add text and paste https:// links to YouTube, your website or social pages'
-                  }
-                  value={message}
-                  onChange={(e) => setMessage(e.target.value)}
-                />
-                {tracked && (
-                  <fieldset className="space-y-3" disabled={busy}>
-                    <legend className="text-sm font-medium">
-                      Website and social links (optional)
-                    </legend>
-                    <VideoFields videos={videos} onChange={setVideos} />
-                    <div className="grid gap-3 sm:grid-cols-2">
-                      {brochureLinkFields.map((field) => (
-                        <label key={field} className="space-y-1 text-sm">
-                          {field}
-                          <Input
-                            inputMode="url"
-                            autoCapitalize="none"
-                            placeholder="https://"
-                            value={links[field] ?? ''}
-                            onChange={(e) => {
-                              setLinks({ ...links, [field]: e.target.value });
-                              setLinkStatus('');
-                            }}
-                          />
-                        </label>
-                      ))}
-                    </div>
-                    <div className="flex flex-wrap gap-2">
-                      <Button
-                        type="button"
-                        variant="outline"
-                        disabled={!!linkError}
-                        onClick={() => void reuseLinks(true)}
-                      >
-                        {Object.keys(saved).length || linkError
-                          ? 'Save links'
-                          : 'Clear saved links'}
-                      </Button>
-                      <Button
-                        type="button"
-                        variant="outline"
-                        onClick={() => void reuseLinks(false)}
-                      >
-                        Use saved links
-                      </Button>
-                    </div>
-                    <p
-                      role="status"
-                      className={
-                        linkError ? 'text-destructive text-sm' : 'text-muted-foreground text-xs'
+                    {tracked && (
+                      <Label htmlFor="brochure-description">Description (required)</Label>
+                    )}
+                    <Textarea
+                      id="brochure-description"
+                      rows={2}
+                      maxLength={suggestion !== undefined ? 1000 : 2000}
+                      placeholder={
+                        tracked
+                          ? 'Describe this brochure'
+                          : 'Add text and paste https:// links to YouTube, your website or social pages'
                       }
-                    >
-                      {linkError || linkStatus || 'Saved for your account in this browser only.'}
-                    </p>
-                  </fieldset>
-                )}
-              </section>
-
+                      value={message}
+                      onChange={(e) => setMessage(e.target.value)}
+                    />
+                    {tracked && (
+                      <fieldset className="space-y-3" disabled={busy}>
+                        <legend className="text-sm font-medium">
+                          Website and social links (optional)
+                        </legend>
+                        <VideoFields videos={videos} onChange={setVideos} />
+                        <div className="grid gap-3 sm:grid-cols-2">
+                          {brochureLinkFields.map((field) => (
+                            <label key={field} className="space-y-1 text-sm">
+                              {field}
+                              <Input
+                                inputMode="url"
+                                autoCapitalize="none"
+                                placeholder="https://"
+                                value={links[field] ?? ''}
+                                onChange={(e) => {
+                                  setLinks({ ...links, [field]: e.target.value });
+                                  setLinkStatus('');
+                                }}
+                              />
+                            </label>
+                          ))}
+                        </div>
+                        <div className="flex flex-wrap gap-2">
+                          <Button
+                            type="button"
+                            variant="outline"
+                            disabled={!!linkError}
+                            onClick={() => void reuseLinks(true)}
+                          >
+                            {Object.keys(saved).length || linkError
+                              ? 'Save links'
+                              : 'Clear saved links'}
+                          </Button>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            onClick={() => void reuseLinks(false)}
+                          >
+                            Use saved links
+                          </Button>
+                        </div>
+                        <p
+                          role="status"
+                          className={
+                            linkError ? 'text-destructive text-sm' : 'text-muted-foreground text-xs'
+                          }
+                        >
+                          {linkError ||
+                            linkStatus ||
+                            'Saved for your account in this browser only.'}
+                        </p>
+                      </fieldset>
+                    )}
+                  </section>
+                </>
+              )}
               <section className="space-y-2.5">
-                <StepTitle n={3}>Send to</StepTitle>
+                {quickSend ? (
+                  <Label htmlFor="bro-phone">Send to</Label>
+                ) : (
+                  <StepTitle n={3}>Send to</StepTitle>
+                )}
                 <PhoneInput id="bro-phone" value={phone} onChange={setPhone} />
               </section>
 

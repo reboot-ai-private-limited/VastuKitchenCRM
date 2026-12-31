@@ -4,7 +4,7 @@ import { PressableScale } from '@/components/ui/pressable-scale';
 import { Text } from '@/components/ui/text';
 import { colors, space, tone } from '@/constants/theme';
 import { appConfigStore, useAppConfigState } from './store';
-import { APP_VERSION } from './use-app-config';
+import { APP_VERSION } from './installed-version';
 import { isOlder } from './version';
 
 /** Soft "update available" strip: shown while the build is older than recommendedVersion; dismissible. */

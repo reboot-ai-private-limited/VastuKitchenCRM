@@ -8,6 +8,7 @@ import {
   TRACKED_BROCHURE_KEY,
   brochureDescriptionDefault,
   brochureTemplateIssue,
+  brochureMessageSlots,
   brochureTemplateSelection,
   brochureLinkFields,
   prepareBrochureLinks,
@@ -43,7 +44,7 @@ import { sendProposal, sendProposalWhatsapp } from '@/lib/api/endpoints/proposal
 import { formatPhone } from '@/lib/format';
 import { normalizePhone, openLink } from '@/lib/phone';
 import { newRequestId } from '@/lib/request-id';
-import { fillableSlots, slotLabel } from '@/lib/whatsapp-template';
+import { slotLabel } from '@/lib/whatsapp-template';
 import { useCreateProposal, useWhatsappTemplates } from './use-proposals';
 
 export function BrochureSendScreen() {
@@ -135,7 +136,8 @@ function BrochureSend() {
   const phoneOk = normalizePhone(phoneValue) !== null;
 
   const template = tracked ? (approved ?? null) : null;
-  const fillable = template ? fillableSlots(template) : [];
+  const slots = brochureMessageSlots(template);
+  const fillable = slots.filter((v) => !v.id.startsWith('button.'));
   const suggestion = brochureDescriptionDefault(tracked ? template : null, message);
   const previewValues: Record<string, string> = {
     'body.1': firstName,
@@ -229,7 +231,7 @@ function BrochureSend() {
       }
       if (!template) return;
       const variables: Record<string, string> = {};
-      for (const v of template.variables) {
+      for (const v of slots) {
         variables[v.id] = v.id.startsWith('button.') ? '' : valueOf(v.id);
       }
       // Only a template with an image header has a cover; the first photo fills it.
@@ -574,14 +576,38 @@ function BrochureSend() {
                 {master ? (
                   <View style={{ gap: space[2] }}>
                     <Text variant="section">2 · Saved brochure files</Text>
-                    {master.files.map((f) => (
-                      <PressableScale
-                        key={f.publicId}
-                        onPress={() => void openLink(master.urls[f.publicId]!)}
-                      >
-                        <Text color={colors.primary}>{f.name}</Text>
-                      </PressableScale>
-                    ))}
+                    <View style={styles.thumbGrid}>
+                      {master.files.map((f) => (
+                        <PressableScale
+                          key={f.publicId}
+                          accessibilityRole="link"
+                          accessibilityLabel={f.name}
+                          style={{ width: '31%', gap: space[1] }}
+                          onPress={() => void openLink(master.urls[f.publicId]!)}
+                        >
+                          <View style={styles.thumbCard}>
+                            {f.kind === 'IMAGE' ? (
+                              <Image
+                                source={{ uri: master.urls[f.publicId] }}
+                                cachePolicy="memory"
+                                contentFit="cover"
+                                style={styles.thumbImage}
+                              />
+                            ) : (
+                              <View style={styles.pdfThumb}>
+                                <Text variant="caption">{f.kind === 'VIDEO' ? 'Video' : 'PDF'}</Text>
+                              </View>
+                            )}
+                            {f === coverFile && (
+                              <View style={styles.coverBadge}>
+                                <Text style={styles.coverBadgeText}>Cover</Text>
+                              </View>
+                            )}
+                          </View>
+                          <Text variant="caption" numberOfLines={2}>{f.name}</Text>
+                        </PressableScale>
+                      ))}
+                    </View>
                   </View>
                 ) : null}
                 {unresolved ? (
@@ -927,8 +953,8 @@ const styles = StyleSheet.create({
     gap: space[2],
   },
   thumbCard: {
-    width: 72,
-    height: 72,
+    width: '100%',
+    aspectRatio: 4 / 3,
     borderRadius: radius.md,
     borderWidth: 1,
     borderColor: colors.cardBorder,

@@ -6,11 +6,11 @@ import { runInNewContext } from 'node:vm';
 import ts from 'typescript';
 
 test('registers a received push token without requesting another token', async () => {
-  const registrations: Array<{ pushToken: string }> = [];
+  const registrations: Array<{ pushToken: string; appVersion: string }> = [];
   let tokenRequests = 0;
   const modules: Record<string, unknown> = {
     'react-native': { Platform: { OS: 'android' } },
-    'expo-constants': { __esModule: true, default: { expoConfig: { version: '1' } } },
+    '@/lib/app-config/installed-version': { APP_VERSION: '1' },
     'expo-device': { isDevice: true },
     'expo-notifications': {
       AndroidImportance: { HIGH: 4 },
@@ -23,7 +23,7 @@ test('registers a received push token without requesting another token', async (
     },
     'expo-secure-store': { setItemAsync: async () => undefined },
     '@/lib/api/endpoints/notifications': {
-      registerDevice: async (body: { pushToken: string }) => {
+      registerDevice: async (body: { pushToken: string; appVersion: string }) => {
         registrations.push(body);
         return { id: 'device' };
       },
@@ -44,6 +44,7 @@ test('registers a received push token without requesting another token', async (
   await exports.registerForPush!('user', 'rotated-token');
   assert.equal(tokenRequests, 0);
   assert.equal(registrations[0]?.pushToken, 'rotated-token');
+  assert.equal(registrations[0]?.appVersion, '1');
 
   await exports.registerForPush!('user');
   assert.equal(tokenRequests, 1);
@@ -70,7 +71,7 @@ test('passes the rotated token from the listener to registration', () => {
     '@/features/alerts/route-for': {},
     '@/features/alerts/use-notifications': { useUnreadCount: () => ({}) },
     '@/lib/api/endpoints/notifications': {},
-    '@/lib/auth/session': { session: { clear: async () => undefined }, useSession: () => ({ user: { id: 'user' } }) },
+    '@/lib/auth/session': { session: { getState: () => ({ user: { id: 'user' } }), clear: async () => undefined }, useSession: () => ({ user: { id: 'user' } }) },
     './push': {
       ensureChannel: async () => undefined,
       registerForPush: (...args: unknown[]) => { registrations.push(args); },
@@ -92,7 +93,7 @@ test('does not crash when ExpoApplication is missing from expo-notifications', a
   for (const runningInExpoGo of [true, false]) {
     const pushModules: Record<string, unknown> = {
       'react-native': { Platform: { OS: 'android' } },
-      'expo-constants': { __esModule: true, default: { expoConfig: { version: '1' } } },
+      '@/lib/app-config/installed-version': { APP_VERSION: '1' },
       'expo-device': { isDevice: true },
       'expo-secure-store': { getItemAsync: async () => null, setItemAsync: async () => undefined },
       '@/lib/api/endpoints/notifications': {},

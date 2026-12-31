@@ -1,13 +1,12 @@
 import { useEffect } from 'react';
 import { AppState, Platform } from 'react-native';
-import Constants from 'expo-constants';
+import { APP_VERSION } from '@/lib/app-config/installed-version';
 import type { AppConfigDto } from '@vastu/contracts';
 import { ApiError, request } from '@/lib/api/client';
 import { queryClient } from '@/lib/query/client';
 import { appConfigStore, useAppConfigState } from './store';
 import { isOlder } from './version';
 
-export const APP_VERSION = Constants.expoConfig?.version ?? '0';
 /** Do not ask more often than this when the app returns to the foreground. */
 const REFRESH_MS = 5 * 60_000;
 

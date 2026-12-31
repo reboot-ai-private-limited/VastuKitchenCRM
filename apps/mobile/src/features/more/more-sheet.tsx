@@ -1,4 +1,4 @@
-import Constants from 'expo-constants';
+import { APP_VERSION } from '@/lib/app-config/installed-version';
 import { StyleSheet, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { useRouter, type Href } from 'expo-router';
@@ -90,7 +90,7 @@ export function MoreMenuContent({ onNavigate }: { onNavigate?: () => void }) {
 
       {/* Which server this build talks to: makes a wrongly configured build obvious. */}
       <Text variant="caption" color={colors.inkMuted} style={styles.buildInfo}>
-        v{Constants.expoConfig?.version ?? '0'} · {apiHostOf(API_URL)}
+        v{APP_VERSION} · {apiHostOf(API_URL)}
       </Text>
     </View>
   );

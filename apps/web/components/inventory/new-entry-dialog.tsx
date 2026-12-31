@@ -16,7 +16,7 @@ import { SearchSelect } from './search-select';
  */
 export function NewEntryDialog({ what, onClose }: { what: 'receipts' | 'deliveries'; onClose: () => void }) {
   const receipt = what === 'receipts';
-  const returnKind: ReturnKind = receipt ? 'CUSTOMER' : 'VENDOR';
+  const returnKind: ReturnKind = receipt ? 'VENDOR' : 'CUSTOMER';
   const stocks = useCanEdit('stocks');
   const own = useCanEdit(what);
   const mayOrder = stocks || own;
@@ -49,7 +49,7 @@ export function NewEntryDialog({ what, onClose }: { what: 'receipts' | 'deliveri
     .filter((o) => o.ready && (!q || `${o.label} ${o.hint}`.toLowerCase().includes(q)));
   const types = [
     ...(mayOrder ? [{ v: 'order' as const, label: receipt ? 'From vendor' : 'To customer' }] : []),
-    ...(mayReturn ? [{ v: 'return' as const, label: receipt ? 'Return from customer / project' : 'Return to vendor' }] : []),
+    ...(mayReturn ? [{ v: 'return' as const, label: receipt ? 'Return to vendor' : 'Return from customer / project' }] : []),
   ];
 
   return (

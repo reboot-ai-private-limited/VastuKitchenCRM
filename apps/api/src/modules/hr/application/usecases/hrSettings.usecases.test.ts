@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { PROBATION_BASE_DATE, type HrPolicyType } from '@vastu/contracts';
 import { AppError } from '@/shared/errors/AppError.js';
 import { HR_POLICIES } from '../../domain/policy.registry.js';
@@ -198,21 +198,30 @@ describe('employee HR profile', () => {
   };
   const staff: StaffDirectoryPort = { all: async () => [member], one: async (id) => (id === member.id ? member : null) };
 
-  it('locks completed personal details while leaving operational rules editable', async () => {
+  it('allows editing completed personal details and operational rules without reopening', async () => {
     const directory = { ...staff, one: async () => ({ ...member, detailsOpen: false }) };
     const { store, audit } = profiles();
     const uc = new EmployeeProfileUseCases(store, directory, people, new HrPolicyReader(setup().repo, HR_POLICIES), audit, clock('2026-12-01'));
-    await expect(uc.update('admin', 'u9', { skills: 'Design' })).rejects.toThrow('reopen');
-    await expect(uc.update('admin', 'u9', { overtime: { type: 'NONE' } })).resolves.toMatchObject({ overtime: { type: 'NONE' } });
-    directory.one = async () => ({ ...member, detailsOpen: true });
     await expect(uc.update('admin', 'u9', { skills: 'Design' })).resolves.toMatchObject({ skills: 'Design' });
+    await expect(uc.update('admin', 'u9', { overtime: { type: 'NONE' } })).resolves.toMatchObject({ overtime: { type: 'NONE' } });
   });
 
   function profiles() {
     const { repo, audit } = setup();
     const store = new FakeProfiles();
-    return { store, audit, uc: new EmployeeProfileUseCases(store, staff, people, new HrPolicyReader(repo, HR_POLICIES), audit, clock('2026-12-01')) };
+    const emit = vi.fn();
+    return { store, audit, emit, uc: new EmployeeProfileUseCases(store, staff, people, new HrPolicyReader(repo, HR_POLICIES), audit, clock('2026-12-01'), null, { emit }) };
   }
+
+  it('alerts on department assignment but not a repeated save', async () => {
+    const { uc, emit } = profiles();
+    await uc.update('admin', 'u9', { departmentId: 'a' });
+    await uc.update('admin', 'u9', { departmentId: 'a' });
+    expect(emit).toHaveBeenCalledTimes(1);
+    expect(emit).toHaveBeenCalledWith('employee.departmentChanged', {
+      userId: 'u9', before: null, after: 'a',
+    });
+  });
 
   it('makes the one-line address from its parts, and copies the present one when asked', async () => {
     const { uc } = profiles();

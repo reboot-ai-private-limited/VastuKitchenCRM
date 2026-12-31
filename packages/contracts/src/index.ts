@@ -74,3 +74,5 @@ export * from './signIns.js';
 export * from './dailyReport.js';
 export * from './brochureLinks.js';
 export * from './leadBrochures.js';
+export * from './brochureMaster.js';
+export * from './brochureVideo.js';

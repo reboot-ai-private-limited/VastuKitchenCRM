@@ -33,6 +33,7 @@ import {
   useToggleTodo,
   useUpdateTodo,
 } from '@/lib/api/todos';
+import { SalesBrief, EarlierWork } from '@/components/projects/sales-brief';
 import { useProject } from '@/lib/api/projects';
 import { useAuth } from '@/lib/auth';
 import { ROLE_LABEL } from '@/lib/hr';
@@ -224,6 +225,10 @@ function Body({
         </Button>
       </div>
 
+      {s && project.data && <SalesBrief project={project.data} task />}
+      {!!s?.prerequisiteIds?.length && (
+        <EarlierWork projectId={projectId} ids={s.prerequisiteIds} />
+      )}
       {closed && (
         <p className="bg-secondary text-muted-foreground rounded-md px-3 py-2 text-sm">
           This project is closed. Reopen it to change its to-dos.

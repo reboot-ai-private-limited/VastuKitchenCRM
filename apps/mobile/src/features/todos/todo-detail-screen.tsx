@@ -40,6 +40,7 @@ import {
   TimelineEventRow,
 } from '@/features/projects/timeline-item';
 import { usePhotoAttachments } from '@/features/projects/use-photo-attachments';
+import { SalesBrief, EarlierWork } from '@/features/projects/sales-brief';
 import { useProjectDetail } from '@/features/projects/use-projects';
 import { ApiError } from '@/lib/api/client';
 import { useSession } from '@/lib/auth/session';
@@ -290,6 +291,10 @@ export function TodoDetailScreen() {
           </View>
         </Reveal>
 
+        {todo.system && projectQ.data ? <SalesBrief project={projectQ.data} task /> : null}
+        {todo.system?.prerequisiteIds?.length ? (
+          <EarlierWork projectId={todo.projectId} ids={todo.system.prerequisiteIds} />
+        ) : null}
         <TodoSystemSection todo={todo} closed={closed} />
         {todo.system?.measurement ? <MeasurementPanel todo={todo} /> : null}
         {todo.system?.boq ? <BoqPanel projectId={todo.projectId} projectName={projectQ.data?.name ?? 'Project'} /> : null}

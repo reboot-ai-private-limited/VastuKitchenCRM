@@ -1,3 +1,4 @@
+import { toProjectDto } from '../../interface/projects.mapper.js';
 import { describe, expect, it } from 'vitest';
 import {
   ChangeDesignStageUseCase,
@@ -64,6 +65,33 @@ function setup() {
 const won = { leadId: 'lead1', customerId: 'cust1', name: 'Mrs Rao', byUserId: 'sales1' };
 
 describe('creating a project when a lead is won', () => {
+  it('keeps booking details per project and hides internal notes from customers and summaries', async () => {
+    const { w, fromWon, get } = setup();
+    const salesBrief = {
+      requirements: 'Oak',
+      commitments: 'Include handles',
+      deliveryDate: '2027-02-01',
+    };
+    await fromWon.execute({
+      ...won,
+      projects: [
+        {
+          name: 'Kitchen',
+          projectTypeId: 'kitchen',
+          interestKeys: [],
+          siteAddress: 'Site A',
+          salesBrief,
+        },
+        { name: 'Wardrobe', projectTypeId: 'wardrobe', interestKeys: [] },
+      ],
+    });
+    const view = await get.execute(admin, w.projects.rows[0]!.id);
+    expect(toProjectDto(view, admin)).toMatchObject({ siteAddress: 'Site A', salesBrief });
+    expect(toProjectDto(view, cust1)).not.toHaveProperty('salesBrief');
+    expect(toProjectDto(view)).not.toHaveProperty('salesBrief');
+    expect(w.projects.rows[1]?.salesBrief).toBeUndefined();
+  });
+
   it('creates it with the proposal total as value, tells the lead, and alerts every Admin', async () => {
     const { w, fromWon } = setup();
     await fromWon.execute(won);

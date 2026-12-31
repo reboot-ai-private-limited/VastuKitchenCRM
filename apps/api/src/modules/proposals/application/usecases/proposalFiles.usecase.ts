@@ -55,6 +55,8 @@ export class ProposalFilesUseCases {
         { path: ['publicId'], message: 'Upload through this proposal' },
       ]);
     }
+    if (p.kind === 'BROCHURE' && input.kind === 'IMAGE' && input.format !== 'webp')
+      throw AppError.badRequest('Brochure photos must be WebP.');
     if (p.files.length >= MAX_PROPOSAL_FILES)
       throw AppError.badRequest(`A proposal can hold at most ${MAX_PROPOSAL_FILES} files.`);
     return this.save(id, [
@@ -90,7 +92,15 @@ export class ProposalFilesUseCases {
       id,
       p.files.filter((f) => f.id !== fileId),
     );
-    await this.storage.deleteAsset(file.publicId).catch(() => undefined);
+    // Master assets are shared by sent snapshots and must outlive individual brochures.
+    for (const asset of new Set([file.publicId, file.previewId])) {
+      if (
+        asset &&
+        isInFolder(asset, proposalFolder(this.storage.rootFolder, id)) &&
+        !view.proposal.files.some((f) => f.publicId === asset || f.previewId === asset)
+      )
+        await this.storage.deleteAsset(asset).catch(() => undefined);
+    }
     return view;
   }
 }

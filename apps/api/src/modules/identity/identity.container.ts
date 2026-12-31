@@ -96,7 +96,7 @@ export interface IdentityContainer {
   };
 }
 
-export function buildIdentityContainer(staffAccessAllowed?: (id: string, issuedAt?: number) => Promise<boolean>, hasExited: (id: string) => Promise<boolean> = async () => false): IdentityContainer {
+export function buildIdentityContainer(staffAccessAllowed?: (id: string, issuedAt?: number) => Promise<boolean>, hasExited: (id: string) => Promise<boolean> = async () => false, events?: Pick<import('@/shared/events/appEvents.js').EventBus, 'emit'>): IdentityContainer {
   // 1. Adapters
   const users = new MongoUserRepository();
   const sessions = new MongoSessionRepository();
@@ -170,7 +170,7 @@ export function buildIdentityContainer(staffAccessAllowed?: (id: string, issuedA
   const changePassword = new ChangePasswordUseCase(users, hasher, sessions);
   const createUser = new CreateUserUseCase(users, hasher);
   const deleteAccount = new DeleteAccountUseCase(users, sessions, signIns);
-  const updateUser = new UpdateUserUseCase(users, sessions);
+  const updateUser = new UpdateUserUseCase(users, sessions, events);
   const setUserPassword = new SetUserPasswordUseCase(users, hasher, sessions);
   const listUsers = new ListUsersUseCase(users);
   const createCustomer = new CreateCustomerUseCase(users);

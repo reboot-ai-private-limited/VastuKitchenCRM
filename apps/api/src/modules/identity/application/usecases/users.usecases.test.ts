@@ -128,6 +128,20 @@ describe('login-only accounts', () => {
 });
 
 describe('UpdateUserUseCase', () => {
+  it('alerts only the affected employee on a real role change', async () => {
+    const { users, sessions } = await setup();
+    const employee = await addUser(users, { role: 'SALES' });
+    const emit = vi.fn();
+    const update = new UpdateUserUseCase(users, sessions, { emit });
+    const actor = { ...ADMIN, id: 'boss' };
+    await update.execute(actor, employee.id, { role: 'DESIGNER' });
+    await update.execute(actor, employee.id, { role: 'DESIGNER' });
+    expect(emit).toHaveBeenCalledTimes(1);
+    expect(emit).toHaveBeenCalledWith('employee.roleChanged', {
+      userId: employee.id, before: 'Sales', after: 'Designer',
+    });
+  });
+
   it('stops HR from editing an Admin or promoting someone to Admin', async () => {
     const { users, update } = await setup();
     const admin = await addUser(users, { role: 'ADMIN', phone: '9000000001' });
@@ -341,7 +355,6 @@ describe('reopening completed employee details', () => {
     const admin = { ...ADMIN, id: 'admin' };
     const set = vi.spyOn(users, 'setDetailsOpen');
     const revoke = vi.spyOn(sessions, 'revokeAllForUser');
-    await expect(update.execute(admin, employee.id, { name: 'Asha' })).rejects.toThrow('reopen');
     await expect(update.execute({ ...HR, id: 'hr' }, employee.id, { detailsOpen: true })).rejects.toMatchObject({ statusCode: 403 });
     await expect(update.execute(admin, employee.id, { detailsOpen: true, role: 'HR' })).rejects.toMatchObject({ statusCode: 400 });
     await update.execute(admin, employee.id, { detailsOpen: true });
@@ -351,6 +364,7 @@ describe('reopening completed employee details', () => {
     await update.execute(admin, employee.id, { detailsOpen: false });
     expect(employee).toEqual({ ...before, name: 'Asha', detailsOpen: false });
     expect(revoke).not.toHaveBeenCalled();
-    await expect(update.execute(admin, employee.id, { name: 'Again' })).rejects.toThrow('reopen');
+    await update.execute(admin, employee.id, { name: 'Again' });
+    expect(employee.name).toBe('Again');
   });
 });

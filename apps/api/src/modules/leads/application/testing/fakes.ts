@@ -233,8 +233,8 @@ export class FakeEvents implements LeadEventsPort {
 /** Measurement / design / estimate entries in memory. */
 export class FakeWork implements LeadDesignRepositoryPort {
   rows: LeadDesign[] = [];
-  async editMeasurement(...[previous, note, extra]: Parameters<LeadDesignRepositoryPort['editMeasurement']>) {
-    const row = this.rows.find((d) => d.id === previous.id && d.leadId === previous.leadId && d.kind === 'MEASUREMENT' && !d.deletedAt);
+  async editEntry(...[previous, note, extra]: Parameters<LeadDesignRepositoryPort['editEntry']>) {
+    const row = this.rows.find((d) => d.id === previous.id && d.leadId === previous.leadId && d.kind === previous.kind && !d.deletedAt);
     if (!row) return null;
     row.note = note;
     row.media.push(...extra);

@@ -27,7 +27,12 @@ export interface LeadWonEvent {
   /** When it was won. */
   at?: Date;
   /** The projects chosen by whoever won it. Empty: none. Left out: they were not asked. */
-  projects?: Array<{ projectTypeId: string; name: string }>;
+  projects?: Array<{
+    siteAddress?: string | undefined;
+    salesBrief?: import('@vastu/contracts').SalesBriefDto | undefined;
+    projectTypeId: string;
+    name: string;
+  }>;
   /** What the lead was interested in (kitchen, wardrobe …): decides which kind of project to open. */
   interests?: string[];
 }
@@ -147,6 +152,8 @@ export interface ProjectCreatedEvent {
 }
 
 export interface AppEventMap {
+  'employee.roleChanged': { userId: string; before: string; after: string };
+  'employee.departmentChanged': { userId: string; before: string | null; after: string | null };
   'project.created': ProjectCreatedEvent;
   'project.designApproved': { projectId: string };
   'project.paymentsChanged': { projectId: string };

@@ -80,6 +80,9 @@ function systemView(todo: Todo, siblings: Todo[], who: TodoViewer): TodoDto['sys
     paymentPercent: s.money ? (s.paymentPercent ?? 100) : null,
     clearedReason: s.clearedReason ?? null,
     locked: isLocked(todo),
+    prerequisiteIds: siblings
+      .filter((d) => d.system && !d.system.money && s.waitsFor.includes(d.system.key))
+      .map((d) => d.id),
     // A hidden payment step is named only as "Office".
     waitingFor: todo.completedAt
       ? []

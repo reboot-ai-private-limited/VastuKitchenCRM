@@ -16,6 +16,11 @@ function setup(
   const sent: NotifyInput[] = [];
   const containers = {
     events,
+    hr: {
+      contract: {
+        departmentNames: async () => new Map([['a', 'Sales'], ['b', 'Design']]),
+      },
+    },
     leads: {
       contract: {
         getLeadStates: async (ids: string[]) =>
@@ -59,6 +64,21 @@ function setup(
 }
 
 describe('event subscribers', () => {
+  it('sends the old and new assignments only to the affected employee', async () => {
+    const { events, sent, settle } = setup();
+    events.emit('employee.roleChanged', { userId: 'staff1', before: 'Sales', after: 'Designer' });
+    events.emit('employee.departmentChanged', { userId: 'staff2', before: 'a', after: 'b' });
+    await settle();
+    expect(sent).toHaveLength(2);
+    expect(sent).toContainEqual(expect.objectContaining({
+      userId: 'staff1', type: 'EMPLOYEE_ROLE_CHANGED', body: expect.stringContaining('Sales → Designer'),
+    }));
+    expect(sent).toContainEqual(expect.objectContaining({
+      userId: 'staff2', type: 'EMPLOYEE_DEPARTMENT_CHANGED', body: 'Sales → Design',
+    }));
+  });
+
+
   it('tells the sender when a proposal is first opened (keyed, so a replay is harmless)', async () => {
     const { events, sent, settle } = setup();
     events.emit('proposal.seen', {

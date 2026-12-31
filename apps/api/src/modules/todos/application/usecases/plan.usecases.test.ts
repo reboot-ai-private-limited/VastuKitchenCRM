@@ -1,3 +1,4 @@
+import { TodoViewBuilder } from '../services/todoViews.js';
 import { UpdateTodoListUseCase } from './lists.usecases.js';
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_TODO_MASTER, todoMasterSchema, type TodoMasterDto } from '@vastu/contracts';
@@ -78,6 +79,24 @@ describe('master to-dos', () => {
     expect(s.byTitle('First')).toMatchObject({ dueOn: '2026-11-12', assigneeIds: ['designer1'] });
     expect(s.byTitle('Second')).toMatchObject({ dueOn: '2026-11-14', assigneeIds: [] });
     expect(s.byTitle('Second').system?.openedAt).toBeNull();
+  });
+
+  it('links prerequisite work without exposing the payment task', async () => {
+    const s = await setup();
+    await s.add.execute(admin, 'proj1');
+    const second = s.byTitle('Second');
+    const views = new TodoViewBuilder(
+      s.directory,
+      s.storage,
+      today,
+      () => NOW,
+      async () => s.todos.rows,
+    );
+    const [view] = await views.build(
+      [{ ...second, system: { ...second.system!, waitsFor: ['A', 'P'] } }],
+      { id: designer.id, isAdmin: false },
+    );
+    expect(view?.system?.prerequisiteIds).toEqual([s.byTitle('First').id]);
   });
 
   it('does nothing on a new project while switched off', async () => {

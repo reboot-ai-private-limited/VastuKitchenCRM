@@ -156,6 +156,7 @@ export interface HrContainer {
 }
 
 export interface HrDeps {
+  events?: Pick<import('@/shared/events/appEvents.js').EventBus, 'emit'>;
   /** Other modules' public contracts: the only ways HR reaches them. */
   identity: IdentityPublicContract;
   settings: SettingsPublicContract;
@@ -291,7 +292,7 @@ export function buildHrContainer(deps: HrDeps): HrContainer {
   );
   const loans = new LoanUseCases(loanRepo, payrollRepo, staff, people, audit, clock);
   const departmentRepo = new MongoDepartmentRepository();
-  const lifecycle = new LifecycleUseCases(profiles, lifecycleEvents, staff, policyReader, people, audit, clock, payroll, departmentRepo);
+  const lifecycle = new LifecycleUseCases(profiles, lifecycleEvents, staff, policyReader, people, audit, clock, payroll, departmentRepo, deps.events);
   const locationRepo = new MongoWorkLocationRepository();
   const deviceRepo = new MongoBiometricDeviceRepository();
   const personBio = new MongoEmployeeBiometricRepository();
@@ -327,6 +328,7 @@ export function buildHrContainer(deps: HrDeps): HrContainer {
     sendQueuedMail: () => payslipMail.drain(),
     syncPunches: () => (provider.configured() ? punchSync.sync(null) : Promise.resolve(null)),
     contract: {
+      departmentNames: async () => new Map((await departmentRepo.list()).map(d => [d.id, d.name])),
       async salesReports(managerId) {
         const ids = await profiles.directReports(managerId);
         if (!ids.length) return [];
@@ -415,6 +417,7 @@ export function buildHrContainer(deps: HrDeps): HrContainer {
           audit,
           clock,
           lifecycleEvents,
+          deps.events,
         ),
         audit: new ListHrAuditUseCase(audit, people),
         salary: salaryStructure,

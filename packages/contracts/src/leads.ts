@@ -286,6 +286,14 @@ export const assignOptionsSchema = z.object({
 });
 export type AssignOptionsDto = z.infer<typeof assignOptionsSchema>;
 
+export const salesBriefSchema = z
+  .object({
+    requirements: z.string().trim().max(1500).optional(),
+    commitments: z.string().trim().max(1000).optional(),
+    deliveryDate: z.string().date().optional(),
+  })
+  .strict();
+export type SalesBriefDto = z.infer<typeof salesBriefSchema>;
 
 export const changeLeadStatusBodySchema = z
   .object({
@@ -308,6 +316,8 @@ export const changeLeadStatusBodySchema = z
         z.object({
           projectTypeId: z.string().min(1).max(40),
           name: z.string().trim().min(1, 'Name the project').max(160),
+          siteAddress: z.string().trim().min(1).max(500).optional(),
+          salesBrief: salesBriefSchema.optional(),
         }),
       )
       .max(10)
@@ -511,8 +521,12 @@ export const designMediaSchema = z.object({
 });
 export type DesignMediaDto = z.infer<typeof designMediaSchema>;
 
+const workEditSchema = z.object({ id: z.string().min(1), previousNote: z.string().nullable() });
+
 export const completeLeadDesignBodySchema = z.object({
-  editMeasurement: z.object({ id: z.string().min(1), previousNote: z.string().nullable() }).optional(),
+  editEntry: workEditSchema.optional(),
+  // Older mobile clients use this field for measurements.
+  editMeasurement: workEditSchema.optional(),
   note: z.string().trim().min(1).max(2000).optional(),
   media: z.array(designMediaInputSchema).max(50).optional(),
   /**

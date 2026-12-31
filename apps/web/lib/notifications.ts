@@ -29,9 +29,10 @@ export function refHref(ref: NotificationRefDto | null): string {
   }
 }
 
-export type NotificationGroup = 'lead' | 'proposal' | 'project' | 'todo' | 'file' | 'complaint';
+export type NotificationGroup = 'employee' | 'lead' | 'proposal' | 'project' | 'todo' | 'file' | 'complaint';
 
 export function groupOf(type: string): NotificationGroup {
+  if (type.startsWith('EMPLOYEE_')) return 'employee';
   if (type.startsWith('PROPOSAL_')) return 'proposal';
   if (type.startsWith('PROJECT_') || type.startsWith('OPS_')) return 'project';
   if (type.startsWith('TODO_')) return 'todo';

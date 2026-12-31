@@ -59,9 +59,15 @@ export class SendProposalWhatsappUseCase {
       throw AppError.badRequest('Sending the quotation as a PDF is not set up.');
     }
     const company = await this.settings.company();
+    const webpCover =
+      proposal.kind === 'BROCHURE' &&
+      input.template?.headerMediaLink &&
+      proposal.files.find((file) => file.kind === 'IMAGE')?.format === 'webp';
     const headerMediaLink = input.attachPdf
       ? this.links.pdfUrl(proposal.token)
-      : input.template?.headerMediaLink;
+      : webpCover
+        ? this.links.publicUrl(proposal.token) + '/cover.jpg'
+        : input.template?.headerMediaLink;
     const { messageId } = await this.messenger.sendLink({
       to,
       firstName: proposal.customer.name.split(/\s+/)[0] ?? proposal.customer.name,

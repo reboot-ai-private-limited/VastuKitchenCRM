@@ -77,7 +77,7 @@ export function buildContainers(): AppContainers {
   // Built bottom-up, by tier: a module may only be given contracts of modules below it.
   // Asked per request, after identity (below) is built.
   const settings = buildSettingsContainer((actor) => identity.isSuperAdmin(actor));
-  const identity = buildIdentityContainer(staffAccessAllowed, employeeHasExited);
+  const identity = buildIdentityContainer(staffAccessAllowed, employeeHasExited, events);
   const notifications = buildNotificationsContainer(identity.contract);
   const storage = createStorage();
   const checkProductTypes = (keys: string[]) => settings.productTypes.assertKnown(keys);
@@ -222,6 +222,7 @@ export function buildContainers(): AppContainers {
     audit: audit.contract,
   });
   const hr = buildHrContainer({
+    events,
     identity: identity.contract,
     settings: settings.contract,
     storage,

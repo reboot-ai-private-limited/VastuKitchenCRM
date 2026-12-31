@@ -31,9 +31,10 @@ const toEntity = (doc: HydratedDocument<LeadDesignDoc>): LeadDesign => ({
 });
 
 export class MongoLeadDesignRepository implements LeadDesignRepositoryPort {
-  async editMeasurement(...[previous, note, extra, byId, at]: Parameters<LeadDesignRepositoryPort['editMeasurement']>) {
+  async editEntry(...[previous, note, extra, byId, at]: Parameters<LeadDesignRepositoryPort['editEntry']>) {
     const doc = await LeadDesignModel.findOneAndUpdate(
-      { _id: previous.id, leadId: previous.leadId, kind: 'MEASUREMENT', deletedAt: null, note: previous.note,
+      { _id: previous.id, leadId: previous.leadId, kind: previous.kind === 'DESIGN' ? { $in: ['DESIGN', null] } : previous.kind,
+        deletedAt: null, note: previous.note,
         final: previous.final, media: { $size: previous.media.length } },
       { $set: { note }, $push: {
         media: { $each: extra },

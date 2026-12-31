@@ -678,7 +678,7 @@ function BrochureActivity({ p }: { p: ProposalDto }) {
             Customer preview
           </a>
         )}
-        <Link href={`/proposals/${p.id}`}>View details</Link>
+        <Link href={`/brochures/${p.id}`}>View details</Link>
         {url && (
           <button type="button" onClick={() => void copyLink(url)}>
             Copy link
@@ -991,9 +991,9 @@ function Designs({
                           Deleted by {d.deletedBy} · {formatDate(d.deletedAt)}, {formatTime(d.deletedAt)}
                         </p>
                       )}
-                      {kind === 'MEASUREMENT' && canComplete && !deleted && (!d.final || canFinal) && (
+                      {canComplete && !deleted && (!d.final || canFinal) && (
                         <Button size="sm" variant="outline" onClick={() => { setEditing(d); setOpen(true); }}>
-                          Edit measurement
+                          Edit {noun}
                         </Button>
                       )}
                       {canComplete && (admin || (!d.final && d.user.id === user?.id)) && (
@@ -1122,7 +1122,7 @@ function LeadProposals({
       {q.data.items.map((p) => (
         <li key={p.id}>
           <Link
-            href={`/proposals/${p.id}`}
+            href={`/${brochure ? 'brochures' : 'proposals'}/${p.id}`}
             className="hover:bg-primary-soft/50 flex items-center gap-3 px-4 py-3"
           >
             <span className="tabular font-semibold">{p.number}</span>

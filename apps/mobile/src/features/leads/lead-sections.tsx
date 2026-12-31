@@ -296,6 +296,8 @@ function WorkList({
   const [final, setFinal] = useState(false);
   const [note, setNote] = useState('');
   const [items, setItems] = useState<DesignDraft[]>([]);
+  const [editing, setEditing] = useState<LeadDesignDto | null>(null);
+  const attachmentCount = items.length + (editing?.media.length ?? 0);
   const [error, setError] = useState<string | null>(null);
 
   const patchItem = useCallback((key: string, patch: Partial<DesignDraft>) => {
@@ -351,7 +353,7 @@ function WorkList({
     setError(null);
     const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (!perm.granted) return setError('Allow media access in Settings to attach photos or videos.');
-    const room = Math.max(0, MAX_MEDIA_PER_VISIT - items.length);
+    const room = Math.max(0, MAX_MEDIA_PER_VISIT - attachmentCount);
     if (room === 0) return setError(`You can attach up to ${MAX_MEDIA_PER_VISIT} files.`);
     const res = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: ['images', 'videos'],
@@ -384,7 +386,7 @@ function WorkList({
 
   const pickFiles = async () => {
     setError(null);
-    const room = Math.max(0, MAX_MEDIA_PER_VISIT - items.length);
+    const room = Math.max(0, MAX_MEDIA_PER_VISIT - attachmentCount);
     if (room === 0) return setError(`You can attach up to ${MAX_MEDIA_PER_VISIT} files.`);
     const res = await DocumentPicker.getDocumentAsync({
       multiple: true,
@@ -419,7 +421,6 @@ function WorkList({
     pushDrafts(next);
   };
 
-  const [editing, setEditing] = useState<LeadDesignDto | null>(null);
   const begin = (entry: LeadDesignDto | null = null) => {
     setEditing(entry);
     setNote(entry?.note ?? '');
@@ -445,7 +446,7 @@ function WorkList({
     setError(null);
     complete.mutate(
       {
-        ...(editing && { editMeasurement: { id: editing.id, previousNote: editing.note } }),
+        ...(editing && { editEntry: { id: editing.id, previousNote: editing.note } }),
         ...(trimmed ? { note: trimmed } : {}),
         ...(media.length > 0 ? { media } : {}),
         // Always said: the server treats a design with no answer as final.
@@ -496,8 +497,8 @@ function WorkList({
                 {deleted && d.deletedAt ? (
                   <Text variant="caption" muted>Deleted by {d.deletedBy} · {new Date(d.deletedAt).toLocaleString()}</Text>
                 ) : null}
-                {kind === 'MEASUREMENT' && canComplete && !deleted && (!d.final || canFinal) ? (
-                  <Button title="Edit measurement" size="sm" onPress={() => begin(d)} />
+                {canComplete && !deleted && (!d.final || canFinal) ? (
+                  <Button title={`Edit ${text.noun}`} size="sm" onPress={() => begin(d)} />
                 ) : null}
                 {canComplete && (admin || (!d.final && d.user.id === user?.id)) ? (
                   <Button title={deleted ? `Restore ${text.noun}` : `Delete ${text.noun}`}
@@ -554,7 +555,7 @@ function WorkList({
         <BottomSheet
           visible={open}
           onClose={() => setOpen(false)}
-          title={editing ? 'Edit measurement' : `Add ${text.noun}`}
+          title={editing ? `Edit ${text.noun}` : `Add ${text.noun}`}
           subtitle={
             editing ? 'Existing attachments are kept.' : final ? `Moves the lead to ${text.done}` : canFinal ? 'Saved as a draft' : 'Your team lead marks it final'
           }
@@ -583,18 +584,18 @@ function WorkList({
                 title="Photos / Videos"
                 variant="outline"
                 size="sm"
-                disabled={items.length >= MAX_MEDIA_PER_VISIT}
+                disabled={attachmentCount >= MAX_MEDIA_PER_VISIT}
                 onPress={() => void pickMedia()}
               />
               <Button
                 title="PDF / CAD / ZIP"
                 variant="outline"
                 size="sm"
-                disabled={items.length >= MAX_MEDIA_PER_VISIT}
+                disabled={attachmentCount >= MAX_MEDIA_PER_VISIT}
                 onPress={() => void pickFiles()}
               />
               <Text variant="caption" muted style={{ marginLeft: 'auto', fontVariant: ['tabular-nums'] }}>
-                {items.length}/{MAX_MEDIA_PER_VISIT}
+                {attachmentCount}/{MAX_MEDIA_PER_VISIT}
               </Text>
             </View>
             {items.length > 0 ? (

@@ -50,6 +50,7 @@ export function toEntity(doc: HydratedDocument<ProposalDoc>): Proposal {
       publicId: f.publicId,
       format: f.format ?? null,
       bytes: f.bytes ?? null,
+      ...(f.previewId && {previewId:f.previewId}),
       resourceType: f.resourceType ?? null,
       byId: f.byId,
       at: f.at,

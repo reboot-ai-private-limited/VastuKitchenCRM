@@ -95,7 +95,8 @@ export function proposalFileDto(storage: StoragePort, f: ProposalFile): Proposal
   };
   if (f.kind === 'IMAGE') {
     const u = storage.imageUrls(f.publicId);
-    return { ...base, url: u.url, thumbUrl: u.thumbUrl, previewUrl: u.url, downloadUrl: u.url };
+    const preview = f.previewId ? storage.imageUrls(f.previewId) : u;
+    return { ...base, url: u.url, thumbUrl: preview.thumbUrl, previewUrl: preview.url, downloadUrl: u.url };
   }
   if (f.kind === 'VIDEO') {
     const u = storage.videoUrls(f.publicId);

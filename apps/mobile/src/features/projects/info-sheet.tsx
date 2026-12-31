@@ -14,6 +14,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { PressableScale } from '@/components/ui/pressable-scale';
 import { Skeleton } from '@/components/ui/skeleton';
+import { SalesBrief } from './sales-brief';
 import { Text } from '@/components/ui/text';
 import { colors, font, hit, radius, space, tone } from '@/constants/theme';
 import { describeActivity } from '@/features/leads/lead-meta';
@@ -726,6 +727,7 @@ export function InfoSheet({ project, user, visible, onClose, onNeedFinalDelivery
             ) : null}
           </View>
 
+          <SalesBrief project={project} />
           <View style={styles.group}>
             <MetaRow label="Phone" value={project.customer.phone} numeric />
             {project.siteAddress ? (

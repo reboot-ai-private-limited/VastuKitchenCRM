@@ -124,7 +124,13 @@ export class CreateProjectFromWonLeadUseCase {
     again?: boolean;
     at?: Date;
     /** Empty: add the customer only. Left out: one project of `projectTypeId`. */
-    projects?: Array<{ projectTypeId: string | null; name: string | null; interestKeys: string[] }>;
+    projects?: Array<{
+      siteAddress?: string | undefined;
+      salesBrief?: import('@vastu/contracts').SalesBriefDto | undefined;
+      projectTypeId: string | null;
+      name: string | null;
+      interestKeys: string[];
+    }>;
     projectTypeId?: string;
   }): Promise<void> {
     // The Admin can switch automatic creation off (Settings). Then someone makes the project by hand.
@@ -158,7 +164,8 @@ export class CreateProjectFromWonLeadUseCase {
         customerId: event.customerId,
         leadId: event.leadId,
         wonLeadId: carriesWin ? event.leadId : null,
-        siteAddress: null,
+        siteAddress: choice.siteAddress ?? null,
+        ...(choice.salesBrief && { salesBrief: choice.salesBrief }),
         value: quotes[i]?.amount ?? null,
         stage: 'DESIGN' as const,
         designStage: 'NOT_STARTED' as const,

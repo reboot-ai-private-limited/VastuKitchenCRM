@@ -1,4 +1,11 @@
-import { type CreateProposalBodyDto } from '@vastu/contracts';
+import { randomUUID } from 'node:crypto';
+import { AppError } from '@/shared/errors/AppError.js';
+import {
+  TRACKED_BROCHURE_KEY,
+  missingBrochureFields,
+  type BrochureMaster,
+  type CreateProposalBodyDto,
+} from '@vastu/contracts';
 import { nextNumber } from '../services/proposalNumber.js';
 import {
   assertNotInPast,
@@ -24,6 +31,7 @@ export class CreateProposalUseCase {
     private readonly now: () => Date = () => new Date(),
     /** Refuses a product type that is not on the list. */
     private readonly checkProducts: (keys: string[]) => Promise<void> = async () => {},
+    private readonly masterEntry?: (id: string, revision: number) => Promise<BrochureMaster>,
   ) {}
 
   async execute(actor: ActorRef, input: CreateProposalBodyDto): Promise<Proposal> {
@@ -33,6 +41,19 @@ export class CreateProposalUseCase {
     if (input.productTypes) await this.checkProducts(input.productTypes);
 
     const files = input.kind === 'FILES';
+    const master = input.brochureMaster;
+    if (
+      master &&
+      (files ||
+        input.templateKey !== TRACKED_BROCHURE_KEY ||
+        !this.masterEntry ||
+        !input.title ||
+        !input.notes ||
+        missingBrochureFields(input.title, input.notes))
+    )
+      throw AppError.badRequest('Complete the saved brochure fields before sending.');
+    const entry = master ? await this.masterEntry!(master.id, master.revision) : null;
+    const videos = input.brochureVideos ?? entry?.videos;
     const chosen = await this.templates.resolve(files ? undefined : input.templateKey);
     // Brochures are sent without prices by the UI. A proposal either states a quoted amount (uploaded quotation)
     // or is built from line items, in which case the grand total IS the quoted amount.
@@ -44,6 +65,16 @@ export class CreateProposalUseCase {
     return this.proposals.create({
       number: await nextNumber(this.numbers, input.kind, lead, now),
       kind: input.kind,
+      ...(entry && {
+        files: entry.files.map((f) => ({
+          ...f,
+          id: randomUUID(),
+          format: f.format ?? null,
+          resourceType: f.resourceType ?? null,
+          byId: actor.id,
+          at: now,
+        })),
+      }),
       leadId: lead.id,
       productTypes: input.productTypes ?? lead.productsOfInterest,
       cubicle: input.cubicle ?? null,
@@ -65,7 +96,10 @@ export class CreateProposalUseCase {
       notes: input.notes ?? null,
       terms: input.terms ?? (await this.settings.defaultTerms()),
       templateKey: chosen.key,
-      template: chosen.template,
+      template:
+        videos?.length && !files && chosen.key === TRACKED_BROCHURE_KEY
+          ? { ...chosen.template, brochureVideos: videos }
+          : chosen.template,
       validUntil: input.validUntil ?? null,
       token: this.tokens.generate(),
       sentAt: null,

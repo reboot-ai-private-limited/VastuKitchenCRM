@@ -130,3 +130,63 @@ test('suggests a single-line description only for brochure templates with a seco
   );
   assert.equal(brochureDescriptionDefault(null, 'Intro'), undefined);
 });
+
+test('shows branded links, individually named videos, gallery, players and map in order', () => {
+  const image = (id: string) => ({
+    id,
+    name: id,
+    kind: 'IMAGE' as const,
+    publicId: id,
+    bytes: null,
+    format: null,
+    thumbUrl: null,
+    previewUrl: 'https://media.example/' + id + '.webp',
+    url: 'https://media.example/' + id + '.jpg',
+    downloadUrl: 'https://media.example/' + id + '.jpg',
+  });
+  const html = renderToStaticMarkup(
+    createElement(TrackedBrochure, {
+      p: {
+        title: 'Kitchen',
+        customer: { name: 'Sam Rao', city: null, siteAddress: null },
+        notes: prepareBrochureLinks('Our work', {
+          Instagram: 'https://www.instagram.com/vaastu.kitchen/',
+          Website: 'https://www.vaastukitchen.com/',
+          'Google Maps': 'https://www.google.com/maps/embed?pb=example',
+        }).notes,
+        files: [
+          image('hero'),
+          image('gallery'),
+          { ...image('film'), kind: 'VIDEO', url: 'https://media.example/film.mp4' },
+        ],
+        template: {
+          brochureVideos: [
+            { label: 'First tour', url: 'https://youtu.be/12345_abc-D' },
+            { label: 'Second tour', url: 'https://www.youtube.com/shorts/12345_abc-E' },
+          ],
+        },
+      },
+    }),
+  );
+  let pos = -1;
+  for (const token of [
+    'For Sam',
+    'alt="hero"',
+    'Vaastu Kitchen Instagram',
+    'Company Website',
+    'First tour',
+    'Second tour',
+    'alt="gallery"',
+    '<video',
+    'youtube-nocookie.com/embed/12345_abc-D',
+    'youtube-nocookie.com/embed/12345_abc-E',
+    'google.com/maps/embed?pb=example',
+  ]) {
+    const next = html.indexOf(token, pos + 1);
+    assert.ok(next > pos, token);
+    pos = next;
+  }
+  assert.match(html, /preload="none"/);
+  assert.match(html, /loading="lazy"/);
+  assert.ok(!html.includes('gallery.jpg'));
+});

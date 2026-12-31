@@ -230,6 +230,8 @@ describe('navigation per role (docs/05-design/layout-and-navigation.md)', () => 
     expect(isActive('/', '/leads')).toBe(false);
     expect(isActive('/leads', '/leads/abc')).toBe(true);
     expect(isActive('/leads', '/leadsx')).toBe(false);
+    expect(isActive('/brochures', '/brochures/abc')).toBe(true);
+    expect(isActive('/proposals', '/brochures/abc')).toBe(false);
   });
 });
 
@@ -287,6 +289,8 @@ describe('notification deep links (docs/05-design/api-map.md §10)', () => {
     expect(groupOf('TODO_ASSIGNED')).toBe('todo');
     expect(groupOf('FILE_SHARED')).toBe('file');
     expect(groupOf('PROJECT_POST')).toBe('project');
+    expect(groupOf('EMPLOYEE_ROLE_CHANGED')).toBe('employee');
+    expect(groupOf('EMPLOYEE_DEPARTMENT_CHANGED')).toBe('employee');
     expect(groupOf('LEAD_ASSIGNED')).toBe('lead');
   });
 });

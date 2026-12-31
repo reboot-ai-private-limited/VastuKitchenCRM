@@ -24,6 +24,7 @@ const customerTypes = new Set<NotificationType>([
 export function canReceiveNotification(role: RoleName, type: NotificationType): boolean {
   if (role === 'ADMIN') return true;
   if (role === 'CUSTOMER') return customerTypes.has(type);
+  if (type === 'EMPLOYEE_ROLE_CHANGED' || type === 'EMPLOYEE_DEPARTMENT_CHANGED') return true;
   const [prefix] = type.split('_');
   const section = sectionByPrefix[prefix ?? ''];
   if (section === undefined || !can(role, section)) return false;

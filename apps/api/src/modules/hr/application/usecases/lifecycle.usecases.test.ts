@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { HR_POLICIES } from '../../domain/policy.registry.js';
 import type { EmployeeProfile, HrPolicyRepositoryPort, LifecycleEvent } from '../../domain/ports.js';
 import { ID, world } from '../testing/fakes.js';
@@ -36,6 +36,7 @@ function setup(settlement: string | null = null) {
   };
   const events: LifecycleEvent[] = [];
   const eventRepo = { add: async (e: LifecycleEvent) => void events.push(e), forUser: async (u: string) => events.filter((e) => e.userId === u) };
+  const emit = vi.fn();
   const uc = new LifecycleUseCases(
     repo,
     eventRepo,
@@ -50,21 +51,26 @@ function setup(settlement: string | null = null) {
       { id: 'b', name: 'Design', active: true, roles: [] },
       { id: 'c', name: 'Archived', active: false, roles: [] },
     ] },
+    { emit },
   );
-  return { w, uc, profiles, events, repo, eventRepo };
+  return { w, uc, emit, profiles, events, repo, eventRepo };
 }
 
 describe('department transfers', () => {
   const move = { fromDepartmentId: 'a', departmentId: 'b', date: '2026-11-20', reason: 'New assignment' };
   it('records the move and manager while retaining other profile fields', async () => {
-    const { uc, profiles } = setup();
+    const { uc, emit, profiles } = setup();
     const before = base(ID.gps, { departmentId: 'a' });
     profiles.set(ID.gps, before);
     const result = await uc.transfer(ID.hr, ID.gps, { ...move, reportingManagerId: ID.bio });
+    expect(emit).toHaveBeenCalledWith('employee.departmentChanged', {
+      userId: ID.gps, before: 'a', after: 'b',
+    });
     expect(profiles.get(ID.gps)).toEqual({ ...before, departmentId: 'b', reportingManagerId: ID.bio, updatedById: ID.hr, updatedAt: expect.any(Date) });
     expect(result.events[0]).toMatchObject({ type: 'DEPARTMENT_TRANSFERRED', date: move.date, byName: `N-${ID.hr}`, note: expect.stringContaining('Sales → Design') });
     await expect(uc.transfer(ID.hr, ID.gps, move)).rejects.toThrow('Refresh');
     await expect(uc.transfer(ID.hr, ID.gps, { ...move, fromDepartmentId: 'b', departmentId: 'a', date: '2026-11-19' })).rejects.toThrow('last transfer');
+    expect(emit).toHaveBeenCalledTimes(1);
   });
 
   it('rejects invalid transfers before writing', async () => {

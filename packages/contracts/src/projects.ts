@@ -1,3 +1,4 @@
+import { salesBriefSchema } from './leads.js';
 import { z } from 'zod';
 import { leadActivitySchema } from './leads.js';
 import { roleSchema, type RoleName } from './auth.js';
@@ -132,6 +133,7 @@ export const projectSchema = z.object({
   customer: z.object({ id: z.string(), name: z.string(), phone: z.string() }),
   /** The lead this project came from, if any (a repeat customer's new project has none). */
   leadId: z.string().nullable(),
+  salesBrief: salesBriefSchema.optional(),
   siteAddress: z.string().nullable(),
   /** Rupees. Null for roles that never see money. */
   value: z.number().int().nullable(),

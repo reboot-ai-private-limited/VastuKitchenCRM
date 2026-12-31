@@ -1,4 +1,6 @@
 import type { StocksPublicContract } from '@/modules/stocks/stocks.public.js';
+import { brochureLibrary } from './infrastructure/brochureLibrary.js';
+import { brochureLibraryRouter } from './interface/brochureLibrary.route.js';
 import type { StoragePort } from '@/shared/storage/storage.port.js';
 import type { Router } from 'express';
 import { env } from '@/config/env.js';
@@ -214,6 +216,7 @@ export function buildProposalsContainer({
   const views = new ProposalViewBuilder(directory, links, storage);
   const templates = new TemplateResolver(templateStore);
 
+  const library = brochureLibrary(storage,()=>proposalSettings.company());
   const create = new CreateProposalUseCase(
     proposals,
     gateway,
@@ -223,6 +226,7 @@ export function buildProposalsContainer({
     templates,
     undefined,
     checkProductTypes,
+    library.entry,
   );
   const update = new UpdateProposalUseCase(access, proposals, templates);
   const remove = new DeleteProposalUseCase(access, proposals);
@@ -344,6 +348,7 @@ export function buildProposalsContainer({
     },
     buildRouter: () =>
       buildProposalsRouter({
+        library: brochureLibraryRouter(library),
         create: makeCreateController(create, views),
         list: makeListController(list),
         get: makeGetController(get),

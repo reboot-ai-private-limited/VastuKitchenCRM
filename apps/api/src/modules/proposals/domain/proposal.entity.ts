@@ -49,6 +49,7 @@ export interface ProposalFile {
   publicId: string;
   format: string | null;
   bytes: number | null;
+  previewId?: string | undefined;
   resourceType: 'image' | 'video' | 'raw' | null;
   byId: string;
   at: Date;

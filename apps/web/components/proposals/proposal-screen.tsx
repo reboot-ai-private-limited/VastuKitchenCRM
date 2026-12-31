@@ -136,7 +136,7 @@ function SentView({ proposal: p, onShare }: { proposal: ProposalDto; onShare: ()
                 duplicate.mutate(p.id, {
                   onSuccess: (d) => {
                     toast.success(`New draft ${d.number} created`);
-                    router.push(`/proposals/${d.id}`);
+                    router.push(`/brochures/${d.id}`);
                   },
                   onError: (e) =>
                     toast.error(e instanceof ApiError ? e.message : 'Couldn’t duplicate.'),

@@ -104,11 +104,13 @@ export class CompleteLeadDesignUseCase {
   ): Promise<LeadDesignView> {
     const lead = await this.access.load(leadId, actor);
     assertMayAdd(actor, kind);
-    if (kind === 'MEASUREMENT' && lead.status === 'WON') throw AppError.conflict('Won leads are locked.');
-    if (input.editMeasurement && (kind !== 'MEASUREMENT' || input.final))
-      throw AppError.badRequest('Editing a measurement cannot change its approval.');
+    if (input.editMeasurement && (kind !== 'MEASUREMENT' || input.editEntry))
+      throw AppError.badRequest('Invalid measurement edit.');
+    const edit = input.editEntry ?? input.editMeasurement;
+    if ((edit || kind === 'MEASUREMENT') && lead.status === 'WON') throw AppError.conflict('Won leads are locked.');
+    if (edit && input.final) throw AppError.badRequest('Editing cannot change approval.');
     // The old design route has no "final" switch: every upload there was the finished design.
-    const final = input.final ?? kind === 'DESIGN';
+    const final = input.final ?? (!edit && kind === 'DESIGN');
     const canApprove = mayMarkFinal(actor, lead) &&
       (kind !== 'MEASUREMENT' || (can(actor.role, 'leads', 'EDIT') && ['ADMIN', 'SALES', 'MEASUREMENT'].includes(actor.role)));
     if (final && !canApprove)
@@ -136,16 +138,16 @@ export class CompleteLeadDesignUseCase {
         format: m.format ?? null,
       };
     });
-    if (input.editMeasurement) {
-      const edit = input.editMeasurement;
-      const previous = (await this.designs.listByLead(leadId, 'MEASUREMENT')).find((d) => d.id === edit.id);
-      if (!previous) throw AppError.notFound('Measurement not found.');
-      if (previous.final && !canApprove) throw AppError.forbidden('Only an approver can edit a final measurement.');
-      if (previous.note !== edit.previousNote) throw AppError.conflict('Measurement changed. Reload before editing.');
+    if (edit) {
+      const label = WORK_LABEL[kind].charAt(0).toUpperCase() + WORK_LABEL[kind].slice(1);
+      const previous = (await this.designs.listByLead(leadId, kind)).find((d) => d.id === edit.id);
+      if (!previous) throw AppError.notFound(`${label} not found.`);
+      if (previous.final && !canApprove) throw AppError.forbidden(`Only an approver can edit a final ${WORK_LABEL[kind]}.`);
+      if (previous.note !== edit.previousNote) throw AppError.conflict(`${label} changed. Reload before editing.`);
       if (previous.media.length + media.length > this.maxMedia) throw AppError.badRequest('Too many attachments.');
       if (!input.note && !previous.media.length && !media.length) throw AppError.badRequest('Add a note or a file.');
-      const design = await this.designs.editMeasurement(previous, input.note ?? null, media, actor.id, this.now());
-      if (!design) throw AppError.conflict('Measurement changed. Reload before editing.');
+      const design = await this.designs.editEntry(previous, input.note ?? null, media, actor.id, this.now());
+      if (!design) throw AppError.conflict(`${label} changed. Reload before editing.`);
       const names = await nameMap(this.directory, [design.userId]);
       return { design, userName: names.get(design.userId) ?? '' };
     }

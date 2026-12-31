@@ -179,6 +179,7 @@ openApiRegistry.registerPath({
 });
 
 export interface ProposalsControllers {
+  library: Router;
   signFileUpload: RequestHandler;
   addFile: RequestHandler;
   renameFile: RequestHandler;
@@ -205,6 +206,7 @@ export function buildProposalsRouter(c: ProposalsControllers): Router {
   router.post('/', edit, validate({ body: createProposalBodySchema }), c.create);
   router.get('/', validate({ query: listProposalsQuerySchema }), c.list);
   // Before `/:id`, which would otherwise swallow it. Read-only product search for the builder.
+  router.use('/brochure-master', edit, c.library);
   router.get('/catalog', validate({ query: catalogQuerySchema }), c.catalog);
   router.get('/whatsapp-templates', c.whatsappTemplates);
   router.get('/:id', id, c.get);

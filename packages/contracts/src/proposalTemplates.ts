@@ -1,3 +1,4 @@
+import { brochureVideosSchema } from './brochureVideo.js';
 import { z } from 'zod';
 
 /**
@@ -142,6 +143,7 @@ export const templatePageSchema = z.object({
 export type ProposalPageDef = z.infer<typeof templatePageSchema>;
 
 export const proposalTemplateSchema = z.object({
+  brochureVideos: brochureVideosSchema.optional(),
   /** Stable key for built-ins (`modern-modular`); a generated id for custom templates. */
   key: z.string().min(1).max(60),
   name: short,

@@ -28,7 +28,7 @@ export interface LeadDesign {
 export type NewLeadDesign = Omit<LeadDesign, 'id'>;
 
 export interface LeadDesignRepositoryPort {
-  editMeasurement(previous: LeadDesign, note: string | null, extra: LeadDesignMedia[], byId: string, at: Date): Promise<LeadDesign | null>;
+  editEntry(previous: LeadDesign, note: string | null, extra: LeadDesignMedia[], byId: string, at: Date): Promise<LeadDesign | null>;
   create(design: NewLeadDesign): Promise<LeadDesign>;
   setDeleted(previous: LeadDesign, deleted: boolean, byId: string, at: Date): Promise<boolean>;
   listByLead(leadId: string, kind: LeadWorkKind, deleted?: boolean): Promise<LeadDesign[]>;

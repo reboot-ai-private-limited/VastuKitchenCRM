@@ -223,11 +223,11 @@ export function ProposalsView({ kind = 'FILES' }: { kind?: ProposalKind }) {
                   <TableRow
                     key={p.id}
                     className="cursor-pointer"
-                    onClick={() => router.push(`/proposals/${p.id}`)}
+                    onClick={() => router.push(`${T.base}/${p.id}`)}
                   >
                     <TableCell>
                       <Link
-                        href={`/proposals/${p.id}`}
+                        href={`${T.base}/${p.id}`}
                         onClick={(e) => e.stopPropagation()}
                         className="focus-visible:ring-ring rounded-sm font-semibold outline-none focus-visible:ring-2"
                       >

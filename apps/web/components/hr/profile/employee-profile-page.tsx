@@ -30,7 +30,6 @@ import { LeaveTab } from './leave-tab';
 import { LoansTab } from './loans-tab';
 import { PayslipsTab } from './payslips-tab';
 import { Skeleton } from '@/components/ui/skeleton';
-import { useUpdateEmployee } from '@/lib/api/hr';
 import { useMyPermissions } from '@/lib/api/access';
 import { useDepartments } from '@/lib/api/hr-departments';
 import { useDocuments, useDraftUser } from '@/lib/api/hr-onboarding';
@@ -84,7 +83,6 @@ export function EmployeeProfilePage({ userId }: { userId: string }) {
   const search = useSearchParams();
   const { user: me } = useAuth();
   const perms = useMyPermissions();
-  const toggleDetails = useUpdateEmployee(userId);
   const user = useDraftUser(userId);
   const profile = useEmployeeProfile(userId);
   const docs = useDocuments(userId);
@@ -103,7 +101,6 @@ export function EmployeeProfilePage({ userId }: { userId: string }) {
   if (profile.isError) return <ErrorState error={profile.error} onRetry={() => profile.refetch()} />;
   const u = user.data;
   const p = profile.data;
-  const editDetails = canEdit && !!u.detailsOpen;
   const dept = departments.data?.find((d) => d.id === p.departmentId)?.name;
   const go = (t: TabId) => {
     setSheet(null);
@@ -179,22 +176,6 @@ export function EmployeeProfilePage({ userId }: { userId: string }) {
       </nav>
 
       <Panel className="space-y-4 p-[18px]">
-        {u.attendanceType && !u.onboarding && canEdit && (
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3">
-            <p className="text-muted-foreground text-sm">
-              {u.detailsOpen ? 'Personal, education and job details are open for editing.' : 'Personal, education and job details are locked.'}
-            </p>
-            {me?.role === 'ADMIN' && (
-              <Button variant="outline" size="sm" disabled={toggleDetails.isPending || !!editing}
-                onClick={() => toggleDetails.mutate({ detailsOpen: !u.detailsOpen }, {
-                  onSuccess: () => toast.success(u.detailsOpen ? 'Employee details closed' : 'Employee details reopened'),
-                  onError: (error) => toast.error(error.message),
-                })}>
-                {u.detailsOpen ? 'Close employee details' : 'Reopen employee details'}
-              </Button>
-            )}
-          </div>
-        )}
         {tab === 'overview' && <ProbationCard userId={userId} canEdit={canEdit} compact />}
         {tab === 'overview' && <AccessCard userId={userId} kind="staff" />}
         {tab === 'overview' && (
@@ -224,8 +205,8 @@ export function EmployeeProfilePage({ userId }: { userId: string }) {
           <>
             <EditableSection
               title="Personal details"
-              canEdit={editDetails}
-              editing={editDetails && editing === 'person'}
+              canEdit={canEdit}
+              editing={editing === 'person'}
               onEdit={() => setEditing('person')}
               onClose={() => setEditing(null)}
               form={<StepPerson user={u} onSaved={() => (setEditing(null), toast.success('Saved'))} />}
@@ -246,8 +227,8 @@ export function EmployeeProfilePage({ userId }: { userId: string }) {
             </EditableSection>
             <EditableSection
               title="Education and experience"
-              canEdit={editDetails}
-              editing={editDetails && editing === 'education'}
+              canEdit={canEdit}
+              editing={editing === 'education'}
               onEdit={() => setEditing('education')}
               onClose={() => setEditing(null)}
               form={<StepEducation userId={userId} next={() => (setEditing(null), toast.success('Saved'))} back={() => setEditing(null)} />}
@@ -284,8 +265,8 @@ export function EmployeeProfilePage({ userId }: { userId: string }) {
             </EditableSection>
             <EditableSection
               title="Job details"
-              canEdit={editDetails}
-              editing={editDetails && editing === 'job'}
+              canEdit={canEdit}
+              editing={editing === 'job'}
               onEdit={() => setEditing('job')}
               onClose={() => setEditing(null)}
               form={<StepJob lockDepartment user={u} userId={userId} next={() => (setEditing(null), toast.success('Saved'))} back={() => setEditing(null)} />}

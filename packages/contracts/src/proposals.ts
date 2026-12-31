@@ -1,3 +1,4 @@
+import { brochureVideosSchema } from './brochureVideo.js';
 import { toWaDigits } from './phone.js';
 import { z } from 'zod';
 import { phoneSchema } from './identity.js';
@@ -183,6 +184,8 @@ const proposalFields = {
 };
 
 export const createProposalBodySchema = z.object({
+  brochureVideos: brochureVideosSchema.optional(),
+  brochureMaster: z.object({ id: z.string().uuid(), revision: z.number().int().positive() }).optional(),
   leadId: z.string().min(1),
   /** BROCHURE (default) or FILES (a proposal). */
   kind: proposalKindSchema.default('BROCHURE'),

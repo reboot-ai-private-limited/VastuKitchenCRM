@@ -31,6 +31,7 @@ import { groupOf, refHref, type NotificationGroup } from '@/lib/notifications';
 import { cn } from '@/lib/utils';
 
 const ICON: Record<NotificationGroup, LucideIcon> = {
+  employee: Bell,
   lead: Users,
   proposal: FileText,
   project: FolderKanban,
@@ -51,7 +52,7 @@ export function NotificationBell() {
   function openItem(n: NotificationDto) {
     setOpen(false);
     if (!n.readAt) markRead.mutate(n.id);
-    router.push(refHref(n.ref));
+    if (!n.type.startsWith('EMPLOYEE_')) router.push(refHref(n.ref));
   }
 
   return (

@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useState } from 'react';
 import { toast } from 'sonner';
+import { INDIA_STATES } from '@vastu/contracts';
 import type { AddressPartsDto, UpdateEmployeeProfileBodyDto, UserDto } from '@vastu/contracts';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -108,7 +109,24 @@ function AddressFields({
         <Input id={`${prefix}-city`} disabled={disabled} value={value.city} onChange={set('city')} />
       </Field>
       <Field id={`${prefix}-state`} label="State" error={err('state')}>
-        <Input id={`${prefix}-state`} disabled={disabled} value={value.state} onChange={set('state')} />
+        <Select
+          disabled={disabled}
+          value={value.state}
+          onValueChange={(state) => onChange({ ...value, state: state === '__none' ? '' : state })}
+        >
+          <SelectTrigger id={`${prefix}-state`} className="w-full">
+            <SelectValue placeholder="Choose a state" />
+          </SelectTrigger>
+          <SelectContent className="max-h-72">
+            {value.state && <SelectItem value="__none">No state</SelectItem>}
+            {value.state && !INDIA_STATES.some((s) => s.name === value.state) && (
+              <SelectItem value={value.state}>{value.state}</SelectItem>
+            )}
+            {INDIA_STATES.map(({ name }) => (
+              <SelectItem key={name} value={name}>{name}</SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
       </Field>
       <Field id={`${prefix}-pin`} label="PIN code" error={err('pin')}>
         <Input id={`${prefix}-pin`} inputMode="numeric" maxLength={6} disabled={disabled} value={value.pin} onChange={set('pin')} />

@@ -1,5 +1,6 @@
 'use client';
 
+import { SalesBrief } from './sales-brief';
 import { PROJECT_STEP_HELP } from '@vastu/contracts';
 import {
   DESIGN_STAGES,
@@ -445,6 +446,7 @@ function Rail({
           </div>
         )}
       </dl>
+      {!can.isCustomer && !can.summaryOnly && <SalesBrief project={p} />}
       {p.leadId && !can.isCustomer && (
         <Link href={`/leads/${p.leadId}`} className="text-primary block text-xs underline">
           Lead journey →

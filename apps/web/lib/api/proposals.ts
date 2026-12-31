@@ -3,6 +3,7 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { leadProposalPages } from '@vastu/contracts';
 import type {
+  BrochureLibraryView,
   CatalogItemDto,
   CreateProposalBodyDto,
   PaginatedDto,
@@ -18,6 +19,14 @@ import type {
   UpdateProposalBodyDto,
 } from '@vastu/contracts';
 import { api } from './client';
+
+export function useBrochureLibrary(enabled = true) {
+  return useQuery({
+    queryKey: ['brochure-master'],
+    queryFn: ({ signal }) => api<BrochureLibraryView>('/proposals/brochure-master', { signal }),
+    enabled,
+  });
+}
 
 export const PROPOSAL_PAGE_SIZE = 20;
 

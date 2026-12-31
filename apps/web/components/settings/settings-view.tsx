@@ -27,6 +27,7 @@ import { CountriesEditor } from './countries-editor';
 import { DailyReportPanel } from './daily-report-panel';
 import { ProductTypesEditor } from './product-types-editor';
 import { ProjectTypesEditor } from './project-types-editor';
+import { BrochureMasterEditor } from './brochure-master';
 import { PriceListsEditor } from './price-lists-editor';
 import { cn } from '@/lib/utils';
 
@@ -73,6 +74,7 @@ export function SettingsView() {
           { id: PRODUCT_TYPES, label: 'Product types' },
           { id: COUNTRIES, label: 'Countries' },
           { id: PROJECT_TYPES, label: 'Project types' },
+          { id: 'brochure-master', label: 'Brochure Master' },
           { id: PRICE_LISTS, label: 'Cubicle price lists' },
           { id: PERMISSIONS, label: 'Roles and permissions' },
         ]
@@ -270,6 +272,8 @@ export function SettingsView() {
               <CountriesEditor />
             ) : current === PROJECT_TYPES && isAdmin ? (
               <ProjectTypesEditor />
+            ) : current === 'brochure-master' && isAdmin ? (
+              <BrochureMasterEditor />
             ) : current === PRICE_LISTS && isAdmin ? (
               <PriceListsEditor />
             ) : current === PERMISSIONS && isAdmin ? (

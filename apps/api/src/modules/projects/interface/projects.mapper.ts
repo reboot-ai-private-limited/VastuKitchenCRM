@@ -35,6 +35,12 @@ export const toProjectDto = (
   name: p.name,
   customer,
   leadId: p.leadId,
+  ...(p.salesBrief &&
+    viewer &&
+    viewer.role !== 'CUSTOMER' &&
+    (assignedSales || ['ADMIN', 'MEMBER'].includes(accessOf(p, viewer))) && {
+      salesBrief: p.salesBrief,
+    }),
   siteAddress: p.siteAddress,
   value: viewer && viewer.role !== 'CUSTOMER' && hidesMoney(viewer.role) ? null : p.value,
   stage: p.stage,

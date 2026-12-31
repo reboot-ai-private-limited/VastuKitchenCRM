@@ -45,6 +45,7 @@ export class LifecycleUseCases {
     private readonly clock: BusinessClock,
     private readonly settlements: SettlementLookup,
     private readonly departments: Pick<DepartmentRepositoryPort, 'list'>,
+    private readonly changes?: Pick<import('@/shared/events/appEvents.js').EventBus, 'emit'>,
   ) {}
 
   private today() {
@@ -140,6 +141,9 @@ export class LifecycleUseCases {
       type: 'DEPARTMENT_TRANSFERRED', date: body.date,
       note: previous + ' → ' + target.name + managerNote + ' · ' + body.reason,
     }, { departmentId: profile.departmentId, reportingManagerId: profile.reportingManagerId });
+    this.changes?.emit('employee.departmentChanged', {
+      userId, before: profile.departmentId, after: target.id,
+    });
     return this.person(userId);
   }
 

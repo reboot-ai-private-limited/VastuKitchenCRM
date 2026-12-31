@@ -24,6 +24,7 @@ export interface ProposalDoc {
     publicId: string;
     format: string | null;
     bytes: number | null;
+    previewId?: string | undefined;
     resourceType: 'image' | 'video' | 'raw' | null;
     byId: string;
     at: Date;
@@ -105,6 +106,7 @@ const schema = new Schema<ProposalDoc>(
             publicId: { type: String, required: true },
             format: { type: String, default: null },
             bytes: { type: Number, default: null },
+            previewId: String,
             resourceType: { type: String, enum: ['image', 'video', 'raw', null], default: null },
             byId: { type: String, required: true },
             at: { type: Date, required: true },

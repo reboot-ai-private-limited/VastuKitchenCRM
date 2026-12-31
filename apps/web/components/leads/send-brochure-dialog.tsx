@@ -1,6 +1,13 @@
 'use client';
 
 import {
+  brochureVideosSchema,
+  personalizeBrochure,
+  missingBrochureFields,
+  type BrochureLibraryView,
+  type BrochureMaster,
+} from '@vastu/contracts';
+import {
   TRACKED_BROCHURE_KEY,
   brochureDescriptionDefault,
   supportsTrackedBrochure,
@@ -9,6 +16,8 @@ import {
   readBrochureLinks,
   type BrochureLinks,
 } from '@vastu/contracts';
+import { BrochurePreview, VideoFields, type Videos } from '@/components/proposals/brochure-tools';
+import { brochureWebp } from '@/lib/brochure-webp';
 import { useAuth } from '@/lib/auth';
 import {
   formatInternationalPhone,
@@ -35,7 +44,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { Label } from '@/components/ui/label';
 import { PhoneInput } from '@/components/ui/phone-input';
 import { api, ApiError } from '@/lib/api/client';
-import { signProposalFileUpload, useCreateProposal } from '@/lib/api/proposals';
+import { signProposalFileUpload, useCreateProposal, useBrochureLibrary } from '@/lib/api/proposals';
 import { useWhatsappTemplates } from '@/lib/api/whatsapp';
 import { fileKindOf } from '@/components/proposals/files-proposal';
 import { uploadFileToTicket } from '@/lib/upload-file';
@@ -43,7 +52,7 @@ import { TemplatePreview } from '@/components/whatsapp/template-preview';
 import { isBrochureTemplate, slotLabel } from '@/lib/whatsapp-template';
 import { useQueryClient } from '@tanstack/react-query';
 
-const MAX_PHOTOS = 10;
+const MAX_PHOTOS = 40;
 const MAX_BYTES = 10 * 1024 * 1024;
 
 const newRequestId = () =>
@@ -55,6 +64,7 @@ interface Photo {
   key: string;
   file: File;
   /** Object URL for images; null for a PDF. */
+  url: string;
   preview: string | null;
 }
 
@@ -77,14 +87,25 @@ export function SendBrochureDialog({
   const qc = useQueryClient();
   const firstName = lead.name.split(/\s+/)[0] ?? lead.name;
 
+  const library = useBrochureLibrary(open);
+  const [videos, setVideos] = useState<Videos>([]);
+  const [master, setMaster] = useState<{
+    id: string;
+    revision: number;
+    files: BrochureMaster['files'];
+    urls: BrochureLibraryView['urls'];
+  }>();
   const [templateId, setTemplateId] = useState<string | null>(null);
   const [values, setValues] = useState<Record<string, string>>({});
   const [photos, setPhotos] = useState<Photo[]>([]);
   const tracked = templateId === 'tracked-link';
   const [selected, setSelected] = useState('');
+  const coverFile = master?.files.find((f) => f.kind === 'IMAGE');
+  const masterCover = coverFile && master?.urls[coverFile.publicId];
   const eligible = (templates.data ?? []).filter(supportsTrackedBrochure);
   const approved =
-    eligible.find((t) => t.id === selected) ?? (eligible.length === 1 ? eligible[0] : null);
+    eligible.find((t) => t.id === selected) ??
+    (!selected && eligible.length === 1 ? eligible[0] : null);
   const [heading, setHeading] = useState('');
   const [message, setMessage] = useState('');
   const { user } = useAuth();
@@ -145,15 +166,51 @@ export function SendBrochureDialog({
   // Only a template with an image header has a cover; the first photo fills it.
   const hasCover = template?.headerMedia?.format === 'IMAGE';
   const firstImage = photos.find((p) => p.preview);
+  const unresolved = master ? missingBrochureFields(heading, message) : '';
+  const readyFiles = !!masterCover || !!firstImage;
   const canSend =
+    (!tracked || brochureVideosSchema.safeParse(videos).success) &&
+    !unresolved &&
+    heading.length <= 200 &&
     !!template &&
-    (!tracked || (!linkError && !!heading.trim() && !!firstImage && !!message.trim())) &&
+    (!tracked || (!linkError && !!heading.trim() && readyFiles && !!message.trim())) &&
     missing.length === 0 &&
-    photos.length > 0 &&
+    (!!master || photos.length > 0) &&
     parsedPhone.success &&
     !busy &&
     !sentTo;
 
+  function chooseMaster(b: BrochureMaster) {
+    const lib = library.data;
+    if (!lib || !lead) return;
+    const text = personalizeBrochure(b, lead, user);
+    setVideos(b.videos ?? []);
+    setMaster({ id: b.id, revision: lib.revision, files: b.files, urls: lib.urls });
+    setHeading(text.title);
+    setMessage(text.description);
+    setLinks({ ...lib.links });
+    setLinkStatus('');
+    setTemplateId('tracked-link');
+    setSelected(lib.templateId);
+    setValues({});
+    setError(null);
+    photos.forEach((p) => {
+      URL.revokeObjectURL(p.preview ?? p.url);
+    });
+    setPhotos([]);
+    requestId.current = newRequestId();
+  }
+  function clearMaster() {
+    setVideos([]);
+    if (master) {
+      setMaster(undefined);
+      setHeading('');
+      setMessage('');
+      setLinks({});
+      setSelected('');
+      setValues({});
+    }
+  }
   function pick(t: WhatsappTemplateDto) {
     setTemplateId(t.id);
     setValues({});
@@ -168,7 +225,7 @@ export function SendBrochureDialog({
       return k === 'IMAGE' || k === 'PDF';
     });
     if (chosen.length < (list?.length ?? 0))
-      toast.error('Only JPG, PNG and PDF files can be added.');
+      toast.error('Only WebP, JPG, PNG and PDF files can be added.');
     if (chosen.some((f) => f.size > MAX_BYTES)) toast.error('Files must be 10 MB or smaller.');
     const ok = chosen.filter((f) => f.size <= MAX_BYTES).slice(0, room);
     setPhotos((p) => [
@@ -176,17 +233,22 @@ export function SendBrochureDialog({
       ...ok.map((file) => ({
         key: newRequestId(),
         file,
+        url: fileKindOf(file) === 'IMAGE' ? '' : URL.createObjectURL(file),
         preview: fileKindOf(file) === 'IMAGE' ? URL.createObjectURL(file) : null,
       })),
     ]);
   }
 
   function removePhoto(key: string) {
+    const removed = photos.find((p) => p.key === key);
+    if (removed) URL.revokeObjectURL(removed.preview ?? removed.url);
     setPhotos((p) => p.filter((x) => x.key !== key));
   }
 
   function reset() {
-    photos.forEach((p) => p.preview && URL.revokeObjectURL(p.preview));
+    setVideos([]);
+    setMaster(undefined);
+    photos.forEach((p) => URL.revokeObjectURL(p.preview ?? p.url));
     setPhotos([]);
     setTemplateId(null);
     setValues({});
@@ -217,7 +279,8 @@ export function SendBrochureDialog({
       let proposal: ProposalDto = await create.mutateAsync({
         leadId: lead.id,
         kind: 'BROCHURE',
-        ...(tracked ? { templateKey: TRACKED_BROCHURE_KEY } : {}),
+        ...(master && { brochureMaster: { id: master.id, revision: master.revision } }),
+        ...(tracked ? { templateKey: TRACKED_BROCHURE_KEY, brochureVideos: videos } : {}),
         title: template && !tracked ? template.name.replace(/[_-]+/g, ' ') : heading.trim(),
         items: [],
         discount: 0,
@@ -228,12 +291,11 @@ export function SendBrochureDialog({
       for (const photo of photos) {
         n += 1;
         setStage(`Uploading file ${n} of ${photos.length}…`);
+        const file = await brochureWebp(photo.file);
         const ticket = await signProposalFileUpload(proposal.id);
-        const up = await uploadFileToTicket(ticket, photo.file, () => {});
-        const kind = fileKindOf(photo.file);
-        const ext = photo.file.name.includes('.')
-          ? photo.file.name.split('.').pop()!.toLowerCase()
-          : undefined;
+        const up = await uploadFileToTicket(ticket, file, () => {});
+        const kind = fileKindOf(file);
+        const ext = kind === 'IMAGE' ? 'webp' : file.name.split('.').pop()?.toLowerCase();
         proposal = await api<ProposalDto>(`/proposals/${proposal.id}/files`, {
           method: 'POST',
           body: {
@@ -325,6 +387,36 @@ export function SendBrochureDialog({
           </div>
         ) : !template && !tracked ? (
           <section className="space-y-4">
+            {library.isLoading && (
+              <p className="text-muted-foreground text-sm">Loading saved brochures…</p>
+            )}
+            {library.isError && (
+              <Button variant="outline" onClick={() => library.refetch()}>
+                Retry saved brochures
+              </Button>
+            )}
+            {library.data?.entries.some((b) => b.active) && (
+              <div className="space-y-2">
+                <h3 className="font-medium text-sm">Saved brochures</h3>
+                <div className="grid gap-2 sm:grid-cols-2">
+                  {library.data.entries
+                    .filter(
+                      (b) => b.active && b.title.toLowerCase().includes(query.trim().toLowerCase()),
+                    )
+                    .map((b) => (
+                      <button
+                        type="button"
+                        key={b.id}
+                        className="flex items-center gap-3 rounded-lg border p-3 text-left text-sm hover:bg-secondary"
+                        onClick={() => chooseMaster(b)}
+                      >
+                        <BookOpen className="size-4 shrink-0 text-primary" />
+                        <span className="truncate">{b.title}</span>
+                      </button>
+                    ))}
+                </div>
+              </div>
+            )}
             <Button
               onClick={() => {
                 setTemplateId('tracked-link');
@@ -349,6 +441,7 @@ export function SendBrochureDialog({
                 onChange={(e) => setQuery(e.target.value)}
               />
             </div>
+            <h3 className="font-medium text-sm">WhatsApp templates</h3>
             {templates.isLoading ? (
               <p className="text-muted-foreground text-sm">Loading…</p>
             ) : templates.error ? (
@@ -392,7 +485,15 @@ export function SendBrochureDialog({
                       {tracked || !template ? 'Create brochure' : title(template)}
                     </span>
                   </StepTitle>
-                  <Button variant="ghost" size="sm" onClick={() => setTemplateId(null)}>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    disabled={busy}
+                    onClick={() => {
+                      clearMaster();
+                      setTemplateId(null);
+                    }}
+                  >
                     <ArrowLeft /> Change
                   </Button>
                 </div>
@@ -416,6 +517,11 @@ export function SendBrochureDialog({
                         </option>
                       ))}
                     </select>
+                    {selected && !template && !templates.isLoading && (
+                      <p role="alert" className="text-sm">
+                        Saved template unavailable. Choose another approved template.
+                      </p>
+                    )}
                     {!eligible.length && (
                       <p role="status" className="text-sm">
                         {templates.isLoading
@@ -423,7 +529,7 @@ export function SendBrochureDialog({
                           : 'No compatible template available. Check WhatsApp access and the approved image template’s CRM link button.'}
                       </p>
                     )}
-                    {!firstImage && (
+                    {!readyFiles && (
                       <p className="text-muted-foreground text-xs">
                         Add a photo for the WhatsApp cover.
                       </p>
@@ -462,66 +568,90 @@ export function SendBrochureDialog({
               </section>
 
               <section className="space-y-2.5">
-                <StepTitle n={2}>Add photos or a PDF</StepTitle>
-                <button
-                  type="button"
-                  onClick={() => picker.current?.click()}
-                  onDragOver={(e) => e.preventDefault()}
-                  onDrop={(e) => {
-                    e.preventDefault();
-                    addPhotos(e.dataTransfer.files);
-                  }}
-                  disabled={photos.length >= MAX_PHOTOS}
-                  className="text-muted-foreground hover:bg-secondary flex w-full flex-col items-center gap-1 rounded-xl border border-dashed px-4 py-6 text-sm"
-                >
-                  <ImagePlus className="size-5" aria-hidden />
-                  <span className="text-foreground font-medium">Drop files or browse</span>
-                  <span className="text-xs">JPG, PNG or PDF · up to 10 MB each</span>
-                </button>
-                <input
-                  ref={picker}
-                  type="file"
-                  accept="image/jpeg,image/png,application/pdf"
-                  multiple
-                  hidden
-                  onChange={(e) => {
-                    addPhotos(e.target.files);
-                    e.target.value = '';
-                  }}
-                />
-                {photos.length > 0 && (
-                  <ul className="flex flex-wrap gap-2">
-                    {photos.map((p) => (
-                      <li
-                        key={p.key}
-                        className="relative size-16 overflow-hidden rounded-lg border"
-                        title={p.file.name}
+                {master ? (
+                  <>
+                    <StepTitle n={2}>Saved brochure files</StepTitle>
+                    {master.files.map((f) => (
+                      <a
+                        key={f.publicId}
+                        href={master.urls[f.publicId]}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="block text-primary text-sm underline"
                       >
-                        {p.preview ? (
-                          // eslint-disable-next-line @next/next/no-img-element
-                          <img src={p.preview} alt="" className="size-full object-cover" />
-                        ) : (
-                          <span className="text-muted-foreground flex size-full flex-col items-center justify-center gap-0.5 text-[0.625rem]">
-                            <FileText className="size-5" aria-hidden />
-                            PDF
-                          </span>
-                        )}
-                        {p === firstImage && hasCover && (
-                          <span className="bg-primary text-primary-foreground absolute bottom-0 left-0 rounded-tr px-1 text-[0.625rem]">
-                            Cover
-                          </span>
-                        )}
-                        <button
-                          type="button"
-                          aria-label={`Remove ${p.file.name}`}
-                          onClick={() => removePhoto(p.key)}
-                          className="absolute top-0.5 right-0.5 rounded-full bg-black/60 p-0.5 text-white"
-                        >
-                          <X className="size-3" />
-                        </button>
-                      </li>
+                        {f.name}
+                      </a>
                     ))}
-                  </ul>
+                  </>
+                ) : (
+                  <>
+                    <StepTitle n={2}>Add photos or a PDF</StepTitle>
+                    <button
+                      type="button"
+                      onClick={() => picker.current?.click()}
+                      onDragOver={(e) => e.preventDefault()}
+                      onDrop={(e) => {
+                        e.preventDefault();
+                        addPhotos(e.dataTransfer.files);
+                      }}
+                      disabled={photos.length >= MAX_PHOTOS}
+                      className="text-muted-foreground hover:bg-secondary flex w-full flex-col items-center gap-1 rounded-xl border border-dashed px-4 py-6 text-sm"
+                    >
+                      <ImagePlus className="size-5" aria-hidden />
+                      <span className="text-foreground font-medium">Drop files or browse</span>
+                      <span className="text-xs">Photos saved as WebP · PDF · up to 10 MB each</span>
+                    </button>
+                    <input
+                      ref={picker}
+                      type="file"
+                      accept="image/webp,image/jpeg,image/png,application/pdf"
+                      multiple
+                      hidden
+                      onChange={(e) => {
+                        addPhotos(e.target.files);
+                        e.target.value = '';
+                      }}
+                    />
+                    {photos.length > 0 && (
+                      <ul className="flex flex-wrap gap-2">
+                        {photos.map((p) => (
+                          <li
+                            key={p.key}
+                            className="relative size-16 overflow-hidden rounded-lg border"
+                            title={p.file.name}
+                          >
+                            {p.preview ? (
+                              // eslint-disable-next-line @next/next/no-img-element
+                              <img src={p.preview} alt="" className="size-full object-cover" />
+                            ) : (
+                              <span className="text-muted-foreground flex size-full flex-col items-center justify-center gap-0.5 text-[0.625rem]">
+                                <FileText className="size-5" aria-hidden />
+                                PDF
+                              </span>
+                            )}
+                            {p === firstImage && hasCover && (
+                              <span className="bg-primary text-primary-foreground absolute bottom-0 left-0 rounded-tr px-1 text-[0.625rem]">
+                                Cover
+                              </span>
+                            )}
+                            <button
+                              type="button"
+                              aria-label={`Remove ${p.file.name}`}
+                              onClick={() => removePhoto(p.key)}
+                              className="absolute top-0.5 right-0.5 rounded-full bg-black/60 p-0.5 text-white"
+                            >
+                              <X className="size-3" />
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </>
+                )}
+                {unresolved && (
+                  <p role="alert" className="text-destructive text-sm">
+                    Replace these fields in the title or description: {unresolved}
+                  </p>
                 )}
                 {tracked && <Label htmlFor="brochure-description">Description (required)</Label>}
                 <Textarea
@@ -541,6 +671,7 @@ export function SendBrochureDialog({
                     <legend className="text-sm font-medium">
                       Website and social links (optional)
                     </legend>
+                    <VideoFields videos={videos} onChange={setVideos} />
                     <div className="grid gap-3 sm:grid-cols-2">
                       {brochureLinkFields.map((field) => (
                         <label key={field} className="space-y-1 text-sm">
@@ -602,9 +733,28 @@ export function SendBrochureDialog({
 
               <div className="flex items-center justify-between gap-3">
                 <p className="text-muted-foreground text-xs">
-                  {photos.length === 0 ? 'Add at least one photo or PDF.' : ''}
+                  {!master && photos.length === 0 ? 'Add at least one photo or PDF.' : ''}
                 </p>
-                <div className="flex gap-2">
+                <div className="flex flex-wrap gap-2">
+                  {tracked && (
+                    <BrochurePreview
+                      title={heading}
+                      notes={notes}
+                      customer={lead.name}
+                      sender={user?.name ?? 'Sales Team'}
+                      company={library.data?.company}
+                      videos={videos}
+                      files={
+                        master
+                          ? master.files.map((f) => ({ ...f, url: master.urls[f.publicId] ?? '' }))
+                          : photos.map((p) => ({
+                              name: p.file.name,
+                              kind: p.preview ? 'IMAGE' : 'PDF',
+                              url: p.preview ?? p.url,
+                            }))
+                      }
+                    />
+                  )}
                   <Button variant="outline" onClick={() => close(false)} disabled={busy}>
                     Cancel
                   </Button>
@@ -623,14 +773,16 @@ export function SendBrochureDialog({
                   <TemplatePreview
                     template={template}
                     values={previewValues}
-                    headerImageUrl={hasCover ? firstImage?.preview : null}
+                    headerImageUrl={hasCover ? (masterCover ?? firstImage?.preview) : null}
                   />
                 </>
               ) : (
                 <div className="rounded-xl border p-4 space-y-2">
-                  {firstImage?.preview && (
+                  {(masterCover || firstImage?.preview) && (
+                    // Signed storage URLs and local file previews must load directly.
+                    // eslint-disable-next-line @next/next/no-img-element
                     <img
-                      src={firstImage.preview}
+                      src={masterCover || firstImage?.preview || undefined}
                       alt="Cover preview"
                       className="w-full rounded-lg"
                     />
@@ -641,7 +793,7 @@ export function SendBrochureDialog({
                   <p className="whitespace-pre-wrap break-words text-sm">{notes}</p>
                 </div>
               )}
-              {hasCover && !firstImage && (
+              {hasCover && !readyFiles && (
                 <p className="text-muted-foreground text-xs">
                   Your first photo replaces the cover image.
                 </p>

@@ -9,6 +9,7 @@ import {
 } from '@vastu/contracts';
 import { useState } from 'react';
 import { Checkbox } from '@/components/ui/checkbox';
+import { Textarea } from '@/components/ui/textarea';
 import { Input } from '@/components/ui/input';
 import { useProjectTypes } from '@/lib/api/project-types';
 import { useLeadProjects } from '@/lib/api/projects';
@@ -24,6 +25,19 @@ export function useWonProjects(lead: LeadDto, asking: boolean) {
   const [ticked, setTicked] = useState<Record<string, boolean>>({});
   const [names, setNames] = useState<Record<string, string>>({});
 
+  type Booking = {
+    siteAddress: string;
+    requirements: string;
+    commitments: string;
+    deliveryDate: string;
+  };
+  const [bookings, setBookings] = useState<Record<string, Booking>>({});
+  const initial = {
+    siteAddress: lead.address ?? '',
+    requirements: '',
+    commitments: '',
+    deliveryDate: '',
+  };
   const live = (types.data ?? []).filter((t) => !t.archived);
   const suggested = suggestProjectTypes(lead.productsOfInterest, live).map((s) => s.projectTypeId);
   const preset = suggested.length > 0 ? suggested : [DEFAULT_PROJECT_TYPE_ID];
@@ -32,6 +46,7 @@ export function useWonProjects(lead: LeadDto, asking: boolean) {
   const rows = live.map((t) => ({
     id: t.id,
     label: t.name,
+    booking: bookings[t.id] ?? initial,
     checked: ticked[t.id] ?? preset.includes(t.id),
     name:
       names[t.id] ??
@@ -43,6 +58,8 @@ export function useWonProjects(lead: LeadDto, asking: boolean) {
 
   return {
     rows,
+    change: (id: string, patch: Partial<Booking>) =>
+      setBookings((old) => ({ ...old, [id]: { ...(old[id] ?? initial), ...patch } })),
     ready,
     none: asking && types.isSuccess && chosen.length === 0,
     failed: types.isError,
@@ -51,7 +68,26 @@ export function useWonProjects(lead: LeadDto, asking: boolean) {
     skip: () => setTicked(Object.fromEntries(live.map((t) => [t.id, false]))),
     /** The field to send, or nothing when nobody was asked. */
     body: (): Pick<ChangeLeadStatusBodyDto, 'projects'> =>
-      asking ? { projects: chosen.map((r) => ({ projectTypeId: r.id, name: r.name.trim() })) } : {},
+      asking
+        ? {
+            projects: chosen.map(({ id, name, booking }) => {
+              const { siteAddress, requirements, commitments, deliveryDate } = booking;
+              return {
+                projectTypeId: id,
+                name: name.trim(),
+                siteAddress: siteAddress.trim() || undefined,
+                salesBrief:
+                  requirements.trim() || commitments.trim() || deliveryDate
+                    ? {
+                        requirements: requirements.trim() || undefined,
+                        commitments: commitments.trim() || undefined,
+                        deliveryDate: deliveryDate || undefined,
+                      }
+                    : undefined,
+              };
+            }),
+          }
+        : {},
   };
 }
 
@@ -78,12 +114,56 @@ export function WonProjects({ won }: { won: ReturnType<typeof useWonProjects> })
             {r.label}
           </label>
           {r.checked && (
-            <Input
-              aria-label={`${r.label} project name`}
-              value={r.name}
-              maxLength={160}
-              onChange={(e) => won.rename(r.id, e.target.value)}
-            />
+            <>
+              {' '}
+              <Input
+                aria-label={`${r.label} project name`}
+                value={r.name}
+                maxLength={160}
+                onChange={(e) => won.rename(r.id, e.target.value)}
+              />
+              <div className="grid gap-3 pt-2 text-sm">
+                <label>
+                  Site address
+                  <Input
+                    maxLength={500}
+                    value={r.booking.siteAddress}
+                    onChange={(e) => won.change(r.id, { siteAddress: e.target.value })}
+                  />
+                </label>
+                <label>
+                  Target delivery
+                  <Input
+                    type="date"
+                    max="9999-12-31"
+                    value={r.booking.deliveryDate}
+                    onChange={(e) => won.change(r.id, { deliveryDate: e.target.value })}
+                  />
+                </label>
+                <label>
+                  Customer requirements
+                  <Textarea
+                    rows={2}
+                    maxLength={1500}
+                    value={r.booking.requirements}
+                    onChange={(e) => won.change(r.id, { requirements: e.target.value })}
+                  />
+                </label>
+                <label>
+                  Sales commitments
+                  <Textarea
+                    rows={2}
+                    maxLength={1000}
+                    value={r.booking.commitments}
+                    onChange={(e) => won.change(r.id, { commitments: e.target.value })}
+                  />
+                </label>
+                <p className="text-muted-foreground text-xs">
+                  Optional. The project team can see these notes and the delivery target. Keep
+                  prices and payment details out of the notes.
+                </p>
+              </div>
+            </>
           )}
         </div>
       ))}

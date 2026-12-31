@@ -156,6 +156,7 @@ export const todoSystemSchema = z.object({
   /** Waiting on other to-dos: cannot be completed yet. */
   locked: z.boolean(),
   /** What it is still waiting for, by title. */
+  prerequisiteIds: z.array(z.string()).optional(),
   waitingFor: z.array(z.string()),
   /** "Not needed", with the reason. */
   skippedReason: z.string().nullable(),

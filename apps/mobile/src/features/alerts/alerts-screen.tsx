@@ -110,6 +110,10 @@ function AlertRow({ n, role }: { n: NotificationDto; role?: RoleName }) {
   return (
     <PressableScale
       onPress={() => {
+        if (n.type === 'EMPLOYEE_ROLE_CHANGED' || n.type === 'EMPLOYEE_DEPARTMENT_CHANGED') {
+          if (unread) retryMarkRead();
+          return;
+        }
         const href = routeFor(n.ref, role);
         if (!href) {
           setReason(n.ref ? 'Your role cannot open this item.' : 'This alert has nothing to open.');
@@ -143,7 +147,7 @@ function AlertRow({ n, role }: { n: NotificationDto; role?: RoleName }) {
             {timeAgo(n.createdAt)}
           </Text>
         </View>
-        <Text color={unread ? colors.inkDeep : colors.inkMuted} style={styles.bodyText} numberOfLines={2}>
+        <Text color={unread ? colors.inkDeep : colors.inkMuted} style={styles.bodyText} numberOfLines={n.type.startsWith('EMPLOYEE_') ? undefined : 2}>
           {body}
         </Text>
         {reason ? (

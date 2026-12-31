@@ -18,6 +18,7 @@ function toEntity(doc: HydratedDocument<ProjectDoc>): Project {
     customerId: doc.customerId.toString(),
     leadId: idOrNull(doc.leadId),
     wonLeadId: idOrNull(doc.wonLeadId),
+    ...(doc.salesBrief && { salesBrief: doc.salesBrief }),
     siteAddress: doc.siteAddress,
     value: doc.value,
     stage: doc.stage,

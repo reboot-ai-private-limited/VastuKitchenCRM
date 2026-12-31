@@ -1,20 +1,4 @@
-import { brochureLinkFields } from '@vastu/contracts';
-
-function videoId(url: URL) {
-  const host = url.hostname.replace(/^(www|m)\./, '');
-  const parts = url.pathname.split('/');
-  const id =
-    host === 'youtu.be'
-      ? parts[1]
-      : host === 'youtube.com'
-        ? parts[1] === 'watch'
-          ? url.searchParams.get('v')
-          : ['shorts', 'embed', 'live'].includes(parts[1] ?? '')
-            ? parts[2]
-            : null
-        : null;
-  return id && /^[\w-]{11}$/.test(id) ? id : null;
-}
+import { brochureLinkFields, brochureVideoId } from '@vastu/contracts';
 
 function mapQuery(url: URL) {
   if (!/^(?:www\.|maps\.)?google\.(?:com|co\.in)$/.test(url.hostname)) return null;
@@ -30,6 +14,7 @@ export function trackedContent(notes: string | null) {
   const prose: string[] = [];
   const links: { label: string; href: string }[] = [];
   let video: string | null = null;
+  let mapEmbed: string | null = null;
   let map: string | null = null;
   for (const line of (notes ?? '').split(/\r?\n/)) {
     const field = brochureLinkFields.find((name) => line.startsWith(name + ' — https://'));
@@ -37,9 +22,25 @@ export function trackedContent(notes: string | null) {
       try {
         const url = new URL(line.slice(field.length + 3));
         if (!url.username && !url.password && url.protocol === 'https:') {
-          if (field === 'YouTube') video = videoId(url);
-          if (field === 'Google Maps') map = mapQuery(url);
-          links.push({ label: field === 'Website' ? 'Company Website' : field, href: url.href });
+          if (field === 'YouTube') video = brochureVideoId(url.href);
+          if (field === 'Google Maps') {
+            map = mapQuery(url);
+            if (
+              url.origin === 'https://www.google.com' &&
+              url.pathname === '/maps/embed' &&
+              url.searchParams.has('pb')
+            )
+              mapEmbed = url.href;
+          }
+          links.push({
+            label:
+              field === 'Website'
+                ? 'Company Website'
+                : field === 'Instagram'
+                  ? 'Vaastu Kitchen Instagram'
+                  : field,
+            href: url.href,
+          });
           continue;
         }
       } catch {
@@ -48,5 +49,5 @@ export function trackedContent(notes: string | null) {
     }
     prose.push(line);
   }
-  return { text: prose.join('\n').trim(), links, video, map };
+  return { text: prose.join('\n').trim(), links, video, map, mapEmbed };
 }

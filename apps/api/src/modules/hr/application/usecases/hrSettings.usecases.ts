@@ -394,6 +394,7 @@ export class EmployeeProfileUseCases {
     private readonly audit: HrAuditPort,
     private readonly clock: BusinessClock,
     private readonly events: LifecycleEventRepositoryPort | null = null,
+    private readonly changes?: Pick<import('@/shared/events/appEvents.js').EventBus, 'emit'>,
   ) {}
 
   private async member(userId: string) {
@@ -424,15 +425,6 @@ export class EmployeeProfileUseCases {
   async update(actorId: string, userId: string, body: UpdateEmployeeProfileBodyDto): Promise<EmployeeProfileDto> {
     const m = await this.member(userId);
     const before = (await this.profiles.find(userId)) ?? EMPTY_PROFILE(userId);
-    // Completed employee details are reopened by Admin. Drafts and operational pay rules
-    // use their own workflows and do not need reopening.
-    if (m.detailsOpen === false && Object.keys(body).some((key) => [
-      'employeeCode', 'joiningDate', 'workState', 'gender', 'dateOfBirth', 'alternateMobile',
-      'emergencyName', 'emergencyMobile', 'email', 'presentAddress', 'presentAddressParts',
-      'addressSame', 'permanentAddress', 'permanentAddressParts', 'qualification', 'course',
-      'passingYear', 'skills', 'previousJobs', 'previousEmployer', 'previousRole', 'experienceYears',
-      'contractEndsOn', 'departmentId', 'reportingManagerId',
-    ].includes(key))) throw AppError.conflict('An Admin must reopen employee details first.');
     const next: EmployeeProfile = { ...before };
     for (const [k, v] of Object.entries(body)) if (v !== undefined) (next as unknown as Record<string, unknown>)[k] = v;
 
@@ -519,6 +511,11 @@ export class EmployeeProfileUseCases {
         before: pick(before),
         after: pick(next),
         note: null,
+      });
+    }
+    if (m.active && before.departmentId !== next.departmentId) {
+      this.changes?.emit('employee.departmentChanged', {
+        userId, before: before.departmentId, after: next.departmentId,
       });
     }
     return this.toDto(next, m.employmentType);

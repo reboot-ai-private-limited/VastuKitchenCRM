@@ -27,6 +27,7 @@ export interface Project {
   leadId: string | null;
   /** Set ONLY for a project auto-created when that lead was won: its unique index makes the creation idempotent. */
   wonLeadId: string | null;
+  salesBrief?: import('@vastu/contracts').SalesBriefDto;
   siteAddress: string | null;
   /** Rupees. */
   value: number | null;

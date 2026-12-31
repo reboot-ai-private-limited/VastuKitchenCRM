@@ -611,6 +611,7 @@ describe('brochures and file proposals', () => {
     const withPhoto = await files.add(sales1, brochure.id, {
       name: 'x',
       kind: 'IMAGE',
+      format: 'webp',
       publicId: `test/proposals/${brochure.id}/x`,
     });
     expect(withPhoto.proposal.files).toHaveLength(1);

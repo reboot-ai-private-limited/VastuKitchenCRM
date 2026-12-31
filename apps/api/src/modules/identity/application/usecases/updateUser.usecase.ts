@@ -11,6 +11,7 @@ export class UpdateUserUseCase {
   constructor(
     private readonly users: UserRepositoryPort,
     private readonly sessions: SessionRepositoryPort,
+    private readonly events?: Pick<import('@/shared/events/appEvents.js').EventBus, 'emit'>,
   ) {}
 
   async execute(
@@ -30,11 +31,6 @@ export class UpdateUserUseCase {
       if (!result) throw AppError.conflict('Profile status changed. Refresh and try again.');
       return result;
     }
-    if (!target.onboarding && target.attendanceType && !target.detailsOpen &&
-        ((input.name !== undefined && input.name !== target.name) ||
-         (input.attendanceType !== undefined && input.attendanceType !== target.attendanceType) ||
-         (input.employmentType !== undefined && input.employmentType !== target.employmentType)))
-      throw AppError.conflict('An Admin must reopen employee details first.');
     if (target.onboarding === 'DRAFT' && input.active === true)
       throw AppError.badRequest('Finish onboarding to make this person active.');
 
@@ -98,12 +94,22 @@ export class UpdateUserUseCase {
       patch.isLead = false;
       patch.passwordHash = null;
     }
+    const previous = { role: target.role, isLead: target.isLead };
     const updated = await this.users.update(targetId, patch, titleChange);
     if (!updated) throw AppError.notFound('User not found.');
     // A deactivated or re-roled account must sign in again; an already-issued access token lives
     // until it expires (<= JWT_ACCESS_TTL_SECONDS).
     if (input.active === false || input.role !== undefined || input.isLead !== undefined)
       await this.sessions.revokeAllForUser(targetId);
+    if (updated.active && updated.role !== 'CUSTOMER' &&
+        (previous.role !== updated.role || previous.isLead !== updated.isLead)) {
+      const label = (user: Pick<User, 'role' | 'isLead'>) => user.role === 'ADMIN' && user.isLead
+        ? 'Super admin'
+        : roleLabel(user.role) + (user.isLead ? ' (team lead)' : '');
+      this.events?.emit('employee.roleChanged', {
+        userId: targetId, before: label(previous), after: label(updated),
+      });
+    }
     return updated;
   }
 }

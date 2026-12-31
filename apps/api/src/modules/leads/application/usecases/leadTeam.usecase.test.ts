@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { changeLeadStatusBodySchema } from '@vastu/contracts';
 import { LeadProgress } from '../services/leadProgress.js';
 import { ChangeLeadStatusUseCase } from './changeLeadStatus.usecase.js';
-import { CompleteLeadDesignUseCase, ListLeadDesignsUseCase, SetMeasurementDeletedUseCase } from './designs.usecase.js';
+import { workFolder, CompleteLeadDesignUseCase, ListLeadDesignsUseCase, SetMeasurementDeletedUseCase } from './designs.usecase.js';
 import { ListLeadsUseCase } from './listLeads.usecase.js';
 import { RecordCallUseCase } from './calls.usecase.js';
 import { RecordVisitUseCase } from './visits.usecase.js';
@@ -282,6 +282,32 @@ describe('manual call logging', () => {
     ).rejects.toMatchObject({ statusCode: 409 });
     expect(w.calls.rows).toEqual([]);
   });
+});
+
+it.each(['DESIGN', 'ESTIMATE', 'MEASUREMENT'] as const)('edits %s in place without changing approval or stage', async (kind) => {
+  const { w, add, listWork, deletion } = setup();
+  const lead = await addLead(w);
+  const folder = workFolder('root', lead.id, kind);
+  const { design } = await add.execute(admin, lead.id, {
+    note: 'Original', final: false, media: [{ kind: 'IMAGE', publicId: folder + '/first' }],
+  }, kind);
+  const stage = statusOf(w);
+  const edit = { editEntry: { id: design.id, previousNote: 'Original' }, note: 'Updated' };
+  await expect(add.execute(admin, lead.id, { ...edit, final: true }, kind)).rejects.toMatchObject({ statusCode: 400 });
+  await expect(add.execute(admin, lead.id, edit, kind === 'DESIGN' ? 'ESTIMATE' : 'DESIGN')).rejects.toMatchObject({ statusCode: 404 });
+  await add.execute(owner, lead.id, { ...edit, media: [{ kind: 'IMAGE', publicId: folder + '/second' }] }, kind);
+  const rows = await listWork.execute(admin, lead.id, kind);
+  expect(rows).toHaveLength(1);
+  expect(rows[0]?.design).toMatchObject({ id: design.id, note: 'Updated', final: false, userId: admin.id });
+  expect(rows[0]?.design.media.map(m => m.publicId)).toEqual([folder + '/first', folder + '/second']);
+  expect(statusOf(w)).toBe(stage);
+  await expect(add.execute(admin, lead.id, edit, kind)).rejects.toMatchObject({ statusCode: 409 });
+  await deletion.execute(admin, lead.id, design.id, true, kind);
+  const revision = { ...edit, editEntry: { id: design.id, previousNote: 'Updated' } };
+  await expect(add.execute(admin, lead.id, revision, kind)).rejects.toMatchObject({ statusCode: 404 });
+  await deletion.execute(admin, lead.id, design.id, false, kind);
+  w.leads.rows[0]!.status = 'WON';
+  await expect(add.execute(admin, lead.id, revision, kind)).rejects.toMatchObject({ statusCode: 409 });
 });
 
 it('allows staff on the lead to add and revise measurements without changing approval or other work', async () => {

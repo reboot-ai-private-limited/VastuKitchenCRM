@@ -9,6 +9,7 @@ import type { AppContainers } from './container.js';
 export function registerSubscribers({
   events,
   notifications,
+  hr,
   projects,
   proposals,
   identity,
@@ -18,6 +19,25 @@ export function registerSubscribers({
   docs,
   settings,
 }: AppContainers): void {
+  events.on('employee.roleChanged', async ({ userId, before, after }) => {
+    await notifications.contract.notify({
+      userId,
+      type: 'EMPLOYEE_ROLE_CHANGED',
+      title: 'Your role changed',
+      body: before + ' → ' + after,
+    });
+  });
+  events.on('employee.departmentChanged', async ({ userId, before, after }) => {
+    const names = await hr.contract.departmentNames();
+    const label = (id: string | null) => id ? names.get(id) ?? 'Unknown department' : 'Unassigned';
+    await notifications.contract.notify({
+      userId,
+      type: 'EMPLOYEE_DEPARTMENT_CHANGED',
+      title: 'Your department changed',
+      body: label(before) + ' → ' + label(after),
+    });
+  });
+
   /**
    * Who hears about a brochure/proposal: the sender and the lead's owner, and every Admin only when
    * the Admin switched that on in Settings. `skip` (whoever did it) is never told.
@@ -78,6 +98,8 @@ export function registerSubscribers({
             projects: e.projects.map((p) => ({
               projectTypeId: keysOf(p.projectTypeId) ? p.projectTypeId : null,
               name: p.name,
+              siteAddress: p.siteAddress,
+              salesBrief: p.salesBrief,
               interestKeys: keysOf(p.projectTypeId) ?? [],
             })),
           }

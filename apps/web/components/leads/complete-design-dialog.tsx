@@ -149,6 +149,7 @@ export function CompleteDesignDialog({
   const fileRef = useRef<HTMLInputElement>(null);
   const [note, setNote] = useState(editing?.note ?? '');
   const [items, setItems] = useState<UploadedDesignItem[]>([]);
+  const attachmentCount = items.length + (editing?.media.length ?? 0);
   const [error, setError] = useState<string | null>(null);
 
   const uploading = items.some((i) => !i.media && !i.error);
@@ -174,9 +175,9 @@ export function CompleteDesignDialog({
   async function handleFiles(fileList: FileList | null) {
     if (!fileList || fileList.length === 0) return;
     setError(null);
-    const remaining = VISIT_MAX_MEDIA - items.length;
+    const remaining = VISIT_MAX_MEDIA - attachmentCount;
     if (remaining <= 0) {
-      setError(`You can attach up to ${VISIT_MAX_MEDIA} files per design submission.`);
+      setError(`You can attach up to ${VISIT_MAX_MEDIA} files per ${text.noun}.`);
       return;
     }
     const picked = Array.from(fileList).slice(0, remaining);
@@ -263,7 +264,7 @@ export function CompleteDesignDialog({
     setError(null);
     complete.mutate(
       {
-        ...(editing && { editMeasurement: { id: editing.id, previousNote: editing.note } }),
+        ...(editing && { editEntry: { id: editing.id, previousNote: editing.note } }),
         ...(note.trim() ? { note: note.trim() } : {}),
         ...(uploaded.length > 0 ? { media: uploaded } : {}),
         final: canFinal && final,
@@ -271,7 +272,7 @@ export function CompleteDesignDialog({
       {
         onSuccess: () => {
           toast.success(
-            editing ? 'Measurement updated' : canFinal && final
+            editing ? `${text.noun[0]!.toUpperCase()}${text.noun.slice(1)} updated` : canFinal && final
               ? `Final ${text.noun} saved`
               : `${text.noun[0]!.toUpperCase()}${text.noun.slice(1)} added`,
           );
@@ -321,7 +322,7 @@ export function CompleteDesignDialog({
             <div className="flex items-center justify-between">
               <Label>{text.files}</Label>
               <span className="text-muted-foreground text-xs">
-                {items.length}/{VISIT_MAX_MEDIA}
+                {attachmentCount}/{VISIT_MAX_MEDIA}
               </span>
             </div>
             <input
@@ -339,7 +340,7 @@ export function CompleteDesignDialog({
               type="button"
               variant="outline"
               size="sm"
-              disabled={items.length >= VISIT_MAX_MEDIA}
+              disabled={attachmentCount >= VISIT_MAX_MEDIA}
               onClick={() => fileRef.current?.click()}
             >
               <ImagePlus /> Add files

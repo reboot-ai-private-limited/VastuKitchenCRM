@@ -7,6 +7,7 @@ export interface ProjectDoc {
   customerId: Types.ObjectId;
   leadId: Types.ObjectId | null;
   wonLeadId: Types.ObjectId | null;
+  salesBrief?: import('@vastu/contracts').SalesBriefDto;
   siteAddress: string | null;
   value: number | null;
   stage: (typeof PROJECT_STAGES)[number];
@@ -31,6 +32,13 @@ const schema = new Schema<ProjectDoc>(
     customerId: { type: Schema.Types.ObjectId, required: true, index: true },
     leadId: { type: Schema.Types.ObjectId, default: null, index: true },
     wonLeadId: { type: Schema.Types.ObjectId, default: null },
+    salesBrief: {
+      type: new Schema(
+        { requirements: String, commitments: String, deliveryDate: String },
+        { _id: false },
+      ),
+      default: undefined,
+    },
     siteAddress: { type: String, default: null },
     value: { type: Number, default: null, min: 0 },
     stage: { type: String, enum: PROJECT_STAGES, required: true, default: 'DESIGN' },

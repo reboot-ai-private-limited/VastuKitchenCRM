@@ -4,6 +4,7 @@ import { ATTENDANCE_TYPES, ROLE_NAMES } from '@vastu/contracts';
 export interface UserDoc {
   name: string;
   phone: string;
+  roleChangedAt?: Date;
   phoneChangedAt?: Date;
   phoneHistory?: { before: string; after: string | null; byId: string; at: Date }[];
   additionalPhones: string[];
@@ -33,6 +34,7 @@ const schema = new Schema<UserDoc>(
     name: { type: String, required: true, trim: true },
     // Left out when blank (a customer may have no number), so it is unique only among those that have one.
     phone: { type: String, set: (v: string) => v || undefined },
+    roleChangedAt: Date,
     phoneChangedAt: Date,
     phoneHistory: {
       type: [new Schema({ before: String, after: String, byId: String, at: Date }, { _id: false })],

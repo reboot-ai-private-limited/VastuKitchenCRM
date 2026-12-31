@@ -420,12 +420,18 @@ describe('limited lead access', () => {
     [designer, 'DESIGN', 'MEASUREMENT'],
   ] as const) {
     it(actor.role + ' can submit only its own work and update an accessible site', async () => {
-      const { w, team, listWork, add } = setup();
+      const { w, team, listWork, add, list } = setup();
       const lead = await addLead(w);
       const location = new UpdateLeadCoordinatesUseCase(w.access, w.leads);
       const point = { latitude: 26.71, longitude: 88.43 };
       await expect(location.execute(actor, lead.id, point)).rejects.toMatchObject({ statusCode: 404 });
       await team.add(admin, lead.id, { userId: actor.id, part: own });
+      const base = { page: 1, pageSize: 1 };
+      const all = await list.execute(actor, { ...base, excludeLost: true });
+      const won = await list.execute(actor, { ...base, status: ['WON'] });
+      const invalid = await list.execute(actor, { ...base, status: ['INVALID_DATA'] });
+      expect(all.items[0]?.lead.id).toBe(lead.id);
+      expect(all.total - won.total - invalid.total).toBe(1);
       const before = statusOf(w);
       await location.execute(actor, lead.id, point);
       expect(await w.access.load(lead.id, actor)).toMatchObject({ coordinates: point, status: before });

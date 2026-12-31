@@ -35,9 +35,10 @@ test('a team that only views leads gets "My leads" while it is on one', () => {
   assert.ok(titles('DISPATCH', 2).includes('My leads'));
 });
 
-test('a designer on a lead gets Leads in the bar; otherwise Projects', () => {
+test('Designers always have Leads in the bar and Projects under More', () => {
   assert.deepEqual(menu('DESIGNER', 3).tabs, ['home', 'todos', 'leads', 'alerts']);
-  assert.deepEqual(menu('DESIGNER', 0).tabs, ['home', 'todos', 'projects', 'alerts']);
+  assert.deepEqual(menu('DESIGNER', 0).tabs, ['home', 'todos', 'leads', 'alerts']);
+  assert.ok(titles('DESIGNER').includes('Projects'));
 });
 
 test('what is not in the bar is under More, and nothing is listed twice', () => {

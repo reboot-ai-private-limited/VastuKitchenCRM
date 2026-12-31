@@ -96,9 +96,9 @@ export interface IdentityContainer {
   };
 }
 
-export function buildIdentityContainer(staffAccessAllowed?: (id: string, issuedAt?: number) => Promise<boolean>, hasExited: (id: string) => Promise<boolean> = async () => false, events?: Pick<import('@/shared/events/appEvents.js').EventBus, 'emit'>): IdentityContainer {
+export function buildIdentityContainer(staffAccessAllowed?: (id: string, issuedAt?: number) => Promise<boolean>, hasExited: (id: string) => Promise<boolean> = async () => false, events?: Pick<import('@/shared/events/appEvents.js').EventBus, 'emit'>, cleanup?: import('./infrastructure/mongoUser.adapter.js').TransferCleanup): IdentityContainer {
   // 1. Adapters
-  const users = new MongoUserRepository();
+  const users = new MongoUserRepository(cleanup);
   const sessions = new MongoSessionRepository();
   const signIns = new MongoSignInRepository();
   const invites = new MongoInviteRepository();

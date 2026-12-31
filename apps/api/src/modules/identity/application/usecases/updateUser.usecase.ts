@@ -58,9 +58,11 @@ export class UpdateUserUseCase {
     if (input.name !== undefined) patch.name = input.name;
     if (input.active !== undefined && manager.role !== 'ADMIN') throw AppError.forbidden();
     if (input.role !== undefined) {
-      patch.role = input.role;
-      if (input.role !== target.role && ['ADMIN', 'WORKER'].includes(input.role)) patch.permissionOverrides = {};
-      if (input.role === 'ADMIN' && target.role !== 'ADMIN' && input.isLead === undefined) patch.isLead = false;
+      if (input.role !== target.role) {
+        patch.role = input.role;
+        patch.permissionOverrides = input.permissionOverrides ?? {};
+        patch.isLead = input.isLead ?? false;
+      }
       if (target.rolePending) patch.rolePending = false;
     }
     if (input.isLead !== undefined) patch.isLead = input.isLead;
@@ -95,10 +97,13 @@ export class UpdateUserUseCase {
       patch.passwordHash = null;
     }
     const previous = { role: target.role, isLead: target.isLead };
-    const updated = await this.users.update(targetId, patch, titleChange);
+    const transfer = input.role && input.role !== previous.role
+      ? { expectedRole: previous.role, byId: actor.id } : undefined;
+    const updated = transfer
+      ? await this.users.update(targetId, patch, titleChange, transfer)
+      : await this.users.update(targetId, patch, titleChange);
     if (!updated) throw AppError.notFound('User not found.');
-    // A deactivated or re-roled account must sign in again; an already-issued access token lives
-    // until it expires (<= JWT_ACCESS_TTL_SECONDS).
+    // Authentication also checks the current role and the role change timestamp.
     if (input.active === false || input.role !== undefined || input.isLead !== undefined)
       await this.sessions.revokeAllForUser(targetId);
     if (updated.active && updated.role !== 'CUSTOMER' &&

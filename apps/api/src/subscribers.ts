@@ -305,6 +305,16 @@ export function registerSubscribers({
   });
 
   // Someone was put on a lead's team → tell them what for.
+  events.on('lead.reassignmentNeeded', async (e) => {
+    await notifications.contract.notify({
+      userId: e.ownerId,
+      type: 'LEAD_REASSIGNMENT_NEEDED',
+      title: 'Lead needs reassignment',
+      body: `${e.employeeName} changed roles. Assign a replacement on ${e.leadName}.`,
+      ref: { kind: 'LEAD', id: e.leadId },
+      dedupeKey: `lead-reassign:${e.leadId}:${e.at.getTime()}:${e.employeeName}`,
+    });
+  });
   events.on('lead.teamAdded', async (e) => {
     const what = {
       MEASUREMENT: 'take the measurement',

@@ -1,9 +1,9 @@
 import { QueryRefreshNotice, QueryLoading, hasReadError } from '@/components/ui/query-feedback';
 import type React from 'react';
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import { FlatList, Pressable, StyleSheet, Switch, TextInput, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
-import { useRouter, type Href } from 'expo-router';
+import { useFocusEffect, useRouter, type Href } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   CLOSED_LEAD_STATUSES,
@@ -189,6 +189,10 @@ export function LeadsScreen() {
 
   const canCreate = user?.role === 'ADMIN' || user?.role === 'SALES' || user?.role === 'OFFICE';
   const limited = user?.role === 'MEASUREMENT' || user?.role === 'DESIGNER';
+  const reload = q.refetch;
+  useFocusEffect(useCallback(() => {
+    if (limited) void reload({ cancelRefetch: false });
+  }, [limited, reload]));
   const isDesigner = user?.role === 'DESIGNER';
   const stageOptions = isDesigner ? DESIGN_VISIBLE_LEAD_STATUSES : STATUS_ORDER;
   const extraFilters = products.length + sources.length + priorities.length + (showLost ? 1 : 0);

@@ -143,7 +143,10 @@ export function usePush() {
   // A push arriving while the app is open refreshes the inbox and the count.
   useEffect(() => {
     if (!Notifications) return;
-    const sub = Notifications.addNotificationReceivedListener(() => {
+    const sub = Notifications.addNotificationReceivedListener((notification) => {
+      if (pushData(notification).refKind === 'LEAD') {
+        void qc.invalidateQueries({ queryKey: ['leads'] });
+      }
       void qc.invalidateQueries({ queryKey: ['notifications'] });
     });
     return () => sub.remove();
@@ -163,6 +166,7 @@ export function usePush() {
     // The backend sends flat string keys (FCM data is string-only). Read defensively: a bad payload
     // must never take the app down.
     const data = pushData(response.notification);
+    if (data.refKind === 'LEAD') void qc.invalidateQueries({ queryKey: ['leads'] });
     const ref: NotificationRefDto | null =
       data.refKind && data.refId
         ? {

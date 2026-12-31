@@ -128,6 +128,26 @@ describe('login-only accounts', () => {
 });
 
 describe('UpdateUserUseCase', () => {
+  it('clears old privileges and requests assignment cleanup only when the role changes', async () => {
+    const { users, sessions, update } = await setup();
+    const employee = await addUser(users, { role: 'MEASUREMENT', isLead: true });
+    const actor = { ...ADMIN, id: 'boss' };
+    await update.execute(actor, employee.id, {
+      permissionOverrides: { stocks: { level: 'VIEW', scope: 'ALL' } },
+    });
+    const save = vi.spyOn(users, 'update');
+    const revoke = vi.spyOn(sessions, 'revokeAllForUser');
+    const changed = await update.execute(actor, employee.id, { role: 'DESIGNER' });
+    expect(changed).toMatchObject({ isLead: false, permissionOverrides: {} });
+    expect(save).toHaveBeenCalledWith(employee.id, expect.anything(), undefined,
+      { expectedRole: 'MEASUREMENT', byId: 'boss' });
+    expect(revoke).toHaveBeenCalledWith(employee.id);
+    await update.execute(actor, employee.id, { name: 'Renamed' });
+    expect(save).toHaveBeenLastCalledWith(employee.id, { name: 'Renamed' }, undefined);
+    const worker = await update.execute(actor, employee.id, { role: 'WORKER' });
+    expect(worker).toMatchObject({ passwordHash: null, isLead: false, permissionOverrides: {} });
+  });
+
   it('alerts only the affected employee on a real role change', async () => {
     const { users, sessions } = await setup();
     const employee = await addUser(users, { role: 'SALES' });

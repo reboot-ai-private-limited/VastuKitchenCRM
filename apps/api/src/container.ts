@@ -1,3 +1,4 @@
+import { removeOldLeadAssignments } from '@/modules/leads/infrastructure/roleChange.js';
 import { staffAccessAllowed, employeeHasExited } from '@/modules/hr/infrastructure/staffAccess.js';
 import type { RoleName } from '@vastu/contracts';
 import { buildHealthContainer } from '@/modules/health/health.container.js';
@@ -77,7 +78,13 @@ export function buildContainers(): AppContainers {
   // Built bottom-up, by tier: a module may only be given contracts of modules below it.
   // Asked per request, after identity (below) is built.
   const settings = buildSettingsContainer((actor) => identity.isSuperAdmin(actor));
-  const identity = buildIdentityContainer(staffAccessAllowed, employeeHasExited, events);
+  const identity = buildIdentityContainer(staffAccessAllowed, employeeHasExited, events,
+    async (session, employee, byId) => {
+      const alerts = await removeOldLeadAssignments(session, employee, byId);
+      return () => {
+        for (const alert of alerts) events.emit('lead.reassignmentNeeded', alert);
+      };
+    });
   const notifications = buildNotificationsContainer(identity.contract);
   const storage = createStorage();
   const checkProductTypes = (keys: string[]) => settings.productTypes.assertKnown(keys);

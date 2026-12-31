@@ -64,6 +64,18 @@ function setup(
 }
 
 describe('event subscribers', () => {
+  it('alerts the remaining sales owner when a team member changes roles', async () => {
+    const { sent, events, settle } = setup();
+    events.emit('lead.reassignmentNeeded', {
+      ownerId: 'sales1', employeeName: 'EM1', leadId: 'lead1', leadName: 'Kitchen', at: new Date(),
+    });
+    await settle();
+    expect(sent).toEqual([expect.objectContaining({
+      userId: 'sales1', type: 'LEAD_REASSIGNMENT_NEEDED',
+      ref: { kind: 'LEAD', id: 'lead1' }, body: expect.stringContaining('EM1'),
+    })]);
+  });
+
   it('sends the old and new assignments only to the affected employee', async () => {
     const { events, sent, settle } = setup();
     events.emit('employee.roleChanged', { userId: 'staff1', before: 'Sales', after: 'Designer' });

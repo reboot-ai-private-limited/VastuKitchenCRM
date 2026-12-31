@@ -133,7 +133,10 @@ export function LeadsView() {
 
   const limited = user?.role === 'MEASUREMENT' || user?.role === 'DESIGNER';
   const board = !limited && filters.view === 'board';
-  const leads = useLeads(filters, !board);
+  const leads = useLeads(
+    limited ? { ...DEFAULT_FILTERS, search: filters.search, page: filters.page } : filters,
+    !board,
+  );
   const options = useAssignOptions(can.assign);
   const salespeople = { data: options.data?.salespeople };
   // Admin always; a Sales leader only while the setting lets them handle unassigned leads.

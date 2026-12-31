@@ -176,6 +176,9 @@ export interface AppEventMap {
   'lead.designCompleted': LeadDesignCompletedEvent;
   'lead.estimateDone': LeadEstimateDoneEvent;
   'lead.estimatorsAssigned': LeadEstimatorsAssignedEvent;
+  'lead.reassignmentNeeded': {
+    leadId: string; ownerId: string; leadName: string; employeeName: string; at: Date;
+  };
   'lead.teamAdded': LeadTeamAddedEvent;
   'proposal.seen': ProposalSeenEvent;
   'proposal.sent': ProposalSentEvent;

@@ -28,7 +28,10 @@ export class ListLeadsUseCase {
   ): Promise<{ items: LeadView[]; total: number }> {
     if (actor.role === 'MEASUREMENT' || actor.role === 'DESIGNER') {
       const scope = visibilityOf(actor);
-      // Filters on hidden sales information would reveal it through counts.
+      // These contact lists do not expose sales stages. Older apps subtract WON and
+      // INVALID_DATA totals from the list count, so never return all contacts for a stage.
+      if (query.status?.length || query.followUp || query.followUpDue || query.stuck)
+        return { items: [], total: 0 };
       const { page, pageSize, search } = query;
       const { items, total } = await this.leads.list({
         page, pageSize, search,

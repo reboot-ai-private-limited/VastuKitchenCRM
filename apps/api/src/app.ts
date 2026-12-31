@@ -23,8 +23,9 @@ export function createApp(options: CreateAppOptions = {}): Express {
   const app = express();
   // Check current access on every request, including tokens issued before a role change.
   app.locals.staffAccessAllowed = async (id: string, issuedAt: number, role: string, lead: boolean) => {
-    const user = await UserModel.findById(id).select('role active isLead permissionOverrides phoneChangedAt').lean();
+    const user = await UserModel.findById(id).select('role active isLead permissionOverrides phoneChangedAt roleChangedAt').lean();
     if (!user?.active || user.role === 'WORKER' || user.role !== role || !!user.isLead !== lead) return false;
+    if (user.roleChangedAt && issuedAt <= user.roleChangedAt.getTime()) return false;
     if (user.phoneChangedAt && issuedAt <= user.phoneChangedAt.getTime()) return false;
     if (!(await staffAccessAllowed(id, issuedAt))) return false;
     return user.permissionOverrides ?? {};

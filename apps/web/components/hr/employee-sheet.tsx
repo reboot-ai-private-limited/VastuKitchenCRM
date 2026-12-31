@@ -130,7 +130,7 @@ export function EmployeeSheet({
       const next: Record<string, unknown> = {};
       if (form.name.trim() !== user.name) next['name'] = form.name.trim();
       if (form.role && form.role !== user.role) next['role'] = form.role;
-      if (form.isLead !== user.isLead) next['isLead'] = form.isLead;
+      if (form.isLead !== user.isLead || (form.role !== user.role && form.isLead)) next['isLead'] = form.isLead;
       if (form.attendanceType && form.attendanceType !== user.attendanceType)
         next['attendanceType'] = form.attendanceType;
       if (user.fixedSalary !== undefined && salary.value !== user.fixedSalary)
@@ -246,7 +246,7 @@ export function EmployeeSheet({
               <Label htmlFor="emp-role">CRM role *</Label>
               <Select disabled={me?.role !== 'ADMIN'} value={form.role} onValueChange={(v) => v === 'WORKER'
                 ? setForm((f) => ({ ...f, role: 'WORKER', attendanceType: 'BIOMETRIC', isLead: false, createLogin: false, password: '', employmentType: 'CONTRACTUAL' }))
-                : set('role', v as StaffRole)}>
+                : setForm((f) => ({ ...f, role: v as StaffRole, isLead: v === user?.role && user.isLead }))}>
                 <SelectTrigger id="emp-role" className="w-full" aria-invalid={!!errors['role']}>
                   <SelectValue placeholder="Choose a role" />
                 </SelectTrigger>
@@ -259,6 +259,12 @@ export function EmployeeSheet({
                 </SelectContent>
               </Select>
               {err('role')}
+              {user && form.role !== user.role && (
+                <p className="text-muted-foreground mt-1 text-xs">
+                  Changing roles signs this employee out, clears personal permissions and removes
+                  previous lead team assignments. Uploaded files and history stay on the lead.
+                </p>
+              )}
               {me?.role === 'HR' && (
                 <p className="text-muted-foreground mt-1 text-xs">
                   Only an Admin can change the CRM role.

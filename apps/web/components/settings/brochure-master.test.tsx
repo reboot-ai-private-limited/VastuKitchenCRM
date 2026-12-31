@@ -1,10 +1,14 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
+import { ApiError } from '@/lib/api/client';
 import { BrochureMasterEditor } from './brochure-master';
 
 const api = vi.hoisted(() => vi.fn());
-vi.mock('@/lib/api/client', () => ({ api }));
+vi.mock('@/lib/api/client', async (original) => ({
+  ...(await original<typeof import('@/lib/api/client')>()),
+  api,
+}));
 vi.mock('@/lib/api/whatsapp', () => ({ useWhatsappTemplates: () => ({ data: [] }) }));
 
 it('duplicates an existing brochure and saves shared links without saving signed URLs', async () => {
@@ -53,4 +57,20 @@ it('duplicates an existing brochure and saves shared links without saving signed
   expect(saved.entries[1]).toMatchObject({ title: 'Storage', files: entry.files });
   expect(saved.entries[1].id).not.toBe(entry.id);
   expect(saved.urls).toBeUndefined();
+});
+
+it('shows the API error and reloads the master on retry', async () => {
+  api
+    .mockRejectedValueOnce(new ApiError(404, 'NOT_FOUND', 'Proposal not found.'))
+    .mockResolvedValueOnce({ revision: 0, templateId: '', links: {}, entries: [], urls: {} });
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const view = render(
+    <QueryClientProvider client={client}>
+      <BrochureMasterEditor />
+    </QueryClientProvider>,
+  );
+  expect(await view.findByText('Proposal not found.')).toBeDefined();
+  fireEvent.click(view.getByRole('button', { name: 'Retry' }));
+  await waitFor(() => expect(view.queryByText('Proposal not found.')).toBeNull());
+  expect(client.getQueryData(['brochure-master'])).toMatchObject({ revision: 0 });
 });

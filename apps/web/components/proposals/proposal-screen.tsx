@@ -1,5 +1,6 @@
 'use client';
 
+import { canDeleteProposal } from '@vastu/contracts';
 import { TrackedBrochure } from './tracked-brochure';
 import { TRACKED_BROCHURE_KEY, formatInternationalPhone, type ProposalDto } from '@vastu/contracts';
 import {
@@ -130,7 +131,7 @@ function SentView({ proposal: p, onShare }: { proposal: ProposalDto; onShare: ()
             <Button asChild>
               <Link href={`/leads/${lead}?brochure=1`}>Choose another brochure</Link>
             </Button>
-            {user?.role === 'ADMIN' && (
+            {canDeleteProposal(user) && (
               <Button variant="ghost" className="text-danger" onClick={() => setDeleting(true)}>
                 <Trash2 /> Delete
               </Button>
@@ -229,6 +230,7 @@ function SentView({ proposal: p, onShare }: { proposal: ProposalDto; onShare: ()
 
 /** Drafts left over from the retired template builder: they can no longer be edited or sent. */
 function OldBrochureDraft({ proposal: p }: { proposal: ProposalDto }) {
+  const { user } = useAuth();
   const router = useRouter();
   const [deleting, setDeleting] = useState(false);
   return (
@@ -236,16 +238,18 @@ function OldBrochureDraft({ proposal: p }: { proposal: ProposalDto }) {
       <div className="bg-card shadow-card space-y-3 rounded-xl border p-5">
         <h1 className="tabular text-lg font-semibold">{p.number}</h1>
         <p className="text-muted-foreground text-sm">
-          This is a draft from the old brochure builder, which has been retired. Delete it and send
+          This is a draft from the old brochure builder, which has been retired. Send
           a new brochure from the lead page: choose a saved brochure from Brochure Master.
         </p>
         <div className="flex flex-wrap gap-2">
           <Button asChild>
             <Link href={`/leads/${p.leadId}?brochure=1`}>Send a new brochure</Link>
           </Button>
-          <Button variant="outline" className="text-danger" onClick={() => setDeleting(true)}>
-            <Trash2 /> Delete draft
-          </Button>
+          {canDeleteProposal(user) && (
+            <Button variant="outline" className="text-danger" onClick={() => setDeleting(true)}>
+              <Trash2 /> Delete draft
+            </Button>
+          )}
         </div>
       </div>
       {deleting && (

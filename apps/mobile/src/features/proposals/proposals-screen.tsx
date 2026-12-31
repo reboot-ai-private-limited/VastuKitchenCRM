@@ -1,3 +1,4 @@
+import { canDeleteProposal } from '@vastu/contracts';
 import { QueryLoading, QueryRefreshNotice, hasReadError } from '@/components/ui/query-feedback';
 import type React from 'react';
 import { useState } from 'react';
@@ -131,9 +132,6 @@ function ProposalsList() {
   const dupTpl = useDuplicateProposalTemplate();
   const delTpl = useDeleteProposalTemplate();
 
-  const canDeleteProposal = (p: ProposalDto) =>
-    isAdmin || (p.status === 'DRAFT' && p.createdBy?.id === user?.id);
-
   const confirmDelete = (p: ProposalDto) =>
     Alert.alert(
       `Delete ${p.number}?`,
@@ -254,7 +252,7 @@ function ProposalsList() {
         renderItem={({ item }) => (
           <ProposalRow
             proposal={item}
-            canDelete={canDeleteProposal(item)}
+            canDelete={canDeleteProposal(user)}
             onDelete={() => confirmDelete(item)}
           />
         )}

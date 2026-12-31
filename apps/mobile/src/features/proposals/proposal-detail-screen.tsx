@@ -1,3 +1,4 @@
+import { canDeleteProposal } from '@vastu/contracts';
 import { QueryRefreshNotice, QueryLoading, hasReadError } from '@/components/ui/query-feedback';
 import { useEffect, useRef, useState } from 'react';
 import { Alert, Linking, ScrollView, Share, StyleSheet, TextInput, View } from 'react-native';
@@ -116,8 +117,7 @@ function ProposalDetail() {
     : {};
   const tplState = templateFormState(template, tplResolvedValues, effectiveHeaderLink);
 
-  const canDelete =
-    !!p && (user?.role === 'ADMIN' || (p.status === 'DRAFT' && p.createdBy?.id === user?.id));
+  const canDelete = !!p && canDeleteProposal(user);
 
   const openWaSheet = () => {
     if (!p) return;

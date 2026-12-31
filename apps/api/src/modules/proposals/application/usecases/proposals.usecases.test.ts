@@ -237,22 +237,26 @@ describe('editing', () => {
     });
   });
 
-  it('lets only an Admin delete a sent proposal, which removes it for the customer too', async () => {
+  it('lets only a super admin delete a sent proposal, which removes it for the customer too', async () => {
     const { w, create, remove, send, getPublic } = setup();
     const p = await create.execute(sales1, body());
     const sent = await send.execute(sales1, p.id);
     const token = sent.publicUrl.split('/').pop()!;
     await expect(remove.execute(sales1, p.id)).rejects.toMatchObject({ statusCode: 403 });
     expect(w.proposals.rows).toHaveLength(1);
-    await remove.execute(admin, p.id);
+    await expect(remove.execute(admin, p.id)).rejects.toMatchObject({ statusCode: 403 });
+    await expect(remove.execute({ ...sales1, isLead: true }, p.id)).rejects.toMatchObject({ statusCode: 403 });
+    await remove.execute({ ...admin, isLead: true }, p.id);
     expect(w.proposals.rows).toHaveLength(0);
     await expect(getPublic.execute(token)).rejects.toMatchObject({ statusCode: 404 });
   });
 
-  it('lets a draft be deleted', async () => {
+  it('requires a super admin even for a draft owned by the caller', async () => {
     const { w, create, remove } = setup();
     const p = await create.execute(sales1, body());
-    await remove.execute(sales1, p.id);
+    await expect(remove.execute(sales1, p.id)).rejects.toMatchObject({ statusCode: 403 });
+    await expect(remove.execute({ ...admin, isLead: false }, p.id)).rejects.toMatchObject({ statusCode: 403 });
+    await remove.execute({ ...admin, isLead: true }, p.id);
     expect(w.proposals.rows).toHaveLength(0);
   });
 

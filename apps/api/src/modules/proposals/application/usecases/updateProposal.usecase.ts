@@ -1,4 +1,4 @@
-import type { UpdateProposalBodyDto } from '@vastu/contracts';
+import { canDeleteProposal, type UpdateProposalBodyDto } from '@vastu/contracts';
 import { AppError } from '@/shared/errors/AppError.js';
 import {
   assertNotInPast,
@@ -73,11 +73,9 @@ export class DeleteProposalUseCase {
   ) {}
 
   async execute(actor: ActorRef, id: string): Promise<void> {
-    const current = await this.access.load(id, actor);
-    // A draft is private to the team. A sent one is also the customer's: deleting it kills their
-    // link, so only an Admin may.
-    if (current.status !== 'DRAFT' && actor.role !== 'ADMIN')
-      throw AppError.forbidden('Only an Admin can delete a proposal that has been sent.');
+    if (!canDeleteProposal(actor))
+      throw AppError.forbidden('Only a super admin can delete a proposal.');
+    await this.access.load(id, actor);
     if (!(await this.proposals.deleteById(id))) throw AppError.notFound('Proposal not found.');
   }
 }

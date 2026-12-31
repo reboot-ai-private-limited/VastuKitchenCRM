@@ -6,7 +6,7 @@ import {
   type BrochureMaster,
   TRACKED_BROCHURE_KEY,
   brochureDescriptionDefault,
-  supportsTrackedBrochure,
+  brochureTemplateSelection,
   brochureLinkFields,
   prepareBrochureLinks,
   readBrochureLinks,
@@ -84,10 +84,7 @@ function BrochureSend() {
   const [selected, setSelected] = useState('');
   const coverFile = master?.files.find((f) => f.kind === 'IMAGE');
   const masterCover = coverFile && master?.urls[coverFile.publicId];
-  const eligible = (templatesQ.data ?? []).filter(supportsTrackedBrochure);
-  const approved =
-    eligible.find((t) => t.id === selected) ??
-    (!selected && eligible.length === 1 ? eligible[0] : null);
+  const { eligible, selected: approved } = brochureTemplateSelection(templatesQ.data ?? [], selected);
   const [heading, setHeading] = useState('');
   const [message, setMessage] = useState('');
   const { user } = useSession();

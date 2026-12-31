@@ -17,6 +17,16 @@ export function supportsTrackedBrochure(t: WhatsappTemplateDto): boolean {
   );
 }
 
+// A saved or manually selected template takes precedence over automatic selection.
+export function brochureTemplateSelection(templates: WhatsappTemplateDto[], selectedId: string) {
+  const eligible = templates.filter(supportsTrackedBrochure);
+  const selected = selectedId
+    ? eligible.find((t) => t.id === selectedId)
+    : eligible.find((t) => t.name === 'brochure_common') ??
+      (eligible.length === 1 ? eligible[0] : undefined);
+  return { eligible, selected };
+}
+
 // Brochure templates conventionally greet the recipient first. Keep the suggested
 // second value editable and leave unrelated templates (e.g. proposal numbers) alone.
 export function brochureDescriptionDefault(

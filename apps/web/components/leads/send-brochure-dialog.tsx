@@ -1,4 +1,5 @@
 'use client';
+import { ErrorState } from '@/components/common/error-state';
 
 import {
   brochureVideosSchema,
@@ -10,7 +11,7 @@ import {
 import {
   TRACKED_BROCHURE_KEY,
   brochureDescriptionDefault,
-  supportsTrackedBrochure,
+  brochureTemplateSelection,
   brochureLinkFields,
   prepareBrochureLinks,
   readBrochureLinks,
@@ -82,10 +83,7 @@ export function SendBrochureDialog({
   const [selected, setSelected] = useState('');
   const coverFile = master?.files.find((f) => f.kind === 'IMAGE');
   const masterCover = coverFile && master?.urls[coverFile.publicId];
-  const eligible = (templates.data ?? []).filter(supportsTrackedBrochure);
-  const approved =
-    eligible.find((t) => t.id === selected) ??
-    (!selected && eligible.length === 1 ? eligible[0] : null);
+  const { eligible, selected: approved } = brochureTemplateSelection(templates.data ?? [], selected);
   const [heading, setHeading] = useState('');
   const [message, setMessage] = useState('');
   const { user } = useAuth();
@@ -296,9 +294,7 @@ export function SendBrochureDialog({
               <p className="text-muted-foreground text-sm">Loading saved brochures…</p>
             )}
             {library.isError && (
-              <Button variant="outline" onClick={() => library.refetch()}>
-                Retry saved brochures
-              </Button>
+              <ErrorState title="Couldn’t load saved brochures" error={library.error} onRetry={() => void library.refetch()} />
             )}
             <div className="relative max-w-sm">
               <Search

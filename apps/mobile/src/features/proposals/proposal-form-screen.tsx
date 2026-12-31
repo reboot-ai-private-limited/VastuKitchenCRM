@@ -1,3 +1,4 @@
+import { canDeleteProposal } from '@vastu/contracts';
 import { QueryLoading, QueryRefreshNotice, hasReadError } from '@/components/ui/query-feedback';
 import type React from 'react';
 import { useState } from 'react';
@@ -197,8 +198,7 @@ function ProposalForm({ existing }: { existing: ProposalDto }) {
   const customerPhone = existing.customer.phone;
   const customerCity = existing.customer.city;
   const templates = templatesQ.data?.items ?? [];
-  const canDeleteDraft =
-    !!existing && (user?.role === 'ADMIN' || existing.createdBy?.id === user?.id);
+  const canDeleteDraft = !!existing && canDeleteProposal(user);
 
   const cleanQuoted = quotedAmount.replace(/[,\s]/g, '').trim();
   const parsedQuoted: number | null | 'invalid' =

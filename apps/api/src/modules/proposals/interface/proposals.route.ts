@@ -84,11 +84,11 @@ openApiRegistry.registerPath({
   security,
   summary: 'Delete a proposal',
   description:
-    'A draft can be deleted by whoever can edit it. A sent proposal can be deleted by an Admin only; the customer’s link then stops working (not found).',
+    'Only a super admin can delete drafts and sent proposals. Deletion disables the customer’s link.',
   request: params,
   responses: {
     200: okResponse('Deleted', z.object({})),
-    403: errorResponse('Only an Admin can delete a sent proposal'),
+    403: errorResponse('Only a super admin can delete a proposal'),
     404: notFound,
   },
 });

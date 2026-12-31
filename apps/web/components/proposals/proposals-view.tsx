@@ -1,5 +1,6 @@
 'use client';
 
+import { canDeleteProposal } from '@vastu/contracts';
 import type { LeadDto, ProposalDto, ProposalKind } from '@vastu/contracts';
 import { FileText, Plus, Search } from 'lucide-react';
 import Link from 'next/link';
@@ -79,9 +80,6 @@ export function ProposalsView({ kind = 'FILES' }: { kind?: ProposalKind }) {
   const page = Math.max(1, Number.parseInt(params.get('page') ?? '1', 10) || 1);
   const [picking, setPicking] = useState(false);
   const [deleting, setDeleting] = useState<ProposalDto | null>(null);
-  // Admin can delete anything (a sent one also disappears for the customer); the person who made a draft can delete it.
-  const canDelete = (p: ProposalDto) =>
-    user?.role === 'ADMIN' || (p.status === 'DRAFT' && p.createdBy?.id === user?.id);
   const [text, setText] = useState('');
   const search = useDebounced(text.trim(), 300);
   const q = useProposals({
@@ -259,7 +257,7 @@ export function ProposalsView({ kind = 'FILES' }: { kind?: ProposalKind }) {
                       {p.createdBy?.name ?? '—'}
                     </TableCell>
                     <TableCell onClick={(e) => e.stopPropagation()}>
-                      {canDelete(p) && (
+                      {canDeleteProposal(user) && (
                         <button
                           type="button"
                           onClick={() => setDeleting(p)}

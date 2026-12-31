@@ -7,6 +7,11 @@ import { paginatedSchema } from './pagination.js';
 import { proposalTemplateSchema } from './proposalTemplates.js';
 import { whatsappTemplateSchema } from './whatsapp.js';
 
+/** Permanent deletion requires an explicitly designated super admin. */
+export function canDeleteProposal(actor?: { role: string; isLead?: boolean | undefined } | null) {
+  return actor?.role === 'ADMIN' && actor.isLead === true;
+}
+
 export function brochureWhatsappUrl(
   phone: string,
   name: string,

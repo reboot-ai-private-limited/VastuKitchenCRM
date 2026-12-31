@@ -27,7 +27,7 @@ export const deleteWarning = (p: DeletableProposal): string =>
     ? 'The draft is removed for good.'
     : `This also removes it for ${p.customer.name}: the link they were sent stops working. This can’t be undone.`;
 
-/** Delete a draft or (Admin) a sent proposal. Used by the builder, the sent view and the list. */
+/** Super admins can delete drafts and sent proposals. Used by the builder, the sent view and the list. */
 export function DeleteProposalDialog({
   proposal,
   onClose,

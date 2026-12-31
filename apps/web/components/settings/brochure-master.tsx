@@ -1,4 +1,5 @@
 'use client';
+import { ErrorState } from '@/components/common/error-state';
 import { BrochurePreview, VideoFields } from '@/components/proposals/brochure-tools';
 import { brochureWebp } from '@/lib/brochure-webp';
 import { useRef, useEffect, useState } from 'react';
@@ -10,7 +11,7 @@ import {
   brochureVariables,
   personalizeBrochure,
   prepareBrochureLinks,
-  supportsTrackedBrochure,
+  brochureTemplateSelection,
   type BrochureMaster,
   type BrochureLibraryView,
   type UploadTicketDto,
@@ -28,7 +29,7 @@ export function BrochureMasterEditor() {
   const q = useBrochureLibrary();
   const qc = useQueryClient();
   const templates = useWhatsappTemplates(true);
-  const eligible = templates.data?.filter(supportsTrackedBrochure) ?? [];
+  const { eligible, selected: automatic } = brochureTemplateSelection(templates.data ?? [], '');
   const [draft, setDraft] = useState<BrochureLibraryView>();
   const [current, select] = useState('');
   const local = useRef<Record<string, string>>({});
@@ -42,7 +43,7 @@ export function BrochureMasterEditor() {
   const data = draft ?? q.data;
   if (!data)
     return q.isError ? (
-      <Button onClick={() => q.refetch()}>Retry loading brochures</Button>
+      <ErrorState title="Couldn’t load saved brochures" error={q.error} onRetry={() => void q.refetch()} />
     ) : (
       <p>Loading brochures…</p>
     );
@@ -151,12 +152,12 @@ export function BrochureMasterEditor() {
         Common WhatsApp template
         <select
           className="bg-background rounded-md border p-2 font-normal"
-          value={data.templateId}
+          value={data.templateId || automatic?.id || ''}
           onChange={(e) => setDraft({ ...data, templateId: e.target.value })}
         >
-          <option value="">Choose when sending</option>
+          <option value="">{automatic ? 'Use default template' : 'Choose when sending'}</option>
           {data.templateId && !eligible.some((t) => t.id === data.templateId) && (
-            <option value={data.templateId}>Saved template unavailable</option>
+            <option value={data.templateId || automatic?.id || ''}>Saved template unavailable</option>
           )}
           {eligible.map((t) => (
             <option key={t.id} value={t.id}>

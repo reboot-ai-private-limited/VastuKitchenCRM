@@ -1,5 +1,6 @@
 'use client';
 
+import { canDeleteProposal } from '@vastu/contracts';
 import { unitLabel } from '@vastu/contracts';
 import type { ProposalDto, ProposalFileDto, ProposalFileKind } from '@vastu/contracts';
 import {
@@ -10,10 +11,14 @@ import {
   Pencil,
   Play,
   Send,
+  Trash2,
   Upload,
   X,
 } from 'lucide-react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { useAuth } from '@/lib/auth';
+import { DeleteProposalDialog } from './delete-proposal-dialog';
 import { useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { ConfirmButton } from '@/components/common/confirm-button';
@@ -84,6 +89,10 @@ export function FilesProposalScreen({
   proposal: ProposalDto;
   onSend: () => void;
 }) {
+  const router = useRouter();
+  const { user } = useAuth();
+  const [deleting, setDeleting] = useState(false);
+  const canDelete = canDeleteProposal(user);
   const add = useAddProposalFile(p.id);
   const remove = useRemoveProposalFile(p.id);
   const update = useUpdateProposal(p.id);
@@ -172,6 +181,16 @@ export function FilesProposalScreen({
                 </a>
               </Button>
             )}
+            {canDelete && (
+              <Button
+                variant="ghost"
+                className="text-danger"
+                disabled={uploading > 0}
+                onClick={() => setDeleting(true)}
+              >
+                <Trash2 /> Delete proposal
+              </Button>
+            )}
             <Button onClick={onSend} disabled={p.files.length === 0 && p.items.length === 0}>
               <Send /> {draft ? 'Send proposal' : 'Send again'}
             </Button>
@@ -179,6 +198,13 @@ export function FilesProposalScreen({
         </div>
       </div>
 
+      {deleting && (
+        <DeleteProposalDialog
+          proposal={p}
+          onClose={() => setDeleting(false)}
+          onDeleted={() => router.replace('/proposals')}
+        />
+      )}
       <ProposalTypes proposal={p} />
 
       {p.items.length > 0 && <QuotationCard p={p} draft={draft} />}

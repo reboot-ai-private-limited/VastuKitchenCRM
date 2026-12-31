@@ -43,7 +43,8 @@ it('opens wa.me without an approved template and never invokes the WA API', asyn
         />
       </QueryClientProvider>,
     );
-    fireEvent.click(await screen.findByText('Kitchen'));
+    await screen.findByText('Kitchen');
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
     expect(
       (screen.getByRole('button', { name: 'Send via WA API' }) as HTMLButtonElement).disabled,
     ).toBe(true);

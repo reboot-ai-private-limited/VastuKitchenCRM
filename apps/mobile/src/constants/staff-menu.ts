@@ -75,10 +75,12 @@ export function staffMenu(input: MenuInput): StaffMenu {
   const perms = input.perms ?? DEFAULT_MATRIX[role];
   const sees = (key: keyof PermissionRow) => perms[key].level !== 'NONE';
   const may = (tab: StaffTabKey): boolean => {
-    // Leads: always for those who start them (Sales, and anyone who sees everyone's); otherwise only
-    // while the person is on one.
+    // Measurement needs its assigned list even while the badge is loading.
     if (tab === 'leads')
-      return sees('leads') && (input.openLeads > 0 || perms.leads.scope === 'ALL' || role === 'SALES');
+      return (
+        sees('leads') &&
+        (role === 'MEASUREMENT' || role === 'SALES' || perms.leads.scope === 'ALL' || input.openLeads > 0)
+      );
     const section = SECTION_OF[tab];
     return section ? sees(section) : false;
   };

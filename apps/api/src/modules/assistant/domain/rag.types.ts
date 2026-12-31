@@ -75,7 +75,7 @@ export interface KnowledgeSearchFilter {
 
 export function effectiveAllowedSourceTypes(filter: KnowledgeSearchFilter): KnowledgeSourceType[] {
   const byMatrix = KNOWLEDGE_SOURCE_TYPES.filter((st) =>
-    !(filter.role === 'MEASUREMENT' && SECTION_FOR_KNOWLEDGE_SOURCE[st] === 'leads') &&
+    !((filter.role === 'MEASUREMENT' || filter.role === 'DESIGNER') && SECTION_FOR_KNOWLEDGE_SOURCE[st] === 'leads') &&
     can(filter.role, SECTION_FOR_KNOWLEDGE_SOURCE[st], 'VIEW'),
   );
   if (!filter.allowedSourceTypes) return byMatrix;

@@ -15,7 +15,7 @@ import { useSession } from '@/lib/auth/session';
 
 const EVERY_MINUTE = { refetchInterval: 60_000, retry: false } as const;
 
-export function useOpenCounts(projects: boolean, leads: boolean) {
+export function useOpenCounts(projects: boolean, leads: boolean, limited: boolean) {
   const projectCount = useQuery({
     queryKey: ['projects', 'open-count'],
     queryFn: async ({ signal }) => {
@@ -29,9 +29,11 @@ export function useOpenCounts(projects: boolean, leads: boolean) {
     ...EVERY_MINUTE,
   });
   const leadCount = useQuery({
-    queryKey: ['leads', 'open-count'],
+    queryKey: ['leads', limited ? 'assigned-count' : 'open-count'],
     // Open: not lost, won or bad data.
     queryFn: async ({ signal }) => {
+      // The contact-only lists ignore sales status filters.
+      if (limited) return (await listLeads({ page: 1, pageSize: 1 }, signal)).total;
       const [notLost, won, invalid] = await Promise.all([
         listLeads({ page: 1, pageSize: 1, excludeLost: true }, signal),
         listLeads({ page: 1, pageSize: 1, status: 'WON' }, signal),
@@ -53,7 +55,11 @@ export function useStaffTabs() {
   const hr = useHrAccess();
   const stock = useStockAccess();
   const expenses = useExpensesInMenu(!!user && isStaffRole(user.role));
-  const counts = useOpenCounts(perms.projects.level !== 'NONE', perms.leads.level !== 'NONE');
+  const counts = useOpenCounts(
+    perms.projects.level !== 'NONE',
+    perms.leads.level !== 'NONE',
+    role === 'MEASUREMENT' || role === 'DESIGNER',
+  );
   const menu = staffMenu({
     role,
     isLead: user?.isLead ?? false,

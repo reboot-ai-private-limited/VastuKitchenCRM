@@ -57,14 +57,20 @@ export class SignLeadDesignUploadUseCase {
     kind: LeadWorkKind = 'DESIGN',
   ): Promise<UploadTicketDto> {
     const lead = await this.access.load(leadId, actor);
-    if (kind === 'MEASUREMENT' && lead.status === 'WON') throw AppError.conflict('Won leads are locked.');
+    if ((kind === 'MEASUREMENT' || actor.role === 'DESIGNER') && lead.status === 'WON') throw AppError.conflict('Won leads are locked.');
     assertMayAdd(actor, kind);
     return this.storage.signFileUpload(workFolder(this.storage.rootFolder, leadId, kind));
   }
 }
 
 /** Anyone of the department (who can open the lead) adds an entry; Sales and Admin too. */
+function assertWorkKind(actor: Actor, kind: LeadWorkKind): void {
+  if ((actor.role === 'MEASUREMENT' || actor.role === 'DESIGNER') && PART_ROLE[kind] !== actor.role)
+    throw AppError.forbidden();
+}
+
 function assertMayAdd(actor: Actor, kind: LeadWorkKind): void {
+  assertWorkKind(actor, kind);
   if (kind === 'MEASUREMENT' && actor.role !== 'CUSTOMER' && actor.role !== 'WORKER') return;
   if (actor.role !== 'ADMIN' && actor.role !== 'SALES' && actor.role !== PART_ROLE[kind])
     throw AppError.forbidden(`Only the ${WORK_LABEL[kind]} team or Sales can add this.`);
@@ -107,7 +113,7 @@ export class CompleteLeadDesignUseCase {
     if (input.editMeasurement && (kind !== 'MEASUREMENT' || input.editEntry))
       throw AppError.badRequest('Invalid measurement edit.');
     const edit = input.editEntry ?? input.editMeasurement;
-    if ((edit || kind === 'MEASUREMENT') && lead.status === 'WON') throw AppError.conflict('Won leads are locked.');
+    if ((edit || kind === 'MEASUREMENT' || actor.role === 'DESIGNER') && lead.status === 'WON') throw AppError.conflict('Won leads are locked.');
     if (edit && input.final) throw AppError.badRequest('Editing cannot change approval.');
     // The old design route has no "final" switch: every upload there was the finished design.
     const final = input.final ?? (!edit && kind === 'DESIGN');
@@ -229,7 +235,6 @@ export class SetMeasurementDeletedUseCase {
     kind: LeadWorkKind = 'MEASUREMENT',
   ) {
     const lead = await this.access.load(leadId, actor);
-    if (actor.role === 'MEASUREMENT' && kind !== 'MEASUREMENT') throw AppError.forbidden();
     assertMayAdd(actor, kind);
     if (lead.status === 'WON') throw AppError.conflict('Won leads are locked.');
     if (!deleted && actor.role !== 'ADMIN') throw AppError.forbidden();
@@ -258,7 +263,7 @@ export class ListLeadDesignsUseCase {
     deleted = false,
   ): Promise<LeadDesignView[]> {
     await this.access.load(leadId, actor);
-    if (actor.role === 'MEASUREMENT' && kind !== 'MEASUREMENT') throw AppError.forbidden();
+    assertWorkKind(actor, kind);
     if (deleted && actor.role !== 'ADMIN') throw AppError.forbidden();
     const items = await this.designs.listByLead(leadId, kind, deleted);
     const names = await nameMap(

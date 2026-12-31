@@ -1,3 +1,5 @@
+import { leadCoordinatesSchema } from '@vastu/contracts';
+import { UpdateLeadCoordinatesUseCase } from './updateLeadCoordinates.usecase.js';
 import { describe, expect, it } from 'vitest';
 import { changeLeadStatusBodySchema } from '@vastu/contracts';
 import { LeadProgress } from '../services/leadProgress.js';
@@ -409,5 +411,38 @@ describe('measurement deletion', () => {
     w.leads.rows[0]!.status = 'WON';
     await expect(deletion.execute(admin, lead.id, draft.design.id, false)).rejects.toMatchObject({ statusCode: 409 });
     await expect(deletion.execute(admin, lead.id, final.design.id, true)).rejects.toMatchObject({ statusCode: 409 });
+  });
+});
+
+describe('limited lead access', () => {
+  for (const [actor, own, other] of [
+    [measurer, 'MEASUREMENT', 'DESIGN'],
+    [designer, 'DESIGN', 'MEASUREMENT'],
+  ] as const) {
+    it(actor.role + ' can submit only its own work and update an accessible site', async () => {
+      const { w, team, listWork, add } = setup();
+      const lead = await addLead(w);
+      const location = new UpdateLeadCoordinatesUseCase(w.access, w.leads);
+      const point = { latitude: 26.71, longitude: 88.43 };
+      await expect(location.execute(actor, lead.id, point)).rejects.toMatchObject({ statusCode: 404 });
+      await team.add(admin, lead.id, { userId: actor.id, part: own });
+      const before = statusOf(w);
+      await location.execute(actor, lead.id, point);
+      expect(await w.access.load(lead.id, actor)).toMatchObject({ coordinates: point, status: before });
+      await add.execute(actor, lead.id, { note: 'Draft', final: false }, own);
+      expect(await listWork.execute(actor, lead.id, own)).toHaveLength(1);
+      for (const kind of [other, 'ESTIMATE'] as const) {
+        await expect(listWork.execute(actor, lead.id, kind)).rejects.toMatchObject({ statusCode: 403 });
+        await expect(add.execute(actor, lead.id, { note: 'Draft', final: false }, kind))
+          .rejects.toMatchObject({ statusCode: 403 });
+      }
+      await w.leads.update(lead.id, { status: 'WON' });
+      await expect(location.execute(actor, lead.id, point)).rejects.toMatchObject({ statusCode: 409 });
+    });
+  }
+
+  it('rejects invalid coordinates and unrelated edits', () => {
+    expect(leadCoordinatesSchema.safeParse({ latitude: 91, longitude: 88 }).success).toBe(false);
+    expect(leadCoordinatesSchema.safeParse({ latitude: 26, longitude: 88, status: 'WON' }).success).toBe(false);
   });
 });

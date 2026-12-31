@@ -10,6 +10,7 @@ export interface LeadDoc {
   city: string | null;
   notes: string | null;
   priority: (typeof LEAD_PRIORITIES)[number] | null;
+  coordinates?: { latitude: number; longitude: number } | null;
   address: string | null;
   contactName: string | null;
   country: string;
@@ -52,6 +53,7 @@ const schema = new Schema<LeadDoc>(
     city: { type: String, default: null },
     notes: { type: String, default: null },
     priority: { type: String, enum: [...LEAD_PRIORITIES, null], default: null },
+    coordinates: { type: new Schema({ latitude: Number, longitude: Number }, { _id: false }), default: null },
     address: { type: String, default: null },
     contactName: { type: String, default: null },
     country: { type: String, default: 'IN' },

@@ -21,8 +21,8 @@ export class LoginUseCase {
     // Verify even when there is no user / no password so timing does not reveal which numbers exist.
     const passwordOk = await this.hasher.verify(input.password, user?.passwordHash ?? null);
 
-    // One answer for every failure: unknown number, wrong password, no login, deactivated.
-    if (!user || user.role === 'WORKER' || !passwordOk || !user.active) {
+    if (user?.role === 'WORKER') throw AppError.forbidden('Worker login unavailable');
+    if (!user || !passwordOk || !user.active) {
       throw new AppError({
         statusCode: 401,
         code: 'INVALID_CREDENTIALS',

@@ -93,3 +93,16 @@ test('Expenses is under HR only when claims are on or the person has some', () =
   assert.ok(at(true).includes('Expenses'));
   assert.ok(!at(false).includes('Expenses'));
 });
+
+test('Measurement keeps Leads visible regardless of count unless access is disabled', () => {
+  for (const count of [0, 1]) {
+    assert.deepEqual(menu('MEASUREMENT', count).tabs, ['home', 'todos', 'leads', 'alerts']);
+  }
+  const perms = structuredClone(DEFAULT_MATRIX.MEASUREMENT);
+  perms.leads = { level: 'NONE', scope: 'OWN' };
+  const result = staffMenu({
+    role: 'MEASUREMENT', isLead: false, attendanceType: null, perms, openLeads: 1, hr, stock: false,
+  });
+  assert.ok(!result.tabs.includes('leads'));
+  assert.ok(!result.more.some((group) => group.items.some((item) => item.key === 'leads')));
+});

@@ -18,7 +18,7 @@ export class GetLeadTimelineUseCase {
   ) {}
 
   async execute(actor: Actor, leadId: string): Promise<ActivityView[]> {
-    if (actor.role === 'MEASUREMENT') throw AppError.forbidden();
+    if (actor.role === 'MEASUREMENT' || actor.role === 'DESIGNER') throw AppError.forbidden();
     await this.access.load(leadId, actor);
     const items = await this.activities.listByLead(leadId);
     const names = await nameMap(

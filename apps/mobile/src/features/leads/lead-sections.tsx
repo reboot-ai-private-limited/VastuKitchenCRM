@@ -240,10 +240,10 @@ export function WorkSection({
   const [selected, setKind] = useState<LeadWorkKind>(
     user?.role === 'MEASUREMENT' ? 'MEASUREMENT' : user?.role === 'ESTIMATION' ? 'ESTIMATE' : 'DESIGN',
   );
-  const kind = user?.role === 'MEASUREMENT' ? 'MEASUREMENT' : selected;
+  const kind = user?.role === 'MEASUREMENT' ? 'MEASUREMENT' : user?.role === 'DESIGNER' ? 'DESIGN' : selected;
   return (
     <View style={{ gap: space[2] }}>
-      {user?.role !== 'MEASUREMENT' && <View style={styles.tabs}>
+      {user?.role !== 'MEASUREMENT' && user?.role !== 'DESIGNER' && <View style={styles.tabs}>
         {LEAD_WORK_KINDS.map((k) => (
           <Chip key={k} label={WORK_TEXT[k].tab} active={kind === k} onPress={() => setKind(k)} />
         ))}
@@ -253,7 +253,8 @@ export function WorkSection({
         key={kind}
         leadId={leadId}
         kind={kind}
-        canAdd={!locked && mayAddWork(user?.role, kind)}
+        canAdd={!locked && mayAddWork(user?.role, kind) &&
+          (user?.role !== 'DESIGNER' && user?.role !== 'MEASUREMENT' || perms.data?.leads.level === 'EDIT')}
         canFinal={perms.data?.leads.level === 'EDIT' && mayMarkFinal(user?.role, !!user?.isLead, kind, !!user && user.id === ownerId)}
       />
     </View>

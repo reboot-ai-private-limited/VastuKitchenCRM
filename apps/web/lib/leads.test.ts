@@ -85,6 +85,9 @@ describe('the row actions', () => {
 
 it('keeps measurement editing independent from other lead work', () => {
   expect(canAddWork('TECHNICIAN', 'MEASUREMENT')).toBe(true);
+  expect(canAddWork('DESIGNER', 'MEASUREMENT')).toBe(false);
+  expect(canAddWork('DESIGNER', 'ESTIMATE')).toBe(false);
+  expect(canAddWork('DESIGNER', 'DESIGN')).toBe(true);
   expect(canAddWork('MEASUREMENT', 'ESTIMATE')).toBe(false);
   expect(canAddWork('MEASUREMENT', 'DESIGN')).toBe(false);
   expect(leadPermissions('MEASUREMENT', true)).toMatchObject({

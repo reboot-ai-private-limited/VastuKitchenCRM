@@ -131,8 +131,8 @@ export function LeadsView() {
     return () => clearTimeout(t);
   }, [draft, filters.search, setFilters]);
 
-  const measurement = user?.role === 'MEASUREMENT';
-  const board = !measurement && filters.view === 'board';
+  const limited = user?.role === 'MEASUREMENT' || user?.role === 'DESIGNER';
+  const board = !limited && filters.view === 'board';
   const leads = useLeads(filters, !board);
   const options = useAssignOptions(can.assign);
   const salespeople = { data: options.data?.salespeople };
@@ -160,12 +160,12 @@ export function LeadsView() {
     );
   }
   const data = leads.data;
-  if (measurement) return (
+  if (limited) return (
     <PageBody>
-      <PageHeader title="Assigned measurements" />
+      <PageHeader title={user?.role === 'DESIGNER' ? 'Design leads' : 'Assigned measurements'} />
       <Input aria-label="Search assigned leads" placeholder="Search name or phone" value={text}
         onChange={(event) => setDraft({ value: event.target.value, from: filters.search })} />
-      {leads.isPending ? <p>Loading measurements…</p> : leads.isError ? (
+      {leads.isPending ? <p>Loading leads…</p> : leads.isError ? (
         <ErrorState error={leads.error} onRetry={() => leads.refetch()} />
       ) : data && (
         <>

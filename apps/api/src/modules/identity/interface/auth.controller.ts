@@ -85,7 +85,7 @@ export function makeRedeemInviteController(useCase: RedeemInviteUseCase): Reques
 export function makeRequestOtpController(useCase: RequestOtpUseCase): RequestHandler {
   return asyncHandler(async (req, res) => {
     await useCase.execute(req.body.phone);
-    // The same answer for every number, so this cannot be used to look up who has an account.
+    // Worker accounts are refused above. Other numbers get the same response.
     sendSuccess(req, res, {}, 'If that number has an account, a code is on its way.');
   });
 }

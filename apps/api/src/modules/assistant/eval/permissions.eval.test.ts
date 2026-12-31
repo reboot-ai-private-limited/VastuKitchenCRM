@@ -46,7 +46,8 @@ describe('Multi-Role Security Gate (12 Staff Roles + CUSTOMER + hidesMoney)', ()
       const exposedNames = new Set(registry.listToolsForActor(actor).map((t) => t.name));
 
       for (const req of TOOL_SECTION_REQUIREMENTS) {
-        const allowed = can(role, req.section, req.level);
+        const restrictedLead = req.section === 'leads' && (role === 'DESIGNER' || role === 'MEASUREMENT');
+        const allowed = !restrictedLead && can(role, req.section, req.level);
         expect(exposedNames.has(req.toolName)).toBe(allowed);
 
         if (!allowed) {

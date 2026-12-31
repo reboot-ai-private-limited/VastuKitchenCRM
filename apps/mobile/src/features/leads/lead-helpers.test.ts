@@ -123,6 +123,7 @@ test('the owner, Admin and Sales leader staff every part; a department lead only
 
 test('a department adds its own work; only its lead or Admin marks it final', () => {
   assert.equal(mayAddWork('DESIGNER', 'DESIGN'), true);
+  assert.equal(mayAddWork('DESIGNER', 'MEASUREMENT'), false);
   assert.equal(mayAddWork('DESIGNER', 'ESTIMATE'), false);
   assert.equal(mayAddWork('ADMIN', 'MEASUREMENT'), true);
   assert.equal(mayAddWork('TECHNICIAN', 'MEASUREMENT'), true);

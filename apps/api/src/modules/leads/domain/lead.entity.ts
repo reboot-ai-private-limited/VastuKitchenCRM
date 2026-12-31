@@ -27,6 +27,7 @@ export interface Lead {
   city: string | null;
   notes: string | null;
   priority: LeadPriority | null;
+  coordinates?: { latitude: number; longitude: number } | null;
   address: string | null;
   contactName: string | null;
   /** Two-letter code from the Countries list. */

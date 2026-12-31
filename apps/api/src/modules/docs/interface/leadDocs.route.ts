@@ -1,3 +1,4 @@
+import { STAFF_ROLES } from '@vastu/contracts';
 import { Router, type RequestHandler } from 'express';
 import {
   addFromLeadBodySchema,
@@ -29,7 +30,8 @@ export function buildLeadDocsRouter(
   fromLead: LeadFilesUseCases,
 ): Router {
   const router = Router();
-  const see: RequestHandler[] = [authenticate, staffSection('leads')];
+  const fullLead = requireRole(...STAFF_ROLES.filter((role) => role !== 'MEASUREMENT' && role !== 'DESIGNER'));
+  const see: RequestHandler[] = [authenticate, fullLead, staffSection('leads')];
   const write: RequestHandler[] = [...see, requireRole('ADMIN', 'SALES')];
   const owner = validate({ params: docsProjectParamsSchema });
   const base = '/leads/:projectId';
@@ -79,7 +81,7 @@ export function buildLeadDocsRouter(
     c.deleteFile,
   );
 
-  const project = [authenticate, staffSection('projects')];
+  const project = [authenticate, fullLead, staffSection('projects')];
   router.get(
     '/projects/:projectId/lead-files',
     ...project,

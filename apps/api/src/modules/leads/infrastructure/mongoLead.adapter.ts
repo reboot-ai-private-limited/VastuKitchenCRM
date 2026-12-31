@@ -25,6 +25,7 @@ function toEntity(doc: HydratedDocument<LeadDoc>): Lead {
     city: doc.city,
     notes: doc.notes,
     priority: doc.priority ?? null,
+    coordinates: doc.coordinates ?? null,
     address: doc.address ?? null,
     contactName: doc.contactName ?? null,
     country: doc.country ?? 'IN',

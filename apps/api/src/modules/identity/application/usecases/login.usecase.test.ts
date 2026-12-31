@@ -28,11 +28,20 @@ describe('LoginUseCase', () => {
     expect(sessions.rows[0]?.tokenHash).not.toBe(result.refreshToken);
   });
 
+  it('shows the worker warning without issuing a session', async () => {
+    const { users, login, sessions } = setup();
+    await addUser(users, { role: 'WORKER' });
+    await expect(login.execute(creds, 'web')).rejects.toMatchObject({
+      statusCode: 403,
+      message: 'Worker login unavailable',
+    });
+    expect(sessions.rows).toHaveLength(0);
+  });
+
   it.each([
     ['wrong password', { ...creds, password: 'nope-nope' }, {}],
     ['unknown phone', { ...creds, phone: '9000000000' }, {}],
     ['no password set (no login)', creds, { passwordHash: null }],
-    ['worker even with an old password', creds, { role: 'WORKER' as const }],
     ['deactivated', creds, { active: false }],
   ])('refuses with one generic error: %s', async (_label, input, over) => {
     const { users, login } = setup();

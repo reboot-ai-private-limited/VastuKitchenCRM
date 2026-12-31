@@ -137,7 +137,7 @@ export class ToolRegistry implements ToolExecutorPort {
     tool: RegisteredTool<unknown>,
     opts?: { channel?: 'ui' | 'whatsapp' },
   ): boolean {
-    if (actor.role === 'CUSTOMER' || (actor.role === 'MEASUREMENT' && tool.section === 'leads')) return false;
+    if (actor.role === 'CUSTOMER' || ((actor.role === 'MEASUREMENT' || actor.role === 'DESIGNER') && tool.section === 'leads')) return false;
     if (tool.section !== null && !can(actor.role, tool.section, tool.requiredLevel)) return false;
     if (tool.actorGuard && !tool.actorGuard(actor, opts)) return false;
     return true;

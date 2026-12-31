@@ -21,10 +21,7 @@ const invalid = () =>
     message: 'That code is incorrect or has expired. Ask for a new one.',
   });
 
-/**
- * Sends a login code. Answers the same whether or not the number has an account (and whether or not
- * the resend cooldown applies), so this endpoint cannot be used to find out who has an account.
- */
+/** Only worker accounts get an explicit refusal. Other ineligible numbers stay silent. */
 export class RequestOtpUseCase {
   constructor(
     private readonly users: UserRepositoryPort,
@@ -38,7 +35,8 @@ export class RequestOtpUseCase {
   async execute(phone: string): Promise<void> {
     const user = await this.users.findByPhone(phone);
     // Staff without a password are biometric-only (cannot log in by OTP either).
-    if (!user || user.role === 'WORKER' || !user.active || (user.role !== 'CUSTOMER' && !user.passwordHash)) return;
+    if (user?.role === 'WORKER') throw AppError.forbidden('Worker login unavailable');
+    if (!user || !user.active || (user.role !== 'CUSTOMER' && !user.passwordHash)) return;
 
     const now = this.now();
     const last = await this.otps.latestForUser(user.id);
@@ -72,7 +70,8 @@ export class VerifyOtpUseCase {
     device: DeviceContext | null = null,
   ): Promise<IssuedSession> {
     const user = await this.users.findByPhone(input.phone);
-    if (!user || user.role === 'WORKER' || !user.active || (user.role !== 'CUSTOMER' && !user.passwordHash)) {
+    if (user?.role === 'WORKER') throw AppError.forbidden('Worker login unavailable');
+    if (!user || !user.active || (user.role !== 'CUSTOMER' && !user.passwordHash)) {
       throw invalid();
     }
 

@@ -69,6 +69,16 @@ describe('OTP sign-in', () => {
     expect(sender.sent).toHaveLength(0);
   });
 
+  it('shows the worker warning without sending a code or issuing a session', async () => {
+    const { users, sender, request, verify, sessions } = setup();
+    await addUser(users, { role: 'WORKER', passwordHash: null });
+    const warning = { statusCode: 403, message: 'Worker login unavailable' };
+    await expect(request.execute(phone)).rejects.toMatchObject(warning);
+    await expect(verify.execute({ phone, code: '123456' }, 'web')).rejects.toMatchObject(warning);
+    expect(sender.sent).toHaveLength(0);
+    expect(sessions.rows).toHaveLength(0);
+  });
+
   it('refuses OTP login for biometric-only staff without a password', async () => {
     const { users, sender, request, verify } = setup();
     await addUser(users, { role: 'FACTORY', passwordHash: null });

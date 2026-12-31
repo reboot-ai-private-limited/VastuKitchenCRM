@@ -19,7 +19,7 @@ export class GetLeadForProposalUseCase {
   constructor(private readonly access: LeadAccess) {}
 
   async execute(actor: Actor, leadId: string): Promise<LeadForProposal> {
-    if (actor.role === 'MEASUREMENT') throw AppError.forbidden();
+    if (actor.role === 'MEASUREMENT' || actor.role === 'DESIGNER') throw AppError.forbidden();
     const lead = await this.access.load(leadId, actor);
     return {
       id: lead.id,

@@ -1,3 +1,4 @@
+import type { UpdateLeadCoordinatesUseCase } from '../application/usecases/updateLeadCoordinates.usecase.js';
 import type { LeadTeamPart, LeadWorkKind } from '@vastu/contracts';
 import type { LeadTeamUseCase } from '../application/usecases/team.usecase.js';
 import type { Request, RequestHandler } from 'express';
@@ -58,7 +59,7 @@ export function makeListLeadsController(useCase: ListLeadsUseCase): RequestHandl
     const query = req.query as unknown as ListLeadsQueryDto;
     const { items, total } = await useCase.execute(actorOf(req), query);
     const data = {
-      items: actorOf(req).role === 'MEASUREMENT' ? items.map(toMeasurementLead) : items.map(toLeadDto),
+      items: ['MEASUREMENT', 'DESIGNER'].includes(actorOf(req).role) ? items.map(toMeasurementLead) : items.map(toLeadDto),
       page: query.page,
       pageSize: query.pageSize,
       total,
@@ -79,11 +80,20 @@ export function makeCreateLeadController(
   });
 }
 
+export function makeUpdateCoordinatesController(
+  update: UpdateLeadCoordinatesUseCase,
+): RequestHandler {
+  return asyncHandler(async (req, res) => {
+    await update.execute(actorOf(req), idOf(req), req.body);
+    sendSuccess(req, res, {}, 'Location updated.');
+  });
+}
+
 export function makeGetLeadController(useCase: GetLeadUseCase): RequestHandler {
   return asyncHandler(async (req, res) => {
     const actor = actorOf(req);
     const view = await useCase.execute(actor, idOf(req));
-    sendSuccess(req, res, actor.role === 'MEASUREMENT' ? toMeasurementLead(view) : toLeadDto(view), 'OK');
+    sendSuccess(req, res, actor.role === 'MEASUREMENT' || actor.role === 'DESIGNER' ? toMeasurementLead(view) : toLeadDto(view), 'OK');
   });
 }
 

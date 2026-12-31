@@ -126,6 +126,15 @@ export function useCreateLead() {
   });
 }
 
+export function useUpdateCoordinates(id: string) {
+  const invalidate = useInvalidate();
+  return useMutation({
+    mutationFn: (body: import('@vastu/contracts').LeadCoordinates) =>
+      api(`/leads/${id}/coordinates`, { method: 'PATCH', body }),
+    onSuccess: invalidate,
+  });
+}
+
 export function useUpdateLead(id: string) {
   const invalidate = useInvalidate();
   return useMutation({

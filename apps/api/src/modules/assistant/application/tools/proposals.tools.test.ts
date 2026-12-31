@@ -12,7 +12,7 @@ import { FakeAssistantRepository } from '../testing/fakes.js';
 import { registerProposalsTools } from './proposals.tools.js';
 
 const SALES: AiActor = { id: 'u_sales', role: 'SALES', isLead: false };
-const DESIGNER: AiActor = { id: 'u_designer', role: 'DESIGNER', isLead: false };
+const ESTIMATION: AiActor = { id: 'u_estimation', role: 'ESTIMATION', isLead: false };
 
 const SAMPLE_PROPOSAL: ProposalDto = {
   id: 'prop_1',
@@ -120,16 +120,22 @@ describe('Proposals tools', () => {
     expect(sendCall.action.status).toBe('PENDING_APPROVAL');
     expect(sentCount).toBe(0);
 
-    // Grant DESIGNER proposals:VIEW while keeping payments:NONE (hidesMoney=true) -> totals stripped
+    // Grant ESTIMATION proposals:VIEW while keeping payments:NONE (hidesMoney=true) -> totals stripped
     const customMatrix: PermissionMatrix = {
       ...DEFAULT_MATRIX,
       DESIGNER: { ...DEFAULT_MATRIX.DESIGNER, proposals: { level: 'VIEW', scope: 'OWN' } },
+      MEASUREMENT: { ...DEFAULT_MATRIX.MEASUREMENT, proposals: { level: 'VIEW', scope: 'OWN' } },
+      ESTIMATION: { ...DEFAULT_MATRIX.ESTIMATION, proposals: { level: 'VIEW', scope: 'OWN' } },
     };
     useMatrix(customMatrix);
     try {
-      const readByDesigner = await registry.executeCall(
+      for (const role of ['DESIGNER', 'MEASUREMENT'] as const) {
+        const tools = registry.listToolsForActor({ id: role, role, isLead: true });
+        expect(tools.some((tool) => tool.name === 'proposals_get')).toBe(false);
+      }
+      const readByEstimator = await registry.executeCall(
         {
-          actor: DESIGNER,
+          actor: ESTIMATION,
           runId: 'r1',
           conversationId: 'c1',
           step: 1,
@@ -142,8 +148,8 @@ describe('Proposals tools', () => {
           rawArguments: JSON.stringify({ proposalId: 'prop_1' }),
         },
       );
-      expect(readByDesigner.action.status).toBe('SUCCEEDED');
-      const data = readByDesigner.llmPayload['data'] as Record<string, unknown>;
+      expect(readByEstimator.action.status).toBe('SUCCEEDED');
+      const data = readByEstimator.llmPayload['data'] as Record<string, unknown>;
       expect(data['total']).toBeUndefined();
       expect(data['quotedAmount']).toBeUndefined();
       expect(data['subtotal']).toBeUndefined();

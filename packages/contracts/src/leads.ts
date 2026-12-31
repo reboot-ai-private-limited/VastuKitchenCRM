@@ -146,6 +146,12 @@ export const leadPhoneSchema = z.object({
 });
 export type LeadPhoneDto = z.infer<typeof leadPhoneSchema>;
 
+export const leadCoordinatesSchema = z.object({
+  latitude: z.number().min(-90).max(90),
+  longitude: z.number().min(-180).max(180),
+}).strict().refine(({ latitude, longitude }) => latitude !== 0 || longitude !== 0, 'Invalid GPS location');
+export type LeadCoordinates = z.infer<typeof leadCoordinatesSchema>;
+
 export const leadSchema = z.object({
   id: z.string(),
   name: z.string(),
@@ -157,6 +163,7 @@ export const leadSchema = z.object({
   notes: z.string().nullable(),
   /** Null until someone sets it. */
   priority: leadPrioritySchema.nullable().default(null),
+  coordinates: leadCoordinatesSchema.nullable().optional(),
   address: z.string().nullable().default(null),
   /** The one person to deal with, when that is not the lead by name. */
   contactName: z.string().nullable().default(null),
@@ -382,7 +389,7 @@ export const leadPageSchema = paginatedSchema(leadSchema);
 /** Only contact and measurement fields. Won is the sole stage needed for the edit lock. */
 export const measurementLeadSchema = leadSchema.pick({
   id: true, name: true, contactName: true, phone: true, altPhone: true,
-  otherPhones: true, address: true, city: true, country: true, measurementAt: true,
+  otherPhones: true, coordinates: true, address: true, city: true, country: true, measurementAt: true,
 }).extend({ status: z.literal('WON').optional() });
 export const measurementLeadPageSchema = paginatedSchema(measurementLeadSchema);
 

@@ -1,7 +1,9 @@
 import { useOpenChat } from '@/features/whatsapp/use-open-chat';
 import { QueryRefreshNotice, QueryLoading, hasReadError } from '@/components/ui/query-feedback';
 import { useState } from 'react';
-import { RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
+import * as Location from 'expo-location';
+import { request } from '@/lib/api/client';
+import { Linking, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { Stack, useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -70,6 +72,7 @@ export function LeadDetailScreen() {
   const [refreshing, setRefreshing] = useState(false);
 
   const role = user?.role;
+  const limited = role === 'MEASUREMENT' || role === 'DESIGNER';
   const isAdmin = role === 'ADMIN';
   const canWork = isAdmin || role === 'SALES'; // Others have no call/edit/assign actions
   const canAssign = isAdmin || (role === 'SALES' && !!user?.isLead);
@@ -119,7 +122,7 @@ export function LeadDetailScreen() {
         {!notFound ? <Button title="Retry" variant="outline" onPress={() => void q.refetch()} /> : null}
       </View>
     );
-  } else if (role === 'MEASUREMENT') {
+  } else if (limited) {
     content = (
       <>
         <Text color={colors.inkDeep}>{lead.name}</Text>
@@ -127,6 +130,7 @@ export function LeadDetailScreen() {
         {[lead.phone, lead.altPhone, ...lead.otherPhones.map((item) => item.phone)].map((phone, index) =>
           phone ? <Text key={index} selectable>{formatPhone(phone)}</Text> : null)}
         <Text selectable>{[lead.address, lead.city].filter(Boolean).join(', ')}</Text>
+        <LeadLocation lead={lead} editable={!locked && perms.data?.leads.level === 'EDIT'} />
         {lead.measurementAt ? <Text>Measurement · {formatDate(lead.measurementAt)}, {formatTime(lead.measurementAt)}</Text> : null}
         <WorkSection leadId={id} locked={locked} ownerId={undefined} />
       </>
@@ -400,6 +404,7 @@ export function LeadDetailScreen() {
           fullWidth
         />
 
+        {lead.coordinates && <LeadLocation lead={lead} editable={false} />}
         <TeamSection lead={lead} />
 
         <VisitLog leadId={id} canAdd={canLogVisit} />
@@ -474,8 +479,49 @@ export function LeadDetailScreen() {
       </ScrollView>
 
       {canWork ? callLogger.sheet : null}
-      {role !== 'MEASUREMENT' && <StatusSheet leadId={id} lead={lead} target={statusTarget} onClose={() => setStatusTarget(null)} />}
+      {!limited && <StatusSheet leadId={id} lead={lead} target={statusTarget} onClose={() => setStatusTarget(null)} />}
     </>
+  );
+}
+
+function LeadLocation({ lead, editable }: { lead: LeadDto; editable: boolean }) {
+  const qc = useQueryClient();
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState('');
+  const point = lead.coordinates;
+  async function capture() {
+    setBusy(true);
+    setNotice('');
+    try {
+      if (!(await Location.requestForegroundPermissionsAsync()).granted) {
+        setNotice('Allow location access to update the site coordinates.');
+        return;
+      }
+      const { coords: { latitude, longitude } } = await Location.getCurrentPositionAsync({
+        accuracy: Location.Accuracy.High,
+      });
+      await request('PATCH', `/leads/${encodeURIComponent(lead.id)}/coordinates`, { latitude, longitude });
+      await qc.invalidateQueries({ queryKey: ['leads', 'detail', lead.id] });
+      setNotice('Lead location updated.');
+    } catch (error) {
+      setNotice(error instanceof ApiError ? error.message : 'Check GPS and your connection, then try again.');
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <View style={{ gap: space[1] }}>
+      {point && (
+        <Text color={colors.primary} accessibilityRole="link" onPress={() =>
+          void Linking.openURL(`https://www.google.com/maps?q=${point.latitude},${point.longitude}`)
+            .catch(() => setNotice('Could not open Maps.'))}>
+          {point.latitude.toFixed(6)}, {point.longitude.toFixed(6)}
+        </Text>
+      )}
+      {editable && <Button title={busy ? 'Updating location…' : 'Use current location'}
+        variant="outline" disabled={busy} onPress={() => void capture()} />}
+      {!!notice && <Text variant="caption" accessibilityLiveRegion="polite">{notice}</Text>}
+    </View>
   );
 }
 

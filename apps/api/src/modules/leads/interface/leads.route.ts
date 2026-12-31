@@ -2,6 +2,7 @@ import { Router, type RequestHandler } from 'express';
 import { z } from 'zod';
 import {
   STAFF_ROLES,
+  leadCoordinatesSchema,
   addLeadMemberBodySchema,
   assignLeadBodySchema,
   bulkAssignLeadsBodySchema,
@@ -96,6 +97,15 @@ openApiRegistry.registerPath({
   summary: 'One lead',
   request: params,
   responses: { 200: okResponse('The lead', z.union([leadSchema, measurementLeadSchema])), 404: notFound },
+});
+openApiRegistry.registerPath({
+  method: 'patch',
+  path: '/api/leads/{id}/coordinates',
+  tags: TAG,
+  security,
+  summary: 'Save site coordinates for an accessible lead (Measurement and Design)',
+  request: { ...params, body: json(leadCoordinatesSchema) },
+  responses: { 200: okResponse('Location updated', z.object({})), 404: notFound },
 });
 openApiRegistry.registerPath({
   method: 'patch',
@@ -289,6 +299,7 @@ export interface LeadsControllers {
   importLeads: RequestHandler;
   callStats: RequestHandler;
   get: RequestHandler;
+  updateCoordinates: RequestHandler;
   update: RequestHandler;
   assign: RequestHandler;
   changeStatus: RequestHandler;
@@ -376,8 +387,10 @@ export function buildLeadsRouter(c: LeadsControllers): Router {
     validate({ params: leadWorkParamsSchema, body: completeLeadDesignBodySchema }),
     c.completeDesign,
   );
-  // Measurement staff only get the contact list/detail and measurement work above.
-  router.use(requireRole(...STAFF_ROLES.filter((role) => role !== 'MEASUREMENT')));
+  router.patch('/:id/coordinates', change, requireRole('MEASUREMENT', 'DESIGNER'),
+    validate({ params: leadIdParamsSchema, body: leadCoordinatesSchema }), c.updateCoordinates);
+  // Field teams only get contacts, coordinates and their own work kind.
+  router.use(requireRole(...STAFF_ROLES.filter((role) => role !== 'MEASUREMENT' && role !== 'DESIGNER')));
   router.get('/:id/timeline', staff, id, c.timeline);
   router.patch(
     '/:id',

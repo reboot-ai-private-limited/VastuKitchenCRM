@@ -85,7 +85,7 @@ export const WORK_ROLE: Record<LeadWorkKind, RoleName> = {
   ESTIMATE: 'ESTIMATION',
 };
 export const canAddWork = (role: RoleName | undefined, kind: LeadWorkKind) =>
-  (kind === 'MEASUREMENT' && !!role && role !== 'WORKER' && role !== 'CUSTOMER') ||
+  (kind === 'MEASUREMENT' && !!role && role !== 'DESIGNER' && role !== 'WORKER' && role !== 'CUSTOMER') ||
   role === 'ADMIN' || role === 'SALES' || role === WORK_ROLE[kind];
 export const canFinalWork = (
   role: RoleName | undefined,
@@ -105,7 +105,6 @@ export function leadPermissions(role: RoleName | undefined, isLead = false) {
     changeStatus:
       role === 'ADMIN' ||
       role === 'SALES' ||
-      role === 'DESIGNER' ||
       role === 'ESTIMATION',
     /** Only Admin and Sales leaders hand leads out (one by one or in bulk) and see the unassigned ones. */
     assign: role === 'ADMIN' || (role === 'SALES' && isLead),
@@ -117,7 +116,7 @@ export function leadPermissions(role: RoleName | undefined, isLead = false) {
     /** The design team lead & Admin upload design deliverables and mark the design done. */
     completeDesign: role === 'ADMIN' || (role === 'DESIGNER' && isLead),
     /** Everyone who can open the lead sees its visits; logging needs the "Visits" permission. */
-    viewVisits: role !== undefined && role !== 'CUSTOMER' && role !== 'MEASUREMENT',
+    viewVisits: role !== undefined && role !== 'CUSTOMER' && role !== 'MEASUREMENT' && role !== 'DESIGNER',
   };
 }
 

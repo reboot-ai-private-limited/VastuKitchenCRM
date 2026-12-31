@@ -1,3 +1,4 @@
+import { UpdateLeadCoordinatesUseCase } from './application/usecases/updateLeadCoordinates.usecase.js';
 import { AppError } from '@/shared/errors/AppError.js';
 import { LEAD_WORK_KINDS } from '@vastu/contracts';
 import { isValidObjectId } from 'mongoose';
@@ -78,6 +79,7 @@ import {
   makeCompleteLeadDesignController,
   makeCreateLeadController,
   makeGetLeadController,
+  makeUpdateCoordinatesController,
   makeImportLeadsController,
   makeListCallsController,
   makeSetMeasurementDeletedController,
@@ -471,7 +473,7 @@ export function buildLeadsContainer({
         return [...phones];
       },
       listAccessibleIds: async (actor) => {
-        if (actor.role === 'MEASUREMENT') return [];
+        if (actor.role === 'MEASUREMENT' || actor.role === 'DESIGNER') return [];
         const ids: string[] = [];
         const pageSize = 200;
         for (let page = 1; ; page++) {
@@ -482,12 +484,12 @@ export function buildLeadsContainer({
         return ids;
       },
       searchLeads: async (actor, query) => {
-        if (actor.role === 'MEASUREMENT') throw AppError.forbidden();
+        if (actor.role === 'MEASUREMENT' || actor.role === 'DESIGNER') throw AppError.forbidden();
         const res = await listLeads.execute(actor, query);
         return { items: res.items.map(toLeadDto), total: res.total };
       },
       getLead: async (actor, leadId) => {
-        if (actor.role === 'MEASUREMENT') throw AppError.forbidden();
+        if (actor.role === 'MEASUREMENT' || actor.role === 'DESIGNER') throw AppError.forbidden();
         return toLeadDto(await getLead.execute(actor, leadId));
       },
       createLead: (actor, body, opts) =>
@@ -504,7 +506,7 @@ export function buildLeadsContainer({
           toLeadDto(await assignLead.execute(actor, leadId, body)),
         ),
       changeLeadStatus: (actor, leadId, body, opts) => {
-        if (actor.role === 'MEASUREMENT') throw AppError.forbidden();
+        if (actor.role === 'MEASUREMENT' || actor.role === 'DESIGNER') throw AppError.forbidden();
         return withOperationIdempotency(
           'leads.changeLeadStatus',
           actor.id,
@@ -526,6 +528,7 @@ export function buildLeadsContainer({
         importLeads: makeImportLeadsController(importLeads),
         callStats: makeCallStatsController(callStats),
         get: makeGetLeadController(getLead),
+        updateCoordinates: makeUpdateCoordinatesController(new UpdateLeadCoordinatesUseCase(access, leads)),
         update: makeUpdateLeadController(updateLead),
         assign: makeAssignLeadController(assignLead),
         poolAssign: makeBulkAssignController(bulkAssign),

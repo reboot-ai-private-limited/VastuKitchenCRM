@@ -50,6 +50,7 @@ import { ApiError } from '@/lib/api/client';
 import { toast } from 'sonner';
 import {
   useChangeLeadStatus,
+  useUpdateCoordinates,
   useUpdateLead,
   useLead,
   useLeadCalls,
@@ -97,13 +98,44 @@ const tabCls =
 export function LeadDetail({ id }: { id: string }) {
   const { user } = useAuth();
   if (!user) return <ListSkeleton />;
-  return user.role === 'MEASUREMENT' ? <MeasurementDetail id={id} /> : <FullLeadDetail id={id} />;
+  return user.role === 'MEASUREMENT' || user.role === 'DESIGNER' ? <TeamLeadDetail id={id} /> : <FullLeadDetail id={id} />;
 }
 
-function MeasurementDetail({ id }: { id: string }) {
+function LocationLink({ lead }: { lead: LeadDto }) {
+  if (!lead.coordinates) return null;
+  const { latitude, longitude } = lead.coordinates;
+  return (
+    <a className="block text-sm text-primary underline" target="_blank" rel="noreferrer"
+      href={`https://www.google.com/maps?q=${latitude},${longitude}`}>
+      {latitude.toFixed(6)}, {longitude.toFixed(6)}
+    </a>
+  );
+}
+
+function TeamLeadDetail({ id }: { id: string }) {
   const { user } = useAuth();
   const perms = useMyPermissions();
   const query = useLead(id);
+  const update = useUpdateCoordinates(id);
+  const [locating, setLocating] = useState(false);
+  function captureLocation() {
+    if (!navigator.geolocation) return toast.error('Location is unavailable on this device.');
+    setLocating(true);
+    navigator.geolocation.getCurrentPosition(
+      ({ coords: { latitude, longitude } }) => {
+        setLocating(false);
+        update.mutate({ latitude, longitude }, {
+          onSuccess: () => toast.success('Lead location updated.'),
+          onError: (error) => toast.error(error.message),
+        });
+      },
+      () => {
+        setLocating(false);
+        toast.error('Check location permission and try again.');
+      },
+      { enableHighAccuracy: true, timeout: 15000 },
+    );
+  }
   if (query.isPending) return <ListSkeleton />;
   if (query.isError) return <ErrorState error={query.error} onRetry={() => query.refetch()} />;
   const lead = query.data;
@@ -119,10 +151,17 @@ function MeasurementDetail({ id }: { id: string }) {
           ))}
         </div>
         <p>{[lead.address, lead.city].filter(Boolean).join(', ')}</p>
+        <LocationLink lead={lead} />
+        {lead.status !== 'WON' && perms.data?.leads.level === 'EDIT' && (
+          <Button variant="outline" size="sm" disabled={locating || update.isPending} onClick={captureLocation}>
+            {locating || update.isPending ? 'Updating location…' : 'Use current location'}
+          </Button>
+        )}
         {lead.measurementAt && <p>Measurement · {formatDate(lead.measurementAt)}, {formatTime(lead.measurementAt)}</p>}
       </section>
       <Panel>
-        <Designs id={id} kind="MEASUREMENT" active canAdd={lead.status !== 'WON'}
+        <Designs id={id} kind={user?.role === 'DESIGNER' ? 'DESIGN' : 'MEASUREMENT'} active
+          canAdd={lead.status !== 'WON' && perms.data?.leads.level === 'EDIT'}
           canFinal={!!user?.isLead && perms.data?.leads.level === 'EDIT'} />
       </Panel>
     </PageBody>
@@ -486,6 +525,7 @@ function FullLeadDetail({ id }: { id: string }) {
                 <Field label="Country">{countryName(l.country)}</Field>
                 <Field label="Address" wide>
                   {l.address}
+                  <LocationLink lead={l} />
                 </Field>
                 <Field label="Point of contact">{l.contactName}</Field>
                 <Field label="Product of interest" wide>

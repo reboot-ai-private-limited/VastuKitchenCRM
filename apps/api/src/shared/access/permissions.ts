@@ -43,6 +43,8 @@ export function individualPermission(role: RoleName, section: Section): Permissi
 
 export function permission(role: RoleName, section: Section): Permission {
   const cell = individualPermission(role, section) ?? permissionOf(current, role, section);
+  if (role === 'DESIGNER' && ['proposals', 'payments', 'visits'].includes(section))
+    return { level: 'NONE', scope: 'OWN' };
   if (role === 'MEASUREMENT') {
     if (section === 'leads') return { level: cell.level, scope: 'OWN' };
     if (['proposals', 'payments', 'visits'].includes(section)) return { level: 'NONE', scope: 'OWN' };

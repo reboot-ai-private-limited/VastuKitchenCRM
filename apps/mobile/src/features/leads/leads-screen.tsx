@@ -188,7 +188,7 @@ export function LeadsScreen() {
   const dueTotal = useLeadCount({ followUpDue: true });
 
   const canCreate = user?.role === 'ADMIN' || user?.role === 'SALES' || user?.role === 'OFFICE';
-  const measurement = user?.role === 'MEASUREMENT';
+  const limited = user?.role === 'MEASUREMENT' || user?.role === 'DESIGNER';
   const isDesigner = user?.role === 'DESIGNER';
   const stageOptions = isDesigner ? DESIGN_VISIBLE_LEAD_STATUSES : STATUS_ORDER;
   const extraFilters = products.length + sources.length + priorities.length + (showLost ? 1 : 0);
@@ -269,7 +269,7 @@ export function LeadsScreen() {
         message={
           canCreate
             ? 'Add a lead to start your pipeline.'
-            : user?.role === 'TECHNICIAN' || user?.role === 'MEASUREMENT'
+            : user?.role === 'TECHNICIAN' || limited
               ? 'Leads you are added to appear here.'
               : 'Leads will appear here.'
         }
@@ -281,7 +281,7 @@ export function LeadsScreen() {
     <View style={styles.root}>
       <View style={[styles.header, { paddingTop: insets.top + space[3] }]}>
         <View style={styles.content}>
-          <PageHeader title={measurement ? 'Assigned measurements' : 'Leads'} subtitle={measurement ? 'Your assigned leads' : summary || 'Your sales pipeline'} onBack={onBack} />
+          <PageHeader title={isDesigner ? 'Design leads' : limited ? 'Assigned measurements' : 'Leads'} subtitle={limited ? 'Your assigned leads' : summary || 'Your sales pipeline'} onBack={onBack} />
 
           <View style={styles.searchRow}>
             <View style={styles.search}>
@@ -323,7 +323,7 @@ export function LeadsScreen() {
             ) : null}
           </View>
 
-          {!measurement && <>
+          {!limited && <>
           <SlidingSwitch
             options={[
               { value: 'all', label: 'All leads' },
@@ -386,7 +386,7 @@ export function LeadsScreen() {
       <FlatList
         data={q.data ?? []}
         keyExtractor={(l) => l.id}
-        renderItem={({ item }) => measurement ? (
+        renderItem={({ item }) => limited ? (
           <Pressable accessibilityRole="button" style={{ padding: space[4], gap: space[1] }}
             onPress={() => router.push({ pathname: '/leads/[id]', params: { id: item.id } } as Href)}>
             <Text>{item.name}</Text>

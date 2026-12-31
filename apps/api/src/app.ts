@@ -48,6 +48,7 @@ export function createApp(options: CreateAppOptions = {}): Express {
         'Content-Type',
         'Authorization',
         'X-Client',
+        'X-Lead-View',
         'X-Request-Id',
         'X-App-Version',
         'X-Platform',

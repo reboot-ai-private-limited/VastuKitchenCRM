@@ -388,9 +388,12 @@ export function LeadsScreen() {
       </View>
 
       <FlatList
-        data={q.data ?? []}
+        data={hasReadError(q) ? [] : q.data?.items ?? []}
+        ListHeaderComponent={q.data?.incomplete ? (
+          <Notice title="Some leads couldn’t load" message="Pull down to retry." />
+        ) : undefined}
         keyExtractor={(l) => l.id}
-        renderItem={({ item }) => limited ? (
+        renderItem={({ item }) => limited || !('productsOfInterest' in item) ? (
           <Pressable accessibilityRole="button" style={{ padding: space[4], gap: space[1] }}
             onPress={() => router.push({ pathname: '/leads/[id]', params: { id: item.id } } as Href)}>
             <Text>{item.name}</Text>
@@ -403,7 +406,7 @@ export function LeadsScreen() {
           />
         )}
         ItemSeparatorComponent={() => <View style={styles.separator} />}
-        ListEmptyComponent={empty}
+        ListEmptyComponent={q.data?.incomplete ? undefined : empty}
         ListFooterComponent={
           <><QueryRefreshNotice query={q} />{q.isFetchingNextPage ? (
             <View style={styles.footer}>

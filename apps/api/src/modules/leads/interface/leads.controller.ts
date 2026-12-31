@@ -44,6 +44,7 @@ import {
   toLeadDesignDto,
   toLeadDto,
   toMeasurementLead,
+  toLegacyLeadContact,
   toVisitDto,
 } from './lead.mapper.js';
 import type { ListLeadsQueryDto, CallStatsQueryDto } from '@vastu/contracts';
@@ -54,12 +55,22 @@ function actorOf(req: Request): Actor {
 }
 const idOf = (req: Request): string => String(req.params['id']);
 
+function leadMapper(req: Request) {
+  const { role } = actorOf(req);
+  if (role !== 'DESIGNER' && role !== 'MEASUREMENT') return toLeadDto;
+  if (req.get('X-Client') === 'mobile' && req.get('X-Lead-View') !== 'contacts-v1') {
+    return (view: Parameters<typeof toMeasurementLead>[0]) => toLegacyLeadContact(view, role);
+  }
+  return toMeasurementLead;
+}
+
 export function makeListLeadsController(useCase: ListLeadsUseCase): RequestHandler {
   return asyncHandler(async (req, res) => {
     const query = req.query as unknown as ListLeadsQueryDto;
+    const mapLead = leadMapper(req);
     const { items, total } = await useCase.execute(actorOf(req), query);
     const data = {
-      items: ['MEASUREMENT', 'DESIGNER'].includes(actorOf(req).role) ? items.map(toMeasurementLead) : items.map(toLeadDto),
+      items: items.map((view) => mapLead(view)),
       page: query.page,
       pageSize: query.pageSize,
       total,
@@ -93,7 +104,7 @@ export function makeGetLeadController(useCase: GetLeadUseCase): RequestHandler {
   return asyncHandler(async (req, res) => {
     const actor = actorOf(req);
     const view = await useCase.execute(actor, idOf(req));
-    sendSuccess(req, res, actor.role === 'MEASUREMENT' || actor.role === 'DESIGNER' ? toMeasurementLead(view) : toLeadDto(view), 'OK');
+    sendSuccess(req, res, leadMapper(req)(view), 'OK');
   });
 }
 

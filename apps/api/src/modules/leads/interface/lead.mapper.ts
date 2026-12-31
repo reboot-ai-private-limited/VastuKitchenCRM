@@ -71,6 +71,25 @@ export const toMeasurementLead = ({ lead }: LeadView) => ({
   ...(lead.status === 'WON' && { status: lead.status }),
 });
 
+// Old mobile rows require a known badge and arrays even for contact-only records.
+// Use a department label for active assignments, never the underlying commercial stage.
+export function toLegacyLeadContact(view: LeadView, role: 'DESIGNER' | 'MEASUREMENT') {
+  const contact = toMeasurementLead(view);
+  const status = view.lead.status;
+  const badge = role === 'DESIGNER'
+    ? (status === 'DESIGN_DONE' ? 'DESIGN_DONE' : 'DESIGN_IN_PROGRESS')
+    : (status === 'MEASUREMENT_DONE' ? 'MEASUREMENT_DONE' : contact.measurementAt ? 'MEASUREMENT_SCHEDULED' : 'NEW');
+  return {
+    ...contact,
+    status: contact.status ?? badge,
+    productsOfInterest: [],
+    team: [],
+    estimators: [],
+    teamLeadsCannotAssign: [],
+    statusChangedAt: '',
+  };
+}
+
 export const toCallDto = ({ call, userName }: CallView): CallDto => ({
   id: call.id,
   leadId: call.leadId,

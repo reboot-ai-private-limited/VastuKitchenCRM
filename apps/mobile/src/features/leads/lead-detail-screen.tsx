@@ -73,6 +73,7 @@ export function LeadDetailScreen() {
 
   const role = user?.role;
   const limited = role === 'MEASUREMENT' || role === 'DESIGNER';
+  const fullLead = lead && 'productsOfInterest' in lead ? lead : undefined;
   const isAdmin = role === 'ADMIN';
   const canWork = isAdmin || role === 'SALES'; // Others have no call/edit/assign actions
   const canAssign = isAdmin || (role === 'SALES' && !!user?.isLead);
@@ -122,7 +123,9 @@ export function LeadDetailScreen() {
         {!notFound ? <Button title="Retry" variant="outline" onPress={() => void q.refetch()} /> : null}
       </View>
     );
-  } else if (limited) {
+  } else if (!limited && !('productsOfInterest' in lead)) {
+    content = <Button title="Reload lead details" onPress={() => void q.refetch()} />;
+  } else if (limited || !('productsOfInterest' in lead)) {
     content = (
       <>
         <Text color={colors.inkDeep}>{lead.name}</Text>
@@ -479,12 +482,12 @@ export function LeadDetailScreen() {
       </ScrollView>
 
       {canWork ? callLogger.sheet : null}
-      {!limited && <StatusSheet leadId={id} lead={lead} target={statusTarget} onClose={() => setStatusTarget(null)} />}
+      {!limited && fullLead && <StatusSheet leadId={id} lead={fullLead} target={statusTarget} onClose={() => setStatusTarget(null)} />}
     </>
   );
 }
 
-function LeadLocation({ lead, editable }: { lead: LeadDto; editable: boolean }) {
+function LeadLocation({ lead, editable }: { lead: Pick<LeadDto, 'id' | 'coordinates'>; editable: boolean }) {
   const qc = useQueryClient();
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');

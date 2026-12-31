@@ -1,3 +1,4 @@
+import { readLead, readLeadPages } from './read-lead';
 import { leadProposalPages } from '@vastu/contracts';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type {
@@ -64,9 +65,7 @@ export const useLeadsList = (
     initialPageParam: 1,
     getNextPageParam: (last) => (last.page < last.totalPages ? last.page + 1 : undefined),
     select: (d) => {
-      // Rows shift between pages: de-dupe by id.
-      const seen = new Set<string>();
-      return d.pages.flatMap((p) => p.items).filter((l) => !seen.has(l.id) && seen.add(l.id));
+      return readLeadPages(d.pages);
     },
   });
 
@@ -79,7 +78,7 @@ export const useLeadCount = (query: { stuck?: boolean; followUpDue?: boolean; ex
   });
 
 export const useLeadDetail = (id: string) =>
-  useQuery({ queryKey: ['leads', 'detail', id], queryFn: ({ signal }) => getLead(id, signal) });
+  useQuery({ queryKey: ['leads', 'detail', id], queryFn: ({ signal }) => getLead(id, signal), select: readLead });
 
 export const useLeadTimeline = (id: string) =>
   useQuery({ queryKey: ['leads', 'timeline', id], queryFn: ({ signal }) => getLeadTimeline(id, signal) });

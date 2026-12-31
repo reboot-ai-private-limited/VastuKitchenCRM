@@ -49,6 +49,7 @@ function qs(params: Record<string, string | number | undefined>) {
   return parts.length ? `?${parts.join('&')}` : '';
 }
 
+const leadHeaders = { 'X-Lead-View': 'contacts-v1' };
 export const listLeads = (q: LeadsQuery, signal?: AbortSignal) =>
   request<PaginatedDto<LeadDto>>(
     'GET',
@@ -81,11 +82,11 @@ export const listLeads = (q: LeadsQuery, signal?: AbortSignal) =>
       followUp: q.followUp,
     })}`,
     undefined,
-    { signal },
+    { signal, headers: leadHeaders },
   );
 
 export const getLead = (id: string, signal?: AbortSignal) =>
-  request<LeadDto>('GET', `/leads/${encodeURIComponent(id)}`, undefined, { signal });
+  request<LeadDto>('GET', `/leads/${encodeURIComponent(id)}`, undefined, { signal, headers: leadHeaders });
 
 export const getLeadTimeline = (id: string, signal?: AbortSignal) =>
   request<LeadActivityDto[]>('GET', `/leads/${encodeURIComponent(id)}/timeline`, undefined, { signal });

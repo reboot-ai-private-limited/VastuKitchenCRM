@@ -452,86 +452,95 @@ function BrochureSend() {
               {library.data?.entries.some((b) => b.active) ? (
                 <Text variant="section">Saved brochures</Text>
               ) : null}
-              {library.data?.entries
-                .filter(
-                  (b) => b.active && b.title.toLowerCase().includes(query.trim().toLowerCase()),
-                )
-                .map((b) => {
-                  const lib = library.data;
-                  if (!lib || !lead) return null;
-                  const text = personalizeBrochure(b, lead, user);
-                  const cover = b.files.find((file) => file.kind === 'IMAGE');
-                  const uri = cover && lib.urls[cover.publicId];
-                  const cardTemplate = brochureTemplateSelection(
-                    templatesQ.data ?? [],
-                    lib.templateId,
-                  ).selected;
-                  const description = brochureDescriptionDefault(
-                    cardTemplate ?? null,
-                    text.description,
-                  );
-                  return (
-                    <View
-                      key={b.id}
-                      style={{
-                        borderWidth: 1,
-                        borderColor: colors.cardBorder,
-                        borderRadius: radius.lg,
-                        padding: space[3],
-                        gap: space[2],
-                      }}
-                    >
-                      {cardTemplate ? (
-                        <TemplatePreview
-                          template={cardTemplate}
-                          headerImageUrl={uri ?? null}
-                          values={{
-                            'body.1': firstName,
-                            ...(description !== undefined ? { 'body.2': description } : {}),
-                          }}
-                        />
-                      ) : (
+              <View
+                style={{
+                  flexDirection: 'row',
+                  flexWrap: 'wrap',
+                  columnGap: '2%',
+                  rowGap: space[2],
+                }}
+              >
+                {library.data?.entries
+                  .filter(
+                    (b) => b.active && b.title.toLowerCase().includes(query.trim().toLowerCase()),
+                  )
+                  .map((b) => {
+                    const lib = library.data;
+                    if (!lib || !lead) return null;
+                    const text = personalizeBrochure(b, lead, user);
+                    const cover = b.files.find((file) => file.kind === 'IMAGE');
+                    const uri = cover && lib.urls[cover.publicId];
+                    return (
+                      <View
+                        key={b.id}
+                        style={{
+                          width: '49%',
+                          borderWidth: 1,
+                          borderColor: colors.cardBorder,
+                          borderRadius: radius.lg,
+                          padding: space[2],
+                          gap: space[2],
+                        }}
+                      >
                         <View
                           style={{
-                            backgroundColor: colors.pageSoft,
+                            backgroundColor: '#e5ddd5',
                             padding: space[2],
                             gap: space[2],
                             borderRadius: radius.md,
                           }}
                         >
-                          {uri && (
-                            <Image
-                              source={{ uri }}
-                              style={{
-                                width: '100%',
-                                aspectRatio: 16 / 9,
-                                borderRadius: radius.md,
-                              }}
-                              contentFit="cover"
-                            />
-                          )}
-                          <Text numberOfLines={4}>{text.description}</Text>
+                          <View
+                            style={{
+                              backgroundColor: colors.card,
+                              padding: space[1],
+                              borderRadius: radius.md,
+                              gap: space[1],
+                            }}
+                          >
+                            {uri && (
+                              <Image
+                                source={{ uri }}
+                                style={{
+                                  width: '100%',
+                                  aspectRatio: 16 / 9,
+                                  borderRadius: radius.md,
+                                }}
+                                contentFit="cover"
+                              />
+                            )}
+                            <Text variant="caption" numberOfLines={4}>
+                              {text.description}
+                            </Text>
+                          </View>
                         </View>
-                      )}
-                      <Text variant="section">{text.title}</Text>
-                      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space[2] }}>
+                        <Text variant="label" numberOfLines={2}>
+                          {text.title}
+                        </Text>
+                        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space[2] }}>
+                          <Button
+                            size="sm"
+                            title="Edit"
+                            variant="outline"
+                            onPress={() => chooseMaster(b, 'edit')}
+                          />
+                          <Button
+                            size="sm"
+                            title="Preview"
+                            variant="outline"
+                            onPress={() => chooseMaster(b, 'preview')}
+                          />
+                        </View>
                         <Button
                           size="sm"
-                          title="Edit"
-                          variant="outline"
-                          onPress={() => chooseMaster(b, 'edit')}
+                          title="Send"
+                          fullWidth
+                          onPress={() => chooseMaster(b, 'send')}
                         />
-                        <Button
-                          size="sm"
-                          title="Preview"
-                          variant="outline"
-                          onPress={() => chooseMaster(b, 'preview')}
-                        />
-                        <Button size="sm" title="Send" onPress={() => chooseMaster(b, 'send')} />
                       </View>
-                    </View>
-                  );
-                })}
+                    );
+                  })}
+              </View>
               {library.data &&
               !library.data.entries.some(
                 (b) => b.active && b.title.toLowerCase().includes(query.trim().toLowerCase()),

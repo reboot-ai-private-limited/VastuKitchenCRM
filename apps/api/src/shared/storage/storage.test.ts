@@ -134,6 +134,7 @@ it('serves bundled kitchen photos from the web app with or without S3', () => {
     new S3Storage({ ...config, webBase }),
   ]) {
     expect(provider.imageUrls(id).url).toBe(webBase + '/images/modular-kitchen/l-shaped-modular-kitchen.webp');
+    expect(provider.imageUrls(id.replace(config.rootFolder, 'Vaastu')).url).toBe(webBase + '/images/modular-kitchen/l-shaped-modular-kitchen.webp');
     expect(provider.imageUrls(id.replace('catalog-', 'catalog-../')).url).not.toContain(webBase);
   }
 });

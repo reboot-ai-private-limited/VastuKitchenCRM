@@ -1,4 +1,4 @@
-import type { PublicProposalDto } from '@vastu/contracts';
+import { brochureCatalogPath, type PublicProposalDto } from '@vastu/contracts';
 import sharp from 'sharp';
 
 // WhatsApp image headers need a JPEG-compatible response. No second object is uploaded.
@@ -18,7 +18,8 @@ export async function GET(_request: Request, { params }: { params: Promise<{ tok
     const { data }: { data: PublicProposalDto } = await result.json();
     const cover = data.files.find((f) => f.kind === 'IMAGE');
     if (data.kind !== 'BROCHURE' || cover?.format !== 'webp') return unavailable();
-    const image = await fetch(cover.url, options);
+    const bundled = brochureCatalogPath(cover.publicId);
+    const image = await fetch(bundled ? 'https://crm.vaastukitchen.com' + bundled : cover.url, options);
     if (!image.ok || image.headers.get('content-type')?.split(';')[0] !== 'image/webp')
       return unavailable();
     const bytes = Number(image.headers.get('content-length'));

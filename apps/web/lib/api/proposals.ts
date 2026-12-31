@@ -1,7 +1,7 @@
 'use client';
 
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { leadProposalPages } from '@vastu/contracts';
+import { brochureCatalogPath, leadProposalPages } from '@vastu/contracts';
 import type {
   BrochureLibraryView,
   CatalogItemDto,
@@ -28,8 +28,8 @@ export function useBrochureLibrary(enabled = true) {
       const urls = { ...library.urls };
       for (const entry of library.entries) {
         for (const file of entry.files) {
-          const photo = /\/brochure-master\/catalog-([a-z0-9-]+\.webp)$/.exec(file.publicId);
-          if (photo && file.kind === 'IMAGE') urls[file.publicId] = '/images/modular-kitchen/' + photo[1];
+          const photo = brochureCatalogPath(file.publicId);
+          if (photo && file.kind === 'IMAGE') urls[file.publicId] = photo;
         }
       }
       return { ...library, urls };

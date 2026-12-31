@@ -1,4 +1,5 @@
 import {
+  brochureWhatsappUrl,
   brochureVideosSchema,
   personalizeBrochure,
   missingBrochureFields,
@@ -12,6 +13,7 @@ import {
   prepareBrochureLinks,
   readBrochureLinks,
   type BrochureLinks,
+  type SendProposalResponseDto,
   type ProposalDto,
   type SendProposalWhatsappResponseDto,
 } from '@vastu/contracts';
@@ -37,7 +39,7 @@ import { TemplatePreview } from '@/components/whatsapp/template-preview';
 import { colors, font, hit, radius, space, whatsappPreview } from '@/constants/theme';
 import { ApiError, request } from '@/lib/api/client';
 import { getLead } from '@/lib/api/endpoints/leads';
-import { sendProposalWhatsapp } from '@/lib/api/endpoints/proposals';
+import { sendProposal, sendProposalWhatsapp } from '@/lib/api/endpoints/proposals';
 import { formatPhone } from '@/lib/format';
 import { normalizePhone, openLink } from '@/lib/phone';
 import { newRequestId } from '@/lib/request-id';
@@ -85,7 +87,10 @@ function BrochureSend() {
   const [selected, setSelected] = useState('');
   const coverFile = master?.files.find((f) => f.kind === 'IMAGE');
   const masterCover = coverFile && master?.urls[coverFile.publicId];
-  const { eligible, selected: approved } = brochureTemplateSelection(templatesQ.data ?? [], selected);
+  const { eligible, selected: approved } = brochureTemplateSelection(
+    templatesQ.data ?? [],
+    selected,
+  );
   const [heading, setHeading] = useState('');
   const [message, setMessage] = useState('');
   const { user } = useSession();
@@ -119,7 +124,7 @@ function BrochureSend() {
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<{
     proposalId: string;
-    res: SendProposalWhatsappResponseDto;
+    res: SendProposalWhatsappResponseDto | (SendProposalResponseDto & { delivery: 'manual' });
   } | null>(null);
   const [copied, setCopied] = useState(false);
   const busy = stage !== '';
@@ -145,17 +150,20 @@ function BrochureSend() {
 
   const unresolved = master ? missingBrochureFields(heading, message) : '';
   const readyFiles = !!masterCover;
-  const canSend =
+  const canShare =
     videoCheck.success &&
     !unresolved &&
     heading.length <= 200 &&
-    !!template &&
-    !linkError && !!heading.trim() && readyFiles && !!message.trim() &&
-    missing.length === 0 &&
+    !linkError &&
+    !!heading.trim() &&
+    readyFiles &&
+    !!message.trim() &&
     !!master &&
     phoneOk &&
     !busy &&
     !!lead;
+
+  const canSend = canShare && !!template && missing.length === 0;
 
   function chooseMaster(b: BrochureMaster) {
     const lib = library.data;
@@ -185,8 +193,8 @@ function BrochureSend() {
     }
   }, [master]);
 
-  const send = async () => {
-    if (!canSend || !master || !template || !lead) return;
+  const send = async (manual = false) => {
+    if (!canShare || !master || !lead || (!manual && !canSend)) return;
     const to = normalizePhone(phoneValue);
     if (!to) return;
     setError(null);
@@ -205,6 +213,21 @@ function BrochureSend() {
         ...(notes ? { notes } : {}),
       });
 
+      if (manual) {
+        const res = await sendProposal(proposal.id);
+        const whatsappUrl = brochureWhatsappUrl(
+          to,
+          lead.name,
+          heading.trim(),
+          res.publicUrl,
+          user?.name,
+        );
+        setResult({ proposalId: proposal.id, res: { ...res, whatsappUrl, delivery: 'manual' } });
+        if (!(await openLink(whatsappUrl)))
+          Alert.alert('Could not open WhatsApp', 'Copy the link to share it manually.');
+        return;
+      }
+      if (!template) return;
       const variables: Record<string, string> = {};
       for (const v of template.variables) {
         variables[v.id] = v.id.startsWith('button.') ? '' : valueOf(v.id);
@@ -301,12 +324,16 @@ function BrochureSend() {
           <Card style={{ gap: space[3], alignItems: 'center' }}>
             <Feather name="check-circle" size={32} color={colors.primary} />
             <Text variant="section">
-              {sent ? `Sent to ${formatPhone(res.sentTo)}` : 'Brochure is ready to share'}
+              {sent
+                ? `Submitted to WhatsApp for ${formatPhone(res.sentTo)}`
+                : 'Brochure is ready to share'}
             </Text>
             <Text muted style={{ textAlign: 'center' }}>
               {sent
-                ? 'The lead is now “Brochure sent”. You will see here when they open it.'
-                : 'WhatsApp sending is not set up, so nothing was sent. Share the link yourself.'}
+                ? 'Delivery is unconfirmed. You can check when the customer opens the link.'
+                : res.delivery === 'manual'
+                  ? 'Press Send in WhatsApp to finish.'
+                  : 'WhatsApp sending is not set up, so nothing was sent. Share the link yourself.'}
             </Text>
             {!sent ? (
               <>
@@ -369,8 +396,8 @@ function BrochureSend() {
             {lead
               ? tracked
                 ? template && suggestion === undefined
-                  ? 'WhatsApp sends one cover photo, the template text and a tracked link. The description appears on the linked page.'
-                  : 'WhatsApp sends one cover photo and a tracked link. Check the message preview before sending.'
+                  ? 'The API sends the cover and template. Send on WhatsApp opens a prefilled message with the tracked link.'
+                  : 'Use the API for a cover and template, or open WhatsApp to send the tracked link yourself.'
                 : template
                   ? `To ${lead.name}. The preview shows what they will get.`
                   : `Choose a saved brochure for ${lead.name}.`
@@ -487,11 +514,18 @@ function BrochureSend() {
                       <Text muted>
                         {templatesQ.isPending
                           ? 'Loading templates…'
-                          : templatesQ.isError ? 'Could not load WhatsApp templates.' : brochureTemplateIssue(templatesQ.data ?? [])}
+                          : templatesQ.isError
+                            ? 'Could not load WhatsApp templates.'
+                            : brochureTemplateIssue(templatesQ.data ?? [])}
                       </Text>
                     )}
                     {!eligible.length && !templatesQ.isPending && (
-                      <Button title="Refresh templates" variant="outline" disabled={templatesQ.isFetching} onPress={() => void templatesQ.refetch()} />
+                      <Button
+                        title="Refresh templates"
+                        variant="outline"
+                        disabled={templatesQ.isFetching}
+                        onPress={() => void templatesQ.refetch()}
+                      />
                     )}
                     {!readyFiles && (
                       <Text variant="caption" muted>
@@ -757,7 +791,8 @@ function BrochureSend() {
                             </Text>
                             <Text variant="label">{user?.name}</Text>
                             <Text>
-                              {library.data?.company?.name} {user?.phone || library.data?.company?.phone}
+                              {library.data?.company?.name}{' '}
+                              {user?.phone || library.data?.company?.phone}
                             </Text>
                           </ScrollView>
                         )}
@@ -798,11 +833,18 @@ function BrochureSend() {
               ) : null}
 
               <Button
-                title={busy ? stage || 'Sending…' : tracked ? 'Send on WhatsApp' : 'Send brochure'}
+                title={busy ? stage || 'Sending…' : 'Send via WA API'}
                 size="lg"
                 loading={busy}
                 disabled={!canSend}
                 onPress={() => void send()}
+                fullWidth
+              />
+              <Button
+                title="Send on WhatsApp"
+                variant="outline"
+                disabled={!canShare}
+                onPress={() => void send(true)}
                 fullWidth
               />
               <Button

@@ -79,3 +79,23 @@ export function missingBrochureFields(title: string, description: string) {
     ),
   ].join(', ');
 }
+
+// These public catalogue IDs were saved with the original Vaastu storage prefix.
+// Their files ship with the web app and never need a signed storage URL.
+const catalogPhotos = new Set([
+  'compact-modular-kitchen.webp',
+  'contemporary-island-kitchen.webp',
+  'island-modular-kitchen.webp',
+  'l-shaped-modular-kitchen.webp',
+  'luxury-modular-kitchen-with-display-cabinet.webp',
+  'modern-parallel-kitchen.webp',
+  'parallel-kitchen.webp',
+  'u-shaped-kitchen.webp',
+  'u-shaped-modular-kitchen.webp',
+]);
+export function brochureCatalogPath(id: string) {
+  const file = id.split('/').at(-1);
+  if (!file?.startsWith('catalog-') || !id.endsWith('/brochure-master/' + file)) return null;
+  const name = file.slice('catalog-'.length);
+  return catalogPhotos.has(name) ? '/images/modular-kitchen/' + name : null;
+}

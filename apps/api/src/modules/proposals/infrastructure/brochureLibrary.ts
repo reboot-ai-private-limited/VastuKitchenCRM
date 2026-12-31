@@ -1,5 +1,5 @@
 import mongoose, { Schema } from 'mongoose';
-import { brochureLibrarySchema, type BrochureLibrary } from '@vastu/contracts';
+import { brochureCatalogPath, brochureLibrarySchema, type BrochureLibrary } from '@vastu/contracts';
 import { AppError } from '@/shared/errors/AppError.js';
 import { isDuplicateKey } from '@/shared/db/mongoErrors.js';
 import { isInFolder } from '@/shared/storage/folders.js';
@@ -68,7 +68,12 @@ export function brochureLibrary(
         lib.entries.some((e) =>
           e.files.some(
             (f) =>
-              !isInFolder(f.publicId, folder) ||
+              (!isInFolder(f.publicId, folder) &&
+                !(
+                  f.kind === 'IMAGE' &&
+                  isInFolder(f.publicId, 'Vaastu/brochure-master') &&
+                  brochureCatalogPath(f.publicId)
+                )) ||
               (f.previewId && (f.kind !== 'IMAGE' || !isInFolder(f.previewId, folder))),
           ),
         )

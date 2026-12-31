@@ -2,6 +2,7 @@
 import { ErrorState } from '@/components/common/error-state';
 
 import {
+  brochureWhatsappUrl,
   brochureVideosSchema,
   personalizeBrochure,
   missingBrochureFields,
@@ -24,6 +25,7 @@ import {
   formatInternationalPhone,
   phoneSchema,
   type LeadDto,
+  type SendProposalResponseDto,
   type ProposalDto,
   type SendProposalWhatsappBodyDto,
   type SendProposalWhatsappResponseDto,
@@ -84,7 +86,10 @@ export function SendBrochureDialog({
   const [selected, setSelected] = useState('');
   const coverFile = master?.files.find((f) => f.kind === 'IMAGE');
   const masterCover = coverFile && master?.urls[coverFile.publicId];
-  const { eligible, selected: approved } = brochureTemplateSelection(templates.data ?? [], selected);
+  const { eligible, selected: approved } = brochureTemplateSelection(
+    templates.data ?? [],
+    selected,
+  );
   const [heading, setHeading] = useState('');
   const [message, setMessage] = useState('');
   const { user } = useAuth();
@@ -116,6 +121,7 @@ export function SendBrochureDialog({
   const [busy, setBusy] = useState(false);
   const [stage, setStage] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [manualUrl, setManualUrl] = useState('');
   const [sentTo, setSentTo] = useState<string | null>(null);
   const requestId = useRef(newRequestId());
 
@@ -141,17 +147,20 @@ export function SendBrochureDialog({
 
   const unresolved = master ? missingBrochureFields(heading, message) : '';
   const readyFiles = !!masterCover;
-  const canSend =
+  const canShare =
     brochureVideosSchema.safeParse(videos).success &&
     !unresolved &&
     heading.length <= 200 &&
-    !!template &&
-    !linkError && !!heading.trim() && readyFiles && !!message.trim() &&
-    missing.length === 0 &&
+    !linkError &&
+    !!heading.trim() &&
+    readyFiles &&
+    !!message.trim() &&
     !!master &&
     parsedPhone.success &&
     !busy &&
     !sentTo;
+
+  const canSend = canShare && !!template && missing.length === 0;
 
   function chooseMaster(b: BrochureMaster) {
     const lib = library.data;
@@ -192,6 +201,7 @@ export function SendBrochureDialog({
     setLinkStatus('');
     setQuery('');
     setError(null);
+    setManualUrl('');
     setSentTo(null);
     setStage('');
     setPhone(lead.phone);
@@ -204,8 +214,11 @@ export function SendBrochureDialog({
     onOpenChange(next);
   }
 
-  async function send() {
-    if (!canSend || !master || !template || !parsedPhone.success) return;
+  async function send(manual = false) {
+    if (!canShare || !master || !parsedPhone.success || (!manual && !canSend)) return;
+    // Reserve the tab during the click. Browsers can block popups after the API calls.
+    const tab = manual ? window.open('about:blank', '_blank') : null;
+    if (tab) tab.opener = null;
     setBusy(true);
     setError(null);
     try {
@@ -223,6 +236,22 @@ export function SendBrochureDialog({
         ...(notes ? { notes } : {}),
       });
 
+      if (manual) {
+        const res = await api<SendProposalResponseDto>(`/proposals/${proposal.id}/send`, {
+          method: 'POST',
+        });
+        const url = brochureWhatsappUrl(
+          parsedPhone.data,
+          lead.name,
+          heading.trim(),
+          res.publicUrl,
+          user?.name,
+        );
+        setManualUrl(url);
+        if (tab && !tab.closed) tab.location.replace(url);
+        return;
+      }
+      if (!template) return;
       const variables: Record<string, string> = {};
       for (const v of fillable) variables[v.id] = effective(v.id);
       for (const v of buttonSlots) variables[v.id] = '';
@@ -238,8 +267,7 @@ export function SendBrochureDialog({
         `/proposals/${proposal.id}/send-whatsapp`,
         { method: 'POST', body },
       );
-      void qc.invalidateQueries({ queryKey: ['proposals'] });
-      void qc.invalidateQueries({ queryKey: ['leads'] });
+
       if (res.delivery === 'not_configured') {
         setError(
           'Sending from here is not set up yet, so nothing was sent. Share the link yourself: ' +
@@ -247,9 +275,10 @@ export function SendBrochureDialog({
         );
       } else {
         setSentTo(res.sentTo);
-        toast.success('Brochure sent');
+        toast.success('Submitted to WhatsApp');
       }
     } catch (e) {
+      tab?.close();
       requestId.current = newRequestId();
       setError(
         e instanceof ApiError
@@ -259,6 +288,8 @@ export function SendBrochureDialog({
             : 'Something went wrong. Please try again.',
       );
     } finally {
+      void qc.invalidateQueries({ queryKey: ['proposals'] });
+      void qc.invalidateQueries({ queryKey: ['leads'] });
       setBusy(false);
       setStage('');
     }
@@ -272,20 +303,34 @@ export function SendBrochureDialog({
           <DialogDescription>
             {tracked
               ? template && suggestion === undefined
-                ? 'WhatsApp sends one cover photo, the template text and a tracked link. The description appears on the linked page.'
-                : 'WhatsApp sends one cover photo and a tracked link. Check the message preview before sending.'
+                ? 'The API sends the cover and template. Send on WhatsApp opens a prefilled message with the tracked link.'
+                : 'Use the API for a cover and template, or open WhatsApp to send the tracked link yourself.'
               : template
                 ? `To ${lead.name}. The preview shows exactly what they will get.`
                 : `Choose a saved brochure for ${lead.name}.`}
           </DialogDescription>
         </DialogHeader>
 
-        {sentTo ? (
+        {manualUrl ? (
+          <div className="space-y-3 py-6 text-center">
+            <p>The tracked link is ready. Press Send in WhatsApp to finish.</p>
+            <Button asChild>
+              <a href={manualUrl} target="_blank" rel="noreferrer">
+                Open WhatsApp
+              </a>
+            </Button>
+            <Button variant="outline" onClick={() => close(false)}>
+              Done
+            </Button>
+          </div>
+        ) : sentTo ? (
           <div className="space-y-3 py-6 text-center">
             <Check className="text-success mx-auto size-8" aria-hidden />
-            <p className="font-medium">Sent to {formatInternationalPhone(sentTo)}</p>
+            <p className="font-medium">
+              Submitted to WhatsApp for {formatInternationalPhone(sentTo)}
+            </p>
             <p className="text-muted-foreground text-sm">
-              The lead is now “Brochure sent”. You will see here when they open it.
+              Delivery is unconfirmed. You can check when the customer opens the link.
             </p>
             <Button onClick={() => close(false)}>Done</Button>
           </div>
@@ -295,7 +340,11 @@ export function SendBrochureDialog({
               <p className="text-muted-foreground text-sm">Loading saved brochures…</p>
             )}
             {library.isError && (
-              <ErrorState title="Couldn’t load saved brochures" error={library.error} onRetry={() => void library.refetch()} />
+              <ErrorState
+                title="Couldn’t load saved brochures"
+                error={library.error}
+                onRetry={() => void library.refetch()}
+              />
             )}
             <div className="relative max-w-sm">
               <Search
@@ -391,11 +440,21 @@ export function SendBrochureDialog({
                       <p role="status" className="text-sm">
                         {templates.isLoading
                           ? 'Loading templates…'
-                          : templates.isError ? templates.error.message : brochureTemplateIssue(templates.data ?? [])}
+                          : templates.isError
+                            ? templates.error.message
+                            : brochureTemplateIssue(templates.data ?? [])}
                       </p>
                     )}
                     {!eligible.length && !templates.isLoading && (
-                      <Button type="button" variant="outline" size="sm" disabled={templates.isFetching} onClick={() => void templates.refetch()}>Refresh templates</Button>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        disabled={templates.isFetching}
+                        onClick={() => void templates.refetch()}
+                      >
+                        Refresh templates
+                      </Button>
                     )}
                     {!readyFiles && (
                       <p className="text-muted-foreground text-xs">
@@ -557,8 +616,10 @@ export function SendBrochureDialog({
                     Cancel
                   </Button>
                   <Button onClick={() => void send()} disabled={!canSend}>
-                    <Send />{' '}
-                    {busy ? stage || 'Sending…' : tracked ? 'Send on WhatsApp' : 'Send brochure'}
+                    <Send /> {busy ? stage || 'Sending…' : 'Send via WA API'}
+                  </Button>
+                  <Button variant="outline" onClick={() => void send(true)} disabled={!canShare}>
+                    Send on WhatsApp
                   </Button>
                 </div>
               </div>

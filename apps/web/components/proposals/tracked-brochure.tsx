@@ -1,6 +1,7 @@
 'use client';
 
 import {
+  brochureCatalogPath,
   driveVideoPreview,
   formatInternationalPhone,
   toE164Phone,
@@ -34,7 +35,12 @@ export function TrackedBrochure({ p }: { p: Content }) {
       Number(b.label === 'Vaastu Kitchen Instagram') -
       Number(a.label === 'Vaastu Kitchen Instagram'),
   );
-  const images = p.files.filter((f) => f.kind === 'IMAGE');
+  const images = p.files
+    .filter((f) => f.kind === 'IMAGE')
+    .map((f) => {
+      const path = brochureCatalogPath(f.publicId);
+      return path ? { ...f, url: path, previewUrl: path, downloadUrl: path } : f;
+    });
   const viewer: ViewerItem[] = images.map((f) => ({
     kind: 'IMAGE',
     url: f.url,
@@ -44,7 +50,9 @@ export function TrackedBrochure({ p }: { p: Content }) {
   }));
   const docs = p.files.filter((f) => f.kind !== 'IMAGE' && f.kind !== 'VIDEO');
   const sender = p.sentBy?.name || p.company?.name;
-  const phone = p.sentBy?.phone ? toE164Phone(p.sentBy.phone) : p.company?.phone.replace(/[^\d+]/g, '');
+  const phone = p.sentBy?.phone
+    ? toE164Phone(p.sentBy.phone)
+    : p.company?.phone.replace(/[^\d+]/g, '');
   const action =
     'flex min-h-14 w-full items-center gap-4 rounded-md bg-[#218773] px-5 py-3 text-left font-semibold text-white hover:bg-[#176b5b] focus-visible:outline-offset-4';
   const contact =
@@ -196,7 +204,9 @@ export function TrackedBrochure({ p }: { p: Content }) {
             {sender?.charAt(0)}
           </div>
           <p className="font-bold">{sender}</p>
-          {phone && <p>{p.sentBy?.phone ? formatInternationalPhone(p.sentBy.phone) : p.company.phone}</p>}
+          {phone && (
+            <p>{p.sentBy?.phone ? formatInternationalPhone(p.sentBy.phone) : p.company.phone}</p>
+          )}
           {p.sentBy?.name && <p>{p.company.name}</p>}
           {phone && (
             <>
@@ -209,12 +219,7 @@ export function TrackedBrochure({ p }: { p: Content }) {
                   <Mail size={16} />
                   SMS
                 </a>
-                <a
-                  href={whatsappUrl(phone)}
-                  className={contact}
-                  rel="noreferrer"
-                  target="_blank"
-                >
+                <a href={whatsappUrl(phone)} className={contact} rel="noreferrer" target="_blank">
                   <MessageCircle size={16} />
                   WhatsApp
                 </a>

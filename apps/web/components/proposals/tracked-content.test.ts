@@ -62,7 +62,10 @@ test('tracked brochures require an approved image template pointing at the CRM p
   assert.equal(brochureTemplateSelection([other, common], '').selected, common);
   assert.equal(brochureTemplateSelection([other, common], other.id).selected, other);
   assert.equal(brochureTemplateSelection([other], '').selected, other);
-  assert.equal(brochureTemplateSelection([{ ...common, status: 'PENDING' }], '').selected, undefined);
+  assert.equal(
+    brochureTemplateSelection([{ ...common, status: 'PENDING' }], '').selected,
+    undefined,
+  );
   assert.equal(supportsTrackedBrochure({ ...t, headerMedia: null }), false);
   assert.equal(supportsTrackedBrochure({ ...t, status: 'PENDING' }), false);
   assert.equal(supportsTrackedBrochure({ ...t, variables: [] }), false);
@@ -163,7 +166,10 @@ test('shows branded links, individually named videos, gallery, players and map i
           'Google Maps': 'https://www.google.com/maps/embed?pb=example',
         }).notes,
         files: [
-          image('hero'),
+          {
+            ...image('hero'),
+            publicId: 'Vaastu/brochure-master/catalog-l-shaped-modular-kitchen.webp',
+          },
           image('gallery'),
           { ...image('film'), kind: 'VIDEO', url: 'https://media.example/film.mp4' },
         ],
@@ -202,4 +208,6 @@ test('shows branded links, individually named videos, gallery, players and map i
   assert.match(html, /preload="none"/);
   assert.match(html, /loading="lazy"/);
   assert.ok(!html.includes('gallery.jpg'));
+  assert.ok(html.includes('/images/modular-kitchen/l-shaped-modular-kitchen.webp'));
+  assert.ok(!html.includes('media.example/hero'));
 });

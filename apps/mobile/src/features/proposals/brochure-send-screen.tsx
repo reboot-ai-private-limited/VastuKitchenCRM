@@ -6,6 +6,7 @@ import {
   type BrochureMaster,
   TRACKED_BROCHURE_KEY,
   brochureDescriptionDefault,
+  brochureTemplateIssue,
   brochureTemplateSelection,
   brochureLinkFields,
   prepareBrochureLinks,
@@ -486,8 +487,11 @@ function BrochureSend() {
                       <Text muted>
                         {templatesQ.isPending
                           ? 'Loading templates…'
-                          : 'No compatible template available. Check WhatsApp access and the approved image template’s CRM link button.'}
+                          : templatesQ.isError ? 'Could not load WhatsApp templates.' : brochureTemplateIssue(templatesQ.data ?? [])}
                       </Text>
+                    )}
+                    {!eligible.length && !templatesQ.isPending && (
+                      <Button title="Refresh templates" variant="outline" disabled={templatesQ.isFetching} onPress={() => void templatesQ.refetch()} />
                     )}
                     {!readyFiles && (
                       <Text variant="caption" muted>

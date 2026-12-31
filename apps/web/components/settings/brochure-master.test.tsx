@@ -16,7 +16,14 @@ it('duplicates an existing brochure and saves shared links without saving signed
     id: '11111111-2222-4333-8444-555555555555',
     title: 'Kitchen',
     description: 'Hi {{customer_name}}',
-    files: [{ name: 'Cover', kind: 'IMAGE', publicId: 'cover', bytes: 100 }],
+    files: [
+      {
+        name: 'Cover',
+        kind: 'IMAGE',
+        publicId: 'Vaastu/brochure-master/catalog-l-shaped-modular-kitchen.webp',
+        bytes: 100,
+      },
+    ],
     active: true,
   };
   api.mockResolvedValue({
@@ -24,7 +31,7 @@ it('duplicates an existing brochure and saves shared links without saving signed
     entries: [entry],
     templateId: '',
     links: {},
-    urls: { cover: 'temporary' },
+    urls: { 'Vaastu/brochure-master/catalog-l-shaped-modular-kitchen.webp': 'temporary' },
   });
   render(
     <QueryClientProvider client={new QueryClient()}>
@@ -42,6 +49,9 @@ it('duplicates an existing brochure and saves shared links without saving signed
   });
   fireEvent.click(screen.getByText('Preview brochure'));
   expect(await screen.findByTitle('Tour')).toBeDefined();
+  expect(screen.getByAltText('Cover').getAttribute('src')).toBe(
+    '/images/modular-kitchen/l-shaped-modular-kitchen.webp',
+  );
   expect(api.mock.calls.some(([, opts]) => opts.method === 'PUT')).toBe(false);
   fireEvent.click(screen.getByRole('button', { name: 'Close' }));
   fireEvent.click(screen.getByText('Save Brochure Master'));

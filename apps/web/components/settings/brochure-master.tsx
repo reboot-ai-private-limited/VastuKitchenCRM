@@ -11,6 +11,7 @@ import {
   brochureVariables,
   personalizeBrochure,
   prepareBrochureLinks,
+  brochureTemplateIssue,
   brochureTemplateSelection,
   type BrochureMaster,
   type BrochureLibraryView,
@@ -167,10 +168,10 @@ export function BrochureMasterEditor() {
         </select>
       </label>
       {!eligible.length && !templates.isLoading && (
-        <p className="text-muted-foreground">
-          No approved image template with the CRM link button is available. You can still save
-          brochure content.
-        </p>
+        <div className="space-y-2 text-sm">
+          <p role="status">{templates.isError ? 'Could not load WhatsApp templates.' : brochureTemplateIssue(templates.data ?? [])}</p>
+          <Button type="button" variant="outline" size="sm" disabled={templates.isFetching} onClick={() => void templates.refetch()}>Refresh templates</Button>
+        </div>
       )}
       <details>
         <summary className="cursor-pointer font-medium">

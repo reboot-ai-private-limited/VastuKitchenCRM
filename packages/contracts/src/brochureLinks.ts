@@ -17,6 +17,15 @@ export function supportsTrackedBrochure(t: WhatsappTemplateDto): boolean {
   );
 }
 
+export function brochureTemplateIssue(templates: WhatsappTemplateDto[]) {
+  const common = templates.find(t => t.name === 'brochure_common');
+  if (!common || common.status.toUpperCase() !== 'APPROVED')
+    return 'brochure_common is missing from the approved templates. Check the connected WA Agent account and template approval.';
+  if (common.headerMedia?.format !== 'IMAGE') return 'brochure_common needs an image header in WA Agent.';
+  if (!common.bodyText?.trim()) return 'WA Agent returned no message text for brochure_common.';
+  return 'brochure_common needs one dynamic URL button pointing to https://crm.vaastukitchen.com/p/{{1}}';
+}
+
 // A saved or manually selected template takes precedence over automatic selection.
 export function brochureTemplateSelection(templates: WhatsappTemplateDto[], selectedId: string) {
   const eligible = templates.filter(supportsTrackedBrochure);

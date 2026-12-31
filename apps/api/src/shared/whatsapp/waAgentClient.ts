@@ -221,6 +221,20 @@ export class WaAgentClient {
   /** Lists templates (any status unless `status` is given). Never throws on odd entries: skips them. */
   async listTemplates(opts: { status?: string } = {}): Promise<WaAgentTemplate[]> {
     const qs = opts.status ? `?status=${encodeURIComponent(opts.status)}` : '';
+    const all = new Map<string, WaAgentTemplate>();
+    for (let page = 1; page <= 100; page++) {
+      const suffix = page === 1 ? '' : (qs ? '&' : '?') + 'page=' + page;
+      const body = await this.templatePage(qs + suffix);
+      const before = all.size;
+      for (const template of parseTemplates(body)) all.set(template.id, template);
+      const meta = body as { page?: number; page_size?: number; total?: number } | null;
+      if (meta?.page !== page || !meta.page_size || !meta.total ||
+          page * meta.page_size >= meta.total || before === all.size) break;
+    }
+    return [...all.values()];
+  }
+
+  private async templatePage(qs: string): Promise<unknown> {
     let res: Response;
     try {
       res = await fetch(`${this.config.baseUrl}/templates${qs}`, {
@@ -248,7 +262,7 @@ export class WaAgentClient {
         uncertain: false,
       });
     }
-    return parseTemplates(body);
+    return body;
   }
 
   /**

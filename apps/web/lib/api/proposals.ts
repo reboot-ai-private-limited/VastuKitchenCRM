@@ -23,6 +23,17 @@ import { api } from './client';
 export function useBrochureLibrary(enabled = true) {
   return useQuery({
     queryKey: ['brochure-master'],
+    // The catalogue ships with this web build. Avoid signed storage and API host aliases.
+    select: (library: BrochureLibraryView) => {
+      const urls = { ...library.urls };
+      for (const entry of library.entries) {
+        for (const file of entry.files) {
+          const photo = /\/brochure-master\/catalog-([a-z0-9-]+\.webp)$/.exec(file.publicId);
+          if (photo && file.kind === 'IMAGE') urls[file.publicId] = '/images/modular-kitchen/' + photo[1];
+        }
+      }
+      return { ...library, urls };
+    },
     queryFn: ({ signal }) => api<BrochureLibraryView>('/proposals/brochure-master', { signal }),
     enabled,
   });

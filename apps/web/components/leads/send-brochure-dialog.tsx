@@ -11,6 +11,7 @@ import {
 import {
   TRACKED_BROCHURE_KEY,
   brochureDescriptionDefault,
+  brochureTemplateIssue,
   brochureTemplateSelection,
   brochureLinkFields,
   prepareBrochureLinks,
@@ -367,7 +368,7 @@ export function SendBrochureDialog({
                     <select
                       id="tracked-template"
                       className="bg-background w-full rounded-md border px-3 py-2 text-sm"
-                      disabled={busy}
+                      disabled={busy || !eligible.length}
                       value={template?.id ?? ''}
                       onChange={(e) => {
                         setSelected(e.target.value);
@@ -390,8 +391,11 @@ export function SendBrochureDialog({
                       <p role="status" className="text-sm">
                         {templates.isLoading
                           ? 'Loading templates…'
-                          : 'No compatible template available. Check WhatsApp access and the approved image template’s CRM link button.'}
+                          : templates.isError ? templates.error.message : brochureTemplateIssue(templates.data ?? [])}
                       </p>
+                    )}
+                    {!eligible.length && !templates.isLoading && (
+                      <Button type="button" variant="outline" size="sm" disabled={templates.isFetching} onClick={() => void templates.refetch()}>Refresh templates</Button>
                     )}
                     {!readyFiles && (
                       <p className="text-muted-foreground text-xs">

@@ -431,6 +431,15 @@ describe('WaAgentClient templates and media', () => {
     vi.restoreAllMocks();
   });
 
+  it('includes approved templates from later pages without duplicates', async () => {
+    const spy = vi.spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(mockJsonResponse(200, {page:1,page_size:2,total:4,templates:[{id:'a'},{id:'b'}]}))
+      .mockResolvedValueOnce(mockJsonResponse(200, {page:2,page_size:2,total:4,templates:[{id:'b'},{id:'c',name:'brochure_common'}]}));
+    const list = await client.listTemplates({status:'APPROVED'});
+    expect(list.map(t=>t.id)).toEqual(['a','b','c']);
+    expect(String(spy.mock.calls[1]?.[0])).toContain('?status=APPROVED&page=2');
+  });
+
   it('listTemplates normalises entries, tolerates odd ones and passes the status filter', async () => {
     const spy = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
       mockJsonResponse(200, {

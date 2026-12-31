@@ -51,12 +51,13 @@ export function toProposalDto({
   };
 }
 
-/** The customer-facing shape: nothing internal (no ids, no staff phone numbers). */
+/** The customer-facing shape: only brochures include the sender’s contact number. */
 export function toPublicProposalDto({
   proposal: p,
   files,
   isExpired,
   sentByName,
+  sentByPhone,
   company,
 }: PublicProposalView): PublicProposalDto {
   return {
@@ -85,6 +86,6 @@ export function toPublicProposalDto({
       address: company.address,
       phone: company.phone,
     },
-    sentBy: sentByName ? { name: sentByName } : null,
+    sentBy: sentByName ? { name: sentByName, ...(sentByPhone && { phone: sentByPhone }) } : null,
   };
 }

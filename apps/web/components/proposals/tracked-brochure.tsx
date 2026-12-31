@@ -1,6 +1,13 @@
 'use client';
 
-import { brochureVideoId, type ProposalTemplate, type PublicProposalDto } from '@vastu/contracts';
+import {
+  driveVideoPreview,
+  formatInternationalPhone,
+  toE164Phone,
+  brochureVideoId,
+  type ProposalTemplate,
+  type PublicProposalDto,
+} from '@vastu/contracts';
 import { ChevronRight, Eye, Link2, Mail, MessageCircle, Paperclip, Phone } from 'lucide-react';
 import { useState } from 'react';
 import { MediaViewer, type ViewerItem } from '@/components/common/media-viewer';
@@ -18,7 +25,7 @@ export function TrackedBrochure({ p }: { p: Content }) {
   const { text, links, video, map, mapEmbed } = trackedContent(p.notes);
   const embeds = new Map<string, string>();
   for (const v of p.template?.brochureVideos ?? []) {
-    const id = brochureVideoId(v.url);
+    const id = brochureVideoId(v.url) ?? driveVideoPreview(v.url);
     if (id) embeds.set(id, v.label);
   }
   const clips = p.files.filter((f) => f.kind === 'VIDEO');
@@ -37,7 +44,7 @@ export function TrackedBrochure({ p }: { p: Content }) {
   }));
   const docs = p.files.filter((f) => f.kind !== 'IMAGE' && f.kind !== 'VIDEO');
   const sender = p.sentBy?.name || p.company?.name;
-  const phone = p.company?.phone.replace(/[^\d+]/g, '');
+  const phone = p.sentBy?.phone ? toE164Phone(p.sentBy.phone) : p.company?.phone.replace(/[^\d+]/g, '');
   const action =
     'flex min-h-14 w-full items-center gap-4 rounded-md bg-[#218773] px-5 py-3 text-left font-semibold text-white hover:bg-[#176b5b] focus-visible:outline-offset-4';
   const contact =
@@ -133,7 +140,7 @@ export function TrackedBrochure({ p }: { p: Content }) {
                 </a>
               ))}
               {Array.from(embeds, ([id, label]) => (
-                <a key={id} href={'#youtube-' + id} className={action}>
+                <a key={id} href={'#video-' + encodeURIComponent(id)} className={action}>
                   <Eye size={22} />
                   <span className="min-w-0 flex-1 break-words">{label}</span>
                   <ChevronRight size={18} />
@@ -159,11 +166,11 @@ export function TrackedBrochure({ p }: { p: Content }) {
           {Array.from(new Set([...embeds.keys(), ...(video ? [video] : [])]), (id) => (
             <iframe
               key={id}
-              id={'youtube-' + id}
+              id={'video-' + encodeURIComponent(id)}
               title={embeds.get(id) ?? 'Brochure video'}
               loading="lazy"
               className="aspect-video w-full scroll-mt-20"
-              src={'https://www.youtube-nocookie.com/embed/' + id}
+              src={id.startsWith('https://') ? id : 'https://www.youtube-nocookie.com/embed/' + id}
               allowFullScreen
               referrerPolicy="strict-origin-when-cross-origin"
             />
@@ -189,7 +196,7 @@ export function TrackedBrochure({ p }: { p: Content }) {
             {sender?.charAt(0)}
           </div>
           <p className="font-bold">{sender}</p>
-          {phone && <p>{p.company.phone}</p>}
+          {phone && <p>{p.sentBy?.phone ? formatInternationalPhone(p.sentBy.phone) : p.company.phone}</p>}
           {p.sentBy?.name && <p>{p.company.name}</p>}
           {phone && (
             <>
@@ -203,7 +210,7 @@ export function TrackedBrochure({ p }: { p: Content }) {
                   SMS
                 </a>
                 <a
-                  href={whatsappUrl(phone.replace(/^\+/, ''))}
+                  href={whatsappUrl(phone)}
                   className={contact}
                   rel="noreferrer"
                   target="_blank"

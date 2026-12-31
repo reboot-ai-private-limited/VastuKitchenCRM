@@ -1,5 +1,8 @@
+import { DuplicateProposalUseCase } from './duplicateProposal.usecase.js';
 import { describe, it, expect } from 'vitest';
 import {
+  createProposalBodySchema,
+  brochureVideosSchema,
   brochureLibrarySchema,
   missingBrochureFields,
   personalizeBrochure,
@@ -84,23 +87,35 @@ describe('brochure master', () => {
     expect(b.template.brochureVideos).toBeUndefined();
     expect(a.token).not.toBe(b.token);
     expect(a.notes).toBe('Oak');
+    const duplicate = new DuplicateProposalUseCase(w.access, w.proposals, w.gateway, w.numbers, w.tokens);
+    await expect(duplicate.execute(sales1, a.id)).rejects.toThrow(/Brochure Master/);
     const photos = new ProposalFilesUseCases(w.access, w.proposals, fakeStorage, w.views);
     const folder = 'test/proposals/' + b.id;
     const file = { name: 'Gallery', kind: 'IMAGE' as const, publicId: folder + '/original' };
-    await expect(photos.add(sales1, b.id, { ...file, format: 'jpg' })).rejects.toThrow(/WebP/);
-    const gallery = await photos.add(sales1, b.id, { ...file, format: 'webp' });
-    expect(gallery.files.at(-1)).toMatchObject({
-      format: 'webp',
-      url: 'img:' + file.publicId,
-      previewUrl: 'img:' + file.publicId,
-    });
-    expect(a.files[0]?.id).not.toBe(b.files[0]?.id);
-    await new ProposalFilesUseCases(w.access, w.proposals, fakeStorage, w.views).remove(
-      sales1,
-      a.id,
-      a.files[0]!.id,
+    await expect(photos.signUpload(sales1, b.id)).rejects.toThrow(/Brochure Master/);
+    await expect(photos.add(sales1, b.id, { ...file, format: 'webp' })).rejects.toThrow(
+      /Brochure Master/,
     );
+    await expect(photos.remove(sales1, a.id, a.files[0]!.id)).rejects.toThrow(/Brochure Master/);
+    expect(a.files[0]?.id).not.toBe(b.files[0]?.id);
     expect(fakeStorage.deleted).not.toContain(entry.files[0]!.publicId);
     expect(b.files[0]?.publicId).toBe(entry.files[0]!.publicId);
   });
+});
+
+it('requires a master for brochure requests while leaving file proposals independent', () => {
+  const body = { leadId: 'lead' };
+  expect(createProposalBodySchema.safeParse(body).success).toBe(false);
+  expect(createProposalBodySchema.safeParse({ ...body, kind: 'FILES' }).success).toBe(true);
+  expect(
+    createProposalBodySchema.safeParse({ ...body, brochureMaster: { id: entry.id, revision: 1 } })
+      .success,
+  ).toBe(true);
+});
+
+it('allows Drive file links and rejects folders and unrelated hosts', () => {
+  const valid = (url: string) => brochureVideosSchema.safeParse([{ label: 'Tour', url }]).success;
+  expect(valid('https://drive.google.com/file/d/abc123456789/view?usp=sharing')).toBe(true);
+  expect(valid('https://drive.google.com/drive/folders/abc123456789')).toBe(false);
+  expect(valid('https://drive.google.com.example.org/file/d/abc123456789/view')).toBe(false);
 });

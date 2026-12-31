@@ -1,10 +1,14 @@
+import { bundledPhoto } from './bundledPhoto.js';
 import type { ImageDto } from '@vastu/contracts';
 import { AppError } from '@/shared/errors/AppError.js';
 import type { FileUrls, StoragePort } from './storage.port.js';
 
 /** Used when S3 is not configured: everything else works, only uploads say why they cannot. */
 export class UnconfiguredStorage implements StoragePort {
-  constructor(readonly rootFolder: string) {}
+  constructor(
+    readonly rootFolder: string,
+    private readonly webBase?: string,
+  ) {}
 
   signImageUpload(): never {
     throw AppError.unavailable(
@@ -13,7 +17,8 @@ export class UnconfiguredStorage implements StoragePort {
   }
 
   imageUrls(publicId: string): Pick<ImageDto, 'url' | 'thumbUrl'> {
-    return { url: publicId, thumbUrl: publicId };
+    const url = bundledPhoto(this.rootFolder, publicId, this.webBase) ?? publicId;
+    return { url, thumbUrl: url };
   }
 
   videoUrls(publicId: string): Pick<ImageDto, 'url' | 'thumbUrl'> {

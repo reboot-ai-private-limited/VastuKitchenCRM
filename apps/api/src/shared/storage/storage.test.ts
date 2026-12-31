@@ -125,3 +125,15 @@ describe('document folders', () => {
     expect(isInFolder(`${photos}/a1`, files)).toBe(false); //     and a photo id is not a document id
   });
 });
+
+it('serves bundled kitchen photos from the web app with or without S3', () => {
+  const webBase = 'https://crm.example.org';
+  const id = config.rootFolder + '/brochure-master/catalog-l-shaped-modular-kitchen.webp';
+  for (const provider of [
+    new UnconfiguredStorage(config.rootFolder, webBase),
+    new S3Storage({ ...config, webBase }),
+  ]) {
+    expect(provider.imageUrls(id).url).toBe(webBase + '/images/modular-kitchen/l-shaped-modular-kitchen.webp');
+    expect(provider.imageUrls(id.replace('catalog-', 'catalog-../')).url).not.toContain(webBase);
+  }
+});

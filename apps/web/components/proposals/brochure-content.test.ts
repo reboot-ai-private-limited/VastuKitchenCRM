@@ -1,4 +1,4 @@
-import { test } from 'node:test';
+import { test } from 'vitest';
 import assert from 'node:assert/strict';
 import { brochureWhatsappUrl } from '@vastu/contracts';
 import { brochureParts } from './brochure-content';

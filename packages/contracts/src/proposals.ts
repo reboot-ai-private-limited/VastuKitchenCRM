@@ -206,6 +206,9 @@ export const createProposalBodySchema = z.object({
   templateKey: z.string().min(1).max(60).optional(),
   /** Product type keys (Settings → Product types). Omitted: the lead's product interests. */
   productTypes: productTypeKeysSchema.optional(),
+}).refine((body) => body.kind !== 'BROCHURE' || !!body.brochureMaster, {
+  message: 'Choose a saved brochure from Brochure Master.',
+  path: ['brochureMaster'],
 });
 export type CreateProposalBodyDto = z.infer<typeof createProposalBodySchema>;
 
@@ -401,8 +404,8 @@ export const publicProposalSchema = z.object({
     address: z.string(),
     phone: z.string(),
   }),
-  /** Name only; no staff phone numbers on a public page. */
-  sentBy: z.object({ name: z.string() }).nullable(),
+  /** Brochures include the active sender’s contact number. */
+  sentBy: z.object({ name: z.string(), phone: z.string().optional() }).nullable(),
 });
 export type PublicProposalDto = z.infer<typeof publicProposalSchema>;
 

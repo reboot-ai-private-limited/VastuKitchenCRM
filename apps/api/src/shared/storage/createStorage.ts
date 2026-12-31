@@ -17,10 +17,11 @@ export function createStorage(): StoragePort {
       accessKeyId: AWS_ACCESS_KEY_ID,
       secretAccessKey: AWS_SECRET_ACCESS_KEY,
       rootFolder: STORAGE_ROOT_FOLDER,
+      webBase: env.WEB_BASE_URL,
       maxImageBytes: env.UPLOAD_MAX_IMAGE_MB * MB,
       maxFileBytes: Math.max(env.UPLOAD_MAX_VIDEO_MB, env.UPLOAD_MAX_RELAY_MB) * MB,
     });
   }
   logger.warn('S3 is not configured: photo uploads are disabled');
-  return new UnconfiguredStorage(STORAGE_ROOT_FOLDER);
+  return new UnconfiguredStorage(STORAGE_ROOT_FOLDER, env.WEB_BASE_URL);
 }

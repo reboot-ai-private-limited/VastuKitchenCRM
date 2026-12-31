@@ -13,7 +13,6 @@ import {
   type BrochureLinks,
   type ProposalDto,
   type SendProposalWhatsappResponseDto,
-  type WhatsappTemplateDto,
 } from '@vastu/contracts';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useSession } from '@/lib/auth/session';
@@ -21,10 +20,7 @@ import { useCallback, useState } from 'react';
 import { Alert, Modal, BackHandler, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import * as Clipboard from 'expo-clipboard';
-import * as DocumentPicker from 'expo-document-picker';
 import { Image } from 'expo-image';
-import { uploadBrochureFile } from './brochure-upload';
-import * as ImagePicker from 'expo-image-picker';
 import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { Stack, useFocusEffect, useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -35,40 +31,17 @@ import { Card } from '@/components/ui/card';
 import { PhoneField } from '@/components/ui/phone-field';
 import { PressableScale } from '@/components/ui/pressable-scale';
 import { SectionGate } from '@/components/ui/section-gate';
-import { Skeleton } from '@/components/ui/skeleton';
 import { Text } from '@/components/ui/text';
 import { TemplatePreview } from '@/components/whatsapp/template-preview';
 import { colors, font, hit, radius, space, whatsappPreview } from '@/constants/theme';
 import { ApiError, request } from '@/lib/api/client';
 import { getLead } from '@/lib/api/endpoints/leads';
-import { addProposalFile, sendProposalWhatsapp } from '@/lib/api/endpoints/proposals';
+import { sendProposalWhatsapp } from '@/lib/api/endpoints/proposals';
 import { formatPhone } from '@/lib/format';
 import { normalizePhone, openLink } from '@/lib/phone';
 import { newRequestId } from '@/lib/request-id';
-import {
-  brochureTitle,
-  fillableSlots,
-  isBrochureTemplate,
-  slotLabel,
-} from '@/lib/whatsapp-template';
-import {
-  classifyProposalFileKind,
-  extensionOf,
-  niceProposalFileName,
-} from './proposal-file-helpers';
+import { fillableSlots, slotLabel } from '@/lib/whatsapp-template';
 import { useCreateProposal, useWhatsappTemplates } from './use-proposals';
-
-const MAX_FILES = 40;
-const MAX_BYTES = 10 * 1024 * 1024;
-
-type Picked = {
-  key: string;
-  uri: string;
-  name: string;
-  type: string;
-  size?: number;
-  isImage: boolean;
-};
 
 export function BrochureSendScreen() {
   return (
@@ -78,11 +51,6 @@ export function BrochureSendScreen() {
   );
 }
 
-/**
- * Send brochure, matching the web flow: searchable card picker with live WhatsApp previews, then
- * editable message slots (including the customer name), photos/PDF attachments (first photo fills
- * an image cover), phone number, and live WhatsApp preview.
- */
 function BrochureSend() {
   const { leadId } = useLocalSearchParams<{ leadId: string }>();
   const insets = useSafeAreaInsets();
@@ -110,10 +78,9 @@ function BrochureSend() {
     files: BrochureMaster['files'];
     urls: BrochureLibraryView['urls'];
   }>();
-  const [templateId, setTemplateId] = useState('');
   const [values, setValues] = useState<Record<string, string>>({});
-  const [files, setFiles] = useState<Picked[]>([]);
-  const tracked = templateId === 'tracked-link';
+
+  const tracked = !!master;
   const [selected, setSelected] = useState('');
   const coverFile = master?.files.find((f) => f.kind === 'IMAGE');
   const masterCover = coverFile && master?.urls[coverFile.publicId];
@@ -164,10 +131,7 @@ function BrochureSend() {
   const phoneValue = phone ?? lead?.phone ?? '';
   const phoneOk = normalizePhone(phoneValue) !== null;
 
-  const brochures = (templatesQ.data ?? []).filter(isBrochureTemplate);
-  const template = tracked
-    ? (approved ?? null)
-    : (brochures.find((t) => t.id === templateId) ?? null);
+  const template = tracked ? (approved ?? null) : null;
   const fillable = template ? fillableSlots(template) : [];
   const suggestion = brochureDescriptionDefault(tracked ? template : null, message);
   const previewValues: Record<string, string> = {
@@ -180,17 +144,17 @@ function BrochureSend() {
   const extra = fillable;
   const missing = fillable.filter((v) => !valueOf(v.id));
   const hasCover = template?.headerMedia?.format === 'IMAGE';
-  const firstImage = files.find((f) => f.isImage);
+
   const unresolved = master ? missingBrochureFields(heading, message) : '';
-  const readyFiles = !!masterCover || !!firstImage;
+  const readyFiles = !!masterCover;
   const canSend =
-    (!tracked || videoCheck.success) &&
+    videoCheck.success &&
     !unresolved &&
     heading.length <= 200 &&
     !!template &&
-    (!tracked || (!linkError && !!heading.trim() && readyFiles && !!message.trim())) &&
+    !linkError && !!heading.trim() && readyFiles && !!message.trim() &&
     missing.length === 0 &&
-    (!!master || files.length > 0) &&
+    !!master &&
     phoneOk &&
     !busy &&
     !!lead;
@@ -205,11 +169,10 @@ function BrochureSend() {
     setMessage(text.description);
     setLinks({ ...lib.links });
     setLinkStatus('');
-    setTemplateId('tracked-link');
     setSelected(lib.templateId);
     setValues({});
     setError(null);
-    setFiles([]);
+
     setRequestId(newRequestId());
   }
   const clearMaster = useCallback(() => {
@@ -223,103 +186,26 @@ function BrochureSend() {
       setValues({});
     }
   }, [master]);
-  const shown = brochures.filter((t) =>
-    brochureTitle(t).toLowerCase().includes(query.trim().toLowerCase()),
-  );
-
-  const pick = (t: WhatsappTemplateDto) => {
-    setTemplateId(t.id);
-    setValues({});
-    setError(null);
-    setRequestId(newRequestId());
-  };
-
-  const addFiles = (picked: Picked[]) => {
-    const tooBig = picked.some((f) => f.size && f.size > MAX_BYTES);
-    const ok = picked.filter((f) => !f.size || f.size <= MAX_BYTES);
-    setError(tooBig ? 'Files must be 10 MB or smaller.' : null);
-    setFiles((cur) => [...cur, ...ok].slice(0, MAX_FILES));
-  };
-
-  const pickPhotos = async () => {
-    const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (!perm.granted) {
-      setError('Allow photo access in Settings to add photos.');
-      return;
-    }
-    const res = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ['images'],
-      allowsMultipleSelection: true,
-      selectionLimit: MAX_FILES - files.length,
-      quality: 1,
-      exif: false,
-    });
-    if (res.canceled) return;
-    addFiles(
-      res.assets.map((a) => ({
-        key: newRequestId(),
-        uri: a.uri,
-        name: a.fileName ?? `photo-${Date.now()}.jpg`,
-        type: a.mimeType ?? 'image/jpeg',
-        size: a.fileSize,
-        isImage: true,
-      })),
-    );
-  };
-
-  const pickPdf = async () => {
-    const res = await DocumentPicker.getDocumentAsync({
-      multiple: true,
-      copyToCacheDirectory: true,
-      type: 'application/pdf',
-    });
-    if (res.canceled) return;
-    addFiles(
-      res.assets.map((a) => ({
-        key: newRequestId(),
-        uri: a.uri,
-        name: a.name,
-        type: a.mimeType ?? 'application/pdf',
-        size: a.size,
-        isImage: false,
-      })),
-    );
-  };
 
   const send = async () => {
-    if (!canSend || !template || !lead) return;
+    if (!canSend || !master || !template || !lead) return;
     const to = normalizePhone(phoneValue);
     if (!to) return;
     setError(null);
     try {
-      setStage('Creating brochure…');
-      let proposal: ProposalDto = await create.mutateAsync({
+      setStage('Preparing brochure…');
+      const proposal: ProposalDto = await create.mutateAsync({
         leadId: lead.id,
         kind: 'BROCHURE',
-        ...(master && { brochureMaster: { id: master.id, revision: master.revision } }),
-        ...(tracked ? { templateKey: TRACKED_BROCHURE_KEY, brochureVideos: videos } : {}),
-        title: template && !tracked ? template.name.replace(/[_-]+/g, ' ') : heading.trim(),
+        brochureMaster: { id: master.id, revision: master.revision },
+        templateKey: TRACKED_BROCHURE_KEY,
+        brochureVideos: videos,
+        title: heading.trim(),
         items: [],
         discount: 0,
         gstPercent: 0,
         ...(notes ? { notes } : {}),
       });
-      let n = 0;
-      for (const f of files) {
-        n += 1;
-        setStage(`Uploading file ${n} of ${files.length}…`);
-        const up = await uploadBrochureFile(proposal.id, f);
-        const kind = classifyProposalFileKind({ name: f.name, mimeType: f.type });
-        const ext = f.isImage ? 'webp' : (extensionOf(f.name) ?? up.format?.toLowerCase());
-        proposal = await addProposalFile(proposal.id, {
-          name: niceProposalFileName(f.name, 'Photo'),
-          kind,
-          publicId: up.public_id,
-          ...(ext ? { format: ext } : {}),
-          ...(up.bytes ? { bytes: up.bytes } : {}),
-          resourceType: kind === 'IMAGE' ? 'image' : 'raw',
-        });
-      }
 
       const variables: Record<string, string> = {};
       for (const v of template.variables) {
@@ -327,7 +213,7 @@ function BrochureSend() {
       }
       // Only a template with an image header has a cover; the first photo fills it.
       const cover = hasCover ? proposal.files.find((x) => x.kind === 'IMAGE')?.url : undefined;
-      if (tracked && !cover) throw new Error('A cover image is required for WhatsApp.');
+      if (!cover) throw new Error('A cover image is required for WhatsApp.');
       setStage('Sending on WhatsApp…');
       const same = to === normalizePhone(lead.phone);
       const res = await sendProposalWhatsapp(proposal.id, {
@@ -358,7 +244,7 @@ function BrochureSend() {
         uri: master.urls[f.publicId]!,
         image: f.kind === 'IMAGE',
       }))
-    : files.map((f) => ({ name: f.name, uri: f.uri, image: f.isImage }));
+    : [];
   const gallery = media.filter((f) => f.image);
   const hasTemplate = !!template || tracked;
   const hasResult = !!result;
@@ -368,7 +254,6 @@ function BrochureSend() {
       const sub = BackHandler.addEventListener('hardwareBackPress', () => {
         if (!busy) {
           clearMaster();
-          setTemplateId('');
         }
         return true;
       });
@@ -391,7 +276,6 @@ function BrochureSend() {
                   onPress={() => {
                     if (!busy) {
                       clearMaster();
-                      setTemplateId('');
                     }
                   }}
                 />
@@ -491,7 +375,7 @@ function BrochureSend() {
                   : 'WhatsApp sends one cover photo and a tracked link. Check the message preview before sending.'
                 : template
                   ? `To ${lead.name}. The preview shows what they will get.`
-                  : `Create a brochure or choose an approved template for ${lead.name}.`
+                  : `Choose a saved brochure for ${lead.name}.`
               : leadQ.isError
                 ? 'Could not load this lead.'
                 : ' '}
@@ -507,32 +391,6 @@ function BrochureSend() {
                   onPress={() => void library.refetch()}
                 />
               ) : null}
-              {library.data?.entries.some((b) => b.active) ? (
-                <Text variant="section">Saved brochures</Text>
-              ) : null}
-              {library.data?.entries
-                .filter(
-                  (b) => b.active && b.title.toLowerCase().includes(query.trim().toLowerCase()),
-                )
-                .map((b) => (
-                  <Button
-                    key={b.id}
-                    title={b.title}
-                    variant="outline"
-                    disabled={!lead}
-                    onPress={() => chooseMaster(b)}
-                  />
-                ))}
-              <Button
-                title="Create brochure"
-                onPress={() => {
-                  setError(null);
-                  setTemplateId('tracked-link');
-                  setSelected('');
-                  setValues({});
-                  setRequestId(newRequestId());
-                }}
-              />
               <View style={styles.searchBox}>
                 <Feather name="search" size={16} color={colors.mutedForeground} />
                 <TextInput
@@ -556,77 +414,44 @@ function BrochureSend() {
                   </PressableScale>
                 ) : null}
               </View>
-
-              {templatesQ.isPending ? (
-                <View style={{ gap: space[3] }}>
-                  <Skeleton height={180} />
-                  <Skeleton height={180} />
-                </View>
-              ) : templatesQ.isError ? (
-                <Card style={{ gap: space[2] }}>
-                  <Text accessibilityRole="alert">
-                    {templatesQ.error instanceof ApiError && templatesQ.error.status === 403
-                      ? 'Your account cannot send WhatsApp templates. Ask an admin for WhatsApp access.'
-                      : 'Brochures could not be loaded. Check the WhatsApp connection.'}
-                  </Text>
+              {library.data?.entries.some((b) => b.active) ? (
+                <Text variant="section">Saved brochures</Text>
+              ) : null}
+              {library.data?.entries
+                .filter(
+                  (b) => b.active && b.title.toLowerCase().includes(query.trim().toLowerCase()),
+                )
+                .map((b) => (
                   <Button
-                    title="Retry"
+                    key={b.id}
+                    title={b.title}
                     variant="outline"
-                    onPress={() => void templatesQ.refetch()}
+                    disabled={!lead}
+                    onPress={() => chooseMaster(b)}
                   />
-                </Card>
-              ) : brochures.length === 0 ? (
-                <View style={styles.emptyCard}>
-                  <Feather name="book-open" size={24} color={colors.mutedForeground} />
-                  <Text variant="label" style={{ textAlign: 'center' }}>
-                    No brochure templates yet
-                  </Text>
-                  <Text variant="caption" muted style={{ textAlign: 'center' }}>
-                    In WA AGENT, create and get approved a template whose name starts with
-                    “brochure_”.
-                  </Text>
-                </View>
-              ) : shown.length === 0 ? (
-                <Text muted>No brochure matches “{query}”.</Text>
-              ) : (
-                <View style={{ gap: space[3] }}>
-                  {shown.map((t) => (
-                    <Card key={t.id} style={{ gap: space[3] }}>
-                      <TemplatePreview template={t} values={{ 'body.1': firstName }} />
-                      <Text variant="label" style={styles.brochureTitle}>
-                        {brochureTitle(t)}
-                      </Text>
-                      <Button title="Select" onPress={() => pick(t)} fullWidth />
-                    </Card>
-                  ))}
-                </View>
-              )}
-
-              <Button
-                title="Send a quotation instead"
-                variant="ghost"
-                disabled={busy}
-                onPress={() =>
-                  router.replace({
-                    pathname: '/proposals/new',
-                    params: { leadId },
-                  } as unknown as Href)
-                }
-                fullWidth
-              />
+                ))}
+              {library.data &&
+              !library.data.entries.some(
+                (b) => b.active && b.title.toLowerCase().includes(query.trim().toLowerCase()),
+              ) ? (
+                <Text muted>
+                  {library.data.entries.some((b) => b.active)
+                    ? 'No matching brochures.'
+                    : 'No active brochures. Add one in Brochure Master.'}
+                </Text>
+              ) : null}
             </View>
           ) : (
             <View style={{ gap: space[4] }}>
               <View style={{ gap: space[3] }}>
                 <View style={styles.selectedHead}>
                   <Text variant="section" style={[styles.brochureTitle, { flex: 1 }]}>
-                    1 · {tracked || !template ? 'Create brochure' : brochureTitle(template)}
+                    1 · Personalize brochure
                   </Text>
                   <PressableScale
                     disabled={busy}
                     onPress={() => {
                       clearMaster();
-                      setTemplateId('');
                     }}
                     accessibilityRole="button"
                     accessibilityLabel="Change brochure"
@@ -723,82 +548,7 @@ function BrochureSend() {
                       </PressableScale>
                     ))}
                   </View>
-                ) : (
-                  <>
-                    <Text variant="section">2 · Add photos or a PDF</Text>
-                    <View style={{ flexDirection: 'row', gap: space[3] }}>
-                      <View style={{ flex: 1 }}>
-                        <Button
-                          title="Photos"
-                          variant="outline"
-                          disabled={busy || files.length >= MAX_FILES}
-                          onPress={() => void pickPhotos()}
-                          fullWidth
-                        />
-                      </View>
-                      <View style={{ flex: 1 }}>
-                        <Button
-                          title="PDF"
-                          variant="outline"
-                          disabled={busy || files.length >= MAX_FILES}
-                          onPress={() => void pickPdf()}
-                          fullWidth
-                        />
-                      </View>
-                    </View>
-                    <Text variant="caption" muted>
-                      Photos saved as WebP · PDF · up to 10 MB each · up to {MAX_FILES} files.
-                      {hasCover ? ' The first photo replaces the cover image.' : ''}
-                    </Text>
-
-                    {files.length > 0 ? (
-                      <View style={styles.thumbGrid}>
-                        {files.map((f) => (
-                          <View key={f.key} style={styles.thumbCard}>
-                            {f.isImage ? (
-                              <Image
-                                source={{ uri: f.uri }}
-                                contentFit="cover"
-                                style={styles.thumbImage}
-                              />
-                            ) : (
-                              <View style={styles.pdfThumb}>
-                                <Feather
-                                  name="file-text"
-                                  size={20}
-                                  color={colors.mutedForeground}
-                                />
-                                <Text
-                                  variant="caption"
-                                  muted
-                                  numberOfLines={1}
-                                  style={styles.pdfLabel}
-                                >
-                                  {f.name}
-                                </Text>
-                              </View>
-                            )}
-                            {f === firstImage && hasCover ? (
-                              <View style={styles.coverBadge}>
-                                <Text style={styles.coverBadgeText}>Cover</Text>
-                              </View>
-                            ) : null}
-                            <PressableScale
-                              onPress={() => setFiles((cur) => cur.filter((x) => x.key !== f.key))}
-                              disabled={busy}
-                              accessibilityRole="button"
-                              accessibilityLabel={`Remove ${f.name}`}
-                              hitSlop={6}
-                              style={styles.removeThumb}
-                            >
-                              <Feather name="x" size={12} color={colors.primaryForeground} />
-                            </PressableScale>
-                          </View>
-                        ))}
-                      </View>
-                    ) : null}
-                  </>
-                )}
+                ) : null}
                 {unresolved ? (
                   <Text color={colors.destructive}>
                     Replace these fields in the title or description: {unresolved}
@@ -825,7 +575,7 @@ function BrochureSend() {
                 />
                 {tracked && (
                   <View style={{ gap: space[2] }}>
-                    <Text variant="label">YouTube videos</Text>
+                    <Text variant="label">Video links</Text>
                     {videos.map((v, i) => (
                       <View key={i} style={{ gap: space[1] }}>
                         <TextInput
@@ -847,7 +597,7 @@ function BrochureSend() {
                           autoCorrect={false}
                           autoCapitalize="none"
                           keyboardType="url"
-                          placeholder="YouTube or Shorts URL"
+                          placeholder="YouTube or Google Drive file URL"
                           value={v.url}
                           onChangeText={(url) =>
                             setVideos((prev) =>
@@ -1006,7 +756,7 @@ function BrochureSend() {
                             </Text>
                             <Text variant="label">{user?.name}</Text>
                             <Text>
-                              {library.data?.company?.name} {library.data?.company?.phone}
+                              {library.data?.company?.name} {user?.phone || library.data?.company?.phone}
                             </Text>
                           </ScrollView>
                         )}
@@ -1022,7 +772,7 @@ function BrochureSend() {
                     <TemplatePreview
                       template={template}
                       values={previewValues}
-                      headerImageUrl={hasCover ? (masterCover ?? firstImage?.uri) : null}
+                      headerImageUrl={hasCover ? masterCover : null}
                     />
                   </>
                 ) : (
@@ -1045,11 +795,7 @@ function BrochureSend() {
                   {error}
                 </Text>
               ) : null}
-              {!master && files.length === 0 ? (
-                <Text variant="caption" muted>
-                  Add at least one photo or PDF.
-                </Text>
-              ) : null}
+
               <Button
                 title={busy ? stage || 'Sending…' : tracked ? 'Send on WhatsApp' : 'Send brochure'}
                 size="lg"

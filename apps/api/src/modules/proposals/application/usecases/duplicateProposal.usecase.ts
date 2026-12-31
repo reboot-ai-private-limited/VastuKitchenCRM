@@ -1,3 +1,5 @@
+import { TRACKED_BROCHURE_KEY } from '@vastu/contracts';
+import { AppError } from '@/shared/errors/AppError.js';
 import type { ActorRef, LeadsGatewayPort } from '../../domain/leadsGateway.port.js';
 import type { NumberSequencePort } from '../../domain/numberSequence.port.js';
 import { type Proposal } from '../../domain/proposal.entity.js';
@@ -23,6 +25,8 @@ export class DuplicateProposalUseCase {
 
   async execute(actor: ActorRef, id: string): Promise<Proposal> {
     const source = await this.access.load(id, actor);
+    if (source.kind === 'BROCHURE' && source.templateKey === TRACKED_BROCHURE_KEY)
+      throw AppError.badRequest('Choose a saved brochure from Brochure Master.');
     const lead = await this.leads.getLead(actor, source.leadId);
     return this.proposals.create({
       number: await nextNumber(this.numbers, source.kind, lead, this.now()),

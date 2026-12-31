@@ -21,6 +21,27 @@ export function brochureVideoId(value: string) {
     return null;
   }
 }
+export function driveVideoPreview(value: string) {
+  try {
+    const url = new URL(value);
+    if (url.origin !== 'https://drive.google.com' || url.username || url.password) return null;
+    const id =
+      url.pathname === '/open'
+        ? url.searchParams.get('id')
+        : /^\/file\/d\/([\w-]+)(?:\/(?:view|preview))?\/?$/.exec(url.pathname)?.[1];
+    if (!id || !/^[\w-]{10,200}$/.test(id)) return null;
+    const key = url.searchParams.get('resourcekey');
+    return (
+      'https://drive.google.com/file/d/' +
+      id +
+      '/preview' +
+      (key ? '?resourcekey=' + encodeURIComponent(key) : '')
+    );
+  } catch {
+    return null;
+  }
+}
+
 export const brochureVideosSchema = z
   .array(
     z.object({
@@ -29,7 +50,10 @@ export const brochureVideosSchema = z
         .string()
         .trim()
         .max(500)
-        .refine((value) => !!brochureVideoId(value), 'Enter a valid YouTube video or Shorts link'),
+        .refine(
+          (value) => !!brochureVideoId(value) || !!driveVideoPreview(value),
+          'Enter a YouTube or Google Drive file link',
+        ),
     }),
   )
   .max(12);

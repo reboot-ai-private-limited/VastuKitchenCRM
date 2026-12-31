@@ -363,6 +363,7 @@ describe('public page and seen tracking', () => {
     await send.execute(sales1, p.id);
     const view = await getPublic.execute(p.token);
     expect(view.sentByName).toBe('Ravi');
+    expect(view.sentByPhone).toBe('9876543210');
     expect(w.proposals.rows[0]?.seenCount).toBe(0);
     expect(w.events.seen).toHaveLength(0);
   });
@@ -607,15 +608,6 @@ describe('brochures and file proposals', () => {
     const brochure = await create.execute(sales1, body({ items: [] }));
     expect(brochure.kind).toBe('BROCHURE');
     expect(brochure.total).toBe(0);
-    // A brochure may hold gallery photos (still no price).
-    const withPhoto = await files.add(sales1, brochure.id, {
-      name: 'x',
-      kind: 'IMAGE',
-      format: 'webp',
-      publicId: `test/proposals/${brochure.id}/x`,
-    });
-    expect(withPhoto.proposal.files).toHaveLength(1);
-
     const p = await create.execute(sales1, {
       leadId: 'lead1',
       kind: 'FILES',

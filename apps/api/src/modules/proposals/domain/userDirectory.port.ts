@@ -1,6 +1,7 @@
 export interface DirectoryUser {
   id: string;
   name: string;
+  phone?: string;
 }
 
 export interface UserDirectoryPort {

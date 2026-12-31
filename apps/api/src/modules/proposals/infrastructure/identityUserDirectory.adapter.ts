@@ -6,6 +6,10 @@ export class IdentityUserDirectory implements UserDirectoryPort {
 
   async find(ids: string[]): Promise<DirectoryUser[]> {
     if (ids.length === 0) return [];
-    return (await this.identity.getUserSummaries(ids)).map((u) => ({ id: u.id, name: u.name }));
+    return (await this.identity.getUserSummaries(ids)).map((u) => ({
+      id: u.id,
+      name: u.name,
+      ...(u.active && u.phone && { phone: u.phone }),
+    }));
   }
 }

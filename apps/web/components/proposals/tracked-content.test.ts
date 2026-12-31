@@ -92,8 +92,8 @@ test('the public page renders the cover, actions, gallery, video, map and sender
           'Google Maps': 'https://maps.google.com/?q=12.3,45.6',
         }).notes,
         files: [file('cover'), file('gallery')],
-        sentBy: { name: 'Test Sender' },
-        company: { name: 'Company', tagline: '', address: '', phone: '+919876543210' },
+        sentBy: { name: 'Test Sender', phone: '9876543210' },
+        company: { name: 'Company', tagline: '', address: '', phone: '+919000000000' },
       },
     }),
   );
@@ -107,6 +107,7 @@ test('the public page renders the cover, actions, gallery, video, map and sender
     'youtube-nocookie.com/embed/',
     'google.com/maps?output',
     'Test Sender',
+    '+91 98765 43210',
     'tel:+919876543210',
     'sms:+919876543210',
     'wa.me/919876543210',
@@ -161,6 +162,10 @@ test('shows branded links, individually named videos, gallery, players and map i
         ],
         template: {
           brochureVideos: [
+            {
+              label: 'Drive tour',
+              url: 'https://drive.google.com/file/d/abc123456789/view?usp=sharing',
+            },
             { label: 'First tour', url: 'https://youtu.be/12345_abc-D' },
             { label: 'Second tour', url: 'https://www.youtube.com/shorts/12345_abc-E' },
           ],
@@ -178,6 +183,7 @@ test('shows branded links, individually named videos, gallery, players and map i
     'Second tour',
     'alt="gallery"',
     '<video',
+    'drive.google.com/file/d/abc123456789/preview',
     'youtube-nocookie.com/embed/12345_abc-D',
     'youtube-nocookie.com/embed/12345_abc-E',
     'google.com/maps/embed?pb=example',

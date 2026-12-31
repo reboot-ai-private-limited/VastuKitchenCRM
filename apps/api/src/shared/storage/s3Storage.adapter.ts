@@ -1,3 +1,4 @@
+import { bundledPhoto } from './bundledPhoto.js';
 import { createHash, createHmac, randomUUID } from 'node:crypto';
 import { DeleteObjectCommand, S3Client } from '@aws-sdk/client-s3';
 import type { ImageDto, UploadTicketDto } from '@vastu/contracts';
@@ -16,6 +17,7 @@ export interface S3Config {
   accessKeyId: string;
   secretAccessKey: string;
   rootFolder: string;
+  webBase?: string;
   /** Largest photo / any file, in bytes. S3 itself rejects anything bigger (signed into the policy). */
   maxImageBytes: number;
   maxFileBytes: number;
@@ -28,7 +30,10 @@ const sha256 = (data: string): string => createHash('sha256').update(data).diges
 const amzDate = (d: Date): string => d.toISOString().replace(/[:-]|\.\d{3}/g, '');
 /** RFC 3986 percent-encoding, as SigV4 wants it (`encodeURIComponent` leaves `!'()*` alone). */
 const enc = (s: string): string =>
-  encodeURIComponent(s).replace(/[!'()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
+  encodeURIComponent(s).replace(
+    /[!'()*]/g,
+    (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`,
+  );
 
 const signingKeyFor = (secret: string, day: string, region: string): Buffer =>
   hmac(hmac(hmac(hmac(`AWS4${secret}`, day), region), 's3'), 'aws4_request');
@@ -166,7 +171,8 @@ export class S3Storage implements StoragePort {
   }
 
   imageUrls(publicId: string): Pick<ImageDto, 'url' | 'thumbUrl'> {
-    const url = this.presignGet(publicId);
+    const url =
+      bundledPhoto(this.rootFolder, publicId, this.config.webBase) ?? this.presignGet(publicId);
     return { url, thumbUrl: url };
   }
 
@@ -176,7 +182,11 @@ export class S3Storage implements StoragePort {
     return { url, thumbUrl: url };
   }
 
-  fileUrls(publicId: string, kind: 'IMAGE' | 'FILE', extra: { format?: string | null } = {}): FileUrls {
+  fileUrls(
+    publicId: string,
+    kind: 'IMAGE' | 'FILE',
+    extra: { format?: string | null } = {},
+  ): FileUrls {
     const url = this.presignGet(publicId);
     const name = `download${extra.format ? `.${extra.format}` : ''}`;
     return {
@@ -191,7 +201,9 @@ export class S3Storage implements StoragePort {
   /** `DeleteObject` answers 204 whether or not the key existed, so a missing file is not an error. */
   async deleteAsset(publicId: string): Promise<void> {
     try {
-      await this.client.send(new DeleteObjectCommand({ Bucket: this.config.bucket, Key: publicId }));
+      await this.client.send(
+        new DeleteObjectCommand({ Bucket: this.config.bucket, Key: publicId }),
+      );
     } catch {
       throw AppError.unavailable('Could not remove the file. Try again.');
     }

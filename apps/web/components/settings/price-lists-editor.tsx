@@ -44,9 +44,7 @@ const select =
   'border-input bg-background h-9 rounded-md border px-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring';
 /** "Toilet cubicle with SS hardware and profile" → "SS cubicle", for the tick boxes. */
 const shortName = (title: string) =>
-  title
-    .replace(/^Toilet cubicle with (\w+) .*$/i, '$1 cubicle')
-    .replace(/ with .*$/i, '');
+  title.replace(/^Toilet cubicle with (\w+) .*$/i, '$1 cubicle').replace(/ with .*$/i, '');
 const whole = (s: string) => {
   const v = Math.round(Number(s.replace(/,/g, '')));
   return Number.isFinite(v) ? v : 0;
@@ -68,7 +66,11 @@ const blank = (): SavePriceListBodyDto => ({
 export function PriceListsEditor() {
   const q = usePriceLists();
   // null: nothing open. An id, or 'new' with the values to start from.
-  const [open, setOpen] = useState<{ id: string | null; from: SavePriceListBodyDto } | null>(null);
+  const [open, setOpen] = useState<{
+    id: string | null;
+    from: SavePriceListBodyDto;
+    ratesOnly?: boolean;
+  } | null>(null);
   if (q.isPending) return <Skeleton className="h-60 w-full rounded-xl" />;
   if (q.isError) return <ErrorState error={q.error} onRetry={() => q.refetch()} />;
   return (
@@ -77,8 +79,7 @@ export function PriceListsEditor() {
         <div className="bg-muted/70 border-b px-4 py-2.5">
           <h2 className="text-sm font-semibold">Cubicle price lists</h2>
           <p className="text-muted-foreground text-xs">
-            They fill in a new quotation, where every line can still be changed. Quotations already
-            made keep their prices.
+            Rate changes apply to new quotations only. Use Manage for products, GST and terms.
           </p>
         </div>
         <ul className="divide-y">
@@ -86,15 +87,23 @@ export function PriceListsEditor() {
             <li key={l.id} className="flex flex-wrap items-center gap-2 px-4 py-2 text-sm">
               <span className="font-medium">{l.name}</span>
               <span className="text-muted-foreground text-xs">
-                {[l.country, l.segment, l.archived ? 'Archived' : null].filter(Boolean).join(' · ')}
+                {[l.country, l.segment, l.gstPercent + '% GST', l.archived ? 'Archived' : null]
+                  .filter(Boolean)
+                  .join(' · ')}
               </span>
               <Button
                 size="sm"
-                variant="outline"
                 className="ml-auto"
+                onClick={() => setOpen({ id: l.id, from: bodyOf(l), ratesOnly: true })}
+              >
+                Edit rates
+              </Button>
+              <Button
+                size="sm"
+                variant="outline"
                 onClick={() => setOpen({ id: l.id, from: bodyOf(l) })}
               >
-                Edit
+                Manage
               </Button>
               <Button
                 size="sm"
@@ -118,14 +127,18 @@ export function PriceListsEditor() {
         </div>
       </section>
 
-      {open && (
-        <ListForm
-          // A fresh form for each list opened.
-          key={open.id ?? open.from.name}
-          id={open.id}
-          initial={open.from}
-          onClose={() => setOpen(null)}
-        />
+      {open?.ratesOnly && open.id ? (
+        <RateForm id={open.id} initial={open.from} onClose={() => setOpen(null)} />
+      ) : (
+        open && (
+          <ListForm
+            // A fresh form for each list opened.
+            key={open.id ?? open.from.name}
+            id={open.id}
+            initial={open.from}
+            onClose={() => setOpen(null)}
+          />
+        )
       )}
 
       <Choices saved={q.data.choices} />
@@ -149,7 +162,7 @@ function FormDialog({
   dirty: boolean;
   saving: boolean;
   blocked?: boolean;
-  onSave: () => void;
+  onSave: (form: HTMLFormElement) => void;
   onClose: () => void;
   children: React.ReactNode;
 }) {
@@ -167,7 +180,7 @@ function FormDialog({
           className="flex min-h-0 flex-1 flex-col"
           onSubmit={(e) => {
             e.preventDefault();
-            onSave();
+            onSave(e.currentTarget);
           }}
         >
           <div className="min-h-0 flex-1 space-y-5 overflow-y-auto p-4">{children}</div>
@@ -182,6 +195,127 @@ function FormDialog({
         </form>
       </DialogContent>
     </Dialog>
+  );
+}
+
+function RateForm({
+  id,
+  initial,
+  onClose,
+}: {
+  id: string;
+  initial: SavePriceListBodyDto;
+  onClose: () => void;
+}) {
+  const save = useSavePriceList();
+  const [dirty, setDirty] = useState(false);
+  const row = (key: string, title: string, detail: string, value: number, adjustment = false) => (
+    <label key={key} className="flex items-center justify-between gap-3 py-2 text-sm">
+      <span className="min-w-0 break-words">
+        {title}
+        <span className="text-muted-foreground block text-xs">{detail}</span>
+      </span>
+      <span className="flex shrink-0 items-center gap-2">
+        <span aria-hidden className="text-muted-foreground">
+          ₹
+        </span>
+        <Input
+          name={key}
+          type="number"
+          required
+          step={1}
+          min={adjustment ? -10000000 : 0}
+          max={adjustment ? 10000000 : 100000000}
+          defaultValue={value}
+          onChange={() => setDirty(true)}
+          className="w-28 text-right tabular-nums"
+        />
+      </span>
+    </label>
+  );
+  const items = (group: PriceGroup) =>
+    initial.items
+      .filter((i) => i.group === group)
+      .map((i) =>
+        row('item-' + i.id, i.title, i.unit === 'nos' ? 'Each' : 'Per ' + i.unit, i.rate),
+      );
+  const parts = items('HARDWARE');
+  const charges = items('CHARGE');
+  const products = items('CUBICLE');
+  return (
+    <FormDialog
+      title={initial.name + ' rates'}
+      description={`GST ${initial.gstPercent}% · Changes apply to new quotations only.`}
+      dirty={dirty}
+      blocked={!dirty}
+      saving={save.isPending}
+      onClose={onClose}
+      onSave={(form) => {
+        const data = new FormData(form);
+        const body = {
+          ...initial,
+          items: initial.items.map((i) => ({ ...i, rate: Number(data.get('item-' + i.id)) })),
+          adjustments: initial.adjustments.map((a, index) => ({
+            ...a,
+            amount: Number(data.get('adjustment-' + index)),
+          })),
+        };
+        save.mutate(
+          { id, body },
+          {
+            onSuccess: () => {
+              toast.success('Rates saved');
+              onClose();
+            },
+            onError: failed,
+          },
+        );
+      }}
+    >
+      {products.length > 0 && (
+        <section>
+          <h3 className="text-sm font-semibold">Base prices ({STANDARD_MM} mm)</h3>
+          <div className="divide-y">{products}</div>
+        </section>
+      )}
+      {initial.adjustments.length > 0 && (
+        <section>
+          <h3 className="text-sm font-semibold">Thickness and extras</h3>
+          <p className="text-muted-foreground text-xs">
+            Enter the change to the base price. Use a minus sign for a discount.
+          </p>
+          <div className="divide-y">
+            {initial.adjustments.map((a, index) => {
+              const scope = initial.items
+                .filter((i) => a.itemIds.includes(i.id))
+                .map((i) => shortName(i.title))
+                .join(', ');
+              return row(
+                'adjustment-' + index,
+                a.label,
+                scope || 'No products selected',
+                a.amount,
+                true,
+              );
+            })}
+          </div>
+        </section>
+      )}
+      {charges.length > 0 && (
+        <section>
+          <h3 className="text-sm font-semibold">Installation and other charges</h3>
+          <div className="divide-y">{charges}</div>
+        </section>
+      )}
+      {parts.length > 0 && (
+        <details>
+          <summary className="cursor-pointer text-sm font-semibold">
+            Spare parts ({parts.length})
+          </summary>
+          <div className="divide-y">{parts}</div>
+        </details>
+      )}
+    </FormDialog>
   );
 }
 
@@ -530,7 +664,9 @@ function Choices({ saved }: { saved: QuoteChoiceDto[] }) {
           <Plus /> Add choice
         </Button>
       </div>
-      {open && <ChoiceForm key={open.id} saved={saved} initial={open} onClose={() => setOpen(null)} />}
+      {open && (
+        <ChoiceForm key={open.id} saved={saved} initial={open} onClose={() => setOpen(null)} />
+      )}
     </section>
   );
 }
@@ -583,10 +719,7 @@ function ChoiceForm({
       blocked={uploading !== null}
       onClose={onClose}
       onSave={() =>
-        store(
-          exists ? saved.map((x) => (x.id === c.id ? c : x)) : [...saved, c],
-          'Choice saved',
-        )
+        store(exists ? saved.map((x) => (x.id === c.id ? c : x)) : [...saved, c], 'Choice saved')
       }
     >
       <div className="space-y-1.5">

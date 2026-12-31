@@ -16,6 +16,7 @@ export interface PublicProposalView {
   files: ProposalFileDto[];
   isExpired: boolean;
   sentByName: string | null;
+  sentByPhone?: string;
   /** The company details printed on the page, as set by the Admin right now. */
   company: CompanyProfile;
 }
@@ -42,6 +43,7 @@ export class GetPublicProposalUseCase {
       files: proposal.files.map((f) => proposalFileDto(this.storage, f)),
       isExpired: isExpired(proposal.validUntil, this.now()),
       sentByName: sender?.name ?? null,
+      ...(proposal.kind === 'BROCHURE' && sender?.phone && { sentByPhone: sender.phone }),
       company: proposal.cubicle ? CUBICLE_COMPANY : await this.settings.company(),
     };
   }

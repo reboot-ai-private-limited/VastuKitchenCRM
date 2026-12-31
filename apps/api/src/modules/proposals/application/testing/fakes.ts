@@ -273,7 +273,7 @@ export class FakeGateway implements LeadsGatewayPort {
 
 export class FakeDirectory implements UserDirectoryPort {
   users: DirectoryUser[] = [
-    { id: 'sales1', name: 'Ravi' },
+    { id: 'sales1', name: 'Ravi', phone: '9876543210' },
     { id: 'admin1', name: 'Owner' },
   ];
   async find(ids: string[]) {

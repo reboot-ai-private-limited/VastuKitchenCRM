@@ -7,7 +7,6 @@ import {
   Copy,
   ExternalLink,
   Eye,
-  Files,
   MessageCircle,
   Snowflake,
   Trash2,
@@ -15,7 +14,6 @@ import {
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
-import { toast } from 'sonner';
 import { ErrorState } from '@/components/common/error-state';
 import { NotFoundView } from '@/components/common/not-found-view';
 import { PageBody } from '@/components/common/page-header';
@@ -23,7 +21,7 @@ import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { ApiError } from '@/lib/api/client';
 import { useLead } from '@/lib/api/leads';
-import { useDuplicateProposal, useProposal } from '@/lib/api/proposals';
+import { useProposal } from '@/lib/api/proposals';
 import { useAuth } from '@/lib/auth';
 import { formatDate, formatTime, relativeAge } from '@/lib/format';
 import { DeleteProposalDialog } from './delete-proposal-dialog';
@@ -91,7 +89,6 @@ export function ProposalScreen({ id }: { id: string }) {
 
 function SentView({ proposal: p, onShare }: { proposal: ProposalDto; onShare: () => void }) {
   const router = useRouter();
-  const duplicate = useDuplicateProposal();
   const { user } = useAuth();
   const [deleting, setDeleting] = useState(false);
   const lead = p.leadId;
@@ -130,20 +127,8 @@ function SentView({ proposal: p, onShare }: { proposal: ProposalDto; onShare: ()
                 </Button>
               </>
             )}
-            <Button
-              disabled={duplicate.isPending}
-              onClick={() =>
-                duplicate.mutate(p.id, {
-                  onSuccess: (d) => {
-                    toast.success(`New draft ${d.number} created`);
-                    router.push(`/brochures/${d.id}`);
-                  },
-                  onError: (e) =>
-                    toast.error(e instanceof ApiError ? e.message : 'Couldn’t duplicate.'),
-                })
-              }
-            >
-              <Files /> {duplicate.isPending ? 'Duplicating…' : 'Duplicate to edit'}
+            <Button asChild>
+              <Link href={`/leads/${lead}?brochure=1`}>Choose another brochure</Link>
             </Button>
             {user?.role === 'ADMIN' && (
               <Button variant="ghost" className="text-danger" onClick={() => setDeleting(true)}>
@@ -252,7 +237,7 @@ function OldBrochureDraft({ proposal: p }: { proposal: ProposalDto }) {
         <h1 className="tabular text-lg font-semibold">{p.number}</h1>
         <p className="text-muted-foreground text-sm">
           This is a draft from the old brochure builder, which has been retired. Delete it and send
-          a new brochure from the lead page: pick a WhatsApp brochure and add your photos.
+          a new brochure from the lead page: choose a saved brochure from Brochure Master.
         </p>
         <div className="flex flex-wrap gap-2">
           <Button asChild>

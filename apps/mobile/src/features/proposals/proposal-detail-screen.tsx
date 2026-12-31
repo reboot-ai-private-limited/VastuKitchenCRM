@@ -559,7 +559,7 @@ function ProposalDetail() {
                 </View>
               </View>
             ) : null}
-            {p.status === 'DRAFT' ? (
+            {p.kind === 'FILES' && p.status === 'DRAFT' ? (
               <Button
                 title="Edit draft"
                 variant="outline"
@@ -569,18 +569,27 @@ function ProposalDetail() {
                 fullWidth
               />
             ) : null}
-            <Button
-              title="Duplicate as new draft"
-              variant="ghost"
-              loading={duplicate.isPending}
-              onPress={() =>
-                duplicate.mutate(undefined, {
-                  onSuccess: (copy) =>
-                    router.push({ pathname: '/proposals/[id]', params: { id: copy.id } } as Href),
-                })
-              }
-              fullWidth
-            />
+            {p.kind === 'BROCHURE' ? (
+              <Button
+                title="Choose another brochure"
+                variant="ghost"
+                onPress={() => router.push(`/proposals/brochure?leadId=${encodeURIComponent(p.leadId)}` as Href)}
+                fullWidth
+              />
+            ) : (
+              <Button
+                title="Duplicate as new draft"
+                variant="ghost"
+                loading={duplicate.isPending}
+                onPress={() =>
+                  duplicate.mutate(undefined, {
+                    onSuccess: (copy) =>
+                      router.push({ pathname: '/proposals/[id]', params: { id: copy.id } } as Href),
+                  })
+                }
+                fullWidth
+              />
+            )}
             {canDelete ? (
               <Button
                 title="Delete proposal"

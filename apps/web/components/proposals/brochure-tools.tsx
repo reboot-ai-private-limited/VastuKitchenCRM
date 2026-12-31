@@ -18,7 +18,7 @@ export function VideoFields({
   return (
     <div className="grid gap-3 text-sm">
       <div className="flex items-center justify-between gap-2">
-        <span className="font-medium">YouTube videos</span>
+        <span className="font-medium">Video links</span>
         <Button
           type="button"
           size="sm"
@@ -29,6 +29,10 @@ export function VideoFields({
           Add video
         </Button>
       </div>
+      <p className="text-muted-foreground">
+        Use YouTube or a Google Drive video file. For Drive, set access to “Anyone with the link” as
+        Viewer.
+      </p>
       {videos.map((v, i) => (
         <div key={i} className="flex flex-wrap gap-2">
           <Input
@@ -44,7 +48,7 @@ export function VideoFields({
           />
           <Input
             className="w-52 grow"
-            placeholder="YouTube or Shorts URL"
+            placeholder="YouTube or Google Drive file URL"
             aria-label={'Video ' + (i + 1) + ' URL'}
             value={v.url}
             onChange={(e) =>
@@ -73,6 +77,7 @@ export function BrochurePreview({
   title,
   customer,
   sender,
+  senderPhone,
   company,
   notes,
   files,
@@ -81,6 +86,7 @@ export function BrochurePreview({
   title: string;
   customer: string;
   sender: string;
+  senderPhone?: string | undefined;
   company?: { name: string; phone: string };
   notes: string;
   files: PreviewFile[];
@@ -102,7 +108,7 @@ export function BrochurePreview({
               title,
               notes,
               customer: { name: customer, city: null, siteAddress: null },
-              sentBy: { name: sender },
+              sentBy: { name: sender, phone: senderPhone },
               company: {
                 name: company?.name || 'Vaastu Kitchen',
                 phone: company?.phone ?? '',

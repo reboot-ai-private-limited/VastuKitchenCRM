@@ -32,7 +32,7 @@ export class ProposalFilesUseCases {
 
   private async loadFiles(actor: ActorRef, id: string): Promise<Proposal> {
     const p = await this.access.load(id, actor);
-    // A proposal holds any files; a brochure holds the photos of its gallery.
+    if (p.kind === 'BROCHURE') throw AppError.badRequest('Manage brochure files in Brochure Master.');
     return p;
   }
 
@@ -55,8 +55,6 @@ export class ProposalFilesUseCases {
         { path: ['publicId'], message: 'Upload through this proposal' },
       ]);
     }
-    if (p.kind === 'BROCHURE' && input.kind === 'IMAGE' && input.format !== 'webp')
-      throw AppError.badRequest('Brochure photos must be WebP.');
     if (p.files.length >= MAX_PROPOSAL_FILES)
       throw AppError.badRequest(`A proposal can hold at most ${MAX_PROPOSAL_FILES} files.`);
     return this.save(id, [

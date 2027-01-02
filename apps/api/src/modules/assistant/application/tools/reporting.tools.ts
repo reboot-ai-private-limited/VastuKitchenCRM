@@ -24,7 +24,7 @@ export function registerReportingTools(
   registry.register({
     name: 'reporting_dashboard_overview',
     description:
-      'Read company dashboard overview (lead funnel counts, active design/site projects, pending complaints, staff attendance, per-staff activity, and overdue attention items) for an optional YYYY-MM-DD date range. Supply staffName for individual reports with recent lead actions and local attendance times.',
+      'Read company dashboard overview (lead funnel counts, active design/site projects, pending complaints, staff attendance, per-staff activity, and overdue attention items) for an optional YYYY-MM-DD date range (maximum 31 days inclusive). Use hr_attendance_latest for last present or punch queries. Supply staffName for individual reports with recent lead actions and local attendance times.',
     section: 'dashboard',
     requiredLevel: 'VIEW',
     riskTier: 'READ',

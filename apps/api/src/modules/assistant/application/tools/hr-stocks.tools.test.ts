@@ -263,3 +263,44 @@ describe('HR & Inventory tools', () => {
     expect(recordedMovements).toBe(1);
   });
 });
+
+describe('latest attendance lookup', () => {
+  const person = { id: 'staff1', name: 'Test Employee', designation: null };
+  const run = async (
+    actor: AiActor,
+    response: Awaited<ReturnType<HrPublicContract['latestStaffPunch']>>,
+  ) => {
+    const registry = new ToolRegistry(new FakeAssistantRepository());
+    const hr = { latestStaffPunch: async () => response } as Partial<HrPublicContract> as HrPublicContract;
+    registerHrAndStocksTools(registry, { hr, stocks: {} as StocksPublicContract });
+    return registry.executeCall(
+      { actor, runId: 'r', conversationId: 'c', step: 0, callIndex: 0, idempotencyKey: 'r:0:0' },
+      { id: 't', name: 'hr_attendance_latest', rawArguments: JSON.stringify({ employee: person.name }) },
+    );
+  };
+
+  it('reports the last recorded check-in without a dashboard date window or invented checkout', async () => {
+    const result = await run(HR_USER, {
+      matches: [person],
+      punch: { date: '2025-01-02', inAt: '2025-01-02T04:30:00Z', outAt: null, method: 'GPS' },
+    });
+    expect(result.llmPayload['data']).toMatchObject({
+      status: 'FOUND',
+      latestAttendance: { checkInLocal: '2025-01-02 10:00 AM', checkOutLocal: null, attendanceSpanMinutes: null },
+    });
+  });
+
+  it('distinguishes ambiguous names, unmatched employees and missing punches', async () => {
+    const ambiguous = await run(HR_USER, { matches: [person, { ...person, id: 'staff2' }], punch: null });
+    expect(ambiguous.llmPayload['data']).toMatchObject({ status: 'AMBIGUOUS' });
+    const absent = await run(HR_USER, { matches: [person], punch: null });
+    expect(absent.llmPayload['data']).toMatchObject({ status: 'NO_RECORDED_PUNCH' });
+    const unknown = await run(HR_USER, { matches: [], punch: null });
+    expect(unknown.llmPayload['data']).toMatchObject({ status: 'NOT_FOUND' });
+  });
+
+  it('blocks callers with own attendance access', async () => {
+    const result = await run(DESIGNER_USER, { matches: [person], punch: null });
+    expect(result.action.status).toBe('FAILED');
+  });
+});

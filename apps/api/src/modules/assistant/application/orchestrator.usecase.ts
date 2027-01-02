@@ -168,6 +168,8 @@ export class RunAssistantTurnUseCase {
     const context = [
       SYSTEM_PROMPT,
       `Business timezone is ${this.timeZone}. Today is ${today}. Yesterday was ${addDays(today, -1)}.`,
+      'For last present, latest attendance or last punch questions, call hr_attendance_latest with the employee full name from the current conversation, including follow-ups. Ask which employee if unclear or ambiguous. Give the recorded date, check-in and check-out when available. Never substitute CRM activity or use dashboard ranges to infer the last punch.',
+      'The dashboard accepts at most 31 inclusive days per call. Split longer activity reports into non-overlapping windows. Do not sum distinct lead counts across windows.',
       'For staff activity reports use reporting_dashboard_overview with the requested date range and staffName for a named person. Use fresh results, including when correcting an earlier report.',
       'Give a short dated report with local check-in and check-out, recorded span, first and last CRM activity, named lead actions and meaningful counts where available. Group zero counts briefly. Never infer unrecorded work or absences. Distinguish missing punches from zero hours.',
       'Use local report times exactly as supplied and label the timezone once. Never convert them again. Attendance span is elapsed time between punches, not paid hours. For a range, report days present, never a continuous shift. Keep payroll edits separate from recorded punches.',

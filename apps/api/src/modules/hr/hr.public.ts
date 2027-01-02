@@ -45,6 +45,11 @@ export interface HrPublicContract {
   salesReports(managerId: string): Promise<string[]>;
   /** Who is present and absent on this business day (`YYYY-MM-DD`). */
   dayCounts(date: string): Promise<HrDayCounts>;
+  /** Latest recorded punch for one unambiguous staff name or ID, across all dates. */
+  latestStaffPunch(employee: string): Promise<{
+    matches: Array<{ id: string; name: string; designation: string | null }>;
+    punch: { date: string; inAt: string; outAt: string | null; method: string } | null;
+  }>;
   /** Attendance of everyone who has any in `from..to` (inclusive business dates). */
   attendanceSummary(from: string, to: string): Promise<HrUserAttendance[]>;
   /** Rupee sales targets for a month (`YYYY-MM`), carried forward from earlier months. */

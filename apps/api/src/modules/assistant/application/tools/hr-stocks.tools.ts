@@ -48,6 +48,33 @@ export function registerHrAndStocksTools(
   });
 
   registry.register({
+    name: 'hr_attendance_latest',
+    description: 'Find the last recorded attendance or punch for one employee across all history, even beyond 31 days. Use their full name or verified employee ID.',
+    section: 'attendance',
+    requiredLevel: 'VIEW',
+    riskTier: 'READ',
+    actorGuard: (actor) => permission(actor.role, 'attendance').scope === 'ALL',
+    parameters: {
+      type: 'object',
+      properties: { employee: { type: 'string', description: 'Full staff name or CRM user ID' } },
+      required: ['employee'],
+      additionalProperties: false,
+    },
+    schema: z.object({ employee: z.string().trim().min(1).max(160) }).strict(),
+    execute: async ({ employee }) => {
+      const { matches, punch } = await deps.hr.latestStaffPunch(employee);
+      const status = !matches.length ? 'NOT_FOUND' : matches.length > 1 ? 'AMBIGUOUS'
+        : punch ? 'FOUND' : 'NO_RECORDED_PUNCH';
+      return {
+        summary: status === 'FOUND' ? `Latest recorded attendance on ${punch!.date}`
+          : status === 'NO_RECORDED_PUNCH' ? 'No recorded attendance punch'
+          : status === 'AMBIGUOUS' ? 'Multiple employees match' : 'Employee not found',
+        data: { status, matches, timeZone, latestAttendance: punch ? attendance(punch) : null },
+      };
+    },
+  });
+
+  registry.register({
     name: 'hr_attendance_board',
     description: "Get everyone's daily attendance board (Admin / HR with ALL attendance scope).",
     section: 'attendance',

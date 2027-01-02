@@ -82,6 +82,20 @@ export class MongoAttendanceRepository implements AttendanceRepositoryPort {
     return d ? toRecord(d) : null;
   }
 
+  async latestPunch(userId: string, now: Date) {
+    const row = await AttendanceModel.findOne({ userId: oid(userId), inAt: { $lte: now } })
+      .sort({ date: -1 })
+      .select('date inAt outAt method')
+      .lean();
+    if (!row) return null;
+    return {
+      date: row.date,
+      inAt: row.inAt.toISOString(),
+      outAt: row.outAt && row.outAt <= now ? row.outAt.toISOString() : null,
+      method: row.method,
+    };
+  }
+
   async find(userId: string, date: string) {
     const d = await AttendanceModel.findOne({ userId: oid(userId), date });
     return d ? toRecord(d) : null;

@@ -346,6 +346,16 @@ export function buildHrContainer(deps: HrDeps): HrContainer {
           absent: b.counts.absent,
         };
       },
+      async latestStaffPunch(employee) {
+        const key = employee.trim().toLowerCase();
+        const matches = (await staff.all())
+          .filter((s) => s.id === key || s.name.trim().toLowerCase() === key)
+          .map(({ id, name, designation }) => ({ id, name, designation }));
+        const punch = matches.length === 1
+          ? await attendance.latestPunch(matches[0]!.id, clock.now())
+          : null;
+        return { matches, punch };
+      },
       async attendanceSummary(from, to) {
         const by = new Map<string, HrUserAttendance>();
         for (const r of await attendance.forRange(from, to)) {

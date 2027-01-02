@@ -47,6 +47,17 @@ export class MongoLeadInsights implements LeadInsightsPort {
     }));
   }
 
+  async recentStaffActions(userId: string, from: Date, to: Date) {
+    const actions = await LeadActivityModel.find({ byUserId: userId, at: { $gte: from, $lt: to } })
+      .select('leadId type at').sort({ at: -1, _id: -1 }).limit(12).lean();
+    const leads = await LeadModel.find({ _id: { $in: actions.map((a) => a.leadId) } })
+      .select('name').lean();
+    const names = new Map(leads.map((l) => [String(l._id), l.name]));
+    return actions.map(({ leadId, type, at }) => ({
+      leadName: names.get(String(leadId)) ?? 'Unknown lead', type, at,
+    }));
+  }
+
   async workByUser(from: Date, to: Date): Promise<UserLeadWork[]> {
     type Row = { _id: { userId: unknown; kind?: string | null }; n: number };
     const at = { $gte: from, $lt: to };

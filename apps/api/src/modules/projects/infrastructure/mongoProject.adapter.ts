@@ -1,4 +1,5 @@
 import { isValidObjectId, type HydratedDocument } from 'mongoose';
+import { AppError } from '@/shared/errors/AppError.js';
 import { escapeRegex, isDuplicateKey } from '@/shared/db/mongoErrors.js';
 import type { ProjectRepositoryPort } from '../domain/ports.js';
 import type {
@@ -15,6 +16,7 @@ function toEntity(doc: HydratedDocument<ProjectDoc>): Project {
   return {
     id: doc.id as string,
     name: doc.name,
+    orderNumber: doc.orderNumber ?? null,
     customerId: doc.customerId.toString(),
     leadId: idOrNull(doc.leadId),
     wonLeadId: idOrNull(doc.wonLeadId),
@@ -40,9 +42,15 @@ function toEntity(doc: HydratedDocument<ProjectDoc>): Project {
   };
 }
 
+function handleOrderConflict(error: unknown): never {
+  if (isDuplicateKey(error) && (error as { keyPattern?: { orderNumber?: number } }).keyPattern?.orderNumber)
+    throw AppError.conflict('This order number is already used by another project.');
+  throw error;
+}
+
 export class MongoProjectRepository implements ProjectRepositoryPort {
   async create(project: NewProject): Promise<Project> {
-    return toEntity(await ProjectModel.create(project));
+    return toEntity(await ProjectModel.create(project).catch(handleOrderConflict));
   }
 
   async createFromWonLead(
@@ -79,7 +87,7 @@ export class MongoProjectRepository implements ProjectRepositoryPort {
 
   async update(id: string, patch: ProjectPatch): Promise<Project | null> {
     if (!isValidObjectId(id)) return null;
-    const doc = await ProjectModel.findByIdAndUpdate(id, { $set: patch }, { new: true });
+    const doc = await ProjectModel.findByIdAndUpdate(id, { $set: patch }, { new: true }).catch(handleOrderConflict);
     return doc ? toEntity(doc) : null;
   }
 
@@ -100,7 +108,14 @@ export class MongoProjectRepository implements ProjectRepositoryPort {
     else if (filter.step) query['step'] = filter.step;
     if (filter.late) query['stepLate'] = true;
     if (filter.designStage) query['designStage'] = filter.designStage;
-    if (filter.search) query['name'] = new RegExp(escapeRegex(filter.search), 'i');
+    if (filter.search) {
+      const pattern = new RegExp(escapeRegex(filter.search), 'i');
+      // Keep the visibility restriction and any stage conditions intact.
+      query['$and'] = [
+        ...((query['$and'] as unknown[]) ?? []),
+        { $or: [{ name: pattern }, { orderNumber: pattern }] },
+      ];
+    }
     if (filter.visibleTo !== undefined) {
       if (!isValidObjectId(filter.visibleTo)) return { items: [], total: 0 };
       query['$or'] = [

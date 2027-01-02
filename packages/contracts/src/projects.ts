@@ -127,7 +127,10 @@ export type TeamCandidateDto = z.infer<typeof teamCandidateSchema>;
 
 /* ── projects ─────────────────────────────────────────────────────────────── */
 
+const orderNumberSchema = z.string().trim().min(1).max(64);
+
 export const projectSchema = z.object({
+  orderNumber: orderNumberSchema.nullish(),
   id: z.string(),
   name: z.string(),
   customer: z.object({ id: z.string(), name: z.string(), phone: z.string() }),
@@ -164,6 +167,7 @@ export const projectIdParamsSchema = z.object({ id: z.string().min(1) });
 /** Pick an existing customer, or a lead (its customer is found or created). Exactly one. */
 export const createProjectBodySchema = z
   .object({
+    orderNumber: orderNumberSchema.optional(),
     customerId: z.string().min(1).optional(),
     leadId: z.string().min(1).optional(),
     name: z.string().trim().min(1).max(160),
@@ -180,6 +184,7 @@ export type CreateProjectBodyDto = z.infer<typeof createProjectBodySchema>;
 
 export const updateProjectBodySchema = z
   .object({
+    orderNumber: orderNumberSchema.nullish(),
     name: z.string().trim().min(1).max(160),
     siteAddress: z.string().trim().min(1).max(500).nullable(),
     value: z.number().int().min(0).max(10_000_000_000).nullable(),

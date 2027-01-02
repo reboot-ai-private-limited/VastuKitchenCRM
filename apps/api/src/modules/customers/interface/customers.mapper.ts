@@ -19,6 +19,7 @@ export const toCustomerDto = (v: CustomerView): CustomerDto => {
     projects: v.projects.map((p) => ({
       id: p.id,
       name: p.name,
+      orderNumber: p.orderNumber ?? null,
       stage: p.stage,
       createdAt: p.createdAt.toISOString(),
     })),

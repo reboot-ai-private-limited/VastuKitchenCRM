@@ -7,6 +7,7 @@ import {
   type AssistantSseEventDto,
 } from '@vastu/contracts';
 import type { SettingsPublicContract } from '@/modules/settings/settings.public.js';
+import { addDays, todayIn } from '@/shared/time/businessDate.js';
 import { AppError } from '@/shared/errors/AppError.js';
 import { logger } from '@/shared/logging/logger.js';
 import type {
@@ -86,6 +87,7 @@ export class RunAssistantTurnUseCase {
     private readonly tools: ToolExecutorPort,
     private readonly settings: SettingsPublicContract,
     private readonly budgetGuard?: DailyTokenBudgetGuard,
+    private readonly timeZone = 'Asia/Kolkata',
   ) {}
 
   async execute(input: RunAssistantTurnInput): Promise<RunAssistantTurnResult> {
@@ -162,7 +164,15 @@ export class RunAssistantTurnUseCase {
       userRole: input.actor.role,
     });
 
-    const llmMessages: LlmMessage[] = [{ role: 'system', content: SYSTEM_PROMPT }];
+    const today = todayIn(this.timeZone, new Date(startedMs));
+    const context = [
+      SYSTEM_PROMPT,
+      `Business timezone is ${this.timeZone}. Today is ${today}. Yesterday was ${addDays(today, -1)}.`,
+      'For staff activity reports use reporting_dashboard_overview with the requested date range and staffName for a named person. Use fresh results, including when correcting an earlier report.',
+      'Give a short dated report with local check-in and check-out, recorded span, first and last CRM activity, named lead actions and meaningful counts where available. Group zero counts briefly. Never infer unrecorded work or absences. Distinguish missing punches from zero hours.',
+      'Use local report times exactly as supplied and label the timezone once. Never convert them again. Attendance span is elapsed time between punches, not paid hours. For a range, report days present, never a continuous shift. Keep payroll edits separate from recorded punches.',
+    ].join('\n');
+    const llmMessages: LlmMessage[] = [{ role: 'system', content: context }];
     if (runningSummary) {
       llmMessages.push({
         role: 'system',

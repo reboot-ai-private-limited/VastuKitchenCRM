@@ -4,6 +4,7 @@ import type { HandoverReview } from '../domain/project.entity.js';
 
 export interface ProjectDoc {
   name: string;
+  orderNumber?: string | null;
   customerId: Types.ObjectId;
   leadId: Types.ObjectId | null;
   wonLeadId: Types.ObjectId | null;
@@ -28,6 +29,7 @@ export interface ProjectDoc {
 
 const schema = new Schema<ProjectDoc>(
   {
+    orderNumber: { type: String, trim: true, maxlength: 64 },
     name: { type: String, required: true, trim: true },
     customerId: { type: Schema.Types.ObjectId, required: true, index: true },
     leadId: { type: Schema.Types.ObjectId, default: null, index: true },
@@ -62,6 +64,15 @@ const schema = new Schema<ProjectDoc>(
 schema.index(
   { wonLeadId: 1 },
   { unique: true, partialFilterExpression: { wonLeadId: { $type: 'objectId' } } },
+);
+// Unnumbered projects can coexist. Preserve the entered casing and leading zeros.
+schema.index(
+  { orderNumber: 1 },
+  {
+    unique: true,
+    partialFilterExpression: { orderNumber: { $type: 'string' } },
+    collation: { locale: 'en', strength: 2 },
+  },
 );
 schema.index({ stage: 1, createdAt: -1 });
 

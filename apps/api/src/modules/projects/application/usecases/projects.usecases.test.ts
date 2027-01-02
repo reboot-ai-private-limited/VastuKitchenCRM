@@ -180,6 +180,17 @@ describe('the "create automatically" setting', () => {
 });
 
 describe('creating a project by hand', () => {
+  it('keeps manual order numbers per project and supports corrections and clearing', async () => {
+    const { create, w } = setup();
+    const update = new UpdateProjectUseCase(w.access, w.projects, w.projectViews);
+    const first = await create.execute(admin, { customerId: 'cust1', name: 'Kitchen', orderNumber: '001-A' });
+    const second = await create.execute(admin, { customerId: 'cust1', name: 'Cubicles', orderNumber: '002-B' });
+    expect(first.project.orderNumber).toBe('001-A');
+    expect(second.project.orderNumber).toBe('002-B');
+    expect((await update.execute(admin, first.project.id, { orderNumber: '003' })).project.orderNumber).toBe('003');
+    expect((await update.execute(admin, first.project.id, { orderNumber: null })).project.orderNumber).toBeNull();
+  });
+
   it('lets a customer have many projects', async () => {
     const { w, create } = setup();
     await create.execute(admin, { customerId: 'cust1', name: 'Kitchen' });

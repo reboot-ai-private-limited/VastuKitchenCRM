@@ -491,6 +491,7 @@ function FullLeadDetail({ id }: { id: string }) {
                 <Designs
                   id={id}
                   kind={k}
+                  canSend={proposals && !locked && perms.data?.proposals.level === 'EDIT'}
                   active={tab === k.toLowerCase()}
                   canAdd={canAddWork(user?.role, k) && !locked}
                   canFinal={perms.data?.leads.level === 'EDIT' && canFinalWork(
@@ -933,12 +934,14 @@ function Designs({
   id,
   kind,
   active,
+  canSend,
   canAdd: canComplete,
   canFinal,
 }: {
   id: string;
   kind: LeadWorkKind;
   active: boolean;
+  canSend?: boolean;
   canAdd: boolean;
   canFinal: boolean;
 }) {
@@ -1048,6 +1051,13 @@ function Designs({
                       {formatDate(d.at)}, {formatTime(d.at)}
                     </time>
                   </div>
+                  {canSend && kind === 'ESTIMATE' && d.final && !deleted && d.media.length > 0 && (
+                    <Button size="sm" asChild>
+                      <Link href={`/proposals/new?leadId=${id}&estimateId=${d.id}`}>
+                        <MessageCircle /> Send estimate to client
+                      </Link>
+                    </Button>
+                  )}
                   {d.media.length > 0 && (
                     <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
                       {d.media.map((m) =>

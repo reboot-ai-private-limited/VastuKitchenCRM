@@ -19,6 +19,21 @@ export interface LeadInfo {
 export interface LeadsGatewayPort {
   /** The lead if `actor` may access it; throws NOT FOUND otherwise. */
   getLead(actor: ActorRef, leadId: string): Promise<LeadInfo>;
+  /** Only active final estimate files accessible to this actor. */
+  getFinalEstimate(
+    actor: ActorRef,
+    leadId: string,
+    id: string,
+  ): Promise<
+    Array<{
+      publicId: string;
+      kind: 'IMAGE' | 'VIDEO' | 'FILE';
+      fileName: string | null;
+      format: string | null;
+      resourceType: 'image' | 'video' | 'raw' | null;
+      bytes: number | null;
+    }>
+  >;
   /** A brochure moves the lead to BROCHURE_SENT, a proposal to PROPOSAL_SENT. */
   recordSent(
     actor: ActorRef,

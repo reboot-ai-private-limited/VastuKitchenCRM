@@ -163,10 +163,20 @@ export function PostComposer({
     }
   };
 
-  const shownError = error ?? photos.problem;
+  const failed = photos.items.filter((item) => item.status === 'error');
+  const shownError = error ?? photos.problem ?? failed[0]?.error;
 
   return (
     <View style={styles.wrap}>
+      {failed.length > 0 && (
+        <Button
+          title={`Retry failed uploads (${failed.length})`}
+          size="sm"
+          variant="outline"
+          disabled={photos.busy}
+          onPress={() => failed.forEach((item) => photos.retry(item.key))}
+        />
+      )}
       {photos.items.length > 0 ? (
         <ScrollView
           horizontal

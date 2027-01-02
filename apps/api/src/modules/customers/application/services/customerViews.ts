@@ -14,6 +14,7 @@ export interface CustomerView {
   lead: CustomerLead | null;
   owner: { id: string; name: string } | null;
   projects: Array<{
+    orderNumber: string | null;
     id: string;
     name: string;
     stage: 'DESIGN' | 'PRODUCTION' | 'SITE' | 'CLOSED';
@@ -72,7 +73,9 @@ export class CustomerViewBuilder {
         createdAt: lead?.createdAt ?? a.createdAt,
         lead,
         owner: lead?.assignedToId ? (ownerById.get(lead.assignedToId) ?? null) : null,
-        projects: mine.map(({ id, name, stage, createdAt }) => ({ id, name, stage, createdAt })),
+        projects: mine.map(({ id, name, orderNumber, stage, createdAt }) => ({
+          id, name, orderNumber: orderNumber ?? null, stage, createdAt,
+        })),
         lastActivityAt: newest && newest > base ? newest : base,
       };
     });

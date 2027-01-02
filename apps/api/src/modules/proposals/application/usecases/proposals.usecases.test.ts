@@ -662,3 +662,33 @@ describe('which proposal converted the lead', () => {
     expect(b.convertedAt).toBeNull();
   });
 });
+
+describe('final estimate proposals', () => {
+  const input = {
+    ...body(), kind: 'FILES' as const, items: [],
+    estimate: { id: 'final1', publicIds: ['quote'] },
+  };
+
+  it('includes only reviewed files from this lead and keeps the proposal a draft', async () => {
+    const { create, w } = setup();
+    w.gateway.getFinalEstimate = async (actor, leadId, id) => {
+      expect([actor.id, leadId, id]).toEqual([sales1.id, 'lead1', 'final1']);
+      return ['quote', 'internal'].map((publicId) => ({
+        publicId, fileName: publicId + '.pdf', kind: 'FILE', resourceType: 'raw',
+        bytes: 250, format: null,
+      }));
+    };
+    const proposal = await create.execute(sales1, input);
+    expect(proposal.status).toBe('DRAFT');
+    expect(proposal.files).toEqual([
+      expect.objectContaining({ publicId: 'quote', kind: 'PDF', resourceType: 'raw' }),
+    ]);
+    expect(w.gateway.sent).toHaveLength(0);
+  });
+
+  it('rejects unavailable files and brochure requests', async () => {
+    const { create } = setup();
+    await expect(create.execute(sales1, input)).rejects.toThrow(/final estimate/);
+    await expect(create.execute(sales1, { ...input, kind: 'BROCHURE' })).rejects.toThrow();
+  });
+});

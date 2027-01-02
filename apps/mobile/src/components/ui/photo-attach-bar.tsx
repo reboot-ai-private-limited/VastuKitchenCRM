@@ -3,6 +3,7 @@ import { Feather } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { colors, hit, radius, space } from '@/constants/theme';
 import { PressableScale } from './pressable-scale';
+import { Button } from './button';
 import { Text } from './text';
 
 type Item = {
@@ -26,8 +27,18 @@ type Props = {
 
 /** Camera/gallery buttons plus a strip of the chosen photos with remove/retry. Pairs with useSignedAttachments. */
 export function PhotoAttachBar({ items, problem, onCamera, onGallery, onRemove, onRetry, disabled, hideActions }: Props) {
+  const failed = items.filter((item) => item.status === 'error');
   return (
     <View style={{ gap: space[2] }}>
+      {failed.length > 0 && (
+        <Button
+          title={`Retry failed uploads (${failed.length})`}
+          size="sm"
+          variant="outline"
+          disabled={disabled || items.some((item) => item.status === 'uploading')}
+          onPress={() => failed.forEach((item) => onRetry(item.key))}
+        />
+      )}
       <View style={{ flexDirection: 'row', gap: space[2], display: hideActions ? 'none' : 'flex' }}>
         <PressableScale
           onPress={onCamera}

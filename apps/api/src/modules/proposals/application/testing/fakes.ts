@@ -244,6 +244,7 @@ export class FakeTokens implements PublicTokenPort {
 
 /** Mimics the leads contract: a lead is visible to its owner and to ADMIN, otherwise NOT FOUND. */
 export class FakeGateway implements LeadsGatewayPort {
+  getFinalEstimate: LeadsGatewayPort['getFinalEstimate'] = async () => [];
   leads: Array<LeadInfo & { assignedToId: string | null }> = [
     {
       id: 'lead1',

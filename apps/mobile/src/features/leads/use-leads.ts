@@ -200,8 +200,9 @@ export const useLeadCalls = (id: string, enabled = true) =>
 export const useLeadVisits = (id: string, enabled = true) =>
   useQuery({ queryKey: ['leads', 'visits', id], queryFn: ({ signal }) => listVisits(id, signal), enabled });
 
-export const useLeadWork = (id: string, kind: LeadWorkKind, deleted = false) =>
+export const useLeadWork = (id: string, kind: LeadWorkKind, deleted = false, enabled = true) =>
   useQuery({
+    enabled,
     queryKey: ['leads', 'work', id, kind, deleted],
     queryFn: ({ signal }) => listLeadWork(id, kind, signal, deleted),
   });

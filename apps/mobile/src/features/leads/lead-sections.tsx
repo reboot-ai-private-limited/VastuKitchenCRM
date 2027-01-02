@@ -1,3 +1,4 @@
+import { queueUpload } from '@/lib/upload-queue';
 import { brochureEngagement, sentBrochure, staffPreviewHash, type ProposalDto } from '@vastu/contracts';
 import * as Clipboard from 'expo-clipboard';
 import { QueryLoading, QueryRefreshNotice, hasReadError } from '@/components/ui/query-feedback';
@@ -253,6 +254,8 @@ export function WorkSection({
         key={kind}
         leadId={leadId}
         kind={kind}
+        canSend={!locked && kind === 'ESTIMATE' && perms.data?.proposals.level === 'EDIT' &&
+          (user?.role === 'ADMIN' || user?.role === 'SALES')}
         canAdd={!locked && mayAddWork(user?.role, kind) &&
           (user?.role !== 'DESIGNER' && user?.role !== 'MEASUREMENT' || perms.data?.leads.level === 'EDIT')}
         canFinal={perms.data?.leads.level === 'EDIT' && mayMarkFinal(user?.role, !!user?.isLead, kind, !!user && user.id === ownerId)}
@@ -264,14 +267,17 @@ export function WorkSection({
 function WorkList({
   leadId,
   kind,
+  canSend,
   canAdd: canComplete,
   canFinal,
 }: {
   leadId: string;
   kind: LeadWorkKind;
+  canSend: boolean;
   canAdd: boolean;
   canFinal: boolean;
 }) {
+  const router = useRouter();
   const text = WORK_TEXT[kind];
   const { user } = useSession();
   const admin = user?.role === 'ADMIN';
@@ -309,12 +315,14 @@ function WorkList({
     async (draft: DesignDraft) => {
       patchItem(draft.key, { status: 'uploading', error: undefined });
       try {
-        const ticket = await signLeadWork(leadId, kind);
-        const r = await postToTicket(
-          ticket,
-          { uri: draft.uri, name: draft.name, type: draft.mimeType },
-          () => undefined,
-        );
+        const r = await queueUpload(async () => {
+          const ticket = await signLeadWork(leadId, kind);
+          return postToTicket(
+            ticket,
+            { uri: draft.uri, name: draft.name, type: draft.mimeType },
+            () => undefined,
+          );
+        });
         const rt =
           r.resource_type === 'image' || r.resource_type === 'video' || r.resource_type === 'raw'
             ? r.resource_type
@@ -433,6 +441,7 @@ function WorkList({
   };
 
   const busy = items.some((x) => x.status === 'uploading');
+  const failed = items.filter((item) => item.status === 'error');
   const uploadsDone = items.every((x) => x.status === 'done');
 
   const submit = () => {
@@ -497,6 +506,15 @@ function WorkList({
                 </View>
                 {deleted && d.deletedAt ? (
                   <Text variant="caption" muted>Deleted by {d.deletedBy} · {new Date(d.deletedAt).toLocaleString()}</Text>
+                ) : null}
+                {canSend && d.final && !deleted && d.media.length > 0 ? (
+                  <Button
+                    title="Send estimate to client"
+                    size="sm"
+                    onPress={() => router.push({
+                      pathname: '/proposals/new', params: { leadId, estimateId: d.id },
+                    } as Href)}
+                  />
                 ) : null}
                 {canComplete && !deleted && (!d.final || canFinal) ? (
                   <Button title={`Edit ${text.noun}`} size="sm" onPress={() => begin(d)} />
@@ -565,6 +583,7 @@ function WorkList({
               title={editing ? 'Save changes' : final ? 'Save as final' : 'Save draft'}
               size="lg"
               loading={complete.isPending}
+              disabled={!uploadsDone}
               onPress={submit}
               fullWidth
             />
@@ -599,6 +618,20 @@ function WorkList({
                 {attachmentCount}/{MAX_MEDIA_PER_VISIT}
               </Text>
             </View>
+            {failed.length > 0 ? (
+              <View style={{ gap: space[1] }}>
+                <Text variant="caption" color={colors.destructive}>
+                  {failed[0]?.error} Retry or remove failed files before saving.
+                </Text>
+                <Button
+                  title={`Retry failed uploads (${failed.length})`}
+                  variant="outline"
+                  size="sm"
+                  disabled={busy}
+                  onPress={() => failed.forEach((item) => void uploadDraft(item))}
+                />
+              </View>
+            ) : null}
             {items.length > 0 ? (
               <View style={styles.draftList}>
                 {items.map((item) => (

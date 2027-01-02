@@ -329,6 +329,7 @@ export function CustomerDetail({ id }: { id: string }) {
                   />
                   <span className="min-w-0 flex-1">
                     <span className="block truncate font-semibold">{p.name}</span>
+                    {p.orderNumber && <span className="block break-all text-xs">Order {p.orderNumber}</span>}
                     <span className="text-muted-foreground block text-xs">
                       started {relativeAge(p.createdAt)}
                     </span>

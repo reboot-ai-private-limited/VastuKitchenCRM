@@ -97,6 +97,9 @@ export interface LeadsPublicContract {
   ): Promise<Array<{ userId: string; calls: number; answered: number; talkSeconds: number }>>;
 
   /** What each person sent, visited and uploaded in `[from, to)`, for the daily report. */
+  recentStaffActions(actor: LeadActor, userId: string, from: Date, to: Date): Promise<Array<{
+    leadName: string; type: string; at: Date;
+  }>>;
   dailyWork(from: Date, to: Date): Promise<UserLeadWork[]>;
 
   /** Read-only, for the dashboard: leads per status and how many were created in `[from, to)`. */
@@ -151,6 +154,8 @@ export interface LeadsPublicContract {
     }>
   >;
 
+  /** Only active final estimate files accessible to this actor. */
+  getFinalEstimate(actor: LeadActor, leadId: string, id: string): Promise<import('./domain/design.entity.js').LeadDesignMedia[]>;
   /** The lead if `actor` may access it; otherwise throws NOT FOUND. */
   getLeadForProposal(actor: LeadActor, leadId: string): Promise<LeadForProposal>;
   /** Logs a sent proposal on the timeline and moves the lead to PROPOSAL_SENT (unless Won/Lost). */

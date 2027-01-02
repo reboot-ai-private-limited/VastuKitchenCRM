@@ -67,6 +67,7 @@ export interface CustomerAccount {
 }
 
 export interface ProjectSummary {
+  orderNumber?: string | null;
   id: string;
   name: string;
   customerId: string;

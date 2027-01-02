@@ -260,6 +260,7 @@ export function buildProjectsContainer(deps: ProjectsDeps): ProjectsContainer {
         (await projects.findByCustomerIds(ids)).map((p) => ({
           id: p.id,
           name: p.name,
+          orderNumber: p.orderNumber ?? null,
           customerId: p.customerId,
           stage: p.stage,
           createdAt: p.createdAt,

@@ -21,6 +21,7 @@ export interface HandoverReview {
 export interface Project {
   id: string;
   name: string;
+  orderNumber?: string | null;
   /** The customer (a CUSTOMER user). One customer can have many projects. */
   customerId: string;
   /** The lead it came from, if any. A repeat customer's new project has none. */
@@ -84,6 +85,7 @@ export type ProjectPatch = Partial<
   Pick<
     Project,
     | 'name'
+    | 'orderNumber'
     | 'siteAddress'
     | 'value'
     | 'stage'

@@ -3,7 +3,7 @@
 import type { PostVisibility } from '@vastu/contracts';
 import { useCallback, useRef, useState } from 'react';
 import { toast } from 'sonner';
-import { ApiError } from '@/lib/api/client';
+import { uploadBatch } from '@/lib/upload-batch';
 import { useRegisterFile, useSignDocUpload } from '@/lib/api/docs';
 import { fileExtension, fileProblem } from '@/lib/docs';
 import { uploadFileToTicket } from '@/lib/upload-file';
@@ -49,46 +49,27 @@ export function useDocUploader(projectId: string, target: UploadTarget) {
 
   const run = useCallback(
     async (batch: DocUpload[]) => {
-      let ticket;
-      try {
-        ticket = await sign.mutateAsync();
-      } catch (e) {
-        const msg =
-          e instanceof ApiError && e.status === 503
-            ? 'Document uploads are not set up yet.'
-            : e instanceof ApiError
-              ? e.message
-              : 'Couldn’t start the upload.';
-        for (const i of batch) patch(i.id, { status: 'error', error: msg });
-        return;
-      }
       let saved = 0;
-      await Promise.all(
-        batch.map(async (i) => {
+      await uploadBatch(
+        batch,
+        () => sign.mutateAsync(),
+        async (i, ticket) => {
           const t = targets.current.get(i.id) ?? target;
-          try {
-            const up = await uploadFileToTicket(ticket, i.file, (f) =>
-              patch(i.id, { progress: f }),
-            );
-            await register.mutateAsync({
-              publicId: up.publicId,
-              // Raw uploads may not report a format, so it is the file name's extension, as the API expects.
-              format: fileExtension(i.file.name),
-              originalName: i.file.name,
-              bytes: up.bytes,
-              ...(up.resourceType ? { resourceType: up.resourceType } : {}),
-              ...(t.folderId ? { folderId: t.folderId } : {}),
-              visibility: t.visibility,
-            });
-            saved++;
-            drop(i.id);
-          } catch (e) {
-            patch(i.id, {
-              status: 'error',
-              error: e instanceof Error ? e.message : 'Upload failed.',
-            });
-          }
-        }),
+          const up = await uploadFileToTicket(ticket, i.file, (f) => patch(i.id, { progress: f }));
+          await register.mutateAsync({
+            publicId: up.publicId,
+            // Raw uploads may not report a format, so it is the file name's extension, as the API expects.
+            format: fileExtension(i.file.name),
+            originalName: i.file.name,
+            bytes: up.bytes,
+            ...(up.resourceType ? { resourceType: up.resourceType } : {}),
+            ...(t.folderId ? { folderId: t.folderId } : {}),
+            visibility: t.visibility,
+          });
+          saved++;
+          drop(i.id);
+        },
+        (i, error) => patch(i.id, { status: 'error', error }),
       );
       if (saved > 0) toast.success(saved === 1 ? 'File added' : `${saved} files added`);
     },

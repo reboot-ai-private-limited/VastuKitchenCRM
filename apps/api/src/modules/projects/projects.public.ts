@@ -38,6 +38,7 @@ export interface CustomerFeedItem {
 }
 
 export interface CustomerProjectSummary {
+  orderNumber?: string | null;
   id: string;
   name: string;
   customerId: string;

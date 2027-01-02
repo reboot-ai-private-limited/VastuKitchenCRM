@@ -154,7 +154,7 @@ export function ProjectDetailScreen() {
           >
             {/* Away from the chat, say which page this is. */}
             {tab === 'chat' ? '' : `${TAB_META[tab].label} · `}
-            {p.customer.name}
+            {p.orderNumber ? `Order ${p.orderNumber} · ` : ''}{p.customer.name}
           </Text>
           <View style={styles.stageWrap}>
             <Badge label={STAGE_LABEL[p.stage]} t={STAGE_TONE[p.stage]} />

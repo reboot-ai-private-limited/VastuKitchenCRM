@@ -133,3 +133,109 @@ describe('Reporting & Dashboard tools', () => {
     }
   });
 });
+
+describe('individual activity reports', () => {
+  async function report(to: string, outAt: string | null, timeZone = 'Asia/Kolkata') {
+    const registry = new ToolRegistry(new FakeAssistantRepository());
+    registerReportingTools(registry, {
+      timeZone,
+      dashboard: {
+        getOverview: async () => ({
+          ...SAMPLE_DASHBOARD,
+          range: { from: '2026-12-04', to },
+          people: SAMPLE_DASHBOARD.people!.map((p) => ({
+            ...p,
+            attendance: { ...p.attendance!, outAt },
+            activity: { ...p.activity!, firstAt: '2026-12-04T05:15:00Z' },
+          })),
+        }),
+      },
+      leads: {
+        recentStaffActions: async (_actor, id, start, end) => {
+          if (
+            id !== 'u_sales' ||
+            start.toISOString() !== '2026-12-03T18:30:00.000Z' ||
+            end.toISOString() !== '2026-12-04T18:30:00.000Z'
+          )
+            return [];
+          return [
+            { leadName: 'Example client', type: 'VISIT', at: new Date('2026-12-04T05:15:00Z') },
+          ];
+        },
+        dailyWork: async () => [
+          {
+            userId: 'u_sales',
+            visits: 1,
+            estimates: 2,
+            designs: 0,
+            brochuresSent: 0,
+            proposalsSent: 1,
+          },
+        ],
+      },
+    });
+    const result = await registry.executeCall(
+      {
+        actor: ADMIN,
+        runId: 'r1',
+        conversationId: 'c1',
+        step: 0,
+        callIndex: 0,
+        idempotencyKey: 'r1:0:0',
+      },
+      {
+        id: 'tc1',
+        name: 'reporting_dashboard_overview',
+        rawArguments: JSON.stringify({
+          staffName: 'anita',
+          from: '2026-12-04',
+          to,
+        }),
+      },
+    );
+    expect(result.action.status).toBe('SUCCEEDED');
+    return result.llmPayload['data'];
+  }
+
+  it('gives the model local punches, elapsed time and the actual lead actions', async () => {
+    const data = await report('2026-12-04', '2026-12-04T13:30:00Z');
+    expect(data).toMatchObject({
+      timeZone: 'Asia/Kolkata',
+      people: [
+        {
+          attendance: {
+            checkInLocal: '2026-12-04 10:00 AM',
+            checkOutLocal: '2026-12-04 7:00 PM',
+            attendanceSpanMinutes: 540,
+          },
+          activity: { firstActivityLocal: '2026-12-04 10:45 AM' },
+          recordedWork: { visits: 1, estimates: 2 },
+          recentLeadActions: [
+            { leadName: 'Example client', type: 'VISIT', atLocal: '2026-12-04 10:45 AM' },
+          ],
+        },
+      ],
+    });
+    expect(JSON.stringify(data)).not.toContain('04:30:00');
+  });
+
+  it('uses configured timezone and leaves an incomplete shift open', async () => {
+    expect(await report('2026-12-04', null, 'Asia/Thimphu')).toMatchObject({
+      people: [
+        {
+          attendance: {
+            checkInLocal: '2026-12-04 10:30 AM',
+            checkOutLocal: null,
+            attendanceSpanMinutes: null,
+          },
+        },
+      ],
+    });
+  });
+
+  it('does not turn a multi-day range into one shift', async () => {
+    const reportData = await report('2026-12-07', '2026-12-07T13:30:00Z');
+    expect(reportData).toMatchObject({ people: [{ attendance: { daysPresent: 1 } }] });
+    expect(JSON.stringify(reportData)).not.toContain('attendanceSpanMinutes');
+  });
+});

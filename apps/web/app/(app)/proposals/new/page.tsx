@@ -6,7 +6,8 @@ import { SectionGate } from '@/components/common/section-gate';
 import { NewFilesProposalScreen } from '@/components/proposals/proposal-screen';
 
 function Inner() {
-  return <NewFilesProposalScreen leadId={useSearchParams().get('leadId')} />;
+  const params = useSearchParams();
+  return <NewFilesProposalScreen key={params.toString()} leadId={params.get('leadId')} />;
 }
 
 /** A new proposal (design files + quoted amount) for a lead. */

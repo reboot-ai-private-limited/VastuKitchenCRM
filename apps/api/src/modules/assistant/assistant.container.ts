@@ -176,7 +176,7 @@ export function buildAssistantContainer(deps: AssistantContainerDeps) {
     },
   });
 
-  registerReportingTools(registry, { dashboard: deps.dashboard });
+  registerReportingTools(registry, { dashboard: deps.dashboard, leads: deps.leads, timeZone: env.BUSINESS_TIMEZONE });
   registerLeadsAndCustomersTools(registry, {
     leads: deps.leads,
     customers: deps.customers,
@@ -193,7 +193,7 @@ export function buildAssistantContainer(deps: AssistantContainerDeps) {
     reminders: deps.reminders,
   });
   registerComplaintsTools(registry, { complaints: deps.complaints });
-  registerHrAndStocksTools(registry, { hr: deps.hr, stocks: deps.stocks });
+  registerHrAndStocksTools(registry, { hr: deps.hr, stocks: deps.stocks, timeZone: env.BUSINESS_TIMEZONE });
   registerAdminTools(registry, {
     identity: deps.identity,
     access: deps.access,
@@ -221,7 +221,7 @@ export function buildAssistantContainer(deps: AssistantContainerDeps) {
   const confirmApproval = new ConfirmPendingApprovalUseCase(repo, registry);
   const rejectApproval = new RejectPendingApprovalUseCase(repo);
   const budgetGuard = new DailyTokenBudgetGuard(repo, () => env.AI_DAILY_TOKEN_BUDGET);
-  const runTurn = new RunAssistantTurnUseCase(repo, llm, registry, deps.settings, budgetGuard);
+  const runTurn = new RunAssistantTurnUseCase(repo, llm, registry, deps.settings, budgetGuard, env.BUSINESS_TIMEZONE);
   const handleWhatsappAdminPrompt = new HandleWhatsappAdminPromptUseCase({
     repo,
     identity: deps.identity,

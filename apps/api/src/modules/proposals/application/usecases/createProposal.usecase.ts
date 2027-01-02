@@ -41,6 +41,32 @@ export class CreateProposalUseCase {
     if (input.productTypes) await this.checkProducts(input.productTypes);
 
     const files = input.kind === 'FILES';
+    const estimate = input.estimate;
+    let estimateFiles: Proposal['files'] = [];
+    if (estimate) {
+      if (!files || (actor.role !== 'ADMIN' && actor.role !== 'SALES')) throw AppError.forbidden();
+      const media = await this.leads.getFinalEstimate(actor, lead.id, estimate.id);
+      estimateFiles = [...new Set(estimate.publicIds)].map((publicId) => {
+        const source = media.find((m) => m.publicId === publicId);
+        if (!source)
+          throw AppError.badRequest('The final estimate changed. Review its files again.');
+        const { fileName, bytes, resourceType } = source;
+        const format =
+          source.format || fileName?.match(/\.([a-z0-9]{1,20})$/i)?.[1]?.toLowerCase() || null;
+        const kind = format === 'pdf' ? 'PDF' : source.kind;
+        return {
+          id: randomUUID(),
+          publicId,
+          bytes,
+          resourceType,
+          format,
+          kind,
+          name: fileName?.replace(/\.[^.]+$/, '').slice(0, 120) || 'Estimate',
+          byId: actor.id,
+          at: now,
+        };
+      });
+    }
     const master = input.brochureMaster;
     if (
       master &&
@@ -65,6 +91,7 @@ export class CreateProposalUseCase {
     return this.proposals.create({
       number: await nextNumber(this.numbers, input.kind, lead, now),
       kind: input.kind,
+      ...(estimate && { files: estimateFiles }),
       ...(entry && {
         files: entry.files.map((f) => ({
           ...f,

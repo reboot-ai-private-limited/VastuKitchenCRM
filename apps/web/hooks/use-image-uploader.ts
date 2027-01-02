@@ -2,7 +2,7 @@
 
 import type { ImageInputDto } from '@vastu/contracts';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ApiError } from '@/lib/api/client';
+import { uploadBatch } from '@/lib/upload-batch';
 import { useSignUpload } from '@/lib/api/projects';
 import { deleteUpload, imageProblem, uploadToTicket } from '@/lib/upload';
 
@@ -40,32 +40,15 @@ export function useImageUploader(projectId: string, max: number) {
 
   const run = useCallback(
     async (batch: UploadItem[]) => {
-      let ticket;
-      try {
-        ticket = await sign.mutateAsync();
-      } catch (e) {
-        const msg =
-          e instanceof ApiError && e.status === 503
-            ? 'Photo uploads are not set up yet.'
-            : e instanceof ApiError
-              ? e.message
-              : 'Couldn’t start the upload.';
-        for (const i of batch) patch(i.id, { status: 'error', error: msg });
-        return;
-      }
-      await Promise.all(
-        batch.map(async (i) => {
-          try {
-            const image = await uploadToTicket(ticket, i.file, (f) => patch(i.id, { progress: f }));
-            if (!itemsRef.current.some((x) => x.id === i.id)) return deleteUpload(image.publicId);
-            patch(i.id, { status: 'done', progress: 1, image });
-          } catch (e) {
-            patch(i.id, {
-              status: 'error',
-              error: e instanceof Error ? e.message : 'Upload failed.',
-            });
-          }
-        }),
+      await uploadBatch(
+        batch,
+        () => sign.mutateAsync(),
+        async (i, ticket) => {
+          const image = await uploadToTicket(ticket, i.file, (f) => patch(i.id, { progress: f }));
+          if (!itemsRef.current.some((x) => x.id === i.id)) return deleteUpload(image.publicId);
+          patch(i.id, { status: 'done', progress: 1, image });
+        },
+        (i, error) => patch(i.id, { status: 'error', error }),
       );
     },
     [sign, patch],

@@ -36,6 +36,7 @@ export const customerSchema = z.object({
     z.object({
       id: z.string(),
       name: z.string(),
+      orderNumber: z.string().nullish(),
       stage: projectStageSchema,
       createdAt: z.string(),
     }),

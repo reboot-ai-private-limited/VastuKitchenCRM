@@ -410,6 +410,7 @@ function CustomerDetail() {
                 <Card style={styles.projectRow}>
                   <View style={{ flex: 1, gap: 2 }}>
                     <Text variant="label">{p.name}</Text>
+                    {p.orderNumber && <Text variant="caption">Order {p.orderNumber}</Text>}
                     <Text variant="caption" muted>
                       Started {formatDate(p.createdAt)}
                     </Text>

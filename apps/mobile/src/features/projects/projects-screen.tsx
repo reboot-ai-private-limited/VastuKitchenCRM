@@ -60,6 +60,7 @@ function ProjectRow({ project, isDuplicateName }: { project: ProjectDto; isDupli
             <Feather name="chevron-right" size={18} color={colors.inkMuted} />
           </View>
 
+          {project.orderNumber && <Text variant="caption">Order {project.orderNumber}</Text>}
           <View style={styles.customerRow}>
             <Text color={colors.inkMuted} numberOfLines={1} style={{ flex: 1, fontSize: 14 }}>
               {project.customer.name}
@@ -114,6 +115,7 @@ export function ProjectsScreen() {
   const [customerSearch, setCustomerSearch] = useState('');
   const debouncedCustomer = useDebouncedValue(customerSearch.trim(), 250);
   const [selectedCustomer, setSelectedCustomer] = useState<CustomerDto | null>(null);
+  const [orderNumber, setOrderNumber] = useState('');
   const [projectName, setProjectName] = useState('');
   const [siteAddress, setSiteAddress] = useState('');
   const [valueInput, setValueInput] = useState('');
@@ -148,6 +150,7 @@ export function ProjectsScreen() {
   const resetCreate = () => {
     setSelectedCustomer(null);
     setCustomerSearch('');
+    setOrderNumber('');
     setProjectName('');
     setSiteAddress('');
     setValueInput('');
@@ -197,6 +200,7 @@ export function ProjectsScreen() {
       {
         customerId,
         name,
+        ...(orderNumber.trim() ? { orderNumber: orderNumber.trim() } : {}),
         ...(siteAddress.trim() ? { siteAddress: siteAddress.trim() } : {}),
         ...(value !== undefined && !Number.isNaN(value) ? { value } : {}),
       },
@@ -285,7 +289,7 @@ export function ProjectsScreen() {
             <TextInput
               value={search}
               onChangeText={setSearch}
-              placeholder="Search project or customer"
+              placeholder="Project name or order number"
               placeholderTextColor={colors.placeholder}
               returnKeyType="search"
               style={styles.searchInput}
@@ -601,6 +605,13 @@ export function ProjectsScreen() {
             value={projectName}
             onChangeText={setProjectName}
             placeholder="e.g. Sharma Kitchen"
+          />
+          <Input
+            label="Order number (optional)"
+            value={orderNumber}
+            onChangeText={setOrderNumber}
+            maxLength={64}
+            placeholder="e.g. VK-0042"
           />
           <Input
             label="Site address (optional)"

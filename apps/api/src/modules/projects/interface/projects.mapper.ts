@@ -33,6 +33,7 @@ export const toProjectDto = (
 ): ProjectDto => ({
   id: p.id,
   name: p.name,
+  orderNumber: p.orderNumber ?? null,
   customer,
   leadId: p.leadId,
   ...(p.salesBrief &&

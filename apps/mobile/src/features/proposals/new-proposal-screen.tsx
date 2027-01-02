@@ -22,6 +22,7 @@ import { SectionGate } from '@/components/ui/section-gate';
 import { Text } from '@/components/ui/text';
 import { colors, font, hit, radius, space } from '@/constants/theme';
 import { ApiError } from '@/lib/api/client';
+import { useLeadWork } from '../leads/use-leads';
 import { getLead } from '@/lib/api/endpoints/leads';
 import {
   addProposalFile,
@@ -64,7 +65,11 @@ export function NewProposalScreen() {
  * upload one you already have (amount and files), confirm the number, and send on WhatsApp.
  */
 function NewProposal() {
-  const { leadId } = useLocalSearchParams<{ leadId: string }>();
+  const { leadId, estimateId } = useLocalSearchParams<{ leadId: string; estimateId?: string }>();
+  const estimates = useLeadWork(leadId, 'ESTIMATE', false, !!estimateId);
+  const estimate = estimates.data?.find((d) => d.id === estimateId && d.final && !d.deletedAt);
+  const [selected, setSelected] = useState<string[]>([]);
+  const chosen = estimate?.media.filter((m) => selected.includes(m.publicId)) ?? [];
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const qc = useQueryClient();
@@ -75,7 +80,7 @@ function NewProposal() {
     enabled: !!leadId,
   });
 
-  const [mode, setMode] = useState<Mode>('build');
+  const [mode, setMode] = useState<Mode>(estimateId ? 'upload' : 'build');
   const [standardQuote, setStandardQuote] = useState<QuoteForm>(emptyQuote);
   // Null until picked: a lead interested in cubicles starts on the cubicle quotation.
   const [pickedCubicle, setPickedCubicle] = useState<boolean | null>(null);
@@ -188,7 +193,7 @@ function NewProposal() {
     let body:
       | Pick<
           CreateProposalBodyDto,
-          'items' | 'discount' | 'gstPercent' | 'quotedAmount' | 'cubicle' | 'terms' | 'productTypes'
+          'estimate' | 'items' | 'discount' | 'gstPercent' | 'quotedAmount' | 'cubicle' | 'terms' | 'productTypes'
         >
       | undefined;
     if (!created) {
@@ -203,9 +208,11 @@ function NewProposal() {
         }
       } else {
         if (!parsedAmount.ok) return setError(parsedAmount.error);
-        if (files.length === 0 && parsedAmount.value === null)
+        if (estimateId && !chosen.length) return setError('Choose an estimate file to share.');
+        if (!chosen.length && files.length === 0 && parsedAmount.value === null)
           return setError('Add the quotation file or enter the quoted amount.');
         body = {
+          ...(estimateId && { estimate: { id: estimateId, publicIds: chosen.map((m) => m.publicId) } }),
           items: [],
           discount: 0,
           gstPercent: 0,
@@ -321,37 +328,62 @@ function NewProposal() {
           keyboardShouldPersistTaps="handled"
           contentContainerStyle={{ padding: space[4], gap: space[4], paddingBottom: insets.bottom + space[8] }}
         >
-          <Text muted>
-            {lead ? `Send ${lead.name} a quotation: build it here, or upload one you already have.` : leadQ.isError ? 'Could not load this lead.' : ' '}
-          </Text>
+          {estimateId ? (
+            <View style={{ gap: space[3] }}>
+              <Text variant="label">Choose final estimate files for {lead?.name ?? 'the client'}</Text>
+              <Text muted>Review each file before sharing. Exclude internal costs, margins and supplier details.</Text>
+              {estimates.isPending ? <Text muted>Loading estimate…</Text> : !estimate?.media.length ? (
+                <Text color={colors.destructive}>Estimate unavailable. Return to the lead and check the final estimate.</Text>
+              ) : estimate.media.map((m) => (
+                <View key={m.publicId} style={{ flexDirection: 'row', alignItems: 'center', gap: space[2] }}>
+                  <Switch
+                    accessibilityLabel={`Share ${m.fileName ?? 'estimate file'}`}
+                    value={selected.includes(m.publicId)}
+                    disabled={locked}
+                    onValueChange={(checked) => setSelected((ids) => checked
+                      ? [...ids, m.publicId] : ids.filter((id) => id !== m.publicId))}
+                  />
+                  <Text style={{ flex: 1 }}>{m.fileName ?? 'Estimate file'}</Text>
+                  <Button title="Preview" size="sm" variant="outline" onPress={async () => {
+                    if (!(await openLink(m.url))) Alert.alert('Could not open file', 'Try again before sharing.');
+                  }} />
+                </View>
+              ))}
+            </View>
+          ) : (
+            <>
+              <Text muted>
+                {lead ? `Send ${lead.name} a quotation: build it here, or upload one you already have.` : leadQ.isError ? 'Could not load this lead.' : ' '}
+              </Text>
 
-          <View style={styles.modes} accessibilityRole="radiogroup">
-            {(
-              [
-                ['build', 'Quotation builder', 'Items, rates, GST, PDF'],
-                ['upload', 'Upload quotation', 'Amount and files'],
-              ] as const
-            ).map(([m, label, hint]) => {
-              const active = mode === m;
-              return (
-                <PressableScale
-                  key={m}
-                  disabled={locked}
-                  onPress={() => {
-                    setMode(m);
-                    setError(null);
-                  }}
-                  accessibilityRole="radio"
-                  accessibilityState={{ checked: active }}
-                  style={[styles.mode, active && styles.modeActive]}
-                >
-                  <Text variant="label" style={{ fontFamily: active ? font.semibold : font.medium }}>{label}</Text>
-                  <Text variant="caption" muted>{hint}</Text>
-                </PressableScale>
-              );
-            })}
-          </View>
-
+              <View style={styles.modes} accessibilityRole="radiogroup">
+                {(
+                  [
+                    ['build', 'Quotation builder', 'Items, rates, GST, PDF'],
+                    ['upload', 'Upload quotation', 'Amount and files'],
+                  ] as const
+                ).map(([m, label, hint]) => {
+                  const active = mode === m;
+                  return (
+                    <PressableScale
+                      key={m}
+                      disabled={locked}
+                      onPress={() => {
+                        setMode(m);
+                        setError(null);
+                      }}
+                      accessibilityRole="radio"
+                      accessibilityState={{ checked: active }}
+                      style={[styles.mode, active && styles.modeActive]}
+                    >
+                      <Text variant="label" style={{ fontFamily: active ? font.semibold : font.medium }}>{label}</Text>
+                      <Text variant="caption" muted>{hint}</Text>
+                    </PressableScale>
+                  );
+                })}
+              </View>
+            </>
+          )}
           {mode === 'build' ? (
             <View style={{ gap: space[3] }}>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: space[2] }}>
@@ -473,7 +505,7 @@ function NewProposal() {
             title={stage || 'Send on WhatsApp'}
             size="lg"
             loading={busy}
-            disabled={busy || !lead || !phoneOk}
+            disabled={busy || !lead || !phoneOk || (!!estimateId && !created && !chosen.length)}
             onPress={() => void send()}
             fullWidth
           />

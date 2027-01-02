@@ -59,6 +59,7 @@ export function NewProjectDialog({
     initial?.kind === 'customer' ? initial.customer : null,
   );
   const customerId = customer?.id ?? '';
+  const [orderNumber, setOrderNumber] = useState('');
   const [name, setName] = useState(
     initial
       ? `${initial.kind === 'lead' ? initial.lead.name : initial.customer.name}’s project`
@@ -92,6 +93,7 @@ export function NewProjectDialog({
     setLead(null);
     setCustomer(null);
     setName('');
+    setOrderNumber('');
     setSite('');
     setValue('');
     setNewName('');
@@ -141,6 +143,7 @@ export function NewProjectDialog({
     const body: CreateProjectBodyDto = {
       ...(mode === 'lead' ? { leadId: lead!.id } : { customerId: forCustomer }),
       name: name.trim(),
+      ...(orderNumber.trim() ? { orderNumber: orderNumber.trim() } : {}),
       projectTypeId: typeId,
       ...(site.trim() ? { siteAddress: site.trim() } : {}),
       ...(valueNum !== undefined ? { value: valueNum } : {}),
@@ -344,6 +347,16 @@ export function NewProjectDialog({
               value={name}
               maxLength={160}
               onChange={(e) => setName(e.target.value)}
+            />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="np-order">Order number (optional)</Label>
+            <Input
+              id="np-order"
+              value={orderNumber}
+              maxLength={64}
+              placeholder="e.g. VK-0042"
+              onChange={(e) => setOrderNumber(e.target.value)}
             />
           </div>
           <div className="space-y-1.5">

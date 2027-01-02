@@ -1,3 +1,4 @@
+import { queueUpload } from '@/lib/upload-queue';
 import { QueryLoading, QueryRefreshNotice, hasReadError } from '@/components/ui/query-feedback';
 import { useCallback, useState } from 'react';
 import { Linking, StyleSheet, TextInput, View } from 'react-native';
@@ -77,12 +78,14 @@ export function VisitLog({ leadId, canAdd }: { leadId: string; canAdd: boolean }
     async (draft: MediaDraft) => {
       patchItem(draft.key, { status: 'uploading', error: undefined });
       try {
-        const ticket = await signVisitMedia(leadId);
-        const r = await postToTicket(
-          ticket,
-          { uri: draft.uri, name: draft.name, type: draft.mimeType },
-          () => undefined,
-        );
+        const r = await queueUpload(async () => {
+          const ticket = await signVisitMedia(leadId);
+          return postToTicket(
+            ticket,
+            { uri: draft.uri, name: draft.name, type: draft.mimeType },
+            () => undefined,
+          );
+        });
         const result: VisitMediaInputDto = {
           kind: draft.kind,
           publicId: r.public_id,
@@ -191,6 +194,7 @@ export function VisitLog({ leadId, canAdd }: { leadId: string; canAdd: boolean }
   };
 
   const busy = items.some((x) => x.status === 'uploading');
+  const failed = items.filter((item) => item.status === 'error');
   const uploadsDone = items.every((x) => x.status === 'done');
 
   const save = () => {
@@ -376,7 +380,7 @@ export function VisitLog({ leadId, canAdd }: { leadId: string; canAdd: boolean }
           visible={open}
           onClose={() => setOpen(false)}
           title="Log visit"
-          footer={<Button title="Save visit" size="lg" loading={record.isPending} onPress={save} fullWidth />}
+          footer={<Button title="Save visit" size="lg" loading={record.isPending} disabled={!uploadsDone} onPress={save} fullWidth />}
         >
           <View style={{ gap: space[3] }}>
             <View>
@@ -428,6 +432,20 @@ export function VisitLog({ leadId, canAdd }: { leadId: string; canAdd: boolean }
                 </Text>
               </View>
 
+              {failed.length > 0 ? (
+                <View style={{ gap: space[1] }}>
+                  <Text variant="caption" color={colors.destructive}>
+                    {failed[0]?.error} Retry or remove failed files before saving.
+                  </Text>
+                  <Button
+                    title={`Retry failed uploads (${failed.length})`}
+                    variant="outline"
+                    size="sm"
+                    disabled={busy}
+                    onPress={() => failed.forEach((item) => void uploadDraft(item))}
+                  />
+                </View>
+              ) : null}
               {items.length > 0 ? (
                 <View style={styles.draftGrid}>
                   {items.map((item) => (

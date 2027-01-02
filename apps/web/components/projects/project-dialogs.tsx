@@ -54,6 +54,7 @@ export function EditProjectDialog({
   onClose: () => void;
 }) {
   const update = useUpdateProject(project.id);
+  const [orderNumber, setOrderNumber] = useState(project.orderNumber ?? '');
   const [name, setName] = useState(project.name);
   const [site, setSite] = useState(project.siteAddress ?? '');
   const [error, setError] = useState<string | null>(null);
@@ -77,6 +78,16 @@ export function EditProjectDialog({
             />
           </div>
           <div className="space-y-1.5">
+            <Label htmlFor="ep-order">Order number (optional)</Label>
+            <Input
+              id="ep-order"
+              value={orderNumber}
+              maxLength={64}
+              placeholder="e.g. VK-0042"
+              onChange={(e) => setOrderNumber(e.target.value)}
+            />
+          </div>
+          <div className="space-y-1.5">
             <Label htmlFor="ep-site">Site address</Label>
             <Input
               id="ep-site"
@@ -95,7 +106,7 @@ export function EditProjectDialog({
             disabled={!ok || update.isPending}
             onClick={() =>
               update.mutate(
-                { name: name.trim(), siteAddress: site.trim() || null },
+                { name: name.trim(), orderNumber: orderNumber.trim() || null, siteAddress: site.trim() || null },
                 {
                   onSuccess: () => {
                     toast.success('Project updated');

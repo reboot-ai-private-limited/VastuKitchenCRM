@@ -1,3 +1,4 @@
+import { queueUpload } from '@/lib/upload-queue';
 import { useCallback, useState } from 'react';
 import * as ImagePicker from 'expo-image-picker';
 import type { ImageInputDto, UploadTicketDto } from '@vastu/contracts';
@@ -28,8 +29,10 @@ export function useSignedAttachments(sign: () => Promise<UploadTicketDto>, max: 
     async (a: Attachment) => {
       patch(a.key, { status: 'uploading', progress: 0, error: undefined });
       try {
-        const ticket = await sign();
-        const result = await uploadToTicket(ticket, a.image, (f) => patch(a.key, { progress: f }));
+        const result = await queueUpload(async () => {
+          const ticket = await sign();
+          return uploadToTicket(ticket, a.image, (f) => patch(a.key, { progress: f }));
+        });
         patch(a.key, { status: 'done', progress: 1, result });
       } catch (e) {
         patch(a.key, { status: 'error', error: e instanceof Error ? e.message : 'Upload failed' });

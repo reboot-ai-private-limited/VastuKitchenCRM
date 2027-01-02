@@ -101,7 +101,7 @@ export function ProjectsView() {
           <Input
             type="search"
             aria-label="Search projects"
-            placeholder="Search projects"
+            placeholder="Project name or order number"
             className="pl-8"
             value={text}
             onChange={(e) => setText(e.target.value)}
@@ -159,7 +159,7 @@ export function ProjectsView() {
             title={search ? 'No projects match your search' : 'No ongoing projects'}
             description={
               search
-                ? 'Try a different name.'
+                ? 'Try a different name or order number.'
                 : closed.length
                   ? 'Use “Show closed” to see finished ones.'
                   : 'A project appears when a lead is won.'
@@ -208,6 +208,7 @@ function ProjectCard({ p }: { p: ProjectDto }) {
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
           <h2 className={cn('truncate font-semibold', !closed && 'text-foreground')}>{p.name}</h2>
+          {p.orderNumber && <p className="break-all text-xs font-medium">Order {p.orderNumber}</p>}
           <p className="truncate text-xs">{p.customer.name}</p>
         </div>
         <StepBadge step={p.step} late={p.stepLate} />

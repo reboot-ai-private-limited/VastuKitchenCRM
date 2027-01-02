@@ -321,6 +321,10 @@ export function buildLeadsContainer({
         createdInRange: await insights.createdBetween(from, to),
       }),
       activitySummary: (from, to) => insights.activityByUser(from, to),
+      recentStaffActions: (actor, userId, from, to) => {
+        if (actor.role !== 'ADMIN') throw AppError.forbidden();
+        return insights.recentStaffActions(userId, from, to);
+      },
       dailyWork: (from, to) => insights.workByUser(from, to),
       openLeadIds: (limit) => insights.openLeadIds(limit),
       wonLeadIds: (from, to, limit) => insights.wonLeadIds(from, to, limit),
@@ -366,6 +370,10 @@ export function buildLeadsContainer({
           )
         ).flat(),
       findStuckLeads: (query) => reminderQueries.findStuck(query),
+      getFinalEstimate: async (actor, leadId, id) => {
+        const entries = await listDesigns.execute(actor, leadId, 'ESTIMATE');
+        return entries.find(({ design }) => design.id === id && design.final && !design.deletedAt)?.design.media ?? [];
+      },
       getLeadForProposal: (actor, leadId) => getLeadForProposal.execute(actor, leadId),
       recordProposalSent: (actor, leadId, info) => recordProposalSent.execute(actor, leadId, info),
       recordProposalSeen: (leadId, info) => recordProposalSeen.execute(leadId, info),

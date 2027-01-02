@@ -10,6 +10,8 @@ import {
 import { useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, Check, Copy, FileText, Hammer, Send, Upload, X } from 'lucide-react';
 import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
+import { useLeadDesigns } from '@/lib/api/leads';
 import { useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { PageBody } from '@/components/common/page-header';
@@ -72,7 +74,12 @@ export function NewProposal({ lead }: { lead: LeadDto }) {
   const create = useCreateProposal();
   // A lead interested in cubicles starts on the cubicle quotation.
   const wantsCubicle = lead.productsOfInterest.some((k) => k.includes('CUBICLE'));
-  const [mode, setMode] = useState<Mode>('build');
+  const estimateId = useSearchParams().get('estimateId');
+  const estimates = useLeadDesigns(lead.id, !!estimateId, 'ESTIMATE');
+  const estimate = estimates.data?.find((e) => e.id === estimateId && e.final && !e.deletedAt);
+  const [selected, setSelected] = useState<string[]>([]);
+  const chosen = estimate?.media.filter((m) => selected.includes(m.publicId)) ?? [];
+  const [mode, setMode] = useState<Mode>(estimateId ? 'upload' : 'build');
   const [isCubicle, setIsCubicle] = useState(wantsCubicle);
   const forCubicle = mode === 'build' && isCubicle;
   const [standardQuote, setStandardQuote] = useState<QuoteForm>(emptyQuote);
@@ -146,9 +153,13 @@ export function NewProposal({ lead }: { lead: LeadDto }) {
         }
       } else {
         if (parsedAmount && !parsedAmount.ok) return setError(parsedAmount.error);
-        if (files.length === 0 && !parsedAmount?.ok)
+        if (estimateId && !chosen.length) return setError('Select an estimate file to share.');
+        if (!chosen.length && files.length === 0 && !parsedAmount?.ok)
           return setError('Add the quotation file or enter the quoted amount.');
         body = {
+          ...(estimateId && {
+            estimate: { id: estimateId, publicIds: chosen.map((m) => m.publicId) },
+          }),
           items: [],
           discount: 0,
           gstPercent: 0 as const,
@@ -165,10 +176,9 @@ export function NewProposal({ lead }: { lead: LeadDto }) {
           kind: 'FILES',
           title: 'Quotation',
           // A cubicle quotation is typed as one, so it goes to the Cubicle project when won.
-          productTypes:
-            forCubicle
-              ? productList.filter((t) => t.key.includes('CUBICLE') && !t.archived).map((t) => t.key)
-              : productTypes,
+          productTypes: forCubicle
+            ? productList.filter((t) => t.key.includes('CUBICLE') && !t.archived).map((t) => t.key)
+            : productTypes,
           validUntil: new Date(validUntil()),
           ...body!,
         });
@@ -254,41 +264,92 @@ export function NewProposal({ lead }: { lead: LeadDto }) {
       >
         <div className="border-b p-5 sm:p-6">
           <h1 className="text-xl font-semibold tracking-tight">New proposal</h1>
-          <p className="text-muted-foreground mt-0.5 text-sm">
-            Send {lead.name} a quotation: upload one you already have, or build it here.
-          </p>
-          <div
-            className="bg-secondary mt-4 grid w-full grid-cols-2 gap-1 rounded-xl p-1"
-            role="radiogroup"
-            aria-label="How to create the proposal"
-          >
-            {(
-              [
-                ['build', Hammer, 'Quotation builder', 'Items, rates, GST, PDF'],
-                ['upload', Upload, 'Upload quotation', 'Amount and files'],
-              ] as const
-            ).map(([m, Icon, label, hint]) => (
-              <button
-                key={m}
-                type="button"
-                role="radio"
-                aria-checked={mode === m}
-                onClick={() => {
-                  setMode(m);
-                  setError(null);
-                }}
-                className={`flex items-center gap-2.5 rounded-lg px-3 py-2 text-left transition ${
-                  mode === m ? 'bg-card shadow-sm' : 'text-muted-foreground hover:text-foreground'
-                }`}
+          {estimateId ? (
+            <div className="mt-4 space-y-3 text-sm">
+              <p className="font-medium">Choose final estimate files for {lead.name}</p>
+              <p className="text-muted-foreground">
+                Review each file before sharing. Exclude internal costs, margins and supplier
+                details.
+              </p>
+              {estimates.isPending ? (
+                <p>Loading estimate…</p>
+              ) : !estimate?.media.length ? (
+                <p role="alert">
+                  Estimate unavailable. Return to the lead and check the final estimate.
+                </p>
+              ) : (
+                estimate.media.map((m) => (
+                  <div key={m.publicId} className="flex items-center justify-between gap-3">
+                    <label className="flex min-w-0 items-center gap-2">
+                      <input
+                        type="checkbox"
+                        disabled={busy}
+                        checked={selected.includes(m.publicId)}
+                        onChange={(e) =>
+                          setSelected(
+                            e.target.checked
+                              ? [...selected, m.publicId]
+                              : selected.filter((id) => id !== m.publicId),
+                          )
+                        }
+                      />
+                      <span className="break-all">{m.fileName || 'Estimate file'}</span>
+                    </label>
+                    <a
+                      className="text-primary underline"
+                      href={m.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      Preview
+                    </a>
+                  </div>
+                ))
+              )}
+            </div>
+          ) : (
+            <>
+              <p className="text-muted-foreground mt-0.5 text-sm">
+                Send {lead.name} a quotation: upload one you already have, or build it here.
+              </p>
+              <div
+                className="bg-secondary mt-4 grid w-full grid-cols-2 gap-1 rounded-xl p-1"
+                role="radiogroup"
+                aria-label="How to create the proposal"
               >
-                <Icon className="size-4 shrink-0" aria-hidden />
-                <span className="min-w-0">
-                  <span className="block text-sm leading-tight font-medium">{label}</span>
-                  <span className="text-muted-foreground block truncate text-[0.6875rem]">{hint}</span>
-                </span>
-              </button>
-            ))}
-          </div>
+                {(
+                  [
+                    ['build', Hammer, 'Quotation builder', 'Items, rates, GST, PDF'],
+                    ['upload', Upload, 'Upload quotation', 'Amount and files'],
+                  ] as const
+                ).map(([m, Icon, label, hint]) => (
+                  <button
+                    key={m}
+                    type="button"
+                    role="radio"
+                    aria-checked={mode === m}
+                    onClick={() => {
+                      setMode(m);
+                      setError(null);
+                    }}
+                    className={`flex items-center gap-2.5 rounded-lg px-3 py-2 text-left transition ${
+                      mode === m
+                        ? 'bg-card shadow-sm'
+                        : 'text-muted-foreground hover:text-foreground'
+                    }`}
+                  >
+                    <Icon className="size-4 shrink-0" aria-hidden />
+                    <span className="min-w-0">
+                      <span className="block text-sm leading-tight font-medium">{label}</span>
+                      <span className="text-muted-foreground block truncate text-[0.6875rem]">
+                        {hint}
+                      </span>
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </>
+          )}
           {mode === 'build' && (
             <fieldset className="mt-4 flex items-center gap-4 text-sm">
               <legend className="sr-only">Quotation for</legend>
@@ -457,7 +518,12 @@ export function NewProposal({ lead }: { lead: LeadDto }) {
                 {error}
               </p>
             )}
-            <Button type="submit" disabled={stage !== '' || create.isPending}>
+            <Button
+              type="submit"
+              disabled={
+                stage !== '' || create.isPending || (!!estimateId && !created && !chosen.length)
+              }
+            >
               <Send /> {stage || 'Send on WhatsApp'}
             </Button>
           </div>

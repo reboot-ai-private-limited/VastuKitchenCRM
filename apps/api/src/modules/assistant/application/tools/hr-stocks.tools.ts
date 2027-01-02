@@ -15,12 +15,15 @@ import { z } from 'zod';
 import type { HrPublicContract } from '@/modules/hr/hr.public.js';
 import type { StocksPublicContract } from '@/modules/stocks/stocks.public.js';
 import { can, permission } from '@/shared/access/permissions.js';
+import { reportTime } from '../services/reportTime.js';
 import type { ToolRegistry } from '../services/toolRegistry.js';
 
 export function registerHrAndStocksTools(
   registry: ToolRegistry,
-  deps: { hr: HrPublicContract; stocks: StocksPublicContract },
+  deps: { hr: HrPublicContract; stocks: StocksPublicContract; timeZone?: string },
 ): void {
+  const timeZone = deps.timeZone ?? 'Asia/Kolkata';
+  const { attendance } = reportTime(timeZone);
   registry.register({
     name: 'hr_attendance_my_month',
     description: "Get the caller's own monthly attendance calendar.",
@@ -39,7 +42,7 @@ export function registerHrAndStocksTools(
       const sheet = await deps.hr.getMyAttendanceMonth(ctx.actor, args.month);
       return {
         summary: `Loaded attendance for ${sheet.month} (${sheet.presentDays}/${sheet.workingDays} days)`,
-        data: sheet,
+        data: { ...sheet, timeZone, days: sheet.days.map(attendance) },
       };
     },
   });
@@ -65,7 +68,10 @@ export function registerHrAndStocksTools(
       const board = await deps.hr.getAttendanceBoard(args.date);
       return {
         summary: `Attendance board for ${board.date}: ${board.counts.present} present, ${board.counts.absent} absent`,
-        data: board,
+        data: {
+          ...board, timeZone,
+          items: board.items.map((item) => ({ ...item, day: attendance(item.day) })),
+        },
       };
     },
   });
@@ -108,7 +114,7 @@ export function registerHrAndStocksTools(
       });
       return {
         summary: `Saved attendance on ${args.date} for user ${args.userId}`,
-        data: day,
+        data: { ...attendance(day), timeZone },
         targetRef: { kind: 'EMPLOYEE', id: args.userId, label: args.date },
       };
     },

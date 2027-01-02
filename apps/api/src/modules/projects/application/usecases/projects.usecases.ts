@@ -72,6 +72,7 @@ export class CreateProjectUseCase {
 
     const project = await this.projects.create({
       name: input.name,
+      orderNumber: input.orderNumber ?? null,
       customerId,
       leadId,
       wonLeadId: null,
@@ -411,6 +412,7 @@ export class UpdateProjectUseCase {
     if (!viewer.isAdmin && (!viewer.assignedSales || input.value !== undefined)) throw AppError.forbidden();
     if (!viewer.isAdmin && project.stage === 'CLOSED') throw AppError.conflict('This project is closed.');
     const updated = await this.projects.update(id, {
+      ...(input.orderNumber !== undefined ? { orderNumber: input.orderNumber } : {}),
       ...(input.name !== undefined ? { name: input.name } : {}),
       ...(input.siteAddress !== undefined ? { siteAddress: input.siteAddress } : {}),
       ...(input.value !== undefined ? { value: input.value } : {}),

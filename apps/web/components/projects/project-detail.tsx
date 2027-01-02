@@ -166,6 +166,7 @@ export function ProjectDetail({ id }: { id: string }) {
         <header className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1.5 border-b px-3 py-2 sm:px-4">
           <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2.5 gap-y-1">
             <h1 className="max-w-full truncate text-base font-semibold">{p.name}</h1>
+            {p.orderNumber && <span className="break-all text-sm font-medium">Order {p.orderNumber}</span>}
             <span className="text-muted-foreground truncate text-sm">{p.customer.name}</span>
             <StepBadge step={p.step} late={p.stepLate} />
             <DesignStageChip value={p.designStage} />

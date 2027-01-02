@@ -283,6 +283,7 @@ export function InfoSheet({ project, user, visible, onClose, onNeedFinalDelivery
   const teamMut = useSetTeam(project.id);
 
   const [mode, setMode] = useState<SheetMode>('overview');
+  const [editOrder, setEditOrder] = useState(project.orderNumber ?? '');
   const [editName, setEditName] = useState(project.name);
   const [editSite, setEditSite] = useState(project.siteAddress ?? '');
   const [teamDept, setTeamDept] = useState<StaffRole | null>(null);
@@ -303,6 +304,7 @@ export function InfoSheet({ project, user, visible, onClose, onNeedFinalDelivery
   };
 
   const openEdit = () => {
+    setEditOrder(project.orderNumber ?? '');
     setEditName(project.name);
     setEditSite(project.siteAddress ?? '');
     setMode('edit');
@@ -318,6 +320,7 @@ export function InfoSheet({ project, user, visible, onClose, onNeedFinalDelivery
     updateMut.mutate(
       {
         name,
+        orderNumber: editOrder.trim() || null,
         siteAddress: cleanSite || null,
       },
       {
@@ -534,6 +537,13 @@ export function InfoSheet({ project, user, visible, onClose, onNeedFinalDelivery
         <View style={styles.body}>
           <Input label="Project name" value={editName} onChangeText={setEditName} placeholder="Project name" />
           <Input
+            label="Order number (optional)"
+            value={editOrder}
+            onChangeText={setEditOrder}
+            maxLength={64}
+            placeholder="e.g. VK-0042"
+          />
+          <Input
             label="Site address"
             value={editSite}
             onChangeText={setEditSite}
@@ -730,6 +740,7 @@ export function InfoSheet({ project, user, visible, onClose, onNeedFinalDelivery
           <SalesBrief project={project} />
           <View style={styles.group}>
             <MetaRow label="Phone" value={project.customer.phone} numeric />
+            {project.orderNumber && <MetaRow label="Order number" value={project.orderNumber} divider />}
             {project.siteAddress ? (
               <MetaRow
                 label="Site"

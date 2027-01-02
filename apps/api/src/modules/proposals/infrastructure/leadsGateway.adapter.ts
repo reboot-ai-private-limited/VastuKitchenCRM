@@ -10,6 +10,10 @@ export class LeadsGateway implements LeadsGatewayPort {
     return { id: lead.id, name: lead.name, phone: lead.phone, city: lead.city, productsOfInterest: [...lead.productsOfInterest] };
   }
 
+  getFinalEstimate(actor: ActorRef, leadId: string, id: string) {
+    return this.leads.getFinalEstimate(actor, leadId, id);
+  }
+
   recordSent(
     actor: ActorRef,
     leadId: string,

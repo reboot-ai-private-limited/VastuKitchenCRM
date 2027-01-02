@@ -189,6 +189,10 @@ const proposalFields = {
 };
 
 export const createProposalBodySchema = z.object({
+  estimate: z.object({
+    id: z.string().min(1).max(100),
+    publicIds: z.array(z.string().min(1).max(300)).min(1).max(50),
+  }).optional(),
   brochureVideos: brochureVideosSchema.optional(),
   brochureMaster: z.object({ id: z.string().uuid(), revision: z.number().int().positive() }).optional(),
   leadId: z.string().min(1),

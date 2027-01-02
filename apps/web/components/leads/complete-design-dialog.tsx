@@ -18,6 +18,7 @@ import {
 } from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
+import { uploadBatch } from '@/lib/upload-batch';
 import { ApiError } from '@/lib/api/client';
 import { signLeadDesignUpload, useCompleteLeadDesign } from '@/lib/api/leads';
 import {
@@ -33,6 +34,7 @@ import {
 
 interface UploadedDesignItem {
   localId: string;
+  file: File;
   previewUrl: string | null;
   name: string;
   kind: 'IMAGE' | 'VIDEO' | 'FILE';
@@ -50,11 +52,13 @@ function uploadDesignFileToTicket(
     const form = ticketForm(ticket, file);
     const xhr = new XMLHttpRequest();
     xhr.upload.onprogress = (e) => e.lengthComputable && onProgress(e.loaded / e.total);
+    xhr.timeout = 180_000;
+    xhr.ontimeout = () => reject(new Error('Upload timed out.'));
     xhr.onerror = () => reject(new Error('Upload failed. Check your connection and retry.'));
     xhr.onabort = () => reject(new Error('Upload cancelled.'));
     xhr.onload = () => {
       if (xhr.status < 200 || xhr.status >= 300) {
-        let reason = 'Could not upload file. Try again.';
+        let reason = `Upload failed (HTTP ${xhr.status}).`;
         try {
           const j = JSON.parse(xhr.responseText) as {
             message?: string;
@@ -152,6 +156,7 @@ export function CompleteDesignDialog({
   const attachmentCount = items.length + (editing?.media.length ?? 0);
   const [error, setError] = useState<string | null>(null);
 
+  const failed = items.filter((i) => i.error);
   const uploading = items.some((i) => !i.media && !i.error);
 
   function cleanupUnused(list: UploadedDesignItem[]) {
@@ -180,6 +185,8 @@ export function CompleteDesignDialog({
       setError(`You can attach up to ${VISIT_MAX_MEDIA} files per ${text.noun}.`);
       return;
     }
+    if (fileList.length > remaining)
+      setError(`Only the first ${remaining} files fit. The limit is ${VISIT_MAX_MEDIA}.`);
     const picked = Array.from(fileList).slice(0, remaining);
     const valid: File[] = [];
     for (const f of picked) {
@@ -196,14 +203,6 @@ export function CompleteDesignDialog({
     }
     if (valid.length === 0) return;
 
-    let ticket: UploadTicketDto;
-    try {
-      ticket = await signLeadDesignUpload(leadId, kind);
-    } catch (e) {
-      setError(e instanceof ApiError ? e.message : 'Could not start upload.');
-      return;
-    }
-
     const entries: UploadedDesignItem[] = valid.map((f) => {
       const kind = f.type.startsWith('video/')
         ? 'VIDEO'
@@ -211,6 +210,7 @@ export function CompleteDesignDialog({
           ? 'IMAGE'
           : 'FILE';
       return {
+        file: f,
         localId: `${Date.now()}-${Math.random().toString(36).slice(2)}`,
         previewUrl: kind === 'FILE' ? null : URL.createObjectURL(f),
         name: f.name,
@@ -220,26 +220,34 @@ export function CompleteDesignDialog({
     });
     setItems((prev) => [...prev, ...entries]);
 
-    await Promise.all(
-      valid.map(async (file, idx) => {
-        const entry = entries[idx]!;
-        try {
-          const media = await uploadDesignFileToTicket(ticket, file, (p) => {
-            setItems((prev) =>
-              prev.map((x) => (x.localId === entry.localId ? { ...x, progress: p } : x)),
-            );
-          });
-          setItems((prev) =>
-            prev.map((x) => (x.localId === entry.localId ? { ...x, progress: 1, media } : x)),
-          );
-        } catch (e) {
-          const msg = e instanceof Error ? e.message : 'Upload failed.';
-          setItems((prev) =>
-            prev.map((x) => (x.localId === entry.localId ? { ...x, error: msg } : x)),
-          );
-        }
+    await runUploads(entries);
+  }
+
+  async function runUploads(batch: UploadedDesignItem[]) {
+    const patch = (entry: UploadedDesignItem, update: Partial<UploadedDesignItem>) =>
+      setItems((prev) => prev.map((x) => (x.localId === entry.localId ? { ...x, ...update } : x)));
+    await uploadBatch(
+      batch,
+      () => signLeadDesignUpload(leadId, kind),
+      async (entry, ticket) => {
+        const media = await uploadDesignFileToTicket(ticket, entry.file, (progress) =>
+          patch(entry, { progress }),
+        );
+        patch(entry, { progress: 1, media });
+      },
+      (entry, error) => patch(entry, { error }),
+    );
+  }
+
+  function retryFailed() {
+    setItems((prev) =>
+      prev.map((item) => {
+        if (!item.error) return item;
+        const { error, ...rest } = item;
+        return { ...rest, progress: 0 };
       }),
     );
+    void runUploads(failed);
   }
 
   function removeItem(localId: string) {
@@ -255,7 +263,7 @@ export function CompleteDesignDialog({
 
   function submit(e: React.FormEvent) {
     e.preventDefault();
-    if (uploading) return;
+    if (uploading || failed.length) return;
     const uploaded = items.flatMap((i) => (i.media ? [i.media] : []));
     if (!note.trim() && uploaded.length === 0 && !editing?.media.length) {
       setError('Add a note or at least one file.');
@@ -272,9 +280,11 @@ export function CompleteDesignDialog({
       {
         onSuccess: () => {
           toast.success(
-            editing ? `${text.noun[0]!.toUpperCase()}${text.noun.slice(1)} updated` : canFinal && final
-              ? `Final ${text.noun} saved`
-              : `${text.noun[0]!.toUpperCase()}${text.noun.slice(1)} added`,
+            editing
+              ? `${text.noun[0]!.toUpperCase()}${text.noun.slice(1)} updated`
+              : canFinal && final
+                ? `Final ${text.noun} saved`
+                : `${text.noun[0]!.toUpperCase()}${text.noun.slice(1)} added`,
           );
           setFinal(false);
           for (const i of items) if (i.previewUrl) URL.revokeObjectURL(i.previewUrl);
@@ -294,9 +304,12 @@ export function CompleteDesignDialog({
       <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-lg">
         <form onSubmit={submit} className="space-y-4">
           <DialogHeader>
-            <DialogTitle>{editing ? 'Edit' : 'Add'} {text.noun}</DialogTitle>
+            <DialogTitle>
+              {editing ? 'Edit' : 'Add'} {text.noun}
+            </DialogTitle>
             <DialogDescription>
-              {editing ? 'Existing attachments are kept. You can add more files.' : text.hint} Up to {VISIT_MAX_MEDIA} files.
+              {editing ? 'Existing attachments are kept. You can add more files.' : text.hint} Up to{' '}
+              {VISIT_MAX_MEDIA} files.
             </DialogDescription>
           </DialogHeader>
 
@@ -340,12 +353,26 @@ export function CompleteDesignDialog({
               type="button"
               variant="outline"
               size="sm"
-              disabled={attachmentCount >= VISIT_MAX_MEDIA}
+              disabled={uploading || complete.isPending || attachmentCount >= VISIT_MAX_MEDIA}
               onClick={() => fileRef.current?.click()}
             >
               <ImagePlus /> Add files
             </Button>
 
+            {failed.length > 0 && (
+              <div role="status" className="flex flex-wrap items-center gap-2 text-sm">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={uploading}
+                  onClick={retryFailed}
+                >
+                  Retry failed uploads ({failed.length})
+                </Button>
+                <span>Retry or remove failed files before saving.</span>
+              </div>
+            )}
             {items.length > 0 && (
               <div className="grid grid-cols-3 gap-2 pt-1">
                 {items.map((item) => (
@@ -391,6 +418,7 @@ export function CompleteDesignDialog({
                     <button
                       type="button"
                       aria-label={`Remove ${item.name}`}
+                      disabled={(!item.media && !item.error) || complete.isPending}
                       onClick={() => removeItem(item.localId)}
                       className="bg-background/85 text-foreground hover:bg-background absolute top-1 right-1 rounded-full p-0.5 shadow-sm"
                     >
@@ -427,7 +455,7 @@ export function CompleteDesignDialog({
             >
               Cancel
             </Button>
-            <Button type="submit" disabled={complete.isPending || uploading}>
+            <Button type="submit" disabled={complete.isPending || uploading || failed.length > 0}>
               <CheckCircle2 />
               {complete.isPending
                 ? 'Saving…'
@@ -435,7 +463,9 @@ export function CompleteDesignDialog({
                   ? 'Uploading…'
                   : canFinal && final
                     ? `Save final ${text.noun}`
-                    : editing ? 'Save changes' : `Add ${text.noun}`}
+                    : editing
+                      ? 'Save changes'
+                      : `Add ${text.noun}`}
             </Button>
           </DialogFooter>
         </form>

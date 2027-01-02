@@ -28,6 +28,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { VISIT_PURPOSE_LABEL } from '@/lib/leads';
+import { uploadBatch } from '@/lib/upload-batch';
 import { ApiError } from '@/lib/api/client';
 import { signVisitMediaUpload, useRecordVisit } from '@/lib/api/leads';
 import {
@@ -43,6 +44,7 @@ import {
 
 interface UploadedItem {
   localId: string;
+  file: File;
   previewUrl: string;
   name: string;
   kind: 'IMAGE' | 'VIDEO';
@@ -60,11 +62,13 @@ function uploadMediaToTicket(
     const form = ticketForm(ticket, file);
     const xhr = new XMLHttpRequest();
     xhr.upload.onprogress = (e) => e.lengthComputable && onProgress(e.loaded / e.total);
+    xhr.timeout = 180_000;
+    xhr.ontimeout = () => reject(new Error('Upload timed out.'));
     xhr.onerror = () => reject(new Error('Upload failed. Check your connection and retry.'));
     xhr.onabort = () => reject(new Error('Upload cancelled.'));
     xhr.onload = () => {
       if (xhr.status < 200 || xhr.status >= 300) {
-        let reason = 'Could not upload file. Try again.';
+        let reason = `Upload failed (HTTP ${xhr.status}).`;
         try {
           const j = JSON.parse(xhr.responseText) as {
             message?: string;
@@ -126,6 +130,7 @@ export function RecordVisitDialog({
   const [items, setItems] = useState<UploadedItem[]>([]);
   const [error, setError] = useState<string | null>(null);
 
+  const failed = items.filter((i) => i.error);
   const uploading = items.some((i) => !i.media && !i.error);
 
   function cleanupUnused(list: UploadedItem[]) {
@@ -179,6 +184,8 @@ export function RecordVisitDialog({
       setError(`You can attach up to ${VISIT_MAX_MEDIA} photos/videos per visit.`);
       return;
     }
+    if (fileList.length > remaining)
+      setError(`Only the first ${remaining} files fit. The limit is ${VISIT_MAX_MEDIA}.`);
     const picked = Array.from(fileList).slice(0, remaining);
     const valid: File[] = [];
     for (const f of picked) {
@@ -200,15 +207,8 @@ export function RecordVisitDialog({
     }
     if (valid.length === 0) return;
 
-    let ticket: UploadTicketDto;
-    try {
-      ticket = await signVisitMediaUpload(leadId);
-    } catch (e) {
-      setError(e instanceof ApiError ? e.message : 'Could not start upload.');
-      return;
-    }
-
     const entries: UploadedItem[] = valid.map((f) => ({
+      file: f,
       localId: `${Date.now()}-${Math.random().toString(36).slice(2)}`,
       previewUrl: URL.createObjectURL(f),
       name: f.name,
@@ -217,26 +217,34 @@ export function RecordVisitDialog({
     }));
     setItems((prev) => [...prev, ...entries]);
 
-    await Promise.all(
-      valid.map(async (file, idx) => {
-        const entry = entries[idx]!;
-        try {
-          const media = await uploadMediaToTicket(ticket, file, (p) => {
-            setItems((prev) =>
-              prev.map((x) => (x.localId === entry.localId ? { ...x, progress: p } : x)),
-            );
-          });
-          setItems((prev) =>
-            prev.map((x) => (x.localId === entry.localId ? { ...x, progress: 1, media } : x)),
-          );
-        } catch (e) {
-          const msg = e instanceof Error ? e.message : 'Upload failed.';
-          setItems((prev) =>
-            prev.map((x) => (x.localId === entry.localId ? { ...x, error: msg } : x)),
-          );
-        }
+    await runUploads(entries);
+  }
+
+  async function runUploads(batch: UploadedItem[]) {
+    const patch = (entry: UploadedItem, update: Partial<UploadedItem>) =>
+      setItems((prev) => prev.map((x) => (x.localId === entry.localId ? { ...x, ...update } : x)));
+    await uploadBatch(
+      batch,
+      () => signVisitMediaUpload(leadId),
+      async (entry, ticket) => {
+        const media = await uploadMediaToTicket(ticket, entry.file, (progress) =>
+          patch(entry, { progress }),
+        );
+        patch(entry, { progress: 1, media });
+      },
+      (entry, error) => patch(entry, { error }),
+    );
+  }
+
+  function retryFailed() {
+    setItems((prev) =>
+      prev.map((item) => {
+        if (!item.error) return item;
+        const { error, ...rest } = item;
+        return { ...rest, progress: 0 };
       }),
     );
+    void runUploads(failed);
   }
 
   function removeItem(localId: string) {
@@ -252,7 +260,7 @@ export function RecordVisitDialog({
 
   function submit(e: React.FormEvent) {
     e.preventDefault();
-    if (uploading) return;
+    if (uploading || failed.length) return;
     const uploaded = items.flatMap((i) => (i.media ? [i.media] : []));
     if (!note.trim() && uploaded.length === 0) {
       setError('Add a note or at least one photo/video.');
@@ -355,12 +363,26 @@ export function RecordVisitDialog({
               type="button"
               variant="outline"
               size="sm"
-              disabled={items.length >= VISIT_MAX_MEDIA}
+              disabled={uploading || record.isPending || items.length >= VISIT_MAX_MEDIA}
               onClick={() => fileRef.current?.click()}
             >
               <ImagePlus /> Add photos or videos
             </Button>
 
+            {failed.length > 0 && (
+              <div role="status" className="flex flex-wrap items-center gap-2 text-sm">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={uploading}
+                  onClick={retryFailed}
+                >
+                  Retry failed uploads ({failed.length})
+                </Button>
+                <span>Retry or remove failed files before saving.</span>
+              </div>
+            )}
             {items.length > 0 && (
               <div className="grid grid-cols-3 gap-2 pt-1">
                 {items.map((item) => (
@@ -399,6 +421,7 @@ export function RecordVisitDialog({
                     <button
                       type="button"
                       aria-label={`Remove ${item.name}`}
+                      disabled={(!item.media && !item.error) || record.isPending}
                       onClick={() => removeItem(item.localId)}
                       className="bg-background/85 text-foreground hover:bg-background absolute top-1 right-1 rounded-full p-0.5 shadow-sm"
                     >
@@ -437,7 +460,7 @@ export function RecordVisitDialog({
             >
               Cancel
             </Button>
-            <Button type="submit" disabled={record.isPending || uploading}>
+            <Button type="submit" disabled={record.isPending || uploading || failed.length > 0}>
               {record.isPending ? 'Saving…' : uploading ? 'Uploading…' : 'Save visit'}
             </Button>
           </DialogFooter>
